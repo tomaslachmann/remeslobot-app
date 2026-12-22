@@ -62,6 +62,7 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
         $target->update(['assignment_returned_at' => $returnedAt->format('Y-m-d H:i:s.uP'), 'assignment_return_settled_at' => null]);
         $context->record(RoomUnassigned::class, $source->id, [
             'target_room_id' => $target->id,
+            'person_id' => $target->person_id,
             'reopened_input_ids' => $reopened,
             'turn_input_ids' => $turnInputs,
             // Zprávy, které původní místnost dostala zpátky a nikdo na ně neodpověděl (rozhodnutí zakladatele 8. 11. 2026).

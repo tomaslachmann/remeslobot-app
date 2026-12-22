@@ -2,13 +2,15 @@
 
 namespace App\Domain\Memories\Events;
 
-use App\Domain\Events\EventType;
+use App\Domain\Events\Schema\Field;
+use App\Domain\Events\TellsConversation;
 
 /**
- * Řemeslník nechal paměť zapomenout: její text je pryč a zbyla kostra. Payload je prázdný, co
- * to bylo, už nikde není (ADR 0040).
+ * Řemeslník nechal paměť zapomenout: její text je pryč a zbyla kostra. Co to bylo, už nikde není (ADR 0040).
+ * Od verze 2 payload říká, jestli jde o paměť, kterou zapomenout nechal (`requested`), nebo o její starší znění:
+ * rozhovoru se hlásí jen ta první, ať je z jednoho úkonu jeden záznam. Verze 1 to nerozlišuje, proto o ní nic neřekne.
  */
-final class MemoryForgotten implements EventType
+final class MemoryForgotten implements TellsConversation
 {
     public function name(): string
     {
@@ -17,7 +19,7 @@ final class MemoryForgotten implements EventType
 
     public function version(): int
     {
-        return 1;
+        return 2;
     }
 
     public function aggregate(): string
@@ -27,6 +29,18 @@ final class MemoryForgotten implements EventType
 
     public function payload(): array
     {
-        return [];
+        return ['requested' => Field::boolean()];
+    }
+
+    public function toldFacts(array $events): array
+    {
+        $told = [];
+        foreach ($events as $event) {
+            if ($event->payload['requested'] ?? false) {
+                $told[$event->id] = ['action' => 'memory_forgotten', 'memory_id' => $event->aggregateId];
+            }
+        }
+
+        return $told;
     }
 }

@@ -96,6 +96,8 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public ?string $ruleVersionId = null,
         public ?string $ruleSubjectType = null,
         public ?string $ruleSubjectId = null,
+        /** Rozhodne o kartě hned dohoda (#1617)? Žádost o podpis pak založí volající, až karta zůstane čekat. */
+        public bool $agreementFirst = false,
     ) {}
 
     /** @throws Rejection */
@@ -180,8 +182,9 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'requires_signature' => $requiresSignature,
             'turn_id' => $this->turnId,
         ]);
-        // Karta s podpisem z jeho pokynu v rozhovoru si o podpis řekne hned (#1810, zakladatel 6. 12. 2026: „Ano, hned“).
-        $owner = $requiresSignature && $this->turnId !== null ? app(TurnOrigins::class)->conversationOwner($this->turnId) : null;
+        // Karta s podpisem z jeho pokynu v rozhovoru si o podpis řekne hned (#1810, zakladatel 6. 12. 2026: „Ano, hned“);
+        // o kartě, na kterou má napřed odpovědět dohoda (#1617), si řekne volající, až jestli zůstane čekat.
+        $owner = $requiresSignature && ! $this->agreementFirst && $this->turnId !== null ? app(TurnOrigins::class)->conversationOwner($this->turnId) : null;
         if ($owner !== null) {
             RequestSignature::record($context, $proposal, $owner, null);
         }

@@ -9,7 +9,6 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Exports\Kinds\CompanyData\CompanyDataExport;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Support\Time\LocalDate;
 use Illuminate\Support\Facades\Bus;
@@ -29,7 +28,7 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
      * @param  string  $kind  jméno druhu z {@see ExportKinds}
      * @param  LocalDate|null  $month  libovolný den měsíce, za který export je; jen u druhu za období
      */
-    public function __construct(public string $kind = CompanyDataExport::NAME, public ?LocalDate $month = null) {}
+    public function __construct(public string $kind = ExportKinds::DEFAULT, public ?LocalDate $month = null) {}
 
     /** @throws Rejection když export toho druhu za ten měsíc nemá smysl */
     public function handle(ActionContext $context): array

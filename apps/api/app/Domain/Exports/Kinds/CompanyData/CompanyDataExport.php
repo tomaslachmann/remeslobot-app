@@ -5,13 +5,14 @@ namespace App\Domain\Exports\Kinds\CompanyData;
 use App\Domain\Exports\AnnounceExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKind;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Parts\ExportParts;
 use App\Support\Time\LocalDate;
 
 /** Všechna data firmy, „Odnes si všechno“ (#71): všechny části z registru {@see ExportParts}, bez období. */
 final readonly class CompanyDataExport implements ExportKind
 {
-    public const string NAME = 'company_data';
+    public const string NAME = ExportKinds::DEFAULT;
 
     public function name(): string
     {

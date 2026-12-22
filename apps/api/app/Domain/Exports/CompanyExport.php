@@ -4,7 +4,6 @@ namespace App\Domain\Exports;
 
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\StartExport;
-use App\Domain\Exports\Kinds\CompanyData\CompanyDataExport;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
@@ -66,7 +65,7 @@ final class CompanyExport extends Model
     }
 
     /** Poslední export druhu `$kind` (a měsíce `$month`) firmy v kontextu; běžící je vždy ten poslední. */
-    public static function newest(string $kind = CompanyDataExport::NAME, ?string $month = null): ?self
+    public static function newest(string $kind = ExportKinds::DEFAULT, ?string $month = null): ?self
     {
         return self::query()->where('kind', $kind)->where('month', $month)->orderByDesc('created_at')->orderByDesc('id')->first();
     }

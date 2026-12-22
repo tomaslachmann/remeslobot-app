@@ -12,6 +12,9 @@ use App\Support\Registry\NamedRegistry;
  */
 final class ExportKinds extends NamedRegistry
 {
+    /** Druh, když volající jiný neřekne: všechna data firmy, „Odnes si všechno“ (#71). */
+    public const string DEFAULT = 'company_data';
+
     protected function kind(): string
     {
         return 'Druh exportu';

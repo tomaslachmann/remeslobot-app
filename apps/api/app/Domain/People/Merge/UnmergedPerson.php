@@ -143,7 +143,7 @@ final class UnmergedPerson
     {
         $current = PersonMerge::currentId($person->id);
         if ($current !== $person->id) {
-            throw new Rejection(self::MERGED, 'Člověk je sloučený s jiným, zapiš to k němu.', ['person_id' => $current]);
+            throw new Rejection(self::MERGED, 'Člověk je sloučený s jiným, zápis patří k němu.', ['person_id' => $current]);
         }
 
         return $person;

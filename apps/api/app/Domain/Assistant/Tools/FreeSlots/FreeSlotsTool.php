@@ -28,6 +28,8 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
+use App\Domain\Company\HomeBase\HomeBase;
+use App\Domain\Company\Membership;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\LocalDate;
@@ -49,9 +51,11 @@ use Carbon\CarbonImmutable;
  * ({@see WindowTravel}, #143). Jede se na ověřené místo realizace zakázky zákazníka ({@see TravelDestination});
  * s víc otevřenými zakázkami ji model řekne volitelným `job_id`. U okna jsou minuty jízdy od sousedních
  * termínů, aby rezervu určila Bára (ADR 0046). Co okna o dojezdu vědí a co se zjistit nepodařilo, říká `travel`.
+ * Kde okno ten den termín před sebou nebo po sobě nemá, počítá se cesta z výchozího místa řemeslníka a zpět;
+ * co o ní okna vědí (i že výchozí místo není známo), říká `home_travel` ({@see HomeTravelFact}).
  * Kalendář se čte v transakci firmy, geocoding a trasy až po ní.
  *
- * TODO(#746): eval na výsledek s dojezdy (pole `travel`, minuty u okna, `job_id`); evaly se teď nepouštějí.
+ * TODO(#746): eval na výsledek s dojezdy (pole `travel` a `home_travel`, minuty u okna, `job_id`); evaly se teď nepouštějí.
  *
  * Úspěšné volání je podklad kontroly `calendar_checked` (#1208): Bára se podívala do kalendáře, a do kterých dnů (#1179);
  * dny období před nejdřívějším začátkem jsou místo toho v `too_late_to_verify` ({@see CalendarEvidence}, #714).
@@ -78,8 +82,6 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         TravelDestination::NO_ADDRESS => 'zakázka zákazníka nemá adresu, kde se bude pracovat.',
         TravelDestination::UNVERIFIED_ADDRESS => 'adresu zakázky se nepodařilo ověřit na mapě.',
     ];
-
-    private const string HOME_NOT_COUNTED = ' Dojezd z domu nebo dílny řemeslníka okna nepočítají.';
 
     private const string JOB_ID_SCHEMA = '{"type":["string","null"],"description":"Otevřená zakázka zákazníka, ke které se na termín ptá (z open_jobs v kontextu nebo z list_open_jobs). Nutné, jen když jich má víc: podle její adresy se počítá dojezd."}';
 
@@ -146,9 +148,9 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         if ($read instanceof ToolOutcome) {
             return $read;
         }
-        [$company, $worker, $free, $legs] = $read;
+        [$company, $worker, $free, $legs, $home] = $read;
         // Síť, proto až po transakci.
-        $travelled = app(WindowTravel::class)->shorten($company->id, $legs, $free->minutes, $destination->placeId);
+        $travelled = app(WindowTravel::class)->shorten($company->id, $legs, $free->minutes, $destination->placeId, $home);
         $timezone = $company->timezone;
         $tooLate = self::tooLate($input, $timezone->localDate($free->earliest));
 
@@ -159,6 +161,7 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             ...($tooLate === null ? [] : ['too_late' => $tooLate]),
             'minutes' => $free->minutes,
             'travel' => self::travel($travelled->coverage, $destination->reason),
+            'home_travel' => HomeTravelFact::of($travelled->home),
             'windows' => array_map(fn (TravelledWindow $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes)->id, ...IsoTimeRange::toFieldsIn($window->during, $timezone), ...self::drive($window)], $travelled->windows),
         ]);
     }
@@ -193,10 +196,10 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
 
         return match ($coverage) {
             TravelCoverage::NoWindows => 'Ve dnech období od earliest_start nemá řemeslník žádné volné okno, takže dojezd nebylo k čemu počítat.'.($reason === null ? '' : " {$unknown}"),
-            TravelCoverage::NoNeighbours => 'V těchto dnech nemá řemeslník před žádným oknem ani po něm jiný termín, takže okna dojezd nezkracuje.'.self::HOME_NOT_COUNTED.($reason === null ? '' : " {$unknown}"),
-            TravelCoverage::Counted => 'Okna už počítají s dojezdem od termínu, který má řemeslník ten den před oknem, a k termínu po něm. drive_from_previous_minutes je u okna počet minut jízdy bez provozu od toho předchozího termínu k zákazníkovi, drive_to_next_minutes od zákazníka k dalšímu termínu; okno začíná nejdřív po dojezdu a končí tak, aby řemeslník další termín stihl. Rezervu k tomu nikdo nepřidal.'.self::HOME_NOT_COUNTED,
-            TravelCoverage::Incomplete => 'Okna počítají s dojezdem od termínu před oknem a k termínu po něm jen tam, kde šel zjistit: kde je u okna drive_from_previous_minutes nebo drive_to_next_minutes null, dojezd neznáš a okno je na té straně jen podle kalendáře. Čísla jsou minuty jízdy bez provozu mezi sousedním termínem a zákazníkem, rezervu k nim nikdo nepřidal.'.self::HOME_NOT_COUNTED,
-            TravelCoverage::NoDestination => "Okna jsou jen podle kalendáře, s dojezdem od ostatních termínů toho dne nepočítají. {$unknown}",
+            TravelCoverage::NoNeighbours => 'V těchto dnech nemá řemeslník před žádným oknem ani po něm jiný termín, takže okna dojezd od jiných termínů nezkracuje.'.($reason === null ? '' : " {$unknown}"),
+            TravelCoverage::Counted => 'Okna už počítají s dojezdem od termínu, který má řemeslník ten den před oknem, a k termínu po něm. drive_from_previous_minutes je u okna počet minut jízdy bez provozu od toho předchozího termínu k zákazníkovi, drive_to_next_minutes od zákazníka k dalšímu termínu; okno začíná nejdřív po dojezdu a končí tak, aby řemeslník další termín stihl. Rezervu k tomu nikdo nepřidal.',
+            TravelCoverage::Incomplete => 'Okna počítají s dojezdem od termínu před oknem a k termínu po něm jen tam, kde šel zjistit: kde je u okna drive_from_previous_minutes nebo drive_to_next_minutes null, dojezd neznáš a okno je na té straně jen podle kalendáře. Čísla jsou minuty jízdy bez provozu mezi sousedním termínem a zákazníkem, rezervu k nim nikdo nepřidal.',
+            TravelCoverage::NoDestination => "Okna s dojezdem od ostatních termínů toho dne nepočítají. {$unknown}",
         };
     }
 
@@ -213,9 +216,9 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
 
     /**
      * Čte ve firmě tahu. Místnost bez člověka nic nepodrží, proto ani kalendář nedostane (jako scénář firmy).
-     * Vrací chybu pro model, nebo firmu, řemeslníka, okna podle kalendáře a jejich sousední termíny.
+     * Vrací chybu pro model, nebo firmu, řemeslníka, okna podle kalendáře, jejich sousední termíny a výchozí místo řemeslníka.
      *
-     * @return ToolOutcome|array{Company, string, OfferableWindows, list<WindowLegs>}
+     * @return ToolOutcome|array{Company, string, OfferableWindows, list<WindowLegs>, HomeBase|null}
      */
     private function read(ToolRun $run, AppointmentKind $kind, InputDays $input): ToolOutcome|array
     {
@@ -235,6 +238,6 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             return ToolOutcome::error(self::CALENDAR_UNKNOWN);
         }
 
-        return [$company, $worker, $free, app(DayNeighbours::class)->of($worker, $free->windows, $timezone, $except)];
+        return [$company, $worker, $free, app(DayNeighbours::class)->of($worker, $free->windows, $timezone, $except), Membership::activeFor($worker)?->homeBase()];
     }
 }

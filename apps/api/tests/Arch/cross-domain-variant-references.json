@@ -275,7 +275,7 @@
         "app/Domain/SpendingCap/Thresholds/Hard/HardCapThreshold.php": {"Company/ReducedMode/Reasons/HardCap": ["name"]},
         "app/Domain/SpendingCap/Watch/CompanySpendWatch.php": {"Conversation/Kinds/TextAssistant": ["name"]},
         "app/Domain/Subscriptions/Overview/AccountOverview.php": {"SpendingCap/Thresholds/Hard": ["used"], "SpendingCap/Thresholds/Soft": ["used"]},
-        "app/Domain/Subscriptions/Payments/Live/LivePayments.php": {"Documents/PriceBases/Net": ["used"], "Documents/VatModes/Standard": ["used"]},
+        "app/Domain/Subscriptions/Payments/PriceWithVat.php": {"Documents/PriceBases/Net": ["used"], "Documents/VatModes/Standard": ["used"]},
         "app/Domain/Users/Actions/RegisterDevice.php": {"Push/Gateways/Apns": ["used"]},
         "app/Domain/Users/Devices/AnnounceNewDevice.php": {"Proposals/Subjects/Conversation": ["name"], "Proposals/Types/Notice": ["name", "name", "name"]},
         "app/Domain/Users/Email/AccountEmail.php": {"People/Identifiers/Email": ["used"]},

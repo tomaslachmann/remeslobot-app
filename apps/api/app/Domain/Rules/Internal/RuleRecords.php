@@ -102,7 +102,7 @@ final class RuleRecords
         $rule = LockedAggregate::find(Rule::class, $old->rule_id);
 
         if ($rule->state !== RuleState::Active || ! self::open($old->id)) {
-            throw new Rejection('rule_version_not_current', 'Dohoda jednoho z lidí se mezitím změnila. Zkus je sloučit znovu.');
+            throw new Rejection('rule_version_not_current', 'Dohoda jednoho z lidí se mezitím změnila.');
         }
         $conflicting = RuleConflicts::existing($draft, $now, null)?->selectRaw('params = ?::jsonb as same', [$old->params])->first();
         if ($conflicting === null) {
@@ -111,7 +111,7 @@ final class RuleRecords
             return;
         }
         if ($conflicting->same !== true) {
-            throw new Rejection('merge_rule_conflict', 'Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, nebo jednu z nich ukonči, a slouč znovu.', ['kind' => $old->kind]);
+            throw new Rejection('merge_rule_conflict', 'Oba mají vlastní dohodu stejného druhu s jiným nastavením. Sloučit je jde, až budou dohody stejné, nebo zůstane jen jedna z nich.', ['kind' => $old->kind]);
         }
         self::close($context, $rule, $old, $now);
     }
@@ -185,7 +185,7 @@ final class RuleRecords
     {
         $contradicted = self::contradicted($draft, $superseded);
         if ($ends !== null && array_diff(array_map(fn (RuleVersion $version) => $version->id, $contradicted), array_map(strtolower(...), $ends)) !== []) {
-            throw new Rejection('rule_contradicted_changed', 'Mezitím se dohody změnily a tahle by ukončila i dohodu, kterou karta neříká. Navrhni ji znovu.');
+            throw new Rejection('rule_contradicted_changed', 'Mezitím se dohody změnily a tahle by ukončila i dohodu, kterou karta neříká.');
         }
         foreach ($contradicted as $version) {
             self::close($context, LockedAggregate::find(Rule::class, $version->rule_id), $version, $now);

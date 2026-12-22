@@ -60,9 +60,11 @@ final readonly class ReminderTemplate extends MessageTemplate
     /**
      * Lhůta na potvrzení: po ní nabídka neplatí a připomínka nedává smysl.
      *
-     * TODO(#231): když řemeslník zvolí „ještě počkat“, lhůta se posune, ale připomínka už je
-     * stažená (stahuje se ve lhůtě, před eskalací). Novou připomínku nebo posun platnosti
-     * přinesou připomínky oběma stranám (#195, #231); tady se platnost bere jen při zařazení.
+     * Platnost se bere jen při zařazení a zprávě ve frontě se neposouvá. Když řemeslník zvolí „Ještě počkat“, lhůta
+     * termínu se posune a myšlení smí poslat novou připomínku s novou lhůtou (#231, podnět `appointment.hold_extended`):
+     * má nový klíč (verze termínu) a novou platnost. Starou, která do lhůty neodešla, fronta stáhla (`past_valid_until`)
+     * a jako „dnes už dostal“ se nepočítá (`Rechecks::withoutStale()`); tu, která by ještě čekala, stáhne
+     * `StillAwaitingRecheck` (jiná verze termínu).
      */
     public function validUntil(TemplateClaims $claims): ?CarbonImmutable
     {

@@ -46,7 +46,7 @@ beforeEach(function () {
  *
  * @param  array<string, mixed>  $overrides
  */
-function paidEvent(Company $company, string $subscriptionId, string $eventId = 'evt_1', array $overrides = []): string
+function paidPeriodEvent(Company $company, string $subscriptionId, string $eventId = 'evt_1', array $overrides = []): string
 {
     return json_encode([
         'id' => $eventId,
@@ -62,7 +62,7 @@ function paidEvent(Company $company, string $subscriptionId, string $eventId = '
 }
 
 /** Pošle syrové tělo; bez `$signature` s platným podpisem těla, s `false` bez hlavičky podpisu. */
-function postPayment(string $body, string|false|null $signature = null, string $uri = PAYMENT_WEBHOOK_URI): TestResponse
+function postPaymentWebhook(string $body, string|false|null $signature = null, string $uri = PAYMENT_WEBHOOK_URI): TestResponse
 {
     $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'];
     if ($signature !== false) {
@@ -72,7 +72,7 @@ function postPayment(string $body, string|false|null $signature = null, string $
     return test()->call('POST', $uri, [], [], [], $server, $body);
 }
 
-function prague(string $time): CarbonImmutable
+function paymentMoment(string $time): CarbonImmutable
 {
     return CarbonImmutable::parse($time, 'Europe/Prague');
 }
@@ -80,14 +80,14 @@ function prague(string $time): CarbonImmutable
 it('přijatá platba otevře firmě předplacené období od okamžiku platby', function () {
     $before = Subscriptions::of($this->company);
 
-    $response = postPayment(paidEvent($this->company, $this->subscriptionId))->assertNoContent();
+    $response = postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId))->assertNoContent();
 
     ApiContract::matches($response, 'post', PAYMENT_WEBHOOK_PATH);
     $subscription = Subscriptions::of($this->company);
     expect($before->paid_period_start)->toBeNull()
         ->and($before->paid_period_end)->toBeNull()
-        ->and($subscription->paid_period_start->equalTo(prague('2027-03-01 09:00')))->toBeTrue()
-        ->and($subscription->paid_period_end->equalTo(prague('2027-04-01 09:00')))->toBeTrue()
+        ->and($subscription->paid_period_start->equalTo(paymentMoment('2027-03-01 09:00')))->toBeTrue()
+        ->and($subscription->paid_period_end->equalTo(paymentMoment('2027-04-01 09:00')))->toBeTrue()
         ->and($subscription->version)->toBe(2)
         // Minuty jsou měsíční a platba je nemění; stav firmy po zaplacení řeší #320.
         ->and($subscription->minutes_used_month)->toBe($before->minutes_used_month)
@@ -101,12 +101,12 @@ it('přijatá platba otevře firmě předplacené období od okamžiku platby', 
 });
 
 it('opakovaný webhook se stejnou událostí nic nezmění', function () {
-    $body = paidEvent($this->company, $this->subscriptionId);
-    postPayment($body)->assertNoContent();
+    $body = paidPeriodEvent($this->company, $this->subscriptionId);
+    postPaymentWebhook($body)->assertNoContent();
     $first = Subscriptions::of($this->company);
 
-    postPayment($body)->assertNoContent();
-    postPayment($body)->assertNoContent();
+    postPaymentWebhook($body)->assertNoContent();
+    postPaymentWebhook($body)->assertNoContent();
 
     $subscription = Subscriptions::of($this->company);
     expect($subscription->paid_period_end->equalTo($first->paid_period_end))->toBeTrue()
@@ -116,30 +116,30 @@ it('opakovaný webhook se stejnou událostí nic nezmění', function () {
 });
 
 it('další platba před koncem období na ně naváže, po konci začne okamžikem platby', function () {
-    postPayment(paidEvent($this->company, $this->subscriptionId))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId))->assertNoContent();
 
-    postPayment(paidEvent($this->company, $this->subscriptionId, 'evt_2', ['paid_at' => '2027-03-28T08:00:00+01:00']))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId, 'evt_2', ['paid_at' => '2027-03-28T08:00:00+01:00']))->assertNoContent();
     $extended = Subscriptions::of($this->company);
-    postPayment(paidEvent($this->company, $this->subscriptionId, 'evt_3', ['paid_at' => '2027-06-10T12:00:00+02:00']))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId, 'evt_3', ['paid_at' => '2027-06-10T12:00:00+02:00']))->assertNoContent();
     $late = Subscriptions::of($this->company);
 
-    expect($extended->paid_period_start->equalTo(prague('2027-04-01 09:00')))->toBeTrue()
-        ->and($extended->paid_period_end->equalTo(prague('2027-05-01 09:00')))->toBeTrue()
-        ->and($late->paid_period_start->equalTo(prague('2027-06-10 12:00')))->toBeTrue()
-        ->and($late->paid_period_end->equalTo(prague('2027-07-10 12:00')))->toBeTrue()
+    expect($extended->paid_period_start->equalTo(paymentMoment('2027-04-01 09:00')))->toBeTrue()
+        ->and($extended->paid_period_end->equalTo(paymentMoment('2027-05-01 09:00')))->toBeTrue()
+        ->and($late->paid_period_start->equalTo(paymentMoment('2027-06-10 12:00')))->toBeTrue()
+        ->and($late->paid_period_end->equalTo(paymentMoment('2027-07-10 12:00')))->toBeTrue()
         ->and($late->version)->toBe(4);
 });
 
 it('roční platba otevře období na rok', function () {
-    postPayment(paidEvent($this->company, $this->subscriptionId, overrides: ['billing_period' => YearlyBilling::NAME, 'amount' => 603_790]))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId, overrides: ['billing_period' => YearlyBilling::NAME, 'amount' => 603_790]))->assertNoContent();
 
     $subscription = Subscriptions::of($this->company);
-    expect($subscription->paid_period_start->equalTo(prague('2027-03-01 09:00')))->toBeTrue()
-        ->and($subscription->paid_period_end->equalTo(prague('2028-03-01 09:00')))->toBeTrue();
+    expect($subscription->paid_period_start->equalTo(paymentMoment('2027-03-01 09:00')))->toBeTrue()
+        ->and($subscription->paid_period_end->equalTo(paymentMoment('2028-03-01 09:00')))->toBeTrue();
 });
 
 it('souběžné doručení téhož webhooku otevře období jen jednou', function () {
-    $body = paidEvent($this->company, $this->subscriptionId);
+    $body = paidPeriodEvent($this->company, $this->subscriptionId);
     $owner = DB::connection(Connections::OWNER);
     // Zámek idempotenčního klíče drží test, takže oba procesy dojdou až k zápisu a čekají na něj spolu.
     $key = TransactionLock::key('idempotency', $this->company->id.':subscription_payment:fake:evt_1');
@@ -167,7 +167,7 @@ it('souběžné doručení téhož webhooku otevře období jen jednou', functio
     }
 
     $subscription = Subscriptions::of($this->company);
-    expect($subscription->paid_period_end->equalTo(prague('2027-04-01 09:00')))->toBeTrue()
+    expect($subscription->paid_period_end->equalTo(paymentMoment('2027-04-01 09:00')))->toBeTrue()
         ->and($subscription->version)->toBe(2)
         ->and(CompanyActions::events($this->company, 'subscription.period_paid'))->toHaveCount(1);
 });
@@ -176,11 +176,11 @@ it('platba s předplatným jiné firmy nezmění žádnou z nich', function () {
     $other = Companies::create('Novák elektro');
     $otherSubscriptionId = Subscriptions::start($other)->data['subscription_id'];
 
-    postPayment(paidEvent($this->company, $otherSubscriptionId))->assertNoContent();
-    postPayment(paidEvent($other, $this->subscriptionId, 'evt_2'))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, $otherSubscriptionId))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($other, $this->subscriptionId, 'evt_2'))->assertNoContent();
     // Firma, která neexistuje, a předplatné, které neexistuje.
-    postPayment(paidEvent($this->company, (string) Str::uuid7(), 'evt_3'))->assertNoContent();
-    postPayment(paidEvent($this->company, $this->subscriptionId, 'evt_4', ['company_id' => (string) Str::uuid7()]))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, (string) Str::uuid7(), 'evt_3'))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId, 'evt_4', ['company_id' => (string) Str::uuid7()]))->assertNoContent();
 
     foreach ([$this->company, $other] as $company) {
         expect(Subscriptions::of($company)->paid_period_end)->toBeNull()
@@ -193,7 +193,7 @@ it('platba firmy otevře období jen jí', function () {
     $other = Companies::create('Novák elektro');
     Subscriptions::start($other);
 
-    postPayment(paidEvent($this->company, $this->subscriptionId))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId))->assertNoContent();
 
     expect(Subscriptions::of($this->company)->paid_period_end)->not->toBeNull()
         ->and(Subscriptions::of($other)->paid_period_end)->toBeNull();
@@ -202,36 +202,36 @@ it('platba firmy otevře období jen jí', function () {
 it('webhook s neplatným podpisem je odmítnut a nic nezapíše', function (Closure $post) {
     $invocations = CompanyActions::count($this->company, 'action_invocations');
 
-    $response = $post(paidEvent($this->company, $this->subscriptionId))->assertUnauthorized();
+    $response = $post(paidPeriodEvent($this->company, $this->subscriptionId))->assertUnauthorized();
 
     ApiContract::matches($response, 'post', PAYMENT_WEBHOOK_PATH);
     expect(Subscriptions::of($this->company)->paid_period_end)->toBeNull()
         ->and(CompanyActions::count($this->company, 'action_invocations'))->toBe($invocations);
 })->with([
-    'bez hlavičky podpisu' => [fn (string $body) => postPayment($body, false)],
-    'prázdný podpis' => [fn (string $body) => postPayment($body, '')],
-    'podpis jiným tajemstvím' => [fn (string $body) => postPayment($body, hash_hmac('sha256', $body, 'jine-tajemstvi'))],
-    'podpis jiného těla' => [fn (string $body) => postPayment($body, FakeGateway::signature(str_replace('60379', '1', $body)))],
+    'bez hlavičky podpisu' => [fn (string $body) => postPaymentWebhook($body, false)],
+    'prázdný podpis' => [fn (string $body) => postPaymentWebhook($body, '')],
+    'podpis jiným tajemstvím' => [fn (string $body) => postPaymentWebhook($body, hash_hmac('sha256', $body, 'jine-tajemstvi'))],
+    'podpis jiného těla' => [fn (string $body) => postPaymentWebhook($body, FakeGateway::signature(str_replace('60379', '1', $body)))],
     'bez nastaveného tajemství' => [function (string $body) {
         $signature = FakeGateway::signature($body);
         config([FakeGateway::SECRET_CONFIG => null]);
 
-        return postPayment($body, $signature);
+        return postPaymentWebhook($body, $signature);
     }],
 ]);
 
 it('s vypnutými platbami ani pro neznámého poskytovatele adresa neexistuje', function () {
-    $body = paidEvent($this->company, $this->subscriptionId);
+    $body = paidPeriodEvent($this->company, $this->subscriptionId);
 
-    postPayment($body, uri: '/api/webhooks/subscription-payments/unknown')->assertNotFound();
+    postPaymentWebhook($body, uri: '/api/webhooks/subscription-payments/unknown')->assertNotFound();
     Subscriptions::payments(false);
-    postPayment($body)->assertNotFound();
+    postPaymentWebhook($body)->assertNotFound();
 
     expect(Subscriptions::of($this->company)->paid_period_end)->toBeNull();
 });
 
 it('podepsaný webhook, který není přijatou platbou období, potvrdí a nic nezmění', function (array $overrides) {
-    postPayment(paidEvent($this->company, $this->subscriptionId, overrides: $overrides))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId, overrides: $overrides))->assertNoContent();
 
     expect(Subscriptions::of($this->company)->paid_period_end)->toBeNull()
         ->and(Subscriptions::of($this->company)->version)->toBe(1);

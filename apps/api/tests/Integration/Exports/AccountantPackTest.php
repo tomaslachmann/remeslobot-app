@@ -15,14 +15,17 @@ use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\Exports\Kinds\AccountantPack\CsvFile;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\People\Actions\ErasePerson;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\LocalDate;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
@@ -66,8 +69,9 @@ beforeEach(function () {
         CostOrigin::Spoken, null, null, null, $date, 20005, 'CZK', null, [], $description,
     ))->data['cost_id'];
     $this->start = fn (string $day): Result => ($this->run)(new StartExport(AccountantPack::NAME, LocalDate::fromString($day)));
-    /** Hotový balík za měsíc dne `$day`. @return array<string, string> jméno => obsah */
-    $this->pack = function (string $day): array {
+    /** Hotový balík za měsíc dne `$day`; `$render`: PDF dokladů se napřed vyrenderují. @return array<string, string> jméno => obsah */
+    $this->pack = function (string $day, bool $render = true): array {
+        $render && ($this->render)();
         $started = ($this->start)($day);
         expect($started->ok())->toBeTrue((string) $started->reason);
         $this->export = (string) $started->data['export_id'];
@@ -93,6 +97,12 @@ beforeEach(function () {
 });
 
 afterEach(fn () => File::deleteDirectory(config('files.root')));
+
+/** Číslo, DUZP a doplněk za měsíc z tabulky dokladů. @return list<list<string>> */
+function packedDocuments(array $entries): array
+{
+    return array_map(fn (array $row) => [$row[0], $row[1], $row[7]], packRows($entries['vydane-doklady.csv']));
+}
 
 /** @return list<list<string>> řádky tabulky bez hlavičky, přečtené jako v českém Excelu */
 function packRows(string $csv): array
@@ -226,9 +236,8 @@ it('doklad za už zabalený měsíc jde do dalšího balíku jako doplněk, a je
     $this->travelTo('2027-01-01 06:00:00');
     $december = ($this->pack)('2026-12-01');
 
-    $rows = [['2026000002', '30.10.2026', '10/2026'], ['2026000003', '10.11.2026', '']];
-    $facts = fn (array $entries) => array_map(fn (array $row) => [$row[0], $row[1], $row[7]], packRows($entries['vydane-doklady.csv']));
-    expect($facts($november))->toBe($rows)->and($facts($again))->toBe($rows)->and($facts($december))->toBe([])
+    $rows = [['2026000002', '30.10.2026', 'říjen 2026'], ['2026000003', '10.11.2026', '']];
+    expect(packedDocuments($november))->toBe($rows)->and(packedDocuments($again))->toBe($rows)->and(packedDocuments($december))->toBe([])
         ->and($november)->toHaveKeys(['doplnek/2026000002.isdoc', 'doklady/2026000003.isdoc'])->not->toHaveKey('doklady/2026000002.isdoc');
 });
 
@@ -244,6 +253,103 @@ it('znovu složený balík vlastního měsíce doklad obsahuje, další ho už j
     expect(packRows(($this->pack)('2026-10-01')['vydane-doklady.csv']))->toHaveCount(2);
     $this->travelTo('2026-12-01 06:00:00');
     expect(array_column(packRows(($this->pack)('2026-11-01')['vydane-doklady.csv']), 1))->toBe(['02.11.2026']);
+});
+
+it('listopad složený až po prosinci doplněk nezopakuje a znovu složený prosinec ho neztratí', function () {
+    ($this->invoice)('2026-10-05');
+    $this->travelTo('2026-11-01 06:00:00');
+    ($this->pack)('2026-10-01');
+    $this->travelTo('2026-11-20 10:00:00');
+    ($this->invoice)('2026-10-30');
+    ($this->invoice)('2026-11-10');
+    $this->travelTo('2027-01-01 06:00:00');
+    $december = ($this->pack)('2026-12-01');
+    $this->travelTo('2027-01-02 06:00:00');
+    $november = ($this->pack)('2026-11-01');
+    $again = ($this->pack)('2026-12-01');
+
+    $supplement = [['2026000002', '30.10.2026', 'říjen 2026']];
+    expect(packedDocuments($december))->toBe($supplement)->and(packedDocuments($again))->toBe($supplement)
+        ->and(packedDocuments($november))->toBe([['2026000003', '10.11.2026', '']]);
+});
+
+it('doklad, jehož PDF v balíku chybělo, zabalený není: přijde v dalším, a pak už ne', function () {
+    ($this->invoice)('2026-10-05');
+    $this->travelTo('2026-11-01 06:00:00');
+    $october = ($this->pack)('2026-10-01', render: false);
+    $this->travelTo('2026-12-01 06:00:00');
+    $november = ($this->pack)('2026-11-01');
+    ($this->spoken)('2026-12-01', 'Parkovné');
+    $this->travelTo('2027-01-01 06:00:00');
+
+    expect($october)->toHaveKey('doklady/2026000001.isdoc')->and($october['missing.txt'])->toContain('doklady/2026000001.pdf')
+        ->and(packedDocuments($november))->toBe([['2026000001', '05.10.2026', 'říjen 2026']])
+        ->and($november)->toHaveKeys(['doplnek/2026000001.pdf', 'doplnek/2026000001.isdoc'])->not->toHaveKey('missing.txt')
+        ->and(packedDocuments(($this->pack)('2026-12-01')))->toBe([]);
+});
+
+it('doklad vystavený před balíkem, který v něm přesto není, se neztratí', function () {
+    ($this->invoice)('2026-10-05');
+    $this->travelTo('2026-11-01 06:00:00');
+    ($this->pack)('2026-10-01');
+    // Vystavení začalo dřív, ale commitlo se až po čtení balíku.
+    $this->travelTo('2026-11-01 05:59:00');
+    ($this->invoice)('2026-10-31');
+    $this->travelTo('2026-12-01 06:00:00');
+
+    expect(packedDocuments(($this->pack)('2026-11-01')))->toBe([['2026000002', '31.10.2026', 'říjen 2026']]);
+});
+
+it('dobropis vystavený po balíku běžícího měsíce je v dalším jako doplněk se zápornou částkou', function () {
+    $invoice = ($this->invoice)('2026-10-05');
+    ($this->pack)('2026-10-01');
+    $this->travelTo('2026-10-25 10:00:00');
+    expect(CreditNotes::issue($this->company, $invoice, [CreditNotes::quantity(2, '1')], -65000)->ok())->toBeTrue();
+    $this->travelTo('2026-12-01 06:00:00');
+
+    $entries = ($this->pack)('2026-11-01');
+
+    expect(packRows($entries['vydane-doklady.csv']))->toBe([['D2026000001', '25.10.2026', 'Jan Novák', '-650,00', '0,00', '-650,00', '', 'říjen 2026']])
+        ->and($entries)->toHaveKeys(['doplnek/D2026000001.pdf', 'doplnek/D2026000001.isdoc']);
+});
+
+it('neúspěšný balík nic nezabalil: jeho měsíc doplněk nedává a obsah nemá', function () {
+    ($this->invoice)('2026-10-05');
+    $this->travelTo('2026-11-01 06:00:00');
+    $failed = (string) ($this->start)('2026-10-01')->data['export_id'];
+    (new BuildExport($this->company->id, $failed))->failed(new RuntimeException('disk'));
+    ($this->invoice)('2026-11-01');
+    $this->travelTo('2026-12-01 06:00:00');
+
+    expect(packedDocuments(($this->pack)('2026-11-01')))->toBe([['2026000002', '01.11.2026', '']])
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('company_export_items')->pluck('export_id')->all()))->toBe([$this->export]);
+});
+
+it('obsah balíku je zapsaný s ním, cizí firma ho nevidí a mimo akci ho nikdo nezapíše', function () {
+    $invoice = ($this->invoice)('2026-10-05');
+    ($this->pack)('2026-10-01');
+    $items = fn (string $company) => CompanyContext::run($company, fn () => DB::table('company_export_items')->get(['company_id', 'export_id', 'item_type', 'item_id'])->map(fn (object $row) => (array) $row)->all());
+    $row = ['company_id' => $this->company->id, 'export_id' => $this->export, 'item_type' => 'document', 'item_id' => $invoice];
+
+    expect($items($this->company->id))->toBe([$row])
+        ->and($items(GoldenDocuments::company(false)->id))->toBe([])
+        ->and(fn () => CompanyContext::run($this->company->id, fn () => DB::table('company_export_items')->insert([...$row, 'id' => (string) Str::uuid7(), 'item_id' => (string) Str::uuid7()])))
+        ->toThrow(QueryException::class);
+});
+
+it('po výmazu zákazníka nese doklad dál odběratele a náklad jen neutrální název zakázky', function () {
+    $invoice = ($this->invoice)('2026-10-05');
+    $job = DocumentDrafts::load($this->company, $invoice)->job_id;
+    ($this->receipt)('2026-10-12', ($this->photo)('hornbach'), job: $job);
+    ($this->render)();
+    $erased = CompanyActions::run($this->company, new ErasePerson(Jobs::load($this->company, $job)->customer_person_id), actor: $this->owner);
+    expect($erased->ok())->toBeTrue((string) $erased->reason);
+
+    $entries = ($this->pack)('2026-10-01');
+
+    expect(array_column(packRows($entries['vydane-doklady.csv']), 2))->toBe(['Jan Novák'])
+        ->and(array_column(packRows($entries['naklady.csv']), 5))->toBe(['Zakázka'])
+        ->and(array_keys($entries))->toBe(['doklady/2026000001.isdoc', 'doklady/2026000001.pdf', 'naklady.csv', 'uctenky/001.png', 'vydane-doklady.csv']);
 });
 
 it('fotka, kterou nejde přečíst, balík nezastaví: řekne to tabulka, missing.txt i oznámení', function () {
@@ -269,6 +375,10 @@ it('balík, export všech dat a balík jiného měsíce na sebe nečekají, tý�
         ->and(($this->start)('2026-09-01')->data['started'])->toBeTrue()
         ->and(($this->run)(new StartExport)->data['started'])->toBeTrue()
         ->and(($this->run)(new StartExport)->data['started'])->toBeFalse();
+});
+
+it('export všech dat měsíc nezná a tiše ho nezahodí', function () {
+    expect(fn () => ($this->run)(new StartExport(month: LocalDate::fromString('2026-10-01'))))->toThrow(LogicException::class, 'bez období');
 });
 
 it('neúspěch: oznámení řekne, který balík se nepodařilo připravit', function () {

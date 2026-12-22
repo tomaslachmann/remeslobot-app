@@ -3,8 +3,11 @@
 namespace App\Domain\Exports\Archive;
 
 use App\Domain\Exports\Parts\ExportPart;
+use Closure;
 use LogicException;
+use PDOException;
 use RuntimeException;
+use Throwable;
 use ZipArchive;
 
 /**
@@ -34,6 +37,9 @@ final class ExportArchive
 
     /** @var list<string> */
     private array $missing = [];
+
+    /** @var array<string, list<string>> */
+    private array $items = [];
 
     /** @param  string  $directory  prázdný pracovní adresář jen pro tento archiv */
     public function __construct(private readonly string $directory)
@@ -82,6 +88,43 @@ final class ExportArchive
     public function missingCount(): int
     {
         return count($this->missing);
+    }
+
+    /**
+     * Záznam `$id` druhu `$type` archiv opravdu nese. Hlásí to jen část, která podle obsahu dřívějších exportů pozná, co
+     * už předala (balík pro účetní, #301), a až když ho má v archivu celý.
+     */
+    public function carries(string $type, string $id): void
+    {
+        $this->items[$type][] = $id;
+    }
+
+    /** @return array<string, list<string>> druh záznamu => ID, které archiv nese ({@see self::carries()}) */
+    public function items(): array
+    {
+        return $this->items;
+    }
+
+    /**
+     * Přečte pro část jednu věc do archivu; co nejde (poškozený snímek, obsah chybí v úložišti), nahlásí a vrátí
+     * `null`. Chyba databáze není vada té věci: projde ven a úloha to zkusí znovu. Zápis do archivu sem nepatří.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $read
+     * @return T|null
+     */
+    public static function attempt(Closure $read): mixed
+    {
+        try {
+            return $read();
+        } catch (PDOException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
     }
 
     /** Dopíše výčet chybějícího, zavře ZIP a vrátí jeho cestu v pracovním adresáři. */

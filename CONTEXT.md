@@ -1061,7 +1061,7 @@ _Kód_: CompanyExport, `ExportPart`
 _Avoid_: záloha, balík pro účetní (to je výběr dokladů a nákladů za měsíc), dump
 
 **Balík pro účetní**:
-Archiv ZIP za jeden měsíc, který řemeslník předá účetní: vystavené doklady podle data plnění (PDF a ISDOC), jejich tabulka, tabulka nákladů podle data nákupu a fotky účtenek. Skládá se a stahuje stejně jako export; měsíc bez dokladů i nákladů ho nemá. Doklad vystavený až po balíku svého měsíce jde do dalšího balíku jako **doplněk**. Zrušené náklady v něm nejsou.
+Archiv ZIP za jeden měsíc, který řemeslník předá účetní: vystavené doklady podle data plnění (PDF a ISDOC), jejich tabulka, tabulka nákladů podle data nákupu a fotky účtenek. Skládá se a stahuje stejně jako export; měsíc bez dokladů i nákladů ho nemá. Doklad, který balík svého měsíce nenesl (vystavený až po něm, nebo bez PDF), jde do dalšího balíku jako **doplněk**. Zrušené náklady v něm nejsou.
 _Kód_: AccountantPack
 _Avoid_: účetní export, uzávěrka
 

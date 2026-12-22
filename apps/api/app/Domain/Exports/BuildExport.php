@@ -36,13 +36,7 @@ final class BuildExport implements ShouldQueue
 
     public int $tries = 3;
 
-    /**
-     * Nejdelší běh, který dovolí `retry_after` fronty.
-     *
-     * TODO(#1622): fronta `default` má jediný worker a jdou přes ni i zprávy zákazníkům a push. S doklady ji export drží
-     * vteřiny (i s fotkami účtenek za měsíc, #301), se všemi soubory by to byly minuty: před nimi potřebuje
-     * export vlastní frontu a worker.
-     */
+    /** Nejdelší běh, který dovolí `retry_after` fronty. */
     public int $timeout = 180;
 
     /** @var list<int> */
@@ -66,7 +60,7 @@ final class BuildExport implements ShouldQueue
         }
         $expiresAt = CarbonImmutable::now()->addHours(CompanyExport::VALID_HOURS)->startOfSecond();
         $store->publish($this->companyId, $this->exportId, $archive, $expiresAt);
-        $this->finish($actions, $store, new FinishExport($this->exportId, $expiresAt, $archive->missingCount()));
+        $this->finish($actions, $store, new FinishExport($this->exportId, $expiresAt, $archive->missingCount(), $archive->items()));
         $this->announce($this->export(), $announce);
     }
 

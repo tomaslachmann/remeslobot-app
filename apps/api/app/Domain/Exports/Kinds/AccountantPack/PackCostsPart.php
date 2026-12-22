@@ -7,7 +7,6 @@ use App\Domain\Company\Company;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\Text\CostText;
 use App\Domain\Exports\Archive\ExportArchive;
-use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
@@ -103,7 +102,7 @@ final readonly class PackCostsPart implements ExportPart
             throw new LogicException('Náklad odkazuje na soubor, který firma nemá.');
         }
         $name = $path.'.'.(MimeTypes::getDefault()->getExtensions($mime)[0] ?? 'bin');
-        $stream = DocumentsPart::attempt(fn () => $this->files->read($system, $fileId, $type, $subject));
+        $stream = ExportArchive::attempt(fn () => $this->files->read($system, $fileId, $type, $subject));
         if ($stream === null) {
             $archive->missing($name, self::PHOTO_MISSING);
 

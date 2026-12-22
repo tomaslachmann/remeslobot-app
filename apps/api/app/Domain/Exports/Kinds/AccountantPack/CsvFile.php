@@ -2,6 +2,7 @@
 
 namespace App\Domain\Exports\Kinds\AccountantPack;
 
+use App\Domain\Units\Money\MoneyInput;
 use App\Support\Time\LocalDate;
 use RuntimeException;
 
@@ -46,7 +47,10 @@ final class CsvFile
         return $text !== '' && str_contains('=+-@', $text[0]) ? "'{$text}" : $text;
     }
 
-    /** Haléře jako číslo s čárkou („-1234,50“), jen celočíselně; neznámá částka je prázdná buňka. */
+    /**
+     * Haléře jako číslo s čárkou („-1234,50“), jen celočíselně; neznámá částka je prázdná buňka. Dělí se vždy stem, i
+     * u měny bez setin (JPY): v setinách ji zapsal vstup nákladu ({@see MoneyInput}).
+     */
     public static function money(?int $amount): string
     {
         return $amount === null ? '' : sprintf('%s%d,%02d', $amount < 0 ? '-' : '', abs(intdiv($amount, 100)), abs($amount % 100));

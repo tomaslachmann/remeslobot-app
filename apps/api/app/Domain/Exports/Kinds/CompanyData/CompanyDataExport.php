@@ -8,6 +8,7 @@ use App\Domain\Exports\Kinds\ExportKind;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Parts\ExportParts;
 use App\Support\Time\LocalDate;
+use LogicException;
 
 /** Všechna data firmy, „Odnes si všechno“ (#71): všechny části z registru {@see ExportParts}, bez období. */
 final readonly class CompanyDataExport implements ExportKind
@@ -21,7 +22,7 @@ final readonly class CompanyDataExport implements ExportKind
 
     public function admit(?LocalDate $month): ?LocalDate
     {
-        return null;
+        return $month === null ? null : throw new LogicException('Export všech dat je bez období.');
     }
 
     public function parts(CompanyExport $export): array

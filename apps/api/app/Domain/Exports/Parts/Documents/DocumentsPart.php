@@ -10,10 +10,7 @@ use App\Domain\Documents\Rendering\RenderedPdf;
 use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Support\Tenancy\CompanyContext;
-use Closure;
 use LogicException;
-use PDOException;
-use Throwable;
 
 /**
  * Vystavené doklady všech typů (#71): ke každému uložené PDF ({@see RenderedPdf}, nic se nerenderuje) a ISDOC
@@ -57,19 +54,23 @@ final readonly class DocumentsPart implements ExportPart
     /** Tištěné číslo dokladu do jména souboru. Nezávisí na snímku; doklad bez čísla nebo roku řady se pojmenuje svým ID. */
     public static function numberOf(string $company, string $id): string
     {
-        return self::attempt(fn () => CompanyContext::run($company, fn () => IssuedPayment::numberOf(Document::query()->findOrFail($id)))) ?? $id;
+        return ExportArchive::attempt(fn () => CompanyContext::run($company, fn () => IssuedPayment::numberOf(Document::query()->findOrFail($id)))) ?? $id;
     }
 
-    /** Zapíše ISDOC a PDF dokladu `$id` jako `$path` s příponou; sdílí to balík pro účetní (#301). */
-    public function add(Actor $system, ExportArchive $archive, string $id, string $path): void
+    /**
+     * Zapíše ISDOC a PDF dokladu `$id` jako `$path` s příponou; sdílí to balík pro účetní (#301). Vrátí, jestli je
+     * v archivu PDF, tedy doklad sám.
+     */
+    public function add(Actor $system, ExportArchive $archive, string $id, string $path): bool
     {
         $this->addIsdoc($system->companyId ?? throw new LogicException('Export patří firmě.'), $archive, $id, "{$path}.isdoc");
-        $this->addPdf($system, $archive, $id, "{$path}.pdf");
+
+        return $this->addPdf($system, $archive, $id, "{$path}.pdf");
     }
 
     private function addIsdoc(string $company, ExportArchive $archive, string $id, string $name): void
     {
-        $isdoc = self::attempt(fn () => CompanyContext::run($company, fn () => IsdocWriter::write(Document::query()->findOrFail($id))));
+        $isdoc = ExportArchive::attempt(fn () => CompanyContext::run($company, fn () => IsdocWriter::write(Document::query()->findOrFail($id))));
         if ($isdoc === null) {
             $archive->missing($name, self::ISDOC_MISSING);
 
@@ -78,40 +79,20 @@ final readonly class DocumentsPart implements ExportPart
         $archive->addText($name, $isdoc);
     }
 
-    private function addPdf(Actor $system, ExportArchive $archive, string $id, string $name): void
+    private function addPdf(Actor $system, ExportArchive $archive, string $id, string $name): bool
     {
-        $file = self::attempt(fn () => $this->pdf->read($system, $id));
+        $file = ExportArchive::attempt(fn () => $this->pdf->read($system, $id));
         if ($file === null) {
             $archive->missing($name, self::PDF_MISSING);
 
-            return;
+            return false;
         }
         try {
             $archive->addStream($name, $file->stream);
         } finally {
             fclose($file->stream);
         }
-    }
 
-    /**
-     * Přečte jednu věc do archivu (i části balíku pro účetní); co nejde (poškozený snímek, obsah chybí
-     * v úložišti), nahlásí a vrátí `null`. Chyba databáze není vada té věci: projde ven a úloha to zkusí znovu. Zápis do archivu sem nepatří.
-     *
-     * @template T
-     *
-     * @param  Closure(): T  $read
-     * @return T|null
-     */
-    public static function attempt(Closure $read): mixed
-    {
-        try {
-            return $read();
-        } catch (PDOException $e) {
-            throw $e;
-        } catch (Throwable $e) {
-            report($e);
-
-            return null;
-        }
+        return true;
     }
 }

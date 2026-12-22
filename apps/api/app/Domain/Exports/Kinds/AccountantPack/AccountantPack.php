@@ -84,7 +84,7 @@ final readonly class AccountantPack implements ExportKind
     }
 
     /** Měsíc s rokem česky („říjen 2026“). */
-    private static function spoken(LocalDate $month): string
+    public static function spoken(LocalDate $month): string
     {
         $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'LLLL yyyy');
         $text = $formatter->format(new DateTimeImmutable((string) $month, new DateTimeZone('UTC')));

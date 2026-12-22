@@ -57,6 +57,7 @@ use Tests\Support\Rooms;
  * | táž, řemeslník ji do odeslání vyřídí (jakkoli, i „zaplatil“, i v téže sekundě) | zařazená stejně neodejde; jeho odpověď má Bára ve složce zákazníka i zakázky (`answered_customer_money_notes`) |
  * | řemeslník odpoví až po stažení zařazené připomínky | odpověď probudí myšlení nad zákazníkem |
  * | poznámka čeká v místnosti sloučené do zákazníkovy | drží stejně; odpověď na ni je ve složce |
+ * | odpověď na poznámku, která není o penězích | mezi odpověďmi o penězích ve složce není |
  * | zákazník po zařazení napíše a poznámka vznikne | stažená pro poznámku, ne „zákazník napsal“ |
  * | potvrzená zpráva (`confirmed_at`): poznámka čeká / byla vyřízená před souhlasem | stažená bez nové otázky / odejde |
  * | karta připomínky čeká, přijde poznámka, řemeslník kartu schválí | nic neodejde, karta skončí s důvodem |
@@ -197,6 +198,12 @@ it('odpověď na poznámku až po stažení zařazené připomínky probudí my�
     InvoiceReminders::consume();
 
     expect(Proposals::settledCue($this->company, $note)?->only(['subject_type', 'subject_id']))->toBe(['subject_type' => CueSubject::ROOM, 'subject_id' => $this->room]);
+});
+
+it('odpověď na poznámku, která není o penězích, Bára mezi odpověďmi o penězích nemá', function () {
+    Proposals::answer($this->company, $this->tradesman, moneyNoteRaised($this->company, $this->room, ['about_money' => false]), ['text' => 'Nezaplatil.']);
+
+    expect(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'])->not->toHaveKey(AnsweredMoneyNotes::NAME);
 });
 
 it('poznámka v místnosti sloučené do zákazníkovy drží připomínku stejně a odpověď na ni je ve složce', function () {

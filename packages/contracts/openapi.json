@@ -6447,7 +6447,7 @@
             },
             "get": {
                 "operationId": "companies.rooms.assignment.preview",
-                "description": "Co by vr\u00e1cen\u00ed te\u010f ud\u011blalo, ve tvaru jeho v\u00fdsledku; nic nezm\u011bn\u00ed. `moved_count` je po\u010det zpr\u00e1v, kter\u00e9 by se vr\u00e1tily, `withdrawn_messages` jsou za\u0159azen\u00e9 odpov\u011bdi par\u0165\u00e1ka, kter\u00e9 by se zastavily. Ne\u017e \u0159emesln\u00edk potvrd\u00ed, m\u016f\u017ee zpr\u00e1va odej\u00edt: plat\u00ed a\u017e v\u00fdsledek vr\u00e1cen\u00ed. Nep\u0159i\u0159azen\u00e1 m\u00edstnost vr\u00e1t\u00ed `room_not_assigned`, m\u00edstnost slou\u010den\u00e9ho \u010dlov\u011bka `person_merged`.",
+                "description": "Co by vr\u00e1cen\u00ed te\u010f ud\u011blalo, ve tvaru jeho v\u00fdsledku; nic nezm\u011bn\u00ed. `moved_count` je po\u010det zpr\u00e1v z historie, kter\u00e9 by se vr\u00e1tily (bez t\u011bch, kter\u00e9 \u0159emesln\u00edk vzal zp\u011bt), `withdrawn_messages` jsou za\u0159azen\u00e9 odpov\u011bdi par\u0165\u00e1ka, kter\u00e9 by se zastavily. Ne\u017e \u0159emesln\u00edk potvrd\u00ed, m\u016f\u017ee zpr\u00e1va odej\u00edt: plat\u00ed a\u017e v\u00fdsledek vr\u00e1cen\u00ed. Nep\u0159i\u0159azen\u00e1 m\u00edstnost vr\u00e1t\u00ed `room_not_assigned`, m\u00edstnost slou\u010den\u00e9ho \u010dlov\u011bka `person_merged`.",
                 "summary": "N\u00e1hled vr\u00e1cen\u00ed p\u0159i\u0159azen\u00ed p\u016fvodn\u00ed m\u00edstnosti",
                 "tags": [
                     "RoomAssignment"

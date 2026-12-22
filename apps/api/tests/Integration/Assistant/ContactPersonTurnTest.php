@@ -116,7 +116,7 @@ it('kontaktní osobě nejde částka zákazníkovy faktury: model se nezavolá, 
         ->and($sent)->toHaveCount(1)
         ->and($sent[0]->body)->toEndWith(ReplyTurns::HANDOFF_TEXT)->not->toContain(CONTACT_TURN_AMOUNT)
         ->and($sent[0]->reply_to_id)->toBe($message)
-        ->and(Turns::handoffs($this->scene->company))->toBe([Turns::handoff($turn, 'contact_person', customerNotified: true)]);
+        ->and(Turns::handoffs($this->scene->company))->toEqual([Turns::handoff($turn, 'contact_person', customerNotified: true)]);
     Outbound::dispatch('2026-11-09 10:05');
     expect(array_last(Outbound::sms())['phone'])->toBe(CONTACT_TURN_PHONE);
 });
@@ -142,7 +142,7 @@ it('zprávy zákazníka i kontaktní osoby v jedné dávce model nedostane', fun
 
     expect($model->prompts())->toBe([])
         ->and(implode(' ', ($this->bodies)((string) $received->roomId)))->not->toContain(CONTACT_TURN_AMOUNT)
-        ->and(Turns::handoffs($this->scene->company))->toBe([Turns::handoff(($this->lastTurn)(), 'contact_person', customerNotified: true)]);
+        ->and(Turns::handoffs($this->scene->company))->toEqual([Turns::handoff(($this->lastTurn)(), 'contact_person', customerNotified: true)]);
 })->with(['poslední ona' => [[CONTACT_TURN_CUSTOMER, CONTACT_TURN_PHONE]], 'poslední zákazník' => [[CONTACT_TURN_PHONE, CONTACT_TURN_CUSTOMER]]]);
 
 it('navazující tah na zprávu kontaktní osoby model nezavolá: nic jí neodejde a řemeslník to ví z předání', function () {
@@ -157,5 +157,5 @@ it('navazující tah na zprávu kontaktní osoby model nezavolá: nic jí neodej
     expect($model->prompts())->toBe([])
         ->and(($this->bodies)($room))->toBe($before)
         ->and(Turns::handoffs($this->scene->company))->toHaveCount(2)
-        ->and(array_last(Turns::handoffs($this->scene->company)))->toBe(Turns::handoff($turn, 'contact_person', customerNotified: false));
+        ->and(array_last(Turns::handoffs($this->scene->company)))->toEqual(Turns::handoff($turn, 'contact_person', customerNotified: false));
 });

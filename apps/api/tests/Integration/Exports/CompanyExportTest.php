@@ -38,6 +38,9 @@ uses(CleanDatabase::class);
  */
 
 beforeEach(function () {
+    // Archivy má každý test ve své složce: části sady běží souběžně nad sdíleným úložištěm souborů.
+    $this->objects = config('files.root');
+    config(['files.root' => sys_get_temp_dir().'/company-export-'.Str::uuid7()]);
     Queue::fake([RenderDocumentPdf::class, ScanFileObject::class, BuildExport::class]);
     ['token' => $this->token, 'company' => $this->companyId, 'user' => $this->user] = CompanyDetailsApi::owner($this);
     $this->company = Companies::find($this->companyId);
@@ -79,7 +82,7 @@ beforeEach(function () {
     };
 });
 
-afterEach(fn () => File::deleteDirectory(config('files.root').'/exports'));
+afterEach(fn () => File::deleteDirectory(config('files.root')));
 
 /** Registr s částmi `$parts` místo skutečných. */
 function exportOnly(ExportPart ...$parts): void
@@ -235,7 +238,7 @@ it('doklad bez PDF export nezastaví: ISDOC v něm je a PDF vyjmenuje missing.tx
     'obsah v úložišti chybí' => [function ($test): void {
         ($test->render)();
         $key = DB::connection(Connections::OWNER)->table('file_objects')->value('storage_key');
-        $files = array_filter(File::allFiles(config('files.root')), fn ($file) => str_contains($file->getPathname(), (string) $key));
+        $files = array_filter(File::allFiles($test->objects), fn ($file) => str_contains($file->getPathname(), (string) $key));
         expect($files)->not->toBe([]);
         File::delete(array_map(fn ($file) => $file->getPathname(), $files));
     }],

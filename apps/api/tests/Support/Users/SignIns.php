@@ -22,7 +22,7 @@ final class SignIns
 
     /**
      * Přijetí souhlasů tak, jak ho pošle mobil (#177): každý s verzí a otiskem aktuálního
-     * znění a k tomu texty obrazovky registrace. Otisk test počítá sám z obsahu znění.
+     * znění a k tomu texty obrazovky registrace, rod a e-mail. Otisk test počítá sám z obsahu znění.
      * Bez jmen (existující uživatel) nepošle nic.
      *
      * @param  list<string>  $consents
@@ -38,6 +38,7 @@ final class SignIns
 
         return [
             'gender' => 'female',
+            'email' => 'jana.hajkova@example.cz',
             'consents' => array_map(fn (string $name) => ['name' => $name, ...self::reference($registry->get($name)->current())], $consents),
             'registration_texts' => self::reference(app(RegistrationScreen::class)->current()),
         ];

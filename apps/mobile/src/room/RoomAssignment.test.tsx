@@ -27,6 +27,8 @@ const ASSIGN = `${ROOM}/assignment`;
 const OPEN = 'Přiřadit člověka';
 const CREATE = 'Založit a přiřadit';
 const NAME = 'Jméno nového člověka';
+const RETURN = 'Vrátit přiřazení';
+const TAKEN = 'Tato místnost už má přiřazeného člověka.';
 
 /** Místnost po hovoru ze skrytého čísla: bez člověka a bez kanálu. */
 const hiddenRoom: Room = { ...room, person: null, jobs: [], channels: [], reply_channel: null, reply_mode: null };
@@ -116,6 +118,47 @@ it('výběr člověka přiřadí místnost jemu; Bára hned řekne, kolik zpráv
   expect(textsOf(screen).some((text) => text.startsWith('Zprávy z místnosti'))).toBe(false);
 });
 
+/** Místnost, kterou řemeslník (`taken`: někdo jiný) přiřadil a pak její přiřazení vrátil. */
+async function assignAndReturn(taken: boolean) {
+  let owned = false;
+  const { services } = fakeServices((request) => {
+    if (request.path.endsWith('/messages')) return { status: 200, body: { messages: [unanswered] } };
+    if (request.path === PEOPLE) return { status: 200, body: { people: companyPeople, next_after: null } };
+    if (request.path === ASSIGN) {
+      if (request.method !== 'GET') owned = request.method === 'POST';
+      if (request.method === 'POST') return taken ? { status: 422, body: { code: 'room_already_assigned', message: TAKEN } } : assignment(3, []);
+
+      return { status: 200, body: { room_id: roomId, target_room_id: 'room-target', moved_count: 3, sent_messages: [], possibly_sent_messages: [], withdrawn_messages: [] } };
+    }
+
+    return { status: 200, body: owned ? { ...room, id: 'room-target', assigned_rooms: [{ id: roomId, assigned_at: null }] } : hiddenRoom };
+  });
+  provideServices(services);
+  const screen = await openSheet();
+  await tap(buttonNamed(screen, 'Jana Horáková, +420 777 123 456'));
+  await settle();
+  const before = textsOf(screen);
+  await tap(buttonNamed(screen, RETURN));
+  await settle();
+  const sheet = byType(screen, 'Modal')[0];
+  await tap(sheet === undefined ? undefined : buttonNamed(sheet, RETURN));
+  await settle();
+
+  return { screen, before };
+}
+
+it.each([
+  ['přiřadil ho sám', false, 'Zprávy z místnosti (3) má teď Jana Horáková. Bez odpovědi nezůstala žádná.'],
+  ['mezitím ho přiřadil někdo jiný', true, TAKEN],
+])('po vrácení přiřazení věta o něm zmizí a místnost jde přiřadit znovu: %s', async (_, taken, sentence) => {
+  const { screen, before } = await assignAndReturn(taken);
+
+  expect(before).toContain(sentence);
+  expect(textsOf(screen)).toContain('Přiřazení je vrácené');
+  expect(textsOf(screen)).not.toContain(sentence);
+  expect(buttonNamed(screen, OPEN)).toBeDefined();
+});
+
 it('člověk bez jména se v seznamu ukáže identifikátorem a věta po přiřazení taky', async () => {
   serveUnassigned({ assigned: () => assignment(1, []) });
   const screen = await openSheet();
@@ -186,11 +229,10 @@ it('během přiřazení jsou všechny řádky lidí neaktivní', async () => {
 });
 
 it('souběh: místnost mezitím přiřadil někdo jiný; věta serveru zůstane, i když místnost už člověka má, dokud ji řemeslník neodklepne', async () => {
-  const sentence = 'Tato místnost už má přiřazeného člověka.';
   const { server, services } = fakeServices((request) => {
     if (request.path.endsWith('/messages')) return { status: 200, body: { messages: [unanswered] } };
     if (request.path === PEOPLE) return { status: 200, body: { people: companyPeople, next_after: null } };
-    if (request.path === ASSIGN) return { status: 422, body: { code: 'room_already_assigned', message: sentence } };
+    if (request.path === ASSIGN) return { status: 422, body: { code: 'room_already_assigned', message: TAKEN } };
 
     return { status: 200, body: server.requests.some(({ path }) => path === ASSIGN) ? room : hiddenRoom };
   });
@@ -200,10 +242,10 @@ it('souběh: místnost mezitím přiřadil někdo jiný; věta serveru zůstane,
   await settle();
 
   expect(header(screen)).toBe('Jana Horáková, Místnost · Horáková vidí tvoje i Bářiny zprávy');
-  expect(textsOf(screen)).toContain(sentence);
+  expect(textsOf(screen)).toContain(TAKEN);
   expect(buttonNamed(screen, OPEN)).toBeUndefined();
   await tap(buttonNamed(screen, 'Rozumím'));
-  expect(textsOf(screen)).not.toContain(sentence);
+  expect(textsOf(screen)).not.toContain(TAKEN);
 });
 
 it('odmítnutí serveru se ukáže v listu, místnost zůstane bez člověka a další pokus je nová akce', async () => {

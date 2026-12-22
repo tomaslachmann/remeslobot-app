@@ -1724,7 +1724,8 @@ export interface paths {
          *     a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465). `sign_off` je podpis čtoucího člena
          *     („Jan Hájek, Hájek podlahy“, u účtu bez jména jen firma, firma stejná jako jméno se vynechá), který „Píšu sám“ ukáže
          *     na konci textu, dokud je zpráva v místnosti první: člověk nenapsal a žádná zpráva mu nedošla ani nečeká (#1591).
-         *     Psaní ho k textu nepřidává, odejde, co aplikace pošle; jinak chybí.
+         *     Psaní ho k textu nepřidává, odejde, co aplikace pošle; jinak chybí. `assigned_rooms` jsou původní místnosti bez
+         *     člověka přiřazené do téhle, od naposledy přiřazené: jejich přiřazení jde vrátit (#479); bez nich chybí.
          */
         get: operations["companies.rooms.show"];
         put?: never;
@@ -1869,7 +1870,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Náhled vrácení přiřazení původní místnosti
+         * @description Co by vrácení teď udělalo, ve tvaru jeho výsledku; nic nezmění. `moved_count` je počet zpráv z historie, které by se vrátily (bez těch, které řemeslník vzal zpět), `withdrawn_messages` jsou zařazené odpovědi parťáka, které by se zastavily. Než řemeslník potvrdí, může zpráva odejít: platí až výsledek vrácení. Nepřiřazená místnost vrátí `room_not_assigned`, místnost sloučeného člověka `person_merged`.
+         */
+        get: operations["companies.rooms.assignment.preview"];
         put?: never;
         /**
          * Přiřadí anonymní místnost
@@ -2020,6 +2025,27 @@ export interface paths {
          *     ať ji Vonage zopakuje.
          */
         post: operations["webhooks.vonage.messages.status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/calendar/window/busy-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zapíše celé okno jako obsazený čas přihlášeného člena, bez důvodu; zákazníkům se pak nenabízí. Nic se nepřesouvá
+         *     ani neruší a nikomu se nic neposílá. Okno leží v jednom dni firmy; už skončené je 422 `busy_time_in_past`,
+         *     okno, které už celé volné není, 422 `window_not_free`, a okno, u kterého kalendář některý zdroj nezná, 422 `window_unknown`
+         */
+        post: operations["companies.calendar.window.busy-time"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3775,7 +3801,7 @@ export interface components {
          * @description Kódy odmítnutí, podle kterých aplikace jedná (`Rejection.code`). Výčet je otevřený: server může poslat i jiný kód.
          * @enum {string}
          */
-        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "invalid_email" | "email_unverified" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched" | "export_expired";
+        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "invalid_email" | "email_unverified" | "signing_key_exists" | "room_already_assigned" | "room_not_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched" | "export_expired";
         /**
          * ReplyMode
          * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).
@@ -3879,6 +3905,10 @@ export interface components {
             reply_mode: "normal" | "silent" | null;
             morning_at?: string;
             sign_off?: string;
+            assigned_rooms?: {
+                id: string;
+                assigned_at: string | null;
+            }[];
         };
         /** RoomUnassignmentResource */
         RoomUnassignmentResource: {
@@ -4148,6 +4178,14 @@ export interface components {
                 initial?: string;
                 total?: number;
             };
+        };
+        /**
+         * WindowRequest
+         * @description Okno z bloku volna (`starts_at`, `ends_at` s posunem pásma), které leží v jednom dni firmy: pro jeho detail i akce nad ním.
+         */
+        WindowRequest: {
+            starts_at: string;
+            ends_at: string;
         };
         /**
          * WriteRoomMessageRequest
@@ -7447,6 +7485,40 @@ export interface operations {
             };
         };
     };
+    "companies.rooms.assignment.preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                room: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `RoomUnassignmentResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomUnassignmentResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
     "companies.rooms.assignment": {
         parameters: {
             query?: never;
@@ -7792,6 +7864,47 @@ export interface operations {
                          */
                         message: string;
                     };
+                };
+            };
+        };
+    };
+    "companies.calendar.window.busy-time": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WindowRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        busy_time_id: string;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
         };

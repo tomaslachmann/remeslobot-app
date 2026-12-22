@@ -20,6 +20,7 @@ export const nativeSystem = {
   /** Kolikrát aplikace schovala splash screen (`routerMock`). */
   splashHides: 0,
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
+  canGoBack: true,
   navigations: [] as { method: 'push' | 'navigate' | 'replace' | 'dismissTo' | 'back'; href?: unknown }[],
   /** Obrazovka je nahoře zásobníku (`useIsFocused`). */
   screenFocused: true,
@@ -50,7 +51,7 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], keyboardDismissals: 0, screenTop: 0, platform: 'ios' });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], canGoBack: true, screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], keyboardDismissals: 0, screenTop: 0, platform: 'ios' });
 }
 
 /** Klávesnice dojela na své místo. */
@@ -272,6 +273,6 @@ const SplashScreen = {
 
 /**
  * `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`, fokus čte
- * `setScreenFocused`, splash screen počítá `nativeSystem.splashHides`.
+ * `setScreenFocused`, návrat `nativeSystem.canGoBack`, splash screen počítá `nativeSystem.splashHides`.
  */
-export const routerMock = { useRouter: () => router, useIsFocused: () => useSyncExternalStore(subscribeToFocus, () => nativeSystem.screenFocused), Stack, SplashScreen };
+export const routerMock = { useRouter: () => router, useCanGoBack: () => nativeSystem.canGoBack, useIsFocused: () => useSyncExternalStore(subscribeToFocus, () => nativeSystem.screenFocused), Stack, SplashScreen };

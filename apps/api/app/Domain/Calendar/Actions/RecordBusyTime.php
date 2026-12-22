@@ -21,7 +21,8 @@ use Illuminate\Support\Str;
  * nejvýš {@see self::MAX_DAYS} dní dlouhé a nejvýš {@see CalendarRecords::MAX_AHEAD_DAYS} dní dopředu. Důvod se
  * neukládá a zákazník ho nikdy neuvidí: kalendář zná jen čas.
  *
- * Nic nepřesouvá ani neruší: domluvené termíny v tom čase zůstanou a řemeslníkovi je řekne tah.
+ * Nic nepřesouvá ani neruší: domluvené termíny v tom čase zůstanou. U věty je řemeslníkovi řekne tah; detail okna
+ * zapisuje přes `LeaveWindowFree`, která okno s termínem odmítne.
  * Zapisuje člen, a to jen sám sobě, i přes parťáka; zákazník ne. Zápis nic neposílá ven.
  */
 final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUser

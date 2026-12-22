@@ -55,7 +55,7 @@ export const calendarDetailTexts = {
     free: 'Řekni Báře, co s tímhle časem.',
   },
   /** „Nech mi volno“ u volného okna (#610). */
-  leaveFree: { label: 'Nech mi volno', hint: 'Zapíše tenhle čas jako obsazený, zákazníkům se nenabídne', done: 'Zapsáno jako obsazené.' },
+  leaveFree: { label: 'Nech mi volno', hint: 'Zapíše tenhle čas jako obsazený, zákazníkům se nenabídne', done: 'Zapsáno jako obsazené.', taken: 'Tenhle čas už není celý volný.' },
   /** Detail volného okna. */
   window: {
     free: 'volno',

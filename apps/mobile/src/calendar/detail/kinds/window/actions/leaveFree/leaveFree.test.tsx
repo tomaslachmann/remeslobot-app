@@ -33,8 +33,8 @@ const free: WindowData = { ...window, available: true, offered_to_customers: tru
 type Reply = { status: number; body?: unknown } | 'network';
 
 /** Otevře detail okna; `write` odpovídá na zápis obsazeného času. */
-async function open(data: WindowData, write: () => Reply = () => ({ status: 200, body: { busy_time_id: 'b-1' } })) {
-  const { server, services } = fakeServices((request: Recorded) => (request.method === 'POST' ? write() : { status: 200, body: data }));
+async function open(data: WindowData | (() => WindowData), write: () => Reply = () => ({ status: 200, body: { busy_time_id: 'b-1' } })) {
+  const { server, services } = fakeServices((request: Recorded) => (request.method === 'POST' ? write() : { status: 200, body: typeof data === 'function' ? data() : data }));
   provideServices(services);
   const screen = await renderNative(
     <QueryClientProvider client={createQueryClient()}>
@@ -43,12 +43,13 @@ async function open(data: WindowData, write: () => Reply = () => ({ status: 200,
   );
   await settle();
   const writes = () => server.requests.filter((request) => request.method === 'POST');
+  const reads = () => server.requests.filter((request) => request.method === 'GET').length;
 
-  return { screen, writes };
+  return { screen, writes, reads };
 }
 
 it('zapíše celé okno jako obsazené s idempotenčním klíčem, ohlásí to čtečce a detail zavře; dvojí ťuknutí zapíše jednou', async () => {
-  const { screen, writes } = await open(free);
+  const { screen, writes, reads } = await open(free);
   const button = buttonNamed(screen, LEAVE);
 
   await tap(button);
@@ -57,17 +58,60 @@ it('zapíše celé okno jako obsazené s idempotenčním klíčem, ohlásí to �
 
   expect(writes().map((request) => [request.path, request.body])).toEqual([[`/companies/${COMPANY}/calendar/window/busy-time`, window]]);
   expect(writes()[0]?.headers.get('Idempotency-Key')).toBeTruthy();
-  expect(nativeSystem.announcements).toContain('Zapsáno jako obsazené.');
+  // Za tím, co čtečka právě říká; zavírající se detail se už znovu nečte, jinak by přeskočil na „už není celé volné“.
+  expect(nativeSystem.queuedAnnouncements).toContain('Zapsáno jako obsazené.');
+  expect(reads()).toBe(1);
   expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
 });
 
-it('u okna, které už není celé volné, se tlačítko nenabízí; když to kalendář neví, nabízí', async () => {
+it('u okna, které už není celé volné, ani u okna, o kterém to kalendář neví, se tlačítko nenabízí', async () => {
   const taken = await open({ ...free, available: false });
   expect(labelledOf(taken.screen).map((node) => node.props.accessibilityLabel)).not.toContain(LEAVE);
 
   await unmountAll();
   const unknown = await open({ ...free, available: null });
-  expect(buttonNamed(unknown.screen, LEAVE)).toBeDefined();
+  expect(labelledOf(unknown.screen).map((node) => node.props.accessibilityLabel)).not.toContain(LEAVE);
+});
+
+it('okno, které se mezitím zaplnilo, server odmítne: detail se přečte znovu, řekne to a tlačítko zmizí', async () => {
+  const message = 'Tenhle čas už není celý volný. Nic se nezapsalo.';
+  let taken = false;
+  const { screen, writes } = await open(
+    () => ({ ...free, available: !taken }),
+    () => {
+      taken = true;
+
+      return { status: 422, body: { code: 'window_not_free', message } };
+    },
+  );
+
+  await tap(buttonNamed(screen, LEAVE));
+  await settle();
+
+  expect(writes()).toHaveLength(1);
+  expect(textsOf(screen)).toEqual(expect.arrayContaining(['už není celé volné', message]));
+  expect(nativeSystem.announcements).toContain(message);
+  expect(labelledOf(screen).map((node) => node.props.accessibilityLabel)).not.toContain(LEAVE);
+  expect(nativeSystem.navigations).toEqual([]);
+});
+
+it('ztracená odpověď po zápisu: detail se přečte znovu a řekne, že čas už volný není, ne „zkus to znovu“', async () => {
+  let taken = false;
+  const { screen } = await open(
+    () => ({ ...free, available: !taken }),
+    () => {
+      taken = true;
+
+      return 'network';
+    },
+  );
+
+  await tap(buttonNamed(screen, LEAVE));
+  await settle();
+
+  expect(textsOf(screen)).toContain('Tenhle čas už není celý volný.');
+  expect(textsOf(screen)).not.toContain(networkFailure.message);
+  expect(labelledOf(screen).map((node) => node.props.accessibilityLabel)).not.toContain(LEAVE);
 });
 
 it('odmítnutí řekne větou serveru (i čtečce) a detail nechá otevřený', async () => {

@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Calendar\Window;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
-use App\Domain\Calendar\Actions\RecordBusyTime;
+use App\Domain\Appointments\Actions\LeaveWindowFree;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Calendar\WindowRequest;
@@ -13,7 +13,7 @@ use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Http\JsonResponse;
 
-/** „Nech mi volno“ v detailu volného okna (#610): stejný zápis obsazeného času jako Bářin `record_busy_time`. */
+/** „Nech mi volno“ v detailu volného okna (#610): stejný zápis obsazeného času jako Bářin `record_busy_time`, ale jen do okna, které je pořád celé volné ({@see LeaveWindowFree}); jinak 422. */
 final class WindowBusyTimeController extends Controller
 {
     /**
@@ -27,7 +27,7 @@ final class WindowBusyTimeController extends Controller
     public function __invoke(WindowRequest $request, Actions $actions, string $company): JsonResponse
     {
         $user = UserContext::active();
-        $result = $actions->run(Actor::tradesman($company, $user), new RecordBusyTime($user, $request->window()), RequireIdempotencyKey::key($request));
+        $result = $actions->run(Actor::tradesman($company, $user), new LeaveWindowFree($user, $request->window()), RequireIdempotencyKey::key($request));
         if (! $result->ok()) {
             throw ActionFailure::rejection($result);
         }

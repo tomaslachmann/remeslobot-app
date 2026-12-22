@@ -135,7 +135,7 @@ final readonly class ReceiptTurns
     public function receipt(array $fields = []): Reply
     {
         $read = [
-            'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450,
+            'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'supplier_ico' => null, 'purchased_on' => '2026-11-20', 'total' => 123450,
             'currency' => 'CZK', 'vat_amount' => 21425, 'job' => 'overhead', 'job_id' => null, ...$fields,
         ];
         foreach (['total', 'vat_amount'] as $amount) {

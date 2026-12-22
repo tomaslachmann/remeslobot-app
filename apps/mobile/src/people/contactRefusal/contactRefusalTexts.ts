@@ -4,12 +4,13 @@
  * nechce zprávy od Báry. Od tebe mu odejde.“ Při #1565 (14. 12. 2026) zakladatel znění změnil: „Od tebe zpráva odejde.“
  * (Doporučeno). Bez dalšího kroku, odeslání se neblokuje. Jméno je krátké
  * jméno člověka ze serveru (`shortName`).
- *
- * TODO(#457): jméno parťáka („od Báry“) z API; zatím výchozí „Bára“ jako v `roomTexts`.
+ * Jméno parťáka („od Báry“) je 2. pád z API (#457, `useAssistant`).
  */
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
+
 export const contactRefusalTexts = {
   /** Jen stav: řemeslník v místnosti psát nemůže, tak není co dodat. */
-  refused: (name: string) => `${name} nechce zprávy od Báry.`,
+  refused: (name: string, { forms }: Assistant) => `${name} nechce zprávy od ${forms.genitive}.`,
   /** Stav a co z toho plyne: zpráva od řemeslníka odejde. */
-  notice: (name: string) => `${name} nechce zprávy od Báry. Od tebe zpráva odejde.`,
+  notice: (name: string, { forms }: Assistant) => `${name} nechce zprávy od ${forms.genitive}. Od tebe zpráva odejde.`,
 };

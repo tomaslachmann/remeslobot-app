@@ -9,6 +9,7 @@ import { RoomWash } from '@/ui/headers/room/RoomWash';
 import { ScreenKeyboardAvoidingView } from '@/ui/screen/ScreenKeyboardAvoidingView';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing } from '@/ui/theme';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { ContactRefusedNotice } from '@/people/contactRefusal/ContactRefusedNotice';
 import { mapHint, openMap } from '@/places/map/openMap';
 import { AssignmentPanel } from './assignment/AssignmentPanel';
@@ -46,7 +47,8 @@ type Props = {
  */
 export function RoomView({ state, composer, assignment, now, onBack, onNarrow, onOlder, onRetry }: Props) {
   const { room, jobId, messages, loading, failure } = state;
-  const back = { label: roomTexts.back, title: roomTexts.assistantName, onPress: onBack };
+  const assistant = useAssistant();
+  const back = { label: roomTexts.back(assistant), title: assistant.name, onPress: onBack };
   const site = room ? roomSite(room, jobId) : null;
 
   return (
@@ -54,7 +56,7 @@ export function RoomView({ state, composer, assignment, now, onBack, onNarrow, o
       {room ? <RoomWash personId={roomPerson(room).personId} /> : null}
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
         {room ? (
-          <RoomHeader back={back} person={roomPerson(room)} context={roomContext(room, jobId)} />
+          <RoomHeader back={back} person={roomPerson(room)} context={roomContext(room, jobId, assistant)} />
         ) : (
           <View style={styles.bare}>
             <HeaderPill kind="bara" {...back} />

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { openPhoneSettings } from '@/access/phoneAccess';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { ReadStatus } from '@/drawer/status/DrawerStatus';
 import { Button } from '@/ui/controls/button/Button';
 import { Switch } from '@/ui/controls/switch/Switch';
@@ -89,6 +90,7 @@ export function AccessGrantsView({ read: { grants, loading, failure, retry }, bu
 }
 
 function AccessRowView({ row, busy, available, denied, status, onToggle }: Pick<ViewProps, 'busy' | 'onToggle' | 'status'> & { row: AccessRow; available: boolean; denied: boolean }) {
+  const assistant = useAssistant();
   const { module, on, grant } = row;
   const showSwitch = on || available;
   const notes = [module.sees, module.hidden];
@@ -111,7 +113,7 @@ function AccessRowView({ row, busy, available, denied, status, onToggle }: Pick<
         ))}
       </View>
       {denied && !on && showSwitch ? (
-        <InfoStrip kind="warning" message={proposalTexts.accessOffer.denied}
+        <InfoStrip kind="warning" message={proposalTexts.accessOffer.denied(assistant)}
           action={{ label: proposalTexts.accessOffer.openSettings, onPress: openPhoneSettings }} />
       ) : null}
       {on ? status?.(row) : null}

@@ -1,12 +1,9 @@
 import type { ReactElement, Ref } from 'react';
 import { Bubble } from '@/ui/conversation/bubble/Bubble';
-import { ThinkingStage } from '@/ui/conversation/thinking/ThinkingStage';
-import { ThinkingTrace } from '@/ui/conversation/thinking/ThinkingTrace';
 import { Widget } from '@/ui/conversation/widget/Widget';
 import type { ConversationBlock } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
-import { conversationTexts } from '@/conversation/conversationTexts';
 import type { DetailRequest } from '@/calendar/detail/detailModule';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
@@ -20,7 +17,9 @@ import type { QuickReplyActions } from '@/conversation/quickReplies/QuickReplies
 import { quickRepliesPlacement } from '@/conversation/quickReplies/quickRepliesPlacement';
 import type { Draft } from '@/conversation/stream/streamHandlers';
 import type { ThinkingStageRow, ThinkingTraceRow } from '@/conversation/thinking/placeThinking';
+import { ThinkingNow, ThinkingTook } from '@/conversation/thinking/AssistantThinking';
 import type { ReaderGender } from '@/session/useReaderGender';
+import { defaultAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { AssistantRow } from './assistant/AssistantRow';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
@@ -116,10 +115,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
       quickReplies={quickReplies && { replies: quickReplies, ...actions }}
     />
   ),
-  thinkingStage: ({ thought, words }) => <ThinkingStage label={conversationTexts.thinking.now} thought={thought} words={words} />,
-  thinkingTrace: ({ thought, fresh }) => (
-    <ThinkingTrace label={conversationTexts.thinking.took(thought.durationMs)} showHint={conversationTexts.thinking.showHint} thought={thought.text} arriving={fresh} />
-  ),
+  thinkingStage: ({ thought, words }) => <ThinkingNow thought={thought} words={words} />,
+  thinkingTrace: ({ thought, fresh }) => <ThinkingTook thought={thought} arriving={fresh} />,
   block: ({ block, today, fresh }, _speaking, { openSection, openPerson, openDetail, quickReplies }) => (
     <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} openDetail={openDetail} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
   ),
@@ -179,6 +176,7 @@ export function conversationRows(
   proposals: readonly OpenProposal[] = [],
   isNew: (proposalId: string) => boolean = () => false,
   liveTurns: ReadonlySet<string> = new Set(),
+  assistant: Assistant = defaultAssistant,
 ): readonly ConversationRow[] {
   const inTurn = new Map<string, number>();
   const turnKey = (turnId: string) => {
@@ -209,7 +207,7 @@ export function conversationRows(
     block,
     today: companyToday,
     fresh: today && entry.seq > settledSeq,
-    arrival: blockTexts.arrived[block.type],
+    arrival: blockTexts.arrived(assistant)[block.type],
     author: entry.author,
     text: '',
     seq: entry.seq,

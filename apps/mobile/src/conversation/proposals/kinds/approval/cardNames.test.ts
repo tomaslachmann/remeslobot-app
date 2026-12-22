@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { cardLinesOf, vatCodes, type VatCode } from '@/conversation/proposals/lines/cardLines';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { stepReadersOf } from './appointment/steps/appointmentStep';
 import { appointmentSteps } from './appointment/steps/appointmentSteps';
 import { commandFacesOf } from './commandFace';
@@ -11,7 +12,7 @@ it('registr obsahu příkazů nepustí jméno mimo výčet kontraktu, za běhu a
   commandFacesOf([['resend_mesage', () => ({})]]);
   const faces = commandFacesOf([['resend_message', () => ({ sentence: 'Poslat znovu?' })]]);
 
-  expect(faces.get('resend_message')?.({}, null)).toEqual({ sentence: 'Poslat znovu?' });
+  expect(faces.get('resend_message')?.({}, null, defaultAssistant)).toEqual({ sentence: 'Poslat znovu?' });
   expect(faces.get('command_from_newer_server')).toBeUndefined();
 });
 

@@ -8047,6 +8047,9 @@
                             "member"
                         ]
                     },
+                    "timezone": {
+                        "type": "string"
+                    },
                     "assistant": {
                         "type": "object",
                         "properties": {
@@ -8106,6 +8109,7 @@
                     "id",
                     "name",
                     "role",
+                    "timezone",
                     "assistant"
                 ],
                 "title": "CompanyMembershipResource"

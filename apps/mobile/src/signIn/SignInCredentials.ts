@@ -2,7 +2,10 @@ import type { components } from '@remeslobot/contracts';
 
 type SignInRequest = components['schemas']['SignInRequest'];
 
-/** Údaje způsobu přihlášení z kontraktu (telefon a kód, nebo ID token a nonce). */
+/**
+ * Údaje přihlášení z kontraktu: telefon a kód, nebo ID token a nonce. U nového uživatele
+ * s telefonem k nim patří e-mail, který zadal ještě před souhlasy (#210).
+ */
 export type SignInCredentials = Omit<SignInRequest, 'device' | 'consents'>;
 
 /** Přihlášení, které čeká na souhlasy nového uživatele (`consents_required`). */

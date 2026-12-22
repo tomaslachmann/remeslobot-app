@@ -27,7 +27,7 @@ Zkratka **[A]** u tabulky znamená kořen agregátu: jedna transakce mění prá
 
 ### Uživatelské tabulky (#100)
 
-`users` zpřístupňuje jen ID a jméno, kolegům výhradně přes aktivní členství. `user_identities` je přístupná jen vlastníkovi; aplikace do ní smí jen vkládat identitu, kterou v téže transakci ověřil způsob přihlášení (politika `user_identity_verified` a příznak `app.verified_identity`, #13), měnit ani mazat ne. `UserAction` vlastní uživatel, jeho záznam je v `user_action_invocations`. `memberships` zůstává firemní tabulkou; pozvaný vidí vlastní členství a jen on je smí přijmout. Middleware #13 musí před nastavením firemního kontextu ověřit aktivní členství; výjimkou je úzce vymezené přijetí vlastní čekající pozvánky po ověření uživatele.
+`users` zpřístupňuje jen ID a jméno, kolegům výhradně přes aktivní členství. `user_identities` je přístupná jen vlastníkovi; aplikace do ní smí jen vkládat identitu, kterou v téže transakci ověřil způsob přihlášení (politika `user_identity_verified` a příznak `app.verified_identity`, #13), měnit ani mazat ne. `user_emails` drží neověřený e-mail z registrace, také jen pro vlastníka: kolegové ho nevidí a přihlásit se jím nejde (#210). `UserAction` vlastní uživatel, jeho záznam je v `user_action_invocations`. `memberships` zůstává firemní tabulkou; pozvaný vidí vlastní členství a jen on je smí přijmout. Middleware #13 musí před nastavením firemního kontextu ověřit aktivní členství; výjimkou je úzce vymezené přijetí vlastní čekající pozvánky po ověření uživatele.
 
 ## 2. Firma a přístupy
 
@@ -37,6 +37,7 @@ erDiagram
   users ||--o{ memberships : ""
   users ||--o{ devices : ""
   users ||--o{ user_identities : ""
+  users ||--o| user_emails : ""
   users ||--o{ user_action_invocations : ""
   companies ||--|| subscriptions : ""
   companies ||--o{ access_grants : ""
@@ -48,6 +49,7 @@ erDiagram
 | `companies` [A] | `slug` (výloha), `ico`, `vat_payer`, `price_basis` (`net`, `gross`; jeden na firmu, výchozí `net`, #526), `timezone` (IANA), `trade` (obor), `region` (kde firma pracuje, #571; není to telefonní region), `assistant_name`, `assistant_voice`, `mode` (`trial`, `active`, `reduced`) | `slug` unikátní globálně |
 | `users` | `name` | ostatním členům viditelné jen ID a jméno |
 | `user_identities` | `user_id`, `kind`, `identifier`, `verified_at` | jen vlastník; ověřený identifikátor je unikátní pro druh; neověřený nelze použít k přihlášení |
+| `user_emails` | `user_id`, `email` | jen vlastník; nejvýš jeden na uživatele, malými písmeny, neověřený a neunikátní; povinný u registrace telefonem, účet z Apple a Google ho mít nemusí (#210) |
 | `user_action_invocations` | `user_id`, `actor_kind`, `actor_id`, `command_type`, `input`, `idempotency_key`, `outcome`, `result` | uživatelský záznam, RLS podle vlastníka; idempotence v rámci uživatele |
 | `company_bank_accounts` | `prefix`, `number`, `bank_code` (české číslo bez nul zleva), `iban` (dopočtený), `is_default`, `removed_at` (odebraný účet, #82) | IBAN patří k číslu (CHECK včetně modulo 97); nejvýš jeden výchozí na firmu (částečný unikát); IBAN unikátní ve firmě jen mezi neodebranými, takže odebraný účet jde přidat znovu; odebraný nesmí být výchozí (CHECK) a nikde se nenabízí; mění ho jen vlastník s podpisem zařízení a chrání ho verze firmy; vystavené doklady nesou vlastní snímek účtu (`supplier_snapshot.bank_account`), odebrání je nemění (#271, #82) |
 | `memberships` | `user_id`, `role` (`owner`, `member`), `state` (`pending`, `active`) | přijetí jen pozvaným; pilot: jeden owner na firmu |

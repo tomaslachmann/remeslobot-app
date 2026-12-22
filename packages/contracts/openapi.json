@@ -912,7 +912,7 @@
         "/companies/{company}": {
             "get": {
                 "operationId": "companies.show",
-                "summary": "Firma, ve kter\u00e9 m\u00e1 p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel aktivn\u00ed \u010dlenstv\u00ed, a jeho role v n\u00ed",
+                "summary": "Firma, ve kter\u00e9 m\u00e1 p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel aktivn\u00ed \u010dlenstv\u00ed, jeho role v n\u00ed a par\u0165\u00e1k firmy",
                 "tags": [
                     "Company"
                 ],
@@ -6125,7 +6125,7 @@
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
-                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;\np\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele rod ne\u017e\u00e1d\u00e1.\nMus\u00ed poslat v\u0161echny souhlasy s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl, a verzi\na otisk text\u016f obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.\nDokumenty k p\u0159e\u010dten\u00ed, kter\u00e9 obrazovka registrace nab\u00eddla odkazem (`documents`) a kter\u00e9 si\nu\u017eivatel otev\u0159el (`opened_documents`), po\u0161le s verz\u00ed a otiskem zn\u011bn\u00ed; server zap\u00ed\u0161e jejich\nzobrazen\u00ed a registraci kv\u016fli nim neodm\u00edtne.\nKdy\u017e zn\u011bn\u00ed nen\u00ed aktu\u00e1ln\u00ed, dostane `consents_outdated` a m\u00e1 ho na\u010d\u00edst znovu. Ve v\u0161ech\nt\u0159ech p\u0159\u00edpadech k\u00f3d z SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
+                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;\np\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele rod ne\u017e\u00e1d\u00e1.\nNov\u00fd u\u017eivatel s telefonem mus\u00ed poslat i e-mail (`email`), jinak dostane `email_required`;\nneplatn\u00fd e-mail vr\u00e1t\u00ed `invalid_email` je\u0161t\u011b p\u0159ed kontrolou souhlas\u016f. E-mail se neov\u011b\u0159uje\na nep\u0159ihla\u0161uje se j\u00edm.\nMus\u00ed poslat v\u0161echny souhlasy s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl, a verzi\na otisk text\u016f obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.\nDokumenty k p\u0159e\u010dten\u00ed, kter\u00e9 obrazovka registrace nab\u00eddla odkazem (`documents`) a kter\u00e9 si\nu\u017eivatel otev\u0159el (`opened_documents`), po\u0161le s verz\u00ed a otiskem zn\u011bn\u00ed; server zap\u00ed\u0161e jejich\nzobrazen\u00ed a registraci kv\u016fli nim neodm\u00edtne.\nKdy\u017e zn\u011bn\u00ed nen\u00ed aktu\u00e1ln\u00ed, dostane `consents_outdated` a m\u00e1 ho na\u010d\u00edst znovu. Ve v\u0161ech\nt\u011bchto p\u0159\u00edpadech k\u00f3d z SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
                 "summary": "P\u0159ihl\u00e1\u0161en\u00ed \u010di registrace (telefon s k\u00f3dem z SMS, Apple, Google)",
                 "tags": [
                     "SignIn"
@@ -7333,12 +7333,67 @@
                             "owner",
                             "member"
                         ]
+                    },
+                    "assistant": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "gender": {
+                                "type": "string",
+                                "enum": [
+                                    "female",
+                                    "male"
+                                ]
+                            },
+                            "forms": {
+                                "type": "object",
+                                "properties": {
+                                    "genitive": {
+                                        "type": "string"
+                                    },
+                                    "dative": {
+                                        "type": "string"
+                                    },
+                                    "accusative": {
+                                        "type": "string"
+                                    },
+                                    "instrumental": {
+                                        "type": "string"
+                                    },
+                                    "possessive_plural": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "genitive",
+                                    "dative",
+                                    "accusative",
+                                    "instrumental",
+                                    "possessive_plural"
+                                ]
+                            },
+                            "sample_url": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "gender",
+                            "forms",
+                            "sample_url"
+                        ]
                     }
                 },
                 "required": [
                     "id",
                     "name",
-                    "role"
+                    "role",
+                    "assistant"
                 ],
                 "title": "CompanyMembershipResource"
             },
@@ -12777,6 +12832,7 @@
                     "consents_required",
                     "consents_outdated",
                     "device_taken",
+                    "invalid_email",
                     "signing_key_exists",
                     "room_already_assigned",
                     "unreachable_channel",
@@ -13640,6 +13696,14 @@
                                 "type": "null"
                             }
                         ]
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Jen nov\u00fd u\u017eivatel; u registrace telefonem povinn\u00fd (`email_required`, #210). Tvar posoud\u00ed\nregistrace (`invalid_email`), p\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele e-mail ne\u010dte.",
+                        "maxLength": 254
                     },
                     "device": {
                         "type": "object",

@@ -15,7 +15,10 @@ use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Briefs\BriefSide;
+use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\JobStatus;
 use App\Domain\Memories\HeldMemories;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
@@ -346,7 +349,11 @@ it('náklady: účtenka s položkami v haléřích a zrušený náklad s časem 
     $receipt = exportSetup($this->company, new RecordCost(CostOrigin::ReceiptPhoto, $photo, $job, 'Hornbach Brno', '2027-02-20', 123450, 'CZK', 21425, []), $owner)['cost_id'];
     CompanyActions::run($this->company, new InsertRow('cost_receipt_lines', [
         'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'cost_id' => $receipt, 'file_id' => $photo, 'position' => 1, 'name' => 'Lepidlo',
-        'quantity' => '2.5', 'unit' => 'package', 'unit_price' => 38990, 'total' => null, 'unclear_fields' => '["total"]', 'created_at' => now(),
+        'quantity' => '2.5', 'unit' => 'package', 'unit_price' => 38990, 'total' => 97475, 'unclear_fields' => '[]', 'created_at' => now(),
+    ]));
+    CompanyActions::run($this->company, new InsertRow('cost_receipt_lines', [
+        'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'cost_id' => $receipt, 'file_id' => $photo, 'position' => 2, 'name' => 'Lišta',
+        'quantity' => '1', 'unit' => 'piece', 'unit_price' => 25975, 'total' => null, 'unclear_fields' => '["total"]', 'created_at' => now(),
     ]));
     $cancelled = exportSetup($this->company, new RecordCost(CostOrigin::ReceiptPhoto, app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png('druha')), 'company', $this->company->id, 'communication'), null, 'Stavebniny', '2027-02-21', null, null, null, ['total', 'currency']), $owner)['cost_id'];
     exportSetup($this->company, new CancelCost($cancelled), $owner);
@@ -366,7 +373,10 @@ it('náklady: účtenka s položkami v haléřích a zrušený náklad s časem 
         'origin' => 'receipt_photo',
         'file_id' => $photo,
         'unclear_fields' => [],
-        'receipt_lines' => [['position' => 1, 'name' => 'Lepidlo', 'quantity' => '2.5', 'unit' => 'package', 'unit_price' => 38990, 'total' => null, 'unclear_fields' => ['total']]],
+        'receipt_lines' => [
+            ['position' => 1, 'name' => 'Lepidlo', 'quantity' => '2.5', 'unit' => 'package', 'unit_price' => 38990, 'total' => 97475, 'unclear_fields' => []],
+            ['position' => 2, 'name' => 'Lišta', 'quantity' => '1', 'unit' => 'piece', 'unit_price' => 25975, 'total' => null, 'unclear_fields' => ['total']],
+        ],
         'created_at' => '2027-03-01T10:00:00+01:00',
         'cancelled_at' => null,
     ])->and($costs[1])->toMatchArray(['address' => "costs/{$cancelled}", 'total' => null, 'unclear_fields' => ['total', 'currency'], 'cancelled_at' => '2027-03-01T10:00:00+01:00']);
@@ -382,7 +392,9 @@ it('vymazaný člověk: v people.json je kostra a v žádném souboru nezbylo ni
     Rules::id(Rules::agree($this->company, 'free', 'person', $erased, 'Horákové volej odpoledne.'));
     Rules::id(Rules::agree($this->company, 'free', 'job', $job, 'U Horákové se zouvej.'));
     $kept = People::create($this->company, 'Petr Malý', '777000222');
-    $personal = ['Horákov', '777000111', '602111222', 'Lipová', 'psa', 'Klíče'];
+    exportSetup($this->company, new AddJobContact($job, $kept, 'Je to její švagr.'));
+    exportSetup($this->company, new OverrideJobStatus($job, JobStatus::Lost, Jobs::load($this->company, $job)->version, CloseReason::Price, 'Našla levnějšího.'));
+    $personal = ['Horákov', '777000111', '602111222', 'Lipová', 'psa', 'Klíče', 'švagr', 'levnějšího'];
     expect(implode('', exportedFiles($this->company)))->toContain(...$personal);
 
     exportSetup($this->company, new ErasePerson($erased));

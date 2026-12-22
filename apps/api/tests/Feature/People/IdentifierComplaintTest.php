@@ -26,6 +26,7 @@ use Tests\Support\People;
  * | adresa se stížností odebraná a přidaná témuž člověku | nejde na ni psát, telefon a jiná adresa ano |
  * | odebraná a přidaná jinému člověku firmy | nejde na ni psát ani jemu |
  * | odebraná a z adresy přijde nová zpráva | nový člověk, na adresu nejde psát |
+ * | stížnost přijde až po odebrání adresy | zapíše se bez události; znovu přidaná adresa je zablokovaná |
  * | další stížnost na znovu přidanou adresu | nic se nezapíše, platí první |
  * | sloučení lidí | stížnost jde s adresou na výsledného |
  * | výmaz člověka | stížnost zůstane bez odkazu na člověka, znovu přidaná adresa je zablokovaná |
@@ -59,12 +60,10 @@ function complaintRemove(Company $company, string $personId, string $email = COM
     expect(People::run($company, new RemovePersonIdentifier($personId, 'email', $email))->data['removed'] ?? null)->toBeTrue();
 }
 
-/** Stížnost na adresu, kterou ve firmě někdo má; vrací `changed`. */
-function complain(Company $company, string $email = COMPLAINT_ADDRESS, string $type = 'email'): mixed
+/** Stížnost na adresu; vrací `changed`. */
+function complain(Company $company, string $email = COMPLAINT_ADDRESS): mixed
 {
-    $identifier = CompanyContext::run($company->id, fn () => PersonIdentifier::query()->where('type', $type)->where('value_normalized', $email)->sole());
-
-    return People::run($company, new RecordIdentifierComplaint($identifier->id))->data['changed'] ?? null;
+    return People::run($company, new RecordIdentifierComplaint('email', $email))->data['changed'] ?? null;
 }
 
 /** @return list<string> kontakty, na které jde člověku psát */
@@ -110,6 +109,18 @@ it('zpráva z odebrané adresy se stížností založí nového člověka, na ad
     expect($newcomer)->not->toBe($jana)
         ->and(complaintReachable($a, $newcomer))->toBe([])
         ->and(People::load($a, $newcomer)['person']->hasContact())->toBeFalse();
+});
+
+it('stížnost, která přijde až po odebrání adresy, se zapíše bez události a znovu přidaná adresa je zablokovaná', function () {
+    [$a] = Companies::two();
+    $jana = complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS);
+    complaintRemove($a, $jana);
+
+    expect(complain($a, strtoupper(COMPLAINT_ADDRESS)))->toBeTrue()
+        ->and(People::events($a, 'person.identifier_complained'))->toBe([]);
+    complaintAdd($a, $jana);
+
+    expect(complaintReachable($a, $jana))->toBe(['+420777000111']);
 });
 
 it('další stížnost na znovu přidanou adresu nic nezapíše a platí čas první', function () {
@@ -181,17 +192,16 @@ it('stížnost na stejnou hodnotu jiného druhu adresu nezablokuje', function ()
     expect(complaintReachable($a, $jana))->toBe(['+420777000111', COMPLAINT_ADDRESS]);
 });
 
-it('stížnost na stejnou hodnotu jiného druhu se zapíše zvlášť, s vlastní událostí', function () {
+it('stížnost se zapíše, i když na stejnou hodnotu jiného druhu už jedna je', function () {
     [$a] = Companies::two();
     $jana = complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS);
-    People::run($a, new InsertRow('person_identifiers', [
-        'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'person_id' => $jana, 'type' => 'phone', 'value_normalized' => COMPLAINT_ADDRESS,
+    People::run($a, new InsertRow('identifier_complaints', [
+        'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'type' => 'phone', 'value_normalized' => COMPLAINT_ADDRESS, 'complained_at' => now(),
     ]));
 
     expect(complain($a))->toBeTrue()
-        ->and(complain($a, type: 'phone'))->toBeTrue()
         ->and(People::count($a, 'identifier_complaints'))->toBe(2)
-        ->and(array_column(array_column(People::events($a, 'person.identifier_complained'), 'payload'), 'type'))->toBe(['email', 'phone'])
+        ->and(People::events($a, 'person.identifier_complained'))->toHaveCount(1)
         ->and(complaintReachable($a, $jana))->toBe(['+420777000111']);
 });
 

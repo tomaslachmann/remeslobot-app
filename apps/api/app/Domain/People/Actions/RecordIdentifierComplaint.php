@@ -5,17 +5,18 @@ namespace App\Domain\People\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\People\Events\PersonIdentifierComplained;
 use App\Domain\People\Identifiers\IdentifierComplaint;
+use App\Domain\People\Identifiers\IdentifierTypes;
+use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\PersonIdentifier;
+use App\Domain\People\Internal\PersonRecords;
 use App\Domain\People\Person;
-use App\Domain\People\PersonCustomer;
+use App\Domain\People\PersonLookup;
 use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 
 /**
@@ -27,35 +28,47 @@ use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
  * Je to signál poskytovatele, ne vůle vyslovená v rozhovoru: zapisuje ho jen systém z ověřeného webhooku jako
  * {@see RecordDispatch}, jiného aktéra akce odmítne (`system_required`).
  * Opakovaná stížnost na tutéž adresu nic nezapíše, ani pod novým identifikátorem (`changed` je `false`).
+ * Stížnosti chodí se zpožděním, proto platí i pro adresu, kterou mezitím někdo odebral: zapíše se, jen bez události,
+ * protože ji nemá kdo dostat.
  */
 final readonly class RecordIdentifierComplaint implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
-    public function __construct(public string $identifierId) {}
+    public function __construct(public string $type, public string $value) {}
 
-    public function customerId(): string
+    /** Kdo adresu teď má; `null`, když ji ve firmě nemá nikdo. */
+    public function customerId(): ?string
     {
-        return PersonCustomer::of(AggregateLookup::find(PersonIdentifier::class, $this->identifierId)->person_id);
+        try {
+            return app(PersonLookup::class)->byIdentifier($this->type, $this->value)?->id;
+        } catch (InvalidIdentifier) {
+            return null;
+        }
     }
 
-    /** @throws Rejection */
+    /**
+     * @throws InvalidIdentifier
+     * @throws Rejection
+     */
     public function handle(ActionContext $context): array
     {
         if ($context->actor->kind !== ActorKind::System) {
             throw new Rejection('system_required', 'Stížnost příjemce zapisuje jen systém z ověřeného webhooku poskytovatele.');
         }
-        $identifier = LockedAggregate::find(PersonIdentifier::class, $this->identifierId);
+        // Zámek adresy jako u přidání a odebrání; řádek se níž zamyká kvůli sloučení lidí. Kdo adresu má, se tak při zápisu nezmění.
+        [$address] = PersonRecords::lockIdentifiers($context, [app(IdentifierTypes::class)->identify($this->type, $this->value)]);
         $changed = IdentifierComplaint::query()->firstOrCreate(
-            ['type' => $identifier->type, 'value_normalized' => $identifier->value_normalized],
+            ['type' => $address->type, 'value_normalized' => $address->value],
             ['complained_at' => now()],
         )->wasRecentlyCreated;
 
-        if ($changed) {
+        $identifier = PersonIdentifier::query()->where('type', $address->type)->where('value_normalized', $address->value)->lockForUpdate()->first();
+        if ($changed && $identifier !== null) {
             $context->record(PersonIdentifierComplained::class, $identifier->person_id, [
                 'identifier_id' => $identifier->id,
                 'type' => $identifier->type,
             ]);
         }
 
-        return ['identifier_id' => $identifier->id, 'person_id' => $identifier->person_id, 'changed' => $changed];
+        return ['person_id' => $identifier?->person_id, 'changed' => $changed];
     }
 }

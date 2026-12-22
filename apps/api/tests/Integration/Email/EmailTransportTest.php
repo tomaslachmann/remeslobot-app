@@ -105,8 +105,7 @@ function emailTransport(Company $company, string $roomId, ?string $replyTo, stri
 /** Stížnost příjemce na adresu `$address` (#1594). */
 function emailComplain(Company $company, string $address): void
 {
-    $identifier = CompanyContext::run($company->id, fn () => PersonIdentifier::query()->where('value_normalized', $address)->sole());
-    expect(People::run($company, new RecordIdentifierComplaint($identifier->id))->ok())->toBeTrue();
+    expect(People::run($company, new RecordIdentifierComplaint('email', $address))->ok())->toBeTrue();
 }
 
 beforeEach(fn () => Outbound::at('2026-11-03 10:00'));

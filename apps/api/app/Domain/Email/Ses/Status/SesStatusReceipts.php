@@ -7,17 +7,15 @@ use App\Domain\Actions\Actor;
 use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
-use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\Rooms\Channels\Email\EmailChannel;
 use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipts;
 use App\Domain\Rooms\Outbound\Receipts\ReceiptOutcome;
-use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
 /**
  * Adaptér událostí e-mailu z Amazon SES (#1594, šev 1): událost převede na doručenku a předá ji
  * {@see DeliveryReceipts} stejně jako doručenku SMS (#1034), firmu bere ze štítku zprávy ({@see SesEvent::tags()}).
- * Stížnost (spam) zapíše k e-mailu firmy, na který si příjemce stěžoval ({@see RecordIdentifierComplaint}).
+ * Stížnost (spam) zapíše ve firmě k adrese, ze které přišla ({@see RecordIdentifierComplaint}).
  * Do logu jdou jen ID zprávy u SES, typ události a ID firmy: adresa ani text ne.
  */
 final readonly class SesStatusReceipts
@@ -68,7 +66,7 @@ final readonly class SesStatusReceipts
     }
 
     /**
-     * Zapíše stížnost ke každé adrese, kterou firma u člověka má; adresa, kterou firma nezná, nic nezmění.
+     * Zapíše stížnost na každou adresu, i když ji mezitím ve firmě nikdo nemá (#244): e-mail jí firma poslala.
      *
      * @param  list<string>  $addresses
      * @param  array<string, string|null>  $trace
@@ -83,16 +81,9 @@ final readonly class SesStatusReceipts
 
                 continue;
             }
-            $identifierId = CompanyContext::run($companyId, fn () => PersonIdentifier::query()
-                ->where('type', $identifier->type)->where('value_normalized', $identifier->value)->value('id'));
-            if (! is_string($identifierId)) {
-                Log::info('Stížnost SES na adresu, kterou firma nezná; nic se nezměnilo.', $trace);
-
-                continue;
-            }
-            $result = $this->actions->run(Actor::system($companyId), new RecordIdentifierComplaint($identifierId), "identifier:{$identifierId}:complaint");
+            $result = $this->actions->run(Actor::system($companyId), new RecordIdentifierComplaint($identifier->type, $identifier->value), 'complaint:'.hash('sha256', "{$identifier->type}:{$identifier->value}"));
             if (! $result->ok()) {
-                Log::warning('Stížnost SES se nezapsala.', [...$trace, 'identifier_id' => $identifierId, 'reason' => $result->reason]);
+                Log::warning('Stížnost SES se nezapsala.', [...$trace, 'reason' => $result->reason]);
             }
         }
     }

@@ -8,6 +8,7 @@ use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\RecordIdentifierComplaint;
+use App\Domain\People\Actions\RemovePersonIdentifier;
 use App\Domain\People\Events\PersonIdentifierComplained;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -268,7 +269,7 @@ it('stížnost: na adresu už nic neodejde, parťák má podnět v místnosti č
         ->and(CompanyActions::events($this->company, ''))->toContainNoPersonalData([SES_ADDRESS]);
 });
 
-it('opakovaná stížnost nic nezapíše; stížnost na adresu, kterou firma nezná, nic nezmění', function () {
+it('opakovaná stížnost ani stížnost s neplatnou adresou nic nezapíše', function () {
     $message = sesDispatched($this->company);
     $identifier = sesEmailOf($this->company, $message);
     sesNotify($this, sesEvent('Complaint', $message, sesComplaint()))->assertNoContent();
@@ -276,19 +277,44 @@ it('opakovaná stížnost nic nezapíše; stížnost na adresu, kterou firma nez
     $writes = sesWrites($this->company);
 
     sesNotify($this, sesEvent('Complaint', $message, sesComplaint()))->assertNoContent();
-    sesNotify($this, sesEvent('Complaint', $message, sesComplaint('neznamy@example.cz')))->assertNoContent();
     sesNotify($this, sesEvent('Complaint', $message, sesComplaint('není adresa')))->assertNoContent();
 
     expect(sesWrites($this->company))->toBe($writes)
         ->and(sesComplainedAt($this->company, $identifier))->toBe($complainedAt);
 });
 
+it('stížnost doručená až po odebrání adresy se zapíše a znovu přidaná adresa zůstane zablokovaná', function () {
+    $message = sesDispatched($this->company);
+    sesEmailOf($this->company, $message);
+    $person = (string) Outbound::roomPerson($this->company, $message->room_id);
+    expect(People::run($this->company, new RemovePersonIdentifier($person, 'email', SES_ADDRESS))->ok())->toBeTrue();
+
+    sesNotify($this, sesEvent('Complaint', $message, sesComplaint(strtoupper(SES_ADDRESS))))->assertNoContent();
+    $again = sesEmailOf($this->company, $message);
+
+    expect(sesComplainedAt($this->company, $again))->not->toBeNull()
+        ->and(People::load($this->company, $person)['person']->reachableIdentifiers()->pluck('type')->all())->toBe(['phone'])
+        ->and(implode("\n", $this->logged))->not->toContain(SES_ADDRESS);
+});
+
+it('stížnosti na dvě adresy zapíše obě', function () {
+    $message = sesDispatched($this->company);
+    $first = sesEmailOf($this->company, $message);
+    $second = sesEmailOf($this->company, $message, 'jan.prace@example.cz');
+
+    sesNotify($this, sesEvent('Complaint', $message, sesComplaint()))->assertNoContent();
+    sesNotify($this, sesEvent('Complaint', $message, sesComplaint('jan.prace@example.cz')))->assertNoContent();
+
+    expect(sesComplainedAt($this->company, $first))->not->toBeNull()
+        ->and(sesComplainedAt($this->company, $second))->not->toBeNull();
+});
+
 it('stížnost zapsaná podruhé jiným klíčem nic nezapíše', function () {
     $message = sesDispatched($this->company);
-    $identifier = sesEmailOf($this->company, $message);
-    $first = CompanyActions::run($this->company, new RecordIdentifierComplaint($identifier));
+    sesEmailOf($this->company, $message);
+    $first = CompanyActions::run($this->company, new RecordIdentifierComplaint('email', SES_ADDRESS));
 
-    $second = CompanyActions::run($this->company, new RecordIdentifierComplaint($identifier));
+    $second = CompanyActions::run($this->company, new RecordIdentifierComplaint('email', SES_ADDRESS));
 
     expect($first->data['changed'] ?? null)->toBeTrue()
         ->and($second->data['changed'] ?? null)->toBeFalse()
@@ -301,8 +327,8 @@ it('stížnost zapisuje jen systém: řemeslník ani parťák akcí neprojdou', 
     $user = Companies::user();
     Companies::addMember($this->company, $user);
 
-    $tradesman = CompanyActions::run($this->company, new RecordIdentifierComplaint($identifier), actor: Actor::tradesman($this->company->id, (string) $user->id));
-    $assistant = CompanyActions::run($this->company, new RecordIdentifierComplaint($identifier), actor: Actor::assistant($this->company->id));
+    $tradesman = CompanyActions::run($this->company, new RecordIdentifierComplaint('email', SES_ADDRESS), actor: Actor::tradesman($this->company->id, (string) $user->id));
+    $assistant = CompanyActions::run($this->company, new RecordIdentifierComplaint('email', SES_ADDRESS), actor: Actor::assistant($this->company->id));
 
     expect($tradesman->rejectionCode('ok'))->toBe('system_required')
         ->and($assistant->rejectionCode('ok'))->not->toBe('ok')
@@ -310,7 +336,7 @@ it('stížnost zapisuje jen systém: řemeslník ani parťák akcí neprojdou', 
         ->and(CompanyActions::events($this->company, 'person.identifier_complained'))->toBe([]);
 });
 
-it('štítek cizí firmy nezmění zprávu ani adresu této firmy', function () {
+it('štítek jiné firmy nezmění zprávu ani adresu této firmy; stížnost platí jen ve firmě ze štítku', function () {
     $message = sesDispatched($this->company);
     $identifier = sesEmailOf($this->company, $message);
     $other = Companies::create('Novák elektro');
@@ -318,12 +344,15 @@ it('štítek cizí firmy nezmění zprávu ani adresu této firmy', function () 
     $otherWrites = sesWrites($other);
 
     sesNotify($this, sesEvent('Delivery', $message, company: $other->id))->assertNoContent();
+    $otherAfterDelivery = sesWrites($other);
     sesNotify($this, sesEvent('Complaint', $message, sesComplaint(), company: $other->id))->assertNoContent();
 
     expect(Outbound::message($this->company, $message->id)->status)->toBe(OutboundStatus::Sent)
         ->and(sesComplainedAt($this->company, $identifier))->toBeNull()
         ->and(sesWrites($this->company))->toBe($writes)
-        ->and(sesWrites($other))->toBe($otherWrites);
+        ->and($otherAfterDelivery)->toBe($otherWrites)
+        ->and(CompanyActions::count($this->company, 'identifier_complaints'))->toBe(0)
+        ->and(CompanyActions::count($other, 'identifier_complaints'))->toBe(1);
 });
 
 it('neověřená zpráva vrátí 401 a nic nezmění', function (Closure $envelope) {

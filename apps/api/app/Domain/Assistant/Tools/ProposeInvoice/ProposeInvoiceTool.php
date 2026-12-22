@@ -224,6 +224,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         if ($outcome->isError) {
             return $outcome;
         }
+
         // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
         return $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before): string {
             $text = $outcome->text.InvoiceJob::aside($draft).$said;

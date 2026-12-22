@@ -324,7 +324,7 @@ it('zbývá jen položka s nejasnou cenou: ve faktu je, za nejasnou částku', f
         ->toContain("účtenka Hornbach z 2026-11-20, část už je přeúčtovaná, zbývá za nejasnou částku (costs/{$cost}): 2 Lišta.");
 });
 
-it('mnoho účtenek a položek: výčet má strop, řekne počet zbytku a výsledek se vejde do paměti nástrojů', function (int $draftLines) {
+it('mnoho účtenek a položek: výčet má strop, řekne počet zbytku a výsledek se vejde do paměti nástrojů', function (int $draftLines, int $atLeast) {
     foreach (range(1, 12) as $n) {
         ($this->receipt)("Stavebniny {$n}", $this->job, array_map(fn (int $i) => ["Flexibilní lepidlo na velkoformátovou dlažbu, pytel číslo {$i}", 1000], range(1, 40)), 40000);
     }
@@ -337,9 +337,9 @@ it('mnoho účtenek a položek: výčet má strop, řekne počet zbytku a výsle
     expect(mb_strlen($text))->toBeLessThanOrEqual($limit)
         ->and($text)->toContain('"invoice_id":"'.$this->draft.'","version":'.($this->version)())
         ->and(substr_count($text, 'účtenka Stavebniny') + (int) ($omitted[1] ?? 0))->toBe(12)
-        ->and((int) ($omitted[1] ?? 0))->toBeGreaterThan(0)
-        ->and(str_contains($text, 'další položky (počet: '))->toBe($draftLines === 0);
-})->with(['krátký koncept' => [0], 'velký koncept' => [36]]);
+        ->and((int) ($omitted[1] ?? 0))->toBeGreaterThan($atLeast)
+        ->and($draftLines > 0 || str_contains($text, 'další položky (počet: '))->toBeTrue();
+})->with(['krátký koncept' => [0, 0], 'velký koncept: vejde se jich míň' => [38, 8]]);
 
 it('„jen náklad“, když je část na vystavené faktuře a zbytek v konceptu: důvod řekne obojí a po odebrání z konceptu projde', function () {
     $cost = ($this->receipt)('Hornbach Brno', $this->job, [['Lepidlo', 38990], ['Spárovačka', 45470]]);

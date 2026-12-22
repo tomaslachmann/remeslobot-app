@@ -27,6 +27,9 @@ interface TellsConversation extends EventType
      * - Žádná jména ani jiné osobní údaje, jen ID a neosobní údaje: fakta jdou i do podkladu shrnutí rozhovoru, kam
      *   výmaz člověka nedosáhne (#296). Ani částky: kontrola odpovědi je v historii jako oporu nemá.
      * - Data, žádné věty ani pokyny.
+     * - Úkon, který mění den nebo věc, o které mohla Bára už mluvit, to řekne pod `affects` jako seznamy pod jménem
+     *   (`['days' => ['2026-11-12']]`): jádro je dá ke vstupu dalšího tahu, ať si je Bára přečte nástrojem a neopakuje
+     *   starší větu (#2241). Typ, který nic takového nemění (nový člověk), klíč nevrací.
      *
      * @param  list<StoredEvent>  $events  události tohoto typu
      * @return array<string, array<string, mixed>> neprázdná fakta podle ID události

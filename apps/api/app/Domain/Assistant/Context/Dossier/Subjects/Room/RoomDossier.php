@@ -55,6 +55,7 @@ final readonly class RoomDossier implements DossierSubject
                     'contact_refused' => $person->contact_refused,
                     // Stížnost u poskytovatele (#1594): člověk označil zprávu od nás na tomto kontaktu jako spam, tam už
                     // nic neodejde a `contact` ho nepočítá. Čas stížnosti, ať Bára nehlásí starou znovu. Bez stížnosti klíč chybí.
+                    // Stížnost patří adrese (#244): u adresy přidané po někom jiném si stěžoval ten, kdo ji měl tehdy.
                     ...(($complaints = $this->complaints($person)) === [] ? [] : ['spam_complaints' => $complaints]),
                 ],
                 'open_jobs' => $this->openJobs($person?->id),

@@ -11,6 +11,8 @@ use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Costs\Actions\AttachCostReceipt;
+use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\CostOrigin;
@@ -136,6 +138,33 @@ it('„Které náklady nemají doklad?“: seznam nedoložených s cost_id, od n
             'cost' => ['cost_id' => $this->trip, 'currency' => 'CZK', 'receipt' => false, 'unclear' => [], 'job' => "jobs/{$this->scene->jobId}"],
         ])
         ->and($page->items[1]->toArray()['cost']['total'] ?? null)->toBe(200000);
+});
+
+it('po „doklad nemám“ nese výpis i detail `no_receipt`, stav zůstává bez dokladu; po odvolání ani po doložení ho nenese (#1550)', function () {
+    $say = fn (int $version, bool $none) => expect(CompanyActions::run($this->scene->company, new CorrectCost($this->trip, $version, noReceipt: $none), actor: $this->scene->tradesman())->ok())->toBeTrue();
+    // Kdo ze seznamu nedoložených značku nese, a jestli ji nese detail téhož nákladu.
+    $marked = fn (): array => array_values(array_map(fn (RecordRow $row) => $row->address->id, array_filter(($this->list)(['cost_state' => 'missing_receipt'])->items, fn (RecordRow $row) => ($row->forModel()['cost']['no_receipt'] ?? null) === true)));
+
+    expect($marked())->toBe([])->and(($this->read)($this->trip))->not->toHaveKey('no_receipt');
+
+    $say(1, true);
+
+    expect($marked())->toBe([$this->trip])
+        ->and(($this->read)($this->trip))->toMatchArray(['receipt' => false, 'no_receipt' => true, 'cost_state' => 'missing_receipt'])
+        ->and(($this->read)($this->phone))->not->toHaveKey('no_receipt');
+
+    $say(2, false);
+
+    expect($marked())->toBe([])->and(($this->read)($this->trip))->not->toHaveKey('no_receipt');
+
+    // Doklad se nakonec našel: značka z dřívějška už neplatí.
+    $say(3, true);
+    $attached = CompanyActions::run($this->scene->company, new AttachCostReceipt($this->trip, $this->turns->png('doklad'), 200000, 'CZK'), actor: $this->scene->tradesman());
+    $row = array_values(array_filter(($this->list)(['cost_state' => 'complete'])->items, fn (RecordRow $row) => $row->address->id === $this->trip))[0];
+
+    expect($attached->ok())->toBeTrue()
+        ->and($row->forModel()['cost'] ?? [])->toMatchArray(['receipt' => true])->not->toHaveKey('no_receipt')
+        ->and(($this->read)($this->trip))->toMatchArray(['receipt' => true])->not->toHaveKey('no_receipt');
 });
 
 it('náklad s nejasnou částkou je ve výpisu k upřesnění a v součtu není', function () {

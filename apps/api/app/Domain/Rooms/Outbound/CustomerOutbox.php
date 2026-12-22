@@ -80,7 +80,7 @@ final readonly class CustomerOutbox
     {
         $inbound = $this->writtenReplyInput($roomId, $inputId);
 
-        if ($inbound === null || ! AiDisclosure::owedIn($inbound->room_id, $this->replyChannel->of($inbound))) {
+        if ($inbound === null || ! AiDisclosure::owedIn($inbound->room_id, $this->replyChannel->of($inbound), $inbound->id)) {
             return null;
         }
 
@@ -176,19 +176,20 @@ final readonly class CustomerOutbox
 
     /**
      * Nabídka kanálů místnosti `$roomId` podle zprávy zákazníka (#180, rozhodnutí manažera k PR #463); řemeslník,
-     * který píše sám, ji vidí přes {@see PersonContact::ofRoom()}. Kanál v ní je, jen když jím jde zprávu teď doručit
+     * který píše sám, ji vidí přes {@see PersonContact::ofLastWriter()}. Kanál v ní je, jen když jím jde zprávu teď doručit
      * ({@see ReachableChannels}), v pořadí registru. Výchozí kanál je ten, kterým by zpráva bez
      * volby odešla ({@see ReplyChannel::of()}), ale jen když je v nabídce; jinak `null`
-     * a nic se nepředvybere. Místnost bez příchozí zprávy nemá nic.
+     * a nic se nepředvybere. Místnost bez příchozí zprávy nemá nic. Nabídka patří člověku místnosti, se vstupem
+     * `$inputId` jeho autorovi ({@see RoomTimeline::replyInput()}).
      */
-    public function offer(string $roomId): ChannelOffer
+    public function offer(string $roomId, ?string $inputId = null): ChannelOffer
     {
         $room = RoomRedirect::find($roomId);
         if ($room === null) {
             return new ChannelOffer([], null);
         }
         $roomId = $room->id;
-        $inbound = $this->timeline->replyInput($roomId, null);
+        $inbound = $this->timeline->replyInput($roomId, $inputId);
         if ($inbound === null) {
             return new ChannelOffer([], null);
         }
@@ -202,7 +203,7 @@ final readonly class CustomerOutbox
      * Jediné pravidlo výběru kanálu (rozhodnutí zakladatele 3. 11. 2026: „když zákazník píše
      * sms odpovídáme sms, pokud neřekne zavolejte mi a naopak“):
      * - odpovídá se kanálem vstupu, na který zpráva odpovídá (`$replyTo`; `null` = poslední
-     *   příchozí zpráva místnosti), převedeným modulem kanálu na kanál psané odpovědi (na
+     *   zpráva člověka místnosti, ne kontaktní osoby, {@see RoomTimeline::replyInput()}, #137), převedeným modulem kanálu na kanál psané odpovědi (na
      *   vzkaz z hovoru SMS, ADR 0036). Zmizelý vstup se nenahrazuje jinou zprávou;
      * - odpověď tahu v rozhovoru na hovor ({@see OutboundContent::partOfConversation()}) se
      *   neposílá psaně: řekne ji Bára v hovoru (`spoken_in_call`, šev pro #45). Zahajovaná zpráva

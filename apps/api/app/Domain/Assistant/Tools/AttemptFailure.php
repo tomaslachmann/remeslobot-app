@@ -22,7 +22,8 @@ enum AttemptFailure: string
     /**
      * Volání ke kontrole nešlo, protože ho odmítla cesta nástroje (pojistka, dohoda, příjemce, výzva k představení): text
      * modelu za to nemůže, takže pokus nespotřebuje (#2051: v tahu řemeslníka by jinak odmítnutí u jednoho zákazníka vzalo
-     * pokusy všem). Označí ho cesta tam, kde odmítnutí vzniká (dnes `WriteCustomerTool`); bez značky je chyba nález.
+     * pokusy všem). Označí ho cesta tam, kde odmítnutí vzniká (`WriteCustomerTool` a nástroje termínů se zprávou); bez značky je
+     * chyba nález.
      */
     case Refusal = 'refusal';
 

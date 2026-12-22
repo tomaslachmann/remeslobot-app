@@ -4,7 +4,7 @@ namespace App\Domain\HandoverProtocols\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -12,6 +12,7 @@ use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\Events\HandoverProtocolDrafted;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -31,12 +32,14 @@ final readonly class DraftHandoverProtocol implements Action, CustomerNever, Fre
     public function __construct(public string $jobId, public HandoverContent $content) {}
 
     /**
-     * @throws Rejection zakázka jde jen uzavřít jinak než dokončením, rozpracovaný protokol už je, obsah mimo meze
+     * @throws Rejection zakázka jde jen uzavřít jinak než dokončením, rozpracovaný protokol už je, obsah mimo meze, vymazaný zákazník
+     * @throws ConflictException zakázka mezitím přešla na jiného zákazníka
      * @throws ModelNotFoundException cizí nebo neexistující zakázka (404)
      */
     public function handle(ActionContext $context): array
     {
-        $job = LockedAggregate::find(Job::class, $this->jobId);
+        // Popis práce jsou volná slova: k zakázce vymazaného zákazníka protokol nevznikne (#1569).
+        $job = JobCustomer::lockForText($this->jobId, $this->content->work);
         $closed = self::closedJob($job);
         if ($closed !== null) {
             throw $closed;

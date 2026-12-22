@@ -27,8 +27,8 @@ type ScreenProps = {
 /**
  * Detail nabídky `quoteId` firmy `companyId` (#292, návrh 34e): hlavička (stav, zákazník, částka a platnost), všechny verze
  * s částkou a příběh nabídky z jednoho čtení serveru (#1535). Odeslanou nabídku jde sdílet odkazem do portálu a PDF
- * verze otevřít (#1457). V adrese je
- * jen ID, dokud se nenačte, je nadpis „Nabídka“. „Doklady“ vede do přihrádky Doklady, výsledek hledání (`origin`) vrací pilulka „Hledání“.
+ * verze otevřít (#1457). V adrese je jen ID, dokud se nenačte, je nadpis „Nabídka“. „Doklady“ vede do přihrádky Doklady,
+ * výsledek hledání (`origin`) vrací pilulka „Hledání“.
  */
 export function QuoteDetailScreen({ companyId, quoteId, origin }: ScreenProps) {
   const quote = useQuote(companyId, quoteId);

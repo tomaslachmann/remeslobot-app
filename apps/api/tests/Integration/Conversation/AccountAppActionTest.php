@@ -5,6 +5,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Ai\Reply;
+use App\Domain\Conversation\Kinds\AppAction\AppActionKind;
 use App\Domain\Documents\Document;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
@@ -12,11 +13,14 @@ use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AccessOffer\AccessOfferContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
@@ -43,9 +47,11 @@ use Tests\Support\Proposals\AcceptSignatures;
  * |---|---|
  * | přístup: udělit, „Teď ne“, odebrat | záznam a `access_granted` / `access_declined` / `access_revoked` s druhem |
  * | udělení, na které čeká karta nabídky | jen výsledek karty, žádný `app_action` |
+ * | udělení, kartu mezitím vyřídilo druhé zařízení | jen výsledek karty, žádný `app_action` |
+ * | udělení, čekající kartu vyřídit nejde (karta bez „Povolit“, cizí rozhovor) | jeden `access_granted`, karta čeká dál |
  * | „Povolit“ na kartě, odebrání nástrojem Báry, odmítnutý požadavek | žádný další záznam |
  * | údaje firmy řečené ručně | `company_details_confirmed` se zdrojem, bez jména a IČO |
- * | podpis protokolu, odkaz do portálu | `handover_protocol_signed`, `portal_link_issued` |
+ * | podpis protokolu, odkaz do portálu | `handover_protocol_signed` (podepsal zákazník), `portal_link_issued` |
  * | položky přepsané na kartě | žádný `app_action`: Bára to ví z výsledku karty (`edited_on_card`, #2055) |
  */
 
@@ -79,7 +85,7 @@ function accountKinds(mixed $test): array
     return array_values(array_filter(array_column(TradesmanTurns::entries($test->scene), 0), fn (string $kind) => in_array($kind, ['app_action', 'proposal_outcome'], true)));
 }
 
-/** @return list<array<string, mixed>> co o úkonech v aplikaci dostane model v dalším tahu; čas úkonu hlídá jádro */
+/** @return list<array<string, mixed>> co o úkonech v aplikaci dostane model v dalším tahu; pole jádra (kdo a kdy) tu jen jsou, hlídá je `AppActionEntryTest` */
 function accountTold(mixed $test): array
 {
     Turns::drainEvents();
@@ -89,9 +95,9 @@ function accountTold(mixed $test): array
         if (! is_array($node)) {
             return;
         }
-        if (isset($node['tradesman_in_app'])) {
-            expect($node['tradesman_in_app'])->toHaveKey('done_at');
-            $told[] = array_diff_key($node['tradesman_in_app'], ['done_at' => true]);
+        if (isset($node[AppActionKind::FACTS])) {
+            expect($node[AppActionKind::FACTS])->toHaveKey(AppActionKind::DONE_AT)->toHaveKey(AppActionKind::DONE_BY, AppActionKind::DONE_BY_TRADESMAN);
+            $told[] = array_diff_key($node[AppActionKind::FACTS], [AppActionKind::DONE_AT => true, AppActionKind::DONE_BY => true]);
         }
         array_map($walk, $node);
     };
@@ -100,15 +106,15 @@ function accountTold(mixed $test): array
     return $told;
 }
 
-/** Karta nabídky přístupu v rozhovoru řemeslníka, jak ji položí nástroj Báry. */
-function accountOfferCard(mixed $test, string $access): string
+/** Karta nabídky přístupu řemeslníkovi, jak ji položí nástroj Báry; `$conversation` = člen, v jehož rozhovoru je (výchozí on sám). */
+function accountOfferCard(mixed $test, string $access, ?string $conversation = null): string
 {
     $company = $test->company->id;
     $user = $test->scene->workerId;
     app(Actions::class)->run(Actor::assistant($company), new OfferAccess($access, $user));
 
     return (string) app(DomainProposals::class)->raise(Actor::assistant($company), new RaiseProposal(
-        type: QuestionType::NAME, subjectType: 'conversation', subjectId: $user, payload: AccessOfferContent::content($access, 'Termíny pak domluvím jen do volna.'),
+        type: QuestionType::NAME, subjectType: 'conversation', subjectId: $conversation ?? $user, payload: AccessOfferContent::content($access, 'Termíny pak domluvím jen do volna.'),
         idempotencyKey: TurnKey::call((string) Str::uuid7(), 1, 0), groupKey: AccessOfferContent::groupKey($user, $access),
     ))->data['proposal_id'];
 }
@@ -141,6 +147,45 @@ it('zapnutí, na které čeká karta nabídky, Bára dostane jen jako výsledek 
     accountRequest($this, 'PUT', 'access-grants/calendar/grant')->assertOk();
 
     expect(accountKinds($this))->toBe(['proposal_outcome', 'app_action', 'app_action']);
+});
+
+it('zapnutí, při kterém kartu mezitím vyřídilo druhé zařízení, Bára dostane jen jako výsledek karty', function () {
+    $card = accountOfferCard($this, 'calendar');
+    $tapped = false;
+    // Ťuknutí na „Povolit“ přijde ve chvíli, kdy server čekající kartu už našel, ale ještě na ni neodpověděl.
+    DB::listen(function (QueryExecuted $query) use (&$tapped, $card) {
+        if (! $tapped && str_contains($query->sql, '"group_key" = ')) {
+            $tapped = true;
+            expect(Proposals::answer($this->company, $this->scene->workerId, $card, ['option' => AccessOfferContent::ALLOW])->ok())->toBeTrue();
+        }
+    });
+
+    accountRequest($this, 'PUT', 'access-grants/calendar/grant')->assertOk()->assertJsonPath('state', 'granted');
+
+    expect($tapped)->toBeTrue()
+        ->and(accountKinds($this))->toBe(['proposal_outcome']);
+});
+
+it('zapnutí přístupu, který čekající karta povolit neumí, je úkon v aplikaci', function () {
+    $card = accountOfferCard($this, 'call_forwarding');
+
+    accountRequest($this, 'PUT', 'access-grants/call_forwarding/grant')->assertOk()->assertJsonPath('state', 'granted');
+
+    expect(accountKinds($this))->toBe(['app_action'])
+        ->and(accountTold($this))->toEqual([['action' => 'access_granted', 'access' => 'call_forwarding']])
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending);
+});
+
+it('zapnutí, při kterém se kartu vyřídit nepovede, je úkon v aplikaci', function () {
+    $colleague = Companies::user();
+    Companies::addMember($this->company, $colleague);
+    // Karta s klíčem skupiny tohoto člena, ale v rozhovoru kolegy: odpovědět na ni nesmí.
+    accountOfferCard($this, 'calendar', $colleague->id);
+
+    accountRequest($this, 'PUT', 'access-grants/calendar/grant')->assertOk()->assertJsonPath('state', 'granted');
+
+    expect(accountKinds($this))->toBe(['app_action'])
+        ->and(accountTold($this))->toEqual([['action' => 'access_granted', 'access' => 'calendar']]);
 });
 
 it('přístup povolený ťuknutím na kartě není úkon v aplikaci', function () {
@@ -180,7 +225,7 @@ it('podpis protokolu a odkaz do portálu Bára dostane jako dva úkony', functio
     accountRequest($this, 'POST', 'portal-links', ['record_id' => $protocol])->assertOk();
 
     expect(accountTold($this))->toEqual([
-        ['action' => 'handover_protocol_signed', 'protocol_id' => $protocol, 'job_id' => $job, 'has_reservations' => false],
+        ['action' => 'handover_protocol_signed', 'protocol_id' => $protocol, 'signed_by' => 'customer', 'job_id' => $job, 'has_reservations' => false],
         ['action' => 'portal_link_issued', 'job_id' => $job, 'person_id' => $this->scene->customerId],
     ]);
 });

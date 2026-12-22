@@ -48,14 +48,12 @@ final class AccessGrantController extends Controller
     public function grant(Request $request, Actions $actions, OpenAccessOffer $offer, string $company, string $kind): JsonResponse
     {
         $tradesman = Actor::tradesman($company, UserContext::active());
-        // Čeká-li karta nabídky, udělení je odpověď na ni a Bára se o něm dozví z jejího výsledku. Pod výslovným stropem
-        // (jako příkaz karty) to v logu není úkon v aplikaci, takže ho nedostane podruhé (#2204).
-        $actor = $offer->waiting(UserContext::active(), $kind) ? $tradesman->under(VerdictCeiling::explicit()) : $tradesman;
-        $response = $this->run($request, $actions, $actor, new GrantAccess($kind));
-        // Vypínač v Účtu u nabídnutého přístupu (#1636): čekající kartu nabídky vyřídí jako ťuknutí na „Povolit“.
-        $offer->allowed($tradesman, $kind, RequireIdempotencyKey::key($request));
+        // Vypínač v Účtu u nabídnutého přístupu (#1636): čekající kartu nabídky vyřídí jako ťuknutí na „Povolit“ a Bára se
+        // o udělení dozví z jejího výsledku. Pod výslovným stropem (jako příkaz karty) to pak v logu není úkon v aplikaci,
+        // takže ho nedostane podruhé; když se karta nevyřídila, je to úkon jako každý jiný (#2204).
+        $actor = $offer->allowed($tradesman, $kind, RequireIdempotencyKey::key($request)) ? $tradesman->under(VerdictCeiling::explicit()) : $tradesman;
 
-        return $response;
+        return $this->run($request, $actions, $actor, new GrantAccess($kind));
     }
 
     /**

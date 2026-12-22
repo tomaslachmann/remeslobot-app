@@ -24,6 +24,7 @@ final class HandoverProtocolSigned implements LinksAggregates, TellsConversation
         return ['job_id' => Field::id(), 'signature_file_id' => Field::id(), 'has_reservations' => Field::boolean()];
     }
 
+    /** Úkon v aplikaci udělal řemeslník, ale podepsal zákazník: bez `signed_by` by fakta říkala, že podepsal řemeslník. */
     public function toldFacts(array $events): array
     {
         $facts = [];
@@ -32,7 +33,7 @@ final class HandoverProtocolSigned implements LinksAggregates, TellsConversation
             $payload = $event->payload;
             $facts[$event->id] = [
                 'action' => 'handover_protocol_signed', 'protocol_id' => $event->aggregateId,
-                'job_id' => $payload['job_id'], 'has_reservations' => $payload['has_reservations'],
+                'signed_by' => 'customer', 'job_id' => $payload['job_id'], 'has_reservations' => $payload['has_reservations'],
             ];
         }
 

@@ -8,6 +8,7 @@ use App\Domain\Rooms\Outbound\PersonRoom;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Users\Actions\RegisterSigningKey;
 use App\Domain\Users\SignIn\SignInRejected;
+use App\Http\Controllers\Exports\ExportController;
 use App\Http\OpenApi\Names\RegistryNames;
 
 /**
@@ -35,6 +36,7 @@ final class RejectionCodeName implements RegistryNames
             PersonRoom::UNREACHABLE,
             UndoMessage::NOT_QUEUED,
             UndoMessage::ALREADY_DISPATCHED,
+            ExportController::EXPIRED,
         ];
     }
 }

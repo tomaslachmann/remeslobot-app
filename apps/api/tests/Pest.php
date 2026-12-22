@@ -7,7 +7,6 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Tool;
 use App\Domain\Company\Company;
-use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Support\Tenancy\CompanyContext;
 use PHPUnit\Util\ExcludeList;
 use Tests\Support\PersonalData;
@@ -19,23 +18,6 @@ pest()->extend(TestCase::class)
     ->in('Feature');
 
 pest()->extend(TestCase::class)->in('Integration');
-
-// Tyto scénáře výslovně vyvolávají konec zkoušky nebo selhání platby (#318).
-pest()->beforeEach(function () {
-    config([SubscriptionPayments::CONFIG => true]);
-})->in(
-    'Integration/Appointments/SkippedChangeNoticeTest.php',
-    'Integration/Assistant/CollisionRetriesTest.php',
-    'Integration/Assistant/CueCapsTest.php',
-    'Integration/Assistant/Dossier/DossierContentsTest.php',
-    'Integration/Assistant/ReducedModeTurnTest.php',
-    'Integration/Company/ReducedModeReturnTest.php',
-    'Integration/Company/ReducedModeSwitchTest.php',
-    'Integration/Rooms/InboxReducedModeLaterTurnsTest.php',
-    'Integration/Rooms/InboxReducedModeTest.php',
-    'Integration/SpendingCap/CompanySpendingCapTest.php',
-    'Integration/SpendingCap/SpendNoticesTest.php',
-);
 
 // opis/json-schema zkouší regex v `pattern` přes `@preg_match`; potlačené varování je záměr
 // knihovny (neplatný regex = neplatné schéma), ne chyba testu.

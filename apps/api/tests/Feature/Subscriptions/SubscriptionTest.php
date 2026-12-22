@@ -6,7 +6,6 @@ use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
-use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
 use App\Domain\Subscriptions\Periods\Year\YearlyBilling;
 use App\Domain\Subscriptions\Plans\Assistant\AssistantPlan;
@@ -73,7 +72,7 @@ it('cenový bod je ten z losu a událost nese jen tarif, bod a období', functio
 });
 
 it('zkušební období končí za kalendářní měsíc v pásmu firmy, i přes změnu času a na konci měsíce', function (string $now, string $end) {
-    config([SubscriptionPayments::CONFIG => true]);
+    Subscriptions::payments();
     $this->travelTo(CarbonImmutable::parse($now));
     $company = Companies::create('Hájek podlahy');
 
@@ -212,7 +211,7 @@ it('databáze odmítne záporné minuty a strop, nulovou cenu, jinou měnu a jm�
 it('bezplatný pilot přes ověřenou identitu nemá bod ani podíl na losu', function () {
     $this->mock(PricePointDraw::class)->shouldNotReceive('draw');
     $phone = SignIns::freshPhone();
-    config(['subscriptions.free_pilot_identity' => hash_hmac('sha256', "phone:{$phone}", config('app.key'))]);
+    config(['subscriptions.free_pilot_identity' => strtoupper(hash_hmac('sha256', "phone:{$phone}", config('app.key')))]);
     $signIn = SignIns::phone($this, $phone)->assertCreated();
     $companyId = UserContext::run($signIn->json('user_id'), fn () => DB::table('memberships')->value('company_id'));
     $company = Companies::find($companyId);
@@ -223,8 +222,8 @@ it('bezplatný pilot přes ověřenou identitu nemá bod ani podíl na losu', fu
         ->and(CompanyActions::events($company, 'subscription.'))->toContainNoPersonalData([$phone]);
 });
 
-it('po pilotu registrace nelosuje a začíná zkouškou bez vymyšlené ceny', function () {
-    config([SubscriptionPayments::CONFIG => true]);
+it('po pilotu registrace začíná zkouškou bez pilotního cenového bodu', function () {
+    Subscriptions::payments();
     $this->mock(PricePointDraw::class)->shouldNotReceive('draw');
     $signIn = SignIns::phone($this, SignIns::freshPhone())->assertCreated();
     $companyId = UserContext::run($signIn->json('user_id'), fn () => DB::table('memberships')->value('company_id'));

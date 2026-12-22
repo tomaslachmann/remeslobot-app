@@ -9,7 +9,6 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Company\Company;
-use App\Domain\Company\CompanyMode;
 use App\Domain\Subscriptions\Events\SubscriptionStarted;
 use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Domain\Subscriptions\Periods\BillingPeriods;
@@ -41,14 +40,12 @@ final readonly class StartSubscription implements Action, AlwaysConfirm, Concern
             throw new Rejection('subscription_exists', 'Firma už předplatné má.');
         }
 
-        $payments = SubscriptionPayments::current();
+        $payments = app(SubscriptionPayments::class);
         $company = LockedAggregate::find(Company::class, $context->companyId());
         $start = now()->toImmutable()->setTimezone($company->timezone->name);
         // První předplatné dokončuje založení firmy v téže transakci. První verze firmy zůstává 1.
-        if ($company->mode !== CompanyMode::Reduced) {
-            $company->mode = $payments->initialMode();
-            $company->save();
-        }
+        $company->mode = $payments->initialMode();
+        $company->save();
         $subscription = Subscription::query()->create([
             'plan' => $plan->name(),
             ...$payments->start($plan, $start, $context->actor->id),

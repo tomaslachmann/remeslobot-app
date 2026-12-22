@@ -14,6 +14,7 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\VatModes\Standard\StandardMode;
 use App\Domain\Documents\VatRates\VatRateSchedule;
 use App\Domain\Subscriptions\Overview\PaymentTerms;
+use App\Domain\Subscriptions\Payments\PaymentSettings;
 use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Domain\Subscriptions\Plans\Plan;
 use App\Domain\Subscriptions\Subscription;
@@ -21,8 +22,15 @@ use App\Domain\Subscriptions\Trial\Trial;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 
-final class LivePayments extends SubscriptionPayments
+final class LivePayments implements SubscriptionPayments
 {
+    public const string NAME = 'live';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
     public function initialMode(): CompanyMode
     {
         return CompanyMode::Trial;
@@ -40,12 +48,9 @@ final class LivePayments extends SubscriptionPayments
     }
 
     /** @throws Rejection */
-    public function payment(Company $company, Subscription $subscription, LocalDate $today): ?PaymentTerms
+    public function payment(Company $company, Subscription $subscription, LocalDate $today): PaymentTerms
     {
-        $price = config('subscriptions.monthly_price');
-        if (! is_int($price) || $price <= 0) {
-            return null;
-        }
+        $price = PaymentSettings::monthlyPrice();
         $line = new LineItem('1', $price, (new StandardMode)->name(), DefaultVatCode::STANDARD);
         $totals = DocumentTotals::compute([$line], (new NetBasis)->name(), $today, PaymentMethod::Cashless, VatRateSchedule::fromTable());
 

@@ -49,7 +49,7 @@ final readonly class AccountOverview
             spend: new ModelSpend($this->spentThisMonth($company, $today), $this->soft->hellers(), $this->hard->hellers(), $this->cap->state($company->id)),
             mode: $company->mode,
             modeReason: $company->mode_reason,
-            payment: SubscriptionPayments::current()->payment($company, $subscription, $today),
+            payment: app(SubscriptionPayments::class)->payment($company, $subscription, $today),
         );
     }
 

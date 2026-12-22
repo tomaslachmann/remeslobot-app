@@ -1,23 +1,27 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
-use App\Domain\Subscriptions\Payments\SubscriptionPayments;
+use App\Domain\Subscriptions\Actions\StartSubscription;
 use App\Domain\Subscriptions\Subscription;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
+use Tests\Support\AppProcess;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\CompanySpends;
+use Tests\Support\Subscriptions;
 
 /*
  * Přehled účtu (#1630, story #82): jedna čtecí trasa pro obrazovku Účet. Čte z předplatného, útraty
@@ -31,7 +35,7 @@ const ACCOUNT_PATH = '/companies/{company}/account';
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Europe/Prague'));
-    ['token' => $this->token, 'company' => $this->companyId] = CompanyDetailsApi::owner($this);
+    ['token' => $this->token, 'company' => $this->companyId, 'user' => $this->owner] = CompanyDetailsApi::owner($this);
     $this->company = Companies::find($this->companyId);
 });
 
@@ -91,7 +95,7 @@ it('firma v úsporném režimu z tvrdého stropu vrátí stav a důvod', functio
 });
 
 it('úsporný režim z konce zkoušky nebo selhané platby: důvod se vrátí a stav stropu zůstane podle útraty', function (string $reason) {
-    config([SubscriptionPayments::CONFIG => true]);
+    Subscriptions::payments();
     CompanyActions::run($this->company, SwitchReducedMode::enter($reason));
 
     $response = accountOf($this)->assertOk();
@@ -130,7 +134,7 @@ it('firma bez předplatného je 404: přehled nic nevymýšlí', function () {
 });
 
 it('se zapnutými platbami: cenový bod bez DPH a s DPH, měna, období a konec zkušebního období', function () {
-    config([SubscriptionPayments::CONFIG => true, 'subscriptions.monthly_price' => 49_900]);
+    Subscriptions::payments();
     ['token' => $this->token, 'company' => $this->companyId] = CompanyDetailsApi::owner($this);
     $subscription = CompanyContext::run($this->companyId, fn () => Subscription::query()->sole());
 
@@ -146,17 +150,46 @@ it('se zapnutými platbami: cenový bod bez DPH a s DPH, měna, období a konec 
     ApiContract::matches($response, 'GET', ACCOUNT_PATH);
 });
 
-it('zapnutí bez určené ceny neukáže vylosovanou cenu pilotu', function () {
-    config([SubscriptionPayments::CONFIG => true, 'subscriptions.monthly_price' => null]);
-
-    accountOf($this)->assertOk()->assertJsonPath('payment', null);
+it('zapnutí nahradí vylosovanou cenu pilotu jednotnou cenou', function () {
+    Subscriptions::payments();
+    accountOf($this)->assertOk()->assertJsonPath('payment.price_point', 49_900);
 });
 
 it('po zkušebním období řádek platby konec zkušebního období nemá', function () {
-    config([SubscriptionPayments::CONFIG => true, 'subscriptions.monthly_price' => 49_900]);
-    expect(accountOf($this)->assertOk()->json('payment.price_point'))->toBe(49_900);
+    Subscriptions::payments();
+    ['token' => $this->token, 'company' => $this->companyId] = CompanyDetailsApi::owner($this);
+    expect(Subscriptions::of(Companies::find($this->companyId))->trial_ends_at)->not->toBeNull();
 
-    expect(accountOf($this)->assertOk()->json('payment.trial_ends_at'))->toBeNull();
+    DB::connection(Connections::OWNER)->table('companies')->where('id', $this->companyId)->update(['mode' => 'active']);
+
+    accountOf($this)->assertOk()->assertJsonPath('payment.price_point', 49_900)->assertJsonPath('payment.trial_ends_at', null);
+});
+
+it('chybná konfigurace předplatného zastaví start aplikace', function (array $env, string $key) {
+    $process = AppProcess::run("echo 'started';", [], $env);
+    expect($process->isSuccessful())->toBeFalse()
+        ->and(AppProcess::output($process))->toContain($key);
+})->with([
+    'bez ceny' => [['SUBSCRIPTION_PAYMENTS_ENABLED' => 'true', 'SUBSCRIPTION_MONTHLY_PRICE' => ''], 'SUBSCRIPTION_MONTHLY_PRICE'],
+    'cena v korunách s čárkou' => [['SUBSCRIPTION_PAYMENTS_ENABLED' => 'true', 'SUBSCRIPTION_MONTHLY_PRICE' => '499,00'], 'SUBSCRIPTION_MONTHLY_PRICE'],
+    'nulová cena' => [['SUBSCRIPTION_PAYMENTS_ENABLED' => 'true', 'SUBSCRIPTION_MONTHLY_PRICE' => '0'], 'SUBSCRIPTION_MONTHLY_PRICE'],
+    'krátký otisk' => [['SUBSCRIPTION_FREE_PILOT_IDENTITY' => str_repeat('a', 63)], 'SUBSCRIPTION_FREE_PILOT_IDENTITY'],
+    'nehexadecimální otisk' => [['SUBSCRIPTION_FREE_PILOT_IDENTITY' => str_repeat('z', 64)], 'SUBSCRIPTION_FREE_PILOT_IDENTITY'],
+]);
+
+it('neověřená identita nezíská bezplatný pilot ani při shodě otisku', function () {
+    $userId = $this->owner->id;
+    $identity = DB::connection(Connections::OWNER)->table('user_identities')->where('user_id', $userId)->where('kind', 'phone');
+    $phone = $identity->sole()->identifier;
+    expect($identity->update(['verified_at' => null]))->toBe(1);
+    config(['subscriptions.free_pilot_identity' => hash_hmac('sha256', "phone:{$phone}", config('app.key'))]);
+    $company = Companies::create('Pilot');
+    Companies::addMember($company, $this->owner);
+    Subscriptions::drawAlways(69_000);
+
+    UserContext::run($userId, fn () => CompanyActions::run($company, StartSubscription::forNewCompany(), actor: Actor::tradesman($company->id, $userId)));
+
+    expect(Subscriptions::of($company)->price_point)->toBe(69_000);
 });
 
 it('čtení nic nezapisuje', function () {

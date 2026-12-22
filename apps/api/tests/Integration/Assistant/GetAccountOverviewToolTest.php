@@ -6,7 +6,6 @@ use App\Domain\Assistant\Tools\GetAccountOverview\GetAccountOverviewTool;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
-use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -36,7 +35,7 @@ use Tests\Support\Subscriptions;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    config([SubscriptionPayments::CONFIG => true]);
+    Subscriptions::payments();
     TradesmanTurns::install();
     $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Europe/Prague'));
     $this->scene = Appointments::scene();
@@ -107,14 +106,13 @@ it('úsporný režim z konce zkoušky: úsporný režim platí, věci navíc ale
 });
 
 it('platby vypnuté (pilot): řádek platby chybí a nástroj to říká příznakem', function () {
-    config([SubscriptionPayments::CONFIG => false]);
+    Subscriptions::payments(false);
     $body = accountBody($this->scene);
 
     expect($body['payments_enabled'])->toBeFalse()->and($body)->not->toHaveKey('payment');
 });
 
 it('platby zapnuté: cena s DPH k vyslovení a konec zkušebního období ve dni firmy', function () {
-    config([SubscriptionPayments::CONFIG => true, 'subscriptions.monthly_price' => 49_900]);
     $subscription = Subscriptions::of($this->scene->company);
 
     $body = accountBody($this->scene);

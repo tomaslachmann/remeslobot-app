@@ -3,6 +3,8 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
+// Pouze dopředná migrace. Obnova NOT NULL by vyžadovala vymyslet chybějící ceny a konce zkoušek
+// nebo smazat platná předplatná.
 return new class extends Migration
 {
     public function up(): void

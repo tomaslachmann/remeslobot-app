@@ -117,13 +117,14 @@ final readonly class InvoiceCards
 
     private const string FAILED = 'Karta faktury nešla založit';
 
-    public function __construct(private CommandCards $cards, private IssueInvoiceCommand $command, private CardByAgreement $agreement) {}
+    public function __construct(private CommandCards $cards, private IssueInvoiceCommand $command, private CardByAgreement $agreement, private IssueByAgreement $issuing) {}
 
     /**
      * Karta vystavení konceptu `$documentId` s podmínkami `$terms` na subjektu tahu s částkou pro model, nebo proč
      * nevznikla. Obnovený tah druhou kartu nezaloží a řekne částku karty, kterou už založil; čeká-li už stejná karta,
-     * řekne její částku a důvody. Kartu, kterou povolí podepsaná dohoda „faktury vystavuj sama“, hned schválí dohoda
-     * ({@see CardByAgreement}, #1617); částku pak řekne výsledek vystavení.
+     * řekne její částku a důvody. Má-li se vystavit teď a nic nezbývá na řemeslníka ({@see IssueByAgreement}), rozhodne podepsaná
+     * dohoda „faktury vystavuj sama“ ({@see CardByAgreement}, #1617) a částku řekne výsledek vystavení; jinak karta čeká
+     * a telefon mu nabídne Face ID nebo kód. Tah obnovený po rozhodnutí dohodou sem nepatří ({@see self::settled()}).
      */
     public function raise(ToolCall $call, ToolRun $run, string $documentId, InvoiceTerms $terms): ToolOutcome
     {
@@ -144,22 +145,36 @@ final readonly class InvoiceCards
                 return new ToolOutcome('');
             }
 
-            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(IssueInvoiceCommand::NAME, $input));
+            return new Deferral($subject, (string) $this->command->text($input), new CommandCall(IssueInvoiceCommand::NAME, $input), agreementFirst: IssueByAgreement::asked($call));
         }, self::FAILED, self::REPLACING);
         if (is_array($blocked)) {
             return $this->notIssuable($run, $subject, $documentId, $blocked);
         }
         // Stejná karta už čeká (nic se nezměnilo): Bára dostane její částku i důvody, které trvají (review #1658 S3).
         $card = $outcome->isError ? null : ($outcome->proposalId ?? CompanyContext::run($run->turn->companyId, fn () => CommandCards::pending($subject, IssueInvoiceCommand::NAME, ['document_id' => [$documentId]])->last()?->id));
-        $decided = $card === null ? null : $this->agreement->decided($run, $card, $outcome->actionInvocationId);
-        if ($decided !== null) {
-            $warned = CompanyContext::run($run->turn->companyId, fn () => self::warned(data_get(Proposal::query()->find($card)?->payload, 'command.input')));
-
-            return $decided->saying($decided->text.$warned);
+        if ($card === null) {
+            return $outcome;
         }
-        $amount = $card === null ? null : CompanyContext::run($run->turn->companyId, fn () => self::amount($card));
+        [$input, $amount] = CompanyContext::run($run->turn->companyId, fn () => [data_get(Proposal::query()->find($card)?->payload, 'command.input'), self::amount($card)]);
+        $held = '';
+        if (IssueByAgreement::asked($call)) {
+            $reason = $this->issuing->heldBy($call, $run, $documentId, $input);
+            $decided = $reason === null ? $this->agreement->decided($run, $card, $outcome->actionInvocationId) : null;
+            if ($decided !== null) {
+                return $decided;
+            }
+            // Proč nerozhodla, je pro Báru fakt, jen když by dohoda jinak platila; bez ní karta čeká jako vždycky.
+            $held = $reason !== null && $this->agreement->wouldDecide($run, $card) ? sprintf(IssueByAgreement::HELD, $reason) : '';
+        }
+        $this->agreement->leftWaiting($run, $card);
 
-        return $amount === null ? $outcome : $outcome->saying($outcome->text.' '.$amount);
+        return $outcome->saying($outcome->text.($amount === null ? '' : ' '.$amount).$held);
+    }
+
+    /** Karta, kterou volání `$run` už nechalo vyřídit dohodu (obnovený tah), nebo `null`: koncept je vystavený, další nevznikne. */
+    public function settled(ToolRun $run): ?ToolOutcome
+    {
+        return $this->agreement->resumed($run);
     }
 
     /**

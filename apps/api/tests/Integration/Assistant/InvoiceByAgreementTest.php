@@ -1,20 +1,29 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
+use App\Domain\Assistant\Tools\InvoiceCard\IssueByAgreement;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
+use App\Domain\Assistant\TurnFailed;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\Actions\RecordReceiptLines;
+use App\Domain\Costs\CostOrigin;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Document;
+use App\Domain\Files\Files;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
+use App\Domain\Proposals\Commands\IssueInvoice\SendingAgreements;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\InsertRow;
@@ -27,11 +36,14 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Conversations;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Files\FileFixtures;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
 use Tests\Support\Signatures\DeviceKey;
@@ -49,6 +61,14 @@ use Tests\Support\Signatures\DeviceKey;
  * | dohoda bez podpisu (zapsaná mimo akci) | karta čeká na podpis |
  * | dohoda odvolaná mezi souhlasem a vystavením | nic se nevystaví, výsledek „nešlo to“ |
  * | karta čekala už před dohodou, Bára ji založí znovu | tutéž kartu vyřídí dohoda |
+ * | „jen připrav“; Bára `intent` nepošle; pokyn v jeho zprávě není | karta čeká na podpis a telefon ho nabídne |
+ * | upozornění na kartě, nerozhodnutá účtenka, nákupní cena s nejasnou DPH | karta čeká, výsledek řekne proč |
+ * | „nikdy mu sama nepiš“, „zprávy: zeptej se“ (nerozhodnuté otázky zakladatele, výchozí opatrně) | karta čeká, výsledek řekne proč |
+ * | koncept se napřed připraví a doplní v témže tahu | odejde jedna faktura se vším |
+ * | z konceptu zmizela položka | karta čeká i na zopakované volání; po další zprávě řemeslníka odejde |
+ * | dvě faktury z jedněch slov | druhá čeká |
+ * | tah obnovený po rozhodnutí dohodou | druhá faktura ani koncept nevznikne |
+ * | zákaz psát domluvený mezi souhlasem a odesláním | faktura je vystavená, zpráva neodejde a výsledek řekne proč |
  */
 
 uses(CleanDatabase::class);
@@ -84,22 +104,52 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-/** „Vystav Novákovi fakturu“ v tahu řemeslníka; vrátí model tahu. */
-function invoiceByAgreementTurn(mixed $test): FakeModel
+const INVOICE_BY_AGREEMENT_SAID = 'Vystav Novákovi fakturu za práci 12 000.';
+
+/**
+ * Volání faktury pro Nováka s pokynem ji vystavit; `$input` přepíše jeho vstup.
+ *
+ * @param  array<string, mixed>  $input
+ */
+function invoiceByAgreementCall(mixed $test, array $input = [], string $id = 'call_invoice'): Reply
 {
-    $input = ['invoice_id' => null, 'version' => null, 'job_id' => $test->job, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false,
-        'lines' => [['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null]],
-        'due_days' => null, 'payment_method' => null, 'bank_account_id' => null];
-    $model = TradesmanTurns::ask($test->scene, 'Vystav Novákovi fakturu za práci 12 000.', [Reply::withToolCall(ProposeInvoiceTool::NAME, $input, id: 'call_invoice'), Reply::withText('Hotovo.')]);
+    return Reply::withToolCall(ProposeInvoiceTool::NAME, ['invoice_id' => null, 'version' => null, 'job_id' => $test->job, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false,
+        'lines' => [invoiceByAgreementLine('Práce', 12000)], 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null,
+        'intent' => IssueByAgreement::ISSUE, 'said' => 'Vystav Novákovi fakturu', ...$input], id: $id);
+}
+
+/** @return array<string, mixed> */
+function invoiceByAgreementLine(string $name, float $price, array $more = []): array
+{
+    return ['name' => $name, 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => $price, 'price_list_item_id' => null, 'vat_code' => null, ...$more];
+}
+
+/** Zpráva řemeslníka a tah s voláními `$calls` (jinak jedno {@see invoiceByAgreementCall()}); vrátí model tahu. */
+function invoiceByAgreementTurn(mixed $test, string $text = INVOICE_BY_AGREEMENT_SAID, Reply ...$calls): FakeModel
+{
+    $model = TradesmanTurns::ask($test->scene, $text, [...($calls === [] ? [invoiceByAgreementCall($test)] : array_values($calls)), Reply::withText('Hotovo.')]);
     Turns::drainEvents();
+    // Další zpráva řemeslníka je pozdější než všechno z tohohle tahu.
+    $test->travel(1)->minutes();
 
     return $model;
 }
 
-/** Text výsledku nástroje faktury. */
-function invoiceByAgreementResult(FakeModel $model): string
+/** Účtenka zakázky s jednou položkou „Lepidlo“ za 389,90 Kč; vrátí ID nákladu. */
+function invoiceByAgreementReceipt(mixed $test): string
 {
-    return ReplyTurns::results($model)[0][0];
+    FileFixtures::bindRetention();
+    $photo = app(Files::class)->storeTrusted(Actor::system($test->company->id), FileFixtures::stream(FileFixtures::png('hornbach')), 'company', $test->company->id, 'communication');
+    $cost = CompanyActions::string(CompanyActions::run($test->company, new RecordCost(CostOrigin::ReceiptPhoto, $photo, $test->job, 'Hornbach', '2026-11-20', 38990, 'CZK', null, []), actor: $test->scene->tradesman())->data['cost_id'] ?? null, 'Účtenka se nezapsala.');
+    CompanyActions::run($test->company, new RecordReceiptLines($cost, $photo, [['position' => 1, 'name' => 'Lepidlo', 'quantity' => '1', 'unit' => 'package', 'unit_price' => 38990, 'total' => 38990, 'unclear' => []]]), actor: $test->scene->tradesman());
+
+    return $cost;
+}
+
+/** Text výsledku nástroje faktury. */
+function invoiceByAgreementResult(FakeModel $model, int $call = 0): string
+{
+    return ReplyTurns::results($model)[$call][0];
 }
 
 it('podepsaná dohoda: fakturu Bára vystaví a pošle sama, bez podpisu a bez žádosti o něj', function (string $scope) {
@@ -147,6 +197,135 @@ it('bez dohody, která na zákazníka platí, karta čeká na podpis jako dnes',
         Rules::run($test->company, new InsertRow('rule_versions', [...$row, 'params' => '{"level": "do_and_tell", "area": "money"}']));
     }],
 ]);
+
+it('co má napřed vidět řemeslník, dohoda nevystaví: karta čeká a telefon mu nabídne Face ID nebo kód', function (?string $why, array $input, ?Closure $before = null) {
+    ($this->agree)('person', $this->novak);
+    $extra = $before === null ? [] : $before($this);
+
+    $model = invoiceByAgreementTurn($this, INVOICE_BY_AGREEMENT_SAID, invoiceByAgreementCall($this, [...$input, ...$extra]));
+    $card = ($this->card)();
+    $result = invoiceByAgreementResult($model);
+
+    expect(($this->invoices)())->toBe([Document::DRAFT])
+        ->and(InvoiceMessages::sent($this->company))->toBe([])
+        ->and($card->status)->toBe(ProposalStatus::Pending)
+        ->and($card->signatureRequest())->not->toBeNull()
+        ->and($result)->not->toContain('schválila sama');
+    $why === null
+        ? expect($result)->not->toContain('faktury vystavuješ sama')
+        : expect($result)->toContain(sprintf(IssueByAgreement::HELD, $why));
+})->with([
+    '„jen připrav“' => [null, ['intent' => IssueByAgreement::PREPARE, 'said' => null]],
+    'pokyn ve zprávě není' => [IssueByAgreement::NOT_HIS_WORDS, ['said' => 'Pošli to zákazníkovi']],
+    'pokyn chybí' => [IssueByAgreement::NOT_HIS_WORDS, ['said' => null]],
+    'upozornění na kartě' => [IssueByAgreement::WARNING, [], function (mixed $test): array {
+        CompanyActions::run($test->company, new RunStatement('update companies set registry_entry = null where id = ?', [$test->company->id]));
+
+        return [];
+    }],
+    'nerozhodnutá účtenka' => [IssueByAgreement::RECEIPTS_UNDECIDED, [], function (mixed $test): array {
+        invoiceByAgreementReceipt($test);
+
+        return [];
+    }],
+    'nákupní cena, u které není jasné DPH' => [IssueByAgreement::PRICE_UNCLEAR, [], function (mixed $test): array {
+        PriceList::vatPayer($test->company, true);
+        $cost = invoiceByAgreementReceipt($test);
+        BlindFake::knows($cost, 'náklad z přípravy testu; Bára ho má z hledání nákladů, test ten krok vynechává');
+
+        return ['lines' => [invoiceByAgreementLine('Lepidlo', 389.9, ['unit' => 'package', 'vat_code' => 'standard', 'cost_id' => $cost, 'receipt_item' => 1])]];
+    }],
+    '„nikdy mu sama nepiš“' => [IssueByAgreement::SENDING[SendingAgreements::NEVER_INITIATE], [], function (mixed $test): array {
+        Rules::agree($test->company, NeverInitiateKind::NAME, 'person', $test->novak, Rules::COMPOSED, ['forbids' => true]);
+
+        return [];
+    }],
+    '„zprávy: zeptej se“' => [IssueByAgreement::SENDING[SendingAgreements::MESSAGES_ASK], [], function (mixed $test): array {
+        Rules::agree($test->company, AutonomyKind::NAME, 'person', $test->novak, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'messages']);
+
+        return [];
+    }],
+]);
+
+it('bez údaje intent se faktura jen připraví', function () {
+    ($this->agree)('person', $this->novak);
+    $call = invoiceByAgreementCall($this)->toolCalls()[0]->input;
+    unset($call['intent'], $call['said']);
+
+    invoiceByAgreementTurn($this, INVOICE_BY_AGREEMENT_SAID, Reply::withToolCall(ProposeInvoiceTool::NAME, $call, id: 'call_invoice'));
+
+    expect(($this->invoices)())->toBe([Document::DRAFT])
+        ->and(($this->card)()->signatureRequest())->not->toBeNull();
+});
+
+it('koncept připravený a doplněný v témže tahu odejde jako jedna faktura se vším', function () {
+    ($this->agree)('person', $this->novak);
+
+    invoiceByAgreementTurn($this, 'Vystav Novákovi fakturu za práci 12 000 a přidej dopravu 500.',
+        invoiceByAgreementCall($this, ['intent' => IssueByAgreement::PREPARE, 'said' => null], 'call_prepare'),
+        invoiceByAgreementCall($this, ['lines' => [invoiceByAgreementLine('Práce', 12000), invoiceByAgreementLine('Doprava', 500)]], 'call_issue'));
+    $lines = CompanyContext::run($this->company->id, fn () => DB::table('document_lines')->orderBy('position')->pluck('name')->all());
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and($lines)->toBe(['Práce', 'Doprava'])
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
+});
+
+it('zmizelá položka: karta čeká i na zopakované volání, po další zprávě řemeslníka fakturu vystaví dohoda', function () {
+    invoiceByAgreementTurn($this, 'Připrav fakturu za práci a dopravu.', invoiceByAgreementCall($this, ['intent' => IssueByAgreement::PREPARE, 'said' => null, 'lines' => [invoiceByAgreementLine('Práce', 12000), invoiceByAgreementLine('Doprava', 500)]]));
+    ($this->agree)('person', $this->novak);
+
+    $model = invoiceByAgreementTurn($this, INVOICE_BY_AGREEMENT_SAID, invoiceByAgreementCall($this, id: 'call_first'), invoiceByAgreementCall($this, id: 'call_again'));
+
+    expect(($this->invoices)())->toBe([Document::DRAFT])
+        ->and(invoiceByAgreementResult($model))->toContain(IssueByAgreement::LINES_CHANGED)
+        ->and(invoiceByAgreementResult($model, 1))->toContain(IssueByAgreement::LINES_CHANGED);
+
+    invoiceByAgreementTurn($this, 'Ano, bez dopravy. Pošli to.', invoiceByAgreementCall($this, ['said' => 'Pošli to'], 'call_confirmed'));
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
+});
+
+it('z jedněch slov dohoda vystaví jen jednu fakturu, druhá čeká na řemeslníka', function () {
+    ($this->agree)('person', $this->novak);
+
+    $model = invoiceByAgreementTurn($this, INVOICE_BY_AGREEMENT_SAID, invoiceByAgreementCall($this), invoiceByAgreementCall($this, id: 'call_again'));
+
+    expect(($this->invoices)())->toBe([Document::ISSUED, Document::DRAFT])
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1)
+        ->and(invoiceByAgreementResult($model, 1))->toContain(IssueByAgreement::ALREADY_ISSUED);
+});
+
+it('tah obnovený po rozhodnutí dohodou nad kartou, která už čekala: druhá faktura ani koncept nevznikne', function () {
+    invoiceByAgreementTurn($this, INVOICE_BY_AGREEMENT_SAID, invoiceByAgreementCall($this, ['intent' => IssueByAgreement::PREPARE, 'said' => null]));
+    ($this->agree)('person', $this->novak);
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => INVOICE_BY_AGREEMENT_SAID]);
+    $model = FakeModel::swap([invoiceByAgreementCall($this, id: 'call_issue'), Reply::withText('Hotovo.')]);
+    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    expect(fn () => TradesmanTurns::run($this->scene))->toThrow(TurnFailed::class);
+    Turns::repairInserts();
+
+    TradesmanTurns::run($this->scene);
+    Turns::drainEvents();
+
+    expect(invoiceByAgreementResult($model))->toStartWith(CardByAgreement::REPORTED)
+        ->and(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(($this->card)()->status)->toBe(ProposalStatus::Answered)
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
+});
+
+it('zákaz psát domluvený mezi souhlasem dohodou a odesláním: faktura platí, zpráva neodejde a výsledek to řekne', function () {
+    ($this->agree)('person', $this->novak);
+    CardOutcomeWaits::worker(fn () => Rules::agree($this->company, NeverInitiateKind::NAME, 'person', $this->novak, Rules::COMPOSED, ['forbids' => true]));
+
+    $model = invoiceByAgreementTurn($this);
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(InvoiceMessages::sent($this->company))->toBe([])
+        ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('máme domluvené, že mu sama nepíšu');
+});
 
 it('dohoda odvolaná mezi souhlasem a vystavením fakturu nevystaví', function () {
     $agreed = ($this->agree)('person', $this->novak);

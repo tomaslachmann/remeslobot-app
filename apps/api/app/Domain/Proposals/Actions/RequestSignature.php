@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * nemění, nic se neprovede a nic neodejde; schválí ji až podepsaná odpověď ({@see AnswerSignedProposal}) jako dnes.
  * Platí jen pro obsah, ke kterému vznikla (`payload_hash`), a jen dokud karta čeká ({@see Proposal::signatureRequest()}).
  *
- * Tahle akce je žádost z věty (`answer_card` u karty, která čeká): jedná parťák za uživatele, karta je ve firmě
+ * Tahle akce je žádost z věty (`answer_card` u karty, která čeká) nebo u karty, o které měla rozhodnout dohoda a zůstala čekat (#1617): jedná parťák za uživatele, karta je ve firmě
  * (404 pod RLS) a uživatel ji vidí, čeká a podpis chce. Žádost při vzniku karty z jeho pokynu zapíše {@see RaiseProposal}
  * týmž zápisem ({@see self::record()}). Třída `FreeForUser` jako odpověď větou: sama nic neposílá.
  */
@@ -29,8 +29,8 @@ final readonly class RequestSignature implements Action, ConcernsNoCustomer, Fre
 {
     public function __construct(
         public string $proposalId,
-        /** Jeho slova, kterými s kartou souhlasil, doslova z tahu. */
-        public string $said,
+        /** Jeho slova, kterými s kartou souhlasil, doslova z tahu; `null` u karty, kterou nechala čekat dohoda (#1617). */
+        public ?string $said = null,
     ) {}
 
     /** @throws Rejection */

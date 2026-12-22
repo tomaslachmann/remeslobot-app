@@ -3,12 +3,17 @@
 namespace App\Domain\Assistant\Tools\CardByAgreement;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\CardOutcomeWait;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\OutcomeDelivery;
+use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
+use App\Domain\Proposals\Actions\RequestSignature;
+use App\Domain\Proposals\Proposal;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Karta schválení z pokynu řemeslníka, kterou vyřídí dohoda (#1613 část C, story #1819; zakladatel 8. 12. 2026: úkony
@@ -25,6 +30,9 @@ final readonly class CardByAgreement
 {
     /** Klíč odpovědi dohodou odvozený z klíče volání: obnovený tah ji nezapíše podruhé. */
     private const string KEY = ':agreement';
+
+    /** Klíč žádosti o podpis karty, kterou dohoda nechala čekat. */
+    private const string SIGNATURE = ':signature';
 
     /** Výsledek je v rozhovoru: tah si ho vezme hned po tomhle kole nástrojů. */
     public const string REPORTED = 'Kartu jsi podle vaší dohody schválila sama, on ji neschvaloval a ťukat na ni nemusí. Jestli se to povedlo, nebo proč ne, dostaneš jako nový vstup k téhle kartě: řekni mu to jednou a po pravdě podle něj, nic nepřidávej.';
@@ -58,9 +66,49 @@ final readonly class CardByAgreement
         $key = $run->idempotencyKey.self::KEY;
         $answered = $this->actions->completed($run->actor(), AnswerCardByAgreement::class, $key)
             ?? $this->actions->run($run->actor(), new AnswerCardByAgreement($card, awaitedInTurn: true), $key);
-        if (! $answered->ok()) {
-            return null;
+
+        return $answered->ok() ? $this->told($run, $card, $invocationId) : null;
+    }
+
+    /** Kartu, kterou volání `$run` už nechalo vyřídit dohodu, obnovený tah nezakládá ani neřeší znovu; jinak `null`. */
+    public function resumed(ToolRun $run): ?ToolOutcome
+    {
+        $card = $this->actions->completed($run->actor(), AnswerCardByAgreement::class, $run->idempotencyKey.self::KEY)?->data['proposal_id'] ?? null;
+
+        return is_string($card) ? $this->told($run, $card, null) : null;
+    }
+
+    /** Pustila by kartu `$card` dohoda, kdyby se na ni nástroj zeptal? Jen čte. */
+    public function wouldDecide(ToolRun $run, string $card): bool
+    {
+        return CompanyContext::run($run->turn->companyId, function () use ($run, $card): bool {
+            try {
+                return AnswerCardByAgreement::consent($run->actor(), Proposal::query()->findOrFail($card)) !== null;
+            } catch (Rejection) {
+                return false;
+            }
+        });
+    }
+
+    /**
+     * Karta, o které měla rozhodnout dohoda ({@see Deferral::$agreementFirst}), zůstala čekat na řemeslníka: chce-li podpis
+     * a telefon mu ho ještě nenabídl, nabídne ho teď ({@see RequestSignature}, #1810). Karta se žádostí ji podruhé nedostane.
+     */
+    public function leftWaiting(ToolRun $run, string $card): void
+    {
+        $unasked = CompanyContext::run($run->turn->companyId, function () use ($card): bool {
+            $proposal = Proposal::query()->find($card);
+
+            return $proposal !== null && $proposal->requires_signature && $proposal->signatureRequest() === null;
+        });
+        if ($unasked) {
+            $this->actions->run($run->actor(), new RequestSignature($card), $run->idempotencyKey.self::SIGNATURE);
         }
+    }
+
+    /** Co tah ví o výsledku karty `$card`, kterou schválila dohoda. */
+    private function told(ToolRun $run, string $card, ?string $invocationId): ToolOutcome
+    {
         $text = match ($this->outcomes->await($run->turn, $card)) {
             OutcomeDelivery::Reported => self::REPORTED,
             OutcomeDelivery::Pending => self::PENDING,

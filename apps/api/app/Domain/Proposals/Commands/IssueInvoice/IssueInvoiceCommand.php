@@ -35,6 +35,7 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\Channels\Channels;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
@@ -105,6 +106,8 @@ final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissi
         PortalMessageOutcome::UNREACHABLE => ' Zákazníkovi neodešla'.PortalLinkSharing::NOT_SENT,
         RefuseOutbound::UNREACHABLE_CHANNEL => ' Zákazníkovi neodešla: kanálem z karty mu ji teď doručit nejde.',
         PortalMessageOutcome::REACHABLE_SINCE_CARD => ' Zákazníkovi neodešla: když karta vznikla, nebylo kudy mu ji poslat. Teď už mu psát jde.',
+        // Zákaz domluvený mezi souhlasem dohodou a odesláním ({@see SendingAgreements}).
+        ClaimMessage::AGREEMENT_FORBIDS => ' Zákazníkovi neodešla: máme domluvené, že mu sama nepíšu.',
         // Zpráva čekající na ráno se mezitím vrátila nebo stáhla (review #1865 S1); neodeslaná (`failed`) je {@see self::FAILED}.
         OutboundStatus::Undone->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním vrácena.',
         OutboundStatus::Withdrawn->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.',

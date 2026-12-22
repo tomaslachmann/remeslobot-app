@@ -15,9 +15,12 @@ use App\Domain\Push\SendPush;
 use App\Domain\Users\Actions\RegisterDevice;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -76,6 +79,22 @@ function onlyExportPart(Closure $write): void
     }]));
 }
 
+/** Prvních `$times` zápisů oznámení spadne na databázi; transakce se vrátí. Vrátí počítadlo pokusů. */
+function failingNotices(int $times): ArrayObject
+{
+    $attempts = new ArrayObject;
+    DB::listen(function (QueryExecuted $query) use ($times, $attempts): void {
+        if (str_starts_with($query->sql, 'insert into "proposals"')) {
+            $attempts->append($query->sql);
+            if (count($attempts) <= $times) {
+                throw new RuntimeException('Databáze neodpovídá.');
+            }
+        }
+    });
+
+    return $attempts;
+}
+
 it('hotový export: jedno oznámení, push a krok v deníku toho, kdo o něj požádal, i když úloha běží znovu', function () {
     ($this->build)();
     ($this->build)();
@@ -116,4 +135,30 @@ it('neúspěch: oznámení ho řekne a krok v deníku nevznikne', function () {
     (new BuildExport($this->company->id, $this->export))->failed(new RuntimeException('disk'));
 
     expect(($this->notices)())->toBe([AnnounceExport::FAILED])->and(($this->steps)())->toBe([]);
+});
+
+it('hotový export, u kterého došly pokusy na oznámení, zůstane hotový: řemeslník se to dozví a log neříká, že se nesložil', function () {
+    Sleep::fake();
+    Log::spy();
+    $attempts = failingNotices(4);
+    foreach (range(1, 3) as $attempt) {
+        expect(fn () => ($this->build)())->toThrow(RuntimeException::class);
+    }
+    expect(($this->notices)())->toBe([]);
+
+    (new BuildExport($this->company->id, $this->export))->failed(new RuntimeException('oznámení'));
+
+    expect($attempts)->toHaveCount(5)->and(($this->notices)())->toBe([AnnounceExport::READY])->and(($this->steps)())->toHaveCount(1)
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('company_exports')->value('state')))->toBe('ready');
+    Log::shouldHaveReceived('error')->withArgs(fn (string $message) => str_contains($message, 'je hotový, ale oznámení'))->once();
+    Log::shouldNotHaveReceived('error', fn (string $message) => str_contains($message, 'nepodařilo složit'));
+});
+
+it('oznámení o neúspěchu, které napoprvé spadne, se zopakuje', function () {
+    Sleep::fake();
+    $attempts = failingNotices(1);
+
+    (new BuildExport($this->company->id, $this->export))->failed(new RuntimeException('disk'));
+
+    expect($attempts)->toHaveCount(2)->and(($this->notices)())->toBe([AnnounceExport::FAILED]);
 });

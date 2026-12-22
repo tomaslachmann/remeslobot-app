@@ -29,6 +29,11 @@ final class BuildExport implements ShouldQueue
 {
     use Queueable;
 
+    /** Kolikrát zkusí oznámení {@see self::failed()} a kolik milisekund mezi pokusy počká. */
+    private const int ANNOUNCE_TIMES = 3;
+
+    private const int ANNOUNCE_PAUSE_MS = 1000;
+
     public int $tries = 3;
 
     /**
@@ -64,13 +69,25 @@ final class BuildExport implements ShouldQueue
         $this->announce($this->export(), $announce);
     }
 
-    /** Pokusy došly. */
+    /**
+     * Pokusy došly. Hotový export spadl až na oznámení: není neúspěšný, jen se o něm řemeslník ještě nedozvěděl.
+     * Laravel `failed()` neopakuje, proto má oznámení pokusy tady; klíče z ID exportu ho nezdvojí.
+     */
     public function failed(?Throwable $exception): void
     {
-        Log::error('Export dat firmy se nepodařilo složit.', ['company_id' => $this->companyId, 'export_id' => $this->exportId, 'exception' => $exception === null ? null : $exception::class]);
-        if ($this->export()->state === CompanyExport::PREPARING) {
+        $announce = app(AnnounceExport::class);
+        $export = $this->export();
+        $context = ['company_id' => $this->companyId, 'export_id' => $this->exportId, 'exception' => $exception === null ? null : $exception::class];
+        if ($export->state === CompanyExport::READY) {
+            Log::error('Export dat firmy je hotový, ale oznámení o něm se nepodařilo.', $context);
+            retry(self::ANNOUNCE_TIMES, fn () => $announce->ready($export), self::ANNOUNCE_PAUSE_MS);
+
+            return;
+        }
+        Log::error('Export dat firmy se nepodařilo složit.', $context);
+        if ($export->state === CompanyExport::PREPARING) {
             $this->finish(app(Actions::class), app(ArchiveStore::class), new FinishExport($this->exportId, null));
-            app(AnnounceExport::class)->failed($this->export());
+            retry(self::ANNOUNCE_TIMES, fn () => $announce->failed($export), self::ANNOUNCE_PAUSE_MS);
         }
     }
 

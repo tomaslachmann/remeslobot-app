@@ -7,6 +7,7 @@ use App\Domain\Contacts\Classification\Rules\Private\PrivateContact;
 use App\Domain\Contacts\Classification\Rules\Unknown\UnknownContact;
 use App\Domain\Contacts\Classification\Rules\Work\WorkContact;
 use App\Domain\Contacts\Events\ContactsChanged;
+use App\Domain\Contacts\PersonErasure\ContactsErasureStep;
 use App\Domain\Contacts\PersonMerge\ContactsMergeStep;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
@@ -23,5 +24,6 @@ final class ContactsServiceProvider extends ServiceProvider
         ContactClassifier::bind($this->app, self::CLASSIFICATIONS);
         $this->app->tag([ContactsChanged::class], EventsServiceProvider::TYPES);
         $this->app->tag([ContactsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
+        $this->app->tag([ContactsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
     }
 }

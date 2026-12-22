@@ -1,6 +1,7 @@
-import { Component, type ReactNode } from 'react';
+import { act, Component, type ReactNode } from 'react';
 import { Text } from 'react-native';
 import { expect, it, vi } from 'vitest';
+import { listGeometry } from '@/testSupport/flatListMock';
 import { nativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, renderNative, tap, textsOf } from '@/testSupport/renderNative';
 import {
@@ -160,6 +161,17 @@ it('čtenáře, který odjel od nejnovější zprávy, nová výška obsahu dol�
   await layOut(screen);
 
   expect(nativeSystem.scrollsToEnd).toBe(1);
+});
+
+it('obsah, který vyroste hned po ťuknutí (rozbalení v bloku), čtenáře ke konci nestrhne', async () => {
+  serveRoom(() => page(fullPage));
+  const screen = await openRoom();
+  const list = byType(screen, 'FlatList')[0];
+  const before = nativeSystem.scrollsToEnd;
+
+  await act(async () => list?.props.onTouchStart?.());
+  await act(async () => list?.props.onContentSizeChange?.(listGeometry.width, listGeometry.content + 300));
+  expect(nativeSystem.scrollsToEnd).toBe(before);
 });
 
 /** Error boundary jako v aplikaci: chybu z renderu chytí a ukáže místo obrazovky. */

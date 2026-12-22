@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radii, shadows, sheetSizes } from '@/ui/theme';
-import { SheetHeader } from './SheetHeader';
+import { useLargeText } from '@/ui/accessibility/useLargeText';
+import { SheetHeader, SheetTitle } from './SheetHeader';
 import { useSheetRise } from './useSheetRise';
 
 export type SheetSurfaceProps = {
@@ -18,12 +19,13 @@ export type SheetSurfaceProps = {
  * místo, které dostane. Nad obrazovkou ho drží `BottomSheet` (vlastní `Modal`), nebo průhledná
  * trasa navigace (vstup do šuplíku, #878); obojí naráz by byly dva modály přes sebe.
  *
- * List nepřeroste obrazovku: při velkém písmu se posouvá obsah a hlavička se zavřením zůstává
- * na místě. Čtečka zůstane v listu, dokud je otevřený.
+ * List nepřeroste obrazovku: posouvá se obsah, úchyt se zavřením zůstává na místě; při velkém písmu
+ * se s obsahem posouvá i nadpis. Čtečka zůstane v listu, dokud je otevřený.
  */
 export function SheetSurface({ title, onClose, children }: SheetSurfaceProps) {
   const { translateY, scrimOpacity } = useSheetRise();
   const { bottom } = useSafeAreaInsets();
+  const large = useLargeText();
 
   return (
     <View style={styles.screen}>
@@ -33,7 +35,7 @@ export function SheetSurface({ title, onClose, children }: SheetSurfaceProps) {
       </Animated.View>
       <Animated.View accessibilityViewIsModal onAccessibilityEscape={onClose} style={[styles.sheet, { transform: [{ translateY }] }]}>
         <View style={styles.header}>
-          <SheetHeader title={title} onClose={onClose} />
+          <SheetHeader title={title} onClose={onClose} titleInContent={large} />
         </View>
         {/* Ťuknutí na volbu projde i s vytaženou klávesnicí; krátký obsah se netahá. */}
         <ScrollView
@@ -42,6 +44,7 @@ export function SheetSurface({ title, onClose, children }: SheetSurfaceProps) {
           style={styles.scroll}
           contentContainerStyle={[styles.content, { paddingBottom: sheetSizes.paddingBottom + bottom }]}
         >
+          {large ? <SheetTitle title={title} /> : null}
           {children}
         </ScrollView>
       </Animated.View>

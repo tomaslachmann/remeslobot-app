@@ -16,7 +16,9 @@ import { useAccessGrants, useChangeAccess, type AccessGrantsRead } from './useAc
 /**
  * Oddíl Přístupy v Účtu (#1636, UC-4): přístupy, které dnes něco dělají (kalendář, kontakty), s vypínačem, větou co
  * Bára vidí a co ne a po vypnutí větou, co bez něj nejde. Vypnutí maže data, proto se napřed potvrdí a potvrzení
- * řekne co. Vypínače jsou přímo v Účtu (rozhodnutí zakladatele 25. 11. 2026 v #82).
+ * řekne co. Vypínače jsou přímo v Účtu (rozhodnutí zakladatele 25. 11. 2026 v #82). Vypínač je aktivní i u přístupu, který
+ * Bára nabídla a čeká na kartě: zapnutí z Účtu je táž cesta jako „Povolit“ na kartě a server kartu zároveň vyřídí
+ * (rozhodnutí zakladatele 21. 12. 2026 v #1636).
  */
 export function AccessGrantsSection({ companyId }: { companyId: string }) {
   const { change, busy, denied, error } = useChangeAccess(companyId);
@@ -78,17 +80,15 @@ export function AccessGrantsView({ read: { grants, loading, failure, retry }, bu
 
 function AccessRowView({ row, busy, available, denied, onToggle }: Pick<ViewProps, 'busy' | 'onToggle'> & { row: AccessRow; available: boolean; denied: boolean }) {
   const { module, on, grant } = row;
-  const offered = grant.state === 'offered';
   const showSwitch = on || available;
   const notes = [module.sees, module.hidden];
   if (grant.state === 'revoked') notes.push(module.without);
   if (!showSwitch) notes.push(texts.turnOnImpossible);
-  else if (offered) notes.push(texts.offered);
 
   return (
     <View style={styles.row}>
       {showSwitch ? (
-        <Switch label={module.title} hint={notes.join(' ')} value={on} disabled={busy || offered} onToggle={() => onToggle(row)} />
+        <Switch label={module.title} hint={notes.join(' ')} value={on} disabled={busy} onToggle={() => onToggle(row)} />
       ) : (
         <Text style={styles.lead}>{module.title}</Text>
       )}

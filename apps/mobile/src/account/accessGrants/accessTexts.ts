@@ -7,7 +7,6 @@ export const accessTexts = {
   title: 'Přístupy',
   loading: 'Načítám přístupy',
   turnOnImpossible: 'V téhle verzi aplikace přístup zapnout nejde.',
-  offered: 'Na nabídku přístupu můžeš odpovědět v rozhovoru s Bárou.',
   turnedOn: (title: string) => `${title}: přístup zapnutý.`,
   turnedOff: (title: string) => `${title}: přístup vypnutý.`,
 

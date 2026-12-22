@@ -12,8 +12,8 @@ const drawerEntrySheet = { presentation: 'transparentModal', animation: 'none' }
  * Přihlášený uživatel s úplným účtem. Zařízení s push tokenem se registruje tady; po odhlášení
  * se odsud zapomenou data načtená ze serveru (#315). Dokument
  * k přečtení (#342) má hlavičku se zpět, ostatní obrazovky bez hlavičky (místnost #183 má
- * vlastní s pilulkou Báry). Vstup do šuplíku (#878) je spodní list přes rozhovor: trasa je
- * průhledná a bez vlastního přechodu, vyjetí a ztmavení dělá list sám.
+ * vlastní s pilulkou Báry). Vstup do šuplíku (#878) a detail po klepnutí na kalendář (#606) jsou spodní list
+ * přes rozhovor: trasa je průhledná a bez vlastního přechodu, vyjetí a ztmavení dělá list sám.
  */
 export default function AppLayout() {
   useDeviceRegistration();
@@ -25,6 +25,7 @@ export default function AppLayout() {
       <Stack.Screen name="document" options={backOnlyHeader} />
       <Stack.Screen name="companies/[company]/rooms/[room]" />
       <Stack.Screen name="companies/[company]/drawer/index" options={drawerEntrySheet} />
+      <Stack.Screen name="companies/[company]/calendar/[kind]" options={drawerEntrySheet} />
       <Stack.Screen name="companies/[company]/drawer/all" />
       <Stack.Screen name="companies/[company]/drawer/sections/[section]" />
       <Stack.Screen name="companies/[company]/drawer/searches/[search]" />

@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
+import { proposalsKey } from '@/conversation/proposals/proposalSource';
 import { createQueryClient } from '@/query/createQueryClient';
 import { settle } from '@/testSupport/conversationScreen';
 import { me, type Recorded } from '@/testSupport/fakeServer';
@@ -54,7 +55,11 @@ type Reply = { status: number; body?: unknown } | 'network';
 type Opened = Awaited<ReturnType<typeof open>>;
 
 /** Server s přístupy; `list` se čte při každém načtení, `write` odpovídá na zápis (vypnutí). */
-async function open(list: () => AccessGrant[] | 'network', write: (request: Recorded) => Reply = () => ({ status: 200, body: { kind: 'calendar', state: 'revoked', snoozed_until: null } })) {
+async function open(
+  list: () => AccessGrant[] | 'network',
+  write: (request: Recorded) => Reply = () => ({ status: 200, body: { kind: 'calendar', state: 'revoked', snoozed_until: null } }),
+  client = createQueryClient(),
+) {
   const { server, services } = fakeServices((request: Recorded): Reply => {
     if (request.path === '/me') return { status: 200, body: me };
     if (request.method === 'GET' && request.path === GRANTS) {
@@ -69,13 +74,13 @@ async function open(list: () => AccessGrant[] | 'network', write: (request: Reco
   provideServices(services);
   await services.session.signedIn('t-1');
   const screen = await renderNative(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <AccessGrantsSection companyId={COMPANY} />
     </QueryClientProvider>,
   );
   await settle();
 
-  return { screen, server };
+  return { screen, server, client };
 }
 
 const switches = (screen: TestInstance) => touchableOf(screen).filter((node) => node.props.accessibilityRole === 'switch');
@@ -276,15 +281,76 @@ it('během žádosti nic nezapíše a vypínače zamkne, po zamítnutí otevře 
   expect(keys[1]).toBe(keys[0]);
 });
 
-it('chyba nativního modulu nic neudělí, čekající nabídku nechá na kartě', async () => {
-  phone.contacts.mockRejectedValueOnce(new Error('native failure'));
-  const { screen, server } = await open(() => [{ ...nothingGiven[1]!, state: 'offered' }, nothingGiven[2]!]);
-  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState.disabled).toBe(true);
-  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityHint).toContain('v rozhovoru');
+const offeredCalendar = (state: AccessGrant['state'] = 'offered'): AccessGrant[] => [{ ...nothingGiven[1]!, state, snoozed_until: null }, nothingGiven[2]!];
+
+it('nabídnutý přístup má aktivní vypínač bez věty o rozhovoru; zapnutí jde stejnou cestou a vyřízenou kartu ukáže konverzaci hned', async () => {
+  let granted = false;
+  const client = createQueryClient();
+  client.setQueryData(proposalsKey(me.id, COMPANY), []);
+  const { screen, server } = await open(
+    () => offeredCalendar(granted ? 'granted' : 'offered'),
+    () => {
+      granted = true;
+
+      return { status: 200, body: { kind: 'calendar', state: 'granted', snoozed_until: null } };
+    },
+    client,
+  );
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityHint).not.toContain('v rozhovoru');
+  expect(textsOf(screen).join(' ')).not.toContain('v rozhovoru');
+  expect(client.getQueryState(proposalsKey(me.id, COMPANY))?.isInvalidated).toBe(false);
+
   await press(switchNamed(screen, 'Kalendář'));
-  await press(switchNamed(screen, 'Kontakty'));
-  expect(phone.calendar).not.toHaveBeenCalled();
+
+  expect(phone.calendar).toHaveBeenCalledOnce();
+  expect(writes(server).map(({ method, path }) => [method, path])).toEqual([['PUT', `${GRANTS}/calendar/grant`]]);
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState.checked).toBe(true);
+  expect(client.getQueryState(proposalsKey(me.id, COMPANY))?.isInvalidated).toBe(true);
+});
+
+it('nabídnutý přístup, který telefon nedá: nic se nezapíše, karta čeká dál a hlášení je pravdivé', async () => {
+  phone.calendar.mockResolvedValueOnce({ granted: false });
+  const client = createQueryClient();
+  client.setQueryData(proposalsKey(me.id, COMPANY), []);
+  const { screen, server } = await open(() => offeredCalendar(), () => ({ status: 200, body: { kind: 'calendar', state: 'granted', snoozed_until: null } }), client);
+
+  await press(switchNamed(screen, 'Kalendář'));
+
+  expect(writes(server)).toEqual([]);
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
+  expect(textsOf(screen).join(' ')).toContain('Telefon oprávnění nedal');
   expect(buttonNamed(screen, 'Otevřít nastavení')).toBeDefined();
+  expect(client.getQueryState(proposalsKey(me.id, COMPANY))?.isInvalidated).toBe(false);
+});
+
+it('chyba nativního modulu u nabídnutého přístupu nic neudělí a nic nezapíše', async () => {
+  phone.calendar.mockRejectedValueOnce(new Error('native failure'));
+  const { screen, server } = await open(() => offeredCalendar());
+
+  await press(switchNamed(screen, 'Kalendář'));
+
+  expect(writes(server)).toEqual([]);
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState.checked).toBe(false);
+  expect(buttonNamed(screen, 'Otevřít nastavení')).toBeDefined();
+});
+
+it('server zapnutí nabídnutého přístupu odmítne: řekne důvod a přístup zůstane nabídnutý', async () => {
+  const { screen } = await open(() => offeredCalendar(), () => ({ status: 422, body: { code: 'unknown_access_kind', message: 'Tenhle přístup neznám.' } }));
+
+  await press(switchNamed(screen, 'Kalendář'));
+
+  expect(textsOf(screen)).toContain('Tenhle přístup neznám.');
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
+});
+
+it('starý build: nabídnutý přístup vypínač nemá a řekne, že zapnout nejde', async () => {
+  installNativeProbe(() => false);
+  const { screen, server } = await open(() => offeredCalendar());
+
+  expect(switchNamed(screen, 'Kalendář')).toBeUndefined();
+  expect(textsOf(screen).filter((text) => text === IMPOSSIBLE)).toHaveLength(2);
+  expect(textsOf(screen).join(' ')).not.toContain('v rozhovoru');
   expect(writes(server)).toEqual([]);
 });
 

@@ -30,6 +30,7 @@ use App\Domain\Geocoding\GeocodingServiceProvider;
 use App\Domain\HandoverProtocols\HandoverProtocolsServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
+use App\Domain\Notebook\NotebookServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
@@ -77,6 +78,7 @@ return [
     ProposalsServiceProvider::class,
     RulesServiceProvider::class,
     MemoriesServiceProvider::class,
+    NotebookServiceProvider::class,
     AssistantServiceProvider::class,
     TurnToolsServiceProvider::class,
     TurnToolOperationsServiceProvider::class,

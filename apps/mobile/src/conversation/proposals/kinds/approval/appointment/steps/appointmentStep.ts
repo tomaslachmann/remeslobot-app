@@ -1,3 +1,4 @@
+import type { components } from '@remeslobot/contracts';
 import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import { objectsOf } from '@/conversation/proposals/kinds/approval/document/documentFigures';
 
@@ -18,6 +19,15 @@ export type AppointmentPieces = {
 
 /** Čte vstup jednoho kroku; krok, jehož vstup nejde přečíst, nic nepřispěje. */
 export type StepReader = (input: ProposalAnswer) => AppointmentPieces;
+
+/** Jméno kroku řetězu, jak ho vypisuje kontrakt z registru příkazů na serveru (#1979): překlep neprojde kontrolou typů. */
+export type ChainStepName = components['schemas']['ChainStepName'];
+
+/**
+ * Registr kroků řetězu: jména jen z výčtu kontraktu, hledá se obecným řetězcem, protože vstup příkazu je volný JSON
+ * a novější server může poslat krok mimo výčet.
+ */
+export const stepReadersOf = (readers: readonly (readonly [ChainStepName, StepReader])[]): ReadonlyMap<string, StepReader> => new Map(readers);
 
 /** Časy z pole `parts`; pole, které nejde přečíst celé, neukáže nic (poloviční čas by mátl). */
 export function timesOf(value: unknown): readonly StepTime[] | undefined {

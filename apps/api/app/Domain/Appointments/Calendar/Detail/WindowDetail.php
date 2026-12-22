@@ -48,11 +48,7 @@ final readonly class WindowDetail
                 $proposals[] = ['appointment_id' => $part['appointment_id'], 'state' => $part['state'], 'job' => $part['job'], 'customer' => $part['customer'], 'start' => $part['start'], 'end' => $part['end']];
             }
         }
-        try {
-            [$available, $offered] = $window->end <= $now ? [false, false] : $this->check($workerUserId, new TimeRange(max($now, $window->start), $window->end), $now);
-        } catch (HolidaysNotCovered) {
-            [$available, $offered] = [null, null];
-        }
+        [$available, $offered] = $this->state($workerUserId, $window, $now);
 
         return [
             ...IsoTimeRange::toFieldsIn($window, $zone),
@@ -60,6 +56,22 @@ final readonly class WindowDetail
             'offered_to_customers' => $offered,
             'proposals' => $proposals,
         ];
+    }
+
+    /** Je zbytek okna od teď pořád celý volný? `null`, když to kalendář neví. Stejná odpověď jako `available` v {@see self::of()}. */
+    public function available(string $workerUserId, TimeRange $window): ?bool
+    {
+        return $this->state($workerUserId, $window, CarbonImmutable::now())[0];
+    }
+
+    /** @return array{bool|null, bool|null} volný, nabízený zákazníkům; skončené okno ani jedno */
+    private function state(string $workerUserId, TimeRange $window, CarbonImmutable $now): array
+    {
+        try {
+            return $window->end <= $now ? [false, false] : $this->check($workerUserId, new TimeRange(max($now, $window->start), $window->end), $now);
+        } catch (HolidaysNotCovered) {
+            return [null, null];
+        }
     }
 
     /** @return array{bool|null, bool|null} volný, nabízený zákazníkům */

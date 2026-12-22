@@ -23,6 +23,7 @@ use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\OfferAccess\OfferAccessTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\RecordPayment\Watcher\RecordPaymentOnAnswerTool;
@@ -199,12 +200,14 @@ it('Hlídač má jen pevný seznam nástrojů, takže ani tah, který přejde p�
     // Jiné volné časy `alternative_slots` (#231 část 4) smí taky: jen čte kalendář, zákazníkovi nic nejde.
     // Drobnost `remember` s původem observed (#1221) smí taky: zákazník ji nikdy neslyší, zákazníkovi nic nejde.
     // Nabídka dohody s důkazem `propose_rule` (#1214) smí taky: položí jen kartu řemeslníkovi, zákazníkovi nic nejde.
+    // Nabídka přístupu `offer_access` (#1634) smí taky: položí jen kartu „Povolit / Teď ne“ řemeslníkovi, zákazníkovi nic nejde.
     // Úsudek nad „Poslat znovu?“ (#199): `withdraw_message` nic neposílá; `resend_message` se nabízí jen tahu, který
     // začal pod stropem, a nad tvrdým stropem provedení odmítne a zpráva zůstane neodeslaná (`ResendJudgmentTurnTest`).
     expect(array_map(fn (TurnTool $tool) => $tool->name(), app(TurnTools::class)->forMode(AssistantMode::Watcher)))->toEqualCanonicalizing([
         AskForDecisionTool::NAME, NotifyTradesmanTool::NAME, GetRecordTool::NAME, ListRecordsTool::NAME, SearchRecordsTool::NAME, StaySilentTool::NAME, RevisitAtTool::NAME, UpdateJobBriefTool::NAME, WakeSubjectTool::NAME,
         DayScheduleTool::NAME, WeekScheduleTool::NAME, WithdrawOwnProposalTool::NAME, ResendMessageTool::NAME, WithdrawMessageTool::NAME, ProposeCollisionResolutionTool::NAME, SendCustomerTemplateTool::NAME, WriteCustomerTool::NAME, RememberTool::NAME, AlternativeSlotsTool::NAME, ProposeRuleTool::NAME,
         ChangeJobStatusOnAnswerTool::NAME, RecordPaymentOnAnswerTool::NAME, ChangePriceListItemPriceTool::NAME,
+        OfferAccessTool::NAME,
     ])
         ->and(capStateOf($company))->toBe(SpendingCapState::Hard)
         ->and($model->prompts())->toHaveCount(2)

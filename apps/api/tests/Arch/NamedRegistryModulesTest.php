@@ -1,19 +1,12 @@
 <?php
 
 use App\Domain\Ai\Internal\Driver;
-use App\Support\Registry\NamedRegistry;
+use Tests\Support\Arch\ClassReferences;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Arch\RegistryModules;
+use Tests\Support\Arch\RegistryVariants;
 
 test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů', function () {
-    // Jinak jsou varianty v podsložkách složky registru a jádrem je zbytek domény.
-    $modulePaths = [
-        'Contacts/Classification/ContactClassifier.php' => 'Classification/Rules',
-        'Evals/Cases/CaseKinds.php' => 'Kinds',
-        'Files/Scanning/VirusScanners.php' => 'Scanning/Scanners',
-        'Proposals/Types/Question/QuestionContents.php' => 'Contents',
-    ];
-
     // Vnořený registr patří do jedné varianty nadřazeného registru. Jeho jádro
     // kontrolujeme zvlášť, jinak by nadřazená kontrola celou variantu přeskočila.
     $nestedCore = [
@@ -59,28 +52,21 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
         'Rooms/Outbound/Tradesman/TradesmanText.php: Outbound/Windows/Company/CompanyWindow' => 'CompanyWindow::NAME je pevné výchozí okno pro text, který řemeslník napsal sám.',
     ];
 
+    // Výjimky, které `::NAME` navíc porovnávají. Každá další je větvení podle druhu.
+    $compared = [
+        'Rooms/Outbound/Actions/RequeueOverInitiatedLimit.php: Outbound/Limits/Initiated/InitiatedLimit' => 'Vstupní podmínka akce, ne větev: zprávu staženou z jiného důvodu než stropem zahajovaných zpráv akce odmítne (not_resendable).',
+    ];
+
     // Složky variant tvoří dohromady hranici jádra. Pravidla krystalizace
     // nejsou NamedRegistry, ale jejich dosavadní kontrola zůstává součástí skupiny.
     $modulesByCore = ['Crystallization' => ['Rules']];
 
-    $files = PhpFiles::under('app');
-    foreach (array_keys($files) as $path) {
-        if (! is_subclass_of(PhpFiles::classOf($path), NamedRegistry::class)) {
-            continue;
-        }
-
-        expect($path)->toStartWith('app/Domain/');
-        $registry = substr($path, strlen('app/Domain/'));
-        // Ovladače leží v různých složkách, proto je níže kontrolujeme podle rozhraní.
-        if ($registry === 'Ai/Internal/Drivers.php') {
-            continue;
-        }
-
+    // Složku variant určuje registr ({@see RegistryVariants}), jádrem je zbytek domény.
+    foreach (RegistryVariants::folders() as $registry => $folder) {
         [$domain] = explode('/', $registry, 2);
         $core = $nestedCore[$registry] ?? $domain;
-        $modules = $modulePaths[$registry] ?? dirname(substr($registry, strlen($core) + 1));
-        expect($modules === '.')->toBeFalse("Registr {$registry} musí mít určenou složku variant.");
-        $modulesByCore[$core][] = $modules;
+        expect($folder === $core)->toBeFalse("Registr {$registry} musí mít určenou složku variant.");
+        $modulesByCore[$core][] = substr($folder, strlen($core) + 1);
     }
 
     $violations = [];
@@ -104,22 +90,26 @@ test('jádro domény neodkazuje na konkrétní moduly pojmenovaných registrů',
 
     $expected = array_keys($exceptions);
     expect(array_values(array_diff($violations, $expected)))->toBe([], 'Nové odkazy na třídy variant.')
-        ->and(array_values(array_diff($expected, $violations)))->toBe([], 'Zastaralé výjimky.');
+        ->and(array_values(array_diff($expected, $violations)))->toBe([], 'Zastaralé výjimky.')
+        ->and(array_diff_key($compared, $exceptions))->toBe([], 'Porovnání bez výjimky.');
 
     foreach ($exceptions as $reference => $reason) {
         [$file, $module] = explode(': ', $reference, 2);
         [$domain] = explode('/', $file, 2);
-        $class = preg_quote(PhpFiles::classOf("app/Domain/{$domain}/{$module}"), '~');
-        $short = preg_quote(basename($module), '~');
-        $code = PhpFiles::withoutComments($files["app/Domain/{$file}"]);
-        // Odstraň pouze běžný import této třídy, alias by obešel kontrolu krátkého jména.
-        $code = preg_replace('~^\h*use\s+\\\\?'.$class.'\s*;~mi', '', $code);
-        $name = '\s*::\s*NAME\b';
+        $class = PhpFiles::classOf("app/Domain/{$domain}/{$module}");
+        $uses = [];
 
-        // TODO(#538): Odhalit větvení přes ::NAME i přes literály v jádře Outbound.
-        $pattern = "~\b(?i:{$short})\b(?!{$name})~";
-        expect(preg_match($pattern, $code))->toBe(0, "{$reference}: {$reason}")
-            ->and($code)->toMatch("~\b(?i:{$short})\b{$name}~", "Výjimka bez použití ::NAME: {$reference}");
+        foreach (ClassReferences::in((string) file_get_contents(PhpFiles::root()."/app/Domain/{$file}")) as $found) {
+            if (strcasecmp($found['class'], $class) === 0 && $found['use'] !== ClassReferences::IMPORTED) {
+                $uses[] = $found['use'];
+            }
+        }
+
+        // Přípustné je jen `::NAME` jako hodnota: porovnání, rameno `match` i klíč pole je větvení podle druhu.
+        // TODO(#538): Odhalit i literály jmen variant v jádře Outbound.
+        $allowed = isset($compared[$reference]) ? [ClassReferences::COMPARED, ClassReferences::NAME] : [ClassReferences::NAME];
+        sort($uses);
+        expect(array_values(array_unique($uses)))->toBe($allowed, "{$reference}: {$reason}");
     }
 });
 
@@ -139,9 +129,11 @@ test('konkrétní ovladače AI zná jen jejich vlastní soubor a service provide
             continue;
         }
 
+        // Jména přeložená podle `namespace` a `use`: i relativní `Fake\FakeDriver`.
+        $classes = array_map(strtolower(...), array_column(ClassReferences::in($code), 'class'));
+
         foreach ($drivers as $definition => $class) {
-            // TODO(#538): Rozpoznat i relativní odkazy na třídy ovladačů.
-            if ($path !== $definition && stripos($code, $class) !== false) {
+            if ($path !== $definition && in_array(strtolower($class), $classes, true)) {
                 $violations[] = "{$path}: {$class}";
             }
         }

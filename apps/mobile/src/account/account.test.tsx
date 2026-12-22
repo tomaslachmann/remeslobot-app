@@ -59,7 +59,7 @@ type Handler = (request: Recorded) => Reply | Promise<Reply> | undefined;
 
 /** Přihlášený uživatel `user` nad serverem, který na přehled odpoví `account` a ostatní dotazy vyřídí sám. */
 async function signedIn(account: Handler, user = me) {
-  const { server, services } = fakeServices(async (request) => {
+  const { server, services, archives } = fakeServices(async (request) => {
     const answered = await account(request);
     if (answered !== undefined) return answered;
     if (request.path === '/me') return { status: 200, body: user };
@@ -71,7 +71,7 @@ async function signedIn(account: Handler, user = me) {
   provideServices(services);
   await services.session.signedIn('t-1');
 
-  return { server, services };
+  return { server, services, archives };
 }
 
 /** Kořen jako v aplikaci: cache dotazů a obrazovky jen pro přihlášeného (`navigationGuards`). */
@@ -97,7 +97,7 @@ const plain = (text: string) => text.replaceAll('\u00A0', ' ');
 const textsOf = (screen: Parameters<typeof shownTexts>[0]) => shownTexts(screen).map(plain);
 
 async function open(account: Handler) {
-  const { server, services } = await signedIn(account);
+  const { server, services, archives } = await signedIn(account);
   const client = createQueryClient();
   const screen = await renderNative(
     <Root client={client}>
@@ -106,7 +106,7 @@ async function open(account: Handler) {
   );
   await settle();
 
-  return { screen, server, services, client };
+  return { screen, server, services, client, archives };
 }
 
 const serving = (overview: AccountOverview) => (request: Recorded) => (request.path === ACCOUNT_PATH ? { status: 200, body: overview } : undefined);
@@ -198,7 +198,7 @@ it('„Odhlásit se“ nejdřív zeptá; „Zrušit“ nic nepošle a uživatel 
 });
 
 it('potvrzené odhlášení smaže token na serveru i v telefonu a v paměti aplikace nezůstanou data účtu', async () => {
-  const { screen, server, services, client } = await open(serving(pilot));
+  const { screen, server, services, client, archives } = await open(serving(pilot));
   expect(client.getQueryCache().getAll().length).toBeGreaterThan(0);
 
   await tap(buttonNamed(screen, SIGN_OUT));
@@ -209,6 +209,8 @@ it('potvrzené odhlášení smaže token na serveru i v telefonu a v paměti apl
   expect(services.session.getState().status).toBe('signedOut');
   expect(services.session.token()).toBeNull();
   expect(client.getQueryCache().getAll()).toEqual([]);
+  // Stažený export dat firmy v telefonu nezůstane (#1623).
+  expect(archives.cleared).toBe(1);
 });
 
 it('bez spojení odhlášení neprojde: list řekne proč a uživatel zůstane přihlášený s daty', async () => {

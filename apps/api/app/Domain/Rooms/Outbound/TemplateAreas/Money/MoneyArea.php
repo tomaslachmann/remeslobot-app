@@ -3,6 +3,8 @@
 namespace App\Domain\Rooms\Outbound\TemplateAreas\Money;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Rooms\Outbound\TemplateAreas\AsksAboutOwnTexts;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
 use App\Domain\Rooms\Outbound\TemplateAreas\SignsAutonomy;
 
 /**
@@ -10,7 +12,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\SignsAutonomy;
  * oblast už ale jde jmenovat v dohodě „nikdy nezahajuj“ (#260: oblast `appointments`, `money`, `messages`). Na potvrzení,
  * dokud řemeslník oblast nepovolí, jako ostatní oblasti; povolení peněz ale platí jen podepsané ({@see SignsAutonomy}, #1617).
  */
-final readonly class MoneyArea implements ConfirmUntilGranted, SignsAutonomy
+final readonly class MoneyArea implements AsksAboutOwnTexts, ConfirmUntilGranted, DescribesAutonomy, SignsAutonomy
 {
     public const string NAME = 'money';
 
@@ -24,14 +26,25 @@ final readonly class MoneyArea implements ConfirmUntilGranted, SignsAutonomy
         return 'o penězích';
     }
 
+    /** Dohoda o samostatnosti pustí jen vystavení faktury ({@see InMoneyArea}): karta řekne přesně, co se povolí (#1617). TODO(#746): text bez evalu. */
+    public function autonomyAbout(): string
+    {
+        return 'o vystavení faktur a jejich odeslání zákazníkovi';
+    }
+
+    /** „Zeptej se“ v penězích platí i pro zprávu o penězích, kterou Bára píše vlastními slovy (zakladatel 22. 12. 2026). TODO(#746): text bez evalu. */
+    public function askingAbout(): string
+    {
+        return 'o vystavení faktur, jejich odeslání zákazníkovi a zprávách o penězích vlastními slovy';
+    }
+
     /**
-     * Žádná akce do oblasti peněz zatím nepatří (#1613): ruční platba jde vždy kartou (zakladatel 8. 12. 2026: „Vždy
-     * kartou (Doporučeno)“) a vystavení dokladu má podpis zařízení, který povolení z nepodepsané dohody nenahradí.
-     * Značka bez úkonu, který povolení může dostat, by v Šuplíku tvrdila, že dohoda o penězích něco povolí.
-     * TODO(#58): s podepsanou dohodou samostatnosti zařadit vystavení dokladu sem (ticket #1613: „vystavení dokladu → peníze“).
+     * Jen vystavení faktury ({@see InMoneyArea}, #1613: „vystavení dokladu → peníze“). Ruční platba jde vždy kartou
+     * (zakladatel 8. 12. 2026: „Vždy kartou (Doporučeno)“), ceník a mazání taky (25. 11. 2026: „Vždy kartou s Face ID
+     * (Doporučeno)“), dobropis a sleva se potvrzují vždy: značku nenesou.
      */
     public function markers(): array
     {
-        return [];
+        return [InMoneyArea::class];
     }
 }

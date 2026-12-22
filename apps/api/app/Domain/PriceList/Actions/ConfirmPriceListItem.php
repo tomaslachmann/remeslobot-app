@@ -28,7 +28,8 @@ use App\Support\Json\CanonicalJson;
  * (Recommended)“, sazba je vidět v návrhu a řemeslník ji při potvrzení může změnit. Jiná sazba
  * než u položky se zapíše spolu s potvrzením; otisk podepsaného návrhu ji obsahuje.
  *
- * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
+ * Vždy kartou s podpisem, i po povolení peněz, proto bez `GrantReplacesSignature` (zakladatel 25. 11. 2026: „Vždy
+ * kartou s Face ID (Doporučeno)“, #1617).
  */
 final readonly class ConfirmPriceListItem implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {

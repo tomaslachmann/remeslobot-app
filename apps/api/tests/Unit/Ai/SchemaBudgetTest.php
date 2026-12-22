@@ -131,8 +131,9 @@ it('odhad velikosti počítá i typ navíc v poli; klíčová slova, která odha
 });
 
 // 86 ověřeno živě 16. 12. 2026 v PR #2041; 87 přidává druh tvrzení invoice_lines (#635), živé volání je podmínkou sloučení PR #2099.
-it('strop odpovídá zákaznickému tahu se sdílenou větví tvrzení včetně invoice_lines (#635)', function () {
-    expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(87);
+// 88 přidává téma payment ve výčtu topic_kind tvrzení handoff (#1522), živé volání je podmínkou sloučení PR #2218.
+it('strop odpovídá zákaznickému tahu se sdílenou větví tvrzení včetně invoice_lines (#635) a s tématem payment (#1522)', function () {
+    expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(88);
 });
 
 it('nestrict nástroje do rozpočtu nepatří', function () {

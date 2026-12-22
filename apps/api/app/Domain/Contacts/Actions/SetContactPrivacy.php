@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
+use App\Domain\Contacts\Events\ContactsChanged;
 use App\Domain\People\Person;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -38,18 +39,21 @@ final readonly class SetContactPrivacy implements Action, CustomerNever, Forgett
             throw new Rejection('contacts_access_required', 'Přístup ke kontaktům není povolený.');
         }
         if ($this->private) {
-            DB::table('contact_privacy')->insertOrIgnore([
+            $changed = DB::table('contact_privacy')->insertOrIgnore([
                 'id' => (string) Str::uuid7(), 'company_id' => $context->companyId(),
                 'user_id' => $userId, 'hmac' => $this->hmac,
-            ]);
+            ]) > 0;
         } else {
-            Contacts::privacy($userId)->where('hmac', $this->hmac)->delete();
+            $changed = Contacts::privacy($userId)->where('hmac', $this->hmac)->delete() > 0;
             $this->dropStaleQuestions($userId);
         }
 
         // Na rozdíl od otázek označení verzi posouvá a vrací: telefon pokračuje s vrácenou verzí
         // a souběžná dávka se starší verzí dostane 409, takže se označení a seznam nepřekříží.
-        return ['private' => $this->private, 'version' => Contacts::bump($context, $userId)];
+        // Rozhovoru se hlásí jen označení, které opravdu něco změnilo.
+        $change = $changed ? ['change' => ContactsChanged::PRIVACY_CHANGED, 'private' => $this->private] : [];
+
+        return ['private' => $this->private, 'version' => Contacts::bump($context, $userId, $change)];
     }
 
     /** Čekající otázka u člověka, kterého člen už nemá označeného jako soukromého, ztratila smysl. */

@@ -4,6 +4,7 @@ namespace App\Domain\Exports;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Conversation\Kinds\StepRef\StepEntries;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Steps\Actions\RecordStep;
@@ -15,7 +16,7 @@ use RuntimeException;
 /**
  * Jak export dopadl, řekne řemeslníkovi (#71): oznámení, ze kterého stávající tok oznámení řemeslníkovi udělá push,
  * a u hotového exportu krok v deníku toho, kdo o něj požádal. Klíče jsou z ID exportu, takže opakovaná úloha nic
- * nezdvojí. Věty vznikají bez volání modelu.
+ * nezdvojí. Větu dává druh exportu ({@see ExportKinds}), vzniká bez volání modelu.
  */
 final readonly class AnnounceExport
 {
@@ -26,7 +27,7 @@ final readonly class AnnounceExport
 
     public const string FAILED = 'Data ke stažení se nepodařilo připravit. Zkus to prosím znovu.';
 
-    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries) {}
+    public function __construct(private NoticeOnce $notices, private Steps $steps, private StepEntries $entries, private ExportKinds $kinds) {}
 
     public function ready(CompanyExport $export): void
     {
@@ -40,12 +41,12 @@ final readonly class AnnounceExport
             throw new RuntimeException("Krok exportu nejde zapsat: {$step->reason}");
         }
         $this->entries->place($export->company_id, $export->requested_by, $stepId);
-        $this->notice($export, self::READY.($export->missing > 0 ? self::READY_INCOMPLETE : ''));
+        $this->notice($export, $this->kinds->get($export->kind)->readyText($export));
     }
 
     public function failed(CompanyExport $export): void
     {
-        $this->notice($export, self::FAILED);
+        $this->notice($export, $this->kinds->get($export->kind)->failedText($export));
     }
 
     private function notice(CompanyExport $export, string $text): void

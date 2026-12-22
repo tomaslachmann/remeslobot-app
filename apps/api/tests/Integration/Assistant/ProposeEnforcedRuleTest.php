@@ -209,13 +209,30 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
     'stejný čas porad' => [fn (Company $company) => Rules::agree($company, 'briefing_time', 'company', null, Rules::COMPOSED, ['morning' => '06:00', 'evening' => '17:00']), ['kind' => 'briefing_time', 'params' => ['morning' => '06:00', 'evening' => '17:00']], 'stejná dohoda už platí: „Poradu máme ráno v 6:00 a večer v 17:00.“'],
     'zrušení, žádný zákaz neplatí' => [fn () => null, ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
     'zrušení peněz, platí jen zákaz termínů' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'appointments']), ['kind' => 'never_initiate', 'params' => ['forbids' => false, 'topic' => 'money']], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
-    'sama v penězích, kde žádný úkon samostatnost nemá' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'alone', 'area' => 'money']], 'v té oblasti zatím žádný úkon samostatnost nemá, takže by ses ptala dál jako dosud'],
     // Uložená dohoda má oblast jako `topic`, vstup karty jako `area` (review #1804 L1).
     'totéž znovu: termíny udělá a dá vědět' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']), ['kind' => 'autonomy', 'params' => ['level' => 'do_and_tell', 'area' => 'appointments']], 'stejná dohoda už platí: „Ve věcech o termínech jednej sama a dej vědět.“'],
     'zeptej se, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
     'zeptej se o termínech, sama jen v penězích' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'topic' => 'money']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
+    'zeptej se o penězích, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'money']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
+    // Dohoda o zprávách u člověka je konkrétnější, firemní „zeptej se“ ve zprávách ji nemění.
+    'zeptej se ve zprávách na firmě, sama jen u člověka' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'messages']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
     // Zákaz na člověku je konkrétnější a pro něj rozhodne dál (review #1783 S2).
     'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
+]);
+
+// Zprávy vlastními slovy pouští dohoda o zprávách a „zeptej se“ v kterékoli oblasti zprávy o ní zadrží (#1617; zakladatel
+// 22. 12. 2026 k penězům: „Ano, a říct to slovy (Doporučeno)“; review #2185 kolo 3 L1): karta vznikne i bez povolení oblasti.
+it('„v téhle oblasti se nejdřív zeptej“: karta vznikne, když zprávy o ní jinak pouští dohoda o zprávách', function (string $messagesScope, string $area, string $about) {
+    $person = $messagesScope === 'person' ? People::create($this->scene->company, 'Jan Novák', '+420777888999') : null;
+    Rules::id(Rules::agree($this->scene->company, 'autonomy', $messagesScope, $person, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']));
+
+    $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'Tady se nejdřív zeptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => $area]]);
+
+    expect($outcome)->toBeInstanceOf(Deferral::class)
+        ->and($outcome->summary)->toBe("Mám se tím řídit? „Ve věcech {$about} se nejdřív zeptej.“ Platí pro: celá firma.");
+})->with(['zprávy pro celou firmu' => 'company', 'zprávy jen u Nováka' => 'person'])->with([
+    'peníze' => ['money', 'o vystavení faktur, jejich odeslání zákazníkovi a zprávách o penězích vlastními slovy'],
+    'termíny' => ['appointments', 'o termínech'],
 ]);
 
 // Review #1933 L4: oblast faktury tvrzení deklaruje (#1930), návrh „sama“ v ní tedy něco mění a karta vznikne.
@@ -397,12 +414,12 @@ it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco p
     $description = app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->description;
     $declared = app(ActionAreas::class)->declared();
 
-    // Oblast zpráv deklaruje vlastní text, který Bára zahajuje sama (#2023).
-    expect($declared)->toBe(['appointments', 'invoice_facts', 'messages'])
+    // Oblast zpráv deklaruje vlastní text, který Bára zahajuje sama (#2023), oblast peněz vystavení faktury (#1617).
+    expect($declared)->toBe(['appointments', 'money', 'invoice_facts', 'messages'])
         ->and($description)->toContain('je to dohoda autonomy s oblastí v area, ne volná věta')
-        ->toContain('jen tyhle oblasti: appointments = věci o termínech, invoice_facts = věci o částce, splatnosti a položkách vystavené faktury, messages = věci o zprávách zákazníkům vlastními slovy.')
+        ->toContain('jen tyhle oblasti: appointments = věci o termínech, money = věci o vystavení faktur a jejich odeslání zákazníkovi, invoice_facts = věci o částce, splatnosti a položkách vystavené faktury, messages = věci o zprávách zákazníkům vlastními slovy.')
         // Upomínky a jiné šablony zpráv dohoda nepustí (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“).
-        ->toContain('Ostatní (ceny, vystavení faktury, platby, upomínky a jiné šablony zpráv a zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách');
+        ->toContain('Ostatní (ceny, dobropisy, platby, upomínky a jiné šablony zpráv a zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách');
     foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {
         expect($description)->not->toContain("{$undeclared} =");
     }

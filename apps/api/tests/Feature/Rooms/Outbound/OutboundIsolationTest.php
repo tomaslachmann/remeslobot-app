@@ -86,7 +86,7 @@ it('události odchozí zprávy nenesou text ani adresáta', function () {
 
     // Příchozí zpráva zákazníka před ní má příjem a karanténu (#1758).
     expect(array_column($events, 'type'))->toBe(['room.message_received', 'room.message_screened', 'room.message_queued', 'room.message_status_changed', 'room.message_status_changed'])
-        ->and($events[2]['payload'])->toEqual(['room_id' => $message->room_id, 'channel' => 'sms', 'initiated_by' => 'assistant'])
+        ->and($events[2]['payload'])->toEqual(['room_id' => $message->room_id, 'person_id' => Outbound::roomPerson($a, $message->room_id), 'channel' => 'sms', 'initiated_by' => 'assistant', 'author' => 'assistant'])
         ->and(array_column(array_column(array_slice($events, 3), 'payload'), 'status'))->toBe(['dispatching', 'sent'])
         ->and($events)->toContainNoPersonalData(['Jan Novák', '+420731000111', $message->body]);
 });

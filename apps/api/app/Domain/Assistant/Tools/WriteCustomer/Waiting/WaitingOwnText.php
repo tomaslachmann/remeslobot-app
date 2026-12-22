@@ -42,7 +42,12 @@ final readonly class WaitingOwnText
     {
         $card = RoomSubject::openIn($room)->where('payload->command->type', CustomerReplyCommand::NAME)
             ->where('payload->command->input->content', OwnTextReply::NAME)->orderBy('created_at')->orderBy('id')->first();
+        if ($card === null) {
+            return null;
+        }
+        /** @var array{command: array{input: array{reply: array{text: string}}}} $payload tvar hlídá {@see OwnTextReply::validate()} */
+        $payload = $card->payload;
 
-        return $card === null ? null : sprintf(self::WAITS, $card->payload['command']['input']['reply']['text'], WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
+        return sprintf(self::WAITS, $payload['command']['input']['reply']['text'], WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
     }
 }

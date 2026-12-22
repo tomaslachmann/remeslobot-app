@@ -272,6 +272,9 @@ it('koncept připravený a doplněný v témže tahu odejde jako jedna faktura s
 });
 
 it('zmizelá položka: karta čeká i na zopakované volání, po další zprávě řemeslníka fakturu vystaví dohoda', function () {
+    // Čas změny konceptu dává databáze (skutečné teď): tyhle zprávy jsou před ním, poslední až po něm.
+    $day = fn (int $days): string => date('Y-m-d', time() + $days * 86400).' 10:00';
+    Outbound::at($day(-1));
     invoiceByAgreementTurn($this, 'Připrav fakturu za práci a dopravu.', invoiceByAgreementCall($this, ['intent' => IssueByAgreement::PREPARE, 'said' => null, 'lines' => [invoiceByAgreementLine('Práce', 12000), invoiceByAgreementLine('Doprava', 500)]]));
     ($this->agree)('person', $this->novak);
 
@@ -281,6 +284,7 @@ it('zmizelá položka: karta čeká i na zopakované volání, po další zpráv
         ->and(invoiceByAgreementResult($model))->toContain(IssueByAgreement::LINES_CHANGED)
         ->and(invoiceByAgreementResult($model, 1))->toContain(IssueByAgreement::LINES_CHANGED);
 
+    Outbound::at($day(1));
     invoiceByAgreementTurn($this, 'Ano, bez dopravy. Pošli to.', invoiceByAgreementCall($this, ['said' => 'Pošli to'], 'call_confirmed'));
 
     expect(($this->invoices)())->toBe([Document::ISSUED])

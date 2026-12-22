@@ -13,6 +13,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Steps\AssistantStep;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Database\TransactionLock;
@@ -44,7 +45,7 @@ use Tests\Support\Risk\GrantedAreas;
  * |---|---|
  * | čeká poznámka o penězích (i bez příznaku) | připomínka ani karta nevznikne, Bára ví proč |
  * | poznámka o penězích není, je jiného zákazníka, nebo ji řemeslník vyřídil | připomínka se zařadí |
- * | poznámka přijde mezi zařazením a odesláním | zpráva stažená (`money_note_waiting`), důvod je ve složce |
+ * | poznámka přijde mezi zařazením a odesláním | zpráva stažená (`money_note_waiting`), důvod je ve složce zákazníka |
  * | poznámka přijde a řemeslník ji do odeslání vyřídí | připomínka odejde |
  * | po vyřízení poznámky týž den | Bára může připomenout znovu, odejde jednou |
  * | karta připomínky čeká, přijde poznámka, řemeslník kartu schválí | nic neodejde, karta skončí s důvodem |
@@ -127,13 +128,13 @@ it('poznámka, která připomínku nedrží: připomínka se zařadí', function
     'řemeslník odpověděl vlastními slovy' => [fn (object $test) => Proposals::answer($test->company, $test->tradesman, moneyNoteRaised($test->company, $test->room), ['text' => 'Nezaplatil.'])],
 ]);
 
-it('poznámka mezi zařazením a odesláním připomínku zastaví, důvod je ve složce a po vyřízení odejde nová', function () {
+it('poznámka mezi zařazením a odesláním připomínku zastaví, důvod je ve složce zákazníka a po vyřízení odejde nová', function () {
     $message = moneyNoteQueuedReminder($this);
     $note = moneyNoteRaised($this->company, $this->room);
 
     Outbound::dispatch('2026-11-24 09:00');
     $stopped = Outbound::message($this->company, $message);
-    $messages = Dossiers::of($this->company, CueSubject::JOB, $this->job, now()->toImmutable())['recent_messages'];
+    $messages = Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['recent_messages'];
 
     expect($stopped)->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('money_note_waiting')
         ->and(array_column($messages, 'why_not_sent'))->toBe(['Neodešla, protože poznámka od zákazníka o penězích čekala na vyřízení.']);
@@ -165,7 +166,7 @@ it('karta připomínky čeká a přijde poznámka: schválená nic nepošle a sk
 
     InvoiceReminders::approve($this->company, $this->tradesman);
     $card = Proposals::load($this->company, InvoiceReminders::cards($this->company)[0]->id);
-    $reasons = CompanyContext::run($this->company->id, fn () => DB::table('assistant_turn_steps')->where('proposal_id', $card->id)->where('kind', 'discarded')->pluck('result')->map(fn (string $result) => json_decode($result, true)['reason'] ?? null)->all());
+    $reasons = CompanyContext::run($this->company->id, fn () => AssistantStep::query()->where('proposal_id', $card->id)->where('kind', 'discarded')->get()->map(fn (AssistantStep $step) => $step->result['reason'] ?? null)->all());
 
     expect($card->outcome)->toBe($settled ? SettlementOutcome::Approved : SettlementOutcome::Failed)
         ->and($reasons)->toBe($settled ? [] : [InvoiceReminderOffer::MONEY_NOTE_WAITS])

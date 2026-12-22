@@ -57,7 +57,7 @@ it('detail ukáže všechny verze s číslem, částkou, odesláním a tou, kter
         [1, '7 000 Kč', '2026-11-20T10:00:00+01:00', true],
         [2, '7 000 Kč', null, false],
     ])
-        ->and($revisions[0]['app'])->toBe(['payable_hellers' => 700000, 'currency' => 'CZK']);
+        ->and($revisions[0]['app'])->toBe(['payable_hellers' => 700000, 'currency' => 'CZK', 'pdf_revision_id' => null]);
 });
 
 it('příběh jde od nejstaršího kroku s časem a číslem verze, bez částek a důvodů', function () {
@@ -139,7 +139,7 @@ it('verze bez částky ve snímku má payable null a koncept sent_at null', func
     $quote = Quotes::create($this->company);
     CompanyActions::run($this->company, new RunStatement("update quote_revisions set totals = '{}' where quote_id = ?", [$quote]));
 
-    expect(($this->read)($quote)['revisions'])->toBe([['revision_no' => 1, 'payable' => null, 'sent_at' => null, 'accepted' => false, 'app' => ['payable_hellers' => null, 'currency' => 'CZK']]]);
+    expect(($this->read)($quote)['revisions'])->toBe([['revision_no' => 1, 'payable' => null, 'sent_at' => null, 'accepted' => false, 'app' => ['payable_hellers' => null, 'currency' => 'CZK', 'pdf_revision_id' => null]]]);
 });
 
 it('model dostane verze bez bloku app: žádné haléře ani měna', function () {

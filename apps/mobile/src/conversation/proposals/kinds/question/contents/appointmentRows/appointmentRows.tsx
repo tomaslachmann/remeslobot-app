@@ -10,7 +10,7 @@ type AppointmentRef = { readonly id: string; readonly caption?: string };
 type Alternative = { readonly starts_at: string; readonly ends_at: string };
 
 /** API vrací ID malými písmeny, `payload` je nechává, jak přišla. */
-const sameId = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+export const sameId = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
 
 /** Termín s tímto ID; výpis má jednu položku na termín, od začátku první části do konce poslední. Mezitím smazaný ve výpisu není. */
 export const appointmentOf = (appointments: readonly AppointmentPart[], id: string) => appointments.find(({ appointment_id }) => sameId(appointment_id, id));

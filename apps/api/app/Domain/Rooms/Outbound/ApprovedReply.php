@@ -38,6 +38,8 @@ final readonly class ApprovedReply implements OutboundContent
         public bool $writtenByTradesman = false,
         /** Do kdy zpráva dává smysl (lhůta šablony z myšlení, #227); `null` = platí stále. */
         public ?CarbonImmutable $validUntil = null,
+        /** Vlastní text Báry ke schválení (`own_text`, #2072): pravidla zákazníka ho drží až do odeslání (#2064). */
+        public bool $heldAsAssistant = false,
     ) {}
 
     public function text(AssistantPersona $persona): string
@@ -51,10 +53,18 @@ final readonly class ApprovedReply implements OutboundContent
         return app(MessageLinks::class)->checked($text, $this->link());
     }
 
-    /** Odpověď schválil řemeslník sám, takže smí odejít i v režimu „mluvím jen já“. */
+    /**
+     * Odpověď schválil řemeslník sám, takže smí odejít i v režimu „mluvím jen já“. Vlastní text Báry ne: „mluvím jen já“ ho
+     * zastaví i po schválení (zakladatel 17. 12. 2026: zákaz se ruší změnou pravidla, ne schválením karty).
+     */
     public function allowedWhenSilent(): bool
     {
-        return true;
+        return ! $this->heldAsAssistant;
+    }
+
+    public function heldAsAssistant(): bool
+    {
+        return $this->heldAsAssistant;
     }
 
     /** Schválená odpověď je psaná zpráva, i na vzkaz z hovoru (ADR 0036). */

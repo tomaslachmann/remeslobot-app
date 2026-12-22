@@ -191,6 +191,12 @@ final class JobStatusPolicy
         return $rank === false || $rank === count(self::ORDER) - 1;
     }
 
+    /** Čím se otevřená zakázka ve stavu `$from` uzavře bez dokončení: před domluvou ztracená, po ní zrušená; uzavřená `null`. */
+    public function closingStatus(JobStatus $from): ?JobStatus
+    {
+        return self::CLOSING[$from->value][0] ?? null;
+    }
+
     public function requiresCloseReason(JobStatus $status): bool
     {
         return array_key_exists($status->value, self::CLOSE_REASONS);

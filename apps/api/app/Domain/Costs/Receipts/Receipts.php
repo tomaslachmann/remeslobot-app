@@ -47,6 +47,8 @@ final readonly class Receipts
 
     public const string NOT_A_RECEIPT = 'not_a_receipt';
 
+    public const string OWN_DOCUMENT = 'own_document';
+
     public const string UNREADABLE = 'unreadable';
 
     public const string UNSUPPORTED_IMAGE = 'unsupported_image';
@@ -143,14 +145,16 @@ final readonly class Receipts
         $pending = new PendingReceipt($actor, $fileId);
         $read = fn (): ?ReceiptReading => $this->reading($actor, $company, $photo, $pending);
         if ($request->costId !== null) {
-            return $this->withCost($actor, $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $request->costId, $read));
+            $attached = $this->attachment->attach($actor, $company, $fileId, $jobId, $request, $request->costId, $read);
+
+            return $attached['status'] === self::NOT_A_RECEIPT && $read()?->ownDocument === true ? ['status' => self::OWN_DOCUMENT] : $this->withCost($actor, $attached);
         }
         $reading = $read();
         if ($reading === null) {
             return ['status' => self::UNREADABLE];
         }
         if (! $reading->isReceipt) {
-            return ['status' => self::NOT_A_RECEIPT];
+            return ['status' => $reading->ownDocument ? self::OWN_DOCUMENT : self::NOT_A_RECEIPT];
         }
 
         $candidates = $this->attachment->candidates($actor, $company, $fileId, $jobId, $reading, $request);
@@ -197,11 +201,12 @@ final readonly class Receipts
         $reading = $pending->reading() ?? CompanyContext::actingFor($company, fn (): ?ReceiptReading => $this->reader->read(
             $photo, CompanyContext::run($company, fn (): array => $this->context($actor->id ?? '')),
         ));
-        if ($reading !== null) {
-            $pending->rememberReading($reading);
+        if ($reading === null) {
+            return null;
         }
+        $pending->rememberReading($reading);
 
-        return $reading;
+        return $reading->forCompany(CompanyContext::run($company, fn (): ?string => Company::current()->ico));
     }
 
     /**

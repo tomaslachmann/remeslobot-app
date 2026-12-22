@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPrice
 use App\Domain\Assistant\Tools\ChangePriceListItemPrice\PriceChangeProposal;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ReadPriceList\PhotoItemsCard;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -96,6 +97,7 @@ final readonly class EditPriceListItemTool implements TurnTool
         private EditConfirmedPriceListItemCommand $edit,
         private PriceChangeProposal $price,
         private PriceBasisCard $basis,
+        private PhotoItemsCard $photoItems,
     ) {}
 
     public function name(): string
@@ -164,7 +166,7 @@ final readonly class EditPriceListItemTool implements TurnTool
         return $item->state === PriceListItemState::Unconfirmed ? $this->corrected($call, $run, $item, $shape) : $this->proposed($call, $run, $item, $shape);
     }
 
-    /** Nepotvrzená položka: oprava hned a nová karta „Uložit do ceníku?“, která čekající kartu téže položky nahradí. */
+    /** Nepotvrzená položka: oprava hned a nová karta „Uložit do ceníku?“, která čekající kartu téže položky (nebo fotky) nahradí. */
     private function corrected(ToolCall $call, ToolRun $run, PriceListItem $item, ItemShape $shape): ToolOutcome
     {
         // Celý vstup opravy je v klíči: totéž volání z téže zprávy se přehraje, jiné z téže zprávy nezkončí konfliktem.
@@ -172,6 +174,12 @@ final readonly class EditPriceListItemTool implements TurnTool
         $corrected = $this->actions->run($run->actor(), new CorrectPriceListItem($item->id, $item->version, $shape->name, $shape->unit, $shape->unitPrice, $shape->vatCode), $key);
         if (! $corrected->ok() && ($corrected->data['code'] ?? null) !== 'correction_unchanged') {
             return ToolOutcome::error(self::NOT_EDITED.($corrected->reason ?? self::CHANGED_MEANWHILE));
+        }
+        $vatNote = $shape->vatCode !== $item->vat_code ? self::VAT_CHANGES : '';
+        // Položka z fotky čeká na společné kartě (#63): oprava ji nahradí novou verzí, vlastní kartu položka nedostane.
+        $photoCard = $this->photoItems->holding($run, $item->id);
+        if ($photoCard !== null) {
+            return self::noted($this->photoItems->revise($call, $run, $photoCard), $vatNote);
         }
         $version = is_int($corrected->data['version'] ?? null) ? $corrected->data['version'] : $item->version;
         $input = ['item_id' => $item->id, 'expected_version' => $version, 'vat_code' => $shape->vatCode];
@@ -186,7 +194,7 @@ final readonly class EditPriceListItemTool implements TurnTool
             return new Deferral($subject, (string) $this->confirm->text($input), new CommandCall(ConfirmPriceListItemCommand::NAME, $input));
         }, self::FAILED, self::REPLACING, cardInResult: true);
 
-        return self::noted($outcome, $shape->vatCode !== $item->vat_code ? self::VAT_CHANGES : '');
+        return self::noted($outcome, $vatNote);
     }
 
     /**

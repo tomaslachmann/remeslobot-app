@@ -28,6 +28,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
+use Tests\Support\Subscriptions;
 
 /*
  * Ztuhlý slot srážky hlídá kód (#352, část 4c): po události srážky (`appointment.requested` s `collides_with`)
@@ -231,7 +232,10 @@ it('pořadí stráží: závěrečná kontrola v úsporném režimu i nad tvrdý
     expect(collisionRetryStates($this)[2])->toBe([CueStatus::Dropped, CueDropReason::CollisionUnresolved])
         ->and(collisionRetryNotices($this))->toBe([COLLISION_NOTICE]);
 })->with([
-    'úsporný režim' => [fn (object $test) => CompanyActions::run($test->a->company, SwitchReducedMode::enter(TrialEndReason::NAME))],
+    'úsporný režim' => [function (object $test) {
+        Subscriptions::payments();
+        CompanyActions::run($test->a->company, SwitchReducedMode::enter(TrialEndReason::NAME));
+    }],
     'tvrdý strop' => [fn () => app()->instance(SpendingCap::class, new class implements SpendingCap
     {
         public function state(string $companyId): SpendingCapState

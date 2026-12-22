@@ -37,6 +37,7 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
      * @param  string  $identifier  ověřený identifikátor (E.164, `sub` poskytovatele)
      * @param  GivenConsents  $consents  souhlasy, texty obrazovky registrace a nabídnuté a otevřené dokumenty od klienta
      * @param  AccountGender|null  $gender  rod z registrace; že je povinný, hlídá přihlášení ({@see SignIn}), seed evalů ho nemá
+     * @param  string|null  $email  e-mail z registrace v jednom zápisu; neověřený, proto není identita a nepřihlašuje se jím (#210)
      */
     public function __construct(
         public string $identityKind,
@@ -44,6 +45,7 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
         public GivenConsents $consents,
         public ?string $name = null,
         public ?AccountGender $gender = null,
+        public ?string $email = null,
     ) {}
 
     /** @throws SignInRejected */
@@ -60,6 +62,9 @@ final readonly class RegisterUser implements CreatesOwner, UserAction
             'id' => (string) Str::uuid7(), 'user_id' => $userId, 'kind' => $this->identityKind,
             'identifier' => $this->identifier, 'verified_at' => $now, 'created_at' => $now, 'updated_at' => $now,
         ]);
+        if ($this->email !== null) {
+            DB::table('user_emails')->insert(['user_id' => $userId, 'email' => $this->email, 'created_at' => $now, 'updated_at' => $now]);
+        }
         foreach ($this->consents->names() as $name) {
             $text = $registry->get($name)->current();
             DB::table('user_consents')->insert([

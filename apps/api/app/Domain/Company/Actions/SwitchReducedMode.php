@@ -14,12 +14,16 @@ use App\Domain\Company\CompanyMode;
 use App\Domain\Company\Events\ReducedModeSwitched;
 use App\Domain\Company\ReducedMode\ReducedModeReason;
 use App\Domain\Company\ReducedMode\ReducedModeReasons;
+use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use LogicException;
 
 /**
  * Jediný přepínač úsporného režimu firmy (CONTEXT: Úsporný režim, #1118), vstup i výstup.
+ *
+ * Vypnuté platby brání jen vstupu z důvodů předplatného. Výslovný výstup z dřívějšího
+ * úsporného režimu musí fungovat i po vypnutí plateb.
  *
  * Vstup s důvodem uloží stav před úsporným režimem (zkušební období, nebo předplatné). Firma, která
  * v něm už je, dostane nový důvod; důvod z útraty ({@see ReducedModeReason::fromSpending()}) ale
@@ -64,7 +68,9 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         $reason = app(ReducedModeReasons::class)->get($this->reason);
         $company = LockedAggregate::find(Company::class, $context->companyId());
         $now = CarbonImmutable::now();
-        $switched = $this->entering ? $this->enterWith($company, $reason, $now) : $this->leaveFrom($company);
+        $switched = $this->entering
+            ? app(SubscriptionPayments::class)->allows($reason) && $this->enterWith($company, $reason, $now)
+            : $this->leaveFrom($company);
 
         if ($switched) {
             AggregateVersion::advance($company, $company->version);

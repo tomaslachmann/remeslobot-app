@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Memories;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Assistant\Tools\Memories\HeldMemoryAddress;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -35,8 +36,11 @@ final class MemoryController extends Controller
      *
      * @throws Rejection
      */
-    public function forget(Request $request, Actions $actions, HeldMemoryAddress $held, string $company, string $memory): Response
+    public function forget(Request $request, Actions $actions, HeldMemoryAddress $held, ToolMemoryErasure $toolMemory, string $company, string $memory): Response
     {
+        // První krok při každém požadavku, stejně jako u nástroje: vstup `remember` ani výsledek hledání nesmí zapomenutý
+        // text přehrát v dalším tahu. Když smazání selže, paměť zůstane a řemeslník ji může nechat zapomenout znovu.
+        $toolMemory->company(strtolower($company));
         $actor = Actor::tradesman(strtolower($company), UserContext::active());
         $key = RequireIdempotencyKey::key($request);
         $action = new ForgetMemory(strtolower($memory));

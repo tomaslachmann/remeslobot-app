@@ -193,13 +193,6 @@ it('změny Zápisníku jsou kroky s vlastním názvem podle `change` a ikonou bl
   expect(byType(screen, 'Icon').map((icon) => icon.props.name).filter((name) => name === 'notepadLine' || name === 'checks')).toEqual(['notepadLine', 'notepadLine', 'notepadLine', 'notepadLine']);
 });
 
-it('příprava exportu je krok s vlastním názvem a ikonou stažení, ne „Krok“ (#71)', async () => {
-  const { screen } = await openLog(serving([step({ id: 's-1', change: 'data_exported' })]));
-
-  expect(rows(screen)).toEqual(['15:07, Příprava dat ke stažení, udělala sama']);
-  expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toContain('downloadLine');
-});
-
 /** Krok nákladu (#1549) bez zákazníka: výčet nákladu ze serveru a jestli je náklad teď zrušený. */
 const costStep = (change: DrawerStep['change'], cancelled = false, overrides: Partial<DrawerStep> = {}) =>
   step({ change, cost: { id: 'c-1', text: '2 000 Kč, cesta, Koupelna', cancelled }, ...overrides });

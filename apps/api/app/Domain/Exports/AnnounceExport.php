@@ -35,10 +35,11 @@ final readonly class AnnounceExport
             new RecordStep(StepKind::Did, result: ['change' => StepChange::DataExported->value, 'export_id' => $export->id]),
             "export:{$export->id}:step",
         );
-        if (! $step->ok()) {
+        $stepId = $step->data['step_id'] ?? null;
+        if (! is_string($stepId)) {
             throw new RuntimeException("Krok exportu nejde zapsat: {$step->reason}");
         }
-        $this->entries->place($export->company_id, $export->requested_by, (string) $step->data['step_id']);
+        $this->entries->place($export->company_id, $export->requested_by, $stepId);
         $this->notice($export, self::READY.($export->missing > 0 ? self::READY_INCOMPLETE : ''));
     }
 

@@ -33,7 +33,7 @@ final class AccessGrantChanged implements TellsConversation
     public function toldFacts(array $events): array
     {
         return array_column(array_map(fn (StoredEvent $event): array => [$event->id, [
-            'what' => 'access_grant_changed', 'access' => $event->payload['access'], 'state' => $event->payload['state'],
+            'action' => 'access_'.$event->payload['state'], 'access' => $event->payload['access'],
         ]], $events), 1, 0);
     }
 }

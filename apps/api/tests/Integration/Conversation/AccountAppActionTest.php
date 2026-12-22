@@ -46,7 +46,7 @@ use Tests\Support\Quotes;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | přístup: udělit, „Teď ne“, odebrat | záznam a `access_grant_changed` s druhem a stavem |
+ * | přístup: udělit, „Teď ne“, odebrat | záznam a `access_granted` / `access_declined` / `access_revoked` s druhem |
  * | udělení, na které čeká karta nabídky | jen výsledek karty, žádný `app_action` |
  * | „Povolit“ na kartě, odebrání nástrojem Báry, odmítnutý požadavek | žádný další záznam |
  * | údaje firmy řečené ručně | `company_details_confirmed` se zdrojem, bez jména a IČO |
@@ -125,9 +125,9 @@ it('udělení, „Teď ne“ a odebrání přístupu v Účtu Bára dostane jako
 
     expect(accountKinds($this))->toBe(['app_action', 'app_action', 'app_action'])
         ->and(accountTold($this))->toEqual([
-            ['what' => 'access_grant_changed', 'access' => 'contacts', 'state' => 'granted'],
-            ['what' => 'access_grant_changed', 'access' => 'calendar', 'state' => 'declined'],
-            ['what' => 'access_grant_changed', 'access' => 'contacts', 'state' => 'revoked'],
+            ['action' => 'access_granted', 'access' => 'contacts'],
+            ['action' => 'access_declined', 'access' => 'calendar'],
+            ['action' => 'access_revoked', 'access' => 'contacts'],
         ]);
 });
 
@@ -171,7 +171,7 @@ it('údaje firmy uložené v aplikaci Bára dostane jako úkon bez jména a IČO
     $version = CompanyDetailsApi::version($this, $this->token, $this->company->id);
     accountRequest($this, 'PUT', 'details', ['name' => 'Jan Hájek', 'ico' => '27082440', 'vat_payer' => false, 'registry_entry' => null, 'version' => $version])->assertOk();
 
-    expect(accountTold($this))->toEqual([['what' => 'company_details_confirmed', 'source' => 'manual']]);
+    expect(accountTold($this))->toEqual([['action' => 'company_details_confirmed', 'source' => 'manual']]);
 });
 
 it('podpis protokolu a odkaz do portálu Bára dostane jako dva úkony', function () {
@@ -185,8 +185,8 @@ it('podpis protokolu a odkaz do portálu Bára dostane jako dva úkony', functio
     accountRequest($this, 'POST', 'portal-links', ['record_id' => $protocol])->assertOk();
 
     expect(accountTold($this))->toEqual([
-        ['what' => 'handover_protocol_signed', 'handover_protocol_id' => $protocol, 'job_id' => $job, 'has_reservations' => false],
-        ['what' => 'portal_link_issued', 'job_id' => $job, 'person_id' => $this->scene->customerId],
+        ['action' => 'handover_protocol_signed', 'protocol_id' => $protocol, 'job_id' => $job, 'has_reservations' => false],
+        ['action' => 'portal_link_issued', 'job_id' => $job, 'person_id' => $this->scene->customerId],
     ]);
 });
 
@@ -201,7 +201,7 @@ it('položky přepsané na kartě faktury Bára dostane jako úkon bez názvů a
     ]])->assertOk()->assertJsonPath('version', $version + 1);
 
     expect(accountTold($this))->toEqual([[
-        'what' => 'document_draft_revised', 'document_id' => $draft, 'doc_type' => 'invoice',
+        'action' => 'document_draft_revised', 'document_id' => $draft, 'doc_type' => 'invoice',
         'changes' => [['line' => 1, 'change' => 'changed', 'fields' => ['unit_price']]],
     ]]);
 });
@@ -220,6 +220,6 @@ it('položky přepsané na kartě nabídky Bára dostane jako úkon bez názvů 
 
     $told = accountTold($this);
     expect($told)->toHaveCount(1)
-        ->and(array_keys($told[0]))->toBe(['what', 'quote_id', 'job_id', 'revision_no'])
-        ->and([$told[0]['what'], $told[0]['quote_id']])->toBe(['quote_edited', $quote]);
+        ->and(array_keys($told[0]))->toBe(['action', 'quote_id', 'job_id', 'revision_no'])
+        ->and([$told[0]['action'], $told[0]['quote_id']])->toBe(['quote_edited', $quote]);
 });

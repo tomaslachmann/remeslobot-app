@@ -33,7 +33,7 @@ final class DocumentDraftRevised implements LinksAggregates, TellsConversation
     public function toldFacts(array $events): array
     {
         return array_column(array_map(fn (StoredEvent $event): array => [$event->id, [
-            'what' => 'document_draft_revised', 'document_id' => $event->aggregateId,
+            'action' => 'document_draft_revised', 'document_id' => $event->aggregateId,
             'doc_type' => $event->payload['doc_type'], 'changes' => $event->payload['changes'],
         ]], $events), 1, 0);
     }

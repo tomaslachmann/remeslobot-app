@@ -19,7 +19,7 @@ final class QuoteEdited implements LinksAggregates, TellsConversation
     public function toldFacts(array $events): array
     {
         return array_column(array_map(fn (StoredEvent $event): array => [$event->id, [
-            'what' => 'quote_edited', 'quote_id' => $event->aggregateId,
+            'action' => 'quote_edited', 'quote_id' => $event->aggregateId,
             'job_id' => $event->payload['job_id'], 'revision_no' => $event->payload['revision_no'],
         ]], $events), 1, 0);
     }

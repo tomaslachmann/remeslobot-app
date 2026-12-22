@@ -8,6 +8,7 @@ use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\DefaultsInCode;
+use App\Domain\Rules\Kinds\HoldsBackAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
@@ -35,7 +36,7 @@ use LogicException;
  * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i neutrální šablonou (#56): při `alone`
  * oznámení nedostane, jinak ano (`OwnTextAgreement::tells()` v asistentovi).
  */
-final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, ParamsFromSentence, ProvidesDefaults, RequiresSignedConsent
+final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, ParamsFromSentence, ProvidesDefaults, RequiresSignedConsent
 {
     public const string NAME = 'autonomy';
 
@@ -168,6 +169,15 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Par
             && array_any($area === null ? $this->areas->names() : [$area], fn (string $name) => $this->areas->autonomySigned($name));
     }
 
+    /**
+     * „Zeptej se“ v kterékoli oblasti drží zprávy, které Bára v ní píše vlastními slovy a které by pustila dohoda o
+     * zprávách: rozhoduje přísnější z obou ({@see AutonomyRules::agreedLevel()}). Povolení nedrží nic.
+     */
+    public function heldTopic(array $params): ?string
+    {
+        return self::grants(self::levelOf($params)) ? null : self::OWN_TEXTS;
+    }
+
     public function unproposable(array $params, ScopeType $scope): ?string
     {
         return null;
@@ -175,9 +185,8 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Par
 
     /**
      * Nic nezmění „zeptej se“, když na rozsahu ani obecněji v té oblasti neplatí ani nečeká dohoda, podle které by Bára
-     * jednala sama (bez dohody se zeptá i tak). V oblasti, kde „zeptej se“ drží i zprávy vlastními slovy (peníze,
-     * {@see MessageAreas::askingHoldsOwnTexts()}), změní i dohodu o zprávách, ať platí na jakémkoli rozsahu: přísnější z obou
-     * rozhoduje vždy ({@see AutonomyRules::agreedLevel()}, #1617). Nic nezmění ani úroveň, která jednat dovolí, v oblasti, kterou žádný typ
+     * jednala sama (bez dohody se zeptá i tak). „Zeptej se“ v kterékoli jiné oblasti změní i dohodu o zprávách, ať platí na
+     * jakémkoli rozsahu, protože drží i zprávy vlastními slovy ({@see self::heldTopic()}, #1617). Nic nezmění ani úroveň, která jednat dovolí, v oblasti, kterou žádný typ
      * úkonu nedeklaruje ({@see ActionAreas::declared()}): brána by se ptala dál (review #1804 S1).
      * TODO(#746): změna textu pro model bez evalu.
      */
@@ -191,10 +200,11 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Par
                 ? 'v té oblasti zatím žádný úkon samostatnost nemá, takže by ses ptala dál jako dosud'
                 : null;
         }
+        $held = $this->heldTopic($params);
         $grants = fn (array $agreement) => self::grants(self::levelOf($agreement));
 
         return AreaAgreements::anyChanged($agreements, $area, $specificity, $grants)
-            || ($area !== null && $this->areas->askingHoldsOwnTexts($area) && AreaAgreements::anyChanged($agreements, self::OWN_TEXTS, PHP_INT_MAX, $grants))
+            || ($area !== $held && AreaAgreements::anyChanged($agreements, $held, PHP_INT_MAX, $grants))
             ? null
             : 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak';
     }

@@ -24,12 +24,9 @@ interface MessageAreas
 
     /**
      * O čem je v oblasti `$name` dohoda „zeptej se“ (její věta), nebo `null`, když oblast není. Většinou totéž co
-     * {@see autonomyAbout()}; oblast, kde drží i zprávy vlastními slovy, to řekne (#1617).
+     * {@see autonomyAbout()}; oblast, jejíž věta má jmenovat i zprávy vlastními slovy, to řekne (#1617).
      */
     public function askingAbout(string $name): ?string;
-
-    /** Drží dohoda „zeptej se“ v oblasti `$name` i zprávy, které Bára píše vlastními slovy, a věta to říká ({@see askingAbout()})? */
-    public function askingHoldsOwnTexts(string $name): bool;
 
     /**
      * Musí dohodu, která v oblasti `$name` povolí jednat bez ptaní, podepsat zařízení řemeslníka ({@see RequiresSignedConsent},

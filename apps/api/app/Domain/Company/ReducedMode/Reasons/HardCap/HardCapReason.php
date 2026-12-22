@@ -14,6 +14,11 @@ final class HardCapReason implements ReducedModeReason
         return self::NAME;
     }
 
+    public function fromSubscription(): bool
+    {
+        return false;
+    }
+
     public function fromSpending(): bool
     {
         return true;

@@ -110,7 +110,7 @@ it('„ta cesta byla za 2 500, ne 2 000“ s cost_id z paměti opraví tentýž 
         ->and($this->turns->costIds())->toBe([$id])
         ->and(($this->row)($id))->toMatchArray(['total' => 250000, 'version' => 2])
         ->and(($this->corrected)())->toEqual([['type' => 'cost.corrected', 'aggregate_id' => $id, 'payload' => [
-            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk', 'previous_job_id' => $this->scene->jobId, 'job_id' => $this->scene->jobId, 'cost_only' => false,
+            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk', 'previous_job_id' => $this->scene->jobId, 'job_id' => $this->scene->jobId, 'cost_only' => false, 'no_receipt' => false,
         ]]]);
 });
 
@@ -189,10 +189,10 @@ it('„tu cestu přesuň k Malému“ přeřadí tentýž náklad; částka, cos
         ->and($this->turns->costs())->toBe([['file_id' => $file, 'job_id' => null, 'total' => 200000, 'origin' => 'spoken']])
         ->and(($this->corrected)())->toEqual([
             ['type' => 'cost.corrected', 'aggregate_id' => $cost, 'payload' => [
-                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $this->scene->jobId, 'job_id' => $other, 'cost_only' => false,
+                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $this->scene->jobId, 'job_id' => $other, 'cost_only' => false, 'no_receipt' => false,
             ]],
             ['type' => 'cost.corrected', 'aggregate_id' => $cost, 'payload' => [
-                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $other, 'job_id' => null, 'cost_only' => false,
+                'fields' => ['job'], 'previous_total' => 200000, 'total' => 200000, 'currency' => 'czk', 'previous_job_id' => $other, 'job_id' => null, 'cost_only' => false, 'no_receipt' => false,
             ]],
         ])
         ->and($sentence)->toBe('Náklad 2 000 Kč (cesta k Novákovi) je opravený.');

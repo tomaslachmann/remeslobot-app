@@ -9,6 +9,7 @@ use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\StatusFollowers\JobStatusFollower;
 use App\Domain\Quotes\Events\QuoteDeclined;
 use App\Domain\Quotes\Messages\QueuedLinks\QueuedQuoteLinks;
+use App\Domain\Quotes\PersonErasure\QuotesErasureStep;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\SentQuotes;
 use LogicException;
@@ -33,8 +34,14 @@ final class DeclineQuotesOfLostJob implements JobStatusFollower
         if ($job->status !== JobStatus::Lost) {
             return;
         }
+        self::declineSent($context, $job->id);
+    }
+
+    /** Odmítne čekající nabídky zakázky `$jobId`; její řádek drží volající zamčený. Volá ji i výmaz člověka ({@see QuotesErasureStep}). */
+    public static function declineSent(ActionContext $context, string $jobId): void
+    {
         /** @var list<string> $pending */
-        $pending = Quote::query()->where('job_id', $job->id)->where('state', Quote::SENT)->orderBy('id')->pluck('id')->all();
+        $pending = Quote::query()->where('job_id', $jobId)->where('state', Quote::SENT)->orderBy('id')->pluck('id')->all();
         foreach ($pending as $quoteId) {
             $quote = LockedAggregate::find(Quote::class, $quoteId);
             if ($quote->state !== Quote::SENT) {

@@ -26,6 +26,10 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  * - „Nezaplatil, připomeň“ pustí připomínku, kterou už dřív schválil a která neodešla ({@see ReleaseInvoiceReminderCommand}).
  * - „Zatím nepřipomínat“ nedělá nic; čekající připomínku zastaví přeověření před odesláním jako po každé odpovědi.
  * Volby se poznají podle textu, který jim dal kód, ne podle jazyka; vlastní slova řemeslníka kód nečte.
+ *
+ * TODO(#1522): volbu jde dát jen ťuknutím. Věta řemeslníka („jo zaplatil“) předání zavře přes `close_handoff` jako jeho
+ * vlastní slova (zakladatel 8. 11. 2026 k #616), takže úhradu nezapíše ani připomínku nepustí; živě 22. 12. 2026 se Bára
+ * po větě ptala znovu (0/2). Jestli má věta u otázky na platbu vybrat volbu, je rozhodnutí zakladatele.
  */
 final class PaymentChoices
 {

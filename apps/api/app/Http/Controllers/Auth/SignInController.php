@@ -20,8 +20,10 @@ final class SignInController extends Controller
      * Nový uživatel musí poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;
      * přihlášení existujícího uživatele rod nežádá.
      * Nový uživatel s telefonem musí poslat i e-mail (`email`), jinak dostane `email_required`;
-     * neplatný e-mail vrátí `invalid_email` ještě před kontrolou souhlasů. E-mail se neověřuje
-     * a nepřihlašuje se jím.
+     * neplatný e-mail vrátí `invalid_email` ještě před kontrolou souhlasů. E-mailem se
+     * nepřihlašuje. Když server žádá ověřený e-mail a `email_proof` chybí, neplatí nebo patří k jinému e-mailu,
+     * dostane nový uživatel `email_unverified` (také před kontrolou souhlasů); aplikace pak pošle kód přes
+     * `/auth/email/code` a ověří ho přes `/auth/email/confirm`.
      * Musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
      * a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
      * Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
@@ -41,8 +43,9 @@ final class SignInController extends Controller
         $name = $request->input('name');
         $email = $request->input('email');
         $gender = $request->enum('gender', AccountGender::class);
+        $emailProof = $request->input('email_proof');
         try {
-            $result = $signIn->enter($method, $request->credentials(), $request->origin(), $request->device(), $request->consents(), is_string($name) ? $name : null, $gender, is_string($email) ? $email : null);
+            $result = $signIn->enter($method, $request->credentials(), $request->origin(), $request->device(), $request->consents(), is_string($name) ? $name : null, $gender, is_string($email) ? $email : null, is_string($emailProof) ? $emailProof : null);
         } catch (SignInRejected $rejected) {
             return SignInError::from($rejected);
         }

@@ -40,6 +40,9 @@ final class SignInRequest extends FormRequest
             // Jen nový uživatel; u registrace telefonem povinný (`email_required`, #210). Tvar posoudí
             // registrace (`invalid_email`), přihlášení existujícího uživatele e-mail nečte.
             'email' => ['sometimes', 'nullable', 'string', 'max:254'],
+            // Jen nový uživatel: doklad z `/auth/email/confirm` k témuž e-mailu. Jestli ho server žádá, určuje jeho
+            // nastavení; bez platného dokladu pak vrátí `email_unverified`.
+            'email_proof' => ['sometimes', 'nullable', 'string', 'max:255'],
             'device' => ['required', 'array'],
             'device.id' => ['required', 'uuid'],
             'device.platform' => ['required', Rule::enum(Platform::class)],

@@ -29,6 +29,7 @@ final class RejectionCodeName implements RegistryNames
             SignInRejected::CONSENTS_OUTDATED,
             SignInRejected::DEVICE_TAKEN,
             SignInRejected::INVALID_EMAIL,
+            SignInRejected::EMAIL_UNVERIFIED,
             RegisterSigningKey::KEY_EXISTS,
             AssignRoom::ALREADY_ASSIGNED,
             RefuseOutbound::UNREACHABLE_CHANNEL,

@@ -20,6 +20,8 @@ final class SignInRejected extends Rejection
 
     public const string INVALID_EMAIL = 'invalid_email';
 
+    public const string EMAIL_UNVERIFIED = 'email_unverified';
+
     private function __construct(string $reasonCode, string $reason, public readonly ?int $retryAfter = null)
     {
         parent::__construct($reasonCode, $reason, $retryAfter === null ? [] : ['retry_after' => $retryAfter]);
@@ -124,6 +126,12 @@ final class SignInRejected extends Rejection
     public static function invalidEmail(): self
     {
         return new self(self::INVALID_EMAIL, 'Tohle není platná e-mailová adresa.');
+    }
+
+    /** Registrace bez platného dokladu o ověření e-mailu (#210); aplikace pošle kód k ověření. */
+    public static function emailUnverified(): self
+    {
+        return new self(self::EMAIL_UNVERIFIED, 'Ověř nejdřív e-mail.');
     }
 
     public static function invalidIdentityToken(): self

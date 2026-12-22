@@ -11,6 +11,7 @@ use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\HandoverProtocols\JobHandoverProtocol;
 use App\Domain\Jobs\Finances\JobMoney;
 use App\Domain\Jobs\Finances\JobWorkBalance;
 use App\Domain\Jobs\JobCustomerRoom;
@@ -82,6 +83,7 @@ final class DrawerRecordsController extends Controller
      * `basis` je základ (`without_vat` u plátce DPH, `with_vat` u neplátce), `nothing_invoiced` příznak, že nic nevyfakturováno,
      * `complete` a `gaps` neúplné podklady, `other_currencies` náklady v jiných měnách zvlášť. Přehled je pro řemeslníka, ne pro daně.
      * `money` (jen vlastník, jinak `null`) je naposledy založená z odeslaných nabídek a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH.
+     * `handover_protocol` je předávací protokol k podpisu, jinak naposledy podepsaný; `null`, když zakázka žádný nemá.
      * Zakázka jiné firmy je 404.
      *
      * @throws Rejection
@@ -96,8 +98,11 @@ final class DrawerRecordsController extends Controller
         $workBalance = $owner ? DrawerJobWorkBalance::of(JobWorkBalance::of($reader, strtolower($job))) : null;
         $money = $owner ? DrawerJobMoney::of(JobMoney::of($reader, strtolower($job))) : null;
 
-        // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává.
-        return new DrawerJobResource([...$record, 'room_id' => JobCustomerRoom::of(strtolower($job)), 'work_balance' => $workBalance, 'money' => $money]);
+        // Místnost (#183) a protokol k podpisu (#280) jsou jen pro aplikaci: Bára je při čtení záznamu nedostává.
+        return new DrawerJobResource([
+            ...$record, 'room_id' => JobCustomerRoom::of(strtolower($job)), 'work_balance' => $workBalance, 'money' => $money,
+            'handover_protocol' => JobHandoverProtocol::of(strtolower($job)),
+        ]);
     }
 
     /**

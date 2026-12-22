@@ -17,7 +17,6 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
-use App\Domain\Rooms\Outbound\Templates\RenderedTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -91,7 +90,7 @@ final readonly class PortalMessages
      * `$idempotencyKey` s původem `$initiatedBy` (viz popis třídy); bez kanálu nic neposílá a zapíše proč. Zpráva, kterou karta posílá jako následek svého úkonu
      * (`$followUp`), v noci počká na ráno podle okna zpráv šablony ({@see MorningSend::holdsFollowUp()}). Tvrzení šablony
      * skládá `$claims` až v uloženém bodě, takže ani jejich chyba odeslání neprotáhne ven. S `$heldAsAssistant` drží
-     * zprávu zákazy psaní jako tu, kterou Bára zahajuje sama ({@see RenderedTemplate::initiated()}; faktura vystavená podle
+     * zprávu zákazy psaní jako tu, kterou Bára zahajuje sama (`RenderedTemplate::initiated()`; faktura vystavená podle
      * dohody, #1617), původ se nemění. Pod klíčem, který už výsledek má, vrátí ten.
      *
      * @param  Closure(): list<TemplateClaim>  $claims

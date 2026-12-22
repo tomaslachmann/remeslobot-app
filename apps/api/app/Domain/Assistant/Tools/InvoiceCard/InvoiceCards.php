@@ -130,7 +130,7 @@ final readonly class InvoiceCards
     {
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         $blocked = null;
-        $outcome = $this->cards->raise($call, $run, function () use ($subject, $documentId, $terms, &$blocked): Deferral|ToolOutcome {
+        $outcome = $this->cards->raise($call, $run, function () use ($call, $subject, $documentId, $terms, &$blocked): Deferral|ToolOutcome {
             try {
                 // Typ a stav konceptu napřed: náhled nad tím, co karta nenabídne, by dal zavádějící důvod.
                 $draft = InvoiceCardInput::draft($documentId);

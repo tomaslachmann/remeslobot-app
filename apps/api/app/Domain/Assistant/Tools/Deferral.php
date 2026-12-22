@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools;
 
-use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 
@@ -24,7 +23,7 @@ final readonly class Deferral
         public bool $replacesWaiting = true,
         /**
          * Rozhodne o kartě hned po založení dohoda (#1617)? Žádost o podpis pak s kartou nevznikne a založí ji nástroj, až
-         * karta opravdu zůstane čekat na řemeslníka ({@see CardByAgreement::leftWaiting()}).
+         * karta opravdu zůstane čekat na řemeslníka (`CardByAgreement::leftWaiting()`).
          */
         public bool $agreementFirst = false,
     ) {}

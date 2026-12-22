@@ -124,7 +124,7 @@ final readonly class CompanyDetails
      * Údaje, které řemeslník řekl sám; IČO jen ověřené ({@see Ico::parse()}), registr se neptá. Údaj o zápisu
      * v rejstříku je jeho text na jednom řádku (konce řádků jsou mezery, doklad ho tiskne jako jednu větu) bez
      * okrajových mezer; prázdný je null. Jinak se text nečte ani neopravuje.
-     * TODO(#209): nová živnost, kterou ARES zatím nevede, se později dohledá v registru znovu.
+     * Nová živnost, kterou registr zatím nevede, se podle IČO později dohledá znovu a nabídne převzetí kartou (#209).
      */
     public static function told(string $name, ?Ico $ico, ?string $dic, bool $vatPayer, ?BusinessAddress $address, ?string $registryEntry = null): self
     {

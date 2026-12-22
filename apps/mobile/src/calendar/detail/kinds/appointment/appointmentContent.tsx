@@ -9,7 +9,7 @@ import { Avatar } from '@/ui/identity/avatar/Avatar';
 import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
 import { colors, widgetSizes } from '@/ui/theme';
 import { calendarDetailTexts as texts } from '../../calendarDetailTexts';
-import type { DetailContent, DetailDecision, DetailLine, DetailWhen } from '../../DetailSheet';
+import type { DetailContent, DetailDecision, DetailLine, DetailNotice, DetailWhen } from '../../DetailSheet';
 import { callHref, navigationHref } from './appointmentLinks';
 
 /** Termín z API, jak ho čte detail (`GET /companies/{company}/calendar/appointments/{appointment}`). */
@@ -93,7 +93,7 @@ function visitLines({ visit }: AppointmentData): DetailLine[] {
 
 /**
  * „Navigovat“ a „Zavolat“; bez adresy nebo čísla (a u zrušeného termínu bez navigace) tlačítko chybí.
- * Rozhodnutí o termínu („Potvrdit termín“) jsou v `appointmentDecisions`. TODO(#611): „Ukázat nabídku“, „Otevřít fakturu“ a „Fotky“.
+ * Rozhodnutí o termínu („Potvrdit termín“, „Jiný čas“) jsou v `appointmentDecisions`. TODO(#611): „Ukázat nabídku“, „Otevřít fakturu“ a „Fotky“.
  */
 function actionsOf(data: AppointmentData, phone: string | null): DetailAction[] {
   const address = data.job.job_site_address;
@@ -107,9 +107,9 @@ function actionsOf(data: AppointmentData, phone: string | null): DetailAction[] 
 
 /**
  * Obsah detailu termínu: nadpis (zákazník, bez něj zakázka), štítek stavu, kdy, řádky a tlačítka. `decisions` jsou
- * rozhodnutí, která o termínu jdou udělat, a `notice` proč poslední neprošlo.
+ * rozhodnutí, která o termínu jdou udělat, a `notice` jak poslední dopadlo.
  */
-export function appointmentContent(data: AppointmentData, decisions: readonly DetailDecision[] = [], notice: string | null = null): DetailContent {
+export function appointmentContent(data: AppointmentData, decisions: readonly DetailDecision[] = [], notice: DetailNotice | null = null): DetailContent {
   const phone = phoneOf(data);
   const { job, customer, kind, state } = data;
   const look = lookOf(state);

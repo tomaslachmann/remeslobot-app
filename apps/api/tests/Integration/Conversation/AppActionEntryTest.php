@@ -315,7 +315,7 @@ it('řádek logu bez příznaku direct se nečte jako „nejednal sám“, je to
     expect(fn () => StoredEvent::fromRow($row, app(EventTypes::class)))->toThrow(UnexpectedValueException::class);
 });
 
-it('v dalším tahu Bára o úkonu ví i s časem úkonu, ale ne jako o záznamu historie: je v seznamu vedle ní; vstupem tahu není a nenese id', function () {
+it('v dalším tahu Bára o úkonu ví i s časem úkonu, ale ne jako o záznamu historie: je v seznamu hned za ní; vstupem tahu není a nenese id', function () {
     $event = toldBy($this->scene, $this->scene->tradesman());
     Turns::drainEvents();
     Conversations::assistantText($this->scene->company, $this->scene->workerId, 'Mám to.');
@@ -327,7 +327,7 @@ it('v dalším tahu Bára o úkonu ví i s časem úkonu, ale ne jako o záznamu
     expect($conversation['tradesman_in_app'])->toBe([['done_by' => AppActionKind::DONE_BY_TRADESMAN, 'done_at' => doneAt($event), 'action' => 'day_left_free', 'day' => '2026-11-11']])
         // Historie nese jen to, co v rozhovoru někdo řekl nebo co udělala Bára: úkon v ní není pod žádným autorem.
         ->and($conversation['history'])->toBe([['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00', 'text' => 'Mám to.']])
-        ->and(array_search('tradesman_in_app', array_keys($conversation), true))->toBeLessThan(array_search('history', array_keys($conversation), true))
+        ->and(array_search('tradesman_in_app', array_keys($conversation), true))->toBe(array_search('history', array_keys($conversation), true) + 1)
         ->and(array_column($inputs, 'body'))->toBe(['Co je nového?']);
 });
 

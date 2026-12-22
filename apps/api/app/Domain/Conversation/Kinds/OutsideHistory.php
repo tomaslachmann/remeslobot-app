@@ -6,7 +6,7 @@ use App\Domain\Conversation\ConversationEntry;
 
 /**
  * Druh záznamu o něčem, co se stalo mimo rozhovor a nikdo to v něm neřekl: model ho v historii tahu nedostane jako záznam
- * s autorem, ale jeho fakta ({@see EntryFacts}) ve vlastním seznamu pod jejich klíčem, vedle historie. Záznam historie
+ * s autorem, ale jeho fakta ({@see EntryFacts}) ve vlastním seznamu pod jejich klíčem, hned za historií. Záznam historie
  * je pro model věta nebo krok někoho z rozhovoru; úkon řemeslníka v aplikaci mezi nimi četl jako svůj a připsal si ho,
  * ať u něj stál kterýkoli autor (přehrání živé zkoušky #2174). Kdo záznam píše ({@see EntryKind::author()}), co spouští
  * tah a čí slova to jsou, se tím nemění; shrnutí a věta o změnách ho dál dostávají mezi záznamy. Vlastnost druhu, jádro

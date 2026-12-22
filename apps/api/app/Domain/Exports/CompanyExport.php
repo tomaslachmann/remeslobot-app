@@ -4,17 +4,21 @@ namespace App\Domain\Exports;
 
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\StartExport;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Export dat firmy (CONTEXT: Export, #71): jedna žádost „Odnes si všechno“ a jak dopadla. Patří firmě, vidí ho každý
+ * Export dat firmy (CONTEXT: Export, #71): jedna žádost o archiv druhu z {@see ExportKinds}
+ * (všechna data, nebo balík pro účetní za měsíc) a jak dopadla. Patří firmě, vidí ho každý
  * její člen (každý je vlastník). Zapisují ho jen {@see StartExport} a {@see FinishExport}; model nikdo neukládá.
  *
  * @property string $id
  * @property string $company_id
+ * @property string $kind jméno druhu z {@see ExportKinds}
+ * @property string|null $month první den měsíce, za který export je, `Y-m-d`; `null` u druhu bez období
  * @property string $requested_by uživatel, který o export požádal
  * @property 'preparing'|'ready'|'failed' $state {@see self::PREPARING}, {@see self::READY}, nebo {@see self::FAILED}
  * @property int $missing kolik věcí se do archivu nedostalo
@@ -60,10 +64,10 @@ final class CompanyExport extends Model
         return CarbonImmutable::now()->subHours(self::STUCK_AFTER_HOURS);
     }
 
-    /** Poslední export firmy v kontextu; běžící je vždy ten poslední. */
-    public static function newest(): ?self
+    /** Poslední export druhu `$kind` (a měsíce `$month`) firmy v kontextu; běžící je vždy ten poslední. */
+    public static function newest(string $kind = ExportKinds::DEFAULT, ?string $month = null): ?self
     {
-        return self::query()->orderByDesc('created_at')->orderByDesc('id')->first();
+        return self::query()->where('kind', $kind)->where('month', $month)->orderByDesc('created_at')->orderByDesc('id')->first();
     }
 
     protected function casts(): array

@@ -65,14 +65,15 @@ final class RoomController extends Controller
      * a 06:00 času firmy; jinak chybí, i když firma okno zpráv vypnula (#465). `sign_off` je podpis čtoucího člena
      * („Jan Hájek, Hájek podlahy“, u účtu bez jména jen firma, firma stejná jako jméno se vynechá), který „Píšu sám“ ukáže
      * na konci textu, dokud je zpráva v místnosti první: člověk nenapsal a žádná zpráva mu nedošla ani nečeká (#1591).
-     * Psaní ho k textu nepřidává, odejde, co aplikace pošle; jinak chybí.
+     * Psaní ho k textu nepřidává, odejde, co aplikace pošle; jinak chybí. `assigned_rooms` jsou původní místnosti bez
+     * člověka přiřazené do téhle, od naposledy přiřazené: jejich přiřazení jde vrátit (#479); bez nich chybí.
      */
     public function show(string $company, string $room): RoomResource
     {
         $found = RoomRedirect::resolve(strtolower($room));
         $person = $found->person_id === null ? null : Person::query()->find($found->person_id);
 
-        return new RoomResource($found, $person, $this->jobsOf($found), $this->contact->ofRoom($found->id), $this->messages->morning(Company::current()), app(FirstContact::class)->signOff($found->id, UserContext::active()));
+        return new RoomResource($found, $person, $this->jobsOf($found), $this->contact->ofRoom($found->id), $this->messages->morning(Company::current()), app(FirstContact::class)->signOff($found->id, UserContext::active()), RoomRedirect::assignedTo($found->id));
     }
 
     /**

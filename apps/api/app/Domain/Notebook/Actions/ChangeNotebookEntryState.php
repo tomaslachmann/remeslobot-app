@@ -9,6 +9,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\CompanyRoles;
+use App\Domain\Notebook\Events\NotebookEntryStateChanged;
 use App\Domain\Notebook\NotebookEntry;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -52,6 +53,7 @@ final readonly class ChangeNotebookEntryState implements Action, CustomerNever, 
         } catch (UniqueConstraintViolationException) {
             throw new Rejection('already_open', 'Tahle věc už v seznamu otevřená je, vrátit ji nejde.');
         }
+        $context->record(NotebookEntryStateChanged::class, $entry->id, ['state' => $this->state, 'previous_state' => $entry->state]);
 
         return ['entry_id' => $entry->id, 'outcome' => self::CHANGED, 'state' => $this->state, 'previous_state' => $entry->state];
     }

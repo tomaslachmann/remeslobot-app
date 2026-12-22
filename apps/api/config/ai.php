@@ -59,6 +59,14 @@ return [
         'effort' => env('AI_CHANGE_SENTENCE_EFFORT') ?: 'low',
     ],
 
+    // Ceník z fotky staré faktury nebo nabídky (#63): samostatné volání bez nástrojů se strukturovaným výstupem. Výchozí
+    // Sonnet podle docs/fable/system-nad-agentem.md §1.6, ovladač bez něj jede na `ai.model`; opis, ne úvaha.
+    'price_photos' => [
+        'model' => env('AI_PRICE_PHOTOS_MODEL') ?: $driverSonnet,
+        'thinking' => env('AI_PRICE_PHOTOS_THINKING') ?: 'minimal',
+        'effort' => env('AI_PRICE_PHOTOS_EFFORT') ?: 'low',
+    ],
+
     // Shrnutí dlouhého rozhovoru (#807): po 30 záznamech od posledního shrnutí, job na pozadí.
     // Vypnuté = žádné nové shrnutí a tah bere jen okno posledních záznamů (testy ho vypínají, ať
     // job nevolá model mimo jejich odpovědi). Model a jeho nastavení jsou zatím společné s `change_sentence`.

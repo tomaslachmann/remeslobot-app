@@ -29,6 +29,17 @@ it('jméno vedoucí ven z archivu, vyhrazené nebo podruhé odmítne', function 
         ->and(fn () => $archive->addStream($name, FileFixtures::stream('x')))->toThrow(LogicException::class);
 })->with(['../ven.txt', 'a/../../ven.txt', '/etc/passwd', 'a//b', './a', '', 'a\\b', 'C:/a', "a\0b", 'documents/1.isdoc', 'Documents/1.ISDOC', 'missing.txt', 'Empty.txt']);
 
+it('výčet chybějícího má jméno, které dal druh exportu, a část ho použít nesmí', function () {
+    $archive = $this->store->begin($this->company, $this->export, 'co-chybi.txt');
+    expect(fn () => $archive->addText('Co-chybi.txt', 'x'))->toThrow(LogicException::class);
+    $archive->missing('a.pdf', 'Chybí.');
+    $this->store->publish($this->company, $this->export, $archive, now()->addDay());
+
+    $zip = new ZipArchive;
+    $zip->open((string) $this->store->find($this->company, $this->export));
+    expect($zip->numFiles)->toBe(1)->and($zip->getFromName('co-chybi.txt'))->toContain('a.pdf: Chybí.');
+});
+
 it('hotový archiv čte jen vlastník procesu, má obsah textu i streamu a po dokončení nezbude pracovní adresář', function () {
     $archive = $this->store->begin($this->company, $this->export);
     $archive->addText('people.json', '{"jméno":"Král"}');

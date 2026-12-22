@@ -15,7 +15,7 @@ use App\Support\Time\Timezone;
  */
 final readonly class BusyTimeEntries implements CalendarEntryKind
 {
-    /** Zdroj obsazení z věty řemeslníka (#313); `external_calendar` je z vnějšího kalendáře. */
+    /** Zdroj obsazení, které zapsal řemeslník: větou (#313) nebo ťuknutím v detailu volného okna (#610); `external_calendar` je z vnějšího kalendáře. */
     public const string SAID = 'said';
 
     public function name(): string

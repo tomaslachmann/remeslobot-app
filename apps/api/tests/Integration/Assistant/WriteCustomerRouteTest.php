@@ -228,7 +228,7 @@ it('do místnosti Jany psala naposledy kontaktní osoba Eva: karta, `recipient` 
     expect((string) Rooms::sms($this->scene->company, WCROUTE_SECOND_PHONE, 'Tady Eva, řeším to za Janu.', roomPersonId: $jana)->roomId)->toBe($room);
     WriteCustomerScene::drain();
 
-    $model = TradesmanTurns::ask($this->scene, 'Napiš Novákové, že přijdu později.', [WriteCustomerScene::write($this->scene, ['person_id' => $jana, 'text' => 'Pan Hájek dnes přijde později.']), ReplyTurns::checkPasses(), Reply::withText('Mám to nachystané.')]);
+    $model = TradesmanTurns::ask($this->scene, 'Napiš Novákové, že přijdu později.', [WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => 'Pan Hájek dnes přijde později.']), ReplyTurns::checkPasses(), Reply::withText('Mám to nachystané.')]);
     WriteCustomerScene::drain();
     [$card] = array_values(array_filter(WriteCustomerScene::cards($this->scene), fn (array $card) => $card['type'] === 'approval'));
 

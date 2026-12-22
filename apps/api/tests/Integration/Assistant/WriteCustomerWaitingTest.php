@@ -161,7 +161,8 @@ it('po jeho ano už nic nečeká: další zpráva odejde', function () {
 it('nedoručená zpráva jiným kanálem také neodejde, dokud jiná zpráva čeká', function () {
     People::run($this->scene->company, new AddPersonIdentifier($this->novakova['person'], 'email', 'jana.novakova@example.cz'));
     $failed = Outbound::queued($this->scene->company, Outbound::send($this->scene->company, $this->novakova['room'], new ReminderTemplate, InitiatedBy::Assistant))->id;
-    Dossiers::patchMessage($failed, ['status' => OutboundStatus::Failed->value, 'status_reason' => 'undeliverable']);
+    // Jiné znění než připomínka z přípravy, která došla: tatáž zpráva by se znovu neposlala z jiného důvodu.
+    Dossiers::patchMessage($failed, ['status' => OutboundStatus::Failed->value, 'status_reason' => 'undeliverable', 'body' => 'Pošlete nám prosím rozměry koupelny.']);
     BlindFake::knows($failed, 'nedoručená zpráva z přípravy testu');
     $card = wcwWaits($this->scene);
 

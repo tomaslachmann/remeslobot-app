@@ -20,8 +20,7 @@ final readonly class RegisterDevice implements UserAction
      * @param  string|null  $replacesToken  změna jen tehdy, když zařízení má pořád tento token (jedním podmíněným
      *                                      zápisem): tak se smaže token, který poskytovatel push odmítl, a nový
      *                                      token zaregistrovaný mezitím se nepřepíše. Zařízení nezakládá.
-     * @param  array{live_activity_token?: string|null, live_activity_start_token?: string|null}  $liveActivity  tokeny
-     *                                      živé aktivity iPhonu (#495); chybějící klíč token nemění
+     * @param  array{live_activity_token?: string|null, live_activity_start_token?: string|null}  $liveActivity  tokeny živé aktivity iPhonu; chybějící klíč token nemění (#495)
      */
     public function __construct(
         public string $deviceId,

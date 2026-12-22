@@ -8,7 +8,7 @@ use App\Domain\Rules\Scopes\ScopeType;
  * Vynucený druh, který Bára smí navrhnout z věty řemeslníka (`propose_rule`, #260 b3): parametry dohody pošle model,
  * kód je ověří ({@see RuleKind::params()}) a kanonickou větu z nich složí ({@see ComposesSentence}), takže karta říká
  * přesně to, podle čeho dohoda poběží. Vynucený druh bez tohoto rozhraní se z věty nenavrhuje: má svou cestu zápisu
- * (okno zpráv `SetInitiationWindow`) nebo ji ještě nemá (samostatnost, #58).
+ * (okno zpráv `SetInitiationWindow`).
  */
 interface ParamsFromSentence extends ComposesSentence
 {
@@ -31,9 +31,7 @@ interface ParamsFromSentence extends ComposesSentence
     /**
      * Jak nová dohoda s parametry `$new` souvisí se starší dohodou téhož druhu na stejném rozsahu s parametry `$old`
      * ({@see AgreementRelation}); `null`, když platí vedle sebe a nová ji nahradit nesmí (review #1431 S1).
-     * Vztah dvou dohod je vlastnost druhu, ne zápisu z věty; tady je jen proto, že ho dnes mají jen druhy z věty a PR
-     * #1431 stál na stropu souborů. TODO(#58): oddělit do vlastního rozhraní (`RelatesAgreements`), až ho bude
-     * potřebovat druh, který se z věty nenavrhuje (samostatnost s oblastí).
+     * Vztah dvou dohod je vlastnost druhu, ne zápisu z věty; tady je proto, že ho mají jen druhy z věty.
      *
      * @param  array<string, mixed>  $new
      * @param  array<string, mixed>  $old

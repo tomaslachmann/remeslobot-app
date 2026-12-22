@@ -1,33 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
-import { DetailSheet, type DetailContent } from './DetailSheet';
-import { appointmentContent, type AppointmentData } from './kinds/appointment/appointmentContent';
-import { windowContent, type WindowData } from './kinds/window/windowContent';
+import { offlineMessage } from '@/connectivity/offlineTexts';
 import { calendarDetailTexts } from './calendarDetailTexts';
+import { DetailSheet, type DetailContent, type DetailDecision } from './DetailSheet';
+import { appointmentContent } from './kinds/appointment/appointmentContent';
+import { agreedAppointment as agreed, waitingAppointment as waiting } from './kinds/appointment/appointmentFixtures';
+import { confirmDecision } from './kinds/appointment/decisions/confirm/confirmDecision';
+import { windowContent, type WindowData } from './kinds/window/windowContent';
 
 /**
  * Detail po klepnutí na kalendář v rozhovoru (#606, návrh 7f) nad daty v paměti: list přes rozhovor s kolečkem,
- * štítkem stavu, řádky, „Navigovat“ a „Zavolat“ a u volného okna „Nech mi volno“. Tlačítka bez adresy nebo čísla
- * chybí, „Potvrdit termín“, „Jiný čas“ a „Nabídni“ přijdou s #607 až #609. Při největším písmu jdou tlačítka pod sebe.
+ * štítkem stavu, řádky, „Potvrdit termín“ (#607), „Navigovat“, „Zavolat“ a u volného okna „Nech mi volno“ (#610). Tlačítka bez adresy nebo čísla chybí,
+ * „Jiný čas“ a „Nabídni“ přijdou s #608 a #609. Při největším písmu jdou tlačítka pod sebe.
  */
 const noop = () => undefined;
-
-const agreed: AppointmentData = {
-  id: 'a-1',
-  kind: 'work',
-  state: 'agreed',
-  parts: [{ starts_at: '2026-11-03T13:00:00+01:00', ends_at: '2026-11-03T14:00:00+01:00' }],
-  proposed_by: 'tradesman',
-  hold_expires_at: null,
-  replaces_appointment_id: null,
-  job: { address: 'jobs/j-1', title: 'Podlaha 2026', source: 'manual', job_site_address: 'Na Ořechovce 14, Praha 6' },
-  customer: { address: 'people/0192f0c1-7a3e-7000-8000-000000000003', name: 'Jana Horáková', initial: 'H', identifiers: [{ type: 'phone', value: '+420 777 123 456' }] },
-  enquiry_note: 'Chce šedý vinyl, i do chodby.',
-  company_note: null,
-  materials: [{ list: 'Podlaha 2026', text: 'Vinyl šedý, 11 balení', amount: null }],
-  quote: null,
-  visit: null,
-};
 
 const free: WindowData = {
   starts_at: '2026-11-03T11:00:00+01:00',
@@ -36,6 +22,9 @@ const free: WindowData = {
   offered_to_customers: true,
   proposals: [{ appointment_id: 'p-1', state: 'awaiting_tradesman', job: 'Podlaha 2026', customer: 'Jana Horáková', start: '2026-11-03T13:00:00+01:00', end: '2026-11-03T14:00:00+01:00' }],
 };
+
+/** „Potvrdit termín“ ve stavu `state` (pracuje, bez signálu). */
+const confirm = (state: Partial<DetailDecision> = {}): DetailDecision[] => [{ ...confirmDecision, onPress: noop, ...state }];
 
 const settled = { loading: false, failure: null, retry: noop };
 
@@ -54,9 +43,14 @@ type Story = StoryObj<typeof meta>;
 
 export const Agreed: Story = { name: 'Potvrzený termín', args: { content: appointmentContent(agreed) } };
 export const WaitingForYou: Story = {
-  name: 'Návrh čeká na tebe',
-  args: { content: appointmentContent({ ...agreed, state: 'awaiting_tradesman', proposed_by: 'customer', hold_expires_at: '2026-11-02T12:00:00+01:00' }) },
+  name: 'Návrh čeká na tebe: „Potvrdit termín“',
+  args: { content: appointmentContent(waiting, confirm()) },
 };
+export const Confirming: Story = { name: 'Potvrzuje se', args: { content: appointmentContent(waiting, confirm({ busy: true, disabled: true })) } };
+export const ConfirmOffline: Story = { name: 'Potvrdit bez signálu: neaktivní', args: { content: appointmentContent(waiting, confirm({ disabled: true, hint: offlineMessage })) } };
+export const ConfirmFailed: Story = { name: 'Potvrzení neprošlo', args: { content: appointmentContent(waiting, confirm(), networkFailure.message) } };
+export const ConfirmLate: Story = { name: 'Rozhodnuto, termín se zatím nezměnil', args: { content: appointmentContent(waiting, [], calendarDetailTexts.decisionLate) } };
+export const WaitingWithoutCard: Story = { name: 'Návrh čeká na tebe bez karty: bez „Potvrdit termín“', args: { content: appointmentContent(waiting) } };
 export const WaitingForCustomer: Story = { name: 'Návrh čeká na zákazníka', args: { content: appointmentContent({ ...agreed, state: 'awaiting_customer', proposed_by: 'assistant' }) } };
 export const NoAddress: Story = { name: 'Bez adresy: jen „Zavolat“', args: { content: appointmentContent({ ...agreed, job: { ...agreed.job, job_site_address: null } }) } };
 export const NoPhone: Story = {
@@ -74,12 +68,12 @@ export const Visit: Story = {
     }),
   },
 };
-const leaveFree = { label: calendarDetailTexts.leaveFree.label, icon: 'lock' as const, onPress: noop };
-const freeContent = { ...windowContent(free), actions: [leaveFree] };
+const leaveFree: DetailDecision = { label: calendarDetailTexts.leaveFree.label, icon: 'lock', variant: 'outline', onPress: noop };
+const freeContent = { ...windowContent(free), decisions: [leaveFree] };
 
 export const FreeWindow: Story = { name: 'Volné okno', args: { content: freeContent, fallbackTitle: 'Volno' } };
-export const LeavingFree: Story = { name: '„Nech mi volno“ se zapisuje', args: { content: { ...freeContent, actions: [{ ...leaveFree, busy: true }] }, fallbackTitle: 'Volno' } };
-export const LeaveFreeFailed: Story = { name: '„Nech mi volno“ neprošlo', args: { content: { ...freeContent, failure: networkFailure.message }, fallbackTitle: 'Volno' } };
+export const LeavingFree: Story = { name: '„Nech mi volno“ se zapisuje', args: { content: { ...freeContent, decisions: [{ ...leaveFree, busy: true, disabled: true }] }, fallbackTitle: 'Volno' } };
+export const LeaveFreeFailed: Story = { name: '„Nech mi volno“ neprošlo', args: { content: { ...freeContent, notice: networkFailure.message }, fallbackTitle: 'Volno' } };
 export const TakenWindow: Story = { name: 'Okno, které už není celé volné', args: { content: windowContent({ ...free, available: false }), fallbackTitle: 'Volno' } };
 export const Loading: Story = { name: 'Načítá se', args: { content: null, loading: true } };
 export const Failed: Story = { name: 'Chyba načtení s „Zkusit znovu“', args: { content: null, failure: networkFailure.message } };

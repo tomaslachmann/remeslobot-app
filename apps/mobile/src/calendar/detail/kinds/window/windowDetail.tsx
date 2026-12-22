@@ -26,8 +26,8 @@ function WindowDetail({ companyId, target, onClose }: { companyId: string; targe
       ? null
       : {
           ...windowContent(read.data),
-          actions: results.flatMap(({ action }) => (action === null ? [] : [action])),
-          failure: results.find(({ failure }) => failure !== null)?.failure ?? null,
+          decisions: results.flatMap(({ decision }) => (decision === null ? [] : [decision])),
+          notice: results.find(({ notice }) => notice !== null)?.notice ?? null,
         };
 
   return <DetailSheet fallbackTitle={calendarDetailTexts.windowTitle} read={read} content={content} onClose={onClose} />;

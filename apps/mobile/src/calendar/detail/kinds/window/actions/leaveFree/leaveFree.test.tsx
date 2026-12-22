@@ -1,6 +1,8 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { networkFailure } from '@/api/rejection';
+import { offlineMessage } from '@/connectivity/offlineTexts';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
@@ -19,7 +21,10 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 beforeEach(resetNativeSystem);
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  onlineManager.setOnline(true);
+});
 
 const LEAVE = 'Nech mi volno';
 const window = { starts_at: '2026-11-03T11:00:00+01:00', ends_at: '2026-11-03T17:00:00+01:00' };
@@ -93,4 +98,16 @@ it('výpadek sítě řekne větou a další ťuknutí pošle tentýž klíč', a
   const keys = writes().map((request) => request.headers.get('Idempotency-Key'));
   expect(keys.at(-1)).toBe(keys[0]);
   expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+});
+
+it('bez signálu je tlačítko neaktivní, čtečka řekne proč a nic se neodešle', async () => {
+  const { screen, writes } = await open(free);
+  await act(async () => onlineManager.setOnline(false));
+  const button = buttonNamed(screen, LEAVE);
+
+  expect(button?.props.disabled).toBe(true);
+  expect(button?.props.accessibilityHint).toBe(offlineMessage);
+  await tap(button);
+  await settle();
+  expect(writes()).toEqual([]);
 });

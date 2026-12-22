@@ -1,4 +1,4 @@
-import type { DetailAction } from '@/ui/headers/detail/DetailHeader';
+import type { DetailDecision } from '../../../DetailSheet';
 import type { WindowData } from '../windowContent';
 import { useLeaveFree } from './leaveFree/useLeaveFree';
 
@@ -6,10 +6,10 @@ import { useLeaveFree } from './leaveFree/useLeaveFree';
 export type WindowActionContext = { readonly companyId: string; readonly data: WindowData | null; readonly onClose: () => void };
 
 /**
- * Akce v detailu volného okna: hook, který vrátí tlačítko (`null`, když se u tohohle okna nenabízí) a větu, proč
- * poslední pokus neprošel. Nová akce = nový modul a záznam ve `windowActions`.
+ * Akce v detailu volného okna: hook, který vrátí tlačítko rozhodnutí (`null`, když se u tohohle okna nenabízí) a větu,
+ * proč poslední pokus neprošel. Nová akce = nový modul a záznam ve `windowActions`.
  */
-export type WindowAction = (context: WindowActionContext) => { readonly action: DetailAction | null; readonly failure: string | null };
+export type WindowAction = (context: WindowActionContext) => { readonly decision: DetailDecision | null; readonly notice: string | null };
 
 /** Registr akcí detailu volného okna v pořadí tlačítek; obrazovka se podle akce nevětví. Seznam je neměnný, hooky se volají pokaždé všechny. */
 export const windowActions: readonly WindowAction[] = [useLeaveFree];

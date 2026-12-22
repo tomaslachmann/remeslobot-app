@@ -29,6 +29,8 @@ final readonly class StoredEvent
         public LocalDate $localDate,
         public array $payload,
         private ?EventType $eventType = null,
+        /** Aktér jednal bez stropu verdiktu ({@see EventCause::$direct}). */
+        public bool $direct = false,
     ) {}
 
     /**
@@ -61,6 +63,7 @@ final readonly class StoredEvent
             localDate: LocalDate::fromString(self::string($row, 'local_date')),
             payload: $payload,
             eventType: $types->named(self::string($row, 'type')),
+            direct: ($row->direct ?? null) === true,
         );
     }
 

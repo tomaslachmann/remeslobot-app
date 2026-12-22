@@ -13,4 +13,7 @@ enum AsideGroup
 
     /** Karty a jejich výsledky (#1991). */
     case Cards;
+
+    /** Co řemeslník udělal přímo v aplikaci (#2196). */
+    case AppActions;
 }

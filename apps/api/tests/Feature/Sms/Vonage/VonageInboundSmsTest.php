@@ -80,7 +80,8 @@ it('SMS od zákazníka je v jeho místnosti s kanálem SMS a webhook dostane 204
 
 it('SMS z čísla, které má vlastník firmy jen v kontaktech telefonu, nezaloží nic a webhook dostane 204; kontakty člena nerozhodují', function () {
     config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
-    [$owner, $member] = [Companies::user(), Companies::user()];
+    // Člen je starší než vlastník: v pořadí členství i uživatelů je první.
+    [$member, $owner] = [Companies::user(), Companies::user()];
     Companies::addMember($this->company, $member, 'member');
     Companies::addMember($this->company, $owner);
     ManualPrivateMarks::inContacts($this->company->id, $owner->id, '+'.VONAGE_CUSTOMER_NUMBER);

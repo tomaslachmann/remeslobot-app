@@ -112,6 +112,7 @@ it('Přístupy říkají, co Tomáš uvidí, co smaže a co mu řemeslník řekl
 
   expect(all).toContain('Tomáš uvidí, kdy máš v kalendáři obsazeno, aby uměl nabídnout volné termíny.');
   expect(all).toContain('Tomáš pozná soukromá čísla a nevede je jako zákazníky.');
+  expect(all).toContain('Kontakty se Tomášovi nepodařilo předat. Zkus to znovu.');
   expect(all).toContain('Tomáš smaže obsazené časy načtené z kalendáře. To, co jsi mu o svém čase řekl sám, zůstane.');
   expect(namingBara(all)).toEqual([]);
 });

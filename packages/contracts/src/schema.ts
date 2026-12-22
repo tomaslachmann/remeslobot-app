@@ -964,6 +964,7 @@ export interface paths {
          *     `basis` je základ (`without_vat` u plátce DPH, `with_vat` u neplátce), `nothing_invoiced` příznak, že nic nevyfakturováno,
          *     `complete` a `gaps` neúplné podklady, `other_currencies` náklady v jiných měnách zvlášť. Přehled je pro řemeslníka, ne pro daně.
          *     `money` (jen vlastník, jinak `null`) je naposledy založená z odeslaných nabídek a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH.
+         *     `handover_protocol` je předávací protokol k podpisu, jinak naposledy podepsaný; `null`, když zakázka žádný nemá.
          *     Zakázka jiné firmy je 404.
          */
         get: operations["companies.drawer.records.jobs.show"];
@@ -2674,6 +2675,11 @@ export interface components {
                     state: string;
                 } | null;
                 paid_hellers: number;
+            } | null;
+            /** @description Předávací protokol zakázky (#280): nepodepsaný, jinak naposledy podepsaný; `null`, když zakázka žádný nemá. */
+            handover_protocol: {
+                id: string;
+                signed: boolean;
             } | null;
         };
         /** DrawerMoneyResource */

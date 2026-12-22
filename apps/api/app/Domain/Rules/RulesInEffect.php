@@ -85,6 +85,23 @@ final readonly class RulesInEffect
     }
 
     /**
+     * Kdy se naposled změnila dohoda druhu přesně na rozsahu v oblasti `$topic` (dohoda bez oblasti mluví o všech):
+     * začátek nebo konec platnosti kterékoli verze, i ukončené dohody; `null`, když tam žádná nebyla. Co se stalo
+     * před změnou, o nové dohodě nic neříká (#264: schválení před zrušením dohody ji znovu nedoloží).
+     */
+    public function lastChange(string $kind, string $scopeType, string $scopeId, string $topic): ?CarbonImmutable
+    {
+        /** @var object{at: ?string} $changed */
+        $changed = DB::selectOne(<<<'SQL'
+            select to_char(max(case when upper_inf(valid_during) then lower(valid_during) else upper(valid_during) end) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as at
+            from rule_versions
+            where kind = ? and scope_type = ? and scope_id = ? and rule_version_topic(params) in ('', ?)
+            SQL, [$this->kinds->get($kind)->name(), $scopeType, $scopeId, $topic]);
+
+        return $changed->at === null ? null : CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $changed->at, 'UTC');
+    }
+
+    /**
      * Všechny platné dohody firmy, každého druhu a rozsahu, od novější: co firma s Bárou teď má dohodnuté
      * (oddíl Dohody v Šuplíku, `RuleBook`).
      *

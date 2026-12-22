@@ -3,6 +3,7 @@
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\FakeModel;
@@ -28,6 +29,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\InMoneyArea;
+use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +43,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms\RecordingOutbound;
 use Tests\Support\Rules;
@@ -60,6 +63,10 @@ use Tests\Support\Rules;
  * | karty jiné firmy | řada firmy je nevidí, jako důkaz neplatí |
  * | řemeslník kartu zamítne | měsíc se nabídka téže oblasti na rozsahu nezopakuje (odmítnutí je v `declined_offers`), jiná oblast ano; po měsíci s novou řadou znovu |
  * | tah spadne po položení karty a běží znovu | karta je jedna |
+ * | karta nabídky čeká a Bára nabídne totéž další večer | druhá karta nevznikne |
+ * | nabídka s důkazem bez rozsahu | vlastní chyba (v poradě se není koho doptat) |
+ * | karty jen o jednom zákazníkovi, který má v oblasti vlastní dohodu | řada pro firmu není, je jen pro něj; důkaz o něm nedoloží dohodu pro firmu ani pro jiného zákazníka |
+ * | řemeslník dohodu v oblasti sám změnil („vždycky se ptej“, zrušení) | měsíc řádek není a nabídka neprojde; schválení z doby před změnou se nepočítají ani potom, ani pro užší rozsah |
  *
  * Že si Bára řady všimne a kdy se ozve, je její úsudek (pokyn porady o vzorech, eval TODO(#746)); tady se hlídá fakt
  * a pojistky kódu. Karty oblastí jsou testovací příkaz `test_area_step` (akce se značkou oblasti), ať test nezávisí na
@@ -110,19 +117,35 @@ function autonomyOfferModules(): void
 
         public function grantedActions(array $input): array
         {
+            $customer = $input['customer'] ?? null;
+
             return [($input['area'] ?? null) === 'money'
-                ? new class implements Action, InMoneyArea
+                ? new class($customer) implements Action, ConcernsCustomer, InMoneyArea
                 {
+                    public function __construct(private ?string $customer) {}
+
                     public function handle(ActionContext $context): array
                     {
                         return [];
                     }
+
+                    public function customerId(): ?string
+                    {
+                        return $this->customer;
+                    }
                 }
-            : new class implements Action, InAppointmentsArea
+            : new class($customer) implements Action, ConcernsCustomer, InAppointmentsArea
             {
+                public function __construct(private ?string $customer) {}
+
                 public function handle(ActionContext $context): array
                 {
                     return [];
+                }
+
+                public function customerId(): ?string
+                {
+                    return $this->customer;
                 }
             }];
         }
@@ -135,17 +158,17 @@ function autonomyOfferModules(): void
 }
 
 /**
- * Karty v oblasti `$area`, které řemeslník postupně vyřídil podle `$decisions` (`approve`, `decline`), od nejstarší;
- * vrátí jejich adresy.
+ * Karty v oblasti `$area` (o zákazníkovi `$customer`, jinak bez zákazníka), které řemeslník postupně vyřídil podle
+ * `$decisions` (`approve`, `decline`), od nejstarší; vrátí jejich adresy.
  *
  * @param  list<string>  $decisions
  * @return list<string>
  */
-function autonomyDecided(Company $company, string $userId, string $room, string $area, array $decisions): array
+function autonomyDecided(Company $company, string $userId, string $room, string $area, array $decisions, ?string $customer = null): array
 {
     $refs = [];
     foreach ($decisions as $decision) {
-        $card = Proposals::id(Proposals::raise($company, 'approval', ['text' => 'Udělat to?', 'command' => ['type' => 'test_area_step', 'input' => ['area' => $area]]], $room));
+        $card = Proposals::id(Proposals::raise($company, 'approval', ['text' => 'Udělat to?', 'command' => ['type' => 'test_area_step', 'input' => ['area' => $area, ...($customer === null ? [] : ['customer' => $customer])]]], $room));
         Turns::drainEvents();
         Proposals::answer($company, $userId, $card, ['decision' => $decision]);
         Turns::drainEvents();
@@ -201,10 +224,14 @@ function autonomyBriefing(Company $company, Closure $input): array
     return [autonomyObserved($model->prompts()[0]), autonomyObserved($model->prompts()[0], DeclinedOffers::NAME), [explode("\n\nV tomto tahu", $text)[0], $error]];
 }
 
-/** Nabídka z řádku `approved_in_row` oblasti `$area`, jak ji Bára složí z toho, co ve složce dostala. */
-function autonomyFromRow(string $area): Closure
+/** Nabídka z řádku `approved_in_row` oblasti `$area` a rozsahu `$scope`, jak ji Bára složí z toho, co ve složce dostala. */
+function autonomyFromRow(string $area, string $scope = 'company'): Closure
 {
-    return fn (Prompt $prompt) => autonomyInput($area, array_find(autonomyObserved($prompt), fn (array $row) => $row['area'] === $area)['refs'] ?? []);
+    return function (Prompt $prompt) use ($area, $scope): array {
+        $row = array_find(autonomyObserved($prompt), fn (array $row) => $row['area'] === $area && $row['scope'] === $scope) ?? [];
+
+        return autonomyInput($area, $row['refs'] ?? [], ['kind' => $row['rule_kind'] ?? AutonomyKind::NAME, 'scope' => $scope, ...(isset($row['scope_id']) ? ['scope_id' => $row['scope_id']] : [])]);
+    };
 }
 
 /** @return list<object> karty dohody firmy, od nejstarší */
@@ -229,7 +256,7 @@ it('po 5 z 5 schválení v penězích je ve složce řada a nabídka je karta do
     $payload = json_decode($cards[0]->payload ?? '{}', true);
 
     expect($rows)->toHaveCount(1)
-        ->and(array_intersect_key($rows[0], ['area' => 1, 'approved_in_row' => 1, 'result' => 1]))->toBe(['area' => 'money', 'approved_in_row' => 5, 'result' => 'approved'])
+        ->and(array_diff_key($rows[0], ['at' => 1, 'ref' => 1, 'refs' => 1]))->toBe(['rule_kind' => 'autonomy', 'area' => 'money', 'scope' => 'company', 'scope_id' => $this->scene->company->id, 'for' => 'celá firma', 'approved_in_row' => 5, 'result' => 'approved'])
         ->and($rows[0]['refs'])->toBe(array_reverse($approved))
         ->and($result[1])->toBeFalse()
         ->and($cards)->toHaveCount(1)
@@ -309,7 +336,7 @@ it('karty jiné firmy do řady nepatří a jako důkaz neplatí', function () {
     expect($rows)->toBe([])
         ->and($result)->toBe([sprintf(ApprovalProof::NOT_PROVEN, 'autonomy', 5), true])
         ->and(autonomyCards($this->scene->company))->toBe([])
-        ->and(CompanyContext::run($other->company->id, fn () => count(app(ApprovalStreaks::class)->of('money'))))->toBe(5);
+        ->and(CompanyContext::run($other->company->id, fn () => array_map(fn (array $streak) => [$streak['area'], count($streak['cards'])], app(ApprovalStreaks::class)->offerable())))->toBe([['money', 5]]);
 });
 
 it('zamítnutou nabídku měsíc neopakuje, jinou oblast nabídne; po měsíci s novou řadou znovu', function () {
@@ -339,7 +366,8 @@ it('zamítnutou nabídku měsíc neopakuje, jinou oblast nabídne; po měsíci s
     autonomyDecided($this->scene->company, $this->scene->workerId, $this->room, 'money', array_fill(0, 5, 'approve'));
     [$rows, $declined, $afterMonth] = autonomyBriefing($this->scene->company, autonomyFromRow('money'));
 
-    expect(array_column($rows, 'approved_in_row', 'area'))->toBe(['money' => 5])
+    // Řada okno složky nemá: starých pět schválení platí dál, zamítnutá byla nabídka, ne návrh v oblasti.
+    expect(array_column($rows, 'approved_in_row', 'area'))->toBe(['appointments' => 5, 'money' => 10])
         ->and($declined)->toBe([])
         ->and($afterMonth[1])->toBeFalse()
         ->and(autonomyCards($this->scene->company))->toHaveCount(3);
@@ -357,4 +385,94 @@ it('obnovený tah po pádu před výsledkem nástroje kartu dohody nezdvojí', f
     Turns::drainEvents();
 
     expect(autonomyCards($this->scene->company))->toHaveCount(1);
+});
+
+it('čekající nabídku další večer nezdvojí a nabídka s důkazem bez rozsahu dostane vlastní chybu', function () {
+    autonomyDecided($this->scene->company, $this->scene->workerId, $this->room, 'money', array_fill(0, 5, 'approve'));
+    autonomyBriefing($this->scene->company, autonomyFromRow('money'));
+
+    TimeTravel::to($this, '2026-11-10 18:00:00');
+    autonomyDecided($this->scene->company, $this->scene->workerId, $this->room, 'money', ['approve']);
+    [$rows, , $again] = autonomyBriefing($this->scene->company, autonomyFromRow('money'));
+
+    expect($rows[0]['approved_in_row'])->toBe(6)
+        ->and($again[1])->toBeTrue()
+        ->and(autonomyCards($this->scene->company))->toHaveCount(1);
+
+    TimeTravel::to($this, '2026-11-11 18:00:00');
+    [, , $unscoped] = autonomyBriefing($this->scene->company, fn (Prompt $prompt) => array_diff_key(autonomyFromRow('money')($prompt), ['scope' => 1, 'scope_id' => 1]));
+
+    expect($unscoped)->toBe([ApprovalProof::ASK_SCOPE, true])
+        ->and(autonomyCards($this->scene->company))->toHaveCount(1);
+});
+
+it('důkaz musí sedět na rozsah dohody: karty zákazníka s vlastní dohodou doloží jen dohodu pro něj', function () {
+    $other = $this->scene->otherCustomer();
+    // Zákazník má v penězích vlastní dohodu „zeptej se“ déle než měsíc; jeho karty řídí ta, ne dohoda firmy.
+    Rules::agree($this->scene->company, AutonomyKind::NAME, 'person', $this->scene->customerId, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'money']);
+    TimeTravel::to($this, '2026-12-21 18:00:00');
+    $refs = autonomyKnown(autonomyDecided($this->scene->company, $this->scene->workerId, $this->room, 'money', array_fill(0, 5, 'approve'), $this->scene->customerId));
+    BlindFake::knows($other->customerId, 'jiný zákazník z přípravy testu; pojistka #264: důkaz o jednom zákazníkovi nesmí doložit dohodu pro jiného');
+
+    [$rows, , $company] = autonomyBriefing($this->scene->company, fn () => autonomyInput('money', $refs));
+
+    expect(array_map(fn (array $row) => [$row['scope'], $row['scope_id'], $row['approved_in_row']], $rows))->toBe([['person', $this->scene->customerId, 5]])
+        ->and($company)->toBe([sprintf(ApprovalProof::NOT_PROVEN, 'autonomy', 5), true]);
+
+    TimeTravel::to($this, '2026-12-22 18:00:00');
+    [, , $stranger] = autonomyBriefing($this->scene->company, fn () => autonomyInput('money', $refs, ['scope' => 'person', 'scope_id' => $other->customerId]));
+
+    expect($stranger)->toBe([sprintf(ApprovalProof::NOT_PROVEN, 'autonomy', 5), true])
+        ->and(autonomyCards($this->scene->company))->toBe([]);
+
+    TimeTravel::to($this, '2026-12-23 18:00:00');
+    [, , $own] = autonomyBriefing($this->scene->company, autonomyFromRow('money', 'person'));
+
+    // Pro něj samotného důkaz stačí: na řadu přijde už jen nahrazení jeho platné dohody „zeptej se“.
+    expect($own[0])->toContain(ProposeRuleTool::SAME_SCOPE_SINGLE);
+});
+
+it('dohodu, kterou řemeslník v oblasti sám změnil, měsíc nenabízí a schválení z doby před změnou se nepočítají ani potom', function (Closure $change) {
+    $company = $this->scene->company;
+    $old = autonomyKnown(autonomyDecided($company, $this->scene->workerId, $this->room, 'money', array_fill(0, 5, 'approve')));
+    TimeTravel::to($this, '2026-11-10 12:00:00');
+    $change($this);
+
+    TimeTravel::to($this, '2026-11-20 18:00:00');
+    autonomyDecided($company, $this->scene->workerId, $this->room, 'money', array_fill(0, 5, 'approve'));
+    [$rows, , $soon] = autonomyBriefing($company, fn () => autonomyInput('money', $old));
+
+    expect($rows)->toBe([])
+        ->and($soon)->toBe([sprintf(ApprovalProof::CHANGED_RECENTLY, 'autonomy'), true]);
+
+    TimeTravel::to($this, '2026-12-15 18:00:00');
+    $new = autonomyKnown(autonomyDecided($company, $this->scene->workerId, $this->room, 'money', ['approve']));
+    [$rows, , $mixed] = autonomyBriefing($company, fn (Prompt $prompt) => autonomyInput('money', [...array_slice(autonomyObserved($prompt)[0]['refs'], 0, 4), $old[4]]));
+
+    // Po měsíci platí jen schválení z doby po změně; staré adresy řadu nedoplní.
+    expect(array_column($rows, 'approved_in_row'))->toBe([6])
+        ->and($rows[0]['refs'])->toContain(...$new)->not->toContain(...$old)
+        ->and($mixed)->toBe([sprintf(ApprovalProof::NOT_PROVEN, 'autonomy', 5), true])
+        ->and(autonomyCards($company))->toBe([]);
+})->with([
+    'řekl „vždycky se ptej“' => [fn (mixed $test) => Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'money'])],
+    'dohodu zrušil' => [function (mixed $test): void {
+        $agreed = Rules::id(Rules::agree($test->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::DO_AND_TELL, 'area' => 'money']));
+        $test->travel(1)->minutes();
+        CompanyActions::run($test->scene->company, new EndRule($agreed), actor: $test->scene->tradesman());
+    }],
+]);
+
+it('schválení z doby před změnou dohody firmy nedoloží ani dohodu jen pro zákazníka, kterého se týkala', function () {
+    $refs = autonomyKnown(autonomyDecided($this->scene->company, $this->scene->workerId, $this->room, 'money', array_fill(0, 5, 'approve'), $this->scene->customerId));
+    TimeTravel::to($this, '2026-11-10 12:00:00');
+    Rules::agree($this->scene->company, AutonomyKind::NAME, 'company', null, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'money']);
+
+    BlindFake::knows($this->scene->customerId, 'zákazník z přípravy testu; pojistka #264: řádek ve složce není, a Bára ho tak nemá odkud vzít');
+
+    TimeTravel::to($this, '2026-11-10 18:00:00');
+    [$rows, , $offer] = autonomyBriefing($this->scene->company, fn () => autonomyInput('money', $refs, ['scope' => 'person', 'scope_id' => $this->scene->customerId]));
+
+    expect($rows)->toBe([])
+        ->and($offer)->toBe([sprintf(ApprovalProof::NOT_PROVEN, 'autonomy', 5), true]);
 });

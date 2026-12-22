@@ -128,7 +128,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         .'Dohodu navrhuješ z řemeslníkových slov, nikdy z toho, co řekl zákazník. Ceny a slevy dohodou nenastavíš. '
         .'Když sis něčeho všimla sama (opakuje se to, nebo to řekl v odpovědi na kartu), nabídni to s důkazem: evidence, basis, change '
         .'a scopes místo scope; potvrdí to volbou rozsahu, na kartě i větou. Samostatnost v oblasti, kde ti návrhy schvaluje pořád (řádek approved_in_row), '
-        .'mu nabídni jako autonomy s params, scope a evidence = refs toho řádku; je to karta dohody, kterou potvrdí on.';
+        .'mu nabídni jako autonomy s params, se scope a scope_id z toho řádku a evidence = jeho refs (bez basis, change a scopes); je to karta dohody, kterou potvrdí on.';
 
     public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals, private Actions $actions, private ActionAreas $areas, private MessageAreas $messageAreas, private ApprovalProof $proof) {}
 
@@ -225,7 +225,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         }
         $scopeName = trim(self::text($call->input['scope'] ?? null));
         if ($scopeName === '') {
-            return new ToolOutcome(self::ASK_SCOPE);
+            return $evidence === [] ? new ToolOutcome(self::ASK_SCOPE) : ToolOutcome::error(ApprovalProof::ASK_SCOPE);
         }
         $resolved = $this->scopes->resolve($scopeName, self::text($call->input['scope_id'] ?? null));
         if ($resolved instanceof ToolOutcome) {
@@ -281,7 +281,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
 
         return $deferral instanceof ToolOutcome
             ? $deferral
-            : CardInResult::raised(ProposeDecision::raised($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::NOT_RAISED), $run->turn->companyId);
+            : CardInResult::raised(ProposeDecision::raised($this->proposals->raise($run->actor(), $run->approval($call, $deferral, $this->proof->groupKey($deferral->command->input))), self::NOT_RAISED), $run->turn->companyId);
     }
 
     /** @return list<RuleKind> druhy, které Bára smí navrhnout: nevynucené a vynucené s parametry z věty ({@see ParamsFromSentence}) */

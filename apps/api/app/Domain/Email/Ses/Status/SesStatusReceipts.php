@@ -5,6 +5,7 @@ namespace App\Domain\Email\Ses\Status;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\People\Actions\RecordIdentifierComplaint;
+use App\Domain\People\Identifiers\IdentifierFingerprint;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\Rooms\Channels\Email\EmailChannel;
@@ -81,7 +82,7 @@ final readonly class SesStatusReceipts
 
                 continue;
             }
-            $result = $this->actions->run(Actor::system($companyId), new RecordIdentifierComplaint($identifier->type, $identifier->value), 'complaint:'.hash('sha256', "{$identifier->type}:{$identifier->value}"));
+            $result = $this->actions->run(Actor::system($companyId), new RecordIdentifierComplaint($identifier->type, $identifier->value), 'complaint:'.IdentifierFingerprint::of($companyId, $identifier->type, $identifier->value));
             if (! $result->ok()) {
                 Log::warning('Stížnost SES se nezapsala.', [...$trace, 'reason' => $result->reason]);
             }

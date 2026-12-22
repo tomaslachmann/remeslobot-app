@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\People\Events\PersonIdentifierComplained;
 use App\Domain\People\Identifiers\IdentifierComplaint;
+use App\Domain\People\Identifiers\IdentifierFingerprint;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\PersonIdentifier;
@@ -30,10 +31,14 @@ use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
  * Opakovaná stížnost na tutéž adresu nic nezapíše, ani pod novým identifikátorem (`changed` je `false`).
  * Stížnosti chodí se zpožděním, proto platí i pro adresu, kterou mezitím někdo odebral: zapíše se, jen bez události,
  * protože ji nemá kdo dostat.
+ *
+ * Adresa je soukromá vlastnost, takže se nezapíše do vstupu příkazu (`action_invocations.input`) a ve výsledku není ani
+ * člověk: po výmazu nesmí po stížnosti zbýt čitelná adresa ani odkaz na člověka (ADR 0040). Adresu pozná klíč
+ * opakování, který z jejího otisku ({@see IdentifierFingerprint}) skládá volající.
  */
 final readonly class RecordIdentifierComplaint implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
-    public function __construct(public string $type, public string $value) {}
+    public function __construct(public string $type, private string $value) {}
 
     /** Kdo adresu teď má; `null`, když ji ve firmě nemá nikdo. */
     public function customerId(): ?string
@@ -57,7 +62,7 @@ final readonly class RecordIdentifierComplaint implements Action, ConcernsCustom
         // Zámek adresy jako u přidání a odebrání; řádek se níž zamyká kvůli sloučení lidí. Kdo adresu má, se tak při zápisu nezmění.
         [$address] = PersonRecords::lockIdentifiers($context, [app(IdentifierTypes::class)->identify($this->type, $this->value)]);
         $changed = IdentifierComplaint::query()->firstOrCreate(
-            ['type' => $address->type, 'value_normalized' => $address->value],
+            ['fingerprint' => IdentifierFingerprint::of($context->companyId(), $address->type, $address->value)],
             ['complained_at' => now()],
         )->wasRecentlyCreated;
 
@@ -69,6 +74,6 @@ final readonly class RecordIdentifierComplaint implements Action, ConcernsCustom
             ]);
         }
 
-        return ['person_id' => $identifier?->person_id, 'changed' => $changed];
+        return ['changed' => $changed];
     }
 }

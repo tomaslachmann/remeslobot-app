@@ -7,6 +7,7 @@ use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Actions\RemovePersonIdentifier;
 use App\Domain\People\Actions\ResolveSender;
+use App\Domain\People\Identifiers\IdentifierFingerprint;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
@@ -29,7 +30,9 @@ use Tests\Support\People;
  * | stížnost přijde až po odebrání adresy | zapíše se bez události; znovu přidaná adresa je zablokovaná |
  * | další stížnost na znovu přidanou adresu | nic se nezapíše, platí první |
  * | sloučení lidí | stížnost jde s adresou na výsledného |
- * | výmaz člověka | stížnost zůstane bez odkazu na člověka, znovu přidaná adresa je zablokovaná |
+ * | výmaz člověka | zůstane jen otisk adresy a čas, znovu přidaná adresa je zablokovaná |
+ * | otisk | jiný v každé firmě, pro každý druh a klíč aplikace |
+ * | identifikátor načtený jen zčásti | chyba, ne „jde na něj psát“ |
  * | stejná adresa v jiné firmě | jde na ni psát, stížnost cizí firmy nevidí |
  * | stejná hodnota jiného druhu | nezablokuje se; vlastní stížnost se zapíše zvlášť |
  * | dvě adresy člověka, stížnost na jednu | druhá platí, dokud si nestěžuje i na ni |
@@ -149,16 +152,33 @@ it('po sloučení lidí je adresa se stížností zablokovaná u výsledného č
     expect(complaintReachable($a, $into))->toBe(['+420777000111', '+420777000222']);
 });
 
-it('výmaz člověka stížnost nechá bez odkazu na něj: znovu přidaná adresa je zablokovaná', function () {
+it('po výmazu člověka zůstane jen otisk adresy a čas: adresa ani odkaz na něj nikde u stížnosti nejsou a znovu přidaná je zablokovaná', function () {
     [$a] = Companies::two();
     $jana = complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS);
     $petr = complaintPerson($a, 'Petr Horák', '+420777000222');
     complain($a);
 
     expect(CompanyActions::run($a, new ErasePerson($jana), actor: Actor::tradesman($a->id, (string) Str::uuid7()))->ok())->toBeTrue();
+    [$complaint, $records] = CompanyContext::run($a->id, fn () => [
+        (array) DB::table('identifier_complaints')->sole(),
+        (string) DB::table('action_invocations')->where('command_type', RecordIdentifierComplaint::class)->get()->toJson(),
+    ]);
     complaintAdd($a, $petr);
 
-    expect(complaintReachable($a, $petr))->toBe(['+420777000222']);
+    expect(array_keys($complaint))->toEqualCanonicalizing(['id', 'company_id', 'fingerprint', 'complained_at', 'created_at', 'updated_at'])
+        ->and($complaint['fingerprint'])->toMatch('/^[a-f0-9]{64}$/')
+        ->and($records)->toContain('RecordIdentifierComplaint')->not->toContain(COMPLAINT_ADDRESS)->not->toContain($jana)
+        ->and(complaintReachable($a, $petr))->toBe(['+420777000222']);
+});
+
+it('otisk adresy je v každé firmě, pro každý druh a klíč aplikace jiný a bez klíče se nespočítá', function () {
+    $fingerprint = fn (string $company = 'firma-a', string $type = 'email', string $value = COMPLAINT_ADDRESS) => IdentifierFingerprint::of($company, $type, $value);
+    $first = $fingerprint();
+
+    expect($fingerprint('FIRMA-A'))->toBe($first)
+        ->and(array_unique([$first, $fingerprint('firma-b'), $fingerprint(type: 'phone'), $fingerprint(value: COMPLAINT_OTHER_ADDRESS)]))->toHaveCount(4);
+    config(['app.key' => 'jiny-klic']);
+    expect($fingerprint())->not->toBe($first);
 });
 
 it('stejná adresa v jiné firmě se stížností nezablokuje a stížnost není vidět', function () {
@@ -177,7 +197,7 @@ it('firma A nezapíše stížnost firmě B', function () {
     [$a, $b] = Companies::two();
 
     expect(fn () => People::run($a, new InsertRow('identifier_complaints', [
-        'id' => (string) Str::uuid7(), 'company_id' => $b->id, 'type' => 'email', 'value_normalized' => COMPLAINT_ADDRESS, 'complained_at' => now(),
+        'id' => (string) Str::uuid7(), 'company_id' => $b->id, 'fingerprint' => IdentifierFingerprint::of($b->id, 'email', COMPLAINT_ADDRESS), 'complained_at' => now(),
     ])))->toThrow(QueryException::class, 'row-level security');
 });
 
@@ -186,7 +206,7 @@ it('stížnost na stejnou hodnotu jiného druhu adresu nezablokuje', function ()
     $jana = complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS);
 
     People::run($a, new InsertRow('identifier_complaints', [
-        'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'type' => 'phone', 'value_normalized' => COMPLAINT_ADDRESS, 'complained_at' => now(),
+        'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'fingerprint' => IdentifierFingerprint::of($a->id, 'phone', COMPLAINT_ADDRESS), 'complained_at' => now(),
     ]));
 
     expect(complaintReachable($a, $jana))->toBe(['+420777000111', COMPLAINT_ADDRESS]);
@@ -196,7 +216,7 @@ it('stížnost se zapíše, i když na stejnou hodnotu jiného druhu už jedna j
     [$a] = Companies::two();
     $jana = complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS);
     People::run($a, new InsertRow('identifier_complaints', [
-        'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'type' => 'phone', 'value_normalized' => COMPLAINT_ADDRESS, 'complained_at' => now(),
+        'id' => (string) Str::uuid7(), 'company_id' => $a->id, 'fingerprint' => IdentifierFingerprint::of($a->id, 'phone', COMPLAINT_ADDRESS), 'complained_at' => now(),
     ]));
 
     expect(complain($a))->toBeTrue()
@@ -224,6 +244,15 @@ it('identifikátor bez načtených stížností neřekne, že na něj jde psát,
     $identifier = People::load($a, $jana)['person']->complainedIdentifiers()->sole()->withoutRelations();
 
     expect(fn () => $identifier->complained_at)->toThrow(LogicException::class);
+});
+
+it('identifikátor načtený jen zčásti neřekne, že na něj jde psát, ale skončí chybou', function () {
+    [$a] = Companies::two();
+    complaintPerson($a, 'Jana Horáková', '+420777000111', COMPLAINT_ADDRESS);
+    complain($a);
+    $partial = CompanyContext::run($a->id, fn () => PersonIdentifier::query()->where('type', 'email')->sole(['id', 'type', 'value_normalized']));
+
+    expect(fn () => $partial->complained_at)->toThrow(LogicException::class);
 });
 
 it('stížnosti víc lidí načte jeden dotaz', function () {

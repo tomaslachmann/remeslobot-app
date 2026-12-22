@@ -10,6 +10,7 @@ use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Actions\RemovePersonIdentifier;
 use App\Domain\People\Events\PersonIdentifierComplained;
+use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
@@ -17,7 +18,6 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -171,8 +171,7 @@ function sesEmailOf(Company $company, RoomMessage $message, string $address = SE
 
 function sesComplainedAt(Company $company, string $identifierId): mixed
 {
-    return CompanyContext::run($company->id, fn () => DB::table('person_identifiers as i')->where('i.id', $identifierId)
-        ->join('identifier_complaints as c', fn (JoinClause $join) => $join->on('c.type', '=', 'i.type')->on('c.value_normalized', '=', 'i.value_normalized'))->value('c.complained_at'));
+    return CompanyContext::run($company->id, fn () => PersonIdentifier::query()->findOrFail($identifierId)->complained_at?->toIso8601String());
 }
 
 it('e-mail doručen: zpráva má stav doručeno a SNS dostane 204', function () {
@@ -307,6 +306,10 @@ it('stížnosti na dvě adresy zapíše obě', function () {
 
     expect(sesComplainedAt($this->company, $first))->not->toBeNull()
         ->and(sesComplainedAt($this->company, $second))->not->toBeNull();
+    $records = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', RecordIdentifierComplaint::class)->get());
+    expect($records)->toHaveCount(2)
+        ->and((string) $records->toJson())->not->toContain('example.cz')
+        ->and($records->pluck('idempotency_key')->all())->not->toContain('complaint:'.hash('sha256', 'email:'.SES_ADDRESS));
 });
 
 it('stížnost zapsaná podruhé jiným klíčem nic nezapíše', function () {

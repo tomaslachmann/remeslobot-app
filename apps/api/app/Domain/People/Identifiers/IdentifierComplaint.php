@@ -11,12 +11,12 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Stížnost příjemce u poskytovatele jako na spam (`identifier_complaints`, #1594, #244). Patří adrese ve firmě, ne
  * člověku ani řádku {@see PersonIdentifier}: platí, i když se adresa odebere a přidá znovu, třeba někomu jinému.
- * Na adresu nejvýš jedna, první. Zapisuje ji jen {@see RecordIdentifierComplaint}, nic ji nemaže.
+ * Na adresu nejvýš jedna, první. Zapisuje ji jen {@see RecordIdentifierComplaint}, nic ji nemaže. Adresu nedrží, jen
+ * její otisk ({@see IdentifierFingerprint}), takže výmaz člověka (#296) tu nemá co mazat a blokace platí dál.
  *
  * @property string $id
  * @property string $company_id
- * @property string $type
- * @property string $value_normalized
+ * @property string $fingerprint
  * @property CarbonImmutable $complained_at
  */
 final class IdentifierComplaint extends Model

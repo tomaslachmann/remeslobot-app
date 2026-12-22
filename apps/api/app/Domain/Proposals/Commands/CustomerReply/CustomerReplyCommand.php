@@ -173,7 +173,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         return $this->outbox->send(
             $actor,
             $command->subject->id,
-            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false),
+            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
             $origin,
             $delivery['key'],
             $input['reply_to_input_id'],
@@ -185,23 +185,19 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
 
     /**
      * Kudy by odpověď odešla teď ({@see ReplyRoute::of()}), a tím kanál a adresu na kartě (#788); `null` i tehdy, když by
-     * ji schválení odmítlo už podle obsahu: stejná kontrola jako v {@see execute()} (u vlastního textu Báry zákaz kontaktu,
-     * „nikdy nezahajuj“ a „mluvím jen já“). Obsah čte jen firmu, návrh, místnost a vstup; kdo schválí, ještě není.
+     * ji schválení odmítlo už podle obsahu ({@see ReplyRoute::delivery()}).
      */
     public function route(array $input, Proposal $proposal): ?MessageRoute
     {
-        /** @var array<string, mixed>|null $reply objekt hlídá validate() */
-        $reply = is_array($input['reply'] ?? null) ? $input['reply'] : null;
-        $replyTo = is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
-        $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
-        $content = $reply === null ? null : self::content($input);
+        $delivery = $this->replyRoute->delivery($input, $proposal);
 
-        return $content === null || $content->refusal($pending, $reply, $replyTo) !== null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $reply, '', heldAsAssistant: $content->delivery($pending, $reply)['held_as_assistant'] ?? false));
+        return $delivery === null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $delivery['reply'], '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false));
     }
 
     /**
      * Ráno jen u odpovědi, kterou tiché hodiny samy nedrží (odpověď zákazníkovi, zpráva na pokyn
-     * řemeslníka): zprávu Hlídače (`assistant`) drží i bez volby, „Poslat“ by tedy znamenalo totéž.
+     * řemeslníka): zprávu Hlídače (`assistant`) drží i bez volby, „Poslat“ by tedy znamenalo totéž. Ani u zprávy, která
+     * ráno už neplatí (`valid_until` obsahu, #2064): zrušení termínu na 7:00 by v 8:00 přišlo pozdě.
      * Původ se určí stejně jako při odeslání ({@see ReplyRoute::origin()}). Okno je okno schválené odpovědi. Výpočet
      * se bere z kontejneru až tady: sahá na svátky, scoped službu, a příkaz drží registr celý běh workeru.
      */
@@ -214,8 +210,11 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         }
         $at = app(MorningSend::class)->forCompany($proposal->company_id, ApprovedReply::WINDOW);
         $replyTo = $input['reply_to_input_id'] ?? null;
+        if ($at === null || $this->messageOrigins->of($this->replyRoute->origin($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours()) {
+            return null;
+        }
 
-        return $at === null || $this->messageOrigins->of($this->replyRoute->origin($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours() ? null : $at;
+        return MorningSend::tooLate($at, $this->replyRoute->validUntil($input, $proposal)) ? null : $at;
     }
 
     /**
@@ -229,7 +228,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
 
     public function ensureMorningPossible(array $input, Proposal $proposal): void
     {
-        app(MorningSend::class)->ensureOpen($proposal->company_id, ApprovedReply::WINDOW);
+        app(MorningSend::class)->ensureOpen($proposal->company_id, ApprovedReply::WINDOW, $this->replyRoute->validUntil($input, $proposal));
     }
 
     /** Odpověď nese ID návrhu (`proposal_id`), čeká-li ještě na okno zpráv. */
@@ -282,7 +281,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
      *
      * @param  array<string, mixed>  $input
      */
-    private static function content(array $input): ReplyContent
+    public static function content(array $input): ReplyContent
     {
         $content = $input['content'] ?? self::WRITTEN;
 

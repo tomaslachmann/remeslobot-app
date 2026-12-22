@@ -11,7 +11,7 @@ use Tests\Support\People;
 use Tests\Support\Rules;
 
 /*
- * Souběh výmazu člověka (#296, díly A a B), skutečné transakce.
+ * Souběh výmazu člověka (#296, díly A, B a B2), skutečné transakce.
  *
  * | Souběh | Výsledek |
  * |---|---|
@@ -19,6 +19,8 @@ use Tests\Support\Rules;
  * | zápis k člověku během výmazu | počká a skončí `person_erased`, nic nevrátí |
  * | vložení s cizím klíčem na člověka drží jeho řádek | výmaz počká |
  * | paměť k zakázce nebo dohoda během výmazu | počká a skončí `person_erased` |
+ * | adresa, název nebo dohoda zakázky během výmazu zákazníka | počká a skončí `person_erased` |
+ * | adresa zakázky, která mezitím přešla na vymazaného | konflikt, nic se nezapíše |
  * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
  * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
  */
@@ -35,6 +37,9 @@ const ERASURE_SCRIPT = <<<'PHP'
         'remember' => new App\Domain\Memories\Actions\RememberMemory('person', $id, 'fact', 'Má rád kávu.', 'said'),
         'job' => new App\Domain\Jobs\Actions\CreateJob($id, 'Koupelna'),
         'agree' => new App\Domain\Rules\Actions\AgreeRule('tone', 'person', $id, 'Paní Horákové vykej.', 'sentence'),
+        'job_agree' => new App\Domain\Rules\Actions\AgreeRule('free', 'job', $argv[4], 'Paní Horákové vykej.', 'sentence'),
+        'job_site' => new App\Domain\Jobs\Actions\SetJobSite($argv[4], 'Lipová 12, Kolín'),
+        'job_title' => new App\Domain\Jobs\Actions\RenameJob($argv[4], 'Koupelna Horáková', 1),
         'job_memory' => new App\Domain\Memories\Actions\RememberMemory('job', $argv[4], 'fact', 'Klíče pod rohožkou.', 'said'),
     };
     $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], '0190a000-0000-7000-8000-000000000001'), $action);
@@ -173,4 +178,34 @@ it('výmaz počká na rozběhnuté ukončení dohody a dohodu smaže, konec zap�
     expect($results)->toBe([['outcome' => 'ok', 'code' => null, 'erased' => true]])
         ->and($owner->table('rules')->where('id', $version->rule_id)->count())->toBe(0)
         ->and($owner->table('domain_events')->where('type', 'rule.ended')->count())->toBe(0);
+});
+
+it('adresa, název a dohoda zakázky souběžné s výmazem zákazníka počkají a odmítnou se', function () {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($company, $id, 'Koupelna');
+
+    $results = erasureRace($company->id, $id, ['job_site', 'job_title', 'job_agree'], function ($owner) use ($id): void {
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        $owner->table('person_identifiers')->where('person_id', $id)->delete();
+        $owner->table('persons')->where('id', $id)->update(['display_name' => null, 'erased_at' => now()]);
+    }, $job);
+
+    expect(array_column($results, 'code'))->toBe(['person_erased', 'person_erased', 'person_erased'])
+        ->and(Jobs::load($company, $job)->only(['title', 'job_site_address', 'version']))->toBe(['title' => 'Koupelna', 'job_site_address' => null, 'version' => 1]);
+});
+
+it('adresa zakázky, která mezitím přešla na vymazaného zákazníka, se nezapíše', function () {
+    [$company] = Companies::two();
+    $job = Jobs::create($company, $id = People::create($company, 'Petr Malý', '+420777000222'), 'Koupelna');
+    $erased = People::create($company, 'Jana Horáková', '+420777000111');
+
+    // Zápis už přečetl a zamkl původního zákazníka a čeká na zakázku, kterou převádí `ChangeJobCustomer`.
+    $results = erasureRace($company->id, $id, ['job_site'], function ($owner) use ($job, $erased): void {
+        $owner->table('persons')->where('id', $erased)->update(['display_name' => null, 'erased_at' => now()]);
+        $owner->table('jobs')->where('id', $job)->update(['customer_person_id' => $erased]);
+    }, $job);
+
+    expect(array_column($results, 'outcome'))->toBe(['conflict'])
+        ->and(Jobs::load($company, $job)->job_site_address)->toBeNull();
 });

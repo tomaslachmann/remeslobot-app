@@ -5,11 +5,12 @@ namespace App\Domain\Assistant\Tools\JobDetails\Documents;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Lines\DocumentLines;
+use App\Domain\Documents\Lines\SpokenLines;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\CardPreview\SpokenCardPreview;
 use App\Support\Time\LocalDate;
+use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -18,14 +19,11 @@ use LogicException;
  * není tajná (zakladatel 25. 11. 2026: „to neni idealni - zakaznik muze videt svoji fakturu.“), takže Bára vidí, co má
  * zákazník na papíře. K tvaru {@see DocumentBilling::issuedFacts()} přidá základ, DPH a celkem, částku k úhradě s větou
  * o dani, zbytek po platbách a dobropisech (záporný je přeplatek), splatnost a položky. Částky jsou ve tvaru
- * k vyslovení ({@see SpokenAmount}), zapečetěné ze snímku dokladu ({@see IssuedPayment}, {@see DocumentLines}); stav
+ * k vyslovení ({@see SpokenAmount}), zapečetěné ze snímku dokladu ({@see IssuedPayment}, {@see SpokenLines}); stav
  * i zbytek jsou z jednoho čtení {@see DocumentBilling::balances()}, nic se tu nepočítá. Doklad bez vlastní úhrady (stav
  * `none`, dobropis) zbytek nemá: jeho nula by se četla jako „zaplaceno“. Variabilní symbol ani účet sem nepatří. Co
  * Bára zákazníkovi o penězích řekne, jde dál jen přes tvrzení `invoice`. Které doklady (a jen zákazníka místnosti)
  * vybírá volající. Volá se v kontextu firmy dokladů.
- *
- * TODO(#292): sjednotit převod obsahu dokladu (totals, payable, lines) s `CreditNotesRecordKind::read()` v Šuplíku, jehož
- * položky dnes nesou sazbu DPH místo ceny celé položky (review #2099 L4).
  */
 final class JobDocuments
 {
@@ -81,27 +79,22 @@ final class JobDocuments
     }
 
     /**
-     * Položky vystaveného dokladu v pořadí, jediný převod pro výstup nástrojů Báry i tvrzení `invoice_lines`: název
-     * (jeden odstavec jako na tištěném dokladu, konce řádků z diktátu jsou mezery, review #2099 L1), množství
-     * (desetinný řetězec sloupce), kód jednotky, jednotková cena a cena celé položky (`total` ze snímku součtů, s daní
-     * u plátce, takže položky dají dohromady částku dokladu před zaokrouhlením hotovosti). Částky ve tvaru k vyslovení, nic se nepočítá.
+     * Položky vystaveného dokladu v pořadí pro výstup nástrojů Báry i tvrzení `invoice_lines`, pohled na jediný převod
+     * {@see SpokenLines::of()} v tvaru položky karty ({@see SpokenCardPreview::line()}): název (jeden odstavec jako na
+     * tištěném dokladu, konce řádků z diktátu jsou mezery, review #2099 L1), množství (desetinný řetězec sloupce), kód
+     * jednotky, jednotková cena a cena celé položky (`total` ze snímku součtů, s daní u plátce, takže položky dají
+     * dohromady částku dokladu před zaokrouhlením hotovosti). Kód a sazbu DPH položky nástroje nenesou.
      *
      * @return list<array<string, string>>
      */
     public static function lines(Document $document, string $currency): array
     {
-        $lines = DocumentLines::of($document);
-
-        return array_map(function (object $line, int $index) use ($document, $currency): array {
-            $total = data_get($document->totals, "lines.{$index}.total");
-
-            return SpokenCardPreview::line([
-                'name' => $line->name,
-                'quantity' => $line->quantity,
-                'unit' => $line->unit,
-                'unit_price' => $line->unit_price,
-                'total' => is_int($total) ? $total : throw new LogicException('Snímek součtů nemá částku položky dokladu.'),
-            ], $currency);
-        }, $lines, array_keys($lines));
+        return array_map(fn (array $line): array => [
+            'name' => Str::squish($line['name']),
+            'quantity' => $line['quantity'],
+            'unit' => $line['unit'],
+            'unit_price' => $line['unit_price'],
+            'total' => $line['total'] ?? throw new LogicException('Snímek součtů nemá částku položky dokladu.'),
+        ], SpokenLines::of($document, $currency));
     }
 }

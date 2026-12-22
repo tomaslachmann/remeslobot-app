@@ -137,8 +137,8 @@ it('zákazník kontakt má, ale teď na něj psát nejde: karta ani model neřek
     $card = CompanyContext::run($company->id, fn () => Proposal::query()->findOrFail($outcome->proposalId)->payload);
 
     expect([$card['command']['input']['channel'], $card['command']['input']['preview']['unsent']])->toBe([null, 'unreachable'])
-        ->and($card['text'])->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)? Zákazníkovi ji teď nemám kudy poslat, i když kontakt má.')
-        ->and($outcome->text)->toBe(ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazník kontakt má, ale teď na něj fakturu poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má.');
+        ->and($card['text'])->toBe('Vystavit fakturu na 2 800 Kč (Jan Novák)? Zákazníkovi ji teď nemám kudy poslat, i když kontakt má. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.')
+        ->and($outcome->text)->toBe(ProposeDecision::PENDING.' Faktura na kartě je na 2 800 Kč; tuhle částku řekni řemeslníkovi tak, jak je. Zákazník kontakt má, ale teď na něj fakturu poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má, a odkaz do své zprávy nepiš: řekni řemeslníkovi, že odkaz do portálu mu může poslat sám přes Sdílet v aplikaci.');
 });
 
 it('po změně konceptu nová karta nahradí čekající kartu téhož konceptu', function () {

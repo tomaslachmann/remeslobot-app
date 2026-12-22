@@ -58,7 +58,7 @@ use Tests\Support\Quotes;
  * | zákazník z výlohy | zpráva s odkazem v místnosti výlohy |
  * | zákazník, který ještě nenapsal (jen zapsaný telefon) | zpráva odejde na zapsaný kontakt, místnost se založí |
  * | zákazník odmítl kontakt před kartou / po vzniku karty | verze odeslaná, nic neodejde, odkaz se nevydá; věta souhlasu řekne proč |
- * | zákazník kontakt má, ale teď na něj psát nejde (#2035) | karta bez kanálu s `preview.unsent` `unreachable` („… Odkaz na ni zákazníkovi teď nemám kudy poslat, i když kontakt má.“); verze odeslaná, nic neodejde; věta souhlasu „Odkaz na ni zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde.“ |
+ * | zákazník kontakt má, ale teď na něj psát nejde (#2035) | karta bez kanálu s `preview.unsent` `unreachable` („… Odkaz na ni zákazníkovi teď nemám kudy poslat, i když kontakt má. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.“); verze odeslaná, nic neodejde; věta souhlasu „Odkaz na ni zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.“ |
  * | druhé odeslání (nová verze) | nová zpráva s novým odkazem pod klíčem nové verze, starý odkaz platí dál |
  * | odkaz otevře jiná firma | adresu nesloží, nic nevidí |
  * | exekutor odpověď zpracuje znovu | druhou zprávu ani odkaz nevydá |
@@ -181,10 +181,10 @@ it('zákazník kontakt má, ale teď na něj psát nejde: karta ani věta souhla
     ($this->approve)($proposal);
 
     expect([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['preview']['unsent']])->toBe([null, 'unreachable'])
-        ->and($raised->payload['text'] ?? null)->toEndWith(' s platností do 5. prosince? Odkaz na ni zákazníkovi teď nemám kudy poslat, i když kontakt má.')
+        ->and($raised->payload['text'] ?? null)->toEndWith(' s platností do 5. prosince? Odkaz na ni zákazníkovi teď nemám kudy poslat, i když kontakt má. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.')
         ->and(Quotes::revision($this->company, $quote)->sent_at)->not->toBeNull()
         ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
-        ->and(($this->spoken)($proposal))->toEndWith(' je odeslaná s platností do 5. prosince. Odkaz na ni zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde.');
+        ->and(($this->spoken)($proposal))->toEndWith(' je odeslaná s platností do 5. prosince. Odkaz na ni zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde. Odkaz do portálu mu můžeš poslat sám přes Sdílet v aplikaci.');
 });
 
 it('druhé odeslání nové verze vydá nový odkaz pod klíčem nové verze a starý platí dál', function () {

@@ -13,9 +13,11 @@ use App\Domain\Files\Files;
 use App\Domain\Units\Quantity\Quantity;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use LogicException;
+use stdClass;
 
 /**
  * Položky účtenky pro přeúčtování (#1463): při výslovné práci s položkami je přečte model ({@see ReceiptReader::lines()}),
@@ -110,8 +112,7 @@ final readonly class ReceiptLines
      */
     public static function idAt(string $costId, int $position): ?string
     {
-        $id = DB::table('cost_receipt_lines')->join('costs', fn (JoinClause $join) => $join->on('costs.id', '=', 'cost_receipt_lines.cost_id')->on('costs.file_id', '=', 'cost_receipt_lines.file_id'))
-            ->where('cost_receipt_lines.cost_id', $costId)->where('cost_receipt_lines.position', $position)->value('cost_receipt_lines.id');
+        $id = self::ofCurrentReceipt()->where('cost_receipt_lines.cost_id', $costId)->where('cost_receipt_lines.position', $position)->value('cost_receipt_lines.id');
 
         return is_string($id) ? $id : null;
     }
@@ -124,15 +125,43 @@ final readonly class ReceiptLines
     public static function stored(string $costId, string $fileId): array
     {
         return array_values(DB::table('cost_receipt_lines')->where('cost_id', $costId)->where('file_id', $fileId)->orderBy('position')
-            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'total', 'unclear_fields'])
-            ->map(fn (object $row): array => [
-                'id' => is_string($row->id) ? $row->id : '', 'position' => is_int($row->position) ? $row->position : 0,
-                'name' => is_string($row->name) ? $row->name : null,
-                'quantity' => is_string($row->quantity) ? Quantity::fromDecimal($row->quantity)->decimal() : null,
-                'unit' => is_string($row->unit) ? $row->unit : null,
-                'unit_price' => is_int($row->unit_price) ? $row->unit_price : null,
-                'total' => is_int($row->total) ? $row->total : null,
-                'unclear' => array_values(array_filter((array) json_decode(is_string($row->unclear_fields) ? $row->unclear_fields : '[]', true), is_string(...))),
-            ])->all());
+            ->get(['id', 'position', 'name', 'quantity', 'unit', 'unit_price', 'total', 'unclear_fields'])->map(self::line(...))->all());
+    }
+
+    /**
+     * Uložené položky dokladů, které náklady `$costIds` mají teď, podle ID nákladu a v pořadí na účtence, jedním dotazem
+     * (export, #1621); náklad bez položek chybí. Ve firmě z kontextu.
+     *
+     * @param  list<string>  $costIds
+     * @return array<string, list<StoredLine>>
+     */
+    public static function ofCosts(array $costIds): array
+    {
+        $lines = [];
+        foreach ($costIds === [] ? [] : self::ofCurrentReceipt()->whereIn('cost_receipt_lines.cost_id', $costIds)->orderBy('cost_receipt_lines.position')->get('cost_receipt_lines.*') as $row) {
+            $lines[is_string($row->cost_id) ? $row->cost_id : ''][] = self::line($row);
+        }
+
+        return $lines;
+    }
+
+    /** Položky jen z dokladu, který jejich náklad má teď: po výměně fotky ty z předchozí neplatí. */
+    private static function ofCurrentReceipt(): Builder
+    {
+        return DB::table('cost_receipt_lines')->join('costs', fn (JoinClause $join) => $join->on('costs.id', '=', 'cost_receipt_lines.cost_id')->on('costs.file_id', '=', 'cost_receipt_lines.file_id'));
+    }
+
+    /** @return StoredLine */
+    private static function line(stdClass $row): array
+    {
+        return [
+            'id' => is_string($row->id) ? $row->id : '', 'position' => is_int($row->position) ? $row->position : 0,
+            'name' => is_string($row->name) ? $row->name : null,
+            'quantity' => is_string($row->quantity) ? Quantity::fromDecimal($row->quantity)->decimal() : null,
+            'unit' => is_string($row->unit) ? $row->unit : null,
+            'unit_price' => is_int($row->unit_price) ? $row->unit_price : null,
+            'total' => is_int($row->total) ? $row->total : null,
+            'unclear' => array_values(array_filter((array) json_decode(is_string($row->unclear_fields) ? $row->unclear_fields : '[]', true), is_string(...))),
+        ];
     }
 }

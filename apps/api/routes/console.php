@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Notebook\Reminders\SendReminders;
 use App\Support\Time\DatabaseHolidayCalendar;
@@ -68,6 +69,14 @@ Artisan::command('files:clean-temporary', function (ObjectStore $store): int {
     return Command::SUCCESS;
 });
 Schedule::command('files:clean-temporary')->daily()->onOneServer()->withoutOverlapping(10);
+
+// Archivy exportů po 24 hodinách (#71, ADR 0040).
+Artisan::command('exports:clean', function (ArchiveStore $store): int {
+    $store->clean(now());
+
+    return Command::SUCCESS;
+})->purpose('Smaže archivy exportů, kterým skončila platnost');
+Schedule::command('exports:clean')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(10);
 
 // Retence kódů z SMS a nonce pro přihlášení (#13, ADR 0040).
 Schedule::command('sign-in:prune')->hourly()->withoutOverlapping(5);

@@ -36,6 +36,9 @@ interface SignInMethod extends Named
     /** Musí ho mít každý uživatel? Chybějící povinnou identitu aplikace doptá (`missing`). */
     public function required(): bool;
 
+    /** Musí nový uživatel při registraci tímto způsobem uvést e-mail (#210)? */
+    public function registrationNeedsEmail(): bool;
+
     /**
      * Pravidla validace přihlašovacích údajů z požadavku (Laravel validator).
      *

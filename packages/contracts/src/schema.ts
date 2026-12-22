@@ -181,7 +181,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Firma, ve které má přihlášený uživatel aktivní členství, a jeho role v ní */
+        /** Firma, ve které má přihlášený uživatel aktivní členství, jeho role v ní a parťák firmy */
         get: operations["companies.show"];
         put?: never;
         post?: never;
@@ -1187,6 +1187,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Poslední export firmy; `latest` je `null`, když firma o žádný nežádala */
+        get: operations["companies.exports.latest"];
+        put?: never;
+        /**
+         * Spustí export všech dat firmy
+         * @description Archiv se skládá na pozadí, odpověď je export ve stavu `preparing`; jak je na tom, říká
+         *     `GET …/exports/{export}`. Když se export firmy už připravuje, druhý nevznikne a vrátí se ten běžící.
+         */
+        post: operations["companies.exports.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/exports/{export}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jak je export na tom
+         * @description `state` je `preparing`, dokud se archiv skládá, `ready`, když jde stáhnout, `expired` po 24 hodinách a `failed`,
+         *     když se složit nepodařil nebo se připravuje déle než 2 hodiny. `download_url` má jen `ready`: podepsaná adresa
+         *     archivu, která platí do `expires_at` a stahuje se s přihlášením jako ostatní adresy API. `missing` je počet věcí,
+         *     které se do archivu nedostaly; vyjmenovává je soubor `missing.txt` v něm.
+         */
+        get: operations["companies.exports.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/exports/{export}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Archiv exportu (ZIP) podle odkazu z `download_url`
+         * @description Adresa bez platného podpisu je 404, stejně jako export jiné firmy. Po 24 hodinách je odpověď 410 s kódem
+         *     `export_expired` a archiv se maže; nová data připraví nový export.
+         */
+        get: operations["companies.exports.archive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/handover-protocols/{protocol}": {
         parameters: {
             query?: never;
@@ -1814,13 +1880,16 @@ export interface paths {
          * @description Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
          *     Nový uživatel musí poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;
          *     přihlášení existujícího uživatele rod nežádá.
+         *     Nový uživatel s telefonem musí poslat i e-mail (`email`), jinak dostane `email_required`;
+         *     neplatný e-mail vrátí `invalid_email` ještě před kontrolou souhlasů. E-mail se neověřuje
+         *     a nepřihlašuje se jím.
          *     Musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
          *     a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
          *     Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
          *     uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
          *     zobrazení a registraci kvůli nim neodmítne.
          *     Když znění není aktuální, dostane `consents_outdated` a má ho načíst znovu. Ve všech
-         *     třech případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
+         *     těchto případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
          *     přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
          *     15 minut (`locked`, `Retry-After`). Apple a Google posílají i `nonce` z `/auth/nonce`.
          *     Zařízení, které patří jinému přihlášenému uživateli, vrací `device_taken`; aplikace pak
@@ -2151,12 +2220,35 @@ export interface components {
             version: number;
             bank_accounts: components["schemas"]["BankAccountResource"][];
         };
+        /** CompanyExportResource */
+        CompanyExportResource: {
+            id: string;
+            /** @enum {string} */
+            state: "preparing" | "ready" | "expired" | "failed";
+            requested_at: string;
+            expires_at: string | null;
+            download_url: string | null;
+            missing: number;
+        };
         /** CompanyMembershipResource */
         CompanyMembershipResource: {
             id: string;
             name: string;
             /** @enum {string} */
             role: "owner" | "member";
+            assistant: {
+                name: string;
+                /** @enum {string} */
+                gender: "female" | "male";
+                forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                    possessive_plural: string;
+                };
+                sample_url: string | null;
+            };
         };
         /** ConsentResource */
         ConsentResource: {
@@ -3633,7 +3725,7 @@ export interface components {
          * @description Kódy odmítnutí, podle kterých aplikace jedná (`Rejection.code`). Výčet je otevřený: server může poslat i jiný kód.
          * @enum {string}
          */
-        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched";
+        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "invalid_email" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched";
         /**
          * ReplyMode
          * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).
@@ -3873,6 +3965,11 @@ export interface components {
             /** @description Jméno posílá Apple jen při prvním přihlášení. */
             name?: string | null;
             gender?: components["schemas"]["AccountGender"] | null;
+            /**
+             * @description Jen nový uživatel; u registrace telefonem povinný (`email_required`, #210). Tvar posoudí
+             *     registrace (`invalid_email`), přihlášení existujícího uživatele e-mail nečte.
+             */
+            email?: string | null;
             device: {
                 /** Format: uuid */
                 id: string;
@@ -6032,6 +6129,158 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.exports.latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        latest: components["schemas"]["CompanyExportResource"] | null;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.exports.start": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CompanyExportResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyExportResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.exports.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `CompanyExportResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyExportResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.exports.archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                export: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @example attachment; filename=.zip */
+                    "Content-Disposition": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "export_expired";
+                        /** @constant */
+                        message: "Odkaz ke stažení platil 24 hodin a už vypršel. Připrav si data znovu.";
+                    };
+                };
+            };
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
         };

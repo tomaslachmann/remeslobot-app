@@ -912,7 +912,7 @@
         "/companies/{company}": {
             "get": {
                 "operationId": "companies.show",
-                "summary": "Firma, ve kter\u00e9 m\u00e1 p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel aktivn\u00ed \u010dlenstv\u00ed, a jeho role v n\u00ed",
+                "summary": "Firma, ve kter\u00e9 m\u00e1 p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel aktivn\u00ed \u010dlenstv\u00ed, jeho role v n\u00ed a par\u0165\u00e1k firmy",
                 "tags": [
                     "Company"
                 ],
@@ -3946,6 +3946,277 @@
                 }
             }
         },
+        "/companies/{company}/exports": {
+            "post": {
+                "operationId": "companies.exports.start",
+                "description": "Archiv se skl\u00e1d\u00e1 na pozad\u00ed, odpov\u011b\u010f je export ve stavu `preparing`; jak je na tom, \u0159\u00edk\u00e1\n`GET \u2026/exports/{export}`. Kdy\u017e se export firmy u\u017e p\u0159ipravuje, druh\u00fd nevznikne a vr\u00e1t\u00ed se ten b\u011b\u017e\u00edc\u00ed.",
+                "summary": "Spust\u00ed export v\u0161ech dat firmy",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`CompanyExportResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyExportResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "companies.exports.latest",
+                "summary": "Posledn\u00ed export firmy; `latest` je `null`, kdy\u017e firma o \u017e\u00e1dn\u00fd ne\u017e\u00e1dala",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "latest": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/CompanyExportResource"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "latest"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/exports/{export}": {
+            "get": {
+                "operationId": "companies.exports.show",
+                "description": "`state` je `preparing`, dokud se archiv skl\u00e1d\u00e1, `ready`, kdy\u017e jde st\u00e1hnout, `expired` po 24 hodin\u00e1ch a `failed`,\nkdy\u017e se slo\u017eit nepoda\u0159il nebo se p\u0159ipravuje d\u00e9le ne\u017e 2 hodiny. `download_url` m\u00e1 jen `ready`: podepsan\u00e1 adresa\narchivu, kter\u00e1 plat\u00ed do `expires_at` a stahuje se s p\u0159ihl\u00e1\u0161en\u00edm jako ostatn\u00ed adresy API. `missing` je po\u010det v\u011bc\u00ed,\nkter\u00e9 se do archivu nedostaly; vyjmenov\u00e1v\u00e1 je soubor `missing.txt` v n\u011bm.",
+                "summary": "Jak je export na tom",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "export",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`CompanyExportResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyExportResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/exports/{export}/archive": {
+            "get": {
+                "operationId": "companies.exports.archive",
+                "description": "Adresa bez platn\u00e9ho podpisu je 404, stejn\u011b jako export jin\u00e9 firmy. Po 24 hodin\u00e1ch je odpov\u011b\u010f 410 s k\u00f3dem\n`export_expired` a archiv se ma\u017ee; nov\u00e1 data p\u0159iprav\u00ed nov\u00fd export.",
+                "summary": "Archiv exportu (ZIP) podle odkazu z `download_url`",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "export",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/zip": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Content-Disposition": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "example": "attachment; filename=.zip"
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "code": {
+                                            "type": "string",
+                                            "const": "export_expired"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Odkaz ke sta\u017een\u00ed platil 24 hodin a u\u017e vypr\u0161el. P\u0159iprav si data znovu."
+                                        }
+                                    },
+                                    "required": [
+                                        "code",
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/handover-protocols/{protocol}": {
             "get": {
                 "operationId": "companies.handover-protocols.show",
@@ -6125,7 +6396,7 @@
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
-                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;\np\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele rod ne\u017e\u00e1d\u00e1.\nMus\u00ed poslat v\u0161echny souhlasy s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl, a verzi\na otisk text\u016f obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.\nDokumenty k p\u0159e\u010dten\u00ed, kter\u00e9 obrazovka registrace nab\u00eddla odkazem (`documents`) a kter\u00e9 si\nu\u017eivatel otev\u0159el (`opened_documents`), po\u0161le s verz\u00ed a otiskem zn\u011bn\u00ed; server zap\u00ed\u0161e jejich\nzobrazen\u00ed a registraci kv\u016fli nim neodm\u00edtne.\nKdy\u017e zn\u011bn\u00ed nen\u00ed aktu\u00e1ln\u00ed, dostane `consents_outdated` a m\u00e1 ho na\u010d\u00edst znovu. Ve v\u0161ech\nt\u0159ech p\u0159\u00edpadech k\u00f3d z SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
+                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;\np\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele rod ne\u017e\u00e1d\u00e1.\nNov\u00fd u\u017eivatel s telefonem mus\u00ed poslat i e-mail (`email`), jinak dostane `email_required`;\nneplatn\u00fd e-mail vr\u00e1t\u00ed `invalid_email` je\u0161t\u011b p\u0159ed kontrolou souhlas\u016f. E-mail se neov\u011b\u0159uje\na nep\u0159ihla\u0161uje se j\u00edm.\nMus\u00ed poslat v\u0161echny souhlasy s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl, a verzi\na otisk text\u016f obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.\nDokumenty k p\u0159e\u010dten\u00ed, kter\u00e9 obrazovka registrace nab\u00eddla odkazem (`documents`) a kter\u00e9 si\nu\u017eivatel otev\u0159el (`opened_documents`), po\u0161le s verz\u00ed a otiskem zn\u011bn\u00ed; server zap\u00ed\u0161e jejich\nzobrazen\u00ed a registraci kv\u016fli nim neodm\u00edtne.\nKdy\u017e zn\u011bn\u00ed nen\u00ed aktu\u00e1ln\u00ed, dostane `consents_outdated` a m\u00e1 ho na\u010d\u00edst znovu. Ve v\u0161ech\nt\u011bchto p\u0159\u00edpadech k\u00f3d z SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
                 "summary": "P\u0159ihl\u00e1\u0161en\u00ed \u010di registrace (telefon s k\u00f3dem z SMS, Apple, Google)",
                 "tags": [
                     "SignIn"
@@ -7318,6 +7589,50 @@
                 ],
                 "title": "CompanyDetailsResource"
             },
+            "CompanyExportResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "preparing",
+                            "ready",
+                            "expired",
+                            "failed"
+                        ]
+                    },
+                    "requested_at": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "download_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "missing": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "state",
+                    "requested_at",
+                    "expires_at",
+                    "download_url",
+                    "missing"
+                ],
+                "title": "CompanyExportResource"
+            },
             "CompanyMembershipResource": {
                 "type": "object",
                 "properties": {
@@ -7333,12 +7648,67 @@
                             "owner",
                             "member"
                         ]
+                    },
+                    "assistant": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "gender": {
+                                "type": "string",
+                                "enum": [
+                                    "female",
+                                    "male"
+                                ]
+                            },
+                            "forms": {
+                                "type": "object",
+                                "properties": {
+                                    "genitive": {
+                                        "type": "string"
+                                    },
+                                    "dative": {
+                                        "type": "string"
+                                    },
+                                    "accusative": {
+                                        "type": "string"
+                                    },
+                                    "instrumental": {
+                                        "type": "string"
+                                    },
+                                    "possessive_plural": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "genitive",
+                                    "dative",
+                                    "accusative",
+                                    "instrumental",
+                                    "possessive_plural"
+                                ]
+                            },
+                            "sample_url": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "gender",
+                            "forms",
+                            "sample_url"
+                        ]
                     }
                 },
                 "required": [
                     "id",
                     "name",
-                    "role"
+                    "role",
+                    "assistant"
                 ],
                 "title": "CompanyMembershipResource"
             },
@@ -12777,6 +13147,7 @@
                     "consents_required",
                     "consents_outdated",
                     "device_taken",
+                    "invalid_email",
                     "signing_key_exists",
                     "room_already_assigned",
                     "unreachable_channel",
@@ -13640,6 +14011,14 @@
                                 "type": "null"
                             }
                         ]
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Jen nov\u00fd u\u017eivatel; u registrace telefonem povinn\u00fd (`email_required`, #210). Tvar posoud\u00ed\nregistrace (`invalid_email`), p\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele e-mail ne\u010dte.",
+                        "maxLength": 254
                     },
                     "device": {
                         "type": "object",

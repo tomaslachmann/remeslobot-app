@@ -7589,6 +7589,7 @@
                 "enum": [
                     "change_price_list_item_price",
                     "confirm_price_list_item",
+                    "confirm_price_list_items",
                     "edit_confirmed_price_list_item",
                     "retire_price_list_item",
                     "set_price_basis",

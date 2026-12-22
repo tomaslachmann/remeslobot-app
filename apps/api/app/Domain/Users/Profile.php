@@ -4,6 +4,7 @@ namespace App\Domain\Users;
 
 use App\Domain\Company\Company;
 use App\Domain\Company\OwnMemberships;
+use App\Domain\Company\Persona\CompanyAssistant;
 use App\Domain\Users\Methods\SignInMethods;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -46,6 +47,7 @@ final class Profile
             $membership['company_id'],
             CompanyContext::run($membership['company_id'], fn () => Company::current()->name),
             $membership['role'],
+            CompanyAssistant::of($membership['company_id']),
         ), OwnMemberships::active());
     }
 }

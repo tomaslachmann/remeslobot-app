@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Rejections;
 
 use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
-use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
@@ -15,7 +14,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Nabídky z pozorování, které řemeslník odmítl: „Ne“ na kartě „Mám si to pamatovat?“ ({@see LearningContent::DISCARD})
- * a zamítnutá karta dohody, kterou Bára nabídla sama s důkazem (původ `proposal`, #264; karta z věty řemeslníka nabídkou není):
+ * a zamítnutá karta dohody, kterou Bára nabídla sama s důkazem (příkaz s původem `proposal` a důkazem, #264; karta z věty řemeslníka nabídkou není):
  * odmítnutí se pamatuje měsíc (#1215, návrh #1207 §2.6; „Za měsíc“, zakladatel 18. 11. 2026). Odmítnutí zůstává
  * v záznamu návrhu, žádná nová tabulka; tohle je jediné čtení pro pojistku i pro postřeh `declined_offers` ve složce.
  *
@@ -60,8 +59,8 @@ final readonly class OfferRefusals
                 ->where('payload->kind', LearningContent::NAME)
                 ->where('answer->option', LearningContent::DISCARD))
             ->orWhere(fn (Builder $agreement) => $agreement->where('outcome', SettlementOutcome::Declined)
-                ->where('payload->command->type', AgreeRuleCommand::NAME)
-                ->where('payload->command->input->origin', RuleOrigin::Proposal->value)));
+                ->where('payload->command->input->origin', RuleOrigin::Proposal->value)
+                ->whereNotNull('payload->command->input->evidence')));
     }
 
     /**

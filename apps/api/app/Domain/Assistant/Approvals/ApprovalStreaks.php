@@ -7,12 +7,9 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
 use App\Domain\Assistant\Rejections\RejectionStreak;
-use App\Domain\Proposals\Commands\DeferredCommands;
-use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Proposals\Types\Approval\ApprovalCall;
-use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\WithdrawnBy;
 use Carbon\CarbonImmutable;
 
@@ -21,11 +18,11 @@ use Carbon\CarbonImmutable;
  * s důkazem“): důkaz nabídky vyšší samostatnosti. Jedno čtení pro postřeh ve složce porady (`approved_in_row`) i pro
  * ověření důkazu v `propose_rule`, ať fakt, který Bára vidí, a pojistka kódu počítají stejně.
  *
- * Počítají se rozhodnutí člena firmy na kartě schválení: souhlas řadu prodlouží, zamítnutí ji ukončí. Kartu, kterou
+ * Počítají se rozhodnutí člena firmy na kartě se souhlasem a zamítnutím: souhlas řadu prodlouží, zamítnutí ji ukončí. Kartu, kterou
  * vyřídila dohoda, stáhla Bára nebo kód, a schválený příkaz, který se neprovedl, nikdo nerozhodl; řadu nemění
  * (stejně jako {@see RejectionStreak}). Schválení je vždy „beze změny“: karta se před
- * souhlasem upravit nedá, úprava je nová karta. Oblast karty je oblast akcí, které by její příkaz po souhlasu provedl
- * a o kterých rozhoduje dohoda ({@see GrantedByAgreement}, {@see ActionAreas}); text karty se nečte. Karta bez takového
+ * souhlasem upravit nedá, úprava je nová karta. Oblast karty je oblast akcí, které by karta po souhlasu provedla
+ * a o kterých rozhoduje dohoda ({@see AnswerCardByAgreement::onConsent()}, {@see ActionAreas}); text karty se nečte. Karta bez takového
  * příkazu, nebo s akcemi víc oblastí, do žádné řady nepatří. Čte ve firmě z `CompanyContext::run()` volajícího.
  */
 final readonly class ApprovalStreaks
@@ -33,7 +30,7 @@ final readonly class ApprovalStreaks
     /** Nejmenší řada, o kterou se nabídka opře (#264: „5 z 5 karet schválených beze změny“). */
     public const int MINIMUM = 5;
 
-    /** Tolik nejnovějších rozhodnutí na kartách schválení se prohlíží. */
+    /** Tolik nejnovějších rozhodnutí na kartách se prohlíží. */
     private const int LOOKBACK = 60;
 
     public function __construct(private SettledCards $cards, private ActionAreas $areas) {}
@@ -46,8 +43,7 @@ final readonly class ApprovalStreaks
      */
     public function byArea(?CarbonImmutable $since = null): array
     {
-        $decisions = SettledCards::ofCompany($since)->where('type', ApprovalType::NAME)
-            ->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined]);
+        $decisions = SettledCards::ofCompany($since)->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined]);
         $streaks = [];
         $ended = [];
         foreach ($this->cards->decided($decisions, self::LOOKBACK, withdrawnBy: WithdrawnBy::MEMBERS) as $card) {
@@ -78,12 +74,8 @@ final readonly class ApprovalStreaks
     /** Oblast samostatnosti, o kterou na kartě jde, nebo `null`. */
     private function areaOf(Proposal $card): ?string
     {
-        [$command, $call] = ApprovalCall::stored($card->payload, app(DeferredCommands::class)) ?? [null, null];
-        if (! $command instanceof GrantedByAgreement || $call === null) {
-            return null;
-        }
         try {
-            $actions = $command->grantedActions($call->input);
+            $actions = AnswerCardByAgreement::onConsent($card)['actions'] ?? [];
         } catch (Rejection) {
             return null;
         }

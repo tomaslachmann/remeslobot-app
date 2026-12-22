@@ -5,6 +5,7 @@ namespace App\Domain\People\Merge;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
+use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\MergePersons;
 use App\Domain\People\Person;
 
@@ -13,6 +14,8 @@ use App\Domain\People\Person;
  * odmítnutý kódem `person_merged`. Zápis se nepřesměruje: akce lidí i Báry se starým ID se
  * odmítnou (rozhodnutí koordinátora 21. 11. 2026); data odmítnutí nesou výsledného člověka.
  * Záznam o tom, co už odešlo, se přesměruje ({@see self::shareCurrent()}).
+ * Stejně se kódem `person_erased` odmítne zápis k člověku, jehož údaje se vymazaly (#296): schválená karta ani
+ * souběžný zápis mu je nevrátí.
  *
  * Zámek koliduje s `FOR NO KEY UPDATE`, kterým lidi zamyká {@see MergePersons}, takže zápis
  * souběžný se sloučením počká na jeho konec a sloučení po zámku uvidí. Bez zámku by souběžný
@@ -22,6 +25,8 @@ final class UnmergedPerson
 {
     public const string MERGED = 'person_merged';
 
+    public const string ERASED = 'person_erased';
+
     /**
      * Člověk pro úpravu jeho vlastního záznamu, zamčený `FOR NO KEY UPDATE` ({@see LockedAggregate}).
      *
@@ -30,6 +35,17 @@ final class UnmergedPerson
     public static function lock(string $personId): Person
     {
         return self::unmerged(LockedAggregate::find(Person::class, $personId));
+    }
+
+    /**
+     * Člověk pro výmaz ({@see ErasePerson}), zamčený `FOR UPDATE`: na rozdíl od {@see self::lock()} počká i na
+     * souběžné vložení, které na něj odkazuje cizím klíčem. Sloučeného odmítne, už vymazaného vrátí.
+     *
+     * @throws Rejection
+     */
+    public static function lockForErasure(string $personId): Person
+    {
+        return self::notMerged(Person::query()->lockForUpdate()->findOrFail(strtolower($personId)));
     }
 
     /**
@@ -106,7 +122,23 @@ final class UnmergedPerson
     }
 
     /** @throws Rejection */
+    public static function refuseErased(Person $person): void
+    {
+        if ($person->erased_at !== null) {
+            throw new Rejection(self::ERASED, 'Údaje tohoto člověka jsou vymazané, nic k němu zapsat nejde.');
+        }
+    }
+
+    /** @throws Rejection */
     private static function unmerged(Person $person): Person
+    {
+        self::refuseErased(self::notMerged($person));
+
+        return $person;
+    }
+
+    /** @throws Rejection */
+    private static function notMerged(Person $person): Person
     {
         $current = PersonMerge::currentId($person->id);
         if ($current !== $person->id) {

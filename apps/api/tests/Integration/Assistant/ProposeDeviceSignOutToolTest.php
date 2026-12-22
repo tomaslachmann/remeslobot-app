@@ -102,7 +102,7 @@ it('starý iPhone: Bára vidí zařízení s časy, karta s podpisem; do souhlas
     expect($listed[1])->toBeFalse()
         ->and(json_decode($listed[0], true)['body'])->toMatchArray(['count' => 2, 'writing_from' => 'Ze kterého z těchto zařízení řemeslník právě píše, nevíš; nepoznáš to ani z času přihlášení nebo posledního použití.'])
         ->and(json_decode($listed[0], true)['body']['devices'])->toContain(['id' => $this->lost->deviceId, 'platform' => 'iPhone', 'signed_in' => 'pondělí 2. 11. 2026, 9:30', 'last_used' => null])
-        ->and($card['payload']['text'])->toBe('Odhlásit zařízení iPhone (přihlášené pondělí 2. 11. 2026, 9:30)? Přestane na něm platit přihlášení i podpis, dokud se na něm znovu nepřihlásíš.')
+        ->and($card['payload']['text'])->toBe('Odhlásit zařízení iPhone (přihlášené pondělí 2. 11. 2026, 9:30)? Přestane na něm platit přihlášení i potvrzování, dokud se na něm znovu nepřihlásíš.')
         ->and($proposed)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['signed'])->toBeTrue()
         ->and($card['payload']['command']['input'])->toEqual(['device_id' => $this->lost->deviceId, 'signed_in_at' => '2026-11-02T08:30:05Z', 'platform' => 'ios'])

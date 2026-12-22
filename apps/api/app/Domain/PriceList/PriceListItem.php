@@ -268,7 +268,7 @@ final class PriceListItem extends Model
     {
         $this->assertNotRetired();
         if ($this->state === PriceListItemState::Confirmed) {
-            throw new Rejection('already_confirmed', 'Položka už je potvrzená: opravit jde jen nepotvrzená, potvrzenou jde upravit s podpisem.');
+            throw new Rejection('already_confirmed', 'Položka už je potvrzená, takhle opravit nejde. Uprav ji jako potvrzenou položku.');
         }
     }
 

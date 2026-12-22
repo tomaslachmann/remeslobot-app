@@ -225,7 +225,7 @@ function Conversation({ userId, companyId }: Props) {
           </View>
         </ScreenKeyboardAvoidingView>
       </SafeAreaView>
-      <SignatureSheet proposal={signature.pending} reader={reader} onConfirm={signature.confirm} onClose={signature.close} />
+      <SignatureSheet proposal={signature.pending} reader={reader} method={signature.method} onConfirm={signature.confirm} onClose={signature.close} />
     </View>
   );
 }

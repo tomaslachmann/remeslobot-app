@@ -83,11 +83,11 @@ it.each([
 });
 
 it('potvrzovací list před podpisem ukáže totéž co karta: větu, položky a cenu, a „Podepsat a schválit“', async () => {
-  const sheet = await renderNative(<SignatureSheet proposal={quoteProposal()} reader={null} onConfirm={() => undefined} onClose={() => undefined} />);
+  const sheet = await renderNative(<SignatureSheet proposal={quoteProposal()} reader={null} method="faceId" onConfirm={() => undefined} onClose={() => undefined} />);
   const shown = shownOf(sheet);
 
-  expect(shown).toEqual(expect.arrayContaining(['Pokládka vinylu', 'Doprava', 'Cena nabídky', '9 075 Kč', 'Podepíšeš přesně to, co tu vidíš. Telefon se zeptá na obličej nebo kód.']));
-  expect(buttonNamed(sheet, 'Podepsat a schválit')).toBeDefined();
+  expect(shown).toEqual(expect.arrayContaining(['Pokládka vinylu', 'Doprava', 'Cena nabídky', '9 075 Kč', 'Potvrdíš přesně to, co tu vidíš. Telefon se zeptá na Face ID nebo kód.']));
+  expect(buttonNamed(sheet, 'Potvrdit a schválit')).toBeDefined();
 });
 
 const quoteMessage = 'Posílám vám nabídku k zakázce „Pokládka vinylu v obýváku“ na 9 075 Kč s DPH, platí do 27. prosince. Najdete ji tady a můžete ji tam rovnou přijmout: [odkaz do portálu]';
@@ -99,7 +99,7 @@ it('karta nabídky i opětovného poslání ukáže znění zprávy, která zák
 });
 
 it('znění zprávy ukáže i potvrzovací list před podpisem', async () => {
-  const sheet = await renderNative(<SignatureSheet proposal={quoteProposal()} reader={null} onConfirm={() => undefined} onClose={() => undefined} />);
+  const sheet = await renderNative(<SignatureSheet proposal={quoteProposal()} reader={null} method="faceId" onConfirm={() => undefined} onClose={() => undefined} />);
 
   expect(shownOf(sheet)).toEqual(expect.arrayContaining(['Zpráva zákazníkovi', quoteMessage]));
 });

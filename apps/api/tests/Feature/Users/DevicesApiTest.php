@@ -90,7 +90,7 @@ it('odhlásí jiné zařízení s podpisem: zmizí jeho přihlášení, zaříze
 it('bez platného podpisu odmítne s důvodem a nic nezmění', function (Closure $body) {
     $response = signOutDevice($this, $this->tokenA, $this->phoneB['id'], $body($this));
 
-    $response->assertUnprocessable()->assertJsonPath('code', 'rejected_signature')->assertJsonPath('message', 'Chybí platný podpis zařízení.');
+    $response->assertUnprocessable()->assertJsonPath('code', 'rejected_signature')->assertJsonPath('message', 'Tohle musíš potvrdit Face ID nebo kódem telefonu.');
     ApiContract::matches($response, 'POST', '/devices/{device}/sign-out');
     expect(deviceExists($this->userId, $this->phoneB['id']))->toBeTrue();
     $this->withToken($this->tokenB)->getJson('/api/me')->assertOk();

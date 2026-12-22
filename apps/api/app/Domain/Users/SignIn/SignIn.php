@@ -134,7 +134,7 @@ final readonly class SignIn
         // Firma, členství a role jsou data firmy: zapisuje je akce firmy za nového vlastníka.
         // Zástupný název a slug do hotového onboardingu (#75), který název dodá (rozhodnutí v #13).
         $companyId = (string) Str::uuid7();
-        $owner = Actor::tradesman($companyId, $userId);
+        $owner = Actor::onBehalfOfTradesman($companyId, $userId);
         $this->succeeded($this->actions->run($owner, new CreateCompany(
             SignInSettings::text('company.slug_prefix').Str::lower(Str::random(12)), SignInSettings::text('company.placeholder_name'),
         )));

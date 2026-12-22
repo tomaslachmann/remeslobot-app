@@ -19,8 +19,6 @@ interface TellsConversation extends EventType
      * - Žádné osobní údaje ani jména, jen ID a neosobní údaje: fakta jdou i do podkladu shrnutí rozhovoru, kam výmaz
      *   člověka nedosáhne (#296). Ani částky: kontrola odpovědi je v historii jako oporu nemá.
      * - Data, žádné věty ani pokyny.
-     * - Registrace zakládá firmu, členství a výchozí dohody také za řemeslníka bez stropu ({@see StoredEvent::$direct}).
-     *   Typ, který vzniká i tam, to pozná z události a nic o ní neřekne.
      *
      * @param  list<StoredEvent>  $events  události tohoto typu
      * @return array<string, array<string, mixed>> neprázdná fakta podle ID události

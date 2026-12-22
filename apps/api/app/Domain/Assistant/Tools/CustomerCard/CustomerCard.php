@@ -13,21 +13,26 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ReachableChannels;
+use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Support\Tenancy\CompanyContext;
 
 /**
  * Karta se zprávou zákazníkovi z rozhovoru s řemeslníkem: věta, komu zpráva půjde, a výsledek založení pro model. Jedno
- * místo pro obě cesty, ať karta zní a chová se stejně: znění z věty řemeslníka (`draft_customer_message`, #631) i vlastní
- * text Báry ke schválení (`write_customer`, #2072).
+ * místo pro karty se zprávou zákazníkovi, ať zní a chovají se stejně; dnes vlastní text Báry ke schválení (`write_customer`,
+ * #2072, od #2064 jediný nástroj zprávy z rozhovoru s řemeslníkem).
  *
  * Vlastní text ke schválení ({@see ownText()}, návrh #2064 díl 1): když modul psaní řekne, že zpráva potřebuje souhlas
  * řemeslníka ({@see CustomerWriting::needsApproval()}), vznikne karta z textu, který už prošel kontrolou tvrzení. Druhé
@@ -90,23 +95,46 @@ final readonly class CustomerCard
     /**
      * Karta s vlastním textem Báry `$text` do místnosti `$room` zákazníka `$personId`, který prošel kontrolou tvrzení;
      * `$topic` je téma, které u něj Bára označila (při schválení podle něj rozhodne dohoda „nikdy nezahajuj“, {@see OwnTextReply}).
-     * Kanál z volání ({@see ChannelWish::of()}, #1592) jde do příkazu i do věty karty stejně jako u `draft_customer_message`:
-     * text psaný s představením pro ten kanál odejde jím, ne výchozím.
+     * Kanál z volání ({@see ChannelWish::of()}, #1592) jde do příkazu i do věty karty: text psaný s představením pro ten
+     * kanál odejde jím, ne výchozím. Věta ukáže jméno i kontakt, kam zpráva odejde, obojí od příjemce trasy ({@see self::contact()}; kontaktní osoba, která
+     * psala naposledy, místo zákazníka místnosti, #788), jak platí ve chvíli vzniku karty; dnešní adresu nese `recipient` karty, ať
+     * řemeslník rozezná stejná jména a pozná zákazníka bez jména (#1996, #478); stejně jako dřív karta znění z věty řemeslníka.
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
     public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic): ToolOutcome
     {
         $companyId = $run->turn->companyId;
-        $name = $personId === null ? null : CompanyContext::run($companyId, fn (): ?string => Person::query()->find($personId)?->display_name);
         $wish = app(ChannelWish::class);
+        $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME, ChannelWish::of($call));
+        [$recipientId, $recipient] = CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
+            $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $run->turn->id, partOfConversation: false);
+            $recipientId = $route?->recipient()->personId ?? $personId;
+            $person = $recipientId === null ? null : Person::query()->find($recipientId);
+
+            return [$recipientId, $person === null ? [] : [$person->display_name, $route === null ? null : $this->contact($route)]];
+        });
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($companyId, [$name], $wish->words($call)),
-            CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME, ChannelWish::of($call)),
+            $this->sentence($companyId, $recipient, $wish->words($call)),
+            $command,
         );
 
-        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING.$this->recipientFact($companyId, $personId), self::NOT_PENDING);
+        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING.$this->recipientFact($companyId, $recipientId), self::NOT_PENDING);
+    }
+
+    /**
+     * Kontakt, na který by zpráva trasou `$route` odešla, v zápisu pro čtení: trasa schválené karty ({@see ReplyRoute::chosen()})
+     * a adresa z odeslání kanálu ({@see ReachableChannels::addressIn()}), stejně jako `recipient` karty v API (#788); žádné
+     * druhé hledání kontaktu. `null`, když kanál adresu nemá (výloha). Ve firmě z kontextu volajícího.
+     */
+    private function contact(MessageRoute $route): ?string
+    {
+        $channel = app(Channels::class)->get($route->channel);
+        $address = app(ReachableChannels::class)->addressIn($channel, $route->recipient())['address'] ?? null;
+        $type = $channel->senderIdentifierType();
+
+        return $address === null || $type === null ? $address : app(IdentifierTypes::class)->get($type)->shown($address);
     }
 
     /** {@see self::RECIPIENT} pro člověka `$personId` firmy `$companyId`; prázdné, když ho nejde pojmenovat. */

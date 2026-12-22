@@ -32,7 +32,7 @@ use Illuminate\Database\Eloquent\Model;
  * a názvu zakázky; filtruje se zakázkou, obdobím nákupu, stavem, režií a měnou.
  *
  * Stav (`cost_state`, stálá hodnota řádku i filtru; slovo k ní má aplikace) je odvozený, nikdy uložený: k upřesnění
- * je náklad s nejasným údajem, bez dokladu náklad bez fotky účtenky, jinak je hotový. Stavy se nepřekrývají: nejasný
+ * je náklad s nejasným údajem, bez dokladu náklad bez fotky účtenky (řekl-li řemeslník „doklad nemám“, nese i `no_receipt`, #1550), jinak je hotový. Stavy se nepřekrývají: nejasný
  * údaj má jen účtenka z fotky (náklad z věty ho odmítne `CostOrigin::admitSpoken()`) a účtenka z fotky doklad má
  * (CHECK `costs_receipt_has_file_check`). Zrušený náklad (#1544) zdroj vyřadí, takže
  * zmizí z výpisu, hledání, čtení i součtů naráz.
@@ -127,6 +127,7 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
             'vat_amount' => SpokenAmount::inCurrency($cost->vat_amount, $cost->currency),
             'origin' => $cost->origin->value,
             'receipt' => $cost->file_id !== null,
+            ...($cost->receiptUnavailable() ? ['no_receipt' => true] : []),
             'cost_state' => self::stateOf($cost),
             'unclear' => $cost->unclear_fields,
             'job' => self::jobAddress($cost),
@@ -271,6 +272,7 @@ final readonly class CostsRecordKind implements OwnerOnly, RecordKind
                 'work_balance' => new AppOnly($cost->workBalanceAmount(Company::current()->vat_payer)),
                 'currency' => $cost->currency,
                 'receipt' => $cost->file_id !== null,
+                ...($cost->receiptUnavailable() ? ['no_receipt' => true] : []),
                 'unclear' => $cost->unclear_fields,
                 'job' => self::jobAddress($cost),
             ],

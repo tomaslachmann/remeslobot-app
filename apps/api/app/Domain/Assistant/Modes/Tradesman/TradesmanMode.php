@@ -25,7 +25,6 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\RemembersToolResults;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Assistant\ToolMemory\ToolMemoryReach;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Assistant\TurnFinish;
@@ -53,9 +52,8 @@ use Closure;
  * sdíleným doručením zahajované zprávy ({@see InitiatedDelivery}) s původem z výsledku: na výslovný pokyn `tradesman`
  * (odejde hned, bez tichých hodin a stropu; zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“), z vlastní
  * iniciativy `assistant`. Tah pokračuje odpovědí řemeslníkovi. Původní invariant §1.3 „z režimu řemeslníka zákazníkovi nic“ tím neplatí (ADR 0041, dodatek 16. 12. 2026).
- * Při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi. Zprávu, kterou řemeslník diktuje svým jménem
- * nebo chce vidět (Diktuju), Bára připraví na kartu ({@see DraftCustomerMessageTool}, #631) s tvrzením `tradesman_said`;
- * kontrolní volání ji porovná s jeho slovy (#181) a odejde až po jeho schválení.
+ * Při záloze zákazníkovi nic nepředá a zálohou je jen otázka řemeslníkovi. Nástroj zprávy je jeden (#2064): o tom, jestli
+ * zpráva odejde hned, nebo počká na jeho ano, rozhoduje dohoda o zprávách a jeho přání znění nejdřív vidět, ne volba nástroje.
  *
  * Dohodu, kterou řemeslník řekne větou, Bára navrhne nástrojem `propose_rule` (#261); paměť má
  * režim celou (`remember`, `forget_memory`, hledání přes druh `memories`, vybavování podle posluchače).

@@ -77,6 +77,16 @@ Na jak dlouho firma předplatné platí: měsíc, nebo rok. Roční platba jsou 
 _Kód_: BillingPeriod
 _Avoid_: fakturační období
 
+**Předplacené období**:
+Od kdy do kdy má firma předplatné zaplacené. Otevře ho přijatá platba; další platba před jeho koncem prodlouží konec a začátek nechá. Není to měsíc minut: minuty jsou měsíční i při roční platbě.
+_Kód_: paid period (`paid_period_start`, `paid_period_end`)
+_Avoid_: období platby (to je délka, ne zaplacený úsek)
+
+**Poskytovatel plateb**:
+Služba, přes kterou firma předplatné platí. Systém ho zná jen přes port plateb; do rozhodnutí o skutečném poskytovateli je jediný fake pro testy a vývoj.
+_Kód_: PaymentGateway
+_Avoid_: platební brána v textech pro řemeslníka
+
 **Zkušební období**:
 Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
@@ -523,8 +533,8 @@ _Kód_: ReceiptLine (`cost_receipt_lines`), ReceiptLines, RecordReceiptLines
 _Avoid_: řádek faktury, položka nákladu
 
 **Náklad**:
-Peníze, které firma za něco dala: účtenka z fotky, nebo náklad, který řemeslník Báře řekl bez dokladu. Patří k zakázce, nebo k žádné, pak je to režie. Co Bára nepřečetla jistě, je k upřesnění a doptá se. Náklady vidí jen vlastník. Doklad řemeslníka to není a číslo z řady nemá. Chybně zapsaný náklad jde zrušit a zase obnovit; zrušený náklad se nepočítá ani nevypisuje, ale z evidence nezmizí a doklad u něj zůstává. Nákup u zakázky se může přeúčtovat zákazníkovi; když řemeslník řekne „jen náklad“, zákazníkovi se neúčtuje, ale do nákladů zakázky patří dál.
-_Kód_: Cost (`costs`), CostOrigin, needs_clarification, cancelled_at (zrušený náklad: CancelCost, RestoreCost), cost_only (jen náklad: CorrectCost), UnbilledPurchases (nákupy bez rozhodnutí)
+Peníze, které firma za něco dala: účtenka z fotky, nebo náklad, který řemeslník Báře řekl bez dokladu. Patří k zakázce, nebo k žádné, pak je to režie. Co Bára nepřečetla jistě, je k upřesnění a doptá se. Náklady vidí jen vlastník. Doklad řemeslníka to není a číslo z řady nemá. Chybně zapsaný náklad jde zrušit a zase obnovit; zrušený náklad se nepočítá ani nevypisuje, ale z evidence nezmizí a doklad u něj zůstává. Nákup u zakázky se může přeúčtovat zákazníkovi; když řemeslník řekne „jen náklad“, zákazníkovi se neúčtuje, ale do nákladů zakázky patří dál. Když řekne „doklad nemám“, náklad zůstane zapsaný bez dokladu a Bára ho jako nedoložený nepřipomíná; může to vzít zpátky.
+_Kód_: Cost (`costs`), CostOrigin, needs_clarification, cancelled_at (zrušený náklad: CancelCost, RestoreCost), cost_only (jen náklad: CorrectCost), no_receipt (doklad nemám: CorrectCost), UnbilledPurchases (nákupy bez rozhodnutí)
 _Avoid_: výdaj, výdajový doklad
 
 ## Výloha a kanály

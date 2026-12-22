@@ -2,7 +2,6 @@
 
 namespace App\Domain\Evals\Kinds\Turn\Fixtures\TradesmanMessages;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
@@ -10,9 +9,8 @@ use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention;
 use App\Domain\Conversation\Kinds\FileUser\FileUserKind;
-use App\Domain\Costs\Actions\RecordCost;
-use App\Domain\Costs\CostOrigin;
 use App\Domain\Evals\Cases\Shape;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Costs\SpokenCostSeed;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\World\Subjects\Conversation\ConversationWorldSubject;
 use App\Domain\Evals\Kinds\Turn\World\TurnWorld;
@@ -31,7 +29,7 @@ use RuntimeException;
  */
 final readonly class TradesmanMessagesFixture implements Fixture
 {
-    public function __construct(private Conversation $conversation, private Actions $actions, private Files $files) {}
+    public function __construct(private Conversation $conversation, private SpokenCostSeed $costs, private Files $files) {}
 
     public function name(): string
     {
@@ -87,13 +85,7 @@ final readonly class TradesmanMessagesFixture implements Fixture
         $description = Shape::string($fields['description'] ?? null, $prefix.'.description');
 
         return function (TurnWorld $world, string $member) use ($job, $total, $currency, $description): void {
-            $jobId = $job === null ? null : ($world->seeds->id('jobs', $job) ?? throw new RuntimeException('Pro seed_cost neexistuje zadaná zakázka.'));
-            $result = $this->actions->run(Actor::tradesman($world->companyId, $member), new RecordCost(
-                CostOrigin::Spoken, null, $jobId, null, null, $total, $currency, null, [], $description,
-            ));
-            if (! $result->ok()) {
-                throw new RuntimeException("Seed nákladu selhal: {$result->reason}");
-            }
+            $this->costs->record($world, $member, $job, $total, $currency, $description);
         };
     }
 

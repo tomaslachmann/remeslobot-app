@@ -1,18 +1,15 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import type { RequestKey } from '@/api/idempotency/RequestKey';
-import { useIdempotentWrite } from '@/api/idempotency/useIdempotentWrite';
+import { rejected } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
-import { Button } from '@/ui/controls/button/Button';
-import { Screen } from '@/ui/screen/Screen';
-import { CodeInput } from '@/ui/controls/codeInput/CodeInput';
-import { formatSeconds, useCountdown } from '@/ui/useCountdown';
+import { CodeStep, type SentCode } from '@/signIn/code/CodeStep';
 import type { PhonePurpose } from './purposes/PhonePurpose';
 import { findPhonePurpose } from './purposes/phonePurposes';
-import { requestPhoneCode, type SentPhoneCode } from './requestPhoneCode';
+import { requestPhoneCode } from './requestPhoneCode';
 
-type Props = { purposeName: string | undefined; phone: string; sent: SentPhoneCode | undefined; registrationRoute?: '/email' };
-type FormProps = Omit<Props, 'purposeName' | 'sent'> & { purpose: PhonePurpose; sent: SentPhoneCode };
+type Props = { purposeName: string | undefined; phone: string; sent: SentCode | undefined; registrationRoute?: '/email' };
+type FormProps = Omit<Props, 'purposeName' | 'sent'> & { purpose: PhonePurpose; sent: SentCode };
 
 /**
  * Kód z SMS (iOS i Android ho nabídnou z klávesnice). Po přihlášení přepne aplikaci stav sezení,
@@ -28,62 +25,24 @@ export function PhoneCodeScreen({ purposeName, sent, ...props }: Props) {
 function CodeForm({ purpose, phone, sent, registrationRoute }: FormProps) {
   const router = useRouter();
   const services = useServices();
-  const [code, setCode] = useState('');
-  const [codeLength, setCodeLength] = useState(sent.codeLength);
-  const [error, setError] = useState<string | null>(null);
-  const { remaining, restart } = useCountdown(sent.resendAfter);
-  const submitAction = useCallback(
-    (key: RequestKey, entered: string) => purpose.submit(services, phone, entered, key),
-    [purpose, services, phone],
+  const submit = useCallback(
+    async (key: RequestKey, code: string) => {
+      const outcome = await purpose.submit(services, phone, code, key);
+      if (outcome.status === 'rejected') return outcome;
+      if (outcome.status === 'consentsRequired' && registrationRoute) router.push(registrationRoute);
+    },
+    [purpose, services, phone, registrationRoute, router],
   );
-  const resendAction = useCallback((key: RequestKey) => requestPhoneCode(services.api, phone, key), [services, phone]);
-  const submit = useIdempotentWrite(submitAction);
-  const resend = useIdempotentWrite(resendAction);
+  const resend = useCallback(
+    async (key: RequestKey) => {
+      const outcome = await requestPhoneCode(services.api, phone, key);
 
-  const confirm = async () => {
-    setError(null);
-    const outcome = await submit.run(code.trim());
-    if (outcome.status === 'rejected') setError(outcome.rejection.message);
-    if (outcome.status === 'consentsRequired' && registrationRoute) router.push(registrationRoute);
-  };
-
-  const sendAgain = async () => {
-    setError(null);
-    const outcome = await resend.run();
-    // Číslo server přijal už při prvním kódu; kdyby ho teď odmítl, je to chyba obrazovky.
-    if (outcome.status !== 'sent') return setError(outcome.rejection.message);
-    setCodeLength(outcome.codeLength);
-    restart(outcome.resendAfter);
-  };
+      return outcome.status === 'invalidPhone' ? rejected(outcome.rejection) : outcome;
+    },
+    [services, phone],
+  );
 
   return (
-    <Screen
-      title="Zadej kód z SMS"
-      subtitle={`Poslali jsme ho na ${phone}.`}
-      error={error}
-      actions={
-        <>
-          <Button label="Pokračovat" onPress={() => void confirm()} disabled={code.trim() === ''} busy={submit.busy} />
-          <Button
-            label={remaining > 0 ? `Poslat znovu za ${formatSeconds(remaining)}` : 'Poslat znovu'}
-            variant="secondary"
-            onPress={() => void sendAgain()}
-            disabled={remaining > 0}
-            busy={resend.busy}
-          />
-        </>
-      }
-    >
-      <CodeInput
-        label="Kód z SMS"
-        value={code}
-        onChange={(value) => {
-          setCode(value);
-          submit.reset();
-        }}
-        length={codeLength}
-        autoFocus
-      />
-    </Screen>
+    <CodeStep title="Zadej kód z SMS" subtitle={`Poslali jsme ho na ${phone}.`} inputLabel="Kód z SMS" sent={sent} submit={submit} resend={resend} />
   );
 }

@@ -18,6 +18,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\People\Actions\SetPersonBillingDetails;
+use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
@@ -28,7 +29,7 @@ use App\Domain\Proposals\Types\CommandCall;
  * firmy z ARES“): název, adresa, IČO a DIČ, na které se mu bude fakturovat. Údaje bere Bára z `search_business_register`,
  * nebo od řemeslníka; kód je jen ověří ({@see BillingDetails::told()}) a nic nedohledává. Z volání vznikne karta
  * s odloženým příkazem {@see SetPersonBillingDetailsCommand}, po souhlasu zapíše {@see SetPersonBillingDetails}
- * za řemeslníka. Člověka určuje jistě jako `name_person` ({@see PersonTargets::certain()}). Jen v režimu řemeslník.
+ * za řemeslníka, u karty se změnou IČO {@see SetSignedPersonBillingDetails} po podpisu (#1572). Člověka určuje jistě jako `name_person` ({@see PersonTargets::certain()}). Jen v režimu řemeslník.
  *
  * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`, jako `propose_person_merge`): zakládá jen kartu.
  * Vždy karta, i když je akce „na potvrzení, dokud řemeslník oblast nepovolí“: brána v rozhovoru s řemeslníkem bere

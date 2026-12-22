@@ -71,7 +71,7 @@ function erasablePerson(Company $company, string $phone, string $email): string
     ] as $action) {
         expect(People::run($company, $action)->ok())->toBeTrue($action::class);
     }
-    $billing = new SetPersonBillingDetails($id, 'Horáková interiéry', new BusinessAddress('Lipová', '12', 'Kolín', '28002', 'CZ'), '08812349', 'CZ08812349', $version());
+    $billing = SetPersonBillingDetails::withoutSignature($id, 'Horáková interiéry', new BusinessAddress('Lipová', '12', 'Kolín', '28002', 'CZ'), '08812349', 'CZ08812349', $version());
     expect(People::run($company, $billing)->ok())->toBeTrue('fakturační údaje');
 
     return $id;
@@ -211,7 +211,7 @@ it('zápis k vymazanému člověku se odmítne a nic se mu nevrátí', function 
     'pozdní tvary jména' => [fn (string $id) => new RecordPersonNameForms($id, ERASE_FORMS)],
     'identifikátor' => [fn (string $id) => new AddPersonIdentifier($id, 'phone', '+420777000111')],
     'neověřený kontakt' => [fn (string $id) => new RecordUnverifiedContact($id, null, ['email' => 'jana@example.cz'])],
-    'fakturační údaje' => [fn (string $id, string $living, int $version) => new SetPersonBillingDetails($id, null, null, '08812349', null, $version)],
+    'fakturační údaje' => [fn (string $id, string $living, int $version) => SetPersonBillingDetails::withoutSignature($id, null, null, '08812349', null, $version)],
     'přání kanálu' => [fn (string $id) => new SetPreferredChannel($id, 'sms')],
     'role' => [fn (string $id) => new AddPersonRole($id, PersonRole::Shop)],
     'paměť' => [fn (string $id) => new RememberMemory('person', $id, 'fact', 'Má rád kávu.', 'said')],

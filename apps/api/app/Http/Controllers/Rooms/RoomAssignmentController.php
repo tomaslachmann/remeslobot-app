@@ -13,6 +13,7 @@ use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\Room;
+use App\Domain\Rooms\Unassignment\UnassignmentPreview;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Http\Requests\Rooms\OwnerRoomRequest;
@@ -107,6 +108,20 @@ final class RoomAssignmentController extends Controller
         $data = $result->data;
 
         return new RoomAssignmentResource($data);
+    }
+
+    /**
+     * Náhled vrácení přiřazení původní místnosti.
+     *
+     * Co by vrácení teď udělalo, ve tvaru jeho výsledku; nic nezmění. `moved_count` je počet zpráv, které by se vrátily, `withdrawn_messages` jsou zařazené odpovědi parťáka, které by se zastavily. Než řemeslník potvrdí, může zpráva odejít: platí až výsledek vrácení. Nepřiřazená místnost vrátí `room_not_assigned`, místnost sloučeného člověka `person_merged`.
+     *
+     * @throws Rejection
+     */
+    public function preview(Request $request, string $company, string $room): RoomUnassignmentResource
+    {
+        OwnerRoomRequest::requireOwner($request);
+
+        return new RoomUnassignmentResource(UnassignmentPreview::of(strtolower($room)));
     }
 
     /**

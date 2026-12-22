@@ -44,6 +44,18 @@ final class RoomRedirect
     }
 
     /**
+     * Místnosti bez člověka, které řemeslník přiřadil do místnosti `$roomId`, od naposledy přiřazené: jejich přiřazení
+     * jde vrátit (#479). Místnost sloučeného člověka mezi nimi není, sloučení se nevrací (#1112).
+     *
+     * @return list<Room>
+     */
+    public static function assignedTo(string $roomId): array
+    {
+        return array_values(Room::query()->where('assigned_room_id', $roomId)->whereNull('person_id')
+            ->orderByRaw('assigned_at desc nulls last')->orderByDesc('id')->get()->all());
+    }
+
+    /**
      * Aktuální místnosti k `$ids` pro výpis: jeden dotaz na krok přesměrování, ne na místnost.
      * Místnost, která ve firmě není, chybí.
      *

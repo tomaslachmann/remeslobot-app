@@ -38,7 +38,7 @@ use Tests\Support\Rules;
  * | starší znění u jiného subjektu | zbude kostra bez textu |
  * | oprava, která patří k jinému subjektu | zůstane, jen odpojená |
  * | poznámka od zákazníka, ze které paměť vznikla | bez jeho slov |
- * | dohody s rozsahem člověka, všechny verze, i na ID sloučeného | smazané, karta podle nich zůstane bez odkazu |
+ * | dohody s rozsahem člověka a jeho zakázek, všechny verze, i na ID sloučeného | smazané, karta podle nich zůstane bez odkazu |
  * | paměť k zakázce vymazaného | `person_erased` |
  * | jiný člověk, jiná firma | beze změny |
  */
@@ -223,7 +223,7 @@ it('paměť k zakázce vymazaného zákazníka se odmítne, k zakázce jiného p
         ->and(Memories::remember($a, 'Klíče pod rohožkou.', 'job', $otherJob)->ok())->toBeTrue();
 });
 
-it('dohody s rozsahem člověka zmizí se všemi verzemi, i ty na ID sloučeného; jiné rozsahy a firmy zůstanou', function () {
+it('dohody s rozsahem člověka a jeho zakázek zmizí se všemi verzemi, i ty na ID sloučeného; jiné rozsahy a firmy zůstanou', function () {
     [$a, $b] = Companies::two();
     $from = People::create($a, 'Jana H.', '+420777000222');
     $into = People::create($a, 'Jana Horáková', '+420777000111');
@@ -236,12 +236,15 @@ it('dohody s rozsahem člověka zmizí se všemi verzemi, i ty na ID sloučenéh
     People::merge($a, $from, $into);
     $never = Rules::id(Rules::agree($a, 'never_initiate', 'person', $into, Rules::COMPOSED, ['forbids' => true]));
     CompanyActions::run($a, new RunStatement("update rules set state = 'disabled_auto' where id = ?", [Rules::version($a, $never)->rule_id]));
-    $kept = [Rules::id(Rules::agree($a, 'tone', 'person', $other, 'Petrovi tykej.')), Rules::id(Rules::agree($a, 'tone', 'company', null, 'Piš stručně.'))];
+    $job = Jobs::create($a, $into);
+    $olderJob = Rules::id(Rules::agree($a, 'tone', 'job', $job, 'U Horákové vykej.'));
+    Rules::id(Rules::agree($a, 'tone', 'job', $job, 'U Horákové piš krátce.', supersedes: $olderJob));
+    $kept = [Rules::id(Rules::agree($a, 'tone', 'person', $other, 'Petrovi tykej.')), Rules::id(Rules::agree($a, 'tone', 'job', Jobs::create($a, $other), 'U Petra piš krátce.')), Rules::id(Rules::agree($a, 'tone', 'company', null, 'Piš stručně.'))];
     $keptRows = array_map(fn (string $id) => Rules::stored($a, $id), $kept);
     Rules::id(Rules::agree($b, 'tone', 'person', People::create($b, 'Jana Horáková', '+420777000111'), 'Paní Horákové vykej.'));
     $theirsBefore = [erasureTable($b, 'rules'), erasureTable($b, 'rule_versions')];
     $endedBefore = count(CompanyActions::events($a, 'rule.ended'));
-    expect(Rules::count($a))->toBe(7);
+    expect(Rules::count($a))->toBe(10);
 
     eraseWithDomains($a, $into);
 
@@ -249,7 +252,7 @@ it('dohody s rozsahem člověka zmizí se všemi verzemi, i ty na ID sloučenéh
     expect(array_column(erasureTable($a, 'rule_versions'), 'id'))->toBe($kept)
         ->and(array_map(fn (string $id) => Rules::stored($a, $id), $kept))->toBe($keptRows)
         ->and(array_column(erasureTable($a, 'rules'), 'id'))->toEqualCanonicalizing(array_column($keptRows, 'rule_id'))
-        ->and(array_map(fn (array $event) => $event['payload']['kind'], $ended))->toBe(['tone'])
+        ->and(array_map(fn (array $event) => $event['payload']['kind'], $ended))->toBe(['tone', 'tone'])
         ->and([erasureTable($b, 'rules'), erasureTable($b, 'rule_versions')])->toBe($theirsBefore);
 });
 

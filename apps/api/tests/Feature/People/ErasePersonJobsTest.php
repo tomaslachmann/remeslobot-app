@@ -22,6 +22,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Rules;
 
 /*
  * Šev 1 (#296, díl B2): krok výmazu zakázek přes `ErasePerson` a stráž zápisu k zakázce vymazaného zákazníka.
@@ -33,7 +34,7 @@ use Tests\Support\People;
  * | stav a důvod uzavření | beze změny |
  * | poznámky kontaktních osob jeho zakázky | smazané, osoby zůstanou |
  * | poznámka u zakázky, kde je jen kontaktní osobou | smazaná, zakázka beze změny |
- * | nový název, adresa, zápis poptávky, poznámka k uzavření nebo ke kontaktu | `person_erased` |
+ * | nový název, adresa, zápis poptávky, poznámka k uzavření nebo ke kontaktu, dohoda | `person_erased` |
  * | změna stavu bez poznámky | projde |
  * | zakázka jiného zákazníka, jiná firma | beze změny |
  */
@@ -162,6 +163,18 @@ it('poznámku k uzavření odmítne i automatický přechod', function () {
 
     expect($result->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
         ->and(Jobs::load($a, $job)->status)->toBe(JobStatus::Enquiry);
+});
+
+it('dohoda k zakázce vymazaného nevznikne, k zakázce jiného zákazníka ano', function () {
+    [$a] = Companies::two();
+    $erased = People::create($a, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($a, $erased);
+    $otherJob = Jobs::create($a, People::create($a, 'Petr Malý', '+420777000222'));
+    eraseJobCustomer($a, $erased);
+
+    expect(Rules::agree($a, 'tone', 'job', $job, 'Paní Horákové vykej.')->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
+        ->and(Rules::count($a))->toBe(0)
+        ->and(Rules::agree($a, 'tone', 'job', $otherJob, 'U Petra piš krátce.')->ok())->toBeTrue();
 });
 
 it('stav zakázky vymazaného měnit jde, bez poznámky', function () {

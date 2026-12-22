@@ -4,6 +4,7 @@ namespace App\Domain\Rules\Scopes\Job;
 
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\Scopes\ScopeType;
 
@@ -22,8 +23,14 @@ final readonly class JobScopeType implements ScopeType
         return 4;
     }
 
+    /**
+     * K zakázce vymazaného zákazníka dohoda nevznikne (`person_erased`, #296): věta by ho mohla znovu jmenovat. Zámek
+     * zákazníka drží do konce transakce zápisu dohody, takže souběžný výmaz počká.
+     */
     public function scopeId(?string $scopeId, string $companyId): string
     {
+        JobCustomer::refuseErased((string) $scopeId);
+
         return AggregateLookup::find(Job::class, (string) $scopeId)->id;
     }
 

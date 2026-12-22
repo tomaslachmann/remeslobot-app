@@ -77,7 +77,10 @@ final readonly class LocalObjectStore implements ObjectStore
     public function cleanupTemporaryFiles(int $olderThan, int $limit = 500): int
     {
         $removed = 0;
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS));
+        // Adresář, který někdo během průchodu smaže (rozdělaný export v `exports/`), se přeskočí.
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::LEAVES_ONLY, \RecursiveIteratorIterator::CATCH_GET_CHILD,
+        );
         foreach ($iterator as $file) {
             if (! $file instanceof \SplFileInfo) {
                 continue;

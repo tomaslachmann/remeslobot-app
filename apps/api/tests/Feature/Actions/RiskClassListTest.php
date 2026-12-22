@@ -192,6 +192,10 @@ function approvedActionClasses(): array
         'App\Domain\Drawer\Searches\Actions\CancelDrawerSearch' => ['customer_never', 'free'],
         // Otázka z lišty v Šuplíku (#848): založí hledání a tah, ven nejde nic; strana zákazníka se do šuplíku neptá.
         'App\Domain\Drawer\Searches\Actions\StartDrawerSearch' => ['customer_never', 'free'],
+        // Export dat firmy (#71): výsledek zapisuje jen systém (`system_required`); spuštění je volné za uživatele, nic nejde
+        // ven a archiv si stáhne jen člen firmy, zákazník nikdy. Třídy zvolila implementace.
+        'App\Domain\Exports\Actions\FinishExport' => $untilGranted,
+        'App\Domain\Exports\Actions\StartExport' => $people,
         'App\Domain\Files\Internal\Actions\AttachFile' => $untilGranted,
         'App\Domain\Files\Internal\Actions\DeferRecovery' => $untilGranted,
         'App\Domain\Files\Internal\Actions\DeleteFile' => $untilGranted,

@@ -38,18 +38,26 @@ final readonly class PeoplePart implements ExportPart
     {
         $archive->addText('people.json', (new RecordsFile($system))->add(
             fn () => PersonMerge::withoutMerged(Person::query()->with(['identifiers', 'roles'])),
-            fn (Collection $people, Timezone $timezone) => array_values($people->map(fn (Person $person) => self::record($person, $timezone))->all()),
+            function (Collection $people, Timezone $timezone): array {
+                // Do koho se někdo sloučil, řekne jeden dotaz na dávku; celý řetěz se čte jen u těch pár lidí.
+                $merged = PersonMerge::query()->whereIn('into_person_id', $people->modelKeys())->pluck('into_person_id')->flip();
+
+                return array_values($people->map(fn (Person $person) => self::record($person, $merged->has($person->id) ? PersonMerge::mergedInto($person->id) : [], $timezone))->all());
+            },
         )->json());
     }
 
-    /** @return array<string, mixed> */
-    private static function record(Person $person, Timezone $timezone): array
+    /**
+     * @param  list<string>  $previousIds  lidé, kteří se do tohoto sloučili
+     * @return array<string, mixed>
+     */
+    private static function record(Person $person, array $previousIds, Timezone $timezone): array
     {
         $unverified = $person->unverified_contacts ?? [];
 
         return [
             'address' => RecordsFile::address(PeopleRecordKind::NAME, $person->id),
-            'previous_addresses' => array_map(fn (string $id) => RecordsFile::address(PeopleRecordKind::NAME, $id), PersonMerge::mergedInto($person->id)),
+            'previous_addresses' => array_map(fn (string $id) => RecordsFile::address(PeopleRecordKind::NAME, $id), $previousIds),
             'kind' => $person->kind->value,
             'name' => $person->display_name,
             ...$person->nameShapes(),

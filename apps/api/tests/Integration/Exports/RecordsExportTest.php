@@ -6,7 +6,9 @@ use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
+use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\Parts\ExportParts;
 use App\Domain\Exports\Parts\RecordsFile;
 use App\Domain\Files\Files;
@@ -14,11 +16,15 @@ use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Briefs\BriefSide;
+use App\Domain\Memories\HeldMemories;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Rules\Actions\EndRule;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -33,6 +39,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
 use Tests\Support\PriceList;
+use Tests\Support\Proposals;
 use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
@@ -72,8 +79,15 @@ function exportedFiles(Company $company): array
     }
     expect($archive->missingCount())->toBe(0);
     $store->publish($company->id, $export, $archive, now()->addDay());
+
+    return publishedFiles($company, $export);
+}
+
+/** @return array<string, string> soubor => obsah zveřejněného archivu */
+function publishedFiles(Company $company, string $export): array
+{
     $zip = new ZipArchive;
-    expect($zip->open((string) $store->find($company->id, $export), ZipArchive::CHECKCONS))->toBeTrue();
+    expect($zip->open((string) app(ArchiveStore::class)->find($company->id, $export), ZipArchive::CHECKCONS))->toBeTrue();
     $files = [];
     for ($i = 0; $i < $zip->numFiles; $i++) {
         $files[(string) $zip->getNameIndex($i)] = (string) $zip->getFromIndex($i);
@@ -87,6 +101,31 @@ function exportedFiles(Company $company): array
 function exportedRecords(Company $company, string $file): array
 {
     return json_decode(exportedFiles($company)[$file], true, flags: JSON_THROW_ON_ERROR);
+}
+
+/**
+ * Účtenka z fotky s přečtenými položkami `$lines` (pořadí => název).
+ *
+ * @param  array<int, string>  $lines
+ * @return array{string, string} ID nákladu a fotky
+ */
+function exportReceipt(Company $company, Actor $owner, string $supplier, array $lines): array
+{
+    $photo = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png($supplier)), 'company', $company->id, 'communication');
+    $cost = exportSetup($company, new RecordCost(CostOrigin::ReceiptPhoto, $photo, null, $supplier, '2027-02-20', 123450, 'CZK', 21425, []), $owner)['cost_id'];
+    foreach ($lines as $position => $name) {
+        exportReceiptLine($company, $cost, $photo, $position, $name);
+    }
+
+    return [$cost, $photo];
+}
+
+function exportReceiptLine(Company $company, string $cost, string $photo, int $position, string $name): void
+{
+    expect(CompanyActions::run($company, new InsertRow('cost_receipt_lines', [
+        'id' => (string) Str::uuid7(), 'company_id' => $company->id, 'cost_id' => $cost, 'file_id' => $photo, 'position' => $position, 'name' => $name,
+        'quantity' => '1', 'unit' => 'piece', 'unit_price' => 100, 'total' => 100, 'unclear_fields' => '[]', 'created_at' => now(),
+    ]))->ok())->toBeTrue();
 }
 
 /** Akce řemeslníka, která musí projít. */
@@ -266,7 +305,21 @@ it('paměť: zapomenutá i opravená je kostra bez textu, peníze v ní jsou', f
     expect(exportedFiles($this->company)['memories.json'])->not->toContain('kočku')->not->toContain('Tajemství');
 });
 
-it('paměť o řemeslníkovi je v exportu, jen dokud je ve firmě sám', function () {
+it('HeldMemories::forExport(): text toho, co Bára nedrží, nevydá už dotaz, ani když ho databáze ještě má', function () {
+    $old = Memories::id(Memories::remember($this->company, 'Má kočku.'));
+    $new = Memories::id(Memories::remember($this->company, 'Má psa.', supersedes: $old));
+    $forgotten = Memories::id(Memories::remember($this->company, 'Tajemství.'));
+    Memories::forget($this->company, $forgotten);
+    expect(Memories::stored($this->company, $old)['text'])->toBe('Má kočku.');
+
+    $memories = CompanyContext::run($this->company->id, fn () => HeldMemories::forExport()->get());
+
+    expect($memories->pluck('text', 'id')->all())->toEqualCanonicalizing([$old => null, $new => 'Má psa.', $forgotten => null])
+        ->and($memories->firstWhere('id', $new)?->text)->toBe('Má psa.')
+        ->and(array_keys($memories->firstWhere('id', $old)?->getAttributes() ?? []))->not->toContain('origin_ref', 'invocation_id');
+});
+
+it('paměť o řemeslníkovi je v exportu, jen dokud je ve firmě sám; o tom, kdo už aktivním členem není, v něm není', function () {
     $user = Companies::user();
     Companies::addMember($this->company, $user);
     Memories::id(Memories::remember($this->company, 'Mezi 12 a 13 má klid.', 'tradesman', $user->id));
@@ -274,8 +327,14 @@ it('paměť o řemeslníkovi je v exportu, jen dokud je ve firmě sám', functio
     $alone = exportedRecords($this->company, 'memories.json');
     expect($alone)->toHaveCount(1)->and($alone[0])->toMatchArray(['text' => 'Mezi 12 a 13 má klid.', 'subject' => 'tradesman', 'member' => $user->name]);
 
-    Companies::addMember($this->company, Companies::user());
+    $colleague = Companies::user();
+    Companies::addMember($this->company, $colleague);
+    Memories::id(Memories::remember($this->company, 'Ráno nemluví.', 'tradesman', $colleague->id));
     expect(exportedRecords($this->company, 'memories.json'))->toBe([]);
+
+    // Odchod člena aplikace zatím neumí a řádek členství s pamětí smazat nejde: neaktivní člen je jen stav v databázi.
+    expect(CompanyActions::run($this->company, new RunStatement("update memberships set state = 'pending' where user_id = ?", [$colleague->id]))->ok())->toBeTrue();
+    expect(exportedRecords($this->company, 'memories.json'))->toBe($alone);
 });
 
 it('náklady: účtenka s položkami v haléřích a zrušený náklad s časem zrušení', function () {
@@ -355,14 +414,61 @@ it('cizí firma: v exportu není nic z jejích záznamů', function () {
     expect(exportedFiles($this->company))->toBe(array_fill_keys(RECORD_FILES, "[]\n"));
 });
 
-it('víc záznamů než jedna dávka: každý právě jednou', function () {
+it('víc záznamů než jedna dávka: každý právě jednou a od nejstaršího i přes hranici dávky', function () {
     $count = RecordsFile::CHUNK + 1;
+    // Vloží se od nejnovějšího, takže správné pořadí nedá uložení v tabulce, jen řazení podle ID (UUID v7).
+    $ids = array_map(fn (int $n) => (string) Str::uuid7(now()->addSeconds($n)), range(1, $count));
     CompanyActions::run($this->company, new RunStatement(
-        "insert into price_list_items (id, company_id, name, unit, unit_price, currency, state, origin, created_at, updated_at) select gen_random_uuid(), ?, 'Položka ' || n, 'piece', n, 'CZK', 'unconfirmed', 'manual', now(), now() from generate_series(1, {$count}) n",
-        [$this->company->id],
+        "insert into price_list_items (id, company_id, name, unit, unit_price, currency, state, origin, created_at, updated_at) select id::uuid, ?, 'Položka ' || n, 'piece', n, 'CZK', 'unconfirmed', 'manual', now(), now() from unnest(string_to_array(?, ',')) with ordinality as items(id, n) order by n desc",
+        [$this->company->id, implode(',', $ids)],
     ));
 
-    $prices = array_column(exportedRecords($this->company, 'price_list.json'), 'unit_price');
+    expect(array_column(exportedRecords($this->company, 'price_list.json'), 'unit_price'))->toBe(range(1, $count));
+});
 
-    expect($prices)->toEqualCanonicalizing(range(1, $count));
+it('sloučení, položky účtenek a popisky dohod se čtou po dávce, ne dotazem na záznam', function () {
+    $user = Companies::user();
+    Companies::addMember($this->company, $user);
+    $owner = Actor::tradesman($this->company->id, $user->id);
+    $person = People::create($this->company, 'Jana Horáková', '777000111');
+    $other = People::create($this->company, 'Petr Malý', '777000222');
+    Rules::id(Rules::agree($this->company, 'free', 'person', $other, 'Malému piš.'));
+    Rules::id(Rules::agree($this->company, 'free', 'person', $person, 'Horákové volej až odpoledne.'));
+    Rules::id(Rules::agree($this->company, 'free', 'person', $person, 'U Horákové se zouvej.'));
+    [$first] = exportReceipt($this->company, $owner, 'Hornbach', [2 => 'Lišta', 1 => 'Lepidlo']);
+    [, $photo] = exportReceipt($this->company, $owner, 'Stavebniny', [1 => 'Písek']);
+    exportReceipt($this->company, $owner, 'Bauhaus', []);
+    // Položka z fotky, kterou náklad už nemá.
+    exportReceiptLine($this->company, $first, $photo, 1, 'Z jiné fotky');
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    $files = exportedFiles($this->company);
+
+    $reads = fn (string ...$parts): int => count(array_filter($queries, fn (string $sql) => array_filter($parts, fn (string $part) => ! str_contains($sql, $part)) === []));
+    expect($reads('from "cost_receipt_lines"'))->toBe(1)
+        ->and($reads('from "person_merges"', '"into_person_id" in ('))->toBe(1)
+        ->and(count(array_filter($queries, fn (string $sql) => str_contains($sql, 'from "persons"') && str_ends_with($sql, 'limit 1'))))->toBe(2, 'jeden dotaz na každého ze dvou lidí, ne na každou ze tří dohod');
+    expect(array_map(fn (array $cost) => array_column($cost['receipt_lines'], 'name'), json_decode($files['costs.json'], true)))->toBe([['Lepidlo', 'Lišta'], ['Písek'], []])
+        ->and(array_map(fn (array $agreement) => strtok($agreement['applies_to'], ' '), json_decode($files['agreements.json'], true)))->toBe(['Petr', 'Jana', 'Jana']);
+});
+
+it('celá cesta: úloha exportu složí archiv se všemi soubory a daty firmy', function () {
+    Queue::fake();
+    $userId = Proposals::tradesman($this->company);
+    $person = People::create($this->company, 'Jana Horáková', '777000111');
+    $job = Jobs::create($this->company, $person, 'Koupelna', 'Lipová 12, Kolín');
+    $old = Memories::id(Memories::remember($this->company, 'Má kočku.', 'person', $person));
+    Memories::id(Memories::remember($this->company, 'Má psa.', 'person', $person, supersedes: $old));
+    $export = exportSetup($this->company, new StartExport, Actor::tradesman($this->company->id, $userId))['export_id'];
+
+    app()->call([new BuildExport($this->company->id, $export), 'handle']);
+
+    $files = publishedFiles($this->company, $export);
+    expect(array_keys($files))->toBe(RECORD_FILES)
+        ->and(array_column(json_decode($files['people.json'], true), 'name', 'address'))->toBe(["people/{$person}" => 'Jana Horáková'])
+        ->and(array_column(json_decode($files['jobs.json'], true), 'customer', 'address'))->toBe(["jobs/{$job}" => "people/{$person}"])
+        ->and(array_column(json_decode($files['memories.json'], true), 'text'))->toBe([null, 'Má psa.']);
 });

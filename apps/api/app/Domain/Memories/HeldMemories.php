@@ -37,13 +37,16 @@ final class HeldMemories
     }
 
     /**
-     * Paměť pro export dat firmy (#1621), i ta, kterou Bára už nedrží: u té smí export vydat jen kostru, text ne
-     * (ADR 0040), i když ho starší znění v databázi ještě má.
+     * Paměť pro export dat firmy (#1621), i ta, kterou Bára už nedrží: z té je tu jen kostra. Text jí vyprázdní už dotaz
+     * (ADR 0040), i když ho starší znění v databázi ještě má, takže ho volající vydat nemůže. Sloupce jsou vyjmenované:
+     * odkaz na zdroj a záznam příkazu do exportu nepatří.
      *
      * @return Builder<Memory>
      */
     public static function forExport(): Builder
     {
-        return MemoryAudience::everyMember()->hears(Memory::query());
+        return MemoryAudience::everyMember()->hears(Memory::query())
+            ->select(['id', 'kind', 'subject_type', 'person_id', 'job_id', 'user_id', 'origin', 'about_money', 'created_at', 'valid_until', 'forgotten_at', 'supersedes_id'])
+            ->selectRaw('case when forgotten_at is null then text end as text');
     }
 }

@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Collection;
  * Co si Bára pamatuje (#1621), `memories.json`. Čí paměť v archivu smí být, říká {@see HeldMemories::forExport()}.
  *
  * Co Bára už nedrží (`forgotten_at`), je jen kostra bez textu (ADR 0040), i starší znění, které nahradila oprava a které
- * text v databázi ještě má: řemeslníkovi se neukáže nikde jinde, takže ani tady.
+ * text v databázi ještě má: řemeslníkovi se neukáže nikde jinde, takže ani tady. Text vyprázdní už dotaz, část ho jen čte.
  */
 final readonly class MemoriesPart implements ExportPart
 {
@@ -43,7 +43,7 @@ final readonly class MemoriesPart implements ExportPart
                 return array_values($memories->map(fn (Memory $memory) => [
                     'address' => RecordsFile::address(MemoriesRecordKind::NAME, $memory->id),
                     'kind' => $memory->kind->value,
-                    'text' => $memory->forgotten_at === null ? $memory->text : null,
+                    'text' => $memory->text,
                     'subject' => $memory->subject_type->value,
                     'person' => RecordsFile::address(PeopleRecordKind::NAME, $memory->person_id),
                     'job' => RecordsFile::address(JobsRecordKind::NAME, $memory->job_id),

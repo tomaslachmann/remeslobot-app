@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Collection;
  * podle `cancelled_at`. `file_id` je ID fotky účtenky.
  *
  * TODO(#1622): až budou v exportu soubory, `file_id` povede na soubor v archivu.
+ *
+ * @phpstan-import-type StoredLine from ReceiptLines
  */
 final readonly class CostsPart implements ExportPart
 {
@@ -37,12 +39,19 @@ final readonly class CostsPart implements ExportPart
     {
         $archive->addText('costs.json', (new RecordsFile($system))->add(
             fn () => Cost::query(),
-            fn (Collection $costs, Timezone $timezone) => array_values($costs->map(fn (Cost $cost) => self::record($cost, $timezone))->all()),
+            function (Collection $costs, Timezone $timezone): array {
+                $lines = ReceiptLines::ofCosts(array_values($costs->map(fn (Cost $cost) => $cost->id)->all()));
+
+                return array_values($costs->map(fn (Cost $cost) => self::record($cost, $lines[$cost->id] ?? [], $timezone))->all());
+            },
         )->json());
     }
 
-    /** @return array<string, mixed> */
-    private static function record(Cost $cost, Timezone $timezone): array
+    /**
+     * @param  list<StoredLine>  $lines
+     * @return array<string, mixed>
+     */
+    private static function record(Cost $cost, array $lines, Timezone $timezone): array
     {
         return [
             'address' => RecordsFile::address(CostsRecordKind::NAME, $cost->id),
@@ -65,7 +74,7 @@ final readonly class CostsPart implements ExportPart
                 'unit_price' => $line['unit_price'],
                 'total' => $line['total'],
                 'unclear_fields' => $line['unclear'],
-            ], $cost->file_id === null ? [] : ReceiptLines::stored($cost->id, $cost->file_id)),
+            ], $lines),
             'created_at' => RecordsFile::instant($cost->created_at, $timezone),
             'cancelled_at' => RecordsFile::instant(DatabaseTime::parse($cost->cancelled_at), $timezone),
         ];

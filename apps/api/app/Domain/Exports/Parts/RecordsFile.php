@@ -21,6 +21,10 @@ use LogicException;
  *
  * Čte po dávkách podle ID, každou ve vlastním kontextu firmy aktéra, takže transakce nevisí po celé skládání a cizí
  * firmu nevydá ani `BelongsToCompany`, ani RLS.
+ *
+ * Mez: hotový soubor je celý v paměti (při skládání krátce dvakrát), protože archiv komprimuje jen text předaný vcelku;
+ * stream ukládá bez komprese, je pro PDF a fotky. Na záznamy (tisíce řádků, odhadem jednotky až desítky MB) to stačí,
+ * na zprávy ne: ty musí #1622 zapisovat po částech.
  */
 final class RecordsFile
 {

@@ -37,15 +37,20 @@ final readonly class AgreementsPart implements ExportPart
     {
         $archive->addText('agreements.json', (new RecordsFile($system))->add(
             fn () => RuleVersion::query()->select('rule_versions.*')->selectRaw('lower(valid_during) as valid_from, upper(valid_during) as valid_until'),
-            fn (Collection $versions, Timezone $timezone) => array_values($versions->map(fn (RuleVersion $version) => $this->record($version, $timezone))->all()),
+            function (Collection $versions, Timezone $timezone): array {
+                // Popisek téhož rozsahu se v dávce čte jednou, ať ho má dohod a verzí kolik chce.
+                $labels = $versions->unique(self::scopeKey(...))
+                    ->mapWithKeys(fn (RuleVersion $version) => [self::scopeKey($version) => $this->scopes->get($version->scope_type)->label($version->scope_id)]);
+
+                return array_values($versions->map(fn (RuleVersion $version) => $this->record($version, (string) $labels->get(self::scopeKey($version)), $timezone))->all());
+            },
         )->json());
     }
 
     /** @return array<string, mixed> */
-    private function record(RuleVersion $version, Timezone $timezone): array
+    private function record(RuleVersion $version, string $appliesTo, Timezone $timezone): array
     {
-        $scope = $this->scopes->get($version->scope_type);
-        $scopeKind = $scope->recordKind();
+        $scopeKind = $this->scopes->get($version->scope_type)->recordKind();
 
         return [
             'address' => RecordsFile::address(AgreementsRecordKind::NAME, $version->id),
@@ -55,11 +60,16 @@ final readonly class AgreementsPart implements ExportPart
             'params' => json_decode($version->params, flags: JSON_THROW_ON_ERROR),
             'scope_type' => $version->scope_type,
             'scope' => $scopeKind === null ? $version->scope_id : RecordsFile::address($scopeKind, $version->scope_id),
-            'applies_to' => $scope->label($version->scope_id),
+            'applies_to' => $appliesTo,
             'origin' => $version->origin->value,
             'valid_from' => RecordsFile::instant(DatabaseTime::parse($version->getAttribute('valid_from')), $timezone),
             'valid_until' => RecordsFile::instant(DatabaseTime::parse($version->getAttribute('valid_until')), $timezone),
             'replaces' => RecordsFile::address(AgreementsRecordKind::NAME, $version->supersedes_id),
         ];
+    }
+
+    private static function scopeKey(RuleVersion $version): string
+    {
+        return "{$version->scope_type}/{$version->scope_id}";
     }
 }

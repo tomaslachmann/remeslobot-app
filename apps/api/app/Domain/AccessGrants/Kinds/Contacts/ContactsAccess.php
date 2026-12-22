@@ -5,7 +5,6 @@ namespace App\Domain\AccessGrants\Kinds\Contacts;
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\ForgetsData;
 use App\Domain\AccessGrants\Kinds\GrantsOnCard;
-use App\Domain\AccessGrants\Kinds\NotUsedYet;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Contacts\Contacts;
 use App\Support\Tenancy\UserContext;
@@ -16,21 +15,12 @@ use App\Support\Tenancy\UserContext;
  * čísel a odpovědi na otázky zůstávají a dál působí. Posun verze řekne telefonu, že má seznam poslat znovu celý, až
  * přístup zase dá.
  *
- * TODO(#238): telefon kontakty zatím nenačítá; až bude, odebrat {@see NotUsedYet}.
- * TODO(#1636): mobil po odebrání nesynchronizuje; server synchronizaci kontaktů (`SyncContacts`, #238) podle
- * přístupu nehlídá, takže telefon s oprávněním OS by hashe po odebrání nahrál znovu.
+ * Telefon kontakty synchronizuje jen s uděleným přístupem (#238). Server synchronizaci (`SyncContacts`) podle přístupu
+ * nehlídá: brání tomu jen aplikace.
  */
-final readonly class ContactsAccess implements AccessKind, ForgetsData, GrantsOnCard, NotUsedYet
+final readonly class ContactsAccess implements AccessKind, ForgetsData, GrantsOnCard
 {
     public const string NAME = 'contacts';
-
-    /** TODO(#746): změna textu pro model bez evalu. */
-    private const string NOTE = 'kontakty zatím nečteš';
-
-    public function note(): string
-    {
-        return self::NOTE;
-    }
 
     public function name(): string
     {

@@ -344,7 +344,7 @@ it('tah řemeslníka nese stav přístupů a jestli je smí nabídnout, z téže
     expect($access)->toBe([
         'notifications' => ['state' => 'offered', 'can_offer' => false],
         'calendar' => ['state' => 'declined', 'can_offer' => false],
-        'contacts' => ['state' => 'granted', 'can_offer' => false, 'note' => 'kontakty zatím nečteš'],
+        'contacts' => ['state' => 'granted', 'can_offer' => false],
         'call_forwarding' => ['state' => 'none', 'can_offer' => true],
     ])
         // Složka nese i čekající nabídku (`since`), nabídnout znovu ale nejde.

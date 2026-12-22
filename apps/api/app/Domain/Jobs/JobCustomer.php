@@ -23,6 +23,12 @@ final class JobCustomer
         return AggregateLookup::find(Job::class, $jobId)->customer_person_id;
     }
 
+    /** Je zákazník zakázky vymazaný (#296)? Jen pro čtení, bez zámku; zakázka, která ve firmě není, ne. */
+    public static function erased(string $jobId): bool
+    {
+        return Job::query()->whereKey($jobId)->whereHas('customer', fn (Builder $customer) => $customer->whereNotNull('erased_at'))->exists();
+    }
+
     /**
      * Odmítne krok, který by u zamčené zakázky `$job` vymazaného zákazníka znovu něco otevřel (`person_erased`, #296):
      * znovuotevření zakázky a odeslání nabídky. Zákazníka nezamyká: souběžný výmaz čeká na zámek zakázky a co krok
@@ -33,12 +39,6 @@ final class JobCustomer
     public static function refuseReopening(Job $job): void
     {
         UnmergedPerson::refuseErased($job->customer()->firstOrFail());
-    }
-
-    /** Je zákazník zakázky vymazaný (#296)? Jen pro čtení, bez zámku; zakázka, která ve firmě není, ne. */
-    public static function erased(string $jobId): bool
-    {
-        return Job::query()->whereKey($jobId)->whereHas('customer', fn (Builder $customer) => $customer->whereNotNull('erased_at'))->exists();
     }
 
     /**

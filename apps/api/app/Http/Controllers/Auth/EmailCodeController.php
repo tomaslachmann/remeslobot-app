@@ -36,14 +36,13 @@ final class EmailCodeController extends Controller
     /**
      * Ověří kód z e-mailu a vydá jednorázový doklad o ověření.
      *
-     * Doklad `email_proof` platí jednou, krátce (`expires_in`) a jen pro tento e-mail. Registrace ho zatím
-     * nežádá.
+     * Doklad `email_proof` platí jednou, krátce (`expires_in`) a jen pro tento e-mail. Registrace ho bere
+     * v `email_proof`; jestli ho žádá, určuje nastavení serveru.
      */
     public function confirm(Request $request, VerificationCodes $codes, SignInNonces $nonces): JsonResponse
     {
         $request->validate(['email' => ['required', 'string', 'max:254'], 'code' => ['required', 'string', 'max:16']]);
         try {
-            // TODO(#210): díl C doklad spotřebuje v registraci přes SignInNonces::consume se stejným e-mailem (`AccountEmail`).
             $proof = $codes->verify(
                 EmailCodeChannel::NAME,
                 $request->string('email')->value(),

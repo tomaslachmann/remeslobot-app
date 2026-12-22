@@ -10,8 +10,8 @@ namespace App\Domain\Events;
 interface TellsConversation extends EventType
 {
     /**
-     * Fakta pro Báru o tom, co řemeslník udělal: co a čeho se to týká. Kdy to bylo, doplní jádro z události pro všechny
-     * typy stejně, typ čas úkonu nevrací. Volá se při zápisu záznamu (událost bez faktů ho nedostane) a pak při každém
+     * Fakta pro Báru o tom, co řemeslník udělal: co a čeho se to týká. Kdo to udělal a kdy, doplní jádro pro všechny
+     * typy stejně; typ to nevrací a přepsat to neumí. Volá se při zápisu záznamu (událost bez faktů ho nedostane) a pak při každém
      * čtení rozhovoru, pro všechny události typu najednou, ve firmě událostí.
      *
      * Závazně (hlídá `tests/Arch/TellsConversationTest`):

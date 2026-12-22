@@ -22,6 +22,12 @@ final readonly class OpenAccessOffer
 
     public function __construct(private Proposals $proposals) {}
 
+    /** Čeká na člena `$userId` karta nabídky přístupu `$access`? Pak se o udělení Bára dozví z odpovědi na ni. */
+    public function waiting(string $userId, string $access): bool
+    {
+        return $this->card($userId, $access) !== null;
+    }
+
     /**
      * Vyřídí kartu nabídky přístupu `$access` v rozhovoru člena `$actor`, když čeká; bez karty nic. Klíč odpovědi je odvozený
      * od klíče požadavku z telefonu, ať opakování požadavku kartu nevyřizuje podruhé.
@@ -30,9 +36,8 @@ final readonly class OpenAccessOffer
      */
     public function allowed(Actor $actor, string $access, string $idempotencyKey): void
     {
-        $id = Proposal::query()->where('group_key', AccessOfferContent::groupKey((string) $actor->id, $access))
-            ->whereIn('status', ProposalStatus::open())->value('id');
-        if (! is_string($id)) {
+        $id = $this->card((string) $actor->id, $access);
+        if ($id === null) {
             return;
         }
         try {
@@ -45,5 +50,13 @@ final readonly class OpenAccessOffer
         if ($code !== null && $code !== self::ALREADY_DECIDED) {
             Log::warning('Zapnutí přístupu z Účtu nevyřídilo kartu nabídky.', ['proposal' => $id, 'access' => $access, 'code' => $code]);
         }
+    }
+
+    private function card(string $userId, string $access): ?string
+    {
+        $id = Proposal::query()->where('group_key', AccessOfferContent::groupKey($userId, $access))
+            ->whereIn('status', ProposalStatus::open())->value('id');
+
+        return is_string($id) ? $id : null;
     }
 }

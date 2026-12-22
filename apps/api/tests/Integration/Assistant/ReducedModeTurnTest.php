@@ -38,6 +38,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
+use Tests\Support\Subscriptions;
 use Tests\Support\Users\NamedMembers;
 
 /*
@@ -110,8 +111,9 @@ function receiptSent(): array
     return array_map(fn (array $sent) => ['template' => RecordingOutbound::template($sent['message']), 'key' => $sent['key']], RecordingOutbound::$sent);
 }
 
-it('v úsporném režimu s jakýmkoli důvodem: model se nezavolá, zákazník jen potvrzení příjmu a řemeslník předání', function (string $reason) {
+it('v úsporném režimu s jakýmkoli důvodem: model se nezavolá, zákazník jen potvrzení příjmu a řemeslník předání', function (string $reason, bool $payments) {
     $a = Companies::create('Hájek instalatérství');
+    Subscriptions::payments($payments);
     CompanyActions::run($a, SwitchReducedMode::enter($reason));
     $model = FakeModel::swap([]);
 
@@ -125,7 +127,11 @@ it('v úsporném režimu s jakýmkoli důvodem: model se nezavolá, zákazník j
         ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith(RECEIPT_TEXT)
         ->and(receiptOrigins($a, $room))->toBe([[ReceiptConfirmationTemplate::NAME, 'handoff']])
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'reduced_mode', customerNotified: true)]);
-})->with([HardCapReason::NAME, TrialEndReason::NAME, PaymentFailedReason::NAME]);
+})->with([
+    [HardCapReason::NAME, false],
+    [TrialEndReason::NAME, true],
+    [PaymentFailedReason::NAME, true],
+]);
 
 it('potvrzení jednou za den firmy: další tahy téhož dne bez modelu a bez zprávy, řemeslník předání ke každému', function () {
     $a = Companies::create('Hájek instalatérství');
@@ -154,6 +160,7 @@ it('potvrzení počítá den firmy v jejím pásmu, ne den UTC', function (strin
     $this->travelTo(CarbonImmutable::parse('2026-11-17 00:30', $zone));
     Turns::startAt(CarbonImmutable::parse('2026-11-17 00:30', $zone));
     $a = Companies::create('Hájek instalatérství');
+    Subscriptions::payments();
     CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
     FakeModel::swap([]);
     [$room] = receiptRun($a);
@@ -300,6 +307,7 @@ it('potvrzení v jiné místnosti se nepočítá: zákazník je místnost jako u
 it('hovor (tah phone) v úsporném režimu model nezavolá a zákazník dostane potvrzení příjmu', function () {
     PhoneTestMode::register();
     $a = Companies::create('Hájek instalatérství');
+    Subscriptions::payments();
     CompanyActions::run($a, SwitchReducedMode::enter(PaymentFailedReason::NAME));
     $room = (string) Rooms::sms($a, RECEIPT_PHONE, 'Dobrý den, kape mi baterie.')->roomId;
     $model = FakeModel::swap([]);
@@ -316,6 +324,7 @@ it('hovor (tah phone) v úsporném režimu model nezavolá a zákazník dostane 
 
 it('převzatý tah po pádu dopadne stejně: jedno potvrzení příjmu, model se nezavolá', function () {
     $a = Companies::create('Hájek instalatérství');
+    Subscriptions::payments();
     CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
     $model = FakeModel::swap([]);
     $room = (string) Rooms::sms($a, RECEIPT_PHONE, 'Dobrý den, kape mi baterie.')->roomId;

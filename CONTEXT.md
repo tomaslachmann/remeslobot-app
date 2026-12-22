@@ -662,9 +662,14 @@ _Kód_: Conversation
 _Avoid_: chat, vlákno, thread
 
 **Záznam rozhovoru**:
-Jedna položka rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, místo, kde se v rozhovoru objevil návrh či krok, nebo výsledek karty z tahu nad místností u toho, kdo ji vyřídil. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
+Jedna položka rozhovoru řemeslníka s parťákem: zpráva řemeslníka, odpověď parťáka, blok, místo, kde se v rozhovoru objevil návrh či krok, výsledek karty z tahu nad místností u toho, kdo ji vyřídil, nebo úkon v aplikaci. Každý člen firmy má vlastní rozhovor; zákazník do něj nikdy nepíše. Rozhovor se čte po dnech firmy.
 _Kód_: ConversationEntry
 _Avoid_: zpráva (ta je v místnosti), message, post
+
+**Úkon v aplikaci**:
+Co řemeslník udělal sám přímo v aplikaci, mimo kartu a mimo rozhovor. Systém ho zapíše do jeho rozhovoru, aby o něm Bára v dalším tahu věděla; není to jeho zpráva, nic nespouští a aplikace ho v rozhovoru neukazuje. Krok Báry ani příkaz schválené karty úkon v aplikaci není.
+_Kód_: `app_action`, AppActionKind, TellsConversation
+_Avoid_: akce, krok (ten je Bářin), událost
 
 **Přemýšlení**:
 Co parťák napsal před voláním nástroje, šedý řádek nad jeho odpovědí, a jak dlouho přemýšlel. Tah bez nástroje přemýšlení nemá; tah, který sečetl peníze, ho řemeslníkovi nedoručí, protože by v něm mohla být neověřená částka. Rozhoduje, že po textu následovalo volání nástroje, ne co text říká.

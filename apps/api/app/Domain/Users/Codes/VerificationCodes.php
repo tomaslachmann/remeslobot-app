@@ -22,7 +22,9 @@ use stdClass;
  * Kanál ({@see CodeChannel}) dodá tvar adresy, odeslání a stropy, jádro se podle něj nevětví. V databázi jsou jen
  * otisky adresy a kódu; otisk adresy nese i jméno kanálu, takže kód ani zámek mezi kanály neplatí.
  *
- * Délka, platnost a odstup kódu jsou v `sign_in.code` (rozhodnutí zakladatele v #13). Špatné kódy zamykají
+ * Délka, platnost a odstup kódu jsou v `sign_in.code` (rozhodnutí zakladatele v #13). Platnost běží od odeslání a od
+ * každého dalšího správného opsání, po kterém ještě něco chybí (souhlasy, doklad o e-mailu), nejvýš `code.max_seconds`
+ * od odeslání (rozhodnutí orchestrátora, #210). Špatné kódy zamykají
  * {@see CodeLocks}; během zámku neprojde ani správný kód a nový kód nejde poslat. Na jednu adresu odejde za 24 hodin
  * nejvýš `sign_in.limits.codes_per_phone_per_day` kódů; všechny kódy kanálu hlídá globální denní strop ({@see DailyCap}).
  */
@@ -80,7 +82,8 @@ final readonly class VerificationCodes
 
     /**
      * Ověří kód a v téže transakci provede `$then` s adresou v jednom zápisu. Kód se spotřebuje, jen když `$then`
-     * projde; když hodí, kód platí dál a pokus se nepočítá jako špatný. Špatný pokus se
+     * projde; když ho `$then` odmítne, kód platí dál (s obnovenou platností, jeho zápisy se vrátí) a pokus se nepočítá
+     * jako špatný. Špatný pokus se
      * zapíše (transakce se commitne) a teprve pak se hodí výjimka.
      *
      * @template T
@@ -116,7 +119,14 @@ final readonly class VerificationCodes
 
                 return [$rejection];
             }
-            $result = $then($address);
+            try {
+                // Vlastní (vnořená) transakce: odmítnutí vrátí zápisy `$then`, obnovená platnost kódu zůstane.
+                $result = Transaction::run(fn () => $then($address));
+            } catch (SignInRejected $rejected) {
+                $this->renew($row);
+
+                return [$rejected];
+            }
             DB::table('sign_in_codes')->where('id', $row->id)->delete();
             $this->locks->clear($locks);
 
@@ -124,6 +134,15 @@ final readonly class VerificationCodes
         });
 
         return $outcome[0] === null ? $outcome[1] : throw $outcome[0];
+    }
+
+    /** Po správném opsání běží platnost znovu, ale nikdy za strop od odeslání. */
+    private function renew(stdClass $row): void
+    {
+        $sentAt = DatabaseTime::parse($row->sent_at) ?? throw new LogicException('Platný kód bez času odeslání.');
+        $until = now()->toImmutable()->addSeconds(SignInSettings::positive('code.valid_seconds'))
+            ->min($sentAt->addSeconds(SignInSettings::positive('code.max_seconds')));
+        DB::table('sign_in_codes')->where('id', $row->id)->update(['expires_at' => $until, 'updated_at' => now()]);
     }
 
     /**

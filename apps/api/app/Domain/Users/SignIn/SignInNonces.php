@@ -38,19 +38,20 @@ final class SignInNonces
      * @template T
      *
      * @param  Closure(): T  $then
+     * @param  SignInRejected|null  $refusal  čím odmítnout místo výchozího `invalid_nonce` (doklad o e-mailu, #210)
      * @return T
      *
      * @throws SignInRejected neznámý, prošlý nebo použitý nonce, nebo svázaný s jinou hodnotou
      *
      * @param-immediately-invoked-callable $then
      */
-    public function consume(string $nonce, Closure $then, string $boundTo = ''): mixed
+    public function consume(string $nonce, Closure $then, string $boundTo = '', ?SignInRejected $refusal = null): mixed
     {
-        return Transaction::run(function () use ($nonce, $then, $boundTo) {
+        return Transaction::run(function () use ($nonce, $then, $boundTo, $refusal) {
             $row = DB::table('sign_in_nonces')->where('nonce_hash', self::fingerprint($nonce, $boundTo))
                 ->where('expires_at', '>', now())->lockForUpdate()->first();
             if (! $row instanceof stdClass) {
-                throw SignInRejected::invalidNonce();
+                throw $refusal ?? SignInRejected::invalidNonce();
             }
             $result = $then();
             DB::table('sign_in_nonces')->where('id', $row->id)->delete();

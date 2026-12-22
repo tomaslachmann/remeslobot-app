@@ -167,7 +167,7 @@ it('termín řekl o Dvořákovi, ale Bára vybrala Novákovou: kontrola dostane 
         ->and($facts[ClaimCheck::RECIPIENT]['name'])->toBe('Jana Nováková')
         ->and($facts[ClaimCheck::TRADESMAN_SAID]['said'])->toContain('Dvořákovi')
         // Zákazníka vybírá model: kontrola to musí vědět, jinak by záměnu brala za ověřenou (review #2164 S2).
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Vybral ho parťák a mohl se splést, proto ho ověř proti slovům řemeslníka.')->not->toContain('určil ho kód')
+        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Vybral ho parťák z údajů firmy, které nevidíš, a mohl se splést.')->not->toContain('určil ho kód')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 

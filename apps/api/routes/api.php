@@ -46,9 +46,11 @@ use App\Http\Controllers\Quotes\QuotePdfController;
 use App\Http\Controllers\Rooms\PersonRoomController;
 use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
+use App\Http\Controllers\Webhooks\InboundEmailController;
 use App\Http\Controllers\Webhooks\SesEventController;
 use App\Http\Controllers\Webhooks\VonageInboundMessageController;
 use App\Http\Controllers\Webhooks\VonageMessageStatusController;
+use App\Http\Middleware\Webhooks\VerifyInboundEmail;
 use App\Http\Middleware\Webhooks\VerifySnsSignature;
 use App\Http\RateLimits;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
@@ -260,3 +262,9 @@ Route::prefix('webhooks/vonage')->middleware(['throttle:'.RateLimits::VONAGE_WEB
 // `DeliveryReceipts` a stížnosti, starší stav nepřepíše novější.
 Route::post('/webhooks/ses/events', SesEventController::class)
     ->middleware(['throttle:'.RateLimits::SES_WEBHOOK, VerifySnsSignature::class])->name('webhooks.ses.events');
+
+// Příchozí e-mail na adresu parťáka (#242): veřejná adresa, pak projde jen webhook ověřený nastaveným poskytovatelem, jinak
+// 401 bez zápisu. Limit podle adresy sdílí s událostmi SES: v provozu volá oba webhooky SNS. Opakování zastaví unikát
+// (`provider`, `provider_message_id`) v `Inbox` (výjimka v `tests/Arch/IdempotentWritesTest.php`).
+Route::post('/webhooks/email/inbound', InboundEmailController::class)
+    ->middleware(['throttle:'.RateLimits::SES_WEBHOOK, VerifyInboundEmail::class])->name('webhooks.email.inbound');

@@ -542,6 +542,10 @@ _Kód_: Channel
 Telefonní číslo, na které zákazník volá a píše SMS a ze kterého parťák SMS posílá. Patří jedné firmě; jedno číslo slouží hlasu i SMS.
 _Kód_: AssistantNumber, AssistantNumbers
 
+**Adresa parťáka**:
+E-mailová adresa, na kterou zákazník píše parťákovi: slug firmy a doména Remeslobota (`{slug}@remeslobot.cz`). Patří jedné firmě a má ji každá firma od založení.
+_Kód_: AssistantAddresses
+
 **Evidence doručení**:
 Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy). Opakované doručení téže zprávy jde vždy do firmy, která ji dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
 _Kód_: InboundDelivery

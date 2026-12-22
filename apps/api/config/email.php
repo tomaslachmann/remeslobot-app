@@ -9,6 +9,15 @@ return [
     // bez ní smyšlená, která nikam nevede (falešný ovladač). Skutečné odesílání přijde s #490.
     'system_from' => env('EMAIL_SYSTEM_FROM') ?: (env('SES_FROM_ADDRESS') ?: 'asistent@remeslobot.invalid'),
 
+    // Příjem e-mailu (#242): poskytovatel z registru App\Domain\Email\Inbound\Providers (`fake`: jen `local` a `testing`,
+    // podpis tajemstvím níž, bez něj nepřijme nic) a doména adres parťáka `{slug firmy}@{doména}`. Bez domény adresa
+    // nepatří žádné firmě.
+    'inbound' => [
+        'provider' => env('EMAIL_INBOUND_PROVIDER') ?: 'fake',
+        'domain' => env('EMAIL_INBOUND_DOMAIN') ?: 'remeslobot.cz',
+        'fake_secret' => env('EMAIL_INBOUND_FAKE_SECRET'),
+    ],
+
     // Předmět volné zprávy (#2006, zakladatel 14. 12. 2026: „predmet ma byt predmet emailu“): krátké shrnutí těla od modelu
     // přes port App\Domain\Ai, samostatné volání bez nástrojů. Vypnuté = předmět bez modelu (testy ho vypínají, ať odeslání
     // nespotřebuje odpovědi připravené pro tah; testy předmětu ho zapnou). Prázdný model = `ai.model` (Haiku), přemýšlení

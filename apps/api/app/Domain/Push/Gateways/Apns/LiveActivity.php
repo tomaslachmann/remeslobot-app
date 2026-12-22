@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Cache;
  * (ověřit na telefonu: TODO(#327)). Aktivitu smí spustit i aplikace sama; server ji pak jen mění. Když ji uživatel
  * zavře, ten den se nevrátí (rozhodnutí zakladatele 22. 12. 2026, stejně jako Android v #328). Server se to dozví dvěma
  * cestami: APNs odmítne token aktivity (410), nebo aplikace ohlásí token `null` ({@see RegisterDevice}). TODO(#327):
- * aplikace pošle `null`, jakmile aktivita neběží, a po instalaci `null` zároveň s novým push tokenem.
+ * aplikace pošle `null`, jen když žádná aktivita neběží (konec staré při obnově nehlásí, jinak by odpojila novou), a po
+ * instalaci `null` zároveň s novým push tokenem.
  *
  * @phpstan-import-type NextStopDevice from NextStop
  */

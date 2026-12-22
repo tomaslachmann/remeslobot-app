@@ -136,6 +136,12 @@ it('null těsně po spuštění ze serveru druhou aktivitu nespustí a token nov
 
     $this->travelTo(Appointments::at('2027-03-01 10:00'));
     expect(NextStops::syncLive())->toBe([['live-1', 'update']]);
+
+    // Zavření je opravdu zrušené: po posledním termínu se týž den smí spustit další.
+    $this->travelTo(Appointments::at('2027-03-01 12:00'));
+    expect(NextStops::syncLive())->toBe([['live-1', 'end']]);
+    $this->scene->otherCustomer('604111222')->agreed(Appointments::slot('2027-03-01 15:00'));
+    expect(NextStops::syncLive())->toBe([['start-1', 'start']]);
 });
 
 it('po přeinstalaci (nový push token a žádná aktivita) se zastávka spustí hned', function (bool $closed) {

@@ -56,7 +56,7 @@ function inApp(mixed $test, string $method, string $path, array $body = []): mix
     return $test->withToken($test->token)->json($method, $test->base.$path, $body, IdempotencyKey::header());
 }
 
-/** @return list<array<string, mixed>> fakta úkonů v aplikaci, jak je Bára dostane v dalším tahu (bez času, ten ověří) */
+/** @return list<array<string, mixed>> fakta úkonů v aplikaci, jak je Bára dostane v dalším tahu (bez autora a času, ty ověří) */
 function toldInNextTurn(mixed $test): array
 {
     Turns::drainEvents();
@@ -67,8 +67,9 @@ function toldInNextTurn(mixed $test): array
     expect($facts)->toHaveCount(count($records));
 
     return array_map(function (array $fact): array {
-        expect($fact['done_at'])->toBeString();
-        unset($fact['done_at']);
+        expect($fact['done_by'])->toBe(AppActionKind::DONE_BY_TRADESMAN)
+            ->and($fact['done_at'])->toBeString();
+        unset($fact['done_by'], $fact['done_at']);
 
         return $fact;
     }, $facts);

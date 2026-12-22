@@ -147,7 +147,11 @@ it('stažený nový pokus zprávy, o které se neví, jestli došla, se počít�
 it('připomínka zařazená večer ještě čeká ve frontě: ranní tah před oknem druhou nezařadí a zákazník dostane jednu', function () {
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $neighbour = $scene->otherCustomer();
+    $neighbourId = $neighbour->held($scene->tradesman(), Appointments::slot('2026-11-11 13:00'));
     Outbound::at('2026-11-09 21:30');
+    // Připomínka jiného zákazníka čeká taky; jeho fronta se do téhle místnosti nepočítá.
+    sameDayReminder($neighbour, $neighbourId);
     sameDayReminder($scene, $id);
     $evening = sameDayReminders($scene);
 
@@ -156,7 +160,8 @@ it('připomínka zařazená večer ještě čeká ve frontě: ranní tah před o
     Outbound::dispatch('2026-11-10 09:00');
     $reminders = sameDayReminders($scene);
 
-    expect($evening)->toHaveCount(1)
+    expect(sameDayReminders($neighbour))->toHaveCount(1)
+        ->and($evening)->toHaveCount(1)
         ->and([$evening[0]->status, $evening[0]->local_date])->toBe([OutboundStatus::Queued, '2026-11-09'])
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, ReminderTemplate::NAME))
         ->and($reminders)->toHaveCount(1)

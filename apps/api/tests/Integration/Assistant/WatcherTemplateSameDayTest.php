@@ -41,6 +41,7 @@ use Tests\Support\Rooms;
  * | řemeslník mezitím změní čas nabídky | stažená (`appointment_not_awaiting`), týž den odejde připomínka nového času |
  * | zákazník mezitím napíše, nebo řemeslník zprávu vrátí | druhá připomínka téhož dne odmítnuta (`SAME_TODAY`) |
  * | registr bez přeověření, které se neptá | `withoutStale()` nevynechá zprávu staženou přeověřením, jen tu po platnosti |
+ * | připomínka zařazená večer čeká na ranní okno, další tah přijde ráno před ním | počítá se, i když nese včerejší den: druhá odmítnuta (`SAME_TODAY`), odejde jedna |
  * | stažená (neplatný obsah i konec platnosti) je až nový pokus zprávy, o které se neví, jestli došla | počítá se: druhá připomínka téhož dne odmítnuta (`SAME_TODAY`) |
  */
 
@@ -142,6 +143,25 @@ it('stažený nový pokus zprávy, o které se neví, jestli došla, se počít�
     expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, ReminderTemplate::NAME))
         ->and(sameDayReminders($scene))->toHaveCount(1);
 })->with(['konec platnosti' => ['past_valid_until'], 'neplatný obsah' => ['appointment_not_awaiting']]);
+
+it('připomínka zařazená večer ještě čeká ve frontě: ranní tah před oknem druhou nezařadí a zákazník dostane jednu', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    Outbound::at('2026-11-09 21:30');
+    sameDayReminder($scene, $id);
+    $evening = sameDayReminders($scene);
+
+    Outbound::at('2026-11-10 06:30');
+    $model = sameDayReminder($scene, $id);
+    Outbound::dispatch('2026-11-10 09:00');
+    $reminders = sameDayReminders($scene);
+
+    expect($evening)->toHaveCount(1)
+        ->and([$evening[0]->status, $evening[0]->local_date])->toBe([OutboundStatus::Queued, '2026-11-09'])
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, ReminderTemplate::NAME))
+        ->and($reminders)->toHaveCount(1)
+        ->and([$reminders[0]->status, $reminders[0]->local_date])->toBe([OutboundStatus::Sent, '2026-11-10']);
+});
 
 it('registr bez přeověření, které se při opakování neptá, zprávu staženou přeověřením nevynechá', function () {
     $scene = Appointments::scene();

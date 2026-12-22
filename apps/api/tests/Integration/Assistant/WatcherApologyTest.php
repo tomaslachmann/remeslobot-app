@@ -43,6 +43,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WatcherThoughts;
@@ -74,7 +75,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | adresa termínu z `ref` pozorování (`appointments/uuid`), nebo špatný tvar | `alternative_slots` i omluva ji vezmou; špatný tvar `MALFORMED` / `CLAIMS` (živé ověření #1349) |
  * | kalendář má jen jeden jiný čas | `alternative_slots` s radou (`FEWER`), `apology_two_slots` odmítnuta (`NO_SLOTS`) |
  * | „mluvím jen já“ | zákazníkovi nic (`TemplateGuards::SILENT`), otázka řemeslníkovi s oběma časy z `alternative_slots` |
- * | omluva k témuž termínu už odešla | druhá odmítnuta (`ALREADY`) |
+ * | omluva k témuž termínu už odešla, nebo ji možná dostal a stáhl se až nový pokus (`retries_unknown`) | druhá odmítnuta (`ALREADY`) |
  * | stažená žádost, odmítnutí, uvolnění řemeslníkem, nepotvrzení zákazníkem, žádost o přesun, začatý a domluvený termín | odmítnuto (`NOT_RELEASED`) |
  * | `alternative_slots` nad termínem jiného zákazníka | chyba, žádné časy |
  *
@@ -411,16 +412,17 @@ it('„mluvím jen já“: zákazníkovi omluva neodejde a řemeslník dostane o
         ->and(apologies($scene))->toBe([]);
 });
 
-it('omluva k témuž termínu už odešla: druhá, ani bez časů, neodejde', function () {
+it('omluva k témuž termínu už odešla, nebo ji zákazník možná dostal: druhá, ani bez časů, neodejde', function (array $patch) {
     $scene = Appointments::scene();
     $id = expiredHold($scene);
     apologyThought($scene, apologyCall(ApologyTwoSlotsTemplate::NAME, $id));
+    Dossiers::patchMessage(apologies($scene)[0]->id, $patch);
 
     $model = apologyThought($scene, apologyQuestion('Jaký jiný čas zákazníkovi nabídneš?'), apologyCall(ApologyNoSlotsTemplate::NAME, $id));
 
     expect(ReplyTurns::results($model)[1][0])->toContain(sprintf(ReleasedAppointment::ALREADY, $id))
         ->and(array_map(fn (RoomMessage $message) => $message->template, apologies($scene)))->toBe([ApologyTwoSlotsTemplate::NAME]);
-});
+})->with(['odešla' => [['status' => 'sent']], 'stažený nový pokus' => [['status' => 'withdrawn', 'status_reason' => 'offered_slots_taken', 'retries_unknown' => true]]]);
 
 it('termín, který nevyšel kvůli zákazníkovi, kvůli rozhodnutí strany nebo pořád platí, omluvu nedostane', function (Closure $appointment, EndReason|AppointmentState $state) {
     $scene = Appointments::scene();

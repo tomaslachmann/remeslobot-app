@@ -21,6 +21,7 @@ use App\Domain\Assistant\Decisions\GateDecision;
 use App\Domain\Assistant\Decisions\GateDecisions;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Decisions\Reject\RejectDecision;
+use App\Domain\Assistant\Fallbacks\ContactPerson\ContactPersonFallback;
 use App\Domain\Assistant\Fallbacks\DailyTurnCap\DailyTurnCapFallback;
 use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
 use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
@@ -96,6 +97,7 @@ use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Script\CompanyScript;
 use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Skips\ContactPerson\ContactPersonSkip;
 use App\Domain\Assistant\Skips\DailyTurnCap\DailyTurnCap;
 use App\Domain\Assistant\Skips\ReducedMode\ReducedModeSkip;
 use App\Domain\Assistant\Skips\TurnSkip;
@@ -249,13 +251,11 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
-            ToolLimitFallback::class, NoCustomerReplyFallback::class, NoDecisionFallback::class, UnrecoverableRecordFallback::class,
-            RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
-            DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class, OverReducedModeFallback::class, TurnBudgetFallback::class,
-            UnfinishedReplyFallback::class,
+            ToolLimitFallback::class, NoCustomerReplyFallback::class, NoDecisionFallback::class, UnrecoverableRecordFallback::class, RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
+            DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class, OverReducedModeFallback::class, TurnBudgetFallback::class, UnfinishedReplyFallback::class, ContactPersonFallback::class,
         ], self::FALLBACKS);
         // Úsporný režim první: posílá zákazníkovi nejvýš jedno potvrzení za den, denní strop by nad ním přidal šablonu předání.
-        $this->app->tag([ReducedModeSkip::class, DailyTurnCap::class], self::SKIPS);
+        $this->app->tag([ReducedModeSkip::class, DailyTurnCap::class, ContactPersonSkip::class], self::SKIPS);
         $this->app->tag([SmsInstructions::class], self::CUSTOMER_CHANNEL_INSTRUCTIONS);
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).

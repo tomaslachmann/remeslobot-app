@@ -2,6 +2,7 @@ import { useRecordDetail } from '@/drawer/records/detail/useRecordDetail';
 import { calendarDetailTexts } from '../../calendarDetailTexts';
 import { DetailSheet } from '../../DetailSheet';
 import { paramOf, type DetailModule, type DetailTargets } from '../../detailModule';
+import { windowActions } from './actions/windowActions';
 import { windowContent, type WindowData } from './windowContent';
 
 type Target = DetailTargets['window'];
@@ -15,11 +16,21 @@ const useWindow = (companyId: string, { starts_at, ends_at }: Target) =>
     api.GET('/companies/{company}/calendar/window', { params: { path: { company: companyId }, query: { starts_at, ends_at } } }),
   );
 
-/** Detail volného okna: štítek „volno“, kdy, jestli ho výloha nabízí a čekající návrhy. */
+/** Detail volného okna: štítek „volno“, kdy, jestli ho výloha nabízí, čekající návrhy a akce z `windowActions`. */
 function WindowDetail({ companyId, target, onClose }: { companyId: string; target: Target; onClose: () => void }) {
   const read = useWindow(companyId, target);
 
-  return <DetailSheet fallbackTitle={calendarDetailTexts.windowTitle} read={read} content={read.data === null ? null : windowContent(read.data)} onClose={onClose} />;
+  const results = windowActions.map((useAction) => useAction({ companyId, data: read.data, onClose }));
+  const content =
+    read.data === null
+      ? null
+      : {
+          ...windowContent(read.data),
+          actions: results.flatMap(({ action }) => (action === null ? [] : [action])),
+          failure: results.find(({ failure }) => failure !== null)?.failure ?? null,
+        };
+
+  return <DetailSheet fallbackTitle={calendarDetailTexts.windowTitle} read={read} content={content} onClose={onClose} />;
 }
 
 /**

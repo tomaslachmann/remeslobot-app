@@ -33,6 +33,7 @@ uses(CleanDatabase::class);
 
 const APPOINTMENT_DETAIL = '/companies/{company}/calendar/appointments/{appointment}';
 const WINDOW_DETAIL = '/companies/{company}/calendar/window';
+const WINDOW_BUSY_TIME = '/companies/{company}/calendar/window/busy-time';
 
 beforeEach(function () {
     FileFixtures::bindRetention();
@@ -193,3 +194,29 @@ it('okno bez času, s koncem před začátkem nebo přes dva dny je chyba vstupu
     'konec před začátkem' => '?'.http_build_query(['starts_at' => '2026-11-12T16:00:00+01:00', 'ends_at' => '2026-11-12T08:00:00+01:00']),
     'přes dva dny' => '?'.http_build_query(['starts_at' => '2026-11-12T08:00:00+01:00', 'ends_at' => '2026-11-13T16:00:00+01:00']),
 ]);
+
+it('„Nech mi volno“ zapíše okno jako obsazené: okno přestane být volné a nabízené, opakování se stejným klíčem nic nepřidá', function () {
+    $window = ['starts_at' => '2026-11-12T08:00:00+01:00', 'ends_at' => '2026-11-12T16:00:00+01:00'];
+    $post = fn (string $key) => $this->withToken($this->token)->withHeader('Idempotency-Key', $key)->postJson("{$this->base}/window/busy-time", $window);
+    $key = (string) Str::uuid7();
+
+    $first = $post($key)->assertOk();
+    ApiContract::matches($first, 'POST', WINDOW_BUSY_TIME);
+    $post($key)->assertOk()->assertExactJson($first->json());
+
+    expect(DB::connection(Connections::OWNER)->table('busy_times')->where('company_id', $this->company)->pluck('id')->all())->toBe([$first->json('busy_time_id')]);
+    $this->withToken($this->token)->getJson(($this->window)())->assertOk()->assertJsonPath('available', false)->assertJsonPath('offered_to_customers', false);
+});
+
+it('„Nech mi volno“ neprojde v cizí firmě, bez klíče, u skončeného okna ani přes dva dny a nic nezapíše', function () {
+    ['token' => $stranger] = CompanyDetailsApi::owner($this);
+    $post = fn (string $token, string $from, string $to) => $this->withToken($token)->withHeader('Idempotency-Key', (string) Str::uuid7())
+        ->postJson("{$this->base}/window/busy-time", ['starts_at' => $from, 'ends_at' => $to]);
+
+    $post($stranger, '2026-11-12T08:00:00+01:00', '2026-11-12T16:00:00+01:00')->assertNotFound();
+    $post($this->token, '2026-11-06T08:00:00+01:00', '2026-11-06T16:00:00+01:00')->assertUnprocessable()->assertJsonPath('code', 'busy_time_in_past');
+    $post($this->token, '2026-11-12T08:00:00+01:00', '2026-11-13T16:00:00+01:00')->assertUnprocessable();
+    $this->flushHeaders()->withToken($this->token)->postJson("{$this->base}/window/busy-time", ['starts_at' => '2026-11-12T08:00:00+01:00', 'ends_at' => '2026-11-12T16:00:00+01:00'])->assertUnprocessable();
+
+    expect(DB::connection(Connections::OWNER)->table('busy_times')->count())->toBe(0);
+});

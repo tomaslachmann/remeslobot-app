@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Zapíše čas, který řemeslník řekl větou jako obsazený (#313), do `busy_times` jeho členství. Čas určil
- * model a poslal ho jako strukturované hodnoty; akce hlídá jen meze: obsazení musí skončit v budoucnu,
+ * Zapíše čas, který řemeslník řekl větou jako obsazený (#313) nebo si ho v detailu volného okna nechal pro sebe
+ * („Nech mi volno“, #610), do `busy_times` jeho členství. Čas přijde jako strukturované hodnoty; akce hlídá jen meze: obsazení musí skončit v budoucnu,
  * nejvýš {@see self::MAX_DAYS} dní dlouhé a nejvýš {@see CalendarRecords::MAX_AHEAD_DAYS} dní dopředu. Důvod se
  * neukládá a zákazník ho nikdy neuvidí: kalendář zná jen čas.
  *

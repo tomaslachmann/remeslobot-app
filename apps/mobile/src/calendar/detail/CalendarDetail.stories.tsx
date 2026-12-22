@@ -3,11 +3,12 @@ import { networkFailure } from '@/api/rejection';
 import { DetailSheet, type DetailContent } from './DetailSheet';
 import { appointmentContent, type AppointmentData } from './kinds/appointment/appointmentContent';
 import { windowContent, type WindowData } from './kinds/window/windowContent';
+import { calendarDetailTexts } from './calendarDetailTexts';
 
 /**
  * Detail po klepnutí na kalendář v rozhovoru (#606, návrh 7f) nad daty v paměti: list přes rozhovor s kolečkem,
- * štítkem stavu, řádky a „Navigovat“ a „Zavolat“. Tlačítka bez adresy nebo čísla chybí, „Potvrdit termín“,
- * „Jiný čas“, „Nabídni“ a „Nech mi volno“ přijdou s #607 až #610. Při největším písmu jdou tlačítka pod sebe.
+ * štítkem stavu, řádky, „Navigovat“ a „Zavolat“ a u volného okna „Nech mi volno“. Tlačítka bez adresy nebo čísla
+ * chybí, „Potvrdit termín“, „Jiný čas“ a „Nabídni“ přijdou s #607 až #609. Při největším písmu jdou tlačítka pod sebe.
  */
 const noop = () => undefined;
 
@@ -73,7 +74,12 @@ export const Visit: Story = {
     }),
   },
 };
-export const FreeWindow: Story = { name: 'Volné okno', args: { content: windowContent(free), fallbackTitle: 'Volno' } };
+const leaveFree = { label: calendarDetailTexts.leaveFree.label, icon: 'lock' as const, onPress: noop };
+const freeContent = { ...windowContent(free), actions: [leaveFree] };
+
+export const FreeWindow: Story = { name: 'Volné okno', args: { content: freeContent, fallbackTitle: 'Volno' } };
+export const LeavingFree: Story = { name: '„Nech mi volno“ se zapisuje', args: { content: { ...freeContent, actions: [{ ...leaveFree, busy: true }] }, fallbackTitle: 'Volno' } };
+export const LeaveFreeFailed: Story = { name: '„Nech mi volno“ neprošlo', args: { content: { ...freeContent, failure: networkFailure.message }, fallbackTitle: 'Volno' } };
 export const TakenWindow: Story = { name: 'Okno, které už není celé volné', args: { content: windowContent({ ...free, available: false }), fallbackTitle: 'Volno' } };
 export const Loading: Story = { name: 'Načítá se', args: { content: null, loading: true } };
 export const Failed: Story = { name: 'Chyba načtení s „Zkusit znovu“', args: { content: null, failure: networkFailure.message } };

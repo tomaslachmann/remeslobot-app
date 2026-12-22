@@ -198,11 +198,11 @@ it('proběhlá návštěva: fotky zakázky a faktury s dnem zaplacení', async (
   expect(textsOf(screen)).toEqual(expect.arrayContaining(['3 fotky', 'Faktura 2026-041 · 2 375 Kč · zaplaceno 22. 10.', 'Faktura 2026-042 · 900 Kč']));
 });
 
-it('volné okno: štítek „volno“, kdy, nabízí ho výloha, čekající návrh; žádná tlačítka (#609, #610), věta pro Báru', async () => {
+it('volné okno: štítek „volno“, kdy, nabízí ho výloha, čekající návrh; tlačítko „Nech mi volno“, věta pro Báru', async () => {
   const { screen, server } = await openWindow(freeWindow);
 
-  expect(textsOf(screen)).toEqual(['Volno', 'volno', 'út 3. 11. · 11:00–17:00', 'Výloha tenhle čas zákazníkům nabízí', 'Jana Horáková · 13:00–14:00 · čeká na tebe', 'Podlaha 2026', 'Řekni Báře, co s tímhle časem.']);
-  expect(buttons(screen)).toEqual([]);
+  expect(textsOf(screen)).toEqual(['Volno', 'volno', 'út 3. 11. · 11:00–17:00', 'Výloha tenhle čas zákazníkům nabízí', 'Jana Horáková · 13:00–14:00 · čeká na tebe', 'Podlaha 2026', 'Nech mi volno', 'Řekni Báře, co s tímhle časem.']);
+  expect(buttons(screen)).toEqual(['Nech mi volno']);
   // Posun pásma `+01:00` projde serverem tak, jak je (zakódovaný `%2B`, ne mezera).
   expect(server.requests.map((request) => request.query)).toEqual([{ starts_at: '2026-11-03T11:00:00+01:00', ends_at: '2026-11-03T17:00:00+01:00' }]);
 });

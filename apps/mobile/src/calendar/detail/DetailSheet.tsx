@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ReadStatus } from '@/drawer/status/DrawerStatus';
 import type { DrawerRead } from '@/drawer/source/useDrawerRead';
+import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import { useLargeText } from '@/ui/accessibility/useLargeText';
 import { Button } from '@/ui/controls/button/Button';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
@@ -32,6 +33,8 @@ export type DetailContent = {
   readonly lines: readonly DetailLine[];
   readonly actions: readonly DetailAction[];
   readonly say: string | null;
+  /** Proč poslední akce neprošla (věta ze serveru nebo o výpadku sítě). */
+  readonly failure?: string | null;
 };
 
 type Props = {
@@ -51,6 +54,7 @@ type Props = {
  */
 export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
   const large = useLargeText();
+  useAnnouncement(content?.failure);
 
   return (
     <SheetSurface title={content?.title ?? fallbackTitle} onClose={onClose}>
@@ -72,11 +76,12 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
               ))}
             </RowGroup>
           )}
+          {content.failure ? <Text style={styles.failure}>{content.failure}</Text> : null}
           {content.actions.length === 0 ? null : (
             <View style={[styles.actions, large && styles.actionsStacked]}>
-              {content.actions.map(({ label, icon, onPress, hint }) => (
+              {content.actions.map(({ label, icon, onPress, hint, busy = false }) => (
                 <View key={label} style={large ? undefined : styles.action}>
-                  <Button variant="outline" label={label} icon={icon} onPress={onPress} accessibilityHint={hint} />
+                  <Button variant="outline" label={label} icon={icon} onPress={onPress} busy={busy} accessibilityHint={hint} />
                 </View>
               ))}
             </View>
@@ -98,6 +103,7 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
 const styles = StyleSheet.create({
   when: { gap: spacing.xxxs },
   whenText: { ...typography.calloutStrong, color: colors.text.ink },
+  failure: { ...typography.footnote, color: colors.text.ink },
   actions: { flexDirection: 'row', gap: spacing.s },
   actionsStacked: { flexDirection: 'column' },
   action: { flex: 1 },

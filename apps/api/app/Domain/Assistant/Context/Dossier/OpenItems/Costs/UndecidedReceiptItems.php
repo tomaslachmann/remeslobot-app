@@ -9,6 +9,7 @@ use App\Domain\Costs\Cost;
 use App\Domain\Costs\Receipts\Billing\UnbilledPurchases;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use Carbon\CarbonImmutable;
 
 /**
@@ -50,14 +51,14 @@ final readonly class UndecidedReceiptItems implements OpenItemSource
      */
     private function row(Cost $cost, array $items, bool $partlyBilled): array
     {
-        $names = array_map(fn (array $item): ?string => Dossier::shortened('name', $item['name'])['name'] ?? null, array_slice($items, 0, self::ITEMS));
+        $names = array_map(fn (array $item): string => CustomerMessages::shortened($item['name'], Dossier::BODY_LENGTH), array_slice($items, 0, self::ITEMS));
 
         return [
             'cost_id' => $cost->id,
             ...($cost->supplier === null ? [] : Dossier::shortened('supplier', $cost->supplier)),
             ...($cost->purchased_on === null ? [] : ['purchased_on' => $cost->purchased_on]),
             ...($cost->total === null || $cost->currency === null ? [] : ['receipt_total' => SpokenAmount::of($cost->total, $cost->currency)]),
-            ...($partlyBilled ? ['partly_billed' => true, 'unbilled_items' => array_values(array_filter($names))] : []),
+            ...($partlyBilled ? ['partly_billed' => true, 'unbilled_items' => array_values($names)] : []),
             ...($partlyBilled && count($items) > self::ITEMS ? ['unbilled_items_more' => count($items) - self::ITEMS] : []),
         ];
     }

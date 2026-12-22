@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
+use App\Domain\Contacts\Events\ContactsChanged;
 use App\Domain\People\Person;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -49,7 +50,7 @@ final readonly class SetContactPrivacy implements Action, CustomerNever, Forgett
 
         // Na rozdíl od otázek označení verzi posouvá a vrací: telefon pokračuje s vrácenou verzí
         // a souběžná dávka se starší verzí dostane 409, takže se označení a seznam nepřekříží.
-        return ['private' => $this->private, 'version' => Contacts::bump($context, $userId)];
+        return ['private' => $this->private, 'version' => Contacts::bump($context, $userId, ['change' => ContactsChanged::PRIVACY_CHANGED, 'private' => $this->private])];
     }
 
     /** Čekající otázka u člověka, kterého člen už nemá označeného jako soukromého, ztratila smysl. */

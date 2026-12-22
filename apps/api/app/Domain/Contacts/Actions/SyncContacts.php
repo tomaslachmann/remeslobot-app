@@ -12,6 +12,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
+use App\Domain\Contacts\Events\ContactsChanged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -54,9 +55,13 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
             throw new ConflictException('Zastaralá verze synchronizace kontaktů.');
         }
         $companyId = $context->companyId();
+        // Telefon pošle celý seznam: po resetu, nebo když přístup zúží z plného na omezený.
+        $fullList = $this->access !== 'none' && ($this->reset || ($state?->access === 'all' && $this->access === 'limited'));
+        // Dávka, která nic nemění, není úkon, o kterém by se měl dozvědět rozhovor.
+        $changes = $this->added !== [] || $this->removed !== [] || $this->reset || $state?->access !== $this->access;
         if ($this->access === 'none') {
             Contacts::forgetMember($userId);
-        } elseif ($this->reset || ($state?->access === 'all' && $this->access === 'limited')) {
+        } elseif ($fullList) {
             Contacts::hashes($userId)->delete();
         }
         if ($state === null) {
@@ -77,6 +82,11 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
         // Ve vstupech zůstane nejvýš tato dávka (pseudonymizované údaje mimo uživatelskou RLS).
         Contacts::forgetSyncInputs($context, $userId);
 
-        return ['access' => $this->access, 'version' => Contacts::bump($context, $userId)];
+        $change = $changes ? [
+            'change' => ContactsChanged::SYNCED, 'access' => $this->access, 'full_list' => $fullList,
+            'added_numbers' => count(array_unique($this->added)), 'removed_numbers' => count(array_unique($this->removed)),
+        ] : [];
+
+        return ['access' => $this->access, 'version' => Contacts::bump($context, $userId, $change)];
     }
 }

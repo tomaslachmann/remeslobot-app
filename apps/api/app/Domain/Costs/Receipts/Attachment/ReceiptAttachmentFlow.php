@@ -12,6 +12,7 @@ use App\Domain\Costs\Events\CostReceiptAttached;
 use App\Domain\Costs\Events\CostReceiptDetached;
 use App\Domain\Costs\Receipts\ReceiptReading;
 use App\Domain\Costs\Receipts\Receipts;
+use App\Domain\Documents\Drafts\Sources\BilledCosts;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Support\Tenancy\CompanyContext;
@@ -201,7 +202,8 @@ final readonly class ReceiptAttachmentFlow
     {
         $result = $this->actions->run($actor, new DetachCostReceipt($fileId));
         if (! $result->ok()) {
-            return ['status' => Receipts::NOT_ATTACHED];
+            // Přeúčtovaný náklad (#1465) Bára řekne pravdivě, ne jako fotku bez nákladu.
+            return ['status' => $result->rejectionCode('') === BilledCosts::REJECTION ? BilledCosts::REJECTION : Receipts::NOT_ATTACHED, 'cost_id' => $costId];
         }
         $reading = $pending->reading();
         $others = $reading === null ? null : array_values(array_filter(

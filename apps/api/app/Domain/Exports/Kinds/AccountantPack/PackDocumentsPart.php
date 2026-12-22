@@ -18,7 +18,8 @@ use LogicException;
 
 /**
  * Vystavené doklady balíku (faktury i dobropisy) podle data plnění: PDF a ISDOC stejně jako v exportu všech dat
- * ({@see DocumentsPart}) a tabulka se zapečetěnými součty, nic se nepřepočítává.
+ * ({@see DocumentsPart}) a tabulka se zapečetěnými součty, nic se nepřepočítává. „Celkem“ je částka dokladu,
+ * „K úhradě“ kolik se skutečně platí: u hotovosti po zaokrouhlení, jinak totéž.
  *
  * Doplněk ({@see PackItems}) má vlastní složku a v tabulce měsíc, za který je. V tabulce je každý doklad balíku, i ten,
  * kterému něco chybí.
@@ -31,7 +32,7 @@ final readonly class PackDocumentsPart implements ExportPart
 
     private const string SUPPLEMENT_FOLDER = 'doplnek';
 
-    private const array HEADER = ['Číslo', 'DUZP', 'Odběratel', 'Základ', 'DPH', 'Celkem', 'Stav úhrady', 'Doplněk za měsíc', 'Poznámka'];
+    private const array HEADER = ['Číslo', 'DUZP', 'Odběratel', 'Základ', 'DPH', 'Celkem', 'K úhradě', 'Stav úhrady', 'Doplněk za měsíc', 'Poznámka'];
 
     /** @var array<value-of<BillingState>, string> dobropis vlastní úhradu nemá */
     private const array STATES = [
@@ -89,7 +90,7 @@ final readonly class PackDocumentsPart implements ExportPart
                 ...$this->files->add($system, $archive, $id, ($supplementFor === null ? self::FOLDER : self::SUPPLEMENT_FOLDER)."/{$number}"),
                 ...($row === null ? [self::DATA] : []),
             ];
-            $rows[] = [...($row ?? [CsvFile::text($number), CsvFile::date($taxableDate), '', '', '', '', '']), $supplementFor ?? '', PackItems::note($missing)];
+            $rows[] = [...($row ?? [CsvFile::text($number), CsvFile::date($taxableDate), '', '', '', '', '', '']), $supplementFor ?? '', PackItems::note($missing)];
             $carried[$id] = $missing;
         }
         $archive->addText(self::TABLE, CsvFile::of(self::HEADER, $rows));
@@ -116,6 +117,7 @@ final readonly class PackDocumentsPart implements ExportPart
             $amount('base'),
             $amount('vat'),
             $amount('total'),
+            $amount('payable'),
             self::STATES[DocumentBilling::state($document, Company::current()->today())->value],
         ];
     }

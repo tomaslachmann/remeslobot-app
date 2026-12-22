@@ -20,7 +20,7 @@ use ZipArchive;
  */
 final class ExportArchive
 {
-    /** Výčet toho, co se do exportu nedostalo; v archivu je, jen když něco chybí. */
+    /** Výčet toho, co se do exportu nedostalo, pokud mu druh exportu nedá vlastní jméno; v archivu je, jen když něco chybí. */
     public const string MISSING_FILE = 'missing.txt';
 
     /** Jediný soubor archivu firmy, která zatím nemá co exportovat. */
@@ -41,8 +41,11 @@ final class ExportArchive
     /** @var array<string, array<string, list<string>>> */
     private array $items = [];
 
-    /** @param  string  $directory  prázdný pracovní adresář jen pro tento archiv */
-    public function __construct(private readonly string $directory)
+    /**
+     * @param  string  $directory  prázdný pracovní adresář jen pro tento archiv
+     * @param  string  $missingFile  jméno výčtu chybějícího malými písmeny; částem je vyhrazené
+     */
+    public function __construct(private readonly string $directory, private readonly string $missingFile = self::MISSING_FILE)
     {
         $this->zip = new ZipArchive;
         if ($this->zip->open($this->path(), ZipArchive::CREATE | ZipArchive::EXCL) !== true) {
@@ -133,7 +136,7 @@ final class ExportArchive
     public function finish(): string
     {
         if ($this->missing !== []) {
-            $this->write(self::MISSING_FILE, self::MISSING_INTRO."\n".implode("\n", $this->missing)."\n");
+            $this->write($this->missingFile, self::MISSING_INTRO."\n".implode("\n", $this->missing)."\n");
         } elseif ($this->names === []) {
             $this->write(self::EMPTY_FILE, self::EMPTY_TEXT);
         }
@@ -159,7 +162,7 @@ final class ExportArchive
         $key = mb_strtolower($name);
         if (! mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1F\x7F\\\\:]/', $name) === 1
             || in_array('', $segments, true) || in_array('.', $segments, true) || in_array('..', $segments, true)
-            || in_array($key, [self::MISSING_FILE, self::EMPTY_FILE], true)) {
+            || in_array($key, [$this->missingFile, self::EMPTY_FILE], true)) {
             throw new LogicException('Jméno souboru v exportu není bezpečná relativní cesta.');
         }
         if (isset($this->names[$key])) {

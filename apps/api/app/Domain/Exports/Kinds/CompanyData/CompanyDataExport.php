@@ -3,6 +3,7 @@
 namespace App\Domain\Exports\Kinds\CompanyData;
 
 use App\Domain\Exports\AnnounceExport;
+use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKind;
 use App\Domain\Exports\Kinds\ExportKinds;
@@ -28,6 +29,11 @@ final readonly class CompanyDataExport implements ExportKind
     public function parts(CompanyExport $export): array
     {
         return app(ExportParts::class)->all();
+    }
+
+    public function missingFile(): string
+    {
+        return ExportArchive::MISSING_FILE;
     }
 
     public function readyText(CompanyExport $export): string

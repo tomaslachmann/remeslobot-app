@@ -32,6 +32,9 @@ final readonly class AccountantPack implements ExportKind
     /** Kód odmítnutí: měsíc ještě nezačal. */
     public const string FUTURE_MONTH = 'future_month';
 
+    /** Výčet toho, co v balíku chybí; čte ho i účetní, proto česky (rozhodnutí zakladatele 22. 12. 2026). */
+    private const string MISSING_FILE = 'co-chybi.txt';
+
     public function __construct(private DocumentsPart $documents, private Files $files) {}
 
     public function name(): string
@@ -59,6 +62,11 @@ final readonly class AccountantPack implements ExportKind
         return [new PackDocumentsPart($this->documents, $month), new PackCostsPart($this->files, $month)];
     }
 
+    public function missingFile(): string
+    {
+        return self::MISSING_FILE;
+    }
+
     public function readyText(CompanyExport $export): string
     {
         $month = self::monthOf($export);
@@ -66,7 +74,7 @@ final readonly class AccountantPack implements ExportKind
 
         return 'Balík pro účetní za '.self::spoken($month).' je připravený. Stáhnout si ho můžeš 24 hodin.'
             .($requested->compare(self::next($month)) < 0 ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
-            .($export->missing > 0 ? ' Něco se do něj nedostalo, seznam najdeš v souboru missing.txt.' : '');
+            .($export->missing > 0 ? ' Něco se do něj nedostalo, seznam je přiložený v balíku.' : '');
     }
 
     public function failedText(CompanyExport $export): string

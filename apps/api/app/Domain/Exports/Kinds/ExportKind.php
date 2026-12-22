@@ -30,6 +30,9 @@ interface ExportKind extends Named
      */
     public function parts(CompanyExport $export): array;
 
+    /** Jméno souboru v archivu, který vyjmenuje, co se do něj nedostalo (malými písmeny). */
+    public function missingFile(): string;
+
     /** Oznámení o hotovém exportu, i s tím, že se do něj něco nedostalo ({@see CompanyExport::$missing}). */
     public function readyText(CompanyExport $export): string;
 

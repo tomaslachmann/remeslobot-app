@@ -54,8 +54,9 @@ final class BuildExport implements ShouldQueue
             return;
         }
         $system = Actor::system($this->companyId);
-        $archive = $store->begin($this->companyId, $this->exportId);
-        foreach ($kinds->get($export->kind)->parts($export) as $part) {
+        $kind = $kinds->get($export->kind);
+        $archive = $store->begin($this->companyId, $this->exportId, $kind->missingFile());
+        foreach ($kind->parts($export) as $part) {
             $this->write($part, $system, $archive);
         }
         $expiresAt = CarbonImmutable::now()->addHours(CompanyExport::VALID_HOURS)->startOfSecond();

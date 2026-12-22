@@ -103,15 +103,19 @@ final class RegistryModules
                 continue;
             }
 
-            foreach ($registries as $registry) {
-                // TODO(#538): Rozpoznat i relativní odkazy na třídy variant.
-                $prefix = preg_quote("{$namespace}\\".str_replace('/', '\\', $registry).'\\', '~');
-                // Zachovej i odkaz na prefix varianty (skupinový import).
-                $module = '[A-Za-z0-9_]+\\\\(?:[A-Za-z0-9_]+(?:\\\\[A-Za-z0-9_]+)*)?';
-                preg_match_all("~{$prefix}({$module})~", $code, $matches);
+            // Jména přeložená podle `namespace` a `use`: i relativní odkaz a skupinový import.
+            $classes = array_unique(array_column(ClassReferences::in($code), 'class'));
 
-                foreach (array_unique($matches[1]) as $reference) {
-                    $violations[] = "{$path}: {$registry}/".str_replace('\\', '/', $reference);
+            foreach ($registries as $registry) {
+                $prefix = "{$namespace}\\".str_replace('/', '\\', $registry).'\\';
+
+                foreach ($classes as $class) {
+                    $reference = stripos($class, $prefix) === 0 ? substr($class, strlen($prefix)) : '';
+
+                    // Třída přímo ve složce registru (rozhraní, registr) variantou není.
+                    if (str_contains($reference, '\\')) {
+                        $violations[] = "{$path}: {$registry}/".str_replace('\\', '/', $reference);
+                    }
                 }
             }
         }

@@ -4,8 +4,11 @@ namespace App\Domain\People\Identifiers;
 
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Identifikátor člověka (`person_identifiers`, CONTEXT: Identifikátor). Hodnota je
@@ -17,7 +20,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $type
  * @property string $value_normalized
  * @property bool $verified
- * @property CarbonImmutable|null $complained_at stížnost příjemce u poskytovatele jako na spam (#1594)
+ * @property-read CarbonImmutable|null $complained_at stížnost příjemce u poskytovatele jako na spam (#1594); patří adrese ve firmě ({@see IdentifierComplaint})
+ * @property-read Collection<int, IdentifierComplaint> $complaints
  */
 final class PersonIdentifier extends Model
 {
@@ -27,8 +31,28 @@ final class PersonIdentifier extends Model
 
     protected $guarded = [];
 
+    /** Stížnost rozhoduje, jestli na adresu jde psát, proto se načítá vždy s identifikátorem, hromadně jedním dotazem. */
+    protected $with = ['complaints'];
+
     protected function casts(): array
     {
-        return ['verified' => 'boolean', 'complained_at' => 'immutable_datetime'];
+        return ['verified' => 'boolean'];
+    }
+
+    /**
+     * Stížnosti na stejnou hodnotu ve firmě (firmu drží rozsah modelu a RLS). Druh relace neporovnává, porovná ho
+     * {@see self::complainedAt()}.
+     *
+     * @return HasMany<IdentifierComplaint, $this>
+     */
+    public function complaints(): HasMany
+    {
+        return $this->hasMany(IdentifierComplaint::class, 'value_normalized', 'value_normalized');
+    }
+
+    /** @return Attribute<CarbonImmutable|null, never> */
+    protected function complainedAt(): Attribute
+    {
+        return Attribute::get(fn (): ?CarbonImmutable => $this->complaints->firstWhere('type', $this->type)?->complained_at);
     }
 }

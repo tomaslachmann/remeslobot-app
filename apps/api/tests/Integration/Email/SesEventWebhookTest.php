@@ -16,6 +16,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -169,7 +170,8 @@ function sesEmailOf(Company $company, RoomMessage $message, string $address = SE
 
 function sesComplainedAt(Company $company, string $identifierId): mixed
 {
-    return CompanyContext::run($company->id, fn () => DB::table('person_identifiers')->where('id', $identifierId)->value('complained_at'));
+    return CompanyContext::run($company->id, fn () => DB::table('person_identifiers as i')->where('i.id', $identifierId)
+        ->join('identifier_complaints as c', fn (JoinClause $join) => $join->on('c.type', '=', 'i.type')->on('c.value_normalized', '=', 'i.value_normalized'))->value('c.complained_at'));
 }
 
 it('e-mail doručen: zpráva má stav doručeno a SNS dostane 204', function () {

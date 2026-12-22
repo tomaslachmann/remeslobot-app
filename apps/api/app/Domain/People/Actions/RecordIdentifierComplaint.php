@@ -12,22 +12,21 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\People\Events\PersonIdentifierComplained;
+use App\Domain\People\Identifiers\IdentifierComplaint;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\Rooms\Outbound\Actions\RecordDispatch;
 
 /**
- * Stížnost příjemce u poskytovatele (#1594): zprávu od nás označil jako spam. Identifikátor dostane okamžik
- * stížnosti (`complained_at`), člověku se na něj už nedá ozvat ({@see Person::reachableIdentifiers()}), ani za
- * řemeslníka: stížnosti ohrožují odesílání celé služby. Jiná adresa téhož člověka a zákaz kontaktu na jeho slovo
- * (#1038) se nemění.
- * TODO(#244): odeslání e-mailu vybírá adresu z {@see Person::reachableIdentifiers()} a bez ní kanál nenabídne
- * (`Transport::reaches`).
+ * Stížnost příjemce u poskytovatele (#1594): zprávu od nás označil jako spam. Stížnost patří adrese ve firmě
+ * ({@see IdentifierComplaint}): na tu adresu se už nedá psát ({@see Person::reachableIdentifiers()}), ani za
+ * řemeslníka a ani když se odebere a přidá znovu, témuž nebo jinému člověku (#244): stížnosti ohrožují odesílání
+ * celé služby. Jiná adresa téhož člověka, táž adresa v jiné firmě a zákaz kontaktu na jeho slovo (#1038) se nemění.
  *
  * Je to signál poskytovatele, ne vůle vyslovená v rozhovoru: zapisuje ho jen systém z ověřeného webhooku jako
  * {@see RecordDispatch}, jiného aktéra akce odmítne (`system_required`).
- * Opakovaná stížnost nic nezapíše (`changed` je `false`).
+ * Opakovaná stížnost na tutéž adresu nic nezapíše, ani pod novým identifikátorem (`changed` je `false`).
  */
 final readonly class RecordIdentifierComplaint implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
@@ -45,10 +44,12 @@ final readonly class RecordIdentifierComplaint implements Action, ConcernsCustom
             throw new Rejection('system_required', 'Stížnost příjemce zapisuje jen systém z ověřeného webhooku poskytovatele.');
         }
         $identifier = LockedAggregate::find(PersonIdentifier::class, $this->identifierId);
-        $changed = $identifier->complained_at === null;
+        $changed = IdentifierComplaint::query()->firstOrCreate(
+            ['type' => $identifier->type, 'value_normalized' => $identifier->value_normalized],
+            ['complained_at' => now()],
+        )->wasRecentlyCreated;
 
         if ($changed) {
-            $identifier->forceFill(['complained_at' => now()])->save();
             $context->record(PersonIdentifierComplained::class, $identifier->person_id, [
                 'identifier_id' => $identifier->id,
                 'type' => $identifier->type,

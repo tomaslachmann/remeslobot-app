@@ -289,7 +289,7 @@ it('náklady: účtenka s položkami v haléřích a zrušený náklad s časem 
         'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'cost_id' => $receipt, 'file_id' => $photo, 'position' => 1, 'name' => 'Lepidlo',
         'quantity' => '2.5', 'unit' => 'package', 'unit_price' => 38990, 'total' => null, 'unclear_fields' => '["total"]', 'created_at' => now(),
     ]));
-    $cancelled = exportSetup($this->company, new RecordCost(CostOrigin::ReceiptPhoto, app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png('druha')), 'company', $this->company->id, 'communication'), null, null, null, null, null, null, ['total', 'currency']), $owner)['cost_id'];
+    $cancelled = exportSetup($this->company, new RecordCost(CostOrigin::ReceiptPhoto, app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png('druha')), 'company', $this->company->id, 'communication'), null, 'Stavebniny', '2027-02-21', null, null, null, ['total', 'currency']), $owner)['cost_id'];
     exportSetup($this->company, new CancelCost($cancelled), $owner);
 
     $costs = exportedRecords($this->company, 'costs.json');

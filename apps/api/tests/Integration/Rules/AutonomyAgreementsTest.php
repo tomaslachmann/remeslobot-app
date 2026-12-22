@@ -98,7 +98,7 @@ it('parametry: úroveň a volitelná oblast, uložená jako téma; věta je slo�
         ->and($kind->sentence($stored))->toBe($sentence);
 })->with([
     'termíny: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'appointments'], ['level' => 'do_and_tell', 'topic' => 'appointments'], 'Ve věcech o termínech jednej sama a dej vědět.'],
-    'uložený tvar' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'ask', 'topic' => 'money'], 'Ve věcech o penězích se nejdřív zeptej.'],
+    'uložený tvar' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'ask', 'topic' => 'money'], 'Ve věcech o vystavení faktur a jejich odeslání zákazníkovi se nejdřív zeptej.'],
     'všechny oblasti sama' => [['level' => 'alone'], ['level' => 'alone'], 'Ve všem jednej sama.'],
 ]);
 

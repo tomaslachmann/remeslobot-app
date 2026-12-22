@@ -118,7 +118,7 @@ it('výmaz spuštěný v kontextu jednoho člena, který na kolegovy kontakty ne
     expect(fn () => UserContext::run($members[0], fn () => CompanyActions::run($a, new ErasePerson($person), actor: Actor::tradesman($a->id, $members[0]))))
         ->toThrow(LogicException::class);
 
-    expect(People::load($a, $person)->display_name)->not->toBeNull();
+    expect(People::load($a, $person)['person']->display_name)->not->toBeNull();
     foreach ($members as $user) {
         expect(erasureContacts($a, $user)['private'])->toHaveCount(1);
     }

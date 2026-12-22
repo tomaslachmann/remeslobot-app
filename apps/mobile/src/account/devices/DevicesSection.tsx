@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import type { ConfirmationMethod } from '@/biometrics/biometricTexts';
 import { ReadStatus } from '@/drawer/status/DrawerStatus';
 import { useServices } from '@/services/ServicesContext';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
@@ -19,7 +20,7 @@ import { useDevices, useSignOutDevice, type DevicesRead, type OwnDevice } from '
  * Tento telefon se odhlašuje dole na obrazovce, ne tady.
  */
 export function DevicesSection() {
-  const { signer } = useServices();
+  const { signer, biometricLock } = useServices();
   const read = useDevices();
   const { signOut, busy, error } = useSignOutDevice();
   const [pending, setPending] = useState<OwnDevice | null>(null);
@@ -28,6 +29,7 @@ export function DevicesSection() {
     <DevicesView
       read={read}
       now={new Date()}
+      method={biometricLock.confirmationMethod()}
       busy={busy}
       error={error}
       pending={pending}
@@ -45,6 +47,8 @@ type ViewProps = {
   readonly read: DevicesRead;
   /** Kdy je „dnes“ (pro „dnes 14:02“). */
   readonly now: Date;
+  /** Čím tenhle telefon potvrzuje (text potvrzovacího listu). */
+  readonly method: ConfirmationMethod;
   /** Odhlášení běží. */
   readonly busy: boolean;
   /** Proč se odhlášení nepovedlo (podpis, server, spojení). */
@@ -57,7 +61,7 @@ type ViewProps = {
 };
 
 /** Oddíl nad daty odkudkoli (Účet, Storybook): stav čtení, řádky zařízení, neúspěch odhlášení a potvrzovací list. */
-export function DevicesView({ read: { devices, loading, failure, retry }, now, busy, error, pending, onSignOut, onConfirm, onClose }: ViewProps) {
+export function DevicesView({ read: { devices, loading, failure, retry }, now, method, busy, error, pending, onSignOut, onConfirm, onClose }: ViewProps) {
   const rows = devices === null ? [] : deviceRows(devices, now);
   const confirming = rows.find(({ device }) => device.id === pending?.id) ?? null;
 
@@ -75,7 +79,7 @@ export function DevicesView({ read: { devices, loading, failure, retry }, now, b
           ))}
         </RowGroup>
       )}
-      <SignOutSheet row={confirming} onConfirm={onConfirm} onClose={onClose} />
+      <SignOutSheet row={confirming} method={method} onConfirm={onConfirm} onClose={onClose} />
     </View>
   );
 }
@@ -98,13 +102,13 @@ function DeviceListRow({ row, busy, onSignOut }: { row: DeviceRow; busy: boolean
  * v #82): kterého zařízení se to týká, co se stane a jediné „Podepsat a odhlásit“. Zavření nic neodešle.
  * Obličej nebo kód pak vyžádá systém při podpisu.
  */
-function SignOutSheet({ row, onConfirm, onClose }: { row: DeviceRow | null; onConfirm: () => void; onClose: () => void }) {
+function SignOutSheet({ row, method, onConfirm, onClose }: { row: DeviceRow | null; method: ConfirmationMethod; onConfirm: () => void; onClose: () => void }) {
   return (
     <BottomSheet visible={row !== null} title={texts.sheetTitle} onClose={onClose}>
       {row === null ? null : (
         <View style={styles.body}>
           <Text style={styles.lead}>{texts.sheetLead(row.name, row.lastUsed)}</Text>
-          <Text style={styles.explain}>{texts.sheetExplain}</Text>
+          <Text style={styles.explain}>{texts.sheetExplain(method)}</Text>
           <View style={styles.actions}>
             <Button label={texts.sheetConfirm} onPress={onConfirm} />
             <Button label={texts.sheetCancel} variant="secondary" onPress={onClose} />

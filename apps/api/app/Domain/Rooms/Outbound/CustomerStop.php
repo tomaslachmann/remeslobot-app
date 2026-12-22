@@ -37,7 +37,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Zprávu, kterou zahajuje Bára sama (`held_as_assistant`, i na pokyn řemeslníka nebo schválenou na kartě, #2064), drží
  * zákaz kontaktu a dohoda jako původ `assistant` při zařazení i převzetí ({@see self::rulesOrigin()}); tiché hodiny a strop
- * se dál řídí jejím původem.
+ * se dál řídí jejím původem. Když zákazy řemeslníka pustilo jeho „ano“ k téhle jedné zprávě ({@see self::released()}),
+ * dohoda ani „mluvím jen já“ ji nedrží, zákaz kontaktu od zákazníka ano, až do převzetí.
  */
 final readonly class CustomerStop
 {
@@ -64,12 +65,27 @@ final readonly class CustomerStop
     /**
      * Pravidla pro zařazení zprávy se šablonou `$template` a tématem `$topic` (`QueueMessage`): jedna definice pro
      * zařazení i kartu schválení, která ukazuje, kudy zpráva půjde (#788). Dohoda rozhoduje podle tématu jen u šablony.
+     * `$origin` je původ zprávy; původ pravidel z něj a z `$heldAsAssistant` určí {@see self::rulesOrigin()}.
      *
      * @throws ModelNotFoundException
      */
-    public static function queued(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $template, ?string $topic): ?self
+    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic): ?self
     {
-        return self::of($roomId, $origin, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)));
+        $rules = self::rulesOrigin($origin, $heldAsAssistant);
+
+        return self::released($heldAsAssistant, $allowedWhenSilent)
+            ? self::refusal($roomId, $rules)
+            : self::of($roomId, $rules, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)));
+    }
+
+    /**
+     * Pustilo zákazy řemeslníka (dohodu „nikdy nezahajuj“ a „mluvím jen já“) jeho „ano“ k téhle zprávě (#2064; zakladatel
+     * 22. 12. 2026: „Tahle jedna zpráva odejde (Doporučeno)“)? Pozná se podle dvou údajů zprávy naráz: drží se podle pravidel
+     * Báry, a přesto smí ven v „mluvím jen já“. Jiný obsah oba nemá ({@see ApprovedReply::allowedWhenSilent()}).
+     */
+    private static function released(bool $heldAsAssistant, bool $allowedWhenSilent): bool
+    {
+        return $heldAsAssistant && $allowedWhenSilent;
     }
 
     /** Téma zprávy (#260), které zařazení uloží: téma šablony, jinak téma označené Bárou. */
@@ -98,7 +114,9 @@ final readonly class CustomerStop
     {
         $rules = self::rulesOrigin($origin, $message->held_as_assistant);
 
-        return self::refusal($message->room_id, $rules) ?? self::agreement($message->room_id, $rules, self::agreementTopic($message->template, $message->topic), $message->job_id);
+        return self::refusal($message->room_id, $rules)
+            ?? (self::released($message->held_as_assistant, $message->allowed_when_silent) ? null
+                : self::agreement($message->room_id, $rules, self::agreementTopic($message->template, $message->topic), $message->job_id));
     }
 
     /** @throws ModelNotFoundException */

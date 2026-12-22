@@ -56,14 +56,14 @@ export function useDevices(): DevicesRead {
  * bez podpisu a nic se neopakuje samo (ADR 0043).
  */
 export function useSignOutDevice() {
-  const { api, signer, signingKey, sha256Hex } = useServices();
+  const { api, signer, signingKey, sha256Hex, biometricLock } = useServices();
   const session = useSessionState();
   const client = useQueryClient();
   const userId = session.status === 'signedIn' ? session.me.id : null;
   const lastDevice = useRef<string | null>(null);
   const mutation = useIdempotentMutation((key, device: OwnDevice) =>
     userId === null ? Promise.reject(notSignedIn) : signedAction(
-      { signer, signingKey, sha256Hex },
+      { signer, signingKey, sha256Hex, biometricLock },
       texts.failures,
       () => signDeviceSignOut(signer, { userId, deviceId: device.id, signedInAt: device.signed_in_at, reason: texts.reason }),
       (signature) => answer(api.POST('/devices/{device}/sign-out', { params: { path: { device: device.id }, header: key.headers() }, body: { signed_in_at: device.signed_in_at, signature } })),

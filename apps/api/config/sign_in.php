@@ -33,18 +33,20 @@ return [
     'sms_regions' => array_values(array_filter(array_map('trim', explode(',', (string) env('SIGN_IN_SMS_REGIONS', 'CZ,SK'))))),
 
     'limits' => [
-        // Moje rozhodnutí (implementace): nejvýš 5 SMS s kódem na jedno číslo za 24 hodin.
+        // Moje rozhodnutí (implementace): nejvýš 5 kódů na jedno číslo nebo jeden e-mail (#210) za 24 hodin.
         'codes_per_phone_per_day' => (int) env('SIGN_IN_CODES_PER_PHONE_PER_DAY', 5),
         // Moje rozhodnutí (implementace): nejvýš 10 žádostí o kód z jedné adresy (IPv6 /64) za hodinu.
         'codes_per_ip_per_hour' => (int) env('SIGN_IN_CODES_PER_IP_PER_HOUR', 10),
         // Rozhodnutí zakladatele (#13): jeden globální strop odeslaných SMS za den pro celou
         // platformu; při vyčerpání dostane upozornění jen provozovatel. Výše (2000) je moje rozhodnutí.
         'codes_per_day' => (int) env('SIGN_IN_CODES_PER_DAY', 2000),
+        // Globální strop odeslaných e-mailů s kódem za den (#210), počítá se zvlášť od SMS. Výše je moje rozhodnutí.
+        'email_codes_per_day' => (int) env('SIGN_IN_EMAIL_CODES_PER_DAY', 2000),
         // Moje rozhodnutí (implementace): nejvýš 20 pokusů o přihlášení z jedné adresy za minutu.
         'attempts_per_ip_per_minute' => (int) env('SIGN_IN_ATTEMPTS_PER_IP_PER_MINUTE', 20),
     ],
 
-    // Rozhodnutí zakladatele (#13): nonce pro Apple a Google platí 10 min.
+    // Rozhodnutí zakladatele (#13): nonce pro Apple a Google platí 10 min; stejně platí doklad o ověřeném e-mailu (#210).
     'nonce_seconds' => (int) env('SIGN_IN_NONCE_SECONDS', 600),
 
     'token' => [

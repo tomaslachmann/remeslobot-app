@@ -88,7 +88,7 @@ final readonly class RuleDraft
     public function requireSignature(): void
     {
         if ($this->signedKeyFingerprint === null && self::needsSignature($this->kind, $this->params)) {
-            throw new Rejection('signature_required', 'Tuhle dohodu musí potvrdit podpis zařízení.');
+            throw new Rejection('signature_required', 'Tuhle dohodu musíš potvrdit Face ID nebo kódem telefonu.');
         }
     }
 

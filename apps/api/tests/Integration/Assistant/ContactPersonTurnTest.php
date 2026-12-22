@@ -3,13 +3,16 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
+use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\People\Person;
+use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -41,6 +44,8 @@ use Tests\Support\Rules;
  * | zákazník i ona v jedné dávce, v obou pořadích | model se nezavolá, řemeslník předání |
  * | zákazník po její vyřízené zprávě | tah s modelem jako dřív |
  * | navazující tah na její zprávu | model se nezavolá, nic neodejde, řemeslník předání |
+ * | naposledy psala ona, řemeslník pošle fakturu | faktura jde zákazníkovi, i když on sám ještě nenapsal |
+ * | totéž, řemeslník potvrdí termín | potvrzení jde zákazníkovi na zapsaný kontakt |
  */
 
 uses(CleanDatabase::class);
@@ -55,7 +60,7 @@ beforeEach(function () {
     TradesmanTurns::install();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
     foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
         Rules::id(CompanyActions::run($this->scene->company, $agreement, actor: $this->scene->tradesman()));
@@ -158,4 +163,32 @@ it('navazující tah na zprávu kontaktní osoby model nezavolá: nic jí neodej
         ->and(($this->bodies)($room))->toBe($before)
         ->and(Turns::handoffs($this->scene->company))->toHaveCount(2)
         ->and(array_last(Turns::handoffs($this->scene->company)))->toEqual(Turns::handoff($turn, 'contact_person', customerNotified: false));
+});
+
+it('faktura poslaná po SMS kontaktní osoby jde zákazníkovi, ne jí', function (bool $customerWrote) {
+    $company = $this->scene->company;
+    if (! $customerWrote) {
+        // Zákazníka zapsal řemeslník, do jeho místnosti píše jen kontaktní osoba.
+        DB::connection(Connections::OWNER)->table('room_messages')->delete();
+    }
+    ($this->ask)(CONTACT_TURN_PHONE, 'Klíče jsou u sousedky.', []);
+    $document = DocumentDrafts::load($company, $this->invoice);
+
+    $sent = app(IssuedDocumentMessage::class)->resend(Outbound::tradesman($company), $document, 'sms', IssuedMessageKey::of($document), false);
+    Outbound::dispatch('2026-11-09 10:05');
+
+    expect($sent->channel)->toBe('sms')
+        ->and(array_column(Outbound::sms(), 'phone'))->toBe([CONTACT_TURN_PHONE, '+420'.CONTACT_TURN_CUSTOMER])
+        ->and(Outbound::sms()[1]['text'])->toContain('faktur');
+})->with(['zákazník už psal' => true, 'zákazník ještě nenapsal' => false]);
+
+it('potvrzení termínu po SMS kontaktní osoby jde zákazníkovi, který sám nenapsal, na zapsaný kontakt', function () {
+    DB::connection(Connections::OWNER)->table('room_messages')->delete();
+    ($this->ask)(CONTACT_TURN_PHONE, 'Klíče jsou u sousedky.', []);
+    $id = $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-12 11:00'));
+    Appointments::ok($this->scene->confirm($this->scene->tradesman(), $id));
+    app(EventConsumers::class)->run();
+    Outbound::dispatch('2026-11-09 10:05');
+
+    expect(array_column(Outbound::sms(), 'phone'))->toBe([CONTACT_TURN_PHONE, '+420'.CONTACT_TURN_CUSTOMER]);
 });

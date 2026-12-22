@@ -19,7 +19,10 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageRejected;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
+use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\PersonContact;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Tenancy\CompanyContext;
@@ -291,6 +294,7 @@ it('registr směrování odmítne modul nesprávného typu i dva moduly se stejn
  * | zpráva zákazníkovi se právě odesílá | odpověď kontaktní osobě na ni nečeká |
  * | odpověď kontaktní osobě | na její číslo, ne na číslo zákazníka |
  * | kontaktní osoba v režimu „mluvím jen já“ | jiná šablona než předání jí neodejde |
+ * | zahajovaná zpráva Báry, naposledy psala kontaktní osoba | zákazníkovi jeho kanálem; „Píšu sám“ jí |
  * | dotaz kontaktní osoby z portálu, dřív psala e-mailem | odpověď jde e-mailem, i když je v jiné místnosti |
  */
 
@@ -391,5 +395,22 @@ describe('odpověď kontaktní osobě', function () {
         expect($email->roomId)->toBe($this->customer['room'])
             ->and($question->roomId)->not->toBe($email->roomId)
             ->and(Outbound::message($this->company, $message->id)->channel)->toBe('email');
+    });
+
+    it('po zprávě kontaktní osoby jde zahajovaná zpráva Báry zákazníkovi, „Píšu sám“ dál jí', function () {
+        $room = $this->customer['room'];
+        routedContact($this->company, $this->customer['person'], 'email', 'jana@novakova.cz');
+        Rooms::receive($this->company, new IncomingMessage('email', 'postmark', (string) Str::uuid7(), 'Píšu za manžela.', senderAddress: 'jana@novakova.cz'));
+        [$initiated, $own, $toCustomer] = CompanyContext::run($this->company->id, fn () => [
+            app(InitiatedChannel::class)->of($room), app(PersonContact::class)->ofLastWriter($room)->replyChannel, app(PersonContact::class)->offer($this->customer['person'])->replyChannel,
+        ]);
+
+        $fromAssistant = Outbound::queued($this->company, Outbound::send($this->company, $room, new ReminderTemplate, InitiatedBy::Assistant));
+        $fromTradesman = Outbound::queued($this->company, app(TradesmanMessages::class)->write(Outbound::tradesman($this->company), $room, 'Díky, vím o tom.', null, 'pisu-sam'));
+
+        expect([$initiated, $own, $toCustomer])->toBe(['sms', 'email', 'sms'])
+            ->and([$fromAssistant->channel, $fromAssistant->reply_to_id])->toBe(['sms', $this->customer['input']])
+            ->and($fromTradesman->channel)->toBe('email')
+            ->and($fromTradesman->reply_to_id)->not->toBe($this->customer['input']);
     });
 });

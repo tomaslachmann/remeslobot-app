@@ -21,8 +21,8 @@ beforeEach(function () {
     $this->assistant = Actor::assistantFor($this->company->id, $this->userId);
 });
 
-it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh, výsledek karty, odkaz na krok a týdenní shrnutí', function () {
-    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'file_user', 'text_assistant', 'block', 'proposal_ref', 'proposal_outcome', 'step_ref', 'learned_week']);
+it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh, výsledek karty, odkaz na krok, týdenní shrnutí a úkon v aplikaci', function () {
+    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'file_user', 'text_assistant', 'block', 'proposal_ref', 'proposal_outcome', 'step_ref', 'learned_week', 'app_action']);
 });
 
 it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (string $kind, array $body, bool $proposal, bool $step) {
@@ -52,6 +52,10 @@ it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (strin
     'výsledek karty s obsahem' => ['proposal_outcome', ['text' => 'x'], true, false],
     'krok bez odkazu' => ['step_ref', [], false, false],
     'krok s odkazem na návrh' => ['step_ref', [], true, false],
+    'úkon bez události' => ['app_action', [], false, false],
+    'úkon s ID mimo tvar' => ['app_action', ['event_id' => 'pes'], false, false],
+    'úkon s obsahem navíc' => ['app_action', ['event_id' => (string) Str::uuid7(), 'text' => 'x'], false, false],
+    'úkon s odkazem na návrh' => ['app_action', ['event_id' => (string) Str::uuid7()], true, false],
     'shrnutí bez pamětí' => ['learned_week', ['memory_ids' => []], false, false],
     'shrnutí s ID mimo tvar' => ['learned_week', ['memory_ids' => ['pes']], false, false],
     'shrnutí s textem paměti' => ['learned_week', ['memory_ids' => [(string) Str::uuid7()], 'text' => 'Zvonit dvakrát.'], false, false],

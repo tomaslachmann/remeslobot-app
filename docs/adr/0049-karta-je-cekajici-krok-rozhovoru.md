@@ -50,3 +50,13 @@ Další volby zakladatele z 6. 12. 2026, které zásady zpřesňují:
 ## Odchylka od Claude Code
 
 Dotaz na uživatele v Claude Code tah zastaví, dokud uživatel neodpoví. Tady tah na člověka nečeká: řemeslník odpoví za hodinu nebo vůbec, čeká víc věcí naráz a karty zakládá i myšlení mimo rozhovor. Platí „návrh je odložený příkaz, ne zastavený agent“ (`docs/fable/system-nad-agentem.md`, ADR 0041). Shodné zůstává, že odpověď se Báře vrací jako výsledek kroku a že mluví jednou.
+
+## Dodatek 22. 12. 2026: K5, úkon řemeslníka v aplikaci (#2196)
+
+Zásada 10 platí i pro to, co řemeslník udělá přímo v aplikaci mimo kartu (zakladatel 22. 12. 2026: „přímo, ale musí to mít v kontextu nějak, ne ? jinak to může působit problémy“).
+
+- **Jedna cesta:** typ události se přihlásí rozhraním `TellsConversation` a vrátí fakta, jeden konzument (`AppActionEntries`) zapíše do rozhovoru toho, kdo úkon udělal, záznam `app_action` s odkazem na událost. Událost, o které typ nic neřekne, záznam nedostane. Fakta se čtou znovu při čtení rozhovoru; typ je bere jen z payloadu, takže popisují tehdejší úkon a nenesou osobní údaje ani částky. Čas úkonu k nim přidá jádro z události.
+- **Původ v logu:** `domain_events.direct` říká, že aktér jednal bez stropu verdiktu. Schválená karta běží také za řemeslníka, takže druh aktéra úkon v aplikaci od karty nerozliší; o kartě a svých krocích Bára ví z jejich výsledku. Ze stejného důvodu má výslovný strop i kód, který jedná za řemeslníka bez jeho požadavku: registrace, ukázková data, konzument (`Actor::onBehalfOfTradesman`, #2201). Bez stropu ho skládá jen požadavek z aplikace.
+- **Není to vstup tahu ani jeho slova** (zásady 4 a 5): záznam tah nespustí, nic neposílá a neopře se o něj žádné tvrzení. Bára ho čte v historii dalšího tahu.
+- **Zpoždění** je zpoždění konzumenta jako u výsledku karty: tah spuštěný hned po úkonu ho ještě nemusí vidět. Stav (kalendář, doklady) Bára dál čte nástroji.
+- **Ne synchronně v `Actions::run`:** úkon by držel zámek rozhovoru, chyba zápisu do rozhovoru by vrátila i úkon a jádro akcí by muselo znát rozhovor.

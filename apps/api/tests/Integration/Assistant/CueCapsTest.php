@@ -31,6 +31,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Subscriptions;
 
 uses(CleanDatabase::class);
 
@@ -101,6 +102,7 @@ function mergedBriefing(Company $company, string $id): AssistantCue
 
 function reduceCompany(Company $company): void
 {
+    Subscriptions::payments();
     CompanyActions::run($company, SwitchReducedMode::enter(TrialEndReason::NAME));
 }
 

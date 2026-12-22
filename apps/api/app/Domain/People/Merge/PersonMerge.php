@@ -17,7 +17,7 @@ use LogicException;
  * Sloučení člověka `from_person_id` do `into_person_id` (#1110), zapisuje ho jen {@see MergePersons}.
  * Starý záznam zůstane a čtení přes jeho ID vede na výsledný záznam ({@see self::currentId()}).
  *
- * TODO(#296): výmaz člověka dohledá přes sloučení i jeho stará ID: `action_invocations.input.personId`
+ * TODO(#1570): redakce vstupů po výmazu člověka použije i jeho stará ID ({@see self::mergedInto()}): `action_invocations.input.personId`
  * (`NamePerson`, `RecordPersonNameForms`) a ostatní záznamy nesou ID, které člověk měl v době zápisu.
  *
  * Čtecí cesty sloučené lidi vynechají ({@see self::withoutMerged()}: hledání podle jména, výpis pro přiřazení místnosti,
@@ -69,6 +69,26 @@ final class PersonMerge extends Model
         }
 
         return $id;
+    }
+
+    /**
+     * ID všech, kteří se do `$personId` sloučili, i přes víc sloučení za sebou (A do B, B do C dá u C obě). Opak
+     * {@see self::currentId()}: starší záznamy člověka nesou ID, které měl v době zápisu.
+     *
+     * @return list<string>
+     */
+    public static function mergedInto(string $personId): array
+    {
+        $found = [];
+        $level = [strtolower($personId)];
+        while ($level !== []) {
+            /** @var list<string> $from */
+            $from = self::query()->whereIn('into_person_id', $level)->orderBy('from_person_id')->pluck('from_person_id')->all();
+            $level = array_values(array_diff($from, $found));
+            $found = [...$found, ...$level];
+        }
+
+        return $found;
     }
 
     /**

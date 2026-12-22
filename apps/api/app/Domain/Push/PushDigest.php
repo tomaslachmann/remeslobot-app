@@ -112,7 +112,8 @@ final readonly class PushDigest
         return self::clip($open->customer->display_name ?? $open->customer->short_name ?? ($open->roomId !== null ? self::UNKNOWN_CUSTOMER : self::ASSISTANT), self::TITLE_MAX);
     }
 
-    private static function clip(string $text, int $max): string
+    /** Zkrátí text na `$max` znaků (s výpustkou), aby se zpráva vešla do obálky push. */
+    public static function clip(string $text, int $max): string
     {
         return mb_strlen($text) > $max ? mb_substr($text, 0, $max - 1).'…' : $text;
     }

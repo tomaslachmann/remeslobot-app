@@ -3,9 +3,12 @@
 namespace App\Domain\People;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\People\Erasure\ErasureStep;
+use App\Domain\People\Erasure\ErasureSteps;
 use App\Domain\People\Events\PersonBillingDetailsChanged;
 use App\Domain\People\Events\PersonContactRefusalChanged;
 use App\Domain\People\Events\PersonCreated;
+use App\Domain\People\Events\PersonErased;
 use App\Domain\People\Events\PersonIdentifierAdded;
 use App\Domain\People\Events\PersonIdentifierComplained;
 use App\Domain\People\Events\PersonIdentifierRemoved;
@@ -27,7 +30,7 @@ use App\Domain\People\Names\PersonNamedTrigger;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul lidí: druhy identifikátorů, kroky sloučení, typy událostí a konzument, který doplní tvary jména.
+ * Modul lidí: druhy identifikátorů, kroky sloučení a výmazu, typy událostí a konzument, který doplní tvary jména.
  */
 final class PeopleServiceProvider extends ServiceProvider
 {
@@ -37,6 +40,9 @@ final class PeopleServiceProvider extends ServiceProvider
     /** Kroky sloučení lidí ({@see MergeStep}): každá doména, která odkazuje na člověka, registruje svůj pod tímto tagem. */
     public const string MERGE_STEPS = 'people.merge_steps';
 
+    /** Kroky výmazu člověka ({@see ErasureStep}): každá doména, která o člověku něco drží, registruje svůj pod tímto tagem. */
+    public const string ERASURE_STEPS = 'people.erasure_steps';
+
     public function register(): void
     {
         $this->app->tag([PhoneType::class, EmailType::class], self::IDENTIFIER_TYPES);
@@ -45,8 +51,9 @@ final class PeopleServiceProvider extends ServiceProvider
 
         $this->app->tag([PeopleMergeStep::class], self::MERGE_STEPS);
         MergeSteps::bind($this->app, self::MERGE_STEPS);
+        ErasureSteps::bind($this->app, self::ERASURE_STEPS);
 
-        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonRoleRemoved::class, PersonIdentifierAdded::class, PersonIdentifierRemoved::class, PersonIdentifierComplained::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class, PersonReplyModeChanged::class, PersonContactRefusalChanged::class, PersonBillingDetailsChanged::class, PersonsMerged::class], EventsServiceProvider::TYPES);
+        $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonRoleRemoved::class, PersonIdentifierAdded::class, PersonIdentifierRemoved::class, PersonIdentifierComplained::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class, PersonReplyModeChanged::class, PersonContactRefusalChanged::class, PersonBillingDetailsChanged::class, PersonsMerged::class, PersonErased::class], EventsServiceProvider::TYPES);
         $this->app->tag([PersonNamedTrigger::class], EventsServiceProvider::CONSUMERS);
     }
 }

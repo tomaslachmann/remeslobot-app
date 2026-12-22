@@ -1,5 +1,6 @@
 import type { components } from '@remeslobot/contracts';
 import type { ComponentType } from 'react';
+import type { ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { autonomyPart } from './parts/autonomy/autonomyPart';
 import { fixedBoundariesPart } from './parts/fixedBoundaries/fixedBoundariesPart';
 import { learnedPart } from './parts/learned/learnedPart';
@@ -21,7 +22,8 @@ export type AgreementsPartProps = {
  * `shown`: oddíl se ukáže, jen když platí („Čeká na tvoje ano“, jen když něco čeká); bez něj vždy.
  */
 export type AgreementsPart = {
-  readonly title: string;
+  /** Nadpis oddílu; u oddílů o parťákovi podle jeho jména a rodu (#457). */
+  readonly title: string | ByAssistant;
   readonly shown?: (agreements: DrawerAgreements) => boolean;
   readonly Body: ComponentType<AgreementsPartProps>;
 };

@@ -1,14 +1,15 @@
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
+import { forAssistant, useAssistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import type { AgreementsPart, AgreementsPartProps, DrawerAgreements } from '../../agreementsParts';
 import { agreementsTexts } from '../../agreementsTexts';
 
 const texts = agreementsTexts.autonomy;
 
-const known = (words: Readonly<Record<string, string>>, code: string) => (Object.hasOwn(words, code) ? words[code] : undefined);
+const known = <Word,>(words: Readonly<Record<string, Word>>, code: string) => (Object.hasOwn(words, code) ? words[code] : undefined);
 
-type Level = { readonly area: string; readonly title: string; readonly value: string; readonly notYet: boolean };
+type Level = { readonly area: string; readonly title: string; readonly value: string | ByAssistant; readonly notYet: boolean };
 
 /** Úrovně, které aplikace umí říct, v pořadí ze serveru; oblast nebo úroveň, kterou nezná (novější server), se přeskočí. */
 function levelsOf({ autonomy }: DrawerAgreements): readonly Level[] {
@@ -27,13 +28,14 @@ function levelsOf({ autonomy }: DrawerAgreements): readonly Level[] {
  * aplikace nezná, oddíl se neukáže: nemá tvrdit opak dat.
  */
 function AutonomyBody({ agreements, onChange }: AgreementsPartProps) {
+  const assistant = useAssistant();
   const levels = levelsOf(agreements);
-  if (agreements.autonomy.length === 0) return <EmptyState {...texts.empty} />;
+  if (agreements.autonomy.length === 0) return <EmptyState {...texts.empty(assistant)} />;
 
   return (
     <RowGroup>
       {levels.map(({ area, title, value, notYet }) => (
-        <ListRow key={area} title={title} {...(notYet ? { subtitle: texts.notYet } : {})} trailing={{ kind: 'value', text: value }} action={{ label: agreementsTexts.change, onPress: onChange }} />
+        <ListRow key={area} title={title} {...(notYet ? { subtitle: texts.notYet } : {})} trailing={{ kind: 'value', text: forAssistant(value, assistant) }} action={{ label: agreementsTexts.change, onPress: onChange }} />
       ))}
     </RowGroup>
   );

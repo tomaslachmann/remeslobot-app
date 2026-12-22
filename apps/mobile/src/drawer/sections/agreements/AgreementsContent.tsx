@@ -8,6 +8,7 @@ import { ReadStatus } from '../../status/DrawerStatus';
 import { useDrawerRead, type DrawerRead } from '../../source/useDrawerRead';
 import type { DrawerSectionContentProps } from '../drawerSection';
 import { agreementsParts, type DrawerAgreements } from './agreementsParts';
+import { forAssistant, useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { agreementsTexts } from './agreementsTexts';
 
 /** Dohody firmy `companyId` (`GET …/drawer/agreements`, #1317), v cache šuplíku jako ostatní čtení. */
@@ -39,6 +40,7 @@ type ViewProps = {
 
 /** Dohody nad daty odkudkoli (přihrádka, Storybook): stav čtení a pod ním úvod a oddíly, které se mají ukázat. */
 export function AgreementsView({ read: { data, loading, failure, retry }, onChange, now }: ViewProps) {
+  const assistant = useAssistant();
   const parts = data === null ? [] : agreementsParts.filter(({ shown }) => shown?.(data) ?? true);
 
   return (
@@ -46,11 +48,11 @@ export function AgreementsView({ read: { data, loading, failure, retry }, onChan
       <ReadStatus loaded={data !== null} loading={loading} failure={failure} retry={retry} loadingLabel={agreementsTexts.loading} />
       {data === null ? null : (
         <>
-          <Text style={styles.lead}>{agreementsTexts.lead}</Text>
+          <Text style={styles.lead}>{agreementsTexts.lead(assistant)}</Text>
           {parts.map(({ title, Body }, index) => (
-            <View key={title} style={styles.part}>
+            <View key={index} style={styles.part}>
               <Text accessibilityRole="header" style={styles.heading}>
-                {agreementsTexts.heading(index + 1, title)}
+                {agreementsTexts.heading(index + 1, forAssistant(title, assistant))}
               </Text>
               <Body agreements={data} onChange={onChange} now={now} />
             </View>

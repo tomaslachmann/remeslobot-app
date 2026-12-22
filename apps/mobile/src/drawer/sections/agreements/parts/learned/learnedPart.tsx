@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { colors, spacing, typography } from '@/ui/theme';
 import { memoryOrigin } from '../../../../records/memories/memoryOrigin';
 import type { AgreementsPart, AgreementsPartProps } from '../../agreementsParts';
@@ -16,7 +17,8 @@ const texts = agreementsTexts.learned;
  */
 function LearnedBody({ agreements, onChange, now }: AgreementsPartProps) {
   const { items, next_cursor: nextCursor } = agreements.learned;
-  if (items.length === 0) return <EmptyState {...texts.empty} />;
+  const assistant = useAssistant();
+  if (items.length === 0) return <EmptyState {...texts.empty(assistant)} />;
 
   return (
     <View style={styles.learned}>
@@ -25,8 +27,8 @@ function LearnedBody({ agreements, onChange, now }: AgreementsPartProps) {
           <ListRow key={row.address} title={row.title} subtitle={memoryOrigin(row, now)} action={{ label: agreementsTexts.change, onPress: onChange }} />
         ))}
       </RowGroup>
-      <Text style={styles.note}>{texts.forget}</Text>
-      {nextCursor === null ? null : <Text style={styles.note}>{texts.olderOnRequest(items.length)}</Text>}
+      <Text style={styles.note}>{texts.forget(assistant)}</Text>
+      {nextCursor === null ? null : <Text style={styles.note}>{texts.olderOnRequest(items.length, assistant)}</Text>}
     </View>
   );
 }

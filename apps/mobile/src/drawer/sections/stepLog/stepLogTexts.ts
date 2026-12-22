@@ -1,6 +1,8 @@
 import type { components } from '@remeslobot/contracts';
 import type { RejectionCode } from '@/api/rejection';
-import { gendered as yours, ungendered as anyone, type ByGender } from '@/text/byGender';
+import type { ReaderGender } from '@/session/useReaderGender';
+import { gendered, inGender, ungendered, type ByGender } from '@/text/byGender';
+import { assistantSays, type Assistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { countForm } from '@/text/countForm';
 
 /** Tvary jména zákazníka kroku, jak je dodal model; aplikace je ze jména neodvozuje (ADR 0041). */
@@ -12,8 +14,30 @@ const steps = (count: number) => countForm(count, { zero: 'zatím žádný', one
 /** Čím krok jde pojmenovat, vše z výčtů kontraktu (#1979): příkaz, změna, zpráva a druh návrhu. Překlep shodí kontrolu typů. */
 type SubjectKey = components['schemas']['CommandName'] | components['schemas']['StepChange'] | 'message' | 'approval' | 'question' | 'notice';
 
-/** Název kroku bez jména a se jménem v pádě, který věta chce. */
-const subject = (plain: string, named: (forms: NameForms) => string) => ({ plain, named });
+/** Název kroku bez jména a se jménem v pádě, který věta chce; název o parťákovi podle jeho jména a rodu (#457). */
+const subject = (plain: string | ByAssistant, named: (forms: NameForms, assistant: Assistant) => string) => ({ plain, named });
+
+/** Kdo ve větě vystupuje: kdo ji čte (rod účtu, #992) a parťák firmy (jméno, rod a tvary z API, #457). */
+export type Speakers = { readonly reader: ReaderGender; readonly assistant: Assistant };
+/** Věta deníku pro toho, kdo čte, o parťákovi firmy. */
+export type Said = (speakers: Speakers) => string;
+
+/** Věta, která na rodu nezávisí. */
+const anyone = (text: string): Said => () => text;
+/** Věta o tom, kdo čte, v jeho rodě. */
+const yoursIn = (female: string, male: string) => gendered(female, male);
+const yours = (female: string, male: string): Said => ({ reader }) => inGender(yoursIn(female, male), reader);
+/** Věta o parťákovi v jeho rodě. */
+const hers = (female: string, male: string): Said => ({ assistant }) => assistantSays(female, male)(assistant);
+
+const didAlone = assistantSays('udělala sama', 'udělal sám');
+const proposed = assistantSays('navrhla', 'navrhl');
+const noReason = assistantSays('důvod si nezapsala', 'důvod si nezapsal');
+const did = assistantSays('udělala', 'udělal');
+const notSent = assistantSays('nakonec neposlala', 'nakonec neposlal');
+const exported = assistantSays('Připravila jsem export', 'Připravil jsem export');
+const toHer = assistantSays('jí', 'mu');
+const byHerself = assistantSays('sama', 'sám');
 
 /**
  * Texty přihrádky Co udělala Bára (#291, návrh 11h): „Vše“, „Odeslala“, „Zahodila“,
@@ -22,7 +46,7 @@ const subject = (plain: string, named: (forms: NameForms) => string) => ({ plain
  * o tom, kdo čte, je v jeho rodě („schválila jsi ty“; bez rodu dosavadní tvar), rozhodnutí
  * zakladatele 11. 11. 2026 (#992).
  *
- * Slova kroků jsou v ženském rodě kvůli výchozímu jménu parťáka (TODO(#457) v `drawerTexts`).
+ * Slova kroků o parťákovi jsou v jeho rodě a jeho jméno v pádě z API (#457); nic se neskloňuje.
  */
 export const stepLogTexts = {
   toggle: 'Které kroky chceš vidět',
@@ -39,12 +63,12 @@ export const stepLogTexts = {
    * který ho provedl (rozhodnutí zakladatele 11. 11. 2026).
    */
   kinds: {
-    did: { label: 'Odeslala', origin: (detail: string | null) => detail ?? 'udělala sama' },
-    proposed: { origin: (detail: string | null) => (detail === null ? 'navrhla' : `navrhla, ${detail}`) },
-    discarded: { label: 'Zahodila', origin: (detail: string | null) => detail ?? 'důvod si nezapsala' },
+    did: { label: assistantSays('Odeslala', 'Odeslal'), origin: (detail: string | null, assistant: Assistant) => detail ?? didAlone(assistant) },
+    proposed: { origin: (detail: string | null, assistant: Assistant) => (detail === null ? proposed(assistant) : `${proposed(assistant)}, ${detail}`) },
+    discarded: { label: assistantSays('Zahodila', 'Zahodil'), origin: (detail: string | null, assistant: Assistant) => detail ?? noReason(assistant) },
   },
   /** Druh, který aplikace ještě nezná (novější server). */
-  unknownKind: (detail: string | null) => detail ?? 'udělala',
+  unknownKind: (detail: string | null, assistant: Assistant) => detail ?? did(assistant),
   /**
    * Co krok byl: příkaz (`command`), jinak co změnil (`change`), jinak zpráva, kterou nese, jinak druh
    * návrhu, ze kterého vznikl (`proposal.type`). Název se jménem zákazníka v pádě, který věta chce.
@@ -73,8 +97,8 @@ export const stepLogTexts = {
     notice: subject('Oznámení pro tebe', ({ dative }) => `Oznámení kvůli ${dative}`),
     /** Krok bez příkazu, zprávy i návrhu: co změnil, říká `change` (#1038). Zákazník Báře zakázal psát, nebo jí to zase dovolil. */
     access_revoked: subject('Vypnutí přístupu', () => 'Vypnutí přístupu'),
-    contact_refused: subject('Zákaz zpráv od Báry', ({ accusative }) => `Zákaz zpráv od Báry pro ${accusative}`),
-    contact_allowed: subject('Zrušení zákazu zpráv od Báry', ({ accusative }) => `Zrušení zákazu zpráv od Báry pro ${accusative}`),
+    contact_refused: subject(({ forms }) => `Zákaz zpráv od ${forms.genitive}`, ({ accusative }, { forms }) => `Zákaz zpráv od ${forms.genitive} pro ${accusative}`),
+    contact_allowed: subject(({ forms }) => `Zrušení zákazu zpráv od ${forms.genitive}`, ({ accusative }, { forms }) => `Zrušení zákazu zpráv od ${forms.genitive} pro ${accusative}`),
     /** Změny Zápisníku (#1585): která věc to byla, nese přihrádka Zápisník, ne název kroku. */
     notebook_entry_added: subject('Zápis do Zápisníku', () => 'Zápis do Zápisníku'),
     notebook_entry_done: subject('Odškrtnutí v Zápisníku', () => 'Odškrtnutí v Zápisníku'),
@@ -88,7 +112,7 @@ export const stepLogTexts = {
     cost_corrected: subject('Oprava nákladu', () => 'Oprava nákladu'),
     cost_cancelled: subject('Zrušení nákladu', () => 'Zrušení nákladu'),
     /** Export dat firmy (#71); název je doslova ze story #72, rozhodnutí zakladatele 22. 12. 2026. */
-    data_exported: subject('Připravila jsem export', () => 'Připravila jsem export'),
+    data_exported: subject(exported, (_forms, assistant) => exported(assistant)),
     cost_restored: subject('Obnovení nákladu', () => 'Obnovení nákladu'),
   } satisfies Partial<Record<SubjectKey, ReturnType<typeof subject>>>,
   /** Náklad kroku je teď jinak, než ho krok nechal (třeba po „Vrátit“, #1549): druhý řádek to řekne místo „udělala sama“. */
@@ -106,47 +130,47 @@ export const stepLogTexts = {
   unnamed: (what: string, name: string) => `${what} · ${name}`,
   /** Jak řemeslník vyřídil návrh, ze kterého krok vznikl (`pending`: ještě nevyřídil). */
   proposal: {
-    pending: anyone('čeká na tebe'),
-    approved: yours('schválila jsi ty', 'schválil jsi ty'),
-    declined: yours('zamítla jsi', 'zamítl jsi'),
-    answered: yours('odpověděla jsi', 'odpověděl jsi'),
-    withdrawn: anyone('už nebyl potřeba'),
-    failed: anyone('nakonec nešel provést'),
+    pending: ungendered('čeká na tebe'),
+    approved: yoursIn('schválila jsi ty', 'schválil jsi ty'),
+    declined: yoursIn('zamítla jsi', 'zamítl jsi'),
+    answered: yoursIn('odpověděla jsi', 'odpověděl jsi'),
+    withdrawn: ungendered('už nebyl potřeba'),
+    failed: ungendered('nakonec nešel provést'),
   } satisfies Record<components['schemas']['SettlementOutcome'] | 'pending', ByGender<string>>,
   /** Proč příkaz kroku neprošel; provedený a rozpracovaný nic neříkají. */
   outcome: {
     pending: null,
     ok: null,
     rejected: 'nešlo to udělat',
-    rejected_hard_limit: 'narazila na pevnou hranici',
+    rejected_hard_limit: assistantSays('narazila na pevnou hranici', 'narazil na pevnou hranici'),
     rejected_signature: 'chybělo tvoje potvrzení',
     conflict: 'mezitím se to změnilo',
-  } satisfies Record<components['schemas']['Outcome'], string | null>,
+  } satisfies Record<components['schemas']['Outcome'], string | ByAssistant | null>,
   /** Kde je zpráva, kterou krok nese; staženou říká `withdrawn` i s důvodem. */
   message: {
     queued: anyone('čeká na odeslání'),
     dispatching: anyone('právě odchází'),
-    sent: anyone('poslala'),
-    delivered: anyone('poslala, doručeno'),
-    read: anyone('poslala, přečteno'),
+    sent: hers('poslala', 'poslal'),
+    delivered: hers('poslala, doručeno', 'poslal, doručeno'),
+    read: hers('poslala, přečteno', 'poslal, přečteno'),
     failed: anyone('nedošla'),
-    unknown: anyone('poslala, nevím, jestli došla'),
+    unknown: hers('poslala, nevím, jestli došla', 'poslal, nevím, jestli došla'),
     undone: yours('vrátila jsi, nic neodešlo', 'vrátil jsi, nic neodešlo'),
-  } satisfies Record<Exclude<components['schemas']['OutboundStatus'], 'withdrawn'>, ByGender<string>>,
-  withdrawn: (because: string | null) => (because === null ? 'nakonec neposlala' : `nakonec neposlala, protože ${because}`),
+  } satisfies Record<Exclude<components['schemas']['OutboundStatus'], 'withdrawn'>, Said>,
+  withdrawn: (because: string | null, assistant: Assistant) => (because === null ? notSent(assistant) : `${notSent(assistant)}, protože ${because}`),
   /** Proč dispečer zprávu stáhl (`status_reason`); důvod, který aplikace nezná, se neříká. */
   withdrawnBecause: {
     customer_wrote: anyone('zákazník mezitím napsal'),
-    expired: anyone('čekala moc dlouho'),
+    expired: hers('čekala moc dlouho', 'čekal moc dlouho'),
     past_valid_until: anyone('už to neplatilo'),
     appointment_not_agreed: anyone('termín už nebyl domluvený'),
-    initiated_limit: anyone('by překročila denní strop zpráv'),
-    initiation_closed: yours('jsi jí psaní zákazníkům sama od sebe vypnula', 'jsi jí psaní zákazníkům sama od sebe vypnul'),
+    initiated_limit: hers('by překročila denní strop zpráv', 'by překročil denní strop zpráv'),
+    initiation_closed: ({ reader, assistant }) => `jsi ${toHer(assistant)} psaní zákazníkům ${byHerself(assistant)} od sebe ${inGender(yoursIn('vypnula', 'vypnul'), reader)}`,
     room_unassigned: anyone('se zpráva vrátila do původní místnosti'),
     silent_mode: yours('jsi zákazníkovi zapnula „mluvím jen já“', 'jsi zákazníkovi zapnul „mluvím jen já“'),
     /** Zákaz kontaktu (#1038): zprávu od Báry dispečer stáhl, protože zákazník mezitím zprávy od ní zakázal. */
-    contact_refused: anyone('zákazník nechce zprávy od Báry'),
-  } as Readonly<Record<string, ByGender<string>>>,
+    contact_refused: ({ assistant }) => `zákazník nechce zprávy od ${assistant.forms.genitive}`,
+  } as Readonly<Record<string, Said>>,
   /** Vrácení, které server odmítl (`code`); jiný kód řekne větou ze serveru. */
   undoRefused: {
     already_dispatched: 'Už je na cestě k zákazníkovi, vrátit ji nejde.',

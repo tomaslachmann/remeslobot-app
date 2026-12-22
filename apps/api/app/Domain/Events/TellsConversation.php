@@ -10,14 +10,20 @@ namespace App\Domain\Events;
 interface TellsConversation extends EventType
 {
     /**
-     * Fakta pro Báru o tom, co řemeslník udělal: co, kdy a čeho se to týká. Volá se při zápisu záznamu (událost bez faktů
-     * ho nedostane) a pak při každém čtení rozhovoru, pro všechny události typu najednou, ve firmě událostí.
+     * Fakta pro Báru o tom, co řemeslník udělal: co a čeho se to týká. Kdy to bylo, doplní jádro z události pro všechny
+     * typy stejně, typ čas úkonu nevrací. Volá se při zápisu záznamu (událost bez faktů ho nedostane) a pak při každém
+     * čtení rozhovoru, pro všechny události typu najednou, ve firmě událostí.
      *
-     * Závazně:
-     * - Nevyhazuje výjimku. O události, o které nemá co říct (netýká se rozhovoru, agregát už není), ve výsledku nic není.
-     * - Popisuje tehdejší úkon z payloadu události. Dnešní stav agregátu za tehdejší nevydává: od úkonu se mohl změnit.
-     * - Žádné osobní údaje ani jména, jen ID a neosobní údaje: fakta jdou i do podkladu shrnutí rozhovoru, kam výmaz
-     *   člověka nedosáhne (#296). Ani částky: kontrola odpovědi je v historii jako oporu nemá.
+     * Závazně (hlídá `tests/Arch/TellsConversationTest`):
+     * - Čte jen payload události: typ nemá konstruktor a nesahá do databáze, na Eloquent ani do kontejneru. Popisuje tak
+     *   tehdejší úkon, ne dnešní stav agregátu, a nevrátí osobní údaj, protože ten schéma payloadu nepustí.
+     *
+     * Závazně (hlídá review):
+     * - Nevyhazuje výjimku. O události, o které nemá co říct (netýká se rozhovoru), ve výsledku nic není.
+     * - V jedné dávce dostane i starší verze svého payloadu ({@see StoredEvent::$version}): záznam o nich v rozhovoru
+     *   zůstává. Pole, které stará verze nemá, vynechá; když bez něj úkon popsat nejde, o události nic neřekne.
+     * - Žádná jména ani jiné osobní údaje, jen ID a neosobní údaje: fakta jdou i do podkladu shrnutí rozhovoru, kam
+     *   výmaz člověka nedosáhne (#296). Ani částky: kontrola odpovědi je v historii jako oporu nemá.
      * - Data, žádné věty ani pokyny.
      *
      * @param  list<StoredEvent>  $events  události tohoto typu

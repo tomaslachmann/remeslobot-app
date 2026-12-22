@@ -3,6 +3,7 @@
 namespace App\Domain\Conversation\Kinds\AppAction;
 
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\Aside;
@@ -15,6 +16,7 @@ use App\Domain\Events\EventLog;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
@@ -32,6 +34,9 @@ final readonly class AppActionKind implements Aside, EntryFacts, NotAThing
 
     /** Klíč faktů pro model: sám říká, kdo to udělal a kde. */
     public const string FACTS = 'tradesman_in_app';
+
+    /** Kdy to udělal, v pásmu firmy: čas záznamu je čas konzumenta, který může firmu dohánět i po hodinách. */
+    public const string DONE_AT = 'done_at';
 
     public function __construct(private EventLog $log, private EventTypes $types) {}
 
@@ -72,12 +77,16 @@ final readonly class AppActionKind implements Aside, EntryFacts, NotAThing
                 $eventIds[$entry->id] = $eventId;
             }
         }
-        $told = $this->told($this->log->findByIds(array_values($eventIds)));
+        $events = $this->log->findByIds(array_values($eventIds));
+        $told = $this->told($events);
+        $timezone = Company::current()->timezone->name;
 
         $facts = [];
         foreach ($eventIds as $entryId => $eventId) {
             if (($told[$eventId] ?? []) !== []) {
-                $facts[$entryId] = [self::FACTS => $told[$eventId]];
+                $facts[$entryId] = [self::FACTS => [
+                    self::DONE_AT => $events[$eventId]->occurredAt->setTimezone($timezone)->format(DATE_ATOM),
+                ] + $told[$eventId]];
             }
         }
 
@@ -86,7 +95,8 @@ final readonly class AppActionKind implements Aside, EntryFacts, NotAThing
 
     /**
      * Fakta událostí, každý typ jednou pro všechny své. Typ, který proti kontraktu vyhodí výjimku, se nahlásí a jeho fakta
-     * chybí: historie se skládá v každém tahu člena a jeden vadný typ je nesmí shodit.
+     * chybí: historie se skládá v každém tahu člena a jeden vadný typ je nesmí shodit. Každý běží ve vlastním savepointu:
+     * po chybě SQL by jinak PostgreSQL odmítl i další dotazy transakce, ve které se rozhovor čte.
      *
      * @param  array<string, StoredEvent>  $events
      * @return array<string, array<string, mixed>> podle ID události
@@ -105,7 +115,7 @@ final readonly class AppActionKind implements Aside, EntryFacts, NotAThing
                 continue;
             }
             try {
-                $told += $type->toldFacts($ofType);
+                $told += DB::transaction(fn (): array => $type->toldFacts($ofType));
             } catch (Throwable $e) {
                 report($e);
             }

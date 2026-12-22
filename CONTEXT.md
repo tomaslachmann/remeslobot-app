@@ -191,6 +191,11 @@ Dva záznamy téhož člověka se spojí v jeden, výsledný. Slučuje se jen po
 _Kód_: `person_merges`, MergePersons, MergeStep
 _Avoid_: spojení kontaktů, deduplikace
 
+**Výmaz člověka**:
+Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde (zápisy přes jeho zakázku zatím odmítnuté nejsou, dodá je díl B #296); když se ozve znovu, je to nový člověk.
+_Kód_: `persons.erased_at`, ErasePerson, ErasureStep
+_Avoid_: smazání kontaktu, zapomenutí (to je paměť)
+
 **Zákazník**:
 Člověk v roli zákazníka, tedy ten, pro koho řemeslník pracuje.
 _Kód_: Customer
@@ -1049,6 +1054,11 @@ _Avoid_: suma, agregát, statistika
 Otázka, kterou řemeslník položí z lišty v Šuplíku (napsaná nebo řečená), a odpověď parťáka tamtéž: jedna věta a pod ní záznamy, ze kterých ji má; do rozhovoru odpověď nejde. Parťák hledá nejdřív v přihrádce, kde řemeslník je, pak v celém šuplíku, a průběžně říká, kde zrovna hledá. Větu píše parťák celou sám; kód hlídá, že záznamy pod ní existují, a dosazuje do ní jen součty (místa `{total:n}`, spočítané znovu při podání). Věta s penězi jde přes kontrolu tvrzení: co v ní nemá oporu v záznamech ani v součtech, neprojde. Když nic nenajde, řekne to; neodpovídá odhadem. Hledání vidí jen ten, kdo se ptal. Doplňující otázka v téže liště naváže na předchozí otázky a odpovědi téhož člověka, dokud jsou v okně (poslední 4 hledání, nejvýš 4 hodiny): dostane je jako kontext spolu s výsledky nástrojů z paměti, zda navazuje, posoudí parťák; částky z dřívějších odpovědí se nepřehrávají a parťák je čte znovu.
 _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
+
+**Export**:
+Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, později záznamy firmy, zprávy a soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
+_Kód_: CompanyExport, `ExportPart`
+_Avoid_: záloha, balík pro účetní (to je výběr dokladů za období), dump
 
 ## Zápisník
 

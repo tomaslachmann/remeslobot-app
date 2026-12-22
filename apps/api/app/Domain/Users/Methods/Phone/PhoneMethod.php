@@ -44,8 +44,7 @@ final readonly class PhoneMethod implements SignInMethod
         if (! is_string($phone) || ! is_string($code)) {
             throw SignInRejected::invalidCredentials();
         }
-        $phone = PhoneNumbers::normalize($phone);
 
-        return $this->codes->verify($phone, $code, $origin, fn () => $then($phone));
+        return $this->codes->verify($phone, $code, $origin, $then);
     }
 }

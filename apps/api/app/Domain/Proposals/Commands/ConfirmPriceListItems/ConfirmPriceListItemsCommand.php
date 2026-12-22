@@ -50,7 +50,7 @@ final readonly class ConfirmPriceListItemsCommand implements ComposesText, Label
         $lines = [];
         foreach ($entries as $entry) {
             $item = $items->get($entry['item_id']);
-            $vat = $item === null ? null : ConfirmPriceListItemCommand::spokenVat($entry['vat_code'] ?? null);
+            $vat = $item === null ? null : ConfirmPriceListItemCommand::spokenVat(data_get($entry, 'vat_code'));
             if ($item === null || $vat === null) {
                 return null;
             }

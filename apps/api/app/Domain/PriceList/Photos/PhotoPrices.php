@@ -81,7 +81,11 @@ final class PhotoPrices
         return ['items' => $missing === [] ? $items : [], 'missing' => array_keys($missing)];
     }
 
-    /** Cena za jednotku v základu `$target`, jak ji pro položku dokladu uvádí {@see DocumentTotals}. */
+    /**
+     * Cena za jednotku v základu `$target`, jak ji pro položku dokladu uvádí {@see DocumentTotals}.
+     *
+     * @throws Rejection
+     */
     private static function converted(int $price, string $basis, string $target, string $rate, LocalDate $on, VatRateSchedule $rates): int
     {
         $line = DocumentTotals::compute([new LineItem('1', $price, (new StandardMode)->name(), $rate)], $basis, $on, PaymentMethod::Cashless, $rates)->lines[0];

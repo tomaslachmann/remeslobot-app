@@ -149,5 +149,5 @@ it('zápis z aplikace přes HTTP zůstává přímý', function () {
     $registered = count(tradesmanEvents($this->company));
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/conversation/messages/".Str::uuid7(), ['text' => 'Ahoj.'])->assertOk();
 
-    expect(array_column(array_slice(tradesmanEvents($this->company), $registered), 'direct', 'type'))->toBe(['conversation.entry_added' => true]);
+    expect(array_column(array_slice(tradesmanEvents($this->company), $registered), 'direct', 'type'))->toBe(['conversation_entry.added' => true]);
 });

@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
  * zastávkou až do konce). Nabídka ani nepotvrzený přesun zastávku nemění. V noční zdi ({@see QuietHours::wall()})
  * zastávka není, takže se telefon v noci sám nerozsvítí.
  *
- * TODO(#1945): zastávka má skončit i odjezdem z adresy (poloha telefonu), dokud appka polohu nehlásí, končí koncem termínu.
+ * Odjezd z adresy zastávku zatím neukončí: server polohu telefonu nezná (příjezd a odjezd nemá ticket), končí koncem termínu.
  *
  * @phpstan-type NextStopDevice array{push_token: string|null, live_activity_token: string|null, live_activity_start_token: string|null, live_activity_started_at: string|null, next_stop_sent: string|null}
  */

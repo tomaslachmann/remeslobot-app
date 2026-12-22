@@ -12,7 +12,7 @@ import { resetNativeSystem, setAppState } from '@/testSupport/nativeMock';
 import { renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { inGender } from '@/text/byGender';
-import { useMissingGenderRefresh } from './useMissingGenderRefresh';
+import { useMeRefresh } from './useMeRefresh';
 import { useReaderGender } from './useReaderGender';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -34,7 +34,7 @@ const settle = () => act(async () => void (await new Promise((resolve) => setTim
 
 /** Věta deníku kroků v rodě toho, kdo čte; jako v aplikaci ji drží session. */
 function Reader() {
-  useMissingGenderRefresh();
+  useMeRefresh();
 
   return <Text>{inGender(stepLogTexts.proposal.declined, useReaderGender())}</Text>;
 }
@@ -82,7 +82,7 @@ it('účet bez rodu: po návratu do popředí aplikace znovu načte /me a mluví
   expect(textsOf(screen)).toEqual(['zamítla jsi']);
 });
 
-it('rod, který ještě chybí, načte po každém návratu jen jednou, ne při každé události', async () => {
+it('po každém návratu do popředí se /me načte jen jednou, ne při každé události', async () => {
   const { meReads } = await signedIn(null);
 
   await backToApp();
@@ -92,13 +92,14 @@ it('rod, který ještě chybí, načte po každém návratu jen jednou, ne při 
   expect(meReads()).toBe(2);
 });
 
-it('když rod už je, návrat do popředí nic nevolá', async () => {
-  const { screen, meReads } = await signedIn('female');
+it('po návratu signálu aplikace znovu načte /me, i když rod už má (#457)', async () => {
+  const { meReads } = await signedIn('female');
 
-  await backToApp();
+  await act(async () => network.listener(false));
+  await act(async () => network.listener(true));
+  await settle();
 
-  expect(meReads()).toBe(1);
-  expect(textsOf(screen)).toEqual(['zamítla jsi']);
+  expect(meReads()).toBe(2);
 });
 
 it('bez signálu se nevolá: nepovedené /me by poslalo uživatele na obrazovku bez spojení', async () => {

@@ -114,6 +114,14 @@ final class ReplyAssembler
     }
 
     /**
+     * Řekl už poskytovatel, proč odpověď skončila? Bez toho je odpověď useknutá.
+     */
+    public function stopped(): bool
+    {
+        return $this->stopReason !== null;
+    }
+
+    /**
      * Důvod zastavení; stream bez něj skončil předčasně.
      *
      * @throws ModelFailed

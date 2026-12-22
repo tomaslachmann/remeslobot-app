@@ -192,6 +192,7 @@ return [
         'private' => 'soukromý kontakt',
         'use_for_work' => 'pracovní kontakt',
         'phone' => 'telefonní číslo',
+        'email' => 'e-mail',
         'code' => 'kód',
         'id_token' => 'přihlašovací token',
         'nonce' => 'jednorázová hodnota přihlášení',

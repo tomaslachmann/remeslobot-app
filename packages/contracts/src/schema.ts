@@ -1187,6 +1187,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/email/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pošle kód k ověření e-mailu při registraci
+         * @description Platnost, odstup a zámky jsou stejné jako u kódu z SMS. Odpověď neprozradí, jestli e-mail
+         *     patří existujícímu účtu. Když kód jistě neodešel, vrátí `code_not_sent` a nový jde poslat hned.
+         */
+        post: operations["auth.email.code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/email/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ověří kód z e-mailu a vydá jednorázový doklad o ověření
+         * @description Doklad `email_proof` platí jednou, krátce (`expires_in`) a jen pro tento e-mail. Registrace ho zatím
+         *     nežádá.
+         */
+        post: operations["auth.email.confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/exports": {
         parameters: {
             query?: never;
@@ -6137,6 +6179,102 @@ export interface operations {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };
+        };
+    };
+    "auth.email.code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code_length: number;
+                        expires_in: number;
+                        resend_after: number;
+                    };
+                };
+            };
+            /** @description Odmítnutí s kódem (`code`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "auth.email.confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        email_proof: string;
+                        expires_in: number;
+                    };
+                };
+            };
+            /** @description Odmítnutí s kódem (`code`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     "companies.exports.latest": {

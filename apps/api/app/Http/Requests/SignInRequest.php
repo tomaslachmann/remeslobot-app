@@ -79,7 +79,7 @@ final class SignInRequest extends FormRequest
      */
     public function attributes(): array
     {
-        return ['name' => 'jméno', 'gender' => 'rod', 'email' => 'e-mail'];
+        return ['name' => 'jméno', 'gender' => 'rod'];
     }
 
     public function origin(): SignInOrigin

@@ -56,6 +56,8 @@ function approvedActionClasses(): array
         'App\Domain\Appointments\Actions\DeclineAppointment' => $untilGranted,
         'App\Domain\Appointments\Actions\ExtendAppointmentHold' => $untilGranted,
         'App\Domain\Appointments\Actions\HoldAppointment' => ['request_until_granted'],
+        // „Nech mi volno“ v detailu volného okna (#610): vlastní čas řemeslníka jako `RecordBusyTime`, nic ven.
+        'App\Domain\Appointments\Actions\LeaveWindowFree' => $people,
         'App\Domain\Appointments\Actions\ProposeAppointmentTime' => $untilGranted,
         // Termín domluvený mimo aplikaci zapíše řemeslník nebo Bára na jeho výslovný pokyn, bez karty (#1598, zakladatel 25. 11. 2026: „Sama na výslovný pokyn (Doporučeno)“).
         'App\Domain\Appointments\Actions\RecordAgreedAppointment' => $people,

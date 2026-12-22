@@ -1,5 +1,6 @@
 import type { AccessKind } from '@/access/AccessKind';
 import type { paths } from '@remeslobot/contracts';
+import type { ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /** Přístup z API (#77): druh, stav, do kdy je klid po „Teď ne“ a komu patří (`member` telefonu, `company` firmě). */
 export type AccessGrant = paths['/companies/{company}/access-grants']['get']['responses'][200]['content']['application/json']['grants'][number];
@@ -14,10 +15,11 @@ export type AccessKindModule = {
   /** Stálý název druhu z API (`calendar`). */
   readonly name: string;
   readonly title: string;
-  readonly sees: string;
+  /** Věty o parťákovi nesou jeho jméno a zájmeno v jeho rodě z API (#457). */
+  readonly sees: ByAssistant;
   readonly hidden: string;
-  readonly without: string;
-  readonly forgets: string;
+  readonly without: ByAssistant;
+  readonly forgets: ByAssistant;
   /** Žádost o oprávnění systému telefonu pro kartu nabídky (#1635); druh bez ní („Povolit“ ho nenabídne) pole nemá. */
   readonly permission?: AccessKind;
 };

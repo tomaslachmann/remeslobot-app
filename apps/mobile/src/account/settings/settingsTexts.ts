@@ -1,3 +1,5 @@
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
+
 /**
  * Texty oddílu Nastavení v Účtu (#1062, story #75). Tykání. Oddíl je jen ke čtení; změna jde větou Báře
  * (zakladatel 25. 11. 2026: „Přes Báru (Doporučeno)“). Umístění oddílu a „Změnit“ jsou z ticketu, ostatní
@@ -8,7 +10,7 @@ export const settingsTexts = {
   loading: 'Načítám nastavení',
   /** Jedno tlačítko pro celý oddíl: otevře rozhovor s Bárou, kde se nastavení mění větou. */
   change: 'Změnit',
-  changeSpoken: 'Změnit nastavení přes Báru',
+  changeSpoken: ({ forms }: Assistant) => `Změnit nastavení přes ${forms.accusative}`,
 
   fields: {
     address: 'Oslovení',

@@ -12,8 +12,8 @@ const texts = assignmentTexts.report;
 
 /**
  * Co Bára řekne hned po přiřazení (#477), větami serveru z `outcomeNote` karty: u koho zprávy jsou
- * (`moved_count`) a kdy přišly ty bez odpovědi (`unanswered_messages`, čas v pásmu telefonu jako
- * v místnosti). Bez přesunutých zpráv se o odpovědích nemluví. Řádky pod větou nesou jen text zpráv, v pořadí časů ve větě.
+ * (`moved_count`) a kdy přišly ty bez odpovědi (`unanswered_messages`, čas v pásmu firmy jako
+ * v místnosti, #686). Bez přesunutých zpráv se o odpovědích nemluví. Řádky pod větou nesou jen text zpráv, v pořadí časů ve větě.
  */
 export function assignmentReport({ name, result }: AssignedRoom, now: Date): AssignmentReport {
   const { moved_count: moved, unanswered_messages: unanswered } = result;

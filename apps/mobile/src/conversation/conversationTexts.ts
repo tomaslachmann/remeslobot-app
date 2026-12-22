@@ -1,17 +1,22 @@
 import { roomTexts } from '@/room/roomTexts';
+import { gendered } from '@/text/byGender';
+import { inAssistantGender, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 
-/** Texty rozhovoru na jednom místě. TODO(#457): jméno parťáka z API. */
+/** Parťák přemýšlel: sloveso v jeho rodě (#457); rod je z API, ze jména se neodvozuje. */
+const thought = gendered('přemýšlela', 'přemýšlel');
+const thoughtCapital = gendered('Přemýšlela', 'Přemýšlel');
+
+/** Texty rozhovoru na jednom místě. Jméno a rod parťáka jsou z API (#457, `useAssistant`). */
 export const conversationTexts = {
-  assistantName: roomTexts.assistantName,
   drawer: 'Šuplík',
   loading: 'Načítám rozhovor',
   retry: 'Zkusit znovu',
   stillSending: roomTexts.composer.stillSending,
   /** Přemýšlení (#705, návrh 35): nápověda čtečky je volba agenta, návrh ji nemá. */
   thinking: {
-    now: 'Bára přemýšlí',
-    took: (durationMs: number) => `Přemýšlela ${Math.max(1, Math.round(durationMs / 1000))} s`,
-    showHint: 'Ukáže, nad čím přemýšlela.',
+    now: ({ name }: Assistant) => `${name} přemýšlí`,
+    took: (durationMs: number, assistant: Assistant) => `${inAssistantGender(thoughtCapital, assistant)} ${Math.max(1, Math.round(durationMs / 1000))} s`,
+    showHint: (assistant: Assistant) => `Ukáže, nad čím ${inAssistantGender(thought, assistant)}.`,
   },
   /** Připnutá karta (#650): znění je volba agenta, návrh chybí (#652). */
   pinnedCard: {

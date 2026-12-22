@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fakeServer, me, memoryStore } from '@/testSupport/fakeServer';
 import { requestKey } from '@/api/idempotency/RequestKey';
 import { Session } from './Session';
@@ -77,6 +77,29 @@ describe('sezení', () => {
 
     expect(await session.signOut(key())).toMatchObject({ status: 'rejected', rejection: { message: 'Odhlášení se teď nepodařilo. Zkus to znovu.' } });
     expect(store.values.get('session.token')).toBe('t-1');
+  });
+
+  it('odpověď /me, která dorazí až po odhlášení, uživatele nepřihlásí zpátky (#457)', async () => {
+    let release: () => void = () => undefined;
+    let held = false;
+    const { server, session } = sessionWith(
+      async (r) => {
+        if (r.method === 'DELETE') return { status: 204 };
+        if (held) await new Promise<void>((resolve) => (release = resolve));
+
+        return { status: 200, body: me };
+      },
+      { 'session.token': 't-1' },
+    );
+    await session.restore();
+    held = true;
+    const late = session.refresh({ quiet: true });
+    await vi.waitFor(() => expect(server.requests.filter((r) => r.path === '/me')).toHaveLength(2));
+    await session.signOut(key());
+    release();
+    await late;
+
+    expect(session.getState()).toEqual({ status: 'signedOut' });
   });
 
   it('token, který server odmítne, aplikace zapomene', async () => {

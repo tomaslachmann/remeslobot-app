@@ -2,6 +2,8 @@ import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, reactNativeMock, resetNativeSystem, setReduceMotion } from '@/testSupport/nativeMock';
 import { readableOf, renderNative, unmountAll } from '@/testSupport/renderNative';
+import { tomasAssistant } from '@/testSupport/fakeServer';
+import { AssistantContext } from '@/ui/identity/assistant/assistantIdentity';
 import { Orb } from './Orb';
 import { orbStateNames, orbStates, type OrbState } from './orbStates';
 
@@ -73,4 +75,14 @@ it.each(orbStateNames)('čtečka přečte kouli ve stavu %s jako obrázek „Bá
   const [orb] = readableOf(await renderOrb(state));
 
   expect(orb.props).toMatchObject({ accessibilityRole: 'image', accessibilityLabel: `Bára, ${orbStates[state].word}` });
+});
+
+it('čtečka přečte jméno parťáka firmy i u koule mimo hlavičku (#457)', async () => {
+  const screen = await renderNative(
+    <AssistantContext.Provider value={tomasAssistant}>
+      <Orb size="signature" />
+    </AssistantContext.Provider>,
+  );
+
+  expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toContain('Tomáš, mlčí');
 });

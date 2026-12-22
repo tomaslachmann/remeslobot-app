@@ -10,6 +10,9 @@ use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Http\OpenApi\Json\JsonObject;
 use App\Http\OpenApi\Json\RawSchema;
+use App\Http\OpenApi\Names\Registries\ChainStepName;
+use App\Http\OpenApi\Names\Registries\CommandName;
+use App\Http\OpenApi\Names\RegistryNames;
 use App\Http\Resources\Proposals\OpenProposalResource;
 use Dedoc\Scramble\Extensions\TypeToSchemaExtension;
 use Dedoc\Scramble\Support\Generator\Reference;
@@ -30,6 +33,19 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
     private const string NAME = 'OpenProposal';
 
     private const string BASE = 'OpenProposalBase';
+
+    /**
+     * Jména na kartě schválení jako samostatné výčty (#1979): pole sama jsou řetězec nebo volný JSON, mobil výčty typuje
+     * své registry. Jména dá registr na serveru, tady je jen popis.
+     *
+     * @var array<class-string<RegistryNames>, string>
+     */
+    private const array CARD_NAMES = [
+        CommandName::class => 'Jména odložených příkazů karty schválení (`payload.command.type`). '
+            .'Výčet je otevřený: novější server může poslat i jiný příkaz a aplikace pak ukáže jen větu návrhu.',
+        ChainStepName::class => 'Jména kroků řetězu na kartě schválení (`payload.command.input.steps[].type` u příkazu `chain`); vstup příkazu je volný JSON. '
+            .'Výčet je otevřený: novější server může poslat i jiný krok a aplikace ho přeskočí.',
+    ];
 
     /** Jedna strana zápisu poptávky na kartě (#1580). */
     private const array BRIEF = ['type' => ['object', 'null'], 'properties' => ['about' => PayloadSchema::TEXT, 'open' => PayloadSchema::TEXT], 'required' => ['about', 'open'], 'additionalProperties' => false];
@@ -154,6 +170,9 @@ final class OpenProposalToSchema extends TypeToSchemaExtension
                 'unevaluatedProperties' => false,
             ]);
             $mapping[$kind] = "#/components/schemas/{$name}";
+        }
+        foreach (self::CARD_NAMES as $names => $description) {
+            $this->add(class_basename($names), [...PayloadSchema::names(...$names::names()), 'description' => $description]);
         }
         $this->add(self::NAME, [
             'oneOf' => array_map(fn (string $ref) => ['$ref' => $ref], array_values($mapping)),

@@ -28,9 +28,7 @@ use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Events\EventTypes;
-use App\Domain\Events\Schema\Field;
 use App\Domain\Events\StoredEvent;
-use App\Domain\Events\TellsConversation;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\ProposalsServiceProvider;
@@ -40,8 +38,10 @@ use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
@@ -52,6 +52,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Conversation\ToldTestEvent;
 use Tests\Support\Conversations;
 use Tests\Support\Events\RecordEvent;
 use Tests\Support\Proposals;
@@ -64,49 +65,25 @@ use Tests\Support\Risk\RiskTool;
  * skutečné úkony přihlašují vlastní tickety. Konzumenti vidí jen commitnuté události, proto čistá databáze.
  */
 
-/** Přihlášený typ události: den, který řemeslník v aplikaci nechal volný; `silent` = rozhovoru nic neříká. */
-final class ToldTestEvent implements TellsConversation
+/** Druhý přihlášený typ: každý typ říká fakta jen o svých událostech a vadný nevezme fakta ostatním. */
+final class OtherToldTestEvent extends ToldTestEvent
 {
-    /** Vadný typ: proti kontraktu vyhodí výjimku. */
-    public static bool $broken = false;
-
-    /** @var list<int> kolik událostí dostalo každé volání */
-    public static array $calls = [];
+    protected const string ACTION = 'day_taken';
 
     public function name(): string
     {
-        return 'test.told';
+        return 'test.told_other';
     }
+}
 
-    public function version(): int
+/** Jedna akce, která zapíše dvě přihlášené události. */
+final readonly class ToldTwiceTestAction implements Action, Free
+{
+    public function handle(ActionContext $context): array
     {
-        return 1;
-    }
+        toldAction()->handle($context);
 
-    public function aggregate(): string
-    {
-        return 'test';
-    }
-
-    public function payload(): array
-    {
-        return ['day' => Field::date(), 'silent' => Field::boolean()];
-    }
-
-    public function toldFacts(array $events): array
-    {
-        self::$calls[] = count($events);
-        if (self::$broken) {
-            throw new RuntimeException('Typ selhal.');
-        }
-        $told = [];
-        foreach ($events as $event) {
-            if ($event->payload['silent'] === false) {
-                $told[$event->id] = ['action' => 'day_left_free', 'day' => $event->payload['day']];
-            }
-        }
-
-        return $told;
+        return toldAction()->handle($context);
     }
 }
 
@@ -145,17 +122,18 @@ final class ToldTestCommand implements DeferredCommand
     }
 }
 
-function toldAction(bool $silent = false): RecordEvent
+/** @param  class-string<ToldTestEvent>  $type */
+function toldAction(bool $silent = false, string $type = ToldTestEvent::class): RecordEvent
 {
-    return new RecordEvent(ToldTestEvent::class, (string) Str::uuid7(), ['day' => '2026-11-11', 'silent' => $silent]);
+    return new RecordEvent($type, (string) Str::uuid7(), ['day' => '2026-11-11', 'silent' => $silent]);
 }
 
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    ToldTestEvent::$broken = false;
+    ToldTestEvent::$failing = [];
     ToldTestEvent::$calls = [];
-    app()->tag([ToldTestEvent::class], EventsServiceProvider::TYPES);
+    app()->tag([ToldTestEvent::class, OtherToldTestEvent::class], EventsServiceProvider::TYPES);
     app()->tag([ToldTestCommand::class], ProposalsServiceProvider::COMMANDS);
     // Registry jsou singletony: po přidání typu se sestaví znovu. Druh záznamu drží registr typů a subjekt tahu registr druhů.
     foreach ([EventTypes::class, EntryKinds::class, TurnSubjects::class] as $registry) {
@@ -186,6 +164,12 @@ function toldBy(Appointments $scene, Actor $actor, bool $silent = false): Stored
 function lastTold(Appointments $scene): StoredEvent
 {
     return CompanyContext::run($scene->company->id, fn () => app(EventLog::class)->find((int) DB::table('domain_events')->where('type', 'test.told')->max('seq')));
+}
+
+/** Čas úkonu, jak ho dostane model: čas události (dává ho databáze, posun hodin testu na něj nemá vliv) v pásmu firmy. */
+function doneAt(StoredEvent $event): string
+{
+    return $event->occurredAt->setTimezone('Europe/Prague')->format(DATE_ATOM);
 }
 
 /** @return list<string> ID událostí, ke kterým má rozhovor řemeslníka scény záznam úkonu */
@@ -289,15 +273,41 @@ it('opakované zpracování téže události druhý záznam nezaloží', functio
     expect(appActions($this->scene))->toBe([$event->id]);
 });
 
-it('v dalším tahu Bára o úkonu ví z historie; vstupem tahu není a nenese id', function () {
+it('dvě události jedné akce mají každá svůj záznam', function () {
+    Appointments::ok(CompanyActions::run($this->scene->company, new ToldTwiceTestAction, actor: $this->scene->tradesman()));
+    Turns::drainEvents();
+
+    expect(array_unique(appActions($this->scene)))->toHaveCount(2);
+});
+
+it('úkon z doby před prvním během konzumenta záznam nedostane', function () {
     toldBy($this->scene, $this->scene->tradesman());
+    // Nasazení: konzument ještě nikdy neběžel a kurzor nemá.
+    DB::connection(Connections::OWNER)->table('event_consumers')->where('name', app(AppActionEntries::class)->name())->delete();
+    Turns::drainEvents();
+    $own = toldBy($this->scene, $this->scene->tradesman());
+    Turns::drainEvents();
+
+    expect(appActions($this->scene))->toBe([$own->id]);
+});
+
+it('řádek logu bez příznaku direct se nečte jako „nejednal sám“, je to chyba', function () {
+    toldBy($this->scene, $this->scene->tradesman());
+    $row = CompanyContext::run($this->scene->company->id, fn () => DB::table('domain_events')->where('type', 'test.told')->first());
+    unset($row->direct);
+
+    expect(fn () => StoredEvent::fromRow($row, app(EventTypes::class)))->toThrow(UnexpectedValueException::class);
+});
+
+it('v dalším tahu Bára o úkonu ví z historie i s časem úkonu; vstupem tahu není a nenese id', function () {
+    $event = toldBy($this->scene, $this->scene->tradesman());
     Turns::drainEvents();
 
     $model = TradesmanTurns::ask($this->scene, 'Co je nového?', [Reply::withText('Nic.')]);
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
 
     expect(TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'])->toEqual([
-        ['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00', 'tradesman_in_app' => ['action' => 'day_left_free', 'day' => '2026-11-11']],
+        ['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00', 'tradesman_in_app' => ['done_at' => doneAt($event), 'action' => 'day_left_free', 'day' => '2026-11-11']],
     ])->and(array_column($inputs, 'body'))->toBe(['Co je nového?']);
 });
 
@@ -369,16 +379,26 @@ it('zapsaný úkon, jehož událost v logu není nebo typ už přihlášený nen
     Exceptions::assertNothingReported();
 });
 
-it('typ, který při čtení vyhodí výjimku, tah neshodí: chyba se nahlásí a fakta chybí', function () {
+it('typ, který při čtení selže, tah neshodí ani nevezme fakta ostatním: chyba se nahlásí a jeho fakta chybí', function (string $broken, string $kept, Closure $fail, string $reported) {
     toldBy($this->scene, $this->scene->tradesman());
+    Appointments::ok(CompanyActions::run($this->scene->company, toldAction(type: OtherToldTestEvent::class), actor: $this->scene->tradesman()));
     Turns::drainEvents();
-    ToldTestEvent::$broken = true;
+    $told = fn (): array => array_column(array_column(nextConversation($this->scene)['history'], 'tradesman_in_app'), 'action');
+    $both = $told();
+    ToldTestEvent::$failing = [$broken => $fail];
     Exceptions::fake();
 
-    expect(nextConversation($this->scene)['history'])->toEqual([['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00']])
-        ->and(TradesmanTurns::entries($this->scene)[2])->toEqual(['text_assistant', ['text' => 'Nic.']]);
-    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'Typ selhal.');
-});
+    expect($both)->toBe(['day_left_free', 'day_taken'])
+        ->and($told())->toBe([$kept])
+        ->and(array_slice(TradesmanTurns::entries($this->scene), -1))->toEqual([['text_assistant', ['text' => 'Nic.']]]);
+    Exceptions::assertReported($reported);
+})->with([
+    'první typ' => ['test.told', 'day_taken'],
+    'druhý typ' => ['test.told_other', 'day_left_free'],
+])->with([
+    'výjimka' => [fn () => throw new RuntimeException('Typ selhal.'), RuntimeException::class],
+    'chyba SQL, která by přerušila transakci' => [fn () => DB::select('select 1 / 0'), QueryException::class],
+]);
 
 it('úkony se do prahu shrnutí nepočítají: shrnutí spustí až řeč', function () {
     config(['ai.conversation_summary.enabled' => true]);

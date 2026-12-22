@@ -39,6 +39,9 @@ final class Job extends Model
     /** Nejdelší název zakázky ve znacích (sloupec `jobs.title`). */
     public const int TITLE_MAX_LENGTH = 255;
 
+    /** Název zakázky, jejímuž zákazníkovi se vymazaly údaje (#296): název ho mohl jmenovat a prázdný být nesmí. */
+    public const string ERASED_TITLE = 'Zakázka';
+
     protected $table = 'jobs';
 
     protected $guarded = [];

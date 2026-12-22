@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\Cost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\RecordPage;
@@ -179,7 +180,10 @@ it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje, adresu z
         'job' => "jobs/{$this->scene->jobId}",
         'receipt_items' => [],
         'rebilled' => null,
-    ])->and(($this->read)($this->phone))->toHaveKey('job', null);
+        // Položky zatím nikdo nečetl: čím je přečte `read_receipt` (review #2180 L4).
+        'file_id' => ($this->in)(fn () => Cost::query()->findOrFail($this->hornbach)->file_id),
+    ])->and(($this->read)($this->phone))->toHaveKey('job', null)
+        ->and(($this->read)($this->phone))->not->toHaveKey('file_id');
 });
 
 it('přečtený náklad s nečitelnou měnou řekne částku jen číslem, ne jako koruny; cizí měna kódem', function () {

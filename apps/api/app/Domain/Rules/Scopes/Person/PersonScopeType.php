@@ -6,11 +6,12 @@ use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\Scopes\ErasedWithPerson;
 use App\Domain\Rules\Scopes\NamesBriefly;
 use App\Domain\Rules\Scopes\ScopeType;
 
 /** Jeden člověk firmy. `scope_id` je ID člověka; člověk jiné firmy je 404. */
-final readonly class PersonScopeType implements NamesBriefly, ScopeType
+final readonly class PersonScopeType implements ErasedWithPerson, NamesBriefly, ScopeType
 {
     public const string NAME = 'person';
 
@@ -31,6 +32,11 @@ final readonly class PersonScopeType implements NamesBriefly, ScopeType
     public function scopeId(?string $scopeId, string $companyId): string
     {
         return UnmergedPerson::share((string) $scopeId)->id;
+    }
+
+    public function erasedScopeIds(array $personIds): array
+    {
+        return $personIds;
     }
 
     public function covers(string $scopeId, RuleTarget $target): bool

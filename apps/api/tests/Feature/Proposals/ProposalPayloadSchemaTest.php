@@ -36,6 +36,8 @@ function payloadSamples(): array
         'text' => ['question', ['kind' => 'text', 'text' => 'Kdy můžeš?', 'options' => ['zítra', 'v pátek'], 'topic_kind' => 'work_date']],
         'customer_note' => ['question', ['kind' => 'customer_note', 'text' => 'Poznámka.', 'about_money' => true]],
         'weekend_reminders' => ['question', ['kind' => 'weekend_reminders']],
+        'access_offer' => ['question', ['kind' => 'access_offer', 'access' => 'calendar', 'text' => 'Termíny pak domluvím jen do volna.',
+            'sees' => 'Bára uvidí jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidí.']],
         'learning' => ['question', ['kind' => 'learning', 'change' => 'Příště řeknu, že malování neděláme.', 'rule_kind' => 'free', 'sentence' => 'Malování neděláme.', 'scopes' => [['scope_type' => 'person', 'scope_id' => $id, 'label' => 'Jan Novák']], 'evidence' => ["proposals/{$id}"], 'replaces' => ['rule_id' => $id, 'sentence' => 'Malování děláme.']]],
         'initiated_limit' => ['question', ['kind' => 'initiated_limit', 'local_date' => '2026-11-09', 'limit' => 3, 'withdrawal' => ['message_id' => $id, 'attempt' => 1]]],
         'handoff' => ['question', [

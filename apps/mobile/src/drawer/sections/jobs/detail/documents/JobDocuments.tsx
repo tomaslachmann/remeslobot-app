@@ -1,7 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { DocumentPdfAction } from '@/documents/pdf/DocumentPdfAction';
-import { quoteRevisionRequest } from '@/documents/pdf/fetchDocumentPdf';
-import { useOpenDocumentPdf } from '@/documents/pdf/useOpenDocumentPdf';
+import { OpenQuotePdf } from '@/documents/pdf/OpenQuotePdf';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../../drawerTexts';
@@ -73,15 +71,9 @@ function Revision({ companyId, row }: { companyId: string; row: RecordRow }) {
 
   return (
     <View style={styles.pdf}>
-      <QuotePdf key={revision} companyId={companyId} revision={revision} title={title} />
+      <OpenQuotePdf key={revision} companyId={companyId} revision={revision} title={title} />
     </View>
   );
-}
-
-function QuotePdf({ companyId, revision, title }: { companyId: string; revision: string; title: string }) {
-  const { open, busy, notice } = useOpenDocumentPdf(companyId, revision, quoteRevisionRequest);
-
-  return <DocumentPdfAction title={title} busy={busy} notice={notice} onOpen={() => void open()} />;
 }
 
 const styles = StyleSheet.create({

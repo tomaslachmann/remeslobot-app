@@ -219,6 +219,7 @@
         "app/Domain/Evals/Kinds/Turn/Fixtures/Waiting/ProposalSeeds.php": {"Proposals/Subjects/Conversation": ["name"], "Proposals/Subjects/Room": ["name", "name"]},
         "app/Domain/Evals/Kinds/Turn/Outcome/ChangeSentence/ChangeSentenceCheck.php": {"Assistant/Modes/Tradesman": ["used", "used", "used"]},
         "app/Domain/Evals/Kinds/Turn/World/Subjects/Conversation/ConversationWorldSubject.php": {"Assistant/Subjects/Conversation": ["name"], "Conversation/Kinds/TextAssistant": ["used"]},
+        "app/Domain/Evals/Kinds/Turn/World/Subjects/Job/JobWorldSubject.php": {"Assistant/Subjects/Job": ["name"]},
         "app/Domain/Evals/Kinds/Turn/World/Subjects/Room/RoomWorldSubject.php": {"Assistant/Subjects/Room": ["name"]},
         "app/Domain/Evals/RunEvalsCommand.php": {"Assistant/Modes/Tradesman": ["used", "used", "used"]},
         "app/Domain/Evals/Running/Isolation/Isolation.php": {"Geocoding/Drivers/Fake": ["used"]},

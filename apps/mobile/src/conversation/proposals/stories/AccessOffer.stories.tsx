@@ -4,6 +4,7 @@ import { ProposalCard, type ProposalState } from '@/conversation/proposals/conve
 import type { ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { base } from './proposalSamples';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /** Nabídka kalendáře (#1635): „Povolit“ je jen v sestavení aplikace s nativním modulem kalendáře, bez něj je jen „Teď ne“. */
 const calendar: ProposalOf<'question'> = {
@@ -59,7 +60,7 @@ export const DeniedBySystem: Story = {
   render: () => (
     <StoryPage>
       <StorySection title="Zamítnuto systémem · odkaz do nastavení" layout="column">
-        <Shown proposal={calendar} state={{ ...idle, failure: proposalTexts.accessOffer.denied }} />
+        <Shown proposal={calendar} state={{ ...idle, failure: proposalTexts.accessOffer.denied(defaultAssistant) }} />
       </StorySection>
     </StoryPage>
   ),

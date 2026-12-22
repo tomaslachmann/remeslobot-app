@@ -2,6 +2,7 @@ import type { components } from '@remeslobot/contracts';
 import type { ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import type { ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import type { CardContent } from '@/ui/conversation/widget/kinds/card/cardContent';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /** Jméno odloženého příkazu karty schválení, jak ho vypisuje kontrakt z registru na serveru (#1979): překlep neprojde kontrolou typů. */
 export type CommandName = components['schemas']['CommandName'];
@@ -21,7 +22,7 @@ export type CommandFace = {
 };
 
 /** Co příkaz ukáže v kartě ze svého vstupu. */
-export type FaceOf = (input: ProposalAnswer, person: ProposalPerson | null) => CommandFace;
+export type FaceOf = (input: ProposalAnswer, person: ProposalPerson | null, assistant: Assistant) => CommandFace;
 
 /**
  * Registr obsahu příkazů: jména jen z výčtu kontraktu, hledá se obecným řetězcem, protože `command.type` je

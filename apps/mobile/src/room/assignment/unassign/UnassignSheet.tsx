@@ -5,6 +5,7 @@ import { messageTime } from '@/room/messages/time/messageTime';
 import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import { Button } from '@/ui/controls/button/Button';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
+import { useAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { DividedRows } from '@/ui/rows/dividedRows/DividedRows';
 import { BottomSheet } from '@/ui/sheet/BottomSheet';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
@@ -114,19 +115,21 @@ function Finished({ lead, left = '', onOpenRoom, onClose, children }: FinishedPr
   );
 }
 
-type FactWords = { readonly sent: string; readonly possiblySent: string; readonly withdrawn: string; readonly nothingSent?: string; readonly nothingWithdrawn?: string };
+type AssistantWords = (assistant: Assistant) => string;
+type FactWords = { readonly sent: string; readonly possiblySent: string; readonly withdrawn: AssistantWords; readonly nothingSent?: string; readonly nothingWithdrawn?: AssistantWords };
 
 /** Zprávy ze serveru pod nadpisy: co odešlo, co možná odešlo a co se zastaví (zastavilo). */
 function Facts({ facts, words, now }: { facts: Unassignment; words: FactWords; now: Date }) {
   const { sent_messages: sent, possibly_sent_messages: possiblySent, withdrawn_messages: withdrawn } = facts;
+  const assistant = useAssistant();
 
   return (
     <>
       <Messages title={words.sent} messages={sent} now={now} />
       <Messages title={words.possiblySent} messages={possiblySent} now={now} />
       {words.nothingSent !== undefined && sent.length + possiblySent.length === 0 ? <Text style={styles.note}>{words.nothingSent}</Text> : null}
-      <Messages title={words.withdrawn} messages={withdrawn} now={now} />
-      {words.nothingWithdrawn !== undefined && withdrawn.length === 0 ? <Text style={styles.note}>{words.nothingWithdrawn}</Text> : null}
+      <Messages title={words.withdrawn(assistant)} messages={withdrawn} now={now} />
+      {words.nothingWithdrawn !== undefined && withdrawn.length === 0 ? <Text style={styles.note}>{words.nothingWithdrawn(assistant)}</Text> : null}
     </>
   );
 }

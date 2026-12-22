@@ -147,7 +147,7 @@ it('prázdná firma: každý soubor je prázdné pole', function () {
 it('lidé: tři záznamy, identifikátory v E.164, neověřený kontakt a fakturační údaje; sloučený je jen předchozí adresa', function () {
     $jana = People::create($this->company, 'Jana Horáková', '777000111');
     exportSetup($this->company, new RecordUnverifiedContact($jana, null, ['phone' => '+420602111222']));
-    exportSetup($this->company, new SetPersonBillingDetails($jana, 'Horáková interiéry', new BusinessAddress('Lipová', '12', 'Kolín', '28002', 'CZ'), '08812349', 'CZ08812349', People::load($this->company, $jana)['person']->version));
+    exportSetup($this->company, SetPersonBillingDetails::withoutSignature($jana, 'Horáková interiéry', new BusinessAddress('Lipová', '12', 'Kolín', '28002', 'CZ'), '08812349', 'CZ08812349', People::load($this->company, $jana)['person']->version));
     $petr = People::create($this->company, 'Petr Malý', '777000222');
     $unnamed = People::create($this->company, null, '777000333');
     $duplicate = People::create($this->company, 'Petr M.', '777000444');

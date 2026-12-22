@@ -30,5 +30,5 @@ Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, story #72). Arc
 - **Vymazaný člověk (#296):** zůstává jen kostra v `people.json` (`erased_at`, druh, role, zákaz kontaktu), aby na ni odkazy ze zakázek vedly. Jeho údaje, texty jeho zakázek, paměť a dohody výmaz z databáze odstranil, takže v exportu nejsou.
 - **Paměť o řemeslníkovi ve firmě s víc členy:** slyší ji jen on sám (rozhodnutí z 10. 11. 2026) a archiv si stáhne kterýkoli člen. Ve firmě s jediným aktivním členem v exportu je, a jen ta o něm: paměť o tom, kdo už aktivním členem není, archiv nenese, i když ji databáze drží. Rozhoduje stav při skládání: archiv složený, dokud byl člen sám, si do konce jeho platnosti (24 hodin) stáhne i kolega přidaný mezitím.
 - **Starší znění paměti**, které nahradila oprava: jen kostra bez textu, stejně jako zapomenutá paměť. Text vyprázdní už dotaz (`HeldMemories::forExport()`).
-- **Záznamy, které export zatím nemá:** nabídky, platby, zápisník, předávací protokoly a údaje samotné firmy. „Odnes si všechno“ tedy zatím nejsou všechna data firmy; jestli a kdy přibudou, rozhodne zakladatel.
+- **Záznamy, které export zatím nemá:** nabídky a platby (přidá je #1622), zápisník, předávací protokoly a údaje samotné firmy. „Odnes si všechno“ tedy zatím nejsou všechna data firmy.
 - Zprávy a soubory (#1622).

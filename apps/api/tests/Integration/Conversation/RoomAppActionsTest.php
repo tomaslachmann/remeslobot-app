@@ -7,8 +7,11 @@ use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Dispatch\Dispatcher;
+use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -20,6 +23,8 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -34,6 +39,7 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     Outbound::at('2026-11-03 10:00');
+    Outbound::registerTestModules();
     TradesmanTurns::install();
     Queue::fake();
     ['token' => $this->token, 'company' => $companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
@@ -86,7 +92,7 @@ it('„Píšu sám“: Bára ví, že zprávu napsal sám, bez jejího textu', f
 
     $message = inApp($this, 'POST', "/rooms/{$customer['room']}/messages", ['text' => 'Dorazím v pátek, Jane.'])->assertCreated()->json('id');
 
-    expect(toldInNextTurn($this))->toBe([['action' => 'message_written', 'message_id' => $message, 'room_id' => $customer['room'], 'channel' => 'sms']]);
+    expect(toldInNextTurn($this))->toBe([['action' => 'message_written', 'message_id' => $message, 'room_id' => $customer['room'], 'person_id' => $customer['person'], 'channel' => 'sms']]);
 });
 
 it('vrácení zprávy: po zprávě, kterou napsal, se hlásí i její vrácení', function () {
@@ -99,9 +105,45 @@ it('vrácení zprávy: po zprávě, kterou napsal, se hlásí i její vrácení'
     inApp($this, 'POST', "/rooms/{$customer['room']}/messages/{$message}/undo")->assertOk();
 
     expect(toldInNextTurn($this))->toBe([
-        ['action' => 'message_written', 'message_id' => $message, 'room_id' => $customer['room'], 'channel' => 'sms'],
+        ['action' => 'message_written', 'message_id' => $message, 'room_id' => $customer['room'], 'person_id' => $customer['person'], 'channel' => 'sms'],
         ['action' => 'message_undone', 'message_id' => $message, 'room_id' => $customer['room'], 'status' => 'undone'],
     ]);
+});
+
+it('vrácení nového pokusu: zpráva, o které se neví, jestli došla, se hlásí jako zrušený pokus, ne jako vrácená', function () {
+    $customer = Outbound::customer($this->company, 'email');
+    Turns::drainEvents();
+    TestTransport::$send = 'timeout';
+    $message = inApp($this, 'POST', "/rooms/{$customer['room']}/messages", ['text' => 'Dorazím v pátek.'])->assertCreated()->json('id');
+    foreach (range(1, Dispatcher::LOOKUPS + 2) as $minute) {
+        Outbound::dispatch(sprintf('2026-11-03 10:%02d', $minute));
+    }
+    Turns::drainEvents();
+    $resend = array_values(array_filter(Outbound::proposals($this->company), fn (Proposal $card) => ($card->payload['command']['input']['message_id'] ?? null) === $message));
+    expect($resend)->toHaveCount(1);
+    Outbound::at('2026-11-03 10:10');
+    Proposals::answer($this->company, $this->scene->workerId, $resend[0]->id, ['decision' => 'approve']);
+    Turns::drainEvents();
+
+    inApp($this, 'POST', "/rooms/{$customer['room']}/messages/{$message}/undo")->assertOk()->assertJsonPath('status', 'unknown');
+
+    expect(toldInNextTurn($this))->toBe([
+        ['action' => 'message_written', 'message_id' => $message, 'room_id' => $customer['room'], 'person_id' => $customer['person'], 'channel' => 'email'],
+        ['action' => 'resend_undone', 'message_id' => $message, 'room_id' => $customer['room'], 'status' => 'unknown'],
+    ]);
+});
+
+it('vrácení Bářiny zprávy se nehlásí podruhé: Bára o něm ví ze stavu svého kroku', function () {
+    $customer = Outbound::customer($this->company, 'sms');
+    $message = Outbound::queued($this->company, Outbound::send($this->company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant))->id;
+    Turns::drainEvents();
+
+    inApp($this, 'POST', "/rooms/{$customer['room']}/messages/{$message}/undo")->assertOk();
+    Turns::drainEvents();
+    $steps = array_filter(Outbound::steps($this->company), fn (AssistantStep $step) => ($step->result['message_id'] ?? null) === $message);
+
+    expect(array_values(array_map(fn (AssistantStep $step) => $step->result['status'], $steps)))->toBe(['undone'])
+        ->and(toldInNextTurn($this))->toBe([]);
 });
 
 it('odpověď ze schválené karty úkon v aplikaci není, ani když ji řemeslník pustil', function () {
@@ -147,7 +189,7 @@ it('přiřazení místnosti: nový zákazník, přiřazení i jeho vrácení, be
     expect($facts)->toBe([
         ['action' => 'person_created', 'person_id' => $person, 'kind' => 'individual'],
         ['action' => 'room_assigned', 'room_id' => $room, 'target_room_id' => $target, 'person_id' => $person],
-        ['action' => 'room_unassigned', 'room_id' => $room, 'target_room_id' => $target],
+        ['action' => 'room_unassigned', 'room_id' => $room, 'target_room_id' => $target, 'person_id' => $person],
     ])->and(json_encode($facts))->not->toContain('Petr');
 });
 
@@ -177,17 +219,39 @@ it('člověk, kterého zapsala Bára nástrojem, úkon v aplikaci není', functi
         ->and(toldInNextTurn($this))->toBe([]);
 });
 
-it('zpráva zařazená před verzí 2 autora nenese, takže o ní typ nic neříká', function () {
-    $customer = Outbound::customer($this->company, 'sms');
-    inApp($this, 'POST', "/rooms/{$customer['room']}/messages", ['text' => 'Dorazím.'])->assertCreated();
-    $row = CompanyContext::run($this->company->id, fn () => DB::table('domain_events')->where('type', 'room.message_queued')->orderByDesc('seq')->first());
-    $payload = json_decode($row->payload, true);
-    unset($payload['author']);
-    $row->payload = json_encode($payload);
+/**
+ * Fakta poslední události typu `$type`, jak by je typ řekl o její verzi 1, která pole `$missing` ještě neměla.
+ *
+ * @param  list<string>  $missing
+ * @return list<array<string, mixed>>
+ */
+function toldOfVersionOne(Company $company, string $type, array $missing): array
+{
+    $row = CompanyContext::run($company->id, fn () => DB::table('domain_events')->where('type', $type)->orderByDesc('seq')->first());
+    $row->payload = json_encode(array_diff_key(json_decode($row->payload, true), array_flip($missing)));
     $row->schema_version = 1;
-    $type = app(EventTypes::class)->named('room.message_queued');
-    $event = StoredEvent::fromRow($row, app(EventTypes::class));
+    $told = app(EventTypes::class)->named($type);
 
-    expect($type)->toBeInstanceOf(TellsConversation::class)
-        ->and($type->toldFacts([$event]))->toBe([]);
+    expect($told)->toBeInstanceOf(TellsConversation::class);
+
+    return array_values($told->toldFacts([StoredEvent::fromRow($row, app(EventTypes::class))]));
+}
+
+it('zpráva a její vrácení před verzí 2 autora nenesou, takže o nich typ nic neříká', function () {
+    $customer = Outbound::customer($this->company, 'sms');
+    $message = inApp($this, 'POST', "/rooms/{$customer['room']}/messages", ['text' => 'Dorazím.'])->assertCreated()->json('id');
+    inApp($this, 'POST', "/rooms/{$customer['room']}/messages/{$message}/undo")->assertOk();
+
+    expect(toldOfVersionOne($this->company, 'room.message_queued', ['author', 'person_id']))->toBe([])
+        ->and(toldOfVersionOne($this->company, 'room.message_status_changed', ['author']))->toBe([]);
+});
+
+it('vrácení přiřazení před verzí 2 člověka nenese: fakta ho vynechají', function () {
+    $person = People::create($this->company, 'Jana', '+420731000111');
+    $room = anonymousRoom($this->company);
+    $target = inApp($this, 'POST', "/rooms/{$room}/assignment", ['person_id' => $person])->assertOk()->json('room_id');
+    inApp($this, 'DELETE', "/rooms/{$room}/assignment")->assertOk();
+
+    expect(toldOfVersionOne($this->company, 'room.unassigned', ['person_id']))
+        ->toBe([['action' => 'room_unassigned', 'room_id' => $room, 'target_room_id' => $target]]);
 });

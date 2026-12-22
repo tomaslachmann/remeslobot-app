@@ -58,7 +58,7 @@ use Tests\Support\Quotes;
  * | odkaz na nabídku, který čeká na ráno | stažený, ráno neodejde |
  * | odeslaná nabídka, i u zrušené zakázky | odmítnutá; koncept zůstane |
  * | zakázka, kde je jen kontaktní osobou, a její termín | beze změny |
- * | znovuotevření zavřené zakázky, i odesláním nabídky | `person_erased` |
+ * | znovuotevření uzavřené zakázky a odeslání konceptu nabídky, i k dokončené | `person_erased` |
  * | zpráva zákazníkovi, karta, otázka, oznámení, zamyšlení Hlídače | nevznikne žádné, ani později z časovačů |
  */
 uses(CleanDatabase::class);
@@ -254,9 +254,12 @@ it('zákazník nedostane žádnou zprávu a řemeslník žádnou kartu ani zamy�
         ->and($new->map(fn (AssistantCue $cue) => [$cue->status, $cue->drop_reason])->unique()->values()->all())->toBe([[CueStatus::Dropped, CueDropReason::SubjectClosed]]);
 })->with('kdo maže');
 
-it('uzavřenou zakázku vymazaného znovu neotevře řemeslník ani odeslaná nabídka', function () {
+it('uzavřenou zakázku vymazaného znovu neotevře řemeslník a koncept nabídky k ní neodejde', function (JobStatus $before, JobStatus $after) {
     $scene = Appointments::scene();
     $draft = draftErasureQuote($scene, $scene->jobId);
+    if ($before !== JobStatus::Enquiry) {
+        moveErasureJob($scene, $scene->jobId, $before);
+    }
     eraseSceneCustomer($scene);
     $job = Jobs::load($scene->company, $scene->jobId);
 
@@ -266,8 +269,12 @@ it('uzavřenou zakázku vymazaného znovu neotevře řemeslník ani odeslaná na
     expect($reopened->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
         ->and($sent->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
         ->and(Quotes::load($scene->company, $draft)->state)->toBe(Quote::DRAFT)
-        ->and(Jobs::load($scene->company, $job->id)->only(['status', 'version']))->toBe(['status' => JobStatus::Lost, 'version' => $job->version]);
-});
+        ->and(Jobs::load($scene->company, $job->id)->only(['status', 'version']))->toBe(['status' => $after, 'version' => $job->version]);
+})->with([
+    'ztracená' => [JobStatus::Enquiry, JobStatus::Lost],
+    'zrušená' => [JobStatus::Agreed, JobStatus::Cancelled],
+    'dokončená' => [JobStatus::Completed, JobStatus::Completed],
+]);
 
 it('odkaz na nabídku, který čeká na ráno, výmaz stáhne', function () {
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);

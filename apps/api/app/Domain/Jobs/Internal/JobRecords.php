@@ -23,7 +23,6 @@ use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\Jobs\StatusFollowers\JobStatusFollower;
 use App\Domain\People\Actions\AddPersonRole;
-use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\People\Roles\RoleAssignment;
@@ -94,11 +93,10 @@ final class JobRecords
     ): array {
         [$reason, $note] = self::closing($status, $closeReason, $closeNote);
         $previous = $job->status;
-        // Uzavřenou zakázku vymazaného zákazníka (#296) už nic neotevře, ani odeslaná nabídka. Zámek zákazníka netřeba:
-        // souběžný výmaz čeká na zámek zakázky a otevřenou pak uzavře.
+        // Uzavřenou zakázku vymazaného zákazníka (#296) už nic neotevře.
         $policy = app(JobStatusPolicy::class);
         if ($policy->isTerminal($previous) && ! $policy->isTerminal($status)) {
-            UnmergedPerson::refuseErased($job->customer()->firstOrFail());
+            JobCustomer::refuseReopening($job);
         }
 
         $job->fill([

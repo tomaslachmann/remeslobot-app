@@ -18,6 +18,7 @@ use App\Domain\Company\Events\CompanyRenamed;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\AppAction\AppActionEntries;
+use App\Domain\Conversation\Kinds\AppAction\AppActionKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventsServiceProvider;
@@ -274,7 +275,11 @@ it('úkon, o kterém typ nic neříká nebo jehož událost v logu není, je v h
     Appointments::ok(Conversations::append($this->scene->system(), $this->scene->workerId, 'app_action', ['event_id' => (string) Str::uuid7()]));
 
     $bare = ['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00'];
-    expect(nextConversation($this->scene)['history'])->toEqual([$bare, $bare]);
+    $facts = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(AppActionKind::class)->facts(array_values(ConversationEntry::query()->orderBy('seq')->get()->all()))));
+
+    // Druh záznam bez faktů vynechá (kontrakt `EntryFacts`), neposílá prázdný klíč.
+    expect($facts)->toBe([])
+        ->and(nextConversation($this->scene)['history'])->toEqual([$bare, $bare]);
 });
 
 it('dávka úkonů nad strop skupiny krok ani kartu z okna nevytlačí', function () {

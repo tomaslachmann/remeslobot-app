@@ -60,12 +60,16 @@ final class Profile
      */
     public static function companies(): array
     {
-        return array_map(fn (array $membership) => CompanyContext::run($membership['company_id'], fn () => new CompanyMembership(
-            $membership['company_id'],
-            Company::current()->name,
-            $membership['role'],
-            Company::current()->timezone,
-            CompanyAssistant::of($membership['company_id']),
-        )), OwnMemberships::active());
+        return array_map(fn (array $membership) => CompanyContext::run($membership['company_id'], function () use ($membership) {
+            $company = Company::current();
+
+            return new CompanyMembership(
+                $membership['company_id'],
+                $company->name,
+                $membership['role'],
+                $company->timezone,
+                CompanyAssistant::of($membership['company_id']),
+            );
+        }), OwnMemberships::active());
     }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { messageTime } from './messageTime';
 
 const at = (iso: string) => new Date(iso);
@@ -87,5 +87,42 @@ describe('bez pásma firmy platí pásmo telefonu', () => {
     const sent = new Date(2026, 10, 3, 9, 38);
 
     expect(messageTime(sent, now, 'Mars/Olympus_Mons')).toBe('út 9:38');
+  });
+});
+
+describe('když `Intl` telefonu neodpoví, jak má', () => {
+  const now = new Date(2026, 10, 4, 16, 0);
+  const sent = new Date(2026, 10, 4, 15, 20);
+
+  /** `Intl`, který na každý okamžik vrátí tytéž části. Každý test bere jiný název pásma: formátovač se pamatuje. */
+  function phoneReturns(parts: Record<string, string>) {
+    const formatter = { formatToParts: () => Object.entries(parts).map(([type, value]) => ({ type, value })) };
+    vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function () {
+      return formatter as unknown as Intl.DateTimeFormat;
+    });
+  }
+
+  const date = { year: '2026', month: '11', day: '4' };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('dvanáctihodinový zápis (`dayPeriod`) se nepřečte jako ráno: platí čas telefonu', () => {
+    phoneReturns({ ...date, hour: '3', minute: '20', dayPeriod: 'PM' });
+
+    expect(messageTime(sent, now, 'Test/TwelveHour')).toBe('dnes 15:20');
+  });
+
+  it('části bez čísel: platí čas telefonu', () => {
+    phoneReturns({ ...date, hour: '--', minute: '20' });
+
+    expect(messageTime(sent, now, 'Test/NotNumbers')).toBe('dnes 15:20');
+  });
+
+  it('půlnoc psanou jako 24 ukáže jako 0', () => {
+    phoneReturns({ ...date, hour: '24', minute: '05' });
+
+    expect(messageTime(sent, now, 'Test/Midnight24')).toBe('dnes 0:05');
   });
 });

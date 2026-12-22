@@ -10,6 +10,7 @@ use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\CueSubjectState;
 use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Assistant\Subjects\PendingQuestions;
@@ -42,7 +43,7 @@ use Illuminate\Support\Str;
  * nejvýš {@see self::INPUT_LIMIT} nejstarších nezodpovězených; zbytek vezme další tah, žádná
  * se nepřeskočí; přesunuté zprávy jsou jen historií cíle. Zpráva, kterou karanténa ještě nepřečetla, vstupem není.
  */
-final readonly class RoomTurnSubject implements ExistingSubject, PreparesModelTurn, TurnSubject
+final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject, PreparesModelTurn, TurnSubject
 {
     public const string NAME = 'room';
 
@@ -82,6 +83,14 @@ final readonly class RoomTurnSubject implements ExistingSubject, PreparesModelTu
     public function existsInCompany(string $subjectId): bool
     {
         return Str::isUuid($subjectId) && Room::query()->whereKey($subjectId)->exists();
+    }
+
+    /** Uzavřená je místnost vymazaného člověka (#296): není komu psát, podněty nad ní stráž zahodí. */
+    public function closedWithoutOpenDocuments(string $subjectId): bool
+    {
+        $personId = RoomRedirect::find($subjectId)?->person_id;
+
+        return $personId !== null && Person::query()->whereKey($personId)->whereNotNull('erased_at')->exists();
     }
 
     public function inputs(string $subjectId, array $sources, ?string $afterId, ?string $untilId = null, bool $resume = false): TurnInputs

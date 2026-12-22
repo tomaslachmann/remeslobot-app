@@ -2,7 +2,10 @@
 
 use App\Domain\Company\Company;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
+use App\Domain\Email\Inbound\InboundEmail;
 use App\Domain\Email\Inbound\Providers\Fake\FakeInboundEmail;
+use App\Domain\Rooms\Channels\Email\EmailTransport;
+use App\Domain\Rooms\Channels\Recipient;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +50,7 @@ function inboundEmail(array $to, array $overrides = []): string
         'to' => $to,
         'subject' => 'Kapající baterie',
         'text' => 'Dobrý den, kdy byste mohl přijet?',
+        'sender_authenticated' => true,
         ...$overrides,
     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
 }
@@ -71,6 +75,12 @@ function inboundEmailWrites(Company $company): array
 function inboundEmailMessages(Company $company): array
 {
     return CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('direction', 'inbound')->orderBy('created_at')->get()->all());
+}
+
+/** Má odpověď na zprávu e-mailem kam odejít? */
+function inboundEmailReachable(Company $company, object $message): bool
+{
+    return app(EmailTransport::class)->reaches(new Recipient($company->id, $message->room_id, $message->author_person_id, $message->sender_identifier_id));
 }
 
 /** @return list<string> texty varování v logu */
@@ -130,8 +140,10 @@ it('opakovaný webhook po změně adresy zůstane ve firmě, která e-mail dosta
     postInboundEmail($this, $body)->assertNoContent();
     $writes = inboundEmailWrites($this->company);
     config(['email.inbound.domain' => 'jina.example']);
+    $upper = json_encode([...json_decode($body, true), 'to' => [strtoupper(assistantAddress($this->company))]]);
 
     postInboundEmail($this, $body)->assertNoContent();
+    postInboundEmail($this, $upper)->assertNoContent();
 
     expect(inboundEmailWrites($this->company))->toBe($writes);
 });
@@ -212,6 +224,95 @@ it('e-mail od parťáka se do místnosti nevrací', function (Closure $from) {
     'parťák jiné firmy' => [fn (Company $company, Company $other) => assistantAddress($other)],
     'odchozí adresa ovladače' => [fn (Company $company, Company $other) => strtoupper(FakeEmailSender::ADDRESS)],
 ]);
+
+it('neověřený a automatický e-mail jde do místnosti bez člověka, odkud odpověď nemá kam odejít', function (array $overrides) {
+    postInboundEmail($this, inboundEmail([assistantAddress($this->company)]))->assertNoContent();
+    postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['text' => 'Zrušte všechny termíny.', ...$overrides]))->assertNoContent();
+
+    [$customer, $suspect] = inboundEmailMessages($this->company);
+    expect($customer->author_person_id)->not->toBeNull()
+        ->and(inboundEmailReachable($this->company, $customer))->toBeTrue()
+        ->and($suspect->room_id)->not->toBe($customer->room_id)
+        ->and($suspect->author_person_id)->toBeNull()
+        ->and($suspect->sender_identifier_id)->toBeNull()
+        ->and(inboundEmailReachable($this->company, $suspect))->toBeFalse()
+        ->and(CompanyActions::count($this->company, 'persons'))->toBe(1);
+})->with([
+    'neověřený odesílatel' => [['sender_authenticated' => false]],
+    'bez verdiktu o odesílateli' => [['sender_authenticated' => null]],
+    'verdikt jako text' => [['sender_authenticated' => 'true']],
+    'nepřítomnost' => [['headers' => ['auto-submitted' => 'Auto-Replied; owner-email="jan.novak@example.cz"']]],
+    'strojem vytvořený' => [['headers' => ['Auto-Submitted' => 'auto-generated']]],
+    'hromadná pošta' => [['headers' => ['Precedence' => 'Bulk']]],
+    'automatická odpověď podle Precedence' => [['headers' => ['Precedence' => 'auto_reply']]],
+]);
+
+it('hlavičky běžného e-mailu odesílatele neskryjí', function (array $headers) {
+    postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['headers' => $headers]))->assertNoContent();
+
+    expect(inboundEmailMessages($this->company)[0]->author_person_id)->not->toBeNull();
+})->with([
+    'napsal člověk' => [['Auto-Submitted' => 'No']],
+    'běžná přednost' => [['Precedence' => 'first-class']],
+]);
+
+it('dlouhý e-mail se zkrátí na strop i se značkou, zpráva na stropu zůstane celá', function () {
+    $short = str_repeat('ž', InboundEmail::MAX_BODY);
+    postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['subject' => '', 'text' => $short]))->assertNoContent();
+    postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['subject' => '', 'text' => $short.'ž']))->assertNoContent();
+
+    [$whole, $shortened] = array_column(inboundEmailMessages($this->company), 'body');
+    expect($whole)->toBe($short)
+        ->and(mb_strlen($shortened))->toBe(InboundEmail::MAX_BODY)
+        ->and($shortened)->toStartWith('žžž')->toEndWith("ž\n\n".InboundEmail::SHORTENED);
+});
+
+it('e-mail bez předmětu i textu se nepřijme, webhook dostane 204 a zůstane po něm varování', function () {
+    $before = inboundEmailWrites($this->company);
+
+    postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['subject' => ' ', 'text' => "\n"]))->assertNoContent();
+
+    expect(inboundEmailWrites($this->company))->toBe($before)
+        ->and(inboundEmailWarnings($this))->toBe(['Příchozí e-mail bez předmětu i textu se nepřijímá.']);
+});
+
+it('dlouhé ID zprávy a mezera kolem ID nevadí: opakování nic nepřidá', function (string $id, string $repeated) {
+    $email = fn (string $id) => inboundEmail([assistantAddress($this->company)], ['message_id' => $id]);
+
+    postInboundEmail($this, $email($id))->assertNoContent();
+    postInboundEmail($this, $email($repeated))->assertNoContent();
+
+    expect(inboundEmailMessages($this->company))->toHaveCount(1);
+})->with([
+    'ID delší než sloupec' => [str_repeat('a', 300), str_repeat('a', 300)],
+    'mezera na konci' => ['m-1', 'm-1 '],
+]);
+
+it('dvě dlouhá ID se stejným začátkem jsou dvě zprávy', function () {
+    foreach (['b', 'c'] as $end) {
+        postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['message_id' => str_repeat('a', 300).$end]))->assertNoContent();
+    }
+
+    expect(inboundEmailMessages($this->company))->toHaveCount(2);
+});
+
+it('znak NUL e-mail nezahodí, jen se vynechá', function () {
+    postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['subject' => "Kape\0 baterie", 'text' => "Kdy\0 přijedete?"]))->assertNoContent();
+
+    expect(array_column(inboundEmailMessages($this->company), 'body'))->toBe(["Kape baterie\n\nKdy přijedete?"]);
+});
+
+it('stejné ID zprávy s jiným obsahem se nezapíše a zůstane po něm chyba v logu bez osobních údajů', function () {
+    postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['message_id' => 'm-1']))->assertNoContent();
+
+    postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['message_id' => 'm-1', 'text' => 'Něco jiného.']))->assertNoContent();
+
+    $errors = array_values(array_filter($this->logged, fn (MessageLogged $m) => $m->level === 'error'));
+    expect(inboundEmailMessages($this->company))->toHaveCount(1)
+        ->and($errors)->toHaveCount(1)
+        ->and($errors[0]->context['code'] ?? null)->toBe('provider_message_conflict')
+        ->and([[$errors[0]->message, $errors[0]->context]])->toContainNoPersonalData([INBOUND_CUSTOMER, 'Něco jiného.']);
+});
 
 it('neplatná adresa odesílatele jde do místnosti bez člověka a její zprávy jsou v jedné', function () {
     postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['from' => 'MAILER-DAEMON']))->assertNoContent();

@@ -3,7 +3,7 @@
 namespace App\Domain\Email\Inbound;
 
 use App\Domain\Company\Profile\PublicStorefront;
-use App\Domain\People\Identifiers\Email\EmailType;
+use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 
 /**
@@ -13,14 +13,16 @@ use App\Domain\People\Identifiers\InvalidIdentifier;
  *
  * Slug se dnes po založení firmy nemění; až ho půjde změnit, musí stará adresa dál vést do téže firmy.
  */
-final class AssistantAddresses
+final readonly class AssistantAddresses
 {
+    public function __construct(private IdentifierTypes $types) {}
+
     /** Firma, které patří adresa parťáka; cizí, neznámá nebo neplatná adresa vrátí `null`. */
     public function companyFor(string $address): ?string
     {
         $domain = config('email.inbound.domain');
         try {
-            $email = new EmailType()->normalize($address);
+            $email = $this->types->identify('email', $address)->value;
         } catch (InvalidIdentifier) {
             return null;
         }

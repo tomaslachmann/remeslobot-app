@@ -26,7 +26,7 @@ final readonly class EmailInbox
     /**
      * Přijme e-mail z ověřeného webhooku. `false` jen tehdy, když žádná adresa příjemce nepatří žádné firmě: nic se
      * nezapsalo a poskytovatel má doručení zopakovat. Jinak `true`, i když se nic nezapsalo, protože opakování
-     * nepomůže (e-mail od parťáka) nebo zpráva už v místnosti je.
+     * nepomůže (e-mail od parťáka, prázdný e-mail) nebo zpráva už v místnosti je.
      */
     public function receive(InboundEmail $email): bool
     {
@@ -34,6 +34,13 @@ final readonly class EmailInbox
         // Ochrana proti smyčce: e-mail od Báry (i jiné firmy) se do místnosti nevrací.
         if ($this->addresses->companyFor($email->from) !== null) {
             Log::warning('Příchozí e-mail z adresy parťáka se nepřijímá.', $trace);
+
+            return true;
+        }
+
+        if ($email->body === '') {
+            // TODO(#242): e-mail jen s fotkou bude zpráva s přílohou; prázdná by Báře spustila tah o ničem.
+            Log::warning('Příchozí e-mail bez předmětu i textu se nepřijímá.', $trace);
 
             return true;
         }
@@ -69,14 +76,15 @@ final readonly class EmailInbox
     private function deliver(string $companyId, InboundEmail $email, array $trace): void
     {
         // Odchozí adresa ještě není adresa firmy ({@see EmailDriver::senderAddress()}), smyčku přes ni hlídá tohle.
-        if (mb_strtolower((string) $this->driver->senderAddress($companyId)) === mb_strtolower(trim($email->from))) {
+        if (mb_strtolower((string) $this->driver->senderAddress($companyId)) === mb_strtolower($email->from)) {
             Log::warning('Příchozí e-mail z adresy parťáka se nepřijímá.', $trace);
 
             return;
         }
         $received = $this->inbox->receive($companyId, $email->toIncomingMessage());
         if ($received->rejected !== null) {
-            Log::warning('Příchozí e-mail odmítnut příjmem zpráv.', [...$trace, 'code' => $received->rejected]);
+            // Opakování nepomůže a zákazníkova zpráva v místnosti není, proto `error`, ne varování.
+            Log::error('Příchozí e-mail odmítnut příjmem zpráv.', [...$trace, 'code' => $received->rejected]);
         }
     }
 }

@@ -20,6 +20,9 @@ interface InboundEmailProvider extends Named
     /** Je webhook opravdu od poskytovatele? Bez nastaveného tajemství vždy `false`. */
     public function verified(string $body, HeaderBag $headers): bool;
 
-    /** E-mail z těla ověřeného webhooku; `null`, když tělo příchozí e-mail není. */
+    /**
+     * E-mail z těla ověřeného webhooku; `null`, když tělo příchozí e-mail není. Modul odstřihne jméno od adresy odesílatele
+     * („Jan Novák <jan@…>“), jinak e-mail skončí v místnosti bez člověka, a předá verdikt o odesílateli a hlavičky automatů.
+     */
     public function email(string $body): ?InboundEmail;
 }

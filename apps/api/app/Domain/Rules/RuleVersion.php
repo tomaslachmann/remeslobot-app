@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $origin_ref
  * @property string $confirmed_by
  * @property string|null $supersedes_id
+ * @property string|null $signed_key_fingerprint otisk klíče zařízení, které dohodu podepsalo (#1617)
  */
 final class RuleVersion extends Model
 {

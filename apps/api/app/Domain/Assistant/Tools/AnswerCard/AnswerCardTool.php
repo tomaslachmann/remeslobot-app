@@ -58,7 +58,7 @@ final readonly class AnswerCardTool implements TurnTool
         .'U věci s yours: false zpátky nic nevezmeš: zapiš decline s jeho slovy a pak připrav novou verzi. '
         .'Když na něj čeká víc karet a z jeho slov nepoznáš kterou, zeptej se ho. '
         // TODO(#1785): na telefonu bez podpisu zařízení (Android) Face ID ani kód nenabídne.
-        .'U karty s requires_signature souhlas větou kartu neschválí: zapíše se žádost o podpis a telefon mu sám nabídne Face ID nebo kód; odmítnout větou jde.';
+        .'U karty s requires_signature souhlas větou kartu neschválí: telefon mu sám nabídne Face ID nebo kód; odmítnout větou jde.';
 
     private const string PROPOSAL_DESCRIPTION = 'ID karty z open_proposals.';
 

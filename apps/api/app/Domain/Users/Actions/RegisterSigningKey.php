@@ -30,13 +30,13 @@ final readonly class RegisterSigningKey implements UserAction
     public function handle(ActionContext $context): array
     {
         $key = DeviceSignatures::normalizedKey($this->publicKey)
-            ?? throw new Rejection('invalid_signing_key', 'Podpisový klíč zařízení nemá správný tvar.');
+            ?? throw new Rejection('invalid_signing_key', 'Potvrzování v tomhle telefonu se nepodařilo nastavit.');
         $result = (new RegisterDevice($this->deviceId, $this->platform, $this->pushToken))->handle($context);
         $device = DB::table('devices')->where('id', $this->deviceId);
         $written = (clone $device)->whereNull('signing_public_key')->update(['signing_public_key' => $key, 'key_created_at' => now()]);
 
         if ($written === 0 && $device->value('signing_public_key') !== $key) {
-            throw new Rejection(self::KEY_EXISTS, 'Zařízení už podpisový klíč má. Nový dostane až po odhlášení a novém přihlášení.');
+            throw new Rejection(self::KEY_EXISTS, 'Potvrzování už je v tomhle telefonu nastavené. Znovu se nastaví po odhlášení a přihlášení.');
         }
 
         return $result;

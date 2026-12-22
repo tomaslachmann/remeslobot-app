@@ -112,7 +112,7 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
     private function requireSignatureForIdentity(ActionContext $context, Company $company): void
     {
         if ($this->details->changesIdentityOf($company) && $context->signature === null && ! $this->unsignedApi) {
-            throw new Rejection('signature_required', 'IČO a plátcovství DPH se mění jen s podpisem řemeslníka na kartě.');
+            throw new Rejection('signature_required', 'Změnu IČO a plátcovství DPH musíš potvrdit Face ID nebo kódem telefonu.');
         }
     }
 }

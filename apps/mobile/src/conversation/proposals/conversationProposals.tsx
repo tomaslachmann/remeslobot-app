@@ -6,9 +6,9 @@ import { Button } from '@/ui/controls/button/Button';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { SuggestedReplies } from '@/ui/conversation/suggestedReply/SuggestedReplies';
 import { Widget } from '@/ui/conversation/widget/Widget';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
-import { conversationTexts } from '@/conversation/conversationTexts';
 import { contactRouteOf } from '@/links/external/contactRoutes';
 import { openExternal } from '@/links/external/openExternal';
 import { ContactRefusedNotice } from '@/people/contactRefusal/ContactRefusedNotice';
@@ -157,6 +157,7 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
 export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf }: Props) {
   const face = faceOf(proposal, reader);
   const online = useOnline();
+  const assistant = useAssistant();
   const editing = useMemo(
     () => (onReviseLines ? { busy: state.busy !== null || !online, revise: async (version: number, lines: readonly CardLine[]) => (await onReviseLines(proposal, version, lines)) === true } : null),
     [onReviseLines, online, proposal, state.busy],
@@ -188,7 +189,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
 
   return (
     <View style={styles.proposal}>
-      {sentence ? <AssistantSentence ref={anchor} assistantName={conversationTexts.assistantName} text={sentence} /> : null}
+      {sentence ? <AssistantSentence ref={anchor} assistantName={assistant.name} text={sentence} /> : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
       {proposal.signature_request ? <Text style={styles.note}>{proposalTexts.signatureWaiting}</Text> : null}
       {done.length > 0 ? (

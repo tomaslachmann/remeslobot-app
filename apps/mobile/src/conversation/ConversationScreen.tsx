@@ -7,6 +7,7 @@ import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import { detailHref } from '@/calendar/detail/detailKinds';
 import type { DetailRequest } from '@/calendar/detail/detailModule';
 import { personHref } from '@/drawer/sections/people/personHref';
+import { useAssistantRefresh } from '@/session/assistant/SessionAssistant';
 import { useReaderGender } from '@/session/useReaderGender';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
 import { AskBar } from '@/ui/bar/AskBar';
@@ -135,6 +136,8 @@ function Conversation({ userId, companyId }: Props) {
     router.navigate({ pathname: '/(app)/companies/[company]/drawer', params: { company: companyId } });
   };
   useSentenceAnnouncement(rows, announcedCards, focused);
+  // Parťák si ve svém tahu mohl změnit jméno (výběr dvojice): po tahu se načte znovu (#457).
+  useAssistantRefresh(endedTurns);
   useEffect(() => {
     if (focused) noteShown(shownProposals(rows));
   }, [focused, noteShown, rows]);

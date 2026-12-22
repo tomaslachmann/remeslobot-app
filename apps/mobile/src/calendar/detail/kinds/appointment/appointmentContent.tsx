@@ -129,7 +129,7 @@ export function appointmentContent(data: AppointmentData, decisions: readonly De
       ...visitLines(data),
     ],
     decisions,
-    notice,
+    notices: notice === null ? [] : [notice],
     actions: actionsOf(data, phone),
     say: decisions.length > 0 ? texts.say.awaitingTradesmanDecision : look.say,
   };

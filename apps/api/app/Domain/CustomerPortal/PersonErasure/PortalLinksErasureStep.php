@@ -5,7 +5,7 @@ namespace App\Domain\CustomerPortal\PersonErasure;
 use App\Domain\Actions\ActionContext;
 use App\Domain\CustomerPortal\Actions\RevokePortalLink;
 use App\Domain\CustomerPortal\PortalLink;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,7 +28,7 @@ final readonly class PortalLinksErasureStep implements ErasureStep
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        $jobIds = Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->lock('for no key update')->pluck('id')->all();
+        $jobIds = JobCustomer::lockJobsOf($personIds);
         $links = PortalLink::query()->whereNull('revoked_at')
             ->where(fn (Builder $link) => $link->whereIn('person_id', $personIds)->orWhereIn('job_id', $jobIds))
             ->orderBy('id')->get(['id']);

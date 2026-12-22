@@ -7,7 +7,7 @@ use App\Domain\HandoverProtocols\Actions\DiscardHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
 use App\Domain\HandoverProtocols\HandoverProtocol;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
 
@@ -29,7 +29,7 @@ final readonly class HandoverProtocolsErasureStep implements ErasureStep
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        $jobIds = Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->lock('for no key update')->pluck('id')->all();
+        $jobIds = JobCustomer::lockJobsOf($personIds);
         $unsigned = HandoverProtocol::query()->whereIn('job_id', $jobIds)->whereNull('signed_at')->orderBy('id')->lockForUpdate()->get();
         foreach ($unsigned as $protocol) {
             // Vnitřek akce, ne `Actions::run`: zahození je součást běžícího výmazu a jeho záznamu příkazu.

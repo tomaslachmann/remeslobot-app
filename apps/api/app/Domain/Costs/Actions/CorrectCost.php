@@ -3,6 +3,7 @@
 namespace App\Domain\Costs\Actions;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
@@ -14,8 +15,11 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostCorrected;
+use App\Domain\Costs\PersonErasure\CostsErasureStep;
 use App\Domain\Costs\Receipts\Billing\UnbilledPurchases;
 use App\Domain\Documents\Drafts\Sources\BilledCosts;
+use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
@@ -78,6 +82,7 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
     public function handle(ActionContext $context): array
     {
         CompanyRoles::requireOwner($context);
+        $this->lockJobFirst();
         $cost = LockedAggregate::find(Cost::class, $this->costId);
         AggregateVersion::expect($cost, $this->expectedVersion);
         if ($cost->cancelled_at !== null) {
@@ -113,9 +118,8 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
         $date = $changes['purchased_on'] ?? null;
         $job = $changes['job'] ?? null;
         $after = [...$stored, ...$changes];
-        // Zakázku ověří, když se mění ona nebo popis: popis k zakázce vymazaného zákazníka nepřibude opravou ani přeřazením (#1569).
-        $textJob = array_intersect_key($changes, ['job' => true, 'description' => true]) === [] ? null : $after['job'];
-        RecordCost::assertValues(null, is_string($date) ? $date : null, null, is_int($total) ? $total : null, null, is_string($textJob) ? $textJob : null, is_string($after['description']) ? $after['description'] : null);
+        $textJob = self::textJob($changes, $after);
+        RecordCost::assertValues(null, is_string($date) ? $date : null, null, is_int($total) ? $total : null, null, $textJob, is_string($after['description']) ? $after['description'] : null);
 
         AggregateVersion::advance($cost, $this->expectedVersion);
         DB::table('costs')->where('id', $this->costId)->update([
@@ -131,6 +135,37 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
         ]);
 
         return ['cost_id' => $this->costId, 'unchanged' => false, 'fields' => array_keys($changes), 'version' => $this->expectedVersion + 1];
+    }
+
+    /**
+     * Zákazníka a zakázku, kterou oprava ověří ({@see self::textJob()}), zamkne dřív než náklad: člověk → zakázka →
+     * náklad, stejné pořadí jako výmaz člověka ({@see CostsErasureStep}), takže na sebe nečekají křížem (#1569).
+     * Náklad proto čte napřed bez zámku; co se mezi čtením a zámkem změní, zachytí verze pod zámkem. Tady se jen
+     * zamyká: konflikt verze i ostatní odmítnutí si drží pořadí z {@see self::handle()}.
+     *
+     * @throws ConflictException zakázka mezitím přešla na jiného zákazníka
+     * @throws ModelNotFoundException
+     */
+    private function lockJobFirst(): void
+    {
+        $stored = self::stored(AggregateLookup::find(Cost::class, $this->costId));
+        $changes = array_filter($this->sent(), fn (mixed $value, string $field): bool => $value !== $stored[$field], ARRAY_FILTER_USE_BOTH);
+        $job = self::textJob($changes, [...$stored, ...$changes]);
+        if ($job !== null && Job::query()->whereKey($job)->exists()) {
+            JobCustomer::share($job);
+        }
+    }
+
+    /**
+     * Zakázka, kterou oprava ověří: jen když se mění ona nebo popis. Popis k zakázce vymazaného zákazníka nepřibude
+     * opravou ani přeřazením (#1569).
+     *
+     * @param  array<string, string|int|bool|null>  $changes
+     * @param  array<string, string|int|bool|null>  $after
+     */
+    private static function textJob(array $changes, array $after): ?string
+    {
+        return array_intersect_key($changes, ['job' => true, 'description' => true]) !== [] && is_string($after['job']) ? $after['job'] : null;
     }
 
     /**

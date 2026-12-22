@@ -3,8 +3,9 @@
 namespace App\Domain\Costs\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  * bez zakázky) se nemění.
  *
  * Zápis popisu k zakázce drží jejího zákazníka zamčeného ({@see RecordCost::assertValues()}), takže se během výmazu
- * nevrátí. Zakázky se zamykají před náklady.
+ * nevrátí. Zakázky se zamykají před náklady ({@see JobCustomer::lockJobsOf()}); oprava nákladu drží stejné pořadí
+ * ({@see CorrectCost}).
  */
 final readonly class CostsErasureStep implements ErasureStep
 {
@@ -27,7 +29,7 @@ final readonly class CostsErasureStep implements ErasureStep
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        $jobIds = Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->lock('for no key update')->pluck('id')->all();
+        $jobIds = JobCustomer::lockJobsOf($personIds);
         DB::table('costs')->whereIn('job_id', $jobIds)->whereNotNull('description')
             ->update(['description' => null, 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
     }

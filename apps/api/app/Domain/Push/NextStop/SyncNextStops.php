@@ -6,21 +6,31 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Push\Gateways\PushGateways;
+use App\Domain\Push\PushDevices;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * Srovná telefony členů s jejich další zastávkou (#495); plánovač ho pouští každou minutu (`push:next-stop`). Nečeká
  * na události: konec termínu, přesun, zrušení, nový den i obnova živé aktivity vyjdou z porovnání toho, co je teď,
  * s tím, co zařízení dostalo naposledy. Co a kterým kanálem odejde, rozhoduje brána platformy. Selhání jednoho
- * člena nahlásí a pokračuje dalším; neodeslané se zkusí za minutu znovu.
+ * zařízení nebo člena nezastaví ostatní; neodeslané se zkusí za minutu znovu.
+ *
+ * Posílá se po jednom, takže výpadek poskytovatele běh protáhne: po {@see self::MAX_MINUTES} skončí, ať nepřežije zámek
+ * plánovače a druhý běh neposílá totéž. Pořadí členů je náhodné, aby při výpadku nečekali pokaždé titíž.
+ *
+ * @phpstan-import-type NextStopDevice from NextStop
  */
 final readonly class SyncNextStops
 {
-    public function __construct(private PushGateways $gateways, private Actions $actions) {}
+    private const int MAX_MINUTES = 3;
+
+    public function __construct(private PushGateways $gateways, private PushDevices $pushDevices, private Actions $actions) {}
 
     public function run(): void
     {
@@ -30,11 +40,18 @@ final readonly class SyncNextStops
         foreach ($members as $member) {
             $companies[$member->user_id][] = $member->company_id;
         }
-        foreach ($companies as $userId => $companyIds) {
+        $deadline = CarbonImmutable::now()->addMinutes(self::MAX_MINUTES);
+        foreach (Arr::shuffle(array_keys($companies)) as $userId) {
+            if (CarbonImmutable::now() >= $deadline) {
+                Log::warning('Rozesílání další zastávky nestihlo všechny členy, zbytek dostane další běh.');
+
+                return;
+            }
             try {
-                $this->sync((string) $userId, $companyIds);
+                $this->sync((string) $userId, $companies[$userId]);
             } catch (Throwable $e) {
-                report($e);
+                // Jen třída: zpráva výjimky z databáze nese hodnoty dotazu, tedy tokeny a osobní údaje.
+                Log::warning('Další zastávku člena se nepodařilo spočítat.', ['user_id' => $userId, 'exception' => $e::class]);
             }
         }
     }
@@ -49,22 +66,33 @@ final readonly class SyncNextStops
         }
         $stops = array_values(array_filter($stops));
         usort($stops, fn (NextStop $a, NextStop $b) => CarbonImmutable::parse($a->startsAt) <=> CarbonImmutable::parse($b->startsAt));
+        /** @var list<\stdClass> $devices */
         $devices = UserContext::run($userId, fn () => DB::table('devices')->where('user_id', $userId)->orderBy('id')
-            ->get(['id', 'platform', 'push_token', 'live_activity_token', 'live_activity_start_token', 'live_activity_started_at', 'next_stop_sent'])->all());
+            ->get(['id', 'platform', ...NextStop::DEVICE_COLUMNS])->all());
 
         foreach ($devices as $row) {
-            /** @var object{id: string, platform: string, push_token: string|null, live_activity_token: string|null, live_activity_start_token: string|null, live_activity_started_at: string|null, next_stop_sent: string|null} $row */
-            $device = [
-                'push_token' => $row->push_token,
-                'live_activity_token' => $row->live_activity_token,
-                'live_activity_start_token' => $row->live_activity_start_token,
-                'live_activity_started_at' => $row->live_activity_started_at,
-                'next_stop_sent' => $row->next_stop_sent,
-            ];
-            $changes = $this->gateways->get($row->platform)->nextStop($device, $stops[0] ?? null);
-            if ($changes !== null) {
-                $this->actions->run(Actor::user($userId), new RecordNextStop($row->id, $changes, $device));
+            /** @var \stdClass&object{id: string, platform: string} $row */
+            try {
+                $this->syncDevice($userId, $row->id, $row->platform, NextStop::device($row), $stops[0] ?? null);
+            } catch (Throwable $e) {
+                Log::warning('Další zastávku se na zařízení nepodařilo poslat.', ['device_id' => $row->id, 'exception' => $e::class]);
             }
         }
+    }
+
+    /** @param NextStopDevice $device */
+    private function syncDevice(string $userId, string $id, string $platform, array $device, ?NextStop $stop): void
+    {
+        $changes = $this->gateways->get($platform)->nextStop($device, $stop);
+        if ($changes === null) {
+            return;
+        }
+        if ($device['push_token'] !== null && array_key_exists('push_token', $changes)) {
+            // Odmítnutý push token se maže jedinou cestou, stejně jako u oznámení.
+            $this->pushDevices->forget($userId, $id, $platform, $device['push_token']);
+
+            return;
+        }
+        $this->actions->run(Actor::user($userId), new RecordNextStop($id, $changes, $device));
     }
 }

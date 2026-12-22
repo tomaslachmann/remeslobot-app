@@ -20,7 +20,8 @@ interface PushGateway extends Named
 
     /**
      * Srovná zařízení s další zastávkou (#495); `null` zastávka = na telefonu žádná být nemá. Když není co nebo kam
-     * poslat, nebo odeslání selhalo, nevrací nic a příště se zkusí znovu.
+     * poslat, nebo odeslání selhalo, nevrací nic a příště se zkusí znovu. `push_token` = `null` ve výsledku znamená, že
+     * ho poskytovatel odmítl.
      *
      * @param  NextStopDevice  $device
      * @return array<string, string|null>|null sloupce zařízení k zápisu

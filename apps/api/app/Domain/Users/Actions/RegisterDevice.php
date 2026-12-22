@@ -38,14 +38,19 @@ final readonly class RegisterDevice implements UserAction
         $userId = $context->actor->id ?? throw new \LogicException('Akce potřebuje uživatele.');
         $now = now();
         $changes = ['platform' => $platform, 'updated_at' => $now];
+        $current = DB::table('devices')->where('id', $this->deviceId)->first(['push_token', 'live_activity_started_at']);
         if ($this->setPushToken) {
             $changes['push_token'] = $this->pushToken;
+            if ($current?->push_token !== $this->pushToken) {
+                // Nový token = třeba přeinstalovaná aplikace, která další zastávku nemá: pošle se znovu (#495).
+                $changes['next_stop_sent'] = null;
+            }
         }
         $changes = [...$changes, ...$this->liveActivity];
-        if (array_key_exists('live_activity_token', $this->liveActivity)) {
-            // Aktivita běží od prvního tokenu; `null` z aplikace = aktivita skončila.
-            $changes['live_activity_started_at'] = $this->liveActivity['live_activity_token'] === null ? null
-                : DB::table('devices')->where('id', $this->deviceId)->value('live_activity_started_at') ?? $now;
+        if (($this->liveActivity['live_activity_token'] ?? null) !== null) {
+            // Aktivita běží od prvního tokenu. `null` z aplikace (zavřená, nebo token teprve přijde) začátek nemaže:
+            // jinak by ji server do minuty spustil znovu.
+            $changes['live_activity_started_at'] = $current->live_activity_started_at ?? $now;
         }
         if ($this->replacesToken !== null) {
             DB::table('devices')->where('id', $this->deviceId)->where('push_token', $this->replacesToken)->update($changes);

@@ -39,7 +39,7 @@ final readonly class ApnsGateway implements PushGateway
 
     public function nextStop(array $device, ?NextStop $stop): ?array
     {
-        return LiveActivity::sync($device, $stop, fn (string $token, string $event, ?NextStop $stop) => self::post($token, 'liveactivity', [], self::activity($event, $stop)));
+        return LiveActivity::sync($device, $stop, fn (string $token, string $event, ?NextStop $stop) => self::post($token, 'liveactivity', ['apns-expiration' => (string) self::expiresAt($stop)], self::activity($event, $stop)));
     }
 
     /**
@@ -82,6 +82,15 @@ final readonly class ApnsGateway implements PushGateway
     }
 
     /**
+     * Dokdy má APNs zprávu vypnutému telefonu doručovat: zastávka platí do konce termínu, ukončení, dokud iOS nechá
+     * aktivitu na obrazovce (8 hodin běhu a 4 po něm).
+     */
+    private static function expiresAt(?NextStop $stop): int
+    {
+        return ($stop !== null ? CarbonImmutable::parse($stop->endsAt) : CarbonImmutable::now()->addHours(12))->getTimestamp();
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private static function activity(string $event, ?NextStop $stop): array
@@ -90,10 +99,13 @@ final readonly class ApnsGateway implements PushGateway
         $aps = [
             'timestamp' => $now,
             'event' => $event,
-            'content-state' => ['name' => self::ACTIVITY, 'props' => json_encode((object) ($stop?->data() ?? []), JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)],
+            'content-state' => ['name' => self::ACTIVITY, 'props' => json_encode((object) ($stop?->data() ?? []), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)],
         ];
         if ($event === 'end') {
             $aps['dismissal-date'] = $now;
+        }
+        if ($stop !== null) {
+            $aps['stale-date'] = self::expiresAt($stop);
         }
         if ($event === 'start' && $stop !== null) {
             $aps += [

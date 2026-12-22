@@ -2,20 +2,17 @@
 
 namespace App\Domain\Push\NextStop;
 
-use App\Domain\Appointments\AppointmentDay;
-use App\Domain\Appointments\Calendar\AppointmentParts;
-use App\Domain\Appointments\Calendar\StoredAppointments;
+use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
-use App\Domain\Rooms\Outbound\QuietHours;
-use App\Support\Time\NoHolidays;
+use App\Domain\Push\PushDigest;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
  * Další zastávka člena (#495): první dnešní domluvená část termínu, která ještě neskončila (rozdělaná návštěva je
- * zastávkou až do konce). Nabídka ani nepotvrzený přesun zastávku nemění. V noční zdi ({@see QuietHours::wall()})
- * zastávka není, takže se telefon v noci sám nerozsvítí.
+ * zastávkou až do konce). Nabídka ani nepotvrzený přesun zastávku nemění. Části termínů čte z téhož kalendáře jako
+ * aplikace a Bára ({@see WorkerSchedule::between()}).
  *
  * Odjezd z adresy zastávku zatím neukončí: server polohu telefonu nezná (příjezd a odjezd nemá ticket), končí koncem termínu.
  *
@@ -23,6 +20,14 @@ use Carbon\CarbonImmutable;
  */
 final readonly class NextStop
 {
+    /** Sloupce zařízení, podle kterých se srovnává ({@see self::device()}). */
+    public const array DEVICE_COLUMNS = ['push_token', 'live_activity_token', 'live_activity_start_token', 'live_activity_started_at', 'next_stop_sent'];
+
+    /** Stropy délky (znaky): zpráva pro telefon je nejvýš 4 KB a adresa zakázky je v databázi bez limitu. */
+    private const int NAME_MAX = 80;
+
+    private const int PLACE_MAX = 140;
+
     /**
      * @param  string  $startsAt  s posunem pásma firmy
      * @param  string  $endsAt  s posunem pásma firmy
@@ -39,19 +44,33 @@ final readonly class NextStop
     /** Ve firmě z `CompanyContext::run()`. */
     public static function of(string $userId, Company $company, CarbonImmutable $now): ?self
     {
-        if (QuietHours::wall($company)->nextOpening($now, new NoHolidays)?->equalTo($now) !== true) {
-            return null;
-        }
         $timezone = $company->timezone;
         $today = $timezone->localDate($now);
-        $days = app(StoredAppointments::class)->occupying($userId, new TimeRange($now, $timezone->days($today, $today)->end));
-        $day = array_values(array_filter($days, fn (AppointmentDay $day) => $day->state === AppointmentState::Agreed->value))[0] ?? null;
-        if ($day === null) {
+        $parts = app(WorkerSchedule::class)->between($userId, new TimeRange($now, $timezone->days($today, $today)->end), $timezone);
+        $part = array_values(array_filter($parts, fn (array $part) => $part['state'] === AppointmentState::Agreed->value))[0] ?? null;
+        if ($part === null) {
             return null;
         }
-        $part = app(AppointmentParts::class)->ofDays([$day], $timezone)[0];
+        $clip = fn (?string $text, int $max): ?string => $text === null ? null : PushDigest::clip($text, $max);
 
-        return new self($part['appointment_id'], $part['start'], $part['end'], $part['job'], $part['customer'], $part['place']);
+        return new self(
+            $part['appointment_id'], $part['start'], $part['end'],
+            PushDigest::clip($part['job'], self::NAME_MAX), $clip($part['customer'], self::NAME_MAX), $clip($part['place'], self::PLACE_MAX),
+        );
+    }
+
+    /** @return NextStopDevice zařízení z řádku se sloupci {@see self::DEVICE_COLUMNS} */
+    public static function device(\stdClass $row): array
+    {
+        $text = fn (mixed $value): ?string => is_string($value) ? $value : null;
+
+        return [
+            'push_token' => $text($row->push_token),
+            'live_activity_token' => $text($row->live_activity_token),
+            'live_activity_start_token' => $text($row->live_activity_start_token),
+            'live_activity_started_at' => $text($row->live_activity_started_at),
+            'next_stop_sent' => $text($row->next_stop_sent),
+        ];
     }
 
     /** Čas začátku `H:i` v pásmu firmy. */

@@ -209,6 +209,8 @@ it('Zaplatil nic nezapíše, když se zbytek mezitím změnil nebo karta fakturu
     $question = paymentQuestionRaised($this->company, $this->room, $onCard ? $this->invoice : null);
     expect(CompanyActions::run($this->company, new RecordManualPayment($this->invoice, 500000), actor: Actor::tradesman($this->company->id, $this->tradesman))->ok())->toBeTrue();
 
+    // Konzument podnětů čte log od prvního běhu: bez něj by odpověď na kartu minul.
+    InvoiceReminders::consume();
     Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::PAID]);
     InvoiceReminders::consume();
 
@@ -255,6 +257,7 @@ it('Nezaplatil, připomeň nic nezařadí, když schválená připomínka neček
     $given($this);
     $question = paymentQuestionRaised($this->company, $this->room, $this->invoice);
 
+    InvoiceReminders::consume();
     expect(Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::REMIND])->ok())->toBeTrue();
     InvoiceReminders::consume();
 

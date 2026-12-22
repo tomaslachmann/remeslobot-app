@@ -69,4 +69,12 @@ export function memoryStore(initial: Record<string, string> = {}): SecretStore &
   };
 }
 
-export const me = { id: 'user-1', name: 'František Hájek', gender: null, missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const }] };
+/** Parťák zkušební firmy, jak ho posílá API (#457): výchozí dvojice. */
+const assistant = {
+  name: 'Bára',
+  gender: 'female' as const,
+  forms: { genitive: 'Báry', dative: 'Báře', accusative: 'Báru', instrumental: 'Bárou', possessive_plural: 'Bářiny' },
+  sample_url: null,
+};
+
+export const me = { id: 'user-1', name: 'František Hájek', gender: null, missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const, assistant }] };

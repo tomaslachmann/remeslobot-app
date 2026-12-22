@@ -2,11 +2,20 @@ import type { ApiClient } from '@remeslobot/contracts';
 import { createApi } from '@/api/createApi';
 import type { SecretStore } from '@/storage/SecretStore';
 
-/** Zaznamenaný požadavek; `query` jsou parametry adresy (`job_id=…&limit=50`). */
+/** Zaznamenaný požadavek; `query` jsou parametry adresy (`job_id=…&limit=50`); tělo `multipart/form-data` jsou jeho pole (soubor jako `File`). */
 export type Recorded = { method: string; path: string; query: Record<string, string>; headers: Headers; body: unknown };
 /** `text`: syrové tělo (např. HTML z proxy) místo JSON; `headers` k němu (PDF s `Content-Disposition`). */
 type Reply = { status: number; body?: unknown; text?: string; headers?: Record<string, string> } | 'network';
 type Handler = (request: Recorded) => Reply | Promise<Reply>;
+
+/** Tělo požadavku: pole formuláře u `multipart/form-data`, jinak JSON; prázdné je `undefined`. */
+async function bodyOf(request: Request): Promise<unknown> {
+  // Typ `FormData` je tu z React Native (bez iterace); v testu běží ten z Node, který pole vydá po dvojicích.
+  if (request.headers.get('Content-Type')?.startsWith('multipart/form-data')) return Object.fromEntries((await request.formData()) as unknown as Iterable<[string, unknown]>);
+  const text = await request.text();
+
+  return text === '' ? undefined : JSON.parse(text);
+}
 
 /**
  * Falešný server pro testy přes šev klienta API: zaznamená požadavky (metoda, cesta, parametry,
@@ -21,9 +30,8 @@ export function fakeServer(handler: Handler, { retryInterruptedWrites = false } 
   let counter = 0;
   const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input, init);
-    const text = await request.clone().text();
     const url = new URL(request.url);
-    const recorded = { method: request.method, path: url.pathname.replace(/^\/api/, ''), query: Object.fromEntries(url.searchParams), headers: request.headers, body: text === '' ? undefined : JSON.parse(text) };
+    const recorded = { method: request.method, path: url.pathname.replace(/^\/api/, ''), query: Object.fromEntries(url.searchParams), headers: request.headers, body: await bodyOf(request.clone()) };
     requests.push(recorded);
     const reply = await handler(recorded);
     if (reply === 'network') throw new TypeError('Network request failed');

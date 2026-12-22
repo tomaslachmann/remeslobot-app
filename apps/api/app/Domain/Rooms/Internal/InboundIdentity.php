@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Internal;
 
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\InboundRouting\InboundRoute;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 
@@ -11,6 +12,9 @@ use App\Domain\Rooms\RoomMessage;
  * Čím je příchozí zpráva táž: kanál, autor, místnost a obsah. Opakované doručení se stejným
  * ID poskytovatele se pozná jen tehdy, když sedí všechno; jinak jde o kolizi ID (stejný
  * princip jako `InvocationLog::assertSameCommand`).
+ *
+ * Místnost směrované zprávy (`routed`, {@see InboundRoute}) plyne z odesílatele a zakázek v okamžiku přijetí. Mezi doručeními
+ * se může změnit (kontaktní osoba přibyla, ubyla), proto se u ní neporovnává: poznal by se rozdíl zakázek, ne zpráv.
  */
 final readonly class InboundIdentity
 {
@@ -21,6 +25,7 @@ final readonly class InboundIdentity
         public ?string $roomPersonId,
         private ?string $conversationKey,
         public string $body,
+        private bool $routed = false,
     ) {}
 
     /**
@@ -37,9 +42,14 @@ final readonly class InboundIdentity
         return $stored->channel === $this->channel
             && $stored->author_kind === $this->authorKind
             && self::sameId($stored->author_person_id, $this->authorPersonId)
-            && self::sameId($room->person_id, $this->roomPersonId)
-            && $room->conversation_key === $this->roomKey()
-            && $stored->body === $this->body;
+            && $stored->body === $this->body
+            && $this->sameRoom($room);
+    }
+
+    private function sameRoom(Room $room): bool
+    {
+        return ($this->routed && $this->authorPersonId !== null)
+            || (self::sameId($room->person_id, $this->roomPersonId) && $room->conversation_key === $this->roomKey());
     }
 
     /**

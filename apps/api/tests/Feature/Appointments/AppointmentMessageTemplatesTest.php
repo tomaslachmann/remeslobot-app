@@ -6,6 +6,7 @@ use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Templates\AlternativeTimes;
 use App\Domain\Appointments\Templates\AppointmentTime;
+use App\Domain\Appointments\Templates\SlotsMember;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\InitiatedBy;
@@ -16,6 +17,7 @@ use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Tests\Support\Appointments;
 use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Users\NamedMembers;
@@ -75,21 +77,35 @@ it('ještě ověřuju bez lhůty: Bára čas neslibuje a zpráva platí stále',
         ->and($template->validUntil())->toBeNull();
 });
 
+/** Člen, v jehož kalendáři nabízené časy jsou; do textu nejde. */
+function slotsMemberClaim(string $userId = '019a6c1e-7b1e-7000-8000-000000000001'): SlotsMember
+{
+    return SlotsMember::of($userId);
+}
+
 it('omluva se dvěma časy: uvolněný čas a oba nabízené časy z tvrzení, nic nepotvrzuje', function () {
     $a = Companies::create('Hájek podlahy');
-    $template = Outbound::rendered(ApologyTwoSlotsTemplate::NAME, alternativesClaim(), appointmentClaim(withDeadline: false));
+    $template = Outbound::rendered(ApologyTwoSlotsTemplate::NAME, alternativesClaim(), appointmentClaim(withDeadline: false), slotsMemberClaim());
 
     expect($template->text(app(CustomerPersonas::class)->of($a->id)))
         ->toBe('Omlouvám se, termín ve středu 11. listopadu v 8:00 nakonec nevyjde. Můžu vám nabídnout jiný čas: ve čtvrtek 12. listopadu v 8:00, nebo v pátek 13. listopadu ve 13:00. Napište mi, který se vám hodí.')
         ->and($template->validUntil()?->equalTo(pragueTime('2026-11-12 08:00')))->toBeTrue()
-        ->and($template->sendWindow())->toBe(CompanyWindow::NAME);
+        ->and($template->sendWindow())->toBe(CompanyWindow::NAME)
+        // Řádek zprávy nese časy i s konci a člena, v jehož kalendáři jsou (přeověření před odesláním, #231).
+        ->and($template->references())->toBe(['template' => 'apology_two_slots', 'claims' => [
+            ['kind' => 'alternative_times', 'slots' => [
+                ['start' => '2026-11-12T08:00:00+01:00', 'end' => '2026-11-12T10:00:00+01:00'],
+                ['start' => '2026-11-13T13:00:00+01:00', 'end' => '2026-11-13T15:00:00+01:00'],
+            ]],
+            ['kind' => 'slots_member', 'user_id' => '019a6c1e-7b1e-7000-8000-000000000001'],
+        ]]);
 });
 
 it('omluva čte nabízené časy popořadě a platí do dřívějšího, i když přijdou v opačném pořadí', function () {
     $a = Companies::create('Hájek podlahy');
     $later = new TimeRange(pragueTime('2026-11-13 13:00'), pragueTime('2026-11-13 15:00'));
     $earlier = new TimeRange(pragueTime('2026-11-12 08:00'), pragueTime('2026-11-12 10:00'));
-    $template = Outbound::rendered(ApologyTwoSlotsTemplate::NAME, AlternativeTimes::in(Timezone::fromName('Europe/Prague'), $later, $earlier), appointmentClaim());
+    $template = Outbound::rendered(ApologyTwoSlotsTemplate::NAME, AlternativeTimes::in(Timezone::fromName('Europe/Prague'), $later, $earlier), appointmentClaim(), slotsMemberClaim());
 
     expect($template->text(app(CustomerPersonas::class)->of($a->id)))
         ->toContain('jiný čas: ve čtvrtek 12. listopadu v 8:00, nebo v pátek 13. listopadu ve 13:00.')
@@ -123,9 +139,10 @@ it('šablona termínu odmítne jiná tvrzení, než vyžaduje', function (string
 })->with([
     'ještě ověřuju bez termínu' => [StillConfirmingTemplate::NAME, fn () => []],
     'ještě ověřuju s časy navíc' => [StillConfirmingTemplate::NAME, fn () => [appointmentClaim(), alternativesClaim()]],
-    'omluva bez nabízených časů' => [ApologyTwoSlotsTemplate::NAME, fn () => [appointmentClaim()]],
-    'omluva bez uvolněného termínu' => [ApologyTwoSlotsTemplate::NAME, fn () => [alternativesClaim()]],
-    'omluva s cizím tvrzením' => [ApologyTwoSlotsTemplate::NAME, fn () => [appointmentClaim(), alternativesClaim(), new readonly class implements TemplateClaim {}]],
+    'omluva bez nabízených časů' => [ApologyTwoSlotsTemplate::NAME, fn () => [appointmentClaim(), slotsMemberClaim()]],
+    'omluva bez uvolněného termínu' => [ApologyTwoSlotsTemplate::NAME, fn () => [alternativesClaim(), slotsMemberClaim()]],
+    'omluva bez člena, v jehož kalendáři časy jsou' => [ApologyTwoSlotsTemplate::NAME, fn () => [appointmentClaim(), alternativesClaim()]],
+    'omluva s cizím tvrzením' => [ApologyTwoSlotsTemplate::NAME, fn () => [appointmentClaim(), alternativesClaim(), slotsMemberClaim(), new readonly class implements TemplateClaim {}]],
     'den předem bez termínu' => [TomorrowConfirmTemplate::NAME, fn () => []],
 ]);
 
@@ -134,8 +151,10 @@ it('každá šablona odejde přes hranici s pozdravem a oznámením AI, bez jedi
     $a = Companies::create('Hájek podlahy');
     Outbound::at('2026-11-03 10:00');
     $customer = Outbound::customer($a, 'sms');
+    // Člen s kalendářem: omluvu se dvěma časy před odesláním přeověří kalendář člena z řádku zprávy (#231).
+    $member = Appointments::scene($a)->workerId;
 
-    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], Outbound::rendered($template, ...$claims()), InitiatedBy::Assistant));
+    $message = Outbound::queued($a, Outbound::send($a, $customer['room'], Outbound::rendered($template, ...$claims($member)), InitiatedBy::Assistant));
     Outbound::dispatch('2026-11-03 10:02');
 
     expect(Outbound::message($a, $message->id))
@@ -147,6 +166,6 @@ it('každá šablona odejde přes hranici s pozdravem a oznámením AI, bez jedi
 })->with([
     'confirm_reminder' => [ReminderTemplate::NAME, fn () => [appointmentClaim()], 'Připomínám nabídnutý termín středa 11. 11. v 8:00. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.'],
     'still_confirming' => [StillConfirmingTemplate::NAME, fn () => [appointmentClaim()], 'Termín ve středu 11. listopadu v 8:00 pro vás pořád ověřuju s řemeslníkem. Ozvu se vám nejpozději ve středu 4. listopadu ve 12:00.'],
-    'apology_two_slots' => [ApologyTwoSlotsTemplate::NAME, fn () => [appointmentClaim(), alternativesClaim()], 'Omlouvám se, termín ve středu 11. listopadu v 8:00 nakonec nevyjde. Můžu vám nabídnout jiný čas: ve čtvrtek 12. listopadu v 8:00, nebo v pátek 13. listopadu ve 13:00. Napište mi, který se vám hodí.'],
+    'apology_two_slots' => [ApologyTwoSlotsTemplate::NAME, fn (string $member) => [appointmentClaim(), alternativesClaim(), slotsMemberClaim($member)], 'Omlouvám se, termín ve středu 11. listopadu v 8:00 nakonec nevyjde. Můžu vám nabídnout jiný čas: ve čtvrtek 12. listopadu v 8:00, nebo v pátek 13. listopadu ve 13:00. Napište mi, který se vám hodí.'],
     'tomorrow_confirm' => [TomorrowConfirmTemplate::NAME, fn () => [appointmentClaim()], 'Ve středu 11. listopadu v 8:00 s vámi počítáme. Platí to? Kdyby se něco změnilo, stačí mi napsat.'],
 ]);

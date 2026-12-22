@@ -6,16 +6,26 @@ use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\EmailDrivers;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\Drivers\Ses\SesEmailSender;
+use App\Domain\Email\Inbound\Providers\Fake\FakeInboundEmail;
+use App\Domain\Email\Inbound\Providers\InboundEmailProvider;
+use App\Domain\Email\Inbound\Providers\InboundEmailProviders;
 use AsyncAws\Ses\SesClient;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\ServiceProvider;
 use LogicException;
 
-/** Port e-mailu (#244): ovladač z registru podle `email.driver` (`fake`, nebo `ses` přes Amazon SES, #2005). */
+/**
+ * Port e-mailu (#244): ovladač z registru podle `email.driver` (`fake`, nebo `ses` přes Amazon SES, #2005) a poskytovatel
+ * příchozího e-mailu z registru podle `email.inbound.provider` (#242).
+ */
 final class EmailServiceProvider extends ServiceProvider
 {
     /** Ovladače e-mailu se registrují pod tímto tagem. */
     public const string DRIVERS = 'email.drivers';
+
+    /** Poskytovatelé příchozího e-mailu se registrují pod tímto tagem. */
+    public const string INBOUND_PROVIDERS = 'email.inbound_providers';
 
     public function register(): void
     {
@@ -27,6 +37,9 @@ final class EmailServiceProvider extends ServiceProvider
         $this->app->tag([FakeEmailSender::class, SesEmailSender::class], self::DRIVERS);
         EmailDrivers::bind($this->app, self::DRIVERS);
         $this->app->singleton(EmailDriver::class, fn (Application $app): EmailDriver => $app->make(EmailDrivers::class)->get(self::driverName()));
+        $this->app->tag([FakeInboundEmail::class], self::INBOUND_PROVIDERS);
+        InboundEmailProviders::bind($this->app, self::INBOUND_PROVIDERS);
+        $this->app->bind(InboundEmailProvider::class, fn (Application $app): InboundEmailProvider => $app->make(InboundEmailProviders::class)->get(Config::string('email.inbound.provider')));
     }
 
     /**

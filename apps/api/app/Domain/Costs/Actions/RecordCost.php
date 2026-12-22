@@ -5,6 +5,7 @@ namespace App\Domain\Costs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -14,6 +15,7 @@ use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostRecorded;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +70,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         $description = $this->description === null ? null : trim($this->description);
         $purchasedOn = $this->origin->admit($this, $context, $description);
         $supplier = $this->supplier === null ? null : trim($this->supplier);
-        self::assertValues($supplier, $purchasedOn, $this->currency, $this->total, $this->vatAmount, $this->jobId);
+        self::assertValues($supplier, $purchasedOn, $this->currency, $this->total, $this->vatAmount, $this->jobId, $description);
         if ($this->origin->requiresFile() && $this->fileId === null) {
             throw new Rejection('receipt_without_file', 'Účtenka z fotky potřebuje fotku.');
         }
@@ -93,12 +95,15 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
 
     /**
      * Meze údajů nákladu pro zápis i upřesnění ({@see ClarifyCost}): stejné kódy a texty odmítnutí na jednom místě.
-     * `null` znamená „údaj se nezapisuje“; zakázka musí být ve firmě z kontextu.
+     * `null` znamená „údaj se nezapisuje“; zakázka musí být ve firmě z kontextu. `$text` je popis, se kterým náklad
+     * u zakázky `$jobId` bude: volná slova k zakázce vymazaného zákazníka odmítne `person_erased` (#1569), náklad bez
+     * popisu (účtenka) k ní zapsat jde.
      *
      * @throws Rejection
+     * @throws ConflictException zakázka mezitím přešla na jiného zákazníka
      * @throws ModelNotFoundException cizí nebo neexistující zakázka (404)
      */
-    public static function assertValues(?string $supplier, ?string $purchasedOn, ?string $currency, ?int $total, ?int $vatAmount, ?string $jobId): void
+    public static function assertValues(?string $supplier, ?string $purchasedOn, ?string $currency, ?int $total, ?int $vatAmount, ?string $jobId, ?string $text = null): void
     {
         if (! self::acceptsSupplier($supplier)) {
             throw new Rejection('invalid_supplier', 'Dodavatel potřebuje název s písmenem nebo číslicí, nejvýš na '.self::SUPPLIER_LIMIT.' znaků.');
@@ -111,7 +116,7 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
             throw new Rejection('invalid_amount', 'Částka musí být kladná a DPH nesmí být vyšší než celková částka.');
         }
         if ($jobId !== null) {
-            AggregateLookup::shared(Job::class, $jobId);
+            trim((string) $text) === '' ? AggregateLookup::shared(Job::class, $jobId) : JobCustomer::shareForText($jobId);
         }
     }
 

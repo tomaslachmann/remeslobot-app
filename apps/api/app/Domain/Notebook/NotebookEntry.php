@@ -6,6 +6,7 @@ use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Notebook\Actions\ChangeNotebookEntryState;
+use App\Domain\Notebook\PersonErasure\NotebookErasureStep;
 use App\Domain\Notebook\Reminders\Recurrence;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\BelongsToCompany;
@@ -19,7 +20,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Záznam Zápisníku (CONTEXT: Zápisník, #299): jedna věc v seznamu, který si řemeslník nebo Bára pojmenuje („Nákup“,
  * „Půjčovna“…). Seznam je jen jméno u záznamu, kód podle něj nic nerozlišuje. Zapisují ho jen akce
  * {@see AddNotebookEntry} a {@see ChangeNotebookEntryState} přes `Actions::run`; model nikdo neukládá.
- * TODO(#1570): výmaz člověka text záznamů Zápisníku (třeba jméno v textu) zatím nepokrývá.
+ * Záznamy u zakázek vymazaného člověka maže {@see NotebookErasureStep} (#1569).
+ * TODO(#1570): text záznamu bez zakázky (třeba jméno v něm) výmaz člověka nepokrývá.
  *
  * @property string $id
  * @property string $company_id

@@ -38,6 +38,9 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
             throw new LogicException('Export spouští jen člen firmy, sám nebo přes Báru.');
         }
         $month = app(ExportKinds::class)->get($this->kind)->admit($this->month)?->__toString();
+        // TODO(#1624): lhůta zaseknutí běží od založení exportu, ne od začátku skládání. Export, který ve frontě `exports`
+        // (jeden worker pro všechny firmy) čeká déle, tu další spuštění označí za neúspěšný a jeho úloha pak skončí bez
+        // oznámení. Dnes to nehrozí; než balíky začne spouštět Bára, má se lhůta měřit od začátku skládání.
         DB::table('company_exports')->where('state', CompanyExport::PREPARING)->where('created_at', '<', CompanyExport::stuckBefore())
             ->update(['state' => CompanyExport::FAILED, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
 
@@ -54,10 +57,8 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
             'updated_at' => now(),
         ]) === 1;
         if ($started) {
-            // Databázová fronta je na stejném spojení: export a úloha se commitnou spolu, nebo vůbec.
-            // TODO(#1622): vlastní fronta a worker exportů. `default` má jediný worker a jdou přes ni i zprávy zákazníkům
-            // a push. Doklady ji drží vteřiny, všechny soubory by to byly minuty a balíky za víc měsíců (jeden za druhým)
-            // taky: vlastní fronta má být dřív, než balíky začne spouštět Bára (#1624).
+            // Databázová fronta je na stejném spojení: export a úloha se commitnou spolu, nebo vůbec. Úloha jde vlastní
+            // frontou exportů ({@see BuildExport::QUEUE}), ať za ní nečekají zprávy zákazníkům a push.
             Bus::dispatch(new BuildExport($context->companyId(), $id));
 
             return ['export_id' => $id, 'started' => true];

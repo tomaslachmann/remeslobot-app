@@ -77,6 +77,16 @@ Na jak dlouho firma předplatné platí: měsíc, nebo rok. Roční platba jsou 
 _Kód_: BillingPeriod
 _Avoid_: fakturační období
 
+**Předplacené období**:
+Od kdy do kdy má firma předplatné zaplacené. Otevře ho přijatá platba; další platba před jeho koncem prodlouží konec a začátek nechá. Není to měsíc minut: minuty jsou měsíční i při roční platbě.
+_Kód_: paid period (`paid_period_start`, `paid_period_end`)
+_Avoid_: období platby (to je délka, ne zaplacený úsek)
+
+**Poskytovatel plateb**:
+Služba, přes kterou firma předplatné platí. Systém ho zná jen přes port plateb; do rozhodnutí o skutečném poskytovateli je jediný fake pro testy a vývoj.
+_Kód_: PaymentGateway
+_Avoid_: platební brána v textech pro řemeslníka
+
 **Zkušební období**:
 Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
@@ -192,7 +202,7 @@ _Kód_: `person_merges`, MergePersons, MergeStep
 _Avoid_: spojení kontaktů, deduplikace
 
 **Výmaz člověka**:
-Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde a k jeho zakázce nejde zapsat název, adresa, zápis poptávky, poznámka k uzavření ani ke kontaktní osobě, paměť ani dohoda. Jeho otevřené zakázky výmaz uzavře (před domluvou ztracená, po ní zrušená), budoucí termíny zruší, čekající uvolní a odeslané nabídky odmítne; nikdo se to zprávou nedozví a Bára se nad ním dál nezamýšlí. Ostatní texty u zakázky (zápisník, náklady, koncept předávacího protokolu, důvod odmítnutí nabídky) výmaz zatím nemaže ani nehlídá. Když se ozve znovu, je to nový člověk.
+Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde a k jeho zakázce nejde zapsat název, adresa, zápis poptávky, poznámka k uzavření ani ke kontaktní osobě, paměť, dohoda, záznam Zápisníku, popis nákladu ani nový předávací protokol. Jeho otevřené zakázky výmaz uzavře (před domluvou ztracená, po ní zrušená), budoucí termíny zruší, čekající uvolní a odeslané nabídky odmítne; nikdo se to zprávou nedozví a Bára se nad ním dál nezamýšlí. U jeho zakázek výmaz smaže záznamy Zápisníku, popisy nákladů (náklad s částkou zůstane) a nepodepsaný předávací protokol; podepsaný protokol zůstane jako doklad. Odkazy do portálu, které dostal, a odkazy na jeho zakázky přestanou platit. Důvod odmítnutí nabídky výmaz zatím nemaže ani nehlídá. Když se ozve znovu, je to nový člověk.
 _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
 
@@ -542,6 +552,10 @@ _Kód_: Channel
 Telefonní číslo, na které zákazník volá a píše SMS a ze kterého parťák SMS posílá. Patří jedné firmě; jedno číslo slouží hlasu i SMS.
 _Kód_: AssistantNumber, AssistantNumbers
 
+**Adresa parťáka**:
+E-mailová adresa, na kterou zákazník píše parťákovi: slug firmy a poštovní subdoména Remeslobota (`{slug}@posta.remeslobot.cz`). Patří jedné firmě a má ji každá firma od založení.
+_Kód_: AssistantAddresses
+
 **Evidence doručení**:
 Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy). Opakované doručení téže zprávy jde vždy do firmy, která ji dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
 _Kód_: InboundDelivery
@@ -702,7 +716,7 @@ _Kód_: ChangeSentence
 _Avoid_: souhrn, notifikace
 
 **Místnost**:
-Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Z portálu ale kontaktní osoba píše do vlastní místnosti, stejně jako svou SMS, aby tah nad jejím dotazem neměl rozsah celého zákazníka (ADR 0047). Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Parťák se v ní přirozeně zeptá, s kým mluví, když má kudy odepsat (dnes žádný kanál místnosti bez člověka nedoručí, #244); když ze zpráv jde poznat, kdo píše, navrhne řemeslníkovi přiřazení a sám nikdy nepřiřadí (rozhodnutí zakladatele „Zeptá se, pak navrhne“, #478). Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka. Řemeslník může přiřazení vrátit: zprávy se vrátí do původní místnosti a další zprávy rozhovoru zase míří tam. Co už odešlo přiřazenému člověku, u něj zůstane a řemeslník to uvidí; zařazené odpovědi na vrácené zprávy se zastaví a neodejdou, parťák pak odpoví znovu v původní místnosti.
+Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba jediné zakázky, zpráva je v místnosti zákazníka a autorem je ona. Kontaktní osoba víc zakázek, nebo ta, která je sama zákazník, píše do vlastní místnosti: za koho píše, kód neurčí. Do vlastní píše i kontaktní osoba v režimu „mluvím jen já“, aby pro ni platil. Z portálu píše kontaktní osoba vždy do vlastní místnosti, aby tah nad jejím dotazem neměl rozsah celého zákazníka (ADR 0047). Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Parťák se v ní přirozeně zeptá, s kým mluví, když má kudy odepsat (dnes žádný kanál místnosti bez člověka nedoručí, #244); když ze zpráv jde poznat, kdo píše, navrhne řemeslníkovi přiřazení a sám nikdy nepřiřadí (rozhodnutí zakladatele „Zeptá se, pak navrhne“, #478). Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka. Řemeslník může přiřazení vrátit: zprávy se vrátí do původní místnosti a další zprávy rozhovoru zase míří tam. Co už odešlo přiřazenému člověku, u něj zůstane a řemeslník to uvidí; zařazené odpovědi na vrácené zprávy se zastaví a neodejdou, parťák pak odpoví znovu v původní místnosti.
 _Kód_: Room
 _Avoid_: vlákno, chat, thread, konverzace
 

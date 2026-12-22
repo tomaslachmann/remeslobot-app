@@ -23,8 +23,9 @@ use Illuminate\Support\Str;
  * (odmítl, stáhl, nepotvrdil), omluvu nedostane, a uvolněná žádost o přesun taky ne: původní termín platí dál a omluva
  * by zákazníkovi řekla, že nevyšel (moje rozhodnutí, implementace). Omluvu k témuž termínu zákazník dostane nejvýš
  * jednou, ať s časy, nebo bez nich; pozná se podle klíče zprávy ({@see AppointmentMessageKey::released()}). Omluva,
- * kterou přeověření stáhlo, protože nabízený čas mezitím obsadili ({@see Rechecks::withoutStale()}), se nepočítá: nová
- * s jinými časy odejít smí (review #1349 S2).
+ * kterou přeověření stáhlo, protože nabízený čas mezitím obsadili, nebo fronta neodeslanou po konci platnosti
+ * ({@see Rechecks::withoutStale()}), se nepočítá: nová s jinými časy odejít smí (review #1349 S2). Stažený nový pokus
+ * omluvy, o které se neví, jestli došla (`retries_unknown`), se počítá: první zákazník možná dostal.
  *
  * Registr přeověření se bere z kontejneru až při volání (review #1349 L3): nabídky žijí v katalogu nástrojů celý běh
  * workeru a přeověření `offered_slots_taken` drží kalendář se scoped svátky (`TurnToolsGraphTest`).

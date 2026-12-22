@@ -11,6 +11,7 @@ use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ConfirmReminder\ConfirmReminderOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -30,10 +31,12 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
@@ -57,6 +60,10 @@ use Tests\Support\Risk\GrantedAreas;
  * | zpráva k termínu bez strany v klíči | přeověření čekajícího termínu ji nechá být |
  * | obnovený tah nad termínem, který se mezitím změnil, zavolá šablonu znovu | jiný klíč, ale druhá zpráva nevznikne (`ALREADY_SENT`, jedna zpráva na tah; jinak `TemplateGuards`); stará se stáhne |
  * | připomínka k termínu, který čeká na řemeslníka, nebo po uplynulé lhůtě | odmítnuto (`NOT_AWAITING`), nic neodešlo |
+ * | řemeslník zvolí „Ještě počkat“ (lhůta středa 12:00), první připomínka odešla den předem | nová připomínka odejde, platí do nové lhůty, klíč nese novou verzi; opakované volání druhou nepřidá |
+ * | první připomínka se po lhůtě stáhla neodeslaná (`past_valid_until`), i týž den | po „Ještě počkat“ odejde nová ještě týž den: stažená zákazníkovi nic neřekla |
+ * | první připomínka v den lhůty odešla | po „Ještě počkat“ druhá týž den neodejde (`SAME_TODAY`), další den ano |
+ * | po „Ještě počkat“ tah jiné firmy pošle připomínku k tomu termínu | odmítnuto (`NOT_AWAITING`), nic neodešlo v žádné firmě |
  */
 
 uses(CleanDatabase::class);
@@ -300,4 +307,109 @@ it('obnovený tah nad termínem, který se mezitím změnil: druhá připomínka
         ->and($outcome->text)->toBe(SendCustomerTemplateTool::ALREADY_SENT)
         ->and(array_filter(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)), fn (RoomMessage $message) => $message->template === ReminderTemplate::NAME))->toHaveCount(1)
         ->and(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('appointment_not_awaiting');
+});
+
+/** Podržení pro zákazníka na pátek 13. 11. v 9:00 z pondělí 9. 11. 10:00: lhůta na potvrzení je úterý 10. 11. 12:00. */
+function fridayOffer(): array
+{
+    GrantedAreas::install(granted: true);
+    Outbound::at('2026-11-09 10:00');
+    $scene = Appointments::scene();
+
+    return [$scene, $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 09:00'))];
+}
+
+/** Lhůta uplynula (úterý 12:01, otázka „Uvolnit, nebo ještě počkat?“) a řemeslník ve 13:00 zvolí „Ještě počkat“: nová lhůta je středa 12:00. */
+function waitLonger(Appointments $scene, string $id): void
+{
+    Outbound::dispatch('2026-11-10 12:01');
+    Appointments::timers();
+    Appointments::timers();
+    app(EventConsumers::class)->run();
+    Outbound::at('2026-11-10 13:00');
+    Appointments::ok($scene->extend($scene->tradesman(), $id));
+}
+
+it('po „ještě počkat“ pošle Bára novou připomínku s novou lhůtou; opakované volání druhou nepřidá', function () {
+    [$scene, $id] = fridayOffer();
+    reminderThought($scene, ReminderTemplate::NAME, $id);
+    Outbound::dispatch('2026-11-09 10:02');
+    $first = reminderQueued($scene, ReminderTemplate::NAME);
+    waitLonger($scene, $id);
+
+    Outbound::at('2026-11-10 13:05');
+    reminderThought($scene, ReminderTemplate::NAME, $id);
+    $reminders = array_values(array_filter(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)), fn (RoomMessage $message) => $message->template === ReminderTemplate::NAME));
+    $second = collect($reminders)->firstOrFail(fn (RoomMessage $message) => $message->id !== $first->id);
+    // Totéž volání téhož kroku tahu, jako když se tah po pádu obnoví.
+    $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->latest('created_at')->firstOrFail()->turn());
+    $runKey = collect(range(0, 5))->map(fn (int $seq) => TurnKey::call($turn->id, $seq, 0))
+        ->first(fn (string $key) => str_starts_with((string) $second->idempotency_key, TurnKey::template($key)));
+    $call = new ToolCall('call_reminder', SendCustomerTemplateTool::NAME, json_encode(['template_id' => ReminderTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $id]]], JSON_THROW_ON_ERROR));
+    $outcome = app(SendCustomerTemplateTool::class)->run($call, new ToolRun($turn, (string) $runKey, Actor::assistant($scene->company->id)));
+    Outbound::dispatch('2026-11-10 13:07');
+
+    expect($scene->load($id))->state->toBe(AppointmentState::AwaitingCustomer)->hold_extended_at->not->toBeNull()
+        ->and(Outbound::zulu($scene->load($id)->hold_expires_at))->toBe('2026-11-11 11:00')
+        ->and([Outbound::message($scene->company, $first->id)->status, Outbound::zulu($first->valid_until)])->toBe([OutboundStatus::Sent, '2026-11-10 11:00'])
+        ->and($reminders)->toHaveCount(2)
+        ->and($outcome->text)->toBe(SendCustomerTemplateTool::QUEUED)
+        ->and(array_filter(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)), fn (RoomMessage $message) => $message->template === ReminderTemplate::NAME))->toHaveCount(2)
+        ->and(Outbound::message($scene->company, $second->id))->status->toBe(OutboundStatus::Sent)
+        ->body->toEndWith('Připomínám nabídnutý termín pátek 13. 11. v 9:00. Hodí se vám? Potvrďte ho prosím, ať ho můžu držet.')
+        ->and(Outbound::zulu($second->valid_until))->toBe('2026-11-11 11:00')
+        ->and(AppointmentMessageKey::awaitingOf((string) $second->idempotency_key))->toBe([Str::lower($id), Side::Customer, $scene->load($id)->version]);
+});
+
+it('připomínka se po lhůtě stáhla neodeslaná: po „ještě počkat“ odejde nová ještě týž den', function (string $queuedAt) {
+    [$scene, $id] = fridayOffer();
+    // Čeká na okno; fronta ji převezme až po lhůtě, takže ji stáhne (`past_valid_until`) a zákazník nic nedostal.
+    Outbound::at($queuedAt);
+    reminderThought($scene, ReminderTemplate::NAME, $id);
+    $first = reminderQueued($scene, ReminderTemplate::NAME);
+    waitLonger($scene, $id);
+
+    Outbound::at('2026-11-10 13:05');
+    reminderThought($scene, ReminderTemplate::NAME, $id);
+    Outbound::dispatch('2026-11-10 13:07');
+    $second = collect(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)))->filter(fn (RoomMessage $message) => $message->template === ReminderTemplate::NAME && $message->id !== $first->id)->values();
+
+    expect(Outbound::message($scene->company, $first->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('past_valid_until')
+        ->and($second)->toHaveCount(1)
+        ->and($second[0]->status)->toBe(OutboundStatus::Sent)
+        ->and(Outbound::zulu($second[0]->valid_until))->toBe('2026-11-11 11:00');
+})->with(['zařazená večer před lhůtou' => ['2026-11-09 21:30'], 'zařazená v den lhůty' => ['2026-11-10 07:00']]);
+
+it('připomínka v den lhůty odešla: po „ještě počkat“ druhá týž den neodejde, další den ano', function () {
+    [$scene, $id] = fridayOffer();
+    Outbound::at('2026-11-10 09:00');
+    reminderThought($scene, ReminderTemplate::NAME, $id);
+    Outbound::dispatch('2026-11-10 09:02');
+    $first = reminderQueued($scene, ReminderTemplate::NAME);
+    waitLonger($scene, $id);
+
+    Outbound::at('2026-11-10 13:05');
+    $sameDay = reminderThought($scene, ReminderTemplate::NAME, $id);
+    Outbound::at('2026-11-11 09:00');
+    reminderThought($scene, ReminderTemplate::NAME, $id);
+    Outbound::dispatch('2026-11-11 09:02');
+    $reminders = collect(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)))->filter(fn (RoomMessage $message) => $message->template === ReminderTemplate::NAME)->values();
+
+    expect(Outbound::message($scene->company, $first->id))->status->toBe(OutboundStatus::Sent)
+        ->and(ReplyTurns::results($sameDay)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, ReminderTemplate::NAME))
+        ->and($reminders->map(fn (RoomMessage $message) => [$message->status, $message->local_date])->all())->toBe([[OutboundStatus::Sent, '2026-11-10'], [OutboundStatus::Sent, '2026-11-11']]);
+});
+
+it('připomínka po „ještě počkat“ drží hranici firmy: k termínu jiné firmy neodejde nic', function () {
+    [$scene, $id] = fridayOffer();
+    $other = Appointments::scene(Companies::create('Novák instalace'), '777999888');
+    waitLonger($scene, $id);
+    BlindFake::knows($id, 'test izolace: id termínu jiné firmy, které nástroj má odmítnout; posílá ho schválně');
+
+    Outbound::at('2026-11-10 13:05');
+    $model = reminderThought($other, ReminderTemplate::NAME, $id);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain(sprintf(ConfirmReminderOffer::NOT_AWAITING, $id))
+        ->and(Outbound::outgoing($other->company, WatcherThoughts::room($other)))->toBe([])
+        ->and(Outbound::outgoing($scene->company, WatcherThoughts::room($scene)))->toBe([]);
 });

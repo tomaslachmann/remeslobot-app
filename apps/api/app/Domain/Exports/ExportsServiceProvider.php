@@ -13,8 +13,10 @@ use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Exports\Parts\ExportParts;
 use App\Domain\Exports\Parts\Jobs\JobsPart;
 use App\Domain\Exports\Parts\Memories\MemoriesPart;
+use App\Domain\Exports\Parts\Payments\PaymentsPart;
 use App\Domain\Exports\Parts\People\PeoplePart;
 use App\Domain\Exports\Parts\PriceList\PriceListPart;
+use App\Domain\Exports\Parts\Quotes\QuotesPart;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -32,6 +34,8 @@ final class ExportsServiceProvider extends ServiceProvider
         $this->app->tag([DocumentsPart::class], self::PARTS);
         // Záznamy firmy jako JSON (#1621).
         $this->app->tag([PeoplePart::class, JobsPart::class, AppointmentsPart::class, CalendarPart::class, PriceListPart::class, AgreementsPart::class, MemoriesPart::class, CostsPart::class], self::PARTS);
+        // Nabídky a platby (#1622).
+        $this->app->tag([QuotesPart::class, PaymentsPart::class], self::PARTS);
         ExportParts::bind($this->app, self::PARTS);
         $this->app->tag([CompanyDataExport::class, AccountantPack::class], self::KINDS);
         ExportKinds::bind($this->app, self::KINDS);

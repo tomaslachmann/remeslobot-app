@@ -93,8 +93,8 @@ function AccessRowView({ row, busy, available, denied, status, onToggle }: Pick<
   const assistant = useAssistant();
   const { module, on, grant } = row;
   const showSwitch = on || available;
-  const notes = [module.sees, module.hidden];
-  if (grant.state === 'revoked') notes.push(module.without);
+  const notes = [module.sees(assistant), module.hidden];
+  if (grant.state === 'revoked') notes.push(module.without(assistant));
   if (!showSwitch) notes.push(texts.turnOnImpossible);
 
   return (
@@ -123,11 +123,13 @@ function AccessRowView({ row, busy, available, denied, status, onToggle }: Pick<
 
 /** Potvrzení před vypnutím. Zavření nic nevypne. */
 function RevokeSheet({ row, available, onConfirm, onClose }: { available: boolean; row: AccessRow | null; onConfirm: () => void; onClose: () => void }) {
+  const assistant = useAssistant();
+
   return (
     <BottomSheet visible={row !== null} title={row === null ? texts.sheetTitle('') : texts.sheetTitle(row.module.title)} onClose={onClose}>
       {row === null ? null : (
         <View style={styles.body}>
-          <Text style={styles.lead}>{row.module.forgets}</Text>
+          <Text style={styles.lead}>{row.module.forgets(assistant)}</Text>
           {available ? null : <Text style={styles.explain}>{texts.turnOnImpossible}</Text>}
           <View style={styles.actions}>
             <Button label={texts.sheetConfirm} onPress={onConfirm} />

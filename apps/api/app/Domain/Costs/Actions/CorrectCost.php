@@ -112,13 +112,15 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
         $total = $changes['total'] ?? null;
         $date = $changes['purchased_on'] ?? null;
         $job = $changes['job'] ?? null;
-        RecordCost::assertValues(null, is_string($date) ? $date : null, null, is_int($total) ? $total : null, null, is_string($job) ? $job : null);
+        $after = [...$stored, ...$changes];
+        // Zakázku ověří, když se mění ona nebo popis: popis k zakázce vymazaného zákazníka nepřibude opravou ani přeřazením (#1569).
+        $textJob = array_intersect_key($changes, ['job' => true, 'description' => true]) === [] ? null : $after['job'];
+        RecordCost::assertValues(null, is_string($date) ? $date : null, null, is_int($total) ? $total : null, null, is_string($textJob) ? $textJob : null, is_string($after['description']) ? $after['description'] : null);
 
         AggregateVersion::advance($cost, $this->expectedVersion);
         DB::table('costs')->where('id', $this->costId)->update([
             ...array_diff_key($changes, ['job' => true]), ...(array_key_exists('job', $changes) ? ['job_id' => $job] : []), 'updated_at' => now(),
         ]);
-        $after = [...$stored, ...$changes];
         $context->record(CostCorrected::class, $this->costId, [
             'fields' => array_keys($changes),
             'previous_total' => $cost->total, 'total' => $after['total'],

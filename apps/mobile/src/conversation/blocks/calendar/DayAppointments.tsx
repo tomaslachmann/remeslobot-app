@@ -6,6 +6,7 @@ import type { BlockContext } from '@/conversation/blocks/blockModule';
 import { Button } from '@/ui/controls/button/Button';
 import { calendarDay, dayTitle, spokenDate } from '@/time/calendar/calendarDates';
 import { colors, spacing, typography } from '@/ui/theme';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 type Props = {
   /** Den (`YYYY-MM-DD`), jehož termíny se ukazují. */
@@ -23,6 +24,7 @@ type Props = {
  * o shrnutí nepožádá.
  */
 export function DayAppointments({ date, parts, context: { openDetail, sendText, busy }, titled = false }: Props) {
+  const assistant = useAssistant();
   const day = calendarDay(date);
   const sorted = [...parts].sort((first, second) => Date.parse(first.start) - Date.parse(second.start));
 
@@ -40,7 +42,7 @@ export function DayAppointments({ date, parts, context: { openDetail, sendText, 
           size="M"
           label={calendarDetailTexts.summarizeDay.label}
           accessibilityLabel={calendarDetailTexts.summarizeDay.spoken(spokenDate(day))}
-          accessibilityHint={calendarDetailTexts.summarizeDay.hint}
+          accessibilityHint={calendarDetailTexts.summarizeDay.hint(assistant)}
           disabled={busy}
           onPress={() => void sendText(calendarDetailTexts.summarizeDay.ask(spokenDate(day)))}
         />

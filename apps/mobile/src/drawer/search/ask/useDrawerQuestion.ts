@@ -5,6 +5,7 @@ import { isRejection } from '@/api/rejection';
 import { useOnline } from '@/connectivity/useOnline';
 import { useServices } from '@/services/ServicesContext';
 import { hasText } from '@/ui/bar/field/hasText';
+import { forAssistant, useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { drawerTexts } from '../../drawerTexts';
 import type { DrawerSectionModule } from '../../sections/drawerSection';
 import { useKeepDrawerSearch, type DrawerSearch } from '../result/useDrawerSearch';
@@ -39,6 +40,7 @@ export function useDrawerQuestion(companyId: string, section: DrawerSectionModul
   const online = useOnline();
   const keep = useKeepDrawerSearch(companyId);
   const [text, setText] = useState('');
+  const assistant = useAssistant();
   const { mutate, isPending, error, reset, resetKey } = useIdempotentMutation((key, question: string) =>
     answer(api.POST('/companies/{company}/drawer/searches', { params: { path: { company: companyId }, header: key.headers() }, body: { question, section: section?.name ?? null } })),
   );
@@ -62,7 +64,7 @@ export function useDrawerQuestion(companyId: string, section: DrawerSectionModul
         },
       });
     },
-    searching: isPending ? (section?.searching ?? drawerTexts.search.searching) : null,
+    searching: isPending ? forAssistant(section?.searching ?? drawerTexts.search.searching, assistant) : null,
     failure: isRejection(error) ? error.message : null,
     disabled: !online,
   };

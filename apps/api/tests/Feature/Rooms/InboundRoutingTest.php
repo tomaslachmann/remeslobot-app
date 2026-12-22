@@ -406,7 +406,7 @@ describe('odpověď kontaktní osobě', function () {
         ]);
 
         $fromAssistant = Outbound::queued($this->company, Outbound::send($this->company, $room, new ReminderTemplate, InitiatedBy::Assistant));
-        $fromTradesman = Outbound::queued($this->company, app(TradesmanMessages::class)->write(Outbound::tradesman($this->company), $room, 'Díky, vím o tom.', null, 'pisu-sam'));
+        $fromTradesman = Outbound::queued($this->company, CompanyContext::run($this->company->id, fn () => app(TradesmanMessages::class)->write(Outbound::tradesman($this->company), $room, 'Díky, vím o tom.', null, 'pisu-sam')));
 
         expect([$initiated, $own, $toCustomer])->toBe(['sms', 'email', 'sms'])
             ->and([$fromAssistant->channel, $fromAssistant->reply_to_id])->toBe(['sms', $this->customer['input']])

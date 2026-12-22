@@ -15,7 +15,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Kontaktní osoba v místnosti zákazníka (#137; rozhodl vedoucí kanálů 22. 12. 2026, zakladatel může změnit): tah
+ * Kontaktní osoba v místnosti zákazníka (#137, zakladatel 22. 12. 2026: „Ano, pro pilot stačí“): tah
  * se zákazníkem má rozsah zákazníka místnosti, takže by jí model řekl jeho faktury i jiné zakázky a její „nepište mi“ by
  * zapsal jemu. Když je mezi vstupy tahu zpráva autora, který není člověk místnosti, model se nezavolá.
  *

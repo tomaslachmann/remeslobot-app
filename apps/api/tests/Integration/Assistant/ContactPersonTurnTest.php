@@ -34,7 +34,7 @@ use Tests\Support\Rules;
 
 /*
  * Kontaktní osoba v místnosti zákazníka (#137) přes šev tahu s fake modelem a výchozími dohodami firmy, se kterými
- * by odpověď s fakturou zákazníkovi odešla rovnou. Pojistku rozhodl vedoucí kanálů 22. 12. 2026, zakladatel může změnit.
+ * by odpověď s fakturou zákazníkovi odešla rovnou. Pojistka: zakladatel 22. 12. 2026, „Ano, pro pilot stačí“.
  *
  * | Kdo píše | Výsledek |
  * |---|---|

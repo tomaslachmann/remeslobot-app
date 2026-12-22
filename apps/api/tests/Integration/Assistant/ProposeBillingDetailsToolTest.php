@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\People\Actions\SetPersonBillingDetails;
+use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -26,8 +27,9 @@ use Tests\Support\Risk\GrantedAreas;
 /*
  * Návrh fakturačních údajů zákazníka nástrojem Báry `propose_billing_details` (#48 krok 4b) přes šev tahu s fake
  * modelem. Z volání vznikne karta s příkazem `set_person_billing_details` a nic se nezapíše, ani s povolenou oblastí;
- * po souhlasu zapíše `SetPersonBillingDetails` za řemeslníka. Pravidla údajů (tvar IČO a DIČ, nahrazení celých,
- * konflikt verze) testuje `PersonBillingDetailsTest`.
+ * po souhlasu zapíše `SetPersonBillingDetails` za řemeslníka (tady vždy s podpisem, karty zapisují IČO; kdy karta
+ * podpis chce, testuje `BillingDetailsSignatureTest`). Pravidla údajů (tvar IČO a DIČ, nahrazení celých, konflikt
+ * verze) testuje `PersonBillingDetailsTest`.
  */
 
 uses(CleanDatabase::class);
@@ -81,7 +83,7 @@ function billingStored(Appointments $scene, string $person): array
 /** @return list<object> provedené zápisy fakturačních údajů */
 function billingInvocations(Appointments $scene): array
 {
-    return CompanyContext::run($scene->company->id, fn () => DB::table('action_invocations')->where('command_type', SetPersonBillingDetails::class)->get()->all());
+    return CompanyContext::run($scene->company->id, fn () => DB::table('action_invocations')->whereIn('command_type', [SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class])->get()->all());
 }
 
 const BILLING_STORED = [
@@ -108,10 +110,10 @@ it('vznikne karta se všemi údaji v jednom tvaru a nic se nezapíše, ani s pov
         ->and(billingStored($this->scene, $this->novak))->toBe([]);
 })->with(['bez povolení' => [false], 's povolenou oblastí' => [true]]);
 
-it('po souhlasu zapíše údaje SetPersonBillingDetails za řemeslníka', function () {
+it('po podepsaném souhlasu zapíše údaje za řemeslníka', function () {
     billingToolCall($this->scene, BILLING_TOOL_INPUT);
 
-    Proposals::answer($this->scene->company, $this->scene->workerId, billingCards($this->scene)[0]['id'], ['decision' => 'approve']);
+    Proposals::approveSigned($this->scene->company, $this->scene->workerId, billingCards($this->scene)[0]['id']);
     Turns::drainEvents();
     [$invocation] = billingInvocations($this->scene);
 
@@ -123,9 +125,9 @@ it('po souhlasu zapíše údaje SetPersonBillingDetails za řemeslníka', functi
 it('karta, kterou předběhl novější zápis, po souhlasu nic nepřepíše', function () {
     billingToolCall($this->scene, BILLING_TOOL_INPUT);
     $version = People::load($this->scene->company, $this->novak)['person']->version;
-    CompanyActions::run($this->scene->company, new SetPersonBillingDetails($this->novak, null, null, null, 'CZ12345678', $version));
+    CompanyActions::run($this->scene->company, SetPersonBillingDetails::withoutSignature($this->novak, null, null, null, 'CZ12345678', $version));
 
-    Proposals::answer($this->scene->company, $this->scene->workerId, billingCards($this->scene)[0]['id'], ['decision' => 'approve']);
+    Proposals::approveSigned($this->scene->company, $this->scene->workerId, billingCards($this->scene)[0]['id']);
     Turns::drainEvents();
 
     expect(billingStored($this->scene, $this->novak))->toBe(['dic' => 'CZ12345678'])
@@ -134,7 +136,7 @@ it('karta, kterou předběhl novější zápis, po souhlasu nic nepřepíše', f
 
 it('karta řekne, co se smaže, a bez údajů nabídne smazat všechny', function (array $input, string $text) {
     $version = People::load($this->scene->company, $this->novak)['person']->version;
-    CompanyActions::run($this->scene->company, new SetPersonBillingDetails($this->novak, 'Novák Interiéry', new BusinessAddress('Lipová', null, 'Brno', null, null), '08812349', null, $version));
+    CompanyActions::run($this->scene->company, SetPersonBillingDetails::withoutSignature($this->novak, 'Novák Interiéry', new BusinessAddress('Lipová', null, 'Brno', null, null), '08812349', null, $version));
 
     billingToolCall($this->scene, $input);
 
@@ -173,7 +175,7 @@ it('člověk jiné firmy podle person_id neexistuje a karta nevznikne', function
 it('návrh, který nic nemění, kartu nezaloží a model ví proč', function (bool $stored, array $input) {
     if ($stored) {
         $version = People::load($this->scene->company, $this->novak)['person']->version;
-        CompanyActions::run($this->scene->company, new SetPersonBillingDetails($this->novak, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ7801011234', $version));
+        CompanyActions::run($this->scene->company, SetPersonBillingDetails::withoutSignature($this->novak, 'Stavby Lipová s.r.o.', new BusinessAddress('Lipová', '1522/53a', 'Hradec Králové', '50002', 'CZ'), '08812349', 'CZ7801011234', $version));
     }
 
     $model = billingToolCall($this->scene, $input);
@@ -214,7 +216,7 @@ it('po opravě se schválí jen nová karta a zapíše opravené údaje', functi
     billingToolCall($this->scene, BILLING_TOOL_INPUT);
     billingToolCall($this->scene, [...BILLING_TOOL_INPUT, 'dic' => 'CZ08812349']);
 
-    Proposals::answer($this->scene->company, $this->scene->workerId, billingCards($this->scene)[1]['id'], ['decision' => 'approve']);
+    Proposals::approveSigned($this->scene->company, $this->scene->workerId, billingCards($this->scene)[1]['id']);
     Turns::drainEvents();
 
     expect(billingStored($this->scene, $this->novak))->toBe([...BILLING_STORED, 'dic' => 'CZ08812349'])

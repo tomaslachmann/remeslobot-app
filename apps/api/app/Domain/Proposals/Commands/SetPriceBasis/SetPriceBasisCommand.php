@@ -15,6 +15,7 @@ use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
+use App\Domain\Proposals\Commands\ConfirmPriceListItems\ConfirmPriceListItemsCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\EditConfirmedPriceListItem\EditConfirmedPriceListItemCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
@@ -26,6 +27,7 @@ use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\Approval\ComposedText;
 use App\Domain\Proposals\Withdrawals\PriceBasis\PriceBasisWithdrawal;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 /**
@@ -40,7 +42,7 @@ final readonly class SetPriceBasisCommand implements ComposesText, LabelsKind
     public const string NAME = 'set_price_basis';
 
     /** Příkazy karet, jejichž text říká cenu podle základu ({@see ConfirmPriceListItemCommand::spokenVat()}). */
-    private const array SPOKEN_WITH_BASIS = [ConfirmPriceListItemCommand::NAME, EditConfirmedPriceListItemCommand::NAME];
+    private const array SPOKEN_WITH_BASIS = [ConfirmPriceListItemCommand::NAME, ConfirmPriceListItemsCommand::NAME, EditConfirmedPriceListItemCommand::NAME];
 
     private const string ADDS_VAT = 'Čísla zůstanou stejná a DPH se k nim připočítá.';
 
@@ -124,9 +126,10 @@ final readonly class SetPriceBasisCommand implements ComposesText, LabelsKind
                 if (! self::saysOldBasis($card)) {
                     continue;
                 }
-                $item = data_get($card->payload, 'command.input.item_id');
-                $name = is_string($item) && Str::isUuid($item) ? PriceListItem::query()->whereKey($item)->value('name') : null;
-                $reason = PriceBasisWithdrawal::of(is_string($name) ? $name : null, $prices);
+                // Karta jedné položky nese `item_id`, karta fotky (#63) seznam `items`.
+                $ids = array_filter([data_get($card->payload, 'command.input.item_id'), ...Arr::wrap(data_get($card->payload, 'command.input.items.*.item_id'))], fn (mixed $id): bool => is_string($id) && Str::isUuid($id));
+                $names = PriceListItem::query()->whereKey($ids)->orderBy('created_at')->orderBy('id')->pluck('name')->implode(', ');
+                $reason = PriceBasisWithdrawal::of($names === '' ? null : $names, $prices);
                 $this->actions->run(Actor::assistantFor($command->companyId, $command->approvedBy), new WithdrawProposal($card->id, withdrawal: $reason), "{$command->idempotencyKey}:stale:{$card->id}");
             }
         });

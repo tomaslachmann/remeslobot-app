@@ -26,13 +26,11 @@ final readonly class JobScopeType implements ErasedWithPerson, ScopeType
 
     /**
      * K zakázce vymazaného zákazníka dohoda nevznikne (`person_erased`, #296): věta by ho mohla znovu jmenovat. Zámek
-     * zákazníka drží do konce transakce zápisu dohody, takže souběžný výmaz počká.
+     * zákazníka i zakázky drží do konce transakce zápisu dohody, takže souběžný výmaz i převod na jiného zákazníka počká.
      */
     public function scopeId(?string $scopeId, string $companyId): string
     {
-        JobCustomer::refuseErased((string) $scopeId);
-
-        return AggregateLookup::find(Job::class, (string) $scopeId)->id;
+        return JobCustomer::shareForText((string) $scopeId)->id;
     }
 
     /** Zakázky, jejichž zákazníkem je vymazávaný člověk (zakladatel 22. 12. 2026: „Smazat a pohlídat (Doporučeno)“). */

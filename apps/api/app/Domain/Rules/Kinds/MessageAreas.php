@@ -23,6 +23,12 @@ interface MessageAreas
     public function autonomyAbout(string $name): ?string;
 
     /**
+     * O čem je v oblasti `$name` dohoda „zeptej se“ (její věta), nebo `null`, když oblast není. Většinou totéž co
+     * {@see autonomyAbout()}; oblast, jejíž věta má jmenovat i zprávy vlastními slovy, to řekne (#1617).
+     */
+    public function askingAbout(string $name): ?string;
+
+    /**
      * Musí dohodu, která v oblasti `$name` povolí jednat bez ptaní, podepsat zařízení řemeslníka ({@see RequiresSignedConsent},
      * #1617)? Neznámá oblast ano.
      */

@@ -30,7 +30,8 @@ use App\Support\Json\CanonicalJson;
  * ({@see PriceListCheck}, #99), a zeptat se; TODO(#51): dnes blok žádná akce nepřijímá. Koncept faktury drží
  * ceny, které řemeslník viděl, a změna ceníku je nemění (#1488). Jiné dopady na rozpracované nabídky a doklady
  * zakladatel nerozhodl, akce na ně nesahá.
- * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
+ * Vždy kartou s podpisem, i po povolení peněz, proto bez `GrantReplacesSignature` (zakladatel 25. 11. 2026: „Vždy
+ * kartou s Face ID (Doporučeno)“, #1617).
  */
 final readonly class ChangePriceListItemPrice implements ConcernsNoCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
 {

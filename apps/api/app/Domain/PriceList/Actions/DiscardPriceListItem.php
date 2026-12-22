@@ -14,8 +14,7 @@ use App\Domain\PriceList\PriceListItem;
 use App\Domain\PriceList\PriceListItemState;
 
 /**
- * Vyřadí nepotvrzenou položku z karty položek z fotky (#63, zakladatel 22. 12. 2026: jednotlivé jdou před potvrzením
- * vyřadit nebo opravit větou). Bez podpisu: položka ještě neplatí a řemeslník podepíše až zbytek seznamu. Potvrzenou
+ * Vyřadí nepotvrzenou položku z karty položek z fotky (#63). Bez podpisu (rozhodla implementace, čeká na zakladatele): položka ještě neplatí a řemeslník podepíše až zbytek seznamu. Potvrzenou
  * odmítne, tu vyřadí jen {@see RetirePriceListItem} s podpisem. Bez očekávané verze: položku zamyká a mění jen stav.
  */
 final readonly class DiscardPriceListItem implements Action, CustomerNever, FreeForUser

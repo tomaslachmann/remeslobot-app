@@ -45,6 +45,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | nečitelný řádek, osobní údaj v názvu, jednotka mimo výčet | nezapíše se | Bára dostane, co a proč |
  * | oprava nebo vyřazení položky větou | opravená / vyřazená bez podpisu | nová verze téže karty |
  * | tah skončil po uložení čtení nebo po zápisu položek | další volání dopíše zbytek | jedna |
+ * | základ nebo sazba řečené až ke kartě | nepotvrzené přepočtené, opravené větou ne | nová verze; když to nejde poznat, karta se stáhne |
+ * | vlastní vydaná faktura přes `read_receipt` | náklad nevznikne ani se nedoloží | Bára dostane, že ji vystavila firma |
  * | stejná fotka po rozhodnutí | beze změny | neobnoví se, Bára dostane stav položek |
  */
 
@@ -136,6 +138,7 @@ it('cenu z dokladu přepočte do základu firmy sazbou platnou v den dokladu', f
     's DPH do cen bez DPH' => [true, 'net', 'gross', [121, 21], '2026-05-04', 10000, 'standard'],
     'bez DPH do cen s DPH' => [true, 'gross', 'net', [100, 21], '2026-05-04', 12100, 'standard'],
     'stejný základ se nemění' => [true, 'gross', 'gross', [121, 21], '2026-05-04', 12100, 'standard'],
+    'stará sazba ke dni dokladu i do cen s DPH' => [true, 'gross', 'net', [100, 15], '2023-05-04', 11500, 'reduced'],
     'stará snížená sazba 15 %' => [true, 'net', 'gross', [115, 15], '2023-05-04', 10000, 'reduced'],
     'neplátce s vlastním dokladem bez DPH' => [false, 'net', 'no_vat', [100, null], '2026-05-04', 10000, null],
     'neplátce se starým dokladem plátce' => [false, 'net', 'net', [100, 21], '2026-05-04', 12100, null],
@@ -259,6 +262,90 @@ it('stejná fotka: čekající karta zůstane, po rozhodnutí se neobnoví a Bá
         ->and(($this->calls)())->toHaveCount(1);
 })->with(['schválená' => ['approve', 'confirmed'], 'zamítnutá' => ['decline', 'unconfirmed']]);
 
+it('základ nebo sazbu řečené až ke kartě přepočte do nové verze karty, položku opravenou větou nechá', function (array $said, string $changed, string $edited) {
+    $file = $this->turns->png('dodatecne');
+    ($this->read)($file, ($this->document)([($this->line)('Montáž', 'hour', 121), ($this->line)('Doprava', 'kilometre', 12.1)]));
+    ($this->edit)('Doprava', ['unit_price' => 15]);
+    $result = ($this->read)($file, input: $said);
+
+    expect(($this->text)())->toContain($changed, $edited)
+        ->and($result)->toContain($changed, 'Nepřepočítaly se', 'Doprava')
+        ->and(($this->cards)())->toHaveCount(3)
+        ->and(($this->calls)())->toHaveCount(1);
+
+    // Oprava zpátky jde stejně: přepočtená cena pořád vychází z dokladu.
+    ($this->read)($file, input: ['price_basis' => 'net', 'vat_code' => 'standard']);
+    expect(($this->text)())->toContain('Montáž za 121 Kč/h bez DPH, DPH 21 %', $edited);
+})->with([
+    'ceny byly s DPH' => [['price_basis' => 'gross'], 'Montáž za 100 Kč/h bez DPH, DPH 21 %', 'Doprava za 15 Kč/km bez DPH, DPH 21 %'],
+    'jiná sazba' => [['vat_code' => 'reduced'], 'Montáž za 121 Kč/h bez DPH, DPH 12 %', 'Doprava za 15 Kč/km bez DPH, DPH 21 %'],
+]);
+
+it('když po řečené sazbě nejde poznat, kterých položek se týká, karta se starou cenou nečeká', function () {
+    $file = $this->turns->png('vic-sazeb');
+    ($this->read)($file, ($this->document)([($this->line)(), ($this->line)('Montáž', 'hour', 550, ['vat_percent' => 12])]));
+    $result = ($this->read)($file, input: ['vat_code' => 'reduced']);
+
+    expect($result)->toContain('nepřepočítaly', 'doklad má různé')
+        ->and(($this->cards)(status: 'pending'))->toBeEmpty()
+        ->and(($this->items)()['Kotvení lišt'])->unit_price->toBe(4050)->vat_code->toBe('standard');
+
+    ($this->read)($file);
+    expect(($this->text)())->toContain('Kotvení lišt', 'Montáž');
+});
+
+it('druhá, jiná fotka se přečte zvlášť a dostane vlastní kartu', function () {
+    ($this->read)($this->turns->png('prvni'), ($this->document)([($this->line)()]));
+    ($this->read)($this->turns->png('druha'), ($this->document)([($this->line)('Montáž', 'hour', 550)]));
+
+    expect(($this->calls)())->toHaveCount(2)
+        ->and(($this->cards)(status: 'pending'))->toHaveCount(2)
+        ->and(($this->items)()->keys()->all())->toBe(['Kotvení lišt', 'Montáž']);
+});
+
+it('když jsou všechny položky v ceníku s jinou cenou, řekne jen rozdíl', function () {
+    PriceList::add($this->company, 'Montáž', 'hour', 50000, 'standard', actor: $this->scene->tradesman());
+
+    expect(($this->read)($this->turns->png('vse-v-ceniku'), ($this->document)([($this->line)('Montáž', 'hour', 550)])))
+        ->toContain('500 Kč/h', '550 Kč/h')->not->toContain(PhotoItemsCard::EMPTY)
+        ->and(($this->cards)())->toBeEmpty();
+});
+
+it('čtení bez položek se neukládá, další pokus fotku přečte znovu', function () {
+    $file = $this->turns->png('omyl');
+    ($this->read)($file, ($this->document)([]));
+    ($this->read)($file, ($this->document)([($this->line)()]));
+
+    expect(($this->text)())->toContain('Kotvení lišt')->and(($this->calls)())->toHaveCount(2);
+});
+
+it('potvrzenou položku vyřadí jen karta s podpisem, i když je ještě na čekající kartě fotky', function () {
+    ($this->read)($this->turns->png('potvrzena'), ($this->document)([($this->line)(), ($this->line)('Montáž', 'hour', 550)]));
+    PriceList::acceptSignatures();
+    PriceList::confirm($this->company, ($this->items)()['Montáž']->id, actor: $this->scene->tradesman());
+    ($this->change)(RetirePriceListItemTool::NAME, 'Montáž');
+
+    expect(($this->cards)('retire_price_list_item', 'pending'))->toHaveCount(1)
+        ->and(($this->items)()['Montáž']->state)->toBe(PriceListItemState::Confirmed);
+});
+
+it('vlastní vydaná faktura přes read_receipt náklad nezapíše ani nedoloží, cizí ano', function (?string $supplier, bool $attach, bool $own) {
+    PriceList::run($this->company, new RunStatement('update companies set ico = ? where id = ?', ['27074358', $this->company->id]), actor: $this->scene->tradesman());
+    $cost = $attach ? $this->turns->spoken() : null;
+    $before = $this->turns->costIds();
+    $model = $this->turns->turn('Tady je faktura.', [ReceiptTurns::call($this->turns->png('vydana'), $cost === null ? [] : ['cost_id' => $cost]), $this->turns->receipt(['supplier_ico' => $supplier])]);
+    $result = ReceiptTurns::result($model);
+
+    $own
+        ? expect($result)->toContain('vystavila sama firma')->and($this->turns->costIds())->toBe($before)
+        : expect($result)->not->toContain('vystavila sama firma')->and($this->turns->costIds())->toHaveCount(1);
+})->with([
+    'vlastní IČO s mezerami' => ['270 74 358', false, true],
+    'vlastní faktura k nákladu z věty' => ['27074358', true, true],
+    'cizí IČO' => ['00006947', false, false],
+    'IČO na dokladu není' => [null, false, false],
+]);
+
 it('jiný dokument, cizí měna ani výstup mimo schéma nic nezapíšou', function (array $reading, string $said) {
     expect(($this->read)($this->turns->png('jina'), $reading))->toContain($said)
         ->and(PriceList::all($this->company->id))->toBeEmpty()->and(($this->cards)())->toBeEmpty();
@@ -294,7 +381,7 @@ it('fotku jiné firmy ani fotku kolegy z téže firmy nepřečte', function (boo
     expect(($this->read)($foreign))->toContain(ReadPriceListTool::MISSING)->and(($this->calls)())->toBeEmpty();
 })->with(['jiná firma' => [false], 'kolega' => [true]]);
 
-it('po změně základu cen se karta stáhne a úprava jedné položky vrátí celý seznam s novým základem', function () {
+it('po změně základu cen se karta stáhne a úprava jedné položky vrátí celý seznam; po rozhodnutí o něm už platí karty položek', function (string $decision) {
     ($this->read)($this->turns->png('zmena-zakladu'), ($this->document)([($this->line)(), ($this->line)('Montáž', 'hour', 550)]));
     $change = ($this->ask)(EditPriceListItemTool::NAME, ['price_list_item_id' => null, 'name' => null, 'unit' => null, 'unit_price' => null, 'vat_code' => null, 'price_basis' => 'gross']);
     expect($change)->toContain('ceny s DPH');
@@ -310,4 +397,14 @@ it('po změně základu cen se karta stáhne a úprava jedné položky vrátí c
     ($this->edit)('Montáž', ['unit_price' => 560]);
     expect(($this->text)())->toBe("Uložit do ceníku tyhle položky z fotky?\n- Kotvení lišt za 40,50 Kč/m včetně DPH 21 %\n- Montáž za 560 Kč/h včetně DPH 21 %")
         ->and(($this->cards)(ConfirmPriceListItemCommand::NAME))->toBeEmpty();
-});
+
+    ($this->answer)($decision);
+    if ($decision === 'approve') {
+        ($this->change)(RetirePriceListItemTool::NAME, 'Montáž');
+        expect(($this->cards)('retire_price_list_item', 'pending'))->toHaveCount(1);
+    } else {
+        ($this->edit)('Montáž', ['unit_price' => 600]);
+        expect(($this->cards)(ConfirmPriceListItemCommand::NAME, 'pending'))->toHaveCount(1);
+    }
+    expect(($this->cards)(status: 'pending'))->toBeEmpty();
+})->with(['approve', 'decline']);

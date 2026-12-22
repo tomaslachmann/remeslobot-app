@@ -8,6 +8,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\PriceList\Actions\ConfirmPriceListItems;
+use App\Domain\PriceList\Photos\PricePhotoReader;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
@@ -97,8 +98,8 @@ final readonly class ConfirmPriceListItemsCommand implements ComposesText, Label
     private static function entries(array $input): array
     {
         $items = $input['items'] ?? null;
-        if (! is_array($items) || ! array_is_list($items) || $items === []) {
-            throw new Rejection('invalid_payload', 'Karta potřebuje aspoň jednu položku.');
+        if (! is_array($items) || ! array_is_list($items) || $items === [] || count($items) > PricePhotoReader::MAX_LINES) {
+            throw new Rejection('invalid_payload', 'Karta potřebuje jednu až '.PricePhotoReader::MAX_LINES.' položek.');
         }
         $entries = [];
         foreach ($items as $item) {

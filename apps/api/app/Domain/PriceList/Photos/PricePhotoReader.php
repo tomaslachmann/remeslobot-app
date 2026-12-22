@@ -31,7 +31,7 @@ use UnexpectedValueException;
  * Základ ceny a sazbu jen opisuje, přepočet dělá {@see PhotoPrices}. Selhání nic nezapíše a vrátí `null`.
  *
  * Osobní údaje: název smí do ceníku, jen když model potvrdí, že v něm žádný není (`name_is_generic`); jinak se zahodí
- * a na název se Bára zeptá. Pole pro osobní údaj výstup nemá, takže ho čtení nikam nepřenese.
+ * a na název se Bára zeptá. Pole pro osobní údaj výstup nemá. Surovou odpověď modelu drží jen záznam volání (`model_calls`), jako u každého volání.
  *
  * TODO(#63): volání modelu je kopie `ReceiptReader::ask()`, společné volání „fotka → schéma“ se vyjme zvlášť.
  *
@@ -45,7 +45,8 @@ final readonly class PricePhotoReader implements StartupCheck
     /** Doklad vystavil neplátce: DPH na něm není. */
     public const string NO_VAT = 'no_vat';
 
-    private const int MAX_LINES = 100;
+    /** Nejvíc řádků z jedné fotky, a tedy i položek na její kartě. */
+    public const int MAX_LINES = 100;
 
     private const string UNCLEAR = 'unclear';
 

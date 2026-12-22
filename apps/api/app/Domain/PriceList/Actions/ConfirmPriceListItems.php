@@ -15,6 +15,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
  * Potvrdí všechny položky z karty fotky jedním podpisem (#63, zakladatel 22. 12. 2026: „Jedna karta, jeden podpis
  * (Doporučeno)“). Každou položku potvrdí {@see ConfirmPriceListItem} nad toutéž podepsanou zprávou, všechny v jedné
  * transakci: když se některá mezitím změnila, neprojde žádná a řemeslník nedostane jinou sadu, než jakou podepsal.
+ * Očekávané verze nesou až jednotlivé položky, ne tahle akce, proto není `ExpectsVersion`, i když může skončit konfliktem.
  *
  * TODO(#58): po povolení oblasti nerozhodnuto, proto bez `GrantReplacesSignature`.
  */

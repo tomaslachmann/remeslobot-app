@@ -28,7 +28,7 @@ type Reply = { status: number; body?: unknown } | 'network';
 /** Telefon s kontakty a server se stavem jednoho člena; `fail` umí odpověď na požadavek nahradit (výpadek, souběh). */
 function setup(written: string[], access: Awaited<ReturnType<PhoneContacts['access']>> = 'all') {
   const phone = { access, written, read: 0 };
-  const state = { access: 'none' as ContactAccess, version: 0, hashes: new Set<string>(), granted: true, keyHex: KEY_HEX };
+  const state = { access: 'none' as ContactAccess, version: 0, hashes: new Set<string>(), granted: true, keyHex: KEY_HEX, region: 'CZ' };
   /** Odebrání přístupu na serveru (`ContactsAccess::forget`): otisky zmizí a verze se posune. */
   const revoke = () => {
     state.granted = false;
@@ -36,7 +36,13 @@ function setup(written: string[], access: Awaited<ReturnType<PhoneContacts['acce
     state.hashes.clear();
     state.version++;
   };
-  const hooks = { fail: (_request: Recorded): Reply | null => null };
+  const hooks = { fail: (_request: Recorded): Reply | null => null, afterGrantCheck: () => {} };
+  const granted = async () => {
+    const answer = state.granted;
+    hooks.afterGrantCheck();
+
+    return answer;
+  };
   const server = fakeServer((request) => {
     const failure = hooks.fail(request);
     if (failure !== null) return failure;
@@ -51,7 +57,7 @@ function setup(written: string[], access: Awaited<ReturnType<PhoneContacts['acce
       state.version++;
     }
 
-    return { status: 200, body: { access: state.access, version: state.version } };
+    return { status: 200, body: { access: state.access, version: state.version, phone_region: state.region } };
   });
   const store = memoryStore();
   const numbers = async () => {
@@ -60,7 +66,7 @@ function setup(written: string[], access: Awaited<ReturnType<PhoneContacts['acce
     return phone.written;
   };
   const run = (userId = USER, signal?: AbortSignal) =>
-    syncContacts({ api: server.api, companyId: COMPANY, userId, sha256, store, newKey: server.newKey, phone: { access: async () => phone.access, numbers }, granted: async () => state.granted, ...(signal ? { signal } : {}) });
+    syncContacts({ api: server.api, companyId: COMPANY, userId, sha256, store, newKey: server.newKey, phone: { access: async () => phone.access, numbers }, granted, ...(signal ? { signal } : {}) });
   const puts = () => server.requests.filter((request) => request.method === 'PUT');
 
   return { phone, state, hooks, revoke, server, store, run, puts, bodies: () => puts().map((request) => request.body as SyncBody) };
@@ -202,7 +208,27 @@ describe('synchronizace kontaktů', () => {
 
     expect(await run()).toBe('off');
     expect(phone.read).toBe(0);
-    expect(server.requests).toEqual([]);
+    expect(server.requests.map(({ method, path }) => [method, path])).toEqual([['GET', CONTACTS]]);
+  });
+
+  it('přístup odebraný hned po ověření, před první dávkou: server dávku odmítne a nic se nenahraje', async () => {
+    const { run, hooks, revoke, state, puts } = setup(['603 118 427']);
+    hooks.afterGrantCheck = () => {
+      if (state.granted) revoke();
+    };
+
+    expect(await run()).toBe('off');
+    expect(puts()).toHaveLength(1);
+    expect(state).toMatchObject({ access: 'none', hashes: new Set() });
+  });
+
+  it('číslo bez předvolby převede podle telefonního regionu firmy ze serveru', async () => {
+    const { run, state } = setup(['0905 123 456', '+420 603 118 427']);
+    state.region = 'SK';
+
+    await run();
+
+    expect([...state.hashes].sort()).toEqual([serverHash('+421905123456'), serverHash('+420603118427')].sort());
   });
 
   it('přístup odebraný během synchronizace: po 409 už nic nenahraje a na serveru nezůstane žádný otisk', async () => {

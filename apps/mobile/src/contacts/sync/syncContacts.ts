@@ -30,8 +30,8 @@ export type ContactsSyncDeps = {
   readonly companyId: string;
   readonly userId: string;
   readonly phone: PhoneContacts;
-  /** Je přístup ke kontaktům na serveru udělený? Ptá se každý pokus; po souběžné změně (`afterConflict`) vždy čerstvě ze serveru. */
-  readonly granted: (afterConflict: boolean) => Promise<boolean>;
+  /** Je přístup ke kontaktům na serveru udělený? Ptá se každý pokus a vždy novým čtením ze serveru, nikdy z cache. */
+  readonly granted: () => Promise<boolean>;
   readonly sha256: Sha256;
   /** Pamatuje si jen verzi, přístup a otisk seznamu z poslední úplné synchronizace; čísla ani jejich otisky ne. */
   readonly store: SecretStore;
@@ -44,9 +44,28 @@ export type ContactsSyncDeps = {
 export const CONTACT_BATCH = 2000;
 /** Kolik otisků se počítá naráz, ať tisíce kontaktů nezahltí nativní modul. */
 const HASHED_AT_ONCE = 100;
+/** Po kolika převedených číslech dostane slovo obrazovka, ať se s tisíci kontakty nezasekne. */
+const NORMALIZED_AT_ONCE = 200;
 
 const chunks = <Item>(items: readonly Item[], size: number): Item[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
+
+/** Pustí ke slovu čekající práci aplikace (dotyky, vykreslení). */
+const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** Čísla v E.164 bez opakování a seřazená: tentýž seznam v jiném pořadí a zápisu je pořád tentýž. */
+async function normalized(written: readonly string[], region: string): Promise<string[]> {
+  const numbers = new Set<string>();
+  for (const part of chunks(written, NORMALIZED_AT_ONCE)) {
+    part.forEach((value) => {
+      const number = normalizePhone(value, region);
+      if (number !== null) numbers.add(number);
+    });
+    await breathe();
+  }
+
+  return [...numbers].sort();
+}
 
 /** Klíč paměti poslední synchronizace člena ve firmě. */
 export const syncMemoryKey = (userId: string, companyId: string) => `contacts-sync.${userId}.${companyId}`;
@@ -57,21 +76,25 @@ export const syncMemoryKey = (userId: string, companyId: string) => `contacts-sy
  * nic nezdvojí a nedokončená synchronizace se příště prostě pošle znovu. Když se od poslední úplné synchronizace nezměnil
  * seznam, přístup ani verze na serveru, neposílá nic. Bez oprávnění telefonu pošle `none` a server otisky smaže; telefon,
  * který se na oprávnění ještě neptal, neposílá nic, aby nesmazal otisky z jiného telefonu člena.
- * Každý pokus si nejdřív na serveru ověří, že je přístup ke kontaktům udělený: po odebrání (i během synchronizace, kdy
- * server vrátí 409) už nic nenahraje. Nic se neodkládá do fronty: výpadek sítě je vyhozené odmítnutí (ADR 0043).
- * Souběžnou změnu (409) zkusí jednou znovu od stavu serveru.
+ * Každý pokus přečte verzi a teprve potom si na serveru ověří, že je přístup ke kontaktům udělený. Pořadí je podstatné:
+ * odebrání verzi posune, takže odebrání před ověřením ukáže ověření a odebrání po něm odmítne server (409). Po odebrání
+ * se tak nic nenahraje, i když přijde uprostřed synchronizace. Nic se neodkládá do fronty: výpadek sítě je vyhozené
+ * odmítnutí (ADR 0043). Souběžnou změnu (409) zkusí jednou znovu od stavu serveru.
+ *
+ * Verzi posune i ruční označení soukromého čísla na serveru: telefon pak pošle celý seznam znovu, i když se kontakty
+ * nezměnily. Rozlišit to nejde a poslat ho znovu nic nepokazí.
  */
 export async function syncContacts(deps: ContactsSyncDeps): Promise<ContactsSyncOutcome> {
   try {
-    return await attempt(deps, false);
+    return await attempt(deps);
   } catch (error) {
     if (!isRejection(error) || error.status !== 409) throw error;
 
-    return attempt(deps, true);
+    return attempt(deps);
   }
 }
 
-async function attempt({ api, companyId, userId, phone, granted, sha256, store, newKey, signal }: ContactsSyncDeps, afterConflict: boolean): Promise<ContactsSyncOutcome> {
+async function attempt({ api, companyId, userId, phone, granted, sha256, store, newKey, signal }: ContactsSyncDeps): Promise<ContactsSyncOutcome> {
   const path = { company: companyId };
   const memoryKey = syncMemoryKey(userId, companyId);
   const put = (body: SyncBody) => {
@@ -79,10 +102,10 @@ async function attempt({ api, companyId, userId, phone, granted, sha256, store, 
 
     return answer(api.PUT('/companies/{company}/contacts', { params: { path, header: { [IDEMPOTENCY_HEADER]: newKey() } }, body }));
   };
-  if (!(await granted(afterConflict))) return NOT_GRANTED;
+  const state = await answer(api.GET('/companies/{company}/contacts', { params: { path } }));
+  if (!(await granted())) return NOT_GRANTED;
   const access = await phone.access();
   if (access === UNASKED) return access;
-  const state = await answer(api.GET('/companies/{company}/contacts', { params: { path } }));
 
   if (access === 'none') {
     if (state.access !== 'none') await put({ access, added: [], removed: [], version: state.version });
@@ -91,7 +114,7 @@ async function attempt({ api, companyId, userId, phone, granted, sha256, store, 
     return access;
   }
 
-  const numbers = [...new Set((await phone.numbers()).flatMap((written) => normalizePhone(written) ?? []))].sort();
+  const numbers = await normalized(await phone.numbers(), state.phone_region);
   const fingerprint = await listFingerprint(sha256, numbers);
   const memory = (version: number) => JSON.stringify({ version, access, fingerprint });
   if ((await store.get(memoryKey)) === memory(state.version)) return access;

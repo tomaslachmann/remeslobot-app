@@ -4,7 +4,6 @@ namespace App\Domain\Appointments\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\Rejection;
@@ -22,7 +21,6 @@ use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Membership;
-use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\InAppointmentsArea;
 use App\Support\Time\TimeRange;
@@ -76,7 +74,8 @@ final readonly class HoldAppointment implements Action, ConcernsCustomer, Concer
     {
         $party = app(Parties::class)->of($context->actor);
         $proposer = $party->proposer() ?? throw new Rejection('not_a_party', 'Termín zakládá řemeslník, zákazník nebo parťák.');
-        $job = AggregateLookup::find(Job::class, $this->jobId);
+        // Zámek zákazníka a zakázky: souběžný výmaz zákazníka (#296) zakázku nejdřív uzavře a termín se odmítne.
+        $job = JobCustomer::share($this->jobId);
         $party->authorize($context->actor, $job);
         app(OpenJob::class)->require($job);
         if (Membership::activeFor($this->workerUserId) === null) {

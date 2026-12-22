@@ -4,6 +4,8 @@ namespace App\Domain\Costs\Receipts;
 
 use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\BusinessRegister\Ico;
+use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Units\Money\MoneyInput;
@@ -19,7 +21,7 @@ use App\Support\Time\LocalDate;
  * Zakázku model vybírá jen z nabídnutých otevřených zakázek firmy; jiné ID je nejasná zakázka.
  * „Režie“ je účtenka, která k žádné zakázce nepatří (zakladatel 23. 11. 2026, #505).
  *
- * @phpstan-type ReceiptSnapshot array{bool, ?string, ?string, ?int, ?string, ?int, ?string, list<string>}
+ * @phpstan-type ReceiptSnapshot array{bool, ?string, ?string, ?int, ?string, ?int, ?string, list<string>, ?string}
  */
 final readonly class ReceiptReading
 {
@@ -37,12 +39,14 @@ final readonly class ReceiptReading
         public ?int $vatAmount,
         public ?string $jobId,
         public array $unclear,
+        public ?string $supplierIco = null,
+        public bool $ownDocument = false,
     ) {}
 
     /** @return ReceiptSnapshot */
     public function snapshot(): array
     {
-        return [$this->isReceipt, $this->supplier, $this->purchasedOn, $this->total, $this->currency, $this->vatAmount, $this->jobId, $this->unclear];
+        return [$this->isReceipt, $this->supplier, $this->purchasedOn, $this->total, $this->currency, $this->vatAmount, $this->jobId, $this->unclear, $this->supplierIco];
     }
 
     /** @param ReceiptSnapshot $fields */
@@ -58,6 +62,7 @@ final readonly class ReceiptReading
         return json_encode(StrictSchema::object([
             'is_receipt' => ['type' => 'boolean', 'description' => 'Je na fotce doklad o nákupu (účtenka, paragon, faktura)?'],
             'supplier' => $nullable('string', 'Prodejce, jak je na dokladu; null, když ho nepřečteš jistě.'),
+            'supplier_ico' => $nullable('string', 'IČO prodejce (toho, kdo doklad vystavil), ne odběratele; null, když na dokladu není nebo ho nepřečteš jistě.'),
             'purchased_on' => $nullable('string', 'Den nákupu RRRR-MM-DD; null, když ho nepřečteš jistě.'),
             'total' => MoneyInput::schema('Celková zaplacená částka, jak je na dokladu; null, když ji nepřečteš jistě.', nullable: true),
             'currency' => $nullable('string', 'Měna jako kód ISO 4217 (CZK, EUR); null, když ji nepoznáš.'),
@@ -80,12 +85,12 @@ final readonly class ReceiptReading
     {
         $isReceipt = $fields['is_receipt'] ?? null;
         $assignment = $fields['job'] ?? null;
-        $strings = array_map(fn (string $key): mixed => $fields[$key] ?? null, ['supplier' => 'supplier', 'purchased_on' => 'purchased_on', 'currency' => 'currency', 'job_id' => 'job_id']);
+        $strings = array_map(fn (string $key): mixed => $fields[$key] ?? null, ['supplier' => 'supplier', 'purchased_on' => 'purchased_on', 'currency' => 'currency', 'job_id' => 'job_id', 'supplier_ico' => 'supplier_ico']);
         if (! is_bool($isReceipt) || ! in_array($assignment, self::ASSIGNMENTS, true)
             || array_filter($strings, fn (mixed $value): bool => $value !== null && ! is_string($value)) !== []) {
             return null;
         }
-        /** @var array{supplier: ?string, purchased_on: ?string, currency: ?string, job_id: ?string} $strings */
+        /** @var array{supplier: ?string, purchased_on: ?string, currency: ?string, job_id: ?string, supplier_ico: ?string} $strings */
         $supplier = $strings['supplier'] === null ? null : trim($strings['supplier']);
         // Latinka všude (#1209): dodavatele v jiném písmu se Bára zeptá, nepřepisuje ho.
         $supplier = $supplier !== null && RecordCost::acceptsSupplier($supplier) && LatinOnly::in($supplier) === null ? $supplier : null;
@@ -102,7 +107,7 @@ final readonly class ReceiptReading
             $unclear[] = 'job';
         }
 
-        return new self($isReceipt, $supplier, $date, $total, $currency, $vat, $jobId, $unclear);
+        return new self($isReceipt, $supplier, $date, $total, $currency, $vat, $jobId, $unclear, self::ico($strings['supplier_ico']));
     }
 
     /**
@@ -125,12 +130,32 @@ final readonly class ReceiptReading
     }
 
     /**
+     * Čtení pro firmu s IČO `$ico`: doklad, který vystavila ona sama, není nákup (#63), takže z něj náklad nevznikne ani se
+     * k žádnému nepřipojí. Rozhoduje jen shoda IČO; když na dokladu nebo u firmy chybí, čtení zůstává, jak je.
+     */
+    public function forCompany(?string $ico): self
+    {
+        return $ico !== null && $this->supplierIco === $ico
+            ? new self(false, $this->supplier, $this->purchasedOn, $this->total, $this->currency, $this->vatAmount, $this->jobId, $this->unclear, $this->supplierIco, true)
+            : $this;
+    }
+
+    private static function ico(?string $read): ?string
+    {
+        try {
+            return $read === null ? null : Ico::parse($read)->value;
+        } catch (InvalidIco) {
+            return null;
+        }
+    }
+
+    /**
      * Zakázku řekl řemeslník sám (`read_receipt` s `job_id`, #504 B2): přebije, co přiřadil model, a nejasná
      * už není. Že zakázka ve firmě je, ověřil volající.
      */
     public function forJob(string $jobId): self
     {
-        return new self($this->isReceipt, $this->supplier, $this->purchasedOn, $this->total, $this->currency, $this->vatAmount, $jobId, array_values(array_diff($this->unclear, ['job'])));
+        return new self($this->isReceipt, $this->supplier, $this->purchasedOn, $this->total, $this->currency, $this->vatAmount, $jobId, array_values(array_diff($this->unclear, ['job'])), $this->supplierIco, $this->ownDocument);
     }
 
     /** Zápis účtenky z fotky `$fileId` jako nákladu. */

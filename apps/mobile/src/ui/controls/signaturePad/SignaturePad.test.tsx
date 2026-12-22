@@ -21,7 +21,7 @@ async function pad(signature: Signature = emptySignature, disabled = false) {
   const screen = await renderNative(element(signature));
   await act(async () => byLabel(screen, LABEL)?.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 180 } } }));
 
-  return { screen, changes, show: (value: Signature) => rerenderNative(element(value)) };
+  return { screen, changes, show: (value: Signature) => rerenderNative(element(value)), disable: () => ((disabled = true), rerenderNative(element(signature))) };
 }
 
 const fire = (screen: TestInstance, handler: string, x = 0, y = 0) => act(async () => byLabel(screen, LABEL)?.props[handler](touch(x, y)));
@@ -51,7 +51,7 @@ it('tah je vidět už během kreslení a volajícímu se předá po zvednutí pr
 });
 
 it('další tah se přidá k těm, které už na ploše jsou', async () => {
-  const first = { width: 300, height: 180, strokes: [[{ x: 1, y: 1 }, { x: 5, y: 5 }]] };
+  const first = { width: 300, height: 180, strokes: [[{ x: 1, y: 1 }, { x: 50, y: 50 }]] };
   const { screen, changes } = await pad(first);
 
   await fire(screen, 'onResponderGrant', 100, 100);
@@ -96,6 +96,18 @@ it('vypnutá plocha dotyk nebere a čtečka ji slyší jako nedostupnou', async 
   expect(view?.props.accessibilityState).toEqual({ disabled: true });
 });
 
+it('tah začatý před vypnutím plochy se po zvednutí prstu zahodí', async () => {
+  const { screen, changes, disable } = await pad();
+  await fire(screen, 'onResponderGrant', 10, 10);
+  await fire(screen, 'onResponderMove', 80, 80);
+
+  await disable();
+  await fire(screen, 'onResponderRelease', 80, 80);
+
+  expect(changes).toEqual([]);
+  expect(paths(screen)).toEqual([]);
+});
+
 it('smazaný podpis z plochy zmizí', async () => {
   const { screen, show } = await pad({ width: 300, height: 180, strokes: [[{ x: 1, y: 1 }, { x: 5, y: 5 }]] });
   expect(paths(screen)).toEqual(['M1 1L5 5']);
@@ -106,11 +118,14 @@ it('smazaný podpis z plochy zmizí', async () => {
   expect(textsOf(screen)).toEqual([texts.placeholder]);
 });
 
-it('samotné ťuknutí je tečka, ne podpis; čára podpis je', () => {
+it('ťuknutí ani chvění prstu na místě podpis není; čára podpis je, když je známý rozměr plochy', () => {
   const dot = { width: 300, height: 180, strokes: [[{ x: 5, y: 5 }]] };
 
   expect(hasInk(emptySignature)).toBe(false);
   expect(hasInk(dot)).toBe(false);
-  expect(hasInk({ ...dot, strokes: [...dot.strokes, [{ x: 1, y: 1 }, { x: 2, y: 2 }]] })).toBe(true);
+  expect(hasInk({ ...dot, strokes: [[{ x: 100, y: 100 }, { x: 101, y: 100 }]] })).toBe(false);
+  const line = { ...dot, strokes: [...dot.strokes, [{ x: 1, y: 1 }, { x: 16, y: 1 }], [{ x: 1, y: 9 }, { x: 6, y: 9 }]] };
+  expect(hasInk(line)).toBe(true);
+  expect(hasInk({ ...line, width: 0 })).toBe(false);
   expect(strokePath(dot.strokes[0] ?? [])).toBe('M5 5l0 0');
 });

@@ -10,6 +10,7 @@ import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
+import { useJob } from '@/drawer/sections/jobs/detail/useJob';
 import { HandoverProtocolScreen } from './HandoverProtocolScreen';
 import { handoverTexts as texts } from './handoverTexts';
 import type { HandoverProtocol } from './signature/signHandoverProtocol';
@@ -35,6 +36,7 @@ afterEach(async () => {
 const PROTOCOL = '0192f0c1-7a3e-7000-8000-0000000000b1';
 const JOB = '0192f0c1-7a3e-7000-8000-00000000000a';
 const PATH = `/companies/${COMPANY}/handover-protocols/${PROTOCOL}`;
+const JOB_PATH = `/companies/${COMPANY}/drawer/records/jobs/${JOB}`;
 const SIGN_PATH = `${PATH}/signature`;
 const PNG_HEADER = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -48,12 +50,21 @@ const draft: HandoverProtocol = {
   signature_file_id: null,
   signed_at: null,
 };
+/** Znění, které na serveru mezitím někdo změnil. */
+const edited: HandoverProtocol = { ...draft, version: 4, work: 'Položená podlaha v obýváku.' };
 const signed: HandoverProtocol = { ...draft, version: 4, signature_file_id: 'f-9', signed_at: '2026-12-22T10:30:00.000000Z' };
 
 type Reply = ReturnType<Parameters<typeof fakeServices>[0]>;
 
 /** Odpověď na podpis: `'signed'` protokol na serveru podepíše a vrátí ho, cokoli jiného je odmítnutí nebo výpadek. */
 type SignReply = 'signed' | Awaited<Reply>;
+
+/** Čtení zakázky ze stejného Šuplíku, jako ho drží detail pod protokolem. */
+function JobBelow() {
+  useJob(COMPANY, JOB);
+
+  return null;
+}
 
 /**
  * Otevře protokol nad serverem, který drží jeho stav: čtení vrací, co na serveru je (`initial`, po podpisu
@@ -62,6 +73,7 @@ type SignReply = 'signed' | Awaited<Reply>;
 async function open(sign: (request: Recorded) => SignReply | Promise<SignReply> = () => 'signed', initial: HandoverProtocol = draft, read?: () => Awaited<Reply>) {
   let stored = initial;
   const fake = fakeServices(async (request) => {
+    if (request.path === JOB_PATH) return { status: 200, body: {} };
     if (request.method !== 'POST') return read?.() ?? { status: 200, body: stored };
     const reply = await sign(request);
     if (reply !== 'signed') return reply;
@@ -72,17 +84,25 @@ async function open(sign: (request: Recorded) => SignReply | Promise<SignReply> 
   provideServices(fake.services);
   const screen = await renderNative(
     <QueryClientProvider client={createQueryClient()}>
+      <JobBelow />
       <HandoverProtocolScreen companyId={COMPANY} protocolId={PROTOCOL} />
     </QueryClientProvider>,
   );
   await settle();
-  const pad = byLabel(screen, texts.pad.label);
-  if (pad) await act(async () => pad.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 180 } } }));
+  await layoutPad(screen);
 
-  return { ...fake, screen, store: (protocol: HandoverProtocol) => void (stored = protocol), signs: () => fake.server.requests.filter((request) => request.method === 'POST'), reads: () => fake.server.requests.filter((request) => request.method === 'GET') };
+  return { ...fake, screen, store: (protocol: HandoverProtocol) => void (stored = protocol), signs: () => fake.server.requests.filter((request) => request.method === 'POST'), reads: () => fake.server.requests.filter((request) => request.path === PATH), jobReads: () => fake.server.requests.filter((request) => request.path === JOB_PATH) };
 }
 
 const padOf = (screen: TestInstance) => byLabel(screen, texts.pad.label);
+const noteOf = (screen: TestInstance) => byLabel(screen, texts.addReservation.label);
+
+/** Rozměr plochy, jak ho nahlásí telefon po každém jejím vykreslení. */
+async function layoutPad(screen: TestInstance) {
+  const pad = padOf(screen);
+  if (pad) await act(async () => pad.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 180 } } }));
+}
+
 const touch = (x: number, y: number) => ({ nativeEvent: { locationX: x, locationY: y } });
 
 /** Tah prstem po ploše přes dané body; plocha, která dotyk nebere (ukládá se), tah nezačne. */
@@ -98,7 +118,7 @@ async function stroke(screen: TestInstance, points: [number, number][]) {
 const sign = (screen: TestInstance) => stroke(screen, [[40, 90], [120, 60], [220, 110]]);
 const save = (screen: TestInstance) => buttonNamed(screen, texts.save);
 const clear = (screen: TestInstance) => buttonNamed(screen, texts.clear);
-const form = (request: Recorded | undefined) => request?.body as { version: string; file: File };
+const form = (request: Recorded | undefined) => request?.body as { version: string; reservations?: string; file: File };
 const bytesOf = async (request: Recorded | undefined) => [...new Uint8Array(await form(request).file.arrayBuffer())];
 
 it('otevře protokol zakázky: co se předává, výhrady, počet fotek a prázdná plocha podpisu', async () => {
@@ -158,7 +178,8 @@ it('podpis jde smazat a zopakovat: po smazání je plocha prázdná a uložit ne
 });
 
 it('uložení pošle obrázek podpisu s verzí protokolu a klíčem; podle odpovědi je protokol podepsaný a zakázka dokončená', async () => {
-  const { screen, signs, reads, server } = await open();
+  const { screen, signs, jobReads, server } = await open();
+  expect(jobReads()).toHaveLength(1);
   server.setToken('device-token');
   await sign(screen);
 
@@ -175,8 +196,8 @@ it('uložení pošle obrázek podpisu s verzí protokolu a klíčem; podle odpov
   expect(nativeSystem.announcements).toContain(texts.justSigned);
   expect(padOf(screen)).toBeUndefined();
   expect(save(screen)).toBeUndefined();
-  // Podpis zakázku dokončil: co se čte ze Šuplíku, se přečte znovu.
-  expect(reads().length).toBeGreaterThan(1);
+  // Podpis zakázku dokončil: detail zakázky pod protokolem se přečte znovu.
+  expect(jobReads()).toHaveLength(2);
 });
 
 it('po podpisu vede hlavní tlačítko zpět na zakázku protokolu', async () => {
@@ -286,18 +307,21 @@ it('protokol mezitím podepsaný: věta serveru a obrazovka ho přečte znovu a 
   expect(textsOf(screen)).toContain('Zákazník podepsal 22. 12. a protokol se už nemění.');
 });
 
-it('protokol se mezitím změnil: věta serveru, protokol se přečte znovu a další uložení nese novou verzi a nový klíč', async () => {
+it('protokol se mezitím změnil (409): přečte se znovu, podpis zmizí a zákazník podepíše nové znění pod novým klíčem', async () => {
   const message = 'Protokol se mezitím změnil. Přečti ho znovu.';
-  const edited = { ...draft, version: 4, work: 'Položená podlaha v obýváku.' };
   const { screen, signs, store } = await open((request) => (form(request).version === '4' ? 'signed' : { status: 409, body: { code: 'conflict', message } }));
   await sign(screen);
   store(edited);
 
   await tap(save(screen));
   await settle();
-  expect(textsOf(screen)).toEqual(expect.arrayContaining([message, edited.work]));
-  expect(byType(screen, 'Path')).toHaveLength(1);
+  expect(textsOf(screen)).toEqual(expect.arrayContaining([texts.changed, edited.work]));
+  expect(byType(screen, 'Path')).toEqual([]);
+  expect(save(screen)?.props.accessibilityState).toMatchObject({ disabled: true });
 
+  await layoutPad(screen);
+  await sign(screen);
+  expect(textsOf(screen)).not.toContain(texts.changed);
   await tap(save(screen));
   await settle();
 
@@ -305,6 +329,113 @@ it('protokol se mezitím změnil: věta serveru, protokol se přečte znovu a da
   expect(form(second).version).toBe('4');
   expect(second?.headers.get('Idempotency-Key')).not.toBe(first?.headers.get('Idempotency-Key'));
   expect(textsOf(screen)).toContain(texts.justSigned);
+});
+
+it('protokol změněný na pozadí: podpis nad starým zněním zmizí i s rozdělaným tahem, obrazovka to řekne a nic se nepošle', async () => {
+  const { screen, signs, store } = await open();
+  await sign(screen);
+  await act(async () => padOf(screen)?.props.onResponderGrant(touch(10, 10)));
+  store(edited);
+
+  await act(async () => onlineManager.setOnline(false));
+  await act(async () => onlineManager.setOnline(true));
+  await settle();
+
+  expect(textsOf(screen)).toEqual(expect.arrayContaining([edited.work, texts.changed]));
+  expect(nativeSystem.announcements).toContain(texts.changed);
+  expect(byType(screen, 'Path')).toEqual([]);
+  await tap(save(screen));
+  expect(signs()).toEqual([]);
+});
+
+it('tah rozdělaný při ťuknutí na uložení se zahodí a uložení doběhne', async () => {
+  let release: (reply: SignReply) => void = () => undefined;
+  const { screen, signs } = await open(() => new Promise<SignReply>((resolve) => (release = resolve)));
+  await sign(screen);
+  await act(async () => padOf(screen)?.props.onResponderGrant(touch(10, 10)));
+  await act(async () => padOf(screen)?.props.onResponderMove(touch(90, 90)));
+
+  await tap(save(screen));
+  await settle();
+  await act(async () => padOf(screen)?.props.onResponderRelease(touch(90, 90)));
+  expect(save(screen)?.props.accessibilityState).toMatchObject({ busy: true });
+  release('signed');
+  await settle();
+
+  expect(textsOf(screen)).toContain(texts.justSigned);
+  expect(padOf(screen)).toBeUndefined();
+  expect(signs()).toHaveLength(1);
+});
+
+it.each([
+  [draft.reservations, `${draft.reservations}\nŠkrábanec na dveřích.`],
+  [null, 'Škrábanec na dveřích.'],
+])('výhrada zákazníka se připíše k výhradám v protokolu (%s) a pošle se celé znění', async (reservations, sent) => {
+  const { screen, signs } = await open(undefined, { ...draft, reservations });
+  await act(async () => noteOf(screen)?.props.onChangeText(' Škrábanec na dveřích. '));
+  expect(textsOf(screen)).not.toContain(texts.noReservations);
+  await sign(screen);
+
+  await tap(save(screen));
+  await settle();
+
+  expect(form(signs()[0]).reservations?.replace(/\r\n/g, '\n')).toBe(sent);
+  expect(noteOf(screen)).toBeUndefined();
+});
+
+it('bez připsané výhrady se výhrady neposílají; výhrada připsaná po podpisu chce nový podpis', async () => {
+  const { screen, signs } = await open(() => 'network');
+  await sign(screen);
+  await tap(save(screen));
+  await settle();
+  expect(form(signs()[0]).reservations).toBeUndefined();
+
+  await act(async () => noteOf(screen)?.props.onChangeText('Škrábanec.'));
+
+  expect(textsOf(screen)).toContain(texts.changed);
+  expect(textsOf(screen)).not.toContain(networkFailure.message);
+  expect(save(screen)?.props.accessibilityState).toMatchObject({ disabled: true });
+});
+
+it('dokud se výhrada píše, je dole „Hotovo“, které zavře klávesnici; pak se plocha vrátí', async () => {
+  const { screen } = await open();
+
+  await act(async () => noteOf(screen)?.props.onFocus({}));
+  expect(padOf(screen)).toBeUndefined();
+  await tap(buttonNamed(screen, texts.written));
+  expect(nativeSystem.keyboardDismissals).toBe(1);
+
+  await act(async () => noteOf(screen)?.props.onBlur({}));
+  expect(padOf(screen)).toBeDefined();
+});
+
+it.each([
+  [404, 'not_found', 'Záznam nebyl nalezen.'],
+  [422, 'status_final', 'Zakázka je zrušená.'],
+  [413, 'file_too_large', 'Soubor je příliš velký.'],
+  [422, 'file_type_not_allowed', 'Tenhle soubor nejde nahrát.'],
+])('odmítnutý podpis (%i %s) řekne větu serveru, zakázku neohlásí jako dokončenou a protokol přečte znovu', async (status, code, message) => {
+  const { screen, reads } = await open(() => ({ status, body: { code, message } }));
+  await sign(screen);
+
+  await tap(save(screen));
+  await settle();
+
+  expect(textsOf(screen)).toContain(message);
+  expect(nativeSystem.announcements).toContain(message);
+  expect(textsOf(screen)).not.toContain(texts.justSigned);
+  expect(reads()).toHaveLength(2);
+});
+
+it('den podpisu je podle hodin, ne podle UTC', async () => {
+  vi.stubEnv('TZ', 'Europe/Prague');
+  try {
+    const { screen } = await open(undefined, { ...signed, signed_at: '2026-12-22T23:30:00.000000Z' });
+
+    expect(textsOf(screen)).toContain('Zákazník podepsal 23. 12. a protokol se už nemění.');
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it('podepsaný protokol se jen čte: den podpisu, žádná plocha ani uložení', async () => {

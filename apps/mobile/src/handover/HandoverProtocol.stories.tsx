@@ -32,6 +32,10 @@ const idle: HandoverProtocolState = {
   draw: noop,
   clear: noop,
   save: noop,
+  note: '',
+  writeNote: noop,
+  noteLimit: 5000,
+  changed: false,
   saving: false,
   online: true,
   failure: null,
@@ -54,6 +58,8 @@ const storyOf = (name: string, state: Partial<HandoverProtocolState>): Story => 
 export const Empty: Story = { name: 'Čeká na podpis' };
 export const NoReservations = storyOf('Bez výhrad a fotek', { read: { ...idle.read, data: { ...draft, reservations: null, photo_file_ids: [] } } });
 export const Inked = storyOf('Zákazník se podepsal', { signature: sampleSignature });
+export const WithNote = storyOf('Zákazník připsal výhradu', { note: 'Škrábanec na dveřích sprchy.', signature: sampleSignature });
+export const Changed = storyOf('Text se po podpisu změnil', { changed: true });
 export const Saving = storyOf('Ukládá se', { signature: sampleSignature, saving: true });
 export const Failed = storyOf('Uložení selhalo', { signature: sampleSignature, failure: networkFailure.message });
 export const Offline = storyOf('Bez připojení', { signature: sampleSignature, online: false });

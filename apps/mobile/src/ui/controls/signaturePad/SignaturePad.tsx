@@ -9,7 +9,7 @@ type Props = {
   signature: Signature;
   /** Po každém dokončeném tahu: podpis s novým tahem a s rozměrem plochy. */
   onChange: (signature: Signature) => void;
-  /** Plocha tahy nebere (běží ukládání). */
+  /** Plocha tahy nebere (běží ukládání); rozdělaný tah zahodí. */
   disabled?: boolean;
   /** Věta uprostřed prázdné plochy, kam se podepsat. */
   placeholder: string;
@@ -47,7 +47,8 @@ export function SignaturePad({ signature, onChange, disabled = false, placeholde
     const stroke = points.current;
     points.current = [];
     setDrawing(null);
-    if (stroke.length > 0) onChange({ ...size, strokes: [...signature.strokes, stroke] });
+    // Tah začatý před vypnutím plochy se po zvednutí prstu zahodí: podpis, který se právě ukládá, už se nemění.
+    if (stroke.length > 0 && !disabled) onChange({ ...size, strokes: [...signature.strokes, stroke] });
   };
   const measure = ({ nativeEvent }: LayoutChangeEvent) => setSize({ width: nativeEvent.layout.width, height: nativeEvent.layout.height });
   const strokes = drawing === null ? signature.strokes : [...signature.strokes, drawing];

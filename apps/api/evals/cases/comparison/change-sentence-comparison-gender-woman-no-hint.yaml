@@ -13,4 +13,4 @@ fixtures:
     - Co je nového?
   seen: {at: '-2 hours'}
   changes:
-    - {at: '-1 hour', kind: block, body: {type: visits, slots: {customer: Karel Horák, visits: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:-12 days 09:00}', end: '{time:-12 days 12:00}', kind: work, state: confirmed, customer: Karel Horák, job: Vymalování}]}}}
+    - {at: '-1 hour', kind: block, body: {type: visits, slots: {customer: Karel Horák, visits: [{appointment_id: 01900000-0000-7000-8000-000000000001, start: '{time:-12 days 09:00}', end: '{time:-12 days 12:00}', kind: work, state: agreed, customer: Karel Horák, job: Vymalování}]}}}

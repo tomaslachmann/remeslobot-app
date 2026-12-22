@@ -5,12 +5,10 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
-use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
 
@@ -25,9 +23,9 @@ use App\Domain\Jobs\JobStatusPolicy;
  * Zakázka jiného zákazníka pod stropem brány neprojde (`ConcernsCustomer`), zakázka jiné firmy je 404.
  * Třída rizika je volná: zápis bez dopadu ven.
  *
- * TODO(#296): text jmenuje lidi u zakázky i ve vstupu příkazu; výmaz člověka ho musí smazat na obou místech (ADR 0040).
+ * TODO(#1570): text zůstává po výmazu člověka ve vstupu příkazu; u zakázky ho smaže `JobsErasureStep` (ADR 0040).
  *
- * Odmítnutí: `job_closed`, `invalid_enquiry_brief`.
+ * Odmítnutí: `job_closed`, `invalid_enquiry_brief`, `person_erased`.
  */
 final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free
 {
@@ -49,7 +47,7 @@ final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $job = LockedAggregate::find(Job::class, $this->jobId);
+        $job = JobCustomer::lockForText($this->jobId, $this->about.$this->open);
         if (app(JobStatusPolicy::class)->isTerminal($job->status)) {
             throw new Rejection('job_closed', 'Uzavřená zakázka zápis poptávky nemá.');
         }

@@ -5,6 +5,7 @@ namespace App\Domain\Documents\Rechecks\MoneyNoteWaiting;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\OpenMoneyNotes;
 use App\Domain\Rooms\Outbound\Rechecks\ExplainsStop;
+use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\RoomMessage;
 
 /**
@@ -12,6 +13,9 @@ use App\Domain\Rooms\RoomMessage;
  * co řemeslník ještě nevyřídil (#1522, příběh 105): dokud neodpoví, zákazníkovi se platba nepřipomíná, ani když
  * připomínku schválil dřív. Pravidlo je totéž jako u nabídky připomínky ({@see OpenMoneyNotes}). Připomínku pozná podle
  * klíče zprávy ({@see ReminderMessageKey}); ostatních zpráv se to netýká.
+ *
+ * Výjimka z pravidla {@see Recheck} pro potvrzenou zprávu (`confirmed_at`): počítá se i poznámka, která přišla před
+ * souhlasem. Drží, dokud na ni řemeslník neodpoví, takže i po „Poslat i tak“ se připomínka stáhne a znovu se neptá.
  */
 final readonly class MoneyNoteWaitingRecheck implements ExplainsStop
 {

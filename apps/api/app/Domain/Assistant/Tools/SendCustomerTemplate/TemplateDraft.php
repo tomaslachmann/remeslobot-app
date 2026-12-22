@@ -147,6 +147,17 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
+     * Vychází ze subjektu tahu, který kartu `$proposalId` založil, jiný text, než je na kartě, nebo už žádný? Podržení
+     * ({@see HeldOffer}) se sem nepočítá. Ověřuje stejně jako {@see self::refusal()}.
+     *
+     * @param  array<string, mixed>  $reply
+     */
+    public function outdated(string $companyId, string $proposalId, array $reply): bool
+    {
+        return $this->approved($companyId, $proposalId, $reply) === null;
+    }
+
+    /**
      * Při schválení karty: tvrzení se ověří znovu nad subjektem tahu, který kartu založil, a šablona musí vyjít přesně
      * jako text na kartě. Zmizelý tah, subjekt nebo šablona mimo katalog je změna, zpráva neodejde.
      * Platná zpráva, kterou nabídka teď drží ({@see HeldOffer}), neodejde s jejím důvodem.

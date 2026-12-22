@@ -376,9 +376,11 @@ it('samotný adaptér bez záznamu neopakuje, když už volajícímu něco posla
     Http::fake([INTERRUPTED_URL => fn () => brokenStream(partialText('Dobrý'))]);
     $texts = [];
 
-    expect(fn () => $adapter->reply(handOverPrompt(), function (Event $event) use (&$texts) {
+    $collect = function (Event $event) use (&$texts) {
         $texts[] = $event->payload();
-    }))->toThrow(ModelFailed::class, 'spojení spadlo')
+    };
+
+    expect(fn () => $adapter->reply(handOverPrompt(), $collect))->toThrow(ModelFailed::class, 'spojení spadlo')
         ->and($texts)->toBe([['type' => 'text_delta', 'text' => 'Dobrý']]);
     Http::assertSentCount(1);
 });

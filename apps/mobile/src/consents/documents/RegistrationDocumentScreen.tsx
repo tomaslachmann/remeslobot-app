@@ -1,4 +1,4 @@
-import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useCanGoBack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { Loading } from '@/ui/screen/Loading';
 import { useRegistrationFlow } from '@/consents/RegistrationFlow';
@@ -13,6 +13,7 @@ import { DocumentScreen } from './DocumentScreen';
  */
 export function RegistrationDocumentScreen() {
   const router = useRouter();
+  const canGoBack = useCanGoBack();
   const { name } = useLocalSearchParams<{ name: string }>();
   const { views } = useRegistrationFlow();
   const state = useLoadedTexts();
@@ -20,7 +21,7 @@ export function RegistrationDocumentScreen() {
   const record = useCallback((shown: ReadableDocument) => views.record(shown), [views]);
 
   const missing = document === undefined;
-  const back = missing && router.canGoBack();
+  const back = missing && canGoBack;
 
   useEffect(() => {
     if (back) router.back();

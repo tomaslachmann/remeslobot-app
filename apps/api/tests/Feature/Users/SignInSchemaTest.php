@@ -14,7 +14,7 @@ it('CHECK druhů identity zná všechny způsoby přihlášení a CHECK platform
 
 it('retence smaže staré kódy, zámky a nonce, platný zámek nechá', function () {
     foreach (['old' => now()->subDays(2), 'fresh' => now()] as $label => $at) {
-        DB::table('sign_in_codes')->insert(['id' => (string) Str::uuid7(), 'phone_hash' => hash('sha256', $label), 'created_at' => $at, 'updated_at' => $at]);
+        DB::table('sign_in_codes')->insert(['id' => (string) Str::uuid7(), 'address_hash' => hash('sha256', $label), 'created_at' => $at, 'updated_at' => $at]);
         DB::table('sign_in_nonces')->insert(['id' => (string) Str::uuid7(), 'nonce_hash' => hash('sha256', $label), 'expires_at' => $at, 'created_at' => $at]);
     }
     foreach (['old-lock' => null, 'live-lock' => now()->addMinutes(5)] as $label => $until) {
@@ -26,7 +26,7 @@ it('retence smaže staré kódy, zámky a nonce, platný zámek nechá', functio
 
     $this->artisan('sign-in:prune')->assertSuccessful();
 
-    expect(DB::table('sign_in_codes')->pluck('phone_hash')->all())->toBe([hash('sha256', 'fresh')])
+    expect(DB::table('sign_in_codes')->pluck('address_hash')->all())->toBe([hash('sha256', 'fresh')])
         ->and(DB::table('sign_in_locks')->pluck('key_hash')->all())->toBe([hash('sha256', 'live-lock')])
         ->and(DB::table('sign_in_nonces')->pluck('nonce_hash')->all())->toBe([hash('sha256', 'fresh')]);
 });

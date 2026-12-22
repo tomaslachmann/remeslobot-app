@@ -7,7 +7,7 @@ type SubjectName = keyof typeof stepLogTexts.subjects;
 
 /**
  * Ikona vpravo podle toho, co krok byl (obrazovka 11h): zprávy bublinou, termíny kalendářem, ceník mincemi, dohody podanou rukou, Zápisník blokem,
- * náklady účtenkou.
+ * náklady účtenkou, export dat stažením.
  * Nový název v `stepLogTexts.subjects` = nový záznam tady (typ to vynutí).
  */
 const icons: { readonly [Name in SubjectName]: IconName } = {
@@ -43,6 +43,7 @@ const icons: { readonly [Name in SubjectName]: IconName } = {
   cost_corrected: 'receipt',
   cost_cancelled: 'receipt',
   cost_restored: 'receipt',
+  data_exported: 'downloadLine',
 };
 
 /** Krok, o kterém aplikace neví, co byl (nový příkaz i druh návrhu): obecný název a ikona. */

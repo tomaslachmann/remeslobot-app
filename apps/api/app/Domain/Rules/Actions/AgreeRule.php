@@ -12,6 +12,7 @@ use App\Domain\Rules\Internal\RuleDraft;
 use App\Domain\Rules\Internal\RuleRecords;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\ComposesSentence;
+use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleVersion;
@@ -32,6 +33,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Dohoda pro člověka nebo zakázku se týká jejího zákazníka ({@see ConcernsCustomer}, #261): zákazníka
  * říká typ rozsahu z načteného agregátu. Firma, role a skupina žádného jednoho zákazníka nemají.
  * Parťák ji navrhuje nástrojem `propose_rule` a po souhlasu ji provede odložený příkaz `agree_rule`.
+ * Dohodu, která chce podpis zařízení (povolení peněz, #1617), zapíše jen {@see AgreeSignedRule}; sama skončí `signature_required`.
  */
 final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustomer
 {
@@ -57,6 +59,18 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
     public function customerId(): ?string
     {
         return app(ScopeTypes::class)->find($this->scopeType)?->customerId($this->scopeId);
+    }
+
+    /**
+     * Musí ji podepsat zařízení ({@see AgreeSignedRule})? Rozhoduje druh podle parametrů.
+     *
+     * @throws Rejection neznámý druh nebo neplatné parametry
+     */
+    public function needsSignature(): bool
+    {
+        $kind = app(RuleKinds::class)->get($this->kind);
+
+        return RuleDraft::needsSignature($kind, $kind->params($this->params));
     }
 
     /**
@@ -100,7 +114,7 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         if ($context->actor->kind !== ActorKind::Tradesman || $context->actor->id === null) {
             throw new Rejection('tradesman_only', 'Dohodu potvrzuje jen řemeslník.');
         }
-        $draft = RuleDraft::from($this, $context->companyId());
+        $draft = RuleDraft::from($this, $context->companyId(), $context->signedBy);
 
         return $this->supersedes === null
             ? RuleRecords::agree($context, $draft, $this->ends)

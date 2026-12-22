@@ -52,6 +52,7 @@ final class EventLog
             'actor_kind' => $cause->actorKind,
             'actor_id' => $cause->actorId,
             'causation_id' => $cause->invocationId,
+            'direct' => $cause->direct,
             'payload' => $json,
         ];
 
@@ -145,6 +146,25 @@ final class EventLog
         $row = Str::isUuid($id) ? DB::table(self::TABLE)->where('id', $id)->first() : null;
 
         return $row instanceof stdClass ? StoredEvent::fromRow($row, $this->types) : null;
+    }
+
+    /**
+     * Jako {@see self::findById()}, víc událostí jedním dotazem. Událost, která v logu není, ve výsledku chybí.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, StoredEvent> podle ID události
+     */
+    public function findByIds(array $ids): array
+    {
+        CompanyContext::active();
+        $rows = $ids === [] ? [] : DB::table(self::TABLE)->whereIn('id', array_filter($ids, Str::isUuid(...)))->get()->all();
+        $events = [];
+        foreach ($rows as $row) {
+            $event = StoredEvent::fromRow($row, $this->types);
+            $events[$event->id] = $event;
+        }
+
+        return $events;
     }
 
     /**

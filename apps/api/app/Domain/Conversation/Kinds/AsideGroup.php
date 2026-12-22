@@ -13,4 +13,16 @@ enum AsideGroup
 
     /** Karty a jejich výsledky (#1991). */
     case Cards;
+
+    /** Co řemeslník udělal přímo v aplikaci (#2196). */
+    case AppActions;
+
+    /**
+     * Hlásí se Báře počet záznamů skupiny, které se do okna nevešly (`omitted_steps`)? Pokyn jí ho popisuje jako její
+     * vlastní kroky, úkony řemeslníka do něj proto nepatří.
+     */
+    public function countsOmitted(): bool
+    {
+        return $this !== self::AppActions;
+    }
 }

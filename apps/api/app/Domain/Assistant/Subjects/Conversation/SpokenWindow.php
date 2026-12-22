@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Výběr z rozhovoru pro model: řeč (věty řemeslníka a Báry) a záznamy stranou mezi ní, tedy kroky, karty a jejich
- * výsledky ({@see Aside}, #291, #1991). Jediné místo, kde se meze počítají: okno historie tahu i shrnutí rozhovoru
+ * výsledky a úkony řemeslníka v aplikaci ({@see Aside}, #291, #1991, #2196). Jediné místo, kde se meze počítají: okno historie tahu i shrnutí rozhovoru
  * je počítají jen z řeči a záznamy stranou mají vlastní strop v každé skupině, takže dávka kroků ani karet řeč
  * nevytlačí ani z okna, ani ze shrnutí. Čte v rozhovoru uživatele z kontextu volajícího.
  */
@@ -36,11 +36,12 @@ final readonly class SpokenWindow
 
     /**
      * Nejnovější řeč v rozsahu (`$after`, `$before`), nejvýš `$spoken` záznamů, a mezi ní nejvýš `$perGroup`
-     * nejnovějších záznamů stranou z každé skupiny ({@see AsideGroup}: kroky zvlášť, karty zvlášť),
+     * nejnovějších záznamů stranou z každé skupiny ({@see AsideGroup}, každá zvlášť),
      * vše od nejstaršího. Záznamy stranou sahají dolů k nejstarší vybrané řeči, a když se vešla všechna řeč rozsahu
      * (`complete`), až k `$after`. Nahoru sahají k `$before`, s `$trailing = false`
-     * jen k poslední vybrané řeči (`lastSpoken`). Záznamy nad strop se jen spočítají (`omittedSteps`).
-     * TODO(#1991): `omitted_steps` nese i karty; přejmenovat a přeformulovat po sloučení #1998 a #2000 (mění `Tradesman/instructions.md`).
+     * jen k poslední vybrané řeči (`lastSpoken`). Záznamy nad strop se jen spočítají
+     * (`omittedSteps`, jen skupiny s {@see AsideGroup::countsOmitted()}).
+     * TODO(#1819): `omitted_steps` nese i karty; přejmenovat a přeformulovat (mění `Tradesman/instructions.md`).
      */
     public function between(?int $after, int $before, int $spoken, int $perGroup, bool $trailing = true): SpokenSlice
     {
@@ -59,7 +60,7 @@ final readonly class SpokenWindow
             $inGroup = $range === null ? null : (clone $range)->whereIn('kind', $this->kinds->asidesOf($group));
             $taken = $inGroup === null ? [] : (clone $inGroup)->orderByDesc('seq')->limit($perGroup)->get()->all();
             $asides = [...$asides, ...$taken];
-            $omitted += $inGroup === null || count($taken) < $perGroup ? 0 : $inGroup->count() - count($taken);
+            $omitted += $inGroup === null || ! $group->countsOmitted() || count($taken) < $perGroup ? 0 : $inGroup->count() - count($taken);
         }
 
         return new SpokenSlice(array_values($said->concat($asides)->sortBy('seq')->values()->all()), $complete, $lastSpoken, $omitted);

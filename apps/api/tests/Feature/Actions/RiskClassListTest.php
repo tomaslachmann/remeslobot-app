@@ -244,6 +244,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,
+        // Výmaz osobních údajů (#296, zakladatel 25. 11. 2026: „Bára kartou s Face ID“): vždy potvrzení řemeslníka, zákazník nikdy.
+        'App\Domain\People\Actions\ErasePerson' => ['always_confirm', 'customer_never'],
         // Sloučení lidí (#1110, #240): vždy potvrzení řemeslníka, zákazník nikdy.
         'App\Domain\People\Actions\MergePersons' => ['always_confirm', 'customer_never'],
         'App\Domain\People\Actions\NamePerson' => $people,
@@ -345,6 +347,8 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
         'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
+        // Povolení peněz s podpisem (#1617): změna vlastních pravidel parťáka vždy na potvrzení, podpis přidá druhou třídu.
+        'App\Domain\Rules\Actions\AgreeSignedRule' => ['always_confirm', 'confirm_until_granted'],
         // Samovypnutí dohody (#1219): jedná jen systém po třech zahozených krocích, parťák ho nevolá; jen ubírá, co Bára smí.
         'App\Domain\Rules\Actions\DisableRule' => $free,
         // Ukončení dohody (#1616): zakladatel u ticketu „Vždy s potvrzením“; změna vlastních pravidel parťáka jako potvrzení dohody.

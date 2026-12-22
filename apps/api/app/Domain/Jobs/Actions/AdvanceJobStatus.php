@@ -5,13 +5,11 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\Internal\JobRecords;
-use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
@@ -41,7 +39,7 @@ final readonly class AdvanceJobStatus implements Action, ConcernsCustomer, Confi
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $job = LockedAggregate::find(Job::class, $this->jobId);
+        $job = JobCustomer::lockForText($this->jobId, $this->closeNote);
         $policy = app(JobStatusPolicy::class);
 
         $to = $this->reopening ? $policy->reopeningTarget($job, $this->status) : $this->status;

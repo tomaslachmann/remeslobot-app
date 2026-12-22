@@ -43,6 +43,9 @@ final class RateLimits
 {
     public const string SIGN_IN_CODE = 'sign-in-code';
 
+    /** Kód k ověření e-mailu (#210): stejná výše jako u SMS, vlastní počítadlo, ať e-mail neubírá kódy z SMS. */
+    public const string EMAIL_CODE = 'email-code';
+
     public const string SIGN_IN = 'sign-in';
 
     public const string BUSINESS_REGISTER = 'business-register';
@@ -127,9 +130,8 @@ final class RateLimits
     {
         return [
             // Globální denní strop kódů hlídá odeslání (`DailyCap`).
-            self::SIGN_IN_CODE => fn (Request $request) => self::respond(
-                Limit::perHour(SignInSettings::positive('limits.codes_per_ip_per_hour'))->by('ip:'.ClientAddress::key($request->ip())),
-            ),
+            self::SIGN_IN_CODE => self::codes(...),
+            self::EMAIL_CODE => self::codes(...),
             self::SIGN_IN => fn (Request $request) => self::respond(
                 Limit::perMinute(SignInSettings::positive('limits.attempts_per_ip_per_minute'))->by('ip:'.ClientAddress::key($request->ip())),
             ),
@@ -156,6 +158,12 @@ final class RateLimits
                 fn () => Log::warning('Zpráva SNS odmítnuta.', ['reason' => 'rate_limited']),
             ),
         ];
+    }
+
+    /** Žádostí o kód z jedné adresy za hodinu; počítadlo má každý limiter své podle jména. */
+    private static function codes(Request $request): Limit
+    {
+        return self::respond(Limit::perHour(SignInSettings::positive('limits.codes_per_ip_per_hour'))->by('ip:'.ClientAddress::key($request->ip())));
     }
 
     /**

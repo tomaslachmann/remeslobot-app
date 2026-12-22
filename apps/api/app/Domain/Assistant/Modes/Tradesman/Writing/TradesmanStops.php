@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
@@ -56,11 +57,18 @@ final readonly class TradesmanStops
 
     public function __construct(private MessageOrigins $origins, private InitiatedLimit $limit, private TurnJournal $journal) {}
 
-    /** Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room`: kód, nebo `null`. */
-    public function forbidden(string $room, ?string $topic): ?string
+    /**
+     * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room`: kód, nebo `null`. Vlastní text drží zákaz na
+     * jakékoli téma ({@see CustomerStop::agreementTopic()}); se zakázkou `$jobId` i zákaz na jejím rozsahu (#260 b2).
+     * TODO(#137): jako pojistka myšlení ({@see TemplateGuards::initiating()}) drží zákaz se zakázkou i bez ní, dokud se
+     * zařazení ptá bez zakázky.
+     */
+    public function forbidden(string $room, ?string $jobId): ?string
     {
         $assistant = $this->origins->of(InitiatedBy::Assistant);
-        $stop = CustomerStop::refusal($room, $assistant) ?? CustomerStop::agreement($room, $assistant, CustomerStop::agreementTopic(null, $topic));
+        $stop = CustomerStop::refusal($room, $assistant)
+            ?? CustomerStop::agreement($room, $assistant, null, $jobId)
+            ?? ($jobId === null ? null : CustomerStop::agreement($room, $assistant, null));
 
         return match ($stop?->reason) {
             null => null,

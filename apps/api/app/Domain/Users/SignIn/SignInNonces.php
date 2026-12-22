@@ -14,15 +14,17 @@ use stdClass;
  * Jednorázový nonce pro přihlášení přes Apple a Google (#13): server ho vydá, aplikace ho předá
  * poskytovateli a ten ho vloží do ID tokenu. Při přihlášení se spotřebuje, takže tentýž
  * ID token podruhé neprojde. V databázi je jen otisk.
+ *
+ * Nonce svázaný s hodnotou (`$boundTo`) je doklad o jejím ověření (#210, e-mail): projde jen s toutéž hodnotou.
  */
 final class SignInNonces
 {
-    public function issue(): string
+    public function issue(string $boundTo = ''): string
     {
         $nonce = RandomToken::urlSafe();
         $now = now()->toImmutable();
         DB::table('sign_in_nonces')->insert([
-            'id' => (string) Str::uuid7(), 'nonce_hash' => hash('sha256', $nonce),
+            'id' => (string) Str::uuid7(), 'nonce_hash' => self::fingerprint($nonce, $boundTo),
             'expires_at' => $now->addSeconds(SignInSettings::positive('nonce_seconds')), 'created_at' => $now,
         ]);
 
@@ -38,14 +40,14 @@ final class SignInNonces
      * @param  Closure(): T  $then
      * @return T
      *
-     * @throws SignInRejected neznámý, prošlý nebo použitý nonce
+     * @throws SignInRejected neznámý, prošlý nebo použitý nonce, nebo svázaný s jinou hodnotou
      *
      * @param-immediately-invoked-callable $then
      */
-    public function consume(string $nonce, Closure $then): mixed
+    public function consume(string $nonce, Closure $then, string $boundTo = ''): mixed
     {
-        return Transaction::run(function () use ($nonce, $then) {
-            $row = DB::table('sign_in_nonces')->where('nonce_hash', hash('sha256', $nonce))
+        return Transaction::run(function () use ($nonce, $then, $boundTo) {
+            $row = DB::table('sign_in_nonces')->where('nonce_hash', self::fingerprint($nonce, $boundTo))
                 ->where('expires_at', '>', now())->lockForUpdate()->first();
             if (! $row instanceof stdClass) {
                 throw SignInRejected::invalidNonce();
@@ -55,5 +57,11 @@ final class SignInNonces
 
             return $result;
         });
+    }
+
+    /** Dvojtečka v base64url není, takže se svázaný nonce s nesvázaným nesplete. */
+    private static function fingerprint(string $nonce, string $boundTo): string
+    {
+        return hash('sha256', $boundTo === '' ? $nonce : "{$boundTo}:{$nonce}");
     }
 }

@@ -9,7 +9,7 @@ namespace App\Domain\Conversation\Kinds;
  * kdo záznam píše. Za jeho slova takový záznam neplatí (zásada 5): tvrzení ani nástroje, které hledají jeho slova,
  * berou jen druhy, které píše řemeslník.
  *
- * TODO(#1819): další druhy vstupu od systému (K5, události mimo rozhovor) kontrakt rozšíří; dnes ho tah čte jako kartu.
+ * Co řemeslník udělal přímo v aplikaci (`app_action`, zásada 10), vstupem tahu není: tah nespouští a Bára to čte v historii.
  */
 interface SystemInput extends EntryKind
 {

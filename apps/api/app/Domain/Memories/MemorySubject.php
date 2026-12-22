@@ -5,7 +5,7 @@ namespace App\Domain\Memories;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Membership;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Merge\UnmergedPerson;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -38,7 +38,8 @@ enum MemorySubject: string
     /**
      * Ověří, že subjekt s tímto ID ve firmě z kontextu je: člověk, zakázka, nebo aktivní člen.
      * Cizí nebo neexistující ID není ničí (404), stejně jako u {@see AggregateLookup}. Člověka zamkne
-     * do konce transakce a sloučeného odmítne (`person_merged`, {@see UnmergedPerson}).
+     * do konce transakce a sloučeného odmítne (`person_merged`, {@see UnmergedPerson}). Zakázka zamkne svého zákazníka:
+     * paměť k zakázce vymazaného se odmítne stejně jako paměť o něm (`person_erased`, #296).
      *
      * @throws ModelNotFoundException
      * @throws Rejection
@@ -47,7 +48,7 @@ enum MemorySubject: string
     {
         $found = match ($this) {
             self::Person => UnmergedPerson::share($id)->exists,
-            self::Job => AggregateLookup::exists(Job::class, $id),
+            self::Job => self::jobOfLivingCustomer($id),
             self::Tradesman => Membership::activeFor($id) !== null,
             self::None => false,
         };
@@ -55,5 +56,13 @@ enum MemorySubject: string
         if (! $found) {
             throw new ModelNotFoundException("Subjekt paměti ({$this->value}) ve firmě není.");
         }
+    }
+
+    /** @throws Rejection */
+    private static function jobOfLivingCustomer(string $id): bool
+    {
+        JobCustomer::refuseErased($id);
+
+        return true;
     }
 }

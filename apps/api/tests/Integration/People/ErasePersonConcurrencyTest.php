@@ -5,16 +5,24 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Contacts\ContactQuestions;
+use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Rules;
 
 /*
- * Souběh výmazu člověka (#296, díl A), skutečné transakce.
+ * Souběh výmazu člověka (#296, díly A, B a B2), skutečné transakce.
  *
  * | Souběh | Výsledek |
  * |---|---|
  * | dva výmazy téhož člověka | jeden vymaže, druhý bez chyby skončí `erased: false` |
  * | zápis k člověku během výmazu | počká a skončí `person_erased`, nic nevrátí |
  * | vložení s cizím klíčem na člověka drží jeho řádek | výmaz počká |
+ * | paměť k zakázce nebo dohoda během výmazu | počká a skončí `person_erased` |
+ * | adresa, název nebo dohoda zakázky během výmazu zákazníka | počká a skončí `person_erased` |
+ * | adresa zakázky, která mezitím přešla na vymazaného | konflikt, nic se nezapíše |
+ * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
+ * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
  */
 
 uses(CleanDatabase::class);
@@ -28,6 +36,11 @@ const ERASURE_SCRIPT = <<<'PHP'
         'refusal' => new App\Domain\People\Actions\SetContactRefusal($id, true),
         'remember' => new App\Domain\Memories\Actions\RememberMemory('person', $id, 'fact', 'Má rád kávu.', 'said'),
         'job' => new App\Domain\Jobs\Actions\CreateJob($id, 'Koupelna'),
+        'agree' => new App\Domain\Rules\Actions\AgreeRule('tone', 'person', $id, 'Paní Horákové vykej.', 'sentence'),
+        'job_agree' => new App\Domain\Rules\Actions\AgreeRule('free', 'job', $argv[4], 'Paní Horákové vykej.', 'sentence'),
+        'job_site' => new App\Domain\Jobs\Actions\SetJobSite($argv[4], 'Lipová 12, Kolín'),
+        'job_title' => new App\Domain\Jobs\Actions\RenameJob($argv[4], 'Koupelna Horáková', 1),
+        'job_memory' => new App\Domain\Memories\Actions\RememberMemory('job', $argv[4], 'fact', 'Klíče pod rohožkou.', 'said'),
     };
     $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], '0190a000-0000-7000-8000-000000000001'), $action);
     echo json_encode(['outcome' => $result->outcome->value, 'code' => $result->data['code'] ?? null, 'erased' => $result->data['erased'] ?? null]);
@@ -37,9 +50,10 @@ const ERASURE_SCRIPT = <<<'PHP'
  * Spustí akce, dokud `$hold` drží řádek člověka z jiné transakce, ověří, že na něj čekají, a po commitu vrátí jejich výsledky.
  *
  * @param  list<string>  $actions
+ * @param  Closure|null  $whileWaiting  co držitel udělá, až na něj akce čekají
  * @return list<array{outcome: string, code: string|null, erased: bool|null}>
  */
-function erasureRace(string $companyId, string $personId, array $actions, Closure $hold): array
+function erasureRace(string $companyId, string $personId, array $actions, Closure $hold, string $jobId = '', ?Closure $whileWaiting = null): array
 {
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
@@ -47,9 +61,12 @@ function erasureRace(string $companyId, string $personId, array $actions, Closur
     try {
         $hold($owner);
         foreach ($actions as $action) {
-            $processes[] = AppProcess::start(ERASURE_SCRIPT, [$companyId, $action, $personId]);
+            $processes[] = AppProcess::start(ERASURE_SCRIPT, [$companyId, $action, $personId, $jobId]);
         }
         AppProcess::waitUntilBlocked('person_erasure_test', count($actions), $processes);
+        if ($whileWaiting !== null) {
+            $whileWaiting($owner);
+        }
         $owner->commit();
     } finally {
         if ($owner->transactionLevel() > 0) {
@@ -102,4 +119,93 @@ it('výmaz počká i na vložení, které na člověka odkazuje jen cizím klí�
     $results = erasureRace($company->id, $id, ['erase'], fn ($owner) => $owner->select('select id from persons where id = ? for key share', [$id]));
 
     expect($results)->toBe([['outcome' => 'ok', 'code' => null, 'erased' => true]]);
+});
+
+it('paměť k zakázce a dohoda souběžné s výmazem zákazníka počkají a odmítnou se', function () {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($company, $id);
+
+    $results = erasureRace($company->id, $id, ['job_memory', 'agree'], function ($owner) use ($id): void {
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        $owner->table('person_identifiers')->where('person_id', $id)->delete();
+        $owner->table('persons')->where('id', $id)->update(['display_name' => null, 'erased_at' => now()]);
+    }, $job);
+
+    $owner = DB::connection(Connections::OWNER);
+    expect(array_column($results, 'code'))->toBe(['person_erased', 'person_erased'])
+        ->and($owner->table('memories')->count())->toBe(0)
+        ->and($owner->table('rule_versions')->where('scope_id', $id)->count())->toBe(0);
+});
+
+it('nabídka otázky ke kontaktu na mazaného člověka nečeká, takže se s výmazem nezablokuje', function () {
+    config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
+    [$company] = Companies::two();
+    $user = ContactQuestions::member($company);
+    $id = ContactQuestions::customer($company, '+420777000111', [$user]);
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    try {
+        // Rozběhnutý výmaz drží člověka a na zámek kontaktů teprve čeká; čekající nabídka by tu skončila na `lock_timeout`.
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        DB::statement("set lock_timeout = '2s'");
+        $asked = ContactQuestions::offer($company, $user, $id)->data['asked'];
+    } finally {
+        $owner->rollBack();
+        DB::statement('set lock_timeout = default');
+    }
+
+    expect($asked)->toBeFalse()
+        ->and(ContactQuestions::questions($company, $user))->toBe([])
+        ->and(ContactQuestions::offer($company, $user, $id)->data['asked'])->toBeTrue();
+});
+
+it('výmaz počká na rozběhnuté ukončení dohody a dohodu smaže, konec zapíše jen to ukončení', function () {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $version = Rules::version($company, Rules::id(Rules::agree($company, 'tone', 'person', $id, 'Paní Horákové vykej.')));
+
+    // `EndRule` zamkne dohodu a verzi mění až potom. Výmaz proto nesmí držet verzi, dokud čeká na dohodu: to by byl
+    // deadlock. `lock_timeout` z něj udělá jistou chybu, místo aby databáze vybrala oběť a výmaz se tiše zopakoval.
+    $holdRule = fn ($owner) => $owner->select('select id from rules where id = ? for no key update', [$version->rule_id]);
+    $results = erasureRace($company->id, $id, ['erase'], $holdRule, whileWaiting: function ($owner) use ($version): void {
+        $owner->statement("set local lock_timeout = '500ms'");
+        $owner->update("update rule_versions set valid_during = tstzrange(lower(valid_during), lower(valid_during) + interval '1 second', '[)') where id = ?", [$version->id]);
+        $owner->table('rules')->where('id', $version->rule_id)->update(['state' => 'ended']);
+    });
+
+    $owner = DB::connection(Connections::OWNER);
+    expect($results)->toBe([['outcome' => 'ok', 'code' => null, 'erased' => true]])
+        ->and($owner->table('rules')->where('id', $version->rule_id)->count())->toBe(0)
+        ->and($owner->table('domain_events')->where('type', 'rule.ended')->count())->toBe(0);
+});
+
+it('adresa, název a dohoda zakázky souběžné s výmazem zákazníka počkají a odmítnou se', function () {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($company, $id, 'Koupelna');
+
+    $results = erasureRace($company->id, $id, ['job_site', 'job_title', 'job_agree'], function ($owner) use ($id): void {
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        $owner->table('person_identifiers')->where('person_id', $id)->delete();
+        $owner->table('persons')->where('id', $id)->update(['display_name' => null, 'erased_at' => now()]);
+    }, $job);
+
+    expect(array_column($results, 'code'))->toBe(['person_erased', 'person_erased', 'person_erased'])
+        ->and(Jobs::load($company, $job)->only(['title', 'job_site_address', 'version']))->toBe(['title' => 'Koupelna', 'job_site_address' => null, 'version' => 1]);
+});
+
+it('adresa zakázky, která mezitím přešla na vymazaného zákazníka, se nezapíše', function () {
+    [$company] = Companies::two();
+    $job = Jobs::create($company, $id = People::create($company, 'Petr Malý', '+420777000222'), 'Koupelna');
+    $erased = People::create($company, 'Jana Horáková', '+420777000111');
+
+    // Zápis už přečetl a zamkl původního zákazníka a čeká na zakázku, kterou převádí `ChangeJobCustomer`.
+    $results = erasureRace($company->id, $id, ['job_site'], function ($owner) use ($job, $erased): void {
+        $owner->table('persons')->where('id', $erased)->update(['display_name' => null, 'erased_at' => now()]);
+        $owner->table('jobs')->where('id', $job)->update(['customer_person_id' => $erased]);
+    }, $job);
+
+    expect(array_column($results, 'outcome'))->toBe(['conflict'])
+        ->and(Jobs::load($company, $job)->job_site_address)->toBeNull();
 });

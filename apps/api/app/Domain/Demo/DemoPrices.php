@@ -34,7 +34,7 @@ final readonly class DemoPrices
         $public = str_replace(["\n", '-----BEGIN PUBLIC KEY-----', '-----END PUBLIC KEY-----'], '', $details['key']);
         $deviceId = (string) Str::uuid7();
         $user = Actor::user($userId);
-        $actor = Actor::tradesman($world->companyId, $userId);
+        $actor = Actor::onBehalfOfTradesman($world->companyId, $userId);
         $vat = $world->read(fn () => DefaultVatCode::for(Company::current()->vat_payer));
         self::ok($this->actions->run($user, new RegisterSigningKey($deviceId, Platform::Ios->value, null, $public)));
 

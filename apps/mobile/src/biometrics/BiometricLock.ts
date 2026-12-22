@@ -1,3 +1,4 @@
+import type { ConfirmationMethod } from './biometricTexts';
 import { navigationGuards } from '@/session/navigationGuards';
 import type { Session } from '@/session/Session';
 import type { SecretStore } from '@/storage/SecretStore';
@@ -73,6 +74,9 @@ export class BiometricLock {
   kind(): BiometricKind {
     return this.available ?? 'fingerprint';
   }
+
+  /** Čím se potvrzuje schválení nebo odhlášení zařízení (texty `confirmationTexts`). */
+  confirmationMethod = (): ConfirmationMethod => this.available ?? 'passcode';
 
   /** Načte volbu a schopnosti telefonu při startu. Nikdy nevyhodí. */
   async prepare(): Promise<void> {

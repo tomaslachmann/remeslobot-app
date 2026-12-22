@@ -39,7 +39,10 @@ use Carbon\CarbonImmutable;
  * Provede ho řemeslník (kartou #1568) nebo systém; parťák ho jen navrhne a zákazník nikdy. Odmítnutí:
  * `tradesman_only`, `person_merged` a odmítnutí kroků.
  *
- * TODO(#296): kroky kontaktů, paměti a dohod (díl B) a návrhů (díl C). Do té doby akci nic nevolá.
+ * Musí běžet mimo `UserContext` jednoho člena, jako v exekutoru schválených karet: krok kontaktů prochází všechny členy
+ * firmy a na data kolegy by nedosáhl, takže by skončil výjimkou a nevymazalo by se nic.
+ *
+ * TODO(#296): krok návrhů (díl C). Do té doby akci nic nevolá.
  */
 final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {

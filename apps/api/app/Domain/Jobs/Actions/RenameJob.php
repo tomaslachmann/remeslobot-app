@@ -6,7 +6,6 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\Internal\JobRecords;
@@ -20,7 +19,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * Stejný název nic nemění, ani verzi, ani událost. Název v události není (ADR 0040).
  * Zakázka jiného zákazníka pod stropem brány neprojde (`ConcernsCustomer`), zakázka jiné firmy je 404.
  *
- * Odmítnutí: `invalid_title`, `job_closed`.
+ * Odmítnutí: `invalid_title`, `job_closed`, `person_erased`.
  */
 final readonly class RenameJob implements ConcernsCustomer, ExpectsVersion, FreeForUser
 {
@@ -38,7 +37,7 @@ final readonly class RenameJob implements ConcernsCustomer, ExpectsVersion, Free
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
-        $job = LockedAggregate::find(Job::class, $this->jobId);
+        $job = JobCustomer::lockForText($this->jobId, $this->title);
         AggregateVersion::expect($job, $this->expectedVersion);
         $title = Job::checkedTitle($this->title);
         if (app(JobStatusPolicy::class)->isTerminal($job->status)) {

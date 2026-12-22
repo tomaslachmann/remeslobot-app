@@ -40,8 +40,8 @@ const card = (request?: { requested_at: string }, id: string = vector.proposal_i
 const FIRST = '2026-12-06T09:00:00.000000Z';
 const SECOND = '2026-12-06T09:05:00.000000Z';
 const ANSWER = `${PROPOSALS_PATH}/${vector.proposal_id}/answer`;
-const SHEET = 'Podepíšeš přesně to, co tu vidíš. Telefon se zeptá na obličej nebo kód.';
-const WAITING = 'Čeká na tvůj podpis.';
+const SHEET = 'Potvrdíš přesně to, co tu vidíš. Telefon se zeptá na kód telefonu.';
+const WAITING = 'Čeká na tvoje potvrzení.';
 
 const signer: DeviceSigner = { supported: true, publicKey: async () => 'klic', sign: async () => 'podpis' };
 
@@ -80,7 +80,7 @@ it('po podpisu odejde podepsaná odpověď jako po ťuknutí', async () => {
   const { screen, server, socket } = await conversation(() => [card({ requested_at: FIRST })]);
   await request(socket);
 
-  await tap(buttonNamed(screen, 'Podepsat a schválit'));
+  await tap(buttonNamed(screen, 'Potvrdit a schválit'));
   await settle();
 
   expect(requests(server, 'POST', ANSWER)).toHaveLength(1);
@@ -161,7 +161,7 @@ it('dva podpisy po sobě: dotaz na obličej přepne aplikaci na inactive a po po
   expect(sheetOpen(screen)).toBe(true);
 
   act(() => setAppState('inactive' as never));
-  await tap(buttonNamed(screen, 'Podepsat a schválit'));
+  await tap(buttonNamed(screen, 'Potvrdit a schválit'));
   await settle();
   expect(requests(server, 'POST', ANSWER)).toHaveLength(1);
   act(() => setAppState('active'));

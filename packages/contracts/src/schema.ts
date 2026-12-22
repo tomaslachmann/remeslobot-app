@@ -2231,10 +2231,19 @@ export interface components {
                 unit: "metre" | "square_metre" | "cubic_metre" | "piece" | "package" | "hour" | "day" | "kilogram" | "tonne" | "litre" | "lump_sum" | "kilometre" | "set" | "roll";
                 /** @description Cena za jednotku v haléřích. */
                 unit_price: number;
-                /** @description Kód sazby DPH; neplátce `null`. */
-                vat_code: string | null;
+                /**
+                 * @description Kód sazby DPH; neplátce `null`.
+                 * @enum {string|null}
+                 */
+                vat_code: "reduced" | "standard" | null;
             }[];
         };
+        /**
+         * ChainStepName
+         * @description Jména kroků řetězu na kartě schválení (`payload.command.input.steps[].type` u příkazu `chain`); vstup příkazu je volný JSON. Výčet je otevřený: novější server může poslat i jiný krok a aplikace ho přeskočí.
+         * @enum {string}
+         */
+        ChainStepName: "release_appointment" | "confirm_appointment" | "release_lost_collision" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "ended_time_message";
         /**
          * ChangeNotebookEntryStateRequest
          * @description Ťuknutí na věc v Zápisníku (#1584): cílový stav `done` (odškrtnout), nebo `open` (vrátit); zrušit jde jen větou.
@@ -2243,6 +2252,12 @@ export interface components {
             /** @enum {string} */
             state: "open" | "done";
         };
+        /**
+         * CommandName
+         * @description Jména odložených příkazů karty schválení (`payload.command.type`). Výčet je otevřený: novější server může poslat i jiný příkaz a aplikace pak ukáže jen větu návrhu.
+         * @enum {string}
+         */
+        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "sign_out_device" | "decline_access" | "grant_access" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "adopt_rule_templates";
         /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.

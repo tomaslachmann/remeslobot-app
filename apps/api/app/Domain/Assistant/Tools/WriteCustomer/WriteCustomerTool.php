@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
+use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\PendingNotice;
@@ -133,7 +134,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         return new Tool(self::NAME, $description, json_encode(ToolRun::withAgreement([
             'type' => 'object',
             'properties' => [
-                'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení.'],
+                // TODO(#2064): Hlídač speaks_for v datech nemá (jen rozhovor řemeslníka a scénář zákazníka), takže o něm mluví jako o řemeslníkovi.
+                'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení. '.CustomerVoice::ABOUT_HIM],
                 'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'Čeho se zpráva týká.'],
                 ChannelWish::FIELD => $this->wish->schema(self::CHANNEL),
                 UndeliveredResend::FIELD => ['type' => 'string', 'description' => UndeliveredResend::DESCRIPTION],

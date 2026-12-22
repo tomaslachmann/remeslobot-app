@@ -1,13 +1,16 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Appointments\EndReason;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueDropReason;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\AddJobContact;
@@ -16,16 +19,26 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
+use App\Domain\Proposals\DeviceSignature;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
+use Tests\Support\Proposals;
+use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Quotes;
 
 /*
@@ -39,13 +52,18 @@ use Tests\Support\Quotes;
  * | dokončená nebo dřív uzavřená zakázka | stav i důvod beze změny |
  * | budoucí domluvený termín | zrušený |
  * | termín čekající na zákazníka nebo na řemeslníka, i přesun a termín, jehož čas uplynul | uvolněný |
- * | domluvený termín, který už začal | beze změny |
+ * | vícedenní práce, která začala a má další den před sebou | zrušená celá |
+ * | domluvený termín, jehož poslední část už začala | beze změny |
+ * | čekající otázka řemeslníkovi k termínu z tahu zákazníka | stažená, zákazník se nic nedozví |
+ * | odkaz na nabídku, který čeká na ráno | stažený, ráno neodejde |
  * | odeslaná nabídka, i u zrušené zakázky | odmítnutá; koncept zůstane |
  * | zakázka, kde je jen kontaktní osobou, a její termín | beze změny |
  * | znovuotevření zavřené zakázky, i odesláním nabídky | `person_erased` |
  * | zpráva zákazníkovi, karta, otázka, oznámení, zamyšlení Hlídače | nevznikne žádné, ani později z časovačů |
  */
 uses(CleanDatabase::class);
+
+afterEach(fn () => Outbound::resetClock());
 
 beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
@@ -70,6 +88,15 @@ function moveErasureJob(Appointments $scene, string $jobId, JobStatus $status, ?
 function draftErasureQuote(Appointments $scene, string $jobId): string
 {
     return CompanyActions::string(CompanyActions::run($scene->company, new CreateQuote($jobId, Quotes::content()))->data['quote_id'] ?? null, 'Nabídka nevznikla.');
+}
+
+/** Domluvená práce na dva dny: úterý 10. 11. 8:00 a čtvrtek 12. 11. 8:00. */
+function agreedErasureWork(Appointments $scene): string
+{
+    $id = Appointments::id($scene->hold($scene->tradesman(), [Appointments::slot('2026-11-10 08:00'), Appointments::slot('2026-11-12 08:00')], AppointmentKind::Work));
+    Appointments::ok($scene->confirm($scene->customer(), $id));
+
+    return $id;
 }
 
 function sentErasureQuote(Appointments $scene, string $jobId): string
@@ -149,6 +176,21 @@ dataset('kdo maže', [
     'systém' => [fn (Appointments $scene) => $scene->system()],
 ]);
 
+it('vícedenní práci, která má další den před sebou, zruší celou; po začátku posledního dne ji nechá', function (string $now, array $end) {
+    $scene = Appointments::scene();
+    $work = agreedErasureWork($scene);
+    $this->travelTo(Appointments::at($now));
+
+    eraseSceneCustomer($scene);
+
+    expect(appointmentEnd($scene, $work))->toBe($end);
+})->with([
+    'mezi dny' => ['2026-11-11 10:00', [AppointmentState::Cancelled, EndReason::Cancelled]],
+    'těsně před posledním dnem' => ['2026-11-12 07:59', [AppointmentState::Cancelled, EndReason::Cancelled]],
+    'poslední den začal' => ['2026-11-12 08:00', [AppointmentState::Agreed, null]],
+    'po posledním dni' => ['2026-11-13 10:00', [AppointmentState::Agreed, null]],
+]);
+
 it('zakázka, kde je vymazaný jen kontaktní osobou, i cizí termín zůstanou', function () {
     $scene = Appointments::scene();
     $other = $scene->otherCustomer();
@@ -184,9 +226,14 @@ it('zákazník nedostane žádnou zprávu a řemeslník žádnou kartu ani zamy�
     $scene->agreed(Appointments::slot('2026-11-10 09:00'));
     $agreed = $scene->agreed(Appointments::slot('2026-11-12 09:00'));
     $scene->propose($scene->tradesman(), $agreed, Appointments::slot('2026-11-13 09:00'));
-    $scene->held($scene->customer(), Appointments::slot('2026-11-16 09:00'));
+    $work = agreedErasureWork($scene);
+    $request = $scene->held($scene->customer(), Appointments::slot('2026-11-16 09:00'));
     sentErasureQuote($scene, $scene->jobId);
     $this->travelTo(Appointments::at('2026-11-10 09:30'));
+    // Kurzory konzumentů, které začínají až od teď, vzniknou před otázkou z tahu zákazníka.
+    runErasureConsumers();
+    $turn = Turns::finished($scene->company, AssistantMode::Customer, Proposals::room($scene->company));
+    $question = Proposals::id(Proposals::send($scene->company, Proposals::make('question', ['kind' => 'appointment_request', 'appointment_id' => $request, 'version' => $scene->load($request)->version], $request, subjectType: 'appointment', turnId: $turn)));
     runErasureConsumers();
     $before = erasureNoise($scene);
     $cues = CompanyContext::run($scene->company->id, fn () => AssistantCue::query()->pluck('id')->all());
@@ -201,6 +248,8 @@ it('zákazník nedostane žádnou zprávu a řemeslník žádnou kartu ani zamy�
 
     $new = CompanyContext::run($scene->company->id, fn () => AssistantCue::query()->whereNotIn('id', $cues)->where('subject_type', '!=', 'company')->get());
     expect(erasureNoise($scene))->toBe($before)
+        ->and(appointmentEnd($scene, $work)[0])->toBe(AppointmentState::Cancelled)
+        ->and(Proposals::load($scene->company, $question)->status)->toBe(ProposalStatus::Withdrawn)
         ->and($new)->not->toBeEmpty()
         ->and($new->map(fn (AssistantCue $cue) => [$cue->status, $cue->drop_reason])->unique()->values()->all())->toBe([[CueStatus::Dropped, CueDropReason::SubjectClosed]]);
 })->with('kdo maže');
@@ -218,6 +267,27 @@ it('uzavřenou zakázku vymazaného znovu neotevře řemeslník ani odeslaná na
         ->and($sent->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
         ->and(Quotes::load($scene->company, $draft)->state)->toBe(Quote::DRAFT)
         ->and(Jobs::load($scene->company, $job->id)->only(['status', 'version']))->toBe(['status' => JobStatus::Lost, 'version' => $job->version]);
+});
+
+it('odkaz na nabídku, který čeká na ráno, výmaz stáhne', function () {
+    app()->bind(SignatureVerifier::class, AcceptSignatures::class);
+    InvoiceMessages::realOutbound();
+    $scene = Appointments::scene();
+    $quote = Quotes::load($scene->company, draftErasureQuote($scene, $scene->jobId));
+    Outbound::at('2026-11-09 22:30');
+    $input = CompanyContext::run($scene->company->id, fn () => ['quote_id' => $quote->id, 'expected_version' => $quote->version, ...app(QuoteSentMessage::class)->input($quote)]);
+    $card = Proposals::id(Proposals::raise($scene->company, 'approval', ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input]], $scene->jobId, subjectType: 'job'));
+    Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve'], new DeviceSignature(Proposals::load($scene->company, $card)->payload_hash, Quotes::SIGNED));
+    runErasureConsumers();
+    [$queued] = InvoiceMessages::sent($scene->company);
+
+    eraseSceneCustomer($scene);
+    runErasureConsumers();
+    Outbound::dispatch('2026-11-10 08:00');
+
+    expect(InvoiceMessages::sent($scene->company))->toHaveCount(1)
+        ->and(Outbound::message($scene->company, $queued->id)->status)->toBe(OutboundStatus::Withdrawn)
+        ->and(Quotes::load($scene->company, $quote->id)->state)->toBe(Quote::DECLINED);
 });
 
 it('nad dokončenou zakázkou vymazaného se Bára nezamýšlí', function () {

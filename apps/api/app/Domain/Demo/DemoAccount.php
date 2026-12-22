@@ -56,11 +56,11 @@ final readonly class DemoAccount
 
             $company = CompanyContext::run($companyId, fn () => Company::current());
             if ($company->name !== self::COMPANY_NAME) {
-                self::ok($this->actions->run(Actor::tradesman($companyId, $userId), new RenameCompany(self::COMPANY_NAME, $company->version)));
+                self::ok($this->actions->run(Actor::onBehalfOfTradesman($companyId, $userId), new RenameCompany(self::COMPANY_NAME, $company->version)));
                 $company = CompanyContext::run($companyId, fn () => Company::current());
             }
             if ($company->trade !== self::TRADE) {
-                self::ok($this->actions->run(Actor::tradesman($companyId, $userId), new SetTradeAndRegion(self::TRADE, $company->region, $company->version)));
+                self::ok($this->actions->run(Actor::onBehalfOfTradesman($companyId, $userId), new SetTradeAndRegion(self::TRADE, $company->region, $company->version)));
             }
 
             $homeBase = new HomeBase(self::HOME_BASE_ADDRESS, point: new GeoPoint(self::HOME_BASE_LATITUDE, self::HOME_BASE_LONGITUDE));
@@ -68,7 +68,7 @@ final readonly class DemoAccount
                 ?? throw new RuntimeException('Ukázkový řemeslník není aktivní člen firmy.');
             // Jen když žádné nemá: denní `demo:seed` nesmí přepsat adresu, kterou řemeslník řekl sám.
             if ($member->homeBase() === null) {
-                self::ok($this->actions->run(Actor::tradesman($companyId, $userId), new SetHomeBase($homeBase, $member->version)));
+                self::ok($this->actions->run(Actor::onBehalfOfTradesman($companyId, $userId), new SetHomeBase($homeBase, $member->version)));
             }
 
             return $this->data->seed($companyId, $userId);

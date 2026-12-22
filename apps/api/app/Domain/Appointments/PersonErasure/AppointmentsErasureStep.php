@@ -14,12 +14,15 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
+use Carbon\CarbonImmutable;
 
 /**
  * Krok výmazu člověka pro termíny jeho zakázek (#296, zakladatel 22. 12. 2026: „Říct předem a uzavřít (Doporučeno)“):
- * budoucí domluvený termín se zruší a termín, který čeká na kteroukoli stranu, se uvolní, i když jeho čas už uplynul
- * (nikdo ho nepotvrdí a jeho časovač by se jinak ještě ozval). Domluvený termín, který už začal nebo proběhl
- * ({@see CancelForTradesman::started()}), zůstane: práce se stala. Termíny zakázek, kde je člověk jen kontaktní osobou,
+ * domluvený termín, který má ještě část před sebou, se zruší celý a termín, který čeká na kteroukoli stranu, se uvolní, i když jeho čas už uplynul
+ * (nikdo ho nepotvrdí a jeho časovač by se jinak ještě ozval). Domluvený termín, jehož poslední
+ * část už začala, zůstane: práce se stala. Vícedenní práci uprostřed výmaz zruší i s odpracovanými dny (rozhodl
+ * orchestrátor 22. 12. 2026): řemeslník začatý termín zrušit nemůže ({@see CancelForTradesman::started()}) a zbylé dny by
+ * mu blokovaly kalendář. Termíny zakázek, kde je člověk jen kontaktní osobou,
  * se nemění.
  *
  * Výmaz je krok strany řemeslníka, i když ho spustí systém, proto automat dostane jeho stranu, ne stranu aktéra. Zákazník
@@ -49,7 +52,7 @@ final readonly class AppointmentsErasureStep implements ErasureStep
             foreach ($ids as $id) {
                 $appointment = LockedAggregate::find(Appointment::class, $id);
                 $command = self::COMMANDS[$appointment->state->value] ?? null;
-                if ($command === Command::Cancel && CancelForTradesman::started($appointment)) {
+                if ($command === Command::Cancel && ! self::partAhead($appointment)) {
                     $kept[] = $id;
                 } elseif ($command !== null) {
                     AppointmentStates::apply($context, $appointment, Lifecycle::transition($command, $appointment->state, Side::Tradesman));
@@ -58,9 +61,21 @@ final readonly class AppointmentsErasureStep implements ErasureStep
         }
     }
 
+    /** Má termín část, která teprve začne? */
+    private static function partAhead(Appointment $appointment): bool
+    {
+        foreach ($appointment->parts() as $part) {
+            if ($part->start > CarbonImmutable::now()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @param  list<string>  $personIds
-     * @param  list<string>  $kept  začaté termíny, které zůstanou
+     * @param  list<string>  $kept  termíny bez další části, které zůstanou
      * @return list<string>
      */
     private static function live(array $personIds, array $kept): array

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Events\EventType;
 use App\Domain\Events\TellsConversation;
 use App\Domain\Jobs\Events\JobCreated;
 use Illuminate\Database\Eloquent\Model;
@@ -54,6 +55,13 @@ test('přihlášený typ události čte jen payload: nemá konstruktor, databáz
             ->and(readsBeyondPayload((string) file_get_contents((string) $type->getFileName())))->toBe([], "{$class} smí číst jen payload.");
     }
 });
+
+test('rozhovor ani karty se k rozhovoru nepřihlašují: zpráva a odpověď na kartu v něm už záznam mají', function (string $dir) {
+    $events = array_filter(PhpFiles::classesUnder($dir), fn (string $class) => class_exists($class) && is_subclass_of($class, EventType::class));
+
+    expect($events)->not->toBe([], "V {$dir} nejsou žádné typy událostí, test nic nehlídá.")
+        ->and(toldEventTypes($dir))->toBe([]);
+})->with(['app/Domain/Conversation', 'app/Domain/Proposals']);
 
 it('pozná typ, který sahá jinam než do payloadu', function (string $code, string $read) {
     expect(readsBeyondPayload("<?php\nnamespace App\\Domain\\Jobs;\n{$code}"))->toBe([$read]);

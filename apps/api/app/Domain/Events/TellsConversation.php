@@ -17,6 +17,8 @@ interface TellsConversation extends EventType
      * Závazně (hlídá `tests/Arch/TellsConversationTest`):
      * - Čte jen payload události: typ nemá konstruktor a nesahá do databáze, na Eloquent ani do kontejneru. Popisuje tak
      *   tehdejší úkon, ne dnešní stav agregátu, a nevrátí osobní údaj, protože ten schéma payloadu nepustí.
+     * - Nepřihlašuje se typ z `Domain/Conversation` ani `Domain/Proposals`: zpráva řemeslníka i jeho odpověď na kartu
+     *   v rozhovoru záznam už mají a Bára by se o nich dozvěděla dvakrát.
      *
      * Závazně (hlídá review):
      * - Nevyhazuje výjimku. O události, o které nemá co říct (netýká se rozhovoru), ve výsledku nic není.

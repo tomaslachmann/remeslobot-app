@@ -36,4 +36,4 @@ function RulesBody({ agreements, onChange, now }: AgreementsPartProps) {
   );
 }
 
-export const rulesPart: AgreementsPart = { title: texts.title, Body: RulesBody };
+export const rulesPart: AgreementsPart = { name: 'rules', title: texts.title, Body: RulesBody };

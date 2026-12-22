@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
 import { accessKindOf } from '@/account/accessGrants/kinds/accessKinds';
 import { accessKindTitle, accessKindTitles } from '@/access/AccessKind';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import type { DrawerStep } from '../useSteps';
 import { stepSubject } from './stepSubjects';
 
-const revoked = (access?: string) => stepSubject({ change: 'access_revoked', command: null, message: null, proposal: null, ...(access === undefined ? {} : { access }) } as unknown as DrawerStep).title;
+const revoked = (access?: string) => stepSubject({ change: 'access_revoked', command: null, message: null, proposal: null, ...(access === undefined ? {} : { access }) } as unknown as DrawerStep, defaultAssistant).title;
 
 it('vypnutý přístup pojmenuje druh i tehdy, když ho Účet neukazuje (oznámení, přesměrování hovorů)', () => {
   expect(revoked('calendar')).toBe('Vypnutí přístupu · Kalendář');
@@ -20,7 +21,7 @@ it('starší krok bez druhu i druh nové verze serveru mají jen obecný název'
 it('krok exportu má vlastní název a ikonu stažení, ne „Krok“ (#71)', () => {
   const exported = { change: 'data_exported', command: null, message: null, proposal: null } as unknown as DrawerStep;
 
-  expect(stepSubject(exported)).toEqual({ title: 'Připravila jsem export', icon: 'downloadLine' });
+  expect(stepSubject(exported, defaultAssistant)).toEqual({ title: 'Připravila jsem export', icon: 'downloadLine' });
 });
 
 it('název druhu zná i druh, který Účet neukazuje; neznámý druh nemá nic', () => {

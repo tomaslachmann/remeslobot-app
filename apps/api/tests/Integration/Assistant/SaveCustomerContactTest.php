@@ -390,6 +390,7 @@ it('neznámý zákazník: jméno s kontaktem existující jméno nepřepíše an
         ->and($person->identifiers)->toHaveCount(0);
 });
 
+// Zprávu kontaktní osoby v místnosti zákazníka model nedostane vůbec (#137, `ContactPersonTurnTest`).
 it('bez ověřeného identifikátoru zákazníka v poslední zprávě tahu zůstává zákazník neznámý (#804)', function (Closure $write) {
     $a = Companies::create('Hájek instalatérství');
     $jana = (string) People::run($a, new CreatePerson('Jana Nováková', roles: [PersonRole::Customer], identifiers: [['type' => 'phone', 'value' => '+420777123456'], ['type' => 'email', 'value' => 'jana@example.cz']]))->data['person_id'];
@@ -404,7 +405,6 @@ it('bez ověřeného identifikátoru zákazníka v poslední zprávě tahu zůst
         ->and(People::load($a, $jana)['person']->display_name)->toBe('Jana Nováková')
         ->and(contactNotices($a))->toBe([]);
 })->with([
-    'kontaktní osoba v místnosti zákazníka po zprávě zákazníka' => [fn (Company $a, string $jana) => Rooms::sms($a, '+420602111222', 'Tady manžel, volejte mi.', roomPersonId: $jana)],
     'portál' => [fn (Company $a, string $jana) => Rooms::receive($a, new IncomingMessage('portal', 'portal', (string) Str::uuid7(), 'A kdy přijedete?', senderPersonId: $jana))],
     'e-mail ze zapsané adresy (odesílatel neověřený, TODO #242)' => [fn (Company $a, string $jana) => Rooms::receive($a, new IncomingMessage('email', 'ses', (string) Str::uuid7(), 'Píšu i mailem.', senderAddress: 'jana@example.cz'))],
 ]);

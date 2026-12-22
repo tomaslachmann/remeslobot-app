@@ -59,7 +59,7 @@ afterEach(fn () => Outbound::resetClock());
 
 /**
  * Zákazník v kanálu `$channel` s pěti zahajovanými zprávami: šestá stropem stáhne kartu; `$before` dostane zákazníka před
- * první zprávou. Vrací zákazníka.
+ * první zprávou a zprávy pak navazují na jeho vstup (zahajovaná zpráva kontaktní osobě nejde, #137). Vrací zákazníka.
  *
  * @return array{room: string, input: string, person: string}
  */
@@ -69,7 +69,7 @@ function customerOverLimit(mixed $test, string $channel, ?Closure $before = null
     $customer = Outbound::customer($test->company, $channel);
     $before === null ? null : $before($customer);
     foreach (range(1, 5) as $ignored) {
-        expect(Outbound::send($test->company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant)->ok())->toBeTrue();
+        expect(Outbound::send($test->company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $before === null ? null : $customer['input'])->ok())->toBeTrue();
     }
     Outbound::dispatch('2026-11-03 10:01');
     app(EventConsumers::class)->run();

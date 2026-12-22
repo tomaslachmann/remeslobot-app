@@ -17,6 +17,8 @@ $workers = [
     'watcher' => ['timeout' => 120, 'tries' => 3, 'backoff' => [10, 60, 300]],
     // Ostatní: push, odchozí zprávy, úklid.
     'default' => ['timeout' => 60, 'tries' => 3, 'backoff' => [10, 60, 300]],
+    // Exporty a balíky pro účetní (#1622): skládání archivu trvá a nesmí zdržet zprávy zákazníkům ani push.
+    'exports' => ['timeout' => 180, 'tries' => 3, 'backoff' => [30, 120]],
 ];
 
 /*

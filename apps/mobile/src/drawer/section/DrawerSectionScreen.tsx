@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Segment } from '@/ui/controls/segment/Segment';
 import { EmptyState } from '@/ui/drawer/emptyState/EmptyState';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
+import { forAssistant, useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
@@ -58,6 +59,7 @@ type ViewProps = {
 export function DrawerSectionView({ companyId, section, question, onBack }: ViewProps) {
   const { toggle } = section;
   const [notice, setNotice] = useState<string | null>(null);
+  const assistant = useAssistant();
 
   return (
     <DrawerNoticeProvider value={setNotice}>
@@ -69,7 +71,7 @@ export function DrawerSectionView({ companyId, section, question, onBack }: View
           </View>
         }
       >
-        <PageHeader title={section.title} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
+        <PageHeader title={forAssistant(section.title, assistant)} back={{ label: drawerTexts.backToDrawer, title: drawerTexts.title, onPress: onBack }} />
         {toggle ? <ToggledBody key={`${section.name}:${companyId}`} companyId={companyId} section={section} toggle={toggle} /> : <SectionBody companyId={companyId} section={section} view={null} />}
       </DrawerPage>
     </DrawerNoticeProvider>

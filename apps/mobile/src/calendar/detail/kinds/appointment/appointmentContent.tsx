@@ -21,7 +21,7 @@ type State = components['schemas']['AppointmentState'];
  * Co o termínu říká jeho stav: štítek, jestli se na něj dá navigovat (zrušený a uvolněný termín nikam nevede)
  * a věta dole. Stav, který aplikace nezná (novější server), je bez štítku a bez věty: nic o něm netvrdí.
  */
-type StateLook = { readonly badge: { readonly kind: BadgeKindName; readonly text: string } | null; readonly navigable: boolean; readonly say: string | null };
+type StateLook = { readonly badge: { readonly kind: BadgeKindName; readonly text: string } | null; readonly navigable: boolean; readonly say: DetailContent['say'] };
 
 const stateLooks: Readonly<Record<State, StateLook>> = {
   agreed: { badge: { kind: 'quoteAccepted', text: texts.states.agreed }, navigable: true, say: texts.say.agreed },
@@ -38,7 +38,7 @@ const lookOf = (state: string): StateLook => (Object.hasOwn(stateLooks, state) ?
 const icon = (name: IconName) => <Icon name={name} size={widgetSizes.headerIconSize} tint={colors.text.ink} />;
 
 /** Řádek s ikonou. */
-const iconLine = (key: string, name: IconName, title: string, subtitle?: string): DetailLine => ({ key, leading: icon(name), title, ...(subtitle === undefined ? {} : { subtitle }) });
+const iconLine = (key: string, name: IconName, title: DetailLine['title'], subtitle?: string): DetailLine => ({ key, leading: icon(name), title, ...(subtitle === undefined ? {} : { subtitle }) });
 
 /** Kdy termín je: jedna řádka za každou část („út 3. 11. · 9:00–10:00“), čtečce slovy. */
 const whenOf = ({ parts }: AppointmentData): readonly DetailWhen[] =>
@@ -65,7 +65,8 @@ function proposalLines({ state, proposed_by, hold_expires_at, replaces_appointme
   const hold = hold_expires_at === null ? undefined : texts.holdUntil(`${shortDate(calendarDay(dateOf(hold_expires_at)))} ${clockOf(hold_expires_at)}`);
 
   return [
-    ...(waiting ? [iconLine('proposal', 'clock', texts.proposedBy[proposed_by], hold)] : []),
+    // Navrhovatel, kterého aplikace nezná (novější server), řádek nemá.
+    ...(waiting && Object.hasOwn(texts.proposedBy, proposed_by) ? [iconLine('proposal', 'clock', texts.proposedBy[proposed_by], hold)] : []),
     ...(replaces_appointment_id === null ? [] : [iconLine('replaces', 'calendar', texts.replaces)]),
   ];
 }

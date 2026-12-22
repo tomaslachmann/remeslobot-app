@@ -19,8 +19,9 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Složí archiv exportu ve frontě `default` (#71): projde části jeho druhu ({@see ExportKinds}), zveřejní ZIP,
- * zapíše konec platnosti a řekne to řemeslníkovi ({@see AnnounceExport}).
+ * Složí archiv exportu (#71): projde části jeho druhu ({@see ExportKinds}), zveřejní ZIP, zapíše konec platnosti
+ * a řekne to řemeslníkovi ({@see AnnounceExport}). Běží ve vlastní frontě `exports` (#1622), ať za skládáním nečekají
+ * zprávy zákazníkům a push z fronty `default`.
  * Pokus začíná vždy od prázdného archivu, takže opakování nic nezdvojí. Selhání části úlohu zopakuje; po posledním
  * pokusu vznikne archiv bez ní a výčet chybějícího ji uvede (story #72, UC-1). Když nejde složit ani tak, je export
  * neúspěšný a archiv se smaže.
@@ -28,6 +29,9 @@ use Throwable;
 final class BuildExport implements ShouldQueue
 {
     use Queueable;
+
+    /** Fronta exportů s vlastním workerem (`config/queue.php`, služba `worker-exports`). */
+    public const string QUEUE = 'exports';
 
     /** Kolikrát zkusí oznámení {@see self::failed()} a kolik milisekund mezi pokusy počká. */
     private const int ANNOUNCE_TIMES = 3;
@@ -42,7 +46,10 @@ final class BuildExport implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [30, 120];
 
-    public function __construct(public string $companyId, public string $exportId) {}
+    public function __construct(public string $companyId, public string $exportId)
+    {
+        $this->onQueue(self::QUEUE);
+    }
 
     public function handle(ExportKinds $kinds, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
     {

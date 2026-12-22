@@ -146,6 +146,10 @@ services:
     <<: *worker
     command: php artisan workers:run default
 
+  worker-exports:
+    <<: *worker
+    command: php artisan workers:run exports
+
   # `schedule:work` pouští `schedule:run` každou minutu. Replik může být víc
   # (`docker compose up --scale scheduler=2`): každý příkaz běží za minutu jednou (onOneServer).
   scheduler:

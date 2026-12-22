@@ -3,11 +3,17 @@
 namespace Tests\Support;
 
 use App\Domain\Actions\Action;
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
@@ -17,8 +23,11 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Proposals\AcceptSignatures;
+use Tests\Support\Signatures\DeviceKey;
 
 /**
  * Harness pro testy dohod: potvrzení dohody řemeslníkem přes `Actions::run` a čtení v kontextu firmy.
@@ -45,6 +54,8 @@ final class Rules
     }
 
     /**
+     * Dohodu, která chce podpis (povolení peněz), podepíše vlastní řemeslník s klíčem ({@see self::agreeSigned()}).
+     *
      * @param  array<mixed>  $params
      */
     public static function agree(
@@ -58,11 +69,37 @@ final class Rules
         ?Actor $actor = null,
         string $origin = 'sentence',
     ): Result {
-        return CompanyActions::run(
-            $company,
-            new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes),
-            actor: $actor ?? self::tradesman($company),
-        );
+        $rule = new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes);
+
+        if (self::signs($rule)) {
+            return $actor === null
+                ? self::agreeSigned($company, $rule)
+                : throw new LogicException('Dohodu, která chce podpis, podepisuje v testech řemeslník z agreeSigned(); jiného aktéra pošli přímo přes Actions.');
+        }
+
+        return CompanyActions::run($company, $rule, actor: $actor ?? self::tradesman($company));
+    }
+
+    /** Dohoda, kterou řemeslník podepsal skutečným klíčem svého zařízení, jako po schválené kartě (#1617). */
+    public static function agreeSigned(Company $company, AgreeRule $rule): Result
+    {
+        // Bez členství: druhý pracovník firmy by změnil, komu se nabízí termíny.
+        $user = Companies::user()->id;
+        $approved = new ApprovedCommand($company->id, $user, (string) Str::uuid7(), hash('sha256', 'karta'), new SubjectRef('room', (string) Str::uuid7()), [], ['decision' => 'approve'], 'klic');
+        // Test s falešným ověřením (`AcceptSignatures`) skutečný podpis nepřijme.
+        $signature = app(SignatureVerifier::class) instanceof AcceptSignatures ? Quotes::SIGNED : DeviceKey::registeredFor($user)->sign($approved->signedMessage());
+
+        return app(Actions::class)->run(Actor::tradesman($company->id, $user), AgreeSignedRule::fromApproved($approved, $rule), signature: $signature);
+    }
+
+    /** Chce dohoda podpis? Neplatný vstup ho nechce, odmítne ho až akce. */
+    private static function signs(AgreeRule $rule): bool
+    {
+        try {
+            return $rule->needsSignature();
+        } catch (Rejection) {
+            return false;
+        }
     }
 
     /**

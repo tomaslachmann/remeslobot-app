@@ -3,7 +3,6 @@
 namespace App\Domain\Rules\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Jobs\Job;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
 use App\Domain\Proposals\AgreementCitations;
@@ -11,9 +10,8 @@ use App\Domain\Rules\Events\RuleEnded;
 use App\Domain\Rules\Rule;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
-use App\Domain\Rules\Scopes\Job\JobScopeType;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
-use Illuminate\Database\Eloquent\Builder;
+use App\Domain\Rules\Scopes\ErasedWithPerson;
+use App\Domain\Rules\Scopes\ScopeTypes;
 
 /**
  * Krok výmazu člověka pro dohody s jeho rozsahem a s rozsahem jeho zakázek (#296, zakladatel 22. 12. 2026: „Smazat
@@ -22,11 +20,13 @@ use Illuminate\Database\Eloquent\Builder;
  * stejný rozsah: nahrazení jiný nedovolí a sloučení převede člověka na výsledného. Odkazy karet na verzi se napřed
  * odpojí ({@see AgreementCitations}). Platná dohoda skončí událostí `rule.ended`.
  *
- * Potvrzení i nahrazení dohody člověka drží člověka zamčeného ({@see PersonScopeType::scopeId()}), během výmazu žádná
+ * Potvrzení i nahrazení dohody člověka drží člověka zamčeného (`PersonScopeType::scopeId()`), během výmazu žádná
  * nepřibude. Ukončení dohody člověka nezamyká, počká na zámku dohody.
  */
 final readonly class RulesErasureStep implements ErasureStep
 {
+    public function __construct(private ScopeTypes $scopes) {}
+
     public function name(): string
     {
         return 'rules';
@@ -34,12 +34,7 @@ final readonly class RulesErasureStep implements ErasureStep
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        $scoped = RuleVersion::query()
-            ->where(fn (Builder $about) => $about->where('scope_type', PersonScopeType::NAME)->whereIn('scope_id', $personIds))
-            ->orWhere(fn (Builder $about) => $about->where('scope_type', JobScopeType::NAME)
-                ->whereIn('scope_id', Job::query()->whereIn('customer_person_id', $personIds)->select('id')))
-            ->select('rule_id');
-        $rules = Rule::query()->whereIn('id', $scoped)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $rules = Rule::query()->whereIn('id', $this->ruleIds($personIds))->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         // Zámek verzí počká na kartu, která na některou právě odkazuje cizím klíčem; odpojení ji pak uvidí.
         $versions = RuleVersion::query()->whereIn('rule_id', $rules->keys())->orderBy('id')->lockForUpdate()->get();
         /** @var list<string> $versionIds */
@@ -53,5 +48,25 @@ final readonly class RulesErasureStep implements ErasureStep
         AgreementCitations::detach($versionIds);
         RuleVersion::query()->whereIn('id', $versionIds)->delete();
         Rule::query()->whereIn('id', $rules->keys())->delete();
+    }
+
+    /**
+     * Dohody s rozsahem, který patří k vymazávaným lidem; které rozsahy to jsou, říkají jejich moduly.
+     *
+     * @param  list<string>  $personIds
+     * @return list<string>
+     */
+    private function ruleIds(array $personIds): array
+    {
+        $ids = [];
+        foreach ($this->scopes->all() as $scope) {
+            if ($scope instanceof ErasedWithPerson) {
+                /** @var list<string> $found */
+                $found = RuleVersion::query()->where('scope_type', $scope->name())->whereIn('scope_id', $scope->erasedScopeIds($personIds))->pluck('rule_id')->all();
+                $ids = [...$ids, ...$found];
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 }

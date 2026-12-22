@@ -237,9 +237,9 @@ it('dohody s rozsahem člověka a jeho zakázek zmizí se všemi verzemi, i ty n
     $never = Rules::id(Rules::agree($a, 'never_initiate', 'person', $into, Rules::COMPOSED, ['forbids' => true]));
     CompanyActions::run($a, new RunStatement("update rules set state = 'disabled_auto' where id = ?", [Rules::version($a, $never)->rule_id]));
     $job = Jobs::create($a, $into);
-    $olderJob = Rules::id(Rules::agree($a, 'tone', 'job', $job, 'U Horákové vykej.'));
-    Rules::id(Rules::agree($a, 'tone', 'job', $job, 'U Horákové piš krátce.', supersedes: $olderJob));
-    $kept = [Rules::id(Rules::agree($a, 'tone', 'person', $other, 'Petrovi tykej.')), Rules::id(Rules::agree($a, 'tone', 'job', Jobs::create($a, $other), 'U Petra piš krátce.')), Rules::id(Rules::agree($a, 'tone', 'company', null, 'Piš stručně.'))];
+    $olderJob = Rules::id(Rules::agree($a, 'free', 'job', $job, 'U Horákové vykej.'));
+    Rules::id(Rules::agree($a, 'free', 'job', $job, 'U Horákové piš krátce.', supersedes: $olderJob));
+    $kept = [Rules::id(Rules::agree($a, 'tone', 'person', $other, 'Petrovi tykej.')), Rules::id(Rules::agree($a, 'free', 'job', Jobs::create($a, $other), 'U Petra piš krátce.')), Rules::id(Rules::agree($a, 'tone', 'company', null, 'Piš stručně.'))];
     $keptRows = array_map(fn (string $id) => Rules::stored($a, $id), $kept);
     Rules::id(Rules::agree($b, 'tone', 'person', People::create($b, 'Jana Horáková', '+420777000111'), 'Paní Horákové vykej.'));
     $theirsBefore = [erasureTable($b, 'rules'), erasureTable($b, 'rule_versions')];
@@ -252,7 +252,7 @@ it('dohody s rozsahem člověka a jeho zakázek zmizí se všemi verzemi, i ty n
     expect(array_column(erasureTable($a, 'rule_versions'), 'id'))->toBe($kept)
         ->and(array_map(fn (string $id) => Rules::stored($a, $id), $kept))->toBe($keptRows)
         ->and(array_column(erasureTable($a, 'rules'), 'id'))->toEqualCanonicalizing(array_column($keptRows, 'rule_id'))
-        ->and(array_map(fn (array $event) => $event['payload']['kind'], $ended))->toBe(['tone', 'tone'])
+        ->and(array_map(fn (array $event) => $event['payload']['kind'], $ended))->toBe(['tone', 'free'])
         ->and([erasureTable($b, 'rules'), erasureTable($b, 'rule_versions')])->toBe($theirsBefore);
 });
 

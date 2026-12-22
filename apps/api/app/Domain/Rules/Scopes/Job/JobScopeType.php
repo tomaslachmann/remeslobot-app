@@ -6,10 +6,11 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\Scopes\ErasedWithPerson;
 use App\Domain\Rules\Scopes\ScopeType;
 
 /** Jedna zakázka: nejkonkrétnější rozsah. `scope_id` je ID zakázky; zakázka jiné firmy je 404. */
-final readonly class JobScopeType implements ScopeType
+final readonly class JobScopeType implements ErasedWithPerson, ScopeType
 {
     public const string NAME = 'job';
 
@@ -32,6 +33,15 @@ final readonly class JobScopeType implements ScopeType
         JobCustomer::refuseErased((string) $scopeId);
 
         return AggregateLookup::find(Job::class, (string) $scopeId)->id;
+    }
+
+    /** Zakázky, jejichž zákazníkem je vymazávaný člověk (zakladatel 22. 12. 2026: „Smazat a pohlídat (Doporučeno)“). */
+    public function erasedScopeIds(array $personIds): array
+    {
+        /** @var list<string> $ids */
+        $ids = Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->pluck('id')->all();
+
+        return $ids;
     }
 
     public function covers(string $scopeId, RuleTarget $target): bool

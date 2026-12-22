@@ -98,9 +98,8 @@ final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRet
         $currency = $payment->currency;
         $lines = JobDocuments::lines($document, $currency);
         $rounding = self::rounding($document, $lines, $currency);
-        // TODO(#292): zápis „množství jednotka“ sdílet s `PortalQuote::line()` (portál nabídky, cizí modul, review #2099 L2).
         $spoken = array_map(
-            fn (array $line): string => $line['name'].' ('.Quantity::fromDecimal($line['quantity'])->spoken().' '.Unit::from($line['unit'])->label().', '.$line['total'].')',
+            fn (array $line): string => $line['name'].' ('.Quantity::fromDecimal($line['quantity'])->withUnit(Unit::from($line['unit'])).', '.$line['total'].')',
             array_slice($lines, 0, self::MAX_SPOKEN),
         );
 

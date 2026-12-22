@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { useReduceMotion } from '@/ui/motion/useReduceMotion';
 import { orbSizes } from '@/ui/theme';
 import { orbGeometry } from './orbGeometry';
@@ -17,11 +18,12 @@ type Props = { size: OrbSize; state?: OrbState };
 /**
  * Koule Báry (návrh „Identita“): vždy stejná, to je identita. Když Bára mluví, přemýšlí nebo poslouchá
  * nahrávání, přechod se otáčí a koule dýchá tempem stavu; velikost se mění podle stavu. Při „Omezit pohyb“ se nehýbe.
- * Čtečka přečte „Bára“ a slovo stavu.
+ * Čtečka přečte jméno parťáka firmy (#457) a slovo stavu.
  */
 export function Orb({ size, state = 'silent' }: Props) {
   const diameter = orbSizes[size];
   const look = orbStates[state];
+  const { name } = useAssistant();
   const geometry = useMemo(() => orbGeometry(diameter), [diameter]);
   const reduceMotion = useReduceMotion();
   const play = orbMotion(state, reduceMotion);
@@ -31,7 +33,7 @@ export function Orb({ size, state = 'silent' }: Props) {
     <Animated.View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`Bára, ${look.word}`}
+      accessibilityLabel={`${name}, ${look.word}`}
       style={{ width: diameter, height: diameter, transform: [{ scale: animation.scale }] }}
     >
       <View style={[styles.clip, { borderRadius: diameter / 2 }]}>

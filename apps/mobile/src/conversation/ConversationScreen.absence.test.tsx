@@ -6,6 +6,7 @@ import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, byType, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import type { ConversationDay } from './conversationSource';
 import { absenceTexts } from './absence/absenceTexts';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -52,7 +53,7 @@ it('pryč: pruh říká poslední den, hlavička to samé a čtečka přečte pr
   expect(textsOf(screen)).toContain(STRIP);
   expect(textsOf(screen)).toContain('jsi pryč do pátku 6. 11.');
   expect(byLabel(screen, 'Bára, jsi pryč do pátku 6. 11.')).toBeDefined();
-  expect(buttonNamed(screen, END)?.props.accessibilityHint).toBe(absenceTexts.endHint);
+  expect(buttonNamed(screen, END)?.props.accessibilityHint).toBe(absenceTexts.endHint(defaultAssistant));
 });
 
 const turnDone = (turn: string) => ({ type: 'turn_event', turn_id: turn, event: { type: 'done', stop_reason: 'end_turn' } }) as const;

@@ -1,4 +1,5 @@
 import { countForm, type CountForms } from '@/text/countForm';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 
 const returning: CountForms = {
   zero: 'Žádná zpráva se nevrátí, místnost jen přestane patřit tomuhle člověku.',
@@ -36,8 +37,8 @@ export const unassignTexts = {
     sent: 'Tohle už odešlo a zpátky to nejde:',
     possiblySent: 'Tohle už možná odešlo, jistě to nevím:',
     nothingSent: 'Nevím o žádné odpovědi na tyhle zprávy, která by už odešla.',
-    withdrawn: 'Tyhle Bářiny odpovědi ještě čekají a zastaví se:',
-    nothingWithdrawn: 'Žádná Bářina odpověď na ně nečeká.',
+    withdrawn: ({ forms }: Assistant) => `Tyhle ${forms.possessive_plural} odpovědi ještě čekají a zastaví se:`,
+    nothingWithdrawn: ({ forms }: Assistant) => `Žádné ${forms.possessive_plural} odpovědi na ně nečekají.`,
     ownMessages: 'Zpráva, kterou píšeš sám a ještě čeká na odeslání, se nezastaví.',
   },
   doneTitle: 'Přiřazení je vrácené',
@@ -45,7 +46,7 @@ export const unassignTexts = {
     lead: (count: number) => countForm(count, returned),
     sent: 'Tohle odešlo a zpátky to nejde:',
     possiblySent: 'Tohle možná odešlo, jistě to nevím:',
-    withdrawn: 'Tyhle Bářiny odpovědi se zastavily a neodejdou:',
+    withdrawn: ({ forms }: Assistant) => `Tyhle ${forms.possessive_plural} odpovědi se zastavily a neodejdou:`,
   },
   gone: 'Tohle přiřazení už je vrácené, zprávy jsou zpátky mezi nepřiřazenými.',
   openReturned: 'Otevřít vrácenou místnost',

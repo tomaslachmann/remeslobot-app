@@ -2,6 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, tap, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { barProps, renderBar } from '@/testSupport/askBar';
+import { tomasAssistant } from '@/testSupport/fakeServer';
+import { renderNative } from '@/testSupport/renderNative';
+import { AssistantContext } from '@/ui/identity/assistant/assistantIdentity';
+import { AskBar } from './AskBar';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -91,4 +95,14 @@ it('v klidu lišta nic neohlásí a nic se nehýbe', async () => {
 
   expect(nativeSystem.announcements).toEqual([]);
   expect(nativeSystem.loops.size).toBe(0);
+});
+
+it('lišta v Šuplíku se ptá jménem parťáka firmy ve 2. pádě (#457)', async () => {
+  const bar = await renderNative(
+    <AssistantContext.Provider value={tomasAssistant}>
+      <AskBar {...barProps({ kind: 'search' })} />
+    </AssistantContext.Provider>,
+  );
+
+  expect(field(bar).props.accessibilityLabel).toBe('Zeptej se Tomáše, najde to za tebe');
 });

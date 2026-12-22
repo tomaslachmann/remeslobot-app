@@ -114,11 +114,11 @@ final readonly class PortalQuote
     private static function line(array $line, ?array $computed, string $currency): array
     {
         $unit = is_string($line['unit'] ?? null) ? Unit::tryFrom($line['unit']) : null;
-        $quantity = is_numeric($line['quantity'] ?? null) ? (new Quantity((float) $line['quantity']))->spoken() : '';
+        $quantity = is_numeric($line['quantity'] ?? null) ? new Quantity((float) $line['quantity']) : null;
 
         return [
             'name' => is_string($line['name'] ?? null) ? $line['name'] : '',
-            'quantity' => trim($quantity.' '.($unit?->label() ?? '')),
+            'quantity' => $quantity?->withUnit($unit) ?? ($unit?->label() ?? ''),
             'amount' => is_int($computed['total'] ?? null) ? SpokenAmount::of($computed['total'], $currency) : null,
         ];
     }

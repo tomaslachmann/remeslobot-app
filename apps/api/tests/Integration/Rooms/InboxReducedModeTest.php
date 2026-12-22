@@ -22,6 +22,7 @@ use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Quarantine\QuarantineReplies;
 use Tests\Support\Rooms;
+use Tests\Support\Subscriptions;
 
 /*
  * Karanténa v úsporném režimu a nad tvrdým stropem útraty (#1136, šev 1 a 3, fake model a počet volání): příchozí
@@ -59,8 +60,9 @@ function reducedInboxReceive(Company $company, string $channel): ReceivedMessage
     };
 }
 
-it('v úsporném režimu s jakýmkoli důvodem karanténa model nevolá a zpráva se uloží jako nepřečtená', function (string $reason, string $channel) {
+it('v úsporném režimu s jakýmkoli důvodem karanténa model nevolá a zpráva se uloží jako nepřečtená', function (string $reason, bool $payments, string $channel) {
     $a = Companies::create('Hájek instalatérství');
+    Subscriptions::payments($payments);
     CompanyActions::run($a, SwitchReducedMode::enter($reason));
     $model = FakeModel::swap([]);
 
@@ -70,7 +72,11 @@ it('v úsporném režimu s jakýmkoli důvodem karanténa model nevolá a zpráv
     expect($model->prompts())->toBe([])
         ->and($message->body)->toBe(REDUCED_INBOX_BODY)
         ->and($message->extraction()?->toArray())->toBe(['status' => 'failed']);
-})->with([HardCapReason::NAME, TrialEndReason::NAME, PaymentFailedReason::NAME])->with(['sms', 'email', 'share']);
+})->with([
+    [HardCapReason::NAME, false],
+    [TrialEndReason::NAME, true],
+    [PaymentFailedReason::NAME, true],
+])->with(['sms', 'email', 'share']);
 
 it('nad tvrdým stropem ještě bez přepnutí do úsporného režimu karanténa model nevolá', function (string $channel) {
     $a = Companies::create('Hájek instalatérství');
@@ -104,7 +110,10 @@ it('zprávu z kanálu s karanténou v úsporném režimu i nad tvrdým stropem d
         ->and($turn->last_input_id)->toBe($received->messageId)
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'reduced_mode', customerNotified: true)]);
 })->with([
-    'úsporný režim' => [fn (Company $company) => CompanyActions::run($company, SwitchReducedMode::enter(TrialEndReason::NAME))],
+    'úsporný režim' => [function (Company $company) {
+        Subscriptions::payments();
+        CompanyActions::run($company, SwitchReducedMode::enter(TrialEndReason::NAME));
+    }],
     'nad tvrdým stropem' => [fn (Company $company) => CompanySpends::spentToday($company, 300)],
 ])->with(['sms', 'email', 'share']);
 
@@ -121,6 +130,7 @@ it('pod tvrdým stropem (i nad měkkým) a mimo úsporný režim karanténa pře
 
 it('po návratu z úsporného režimu karanténa zase čte modelem', function () {
     $a = Companies::create('Hájek instalatérství');
+    Subscriptions::payments();
     CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
     CompanyActions::run($a, SwitchReducedMode::leave(TrialEndReason::NAME));
     $model = FakeModel::swap([QuarantineReplies::read()]);

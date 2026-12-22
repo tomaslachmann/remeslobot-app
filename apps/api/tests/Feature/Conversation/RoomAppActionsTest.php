@@ -107,7 +107,7 @@ it('vrácení zprávy: po zprávě, kterou napsal, se hlásí i její vrácení'
 it('odpověď ze schválené karty úkon v aplikaci není, ani když ji řemeslník pustil', function () {
     $customer = Outbound::customer($this->company, 'sms');
     $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Dorazím v pátek.'], null);
-    $card = Proposals::approval($this->company, $customer['room'], ['type' => $command->type, 'input' => $command->input]);
+    $card = Proposals::approval($this->company, $customer['room'], ['type' => $command->name, 'input' => $command->input]);
     Turns::drainEvents();
 
     Proposals::answer($this->company, $this->scene->workerId, $card, ['decision' => 'approve']);

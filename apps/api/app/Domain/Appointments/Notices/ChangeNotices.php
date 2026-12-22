@@ -14,8 +14,8 @@ use App\Domain\Jobs\JobCustomer;
  * od aktéra, o jehož změnách se řemeslník dozvídá ({@see Party::notifiesTradesman()}). Věty mluví o kroku zákazníka nebo
  * systému, takže krok řemeslníka nebo parťáka větu nedostane (review #1329 S1). Větu ukáže složka myšlení
  * (`appointment_changes`) a řemeslníkovi ji řekne myšlení (`notify_tradesman`, #231); konzument oznámení už není. Jen za
- * podnět, který stráž zahodí nebo sloučí do porady, ji pošle kód ({@see SkippedChangeNotice}). Změna termínu vymazaného zákazníka zprávou není (#296): termín ukončil výmaz, ne on.
- * Čte ve firmě volajícího.
+ * podnět, který stráž zahodí nebo sloučí do porady, ji pošle kód ({@see SkippedChangeNotice}). Změna termínu vymazaného
+ * zákazníka zprávou není (#296): termín ukončil výmaz, ne on. Čte ve firmě volajícího.
  */
 final readonly class ChangeNotices
 {

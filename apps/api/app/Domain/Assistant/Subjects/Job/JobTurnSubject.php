@@ -27,7 +27,8 @@ final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject,
     /**
      * Uzavřená je ztracená nebo zrušená zakázka. Dokončená ne: i bez dokladu je to věc, nad kterou
      * se má Bára zamyslet (třeba ještě není vyfakturovaná). Zakázka vymazaného zákazníka (#296) je uzavřená vždy, i
-     * dokončená a s nezaplacenou fakturou: nikomu už psát nejde a doklady vymazaného Bára nevidí (ADR 0040).
+     * dokončená a s nezaplacenou fakturou: nikomu už psát nejde. Nezaplacenou fakturu ukáže dál porada nad celou firmou
+     * (`DocumentItems`, #297).
      */
     public function closedWithoutOpenDocuments(string $subjectId): bool
     {

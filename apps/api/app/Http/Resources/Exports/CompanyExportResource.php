@@ -22,17 +22,28 @@ final class CompanyExportResource extends JsonResource
     public function toArray(Request $request): array
     {
         $export = $this->resource;
-        $downloadable = $export->state === CompanyExport::READY && ! $export->expired();
 
         return [
             'id' => $export->id,
-            'state' => $export->state === CompanyExport::READY && ! $downloadable ? 'expired' : $export->state,
+            /** @var 'preparing'|'ready'|'expired'|'failed' */
+            'state' => $export->expired() ? 'expired' : $export->state,
             'requested_at' => $export->created_at->toIso8601String(),
             'expires_at' => $export->expires_at?->toIso8601String(),
-            'download_url' => $downloadable ? url(URL::temporarySignedRoute(
-                ExportController::ARCHIVE_ROUTE, $export->expires_at, ['company' => $export->company_id, 'export' => $export->id], absolute: false,
-            )) : null,
+            'download_url' => $this->downloadUrl(),
             'missing' => $export->missing,
         ];
+    }
+
+    private function downloadUrl(): ?string
+    {
+        $export = $this->resource;
+        // Konec platnosti má jen hotový export.
+        if ($export->expires_at === null || $export->expired()) {
+            return null;
+        }
+
+        return url()->to(URL::temporarySignedRoute(
+            ExportController::ARCHIVE_ROUTE, $export->expires_at, ['company' => $export->company_id, 'export' => $export->id], absolute: false,
+        ));
     }
 }

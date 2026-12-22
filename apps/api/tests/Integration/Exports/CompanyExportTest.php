@@ -15,6 +15,7 @@ use App\Domain\Exports\Parts\ExportParts;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -285,5 +286,5 @@ it('export jiné firmy databáze nevydá a druhý připravovaný nepustí', func
 
     $row = (array) DB::connection(Connections::OWNER)->table('company_exports')->first();
     expect(fn () => DB::connection(Connections::OWNER)->table('company_exports')->insert(['id' => (string) Str::uuid7()] + $row))
-        ->toThrow(Illuminate\Database\UniqueConstraintViolationException::class);
+        ->toThrow(UniqueConstraintViolationException::class);
 });

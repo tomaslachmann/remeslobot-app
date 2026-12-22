@@ -144,6 +144,7 @@ it('potvrzení termínu z karty odešlo: druhý den ho myšlení k témuž term�
     deliveryThought($scene, AppointmentConfirmedTemplate::NAME, $appointment);
     deliveryApproved($scene, AppointmentConfirmedTemplate::NAME);
 
+    Outbound::dispatch('2026-11-09 10:05');
     Outbound::at('2026-11-10 10:00');
     $model = deliveryThought($scene, AppointmentConfirmedTemplate::NAME, $appointment);
 

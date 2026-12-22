@@ -11,6 +11,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
+use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
@@ -32,7 +33,8 @@ use Illuminate\Database\Eloquent\Builder;
  *   vrácení a tichými hodinami jako každé zařazení ({@see RequeueMessage::confirmedAttempt()}).
  * Před odesláním se přeověří znovu jako každá zpráva: zaplacená faktura ani zákaz kontaktu ji nepustí a co zákazník
  * napíše potom, ji zastaví. Připomínku, která odešla, vrátil ji řemeslník nebo ji zastavilo něco jiného než otázka na
- * platbu, akce nechá být a nic nezařadí: novou pak připraví Bára podle dohody. Text zprávy se nemění.
+ * platbu, akce nechá být a odmítne ({@see self::NOTHING}): karta skončí neprovedená, výsledek jde řemeslníkovi do rozhovoru a
+ * novou připraví Bára tam, podle dohody. Text zprávy se nemění.
  *
  * Třída rizika „na potvrzení“: odpověď řemeslníka na kartě je souhlas a akce běží za něj.
  */
@@ -43,7 +45,10 @@ final readonly class ReleaseInvoiceReminder implements Action, ConcernsCustomer,
 
     public const string REQUEUED = 'requeued';
 
-    public const string NOTHING = 'nothing';
+    /** Kód důvodu, když není co pustit; karta pak skončí neprovedená a Bára to řemeslníkovi řekne v rozhovoru. */
+    public const string NOTHING = 'no_reminder_waiting';
+
+    public const string NOTHING_WAITS = 'U zákazníka nečeká žádná schválená připomínka platby, takže nic neodešlo. Připomínku je potřeba připravit znovu.';
 
     /** @param  string|null  $documentId  faktura z karty; `null` = poslední připomínka zákazníka, ať je ke kterékoli */
     public function __construct(public string $roomId, public ?string $documentId = null) {}
@@ -62,7 +67,7 @@ final readonly class ReleaseInvoiceReminder implements Action, ConcernsCustomer,
             ->when($this->documentId !== null, fn (Builder $reminders) => $reminders->whereRaw(ReminderMessageKey::DOCUMENT_SQL.' = ?', [ReminderMessageKey::keyed((string) $this->documentId)]))
             ->orderByDesc('created_at')->orderByDesc('id')->value('id');
         if (! is_string($latest)) {
-            return ['outcome' => self::NOTHING];
+            throw new Rejection(self::NOTHING, self::NOTHING_WAITS);
         }
         $message = LockedAggregate::find(RoomMessage::class, $latest);
         $now = app(RoomTimeline::class)->clock();
@@ -73,7 +78,7 @@ final readonly class ReleaseInvoiceReminder implements Action, ConcernsCustomer,
             return ['outcome' => self::CONFIRMED, 'message_id' => $message->id];
         }
         if ($message->status !== OutboundStatus::Withdrawn || $message->status_reason !== PaymentQuestionRecheck::NAME) {
-            return ['outcome' => self::NOTHING];
+            throw new Rejection(self::NOTHING, self::NOTHING_WAITS);
         }
 
         return ['outcome' => self::REQUEUED, ...RequeueMessage::confirmedAttempt($context, $message, $now, $now)];

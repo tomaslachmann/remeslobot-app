@@ -45,7 +45,7 @@ final class PaymentChoices
 
     private const string PAID_UNRECORDED = 'Řemeslník potvrdil, že zákazník zaplatil. Úhrada se nezapsala, protože u otázky nebyla jedna určitá faktura: zeptej se řemeslníka, ke které platba patří. Připomínka platby, která čekala na odeslání, neodejde a další neposílej.';
 
-    private const string REMIND_MEANING = 'Řemeslník řekl, že zákazník nezaplatil a máš mu platbu připomenout. Připomínka, kterou už dřív schválil a která neodešla, se tím znovu zařadila a odejde sama: najdeš ji mezi zprávami jako zařazenou. Když tam žádná zařazená není, připrav připomínku teď.';
+    private const string REMIND_MEANING = 'Řemeslník řekl, že zákazník nezaplatil a máš mu platbu připomenout. Připomínka, kterou už dřív schválil a která neodešla, se tím znovu zařadila a odejde sama. Další k ní nepřipravuj a řemeslníka se na ni znovu neptej.';
 
     private const string HOLD_MEANING = 'Řemeslník nechce zákazníkovi platbu zatím připomínat. Připomínka, která čekala na odeslání, neodejde. Novou nepřipravuj, dokud se nestane něco nového: uplyne termín, který zákazník slíbil, nebo si o ni řemeslník řekne.';
 
@@ -147,8 +147,9 @@ final class PaymentChoices
 
     /**
      * Potřebuje Bára po odpovědi `$answer` nad zákazníkem přemýšlet? Ne, když volba všechno vyřídila sama: úhrada se
-     * zapsala, nebo se nemá dít nic. Po „Nezaplatil, připomeň“ ano (připomínku připraví, když žádná schválená nečekala),
-     * po „Zaplatil“ bez faktury taky (zeptá se, ke které platba patří) a po vlastních slovech vždy.
+     * zapsala, schválená připomínka se pustila, nebo se nemá dít nic. Živá zkouška 22. 12. 2026: myšlení po puštěné
+     * připomínce se řemeslníka ptalo znovu. Ano po „Zaplatil“ bez faktury (zeptá se, ke které platba patří) a po
+     * vlastních slovech. Volba, která se neprovedla, jde řemeslníkovi do rozhovoru jako každá neprovedená karta.
      *
      * @param  array<string, mixed>  $payload
      * @param  array<string, mixed>  $answer
@@ -160,7 +161,7 @@ final class PaymentChoices
         }
         $option = $answer['option'] ?? null;
 
-        return $option !== self::HOLD && ! ($option === self::PAID && self::invoiceOf($payload) !== null);
+        return $option === null || ($option === self::PAID && self::invoiceOf($payload) === null);
     }
 
     /**

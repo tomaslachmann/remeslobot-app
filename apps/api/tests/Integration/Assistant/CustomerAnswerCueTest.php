@@ -116,7 +116,6 @@ it('odpověď na otázku na platbu budí myšlení nad místností, jen když po
 
     expect(Proposals::settledCue($this->company, $card)?->only(['subject_type', 'subject_id', 'kind']))->toBe($cues ? ['subject_type' => 'room', 'subject_id' => $this->room, 'kind' => CueKind::Event] : null);
 })->with([
-    'Nezaplatil, připomeň' => [['option' => PaymentChoices::REMIND], true],
     'Zaplatil bez faktury na kartě' => [['option' => PaymentChoices::PAID], true],
     'vlastní slova' => [['text' => 'Pošle to v pátek, do té doby ho nech.'], true],
     'Zatím nepřipomínat' => [['option' => PaymentChoices::HOLD], false],

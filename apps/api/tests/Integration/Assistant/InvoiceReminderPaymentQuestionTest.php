@@ -68,8 +68,7 @@ use Tests\Support\Rooms;
  * | „Zaplatil“ bez faktury na kartě | nic se nezapíše, myšlení se probudí |
  * | „Nezaplatil, připomeň“ před odesláním | schválená připomínka odejde ve svém čase, žádná nová karta |
  * | „Nezaplatil, připomeň“ po stažení připomínky | zařadí se jako nový pokus a odejde, žádná nová karta |
- * | „Nezaplatil, připomeň“ a žádná schválená připomínka nečeká | nic se nezařadí, myšlení se probudí |
- * | „Nezaplatil, připomeň“, ale připomínku zastavilo něco jiného nebo už odešla | nic se nezařadí |
+ * | „Nezaplatil, připomeň“ a žádná schválená připomínka nečeká, zastavilo ji něco jiného nebo už odešla | nic se nezařadí, karta skončí neprovedená |
  * | „Zatím nepřipomínat“ nebo vlastní slova před odesláním | zařazená neodejde; co rozhodl, má Bára ve složce zákazníka i zakázky |
  * | otázka čeká v místnosti sloučené do zákazníkovy | drží stejně; odpověď na ni je ve složce |
  * | otázka, jejíž vyřízení se neprovedlo (stav `failed`) | mezi odpověďmi ve složce není |
@@ -251,10 +250,12 @@ it('Nezaplatil, připomeň pustí schválenou připomínku bez nové karty', fun
 
     expect(array_map(fn ($sent) => $sent->status, InvoiceReminders::messages($this->company, $this->room)))->toBe([OutboundStatus::Sent])
         ->and(Outbound::proposals($this->company))->toHaveCount($cards)
+        // Volba všechno vyřídila sama: myšlení se nebudí, ať se řemeslníka neptá znovu (živá zkouška 22. 12.).
+        ->and(Proposals::settledCue($this->company, $question))->toBeNull()
         ->and(paymentQuestionAnswers($this->company, CueSubject::ROOM, $this->room)[0]['choice'])->toStartWith('Řemeslník řekl, že zákazník nezaplatil a máš mu platbu připomenout.');
 })->with(['před odesláním' => false, 'po stažení' => true])->with(['faktura na kartě' => 'invoice', 'karta bez faktury' => null]);
 
-it('Nezaplatil, připomeň nic nezařadí, když schválená připomínka nečeká, a probudí myšlení', function (Closure $given, array $statuses) {
+it('Nezaplatil, připomeň nic nezařadí, když schválená připomínka nečeká: karta skončí neprovedená', function (Closure $given, array $statuses) {
     $given($this);
     $question = paymentQuestionRaised($this->company, $this->room, $this->invoice);
 
@@ -262,15 +263,16 @@ it('Nezaplatil, připomeň nic nezařadí, když schválená připomínka neček
     $confirmed = fn () => array_map(fn ($message) => $message->confirmed_at?->toIso8601String(), InvoiceReminders::messages($this->company, $this->room));
     $before = $confirmed();
     Outbound::at('2026-11-24 09:10');
-    expect(Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::REMIND])->ok())->toBeTrue();
+    Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::REMIND]);
     InvoiceReminders::consume();
 
-    expect(Proposals::load($this->company, $question)->outcome)->toBe(SettlementOutcome::Answered)
+    expect(Proposals::load($this->company, $question)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(array_map(fn ($message) => $message->status, InvoiceReminders::messages($this->company, $this->room)))->toBe($statuses)
         // Souhlas se neobnovil ani u zprávy, která patří k jiné faktuře, a volba platby se zákazníkovi nepředává.
         ->and($confirmed())->toBe($before)
         ->and(CompanyContext::run($this->company->id, fn () => app(RelayedAnswers::class)->toCustomer(Proposal::query()->findOrFail($question))))->toBeFalse()
-        ->and(Proposals::settledCue($this->company, $question)?->only(['subject_type', 'subject_id']))->toBe(['subject_type' => CueSubject::ROOM, 'subject_id' => $this->room]);
+        // Neprovedená karta mezi odpověďmi ve složce není: výsledek jde řemeslníkovi do rozhovoru.
+        ->and(paymentQuestionAnswers($this->company, CueSubject::ROOM, $this->room))->toBe([]);
 })->with([
     'žádná připomínka' => [fn (object $test) => null, []],
     'připomínka už odešla' => [function (object $test) {

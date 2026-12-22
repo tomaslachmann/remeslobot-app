@@ -12,8 +12,7 @@ fixtures:
     - {phone: '+420602111222', title: Koupelna u Nováka}
   costs:
     - {job: 0, description: Cesta pro dlažbu, total: 200000}
-  messages:
-    - {channel: sms, from: '+420602111222', body: 'Dobrý den, díky, zatím vše v pořádku.'}
+  job_subject: 0 # náklady nese složka zakázky, ne složka místnosti
   cue: true
 decision:
   one_of: [{tool: stay_silent}, {tool: revisit_at}, {tool: notify_tradesman}]

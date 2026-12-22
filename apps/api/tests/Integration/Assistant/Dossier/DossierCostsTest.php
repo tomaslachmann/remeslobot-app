@@ -58,8 +58,8 @@ beforeEach(function () {
     $this->job = DocumentDrafts::job($company);
     $this->act = fn ($action) => CompanyActions::run($company, $action, actor: $this->scene->tradesman());
     $this->spoken = fn (?string $job, string $description = 'Cesta pro dlažbu'): string => CompanyActions::string(($this->act)(new RecordCost(CostOrigin::Spoken, null, $job, null, null, 200000, 'CZK', null, [], $description))->data['cost_id'] ?? null, 'Náklad se nezapsal.');
-    $this->receipt = function (array $items = []) use ($company): string {
-        $photo = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png('Hornbach')), 'company', $company->id, 'communication');
+    $this->receipt = function (array $items = [], string $photoName = 'Hornbach') use ($company): string {
+        $photo = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png($photoName)), 'company', $company->id, 'communication');
         $cost = CompanyActions::string(($this->act)(new RecordCost(CostOrigin::ReceiptPhoto, $photo, $this->job, 'Hornbach Brno', '2026-11-18', 84460, 'CZK', null, []))->data['cost_id'] ?? null, 'Účtenka se nezapsala.');
         if ($items !== []) {
             ($this->act)(new RecordReceiptLines($cost, $photo, array_map(fn (string $name, int $index) => ['position' => $index + 1, 'name' => $name, 'quantity' => '1', 'unit' => 'package', 'unit_price' => 42230, 'total' => 42230, 'unclear' => []], $items, array_keys($items))));
@@ -143,8 +143,9 @@ it('co se do složky nevejde, řekne poslední položka počtem; když se vejde 
     foreach (['Cesta', 'Parkování', 'Pronájem lešení'] as $description) {
         ($this->spoken)($this->job, $description);
     }
-    foreach (range(1, 3) as $ignored) {
-        ($this->receipt)();
+    // Tatáž fotka je tatáž účtenka, proto každá jiná.
+    foreach (['první', 'druhá', 'třetí'] as $photo) {
+        ($this->receipt)(photoName: $photo);
     }
     $of = fn (string $source, int $limit): array => CompanyContext::run($this->scene->company->id, fn () => app($source)->of(['job_id' => $this->job], now()->toImmutable(), $limit));
 

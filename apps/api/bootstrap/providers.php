@@ -24,6 +24,7 @@ use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Email\EmailServiceProvider;
 use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Exports\ExportsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
 use App\Domain\Geocoding\GeocodingServiceProvider;
 use App\Domain\HandoverProtocols\HandoverProtocolsServiceProvider;
@@ -66,6 +67,7 @@ return [
     CustomerPortalServiceProvider::class,
     QuotesServiceProvider::class,
     DocumentsServiceProvider::class,
+    ExportsServiceProvider::class,
     AppointmentsServiceProvider::class,
     DrawerServiceProvider::class,
     RoomsServiceProvider::class,

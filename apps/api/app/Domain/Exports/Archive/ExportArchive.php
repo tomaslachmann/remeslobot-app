@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Domain\Exports\Archive;
+
+use App\Domain\Exports\Parts\ExportPart;
+use LogicException;
+use RuntimeException;
+use ZipArchive;
+
+/**
+ * Rozdělaný ZIP exportu, do kterého zapisují části ({@see ExportPart}). Obsah jde nejdřív do pracovního adresáře na
+ * disku a ZIP ho odtud čte až při zavření, takže velikost exportu neomezuje paměť. Zakládá ho jen {@see ArchiveStore}.
+ *
+ * Jméno v archivu je relativní cesta s lomítky (`documents/2026000015.pdf`). Cesta, která by při rozbalení vedla ven
+ * z cílové složky, a jméno použité podruhé (i s jinou velikostí písmen, na Macu a Windows je to týž soubor) jsou chyba
+ * části, ne tiché přepsání.
+ */
+final class ExportArchive
+{
+    /** Výčet toho, co se do exportu nedostalo; v archivu je, jen když něco chybí. */
+    public const string MISSING_FILE = 'missing.txt';
+
+    /** Jediný soubor archivu firmy, která zatím nemá co exportovat. */
+    public const string EMPTY_FILE = 'empty.txt';
+
+    private const string MISSING_INTRO = "Do exportu se nedostalo:\n";
+
+    private const string EMPTY_TEXT = "Zatím tu nejsou žádná data k exportu.\n";
+
+    private readonly ZipArchive $zip;
+
+    /** @var array<string, true> použitá jména malými písmeny */
+    private array $names = [];
+
+    /** @var list<string> */
+    private array $missing = [];
+
+    /** @param  string  $directory  prázdný pracovní adresář jen pro tento archiv */
+    public function __construct(private readonly string $directory)
+    {
+        $this->zip = new ZipArchive;
+        if ($this->zip->open($this->path(), ZipArchive::CREATE | ZipArchive::EXCL) !== true) {
+            throw new RuntimeException('Archiv exportu nejde založit.');
+        }
+    }
+
+    /** Textový obsah (ISDOC, JSON); v archivu je komprimovaný. */
+    public function addText(string $name, string $contents): void
+    {
+        $staged = $this->reserve($name);
+        if (file_put_contents($staged, $contents) !== strlen($contents)) {
+            throw new RuntimeException('Soubor exportu nejde zapsat na disk.');
+        }
+        $this->add($name, $staged, ZipArchive::CM_DEFLATE);
+    }
+
+    /**
+     * Soubor, který už komprimovaný je (PDF, fotka): v archivu je, jak je. Stream zavře volající.
+     *
+     * @param  resource  $contents
+     */
+    public function addStream(string $name, mixed $contents): void
+    {
+        $staged = $this->reserve($name);
+        $target = fopen($staged, 'xb') ?: throw new RuntimeException('Soubor exportu nejde založit.');
+        try {
+            if (stream_copy_to_stream($contents, $target) === false || ! fflush($target)) {
+                throw new RuntimeException('Soubor exportu nejde zapsat na disk.');
+            }
+        } finally {
+            fclose($target);
+        }
+        $this->add($name, $staged, ZipArchive::CM_STORE);
+    }
+
+    /** Věc, která v exportu měla být a není: jméno v archivu (nebo název části) a důvod pro řemeslníka. */
+    public function missing(string $name, string $reason): void
+    {
+        $this->missing[] = "{$name}: {$reason}";
+    }
+
+    public function missingCount(): int
+    {
+        return count($this->missing);
+    }
+
+    /** Dopíše výčet chybějícího, zavře ZIP a vrátí jeho cestu v pracovním adresáři. */
+    public function finish(): string
+    {
+        if ($this->missing !== []) {
+            $this->write(self::MISSING_FILE, self::MISSING_INTRO."\n".implode("\n", $this->missing)."\n");
+        } elseif ($this->names === []) {
+            $this->write(self::EMPTY_FILE, self::EMPTY_TEXT);
+        }
+        if (! $this->zip->close()) {
+            throw new RuntimeException('Archiv exportu nejde dokončit.');
+        }
+
+        return $this->path();
+    }
+
+    /** Vlastní soubor archivu mimo jména částí. */
+    private function write(string $name, string $contents): void
+    {
+        if (! $this->zip->addFromString($name, $contents)) {
+            throw new RuntimeException('Soubor exportu nejde přidat do archivu.');
+        }
+    }
+
+    /** Ověří a zabere jméno; vrátí cestu, kam obsah patří do zavření archivu. */
+    private function reserve(string $name): string
+    {
+        $segments = explode('/', $name);
+        $key = mb_strtolower($name);
+        if (! mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1F\x7F\\\\:]/', $name) === 1
+            || in_array('', $segments, true) || in_array('.', $segments, true) || in_array('..', $segments, true)
+            || in_array($key, [self::MISSING_FILE, self::EMPTY_FILE], true)) {
+            throw new LogicException('Jméno souboru v exportu není bezpečná relativní cesta.');
+        }
+        if (isset($this->names[$key])) {
+            throw new LogicException('Jméno souboru je v exportu podruhé.');
+        }
+        $this->names[$key] = true;
+
+        return $this->directory.'/'.count($this->names).'.part';
+    }
+
+    private function add(string $name, string $staged, int $method): void
+    {
+        if (! $this->zip->addFile($staged, $name) || ! $this->zip->setCompressionName($name, $method)) {
+            throw new RuntimeException('Soubor exportu nejde přidat do archivu.');
+        }
+    }
+
+    private function path(): string
+    {
+        return $this->directory.'/archive.zip';
+    }
+}

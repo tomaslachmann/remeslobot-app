@@ -67,9 +67,11 @@ final readonly class ReplyRoute
         if (! $route instanceof MessageRoute) {
             return null;
         }
-        // Zařazení by ji zastavilo stejnou kontrolou ({@see CustomerStop::queued()}) se vstupy obsahu `$content`, jak je předá fronta.
+        // Zařazení by ji zastavilo stejnou kontrolou ({@see CustomerStop::queued()}) se vstupy obsahu `$content`, jak je předá
+        // fronta, i s původem pravidel ({@see CustomerStop::rulesOrigin()}, #2064).
         $references = $content->references();
-        $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null);
+        $rules = CustomerStop::rulesOrigin($this->messageOrigins->of($origin), $content->heldAsAssistant());
+        $stop = CustomerStop::queued($route->roomId, $rules, $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null);
 
         return $stop === null ? $route : null;
     }

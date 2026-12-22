@@ -17,14 +17,14 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property string $id
  * @property string $plan
- * @property int $price_point cena tarifu za měsíc v haléřích bez DPH
+ * @property int|null $price_point vylosovaná cena pilotu za měsíc v haléřích bez DPH
  * @property string $currency
  * @property string $billing_period
  * @property int $minutes_included minuty v ceně za měsíc minut
  * @property int $minutes_used_month minuty převzatých hovorů v aktuálním měsíci minut
  * @property int $overage_cap měsíční strop doplatku v haléřích
  * @property CarbonImmutable $minutes_month_start začátek aktuálního měsíce minut
- * @property CarbonImmutable $trial_ends_at
+ * @property CarbonImmutable|null $trial_ends_at
  * @property int $version
  */
 final class Subscription extends Model

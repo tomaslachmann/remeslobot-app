@@ -27,7 +27,7 @@ Zkratka **[A]** u tabulky znamená kořen agregátu: jedna transakce mění prá
 
 ### Uživatelské tabulky (#100)
 
-`users` zpřístupňuje jen ID a jméno, kolegům výhradně přes aktivní členství. `user_identities` je přístupná jen vlastníkovi; aplikace do ní smí jen vkládat identitu, kterou v téže transakci ověřil způsob přihlášení (politika `user_identity_verified` a příznak `app.verified_identity`, #13), měnit ani mazat ne. `UserAction` vlastní uživatel, jeho záznam je v `user_action_invocations`. `memberships` zůstává firemní tabulkou; pozvaný vidí vlastní členství a jen on je smí přijmout. Middleware #13 musí před nastavením firemního kontextu ověřit aktivní členství; výjimkou je úzce vymezené přijetí vlastní čekající pozvánky po ověření uživatele.
+`users` zpřístupňuje jen ID a jméno, kolegům výhradně přes aktivní členství. `user_identities` je přístupná jen vlastníkovi; aplikace do ní smí jen vkládat identitu, kterou v téže transakci ověřil způsob přihlášení (politika `user_identity_verified` a příznak `app.verified_identity`, #13), měnit ani mazat ne. `user_emails` drží neověřený e-mail z registrace, také jen pro vlastníka: kolegové ho nevidí a přihlásit se jím nejde (#210). `UserAction` vlastní uživatel, jeho záznam je v `user_action_invocations`. `memberships` zůstává firemní tabulkou; pozvaný vidí vlastní členství a jen on je smí přijmout. Middleware #13 musí před nastavením firemního kontextu ověřit aktivní členství; výjimkou je úzce vymezené přijetí vlastní čekající pozvánky po ověření uživatele.
 
 ## 2. Firma a přístupy
 
@@ -37,9 +37,11 @@ erDiagram
   users ||--o{ memberships : ""
   users ||--o{ devices : ""
   users ||--o{ user_identities : ""
+  users ||--o| user_emails : ""
   users ||--o{ user_action_invocations : ""
   companies ||--|| subscriptions : ""
   companies ||--o{ access_grants : ""
+  companies ||--o{ company_exports : ""
   companies ||--o{ number_series : ""
 ```
 
@@ -48,6 +50,7 @@ erDiagram
 | `companies` [A] | `slug` (výloha), `ico`, `vat_payer`, `price_basis` (`net`, `gross`; jeden na firmu, výchozí `net`, #526), `timezone` (IANA), `trade` (obor), `region` (kde firma pracuje, #571; není to telefonní region), `assistant_name`, `assistant_voice`, `mode` (`trial`, `active`, `reduced`) | `slug` unikátní globálně |
 | `users` | `name` | ostatním členům viditelné jen ID a jméno |
 | `user_identities` | `user_id`, `kind`, `identifier`, `verified_at` | jen vlastník; ověřený identifikátor je unikátní pro druh; neověřený nelze použít k přihlášení |
+| `user_emails` | `user_id`, `email` | jen vlastník; nejvýš jeden na uživatele, malými písmeny, neověřený a neunikátní; povinný u registrace telefonem, účet z Apple a Google ho mít nemusí (#210) |
 | `user_action_invocations` | `user_id`, `actor_kind`, `actor_id`, `command_type`, `input`, `idempotency_key`, `outcome`, `result` | uživatelský záznam, RLS podle vlastníka; idempotence v rámci uživatele |
 | `company_bank_accounts` | `prefix`, `number`, `bank_code` (české číslo bez nul zleva), `iban` (dopočtený), `is_default`, `removed_at` (odebraný účet, #82) | IBAN patří k číslu (CHECK včetně modulo 97); nejvýš jeden výchozí na firmu (částečný unikát); IBAN unikátní ve firmě jen mezi neodebranými, takže odebraný účet jde přidat znovu; odebraný nesmí být výchozí (CHECK) a nikde se nenabízí; mění ho jen vlastník s podpisem zařízení a chrání ho verze firmy; vystavené doklady nesou vlastní snímek účtu (`supplier_snapshot.bank_account`), odebrání je nemění (#271, #82) |
 | `memberships` | `user_id`, `role` (`owner`, `member`), `state` (`pending`, `active`) | přijetí jen pozvaným; pilot: jeden owner na firmu |
@@ -55,11 +58,12 @@ erDiagram
 | `access_tokens` | `user_id`, `device_id`, `token_hash`, `last_used_at` | jen SHA-256 tokenu; token patří zařízení téhož uživatele (složený cizí klíč); vyprší po 90 dnech nečinnosti a použití ho prodlouží (rozhodnutí zakladatele v #13, `sign_in.token`); nové přihlášení na zařízení jeho dřívější tokeny smaže |
 | `user_consents` | `user_id`, `kind`, `version`, `given_at` | povinné souhlasy z registru při registraci, s verzí textu |
 | `user_document_views` | `user_id`, `kind`, `version`, `content_hash`, `language`, `offered_at`, `opened_at` | zobrazení dokumentu k přečtení (informace o zpracování údajů) při registraci: znění nabídnuté odkazem a zvlášť otevřené, aspoň jeden čas; jedno znění na řádek (unikát s jazykem); ne souhlas, nic neblokuje; jen vydané znění, i starší verze (#178); po registraci zapíše přihlášený uživatel otevření (`POST /me/document-views`), opakované otevření téhož znění jen posune `opened_at` (#342) |
-| `sign_in_codes` | `phone_hash`, `code_hash`, `expires_at`, `sent_at`, `sent_count`, `sent_window_start` | technická tabulka bez RLS; jen HMAC otisky; denní strop SMS na číslo; retence `sign-in:prune` |
+| `sign_in_codes` | `address_hash` (telefon nebo e-mail podle kanálu, #210), `code_hash`, `expires_at`, `sent_at`, `sent_count`, `sent_window_start` | technická tabulka bez RLS; jen HMAC otisky; denní strop kódů na adresu; retence `sign-in:prune` |
 | `sign_in_locks` | `key_hash`, `failed_attempts`, `window_start`, `locked_until` | technická tabulka bez RLS; zámky špatných kódů podle otisku klíče: 5 pokusů zamkne číslo pro adresu (IPv6 /64) a pro zařízení, 20 za hodinu ze všech adres ho zamkne pro všechny, vždy na 15 min (rozhodnutí zakladatele v #13) |
 | `sign_in_nonces` | `nonce_hash`, `expires_at` | technická tabulka bez RLS; jednorázový nonce pro Apple a Google (jen otisk); retence `sign-in:prune` |
-| `subscriptions` [A] | `plan` (modul tarifu), `price_point` (měsíční cena v haléřích bez DPH), `currency`, `billing_period` (modul období: `month`, `year`), `minutes_included` (za měsíc minut), `minutes_used_month`, `overage_cap` (měsíční strop doplatku, haléře), `minutes_month_start` (začátek aktuálního měsíce minut), `trial_ends_at` | právě jedno na firmu (UNIQUE `company_id`, vzniká s firmou při registraci, #317); minuty a strop doplatku jsou měsíční a měsíc minut je nezávislý na období platby (i při roční platbě se minuty nulují každý měsíc); minuty se počítají z hovorů, ne ručně; cenový bod dává vyvážený los (nejméně obsazený bod tarifu, shoda losem; počty přes firmy jen úzkou funkcí `subscription_price_point_counts`); stav firmy je `companies.mode`; firmám založeným před migrací se předplatné nedoplňuje, protože existují jen vývojová data (rozhodnutí v #317) |
+| `subscriptions` [A] | `plan` (modul tarifu), `price_point` (měsíční cena pilotu v haléřích bez DPH, NULL u bezplatného pilotu a nových předplatných po pilotu), `currency`, `billing_period` (modul období: `month`, `year`), `minutes_included` (za měsíc minut), `minutes_used_month`, `overage_cap` (měsíční strop doplatku, haléře), `minutes_month_start` (začátek aktuálního měsíce minut), `trial_ends_at` (NULL v pilotu) | právě jedno na firmu (UNIQUE `company_id`, vzniká s firmou při registraci, #317); minuty a strop doplatku jsou měsíční a měsíc minut je nezávislý na období platby (i při roční platbě se minuty nulují každý měsíc); minuty se počítají z hovorů, ne ručně; cenový bod dává jen v placeném pilotu vyvážený los (nejméně obsazený bod tarifu, shoda losem; počty přes firmy jen úzkou funkcí `subscription_price_point_counts`); stav firmy je `companies.mode`; firmám založeným před migrací se předplatné nedoplňuje, protože existují jen vývojová data (rozhodnutí v #317) |
 | `access_grants` [A] | `kind` (modul druhu: v pilotu `notifications`, `calendar`, `contacts`, `call_forwarding`; `mailbox`, `bank`, `location`, `gallery` až se svou funkcí), `user_id` (komu patří; prázdné = firmě), `state` (`offered`, `granted`, `declined`, `revoked`), `snoozed_until` | jeden záznam na `(company, kind, user_id)` (unikát `nulls not distinct`); komu přístup patří, určí modul druhu: přístup telefonu členovi, který ho dal, přesměrování hovorů a banka firmě (#77); „Teď ne“ = `declined` + `snoozed_until` za 14 dní, odebrání = `revoked` se stejným klidem (CHECK: odložení jen u `declined` a `revoked`); udělí jen uživatel sám, parťák jen nabídne; odebrání smaže data druhu (kontakty: hashe) |
+| `company_exports` | `requested_by`, `state` (`preparing`, `ready`, `failed`), `missing` (kolik věcí se do archivu nedostalo), `ready_at`, `expires_at` | export dat firmy (#71); nejvýš jeden připravovaný na firmu (částečný unikát); `ready_at` a `expires_at` má právě hotový (CHECK); zapisuje se jen akcemi `StartExport` a `FinishExport`; archiv je dočasný soubor na soukromém disku (`files.root/exports`) a po 24 hodinách ho smaže `exports:clean`, řádek zůstává; cizí klíče na `companies` a `memberships` jsou `restrict` |
 
 ---
 

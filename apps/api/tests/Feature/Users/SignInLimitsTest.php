@@ -1,7 +1,7 @@
 <?php
 
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
-use App\Domain\Sms\SmsDailyCap;
+use App\Domain\Users\Codes\Channels\CodeChannels;
 use App\Domain\Users\Methods\Phone\PhoneCodes;
 use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
@@ -92,7 +92,7 @@ it('nad database store strop počítá jen kód, který odešel, a provozovatele
     };
     // Zápočet v transakci, která se vrátí, strop nespotřebuje.
     expect(fn () => Transaction::run(function () {
-        SmsDailyCap::take();
+        app(CodeChannels::class)->get('sms')->dailyCap()->take();
 
         throw new RuntimeException('rollback');
     }))->toThrow(RuntimeException::class);
@@ -135,4 +135,41 @@ it('různé zápisy téhož čísla sdílí jeden zámek', function () {
         SignIns::withCode($this, $notation, $wrong)->assertStatus(422)->assertJsonPath('code', 'invalid_code');
     }
     SignIns::withCode($this, '+420 777 555 111', $wrong)->assertStatus(429)->assertJsonPath('code', 'locked');
+});
+
+it('kód odmítnutý kvůli odstupu globální denní strop nespotřebuje', function () {
+    config(['sign_in.limits.codes_per_day' => 2]);
+    $phone = SignIns::freshPhone();
+
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    SignIns::requestCode($this, $phone)->assertStatus(429)->assertJsonPath('code', 'too_soon');
+    SignIns::requestCode($this, SignIns::freshPhone())->assertStatus(202);
+});
+
+it('kód poslaný před zámkem čísla pro všechny neplatí ani po jeho skončení', function () {
+    config(['sign_in.lock.phone_attempts' => 2, 'sign_in.lock.phone_window_seconds' => 60, 'sign_in.lock.seconds' => 60]);
+    $phone = SignIns::freshPhone();
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    $code = SignIns::lastCode($phone);
+    $wrong = $code === '000000' ? '111111' : '000000';
+
+    SignIns::withCode($this, $phone, $wrong)->assertStatus(422);
+    SignIns::withCode($this, $phone, $wrong)->assertStatus(429)->assertJsonPath('code', 'locked');
+    $this->travel(61)->seconds();
+
+    SignIns::withCode($this, $phone, $code, SignIns::CONSENTS)->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+});
+
+it('úspěšné přihlášení nevynuluje špatné kódy započtené číslu ze všech adres', function () {
+    config(['sign_in.lock.phone_attempts' => 3]);
+    $phone = SignIns::freshPhone();
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    $wrong = fn (): string => SignIns::lastCode($phone) === '000000' ? '111111' : '000000';
+    foreach (range(1, 2) as $_) {
+        SignIns::withCode($this, $phone, $wrong())->assertStatus(422);
+    }
+    SignIns::withCode($this, $phone, SignIns::lastCode($phone), SignIns::CONSENTS)->assertCreated();
+
+    SignIns::requestCode($this, $phone)->assertStatus(202);
+    SignIns::withCode($this, $phone, $wrong())->assertStatus(429)->assertJsonPath('code', 'locked');
 });

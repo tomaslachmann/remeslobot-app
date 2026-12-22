@@ -6,6 +6,11 @@ use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Subscriptions\Actions\StartSubscription;
 use App\Domain\Subscriptions\Events\BillingPeriodChosen;
 use App\Domain\Subscriptions\Events\SubscriptionStarted;
+use App\Domain\Subscriptions\Payments\Live\LivePayments;
+use App\Domain\Subscriptions\Payments\PaymentModes;
+use App\Domain\Subscriptions\Payments\PaymentSettings;
+use App\Domain\Subscriptions\Payments\Pilot\PilotPayments;
+use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Domain\Subscriptions\Periods\BillingPeriods;
 use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
 use App\Domain\Subscriptions\Periods\Year\YearlyBilling;
@@ -18,6 +23,8 @@ use Illuminate\Support\ServiceProvider;
 /** Modul předplatného (#317): tarify, období platby, los cenového bodu a typy událostí. */
 final class SubscriptionsServiceProvider extends ServiceProvider
 {
+    public const string PAYMENTS = 'subscriptions.payment_modes';
+
     public const string PLANS = 'subscriptions.plans';
 
     public const string BILLING_PERIODS = 'subscriptions.billing_periods';
@@ -29,6 +36,12 @@ final class SubscriptionsServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->app->tag([PilotPayments::class, LivePayments::class], self::PAYMENTS);
+        PaymentModes::bind($this->app, self::PAYMENTS);
+        $this->app->bind(SubscriptionPayments::class, fn () => app(PaymentModes::class)->get(
+            PaymentSettings::enabled() ? LivePayments::NAME : PilotPayments::NAME,
+        ));
+
         $this->app->tag([AssistantPlan::class], self::PLANS);
         Plans::bind($this->app, self::PLANS);
         $this->app->tag([MonthlyBilling::class, YearlyBilling::class], self::BILLING_PERIODS);
@@ -36,5 +49,13 @@ final class SubscriptionsServiceProvider extends ServiceProvider
         $this->app->bind(PricePointDraw::class, BalancedPricePointDraw::class);
 
         $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class], EventsServiceProvider::TYPES);
+    }
+
+    public function boot(): void
+    {
+        PaymentSettings::freeIdentity();
+        if (PaymentSettings::enabled()) {
+            PaymentSettings::monthlyPrice();
+        }
     }
 }

@@ -7,6 +7,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\Subscriptions\Actions\ChooseBillingPeriod;
 use App\Domain\Subscriptions\Actions\StartSubscription;
+use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
 use App\Domain\Subscriptions\Plans\Assistant\AssistantPlan;
 use App\Domain\Subscriptions\Plans\Plan;
@@ -19,6 +20,11 @@ use Illuminate\Support\Str;
 /** Předplatné v testech (#317): založení jako při registraci, volba období za vlastníka, čtení a řádek pro přímý zápis. */
 final class Subscriptions
 {
+    public static function payments(bool $enabled = true): void
+    {
+        config([SubscriptionPayments::CONFIG => $enabled, 'subscriptions.monthly_price' => 49_900]);
+    }
+
     public static function start(Company $company, string $plan = AssistantPlan::NAME, string $period = MonthlyBilling::NAME): Result
     {
         return CompanyActions::run($company, new StartSubscription($plan, $period));

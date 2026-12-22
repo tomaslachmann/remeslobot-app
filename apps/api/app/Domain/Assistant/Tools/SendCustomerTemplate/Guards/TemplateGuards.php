@@ -63,9 +63,10 @@ final readonly class TemplateGuards
      * Proč zpráva se šablonou `$template` do místnosti `$room` z myšlení neodejde, nebo `null`; `$jobId` je zakázka
      * z ohniska tahu ({@see self::initiating()}). Čte ve firmě tahu.
      * Stejná šablona téhož dne se počítá v jakémkoli stavu: zprávu, kterou řemeslník vrátil nebo strop stáhl, tah
-     * ten den znovu neposílá. Jen zpráva, kterou přeověření stáhlo, protože její obsah přestal platit, se nepočítá
-     * ({@see Rechecks::withoutStale()}): omluvu s časem, který mezitím obsadili, nahradí omluva s jinými časy hned
-     * (review #1349 S2).
+     * ten den znovu neposílá. Jen zpráva, kterou přeověření stáhlo, protože její obsah přestal platit, nebo kterou fronta
+     * stáhla neodeslanou po její platnosti, se nepočítá ({@see Rechecks::withoutStale()}): omluvu s časem, který mezitím
+     * obsadili, nahradí omluva s jinými časy hned (review #1349 S2) a připomínku, která do lhůty neodešla, po „Ještě
+     * počkat“ připomínka s novou lhůtou (#231).
      */
     public function refusal(AssistantTurn $turn, string $room, string $template, ?string $jobId): ?string
     {

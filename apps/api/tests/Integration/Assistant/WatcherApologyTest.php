@@ -11,6 +11,7 @@ use App\Domain\Appointments\Releases\ApologyNoSlotsTemplate;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Appointments\Templates\AlternativeTimes;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
+use App\Domain\Appointments\Templates\SlotsMember;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
@@ -46,6 +47,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WatcherThoughts;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Risk\GrantedAreas;
 
@@ -65,7 +67,9 @@ use Tests\Support\Risk\GrantedAreas;
  * | dva jiné časy kalendář nemá a otázka chybí | `apology_no_slots` odmítnuta (`TRADESMAN_UNAWARE`, review #1349 S1) |
  * | omluva se dvěma časy čeká na ráno, čas mezitím obsadí | stažená (`offered_slots_taken`), týž den odejde nová s jinými časy, třetí odmítnuta (`SAME_TODAY`, review #1349 S2, L1) |
  * | obnovený tah po změně kalendáře | týž klíč, druhá omluva nevznikne (review #1349 L2) |
- * | přeověření: obsazený první nebo jen druhý čas, klíč bez uvolněného termínu | stažená / stažená / nechá být (`TODO(#231)`, review #1349 kolo 3) |
+ * | přeověření: obsazený první nebo jen druhý čas, i u zprávy s klíčem bez uvolněného termínu | stažená: člena nese řádek zprávy, ne klíč (review #1349 kolo 3 L1) |
+ * | přeověření: zpráva s časy bez člena v řádku, nebo s členem jiné firmy | stažená (nejde ověřit); ve firmě toho člena platí |
+ * | přeověření: zpráva bez nabízených časů | nechá být |
  * | tvrzení jiných časů přijde obráceně | řádek nese oba časy s konci popořadě |
  * | adresa termínu z `ref` pozorování (`appointments/uuid`), nebo špatný tvar | `alternative_slots` i omluva ji vezmou; špatný tvar `MALFORMED` / `CLAIMS` (živé ověření #1349) |
  * | kalendář má jen jeden jiný čas | `alternative_slots` s radou (`FEWER`), `apology_two_slots` odmítnuta (`NO_SLOTS`) |
@@ -283,7 +287,7 @@ it('omluva se dvěma časy čeká na ráno a jeden čas mezitím obsadí: stáhn
         ->and($waiting[0]->claims)->toEqual([['kind' => 'alternative_times', 'slots' => [
             ['start' => '2026-11-13T08:00:00+01:00', 'end' => '2026-11-13T09:00:00+01:00'],
             ['start' => '2026-11-16T08:00:00+01:00', 'end' => '2026-11-16T09:00:00+01:00'],
-        ]]])
+        ]], ['kind' => 'slots_member', 'user_id' => $scene->workerId]])
         ->and(Outbound::message($scene->company, $waiting[0]->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('offered_slots_taken')
         // Obě omluvy téhož dne: druhá prošla pojistkou „jednou za den“ jen proto, že první stáhlo přeověření.
         ->and($again)->toHaveCount(1)
@@ -330,23 +334,53 @@ it('jen jeden jiný čas v kalendáři: omluva se dvěma časy neodejde', functi
         ->and(apologies($scene))->toBe([]);
 });
 
-it('přeověření nabízených časů: zpráva neodejde, když obsadili kterýkoli z nich; bez uvolněného termínu v klíči ji nechá být', function (?string $busy, bool $keyed, bool $valid) {
+/** Zpráva s nabízenými časy čtvrtek 12. 11. 12:00 a pátek 13. 11. 8:00 a tvrzeními `$extra` v řádku, s klíčem `$key`. */
+function offeringMessage(array $extra, string $key = 'turn:call'): RoomMessage
+{
+    $times = AlternativeTimes::in(Timezone::fromName('Europe/Prague'), Appointments::slot('2026-11-12 12:00'), Appointments::slot('2026-11-13 08:00'));
+
+    return new RoomMessage(['idempotency_key' => $key, 'claims' => [$times->recorded(), ...$extra]]);
+}
+
+it('přeověření nabízených časů bere člena z řádku zprávy, ne z klíče: zpráva neodejde, když obsadili kterýkoli z časů', function (?string $busy, bool $keyed, bool $valid) {
     $scene = Appointments::scene();
     $id = expiredHold($scene);
     if ($busy !== null) {
         $scene->calendarRow('busy_times', ['source' => 'said', 'during' => $busy]);
     }
-    $times = AlternativeTimes::in(Timezone::fromName('Europe/Prague'), Appointments::slot('2026-11-12 12:00'), Appointments::slot('2026-11-13 08:00'));
-    $message = new RoomMessage(['idempotency_key' => $keyed ? AppointmentMessageKey::released('turn:call', $id) : 'turn:call', 'claims' => [$times->recorded()]]);
+    $message = offeringMessage([SlotsMember::of($scene->workerId)->recorded()], $keyed ? AppointmentMessageKey::released('turn:call', $id) : 'turn:call');
 
     expect(CompanyContext::run($scene->company->id, fn () => app(SlotsStillFreeRecheck::class)->stillValid($message)))->toBe($valid);
 })->with([
     'oba časy volné' => [null, true, true],
+    'oba časy volné, klíč bez uvolněného termínu' => [null, false, true],
     'obsazený jen první' => ['[2026-11-12 12:00+01,2026-11-12 13:00+01)', true, false],
     'obsazený jen druhý' => ['[2026-11-13 08:00+01,2026-11-13 09:00+01)', true, false],
-    // TODO(#231): člen z řádku zprávy, ne z klíče; pak i tady `false`.
-    'obsazený, ale klíč bez uvolněného termínu' => ['[2026-11-13 08:00+01,2026-11-13 09:00+01)', false, true],
+    'obsazený, klíč bez uvolněného termínu' => ['[2026-11-13 08:00+01,2026-11-13 09:00+01)', false, false],
 ]);
+
+it('přeověření nabízených časů: zprávu s časy bez člena v řádku ověřit nejde a neodejde; zprávy bez časů se netýká', function () {
+    $scene = Appointments::scene();
+    $id = expiredHold($scene);
+    $valid = fn (RoomMessage $message): bool => CompanyContext::run($scene->company->id, fn () => app(SlotsStillFreeRecheck::class)->stillValid($message));
+
+    expect($valid(offeringMessage([], AppointmentMessageKey::released('turn:call', $id))))->toBeFalse()
+        ->and($valid(offeringMessage([['kind' => SlotsMember::KIND, 'user_id' => 'někdo']])))->toBeFalse()
+        ->and($valid(new RoomMessage(['idempotency_key' => AppointmentMessageKey::released('turn:call', $id), 'claims' => [SlotsMember::of($scene->workerId)->recorded()]])))->toBeTrue()
+        ->and($valid(new RoomMessage(['idempotency_key' => 'turn:call', 'claims' => null])))->toBeTrue();
+});
+
+it('přeověření nabízených časů drží hranici firmy: s členem jiné firmy zpráva neodejde, v jeho firmě platí', function () {
+    $scene = Appointments::scene();
+    expiredHold($scene);
+    $other = Appointments::scene(Companies::create('Novák instalace'), '777999888');
+    $recheck = fn (Appointments $in, Appointments $member): bool => CompanyContext::run($in->company->id, fn () => app(SlotsStillFreeRecheck::class)->stillValid(offeringMessage([SlotsMember::of($member->workerId)->recorded()])));
+
+    expect($recheck($scene, $other))->toBeFalse()
+        ->and($recheck($other, $scene))->toBeFalse()
+        ->and($recheck($other, $other))->toBeTrue()
+        ->and($recheck($scene, $scene))->toBeTrue();
+});
 
 it('tvrzení jiných časů nese v řádku oba časy i s konci popořadě, i když přišly obráceně', function () {
     $later = Appointments::slot('2026-11-13 08:00', 120);

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rooms\Outbound\Rechecks;
 
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Registry\NamedRegistry;
@@ -18,13 +19,16 @@ final class Rechecks extends NamedRegistry
      * Zprávy `$messages` bez těch, které přeověření stáhlo, protože jejich obsah přestal platit: neodešly by ani se
      * souhlasem řemeslníka ({@see Recheck::askOnRetry()}). Taková zpráva zákazníkovi nic neřekla, takže se nepočítá
      * jako „tohle už dostal“ a zpráva o novém stavu odejít smí (review #1349 S2: omluva, které mezitím obsadili čas).
+     * Stejně se nepočítá zpráva, kterou fronta stáhla neodeslanou po její platnosti ({@see ClaimMessage::PAST_VALID_UNTIL},
+     * taky bez „Poslat i tak?“): připomínku termínu, která do lhůty neodešla, nahradí po „Ještě počkat“ připomínka
+     * s novou lhůtou ještě týž den (#231).
      *
      * @param  Builder<RoomMessage>  $messages
      * @return Builder<RoomMessage>
      */
     public function withoutStale(Builder $messages): Builder
     {
-        $stale = array_map(fn (Recheck $recheck): string => $recheck->name(), array_values(array_filter($this->all(), fn (Recheck $recheck): bool => ! $recheck->askOnRetry())));
+        $stale = [ClaimMessage::PAST_VALID_UNTIL, ...array_map(fn (Recheck $recheck): string => $recheck->name(), array_values(array_filter($this->all(), fn (Recheck $recheck): bool => ! $recheck->askOnRetry())))];
 
         return $messages->where(fn (Builder $query) => $query->where('status', '!=', OutboundStatus::Withdrawn)->orWhereNull('status_reason')->orWhereNotIn('status_reason', $stale));
     }

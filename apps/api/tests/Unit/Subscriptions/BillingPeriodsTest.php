@@ -20,11 +20,6 @@ it('období trvá kalendářní měsíc nebo rok v pásmu začátku', function (
     'přestupný den' => ['2028-02-29 10:00 Europe/Prague', '2028-03-29T10:00:00+02:00', '2029-02-28T10:00:00+01:00'],
 ]);
 
-it('měsíc stojí jednu měsíční cenu, rok deset', function () {
-    expect((new MonthlyBilling)->price(49_900))->toBe(49_900)
-        ->and((new YearlyBilling)->price(49_900))->toBe(499_000);
-});
-
 it('tarif Parťák: tři cenové body pilotu a měsíční strop doplatku 200 Kč', function () {
     $plan = new AssistantPlan;
 

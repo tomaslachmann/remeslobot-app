@@ -326,7 +326,7 @@ it('v produkci fake poskytovatel není, ani s nastaveným tajemstvím', function
         $request = Illuminate\Http\Request::create('/api/webhooks/subscription-payments/fake', 'POST', [], [], [], $server, '{}');
         echo $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($request)->getStatusCode();
         PHP, [], [
-        'APP_ENV' => $environment, 'PORTAL_LINK_KEY' => str_repeat('k', 32), 'SUBSCRIPTION_PAYMENTS_ENABLED' => 'true',
+        'APP_ENV' => $environment, 'FILES_SCANNER' => 'clamav', 'PORTAL_LINK_KEY' => str_repeat('k', 32), 'SUBSCRIPTION_PAYMENTS_ENABLED' => 'true',
         'SUBSCRIPTION_MONTHLY_PRICE' => '49900', 'SUBSCRIPTION_FAKE_GATEWAY_SECRET' => 'tajemstvi-testu',
     ]);
 

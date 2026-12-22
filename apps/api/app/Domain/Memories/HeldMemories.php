@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Builder;
  * jediný dotaz, kterým se paměť čte pro model i pro API. Jinde se `Memory` nečte (hlídá
  * `tests/Arch/MemoryReadBoundaryTest.php`), takže na hranici nejde zapomenout.
  *
- * Co Bára už nedrží (`forgotten_at`: zapomenuté i nahrazené opravou), nedostane nikdo; zbytek
- * hranice říká posluchač ({@see MemoryAudience}).
+ * Co Bára už nedrží (`forgotten_at`: zapomenuté i nahrazené opravou), nedostane nikdo; jen export dat
+ * firmy z toho má kostru ({@see self::forExport()}). Zbytek hranice říká posluchač ({@see MemoryAudience}).
  */
 final class HeldMemories
 {
@@ -34,5 +34,16 @@ final class HeldMemories
     public static function current(MemoryAudience $audience, CarbonImmutable $at): Builder
     {
         return self::for($audience)->where(fn (Builder $valid) => $valid->whereNull('valid_until')->orWhere('valid_until', '>', $at->format('Y-m-d H:i:s.uP')));
+    }
+
+    /**
+     * Paměť pro export dat firmy (#1621), i ta, kterou Bára už nedrží: u té smí export vydat jen kostru, text ne
+     * (ADR 0040), i když ho starší znění v databázi ještě má.
+     *
+     * @return Builder<Memory>
+     */
+    public static function forExport(): Builder
+    {
+        return MemoryAudience::everyMember()->hears(Memory::query());
     }
 }

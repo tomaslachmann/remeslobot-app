@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\ReadReceipt\ReceiptLinesText;
 use App\Domain\Assistant\Tools\ReadReceipt\ReceiptOutcomeText;
 use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
+use App\Domain\Costs\Receipts\Lines\ReceiptLinesVat;
 use App\Domain\Costs\Receipts\ReceiptReader;
 use App\Domain\Costs\Receipts\Receipts;
 use App\Support\Tenancy\CompanyContext;
@@ -20,8 +21,8 @@ use Tests\Support\CompanyActions;
 
 /*
  * Položky účtenky v rozhovoru (#1463) přes šev tahu s fake modelem: řemeslník chce položky už zapsané účtenky, Bára
- * zavolá `read_receipt` s `mode lines` a položky přečte další volání modelu. Výsledek nese položky s `line_id`,
- * částky a množství jako hotový text a nejasné údaje. Náklad se nemění; podruhé se fotka nečte.
+ * zavolá `read_receipt` s `mode lines` a položky přečte další volání modelu. Výsledek nese položky s číslem (`item`,
+ * ID drží server, #1465), nákupní ceny a množství jako hotový text a nejasné údaje. Náklad se nemění; podruhé se fotka nečte.
  */
 
 uses(CleanDatabase::class);
@@ -50,7 +51,7 @@ function linesToolReply(array $lines): Reply
     return Reply::withText(json_encode(['lines' => $lines], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 }
 
-it('položky zapsané účtenky: Bára je dostane s line_id a částkami slovy, náklad se nezmění a podruhé se fotka nečte', function () {
+it('položky zapsané účtenky: Bára je dostane s číslem položky a nákupními cenami slovy, náklad se nezmění a podruhé se fotka nečte', function () {
     $file = $this->turns->png('polozky');
     $this->turns->read($file, $this->turns->receipt());
     $before = $this->turns->costs();
@@ -64,12 +65,13 @@ it('položky zapsané účtenky: Bára je dostane s line_id a částkami slovy, 
 
     [$first, $second] = ($this->lineIds)();
     $expected = sprintf(ReceiptLinesText::LINES, $cost, json_encode([
-        ['line_id' => $first, 'name' => 'Lepidlo Ceresit CM 11', 'quantity' => '2', 'unit' => 'bal.', 'unit_price' => '389,90 Kč', 'total' => '779,80 Kč'],
-        ['line_id' => $second, 'name' => 'Lišta', 'quantity' => '2,5', 'unit' => 'm', 'unit_price' => null, 'total' => '250 Kč', 'unclear' => ['unit_price']],
+        ['item' => 1, 'name' => 'Lepidlo Ceresit CM 11', 'quantity' => '2', 'unit' => 'bal.', 'purchase_unit_price' => '389,90 Kč', 'purchase_total' => '779,80 Kč', 'purchase_vat' => ReceiptLinesVat::UNKNOWN],
+        ['item' => 2, 'name' => 'Lišta', 'quantity' => '2,5', 'unit' => 'm', 'purchase_unit_price' => null, 'purchase_total' => '250 Kč', 'purchase_vat' => ReceiptLinesVat::UNKNOWN, 'unclear' => ['purchase_unit_price']],
     ], JSON_UNESCAPED_UNICODE)).ReceiptLinesText::UNCLEAR
         .sprintf(ReceiptLinesText::SUMMARY, '{"line_count":2,"lines_total":"1 029,80 Kč","matches_cost_total":false,"lines_total_under_cost":"204,70 Kč"}')
         .linesToolCost($this->turns, $cost);
     expect(ReplyTurns::results($model))->toBe([[$expected, false]])
+        ->and($expected)->not->toContain($first)->and($expected)->not->toContain($second)
         ->and(array_column($model->prompts(), 'purpose'))->toContain(ReceiptReader::LINES_PURPOSE)
         ->and(ReplyTurns::results($again))->toBe([[$expected, false]])
         ->and(array_column($again->prompts(), 'purpose'))->not->toContain(ReceiptReader::LINES_PURPOSE)

@@ -7,6 +7,7 @@ use Carbon\CarbonInterface;
 use FilesystemIterator;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use LogicException;
 use RecursiveDirectoryIterator;
@@ -84,13 +85,27 @@ final readonly class ArchiveStore
             // Hotové archivy leží přímo ve složce firmy, zbytky úloh o patro níž.
             $limit = $entries->getDepth() === 1 && $entry->isFile() ? $now->getTimestamp() : $abandoned;
             if ($entry->isFile() && $modified <= $limit) {
-                $removed += @unlink($entry->getPathname()) ? 1 : 0;
+                $removed += $this->remove($entry->getPathname()) ? 1 : 0;
             } elseif ($entry->isDir() && str_ends_with($entry->getFilename(), self::WORK_SUFFIX) && $modified <= $abandoned) {
                 @rmdir($entry->getPathname());
             }
         }
 
         return $removed;
+    }
+
+    /** Kopie dat firmy nesmí na disku zůstat potichu: soubor, který po pokusu pořád leží, jde do logu (cesta jsou jen ID). */
+    private function remove(string $path): bool
+    {
+        if (File::delete($path)) {
+            return true;
+        }
+        clearstatcache(true, $path);
+        if (is_file($path)) {
+            Log::error('Soubor exportu po konci platnosti nejde smazat.', ['path' => $path]);
+        }
+
+        return false;
     }
 
     private function path(string $companyId, string $exportId): string

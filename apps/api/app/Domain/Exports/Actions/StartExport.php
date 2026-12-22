@@ -20,16 +20,13 @@ use LogicException;
  */
 final readonly class StartExport implements Action, CustomerNever, FreeForUser
 {
-    /** Export, který se připravuje déle, nemá kdo dokončit (ztracená úloha): nesmí blokovat další. */
-    public const int STUCK_AFTER_HOURS = 2;
-
     public function handle(ActionContext $context): array
     {
         $userId = $context->actor->actsForUser() ? $context->actor->id : null;
         if ($userId === null) {
             throw new LogicException('Export spouští jen člen firmy, sám nebo přes Báru.');
         }
-        DB::table('company_exports')->where('state', CompanyExport::PREPARING)->where('created_at', '<', now()->subHours(self::STUCK_AFTER_HOURS))
+        DB::table('company_exports')->where('state', CompanyExport::PREPARING)->where('created_at', '<', CompanyExport::stuckBefore())
             ->update(['state' => CompanyExport::FAILED, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
 
         $id = (string) Str::uuid7();
@@ -49,6 +46,9 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
             return ['export_id' => $id, 'started' => true];
         }
 
-        return ['export_id' => CompanyExport::query()->where('state', CompanyExport::PREPARING)->firstOrFail()->id, 'started' => false];
+        // Běžící export je ten poslední; když mezitím doběhl, vrátí se hotový.
+        $running = CompanyExport::newest() ?? throw new LogicException('Export, na kterém se nový zastavil, zmizel.');
+
+        return ['export_id' => $running->id, 'started' => false];
     }
 }

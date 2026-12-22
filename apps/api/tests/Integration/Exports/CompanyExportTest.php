@@ -3,18 +3,20 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Documents\Isdoc\IsdocWriter;
+use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Exports\Actions\FinishExport;
-use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\BuildExport;
+use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Domain\Exports\Parts\ExportParts;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Support\Facades\DB;
@@ -158,13 +160,31 @@ it('druhý požadavek během běhu vrátí stejný export a úloha je jedna; po 
 
 it('ztracená úloha neblokuje další export a její pozdní běh nic nezveřejní', function () {
     $lost = ($this->start)()->json('id');
-    $this->travel(StartExport::STUCK_AFTER_HOURS)->hours();
-    $this->travel(1)->minutes();
+    $this->travel(CompanyExport::STUCK_AFTER_HOURS * 60 - 1)->minutes();
+    ($this->show)($lost)->assertJsonPath('state', 'preparing');
+    $this->travel(2)->minutes();
+    // Aplikace to pozná hned, ne až po další žádosti; jinak by „nové nezaloží“ platilo napořád.
+    ($this->show)($lost)->assertJsonPath('state', 'failed')->assertJsonPath('download_url', null);
+    $this->withToken($this->token)->getJson($this->base)->assertOk()->assertJsonPath('latest.state', 'failed');
 
     expect(($this->start)()->json('id'))->not->toBe($lost);
     ($this->build)($lost);
     ($this->show)($lost)->assertJsonPath('state', 'failed')->assertJsonPath('download_url', null);
     expect(app(ArchiveStore::class)->find($this->companyId, $lost))->toBeNull();
+});
+
+it('export, který doběhne ve chvíli druhého požadavku, se vrátí místo chyby', function () {
+    $first = ($this->start)()->json('id');
+    $finished = false;
+    DB::listen(function (QueryExecuted $query) use ($first, &$finished): void {
+        if (! $finished && str_starts_with($query->sql, 'insert into "company_exports"')) {
+            $finished = true;
+            DB::connection(Connections::OWNER)->table('company_exports')->where('id', $first)->update(['state' => CompanyExport::FAILED]);
+        }
+    });
+
+    ($this->start)()->assertOk()->assertJsonPath('id', $first);
+    expect($finished)->toBeTrue();
 });
 
 it('odkaz jde stáhnout do 24 hodin, pak je 410 s důvodem a úklid archiv smaže', function () {
@@ -242,6 +262,35 @@ it('doklad bez PDF export nezastaví: ISDOC v něm je a PDF vyjmenuje missing.tx
         expect($files)->not->toBe([]);
         File::delete(array_map(fn ($file) => $file->getPathname(), $files));
     }],
+]);
+
+it('vadný doklad uprostřed ostatní nezdrží: jsou v archivu celé a jeho chybějící části vyjmenuje missing.txt', function (string $damage, array $lost) {
+    [$first, $broken, $last] = array_map(fn () => CreditNotes::invoice($this->company), range(1, 3));
+    ($this->render)();
+    [$firstNo, $brokenNo, $lastNo] = CompanyContext::run($this->companyId, fn () => array_map(
+        fn (string $id) => IssuedPayment::numberOf(DocumentDrafts::load($this->company, $id)), [$first, $broken, $last],
+    ));
+    DB::connection(Connections::OWNER)->transaction(function ($owner) use ($damage, $broken): void {
+        $owner->statement('set local session_replication_role = replica');
+        expect($owner->update("update documents set {$damage} where id = ?", [$broken]))->toBe(1);
+    });
+
+    $entries = ($this->entries)(($this->ready)()->assertJsonPath('missing', count($lost))->json('download_url'));
+
+    $kept = array_diff(['isdoc', 'pdf'], array_keys($lost));
+    expect(array_keys($entries))->toEqualCanonicalizing([
+        "documents/{$firstNo}.isdoc", "documents/{$firstNo}.pdf", "documents/{$lastNo}.isdoc", "documents/{$lastNo}.pdf", 'missing.txt',
+        ...array_map(fn (string $type) => "documents/{$brokenNo}.{$type}", array_values($kept)),
+    ]);
+    foreach ($lost as $type => $reason) {
+        expect($entries['missing.txt'])->toContain("documents/{$brokenNo}.{$type}: {$reason}");
+    }
+})->with([
+    'součty bez položek: chybí jen ISDOC' => ["totals = totals - 'lines'", ['isdoc' => DocumentsPart::ISDOC_MISSING]],
+    'účet dodavatele nesedí s IBAN: chybí obojí' => [
+        "supplier_snapshot = jsonb_set(supplier_snapshot, '{bank_account,iban}', '\"CZ0000000000000000000000\"')",
+        ['isdoc' => DocumentsPart::ISDOC_MISSING, 'pdf' => DocumentsPart::PDF_MISSING],
+    ],
 ]);
 
 it('firma bez dat dostane archiv, který to říká', function () {

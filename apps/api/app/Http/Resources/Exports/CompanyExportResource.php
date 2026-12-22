@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\URL;
 
 /**
  * Export dat firmy, jak ho vidí její člen. Odkaz ke stažení má jen hotový
- * export, dokud platí; hotový po konci platnosti je `expired`, i když ho úklid ještě nesmazal.
+ * export, dokud platí; hotový po konci platnosti je `expired`, i když ho úklid ještě nesmazal,
+ * a export po ztracené úloze `failed`, i když to v databázi zapíše až další žádost.
  *
  * @property CompanyExport $resource
  */
@@ -26,7 +27,11 @@ final class CompanyExportResource extends JsonResource
         return [
             'id' => $export->id,
             /** @var 'preparing'|'ready'|'expired'|'failed' */
-            'state' => $export->expired() ? 'expired' : $export->state,
+            'state' => match (true) {
+                $export->expired() => 'expired',
+                $export->stuck() => CompanyExport::FAILED,
+                default => $export->state,
+            },
             'requested_at' => $export->created_at->toIso8601String(),
             'expires_at' => $export->expires_at?->toIso8601String(),
             'download_url' => $this->downloadUrl(),

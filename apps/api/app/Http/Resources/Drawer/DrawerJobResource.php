@@ -13,19 +13,18 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * místnost zákazníka (`room_id`), kterou dostává jen aplikace.
  *
  * TODO(#292): doklady zakázky (nabídka, faktura) a kroky z nich, až budou doklady uložené.
- * TODO(#293): peníze zakázky (nabídnuto, zaplaceno), až budou platby; náklady a „zbývá na práci“ už nese `work_balance` (#1547).
  *
  * Co si Bára k zakázce pamatuje, detail nenese: aplikace to čte výpisem druhu `memories`
  * s `filters[job_id]`, stejnou cestou a se stejnou hranicí paměti jako Šuplík i Bára.
  *
- * @property array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null, work_balance: array{basis: string, currency: string, invoiced_hellers: int, costs_hellers: int, remaining_hellers: int, nothing_invoiced: bool, complete: bool, gaps: list<array{kind: string, count: int}>, other_currencies: list<array{currency: string, costs_hellers: int, count: int}>}|null} $resource
+ * @property array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null, work_balance: array{basis: string, currency: string, invoiced_hellers: int, costs_hellers: int, remaining_hellers: int, nothing_invoiced: bool, complete: bool, gaps: list<array{kind: string, count: int}>, other_currencies: list<array{currency: string, costs_hellers: int, count: int}>}|null, money: array{currency: string, quote: array{address: string, payable_hellers: int|null, state: string}|null, paid_hellers: int}|null} $resource
  */
 final class DrawerJobResource extends JsonResource
 {
     public static $wrap = null;
 
     /**
-     * @return array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null, work_balance: array{basis: string, currency: string, invoiced_hellers: int, costs_hellers: int, remaining_hellers: int, nothing_invoiced: bool, complete: bool, gaps: list<array{kind: string, count: int}>, other_currencies: list<array{currency: string, costs_hellers: int, count: int}>}|null}
+     * @return array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null, work_balance: array{basis: string, currency: string, invoiced_hellers: int, costs_hellers: int, remaining_hellers: int, nothing_invoiced: bool, complete: bool, gaps: list<array{kind: string, count: int}>, other_currencies: list<array{currency: string, costs_hellers: int, count: int}>}|null, money: array{currency: string, quote: array{address: string, payable_hellers: int|null, state: string}|null, paid_hellers: int}|null}
      */
     public function toArray(Request $request): array
     {
@@ -95,6 +94,15 @@ final class DrawerJobResource extends JsonResource
              * @var array{basis: string, currency: string, invoiced_hellers: int, costs_hellers: int, remaining_hellers: int, nothing_invoiced: bool, complete: bool, gaps: list<array{kind: string, count: int}>, other_currencies: list<array{currency: string, costs_hellers: int, count: int}>}|null
              */
             'work_balance' => $job['work_balance'],
+            /**
+             * Nabídka a zaplaceno do hlavičky (#293) v haléřích s DPH; jen vlastník, jinak `null`. `quote` je naposledy
+             * založená z odeslaných nabídek zakázky (částka poslední odeslané verze, `null` bez částky; `state` jak ji vidí zákazník:
+             * `sent`, `accepted`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`), `null`, dokud žádná neodešla.
+             * `paid_hellers` jsou platné platby na všechny vystavené faktury zakázky, bez stornovaných.
+             *
+             * @var array{currency: string, quote: array{address: string, payable_hellers: int|null, state: string}|null, paid_hellers: int}|null
+             */
+            'money' => $job['money'],
         ];
     }
 }

@@ -35,6 +35,9 @@ final class CompanyExport extends Model
     /** Jak dlouho jde hotový archiv stáhnout (#71: „odkaz ke stažení na 24 hodin“). */
     public const int VALID_HOURS = 24;
 
+    /** Export, který se připravuje déle, nemá kdo dokončit (ztracená úloha): platí za neúspěšný a neblokuje další. */
+    public const int STUCK_AFTER_HOURS = 2;
+
     protected $table = 'company_exports';
 
     protected $guarded = ['*'];
@@ -43,6 +46,24 @@ final class CompanyExport extends Model
     public function expired(): bool
     {
         return $this->expires_at !== null && $this->expires_at->lessThanOrEqualTo(CarbonImmutable::now());
+    }
+
+    /** Připravuje se tak dlouho, že ho už nikdo nedokončí ({@see self::STUCK_AFTER_HOURS}). */
+    public function stuck(): bool
+    {
+        return $this->state === self::PREPARING && $this->created_at->lessThan(self::stuckBefore());
+    }
+
+    /** Export připravovaný od dřívějška je ztracený; totéž pravidlo pro {@see self::stuck()} i dotaz {@see StartExport}. */
+    public static function stuckBefore(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->subHours(self::STUCK_AFTER_HOURS);
+    }
+
+    /** Poslední export firmy v kontextu; běžící je vždy ten poslední. */
+    public static function newest(): ?self
+    {
+        return self::query()->orderByDesc('created_at')->orderByDesc('id')->first();
     }
 
     protected function casts(): array

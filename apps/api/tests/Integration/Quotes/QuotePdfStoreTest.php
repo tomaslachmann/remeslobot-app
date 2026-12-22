@@ -43,6 +43,7 @@ use Tests\Support\Quotes;
  * | název zakázky se změní po odeslání, před renderem | PDF nese stav při renderu; po renderu se už nemění |
  * | koncept | PDF nevzniká; akce i databáze zápis renderu odmítnou |
  * | render zapíše | jen systém a jen soubor zakázky nabídky se sedícím otiskem |
+ * | detail nabídky v šuplíku | každá verze s hotovým PDF nese jeho ID, ostatní `null` |
  * | render selže, pokusy došly | log a jedna událost na verzi; nabídka zůstává odeslaná, nic se neoznamuje; hotový render nedostane nic |
  * | řádek renderu | nejde změnit ani smazat; cizí firma ho nevidí |
  */
@@ -213,6 +214,8 @@ it('šuplík nabídne jen hotové PDF zobrazené verze a jiná firma ho nestáhn
     expect($row())->not->toHaveKey('pdf_revision_id');
     ($this->render)($revision);
     expect($row())->toMatchArray(['revision_no' => 1, 'pdf_revision_id' => $revision]);
+    $detail = fn () => $this->withToken($token)->getJson("/api/companies/{$this->company->id}/drawer/records/quotes/{$this->quote}")->assertOk()->json('revisions');
+    expect(array_column($detail(), 'pdf_revision_id'))->toBe([$revision]);
     $response = $get($this->company->id)->assertOk()->assertHeader('Content-Type', 'application/pdf');
     expect(hash('sha256', $response->streamedContent()))->toBe(($this->state)()['renders'][0]['sha256']);
     $get($other)->assertNotFound();
@@ -220,4 +223,6 @@ it('šuplík nabídne jen hotové PDF zobrazené verze a jiná firma ho nestáhn
     expect($row()['pdf_revision_id'])->toBe($revision);
     ($this->send)(3);
     expect($row()['revision_no'])->toBe(2)->and($row())->not->toHaveKey('pdf_revision_id');
+    // Detail nabídky: starší verze si PDF drží, nová bez renderu ho ještě nemá.
+    expect(array_column($detail(), 'pdf_revision_id'))->toBe([$revision, null]);
 });

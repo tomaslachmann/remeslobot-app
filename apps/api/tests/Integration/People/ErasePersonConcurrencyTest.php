@@ -72,7 +72,9 @@ function erasureRace(string $companyId, string $personId, array $actions, Closur
         foreach ($actions as $action) {
             $processes[] = AppProcess::start(ERASURE_SCRIPT, [$companyId, $action, $personId, $jobId]);
         }
-        AppProcess::waitUntilBlocked('person_erasure_test', count($actions), $processes);
+        // 30 s místo výchozích 10: každý proces zavádí celou aplikaci a pod zátěží startuje pomalu. Není to
+        // uváznutí (to by Postgres po `deadlock_timeout` shodil chybou), delší lhůta ho neschová.
+        AppProcess::waitUntilBlocked('person_erasure_test', count($actions), $processes, seconds: 30);
         if ($whileWaiting !== null) {
             $whileWaiting($owner);
         }

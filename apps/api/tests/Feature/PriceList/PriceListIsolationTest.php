@@ -83,7 +83,7 @@ it('databáze odmítne neplatný řádek i mimo kontrolu v akci', function (arra
     'jiná měna' => [['currency' => 'EUR'], 'price_list_items_currency_check'],
     'bm' => [['unit' => 'bm'], 'price_list_items_unit_check'],
     'neznámý stav' => [['state' => 'draft'], 'price_list_items_state_check'],
-    'neznámý původ' => [['origin' => 'photo'], 'price_list_items_origin_check'],
+    'neznámý původ' => [['origin' => 'unknown'], 'price_list_items_origin_check'],
     'prázdný název' => [['name' => ' '], 'price_list_items_name_check'],
     'dlouhý název' => [['name' => str_repeat('š', 201)], 'price_list_items_name_check'],
     'verze nula' => [['version' => 0], 'price_list_items_version_check'],

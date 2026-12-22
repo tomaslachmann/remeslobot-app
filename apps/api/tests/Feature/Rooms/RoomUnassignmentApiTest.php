@@ -10,6 +10,8 @@ use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Users\AccessTokens;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\Actions\InsertRow;
@@ -230,4 +232,106 @@ it('cizí firma nemůže vrátit přiřazení a parťák ho bez potvrzení nepro
     // Schválený příkaz: souhlas řemeslníka parťákovi vrácení dovolí.
     expect(CompanyActions::run($company, new UnassignRoom($source->roomId), actor: $assistant->under(VerdictCeiling::explicit()))->ok())->toBeTrue()
         ->and(Rooms::room($company, $source->roomId)->assigned_room_id)->toBeNull();
+});
+
+/** Místnosti, zprávy, události a zapsané příkazy firmy: náhled nesmí změnit nic z nich. */
+function unassignmentState(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => array_map(
+        fn (string $table) => DB::table($table)->orderBy('id')->get()->map(fn (object $row) => (array) $row)->all(),
+        ['rooms' => 'rooms', 'messages' => 'room_messages', 'events' => 'domain_events', 'invocations' => 'action_invocations'],
+    ));
+}
+
+it('náhled vrácení řekne předem přesně to, co vrácení udělá, a nic nezapíše', function () {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Companies::find($owner['company']);
+    $person = People::create($company, 'Jana', '+420731000111');
+    $source = Rooms::receive($company, new IncomingMessage('sms', 'test', 'first', 'Dotaz.', conversationKey: 'call'));
+    $own = Rooms::sms($company, '+420731000111', 'Zpráva Jany.');
+    $claimed = unassignmentOutbound($company, $source->roomId, $source->messageId, 'queued');
+    expect(CompanyActions::run($company, new AssignRoom($source->roomId, $person))->ok())->toBeTrue()
+        ->and(CompanyActions::run($company, new ClaimMessage($claimed))->data['outcome'])->toBe('dispatching');
+    $sent = unassignmentOutbound($company, $own->roomId, $source->messageId, 'delivered', dispatchedFrom: $own->roomId);
+    $queued = unassignmentOutbound($company, $own->roomId, $source->messageId, 'queued', author: 'assistant');
+    unassignmentOutbound($company, $own->roomId, $own->messageId, 'sent', dispatchedFrom: $own->roomId);
+    $before = unassignmentState($company);
+
+    $preview = $this->withToken($owner['token'])->getJson(unassignmentUrl($company->id, $source->roomId))->assertOk()
+        ->assertJsonPath('room_id', $source->roomId)
+        ->assertJsonPath('target_room_id', $own->roomId)
+        ->assertJsonPath('moved_count', 1)
+        ->assertJsonPath('withdrawn_messages.0.status', 'queued');
+    ApiContract::matches($preview, 'GET', '/companies/{company}/rooms/{room}/assignment');
+
+    expect(unassignmentState($company))->toEqual($before)
+        ->and(array_column($preview->json('sent_messages'), 'id'))->toBe([$sent])
+        ->and(array_column($preview->json('possibly_sent_messages'), 'id'))->toBe([$claimed])
+        ->and(array_column($preview->json('withdrawn_messages'), 'id'))->toBe([$queued]);
+
+    $returned = unassignmentDelete($this, $owner['token'], $company, $source->roomId)->assertOk();
+    foreach (['room_id', 'target_room_id', 'moved_count'] as $field) {
+        expect($returned->json($field))->toBe($preview->json($field));
+    }
+    foreach (['sent_messages', 'possibly_sent_messages', 'withdrawn_messages'] as $list) {
+        expect(array_column($returned->json($list), 'id'))->toBe(array_column($preview->json($list), 'id'));
+    }
+});
+
+it('náhled odmítne nepřiřazenou místnost i místnost sloučeného člověka stejně jako vrácení', function () {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Companies::find($owner['company']);
+    $into = People::create($company, 'Jana Horáková', '+420731000111');
+    $from = People::create($company, 'Jana H.', '+420731000222');
+    $anonymous = Rooms::hiddenCall($company, 'test');
+    $merged = Rooms::sms($company, '+420731000222', 'Píšu z druhého čísla.');
+    People::merge($company, $from, $into);
+
+    foreach ([[$anonymous->roomId, 'room_not_assigned'], [$merged->roomId, 'person_merged']] as [$room, $code]) {
+        $preview = $this->withToken($owner['token'])->getJson(unassignmentUrl($company->id, $room))
+            ->assertUnprocessable()->assertJsonPath('code', $code);
+        unassignmentDelete($this, $owner['token'], $company, $room)
+            ->assertUnprocessable()->assertJsonPath('code', $code)->assertJsonPath('message', $preview->json('message'));
+    }
+});
+
+it('náhled vrácení ani přiřazené místnosti cizí firma nepřečte', function () {
+    $owner = CompanyDetailsApi::owner($this);
+    $foreign = CompanyDetailsApi::owner($this);
+    $company = Companies::find($owner['company']);
+    $source = Rooms::hiddenCall($company, 'test');
+    $person = People::create($company, 'Jana', '+420731000111');
+    expect(CompanyActions::run($company, new AssignRoom($source->roomId, $person))->ok())->toBeTrue();
+
+    foreach ([$company->id, $foreign['company']] as $companyId) {
+        $this->withToken($foreign['token'])->getJson(unassignmentUrl($companyId, $source->roomId))->assertNotFound();
+        $this->withToken($foreign['token'])->getJson("/api/companies/{$companyId}/rooms/{$source->roomId}")->assertNotFound();
+    }
+});
+
+it('místnost člověka vypíše přiřazené místnosti od poslední, bez místnosti sloučeného, a vrácenou už ne', function () {
+    $owner = CompanyDetailsApi::owner($this);
+    $company = Companies::find($owner['company']);
+    $into = People::create($company, 'Jana Horáková', '+420731000111');
+    $from = People::create($company, 'Jana H.', '+420731000222');
+    $own = Rooms::sms($company, '+420731000111', 'Zpráva Jany.');
+    Rooms::sms($company, '+420731000222', 'Píšu z druhého čísla.');
+    $first = Rooms::hiddenCall($company, 'first');
+    $second = Rooms::hiddenCall($company, 'second');
+    $show = fn (string $room) => $this->withToken($owner['token'])->getJson("/api/companies/{$company->id}/rooms/{$room}")->assertOk();
+    $show($own->roomId)->assertJsonMissingPath('assigned_rooms');
+
+    // První patřila sloučenému: po sloučení vede rovnou do místnosti výsledného.
+    expect(CompanyActions::run($company, new AssignRoom($first->roomId, $from))->ok())->toBeTrue();
+    People::merge($company, $from, $into);
+    expect(CompanyActions::run($company, new AssignRoom($second->roomId, $into))->ok())->toBeTrue();
+
+    $shown = $show($first->roomId);
+    ApiContract::matches($shown, 'GET', '/companies/{company}/rooms/{room}');
+    expect($shown->json('id'))->toBe($own->roomId)
+        ->and(array_column($shown->json('assigned_rooms'), 'id'))->toBe([$second->roomId, $first->roomId])
+        ->and($shown->json('assigned_rooms.0.assigned_at'))->toEndWith('Z');
+
+    unassignmentDelete($this, $owner['token'], $company, $second->roomId)->assertOk();
+    expect(array_column($show($own->roomId)->json('assigned_rooms'), 'id'))->toBe([$first->roomId]);
 });

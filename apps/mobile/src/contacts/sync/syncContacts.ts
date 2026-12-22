@@ -11,9 +11,17 @@ type SyncBody = paths['/companies/{company}/contacts']['put']['requestBody']['co
 /** Kolik kontaktů telefon Báře dává: všechny, jen vybrané (iOS 18 a novější), nebo žádné. Výčet kontraktu. */
 export type ContactAccess = SyncBody['access'];
 
+/** Telefon se na oprávnění ke kontaktům ještě neptal (nový nebo přeinstalovaný telefon): není to odebrání. */
+export const UNASKED = 'unasked';
+/** Přístup ke kontaktům na serveru není udělený: nic se nečte ani neposílá. */
+export const NOT_GRANTED = 'off';
+
+/** Jak synchronizace skončila: s jakým přístupem telefonu, nebo proč nic neposlala. */
+export type ContactsSyncOutcome = ContactAccess | typeof UNASKED | typeof NOT_GRANTED;
+
 /** Kontakty telefonu: jaký přístup systém aplikaci dává a čísla tak, jak je má člověk zapsaná. */
 export type PhoneContacts = {
-  readonly access: () => Promise<ContactAccess>;
+  readonly access: () => Promise<ContactAccess | typeof UNASKED>;
   readonly numbers: () => Promise<readonly string[]>;
 };
 
@@ -22,10 +30,14 @@ export type ContactsSyncDeps = {
   readonly companyId: string;
   readonly userId: string;
   readonly phone: PhoneContacts;
+  /** Je přístup ke kontaktům na serveru udělený? Ptá se každý pokus; po souběžné změně (`afterConflict`) vždy čerstvě ze serveru. */
+  readonly granted: (afterConflict: boolean) => Promise<boolean>;
   readonly sha256: Sha256;
   /** Pamatuje si jen verzi, přístup a otisk seznamu z poslední úplné synchronizace; čísla ani jejich otisky ne. */
   readonly store: SecretStore;
   readonly newKey: () => string;
+  /** Zrušení (odhlášení, přepnutí účtu): před další dávkou synchronizace skončí. */
+  readonly signal?: AbortSignal;
 };
 
 /** Otisků v jednom požadavku; server jich přijme nejvýš 10 000. */
@@ -43,25 +55,33 @@ export const syncMemoryKey = (userId: string, companyId: string) => `contacts-sy
  * Jedna synchronizace kontaktů (#238): přečte stav na serveru a kontakty v telefonu, čísla převede na E.164 jako server,
  * spočítá otisky klíčem člena a pošle je po dávkách. Vždy posílá celý seznam (`reset` v první dávce), takže opakování
  * nic nezdvojí a nedokončená synchronizace se příště prostě pošle znovu. Když se od poslední úplné synchronizace nezměnil
- * seznam, přístup ani verze na serveru, neposílá nic. Bez oprávnění telefonu pošle `none` a server otisky smaže.
- * Nic se neodkládá do fronty: výpadek sítě je vyhozené odmítnutí (ADR 0043). Souběžnou změnu z jiného telefonu (409)
- * zkusí jednou znovu od stavu serveru.
+ * seznam, přístup ani verze na serveru, neposílá nic. Bez oprávnění telefonu pošle `none` a server otisky smaže; telefon,
+ * který se na oprávnění ještě neptal, neposílá nic, aby nesmazal otisky z jiného telefonu člena.
+ * Každý pokus si nejdřív na serveru ověří, že je přístup ke kontaktům udělený: po odebrání (i během synchronizace, kdy
+ * server vrátí 409) už nic nenahraje. Nic se neodkládá do fronty: výpadek sítě je vyhozené odmítnutí (ADR 0043).
+ * Souběžnou změnu (409) zkusí jednou znovu od stavu serveru.
  */
-export async function syncContacts(deps: ContactsSyncDeps): Promise<ContactAccess> {
+export async function syncContacts(deps: ContactsSyncDeps): Promise<ContactsSyncOutcome> {
   try {
-    return await attempt(deps);
+    return await attempt(deps, false);
   } catch (error) {
     if (!isRejection(error) || error.status !== 409) throw error;
 
-    return attempt(deps);
+    return attempt(deps, true);
   }
 }
 
-async function attempt({ api, companyId, userId, phone, sha256, store, newKey }: ContactsSyncDeps): Promise<ContactAccess> {
+async function attempt({ api, companyId, userId, phone, granted, sha256, store, newKey, signal }: ContactsSyncDeps, afterConflict: boolean): Promise<ContactsSyncOutcome> {
   const path = { company: companyId };
   const memoryKey = syncMemoryKey(userId, companyId);
-  const put = (body: SyncBody) => answer(api.PUT('/companies/{company}/contacts', { params: { path, header: { [IDEMPOTENCY_HEADER]: newKey() } }, body }));
+  const put = (body: SyncBody) => {
+    if (signal?.aborted === true) throw new Error('Synchronizace kontaktů zrušena.');
+
+    return answer(api.PUT('/companies/{company}/contacts', { params: { path, header: { [IDEMPOTENCY_HEADER]: newKey() } }, body }));
+  };
+  if (!(await granted(afterConflict))) return NOT_GRANTED;
   const access = await phone.access();
+  if (access === UNASKED) return access;
   const state = await answer(api.GET('/companies/{company}/contacts', { params: { path } }));
 
   if (access === 'none') {

@@ -27,15 +27,21 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 type Privileges = 'all' | 'limited' | 'none';
 const phone = vi.hoisted(() => ({
   privileges: 'all' as Privileges,
+  asked: true,
   numbers: ['603 118 427'] as string[],
   picked: 0,
   kept: new Map<string, string>(),
-  request: vi.fn(async () => ({ granted: true })),
+  request: vi.fn(async () => {
+    phone.asked = true;
+
+    return { granted: true };
+  }),
 }));
 vi.mock('expo-calendar', () => ({ requestCalendarPermissions: async () => ({ granted: true }) }));
 vi.mock('expo-contacts', () => ({
   requestPermissionsAsync: phone.request,
-  getPermissionsAsync: async () => ({ granted: phone.privileges !== 'none', accessPrivileges: phone.privileges }),
+  getPermissionsAsync: async () =>
+    phone.asked ? { granted: phone.privileges !== 'none', status: phone.privileges === 'none' ? 'denied' : 'granted', accessPrivileges: phone.privileges } : { granted: false, status: 'undetermined' },
   ContactField: { PHONES: 'phones' },
   Contact: {
     getAllDetails: async () => phone.numbers.map((number, index) => ({ id: `contact-${index}`, phones: [{ id: `phone-${index}`, number }] })),
@@ -60,7 +66,8 @@ vi.mock('expo-secure-store', () => ({
 
 beforeEach(() => {
   resetNativeSystem();
-  Object.assign(phone, { privileges: 'all', numbers: ['603 118 427'], picked: 0 });
+  Object.assign(phone, { privileges: 'all', asked: true, numbers: ['603 118 427'], picked: 0 });
+  phone.request.mockClear();
   phone.kept.clear();
   installNativeProbe(() => true);
 });
@@ -76,6 +83,7 @@ const CONTACTS = `/companies/${COMPANY}/contacts`;
 const FAILED = 'Kontakty se Báře nepodařilo předat. Zkus to znovu.';
 const LIMITED = 'Bára zná jen kontakty, které jsi jí v telefonu vybral.';
 const NO_PERMISSION = 'Telefon Báře kontakty nedává. Povol je v nastavení telefonu.';
+const UNASKED = 'Tenhle telefon Báře kontakty ještě nepovolil.';
 
 type SyncBody = { access: Privileges; added: string[]; version: number; reset?: boolean };
 
@@ -199,4 +207,26 @@ it('oprávnění odebrané v nastavení telefonu: server dostane `none` a Účet
   const openSettings = vi.spyOn(Linking, 'openSettings');
   await press(buttonNamed(screen, 'Otevřít nastavení'));
   expect(openSettings).toHaveBeenCalled();
+});
+
+it('nový telefon s přístupem uděleným odjinud nic nesmaže; Účet nabídne „Povolit“ a po souhlasu telefonu kontakty pošle', async () => {
+  phone.asked = false;
+  const { screen, syncs } = await open(allGiven);
+
+  expect(syncs()).toEqual([]);
+  expect(textsOf(screen)).toContain(UNASKED);
+  expect(textsOf(screen)).not.toContain(NO_PERMISSION);
+
+  await press(buttonNamed(screen, 'Povolit'));
+
+  expect(phone.request).toHaveBeenCalledTimes(1);
+  expect(syncs()).toMatchObject([{ access: 'all', reset: true }]);
+  expect(textsOf(screen)).not.toContain(UNASKED);
+});
+
+it('sestavení aplikace bez modulu kontaktů nesynchronizuje', async () => {
+  installNativeProbe(() => false);
+  const { server } = await open(allGiven);
+
+  expect(server.requests.filter((request) => request.path.startsWith(CONTACTS))).toEqual([]);
 });

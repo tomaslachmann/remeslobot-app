@@ -30,6 +30,10 @@ describe('telefonní číslo z kontaktů', () => {
     },
   );
 
+  it.each(['600 123 456', '+420 740 123 456', '+420 300 123 456'])('%j má správnou délku, ale v plánu číslování není: odmítne (úplná metadata jako server)', (written) => {
+    expect(normalizePhone(written)).toBeNull();
+  });
+
   it('totéž číslo v libovolném zápisu dá jeden výsledek', () => {
     const written = ['603 118 427', '603118427', '+420603118427', '00420603118427', ' (603) 118-427 ', 'TEL:+420 603 118 427', '603.118.427'];
 

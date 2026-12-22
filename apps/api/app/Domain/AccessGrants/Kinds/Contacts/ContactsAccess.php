@@ -15,8 +15,9 @@ use App\Support\Tenancy\UserContext;
  * čísel a odpovědi na otázky zůstávají a dál působí. Posun verze řekne telefonu, že má seznam poslat znovu celý, až
  * přístup zase dá.
  *
- * Telefon kontakty synchronizuje jen s uděleným přístupem (#238). Server synchronizaci (`SyncContacts`) podle přístupu
- * nehlídá: brání tomu jen aplikace.
+ * Telefon kontakty synchronizuje jen s uděleným přístupem a před každým pokusem si ho na serveru ověří (#238).
+ * TODO(#1636): server synchronizaci kontaktů (`SyncContacts`) podle přístupu nehlídá, takže odebrání souběžné s rozběhnutou
+ * dávkou může otisky nahrát znovu.
  */
 final readonly class ContactsAccess implements AccessKind, ForgetsData, GrantsOnCard
 {

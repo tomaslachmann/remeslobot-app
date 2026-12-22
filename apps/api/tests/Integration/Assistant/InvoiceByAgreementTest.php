@@ -16,7 +16,6 @@ use App\Domain\Documents\Document;
 use App\Domain\Files\Files;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
-use App\Domain\Proposals\Commands\IssueInvoice\SendingAgreements;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalSignature;
@@ -63,7 +62,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | karta čekala už před dohodou, Bára ji založí znovu | tutéž kartu vyřídí dohoda |
  * | „jen připrav“; Bára `intent` nepošle; pokyn v jeho zprávě není | karta čeká na podpis a telefon ho nabídne |
  * | upozornění na kartě, nerozhodnutá účtenka, nákupní cena s nejasnou DPH | karta čeká, výsledek řekne proč |
- * | „nikdy mu sama nepiš“, „zprávy: zeptej se“ (nerozhodnuté otázky zakladatele, výchozí opatrně) | karta čeká, výsledek řekne proč |
+ * | „nikdy mu sama nepiš“ (zakladatel 22. 12. 2026: „Počkat na mě (Doporučeno)“) | karta čeká, výsledek řekne proč; po Face ID se faktura vystaví a pošle |
+ * | „na zprávy se mě nejdřív zeptej“ u Nováka i pro firmu (zakladatel 22. 12. 2026: „Poslat hned (Doporučeno)“) | faktura vystavená a poslaná hned |
  * | koncept se napřed připraví a doplní v témže tahu | odejde jedna faktura se vším |
  * | z konceptu zmizela položka, změnila se cena, množství, jednotka nebo sazba | karta čeká i na zopakované volání; po další zprávě řemeslníka odejde |
  * | podle dohody vystavená faktura s přidanou položkou | výsledek se na změny položek už neptá |
@@ -96,6 +96,12 @@ beforeEach(function () {
         return $version;
     };
     $this->card = fn (): Proposal => CompanyContext::run($company->id, fn () => Proposal::query()->where('payload->command->type', IssueInvoiceCommand::NAME)->sole());
+    // Řemeslník kartu potvrdí v telefonu Face ID nebo kódem.
+    $this->confirm = function (Proposal $card) use ($company): void {
+        $signature = DeviceKey::registeredFor($this->scene->workerId)->sign(ProposalSignature::message($company->id, $card->id, $card->payload_hash, ['decision' => 'approve']));
+        Proposals::answer($company, $this->scene->workerId, $card->id, ['decision' => 'approve'], new DeviceSignature($card->payload_hash, $signature));
+        Turns::drainEvents();
+    };
     $this->invoices = fn (): array => CompanyContext::run($company->id, fn () => Document::query()->orderBy('created_at')->pluck('state')->all());
     Turns::drainEvents();
 });
@@ -236,17 +242,36 @@ it('co má napřed vidět řemeslník, dohoda nevystaví: karta čeká a telefon
 
         return ['lines' => [invoiceByAgreementLine('Lepidlo', 389.9, ['unit' => 'package', 'vat_code' => 'standard', 'cost_id' => $cost, 'receipt_item' => 1])]];
     }],
-    '„nikdy mu sama nepiš“' => [IssueByAgreement::SENDING[SendingAgreements::NEVER_INITIATE], [], function (mixed $test): array {
+    '„nikdy mu sama nepiš“' => [IssueByAgreement::NEVER_WRITES, [], function (mixed $test): array {
         Rules::agree($test->company, NeverInitiateKind::NAME, 'person', $test->novak, Rules::COMPOSED, ['forbids' => true]);
 
         return [];
     }],
-    '„zprávy: zeptej se“' => [IssueByAgreement::SENDING[SendingAgreements::MESSAGES_ASK], [], function (mixed $test): array {
-        Rules::agree($test->company, AutonomyKind::NAME, 'person', $test->novak, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'messages']);
-
-        return [];
-    }],
 ]);
+
+it('„nikdy mu sama nepiš“: faktura počká na řemeslníka a po Face ID se vystaví a pošle', function (array $ban) {
+    ($this->agree)('person', $this->novak);
+    Rules::agree($this->company, NeverInitiateKind::NAME, 'person', $this->novak, Rules::COMPOSED, ['forbids' => true, ...$ban]);
+
+    invoiceByAgreementTurn($this);
+    expect(($this->invoices)())->toBe([Document::DRAFT])
+        ->and(InvoiceMessages::sent($this->company))->toBe([]);
+    ($this->confirm)(($this->card)());
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
+})->with(['o ničem' => [[]], 'jen o penězích' => [['topic' => 'money']]]);
+
+it('„na zprávy se mě nejdřív zeptej“ fakturu nedrží: dohoda o fakturách ji hned vystaví a pošle', function (string $scope) {
+    ($this->agree)('person', $this->novak);
+    Rules::id(Rules::agree($this->company, AutonomyKind::NAME, $scope, $scope === 'person' ? $this->novak : null, Rules::COMPOSED, ['level' => AutonomyKind::ASK, 'area' => 'messages']));
+
+    $model = invoiceByAgreementTurn($this);
+
+    expect(invoiceByAgreementResult($model))->toStartWith(CardByAgreement::REPORTED)
+        ->and(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
+})->with(['u Nováka' => 'person', 'pro celou firmu' => 'company']);
 
 it('bez údaje intent se faktura jen připraví', function () {
     ($this->agree)('person', $this->novak);
@@ -378,9 +403,7 @@ it('„Novákovi faktury vystavuj sama“: karta řekne, co se povolí, a po pod
     ]);
     Turns::drainEvents();
     $card = CompanyContext::run($this->company->id, fn () => Proposal::query()->where('payload->command->type', AgreeRuleCommand::NAME)->sole());
-    $signature = DeviceKey::registeredFor($this->scene->workerId)->sign(ProposalSignature::message($this->company->id, $card->id, $card->payload_hash, ['decision' => 'approve']));
-    Proposals::answer($this->company, $this->scene->workerId, $card->id, ['decision' => 'approve'], new DeviceSignature($card->payload_hash, $signature));
-    Turns::drainEvents();
+    ($this->confirm)($card);
     $this->travel(1)->minutes();
 
     invoiceByAgreementTurn($this);

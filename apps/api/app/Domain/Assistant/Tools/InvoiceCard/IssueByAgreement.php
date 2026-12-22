@@ -23,7 +23,7 @@ use Carbon\CarbonImmutable;
  * - řekl to řemeslník v tomhle tahu ({@see HisWordsInTurn}) a z týchž slov se ještě nic nevystavilo;
  * - nezbývá nic, na co se ho Bára má zeptat nebo upozornit. Čte se z uloženého konceptu, ne z toho, co změnilo tohle
  *   volání: zopakované volání tak otázku nepřeskočí. Co se od jeho slov v položkách změnilo, ještě neviděl;
- * - odeslání nedrží jiná dohoda ({@see SendingAgreements}).
+ * - odeslání nezakazuje dohoda „nikdy mu sama nepiš“ ({@see SendingAgreements}).
  *
  * Jestli dohoda opravdu platí a je potvrzená, rozhoduje brána, ne tahle třída.
  */
@@ -48,11 +48,8 @@ final readonly class IssueByAgreement
 
     public const string RECEIPTS_UNDECIDED = 'o nákupech z účtenek zakázky zatím nerozhodl';
 
-    /** Důvod podle kódu {@see SendingAgreements::holding()}. */
-    public const array SENDING = [
-        SendingAgreements::NEVER_INITIATE => 'máte dohodu, že tomuhle zákazníkovi sama nepíšeš',
-        SendingAgreements::MESSAGES_ASK => 'máte dohodu, že se na zprávy tomuhle zákazníkovi nejdřív zeptáš',
-    ];
+    /** Důvod k {@see SendingAgreements::forbids()}. */
+    public const string NEVER_WRITES = 'máte dohodu, že tomuhle zákazníkovi sama nepíšeš';
 
     public function __construct(private HisWordsInTurn $words, private SendingAgreements $sending, private EventLog $events) {}
 
@@ -96,8 +93,8 @@ final readonly class IssueByAgreement
                 $this->linesChangedSince($draft, $heard['at']) => self::LINES_CHANGED,
                 PurchasePricedLines::sentence(DraftLines::of($draft)) !== '' => self::PRICE_UNCLEAR,
                 $draft->job_id !== null && UnbilledPurchases::undecidedOf($draft->job_id) !== [] => self::RECEIPTS_UNDECIDED,
-                // Karta bez kanálu nic neposílá, dohody o psaní se jí netýkají.
-                data_get($card, 'channel') !== null => self::SENDING[$this->sending->holding($draft) ?? ''] ?? null,
+                // Karta bez kanálu nic neposílá, dohoda o psaní se jí netýká.
+                data_get($card, 'channel') !== null && $this->sending->forbids($draft) => self::NEVER_WRITES,
                 default => null,
             };
         });

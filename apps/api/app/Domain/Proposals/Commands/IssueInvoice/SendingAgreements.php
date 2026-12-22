@@ -8,43 +8,30 @@ use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Types\Answer;
-use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
-use App\Domain\Rules\Kinds\AreaAgreements;
-use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
-use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
 
 /**
  * Co na odeslání faktury, kterou parťák vystaví sám podle dohody, říkají dohody o psaní zákazníkovi (#1617). Jediné místo
- * obou pravidel; nerozhodnuté otázky zakladatele, výchozí je opatrnější varianta (parťák se zeptá):
- * - {@see self::NEVER_INITIATE}: platí „nikdy mu sama nepiš“ (i jen o penězích), karta počká na řemeslníka a zpráva
- *   zařazená před zákazem neodejde ({@see self::heldAsAssistant()}). Když zákaz fakturu držet nemá, obojí odsud zmizí.
- * - {@see self::MESSAGES_ASK}: u vlastních zpráv zákazníkovi platí „zeptej se“, karta počká. Chybějící dohoda
- *   o zprávách nic nedrží.
+ * toho pravidla (zakladatel 22. 12. 2026):
+ * - „nikdy mu sama nepiš“ (i jen o penězích): „Počkat na mě (Doporučeno)“. Karta počká na řemeslníka ({@see self::forbids()})
+ *   a zpráva zařazená před zákazem neodejde ({@see self::heldAsAssistant()});
+ * - „na zprávy se mě nejdřív zeptej“: „Poslat hned (Doporučeno)“. Dohoda o fakturách odeslání zahrnuje, úroveň
+ *   samostatnosti ve zprávách se proto nečte.
  *
  * Faktury, kterou řemeslník potvrdil sám, se netýkají. Čte ve firmě z `CompanyContext::run()` volajícího.
  */
 final readonly class SendingAgreements
 {
-    public const string NEVER_INITIATE = 'never_initiate';
+    public function __construct(private NeverInitiateRules $bans) {}
 
-    public const string MESSAGES_ASK = 'messages_ask';
-
-    public function __construct(private NeverInitiateRules $bans, private RulesInEffect $rules) {}
-
-    /** Kód dohody, kvůli které parťák fakturu `$invoice` sám zákazníkovi poslat nesmí, nebo `null`. */
-    public function holding(Document $invoice): ?string
+    /** Zakazuje dohoda „nikdy mu sama nepiš“ parťákovi poslat fakturu `$invoice` zákazníkovi bez řemeslníka? */
+    public function forbids(Document $invoice): bool
     {
         $customer = Person::query()->with('roles')->find(PersonMerge::currentId(DocumentCustomer::of($invoice)));
-        $target = RuleTarget::forCustomer($customer, $invoice->job_id);
-        if ($this->bans->forbidding($target, MoneyArea::NAME) !== null) {
-            return self::NEVER_INITIATE;
-        }
-        $messages = AreaAgreements::onTopic($this->rules->layered(AutonomyKind::NAME, $target), MessagesArea::NAME);
 
-        return $messages !== null && ! AutonomyKind::grants(AutonomyKind::levelOf($messages->params)) ? self::MESSAGES_ASK : null;
+        return $this->bans->forbidding(RuleTarget::forCustomer($customer, $invoice->job_id), MoneyArea::NAME) !== null;
     }
 
     /** Drží zprávu s fakturou z příkazu `$command` zákazy jako zprávu, kterou parťák zahajuje sám? Ano, když kartu schválila dohoda. */

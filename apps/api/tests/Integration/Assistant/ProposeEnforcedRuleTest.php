@@ -213,9 +213,23 @@ it('návrh, který by nic nezměnil, kartu nezaloží a Bára dostane, že se ni
     'totéž znovu: termíny udělá a dá vědět' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']), ['kind' => 'autonomy', 'params' => ['level' => 'do_and_tell', 'area' => 'appointments']], 'stejná dohoda už platí: „Ve věcech o termínech jednej sama a dej vědět.“'],
     'zeptej se, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
     'zeptej se o termínech, sama jen v penězích' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'topic' => 'money']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
+    'zeptej se o penězích, žádná dohoda o samostatnosti' => [fn () => null, ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'money']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
+    'zeptej se o termínech, sama jen ve zprávách' => [fn (Company $company) => Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']), ['kind' => 'autonomy', 'params' => ['level' => 'ask', 'area' => 'appointments']], 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak'],
     // Zákaz na člověku je konkrétnější a pro něj rozhodne dál (review #1783 S2).
     'zrušení na firmě, zákaz jen u člověka' => [fn (Company $company) => Rules::agree($company, 'never_initiate', 'person', People::create($company, 'Jan Novák', '+420777888999'), Rules::COMPOSED, ['forbids' => true]), ['kind' => 'never_initiate', 'params' => ['forbids' => false]], 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě'],
 ]);
+
+// Zprávy o penězích vlastními slovy pouští dohoda o zprávách a „u peněz se nejdřív zeptej“ je zadrží (#1617; zakladatel
+// 22. 12. 2026: „Ano, a říct to slovy (Doporučeno)“): karta vznikne, i když povolení peněz neplatí.
+it('„u peněz se nejdřív zeptej“: karta řekne i zprávy o penězích, když je jinak pouští dohoda o zprávách', function (string $messagesScope) {
+    $person = $messagesScope === 'person' ? People::create($this->scene->company, 'Jan Novák', '+420777888999') : null;
+    Rules::id(Rules::agree($this->scene->company, 'autonomy', $messagesScope, $person, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'messages']));
+
+    $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'U peněz se nejdřív zeptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'money']]);
+
+    expect($outcome)->toBeInstanceOf(Deferral::class)
+        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a zprávách o penězích vlastními slovy se nejdřív zeptej.“ Platí pro: celá firma.');
+})->with(['zprávy pro celou firmu' => 'company', 'zprávy jen u Nováka' => 'person']);
 
 // Review #1933 L4: oblast faktury tvrzení deklaruje (#1930), návrh „sama“ v ní tedy něco mění a karta vznikne.
 it('„o faktuře jednej sama“: karta s kanonickou větou oblasti faktury, ne „nic se nemění“', function () {

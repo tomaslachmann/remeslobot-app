@@ -50,6 +50,9 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Par
     /** Jediná definice úrovně bez dohody: brána ({@see AutonomyRules}) i karta ukončení dohody ({@see self::withoutAgreement()}). */
     public const string WITHOUT_AGREEMENT = self::ASK;
 
+    /** Oblast, jejíž dohoda pouští zprávy, které Bára píše vlastními slovy (#2023). */
+    private const string OWN_TEXTS = 'messages';
+
     /** Věta podle úrovně; `%s` je „ve věcech o termínech“ nebo „ve všem“. TODO(#746): texty bez evalu. */
     private const array SENTENCES = [
         self::ASK => '%s se nejdřív zeptej.',
@@ -105,9 +108,11 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Par
     public function sentence(array $params): string
     {
         $topic = AreaAgreements::topicOf($params);
-        $where = $topic === null ? 'Ve všem' : 'Ve věcech '.($this->areas->autonomyAbout($topic) ?? throw new LogicException("Oblast {$topic} není v seznamu."));
+        $level = self::levelOf($params);
+        $about = $topic === null ? null : (self::grants($level) ? $this->areas->autonomyAbout($topic) : $this->areas->askingAbout($topic));
+        $where = $topic === null ? 'Ve všem' : 'Ve věcech '.($about ?? throw new LogicException("Oblast {$topic} není v seznamu."));
 
-        return sprintf(self::SENTENCES[self::levelOf($params)], $where);
+        return sprintf(self::SENTENCES[$level], $where);
     }
 
     public function fallback(): ?string
@@ -147,7 +152,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Par
     {
         return array_map(
             fn (string $area) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => self::DO_AND_TELL, 'area' => $area]],
-            ['appointments', 'invoice_facts', 'messages'],
+            ['appointments', 'invoice_facts', self::OWN_TEXTS],
         );
     }
 
@@ -170,7 +175,9 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Par
 
     /**
      * Nic nezmění „zeptej se“, když na rozsahu ani obecněji v té oblasti neplatí ani nečeká dohoda, podle které by Bára
-     * jednala sama (bez dohody se zeptá i tak). Nic nezmění ani úroveň, která jednat dovolí, v oblasti, kterou žádný typ
+     * jednala sama (bez dohody se zeptá i tak). V oblasti, kde „zeptej se“ drží i zprávy vlastními slovy (peníze,
+     * {@see MessageAreas::askingHoldsOwnTexts()}), změní i dohodu o zprávách, ať platí na jakémkoli rozsahu: přísnější z obou
+     * rozhoduje vždy ({@see AutonomyRules::agreedLevel()}, #1617). Nic nezmění ani úroveň, která jednat dovolí, v oblasti, kterou žádný typ
      * úkonu nedeklaruje ({@see ActionAreas::declared()}): brána by se ptala dál (review #1804 S1).
      * TODO(#746): změna textu pro model bez evalu.
      */
@@ -187,6 +194,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Par
         $grants = fn (array $agreement) => self::grants(self::levelOf($agreement));
 
         return AreaAgreements::anyChanged($agreements, $area, $specificity, $grants)
+            || ($area !== null && $this->areas->askingHoldsOwnTexts($area) && AreaAgreements::anyChanged($agreements, self::OWN_TEXTS, PHP_INT_MAX, $grants))
             ? null
             : 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak';
     }

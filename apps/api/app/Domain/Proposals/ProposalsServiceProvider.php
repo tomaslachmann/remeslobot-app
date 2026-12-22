@@ -97,6 +97,7 @@ use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentUnconfirmed\UnconfirmedContent;
 use App\Domain\Proposals\Types\Question\Contents\CollisionResolution\CollisionResolutionContent;
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteContent;
+use App\Domain\Proposals\Types\Question\Contents\CustomerNote\MoneyNotes;
 use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteTrace;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
@@ -158,6 +159,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         // Důvody stažení karty, které Bára má v rozhovoru (#2055); stažení systémem bez člověka (#1717 A3).
         $this->app->tag([CardEditWithdrawal::class, SystemWithdrawal::class, DeviceSignedOutWithdrawal::class], WithdrawalReasons::TAG);
 
+        $this->app->bind(CustomerMoneyNotes::class, MoneyNotes::class);
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);
         DeferredCommands::bind($this->app, self::COMMANDS);

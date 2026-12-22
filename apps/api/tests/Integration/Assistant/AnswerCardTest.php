@@ -15,10 +15,10 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CardConversation;
+use App\Domain\Proposals\CustomerMoneyNotes;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
-use App\Domain\Proposals\Types\Question\Contents\CustomerNote\MoneyNotes;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -289,7 +289,7 @@ it('poznámku zákazníka o penězích vyřídí jeho věta, možností i vlastn
     // Poznámka je z tahu se zákazníkem jako ve skutečnosti: výsledek karty z místnosti jde tomu, kdo ji vyřídil.
     $turn = Turns::finished($this->company, AssistantMode::Customer, $this->room);
     $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'customer_note', 'text' => 'Platil jsem hotově.', 'about_money' => true], $this->room, turnId: $turn)));
-    $waits = fn (): bool => CompanyContext::run($this->company->id, fn () => MoneyNotes::waitIn($this->room));
+    $waits = fn (): bool => CompanyContext::run($this->company->id, fn () => app(CustomerMoneyNotes::class)->waitIn($this->room));
     expect($waits())->toBeTrue();
 
     $results = SentenceAnswers::turn($this, $this->scene, 'Nezaplatil, připomeň mu to.', sentenceChoice($card, 'Nezaplatil, připomeň mu to', $choice));

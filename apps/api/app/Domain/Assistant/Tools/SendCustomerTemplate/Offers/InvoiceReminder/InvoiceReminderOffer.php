@@ -8,7 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
-use App\Domain\Proposals\Types\Question\Contents\CustomerNote\MoneyNotes;
+use App\Domain\Proposals\CustomerMoneyNotes;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 
 /**
@@ -19,7 +19,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
  * splatnost a VS doplní kód z dokladu. Při schválení karty se ověří znovu a zpráva ve frontě se před odesláním
  * přeověří (`InvoiceStillOpenRecheck`), takže zaplacené se nepřipomene. Je to jen první připomínka: k faktuře, ke které
  * už jedna odešla nebo čeká ve frontě na odeslání ({@see DocumentReminders}), ji nabídka odmítne.
- * Dokud řemeslník nevyřídí poznámku zákazníka o penězích, připomínka počká ({@see MoneyNotes}, #1522); totéž hlídá
+ * Dokud řemeslník nevyřídí poznámku zákazníka o penězích, připomínka počká ({@see CustomerMoneyNotes}, #1522); totéž hlídá
  * před odesláním `MoneyNoteWaitingRecheck`.
  */
 final readonly class InvoiceReminderOffer implements HeldOffer
@@ -32,6 +32,8 @@ final readonly class InvoiceReminderOffer implements HeldOffer
 
     /** Pro model i jako důvod, proč schválená připomínka neodešla. TODO(#746): text pro model bez evalu. */
     public const string MONEY_NOTE_WAITS = 'Od zákazníka čeká na vyřízení poznámka o penězích. Dokud vyřízená není, připomínka platby nepůjde; nic neodešlo.';
+
+    public function __construct(private CustomerMoneyNotes $moneyNotes) {}
 
     public function name(): string
     {
@@ -63,7 +65,7 @@ final readonly class InvoiceReminderOffer implements HeldOffer
 
     public function held(array $focus): ?string
     {
-        return $focus['room_id'] !== null && MoneyNotes::waitIn($focus['room_id']) ? self::MONEY_NOTE_WAITS : null;
+        return $focus['room_id'] !== null && $this->moneyNotes->waitIn($focus['room_id']) ? self::MONEY_NOTE_WAITS : null;
     }
 
     public function messageKey(array $ids, string $key): string

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Types\Question\Contents\CustomerNote;
 
+use App\Domain\Proposals\CustomerMoneyNotes;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -14,31 +15,23 @@ use Illuminate\Database\Eloquent\Builder;
  * najde ve složce. Že je poznámka o penězích, říká příznak
  * `about_money`; poznámka bez něj (položená před #989) je o penězích, stejně jako u paměti
  * ({@see CustomerNoteContent}). Co v ní zákazník píše a co řemeslník odpověděl, kód nečte. Čte ve firmě volajícího.
+ * Zbytek aplikace se ptá přes {@see CustomerMoneyNotes}.
  */
-final class MoneyNotes
+final class MoneyNotes implements CustomerMoneyNotes
 {
-    /** Čeká u zákazníka z místnosti `$roomId` (i ve sloučených) na odpověď řemeslníka? */
-    public static function waitIn(string $roomId): bool
+    public function waitIn(string $roomId): bool
     {
         return self::aboutMoney(RoomSubject::openIn($roomId))->exists();
     }
 
-    /**
-     * Přišla od zákazníka z místnosti `$roomId` poznámka od okamžiku `$since`, ať ji řemeslník mezitím vyřídil jakkoli?
-     * `proposals.created_at` je na celé sekundy, proto se porovnává od začátku sekundy `$since`.
-     */
-    public static function raisedSince(string $roomId, DateTimeInterface $since): bool
+    /** `proposals.created_at` je na celé sekundy, proto se porovnává od začátku sekundy `$since`. */
+    public function raisedSince(string $roomId, DateTimeInterface $since): bool
     {
         return self::aboutMoney(RoomSubject::in($roomId))->where('created_at', '>=', $since->format('Y-m-d H:i:sP'))->exists();
     }
 
-    /**
-     * Na které poznámky o penězích z místnosti `$roomId` (i sloučených) řemeslník odpověděl. Dotaz si volající omezí a
-     * seřadí sám.
-     *
-     * @return Builder<Proposal>
-     */
-    public static function answeredIn(string $roomId): Builder
+    /** @return Builder<Proposal> */
+    public function answeredIn(string $roomId): Builder
     {
         return self::aboutMoney(RoomSubject::in($roomId))->where('outcome', SettlementOutcome::Answered);
     }

@@ -84,7 +84,7 @@ export function useAppointmentDecisions(
         announceAfterSpeech(decision.handedOver);
       })
       .catch((failure: unknown) => {
-        // TODO(#608): neúspěch po ručním zavření detailu řekne jen čtečka. Pro oko zůstává čekající karta v rozhovoru;
+        // TODO(#604): neúspěch po ručním zavření detailu řekne jen čtečka. Pro oko zůstává čekající karta v rozhovoru;
         // věta u ní potřebuje, aby stav karty (`failure` v `useProposals`) šel nastavit i odsud.
         if (!attached.current && isRejection(failure)) announceAfterSpeech(isTemporaryFailure(failure) ? decision.unseen : reasonOf(failure, decision));
         retry();

@@ -173,7 +173,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         return $this->outbox->send(
             $actor,
             $command->subject->id,
-            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until']),
+            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false),
             $origin,
             $delivery['key'],
             $input['reply_to_input_id'],
@@ -196,7 +196,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
         $content = $reply === null ? null : self::content($input);
 
-        return $content === null || $content->refusal($pending, $reply, $replyTo) !== null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $reply, ''));
+        return $content === null || $content->refusal($pending, $reply, $replyTo) !== null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $reply, '', heldAsAssistant: $content->delivery($pending, $reply)['held_as_assistant'] ?? false));
     }
 
     /**

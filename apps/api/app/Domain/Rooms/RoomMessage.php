@@ -46,6 +46,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $status_reason kód důvodu, proč odchozí zpráva neodešla
  * @property bool $ai_disclosure začíná text odchozí zprávy oznámením AI
  * @property bool $allowed_when_silent smí odchozí zpráva ven i v režimu „mluvím jen já“ (podle obsahu při zařazení, #1175)
+ * @property bool $held_as_assistant drží se podle pravidel Báry (vlastnost obsahu při zařazení, ne původ; `initiated_by` beze změny, #2064)
  * @property string|null $limit_waiver kód důvodu stropu odchozích zpráv, který řemeslník pro čekající pokus výslovně prominul
  * @property CarbonImmutable|null $confirmed_at řemeslník potvrdil „Poslat i tak?“
  * @property CarbonImmutable|null $age_since od kdy se počítá stáří pokusu po „Poslat i tak“ u stropu ({@see self::ageSince()})
@@ -189,6 +190,7 @@ final class RoomMessage extends Model
             'read_at' => 'immutable_datetime',
             'ai_disclosure' => 'boolean',
             'allowed_when_silent' => 'boolean',
+            'held_as_assistant' => 'boolean',
             'quarantine' => 'array',
             'claims' => 'array',
             'confirmed_at' => 'immutable_datetime',

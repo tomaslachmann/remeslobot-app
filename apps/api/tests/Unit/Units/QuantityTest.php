@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Units\Quantity\Quantity;
+use App\Domain\Units\Unit;
 
 /*
  * Množství jako text (#758): tečka pro výpočet, čárka pro člověka, ořez nul na jednom místě.
@@ -38,6 +39,14 @@ it('množství ze sloupce numeric(12,3) jde z desetinného řetězce', function 
     'nejmenší krok' => ['0.001', '0,001'],
     'horní mez numeric(12,3)' => ['999999999.999', '999 999 999,999'],
     'dolní mez numeric(12,3)' => ['-999999999.999', '-999 999 999,999'],
+]);
+
+it('s jednotkou je množství a za mezerou její označení, bez jednotky jen číslo (#292)', function (?Unit $unit, string $written) {
+    expect((new Quantity(1000.5))->withUnit($unit))->toBe($written);
+})->with([
+    'metr čtvereční' => [Unit::SquareMetre, '1 000,5 m²'],
+    'hodina' => [Unit::Hour, '1 000,5 h'],
+    'bez jednotky' => [null, '1 000,5'],
 ]);
 
 it('množství z jiného textu než čísla je chyba', function () {

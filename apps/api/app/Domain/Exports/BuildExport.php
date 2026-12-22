@@ -5,6 +5,7 @@ namespace App\Domain\Exports;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Exports\Actions\FinishExport;
+use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
@@ -18,7 +19,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Složí archiv exportu ve frontě `default` (#71): projde části z registru, zveřejní ZIP a zapíše konec platnosti.
+ * Složí archiv exportu ve frontě `default` (#71): projde části z registru, zveřejní ZIP, zapíše konec platnosti a řekne to
+ * řemeslníkovi ({@see AnnounceExport}).
  * Pokus začíná vždy od prázdného archivu, takže opakování nic nezdvojí. Selhání části úlohu zopakuje; po posledním
  * pokusu vznikne archiv bez ní a výčet chybějícího ji uvede (story #72, UC-1). Když nejde složit ani tak, je export
  * neúspěšný a archiv se smaže.
@@ -37,9 +39,13 @@ final class BuildExport implements ShouldQueue
 
     public function __construct(public string $companyId, public string $exportId) {}
 
-    public function handle(ExportParts $parts, ArchiveStore $store, Actions $actions): void
+    public function handle(ExportParts $parts, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
     {
-        if (! $this->preparing()) {
+        $export = $this->export();
+        if ($export->state !== CompanyExport::PREPARING) {
+            // Dřívější pokus archiv dokončil a spadl až na oznámení.
+            $this->announce($export, $announce);
+
             return;
         }
         $system = Actor::system($this->companyId);
@@ -50,14 +56,16 @@ final class BuildExport implements ShouldQueue
         $expiresAt = CarbonImmutable::now()->addHours(CompanyExport::VALID_HOURS)->startOfSecond();
         $store->publish($this->companyId, $this->exportId, $archive, $expiresAt);
         $this->finish($actions, $store, new FinishExport($this->exportId, $expiresAt, $archive->missingCount()));
+        $this->announce($this->export(), $announce);
     }
 
     /** Pokusy došly. */
     public function failed(?Throwable $exception): void
     {
         Log::error('Export dat firmy se nepodařilo složit.', ['company_id' => $this->companyId, 'export_id' => $this->exportId, 'exception' => $exception === null ? null : $exception::class]);
-        if ($this->preparing()) {
+        if ($this->export()->state === CompanyExport::PREPARING) {
             $this->finish(app(Actions::class), app(ArchiveStore::class), new FinishExport($this->exportId, null));
+            app(AnnounceExport::class)->failed($this->export());
         }
     }
 
@@ -86,8 +94,16 @@ final class BuildExport implements ShouldQueue
         }
     }
 
-    private function preparing(): bool
+    /** Hotový export oznámí; export, který mezitím nahradil nový ({@see StartExport}), neříká nic. */
+    private function announce(CompanyExport $export, AnnounceExport $announce): void
     {
-        return CompanyContext::run($this->companyId, fn () => CompanyExport::query()->whereKey($this->exportId)->where('state', CompanyExport::PREPARING)->exists());
+        if ($export->state === CompanyExport::READY) {
+            $announce->ready($export);
+        }
+    }
+
+    private function export(): CompanyExport
+    {
+        return CompanyContext::run($this->companyId, fn () => CompanyExport::query()->findOrFail($this->exportId));
     }
 }

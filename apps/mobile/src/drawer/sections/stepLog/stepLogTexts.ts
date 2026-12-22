@@ -84,6 +84,7 @@ export const stepLogTexts = {
     cost_clarified: subject('Doplnění nákladu', () => 'Doplnění nákladu'),
     cost_corrected: subject('Oprava nákladu', () => 'Oprava nákladu'),
     cost_cancelled: subject('Zrušení nákladu', () => 'Zrušení nákladu'),
+    data_exported: subject('Příprava dat ke stažení', () => 'Příprava dat ke stažení'),
     cost_restored: subject('Obnovení nákladu', () => 'Obnovení nákladu'),
   },
   /** Náklad kroku je teď jinak, než ho krok nechal (třeba po „Vrátit“, #1549): druhý řádek to řekne místo „udělala sama“. */

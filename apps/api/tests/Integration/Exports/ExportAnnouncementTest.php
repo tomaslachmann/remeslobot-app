@@ -1,0 +1,106 @@
+<?php
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Events\EventConsumers;
+use App\Domain\Exports\Actions\StartExport;
+use App\Domain\Exports\AnnounceExport;
+use App\Domain\Exports\Archive\ExportArchive;
+use App\Domain\Exports\BuildExport;
+use App\Domain\Exports\Parts\ExportPart;
+use App\Domain\Exports\Parts\ExportParts;
+use App\Domain\Push\Gateways\PushGateways;
+use App\Domain\Push\SendPush;
+use App\Domain\Users\Actions\RegisterDevice;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Proposals;
+use Tests\Support\Push\FakePushGateway;
+
+/*
+ * Jak se řemeslník o exportu dozví (#71): oznámení s pushem a krok v deníku, obojí jednou i při opakované úloze.
+ * Poskytovatel pushů je fake brána, nic se skutečně neodesílá.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    Queue::fake();
+    $this->ios = new FakePushGateway('ios');
+    app()->instance(PushGateways::class, new PushGateways([$this->ios, new FakePushGateway('android')]));
+    $this->company = Companies::create('Hájek podlahy');
+    $this->userId = Proposals::tradesman($this->company);
+    $device = (string) Str::uuid7();
+    app(Actions::class)->run(Actor::user($this->userId), new RegisterDevice($device, 'ios', 'token-1'), 'device-'.$device);
+    app(EventConsumers::class)->run();
+    $this->export = (string) app(Actions::class)->run(Actor::tradesman($this->company->id, $this->userId), new StartExport)->data['export_id'];
+    $this->build = fn () => app()->call([new BuildExport($this->company->id, $this->export), 'handle']);
+    $this->notices = fn (): array => CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('subject_type', 'company_export')
+        ->where('subject_id', $this->export)->pluck('payload')->map(fn (string $payload) => json_decode($payload, true)['text'])->all());
+    $this->steps = fn (): array => CompanyContext::run($this->company->id, fn () => DB::table('assistant_steps')->orderBy('created_at')->pluck('result')
+        ->map(fn (?string $result) => json_decode((string) $result, true))->all());
+});
+
+afterEach(fn () => File::deleteDirectory(config('files.root').'/exports'));
+
+it('hotový export: jedno oznámení, push a krok v deníku toho, kdo o něj požádal, i když úloha běží znovu', function () {
+    ($this->build)();
+    ($this->build)();
+
+    expect(($this->notices)())->toBe([AnnounceExport::READY])
+        ->and(($this->steps)())->toEqual([['change' => 'data_exported', 'export_id' => $this->export]])
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('conversation_entries')->whereNotNull('step_id')->pluck('user_id')->all()))->toBe([$this->userId]);
+
+    app(EventConsumers::class)->run();
+    foreach (Queue::pushed(SendPush::class) as $job) {
+        app()->call([$job, 'handle']);
+    }
+    expect(array_map(fn (array $sent) => $sent['message']->body, $this->ios->sent))->toBe([AnnounceExport::READY]);
+});
+
+it('spadlé oznámení doplní další pokus, archiv se znovu neskládá', function () {
+    ($this->build)();
+    $archive = config('files.root')."/exports/{$this->company->id}/{$this->export}.zip";
+    $inode = fileinode($archive);
+    app()->instance(ExportParts::class, new ExportParts([]));
+
+    ($this->build)();
+
+    clearstatcache();
+    expect(fileinode($archive))->toBe($inode)->and(($this->notices)())->toHaveCount(1);
+});
+
+it('když v archivu něco chybí, oznámení řekne, kde je seznam', function () {
+    app()->instance(ExportParts::class, new ExportParts([new class implements ExportPart
+    {
+        public function name(): string
+        {
+            return 'incomplete';
+        }
+
+        public function title(): string
+        {
+            return 'Neúplná část';
+        }
+
+        public function write(Actor $system, ExportArchive $archive): void
+        {
+            $archive->missing('files/foto.jpg', 'Soubor nejde přečíst.');
+        }
+    }]));
+
+    ($this->build)();
+
+    expect(($this->notices)())->toBe([AnnounceExport::READY.AnnounceExport::READY_INCOMPLETE]);
+});
+
+it('neúspěch: oznámení ho řekne a krok v deníku nevznikne', function () {
+    (new BuildExport($this->company->id, $this->export))->failed(new RuntimeException('disk'));
+
+    expect(($this->notices)())->toBe([AnnounceExport::FAILED])->and(($this->steps)())->toBe([]);
+});

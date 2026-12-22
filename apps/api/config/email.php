@@ -10,11 +10,12 @@ return [
     'system_from' => env('EMAIL_SYSTEM_FROM') ?: (env('SES_FROM_ADDRESS') ?: 'asistent@remeslobot.invalid'),
 
     // Příjem e-mailu (#242): poskytovatel z registru App\Domain\Email\Inbound\Providers (`fake`: jen `local` a `testing`,
-    // podpis tajemstvím níž, bez něj nepřijme nic) a doména adres parťáka `{slug firmy}@{doména}`. Bez domény adresa
-    // nepatří žádné firmě.
+    // podpis tajemstvím níž, bez něj nepřijme nic) a doména adres parťáka `{slug firmy}@{doména}`: subdoména, ne hlavní doména
+    // (rozhodnutí zakladatele 22. 12. 2026), ať příjem nepřesměruje běžnou poštu Remeslobota. Přesný název určí při
+    // nastavení DNS (#119).
     'inbound' => [
         'provider' => env('EMAIL_INBOUND_PROVIDER') ?: 'fake',
-        'domain' => env('EMAIL_INBOUND_DOMAIN') ?: 'remeslobot.cz',
+        'domain' => env('EMAIL_INBOUND_DOMAIN') ?: 'posta.remeslobot.cz',
         'fake_secret' => env('EMAIL_INBOUND_FAKE_SECRET'),
     ],
 

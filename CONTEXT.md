@@ -543,7 +543,7 @@ Telefonní číslo, na které zákazník volá a píše SMS a ze kterého parť�
 _Kód_: AssistantNumber, AssistantNumbers
 
 **Adresa parťáka**:
-E-mailová adresa, na kterou zákazník píše parťákovi: slug firmy a doména Remeslobota (`{slug}@remeslobot.cz`). Patří jedné firmě a má ji každá firma od založení.
+E-mailová adresa, na kterou zákazník píše parťákovi: slug firmy a poštovní subdoména Remeslobota (`{slug}@posta.remeslobot.cz`). Patří jedné firmě a má ji každá firma od založení.
 _Kód_: AssistantAddresses
 
 **Evidence doručení**:

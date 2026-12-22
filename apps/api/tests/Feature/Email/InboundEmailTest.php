@@ -185,6 +185,15 @@ it('e-mail na adresu, která nepatří žádné firmě, vrátí 503 a nic se nez
     'neplatná adresa' => [fn (Company $company) => $company->slug],
 ]);
 
+it('výchozí adresa Báry je na subdoméně, pošta na hlavní doménu firmě nepatří', function () {
+    config(['email.inbound.domain' => (require config_path('email.php'))['inbound']['domain']]);
+
+    postInboundEmail($this, inboundEmail([$this->company->slug.'@remeslobot.cz']))->assertStatus(503);
+    postInboundEmail($this, inboundEmail([$this->company->slug.'@posta.remeslobot.cz']))->assertNoContent();
+
+    expect(inboundEmailMessages($this->company))->toHaveCount(1);
+});
+
 it('neověřený webhook vrátí 401 a nic nezapíše', function (Closure $prepare) {
     $before = inboundEmailWrites($this->company);
     $body = inboundEmail([assistantAddress($this->company)]);

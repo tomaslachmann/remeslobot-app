@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\Context\Dossier\Observations\AnsweredMoneyNotes\AnsweredMoneyNotes;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Company\Company;
@@ -53,7 +54,9 @@ use Tests\Support\Rooms;
  * | čeká poznámka o penězích (i bez příznaku) | připomínka ani karta nevznikne, Bára ví proč |
  * | poznámka o penězích není, je jiného zákazníka, nebo ji řemeslník vyřídil | připomínka se zařadí |
  * | poznámka přijde mezi zařazením a odesláním a čeká | zpráva stažená (`money_note_waiting`), důvod je ve složce zákazníka |
- * | táž, řemeslník ji do odeslání vyřídí (jakkoli, i „zaplatil“) | zařazená stejně neodejde, Bára smí připomenout znovu |
+ * | táž, řemeslník ji do odeslání vyřídí (jakkoli, i „zaplatil“, i v téže sekundě) | zařazená stejně neodejde; jeho odpověď má Bára ve složce zákazníka i zakázky (`answered_customer_money_notes`) |
+ * | řemeslník odpoví až po stažení zařazené připomínky | odpověď probudí myšlení nad zákazníkem |
+ * | poznámka čeká v místnosti sloučené do zákazníkovy | drží stejně; odpověď na ni je ve složce |
  * | zákazník po zařazení napíše a poznámka vznikne | stažená pro poznámku, ne „zákazník napsal“ |
  * | potvrzená zpráva (`confirmed_at`): poznámka čeká / byla vyřízená před souhlasem | stažená bez nové otázky / odejde |
  * | karta připomínky čeká, přijde poznámka, řemeslník kartu schválí | nic neodejde, karta skončí s důvodem |
@@ -156,18 +159,62 @@ it('poznámka mezi zařazením a odesláním připomínku zastaví, důvod je ve
     expect(array_map(fn ($sent) => $sent->status, InvoiceReminders::messages($this->company, $this->room)))->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent]);
 });
 
-it('poznámku, která přišla po zařazení, řemeslník do odeslání vyřídí: zařazená neodejde, novou Bára poslat smí', function (array $answer) {
+it('poznámku, která přišla po zařazení, řemeslník do odeslání vyřídí: zařazená neodejde a jeho odpověď má Bára ve složce', function (array $answer, string $said, ?string $at) {
     $message = moneyNoteQueuedReminder($this);
-    Outbound::at('2026-11-23 21:45');
-    Proposals::answer($this->company, $this->tradesman, moneyNoteRaised($this->company, $this->room), $answer);
+    // Bez posunu vznikne poznámka v téže sekundě jako zařazená zpráva: i ta ji zahodí (`>=` v `MoneyNotes::raisedSince()`).
+    if ($at !== null) {
+        Outbound::at($at);
+    }
+    $note = moneyNoteRaised($this->company, $this->room);
+    Proposals::answer($this->company, $this->tradesman, $note, $answer);
 
     Outbound::dispatch('2026-11-24 09:00');
-    InvoiceReminders::thought($this->company, $this->job, $this->invoice);
-    Outbound::dispatch('2026-11-24 09:30');
+    $answers = fn (string $type, string $id): array => array_map(
+        fn (array $row) => array_diff_key($row, ['at' => true]),
+        Dossiers::of($this->company, $type, $id, now()->toImmutable())['observations'][AnsweredMoneyNotes::NAME] ?? [],
+    );
 
     expect(Outbound::message($this->company, $message))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('money_note_waiting')
-        ->and(array_map(fn ($sent) => $sent->status, InvoiceReminders::messages($this->company, $this->room)))->toBe([OutboundStatus::Withdrawn, OutboundStatus::Sent]);
-})->with(['ano, zaplatil' => [['text' => 'Ano, zaplatil.']], 'nezaplatil' => [['text' => 'Nezaplatil.']], 'zahodit' => [['option' => 'discard']]]);
+        ->and($answers(CueSubject::ROOM, $this->room))->toBe([['ref' => "proposals/{$note}", 'answer' => $said]])
+        ->and($answers(CueSubject::JOB, $this->job))->toBe([['ref' => "proposals/{$note}", 'answer' => $said]])
+        // Slova zákazníka z poznámky se s odpovědí do složky nedostanou.
+        ->and(Dossiers::text($this->company, CueSubject::ROOM, $this->room, now()->toImmutable()))->not->toContain('Už je to vyřízené.');
+})->with([
+    'ano, zaplatil' => [['text' => 'Ano, zaplatil.'], 'Ano, zaplatil.'],
+    'nezaplatil' => [['text' => 'Nezaplatil, připomeň mu to.'], 'Nezaplatil, připomeň mu to.'],
+    'zahodit' => [['option' => 'discard'], 'discard'],
+])->with(['o čtvrt hodiny později' => ['2026-11-23 21:45'], 'v téže sekundě' => [null]]);
+
+it('odpověď na poznámku až po stažení zařazené připomínky probudí myšlení nad zákazníkem', function () {
+    $message = moneyNoteQueuedReminder($this);
+    $note = moneyNoteRaised($this->company, $this->room);
+    Outbound::dispatch('2026-11-24 09:00');
+    InvoiceReminders::consume();
+    expect(Outbound::message($this->company, $message))->status->toBe(OutboundStatus::Withdrawn);
+
+    Outbound::at('2026-11-24 11:00');
+    Proposals::answer($this->company, $this->tradesman, $note, ['text' => 'Nezaplatil, připomeň mu to.']);
+    InvoiceReminders::consume();
+
+    expect(Proposals::settledCue($this->company, $note)?->only(['subject_type', 'subject_id']))->toBe(['subject_type' => CueSubject::ROOM, 'subject_id' => $this->room]);
+});
+
+it('poznámka v místnosti sloučené do zákazníkovy drží připomínku stejně a odpověď na ni je ve složce', function () {
+    GrantedAreas::install(granted: true);
+    $merged = Proposals::room($this->company, '+420777999888');
+    $note = moneyNoteRaised($this->company, $merged);
+    DB::connection(Connections::OWNER)->table('rooms')->where('id', $merged)->update(['assigned_room_id' => $this->room]);
+    Outbound::at('2026-11-23 09:00');
+
+    $model = InvoiceReminders::thought($this->company, $this->job, $this->invoice);
+
+    expect(ReplyTurns::results($model)[0][0])->toContain(InvoiceReminderOffer::MONEY_NOTE_WAITS)
+        ->and(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
+
+    Proposals::answer($this->company, $this->tradesman, $note, ['text' => 'Nezaplatil.']);
+
+    expect(array_column(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'][AnsweredMoneyNotes::NAME], 'answer'))->toBe(['Nezaplatil.']);
+});
 
 it('zákazník po zařazení napíše a vznikne poznámka: stáhne ji poznámka, i když ji řemeslník vyřídí', function (bool $settled) {
     $message = moneyNoteQueuedReminder($this);

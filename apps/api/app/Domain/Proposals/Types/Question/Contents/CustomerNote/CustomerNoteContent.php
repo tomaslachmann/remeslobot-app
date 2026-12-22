@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Types\Question\Contents\CustomerNote;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Commands\RememberCustomerNote\RememberCustomerNoteCommand;
+use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\CarriesCustomerWords;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
@@ -26,9 +27,12 @@ use App\Domain\Proposals\Types\Question\QuestionContentModule;
  * vždy. V kontraktu je nepovinné kvůli poznámkám položeným před #989; ty jsou fail-closed jako
  * `remember` (manažer 11. 11. 2026): běžná paměť vznikne jen s výslovným `false`.
  *
+ * Odpověď na poznámku o penězích budí myšlení nad zákazníkem ({@see self::answerWakesThinking()}, #1522): poznámka
+ * držela připomínku platby a Bára se po odpovědi rozhodne, jestli připomenout znovu. Odpověď najde ve složce.
+ *
  * Slova zákazníka Hlídač vidí ve složce u čekající karty ({@see self::customerWords()}, #1995).
  */
-final readonly class CustomerNoteContent extends QuestionContentModule implements AnsweredBySentence, CarriesCustomerWords
+final readonly class CustomerNoteContent extends QuestionContentModule implements AnsweredBySentence, AnswerWakesThinking, CarriesCustomerWords
 {
     public const string NAME = 'customer_note';
 
@@ -74,6 +78,12 @@ final readonly class CustomerNoteContent extends QuestionContentModule implement
         $text = $payload['text'] ?? null;
 
         return is_string($text) && $text !== '' ? $text : null;
+    }
+
+    /** Jen poznámka o penězích ({@see MoneyNotes::flagged()}); ostatní poznámky myšlení nebudí. */
+    public function answerWakesThinking(array $payload): bool
+    {
+        return MoneyNotes::flagged($payload);
     }
 
     /**

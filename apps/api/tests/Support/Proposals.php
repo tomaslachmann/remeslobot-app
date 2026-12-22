@@ -4,7 +4,9 @@ namespace Tests\Support;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Company\Company;
+use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -168,6 +170,16 @@ final class Proposals
     public static function load(Company $company, string $proposalId): Proposal
     {
         return CompanyContext::run($company->id, fn () => Proposal::query()->findOrFail($proposalId));
+    }
+
+    /** Podnět k zamyšlení z vyřízení karty `$proposalId` (`proposal.settled`); `null`, když žádný nevznikl. Konzumenti logu už doběhli. */
+    public static function settledCue(Company $company, string $proposalId): ?AssistantCue
+    {
+        return CompanyContext::run($company->id, function () use ($proposalId) {
+            $seq = DB::table('domain_events')->where('type', 'proposal.settled')->where('aggregate_id', $proposalId)->value('seq');
+
+            return $seq === null ? null : AssistantCue::query()->where('source_ref', app(EventLog::class)->find((int) $seq)->id)->first();
+        });
     }
 
     /**

@@ -14,7 +14,8 @@ use LogicException;
  * (#1522, příběh 105, {@see MoneyNotes}). Dokud řemeslník neodpoví, zákazníkovi se platba nepřipomíná, ani když
  * připomínku schválil dřív. Zařazená připomínka neodejde ani po odpovědi (zakladatel 22. 12.: po „ano, zaplatil“ se
  * zahodí, i když platba zapsaná není). Kód odpovědi nerozumí, proto platí pro každou: o nové rozhodne Bára podle jeho
- * slov. Připomínku pozná podle klíče zprávy ({@see ReminderMessageKey}); ostatních zpráv se to netýká.
+ * slov, která má ve složce (`AnsweredMoneyNotes`); odpověď ji k tomu probudí (`AnswerWakesThinking`). Připomínku
+ * pozná podle klíče zprávy ({@see ReminderMessageKey}); ostatních zpráv se to netýká.
  *
  * U potvrzené zprávy (`confirmed_at`) se vyřízená poznámka počítá jen po souhlasu ({@see Recheck}). Výjimka je čekající
  * poznámka: ta drží, i když přišla před souhlasem, takže se připomínka po „Poslat i tak“ stáhne a znovu se neptá.

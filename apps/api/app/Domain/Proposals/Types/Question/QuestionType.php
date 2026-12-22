@@ -10,6 +10,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerCuesThinkingType;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\CarriesCustomerWords;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\ConfirmsOfferedTime;
@@ -29,9 +30,9 @@ use App\Domain\Proposals\Types\SupersedableType;
  * odpoví vlastními slovy (`{"text": …}`); odpověď dostane parťák v dalším tahu a kód jí
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
- * ({@see AnswerCuesThinkingType}, #1178).
+ * ({@see AnswerCuesThinkingType}, #1178); odpověď na jinou jen tehdy, když to řekne její obsah ({@see AnswerWakesThinking}, #1522).
  */
-final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, RelayedAnswerType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakesThinking, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, RelayedAnswerType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -226,6 +227,14 @@ final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCust
         $content = $this->contents->tryOf($payload);
 
         return $content instanceof CarriesCustomerWords ? $content->customerWords($payload) : null;
+    }
+
+    /** Říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, odpovědí myšlení nebudí. */
+    public function answerWakesThinking(array $payload): bool
+    {
+        $content = $this->contents->tryOf($payload);
+
+        return $content instanceof AnswerWakesThinking && $content->answerWakesThinking($payload);
     }
 
     /** Co se stane, říká obsah; neznámý obsah se zavře jako každá jiná otázka. */

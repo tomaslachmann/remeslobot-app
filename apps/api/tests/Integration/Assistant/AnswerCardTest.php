@@ -291,7 +291,9 @@ it('poznámku zákazníka o penězích vyřídí jeho věta, možností i vlastn
     expect($results[0][1])->toBeFalse()
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Answered)
         ->and(SentenceAnswers::command($this->company, $card)[0])->toBe($command)
-        ->and($waits())->toBeFalse();
+        ->and($waits())->toBeFalse()
+        // Výsledek dostal rozhovor, ve kterém to řekl: myšlení odpověď na poznámku o penězích podruhé nebudí.
+        ->and(Proposals::settledCue($this->company, $card))->toBeNull();
 })->with([
     'zapamatovat' => [['option' => 'remember'], 'remember_customer_note'],
     'zahodit' => [['option' => 'discard'], null],

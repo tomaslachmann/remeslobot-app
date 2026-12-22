@@ -1,6 +1,7 @@
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { networkFailure } from '@/api/rejection';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byLabel, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
@@ -33,10 +34,14 @@ async function asking(reply: { status: number; body: unknown } | 'network', { wa
 const field = (screen: TestInstance) => byLabel(screen, 'E-mail');
 const next = (screen: TestInstance) => buttonNamed(screen, 'Pokračovat');
 
-async function send(screen: TestInstance, email: string) {
-  await act(async () => field(screen)?.props.onChangeText(email));
+async function tapNext(screen: TestInstance) {
   await tap(next(screen));
   await vi.waitFor(() => expect(next(screen)?.props.accessibilityState.busy).not.toBe(true));
+}
+
+async function send(screen: TestInstance, email: string) {
+  await act(async () => field(screen)?.props.onChangeText(email));
+  await tapNext(screen);
 }
 
 it('bez e-mailu nejde pokračovat', async () => {
@@ -74,6 +79,31 @@ it('jiné odmítnutí ukáže obrazovka, pole v chybě není', async () => {
   expect(textsOf(screen)).toContain('Kód nesouhlasí nebo vypršel.');
   expect(field(screen)?.props.accessibilityHint ?? '').not.toContain('Kód nesouhlasí');
   expect(nativeSystem.navigations).toEqual([]);
+});
+
+it('výpadek sítě ukáže obrazovka, e-mail v poli zůstane a dál se nejde', async () => {
+  const { screen, pending } = await asking('network');
+  await send(screen, 'jan@example.cz');
+
+  expect(textsOf(screen)).toContain(networkFailure.message);
+  expect(field(screen)?.props.value).toBe('jan@example.cz');
+  expect(field(screen)?.props.accessibilityHint ?? '').not.toContain(networkFailure.message);
+  expect(pending.get()).toEqual({ method: 'phone', credentials: phoneCode });
+  expect(nativeSystem.navigations).toEqual([]);
+});
+
+it('po výpadku další ťuknutí nese stejný klíč, po změně e-mailu nový', async () => {
+  const { screen, server } = await asking('network');
+  await send(screen, 'jan@example.cz');
+  await tapNext(screen);
+  await send(screen, 'jana@example.cz');
+
+  const [first, repeated, changed] = server.requests.map(({ headers }) => headers.get('Idempotency-Key'));
+  expect(server.requests).toHaveLength(3);
+  expect(first).toMatch(/^uuid-/);
+  expect(repeated).toBe(first);
+  expect(changed).toMatch(/^uuid-/);
+  expect(changed).not.toBe(first);
 });
 
 it('bez čekajícího přihlášení (restart aplikace) nic neodešle a začne od uvítání', async () => {

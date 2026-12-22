@@ -10,6 +10,9 @@ import { Button } from '@/ui/controls/button/Button';
 import { TextField } from '@/ui/controls/field/TextField';
 import { Screen } from '@/ui/screen/Screen';
 
+/** Nejdelší e-mail, který server přijme (`SignInRequest`); delší by odmítl mimo pole. */
+const EMAIL_MAX_LENGTH = 254;
+
 /**
  * E-mail nového uživatele po kódu z SMS (#210, návrh 14a „A tvůj e-mail?“); u registrace telefonem
  * povinný. Pošle čekající přihlášení znovu s e-mailem: tvar posoudí server, ještě než přijdou
@@ -60,6 +63,7 @@ export function EmailScreen() {
         autoComplete="email"
         autoCapitalize="none"
         autoCorrect={false}
+        maxLength={EMAIL_MAX_LENGTH}
         error={emailError}
         autoFocus
       />

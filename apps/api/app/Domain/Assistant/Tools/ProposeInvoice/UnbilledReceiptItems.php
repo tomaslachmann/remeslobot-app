@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
-use App\Domain\Costs\Cost;
 use App\Domain\Costs\Receipts\Billing\UnbilledPurchases;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Documents\Document;
@@ -73,8 +72,10 @@ final class UnbilledReceiptItems
             $cost = $purchase['cost'];
             $items = array_map(fn (array $item) => trim("{$item['position']} {$item['name']}"), $purchase['items']);
 
-            return sprintf(self::RECEIPT, $cost->supplier ?? $cost->description ?? '', $cost->purchased_on ?? 'neznámého dne', SpokenAmount::inCurrency($cost->total, $cost->currency) ?? self::UNKNOWN_TOTAL,
-                CostsRecordKind::NAME.'/'.$cost->id, $items === [] ? sprintf(self::UNREAD, $cost->file_id) : implode(', ', $items));
+            $total = SpokenAmount::inCurrency($cost->total, $cost->currency) ?? self::UNKNOWN_TOTAL;
+            $left = $items === [] ? sprintf(self::UNREAD, $cost->file_id) : implode(', ', $items);
+
+            return sprintf(self::RECEIPT, $cost->supplier ?? $cost->description ?? '', $cost->purchased_on ?? 'neznámého dne', $total, CostsRecordKind::NAME.'/'.$cost->id, $left);
         }, UnbilledPurchases::undecidedOf($draft->job_id));
     }
 }

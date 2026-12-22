@@ -14,8 +14,6 @@ final readonly class SmsCodeChannel implements CodeChannel
 {
     public const string NAME = 'sms';
 
-    public function __construct(private SmsSender $sms) {}
-
     public function name(): string
     {
         return self::NAME;
@@ -33,7 +31,8 @@ final readonly class SmsCodeChannel implements CodeChannel
 
     public function send(string $address, string $code): void
     {
-        $this->sms->send(SmsMessage::code($address, "Kód pro přihlášení do Remeslobota: {$code}"));
+        // Ovladač až při odeslání: registr kanálů je singleton a držel by ten, který platil při jeho sestavení.
+        app(SmsSender::class)->send(SmsMessage::code($address, "Kód pro přihlášení do Remeslobota: {$code}"));
     }
 
     public function dailyCap(): DailyCap

@@ -9,8 +9,10 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Commands\SignsByContent;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\Outbound\Stops\StoppedQueue;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Domain\Rules\RuleOrigin;
@@ -39,7 +41,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * TODO(#295): krok s tímto příkazem ukazuje deník v mobilu zatím jen jako obecný „Krok“; název
  * kroku přibude s oddílem Dohody v Šuplíku.
  */
-final readonly class AgreeRuleCommand implements ComposesText, SignsByContent
+final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, SignsByContent
 {
     public const string NAME = 'agree_rule';
 
@@ -145,6 +147,15 @@ final readonly class AgreeRuleCommand implements ComposesText, SignsByContent
         $action = $command->signature === null ? $rule : AgreeSignedRule::fromApproved($command, $rule);
 
         return $this->actions->run($actor, $action, $command->idempotencyKey, $command->signature);
+    }
+
+    /**
+     * Zprávy čekající na odeslání, které nová dohoda („nikdy nezahajuj“) zastaví (#2064, živá zkouška 34): ať Bára ví,
+     * že schválená ranní zpráva neodejde, a neřekne opak.
+     */
+    public function outcomeNote(Result $result): ?string
+    {
+        return app(StoppedQueue::class)->note();
     }
 
     /**

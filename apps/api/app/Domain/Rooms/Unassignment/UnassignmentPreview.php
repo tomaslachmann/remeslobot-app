@@ -22,9 +22,7 @@ final class UnassignmentPreview
     {
         $source = AggregateLookup::find(Room::class, $roomId);
         ReturnedMessages::requireAssigned($source);
-        $target = RoomRedirect::resolve($source->id);
 
-        return ReturnedMessages::of($source, $target, lock: false)
-            ->summary($source, $target, ReturnedMessages::returning($source, $target)->count());
+        return ReturnedMessages::of($source, RoomRedirect::resolve($source->id), lock: false)->summary();
     }
 }

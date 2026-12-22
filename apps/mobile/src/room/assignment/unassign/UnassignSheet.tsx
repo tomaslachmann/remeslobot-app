@@ -36,7 +36,7 @@ export function UnassignSheet({ rooms, unassign, now, openRoom }: Props) {
         {step.kind === 'choose' ? <Choice rooms={rooms} now={now} onChoose={unassign.choose} /> : null}
         {step.kind === 'confirm' ? <Confirmation step={step} unassign={unassign} now={now} /> : null}
         {step.kind === 'done' ? (
-          <Finished lead={texts.after.lead(step.result.moved_count)} onOpenRoom={openRoom(step.result.room_id)} onClose={close}>
+          <Finished lead={texts.after.lead(step.result.moved_count)} left={leftOf(step.result)} onOpenRoom={openRoom(step.result.room_id)} onClose={close}>
             <Facts facts={step.result} words={texts.after} now={now} />
           </Finished>
         ) : null}
@@ -59,6 +59,8 @@ function Choice({ rooms, now, onChoose }: { rooms: readonly ReturnableRoom[]; no
 /** Potvrdit jde, až když je vidět náhled ze serveru; bez něj jen zkusit čtení znovu nebo odejít. */
 function Confirmation({ step, unassign, now }: { step: Extract<UnassignStep, { kind: 'confirm' }>; unassign: UnassignState; now: Date }) {
   const { preview, failure, busy } = step;
+  // Náhled dorazil a potvrdit už jde; čtečka by to jinak nepoznala.
+  useAnnouncement(preview === null ? null : texts.before.lead(preview.moved_count));
 
   return (
     <>
@@ -79,10 +81,17 @@ function Confirmation({ step, unassign, now }: { step: Extract<UnassignStep, { k
   );
 }
 
-type FinishedProps = { lead: string; onOpenRoom: (() => void) | null; onClose: () => void; children?: ReactNode };
+/** Co po vrácení odešlo a možná odešlo, jednou větou pro čtečku; nic, když nic. */
+function leftOf({ sent_messages: sent, possibly_sent_messages: possiblySent }: Unassignment): string {
+  const part = (title: string, messages: readonly RoomMessage[]) => (messages.length === 0 ? [] : [title, ...messages.map(({ body }) => body)]);
 
-function Finished({ lead, onOpenRoom, onClose, children }: FinishedProps) {
-  useAnnouncement(lead);
+  return [...part(texts.after.sent, sent), ...part(texts.after.possiblySent, possiblySent)].join(' ');
+}
+
+type FinishedProps = { lead: string; left?: string; onOpenRoom: (() => void) | null; onClose: () => void; children?: ReactNode };
+
+function Finished({ lead, left = '', onOpenRoom, onClose, children }: FinishedProps) {
+  useAnnouncement(`${lead} ${left}`.trim());
 
   return (
     <>

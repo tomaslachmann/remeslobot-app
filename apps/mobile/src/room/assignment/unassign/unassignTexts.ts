@@ -17,7 +17,8 @@ const returned: CountForms = {
 /**
  * Texty vrácení chybného přiřazení (#479). Návrh obrazovku nemá: znění je volba agenta, schvaluje ho
  * zakladatel v PR. Co odešlo a co se zastaví, říká server; tady jsou jen nadpisy k jeho seznamům.
- * Server vidí jen odpovědi navázané na vracené zprávy, proto „nevím o“, a ne „nic neodešlo“.
+ * Server vidí jen odpovědi navázané na vracené zprávy, proto „nevím o“, a ne „nic neodešlo“, a „na ně nečeká“:
+ * odpověď na jinou zprávu přiřazeného člověka se po vrácení zastavit může.
  */
 export const unassignTexts = {
   open: 'Vrátit přiřazení',
@@ -36,7 +37,7 @@ export const unassignTexts = {
     possiblySent: 'Tohle už možná odešlo, jistě to nevím:',
     nothingSent: 'Nevím o žádné odpovědi na tyhle zprávy, která by už odešla.',
     withdrawn: 'Tyhle Bářiny odpovědi ještě čekají a zastaví se:',
-    nothingWithdrawn: 'Žádná Bářina odpověď na ně nečeká, není co zastavit.',
+    nothingWithdrawn: 'Žádná Bářina odpověď na ně nečeká.',
     ownMessages: 'Zpráva, kterou píšeš sám a ještě čeká na odeslání, se nezastaví.',
   },
   doneTitle: 'Přiřazení je vrácené',

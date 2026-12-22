@@ -113,7 +113,7 @@ final class RoomAssignmentController extends Controller
     /**
      * Náhled vrácení přiřazení původní místnosti.
      *
-     * Co by vrácení teď udělalo, ve tvaru jeho výsledku; nic nezmění. `moved_count` je počet zpráv, které by se vrátily, `withdrawn_messages` jsou zařazené odpovědi parťáka, které by se zastavily. Než řemeslník potvrdí, může zpráva odejít: platí až výsledek vrácení. Nepřiřazená místnost vrátí `room_not_assigned`, místnost sloučeného člověka `person_merged`.
+     * Co by vrácení teď udělalo, ve tvaru jeho výsledku; nic nezmění. `moved_count` je počet zpráv z historie, které by se vrátily (bez těch, které řemeslník vzal zpět), `withdrawn_messages` jsou zařazené odpovědi parťáka, které by se zastavily. Než řemeslník potvrdí, může zpráva odejít: platí až výsledek vrácení. Nepřiřazená místnost vrátí `room_not_assigned`, místnost sloučeného člověka `person_merged`.
      *
      * @throws Rejection
      */

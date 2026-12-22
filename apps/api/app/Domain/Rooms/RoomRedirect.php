@@ -56,6 +56,21 @@ final class RoomRedirect
     }
 
     /**
+     * Místnosti člověka místnosti `$current`: ona sama a místnosti lidí, kteří se do něj sloučili (#1112). Místnosti
+     * bez člověka, které mu řemeslník přiřadil ({@see self::assignedTo()}), mezi nimi nejsou. Stačí jeden krok,
+     * sloučení nechává přesměrování vést rovnou do výsledné místnosti ({@see MoveMessages::redirect()}).
+     *
+     * @return list<string>
+     */
+    public static function personRooms(Room $current): array
+    {
+        /** @var list<string> $merged */
+        $merged = Room::query()->where('assigned_room_id', $current->id)->whereNotNull('person_id')->pluck('id')->all();
+
+        return [$current->id, ...$merged];
+    }
+
+    /**
      * Aktuální místnosti k `$ids` pro výpis: jeden dotaz na krok přesměrování, ne na místnost.
      * Místnost, která ve firmě není, chybí.
      *

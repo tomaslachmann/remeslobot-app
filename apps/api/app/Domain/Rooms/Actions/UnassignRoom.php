@@ -54,8 +54,7 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
         $turnInputs = RoomMessage::query()->where('room_id', $target->id)->where('origin_room_id', $source->id)
             ->where('direction', MessageDirection::Inbound)->where('excluded_from_turn', false)->pluck('id')->all();
 
-        $moved = ReturnedMessages::returning($source, $target)
-            ->update(['room_id' => $source->id, 'origin_room_id' => null, 'excluded_from_turn' => false]);
+        $messages->returning()->update(['room_id' => $source->id, 'origin_room_id' => null, 'excluded_from_turn' => false]);
         $source->update(['assigned_room_id' => null]);
         $timeline = app(RoomTimeline::class);
         $returnedAt = $timeline->clock();
@@ -75,7 +74,7 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
             'message_ids' => $messages->outbound,
         ]);
 
-        return $messages->summary($source, $target, $moved);
+        return $messages->summary();
     }
 
     /**

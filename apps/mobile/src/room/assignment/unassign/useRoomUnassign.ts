@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { IdempotentWrite } from '@/api/idempotency/IdempotentWrite';
-import { isCode, isRejection, isTemporaryFailure, rejectionOf, type Rejection } from '@/api/rejection';
+import { asRejection, isCode, isTemporaryFailure } from '@/api/rejection';
 import type { ReturnableRoom, Unassignment, UnassignSource } from './unassignSource';
 
 /** Kde vrácení je: výběr z víc přiřazení, potvrzení s náhledem, hotovo, nebo už vráceno jinde. */
@@ -21,14 +21,16 @@ export type UnassignStep =
 export type UnassignState = {
   readonly open: boolean;
   readonly step: UnassignStep;
+  /** Vrácení se odesílá, i když je list zavřený. */
+  readonly busy: boolean;
   readonly show: (rooms: readonly ReturnableRoom[]) => void;
   readonly choose: (roomId: string) => void;
   readonly retry: () => void;
   readonly confirm: () => void;
   readonly close: () => void;
+  /** Znovu otevře list s běžícím vrácením: proč teď z místnosti nejde odejít. */
+  readonly explainBusy: () => void;
 };
-
-const asRejection = (error: unknown): Rejection => (isRejection(error) ? error : rejectionOf(error));
 
 /**
  * Vrácení chybného přiřazení (#479): náhled ze serveru, potvrzení a výsledek ze serveru. Všechno je
@@ -89,6 +91,7 @@ export function useRoomUnassign(source: UnassignSource, newKey: () => string, on
   return {
     open,
     step,
+    busy: step.kind === 'confirm' && step.busy,
     show: (rooms) => {
       setOpen(true);
       if (running.current) return;
@@ -107,5 +110,6 @@ export function useRoomUnassign(source: UnassignSource, newKey: () => string, on
       setOpen(false);
       reading.current++;
     },
+    explainBusy: () => setOpen(true),
   };
 }

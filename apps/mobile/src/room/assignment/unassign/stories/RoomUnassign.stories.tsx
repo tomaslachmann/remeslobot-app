@@ -43,7 +43,7 @@ type Props = { step: UnassignStep | null };
 
 /** Panel s listem v kroku `step`; bez kroku je list zavřený. */
 function Panel({ step }: Props) {
-  const unassign: UnassignState = { open: step !== null, step: step ?? { kind: 'choose' }, show: noop, choose: noop, retry: noop, confirm: noop, close: noop };
+  const unassign: UnassignState = { open: step !== null, step: step ?? { kind: 'choose' }, busy: false, show: noop, choose: noop, retry: noop, confirm: noop, close: noop, explainBusy: noop };
 
   return <UnassignPanel rooms={rooms} unassign={unassign} now={new Date()} openRoom={() => noop} />;
 }

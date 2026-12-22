@@ -111,7 +111,7 @@ it('když podle serveru nic neodešlo ani nečeká, potvrzení to řekne a nadpi
   serveAssigned({ preview: () => ({ status: 200, body: facts({ moved_count: 1, sent_messages: [], possibly_sent_messages: [], withdrawn_messages: [] }) }) });
   const texts = textsOf(await openSheet());
 
-  expect(texts).toEqual(expect.arrayContaining(['1 zpráva se vrátí mezi nepřiřazené.', 'Nevím o žádné odpovědi na tyhle zprávy, která by už odešla.', 'Žádná Bářina odpověď na ně nečeká, není co zastavit.']));
+  expect(texts).toEqual(expect.arrayContaining(['1 zpráva se vrátí mezi nepřiřazené.', 'Nevím o žádné odpovědi na tyhle zprávy, která by už odešla.', 'Žádná Bářina odpověď na ně nečeká.']));
   expect(texts.filter((text) => text.endsWith(':'))).toEqual([]);
 });
 
@@ -125,6 +125,7 @@ it('dokud náhled nepřijde, potvrdit nejde', async () => {
   await act(async () => reply.release({ status: 200, body: facts() }));
   await settle();
   expect(confirmButton(screen)?.props.accessibilityState).toMatchObject({ disabled: false });
+  expect(nativeSystem.announcements).toContain('3 zprávy se vrátí mezi nepřiřazené.');
   expect(returns()).toEqual([]);
 });
 
@@ -139,6 +140,7 @@ it('po vrácení ukáže skutečný výsledek z odpovědi, ne náhled, a místno
   expect(texts).toEqual(expect.arrayContaining(['Přiřazení je vrácené', '3 zprávy jsou zpátky mezi nepřiřazenými.', 'Tohle odešlo a zpátky to nejde:', 'dnes 15:50 · Přivezu i sifon.']));
   expect(texts).not.toContain('Tyhle Bářiny odpovědi se zastavily a neodejdou:');
   expect(reads().length).toBeGreaterThan(before);
+  expect(nativeSystem.announcements).toContain('3 zprávy jsou zpátky mezi nepřiřazenými. Tohle odešlo a zpátky to nejde: Přijedu ve čtvrtek. Přivezu i sifon.');
 
   await tap(buttonNamed(screen, 'Rozumím'));
   expect(byType(screen, 'Modal')).toEqual([]);
@@ -185,6 +187,23 @@ it('během odesílání je potvrzení neaktivní a dvojí ťuknutí pošle jeden
   await act(async () => reply.release({ status: 200, body: facts() }));
   await settle();
   expect(textsOf(screen)).toContain('3 zprávy jsou zpátky mezi nepřiřazenými.');
+});
+
+it('Zpět během vrácení se zavřeným listem místnost neopustí a list znovu ukáže; po doběhnutí už odejde', async () => {
+  const reply = later<Reply>();
+  serveAssigned({ returned: () => reply.promise });
+  const screen = await openSheet();
+  await confirm(screen);
+  await act(async () => byType(screen, 'Modal')[0]?.props.onRequestClose());
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+
+  expect(nativeSystem.navigations).toEqual([]);
+  expect(confirmButton(screen)?.props.accessibilityState).toMatchObject({ busy: true });
+  await act(async () => reply.release({ status: 200, body: facts() }));
+  await settle();
+  await tap(buttonNamed(screen, 'Rozumím'));
+  await tap(buttonNamed(screen, 'Zpět k Báře'));
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
 });
 
 it('bez sítě řekne proč a potvrzení znovu nese stejný klíč', async () => {

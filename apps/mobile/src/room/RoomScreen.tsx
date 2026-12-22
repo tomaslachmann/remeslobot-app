@@ -34,6 +34,11 @@ export function RoomScreen({ companyId, roomId, jobId }: Props) {
   const unassignSource = useMemo(() => apiUnassignSource(api, companyId), [api, companyId]);
   const unassign = useRoomUnassign(unassignSource, newUuid, (returnedId) => {
     history.refreshRoom();
+    if (returnedId === roomId) {
+      // Věta, komu zprávy téhle místnosti patří, po vrácení neplatí a schovala by nové přiřazení.
+      assignment.dismiss();
+      assignment.dismissConflict();
+    }
     // Obrazovka otevřená pod vrácenou místností už zakázky člověka nemá, zúžení na ně by nic nenašlo.
     if (returnedId === roomId && state.jobId !== null) history.narrow(null);
     else history.load();
@@ -47,9 +52,10 @@ export function RoomScreen({ companyId, roomId, jobId }: Props) {
       assignment={assignment}
       unassign={unassign}
       now={now}
-      // Během požadavku se z místnosti neodchází, ať je neúspěch vidět a text se neztratí.
+      // Během požadavku se z místnosti neodchází, ať je výsledek nebo neúspěch vidět a text se neztratí.
       onBack={() => {
         if (composer.busy) composer.explainBusy();
+        else if (unassign.busy) unassign.explainBusy();
         else router.back();
       }}
       onNarrow={(job) => void history.narrow(job)}

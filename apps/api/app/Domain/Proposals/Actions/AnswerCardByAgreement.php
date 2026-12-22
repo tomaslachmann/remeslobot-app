@@ -4,9 +4,11 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Actions\Risk\RiskPolicy;
@@ -30,7 +32,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * z nich pro jejího zákazníka ({@see ConcernsCustomer}); akce, která zákazníka nedeklaruje ani není výslovně bez něj,
  * povolení nedostane, stejně jako pod stropem verdiktu. Žádný výchozí stav v kódu (zakladatel 5. 12. 2026: „vse je dohoda my jen
  * dodame defaulty“): karta bez takového příkazu i karta, jejíž akci dohoda nepovolí, zůstane čekat na řemeslníka
- * (`not_granted`). Souhlas s kartou, která chce podpis, neprojde (`signature_required`). Třída `FreeForUser` jako
+ * (`not_granted`). Kartu, která chce podpis, schválí jen podepsaná dohoda (#1617); jinak `signature_required`. Třída `FreeForUser` jako
  * odpověď větou: akce sama nic neposílá a jedná jen ten, kdo jedná za uživatele.
  */
 final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer, FreeForUser
@@ -47,25 +49,37 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
     public function handle(ActionContext $context): array
     {
         $proposal = AggregateLookup::find(Proposal::class, $this->proposalId);
+        $consent = self::consent($context->actor, $proposal) ?? throw self::notGranted();
+
+        return Decisions::answerByAgreement($context, $proposal->id, $consent['answer'], $this->awaitedInTurn, $consent['replaces_signature']);
+    }
+
+    /**
+     * Souhlas, který by na kartu `$proposal` dala dohoda místo uživatele, za kterého jedná `$actor`, nebo `null`, když
+     * ho nedá. Podpis karty nahradí, jen když ho smí nahradit povolení akce ({@see GrantReplacesSignature}); takovou akci
+     * brána povolí jen podle podepsané dohody (#1617).
+     *
+     * @return array{answer: array<string, mixed>, replaces_signature: bool}|null
+     *
+     * @throws Rejection
+     */
+    public static function consent(Actor $actor, Proposal $proposal): ?array
+    {
         $type = app(ProposalTypes::class)->get($proposal->type);
         foreach ($type->answerOptions($proposal)->choices as $choice) {
             $accepted = $type->answer($proposal, $choice);
             // Dohoda dává jen souhlas: závazná odpověď karty, ne jiná možnost, která k příkazu vede taky.
             $actions = $accepted->binding ? self::grantedActions($proposal, $accepted->value) : [];
-            if ($actions === []) {
-                continue;
-            }
-            $policy = app(RiskPolicy::class);
-            foreach ($actions as $action) {
-                if (! $policy->decideAction($context->actor, $action)->granted) {
-                    throw self::notGranted();
-                }
-            }
+            if ($actions !== []) {
+                $policy = app(RiskPolicy::class);
 
-            return Decisions::answerByAgreement($context, $proposal->id, $choice, $this->awaitedInTurn);
+                return array_all($actions, fn (Action $action) => $policy->decideAction($actor, $action)->granted)
+                    ? ['answer' => $choice, 'replaces_signature' => array_any($actions, fn (Action $action) => $action instanceof GrantReplacesSignature)]
+                    : null;
+            }
         }
 
-        throw self::notGranted();
+        return null;
     }
 
     /**

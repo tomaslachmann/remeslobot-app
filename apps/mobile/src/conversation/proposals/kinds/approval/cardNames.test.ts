@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { vatCodes, type VatCode } from '@/conversation/proposals/lines/cardLines';
+import { cardLinesOf, vatCodes, type VatCode } from '@/conversation/proposals/lines/cardLines';
 import { stepReadersOf } from './appointment/steps/appointmentStep';
 import { appointmentSteps } from './appointment/steps/appointmentSteps';
 import { commandFacesOf } from './commandFace';
@@ -29,4 +29,10 @@ it('karta nabízí základní a sníženou sazbu v tomto pořadí a kód mimo v�
 
   expect(vatCodes).toEqual(['standard', 'reduced']);
   expect(vatCodes).not.toContain(typo);
+});
+
+it('kód sazby, který aplikace nezná (novější server), se při úpravě položek vrátí beze změny', () => {
+  const line = { name: 'baterie', quantity: '2.000', unit: 'piece', unit_price: 140000, vat_code: 'second_reduced' };
+
+  expect(cardLinesOf({ lines: [line] })).toEqual([line]);
 });

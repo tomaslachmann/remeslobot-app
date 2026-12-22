@@ -3,6 +3,8 @@
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Http\OpenApi\Names\Registries\ChainStepName;
+use App\Http\OpenApi\Names\Registries\VatCodeName;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Contracts;
 
@@ -37,15 +39,18 @@ it('kroky řetězu mají v kontraktu výčet příkazů z registru, které se ke
 
     expect($steps['type'])->toBe('string')
         ->and($steps['enum'])->toBe($chainable, 'Kontrakt se rozešel s registrem příkazů, spusť pnpm contracts.')
+        ->and(ChainStepName::names())->toBe($chainable)
         ->and($steps['enum'])->toContain('hold_for_customer', 'cancel_for_tradesman', 'propose_appointment_time', 'offered_time_message', 'ended_time_message')
         ->and($steps['enum'])->not->toContain(ChainCommand::NAME);
 });
 
 it('kód sazby položky karty má v kontraktu výčet kódů z tabulky sazeb a null neplátce', function () {
     $vat = cardNameSchemas()['CardLinesRequest']['properties']['lines']['items']['properties']['vat_code'];
-    $codes = DB::table('vat_rates')->distinct()->orderBy('code')->pluck('code')->all();
+    $codes = DB::table('vat_rates')->distinct()->pluck('code')->all();
+    sort($codes);
 
     expect($vat['type'])->toBe(['string', 'null'])
         ->and($vat['enum'])->toBe([...$codes, null], 'Kontrakt se rozešel s tabulkou vat_rates, spusť pnpm contracts.')
+        ->and(VatCodeName::names())->toBe($codes)
         ->and($codes)->toContain('standard', 'reduced');
 });

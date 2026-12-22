@@ -92,6 +92,7 @@ final readonly class EntryDigest
      *
      * Kde úkon leží vůči záznamům historie, fakta neříkají, model má jen časy: údaj, který úkon váže na záznam historie
      * (čas posledního záznamu před ním, i jen Bářina), jí úkon v přehrání znovu připsal (review #2241 S1, ADR 0049).
+     * Čeho se úkon týká, jde proto ke vstupu tahu ({@see affected()}).
      *
      * @param  list<ConversationEntry>  $entries
      * @return array{0: list<ConversationEntry>, 1: array<string, list<mixed>>}

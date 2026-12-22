@@ -27,9 +27,9 @@ use Tests\Support\Risk\GrantedAreas;
 /*
  * Návrh fakturačních údajů zákazníka nástrojem Báry `propose_billing_details` (#48 krok 4b) přes šev tahu s fake
  * modelem. Z volání vznikne karta s příkazem `set_person_billing_details` a nic se nezapíše, ani s povolenou oblastí;
- * po souhlasu zapíše `SetPersonBillingDetails` za řemeslníka
- * (tady vždy podepsaném, karty zapisují IČO; kdy karta podpis chce, testuje `BillingDetailsSignatureTest`). Pravidla údajů (tvar IČO a DIČ, nahrazení celých,
- * konflikt verze) testuje `PersonBillingDetailsTest`.
+ * po souhlasu zapíše `SetPersonBillingDetails` za řemeslníka (tady vždy s podpisem, karty zapisují IČO; kdy karta
+ * podpis chce, testuje `BillingDetailsSignatureTest`). Pravidla údajů (tvar IČO a DIČ, nahrazení celých, konflikt
+ * verze) testuje `PersonBillingDetailsTest`.
  */
 
 uses(CleanDatabase::class);

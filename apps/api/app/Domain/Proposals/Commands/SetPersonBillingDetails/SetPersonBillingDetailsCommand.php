@@ -25,17 +25,18 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 /**
  * Karta „Zapsat fakturační údaje?“ (#48 krok 4b): Bára údaje zákazníka (z registru firem nebo řečené řemeslníkem)
  * nezapíše sama, dokud jí řemeslník oblast nepovolí ({@see SetPersonBillingDetails} je `ConfirmUntilGranted`).
- * Návrh zakládá nástroj `propose_billing_details`; po „ano“ zapíše stejná akce za řemeslníka.
+ * Návrh zakládá nástroj `propose_billing_details`; po „ano“ zapíše stejná akce za řemeslníka,
+ * u karty se změnou IČO její podepsaná obdoba {@see SetSignedPersonBillingDetails}.
  *
  * Vstup jsou údaje už v jednom tvaru ({@see BillingDetails::told()}) a verze člověka, kterou Bára viděla: údaje
  * se nahrazují celé, takže novější zápis zastaralý návrh nepřepíše, skončí konfliktem. Text karty říká všechno,
- * co se zapíše, i co se smaže, ať řemeslník schvaluje přesně to, co na dokladu bude.
+ * co se zapíše, i co se smaže, a u nahrazovaného IČO „staré → nové“, ať řemeslník schvaluje přesně to, co na dokladu bude.
  *
  * Údaje od zákazníka (`relay_billing_details`, #1564) nesou ve vstupu `note`: větu, odkud údaje jsou, kterou karta
  * řekne na konci. Zápis ji nečte; řemeslník z ní pozná, že údaje neřekl on.
  *
  * Podpis podle obsahu (#1572, zakladatel 25. 11. 2026: „Face ID při změně IČO“): karta, která mění IČO člověka (i nic → IČO),
- * chce podpis zařízení a po souhlasu zapíše {@see SetSignedPersonBillingDetails}; název, adresu a DIČ stačí potvrdit. Platí
+ * chce podpis zařízení; název, adresu a DIČ stačí potvrdit. Platí
  * bez ohledu na to, kdo údaj řekl. Verze ve vstupu váže rozhodnutí na údaje, ze kterých vzniklo.
  *
  * TODO(#296): text karty (obsah návrhu) je kopie osobních údajů; výmaz člověka ho musí smazat.
@@ -104,7 +105,7 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
 
     /**
      * „Zapsat fakturační údaje? Komu: Jan Novák, +420 …. Údaje: Stavby Lipová s.r.o., Lipová 1522/53a, 50002 Hradec Králové, CZ, IČO 08812349.“
-     * S `note` na konci věta o původu údajů.
+     * Nahrazované IČO karta řekne i jako „Mění se IČO: 08812349 → 27074358.“; s `note` na konci věta o původu údajů.
      */
     public function text(array $input): ?string
     {
@@ -122,6 +123,11 @@ final readonly class SetPersonBillingDetailsCommand implements ComposesText, Lab
             : sprintf('Zapsat fakturační údaje? Komu: %s. Údaje: %s.', $person->cardLabel(), implode(', ', $parts));
 
         $text = $parts === [] || $cleared === [] ? $text : $text.' Smaže se: '.implode(', ', array_map(fn (string $field) => self::LABELS[$field], $cleared)).'.';
+
+        // Seznam údajů ukáže jen nové IČO; že nahrazuje jiné, řekne až tahle věta (smazané jmenuje „Smaže se“).
+        if ($person->ico !== null && $details->ico !== null && $details->changesIcoOf($person)) {
+            $text .= ' Mění se '.DetailsCard::change(self::LABELS['ico'], $person->ico, $details->ico).'.';
+        }
 
         return $note === null ? $text : "{$text} {$note}";
     }

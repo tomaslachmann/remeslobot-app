@@ -3,7 +3,6 @@
 namespace App\Domain\People\Actions;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
@@ -30,8 +29,8 @@ use App\Domain\People\PersonCustomer;
  * opravit zákazník sám, zatím nikdo nerozhodl.
  *
  * Změnu IČO (i nic → IČO) pustí jen s podpisem zařízení, který `Actions::run` ověřil ({@see SetSignedPersonBillingDetails},
- * #1572), jinak odmítne `signature_required`. Platí pro kartu i parťáka mimo kartu; systém firmy (`ActorKind::System`)
- * není souhlas člověka a podepsat nemá čím.
+ * #1572), jinak odmítne `signature_required`. Platí pro kartu, parťáka mimo kartu i systém firmy. Výjimkou je jen
+ * příprava testovacích dat ({@see self::withoutSignature()}).
  *
  * Bára ji navrhuje nástrojem `propose_billing_details` (#48 krok 4b) kartou s příkazem `set_person_billing_details`.
  * Vstup příkazu (`action_invocations.input`) nese název, adresu, IČO a DIČ, proto akce nese {@see ForgettableInput}.
@@ -39,6 +38,10 @@ use App\Domain\People\PersonCustomer;
  */
 final readonly class SetPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, ForgettableInput, WithoutArea
 {
+    /**
+     * `$unsigned` nastavuje jen {@see self::withoutSignature()}: výjimka ze stráže podpisu je vidět na místě, kde vzniká,
+     * ne podle tvaru aktéra (jako `ConfirmCompanyDetails`, review #1803 L1). Je ve vstupu, takže ji zapíše i log volání.
+     */
     public function __construct(
         public string $personId,
         public ?string $name,
@@ -46,7 +49,14 @@ final readonly class SetPersonBillingDetails implements ConcernsCustomer, Confir
         public ?string $ico,
         public ?string $dic,
         public int $expectedVersion,
+        public bool $unsigned = false,
     ) {}
+
+    /** Zápis bez podpisu pro přípravu testovacích dat; aplikace ho nevolá. */
+    public static function withoutSignature(string $personId, ?string $name, ?BusinessAddress $address, ?string $ico, ?string $dic, int $expectedVersion): self
+    {
+        return new self($personId, $name, $address, $ico, $dic, $expectedVersion, true);
+    }
 
     public function customerId(): string
     {
@@ -59,7 +69,7 @@ final readonly class SetPersonBillingDetails implements ConcernsCustomer, Confir
         $person = UnmergedPerson::lock($this->personId);
         AggregateVersion::expect($person, $this->expectedVersion);
         $details = BillingDetails::told($this->name, $this->address, $this->ico, $this->dic);
-        self::requireSignatureForIco($context, $details, $person);
+        $this->requireSignatureForIco($context, $details, $person);
         $changed = $details->changedFields(BillingDetails::of($person));
 
         if ($changed !== []) {
@@ -80,9 +90,9 @@ final readonly class SetPersonBillingDetails implements ConcernsCustomer, Confir
      *
      * @throws Rejection `signature_required`
      */
-    private static function requireSignatureForIco(ActionContext $context, BillingDetails $details, Person $person): void
+    private function requireSignatureForIco(ActionContext $context, BillingDetails $details, Person $person): void
     {
-        if ($details->changesIcoOf($person) && $context->signature === null && $context->actor->kind !== ActorKind::System) {
+        if ($details->changesIcoOf($person) && $context->signature === null && ! $this->unsigned) {
             throw new Rejection('signature_required', 'Změnu IČO zákazníka musíš potvrdit Face ID nebo kódem telefonu.');
         }
     }

@@ -182,7 +182,7 @@ Telefon nebo e-mail, který o sobě uvedl sám zákazník v rozhovoru s parťák
 _Kód_: `persons.unverified_contacts`
 
 **Fakturační údaje člověka**:
-Fakturační název, adresa, IČO a DIČ člověka, osoby i firmy, pro doklady, na kterých je odběratelem. Fakturační název je obchodní firma, na kterou si zákazník nechá fakturovat; bez něj nese doklad jméno člověka. Každý údaj může chybět. Zapisuje je řemeslník, Bára jen s jeho potvrzením, dokud jí oblast nepovolí; zákazník je sám nemění. Změnu IČO řemeslník vždy potvrzuje Face ID nebo kódem telefonu, ostatní údaje jen potvrdí. Jsou to osobní údaje, takže do událostí a logu patří jen názvy polí. Nejsou to Údaje firmy, ty patří firmě řemeslníka.
+Fakturační název, adresa, IČO a DIČ člověka, osoby i firmy, pro doklady, na kterých je odběratelem. Fakturační název je obchodní firma, na kterou si zákazník nechá fakturovat; bez něj nese doklad jméno člověka. Každý údaj může chybět. Zapisuje je řemeslník, Bára jen s jeho potvrzením, dokud jí oblast nepovolí; zákazník je sám nemění. Zápis, změnu i smazání IČO řemeslník potvrzuje Face ID nebo kódem telefonu, ostatní údaje jen potvrdí; výjimkou je sloučení dvou záznamů člověka, které IČO přenese bez Face ID. Jsou to osobní údaje, takže do událostí a logu patří jen názvy polí. Nejsou to Údaje firmy, ty patří firmě řemeslníka.
 _Kód_: BillingDetails (sloupce `persons.billing_*`, `ico`, `dic`)
 _Avoid_: údaje zákazníka (bez přívlastku), fakturační adresa (je to víc než adresa)
 

@@ -36,13 +36,14 @@ use Tests\Support\Risk\GrantedAreas;
  * |---|---|
  * | zákazník IČO nemá a karta ho zapisuje | karta s podpisem; bez podpisu `signature_required`, s podpisem se zapíše |
  * | karta IČO mění, i spolu s adresou, nebo ho maže | totéž |
+ * | karta nahrazuje IČO jiným | text karty řekne „staré → nové“ |
  * | karta mění jen adresu, název nebo DIČ | bez podpisu, stačí souhlas |
- * | karta posílá stejné IČO (i s mezerami) a mění něco jiného | bez podpisu |
+ * | karta posílá stejné IČO (i s mezerami, bez úvodní nuly) a mění něco jiného | bez podpisu |
  * | neplatné IČO | karta nevznikne |
  * | „jo, zapiš to“ u karty se změnou IČO | nic se nezapíše, telefon se zeptá na Face ID; po podpisu se zapíše |
  * | „jo, zapiš to“ u karty bez změny IČO | zapíše se větou |
  * | karta jen s adresou a IČO se mezitím změnilo | konflikt, novější IČO zůstane |
- * | zápis IČO mimo podepsanou kartu (parťák i s povolenou oblastí, příkaz za řemeslníka) | `signature_required` |
+ * | zápis IČO mimo podepsanou kartu (parťák i s povolenou oblastí, příkaz za řemeslníka, systém firmy) | `signature_required` |
  * | člověk jiné firmy | karta nevznikne, jeho údaje se nezmění |
  */
 
@@ -66,7 +67,7 @@ beforeEach(function () {
     // Dosavadní údaje zákazníka: název, adresa v Praze a dané IČO.
     $this->stored = function (?string $ico): void {
         $version = People::load($this->company, $this->novak)['person']->version;
-        CompanyActions::run($this->company, new SetPersonBillingDetails($this->novak, 'Novák stavby', new BusinessAddress('Dlouhá', '12', 'Praha', '11000', 'CZ'), $ico, null, $version));
+        CompanyActions::run($this->company, SetPersonBillingDetails::withoutSignature($this->novak, 'Novák stavby', new BusinessAddress('Dlouhá', '12', 'Praha', '11000', 'CZ'), $ico, null, $version));
         Turns::drainEvents();
     };
     $this->propose = function (array $input): void {
@@ -137,8 +138,17 @@ it('karta, která IČO nemění, se zapíše souhlasem bez podpisu', function (?
     'jen adresa, zákazník bez IČO' => [null, ['billing_name' => 'Novák stavby', 'address' => SIGNED_ADDRESS], 'billing_city', 'Brno'],
     'jen adresa, stejné IČO' => [SIGNED_ICO, ['billing_name' => 'Novák stavby', 'address' => SIGNED_ADDRESS, 'ico' => SIGNED_ICO], 'billing_city', 'Brno'],
     'jen název, stejné IČO s mezerami' => [SIGNED_ICO, ['billing_name' => 'Stavby Lipová s.r.o.', 'ico' => '088 12 349'], 'billing_name', 'Stavby Lipová s.r.o.'],
+    'jen název, stejné IČO bez úvodní nuly' => [SIGNED_ICO, ['billing_name' => 'Stavby Lipová s.r.o.', 'ico' => '8812349'], 'billing_name', 'Stavby Lipová s.r.o.'],
     'jen DIČ, stejné IČO' => [SIGNED_ICO, ['billing_name' => 'Novák stavby', 'ico' => SIGNED_ICO, 'dic' => 'CZ7801011234'], 'dic', 'CZ7801011234'],
 ]);
+
+it('karta, která IČO nahrazuje jiným, řekne staré i nové', function () {
+    ($this->stored)(SIGNED_ICO);
+
+    ($this->propose)(['billing_name' => 'Novák stavby', 'ico' => OTHER_ICO]);
+
+    expect(($this->cards)()[0]->payload['text'])->toContain('Mění se IČO: '.SIGNED_ICO.' → '.OTHER_ICO.'.');
+});
 
 it('neplatné IČO kartu nezaloží a zapsané zůstane', function () {
     ($this->stored)(SIGNED_ICO);
@@ -182,7 +192,7 @@ it('karta jen s adresou nevrátí IČO, které se mezitím změnilo', function (
         ->and(($this->cards)()[0]->outcome?->value)->not->toBe('approved');
 });
 
-it('mimo podepsanou kartu IČO nezmění parťák ani nepodepsaný příkaz za řemeslníka; adresu ano', function (Closure $actor) {
+it('mimo podepsanou kartu IČO nezmění parťák, nepodepsaný příkaz za řemeslníka ani systém; adresu ano', function (Closure $actor) {
     ($this->stored)(SIGNED_ICO);
     $version = People::load($this->company, $this->novak)['person']->version;
     // Aktér dřív než `Actions`: povolená oblast se musí nainstalovat, než se sestaví politika rizika.
@@ -203,6 +213,7 @@ it('mimo podepsanou kartu IČO nezmění parťák ani nepodepsaný příkaz za �
         return GateCeiling::under(Actor::assistantFor($company, $user), SetPersonBillingDetails::class, $person);
     }],
     'příkaz za řemeslníka bez podpisu' => [fn (string $company, string $user) => Actor::tradesman($company, $user)->under(VerdictCeiling::explicit())],
+    'systém firmy' => [fn (string $company) => Actor::system($company)],
 ]);
 
 it('karta firmy A na člověka firmy B nevznikne a jeho IČO se nezmění', function () {

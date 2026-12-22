@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Sms\Drivers\SmsDrivers;
+use App\Domain\Users\Codes\Channels\CodeChannels;
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Methods\SignInMethods;
 use Tests\Support\Arch\RegistryModules;
@@ -8,6 +9,7 @@ use Tests\Support\Arch\RegistryModules;
 it('registry obsahují všechny moduly ze svých podsložek', function () {
     expect(app(SignInMethods::class)->names())->toEqualCanonicalizing(RegistryModules::names('app/Domain/Users', ['Methods']))
         ->and(app(Consents::class)->names())->toEqualCanonicalizing(RegistryModules::names('app/Domain/Users', ['Consents']))
+        ->and(app(CodeChannels::class)->names())->toEqualCanonicalizing(RegistryModules::names('app/Domain/Users', ['Codes/Channels']))
         ->and(app(SmsDrivers::class)->names())->toEqualCanonicalizing(RegistryModules::names('app/Domain/Sms', ['Drivers']));
 });
 

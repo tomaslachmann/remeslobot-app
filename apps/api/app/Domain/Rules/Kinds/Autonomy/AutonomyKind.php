@@ -11,6 +11,7 @@ use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
+use App\Domain\Rules\Kinds\RequiresSignedConsent;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Group\GroupScopeType;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
@@ -34,7 +35,7 @@ use LogicException;
  * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i neutrální šablonou (#56): při `alone`
  * oznámení nedostane, jinak ano (`OwnTextAgreement::tells()` v asistentovi).
  */
-final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, ParamsFromSentence, ProvidesDefaults
+final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, ParamsFromSentence, ProvidesDefaults, RequiresSignedConsent
 {
     public const string NAME = 'autonomy';
 
@@ -148,6 +149,18 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Par
             fn (string $area) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => self::DO_AND_TELL, 'area' => $area]],
             ['appointments', 'invoice_facts', 'messages'],
         );
+    }
+
+    /**
+     * Povolení v oblasti, která podpis chce (peníze, {@see MessageAreas::autonomySigned()}), i povolení „ve všem“, protože
+     * takovou oblast pokrývá (#1617). Návrat na „zeptej se“ samostatnost bere, podpis nechce.
+     */
+    public function requiresSignature(array $params): bool
+    {
+        $area = AreaAgreements::topicOf($params);
+
+        return self::grants(self::levelOf($params))
+            && array_any($area === null ? $this->areas->names() : [$area], fn (string $name) => $this->areas->autonomySigned($name));
     }
 
     public function unproposable(array $params, ScopeType $scope): ?string

@@ -4,6 +4,8 @@ namespace App\Domain\Users;
 
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Users\Codes\Channels\CodeChannels;
+use App\Domain\Users\Codes\Channels\Sms\SmsCodeChannel;
 use App\Domain\Users\Consents\AiAssistant\AiAssistantConsent;
 use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\Terms\TermsConsent;
@@ -27,6 +29,9 @@ final class UsersServiceProvider extends ServiceProvider
     /** Způsoby přihlášení se registrují pod tímto tagem. */
     public const string SIGN_IN_METHODS = 'users.sign_in_methods';
 
+    /** Kanály ověřovacího kódu (SMS, e-mail) se registrují pod tímto tagem. */
+    public const string CODE_CHANNELS = 'users.code_channels';
+
     /** Povinné souhlasy při registraci se registrují pod tímto tagem. */
     public const string CONSENTS = 'users.consents';
 
@@ -39,6 +44,9 @@ final class UsersServiceProvider extends ServiceProvider
         $this->app->tag([AccountEnteredTrigger::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([PhoneMethod::class, AppleMethod::class, GoogleMethod::class], self::SIGN_IN_METHODS);
         SignInMethods::bind($this->app, self::SIGN_IN_METHODS);
+
+        $this->app->tag([SmsCodeChannel::class], self::CODE_CHANNELS);
+        CodeChannels::bind($this->app, self::CODE_CHANNELS);
 
         $consents = [TermsConsent::class, AiAssistantConsent::class];
         $this->app->tag($consents, self::CONSENTS);

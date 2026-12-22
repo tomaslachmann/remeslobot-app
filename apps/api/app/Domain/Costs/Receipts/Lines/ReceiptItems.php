@@ -26,9 +26,10 @@ final class ReceiptItems
     private const array PURCHASE = ['unit_price' => 'purchase_unit_price', 'total' => 'purchase_total'];
 
     /**
-     * Položky dokladu, který náklad `$cost` má teď, a kde je přeúčtovaný celý.
+     * Položky dokladu, který náklad `$cost` má teď, kde je přeúčtovaný celý, a když řemeslník řekl „jen náklad“, i to
+     * (`cost_only`, #1466; jinak údaj chybí).
      *
-     * @return array{receipt_items: list<array<string, mixed>>, rebilled: ?string}
+     * @return array{receipt_items: list<array<string, mixed>>, rebilled: ?string, cost_only?: true}
      */
     public static function of(Cost $cost): array
     {
@@ -36,7 +37,7 @@ final class ReceiptItems
         $billed = BilledCosts::lines([$cost->id]);
         $whole = array_values(array_filter($billed, fn (array $line) => $line['receipt_line_id'] === null));
 
-        return ['receipt_items' => self::items($cost, $lines, $billed), 'rebilled' => $whole === [] ? null : BilledCosts::place($whole[0])];
+        return ['receipt_items' => self::items($cost, $lines, $billed), 'rebilled' => $whole === [] ? null : BilledCosts::place($whole[0]), ...($cost->cost_only ? ['cost_only' => true] : [])];
     }
 
     /**

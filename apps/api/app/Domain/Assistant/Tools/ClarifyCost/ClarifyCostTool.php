@@ -45,6 +45,7 @@ final readonly class ClarifyCostTool implements TurnTool
         .'Když řekne, že náklad nebo účtenka patří k jiné zakázce nebo do režie, pošli job_id té zakázky, nebo overhead true; částka, doklad i cost_id zůstanou. Nejasnou zakázku nehádej, najdi ji přes search_records nebo se zeptej. '
         .'Dodavatele ani měnu oprava nezmění a údaje jistě přečtené z fotky platí podle účtenky. '
         .'cost_id je z výsledku record_cost nebo read_receipt, nebo z list_records či search_records nad druhem costs; když jeho slovům sedí víc nákladů, nevolej to a zeptej se, který myslí. '
+        .'Když řekne, že nákup zákazníkovi účtovat nechce a má zůstat jen jako náklad, i hned po zápisu účtenky, pošli billing cost_only; platí pro to, co z účtenky na faktuře ještě není. '
         .'Výsledek nese zapsané údaje; částku z nich zopakuj přesně tak, jak je zapsaná. '
         .'Částku z doložené účtenky („vezmi to podle účtenky“) nastaví read_receipt s file_id té fotky a mode use_receipt_amount.';
 
@@ -56,7 +57,8 @@ final readonly class ClarifyCostTool implements TurnTool
         .'%s,'
         .'"currency":{"type":["string","null"],"description":"Měna jako kód ISO 4217 (CZK, EUR); jinak null."},'
         .'"job_id":{"type":["string","null"],"description":"ID zakázky, ke které náklad patří; jinak null."},'
-        .'"overhead":{"type":"boolean","description":"true, když náklad nepatří k žádné zakázce (režie); jinak false."}'
+        .'"overhead":{"type":"boolean","description":"true, když náklad nepatří k žádné zakázce (režie); jinak false."},'
+        .'"billing":{"type":["string","null"],"enum":["'.CostCorrection::COST_ONLY.'","'.CostCorrection::REBILL.'",null],"description":"cost_only, když řemeslník řekl, že nákup zůstane jen jako náklad a zákazník ho platit nebude; rebill, když to vzal zpátky a chce ho přeúčtovat; jinak null."}'
         .'},"required":["cost_id","supplier","purchased_on","total","currency","job_id","overhead"]}';
 
     /** Co je pole `total`; jednotku doplní {@see MoneyInput::schema()}. TODO(#746): změna textu pro model bez evalu. */
@@ -71,6 +73,9 @@ final readonly class ClarifyCostTool implements TurnTool
 
     /** Popis u účtenky z fotky (review #1982 S2): upřesnění se zapíše, popis se odmítne zvlášť. */
     public const string NO_DESCRIPTION = ' Popis se nezměnil: účtenka z fotky popis nemá, ten je jen u nákladu zapsaného z věty.';
+
+    /** Volba „jen náklad“ poslaná s upřesněním (#1466): upřesnění ji nezapíše, projde sama. TODO(#746): text pro model bez evalu. */
+    public const string NO_BILLING = ' Volba, jestli nákup přeúčtovat, se nezapsala: pošli ji znovu zvlášť, jen s cost_id a billing.';
 
     public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, náklad se nezměnil. Vyber job_id z otevřených zakázek ve výsledku read_receipt, najdi zakázku přes search_records, nebo se řemeslníka zeptej.';
 
@@ -144,8 +149,8 @@ final readonly class ClarifyCostTool implements TurnTool
         }
         $text = fn (string $key): ?string => is_string($input[$key] ?? null) ? $input[$key] : null;
         $clarify = new ClarifyCost(strtolower($costId), $text('supplier'), $text('purchased_on'), $total, $text('currency'), $jobId, ($input['overhead'] ?? false) === true);
-        // Popis upřesnění nezná: odmítne se zvlášť a zbytek volání se upřesní.
-        $note = $text('description') === null ? '' : self::NO_DESCRIPTION;
+        // Popis ani volbu „jen náklad“ upřesnění nezná: odmítnou se zvlášť a zbytek volání se upřesní.
+        $note = ($text('description') === null ? '' : self::NO_DESCRIPTION).(CostCorrection::costOnly($input) === null ? '' : self::NO_BILLING);
         if ($note !== '' && $cost !== null && $clarify->supplier === null && $clarify->purchasedOn === null && $total === null && $clarify->currency === null && $jobId === null && ! $clarify->overhead) {
             return ToolOutcome::error(trim($note));
         }

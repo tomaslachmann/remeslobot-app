@@ -41,11 +41,14 @@ final class DraftLineSources
      */
     public const string WHOLE_AND_ITEM = 'V konceptu je celý náklad a zvlášť i položka z jeho účtenky; týž nákup by byl na faktuře dvakrát.';
 
+    /** Nová položka z nákladu, který řemeslník nechal „jen náklad“ (#1466). TODO(#746): text pro model bez evalu. */
+    public const string COST_ONLY = 'Nákup, ze kterého položka je, nechal řemeslník jen jako náklad. Když ho teď chce přeúčtovat, nejdřív u nákladu tu volbu zruš.';
+
     /**
      * @param  list<DraftLine>  $lines  úplný seznam položek konceptu `$draft`
      *
-     * @throws Rejection `invalid_line_source`, `unknown_cost`, `cost_other_job`, `cost_cancelled`, `cost_already_billed`
-     *                   s pořadím položky (`line`, od 1)
+     * @throws Rejection `invalid_line_source`, `unknown_cost`, `cost_other_job`, `cost_cancelled`, `cost_only`,
+     *                   `cost_already_billed` s pořadím položky (`line`, od 1)
      */
     public static function assert(Document $draft, array $lines): void
     {
@@ -55,6 +58,8 @@ final class DraftLineSources
         }
         $costs = self::lockedCosts($sourced);
         $earlier = [];
+        // Položky, které koncept už má: pozdější „jen náklad“ platí jen pro zbytek účtenky (#1466).
+        $own = array_filter(BilledCosts::lines(array_keys($costs)), fn (array $line) => $line['document_id'] === $draft->id);
         foreach ($sourced as $index => $line) {
             $fail = fn (string $code, string $reason) => new Rejection($code, $reason, ['line' => $index + 1]);
             $costId = strtolower((string) $line->sourceCostId);
@@ -66,6 +71,10 @@ final class DraftLineSources
             }
             if (strtolower((string) $cost->job_id) !== strtolower((string) $draft->job_id)) {
                 throw $fail('cost_other_job', 'Náklad, ze kterého položka je, není u téže zakázky jako faktura.');
+            }
+            $receiptLineId = $line->sourceReceiptLineId === null ? null : strtolower($line->sourceReceiptLineId);
+            if ($cost->cost_only && array_filter($own, fn (array $kept) => $kept['cost_id'] === $costId && $kept['receipt_line_id'] === $receiptLineId) === []) {
+                throw $fail('cost_only', self::COST_ONLY);
             }
             if ($line->sourceReceiptLineId !== null && ! self::receiptLineOf($costId, $line->sourceReceiptLineId)) {
                 throw $fail('invalid_line_source', 'Položka účtenky k tomuto nákladu nepatří.');
@@ -79,7 +88,7 @@ final class DraftLineSources
      * bez nákladu a hodnota, která není UUID, se odmítnou hned.
      *
      * @param  array<int, DraftLine>  $sourced
-     * @return array<string, object{id: string, job_id: ?string, cancelled_at: ?string}>
+     * @return array<string, object{id: string, job_id: ?string, cancelled_at: ?string, cost_only: bool}>
      *
      * @throws Rejection `invalid_line_source`
      */
@@ -91,8 +100,8 @@ final class DraftLineSources
             }
         }
         $ids = array_values(array_unique(array_map(fn (DraftLine $line) => strtolower((string) $line->sourceCostId), $sourced)));
-        /** @var array<string, object{id: string, job_id: ?string, cancelled_at: ?string}> $costs */
-        $costs = DB::table('costs')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id', 'job_id', 'cancelled_at'])
+        /** @var array<string, object{id: string, job_id: ?string, cancelled_at: ?string, cost_only: bool}> $costs */
+        $costs = DB::table('costs')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id', 'job_id', 'cancelled_at', 'cost_only'])
             ->keyBy(fn (object $cost) => is_string($cost->id) ? strtolower($cost->id) : '')->all();
 
         return $costs;

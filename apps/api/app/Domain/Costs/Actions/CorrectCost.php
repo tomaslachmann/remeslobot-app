@@ -14,6 +14,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Costs\Events\CostCorrected;
+use App\Domain\Costs\Receipts\Billing\UnbilledPurchases;
 use App\Domain\Documents\Drafts\Sources\BilledCosts;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -34,15 +35,23 @@ use Illuminate\Support\Facades\DB;
  *
  * Součty a výpisy čtou náklady dotazem, takže se po opravě přepočítají samy (částka u téže měny, zakázka u zakázky).
  * Přeúčtovaný náklad (#1464) k jiné zakázce ani do režie nejde, stejným pravidlem jako zrušení ({@see BilledCosts}).
+ *
+ * Volba „jen náklad“ (`cost_only`, #1466) platí pro to, co z nákladu na faktuře není: položky už přeúčtované zůstanou,
+ * kde jsou, a nákup, ze kterého nic nezbývá ({@see UnbilledPurchases::left()}), se odmítne. Jde i u účtenky z fotky a
+ * řemeslník ji může vzít zpátky; koncept faktury ji kontroluje pod zámkem téhož nákladu (`DraftLineSources`).
  */
 final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeForUser
 {
     /** Kódy opravitelných údajů v události a výsledku. */
-    public const array FIELDS = ['total', 'description', 'purchased_on', 'job'];
+    public const array FIELDS = ['total', 'description', 'purchased_on', 'job', 'cost_only'];
 
     private const string ON_ISSUED = 'Náklad je přeúčtovaný na vystavené faktuře, k jiné zakázce ani do režie ho přeřadit nejde.';
 
     private const string IN_DRAFT = 'Náklad je přeúčtovaný v konceptu faktury. Nejdřív ho z konceptu odeber, pak ho jde přeřadit.';
+
+    private const string ALL_ON_ISSUED = 'Nákup je celý přeúčtovaný na vystavené faktuře, nechat ho jen jako náklad nejde.';
+
+    private const string ALL_IN_DRAFT = 'Nákup je celý přeúčtovaný v konceptu faktury. Nejdřív ho z konceptu odeber, pak ho jde nechat jen jako náklad.';
 
     public function __construct(
         public string $costId,
@@ -52,11 +61,12 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
         public ?string $purchasedOn = null,
         public ?string $jobId = null,
         public bool $overhead = false,
+        public ?bool $costOnly = null,
     ) {}
 
     /**
      * @throws Rejection kdo není vlastník firmy, rozporný nebo prázdný vstup, nejasný údaj, zrušený náklad, údaj mimo meze,
-     *                   přeřazení přeúčtovaného nákladu ({@see BilledCosts::REJECTION})
+     *                   přeřazení přeúčtovaného nákladu nebo „jen náklad“ u celého přeúčtovaného ({@see BilledCosts::REJECTION})
      * @throws ConflictException náklad má jinou verzi, než volající viděl
      * @throws ModelNotFoundException cizí nebo neexistující náklad či zakázka (404)
      */
@@ -88,6 +98,9 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
         if (array_key_exists('job', $changes)) {
             BilledCosts::refuse($this->costId, self::ON_ISSUED, self::IN_DRAFT);
         }
+        if (($changes['cost_only'] ?? false) === true && UnbilledPurchases::left($cost) === null) {
+            BilledCosts::refuse($this->costId, self::ALL_ON_ISSUED, self::ALL_IN_DRAFT);
+        }
         $total = $changes['total'] ?? null;
         $date = $changes['purchased_on'] ?? null;
         $job = $changes['job'] ?? null;
@@ -103,6 +116,7 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
             'previous_total' => $cost->total, 'total' => $after['total'],
             'currency' => $cost->currency === null ? null : strtolower($cost->currency),
             'previous_job_id' => $cost->job_id, 'job_id' => $after['job'],
+            'cost_only' => $after['cost_only'],
         ]);
 
         return ['cost_id' => $this->costId, 'unchanged' => false, 'fields' => array_keys($changes), 'version' => $this->expectedVersion + 1];
@@ -111,12 +125,12 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
     /**
      * Poslané údaje podle {@see self::FIELDS}; `job` je ID zakázky, nebo `null` u režie.
      *
-     * @return array<string, string|int|null>
+     * @return array<string, string|int|bool|null>
      */
     private function sent(): array
     {
         $values = array_filter([
-            'total' => $this->total, 'description' => $this->description === null ? null : trim($this->description), 'purchased_on' => $this->purchasedOn,
+            'total' => $this->total, 'description' => $this->description === null ? null : trim($this->description), 'purchased_on' => $this->purchasedOn, 'cost_only' => $this->costOnly,
         ], fn (mixed $value): bool => $value !== null);
 
         return $this->jobId !== null || $this->overhead ? [...$values, 'job' => $this->overhead ? null : strtolower((string) $this->jobId)] : $values;
@@ -125,22 +139,22 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
     /**
      * Uložené hodnoty v tvaru, v jakém je akce ukládá ({@see self::sent()}).
      *
-     * @return array{total: ?int, description: ?string, purchased_on: ?string, job: ?string}
+     * @return array{total: ?int, description: ?string, purchased_on: ?string, job: ?string, cost_only: bool}
      */
     private static function stored(Cost $cost): array
     {
-        return ['total' => $cost->total, 'description' => $cost->description, 'purchased_on' => $cost->purchased_on, 'job' => $cost->job_id];
+        return ['total' => $cost->total, 'description' => $cost->description, 'purchased_on' => $cost->purchased_on, 'job' => $cost->job_id, 'cost_only' => $cost->cost_only];
     }
 
     /**
-     * @param  array<string, string|int|null>  $changes
+     * @param  array<string, string|int|bool|null>  $changes
      *
      * @throws Rejection
      */
     private function assertAllowed(array $changes, Cost $cost): void
     {
         if ($cost->origin === CostOrigin::ReceiptPhoto) {
-            $read = array_values(array_diff(array_keys($changes), ['job']));
+            $read = array_values(array_diff(array_keys($changes), ['job', 'cost_only']));
             if ($read !== []) {
                 throw new Rejection('read_from_receipt', 'Údaje přečtené z fotky se tu nemění ('.implode(', ', $read).'). Částku podle účtenky použij samostatným pokynem, zakázku jde přeřadit.');
             }

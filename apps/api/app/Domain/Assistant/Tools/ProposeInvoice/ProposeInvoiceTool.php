@@ -204,7 +204,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     /**
      * Karta nad konceptem s podmínkami `$terms`, větou podle toho, komu koncept patří ({@see InvoiceJob::aside()}), a větou
-     * o podmínkách a položkách.
+     * o podmínkách a položkách; u konceptu i s nákupy zakázky, které na faktuře nejsou ({@see UnbilledReceiptItems::undecided()}).
      */
     private function card(ToolCall $call, ToolRun $run, Document $draft, InvoiceTerms $terms, string $said): ToolOutcome
     {
@@ -213,7 +213,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return $outcome;
         }
         // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
-        [$aside, $facts] = CompanyContext::run($run->turn->companyId, fn () => [InvoiceJob::aside($draft), $draft->refresh()->state === Document::DRAFT ? "\n\n".InvoiceDraftFacts::of($draft) : '']);
+        [$aside, $facts] = CompanyContext::run($run->turn->companyId, fn () => [InvoiceJob::aside($draft), $draft->refresh()->state === Document::DRAFT ? UnbilledReceiptItems::undecided($draft)."\n\n".InvoiceDraftFacts::of($draft) : '']);
 
         return $outcome->saying($outcome->text.$aside.$said.$facts);
     }
@@ -233,7 +233,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
     /**
      * Zapíše úplný seznam položek do konceptu; stejné položky verzi neposunou (karta nad nimi se nemění). Vrátí větu
      * o položkách, které koncept měl a nový seznam nemá ({@see ReplacedLines}), o změněných a přidaných položkách
-     * ({@see ChangedLines}), o nových položkách bez zdroje vedle volných položek účtenek zakázky ({@see UnbilledReceiptItems})
+     * ({@see ChangedLines}), o nových položkách bez zdroje vedle volných položek účtenek zakázky ({@see UnbilledReceiptItems::unsourced()})
      * a o položkách za nákupní cenu s DPH navíc ({@see PurchasePricedLines}), nebo proč zápis neprošel. Koncept, který se změnil mezi kontrolou verze a zápisem, vrátí
      * Báře aktuální koncept jako zastaralá verze ({@see InvoiceDraftTarget::stale()}).
      *
@@ -264,6 +264,6 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
         // Fakta o zdroji a nákupní ceně nových položek (živá zkouška 33) jsou ze zapsaného seznamu, ne z opisu modelu.
         return CompanyContext::run($run->turn->companyId, fn () => ReplacedLines::sentence($before, $lines).ChangedLines::sentence($changes, $lines)
-            .UnbilledReceiptItems::sentence($draft, $before, $lines).PurchasePricedLines::sentence($lines));
+            .UnbilledReceiptItems::unsourced($draft, $before, $lines).PurchasePricedLines::sentence($lines));
     }
 }

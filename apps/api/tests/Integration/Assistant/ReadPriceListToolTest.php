@@ -18,6 +18,7 @@ use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemComma
 use App\Domain\Proposals\Commands\ConfirmPriceListItems\ConfirmPriceListItemsCommand;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
+use App\Domain\Proposals\Withdrawals\PhotoPrices\UnclearPhotoPricesWithdrawal;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -40,13 +41,14 @@ use Tests\Support\Signatures\DeviceKey;
  * | Situace | Ceník | Karta |
  * |---|---|---|
  * | úplné řádky | nepotvrzené, původ z fotky, cena v základu firmy | jedna pro všechny; po podpisu všechny potvrzené |
- * | ceny na dokladu v jiném základu | přepočtené sazbou platnou v den dokladu | text karty říká přepočtenou cenu |
+ * | ceny na dokladu v jiném základu | přepočtené dnešní sazbou, i u starého dokladu | text karty říká přepočtenou cenu |
  * | základ nebo sazbu nejde poznat | nic, ani čitelné řádky | žádná; po odpovědi řemeslníka jedna, fotka se nečte znovu |
  * | nečitelný řádek, osobní údaj v názvu, jednotka mimo výčet | nezapíše se | Bára dostane, co a proč |
  * | oprava nebo vyřazení položky větou | opravená / vyřazená bez podpisu | nová verze téže karty |
  * | tah skončil po uložení čtení nebo po zápisu položek | další volání dopíše zbytek | jedna |
- * | základ nebo sazba řečené až ke kartě | nepotvrzené přepočtené, opravené větou ne | nová verze; když to nejde poznat, karta se stáhne |
+ * | základ nebo sazba řečené až ke kartě | nepotvrzené přepočtené, opravené větou ne | nová verze, i po jednom údaji; když to nejde poznat, karta se stáhne a další věta vrátí celý seznam |
  * | vlastní vydaná faktura přes `read_receipt` | náklad nevznikne ani se nedoloží | Bára dostane, že ji vystavila firma |
+ * | stejná fotka od kolegy | beze změny | jeho vlastní, fotka se nečte znovu |
  * | stejná fotka po rozhodnutí | beze změny | neobnoví se, Bára dostane stav položek |
  */
 
@@ -127,21 +129,21 @@ it('když se položka změnila mimo kartu, podpis nepotvrdí žádnou a další 
     expect(($this->text)())->toContain('Kotvení lišt za 40,50 Kč/m', 'Montáž za 600 Kč/h')->and(($this->calls)())->toHaveCount(1);
 });
 
-it('cenu z dokladu přepočte do základu firmy sazbou platnou v den dokladu', function (bool $payer, string $company, string $document, array $line, string $issued, int $price, ?string $vat) {
+it('cenu z dokladu přepočte do základu firmy dnešní sazbou, i u starého dokladu', function (bool $payer, string $company, string $document, array $line, string $issued, int $price, ?string $vat, string $spoken) {
     PriceList::vatPayer($this->company, $payer);
     ($this->basis)($company);
     ($this->read)($this->turns->png('zaklad'), ($this->document)([($this->line)('Montáž', 'hour', $line[0], ['vat_percent' => $line[1]])], ['price_basis' => $document, 'issued_on' => $issued]));
 
     expect(($this->items)()['Montáž'])->unit_price->toBe($price)->vat_code->toBe($vat)
-        ->and(($this->cards)())->toHaveCount(1);
+        ->and(($this->text)())->toContain("Montáž za {$spoken}");
 })->with([
-    's DPH do cen bez DPH' => [true, 'net', 'gross', [121, 21], '2026-05-04', 10000, 'standard'],
-    'bez DPH do cen s DPH' => [true, 'gross', 'net', [100, 21], '2026-05-04', 12100, 'standard'],
-    'stejný základ se nemění' => [true, 'gross', 'gross', [121, 21], '2026-05-04', 12100, 'standard'],
-    'stará sazba ke dni dokladu i do cen s DPH' => [true, 'gross', 'net', [100, 15], '2023-05-04', 11500, 'reduced'],
-    'stará snížená sazba 15 %' => [true, 'net', 'gross', [115, 15], '2023-05-04', 10000, 'reduced'],
-    'neplátce s vlastním dokladem bez DPH' => [false, 'net', 'no_vat', [100, null], '2026-05-04', 10000, null],
-    'neplátce se starým dokladem plátce' => [false, 'net', 'net', [100, 21], '2026-05-04', 12100, null],
+    's DPH do cen bez DPH' => [true, 'net', 'gross', [121, 21], '2026-05-04', 10000, 'standard', '100 Kč/h bez DPH, DPH 21 %'],
+    'bez DPH do cen s DPH' => [true, 'gross', 'net', [100, 21], '2026-05-04', 12100, 'standard', '121 Kč/h včetně DPH 21 %'],
+    'stejný základ se nemění' => [true, 'gross', 'gross', [121, 21], '2026-05-04', 12100, 'standard', '121 Kč/h včetně DPH 21 %'],
+    'doklad z roku 2023 bez DPH do cen s DPH' => [true, 'gross', 'net', [100, 15], '2023-05-04', 11200, 'reduced', '112 Kč/h včetně DPH 12 %'],
+    'doklad z roku 2023 s DPH do cen bez DPH' => [true, 'net', 'gross', [115, 15], '2023-05-04', 10268, 'reduced', '102,68 Kč/h bez DPH, DPH 12 %'],
+    'neplátce s vlastním dokladem bez DPH' => [false, 'net', 'no_vat', [100, null], '2026-05-04', 10000, null, '100 Kč/h, bez DPH'],
+    'neplátce se starým dokladem plátce' => [false, 'net', 'net', [100, 21], '2026-05-04', 12100, null, '121 Kč/h, bez DPH'],
 ]);
 
 it('když základ nebo sazbu nejde poznat, nezapíše nic; po odpovědi řemeslníka dá kartu bez dalšího čtení', function (array $document, array $line, array $unknown, array $said, int $price) {
@@ -161,6 +163,7 @@ it('když základ nebo sazbu nejde poznat, nezapíše nic; po odpovědi řemesln
     'základ' => [['price_basis' => 'unclear'], [], ['price_basis'], ['price_basis' => 'gross'], 10000],
     'doklad neplátce, firma je teď plátce' => [['price_basis' => 'no_vat'], [], ['price_basis'], ['price_basis' => 'net'], 12100],
     'sazba' => [[], ['vat_percent' => null], ['vat_code'], ['vat_code' => 'reduced'], 12100],
+    'sazba 10 % z roku 2023, dnešní nejde poznat' => [['issued_on' => '2023-05-04'], ['vat_percent' => 10], ['dnešní sazba', 'vat_code'], ['vat_code' => 'reduced'], 12100],
     'sazba, která v den dokladu neplatila' => [[], ['vat_percent' => 15], ['vat_code'], ['vat_code' => 'reduced'], 12100],
 ]);
 
@@ -281,6 +284,30 @@ it('základ nebo sazbu řečené až ke kartě přepočte do nové verze karty, 
     'jiná sazba' => [['vat_code' => 'reduced'], 'Montáž za 121 Kč/h bez DPH, DPH 12 %', 'Doprava za 15 Kč/km bez DPH, DPH 21 %'],
 ]);
 
+it('základ a sazbu řečené postupně, každou jiným voláním, sečte', function (?int $percent, array $first, array $second) {
+    $file = $this->turns->png('postupne');
+    ($this->read)($file, ($this->document)([($this->line)('Montáž', 'hour', 121, ['vat_percent' => $percent])]), $percent === null ? $first : []);
+    ($this->read)($file, input: $first);
+    ($this->read)($file, input: $second);
+
+    expect(($this->text)())->toContain('Montáž za 108,04 Kč/h bez DPH, DPH 12 %')
+        ->and(($this->items)()['Montáž'])->unit_price->toBe(10804)->vat_code->toBe('reduced')
+        ->and(($this->calls)())->toHaveCount(1);
+})->with([
+    'nejdřív základ' => [21, ['price_basis' => 'gross'], ['vat_code' => 'reduced']],
+    'nejdřív sazba' => [21, ['vat_code' => 'reduced'], ['price_basis' => 'gross']],
+    'doklad bez sazby' => [null, ['vat_code' => 'reduced'], ['price_basis' => 'gross']],
+]);
+
+it('cenu opravenou větou nepřepočte, ani když se náhodou rovná jinému přepočtu z dokladu', function () {
+    $file = $this->turns->png('shoda');
+    ($this->read)($file, ($this->document)([($this->line)('Montáž', 'hour', 121)]));
+    ($this->edit)('Montáž', ['unit_price' => 100]);
+
+    expect(($this->read)($file, input: ['vat_code' => 'reduced']))->toContain('Nepřepočítaly se', 'Montáž')
+        ->and(($this->text)())->toContain('Montáž za 100 Kč/h bez DPH, DPH 21 %');
+});
+
 it('když po řečené sazbě nejde poznat, kterých položek se týká, karta se starou cenou nečeká', function () {
     $file = $this->turns->png('vic-sazeb');
     ($this->read)($file, ($this->document)([($this->line)(), ($this->line)('Montáž', 'hour', 550, ['vat_percent' => 12])]));
@@ -292,6 +319,38 @@ it('když po řečené sazbě nejde poznat, kterých položek se týká, karta s
 
     ($this->read)($file);
     expect(($this->text)())->toContain('Kotvení lišt', 'Montáž');
+});
+
+it('po stažení kvůli nejasné sazbě dá oprava jedné položky zase jednu kartu se všemi, s už jasným základem', function (array $said, string $rest) {
+    $file = $this->turns->png('jen-montaze');
+    ($this->read)($file, ($this->document)([($this->line)('Kotvení lišt', 'metre', 121), ($this->line)('Montáž', 'hour', 560, ['vat_percent' => 12])]));
+    ($this->read)($file, input: ['vat_code' => 'standard', ...$said]);
+    $withdrawal = json_decode(($this->cards)()->sole()->withdrawal, true);
+    expect($withdrawal['reason'])->toBe(UnclearPhotoPricesWithdrawal::NAME)
+        ->and($withdrawal['facts'])->toEqual(['missing' => ['vat_code_scope'], 'price_basis' => $said['price_basis'] ?? null, 'vat_code' => null]);
+
+    ($this->edit)('Montáž', ['vat_code' => 'standard', 'unit_price' => 500]);
+
+    expect(($this->text)())->toBe("Uložit do ceníku tyhle položky z fotky?\n- Kotvení lišt za {$rest} bez DPH, DPH 21 %\n- Montáž za 500 Kč/h bez DPH, DPH 21 %")
+        ->and(($this->cards)(ConfirmPriceListItemCommand::NAME))->toBeEmpty();
+    ($this->read)($file);
+    expect(($this->cards)())->toHaveCount(2)->and(($this->cards)(status: 'pending'))->toHaveCount(1);
+})->with([
+    'jen sazba' => [[], '121 Kč/m'],
+    'sazba i základ' => [['price_basis' => 'gross'], '100 Kč/m'],
+]);
+
+it('stejnou fotku od kolegy v jeho rozhovoru modelu podruhé nepošle', function () {
+    $bytes = FileFixtures::png('spolecna');
+    ($this->read)($this->turns->photo($bytes), ($this->document)([($this->line)()]));
+    $this->turns = $this->turns->colleague();
+    $result = ($this->read)($this->turns->photo($bytes));
+
+    // Kartu v cizím rozhovoru kolega nevidí, dostane vlastní; položka v ceníku je pořád jedna.
+    expect($result)->toContain('Kotvení lišt za 40,50 Kč/m')
+        ->and(($this->calls)())->toHaveCount(1)
+        ->and(($this->items)())->toHaveCount(1)
+        ->and(($this->cards)(status: 'pending')->pluck('subject_id')->unique())->toHaveCount(2);
 });
 
 it('druhá, jiná fotka se přečte zvlášť a dostane vlastní kartu', function () {

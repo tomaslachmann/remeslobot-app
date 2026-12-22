@@ -26,6 +26,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Withdrawals\PhotoPrices\UnclearPhotoPricesWithdrawal;
 use App\Domain\Proposals\Withdrawals\PriceBasis\PriceBasisWithdrawal;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -37,6 +38,7 @@ use Illuminate\Database\Eloquent\Collection;
  * nezaloží vedle ní samostatnou kartu položky. Obsah je vždy aktuální stav položek, které jsou pořád nepotvrzené.
  *
  * @phpstan-import-type PhotoReading from PricePhotoReader
+ * @phpstan-import-type SaidPrices from PhotoPrices
  */
 final readonly class PhotoItemsCard
 {
@@ -47,16 +49,20 @@ final readonly class PhotoItemsCard
 
     private const array REPLACING = ['photo_id'];
 
+    /** Důvody stažení, po kterých se položky potvrdí zase společně: ceny na kartě přestaly platit, řemeslník o ní nerozhodl. */
+    private const array REOPENED = [PriceBasisWithdrawal::NAME, UnclearPhotoPricesWithdrawal::NAME];
+
     public function __construct(private CommandCards $cards, private ConfirmPriceListItemsCommand $command, private Actions $actions) {}
 
     /**
-     * Karta položek `$itemIds` z fotky `$photoId`; čekající kartu téže fotky nahradí, stejná zůstane.
+     * Karta položek `$itemIds` z fotky `$photoId`, jejichž ceny jsou podle `$said`; čekající kartu téže fotky nahradí, stejná zůstane.
      *
      * @param  list<string>  $itemIds
+     * @param  SaidPrices  $said
      */
-    public function raise(ToolCall $call, ToolRun $run, string $photoId, array $itemIds): ToolOutcome
+    public function raise(ToolCall $call, ToolRun $run, string $photoId, array $itemIds, array $said): ToolOutcome
     {
-        return $this->cards->raise($call, $run, function () use ($run, $photoId, $itemIds): Deferral|ToolOutcome {
+        return $this->cards->raise($call, $run, function () use ($run, $photoId, $itemIds, $said): Deferral|ToolOutcome {
             $items = self::unconfirmed($itemIds)->keyBy('id');
             // Položka, která mezitím čeká na své vlastní kartě, by na dvou kartách zablokovala podpis té druhé.
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
@@ -71,7 +77,7 @@ final readonly class PhotoItemsCard
             if ($entries === []) {
                 return new ToolOutcome(self::EMPTY);
             }
-            $input = ['photo_id' => $photoId, 'items' => $entries];
+            $input = ['photo_id' => $photoId, 'items' => $entries, 'said' => $said];
 
             return new Deferral($subject, (string) $this->command->text($input), new CommandCall(ConfirmPriceListItemsCommand::NAME, $input));
         }, self::FAILED, self::REPLACING, cardInResult: true);
@@ -79,8 +85,8 @@ final readonly class PhotoItemsCard
 
     /**
      * Karta fotky, ke které patří věta řemeslníka o položce `$itemId`: poslední, na které položka je, pokud o ní ještě
-     * nerozhodl ({@see self::undecided()}). Stažená jen tehdy, když ji stáhla změna základu cen (položky se pak potvrdí
-     * zase společně) nebo totéž volání, kterému přerušení nedalo založit novou. `null` = platí samostatná karta položky.
+     * nerozhodl ({@see self::undecided()}). Stažená jen tehdy, když ji stáhl důvod z {@see self::REOPENED} (položky se pak
+     * potvrdí zase společně) nebo totéž volání, kterému přerušení nedalo založit novou. `null` = platí samostatná karta položky.
      */
     public function holding(ToolRun $run, string $itemId): ?Proposal
     {
@@ -89,7 +95,7 @@ final readonly class PhotoItemsCard
             if ($card === null || ! self::undecided($card)) {
                 return null;
             }
-            if ($card->status !== ProposalStatus::Withdrawn || ($card->withdrawal['reason'] ?? null) === PriceBasisWithdrawal::NAME) {
+            if ($card->status !== ProposalStatus::Withdrawn || in_array($card->withdrawal['reason'] ?? null, self::REOPENED, true)) {
                 return $card;
             }
             $own = array_filter(['replaces', 'withdraws'], fn (string $step): bool => $this->actions->completed($run->actor(), WithdrawProposal::class, "{$run->idempotencyKey}:{$step}:{$card->id}") !== null);
@@ -104,50 +110,70 @@ final readonly class PhotoItemsCard
         return in_array($card->status, [ProposalStatus::Pending, ProposalStatus::Withdrawn], true) || $card->outcome === SettlementOutcome::Failed;
     }
 
-    /** Stáhne kartu `$card`, pokud čeká: ceny na ní řemeslník zpochybnil. Řekne `$said`. */
-    public function withdraw(ToolRun $run, Proposal $card, string $said): ToolOutcome
+    /**
+     * Stáhne kartu `$card`, pokud čeká: ceny na ní řemeslník zpochybnil a `$missing` z dokladu nejde poznat. Důvod stažení
+     * drží, podle čeho ceny položek teď jsou (`$said` z {@see self::repriced()}). Řekne `$text`.
+     *
+     * @param  list<string>  $missing
+     * @param  SaidPrices  $said
+     */
+    public function withdraw(ToolRun $run, Proposal $card, array $missing, array $said, string $text): ToolOutcome
     {
-        return $this->cards->withdrawn($run, $card->status === ProposalStatus::Pending ? $card->id : null, $said) ?? new ToolOutcome($said);
+        $withdrawn = $card->status !== ProposalStatus::Pending
+            || $this->actions->run($run->actor(), new WithdrawProposal($card->id, withdrawal: UnclearPhotoPricesWithdrawal::of($missing, $said)), "{$run->idempotencyKey}:withdraws:{$card->id}")->ok();
+
+        return $withdrawn ? new ToolOutcome($text) : ToolOutcome::error(CommandCards::DECIDED_MEANWHILE);
     }
 
     /**
-     * Přepočítá nepotvrzené položky karty `$card` podle toho, co řemeslník o cenách na dokladu řekl až po přečtení (#63).
-     * Mění jen položku z fotky, jejíž cena a sazba pořád vychází z dokladu ({@see PhotoPrices::possible()}); jinou, třeba
-     * mezitím opravenou větou, nechá a vrátí v `kept`. S `missing` nezmění nic.
+     * Přepočítá nepotvrzené položky karty `$card` podle toho, co řemeslník o cenách na dokladu řekl až po přečtení (#63);
+     * údaj, který v `$said` chybí, zůstává ten, podle kterého jsou ceny na kartě teď. Mění jen položku z fotky, jejíž cena
+     * a sazba tomu pořád odpovídá; jinou, třeba mezitím opravenou větou, nechá a vrátí v `kept`. S `missing` podle nejasného
+     * údaje nezmění nic; základ, který je jasný, přepočte i tehdy, když nejde poznat jen to, kterých položek se týká sazba.
      *
      * @param  PhotoReading  $reading
-     * @return array{missing: list<string>, kept: list<array<string, string>>}
+     * @param  SaidPrices  $said
+     * @return array{missing: list<string>, kept: list<array<string, string>>, said: SaidPrices} `said` = podle čeho jsou ceny teď
      *
      * @throws Rejection přepočtená částka mimo rozsah
      */
-    public function repriced(ToolRun $run, Proposal $card, array $reading, ?string $saidBasis, ?string $saidRate): array
+    public function repriced(ToolRun $run, Proposal $card, array $reading, array $said): array
     {
         $company = $run->turn->companyId;
-        $prices = CompanyContext::run($company, fn (): array => PhotoPrices::of($reading, $saidBasis, $saidRate));
-        if ($prices['missing'] !== []) {
-            return ['missing' => $prices['missing'], 'kept' => []];
+        $applied = self::saidOf($card);
+        $said = ['price_basis' => $said['price_basis'] ?? $applied['price_basis'], 'vat_code' => $said['vat_code'] ?? $applied['vat_code']];
+        $prices = fn (array $by): array => CompanyContext::run($company, fn (): array => PhotoPrices::of($reading, $by));
+        ['items' => $items, 'missing' => $missing] = $prices($said);
+        if ($missing === [PhotoPrices::RATE_SCOPE]) {
+            $said = ['price_basis' => $said['price_basis'], 'vat_code' => $applied['vat_code']];
+            $items = $prices($said)['items'];
+        } elseif ($missing !== []) {
+            return ['missing' => $missing, 'kept' => [], 'said' => $applied];
         }
-        $possible = CompanyContext::run($company, fn (): array => PhotoPrices::possible($reading));
+        if ($said === $applied) {
+            return ['missing' => $missing, 'kept' => [], 'said' => $applied];
+        }
+        $before = $prices($applied)['items'];
         $kept = [];
         foreach (CompanyContext::run($company, fn (): array => self::unconfirmed(self::itemsOf($card))->all()) as $item) {
             $now = ['name' => $item->name, 'unit' => $item->unit->value, 'unit_price' => $item->unit_price, 'vat_code' => $item->vat_code];
-            $index = $item->origin === PriceListItemOrigin::Photo ? array_find_key($possible, fn (array $lines): bool => in_array($now, $lines, true)) : null;
-            $new = $index === null ? null : $prices['items'][$index] ?? null;
-            if ($new === $now) {
+            if (in_array($now, $items, true)) {
                 continue;
             }
+            $index = $item->origin === PriceListItemOrigin::Photo ? array_search($now, $before, true) : false;
+            $new = $index === false ? null : $items[$index] ?? null;
             if ($new === null || ! $this->actions->run($run->actor(), new CorrectPriceListItem($item->id, $item->version, $new['name'], $new['unit'], $new['unit_price'], $new['vat_code']), "{$run->idempotencyKey}:reprice:{$item->id}")->ok()) {
                 $kept[] = ['name' => $item->name, 'unit_price' => $item->spokenUnitPrice()];
             }
         }
 
-        return ['missing' => [], 'kept' => $kept];
+        return ['missing' => $missing, 'kept' => $kept, 'said' => $said];
     }
 
     /** Nová verze karty `$card` po změně jejích položek; když žádná nezbyla, karta se jen stáhne. */
     public function revise(ToolCall $call, ToolRun $run, Proposal $card): ToolOutcome
     {
-        $outcome = $this->raise($call, $run, self::photoOf($card), self::itemsOf($card));
+        $outcome = $this->raise($call, $run, self::photoOf($card), self::itemsOf($card), self::saidOf($card));
 
         return $outcome->text === self::EMPTY ? $this->cards->withdrawn($run, $card->id, self::EMPTY) ?? $outcome : $outcome;
     }
@@ -188,6 +214,19 @@ final readonly class PhotoItemsCard
         $items = data_get($card->payload, 'command.input.items');
 
         return array_values(array_filter(array_column(is_array($items) ? $items : [], 'item_id'), is_string(...)));
+    }
+
+    /**
+     * Podle čeho jsou ceny položek karty: s čím vznikla, u stažené pro nejasné ceny co drží důvod stažení.
+     *
+     * @return SaidPrices
+     */
+    private static function saidOf(Proposal $card): array
+    {
+        $said = ($card->withdrawal['reason'] ?? null) === UnclearPhotoPricesWithdrawal::NAME ? $card->withdrawal['facts'] ?? [] : data_get($card->payload, 'command.input.said');
+        $value = fn (string $field): ?string => is_string($found = data_get($said, $field)) ? $found : null;
+
+        return ['price_basis' => $value(PhotoPrices::BASIS), 'vat_code' => $value(PhotoPrices::RATE)];
     }
 
     private static function photoOf(Proposal $card): string

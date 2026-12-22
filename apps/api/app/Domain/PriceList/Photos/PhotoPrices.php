@@ -15,7 +15,8 @@ use App\Support\Time\LocalDate;
 
 /**
  * Ceny z fotky v základu ceny firmy (#63, zakladatel 22. 12. 2026: „Přepočítat, nejasné se zeptat (Doporučeno)“).
- * Přepočet je jednotková cena z {@see DocumentTotals} sazbou platnou v den dokladu, žádný vlastní vzorec. Základ firmy
+ * Přepočet je jednotková cena z {@see DocumentTotals} dnešní sazbou, i u starého dokladu (zakladatel 22. 12. 2026: „Dnešní sazbou
+ * (Doporučeno)“, ceník slouží pro budoucí nabídky); procenta z dokladu jen určí, která sazba to je. Základ firmy
  * je její `price_basis`; neplátce DPH nepřipočítá, takže jeho cena je cena s DPH (stejně jako u účtenky,
  * `CompanyPrices::fromVatInclusive()`) a sazbu nemá.
  *
@@ -26,6 +27,7 @@ use App\Support\Time\LocalDate;
  * @phpstan-import-type PhotoLine from PricePhotoReader
  * @phpstan-import-type PhotoReading from PricePhotoReader
  *
+ * @phpstan-type SaidPrices array{price_basis: ?string, vat_code: ?string} co o cenách na dokladu řekl řemeslník
  * @phpstan-type PricedLine array{name: string, unit: string, unit_price: int, vat_code: ?string}
  */
 final class PhotoPrices
@@ -43,15 +45,18 @@ final class PhotoPrices
      * Volá se ve firmě z kontextu.
      *
      * @param  PhotoReading  $reading
+     * @param  SaidPrices  $said
      * @return array{items: array<int, PricedLine>, missing: list<string>} položky pod pořadím řádku na fotce
      *
      * @throws Rejection když je přepočtená částka mimo rozsah
      */
-    public static function of(array $reading, ?string $saidBasis, ?string $saidRate): array
+    public static function of(array $reading, array $said): array
     {
+        [self::BASIS => $saidBasis, self::RATE => $saidRate] = $said;
         $company = Company::current();
+        $today = $company->today();
         $rates = VatRateSchedule::fromTable();
-        $on = $reading['issued_on'] === null ? $company->today() : LocalDate::fromString($reading['issued_on']);
+        $on = $reading['issued_on'] === null ? $today : LocalDate::fromString($reading['issued_on']);
         $target = $company->vat_payer ? $company->price_basis : (new GrossBasis)->name();
         $basis = $saidBasis ?? $reading['price_basis'];
         if ($basis === PricePhotoReader::NO_VAT) {
@@ -60,7 +65,7 @@ final class PhotoPrices
         }
         $needsRate = $company->vat_payer || $basis !== $target;
         $lines = array_filter($reading['lines'], fn (array $line): bool => $line['problems'] === []);
-        $read = array_map(fn (array $line): ?string => self::rateOf($line['vat_percent'], $on, $rates), $lines);
+        $read = array_map(fn (array $line): ?string => self::rateOf($line['vat_percent'], $on, $today, $rates), $lines);
         $replaces = $needsRate && $saidRate !== null && ! in_array(null, $read, true);
         $items = [];
         $missing = $replaces && count(array_unique($read)) > 1 ? [self::RATE_SCOPE => true] : [];
@@ -81,7 +86,7 @@ final class PhotoPrices
             $items[$index] = [
                 'name' => $line['name'],
                 'unit' => $line['unit'],
-                'unit_price' => $basis === $target ? $line['unit_price'] : self::converted($line['unit_price'], $basis, $target, (string) $rate, $on, $rates),
+                'unit_price' => $basis === $target ? $line['unit_price'] : self::converted($line['unit_price'], $basis, $target, (string) $rate, $today, $rates),
                 'vat_code' => $company->vat_payer ? $rate : null,
             ];
         }
@@ -94,46 +99,24 @@ final class PhotoPrices
      *
      * @throws Rejection
      */
-    private static function converted(int $price, string $basis, string $target, string $rate, LocalDate $on, VatRateSchedule $rates): int
+    private static function converted(int $price, string $basis, string $target, string $rate, LocalDate $today, VatRateSchedule $rates): int
     {
-        $line = DocumentTotals::compute([new LineItem('1', $price, (new StandardMode)->name(), $rate)], $basis, $on, PaymentMethod::Cashless, $rates)->lines[0];
+        $line = DocumentTotals::compute([new LineItem('1', $price, (new StandardMode)->name(), $rate)], $basis, $today, PaymentMethod::Cashless, $rates)->lines[0];
 
         return $target === (new GrossBasis)->name() ? $line['unit_price_gross'] : $line['unit_price_net'];
     }
 
-    /**
-     * Všechny podoby, ve kterých řádek mohl jít do ceníku, podle toho, co řemeslník o dokladu řekl. Podle nich se pozná
-     * položka, jejíž cena pořád vychází z dokladu, od té, kterou někdo opravil. Volá se ve firmě z kontextu.
-     *
-     * @param  PhotoReading  $reading
-     * @return array<int, list<PricedLine>>
-     *
-     * @throws Rejection
-     */
-    public static function possible(array $reading): array
-    {
-        $possible = [];
-        foreach (PriceBases::registered()->names() as $basis) {
-            foreach ([null, ...self::RATES] as $rate) {
-                foreach (self::of($reading, $basis, $rate)['items'] as $index => $line) {
-                    $possible[$index][] = $line;
-                }
-            }
-        }
-
-        return $possible;
-    }
-
-    /** Kód sazby, která v den dokladu měla `$percent` procent; `null`, když taková není. */
-    private static function rateOf(int|float|null $percent, LocalDate $on, VatRateSchedule $rates): ?string
+    /** Kód sazby, která v den dokladu měla `$percent` procent a platí i dnes; `null`, když taková není. */
+    private static function rateOf(int|float|null $percent, LocalDate $on, LocalDate $today, VatRateSchedule $rates): ?string
     {
         foreach ($percent === null ? [] : self::RATES as $code) {
             try {
+                $rates->rateBp($code, $today);
                 if ($rates->rateBp($code, $on) === (int) round($percent * 100)) {
                     return $code;
                 }
             } catch (Rejection) {
-                // Sazba v ten den neplatila.
+                // Sazba v den dokladu nebo dnes neplatí.
             }
         }
 

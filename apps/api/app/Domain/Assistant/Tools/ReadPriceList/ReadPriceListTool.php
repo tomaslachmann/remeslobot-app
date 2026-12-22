@@ -65,7 +65,7 @@ final readonly class ReadPriceListTool implements TurnTool
 
     public const string UNCLEAR = 'Do ceníku se zatím nic nezapsalo, z dokladu nejde poznat: %s. Přečtené položky: %s';
 
-    public const string UNCLEAR_PRICES = 'Ceny položek z fotky se nepřepočítaly a na potvrzení teď nečekají, z dokladu nejde poznat: %s. Přečtené položky: %s';
+    public const string UNCLEAR_PRICES = 'Položky z fotky teď na potvrzení nečekají a podle nejasného údaje se nepřepočítaly, z dokladu nejde poznat: %s. Přečtené položky: %s';
 
     public const string KEPT = 'Nepřepočítaly se položky, jejichž cena nevychází z dokladu (třeba je řemeslník opravil): %s';
 
@@ -80,7 +80,7 @@ final readonly class ReadPriceListTool implements TurnTool
     /** Co z dokladu nejde poznat, slovy a s parametrem, který to doplní. */
     private const array UNKNOWN = [
         PhotoPrices::BASIS => 'jestli jsou ceny s DPH, nebo bez DPH (price_basis)',
-        PhotoPrices::RATE => 'sazba DPH (vat_code)',
+        PhotoPrices::RATE => 'dnešní sazba DPH položek (vat_code)',
         PhotoPrices::RATE_SCOPE => 'kterých položek se řečená sazba týká, doklad má různé (bez vat_code platí sazby z dokladu)',
     ];
 
@@ -89,7 +89,7 @@ final readonly class ReadPriceListTool implements TurnTool
         .'Účtenka a faktura za nákup patří do read_receipt. Přečtené položky zapíše najednou jako nepotvrzené a řemeslník je potvrdí jedním souhlasem, znovu je nezapisuj. '.CardAnswerHints::IN_PHONE_SIGNED.' '
         .'Jednu z nich před potvrzením opravíš přes edit_price_list_item a vyřadíš přes retire_price_list_item. '
         .'Řádek, který nešel přečíst, zapíšeš přes add_price_list_item, až ti řemeslník údaje řekne. '
-        .'price_basis a vat_code pošli, jen když ti je řemeslník k té fotce řekl; i když je řekne až k přečteným položkám, stejné volání s nimi ceny přepočítá.';
+        .'price_basis a vat_code pošli, jen když ti je řemeslník k té fotce řekl; i když je řekne až k přečteným položkám, stejné volání s nimi ceny přepočítá. Když řekl oba, pošli oba, i ten řečený dřív.';
 
     public function __construct(
         private Files $files,
@@ -151,33 +151,34 @@ final readonly class ReadPriceListTool implements TurnTool
         if ($last !== null && ! PhotoItemsCard::undecided($last)) {
             return (new ToolOutcome(sprintf(self::DECIDED, CompanyContext::run($company, fn (): string => PhotoItemsCard::states($last)))))->inputOnly();
         }
-        $said = fn (string $field): ?string => is_string($call->input[$field] ?? null) ? $call->input[$field] : null;
-        [$basis, $rate] = [$said(PhotoPrices::BASIS), $said(PhotoPrices::RATE)];
-        [$items, $missing, $kept] = [[], [], []];
+        $input = fn (string $field): ?string => is_string($call->input[$field] ?? null) ? $call->input[$field] : null;
+        $said = ['price_basis' => $input(PhotoPrices::BASIS), 'vat_code' => $input(PhotoPrices::RATE)];
+        [$items, $kept] = [[], []];
         try {
             if ($last === null) {
-                ['items' => $items, 'missing' => $missing] = CompanyContext::run($company, fn (): array => PhotoPrices::of($reading, $basis, $rate));
-            } elseif ($basis !== null || $rate !== null) {
-                ['missing' => $missing, 'kept' => $kept] = $this->card->repriced($run, $last, $reading, $basis, $rate);
+                ['items' => $items, 'missing' => $missing] = CompanyContext::run($company, fn (): array => PhotoPrices::of($reading, $said));
+            } else {
+                ['missing' => $missing, 'kept' => $kept, 'said' => $said] = $this->card->repriced($run, $last, $reading, $said);
             }
         } catch (Rejection $rejection) {
             return ToolOutcome::error('Do ceníku se nic nezapsalo: '.$rejection->getMessage());
         }
+        $keptData = json_encode($kept, StrictSchema::JSON_FLAGS);
         if ($missing !== []) {
             $unknown = implode(', ', array_map(fn (string $field): string => self::UNKNOWN[$field], $missing));
-            $text = sprintf($last === null ? self::UNCLEAR : self::UNCLEAR_PRICES, $unknown, self::lines($reading, readable: true)).' '.self::DATA;
+            $text = sprintf($last === null ? self::UNCLEAR : self::UNCLEAR_PRICES, $unknown, self::lines($reading, readable: true)).($kept === [] ? '' : ' '.sprintf(self::KEPT, $keptData)).' '.self::DATA;
 
-            return $last === null ? new ToolOutcome($text) : $this->card->withdraw($run, $last, $text);
+            return $last === null ? new ToolOutcome($text) : $this->card->withdraw($run, $last, $missing, $said, $text);
         }
         // Čekající, stažená nebo neprovedená karta: položky už zapsané jsou.
         [$ids, $listed] = $last === null ? $this->written($run, $photoId, $items) : [PhotoItemsCard::itemsOf($last), []];
         $notes = [];
-        foreach ([self::LISTED => json_encode($listed, StrictSchema::JSON_FLAGS), self::KEPT => json_encode($kept, StrictSchema::JSON_FLAGS), self::NOT_READ => self::lines($reading, readable: false)] as $note => $data) {
+        foreach ([self::LISTED => json_encode($listed, StrictSchema::JSON_FLAGS), self::KEPT => $keptData, self::NOT_READ => self::lines($reading, readable: false)] as $note => $data) {
             if ($data !== '[]') {
                 $notes[] = sprintf($note, $data);
             }
         }
-        $outcome = $this->card->raise($call, $run, $photoId, $ids);
+        $outcome = $this->card->raise($call, $run, $photoId, $ids, $said);
         if ($outcome->isError || $notes === []) {
             return $outcome;
         }

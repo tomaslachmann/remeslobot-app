@@ -8,6 +8,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\PriceList\Actions\ConfirmPriceListItems;
+use App\Domain\PriceList\Photos\PhotoPrices;
 use App\Domain\PriceList\Photos\PricePhotoReader;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Proposals\Commands\ApprovedCommand;
@@ -21,7 +22,8 @@ use Illuminate\Support\Str;
  * Karta „Uložit do ceníku tyhle položky z fotky?“ (#63): seznam všech položek z jedné fotky a jeden podpis (zakladatel
  * 22. 12. 2026: „Jedna karta, jeden podpis (Doporučeno)“). Vstup je fotka (podle ní novější karta nahradí čekající)
  * a položky ve tvaru vstupu `confirm_price_list_item`; každou ověří {@see ConfirmPriceListItemCommand} stejně jako
- * samostatnou kartu. Text je věta a seznam v Markdownu, jaký aplikace u věty Báry umí.
+ * samostatnou kartu. `said` říká, podle čeho jsou ceny přepočtené z dokladu: další údaj od řemeslníka se k tomu přidá
+ * a na potvrzení nemá vliv. Text je věta a seznam v Markdownu, jaký aplikace u věty Báry umí.
  */
 final readonly class ConfirmPriceListItemsCommand implements ComposesText, LabelsKind
 {
@@ -63,8 +65,14 @@ final readonly class ConfirmPriceListItemsCommand implements ComposesText, Label
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['photo_id', 'items'], [], 'invalid_payload');
+        PayloadFields::only($input, ['photo_id', 'items', 'said'], [], 'invalid_payload');
         PayloadFields::id($input, 'photo_id', 'invalid_payload');
+        $said = $input['said'];
+        if (! is_array($said) || array_filter($said, fn (mixed $value): bool => $value !== null && ! is_string($value)) !== []) {
+            throw new Rejection('invalid_payload', 'Údaje o cenách na dokladu jsou kódy, nebo nic.');
+        }
+        /** @var array<string, string|null> $said */
+        PayloadFields::only($said, [PhotoPrices::BASIS, PhotoPrices::RATE], [], 'invalid_payload');
         $entries = self::entries($input);
         if (count(array_unique(array_column($entries, 'item_id'))) !== count($entries)) {
             throw new Rejection('invalid_payload', 'Položka je na kartě dvakrát.');

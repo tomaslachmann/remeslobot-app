@@ -30,6 +30,7 @@ use App\Http\Controllers\Drawer\DrawerNotebookController;
 use App\Http\Controllers\Drawer\DrawerRecordsController;
 use App\Http\Controllers\Drawer\DrawerSearchController;
 use App\Http\Controllers\Drawer\DrawerStepsController;
+use App\Http\Controllers\Exports\ExportController;
 use App\Http\Controllers\HandoverProtocols\HandoverProtocolController;
 use App\Http\Controllers\HandoverProtocols\HandoverProtocolPdfController;
 use App\Http\Controllers\HealthController;
@@ -206,6 +207,13 @@ Route::middleware('user')->group(function () {
         // Předávací protokol (#1951): čtení pro obrazovku podpisu; podpis je níž mimo transakci.
         Route::get('/companies/{company}/handover-protocols/{protocol}', [HandoverProtocolController::class, 'show'])->whereUuid(['company', 'protocol'])
             ->name('companies.handover-protocols.show');
+        // Odnes si všechno (#71): spuštění exportu, jeho stav a archiv podle podepsaného odkazu.
+        Route::post('/companies/{company}/exports', [ExportController::class, 'start'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.exports.start');
+        Route::get('/companies/{company}/exports', [ExportController::class, 'latest'])->whereUuid('company')->name('companies.exports.latest');
+        Route::get('/companies/{company}/exports/{export}', [ExportController::class, 'show'])->whereUuid(['company', 'export'])->name('companies.exports.show');
+        Route::get('/companies/{company}/exports/{export}/archive', [ExportController::class, 'archive'])->whereUuid(['company', 'export'])
+            ->name(ExportController::ARCHIVE_ROUTE);
         // Diktát (#268): začátek; okna a konec jsou níž mimo transakci.
         Route::post('/companies/{company}/dictations', [DictationController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.dictations.start');

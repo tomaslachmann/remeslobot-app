@@ -114,6 +114,12 @@ final class SignInRejected extends Rejection
         return new self('gender_required', 'K registraci je potřeba vybrat, jestli jsi pan, nebo paní.');
     }
 
+    /** Registrace telefonem bez e-mailu (#210). */
+    public static function emailRequired(): self
+    {
+        return new self('email_required', 'K registraci je potřeba e-mail.');
+    }
+
     /** E-mail nového uživatele nemá platný tvar (#210); aplikace chybu ukáže u pole. */
     public static function invalidEmail(): self
     {

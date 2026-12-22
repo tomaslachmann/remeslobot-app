@@ -22,6 +22,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Subscriptions;
 
 /*
  * Pojistka kódem za myšlení (review #1344 S1, #27 bod 4: „o každé změně push řemeslníkovi“). Změnu termínu řemeslníkovi
@@ -89,6 +90,7 @@ function skippedCueStates(Appointments $scene, string $type): array
 
 function enterReducedMode(Appointments $scene): void
 {
+    Subscriptions::payments();
     CompanyActions::run($scene->company, SwitchReducedMode::enter(TrialEndReason::NAME));
 }
 

@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Subscriptions;
 
 /*
  * Návrat z úsporného režimu po tvrdém stropu (#1118, rozhodnutí zakladatele 16. 11. 2026: „Sama se
@@ -63,6 +64,7 @@ it('firma po tvrdém stropu se vrátí až začátkem dalšího měsíce ve své
 
 it('konec zkušebního období a neprošlá platba se samy nevracejí ani po měsících', function (string $reason) {
     test()->travelTo(CarbonImmutable::parse('2026-11-20 10:00Z'));
+    Subscriptions::payments();
     $company = reducedCompany('Hájek podlahy', $reason);
 
     returnAt('2027-02-01 12:00Z');
@@ -73,6 +75,7 @@ it('konec zkušebního období a neprošlá platba se samy nevracejí ani po mě
 it('firma, které konec zkušebního období přepsal tvrdý strop, se začátkem měsíce nevrátí', function () {
     test()->travelTo(CarbonImmutable::parse('2026-11-20 10:00Z'));
     $company = reducedCompany('Hájek podlahy', HardCapReason::NAME);
+    Subscriptions::payments();
     CompanyActions::run($company, SwitchReducedMode::enter(TrialEndReason::NAME));
 
     returnAt('2026-12-01 12:00Z');

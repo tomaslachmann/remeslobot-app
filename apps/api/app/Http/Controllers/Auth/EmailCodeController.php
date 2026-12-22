@@ -15,9 +15,6 @@ use Illuminate\Http\Request;
 
 final class EmailCodeController extends Controller
 {
-    /** Jméno pole pro člověka; ve sdíleném překladu e-mail není. */
-    private const array ATTRIBUTES = ['email' => 'e-mail'];
-
     /**
      * Pošle kód k ověření e-mailu při registraci.
      *
@@ -26,7 +23,7 @@ final class EmailCodeController extends Controller
      */
     public function send(Request $request, VerificationCodes $codes): JsonResponse
     {
-        $request->validate(['email' => ['required', 'string', 'max:254']], [], self::ATTRIBUTES);
+        $request->validate(['email' => ['required', 'string', 'max:254']]);
         try {
             $codes->send(EmailCodeChannel::NAME, $request->string('email')->value(), new SignInOrigin($request->ip()));
         } catch (SignInRejected $rejected) {
@@ -44,7 +41,7 @@ final class EmailCodeController extends Controller
      */
     public function confirm(Request $request, VerificationCodes $codes, SignInNonces $nonces): JsonResponse
     {
-        $request->validate(['email' => ['required', 'string', 'max:254'], 'code' => ['required', 'string', 'max:16']], [], self::ATTRIBUTES);
+        $request->validate(['email' => ['required', 'string', 'max:254'], 'code' => ['required', 'string', 'max:16']]);
         try {
             // TODO(#210): díl C doklad spotřebuje v registraci přes SignInNonces::consume se stejným e-mailem (`AccountEmail`).
             $proof = $codes->verify(
@@ -58,6 +55,10 @@ final class EmailCodeController extends Controller
             return SignInError::from($rejected);
         }
 
-        return response()->json(['email_proof' => $proof, 'expires_in' => SignInSettings::positive('nonce_seconds')]);
+        return response()->json([
+            /** @var string */
+            'email_proof' => $proof,
+            'expires_in' => SignInSettings::positive('nonce_seconds'),
+        ]);
     }
 }

@@ -19,13 +19,16 @@ final class SignInController extends Controller
      * Telefon posílá `phone` a `code` (kód z `/auth/phone/code`), Apple a Google `id_token`.
      * Nový uživatel musí poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;
      * přihlášení existujícího uživatele rod nežádá.
+     * Nový uživatel s telefonem musí poslat i e-mail (`email`), jinak dostane `email_required`;
+     * neplatný e-mail vrátí `invalid_email` ještě před kontrolou souhlasů. E-mail se neověřuje
+     * a nepřihlašuje se jím.
      * Musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
      * a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
      * Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
      * uživatel otevřel (`opened_documents`), pošle s verzí a otiskem znění; server zapíše jejich
      * zobrazení a registraci kvůli nim neodmítne.
      * Když znění není aktuální, dostane `consents_outdated` a má ho načíst znovu. Ve všech
-     * třech případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
+     * těchto případech kód z SMS platí dál; registrace založí i firmu s ním jako vlastníkem (201). Po registraci
      * přes Apple či Google chybí telefon (`missing`). Pět špatných kódů zamkne číslo na
      * 15 minut (`locked`, `Retry-After`). Apple a Google posílají i `nonce` z `/auth/nonce`.
      * Zařízení, které patří jinému přihlášenému uživateli, vrací `device_taken`; aplikace pak
@@ -36,9 +39,10 @@ final class SignInController extends Controller
     public function __invoke(SignInRequest $request, SignIn $signIn, string $method): JsonResponse
     {
         $name = $request->input('name');
+        $email = $request->input('email');
         $gender = $request->enum('gender', AccountGender::class);
         try {
-            $result = $signIn->enter($method, $request->credentials(), $request->origin(), $request->device(), $request->consents(), is_string($name) ? $name : null, $gender);
+            $result = $signIn->enter($method, $request->credentials(), $request->origin(), $request->device(), $request->consents(), is_string($name) ? $name : null, $gender, is_string($email) ? $email : null);
         } catch (SignInRejected $rejected) {
             return SignInError::from($rejected);
         }

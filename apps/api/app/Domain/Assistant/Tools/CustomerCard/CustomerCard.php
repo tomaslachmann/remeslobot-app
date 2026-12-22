@@ -23,10 +23,10 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ReachableChannels;
+use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -96,7 +96,8 @@ final readonly class CustomerCard
      * Karta s vlastním textem Báry `$text` do místnosti `$room` zákazníka `$personId`, který prošel kontrolou tvrzení;
      * `$topic` je téma, které u něj Bára označila (při schválení podle něj rozhodne dohoda „nikdy nezahajuj“, {@see OwnTextReply}).
      * Kanál z volání ({@see ChannelWish::of()}, #1592) jde do příkazu i do věty karty: text psaný s představením pro ten
-     * kanál odejde jím, ne výchozím. Věta ukáže jméno i kontakt, kam zpráva odejde ({@see self::contact()}), ať
+     * kanál odejde jím, ne výchozím. Věta ukáže jméno i kontakt, kam zpráva odejde, obojí od příjemce trasy ({@see self::contact()}; kontaktní osoba, která
+     * psala naposledy, místo zákazníka místnosti, #788), jak platí ve chvíli vzniku karty; dnešní adresu nese `recipient` karty, ať
      * řemeslník rozezná stejná jména a pozná zákazníka bez jména (#1996, #478); stejně jako dřív karta znění z věty řemeslníka.
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
@@ -106,10 +107,12 @@ final readonly class CustomerCard
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
         $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME, ChannelWish::of($call));
-        $recipient = $personId === null ? [] : CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
-            $person = Person::query()->find($personId);
+        [$recipientId, $recipient] = CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
+            $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $run->turn->id, partOfConversation: false);
+            $recipientId = $route?->recipient()->personId ?? $personId;
+            $person = $recipientId === null ? null : Person::query()->find($recipientId);
 
-            return $person === null ? [] : [$person->display_name, $this->contact($command, $companyId, $room, $run->turn->id)];
+            return [$recipientId, $person === null ? [] : [$person->display_name, $route === null ? null : $this->contact($route)]];
         });
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
@@ -117,20 +120,16 @@ final readonly class CustomerCard
             $command,
         );
 
-        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING.$this->recipientFact($companyId, $personId), self::NOT_PENDING);
+        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING.$this->recipientFact($companyId, $recipientId), self::NOT_PENDING);
     }
 
     /**
-     * Kontakt, na který by zpráva příkazu `$command` odešla, v zápisu pro čtení: trasa schválené karty ({@see ReplyRoute::chosen()})
+     * Kontakt, na který by zpráva trasou `$route` odešla, v zápisu pro čtení: trasa schválené karty ({@see ReplyRoute::chosen()})
      * a adresa z odeslání kanálu ({@see ReachableChannels::addressIn()}), stejně jako `recipient` karty v API (#788); žádné
-     * druhé hledání kontaktu. `null`, když zpráva teď nepůjde nebo kanál adresu nemá (výloha). Ve firmě z kontextu volajícího.
+     * druhé hledání kontaktu. `null`, když kanál adresu nemá (výloha). Ve firmě z kontextu volajícího.
      */
-    private function contact(CommandCall $command, string $companyId, string $room, string $turnId): ?string
+    private function contact(MessageRoute $route): ?string
     {
-        $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $turnId, partOfConversation: false);
-        if ($route === null) {
-            return null;
-        }
         $channel = app(Channels::class)->get($route->channel);
         $address = app(ReachableChannels::class)->addressIn($channel, $route->recipient())['address'] ?? null;
         $type = $channel->senderIdentifierType();

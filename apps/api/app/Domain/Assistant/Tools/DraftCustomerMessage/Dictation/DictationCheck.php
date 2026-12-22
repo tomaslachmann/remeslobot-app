@@ -34,7 +34,7 @@ use App\Support\Tenancy\UserContext;
  */
 final readonly class DictationCheck
 {
-    /** Strop nálezů i formálních neúspěchů `draft_customer_message` v tahu, každý zvlášť (#854, #1733). */
+    /** Strop nálezů i formálních neúspěchů nástrojů termínů v tahu dohromady, každý zvlášť (#854, #1733). */
     public const int MAX_FAILED_CALLS = 3;
 
     public const string NO_DICTATION = 'Zprávu opři o to, co ti řemeslník řekl: do claims dej tvrzení s id jeho zprávy.';

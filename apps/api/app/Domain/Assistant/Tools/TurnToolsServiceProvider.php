@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools;
 
+use App\Domain\Ai\StartupCheck;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\StepLog\DirectWrites\RevokeAccess\RevokeAccessStep;
 use App\Domain\Assistant\Tools\AddPriceListItem\AddPriceListItemTool;
@@ -82,6 +83,7 @@ use App\Domain\Assistant\Tools\ProposeTradesmanAddress\ProposeTradesmanAddressTo
 use App\Domain\Assistant\Tools\ProposeTradesmanSalutation\ProposeTradesmanSalutationTool;
 use App\Domain\Assistant\Tools\ProposeWorkingHours\ProposeWorkingHoursTool;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
+use App\Domain\Assistant\Tools\ReadPriceList\ReadPriceListTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
@@ -123,6 +125,7 @@ use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\Tools\WithdrawQuote\WithdrawQuoteTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\PriceList\Photos\PricePhotoReader;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessages;
 use Illuminate\Contracts\Foundation\Application;
@@ -137,6 +140,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->tag([PricePhotoReader::class], StartupCheck::TAG);
         $this->app->tag([
             AskForDecisionTool::class,
             AskTradesmanTool::class,
@@ -206,6 +210,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             RecordPaymentTool::class,
             RecordPaymentOnAnswerTool::class,
             ReversePaymentTool::class,
+            ReadPriceListTool::class,
             ReadReceiptTool::class,
             ClarifyCostTool::class,
             CancelCostTool::class,

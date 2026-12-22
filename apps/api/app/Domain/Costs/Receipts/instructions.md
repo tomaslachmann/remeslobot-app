@@ -3,6 +3,7 @@
 Vrať jen tato pole:
 - `is_receipt`: true, když je na fotce doklad o nákupu (účtenka z prodejny, paragon, faktura). Jinak false a ostatní pole null, `job` je `unclear`.
 - `supplier`: prodejce, jak je na dokladu, latinkou. Null, když ho nepřečteš jistě.
+- `supplier_ico`: IČO prodejce, tedy toho, kdo doklad vystavil, ne odběratele. Null, když na dokladu není nebo ho nepřečteš jistě.
 - `purchased_on`: den nákupu jako RRRR-MM-DD. Null, když ho nepřečteš jistě.
 - `total`: celková zaplacená částka jako číslo, jak je na dokladu, v jeho měně (1 234,50 Kč je 1234.5, 12,99 € je 12.99). Null, když ji nepřečteš jistě.
 - `currency`: měna jako kód ISO 4217 (CZK, EUR). Null, když ji nepoznáš.

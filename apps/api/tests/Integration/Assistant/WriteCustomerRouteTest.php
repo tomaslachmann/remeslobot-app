@@ -1,15 +1,20 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Company\Company;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPreferredChannel;
+use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
+use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
+use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Email\EmailTransport;
 use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Contracts\Foundation\Application;
@@ -41,6 +46,8 @@ use Tests\Support\Rooms;
  * | přeje si e-mail, na starší adresu si stěžovala | novější adresa |
  * | přeje si e-mail, novou adresu uvedla sama (#1996) | nová adresa |
  * | píše z výlohy (kanál bez adresy) | jen jméno, žádné číslo |
+ * | do její místnosti psala naposledy kontaktní osoba Eva | jméno i číslo Evy, stejně pole `recipient` a výsledek pro Báru |
+ * | po vzniku karty napsala z druhého čísla | věta zůstane (platí ke vzniku karty), `recipient` i odeslání mají druhé číslo |
  */
 
 uses(CleanDatabase::class);
@@ -199,4 +206,51 @@ it('výloha adresu nemá: karta ukáže jen jméno, ne číslo, na které zpráv
     expect($text)->toBe('Komu: Jana Nováková. Napsala bych takhle. Můžu to poslat?')
         ->and(wcrouteApprove($this->scene, $card))->toBe([])
         ->and(array_column(Turns::outbound($this->scene->company, $room), 'channel'))->each->toBe('storefront');
+});
+
+/** Kudy a komu karta `$card` podle dnešního stavu odejde, jak to ukáže aplikace (`recipient`, #788). @return array<string, mixed>|null */
+function wcrouteRecipient(Appointments $scene, string $card): ?array
+{
+    return CompanyContext::run($scene->company->id, function () use ($scene, $card): ?array {
+        $proposal = Proposals::load($scene->company, $card);
+        $route = app(ReplyRoute::class)->chosen($proposal->payload['command']['input'], $proposal->company_id, $proposal->subject_id, $proposal->turn_id, partOfConversation: false);
+        $person = $route?->recipient()->personId;
+
+        return $route === null ? null : ['person' => $person === null ? null : Person::query()->findOrFail($person)->display_name, 'address' => app(ReachableChannels::class)->addressIn(app(Channels::class)->get($route->channel), $route->recipient())['address'] ?? null];
+    });
+}
+
+it('do místnosti Jany psala naposledy kontaktní osoba Eva: karta, `recipient` i výsledek pro Báru říkají Evu a zpráva jde jí', function () {
+    $jana = wcrouteJana($this->scene->company, [['phone', WCROUTE_PHONE]]);
+    People::create($this->scene->company, 'Eva Nováková', WCROUTE_SECOND_PHONE);
+    $room = (string) Rooms::sms($this->scene->company, WCROUTE_PHONE, 'Kdy dorazíte?')->roomId;
+    WriteCustomerScene::greeted($this->scene, $room);
+    expect((string) Rooms::sms($this->scene->company, WCROUTE_SECOND_PHONE, 'Tady Eva, řeším to za Janu.', roomPersonId: $jana)->roomId)->toBe($room);
+    WriteCustomerScene::drain();
+
+    $model = TradesmanTurns::ask($this->scene, 'Napiš Novákové, že přijdu později.', [WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => 'Pan Hájek dnes přijde později.']), ReplyTurns::checkPasses(), Reply::withText('Mám to nachystané.')]);
+    WriteCustomerScene::drain();
+    [$card] = array_values(array_filter(WriteCustomerScene::cards($this->scene), fn (array $card) => $card['type'] === 'approval'));
+
+    expect(WriteCustomerScene::cardText($card))->toBe('Komu: Eva Nováková, +420 602 555 666. Napsala bych takhle. Můžu to poslat?')
+        ->and(ReplyTurns::results($model)[0])->toBe([CustomerCard::PENDING.CustomerCard::recipientNamed('Eva Nováková'), false])
+        ->and(wcrouteRecipient($this->scene, (string) $card['id']))->toBe(['person' => 'Eva Nováková', 'address' => WCROUTE_SECOND_PHONE])
+        ->and(wcrouteApprove($this->scene, (string) $card['id']))->toBe([WCROUTE_SECOND_PHONE]);
+});
+
+it('Jana po vzniku karty napíše z druhého čísla: věta karty zůstane, `recipient` i odeslání mají druhé číslo', function () {
+    wcrouteJana($this->scene->company, [['phone', WCROUTE_PHONE], ['phone', WCROUTE_SECOND_PHONE]]);
+    $room = (string) Rooms::sms($this->scene->company, WCROUTE_PHONE, 'Kdy dorazíte?')->roomId;
+    WriteCustomerScene::greeted($this->scene, $room);
+    WriteCustomerScene::drain();
+    [$card, $text] = wcrouteCard($this->scene, null, false);
+
+    Rooms::sms($this->scene->company, WCROUTE_SECOND_PHONE, 'Píšu z druhého čísla.');
+    WriteCustomerScene::drain();
+    [$same] = array_values(array_filter(WriteCustomerScene::cards($this->scene), fn (array $row) => $row['id'] === $card));
+
+    expect($text)->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?')
+        ->and(WriteCustomerScene::cardText($same))->toBe($text)
+        ->and(wcrouteRecipient($this->scene, $card))->toBe(['person' => 'Jana Nováková', 'address' => WCROUTE_SECOND_PHONE])
+        ->and(wcrouteApprove($this->scene, $card))->toBe([WCROUTE_SECOND_PHONE]);
 });

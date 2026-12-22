@@ -68,11 +68,11 @@ function consentOf(mixed $test, Proposal $card): DeviceSignature
     return new DeviceSignature($card->payload_hash, $test->key->sign(ProposalSignature::message($test->scene->company->id, $card->id, $card->payload_hash, ['decision' => 'approve'])));
 }
 
-/** @return list<array{canonical_sentence: string, scope_id: string, signed_key_fingerprint: string|null}> platné dohody o samostatnosti */
+/** @return list<array{canonical_sentence: string, level: string, scope_id: string, signed_key_fingerprint: string|null}> platné dohody o samostatnosti */
 function autonomyInForce(Appointments $scene): array
 {
     return CompanyContext::run($scene->company->id, fn () => DB::table('rule_versions')->where('kind', AutonomyKind::NAME)->whereRaw('upper_inf(valid_during)')
-        ->get(['canonical_sentence', 'scope_id', 'signed_key_fingerprint'])->map(fn (object $row) => (array) $row)->all());
+        ->get(['canonical_sentence', DB::raw("params->>'level' as level"), 'scope_id', 'signed_key_fingerprint'])->map(fn (object $row) => (array) $row)->all());
 }
 
 it('„dělej všechno sama“ pro zákazníka: karta s podpisem, bez něj nic, s ním podepsaná dohoda', function () {
@@ -101,6 +101,7 @@ it('„dělej všechno sama“ pro zákazníka: karta s podpisem, bez něj nic, 
     expect($signed->ok())->toBeTrue()
         ->and(autonomyInForce($this->scene))->toBe([[
             'canonical_sentence' => 'Ve všem jednej sama a dej vědět.',
+            'level' => 'do_and_tell',
             'scope_id' => $this->scene->customerId,
             'signed_key_fingerprint' => hash('sha256', base64_decode($this->key->public)),
         ]])
@@ -136,7 +137,7 @@ it('tentýž podpis podruhé neprojde, ani na tutéž kartu, ani na jinou', func
 
     expect($again->data['code'] ?? null)->toBe('already_decided')
         ->and($elsewhere->outcome)->toBe(Outcome::RejectedSignature)
-        ->and(array_column(autonomyInForce($this->scene), 'canonical_sentence'))->toBe(['Ve věcech o penězích se nejdřív zeptej.']);
+        ->and(array_column(autonomyInForce($this->scene), 'level'))->toBe(['ask']);
 });
 
 it('nepodepsaný zápis povolení peněz mimo kartu se odmítne a dřívější dohoda platí dál', function (bool $replaces) {
@@ -146,7 +147,7 @@ it('nepodepsaný zápis povolení peněz mimo kartu se odmítne a dřívější 
     $result = CompanyActions::run($this->scene->company, new AgreeRule(AutonomyKind::NAME, 'company', null, '', 'sentence', ['level' => 'do_and_tell', 'area' => 'money'], supersedes: $asks), actor: Rules::tradesman($this->scene->company));
 
     expect([$result->outcome, $result->data['code'] ?? null])->toBe([Outcome::Rejected, 'signature_required'])
-        ->and(array_column(autonomyInForce($this->scene), 'canonical_sentence'))->toBe($replaces ? ['Ve věcech o penězích se nejdřív zeptej.'] : []);
+        ->and(array_column(autonomyInForce($this->scene), 'level'))->toBe($replaces ? ['ask'] : []);
 })->with(['nová dohoda' => [false], 'nahrazení „zeptej se“' => [true]]);
 
 it('Bára si peníze nepovolí ani s platným podpisem řemeslníka', function () {

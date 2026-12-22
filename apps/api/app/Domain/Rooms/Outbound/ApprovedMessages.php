@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,7 +25,7 @@ final readonly class ApprovedMessages
      * Nejnovější odchozí zpráva každého návrhu z `$proposalIds`.
      *
      * @param  list<string>  $proposalIds  malými písmeny, jak je vrací databáze
-     * @return array<string, array{channel: string, text: string, truncated: bool, status: string|null}> podle ID návrhu; návrh bez zprávy chybí
+     * @return array<string, array{channel: string, text: string, truncated: bool, status: string|null, why_not_sent: string|null}> podle ID návrhu; návrh bez zprávy chybí
      */
     public function ofProposals(array $proposalIds): array
     {
@@ -34,7 +35,7 @@ final readonly class ApprovedMessages
         $messages = [];
         $query = RoomMessage::query()->whereIn('proposal_id', $proposalIds)->where('direction', MessageDirection::Outbound->value)->orderBy('created_at')->orderBy('id');
         foreach ($query->get() as $message) {
-            $messages[(string) $message->proposal_id] = [...self::brief($message), 'status' => $message->status?->value];
+            $messages[(string) $message->proposal_id] = [...self::brief($message), 'status' => $message->status?->value, 'why_not_sent' => StopFacts::why($message->status_reason)];
         }
 
         return $messages;

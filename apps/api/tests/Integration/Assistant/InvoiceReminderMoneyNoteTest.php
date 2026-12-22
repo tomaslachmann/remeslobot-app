@@ -152,7 +152,7 @@ it('poznámka mezi zařazením a odesláním připomínku zastaví, důvod je ve
     $messages = Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['recent_messages'];
 
     expect($stopped)->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('money_note_waiting')
-        ->and(array_column($messages, 'why_not_sent'))->toBe(['Neodešla a už neodejde: zahodila se, protože od zákazníka mezitím přišla poznámka o penězích. Faktura tím zůstala bez připomínky; další vznikne, jen když ji připravíš znovu.']);
+        ->and(array_column($messages, 'why_not_sent'))->toBe(['Neodešla, protože poznámka od zákazníka o penězích čekala na vyřízení.']);
 
     Proposals::answer($this->company, $this->tradesman, $note, ['text' => 'Nezaplatil.']);
     InvoiceReminders::thought($this->company, $this->job, $this->invoice);

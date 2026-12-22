@@ -15,7 +15,8 @@ use App\Domain\People\Person;
  * odmítnou (rozhodnutí koordinátora 21. 11. 2026); data odmítnutí nesou výsledného člověka.
  * Záznam o tom, co už odešlo, se přesměruje ({@see self::shareCurrent()}).
  * Stejně se kódem `person_erased` odmítne zápis k člověku, jehož údaje se vymazaly (#296): schválená karta ani
- * souběžný zápis mu je nevrátí.
+ * souběžný zápis mu je nevrátí. Zápis, který ID člověka nenese a míří na jeho zakázku, hlídá volající přes zákazníka
+ * zakázky ({@see self::refuseErased()}).
  *
  * Zámek koliduje s `FOR NO KEY UPDATE`, kterým lidi zamyká {@see MergePersons}, takže zápis
  * souběžný se sloučením počká na jeho konec a sloučení po zámku uvidí. Bez zámku by souběžný

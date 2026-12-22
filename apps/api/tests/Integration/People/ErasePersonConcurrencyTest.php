@@ -45,9 +45,10 @@ const ERASURE_SCRIPT = <<<'PHP'
  * Spustí akce, dokud `$hold` drží řádek člověka z jiné transakce, ověří, že na něj čekají, a po commitu vrátí jejich výsledky.
  *
  * @param  list<string>  $actions
+ * @param  Closure|null  $whileWaiting  co držitel udělá, až na něj akce čekají
  * @return list<array{outcome: string, code: string|null, erased: bool|null}>
  */
-function erasureRace(string $companyId, string $personId, array $actions, Closure $hold, string $jobId = ''): array
+function erasureRace(string $companyId, string $personId, array $actions, Closure $hold, string $jobId = '', ?Closure $whileWaiting = null): array
 {
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
@@ -58,6 +59,9 @@ function erasureRace(string $companyId, string $personId, array $actions, Closur
             $processes[] = AppProcess::start(ERASURE_SCRIPT, [$companyId, $action, $personId, $jobId]);
         }
         AppProcess::waitUntilBlocked('person_erasure_test', count($actions), $processes);
+        if ($whileWaiting !== null) {
+            $whileWaiting($owner);
+        }
         $owner->commit();
     } finally {
         if ($owner->transactionLevel() > 0) {
@@ -156,8 +160,11 @@ it('výmaz počká na rozběhnuté ukončení dohody a dohodu smaže, konec zap�
     $id = People::create($company, 'Jana Horáková', '+420777000111');
     $version = Rules::version($company, Rules::id(Rules::agree($company, 'tone', 'person', $id, 'Paní Horákové vykej.')));
 
-    $results = erasureRace($company->id, $id, ['erase'], function ($owner) use ($version): void {
-        $owner->select('select id from rules where id = ? for no key update', [$version->rule_id]);
+    // `EndRule` zamkne dohodu a verzi mění až potom. Výmaz proto nesmí držet verzi, dokud čeká na dohodu: to by byl
+    // deadlock. `lock_timeout` z něj udělá jistou chybu, místo aby databáze vybrala oběť a výmaz se tiše zopakoval.
+    $holdRule = fn ($owner) => $owner->select('select id from rules where id = ? for no key update', [$version->rule_id]);
+    $results = erasureRace($company->id, $id, ['erase'], $holdRule, whileWaiting: function ($owner) use ($version): void {
+        $owner->statement("set local lock_timeout = '500ms'");
         $owner->update("update rule_versions set valid_during = tstzrange(lower(valid_during), lower(valid_during) + interval '1 second', '[)') where id = ?", [$version->id]);
         $owner->table('rules')->where('id', $version->rule_id)->update(['state' => 'ended']);
     });

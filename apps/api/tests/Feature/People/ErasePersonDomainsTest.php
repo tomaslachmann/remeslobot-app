@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
@@ -9,6 +10,7 @@ use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rules\Actions\EndRule;
 use App\Support\Tenancy\CompanyContext;
@@ -31,7 +33,7 @@ use Tests\Support\Rules;
  *
  * | Data | Po výmazu |
  * |---|---|
- * | hashe, soukromá označení a otázky u každého člena, vstupy kontaktových akcí | smazané, cizí zůstanou |
+ * | hashe (i neověřeného telefonu), soukromá označení a otázky u každého člena, vstupy kontaktových akcí | smazané, cizí zůstanou |
  * | paměť o člověku a jeho zakázkách, i zapomenutá a sloučeného | smazaná i se vstupy zápisů |
  * | starší znění u jiného subjektu | zbude kostra bez textu |
  * | oprava, která patří k jinému subjektu | zůstane, jen odpojená |
@@ -108,6 +110,27 @@ it('kontakty každého člena zapomenou čísla člověka i sloučeného, otázk
         expect(array_filter(Memories::inputs($a, $type)))->toBe([], $type);
     }
     expect([erasureContacts($b, $theirs), ContactQuestions::questions($b, $theirs)])->toBe($theirsBefore);
+});
+
+it('z kontaktů zmizí i telefon, který zákazník jen uvedl a nikdo neověřil, i ten u sloučeného', function () {
+    [$a] = Companies::two();
+    $user = ContactQuestions::member($a);
+    $from = People::create($a, 'Jana H.', '+420777000222');
+    $into = People::create($a, 'Jana Horáková', '+420777000111');
+    $kept = erasureHash($a, $user, '+420603000333');
+    $hashes = [erasureHash($a, $user, '+420603000111'), erasureHash($a, $user, '+420603000222'), $kept];
+    foreach ([$into => '603000111', $from => '603000222'] as $person => $phone) {
+        expect(People::run($a, new RecordUnverifiedContact($person, null, ['phone' => $phone]))->ok())->toBeTrue();
+    }
+    $asUser = fn (Action $action) => UserContext::run($user, fn () => CompanyActions::run($a, $action, actor: Actor::tradesman($a->id, $user)));
+    foreach ([new SyncContacts('all', $hashes, [], erasureContacts($a, $user)['version']), ...array_map(fn (string $hash) => new SetContactPrivacy($hash, true), $hashes)] as $action) {
+        expect($asUser($action)->ok())->toBeTrue();
+    }
+    People::merge($a, $from, $into);
+
+    eraseWithDomains($a, $into);
+
+    expect(erasureContacts($a, $user))->toMatchArray(['hashes' => [$kept], 'private' => [$kept]]);
 });
 
 it('výmaz spuštěný v kontextu jednoho člena, který na kolegovy kontakty nedosáhne, nesmaže nic', function () {

@@ -7663,7 +7663,12 @@
                                         "string",
                                         "null"
                                     ],
-                                    "description": "K\u00f3d sazby DPH; nepl\u00e1tce `null`."
+                                    "description": "K\u00f3d sazby DPH; nepl\u00e1tce `null`.",
+                                    "enum": [
+                                        "reduced",
+                                        "standard",
+                                        null
+                                    ]
                                 }
                             },
                             "required": [
@@ -7683,6 +7688,21 @@
                 ],
                 "title": "CardLinesRequest"
             },
+            "ChainStepName": {
+                "type": "string",
+                "enum": [
+                    "release_appointment",
+                    "confirm_appointment",
+                    "release_lost_collision",
+                    "propose_appointment_time",
+                    "hold_for_customer",
+                    "offered_time_message",
+                    "cancel_for_tradesman",
+                    "ended_time_message"
+                ],
+                "description": "Jm\u00e9na krok\u016f \u0159et\u011bzu na kart\u011b schv\u00e1len\u00ed (`payload.command.input.steps[].type` u p\u0159\u00edkazu `chain`); vstup p\u0159\u00edkazu je voln\u00fd JSON. V\u00fd\u010det je otev\u0159en\u00fd: nov\u011bj\u0161\u00ed server m\u016f\u017ee poslat i jin\u00fd krok a aplikace ho p\u0159esko\u010d\u00ed.",
+                "title": "ChainStepName"
+            },
             "ChangeNotebookEntryStateRequest": {
                 "type": "object",
                 "description": "\u0164uknut\u00ed na v\u011bc v Z\u00e1pisn\u00edku (#1584): c\u00edlov\u00fd stav `done` (od\u0161krtnout), nebo `open` (vr\u00e1tit); zru\u0161it jde jen v\u011btou.",
@@ -7699,6 +7719,66 @@
                     "state"
                 ],
                 "title": "ChangeNotebookEntryStateRequest"
+            },
+            "CommandName": {
+                "type": "string",
+                "enum": [
+                    "change_price_list_item_price",
+                    "confirm_price_list_item",
+                    "confirm_price_list_items",
+                    "edit_confirmed_price_list_item",
+                    "retire_price_list_item",
+                    "set_price_basis",
+                    "customer_reply",
+                    "resend_message",
+                    "send_over_initiated_limit",
+                    "release_appointment",
+                    "confirm_appointment",
+                    "decline_appointment",
+                    "release_lost_collision",
+                    "extend_appointment_hold",
+                    "propose_appointment_time",
+                    "hold_for_customer",
+                    "offered_time_message",
+                    "cancel_for_tradesman",
+                    "cancel_without_message",
+                    "ended_time_message",
+                    "chain",
+                    "set_weekend_reminders",
+                    "remember_customer_note",
+                    "assign_room",
+                    "agree_rule",
+                    "end_rule",
+                    "merge_persons",
+                    "record_payment",
+                    "set_person_billing_details",
+                    "set_company_details",
+                    "set_company_from_register",
+                    "issue_credit_note",
+                    "issue_invoice",
+                    "reverse_payment",
+                    "remove_job_contact",
+                    "add_bank_account",
+                    "set_default_bank_account",
+                    "remove_bank_account",
+                    "set_company_working_hours",
+                    "set_member_working_hours",
+                    "set_trade_and_region",
+                    "set_tradesman_address",
+                    "set_home_base",
+                    "correct_account_name_forms",
+                    "set_tradesman_salutation",
+                    "sign_out_device",
+                    "decline_access",
+                    "grant_access",
+                    "send_quote",
+                    "withdraw_quote",
+                    "discount_quote",
+                    "resend_document",
+                    "adopt_rule_templates"
+                ],
+                "description": "Jm\u00e9na odlo\u017een\u00fdch p\u0159\u00edkaz\u016f karty schv\u00e1len\u00ed (`payload.command.type`). V\u00fd\u010det je otev\u0159en\u00fd: nov\u011bj\u0161\u00ed server m\u016f\u017ee poslat i jin\u00fd p\u0159\u00edkaz a aplikace pak uk\u00e1\u017ee jen v\u011btu n\u00e1vrhu.",
+                "title": "CommandName"
             },
             "CompanyDetailsRequest": {
                 "type": "object",

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Proposals;
 
 use App\Domain\Units\Unit;
+use App\Http\OpenApi\Names\Registries\VatCodeName;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -29,7 +30,11 @@ final class CardLinesRequest extends FormRequest
             'lines.*.unit' => ['required', 'string', Rule::in(Unit::values())],
             /** Cena za jednotku v haléřích. */
             'lines.*.unit_price' => ['required', 'integer'],
-            /** Kód sazby DPH; neplátce `null`. */
+            /**
+             * Kód sazby DPH; neplátce `null`.
+             *
+             * @var VatCodeName|null
+             */
             'lines.*.vat_code' => ['present', 'nullable', 'string'],
         ];
     }

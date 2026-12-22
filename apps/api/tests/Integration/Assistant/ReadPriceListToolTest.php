@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\RetirePriceListItem\RetirePriceListItemTool;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Files\Files;
 use App\Domain\Files\ScanStatus;
+use App\Domain\PriceList\Actions\RecordPricePhoto;
 use App\Domain\PriceList\Photos\PricePhotoReader;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
@@ -59,9 +60,10 @@ beforeEach(function () {
     $this->document = fn (array $lines, array $fields = []): array => ['is_document' => true, 'currency' => 'CZK', 'price_basis' => 'net', 'issued_on' => '2026-05-04', 'lines' => $lines, ...$fields];
     $this->ask = function (string $tool, array $input, array $replies = []): string {
         $model = $this->turns->turn('Nauč se z téhle faktury ceník.', [Reply::withToolCall($tool, $input), ...$replies]);
+        $result = ReceiptTurns::result($model);
         Turns::drainEvents();
 
-        return ReceiptTurns::result($model);
+        return $result;
     };
     $this->read = fn (string $file, ?array $reading = null, array $input = []): string => ($this->ask)(ReadPriceListTool::NAME, ['file_id' => $file, ...$input], $reading === null ? [] : [Reply::withText(json_encode($reading, JSON_THROW_ON_ERROR))]);
     $this->change = function (string $tool, string $name, array $input = []): string {
@@ -228,18 +230,19 @@ it('položku, která v ceníku už je, nepřepíše: nepotvrzenou se stejnou cen
 });
 
 it('přerušené čtení se dokončí další zprávou: chybějící položky dopíše, kartu dá jednu', function () {
-    $file = $this->turns->png('preruseno');
-    ($this->read)($file, ($this->document)([($this->line)(), ($this->line)('Montáž', 'hour', 550)]));
-    // Stav, jaký zůstane po pádu mezi uložením čtení a zápisem položek.
-    PriceList::run($this->company, new RunStatement('delete from proposals'), actor: $this->scene->tradesman());
-    PriceList::run($this->company, new RunStatement('delete from action_invocations where command_type like ?', ['%AddPriceListItem']), actor: $this->scene->tradesman());
-    PriceList::run($this->company, new RunStatement('delete from price_list_items where name = ?', ['Montáž']), actor: $this->scene->tradesman());
+    $bytes = FileFixtures::png('preruseno');
+    $file = $this->turns->photo($bytes);
+    // Stav, jaký zůstane po pádu v půlce zápisu položek: uložené čtení, jedna zapsaná položka, žádná karta.
+    $line = fn (string $name, string $unit, int $price): array => ['name' => $name, 'unit' => $unit, 'unit_price' => $price, 'vat_percent' => 21, 'problems' => []];
+    $reading = ['is_document' => true, 'foreign_currency' => false, 'price_basis' => 'net', 'issued_on' => '2026-05-04', 'lines' => [$line('Kotvení lišt', 'metre', 4050), $line('Montáž', 'hour', 55000)]];
+    PriceList::run($this->company, new RecordPricePhoto($file, hash('sha256', $bytes), $reading), actor: $this->scene->tradesman());
+    PriceList::add($this->company, 'Kotvení lišt', 'metre', 4050, 'standard', PriceListItemOrigin::Photo, $this->scene->tradesman());
 
     ($this->read)($file);
 
     expect(($this->items)()->keys()->all())->toBe(['Kotvení lišt', 'Montáž'])
         ->and(($this->text)())->toContain('Kotvení lišt', 'Montáž')
-        ->and(($this->calls)())->toHaveCount(1);
+        ->and(($this->calls)())->toBeEmpty();
 });
 
 it('stejná fotka: čekající karta zůstane, po rozhodnutí se neobnoví a Bára dostane stav položek', function (string $decision, string $state) {

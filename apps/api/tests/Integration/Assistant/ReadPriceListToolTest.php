@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\AddPriceListItem\AddPriceListItemTool;
+use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\EditPriceListItem\EditPriceListItemTool;
 use App\Domain\Assistant\Tools\ReadPriceList\PhotoItemsCard;
 use App\Domain\Assistant\Tools\ReadPriceList\ReadPriceListTool;
@@ -211,6 +212,19 @@ it('vyřazení poslední položky kartu stáhne', function () {
 
     expect(($this->change)(RetirePriceListItemTool::NAME, 'Kotvení lišt'))->toContain(PhotoItemsCard::EMPTY)
         ->and(($this->cards)(status: 'pending'))->toBeEmpty();
+});
+
+it('vyřazení poslední položky ze stažené karty netvrdí, že ji řemeslník vyřídil', function () {
+    ($this->read)($this->turns->png('jedina-stazena'), ($this->document)([($this->line)()]));
+    ($this->ask)(EditPriceListItemTool::NAME, ['price_list_item_id' => null, 'name' => null, 'unit' => null, 'unit_price' => null, 'vat_code' => null, 'price_basis' => 'gross']);
+    $basis = ($this->cards)('set_price_basis')->sole();
+    $signature = DeviceKey::registeredFor($this->scene->workerId)->sign(ProposalSignature::message($this->company->id, $basis->id, $basis->payload_hash, ['decision' => 'approve']));
+    Proposals::answer($this->company, $this->scene->workerId, $basis->id, ['decision' => 'approve'], new DeviceSignature($basis->payload_hash, $signature));
+    Turns::drainEvents();
+    expect(($this->cards)()->sole()->status)->toBe('withdrawn');
+
+    expect(($this->change)(RetirePriceListItemTool::NAME, 'Kotvení lišt'))->toContain(PhotoItemsCard::EMPTY)->not->toContain(CommandCards::DECIDED_MEANWHILE)
+        ->and(($this->items)()['Kotvení lišt']->state)->toBe(PriceListItemState::Retired);
 });
 
 it('položka, která na kartě fotky čeká, nedostane větou vlastní kartu', function () {

@@ -175,7 +175,8 @@ final readonly class PhotoItemsCard
     {
         $outcome = $this->raise($call, $run, self::photoOf($card), self::itemsOf($card), self::saidOf($card));
 
-        return $outcome->text === self::EMPTY ? $this->cards->withdrawn($run, $card->id, self::EMPTY) ?? $outcome : $outcome;
+        // Staženou kartu znovu stahovat nejde a Bára by dostala, že ji mezitím vyřídil řemeslník.
+        return $outcome->text === self::EMPTY ? $this->cards->withdrawn($run, $card->status === ProposalStatus::Pending ? $card->id : null, self::EMPTY) ?? $outcome : $outcome;
     }
 
     /** Poslední karta fotky v jakémkoli stavu, kromě té, kterou založilo totéž volání `$run`. Volá se ve firmě tahu. */

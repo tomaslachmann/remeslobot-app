@@ -181,7 +181,7 @@ it('návrh čeká na tebe: kdo ho navrhl a do kdy platí podržení; čekající
   const waiting = { ...agreed, state: 'awaiting_tradesman' as const, proposed_by: 'customer' as const, hold_expires_at: '2026-11-02T12:00:00+01:00' };
   const mine = await openAppointment(waiting);
   expect(textsOf(mine.screen)).toEqual(expect.arrayContaining(['návrh · čeká na tebe', 'Navrhl zákazník', 'Podržíme do 2. 11. 12:00', 'Řekni Báře, co jí má napsat.']));
-  // Tlačítka k potvrzení patří dílčím ticketům (#607, #608), tady nejsou ani vypnutá.
+  // Bez karty žádosti o termín není co potvrdit: tlačítko chybí, není ani vypnuté (s kartou viz appointmentDecisions.test).
   expect(buttons(mine.screen)).toEqual([NAVIGATE, CALL]);
 
   await unmountAll();

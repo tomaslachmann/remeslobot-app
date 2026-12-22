@@ -48,7 +48,8 @@ final class SubscriptionsServiceProvider extends ServiceProvider
         ));
 
         // Poskytovatelé plateb (#319): zatím jen fake pro testy a vývoj; skutečný přibude jako další modul.
-        $this->app->tag([FakeGateway::class], self::GATEWAYS);
+        // V produkci fake není: jeho tajemství by stačilo k předplacenému období bez platby.
+        $this->app->tag($this->app->isProduction() ? [] : [FakeGateway::class], self::GATEWAYS);
         PaymentGateways::bind($this->app, self::GATEWAYS);
 
         $this->app->tag([AssistantPlan::class], self::PLANS);

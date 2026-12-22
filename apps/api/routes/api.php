@@ -269,6 +269,6 @@ Route::post('/webhooks/ses/events', SesEventController::class)
 
 // Platby předplatného (#319): veřejná adresa s limitem podle adresy; poskytovatele vybírá jméno v adrese a projde
 // jen webhook s jeho platným podpisem, jinak 401 bez zápisu (`VerifyPaymentSignature`). Opakované doručení zastaví idempotenční klíč
-// z poskytovatele a ID události. S vypnutými platbami adresa neexistuje.
+// z poskytovatele a ID platby. S vypnutými platbami adresa neexistuje.
 Route::post('/webhooks/subscription-payments/{gateway}', SubscriptionPaymentController::class)
     ->middleware(['throttle:'.RateLimits::PAYMENT_WEBHOOK, VerifyPaymentSignature::class])->name('webhooks.subscription_payments');

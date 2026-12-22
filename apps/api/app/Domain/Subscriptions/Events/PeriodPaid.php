@@ -7,8 +7,9 @@ use App\Domain\Events\Schema\Field;
 
 /**
  * Přijatá platba otevřela firmě předplacené období (#319): poskytovatel, zaplacené období platby,
- * částka v haléřích a první a poslední den období ve dnech firmy. Bez osobních údajů a bez
- * platebních údajů (karty neukládáme).
+ * stržená částka v haléřích, její měna a první a poslední den úseku, který platba koupila, ve dnech firmy. Bez osobních údajů a bez
+ * platebních údajů (karty neukládáme). ID platby u poskytovatele je v idempotenčním klíči záznamu příkazu, událost
+ * volný text nenese (ADR 0040).
  */
 final class PeriodPaid implements EventType
 {
@@ -33,6 +34,7 @@ final class PeriodPaid implements EventType
             'gateway' => Field::code(),
             'billing_period' => Field::code(),
             'amount' => Field::integer(),
+            'currency' => Field::oneOf('CZK'),
             'period_start' => Field::date(),
             'period_end' => Field::date(),
             'version' => Field::integer(),

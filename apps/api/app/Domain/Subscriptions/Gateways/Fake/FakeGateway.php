@@ -4,19 +4,21 @@ namespace App\Domain\Subscriptions\Gateways\Fake;
 
 use App\Domain\Subscriptions\Gateways\PaymentGateway;
 use App\Domain\Subscriptions\Gateways\PeriodPayment;
+use App\Domain\Subscriptions\SubscriptionsServiceProvider;
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Support\Str;
+use UnexpectedValueException;
 
 /**
  * Fake poskytovatel plateb pro testy a vývoj (#319): nic nestrhává a nikam nevolá. Webhook je JSON
  *
- *     {"id": "evt_1", "type": "payment.succeeded", "company_id": "<uuid>", "subscription_id": "<uuid>",
- *      "billing_period": "month", "amount": 49900, "currency": "CZK", "paid_at": "2027-03-01T09:00:00+01:00"}
+ *     {"id": "evt_1", "type": "payment.succeeded", "payment_id": "pay_1", "company_id": "<uuid>", "subscription_id": "<uuid>",
+ *      "billing_period": "month", "amount": 60379, "currency": "CZK", "paid_at": "2027-03-01T09:00:00+01:00"}
  *
  * a hlavička `X-Fake-Signature` nese HMAC-SHA256 syrového těla tajemstvím
- * `SUBSCRIPTION_FAKE_GATEWAY_SECRET` ({@see signature()}). Bez tajemství (výchozí stav, i v produkci)
- * neprojde žádný webhook.
+ * `SUBSCRIPTION_FAKE_GATEWAY_SECRET` ({@see signature()}). Bez tajemství (výchozí stav)
+ * neprojde žádný webhook; v produkci se fake vůbec neregistruje ({@see SubscriptionsServiceProvider}).
  */
 final class FakeGateway implements PaymentGateway
 {
@@ -29,7 +31,7 @@ final class FakeGateway implements PaymentGateway
     /** Jediná událost, která je přijatou platbou období. */
     public const string PAID = 'payment.succeeded';
 
-    private const int MAX_EVENT_ID_LENGTH = 100;
+    private const int MAX_PAYMENT_ID_LENGTH = 100;
 
     public function name(): string
     {
@@ -51,12 +53,12 @@ final class FakeGateway implements PaymentGateway
             return null;
         }
         $text = fn (string $key): ?string => is_string($event[$key] ?? null) && $event[$key] !== '' ? $event[$key] : null;
-        [$id, $company, $subscription, $period, $currency] = array_map($text, ['id', 'company_id', 'subscription_id', 'billing_period', 'currency']);
+        [$id, $company, $subscription, $period, $currency] = array_map($text, ['payment_id', 'company_id', 'subscription_id', 'billing_period', 'currency']);
         $amount = $event['amount'] ?? null;
         $at = self::moment($text('paid_at') ?? '');
-        if ($id === null || strlen($id) > self::MAX_EVENT_ID_LENGTH || $company === null || ! Str::isUuid($company) || $subscription === null
+        if ($id === null || strlen($id) > self::MAX_PAYMENT_ID_LENGTH || $company === null || ! Str::isUuid($company) || $subscription === null
             || ! Str::isUuid($subscription) || $period === null || $currency === null || ! is_int($amount) || $at === null) {
-            return null;
+            throw new UnexpectedValueException('Přijatá platba nemá všechny údaje v očekávaném tvaru.');
         }
 
         return new PeriodPayment($id, strtolower($company), strtolower($subscription), $period, $amount, $currency, $at);

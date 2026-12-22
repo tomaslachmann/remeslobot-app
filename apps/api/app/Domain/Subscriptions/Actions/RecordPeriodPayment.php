@@ -14,20 +14,23 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Company;
 use App\Domain\Subscriptions\Events\PeriodPaid;
 use App\Domain\Subscriptions\Gateways\PaymentGateway;
+use App\Domain\Subscriptions\Payments\PaymentSettings;
+use App\Domain\Subscriptions\Payments\PriceWithVat;
 use App\Domain\Subscriptions\Periods\BillingPeriods;
 use App\Domain\Subscriptions\Subscription;
 use Carbon\CarbonImmutable;
 
 /**
- * Přijatá platba otevře firmě předplacené období (#319). Období navazuje na konec toho, které
- * ještě běží (platba předem ho prodlouží, nezkrátí), jinak začíná okamžikem platby; délku určí
- * zaplacené období platby. Minuty nemění: jsou měsíční i při roční platbě a jejich měsíc vede
+ * Přijatá platba otevře firmě předplacené období (#319). Platba předem prodlouží konec období,
+ * které ještě běží, a jeho začátek nechá; jinak období začíná okamžikem platby, i když webhook přišel
+ * pozdě. Délku určí zaplacené období platby. Částka musí být přesně cena období s DPH ke dni platby.
+ * TODO(#321): doplatek nad minuty v ceně tuhle kontrolu rozšíří. Minuty nemění: jsou měsíční i při roční platbě a jejich měsíc vede
  * `minutes_month_start`. Stav firmy (`companies.mode`) taky ne: návrat z úsporného režimu po
  * zaplacení je #320.
  *
  * Je to fakt od poskytovatele, ne vůle z rozhovoru: zapisuje ho jen systém z webhooku s ověřeným
- * podpisem ({@see PaymentGateway}). Tutéž událost poskytovatele doručenou znovu zastaví
- * idempotenční klíč `Actions::run` složený z poskytovatele a ID události, i v souběhu.
+ * podpisem ({@see PaymentGateway}). Tutéž platbu doručenou znovu zastaví
+ * idempotenční klíč `Actions::run` složený z poskytovatele a ID platby, i v souběhu.
  * Předplatné jiné firmy je 404.
  */
 final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, ConcernsNoCustomer, CustomerNever
@@ -53,9 +56,6 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
         if ($context->actor->kind !== ActorKind::System) {
             throw new Rejection('system_required', 'Platbu předplatného zapisuje jen systém z ověřeného webhooku poskytovatele.');
         }
-        if ($this->amount <= 0) {
-            throw new Rejection('invalid_payment_amount', 'Zaplacená částka musí být kladná.');
-        }
         $period = app(BillingPeriods::class)->get($this->billingPeriod);
         $subscription = LockedAggregate::find(Subscription::class, $this->subscriptionId);
         if ($this->currency !== $subscription->currency) {
@@ -64,21 +64,26 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
 
         $timezone = Company::current()->timezone;
         $paidAt = CarbonImmutable::parse($this->paidAt);
-        $running = $subscription->paid_period_end;
-        $start = ($running !== null && $running->greaterThan($paidAt) ? $running : $paidAt)->setTimezone($timezone->name);
+        if ($this->amount !== PriceWithVat::of($period->price(PaymentSettings::monthlyPrice()), $timezone->localDate($paidAt))) {
+            throw new Rejection('payment_amount_mismatch', 'Zaplacená částka neodpovídá ceně období.');
+        }
+
+        $runningUntil = $subscription->paid_period_end?->greaterThan($paidAt) === true ? $subscription->paid_period_end : null;
+        $start = ($runningUntil ?? $paidAt)->setTimezone($timezone->name);
         $end = $period->endsAt($start);
 
         AggregateVersion::advance($subscription, $subscription->version);
-        $subscription->update(['paid_period_start' => $start, 'paid_period_end' => $end]);
+        $subscription->update(['paid_period_start' => $runningUntil === null ? $start : $subscription->paid_period_start, 'paid_period_end' => $end]);
         $context->record(PeriodPaid::class, $subscription->id, [
             'gateway' => $this->gateway,
             'billing_period' => $period->name(),
             'amount' => $this->amount,
+            'currency' => $this->currency,
             'period_start' => (string) $timezone->localDate($start),
             'period_end' => (string) $timezone->localDate($end),
             'version' => $subscription->version,
         ]);
 
-        return ['version' => $subscription->version, 'paid_period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
+        return ['version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
     }
 }

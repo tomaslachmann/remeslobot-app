@@ -78,7 +78,7 @@ _Kód_: BillingPeriod
 _Avoid_: fakturační období
 
 **Předplacené období**:
-Od kdy do kdy má firma předplatné zaplacené. Otevře ho přijatá platba; další platba před jeho koncem na něj naváže. Není to měsíc minut: minuty jsou měsíční i při roční platbě.
+Od kdy do kdy má firma předplatné zaplacené. Otevře ho přijatá platba; další platba před jeho koncem prodlouží konec a začátek nechá. Není to měsíc minut: minuty jsou měsíční i při roční platbě.
 _Kód_: paid period (`paid_period_start`, `paid_period_end`)
 _Avoid_: období platby (to je délka, ne zaplacený úsek)
 

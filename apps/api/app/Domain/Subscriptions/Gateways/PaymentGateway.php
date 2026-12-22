@@ -3,6 +3,7 @@
 namespace App\Domain\Subscriptions\Gateways;
 
 use App\Support\Registry\Named;
+use UnexpectedValueException;
 
 /**
  * Port plateb předplatného (#319, šev 1): poskytovatel plateb jako modul v registru
@@ -21,7 +22,10 @@ interface PaymentGateway extends Named
 
     /**
      * Přijatá platba období z těla webhooku s ověřeným podpisem ({@see signed()}); `null`, když
-     * webhook přijatou platbou období není (jiná událost poskytovatele, neúplné tělo).
+     * webhook přijatou platbou období není (jiná událost poskytovatele).
+     *
+     * @throws UnexpectedValueException když platbu poskytovatel přijal, ale z těla ji přečíst nejde: peníze
+     *                                  odešly, takže to musí vidět člověk
      */
     public function periodPayment(string $body): ?PeriodPayment;
 }

@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $overage_cap měsíční strop doplatku v haléřích
  * @property CarbonImmutable $minutes_month_start začátek aktuálního měsíce minut
  * @property CarbonImmutable|null $trial_ends_at
- * @property CarbonImmutable|null $paid_period_start začátek předplaceného období; `null`, dokud firma nezaplatila
+ * @property CarbonImmutable|null $paid_period_start začátek souvisle předplaceného období (platba předem ho nemění); `null`, dokud firma nezaplatila
  * @property CarbonImmutable|null $paid_period_end konec předplaceného období (vylučující)
  * @property int $version
  */

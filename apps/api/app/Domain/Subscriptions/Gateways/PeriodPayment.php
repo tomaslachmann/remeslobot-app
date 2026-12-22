@@ -12,14 +12,18 @@ use Carbon\CarbonImmutable;
 final readonly class PeriodPayment
 {
     public function __construct(
-        /** ID události u poskytovatele: stejná událost doručená znovu má stejné ID. */
-        public string $eventId,
+        /**
+         * Stálé ID platby u poskytovatele, stejné ve všech událostech o téže platbě. ID události to není:
+         * poskytovatel jich k jedné platbě posílá víc a každá by otevřela další období.
+         */
+        public string $paymentId,
         public string $companyId,
         public string $subscriptionId,
         /** Zaplacené období platby: jméno z registru období, které poskytovatel dostal při zahájení platby. */
         public string $billingPeriod,
         public int $amount,
         public string $currency,
+        /** Okamžik platby, ne události: také stejný ve všech událostech o téže platbě. */
         public CarbonImmutable $paidAt,
     ) {}
 }

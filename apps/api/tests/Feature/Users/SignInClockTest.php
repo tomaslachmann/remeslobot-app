@@ -1,7 +1,7 @@
 <?php
 
-use App\Domain\Users\Methods\Phone\CodeLocks;
-use App\Domain\Users\Methods\Phone\LockKey;
+use App\Domain\Users\Codes\CodeLocks;
+use App\Domain\Users\Codes\LockKey;
 use App\Domain\Users\Methods\Phone\PhoneCodes;
 use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;

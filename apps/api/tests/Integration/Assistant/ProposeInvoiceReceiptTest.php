@@ -192,7 +192,7 @@ it('po doptání na cenu nová položka z ceníku bez zdroje: Bára dostane voln
     $listed = fn (array $source = []) => ['name' => 'Lepidlo na dlažbu', 'quantity' => '1', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => "price_list/{$item}", 'vat_code' => null, ...$source];
     $kept = ($this->line)('Pokládka', 6500, unit: 'lump_sum');
     $whole = "účtenka Hornbach Brno z 2026-11-20 za 844,60 Kč (costs/{$this->cost}): 1 Lepidlo, 2 Spárovačka";
-    $rest = "účtenka Hornbach Brno z 2026-11-20, část už je přeúčtovaná, zbývá za 454,70 Kč (costs/{$this->cost}): 2 Spárovačka";
+    $rest = "účtenka Hornbach Brno z 2026-11-20, část už je přeúčtovaná, zbývá za 454,70 Kč (nákupní ceny účtenky: z účtenky nejde poznat, jestli s DPH, nebo bez) (costs/{$this->cost}): 2 Spárovačka";
 
     $bare = ($this->direct)(['invoice_id' => $this->draft, 'version' => 2, 'lines' => [$kept, $listed()]]);
     $sourced = ($this->direct)(['invoice_id' => $this->draft, 'version' => 3, 'lines' => [$kept, $listed(['cost_id' => "costs/{$this->cost}", 'receipt_item' => 1])]], 1);

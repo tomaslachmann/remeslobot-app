@@ -27,9 +27,10 @@ final class ReceiptItems
 
     /**
      * Položky dokladu, který náklad `$cost` má teď, kde je přeúčtovaný celý, a když řemeslník řekl „jen náklad“, i to
-     * (`cost_only`, #1466; jinak údaj chybí).
+     * (`cost_only`, #1466; jinak údaj chybí). U dokladu, jehož položky zatím nikdo nečetl, i `file_id`, se kterým je přečte
+     * `read_receipt` (review #2180 L4).
      *
-     * @return array{receipt_items: list<array<string, mixed>>, rebilled: ?string, cost_only?: true}
+     * @return array{receipt_items: list<array<string, mixed>>, rebilled: ?string, cost_only?: true, file_id?: string}
      */
     public static function of(Cost $cost): array
     {
@@ -37,7 +38,7 @@ final class ReceiptItems
         $billed = BilledCosts::lines([$cost->id]);
         $whole = array_values(array_filter($billed, fn (array $line) => $line['receipt_line_id'] === null));
 
-        return ['receipt_items' => self::items($cost, $lines, $billed), 'rebilled' => $whole === [] ? null : BilledCosts::place($whole[0]), ...($cost->cost_only ? ['cost_only' => true] : [])];
+        return ['receipt_items' => self::items($cost, $lines, $billed), 'rebilled' => $whole === [] ? null : BilledCosts::place($whole[0]), ...($cost->cost_only ? ['cost_only' => true] : []), ...($lines === [] && $cost->file_id !== null ? ['file_id' => $cost->file_id] : [])];
     }
 
     /**

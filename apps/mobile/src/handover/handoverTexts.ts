@@ -32,6 +32,13 @@ export const handoverTexts = {
   offline: 'Bez připojení podpis neuložím. Zůstane na ploše, ulož ho, až budeš online.',
   /** Text se změnil po podpisu: podpis z plochy zmizel. */
   changed: 'Text protokolu se změnil. Ať si ho zákazník přečte a podepíše znovu.',
+  /** Otázka před odchodem, dokud podpis nebo připsaná výhrada nejsou uložené. */
+  unsaved: {
+    title: 'Odejít bez uložení?',
+    lead: 'Podpis ani připsaná výhrada ještě nejsou uložené. Když odejdeš, zmizí.',
+    stay: 'Zůstat',
+    leave: 'Odejít',
+  },
   /** Hned po uložení podpisu. */
   justSigned: 'Podpis je uložený a zakázka dokončená.',
   /** Protokol podepsaný dřív; `day` je den podpisu („22. 12.“). */

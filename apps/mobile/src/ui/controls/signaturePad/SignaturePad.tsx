@@ -21,6 +21,9 @@ type Props = {
 
 export const SIGNATURE_PAD_HEIGHT = 180;
 
+/** Větu na ploše nezvětšujeme nad tento násobek systémového písma: plocha má pevnou výšku a delší věta by se uřízla. */
+const PLACEHOLDER_MAX_FONT_SCALE = 1.6;
+
 const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
 
 /**
@@ -71,7 +74,7 @@ export function SignaturePad({ signature, onChange, disabled = false, placeholde
     >
       {strokes.length === 0 ? (
         <View pointerEvents="none">
-          <Text style={styles.placeholder}>{placeholder}</Text>
+          <Text maxFontSizeMultiplier={PLACEHOLDER_MAX_FONT_SCALE} style={styles.placeholder}>{placeholder}</Text>
         </View>
       ) : null}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">

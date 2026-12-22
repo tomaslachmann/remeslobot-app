@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { drawerTexts } from '@/drawer/drawerTexts';
@@ -7,6 +7,8 @@ import { useRecordExits, type RecordBack } from '@/drawer/records/detail/useReco
 import { jobsSection } from '@/drawer/sections/jobs/jobsSection';
 import { ReadStatus } from '@/drawer/status/DrawerStatus';
 import { dayOf } from '@/time/calendar/dayOf';
+import { companyTimeZone } from '@/time/company/companyTimeZone';
+import { zonedDate } from '@/time/zone/zonedDate';
 import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import { Button } from '@/ui/controls/button/Button';
 import { TextField } from '@/ui/controls/field/TextField';
@@ -16,6 +18,8 @@ import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import { handoverTexts as texts } from './handoverTexts';
+import { UnsavedSignatureSheet } from './leaving/UnsavedSignatureSheet';
+import { useUnsavedSignature } from './leaving/useUnsavedSignature';
 import type { HandoverProtocol } from './signature/signHandoverProtocol';
 import { useHandoverProtocol, type HandoverProtocolState } from './useHandoverProtocol';
 
@@ -24,6 +28,9 @@ import { useHandoverProtocol, type HandoverProtocolState } from './useHandoverPr
  * otevře a podá telefon zákazníkovi; po uložení podpisu je protokol neměnný a zakázka dokončená. Zpět vede na
  * zakázku protokolu: je-li pod obrazovkou, zásobník se k ní vrátí, jinak (odkaz zvenku) ji nahradí. Dokud protokol
  * nepřišel, vede zpět do přihrádky Zakázky.
+ *
+ * U nepodepsaného protokolu je vypnuté systémové gesto zpět: iOS 26 ho bere z celé plochy obrazovky, takže by tah
+ * podpisu doprava obrazovku zavřel. S neuloženým podpisem nebo výhradou se odchod nejdřív zeptá.
  */
 export function HandoverProtocolScreen({ companyId, protocolId }: { companyId: string; protocolId: string }) {
   const state = useHandoverProtocol(companyId, protocolId);
@@ -32,10 +39,21 @@ export function HandoverProtocolScreen({ companyId, protocolId }: { companyId: s
   const [now] = useState(() => new Date());
   const { back: toJobs } = useRecordExits(companyId, undefined, jobsSection, drawerTexts.jobs.detail.back);
   const jobId = state.read.data?.job_id;
+  const open = state.read.data?.signed_at === null;
+  const unsaved = open && (state.note.trim() !== '' || hasInk(state.signature));
+  const leaving = useUnsavedSignature(unsaved);
+  const toJob = (job: string) => () => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: companyId, job } });
   const back: RecordBack =
-    jobId === undefined ? toJobs : { ...texts.backToJob, onPress: once(() => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: companyId, job: jobId } })) };
+    // Zastavený odchod není odchod: kdo zůstane, musí moct pilulku ťuknout znovu.
+    jobId === undefined ? toJobs : { ...texts.backToJob, onPress: unsaved ? toJob(jobId) : once(toJob(jobId)) };
 
-  return <HandoverProtocolView state={state} year={now.getFullYear()} back={back} />;
+  return (
+    <>
+      <Stack.Screen options={{ gestureEnabled: !open }} />
+      <HandoverProtocolView state={state} year={zonedDate(now, companyTimeZone()).year} back={back} />
+      <UnsavedSignatureSheet {...leaving} />
+    </>
+  );
 }
 
 type ViewProps = {
@@ -57,31 +75,31 @@ export function HandoverProtocolView({ state, year, back }: ViewProps) {
   const { data: protocol, loading, failure, retry, retryable } = state.read;
   const signed = protocol !== null && protocol.signed_at !== null;
   const [writing, setWriting] = useState(false);
+  const [caret, setCaret] = useState<number | null>(null);
+  // Kdo opravuje slovo uprostřed výhrady, tomu stránka na konec neujede.
+  const followEnd = writing && (caret === null || caret >= state.note.length);
   useAnnouncement(state.justSigned ? texts.justSigned : null);
   const signing = writing ? <Button label={texts.written} onPress={Keyboard.dismiss} /> : <SignBar state={state} />;
 
   return (
-    <DrawerPage {...(protocol === null ? {} : { bar: signed ? <Button label={back.label} onPress={back.onPress} /> : signing })}>
+    <DrawerPage followEnd={followEnd} {...(protocol === null ? {} : { bar: signed ? <Button label={back.label} onPress={back.onPress} /> : signing })}>
       <PageHeader title={texts.title} back={back} />
       <ReadStatus loaded={protocol !== null} loading={loading} failure={failure} retry={retry} retryable={retryable} loadingLabel={texts.loading} />
-      {protocol === null ? null : <ProtocolBody protocol={protocol} state={state} year={year} onWriting={setWriting} />}
+      {protocol === null ? null : <ProtocolBody protocol={protocol} state={state} year={year} onWriting={setWriting} onCaret={setCaret} />}
     </DrawerPage>
   );
 }
 
-/**
- * Den podpisu; server posílá okamžik v UTC, den je podle hodin telefonu.
- * TODO(#686): podle pásma firmy (`zonedDate`), až bude v mainu.
- */
+/** Den podpisu v pásmu firmy; server posílá okamžik v UTC. */
 function signedDay(signedAt: string, year: number): string {
-  const at = new Date(signedAt);
+  const at = zonedDate(new Date(signedAt), companyTimeZone());
   const two = (part: number) => String(part).padStart(2, '0');
 
-  return dayOf(`${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`, year);
+  return dayOf(`${at.year}-${two(at.month)}-${two(at.day)}`, year);
 }
 
 /** Stav podpisu (jen u podepsaného), co se předává, výhrady s polem na další (jen před podpisem) a počet fotek. */
-function ProtocolBody({ protocol, state: { note, writeNote, noteLimit, saving, justSigned }, year, onWriting }: { protocol: HandoverProtocol; state: HandoverProtocolState; year: number; onWriting: (writing: boolean) => void }) {
+function ProtocolBody({ protocol, state: { note, writeNote, noteLimit, saving, justSigned }, year, onWriting, onCaret }: { protocol: HandoverProtocol; state: HandoverProtocolState; year: number; onWriting: (writing: boolean) => void; onCaret: (caret: number) => void }) {
   const open = protocol.signed_at === null;
 
   return (
@@ -109,6 +127,7 @@ function ProtocolBody({ protocol, state: { note, writeNote, noteLimit, saving, j
             onChangeText={writeNote}
             onFocus={() => onWriting(true)}
             onBlur={() => onWriting(false)}
+            onSelectionChange={({ nativeEvent }) => onCaret(nativeEvent.selection.end)}
           />
         ) : null}
       </View>
@@ -116,6 +135,9 @@ function ProtocolBody({ protocol, state: { note, writeNote, noteLimit, saving, j
     </>
   );
 }
+
+/** Větu pod plochou nezvětšujeme nad tento násobek systémového písma: pruh je pevný a protokol s pilulkou zpět by nad ním neměl místo. */
+const NOTICE_MAX_FONT_SCALE = 1.6;
 
 /**
  * Podpis dole na palec: plocha, smazání, věta o neúspěchu a uložení. Čtečka je čte ve stejném pořadí jako oko
@@ -133,7 +155,7 @@ function SignBar({ state: { signature, draw, clear, save, saving, online, failur
       <View style={styles.clear}>
         <Button label={texts.clear} variant="secondary" size="S" disabled={signature.strokes.length === 0 || saving} accessibilityHint={texts.clearHint} onPress={clear} />
       </View>
-      {notice === null ? null : <Text style={styles.failed}>{notice}</Text>}
+      {notice === null ? null : <Text maxFontSizeMultiplier={NOTICE_MAX_FONT_SCALE} style={styles.failed}>{notice}</Text>}
       <Button label={texts.save} busy={saving} disabled={!inked || !online || saving} accessibilityHint={inked ? texts.saveHint : texts.saveEmptyHint} onPress={save} />
     </View>
   );

@@ -111,12 +111,12 @@ final readonly class LiveActivity
         return $startedAt !== null && CarbonImmutable::parse($startedAt)->addMinutes($minutes) <= CarbonImmutable::now();
     }
 
-    /** Zavřel uživatel aktivitu v den zastávky (v pásmu firmy), nebo později (návštěva přes půlnoc)? */
+    /** Zavřel uživatel aktivitu v den zastávky (v pásmu firmy)? */
     private static function closedOnDayOf(NextStop $stop, ?string $closedAt): bool
     {
         $start = CarbonImmutable::parse($stop->startsAt);
 
-        return $closedAt !== null && CarbonImmutable::parse($closedAt)->setTimezone($start->getTimezone())->toDateString() >= $start->toDateString();
+        return $closedAt !== null && CarbonImmutable::parse($closedAt)->setTimezone($start->getTimezone())->isSameDay($start);
     }
 
     /**

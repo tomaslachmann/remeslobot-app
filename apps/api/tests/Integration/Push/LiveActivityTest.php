@@ -123,17 +123,6 @@ it('zavření, na které server přijde až při obnově nebo po posledním term
     expect(NextStops::sync())->toBe([]);
 })->with(['obnova' => ['15:00', '2027-03-01 14:45'], 'po posledním termínu' => ['09:00', '2027-03-01 10:00']]);
 
-it('návštěva přes půlnoc, kterou uživatel večer zavřel, se po půlnoci nevrátí', function () {
-    $this->scene->agreed(Appointments::slot('2027-03-01 21:30', 240));
-    $device = $this->phones->device('ios', live: ['live_activity_token' => 'live-1', 'live_activity_start_token' => 'start-1']);
-    expect(NextStops::sync())->toHaveCount(1);
-    $this->travelTo(Appointments::at('2027-03-01 21:45'));
-    $this->phones->device('ios', live: ['live_activity_token' => null], id: $device);
-
-    $this->travelTo(Appointments::at('2027-03-02 00:30'));
-    expect(NextStops::sync())->toBe([]);
-});
-
 it('null těsně po spuštění ze serveru druhou aktivitu nespustí a token nové aktivity ji zase zapojí', function () {
     $this->scene->agreed(Appointments::slot('2027-03-01 09:00'));
     $this->scene->otherCustomer()->agreed(Appointments::slot('2027-03-01 11:00'));
@@ -241,7 +230,7 @@ it('úklid odhlášeného telefonu se při výpadku opakuje s rostoucím odstupe
 
     Log::spy();
     endNextStop(5)->assertNotReleased();
-    Log::shouldHaveReceived('warning')->once()->with('Další zastávku se z odhlášeného telefonu nepodařilo uklidit.', ['platform' => 'ios']);
+    Log::shouldHaveReceived('warning', ['Další zastávku se z odhlášeného telefonu nepodařilo uklidit.', ['platform' => 'ios']])->once();
 });
 
 it('úklid se neopakuje, když prošel, chybí klíče nebo není kam poslat', function (array $device, bool $keys) {

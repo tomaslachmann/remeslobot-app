@@ -21,6 +21,16 @@ export const biometricTexts: Record<BiometricKind, KindTexts> = {
   },
 };
 
+/** Čím se v telefonu potvrzuje schválení a odhlášení zařízení; bez biometriky jen kódem. */
+export type ConfirmationMethod = BiometricKind | 'passcode';
+
+/** `by`: „potvrdit čím“, `asks`: „telefon se zeptá na co“. */
+export const confirmationTexts: Record<ConfirmationMethod, { readonly by: string; readonly asks: string }> = {
+  faceId: { by: 'Face ID nebo kódem telefonu', asks: 'Face ID nebo kód' },
+  fingerprint: { by: 'otiskem nebo kódem telefonu', asks: 'otisk nebo kód' },
+  passcode: { by: 'kódem telefonu', asks: 'kód telefonu' },
+};
+
 export const biometricOfferTexts = { decline: 'Teď ne' };
 
 export const biometricUnlockTexts = { greeting: 'Ahoj.', verifying: 'Ověřuju…', usePhone: 'Použít telefonní číslo' };

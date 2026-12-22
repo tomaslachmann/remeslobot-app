@@ -10,6 +10,7 @@ use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Calendar\Entries\BusyTime\BusyTimeEntries;
 use App\Domain\Calendar\Events\BusyTimeRecorded;
 use App\Domain\Calendar\Internal\CalendarRecords;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUse
             "insert into busy_times (id, company_id, membership_id, source, during, created_at, updated_at) values (?, ?, ?, ?, tstzrange(?, ?, '[)'), now(), now())",
             [$id, $context->companyId(), $member->id, BusyTimeEntries::SAID, $this->during->start->toIso8601String(), $this->during->end->toIso8601String()],
         );
-        $context->record(BusyTimeRecorded::class, $id, ['membership_id' => $member->id]);
+        $context->record(BusyTimeRecorded::class, $id, ['membership_id' => $member->id, ...IsoTimeRange::toFieldsIn($this->during, CalendarRecords::company()->timezone)]);
 
         return ['busy_time_id' => $id, 'starts_unix' => $this->during->start->getTimestamp(), 'ends_unix' => $this->during->end->getTimestamp()];
     }

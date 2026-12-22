@@ -249,7 +249,7 @@ it('IČO, které registr vede, platí celé z registru: neřečené se nedoplní
 
     relayTurn($this->company->id, $this->room, ['ico' => Businesses::LHOTA]);
 
-    expect(array_column(relayCards($this->company->id), 'text'))->toBe([RELAY_CARD.'Jan Zkušební, Lhota 56, 79852 Lhota, CZ, IČO 11111119. Smaže se: DIČ. '.RelayBillingDetailsTool::FROM_REGISTER]);
+    expect(array_column(relayCards($this->company->id), 'text'))->toBe([RELAY_CARD.'Jan Zkušební, Lhota 56, 79852 Lhota, CZ, IČO 11111119. Smaže se: DIČ. Mění se IČO: 08812349 → 11111119. '.RelayBillingDetailsTool::FROM_REGISTER]);
 });
 
 it('údaje, které už zapsané jsou: žádná karta a model dostane totéž co po předání', function () {

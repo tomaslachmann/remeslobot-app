@@ -5,6 +5,7 @@ namespace App\Domain\Ai\Internal\Transport\Http;
 use App\Domain\Ai\Internal\Provider\ProviderRequest;
 use App\Domain\Ai\Internal\Transport\Deadline;
 use App\Domain\Ai\Internal\Transport\DeadlineStreamFactory;
+use App\Domain\Ai\Internal\Transport\RetryOffer;
 use App\Domain\Ai\Internal\Transport\SseEvent;
 use App\Domain\Ai\Internal\Transport\SseReader;
 use App\Domain\Ai\Internal\Transport\Transport;
@@ -13,14 +14,18 @@ use Generator;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
+use Psr\Http\Message\StreamInterface;
 use Throwable;
 
 /**
  * HTTP transport streamu s vyměnitelným ověřením. HTTP jde přes Laravel
  * klienta, takže na něj platí `Http::fake` a `preventStrayRequests`.
  *
- * Odmítnutý request se opakuje jen před začátkem streamu (408, 409, 429, 5xx a výpadek spojení),
- * s rostoucí pauzou nebo podle `retry-after`; rozběhnutý stream se neopakuje.
+ * Opakování má jeden počet pokusů a jeden časový rozpočet pro celé volání. Odmítnutý request se
+ * opakuje sám (408, 409, 429, 5xx a výpadek spojení), s rostoucí pauzou nebo podle `retry-after`.
+ * Rozběhnutý stream, jehož tělo skončilo, se opakuje jen na přání toho, kdo ho čte ({@see RetryOffer});
+ * timeout se neopakuje nikdy.
  */
 final readonly class StreamingHttpTransport implements Transport
 {
@@ -43,14 +48,51 @@ final readonly class StreamingHttpTransport implements Transport
     ) {}
 
     /**
-     * @return Generator<int, SseEvent>
+     * @return Generator<int, SseEvent|RetryOffer>
      */
     public function stream(ProviderRequest $request): Generator
     {
         // Jeden rozpočet zahrnuje i připojení, čekání před opakováním a všechny pokusy.
         $deadline = new Deadline($this->timeout);
+        $retries = 0;
+
+        while (true) {
+            $body = $this->open($request, $deadline, $retries);
+            $cause = null;
+
+            try {
+                yield from SseReader::read($body, $deadline);
+            } catch (TransportFailed $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                // Spojení se přerušilo uprostřed těla; bez dalšího pokusu je to chyba volání.
+                if ($retries >= $this->maxRetries) {
+                    throw $e;
+                }
+                $cause = $e;
+            }
+
+            if ($retries >= $this->maxRetries) {
+                return;
+            }
+
+            yield new RetryOffer($cause);
+            $retries++;
+            Sleep::usleep($this->pause($retries, $cause, $deadline) * 1000);
+        }
+    }
+
+    /**
+     * Pošle request a vrátí tělo streamu. Odmítnutý request opakuje, dokud zbývají pokusy.
+     *
+     * @param  int  $retries  opakování spotřebovaná v tomto volání, včetně přerušených streamů
+     */
+    private function open(ProviderRequest $request, Deadline $deadline, int &$retries): StreamInterface
+    {
+        $used = $retries;
         try {
-            $response = retry($this->maxRetries + 1, function (int $attempt) use ($request, $deadline) {
+            $response = retry($this->maxRetries - $used + 1, function (int $attempt) use ($request, $deadline, $used, &$retries) {
+                $retries = $used + $attempt - 1;
                 $remaining = $deadline->remaining();
                 $response = Http::baseUrl($this->baseUrl)
                     ->withHeaders($this->authentication->headers())
@@ -64,12 +106,12 @@ final readonly class StreamingHttpTransport implements Transport
                     ->post($request->path);
                 $deadline->remaining();
                 $failure = $response->toException();
-                if ($failure !== null && $attempt <= $this->maxRetries && self::retryable($failure)) {
+                if ($failure !== null && $retries < $this->maxRetries && self::retryable($failure)) {
                     $response->throw();
                 }
 
                 return $response;
-            }, fn (int $attempt, Throwable $error) => min(self::delay($attempt, $error), (int) ceil($deadline->remaining() * 1000)), self::retryable(...));
+            }, fn (int $attempt, Throwable $error) => $this->pause($used + $attempt, $error, $deadline), self::retryable(...));
         } catch (Throwable $e) {
             // Pokud doběhl termín při spojování, vrať jednotnou chybu celkového timeoutu.
             $deadline->remaining();
@@ -85,7 +127,15 @@ final readonly class StreamingHttpTransport implements Transport
             throw TransportFailed::notStream($response->header('Content-Type'));
         }
 
-        yield from SseReader::read($response->toPsrResponse()->getBody(), $deadline);
+        return $response->toPsrResponse()->getBody();
+    }
+
+    /**
+     * Pauza před opakováním v milisekundách; nikdy delší než zbytek časového rozpočtu.
+     */
+    private function pause(int $retry, ?Throwable $error, Deadline $deadline): int
+    {
+        return min(self::delay($retry, $error), (int) ceil($deadline->remaining() * 1000));
     }
 
     private static function retryable(Throwable $e): bool

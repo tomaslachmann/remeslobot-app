@@ -19,4 +19,18 @@ final readonly class Usage
         public int $cacheWriteShortTokens = 0,
         public int $cacheWriteLongTokens = 0,
     ) {}
+
+    /**
+     * Součet se spotřebou jiného pokusu téhož volání (přerušený stream, který se zopakoval).
+     */
+    public function plus(self $other): self
+    {
+        return new self(
+            $this->inputTokens + $other->inputTokens,
+            $this->outputTokens + $other->outputTokens,
+            $this->cacheReadTokens + $other->cacheReadTokens,
+            $this->cacheWriteShortTokens + $other->cacheWriteShortTokens,
+            $this->cacheWriteLongTokens + $other->cacheWriteLongTokens,
+        );
+    }
 }

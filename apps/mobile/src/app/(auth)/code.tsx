@@ -5,5 +5,5 @@ import { sentPhoneCode, type PhoneCodeParams } from '@/signIn/phone/phoneCodePar
 export default function CodeRoute() {
   const params = useLocalSearchParams<{ purpose: string; phone: string } & PhoneCodeParams>();
 
-  return <PhoneCodeScreen purposeName={params.purpose} phone={params.phone} sent={sentPhoneCode(params)} consentsRoute="/consents" />;
+  return <PhoneCodeScreen purposeName={params.purpose} phone={params.phone} sent={sentPhoneCode(params)} registrationRoute="/email" />;
 }

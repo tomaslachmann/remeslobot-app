@@ -64,7 +64,7 @@ use Tests\Support\Users\NamedMembers;
  * | doptání bez odkazu | kontrola podklad `tradesman_said` nedostane, zpráva odejde s původem `assistant` |
  * | Hlídač pošle pole s ID jeho zprávy | pole nečte, kontrola podklad `tradesman_said` nedostane, zpráva odejde |
  * | táž věta přes `write_customer`, kartu se zněním a nabídku termínu (#2064) | jedna kontrola, jeden pokyn, stejná jeho slova s časem a kalendářem |
- * | zpráva s místem `{time:1}`, které `write_customer` nevyplňuje (živá zkouška #2168) | kontrola neběží, nic neodejde, výsledek říká, ať čas napíše slovy; druhé volání bez místa odejde |
+ * | zpráva s místem `{time:1}`, které `write_customer` nevyplňuje (živá zkouška #2168) | kontrola neběží, nic neodejde, výsledek říká, které místo v textu zůstalo; druhé volání bez místa odejde |
  * | jeden pokyn kontroly (#2064) | odstavec o jeho slovech, o dni a o čase od kódu je v něm jednou, pravidlo „nic nezpřesňuje“ zmizelo |
  */
 
@@ -154,7 +154,7 @@ it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova, ča
         ->and(wcsSent($this->scene, $this->room)[0]->body)->toBe(WCS_TEXT);
 });
 
-it('místo {time:1}, které write_customer nevyplňuje: kontrola neběží, nic neodejde a Bára dostane fakt, ať čas napíše slovy', function () {
+it('místo {time:1}, které write_customer nevyplňuje: kontrola neběží, nic neodejde a Bára dostane fakt, které místo v textu zůstalo', function () {
     $said = fn () => [TradesmanTurns::lastSaid($this->scene)];
     $model = TradesmanTurns::ask($this->scene, WCS_SAID, [
         wcsWrite($said, 'Pan Hájek přijde {time:1}.'), wcsWrite($said, id: 'call_words'), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí to.'),

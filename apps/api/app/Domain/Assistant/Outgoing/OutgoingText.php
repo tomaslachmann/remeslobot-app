@@ -33,9 +33,10 @@ final readonly class OutgoingText
 
     /**
      * Výtka za zástupné místo, které v hotovém textu nástroje zůstalo nevyplněné ({@see TextPlace::unfilled()}): `%1$s`
-     * jsou slova kanálu ({@see OutgoingChannel::unsent()}), `%2$s` místo. TODO(#746): nový text pro model bez evalu.
+     * jsou slova kanálu ({@see OutgoingChannel::unsent()}), `%2$s` místo. Jak se co píše, má každý nástroj ve svém popisu
+     * (čas slovy, přes `{time:1}`, částka přes `{total:n}`), proto to věta neradí. TODO(#746): nový text pro model bez evalu.
      */
-    public const string UNFILLED = '%1$s: v textu zůstalo místo %2$s, které tenhle nástroj nevyplňuje, a člověk by ho dostal doslova. Napiš slovy, co mělo doplnit (čas dnem v týdnu nebo datem a hodinou), a zavolej nástroj znovu.';
+    public const string UNFILLED = '%1$s: v textu zůstalo místo %2$s, které tenhle nástroj nevyplňuje, a člověk by ho dostal doslova. Napiš text bez něj, podle popisu nástroje, a zavolej nástroj znovu.';
 
     /** Důvod za větou o vyčerpaných pokusech k {@see self::UNFILLED}. */
     public const string UNFILLED_REASON = '%1$s: v textu zůstalo nevyplněné místo %2$s.';

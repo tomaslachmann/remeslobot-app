@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Releases;
 
 use App\Domain\Appointments\Templates\AlternativeTimes;
 use App\Domain\Appointments\Templates\AppointmentTime;
+use App\Domain\Appointments\Templates\SlotsMember;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
@@ -15,7 +16,8 @@ use Carbon\CarbonImmutable;
  * Omluva a dva jiné volné časy po uvolnění termínu (#41, #230; #27 bod 8: „Uvolnit hned + Bára
  * nabídne časy“; zakladatel 5. 11. 2026: „Omluva se dvěma časy sama (Recommended)“). Pevný text
  * z kódu, uvolněný čas z tvrzení {@see AppointmentTime} a oba nabízené časy z tvrzení
- * {@see AlternativeTimes}, které skládá odesílatel z kalendáře. Proč termín nevyšel (prohraná
+ * {@see AlternativeTimes}, které skládá odesílatel z kalendáře člena z tvrzení {@see SlotsMember}
+ * (do textu nejde, jen do řádku zprávy pro přeověření). Proč termín nevyšel (prohraná
  * srážka, nepotvrzený termín), text neříká.
  *
  * Nabídka není domluva: text se ptá, který čas se hodí, a nic nepotvrzuje; termín vznikne až po
@@ -48,7 +50,7 @@ final readonly class ApologyTwoSlotsTemplate extends MessageTemplate
 
     public function requires(): array
     {
-        return [AlternativeTimes::class, AppointmentTime::class];
+        return [AlternativeTimes::class, AppointmentTime::class, SlotsMember::class];
     }
 
     public function validUntil(TemplateClaims $claims): CarbonImmutable
@@ -56,10 +58,13 @@ final readonly class ApologyTwoSlotsTemplate extends MessageTemplate
         return $claims->get(AlternativeTimes::class)->earliest();
     }
 
-    /** Nabízené časy nese řádek zprávy: přeověření je před odesláním ověří v kalendáři (review #1349 S2). */
+    /**
+     * Nabízené časy a člena, v jehož kalendáři jsou, nese řádek zprávy: přeověření je před odesláním ověří v kalendáři
+     * (review #1349 S2 a kolo 3 L1).
+     */
     public function recorded(TemplateClaims $claims): array
     {
-        return [$claims->get(AlternativeTimes::class)->recorded()];
+        return [$claims->get(AlternativeTimes::class)->recorded(), $claims->get(SlotsMember::class)->recorded()];
     }
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string

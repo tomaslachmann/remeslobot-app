@@ -1,7 +1,8 @@
 <?php
 
-use App\Support\Tenancy\Connections;
-use Illuminate\Support\Facades\DB;
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use Tests\Support\Actions\SetRawTimezone;
 use Tests\Support\Users\SignIns;
 
 /**
@@ -17,7 +18,7 @@ it('nová firma posílá v /me i u firmy výchozí pásmo', function () {
 it('firma s jiným pásmem ho posílá v /me i u firmy jako IANA název', function () {
     $token = SignIns::newUser($this);
     $company = $this->withToken($token)->getJson('/api/me')->json('companies.0.id');
-    DB::connection(Connections::OWNER)->table('companies')->where('id', $company)->update(['timezone' => 'Pacific/Auckland']);
+    app(Actions::class)->run(Actor::system($company), new SetRawTimezone('Pacific/Auckland'));
 
     $this->withToken($token)->getJson('/api/me')->assertOk()->assertJsonPath('companies.0.timezone', 'Pacific/Auckland');
     $this->withToken($token)->getJson("/api/companies/{$company}")->assertOk()->assertJsonPath('timezone', 'Pacific/Auckland');

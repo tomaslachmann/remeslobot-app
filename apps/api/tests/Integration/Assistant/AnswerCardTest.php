@@ -3,6 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\EndReason;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
@@ -282,7 +283,9 @@ it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a k
 ]);
 
 it('poznámku zákazníka o penězích vyřídí jeho věta, možností i vlastními slovy, a připomínku pak nedrží', function (?array $choice, ?string $command) {
-    $card = Proposals::id(Proposals::raise($this->company, 'question', ['kind' => 'customer_note', 'text' => 'Platil jsem hotově.', 'about_money' => true], $this->room));
+    // Poznámka je z tahu se zákazníkem jako ve skutečnosti: výsledek karty z místnosti jde tomu, kdo ji vyřídil.
+    $turn = Turns::finished($this->company, AssistantMode::Customer, $this->room);
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'customer_note', 'text' => 'Platil jsem hotově.', 'about_money' => true], $this->room, turnId: $turn)));
     $waits = fn (): bool => CompanyContext::run($this->company->id, fn () => MoneyNotes::waitIn($this->room));
     expect($waits())->toBeTrue();
 

@@ -168,6 +168,7 @@ it('poznámku, která přišla po zařazení, řemeslník do odeslání vyříd�
     }
     $note = moneyNoteRaised($this->company, $this->room);
     Proposals::answer($this->company, $this->tradesman, $note, $answer);
+    InvoiceReminders::consume();
 
     Outbound::dispatch('2026-11-24 09:00');
     $answers = fn (string $type, string $id): array => array_map(
@@ -202,6 +203,7 @@ it('odpověď na poznámku až po stažení zařazené připomínky probudí my�
 
 it('odpověď na poznámku, která není o penězích, Bára mezi odpověďmi o penězích nemá', function () {
     Proposals::answer($this->company, $this->tradesman, moneyNoteRaised($this->company, $this->room, ['about_money' => false]), ['text' => 'Nezaplatil.']);
+    InvoiceReminders::consume();
 
     expect(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'])->not->toHaveKey(AnsweredMoneyNotes::NAME);
 });
@@ -219,6 +221,7 @@ it('poznámka v místnosti sloučené do zákazníkovy drží připomínku stejn
         ->and(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
 
     Proposals::answer($this->company, $this->tradesman, $note, ['text' => 'Nezaplatil.']);
+    InvoiceReminders::consume();
 
     expect(array_column(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'][AnsweredMoneyNotes::NAME], 'answer'))->toBe(['Nezaplatil.']);
 });

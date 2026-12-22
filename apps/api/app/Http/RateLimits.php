@@ -62,6 +62,8 @@ final class RateLimits
 
     public const string SES_WEBHOOK = 'ses-webhook';
 
+    public const string PAYMENT_WEBHOOK = 'payment-webhook';
+
     /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
     private const int BUSINESS_REGISTER_PER_MINUTE = 20;
 
@@ -105,6 +107,12 @@ final class RateLimits
      * zprávu zopakuje podle zásady doručení tématu. TODO(#119): za proxy by se o limit dělil celý server.
      */
     private const int SES_WEBHOOK_PER_ADDRESS_PER_MINUTE = 600;
+
+    /**
+     * Webhooků poskytovatele plateb za minutu z jedné adresy (#319): stejný odhad jako u Vonage, limit běží před
+     * ověřením podpisu a při 429 poskytovatel webhook zopakuje. TODO(#119): za proxy by se o limit dělil celý server.
+     */
+    private const int PAYMENT_WEBHOOK_PER_ADDRESS_PER_MINUTE = 600;
 
     public static function register(): void
     {
@@ -156,6 +164,10 @@ final class RateLimits
             self::SES_WEBHOOK => fn (Request $request) => self::respond(
                 Limit::perMinute(self::SES_WEBHOOK_PER_ADDRESS_PER_MINUTE)->by('ses-webhook:address:'.ClientAddress::key($request->ip())),
                 fn () => Log::warning('Zpráva SNS odmítnuta.', ['reason' => 'rate_limited']),
+            ),
+            self::PAYMENT_WEBHOOK => fn (Request $request) => self::respond(
+                Limit::perMinute(self::PAYMENT_WEBHOOK_PER_ADDRESS_PER_MINUTE)->by('payment-webhook:address:'.ClientAddress::key($request->ip())),
+                fn () => Log::warning('Webhook plateb předplatného odmítnut.', ['reason' => 'rate_limited']),
             ),
         ];
     }

@@ -5,7 +5,10 @@ namespace App\Domain\Subscriptions;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Subscriptions\Actions\StartSubscription;
 use App\Domain\Subscriptions\Events\BillingPeriodChosen;
+use App\Domain\Subscriptions\Events\PeriodPaid;
 use App\Domain\Subscriptions\Events\SubscriptionStarted;
+use App\Domain\Subscriptions\Gateways\Fake\FakeGateway;
+use App\Domain\Subscriptions\Gateways\PaymentGateways;
 use App\Domain\Subscriptions\Payments\Live\LivePayments;
 use App\Domain\Subscriptions\Payments\PaymentModes;
 use App\Domain\Subscriptions\Payments\PaymentSettings;
@@ -20,10 +23,12 @@ use App\Domain\Subscriptions\PricePoints\BalancedPricePointDraw;
 use App\Domain\Subscriptions\PricePoints\PricePointDraw;
 use Illuminate\Support\ServiceProvider;
 
-/** Modul předplatného (#317): tarify, období platby, los cenového bodu a typy událostí. */
+/** Modul předplatného (#317): tarify, období platby, poskytovatelé plateb (#319), los cenového bodu a typy událostí. */
 final class SubscriptionsServiceProvider extends ServiceProvider
 {
     public const string PAYMENTS = 'subscriptions.payment_modes';
+
+    public const string GATEWAYS = 'subscriptions.payment_gateways';
 
     public const string PLANS = 'subscriptions.plans';
 
@@ -42,13 +47,17 @@ final class SubscriptionsServiceProvider extends ServiceProvider
             PaymentSettings::enabled() ? LivePayments::NAME : PilotPayments::NAME,
         ));
 
+        // Poskytovatelé plateb (#319): zatím jen fake pro testy a vývoj; skutečný přibude jako další modul.
+        $this->app->tag([FakeGateway::class], self::GATEWAYS);
+        PaymentGateways::bind($this->app, self::GATEWAYS);
+
         $this->app->tag([AssistantPlan::class], self::PLANS);
         Plans::bind($this->app, self::PLANS);
         $this->app->tag([MonthlyBilling::class, YearlyBilling::class], self::BILLING_PERIODS);
         BillingPeriods::bind($this->app, self::BILLING_PERIODS);
         $this->app->bind(PricePointDraw::class, BalancedPricePointDraw::class);
 
-        $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class], EventsServiceProvider::TYPES);
+        $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class, PeriodPaid::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

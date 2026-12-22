@@ -110,16 +110,17 @@ it('kontakty každého člena zapomenou čísla člověka i sloučeného, otázk
     expect([erasureContacts($b, $theirs), ContactQuestions::questions($b, $theirs)])->toBe($theirsBefore);
 });
 
-it('kontakty smaže výmaz i řemeslníkovi, který zrovna jedná ve svém kontextu', function () {
+it('výmaz spuštěný v kontextu jednoho člena, který na kolegovy kontakty nedosáhne, nesmaže nic', function () {
     [$a] = Companies::two();
     $members = [ContactQuestions::member($a), ContactQuestions::member($a)];
     $person = ContactQuestions::customer($a, '+420777000111', $members);
 
-    $result = UserContext::run($members[0], fn () => CompanyActions::run($a, new ErasePerson($person), actor: Actor::tradesman($a->id, $members[0])));
+    expect(fn () => UserContext::run($members[0], fn () => CompanyActions::run($a, new ErasePerson($person), actor: Actor::tradesman($a->id, $members[0]))))
+        ->toThrow(LogicException::class);
 
-    expect($result->ok())->toBeTrue($result->reason ?? '');
+    expect(People::load($a, $person)->display_name)->not->toBeNull();
     foreach ($members as $user) {
-        expect(erasureContacts($a, $user)['private'])->toBe([]);
+        expect(erasureContacts($a, $user)['private'])->toHaveCount(1);
     }
 });
 

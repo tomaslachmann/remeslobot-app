@@ -93,7 +93,7 @@ it('Bára ví, že psala kontaktní osoba, a slova řemeslníka jí napíše sam
     $handoff = ($this->handoff)();
 
     $model = ($this->relay)($handoff);
-    $open = TradesmanTurns::subject(FollowUpTurns::turnPrompt($model)->system)['open_proposals'][0]['customer_message'];
+    $open = TradesmanTurns::subject(FollowUpTurns::turnPrompt($model)->system)['conversation']['open_proposals'][0]['customer_message'];
     $results = ReplyTurns::results($model);
     Outbound::dispatch('2026-11-09 10:10');
 

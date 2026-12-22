@@ -10,8 +10,6 @@ use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Skips\ContactPerson\ContactPersonSkip;
-use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Events\CueSubject;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
@@ -50,7 +48,7 @@ final readonly class CustomerFollowUp
 
     public const string NO_INPUT = 'Tohle se ale zákazník nedozví: nemám zprávu zákazníka, na kterou bych mohla odpovědět. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
 
-    /** Kdo to je, přidá {@see CloseHandoffTool}. TODO(#746): text pro model bez evalu. */
+    /** Kdo to je, přidá `CloseHandoffTool`. TODO(#746): text pro model bez evalu. */
     public const string CONTACT_PERSON = 'Samo se ale nic nepošle: zprávu k téhle věci napsala kontaktní osoba, ne zákazník. Má-li se odpověď dozvědět, napiš jí ji teď přes write_customer s jejím person_id a s id jeho zprávy v tradesman_message_ids. Co a komu jsi napsala, řekni řemeslníkovi až podle výsledku.';
 
     public function __construct(
@@ -140,7 +138,7 @@ final readonly class CustomerFollowUp
 
     /**
      * Kontaktní osoba, která napsala zprávu, na kterou by navazující tah odpovídal; `null`, když ji napsal člověk místnosti
-     * nebo autora nemá. Navazující tah jí neodpoví, má rozsah zákazníka ({@see ContactPersonSkip}, #137): řemeslníkova slova
+     * nebo autora nemá. Navazující tah jí neodpoví, má rozsah zákazníka (`ContactPersonSkip`, #137): řemeslníkova slova
      * jí Bára napíše z rozhovoru s ním nástrojem `write_customer`.
      */
     public function contactAuthor(Proposal $proposal): ?Person

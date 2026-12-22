@@ -63,7 +63,7 @@ use Tests\Support\Quotes;
  * | zbytek účtenky s cenami bez DPH, nebo s DPH | částka zbytku řekne základ, poznaný ze všech položek |
  * | zbývá jen položka s nejasnou cenou | fakt za „nejasnou částku“ |
  * | mnoho účtenek a položek, nebo velký koncept | výčet má strop a řekne počet zbytku; výsledek se vejde do paměti nástrojů i s `invoice_id` a verzí |
- * | nový koncept s mnoha položkami bez zdroje, výčet se nevejde | krátká věta s počtem účtenek; `invoice_id` a verze zůstanou |
+ * | nový koncept s mnoha položkami bez zdroje, výčet se nevejde | krátká věta s počtem účtenek a s týmž upozorněním; `invoice_id` a verze zůstanou |
  * | účtenka, jejíž položky nikdo nečetl | fakt s `file_id`, čím položky přečíst |
  * | „nech to jen jako náklad“ | volba uložená na nákladu, částka zůstane, další výsledek faktury o něm mlčí |
  * | řemeslník neodpoví | nic se neuloží, fakt platí dál |
@@ -362,6 +362,7 @@ it('nový koncept s mnoha položkami bez zdroje: místo výčtu krátká věta s
 
     expect($outcome->isError)->toBeFalse($outcome->text)
         ->and($outcome->text)->toContain(sprintf(UnbilledReceiptItems::TOO_LONG, 2), '"invoice_id":"'.$draft->id.'","version":'.$draft->version)
+        ->and($outcome->text)->toContain('nebo být v ceně přijaté nabídky', 'řekni to řemeslníkovi a sama ho nepřidávej')
         ->and($outcome->text)->not->toContain('nejsou vedené z žádného nákladu')
         ->and(mb_strlen($outcome->text))->toBeLessThanOrEqual(app(TurnModes::class)->of(AssistantMode::Tradesman)->toolMemory()->resultChars);
 });

@@ -1924,7 +1924,8 @@ export interface paths {
         put?: never;
         /**
          * Zapíše celé okno jako obsazený čas přihlášeného člena, bez důvodu; zákazníkům se pak nenabízí. Nic se nepřesouvá
-         *     ani neruší a nikomu se nic neposílá. Okno leží v jednom dni firmy; už skončené je 422 `busy_time_in_past`
+         *     ani neruší a nikomu se nic neposílá. Okno leží v jednom dni firmy; už skončené je 422 `busy_time_in_past`,
+         *     okno, které už celé volné není, 422 `window_not_free`, a okno, u kterého kalendář některý zdroj nezná, 422 `window_unknown`
          */
         post: operations["companies.calendar.window.busy-time"];
         delete?: never;

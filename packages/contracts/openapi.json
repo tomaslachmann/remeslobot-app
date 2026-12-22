@@ -6514,7 +6514,7 @@
         "/companies/{company}/calendar/window/busy-time": {
             "post": {
                 "operationId": "companies.calendar.window.busy-time",
-                "summary": "Zap\u00ed\u0161e cel\u00e9 okno jako obsazen\u00fd \u010das p\u0159ihl\u00e1\u0161en\u00e9ho \u010dlena, bez d\u016fvodu; z\u00e1kazn\u00edk\u016fm se pak nenab\u00edz\u00ed. Nic se nep\u0159esouv\u00e1\nani neru\u0161\u00ed a nikomu se nic nepos\u00edl\u00e1. Okno le\u017e\u00ed v jednom dni firmy; u\u017e skon\u010den\u00e9 je 422 `busy_time_in_past`",
+                "summary": "Zap\u00ed\u0161e cel\u00e9 okno jako obsazen\u00fd \u010das p\u0159ihl\u00e1\u0161en\u00e9ho \u010dlena, bez d\u016fvodu; z\u00e1kazn\u00edk\u016fm se pak nenab\u00edz\u00ed. Nic se nep\u0159esouv\u00e1\nani neru\u0161\u00ed a nikomu se nic nepos\u00edl\u00e1. Okno le\u017e\u00ed v jednom dni firmy; u\u017e skon\u010den\u00e9 je 422 `busy_time_in_past`,\nokno, kter\u00e9 u\u017e cel\u00e9 voln\u00e9 nen\u00ed, 422 `window_not_free`, a okno, u kter\u00e9ho kalend\u00e1\u0159 n\u011bkter\u00fd zdroj nezn\u00e1, 422 `window_unknown`",
                 "tags": [
                     "WindowBusyTime"
                 ],

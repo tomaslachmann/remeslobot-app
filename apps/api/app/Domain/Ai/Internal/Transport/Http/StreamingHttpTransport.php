@@ -10,6 +10,7 @@ use App\Domain\Ai\Internal\Transport\SseEvent;
 use App\Domain\Ai\Internal\Transport\SseReader;
 use App\Domain\Ai\Internal\Transport\Transport;
 use App\Domain\Ai\Internal\Transport\TransportFailed;
+use App\Support\Logging\SafeLog;
 use Generator;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -24,7 +25,7 @@ use Throwable;
  *
  * Opakování má jeden počet pokusů a jeden časový rozpočet pro celé volání. Odmítnutý request se
  * opakuje sám (408, 409, 429, 5xx a výpadek spojení), s rostoucí pauzou nebo podle `retry-after`.
- * Rozběhnutý stream, jehož tělo skončilo, se opakuje jen na přání toho, kdo ho čte ({@see RetryOffer});
+ * Rozběhnutý stream, jehož tělo skončilo, se opakuje, jen když ten, kdo ho čte, nabídku přijme ({@see RetryOffer});
  * timeout se neopakuje nikdy.
  */
 final readonly class StreamingHttpTransport implements Transport
@@ -65,19 +66,23 @@ final readonly class StreamingHttpTransport implements Transport
             } catch (TransportFailed $e) {
                 throw $e;
             } catch (Throwable $e) {
-                // Spojení se přerušilo uprostřed těla; bez dalšího pokusu je to chyba volání.
-                if ($retries >= $this->maxRetries) {
-                    throw $e;
-                }
+                // Spojení se přerušilo uprostřed těla; bez přijatého opakování je to chyba volání.
                 $cause = $e;
             }
 
-            if ($retries >= $this->maxRetries) {
+            $offer = new RetryOffer($cause, $retries < $this->maxRetries);
+            yield $offer;
+
+            if (! $offer->accepted()) {
+                if ($cause !== null) {
+                    throw $cause;
+                }
+
                 return;
             }
 
-            yield new RetryOffer($cause);
             $retries++;
+            SafeLog::warning('Přerušený stream modelu se opakuje.', ['retry' => $retries, 'cause' => $cause?->getMessage() ?? 'tělo skončilo bez chyby']);
             Sleep::usleep($this->pause($retries, $cause, $deadline) * 1000);
         }
     }

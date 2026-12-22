@@ -27,8 +27,8 @@ use Throwable;
  * mimo ně a projde beze změny.
  *
  * Když tělo streamu skončí dřív než odpověď (přerušené spojení, konec bez důvodu zastavení)
- * a transport nabídne další pokus ({@see RetryOffer}), přerušený pokus zahodí celý a čte nový od
- * začátku: z částečné odpovědi nevznikne text ani volání nástroje. Jde to jen, dokud z pokusu
+ * a transport má další pokus, nabídku přijme ({@see RetryOffer}), přerušený pokus zahodí celý a čte
+ * nový od začátku: z částečné odpovědi nevznikne text ani volání nástroje. Jde to jen, dokud z pokusu
  * nic neodešlo volajícímu; co už odešlo, vzít zpět nejde a volání selže jako bez opakování.
  * Spotřebu přerušených pokusů přičte ke spotřebě volání, protože ji poskytovatel účtuje.
  */
@@ -70,15 +70,19 @@ final readonly class ProviderModel implements Model, ObservesUsage
 
         foreach ($this->read($this->transport->stream($request)) as $event) {
             if ($event instanceof RetryOffer) {
-                // Odpověď je celá, nebo ji zopakovat nejde: dál se nečte a rozhodne konec níž.
-                if (($event->cause === null && $assembler->stopped()) || ! $mayRetry()) {
-                    if ($event->cause !== null) {
-                        throw $this->failed($event->cause);
-                    }
+                // Odpověď je celá, i když spojení spadlo těsně za jejím koncem: zaplacená se nezahazuje.
+                if ($assembler->stopped()) {
                     break;
                 }
 
-                $spent = self::total($spent, $assembler->observedUsage()) ?? $spent;
+                // Bez přijetí transport stream ukončí, po přerušení chybou čtení.
+                if (! $event->available || ! $mayRetry()) {
+                    continue;
+                }
+
+                $event->accept();
+                // I pokus bez ohlášené spotřeby se počítá, aby záznam věděl, že spotřeba není úplná.
+                $spent = self::total($spent, $assembler->observedUsage() ?? new Usage);
 
                 try {
                     [$assembler, $decoder] = $this->attempt($prompt);

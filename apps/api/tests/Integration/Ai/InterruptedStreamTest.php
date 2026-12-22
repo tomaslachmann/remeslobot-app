@@ -3,9 +3,11 @@
 use App\Domain\Ai\Internal\AnthropicMessages\AnthropicTranslator;
 use App\Domain\Ai\Internal\Provider\Images;
 use App\Domain\Ai\Internal\Provider\ProviderModel;
+use App\Domain\Ai\Internal\Provider\ProviderRequest;
 use App\Domain\Ai\Internal\Spending\CompanySpendDay;
 use App\Domain\Ai\Internal\Transport\Anthropic\ApiKey;
 use App\Domain\Ai\Internal\Transport\Http\StreamingHttpTransport;
+use App\Domain\Ai\Internal\Transport\RetryOffer;
 use App\Domain\Ai\Internal\Transport\TransportFailed;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
@@ -17,9 +19,11 @@ use GuzzleHttp\Psr7\PumpStream;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Psr\Http\Message\StreamInterface;
+use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\ModelCallRecords;
@@ -48,6 +52,17 @@ beforeEach(function () {
 function interruptedReply(?Closure $onEvent = null, ?Prompt $prompt = null): Reply
 {
     return callModelFor(test()->company, $prompt ?? handOverPrompt(), $onEvent);
+}
+
+function interruptedTransport(string $url = 'https://api.anthropic.com'): StreamingHttpTransport
+{
+    return new StreamingHttpTransport($url, new ApiKey('test-anthropic-key'), timeout: 20, connectTimeout: 5, readTimeout: 5, maxRetries: 2);
+}
+
+/** Samotný adaptér, bez záznamu volání. */
+function interruptedAdapter(string $url = 'https://api.anthropic.com'): ProviderModel
+{
+    return new ProviderModel('Anthropic', new AnthropicTranslator('claude-haiku-5-5', maxTokens: 100, images: new Images(Storage::fake('images'))), interruptedTransport($url));
 }
 
 function wholeStream(string|StreamInterface $sse): PromiseInterface
@@ -144,7 +159,7 @@ it('útrata volání zahrne i přerušený pokus: tokeny i cena obou pokusů jso
     // Přerušený pokus: 50 vstupních a 1 výstupní token; dokončený: 50 a 10. Haiku 0,10 a 0,50 USD za milion.
     $call = ModelCallRecords::all()->sole();
     expect([$reply->usage->inputTokens, $reply->usage->outputTokens])->toBe([100, 11])
-        ->and([$call->input_tokens, $call->output_tokens, $call->usage_state])->toBe([100, 11, 'complete'])
+        ->and([$call->input_tokens, $call->output_tokens, $call->usage_state])->toBe([100, 11, 'partial'])
         ->and($call->cost_microusd)->toBe(16)
         ->and(spentMicroUsd())->toBe(16);
 });
@@ -290,6 +305,17 @@ it('pokus, který spadl před ohlášením spotřeby, nesmaže spotřebu předch
     Http::assertSentCount(3);
 });
 
+it('přerušený pokus bez ohlášené spotřeby: záznam řekne, že spotřeba není úplná', function () {
+    Http::fakeSequence(INTERRUPTED_URL)
+        ->pushResponse(brokenStream([]))
+        ->pushResponse(wholeStream(sse(textTurnEvents('Dobrý den.'))));
+
+    interruptedReply();
+
+    $call = ModelCallRecords::all()->sole();
+    expect([$call->input_tokens, $call->usage_state])->toBe([50, 'partial']);
+});
+
 it('odmítnutí opakovaného requestu po přerušení nechá v záznamu spotřebu přerušeného pokusu', function () {
     Http::fakeSequence(INTERRUPTED_URL)
         ->pushResponse(brokenStream(partialText('Dobrý')))
@@ -348,14 +374,20 @@ it('chybu, kterou poskytovatel poslal ve streamu, ani poškozenou událost neopa
     'událost v nečekaném tvaru' => [['type' => 'content_block_delta', 'index' => 7, 'delta' => ['type' => 'text_delta', 'text' => 'x']], 'neznámý blok 7'],
 ]);
 
-it('spojení spadlé až po důvodu zastavení zopakuje: chyba čtení se neignoruje', function () {
-    Http::fakeSequence(INTERRUPTED_URL)
-        ->pushResponse(brokenStream(array_slice(textTurnEvents('První.'), 0, -1)))
-        ->pushResponse(wholeStream(sse(textTurnEvents('Druhá.'))));
+it('celou odpověď přijme, i když spojení spadne až po důvodu zastavení: znovu se neplatí', function (int $retries) {
+    config(['ai.anthropic.max_retries' => $retries]);
+    Http::fake([INTERRUPTED_URL => fn () => brokenStream(array_slice(textTurnEvents('Dobrý den.'), 0, -1))]);
+    $events = [];
+    $collect = function (Event $event) use (&$events) {
+        $events[] = $event->payload();
+    };
 
-    expect(interruptedReply()->text())->toBe('Druhá.');
-    Http::assertSentCount(2);
-});
+    expect(interruptedReply($collect)->text())->toBe('Dobrý den.')
+        ->and($events)->toBe([['type' => 'text_delta', 'text' => 'Dobrý den.'], ['type' => 'done', 'stop_reason' => 'end_turn']]);
+    $call = ModelCallRecords::all()->sole();
+    expect([$call->status, $call->input_tokens, $call->output_tokens, $call->usage_state])->toBe(['ok', 50, 10, 'complete']);
+    Http::assertSentCount(1);
+})->with(['s opakováním' => 2, 'bez opakování' => 0]);
 
 it('čas do prvního textu je z pokusu, který odpověděl, ne z přerušeného', function () {
     Http::fakeSequence(INTERRUPTED_URL)
@@ -367,12 +399,61 @@ it('čas do prvního textu je z pokusu, který odpověděl, ne z přerušeného'
     expect(ModelCallRecords::all()->sole()->first_text_ms)->toBeNull();
 });
 
+it('kdo stream jen dočte a nabídku opakování nepřijme, další request nezaplatí', function (Closure $first, ?string $error) {
+    Http::fake([INTERRUPTED_URL => $first]);
+    $read = fn () => iterator_to_array(interruptedTransport()->stream(new ProviderRequest('/v1/messages', [], '{}')), preserve_keys: false);
+
+    if ($error === null) {
+        expect($read()[count(textTurnEvents('x'))])->toBeInstanceOf(RetryOffer::class);
+    } else {
+        expect($read)->toThrow(RuntimeException::class, $error);
+    }
+    Http::assertSentCount(1);
+})->with([
+    'celá odpověď' => [fn () => wholeStream(sse(textTurnEvents('Dobrý den.'))), null],
+    'spadlé spojení' => [fn () => brokenStream(partialText('Dobrý')), 'spojení spadlo'],
+]);
+
+it('opakování zapíše do logu s pořadím a příčinou, celá odpověď nic', function () {
+    Log::spy();
+    Http::fakeSequence(INTERRUPTED_URL)
+        ->pushResponse(brokenStream(partialText('Dobrý')))
+        ->pushResponse(wholeStream(sse(textTurnEvents('Dobrý den.'))));
+
+    interruptedReply();
+
+    Log::shouldHaveReceived('warning')->once()->with('Přerušený stream modelu se opakuje.', ['retry' => 1, 'cause' => 'spojení spadlo']);
+});
+
+it('skutečné spojení zavřené uprostřed těla se zopakuje', function () {
+    // Server na místním portu: první odpověď po kusu zavře, druhou pošle celou.
+    $process = AppProcess::start(<<<'PHP'
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        echo parse_url('tcp://'.stream_socket_get_name($server, false), PHP_URL_PORT)."\n";
+        foreach ([[$argv[1], ''], [$argv[2], "0\r\n\r\n"]] as [$sse, $end]) {
+            $client = stream_socket_accept($server, 10);
+            $length = 0;
+            while (($line = rtrim((string) fgets($client))) !== '') {
+                $length = stripos($line, 'content-length:') === 0 ? (int) substr($line, 15) : $length;
+            }
+            stream_get_contents($client, $length);
+            fwrite($client, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".dechex(strlen($sse))."\r\n{$sse}\r\n{$end}");
+            fclose($client);
+        }
+        PHP, [sse(partialText('Dobrý')), sse(textTurnEvents('Dobrý den.'))]);
+    $port = AppProcess::waitUntil(fn () => filter_var($process->getOutput(), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]), [$process], 'Místní server nevypsal port');
+    Http::allowStrayRequests(["http://127.0.0.1:{$port}/*"]);
+
+    $reply = interruptedAdapter("http://127.0.0.1:{$port}")->reply(handOverPrompt());
+
+    $process->wait();
+    expect($reply->text())->toBe('Dobrý den.')
+        ->and($reply->usage->inputTokens)->toBe(100)
+        ->and($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+});
+
 it('samotný adaptér bez záznamu neopakuje, když už volajícímu něco poslal', function () {
-    $adapter = new ProviderModel(
-        'Anthropic',
-        new AnthropicTranslator('claude-haiku-5-5', maxTokens: 100, images: new Images(Storage::fake('images'))),
-        new StreamingHttpTransport('https://api.anthropic.com', new ApiKey('test-anthropic-key'), timeout: 60, connectTimeout: 5, readTimeout: 30, maxRetries: 2),
-    );
+    $adapter = interruptedAdapter();
     Http::fake([INTERRUPTED_URL => fn () => brokenStream(partialText('Dobrý'))]);
     $texts = [];
 

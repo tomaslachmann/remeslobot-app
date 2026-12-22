@@ -13,7 +13,8 @@ interface Transport
 {
     /**
      * Pošle request a vrátí události streamu, jak přicházejí. Request se odešle až s první
-     * událostí, kterou volající čte. Po {@see RetryOffer} následují události nového pokusu.
+     * událostí, kterou volající čte. Po přijaté {@see RetryOffer} následují události nového pokusu,
+     * bez přijetí stream skončí.
      *
      * @return iterable<int, SseEvent|RetryOffer>
      *

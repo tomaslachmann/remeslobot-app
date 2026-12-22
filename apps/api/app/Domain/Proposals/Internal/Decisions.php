@@ -74,16 +74,17 @@ final class Decisions
     /**
      * Kartu vyřídí dohoda o samostatnosti (#1613 část C; zakladatel 8. 12. 2026: „Kartu schválí dohoda“): stejné
      * rozhodnutí a vyřízení jako {@see self::answerForUser()}, bez jeho zpráv a slov, se znakem {@see Answer::BY_AGREEMENT}
-     * vedle odpovědi, ať odpověď dohody není jeho výrok. Jestli dohoda platí, hlídá volající akce.
+     * vedle odpovědi, ať odpověď dohody není jeho výrok. Jestli dohoda platí a jestli je podepsaná, takže nahradí podpis
+     * karty (`$replacesSignature`, #1617), hlídá volající akce.
      *
      * @param  array<string, mixed>  $answer
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function answerByAgreement(ActionContext $context, string $proposalId, array $answer, bool $awaitedInTurn = false): array
+    public static function answerByAgreement(ActionContext $context, string $proposalId, array $answer, bool $awaitedInTurn = false, bool $replacesSignature = false): array
     {
-        return self::forUser($context, $proposalId, $answer, [Answer::BY_AGREEMENT => true, CardConversation::AWAITED => $awaitedInTurn ?: null]);
+        return self::forUser($context, $proposalId, $answer, [Answer::BY_AGREEMENT => true, CardConversation::AWAITED => $awaitedInTurn ?: null], $replacesSignature);
     }
 
     /**
@@ -93,13 +94,13 @@ final class Decisions
      *
      * @throws Rejection
      */
-    private static function forUser(ActionContext $context, string $proposalId, array $answer, array $beside): array
+    private static function forUser(ActionContext $context, string $proposalId, array $answer, array $beside, bool $replacesSignature = false): array
     {
         if (! $context->actor->assistsUser()) {
             throw new Rejection('answer_by_tradesman', 'Takhle odpovídá jen parťák za uživatele.');
         }
 
-        return self::decideAnswer($context, $proposalId, $answer, null, null, array_filter($beside, fn (mixed $value) => $value !== null));
+        return self::decideAnswer($context, $proposalId, $answer, null, null, array_filter($beside, fn (mixed $value) => $value !== null), $replacesSignature);
     }
 
     /**
@@ -109,7 +110,7 @@ final class Decisions
      *
      * @throws Rejection
      */
-    private static function decideAnswer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature, array $beside = []): array
+    private static function decideAnswer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature, array $beside = [], bool $signatureReplaced = false): array
     {
         $proposal = self::load($context, $proposalId);
         if ($proposal->status === ProposalStatus::Withdrawn) {
@@ -120,7 +121,7 @@ final class Decisions
         }
         $accepted = app(ProposalTypes::class)->get($proposal->type)->answer($proposal, $answer);
 
-        if ($proposal->requires_signature && $accepted->binding && $signature === null) {
+        if ($proposal->requires_signature && $accepted->binding && $signature === null && ! $signatureReplaced) {
             throw new Rejection('signature_required', 'Souhlas s tímto návrhem musí podepsat zařízení.');
         }
         if ($signedHash !== null && ! hash_equals($proposal->payload_hash, $signedHash)) {

@@ -4,10 +4,12 @@ namespace App\Domain\Proposals\Commands\IssueInvoice;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Actions\Risk\Verdict;
 use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
@@ -22,6 +24,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
+use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\IssuesDocument;
 use App\Domain\Proposals\Commands\IssuesDraftInPlace;
 use App\Domain\Proposals\Commands\LabelsKind;
@@ -30,6 +33,7 @@ use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -50,9 +54,9 @@ use App\Support\Time\SpokenTime;
  * důvodem vystavení stejně odmítne; důvod pak přijde ve větě souhlasu („Schváleno, ale nešlo to: …“), návrh skončí
  * `failed` a koncept zůstane. Odběratele z karty vystavení porovná znovu (`IssueDocument::fromApproved()`).
  *
- * Podpis vždy (`requiresSignature`): oblast peníze žádná akce nedeklaruje, takže ji dohoda o samostatnosti
- * (`Rules/Kinds/Autonomy/AutonomyRules.php`, #1446) nepovolí.
- * TODO(#58): s povolením oblasti peníze rozhodnout, jestli ho `IssueDocument` (`GrantReplacesSignature`) nahradí i tady.
+ * Souhlas řemeslníka chce podpis vždy (`requiresSignature`). Nahradí ho jen dohoda „faktury vystavuj sama“, kterou
+ * podepsal ({@see GrantedByAgreement}, #1617): fakturu pak vystaví parťák za něj pod povolením oblasti
+ * ({@see self::issuer()}) a zbytek proběhne stejně jako po podpisu.
  * Má-li subjekt návrhu zákazníka (místnost, zakázka), koncept musí být jeho zakázky. Zákazník doklady nevystavuje.
  *
  * Jeden souhlas fakturu vystaví a pošle zákazníkovi (#277): zprávu s odkazem do portálu zařadí
@@ -62,7 +66,7 @@ use App\Support\Time\SpokenTime;
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
  * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissingAggregate, IssuesDocument, LabelsKind, ReportsOutcome
+final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, ReportsOutcome
 {
     use IssuesDraftInPlace;
 
@@ -203,11 +207,28 @@ final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissi
         return Actor::tradesman($command->companyId, $command->approvedBy);
     }
 
+    public function grantedActions(array $input): array
+    {
+        return [IssueDocument::ofCard($input)];
+    }
+
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        $issued = $this->actions->run($actor, IssueDocument::fromApproved($command), $command->idempotencyKey, $command->signature);
+        $action = IssueDocument::fromApproved($command);
+        $issued = $this->actions->run(self::issuer($actor, $command, $action), $action, $command->idempotencyKey, $command->signature);
 
         return $issued->ok() ? $this->message->send($issued, $actor, $command) : $issued;
+    }
+
+    /**
+     * Kdo fakturu vystaví: po podpisu řemeslník, po souhlasu dohodou parťák za něj pod stropem povolení. `Actions::run`
+     * pod ním dohodu ověří znovu, takže odvolaná mezi souhlasem a vystavením už fakturu nevystaví.
+     */
+    private static function issuer(Actor $tradesman, ApprovedCommand $command, IssueDocument $action): Actor
+    {
+        return Answer::byAgreement($command->answer)
+            ? Actor::assistantFor($command->companyId, $command->approvedBy)->under(VerdictCeiling::gate(Verdict::ExecuteAndNotify, $action->customerId(), true))
+            : $tradesman;
     }
 
     public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection

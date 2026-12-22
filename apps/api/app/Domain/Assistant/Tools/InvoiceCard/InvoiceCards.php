@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\InvoiceCard;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\NamePerson\NamePersonTool;
@@ -116,12 +117,13 @@ final readonly class InvoiceCards
 
     private const string FAILED = 'Karta faktury nešla založit';
 
-    public function __construct(private CommandCards $cards, private IssueInvoiceCommand $command) {}
+    public function __construct(private CommandCards $cards, private IssueInvoiceCommand $command, private CardByAgreement $agreement) {}
 
     /**
      * Karta vystavení konceptu `$documentId` s podmínkami `$terms` na subjektu tahu s částkou pro model, nebo proč
      * nevznikla. Obnovený tah druhou kartu nezaloží a řekne částku karty, kterou už založil; čeká-li už stejná karta,
-     * řekne její částku a důvody.
+     * řekne její částku a důvody. Kartu, kterou povolí podepsaná dohoda „faktury vystavuj sama“, hned schválí dohoda
+     * ({@see CardByAgreement}, #1617); částku pak řekne výsledek vystavení.
      */
     public function raise(ToolCall $call, ToolRun $run, string $documentId, InvoiceTerms $terms): ToolOutcome
     {
@@ -149,7 +151,13 @@ final readonly class InvoiceCards
         }
         // Stejná karta už čeká (nic se nezměnilo): Bára dostane její částku i důvody, které trvají (review #1658 S3).
         $card = $outcome->isError ? null : ($outcome->proposalId ?? CompanyContext::run($run->turn->companyId, fn () => CommandCards::pending($subject, IssueInvoiceCommand::NAME, ['document_id' => [$documentId]])->last()?->id));
-        $amount = $card === null ? null : CompanyContext::run($run->turn->companyId, fn () => self::amount((string) $card));
+        $decided = $card === null ? null : $this->agreement->decided($run, $card, $outcome->actionInvocationId);
+        if ($decided !== null) {
+            $warned = CompanyContext::run($run->turn->companyId, fn () => self::warned(data_get(Proposal::query()->find($card)?->payload, 'command.input')));
+
+            return $decided->saying($decided->text.$warned);
+        }
+        $amount = $card === null ? null : CompanyContext::run($run->turn->companyId, fn () => self::amount($card));
 
         return $amount === null ? $outcome : $outcome->saying($outcome->text.' '.$amount);
     }
@@ -171,10 +179,9 @@ final readonly class InvoiceCards
         }
         $blockers = data_get($input, 'preview.blockers');
         $blockers = is_array($blockers) ? $blockers : [];
-        $warnings = self::reasons(data_get($input, 'preview.warnings'));
         $text = sprintf(self::NOT_ISSUABLE, self::spoken($input) ?? '', trim(self::reasons($blockers).' '.self::remedies($blockers)));
 
-        return new ToolOutcome($text.($waiting->isEmpty() ? '' : self::WITHDRAWN).($warnings === '' ? '' : sprintf(self::WARNED, $warnings)));
+        return new ToolOutcome($text.($waiting->isEmpty() ? '' : self::WITHDRAWN).self::warned($input));
     }
 
     /** Částka karty `$proposalId` s daní, jak ji karta ukazuje; `null`, když ji říct nejde. */
@@ -186,13 +193,18 @@ final readonly class InvoiceCards
         if ($spoken === null) {
             return null;
         }
-        // Důvody, které vystavení brání, karta mít nemůže: nad nimi nevznikne ({@see self::notIssuable()}).
-        $warnings = self::reasons(data_get($input, 'preview.warnings'));
-
         $wording = new PortalMessageWording(self::SENDS, self::UNSENT_BY_CODE, self::UNSENT);
         $sending = (string) $wording->phrase(app(Channels::class), data_get($input, 'channel'), data_get($input, 'preview.unsent'));
 
-        return sprintf(self::AMOUNT, $spoken, $sending).($warnings === '' ? '' : sprintf(self::WARNED, $warnings));
+        return sprintf(self::AMOUNT, $spoken, $sending).self::warned($input);
+    }
+
+    /** Upozornění ze vstupu karty `$input` pro řemeslníka; prázdné, když žádné nenese. Důvody, které vystavení brání, karta nemá ({@see self::notIssuable()}). */
+    private static function warned(mixed $input): string
+    {
+        $warnings = self::reasons(data_get($input, 'preview.warnings'));
+
+        return $warnings === '' ? '' : sprintf(self::WARNED, $warnings);
     }
 
     /**

@@ -14,8 +14,8 @@ use App\Domain\Units\Unit;
  * a nákupní cenu za jednotku i celkem ({@see SpokenAmount}): podklad, ne prodejní cena, s údajem, jestli je s DPH
  * (`purchase_vat`, {@see ReceiptLinesVat}). Prázdný údaj je nejasný
  * (`unclear`). Kde je položka přeúčtovaná (`rebilled`: „v konceptu faktury“, „na faktuře 2026-0012“), řekne jedno
- * pravidlo {@see BilledCosts}; náklad přeúčtovaný celý, bez položky účtenky, nese `rebilled` u nákladu. Volá se ve
- * firmě nákladu.
+ * pravidlo {@see BilledCosts}; náklad přeúčtovaný celý, bez položky účtenky, nese `rebilled` u nákladu.
+ * Nepřeúčtovaná položka nákladu „jen náklad“ nese `cost_only` (#1466). Volá se ve firmě nákladu.
  *
  * @phpstan-import-type StoredLine from ReceiptLines
  * @phpstan-import-type Billed from BilledCosts
@@ -26,9 +26,11 @@ final class ReceiptItems
     private const array PURCHASE = ['unit_price' => 'purchase_unit_price', 'total' => 'purchase_total'];
 
     /**
-     * Položky dokladu, který náklad `$cost` má teď, a kde je přeúčtovaný celý.
+     * Položky dokladu, který náklad `$cost` má teď, kde je přeúčtovaný celý, a když řemeslník řekl „jen náklad“, i to
+     * (`cost_only`, #1466; jinak údaj chybí). U dokladu, jehož položky zatím nikdo nečetl, i `file_id`, se kterým je přečte
+     * `read_receipt` (review #2180 L4).
      *
-     * @return array{receipt_items: list<array<string, mixed>>, rebilled: ?string}
+     * @return array{receipt_items: list<array<string, mixed>>, rebilled: ?string, cost_only?: true, file_id?: string}
      */
     public static function of(Cost $cost): array
     {
@@ -36,7 +38,7 @@ final class ReceiptItems
         $billed = BilledCosts::lines([$cost->id]);
         $whole = array_values(array_filter($billed, fn (array $line) => $line['receipt_line_id'] === null));
 
-        return ['receipt_items' => self::items($cost, $lines, $billed), 'rebilled' => $whole === [] ? null : BilledCosts::place($whole[0])];
+        return ['receipt_items' => self::items($cost, $lines, $billed), 'rebilled' => $whole === [] ? null : BilledCosts::place($whole[0]), ...($cost->cost_only ? ['cost_only' => true] : []), ...($lines === [] && $cost->file_id !== null ? ['file_id' => $cost->file_id] : [])];
     }
 
     /**
@@ -67,7 +69,7 @@ final class ReceiptItems
                 'purchase_total' => SpokenAmount::inCurrency($line['total'], $cost->currency),
                 'purchase_vat' => $vat,
                 ...($line['unclear'] === [] ? [] : ['unclear' => array_map(fn (string $field) => self::PURCHASE[$field] ?? $field, $line['unclear'])]),
-                ...($place === null ? [] : ['rebilled' => $place]),
+                ...($place === null ? ($cost->cost_only ? ['cost_only' => true] : []) : ['rebilled' => $place]),
             ];
         }
 

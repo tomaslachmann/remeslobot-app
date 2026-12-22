@@ -96,6 +96,30 @@ it('volné okno posílá s časem za Tomášem', async () => {
   expect(namingBara(all)).toEqual([]);
 });
 
+it('„Nabídni zákazníkovi“ říká čtečce i po odeslání, že prosba jde Tomášovi', async () => {
+  const screen = await window(tomas);
+  const before = shownAndHeard(screen);
+  await tap(buttonNamed(screen, 'Nabídni zákazníkovi'));
+  await settle();
+  const after = shownAndHeard(screen);
+
+  expect(before).toContain('Pošle Tomášovi tvou prosbu, ať tenhle čas nabídne zákazníkovi');
+  expect(after).toContain('Předáno Tomášovi. Komu a co napíše, s tebou dořeší v rozhovoru.');
+  expect(nativeSystem.queuedAnnouncements).toEqual(['Předáno Tomášovi. Komu a co napíše, s tebou dořeší v rozhovoru.']);
+  expect(namingBara([...before, ...after])).toEqual([]);
+});
+
+it('„Nabídni zákazníkovi“ ve firmě s Bárou zní beze změny', async () => {
+  const screen = await window(bara);
+  const before = shownAndHeard(screen);
+  await tap(buttonNamed(screen, 'Nabídni zákazníkovi'));
+  await settle();
+
+  expect(before).toContain('Pošle Báře tvou prosbu, ať tenhle čas nabídne zákazníkovi');
+  expect(shownAndHeard(screen)).toContain('Předáno Báře. Komu a co napíše, s tebou dořeší v rozhovoru.');
+  expect(nativeSystem.queuedAnnouncements).toEqual(['Předáno Báře. Komu a co napíše, s tebou dořeší v rozhovoru.']);
+});
+
 it('„Shrň mi den“ říká čtečce, že prosba jde Tomášovi', async () => {
   const screen = await render(<BlockView block={blockSamples.week} today={sampleToday} openSection={vi.fn()} openPerson={vi.fn()} sendText={vi.fn(() => Promise.resolve(true))} busy={false} openDetail={vi.fn()} />, tomas);
   await tap(buttonNamed(screen, /^čtvrtek 29\. října/));

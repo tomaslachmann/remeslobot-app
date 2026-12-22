@@ -44,6 +44,8 @@ export type DetailContent = {
   readonly when: readonly DetailWhen[];
   readonly lines: readonly DetailLine[];
   readonly decisions?: readonly DetailDecision[];
+  /** Rozhodnutí pod sebou na celou šířku: delší popisky by se vedle sebe lámaly na dva řádky. */
+  readonly stackedDecisions?: boolean;
   readonly notices?: readonly DetailNotice[];
   readonly actions: readonly DetailAction[];
   /** Věta o parťákovi nese jeho jméno ve tvaru z API (#457). */
@@ -60,9 +62,10 @@ type Props = {
   onClose: () => void;
 };
 
-/** Tlačítka vedle sebe, při velkém písmu pod sebou; bez tlačítek nic. */
-function ButtonRow({ buttons }: { buttons: readonly (DetailAction & { readonly variant?: ButtonVariantName })[] }) {
-  const large = useLargeText();
+/** Tlačítka vedle sebe; při velkém písmu nebo na přání obsahu (`stacked`) pod sebou na celou šířku; bez tlačítek nic. */
+function ButtonRow({ buttons, stacked = false }: { buttons: readonly (DetailAction & { readonly variant?: ButtonVariantName })[]; stacked?: boolean }) {
+  const largeText = useLargeText();
+  const large = largeText || stacked;
 
   return buttons.length === 0 ? null : (
     <View style={[styles.actions, large && styles.actionsStacked]}>
@@ -103,7 +106,7 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
               ))}
             </RowGroup>
           )}
-          <ButtonRow buttons={content.decisions ?? []} />
+          <ButtonRow buttons={content.decisions ?? []} stacked={content.stackedDecisions ?? false} />
           {(content.notices ?? []).map(({ kind, message }) => (
             <InfoStrip key={`${kind}:${message}`} kind={kind} message={message} />
           ))}

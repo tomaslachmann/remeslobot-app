@@ -36,6 +36,7 @@ export function windowContent(data: WindowData, decisions: readonly DetailDecisi
     when: [{ text: datedSpan(starts_at, appointmentSpan(starts_at, ends_at)), spoken: `${spokenDate(calendarDay(dateOf(starts_at)))}, ${spokenRange(starts_at, ends_at)}` }],
     lines: [...(offered_to_customers === null ? [] : [iconLine('offered', 'storefront', offered_to_customers ? texts.window.offered : texts.window.notOffered)]), ...proposalLines(data)],
     decisions,
+    stackedDecisions: true,
     notices,
     actions: [],
     say: decisions.length > 0 ? texts.say.freeDecision : texts.say.free,

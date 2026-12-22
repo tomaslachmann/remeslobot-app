@@ -358,12 +358,15 @@ it('zapsaný úkon, jehož událost v logu není nebo typ už přihlášený nen
         Appointments::ok(Conversations::append($this->scene->system(), $this->scene->workerId, 'app_action', ['event_id' => $eventId]));
     }
 
+    Exceptions::fake();
+
     $bare = ['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00'];
     $facts = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(AppActionKind::class)->facts(array_values(ConversationEntry::query()->orderBy('seq')->get()->all()))));
 
     // Druh záznam bez faktů vynechá (kontrakt `EntryFacts`), neposílá prázdný klíč.
     expect($facts)->toBe([])
         ->and(nextConversation($this->scene)['history'])->toEqual([$bare, $bare]);
+    Exceptions::assertNothingReported();
 });
 
 it('typ, který při čtení vyhodí výjimku, tah neshodí: chyba se nahlásí a fakta chybí', function () {

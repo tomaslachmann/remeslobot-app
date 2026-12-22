@@ -172,9 +172,9 @@ it('dohoda k zakázce vymazaného nevznikne, k zakázce jiného zákazníka ano'
     $otherJob = Jobs::create($a, People::create($a, 'Petr Malý', '+420777000222'));
     eraseJobCustomer($a, $erased);
 
-    expect(Rules::agree($a, 'tone', 'job', $job, 'Paní Horákové vykej.')->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
+    expect(Rules::agree($a, 'free', 'job', $job, 'Paní Horákové vykej.')->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
         ->and(Rules::count($a))->toBe(0)
-        ->and(Rules::agree($a, 'tone', 'job', $otherJob, 'U Petra piš krátce.')->ok())->toBeTrue();
+        ->and(Rules::agree($a, 'free', 'job', $otherJob, 'U Petra piš krátce.')->ok())->toBeTrue();
 });
 
 it('stav zakázky vymazaného měnit jde, bez poznámky', function () {

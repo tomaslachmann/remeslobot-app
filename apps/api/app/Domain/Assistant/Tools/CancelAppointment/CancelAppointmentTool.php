@@ -192,12 +192,23 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         return $this->told($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)));
     }
 
+    /**
+     * Věta karty podle stavu termínu.
+     *
+     * @param  array<string, string>  $byState
+     * @param  list<string>  $named
+     */
+    private static function sentence(array $byState, Appointment $appointment, array $named): string
+    {
+        return sprintf($byState[$appointment->state->value] ?? $byState['agreed'], ...$named);
+    }
+
     /** Výsledek pro Báru podle příkazu založené karty: čekající zrušení se zprávou, bez ní, nebo se zákazem zákazníka. */
     private function told(ToolRun $run, Result $raised): ToolOutcome
     {
         $id = $raised->data['proposal_id'] ?? null;
-        $command = is_string($id) ? CompanyContext::run($run->turn->companyId, fn (): mixed => Proposal::query()->find($id)?->payload['command']['type'] ?? null) : null;
-        [$ready, $fact] = [CancelWithoutMessageCommand::NAME => [self::READY_SILENT, null], CancelForTradesmanCommand::NAME => [self::READY_REFUSED, self::REFUSED]][$command] ?? [self::READY, null];
+        $command = is_string($id) ? CompanyContext::run($run->turn->companyId, fn (): mixed => data_get(Proposal::query()->find($id)?->payload, 'command.type')) : null;
+        [$ready, $fact] = [CancelWithoutMessageCommand::NAME => [self::READY_SILENT, null], CancelForTradesmanCommand::NAME => [self::READY_REFUSED, self::REFUSED]][is_string($command) ? $command : ''] ?? [self::READY, null];
         $outcome = $this->agreement->outcome($run, $raised, $ready, self::FAILED);
 
         return $fact === null || $outcome->isError ? $outcome : $outcome->saying("{$outcome->text} {$fact}");
@@ -245,17 +256,16 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         // Zákazníkovi se zákazem Bára nepíše, termín ale zruší a dohoda o termínech platí pro úkon dál (zakladatel
         // 21. 12. 2026: „Zrušit bez zpráv a zeptat se jestli mu má dát vědět, že má zákaz“).
         $banned = app(CustomerBans::class)->reason($room, $appointment->job_id);
-        $sentence = fn (array $byState): string => sprintf($byState[$appointment->state->value] ?? $byState['agreed'], ...$named);
         $subject = new SubjectRef(RoomSubject::NAME, $room);
         if ($banned === CustomerBans::REFUSED) {
-            return [new Deferral($subject, $sentence(self::CARD_REFUSED), new CommandCall(CancelForTradesmanCommand::NAME, CancelForTradesmanCommand::input($appointment, $timezone))), null, null];
+            return [new Deferral($subject, self::sentence(self::CARD_REFUSED, $appointment, $named), new CommandCall(CancelForTradesmanCommand::NAME, CancelForTradesmanCommand::input($appointment, $timezone))), null, null];
         }
         $card = $banned === null
-            ? new Deferral($subject, $sentence(self::CARD), new CommandCall(ChainCommand::NAME, ['steps' => [
+            ? new Deferral($subject, self::sentence(self::CARD, $appointment, $named), new CommandCall(ChainCommand::NAME, ['steps' => [
                 ['type' => CancelForTradesmanCommand::NAME, 'input' => CancelForTradesmanCommand::input($appointment, $timezone)],
                 ['type' => EndedTimeMessageCommand::NAME, 'input' => EndedTimeMessageCommand::input($appointment->id, $text)],
             ]]))
-            : new Deferral($subject, $sentence(self::CARD_SILENT), new CommandCall(CancelWithoutMessageCommand::NAME, CancelWithoutMessageCommand::input($appointment, $timezone, $text, $sentence(self::NOTICE))));
+            : new Deferral($subject, self::sentence(self::CARD_SILENT, $appointment, $named), new CommandCall(CancelWithoutMessageCommand::NAME, CancelWithoutMessageCommand::input($appointment, $timezone, $text, self::sentence(self::NOTICE, $appointment, $named))));
 
         return [$card, $text, OfferedTimeText::filled($draft, $appointment->startsAt(), $timezone, TimeOrigin::Calendar)];
     }

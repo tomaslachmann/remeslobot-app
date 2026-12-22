@@ -41,8 +41,9 @@ final readonly class EndedTimeNoticeReply implements ReplyContent
     /** Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru. */
     public function refusal(ApprovedCommand $command, array $reply, ?string $replyTo): ?string
     {
-        return CustomerStop::refusal($command->subject->id, app(MessageOrigins::class)->of(InitiatedBy::Assistant))?->text
-            ?? EndedTimeMessageCommand::stands($reply['appointment_id'] ?? null);
+        $refused = CustomerStop::refusal($command->subject->id, app(MessageOrigins::class)->of(InitiatedBy::Assistant));
+
+        return $refused === null ? EndedTimeMessageCommand::stands($reply['appointment_id'] ?? null) : $refused->text;
     }
 
     /** Jde pod klíčem příkazu a platí stále. */

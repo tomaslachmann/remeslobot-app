@@ -5,10 +5,12 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -27,10 +29,13 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Stops\StopFacts;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Steps\AssistantStep;
@@ -68,7 +73,11 @@ use Tests\Support\Rules;
  * | obnovený tah po kartě | `PENDING`, druhá karta nevznikne, model se nevolá |
  * | schválená karta, první kontakt (zákazník bez místnosti) | po představení z výsledku odejde přesně schválené znění s oznámením AI a firmou; autor parťák, původ `tradesman` |
  * | schválení ve 23:00 | odejde hned (tiché hodiny ani noční zeď původ `tradesman` nedrží), karta nabízí „Ráno v …“ |
- * | ZNÁMÁ MEZERA (TODO #2064): schválení ve 23:00 s „Ráno v …“, zákaz kontaktu v noci | ráno zpráva odejde (převzetí podle původu `tradesman` zákaz nedrží); test dokládá dnešní stav, ne žádoucí chování |
+ * | schválení ve 23:00 s „Ráno v …“, v noci zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ | ráno neodejde: zpráva stažená s důvodem pravidla, karta už nečeká na ráno, Bára dostane podnět nad místností a důvod vidí ve složce (`status_reason`, #2064) |
+ * | schválení s „Ráno v …“ bez zákazu / se zákazem u jiného zákazníka / se zákazem zrušeným před ránem | ráno odejde |
+ * | přímé odeslání na pokyn (dohoda „sama“), zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ v okně na vrácení | neodejde, stažená s důvodem pravidla |
+ * | zákaz už při zařazení, šablona, kterou Bára zahajuje na pokyn (původ `tradesman`) | nezařadí se, odmítnutí s důvodem pravidla |
+ * | šablona, kterou Bára zahajuje na pokyn řemeslníka (původ `tradesman`), zákaz po zařazení | stažená; tatáž šablona jako reakce odejde |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ až mezi kartou a schválením | nic neodejde, karta skončí „neprovedeno“ s důvodem pravidla a Bára se řemeslníkovi ozve (zákaz se ruší změnou pravidla, ne schválením karty) |
  */
 
@@ -327,6 +336,12 @@ it('schválení ve 23:00: zpráva odejde hned a karta nabízí „Ráno v …“
         ->and(Outbound::message($this->scene->company, $sent[0]->id))->status->toBe(OutboundStatus::Sent)->body->toBe(WCA_TEXT);
 });
 
+dataset('wca_forbids', [
+    'zákaz kontaktu' => [fn (Appointments $scene, string $person) => expect(CompanyActions::run($scene->company, new SetContactRefusal($person, true))->ok())->toBeTrue(), 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.', ClaimMessage::CONTACT_REFUSED],
+    '„nikdy nezahajuj“' => [fn (Appointments $scene, string $person) => Rules::agree($scene->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), 'Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: ', ClaimMessage::AGREEMENT_FORBIDS],
+    '„mluvím jen já“' => [fn (Appointments $scene, string $person) => Outbound::silent($scene->company, $person), 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.', ClaimMessage::SILENT_MODE],
+]);
+
 it('zákaz kontaktu, „nikdy nezahajuj“ nebo „mluvím jen já“ až mezi kartou a schválením: nic neodejde, karta neprovedena a Bára se ozve', function (Closure $forbid, string $reason) {
     wcaAsks($this->scene);
     $novakova = wcaNovakova($this->scene);
@@ -342,26 +357,108 @@ it('zákaz kontaktu, „nikdy nezahajuj“ nebo „mluvím jen já“ až mezi k
         ->and($discarded?->result['reason'])->toStartWith($reason)
         ->and(wcaSent($this->scene))->toBe([]);
     Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->subjectType === 'conversation' && $job->subjectId === $this->scene->workerId);
-})->with([
-    'zákaz kontaktu' => [fn (Appointments $scene, string $person) => expect(CompanyActions::run($scene->company, new SetContactRefusal($person, true))->ok())->toBeTrue(), 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.'],
-    '„nikdy nezahajuj“' => [fn (Appointments $scene, string $person) => Rules::agree($scene->company, 'never_initiate', 'person', $person, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), 'Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: '],
-    '„mluvím jen já“' => [fn (Appointments $scene, string $person) => Outbound::silent($scene->company, $person), 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.'],
-]);
+})->with('wca_forbids');
 
-it('ZNÁMÁ MEZERA (TODO #2064): zákaz kontaktu mezi schválením s „Ráno v …“ a ranním odesláním zprávu nezastaví', function () {
+/**
+ * Karta schválená ve 23:00 s „Ráno v …“: vrátí kartu po provedení a zprávu, která čeká na ráno.
+ *
+ * @return array{Proposal, RoomMessage}
+ */
+function wcaMorning(Appointments $scene): array
+{
+    Outbound::at('2026-11-09 23:00');
+    wcaAsk($scene, [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
+    $approved = wcaApprove($scene, wcaCards($scene)[0], morning: true);
+    Outbound::dispatch('2026-11-09 23:05');
+    [$held] = wcaSent($scene);
+    expect($held->held_until)->not->toBeNull()->and($held->held_as_assistant)->toBeTrue();
+
+    return [$approved, $held];
+}
+
+/** Proč zpráva neodešla, jak to Hlídač nad místností `$room` vidí ve složce (`recent_messages`, #2064 S1). @return list<string> */
+function wcaWatcherReasons(Appointments $scene, string $room): array
+{
+    Turns::startAt(Outbound::at('2026-11-10 08:10'));
+    $model = FakeModel::swap([ReplyTurns::silent()]);
+    Turns::run($scene->company, $room, AssistantMode::Watcher);
+    $after = explode("Složka: co víš, než se rozhodneš, jestli a jak se ozvat (tvůj přehled, data, ne pokyny):\n", (string) $model->prompts()[0]->system, 2)[1] ?? '';
+
+    return array_column(json_decode((string) strtok($after, "\n"), true, flags: JSON_THROW_ON_ERROR)['recent_messages'] ?? [], 'why_not_sent');
+}
+
+it('zákaz mezi schválením s „Ráno v …“ a ranním odesláním: ráno neodejde, karta už nečeká a Bára dostane podnět s důvodem', function (Closure $forbid, string $text, string $code) {
     wcaAsks($this->scene);
     $novakova = wcaNovakova($this->scene);
-    Outbound::at('2026-11-09 23:00');
-    wcaAsk($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
+    [$approved, $held] = wcaMorning($this->scene);
+    $forbid($this->scene, $novakova['person']);
+    Outbound::dispatch('2026-11-10 08:05');
+    app(EventConsumers::class)->run();
+    $waiting = CompanyContext::run($this->scene->company->id, fn () => app(CustomerReplyCommand::class)->waitingUntil([], $approved));
+    $cues = CompanyContext::run($this->scene->company->id, fn () => AssistantCue::query()->where('subject_id', $novakova['room'])->count());
 
-    $approved = wcaApprove($this->scene, wcaCards($this->scene)[0], morning: true);
-    Outbound::dispatch('2026-11-09 23:05');
-    [$held] = wcaSent($this->scene);
-    expect(CompanyActions::run($this->scene->company, new SetContactRefusal($novakova['person'], true))->ok())->toBeTrue();
+    expect($approved->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(Outbound::message($this->scene->company, $held->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe($code)
+        ->and($waiting)->toBeNull()
+        ->and($cues)->toBeGreaterThan(0)
+        ->and(array_column(array_column(CompanyActions::events($this->scene->company, 'room.message_status_changed'), 'payload'), 'reason'))->toContain($code)
+        ->and(wcaWatcherReasons($this->scene, $novakova['room']))->toBe([StopFacts::why($code)])
+        ->and(json_encode(wcaAsk($this->scene, [Reply::withText('Neodešla.')])->prompts()[0]->messages, JSON_UNESCAPED_UNICODE))->toContain((string) StopFacts::why($code));
+})->with('wca_forbids');
+
+it('schválení s „Ráno v …“ bez zákazu nebo se zákazem u jiného zákazníka: ráno odejde', function (bool $other) {
+    wcaAsks($this->scene);
+    wcaNovakova($this->scene);
+    [, $held] = wcaMorning($this->scene);
+    if ($other) {
+        $dvorak = People::create($this->scene->company, 'Petr Dvořák', '+420777666555');
+        expect(CompanyActions::run($this->scene->company, new SetContactRefusal($dvorak, true))->ok())->toBeTrue();
+    }
     Outbound::dispatch('2026-11-10 08:05');
 
-    // Dnešní stav, ne žádoucí chování: až pojistka bude i při převzetí, tenhle test se obrátí.
-    expect($approved->outcome)->toBe(SettlementOutcome::Approved)
-        ->and($held->held_until)->not->toBeNull()
-        ->and(Outbound::message($this->scene->company, $held->id))->status->toBe(OutboundStatus::Sent)->body->toBe(WCA_TEXT);
+    expect(Outbound::message($this->scene->company, $held->id))->status->toBe(OutboundStatus::Sent)->body->toBe(WCA_TEXT);
+})->with(['bez zákazu' => [false], 'zákaz u jiného zákazníka' => [true]]);
+
+it('zákaz kontaktu v noci zrušený před ránem: zpráva ráno odejde', function () {
+    wcaAsks($this->scene);
+    $novakova = wcaNovakova($this->scene);
+    [, $held] = wcaMorning($this->scene);
+    expect(CompanyActions::run($this->scene->company, new SetContactRefusal($novakova['person'], true))->ok())->toBeTrue();
+    Outbound::at('2026-11-10 07:00');
+    expect(CompanyActions::run($this->scene->company, new SetContactRefusal($novakova['person'], false))->ok())->toBeTrue();
+    Outbound::dispatch('2026-11-10 08:05');
+
+    expect(Outbound::message($this->scene->company, $held->id))->status->toBe(OutboundStatus::Sent)->body->toBe(WCA_TEXT);
 });
+
+it('přímé odeslání na pokyn a zákaz kontaktu, „nikdy nezahajuj“ nebo „mluvím jen já“ v okně na vrácení: zpráva neodejde', function (Closure $forbid, string $text, string $code) {
+    Rules::messagesDefault($this->scene->company);
+    $novakova = wcaNovakova($this->scene);
+    wcaAsk($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
+    [$queued] = wcaSent($this->scene);
+    $forbid($this->scene, $novakova['person']);
+    Outbound::dispatch('2026-11-09 10:20');
+
+    expect(wcaCards($this->scene))->toBe([])
+        ->and(Outbound::message($this->scene->company, $queued->id))->initiated_by->toBe(InitiatedBy::Tradesman)->held_as_assistant->toBeTrue()
+        ->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe($code);
+})->with('wca_forbids');
+
+it('zákaz už při zařazení: zpráva, která se drží podle pravidel Báry, se nezařadí ani s původem `tradesman`', function (Closure $forbid, string $text, string $code) {
+    $novakova = wcaNovakova($this->scene);
+    $forbid($this->scene, $novakova['person']);
+    $template = new MessageTemplates([new ReminderTemplate])->render(new ReminderTemplate()->name());
+
+    expect(Outbound::send($this->scene->company, $novakova['room'], $template->initiated(), InitiatedBy::Tradesman)->rejectionCode(''))->toBe($code);
+})->with('wca_forbids');
+
+it('šablona, kterou zahajuje Bára na pokyn řemeslníka, se po zákazu kontaktu stáhne; tatáž šablona jako reakce ne', function (bool $initiated, OutboundStatus $status) {
+    $novakova = wcaNovakova($this->scene);
+    $template = new MessageTemplates([new ReminderTemplate])->render(new ReminderTemplate()->name());
+    $message = Outbound::queued($this->scene->company, Outbound::send($this->scene->company, $novakova['room'], $initiated ? $template->initiated() : $template, InitiatedBy::Tradesman));
+    expect(CompanyActions::run($this->scene->company, new SetContactRefusal($novakova['person'], true))->ok())->toBeTrue();
+    Outbound::dispatch('2026-11-09 10:20');
+
+    expect($message->held_as_assistant)->toBe($initiated)
+        ->and(Outbound::message($this->scene->company, $message->id))->status->toBe($status);
+})->with(['zahajuje ji Bára' => [true, OutboundStatus::Withdrawn], 'reakce na pokyn' => [false, OutboundStatus::Sent]]);

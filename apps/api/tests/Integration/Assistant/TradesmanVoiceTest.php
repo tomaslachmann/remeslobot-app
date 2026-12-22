@@ -14,9 +14,13 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Outbound;
+use Tests\Support\Rules;
 use Tests\Support\Users\NamedMembers;
 
 /*
@@ -88,14 +92,27 @@ it('bez tvarů jména speaks_for v rozhovoru chybí, jméno se nevymýšlí', fu
     expect(TradesmanTurns::subject(voicePrompt($this->scene)->system)['conversation'])->toHaveKey('history')->not->toHaveKey('speaks_for');
 });
 
-it('write_customer říká, že Bára píše za sebe a o něm jménem ze speaks_for, a pokyny režimu to neopakují', function () {
-    $prompt = voicePrompt($this->scene);
-    $write = array_values(array_filter($prompt->tools, fn ($tool) => $tool->name === WriteCustomerTool::NAME))[0];
+it('u pole text každého nástroje, který zákazníkovi píše, stojí jednou totéž: ve zprávě mluví Bára a o řemeslníkovi se píše jménem ve 3. osobě', function (string $name) {
+    $tool = array_values(array_filter(voicePrompt($this->scene)->tools, fn ($tool) => $tool->name === $name))[0];
+    $text = json_decode($tool->parametersSchema, true, flags: JSON_THROW_ON_ERROR)['properties']['text']['description'];
 
-    // Pravidlo hlasu jednou (review #2164 L1): i s náhradou pro firmu bez tvarů jména jen v CustomerVoice.
-    expect($write->description)->toContain(CustomerVoice::ABOUT_HIM)
-        ->and(CustomerVoice::ABOUT_HIM)->toContain('jménem ze speaks_for')->toContain('bez speaks_for o něm mluv jako o řemeslníkovi')
-        ->and(voiceInstructions())->not->toContain('ne za něj v 1. osobě')->not->toContain('bez speaks_for');
+    // Pravidlo hlasu tam, kde model zprávu píše (live37), a jen tam: popis nástroje ani pokyny režimu ho neopakují.
+    expect($text)->toContain(CustomerVoice::ABOUT_HIM)
+        ->and($tool->description)->not->toContain(CustomerVoice::ABOUT_HIM)->not->toContain('odejde pod jeho jménem')
+        ->and(voiceInstructions())->not->toContain('speaks_for')->not->toContain('ve 3. osobě');
+})->with([OfferAppointmentTool::NAME, RescheduleAppointmentTool::NAME, CancelAppointmentTool::NAME, WriteCustomerTool::NAME]);
+
+it('odmítnutí kvůli představení nese i to, kdo ve zprávě mluví, ať stačí jeden další pokus', function () {
+    Outbound::registerTestModules();
+    Rules::messagesDefault($this->scene->company);
+    BlindFake::knows($this->scene->customerId, 'zákazník scény z přípravy testu');
+    $model = TradesmanTurns::ask($this->scene, 'Napiš jí, že přijdu ve středu v 8.', [
+        fn () => Reply::withToolCall(WriteCustomerTool::NAME, ['person_id' => $this->scene->customerId, 'text' => 'Dobrý den, přijdu ve středu v 8:00.', 'topic' => 'appointments'], id: 'call_write'),
+        Reply::withText('Dobře.'),
+    ]);
+    [[$result, $error]] = ReplyTurns::results($model);
+
+    expect($error)->toBeTrue()->and($result)->toContain('začne představení')->toContain(CustomerVoice::ABOUT_HIM);
 });
 
 it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, ani u zprávy, kterou chce nejdřív vidět', function () {
@@ -106,12 +123,9 @@ it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, a
         ->toContain('Nic, co neřekl, ke zprávě nepřidávej.');
 });
 
-it('nástroje termínů mají týž Bářin hlas jako write_customer, ne zprávu pod jeho jménem v 1. osobě', function () {
+it('nástroje termínů říkají, že představení přidá kód', function () {
     $tools = array_column(array_map(fn ($tool) => [$tool->name, $tool->description], voicePrompt($this->scene)->tools), 1, 0);
 
-    foreach ([OfferAppointmentTool::NAME, RescheduleAppointmentTool::NAME, CancelAppointmentTool::NAME, WriteCustomerTool::NAME] as $name) {
-        expect($tools[$name])->toContain(CustomerVoice::ABOUT_HIM)->not->toContain('odejde pod jeho jménem');
-    }
     foreach ([OfferAppointmentTool::NAME, RescheduleAppointmentTool::NAME, CancelAppointmentTool::NAME] as $name) {
         expect($tools[$name])->toContain(CustomerVoice::NO_OPENING);
     }

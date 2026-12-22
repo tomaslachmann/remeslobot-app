@@ -6,21 +6,41 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
+use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
  * Zdroje položek konceptu faktury (#1464, CONTEXT: Náklad, Účtenka, Koncept): přeúčtovaná položka smí odkazovat jen na
- * náklad firmy u téže zakázky jako koncept (koncept bez zakázky jen na režii), který není zrušený a není v jiném
- * konceptu ani na vystaveném dokladu; položka účtenky musí patřit k témuž nákladu a v seznamu být jednou. Ověřuje se
+ * náklad firmy u téže zakázky jako koncept (koncept bez zakázky jen na režii), který není zrušený, a položka účtenky
+ * (nebo celý náklad) není v jiném konceptu ani na vystaveném dokladu ({@see BilledCosts}, po položkách, #1465); položka
+ * účtenky musí patřit k témuž nákladu a v seznamu se srážet nesmí (táž položka dvakrát, celý náklad i zvlášť jeho
+ * položka). Ověřuje se
  * v úpravě konceptu ({@see ReviseInvoiceDraft}) pod zámkem konceptu i nákladů, takže souběžná úprava jiného konceptu
  * ani zrušení nákladu (`CancelCost`) mezi kontrolou a zápisem neprojde. Firmu hlídá RLS: cizí náklad je neznámý.
  *
  * Kód nic nepočítá: zdroj je jen vazba, cenu položky určuje její původ (ceník, nebo řečená cena). Zdroj položky, která
  * v konceptu už je, převezme úprava z uložené položky ({@see KeptSources}), ne z toho, co poslal volající.
+ *
+ * @phpstan-import-type Billed from BilledCosts
  */
 final class DraftLineSources
 {
+    /** Položka účtenky je přeúčtovaná jinde (#1465), s místem z {@see BilledCosts::place()}. TODO(#746): text pro model bez evalu. */
+    public const string RECEIPT_LINE_BILLED = 'Tahle položka účtenky už je přeúčtovaná %s; podruhé ji fakturovat nejde.';
+
+    /** Z nákladu je něco přeúčtované jinde a položka bere celý náklad. TODO(#746): text pro model bez evalu. */
+    public const string COST_BILLED = 'Z nákladu, ze kterého položka je, už je něco přeúčtované %s; celý náklad podruhé fakturovat nejde.';
+
+    /** Táž položka účtenky dvakrát v seznamu. */
+    public const string TWICE = 'Táž položka z účtenky je v konceptu dvakrát.';
+
+    /**
+     * Celý náklad a zvlášť jeho položka v seznamu (review #2162 S2): týž nákup by byl na faktuře dvakrát.
+     * TODO(#746): text pro model bez evalu.
+     */
+    public const string WHOLE_AND_ITEM = 'V konceptu je celý náklad a zvlášť i položka z jeho účtenky; týž nákup by byl na faktuře dvakrát.';
+
     /**
      * @param  list<DraftLine>  $lines  úplný seznam položek konceptu `$draft`
      *
@@ -34,17 +54,13 @@ final class DraftLineSources
             return;
         }
         $costs = self::lockedCosts($sourced);
-        $seen = [];
+        $earlier = [];
         foreach ($sourced as $index => $line) {
             $fail = fn (string $code, string $reason) => new Rejection($code, $reason, ['line' => $index + 1]);
             $costId = strtolower((string) $line->sourceCostId);
             $cost = $costs[$costId] ?? throw $fail('unknown_cost', 'Náklad, ze kterého položka je, ve firmě není.');
-            // Náklad bez položky účtenky (třeba z věty) smí být rozepsaný do víc položek; položka účtenky jen jednou.
-            $receiptLine = strtolower((string) $line->sourceReceiptLineId);
-            if ($receiptLine !== '' && isset($seen[$receiptLine])) {
-                throw $fail('invalid_line_source', 'Táž položka z účtenky je v konceptu dvakrát.');
-            }
-            $seen[$receiptLine] = true;
+            self::assertNoClashInList($line, $earlier, $fail);
+            $earlier[] = ['cost_id' => $costId, 'receipt_line_id' => $line->sourceReceiptLineId === null ? null : strtolower($line->sourceReceiptLineId), 'document_id' => $draft->id, 'issued' => false];
             if ($cost->cancelled_at !== null) {
                 throw $fail('cost_cancelled', 'Náklad, ze kterého položka je, je zrušený.');
             }
@@ -82,13 +98,34 @@ final class DraftLineSources
         return $costs;
     }
 
+    /**
+     * Položky téhož seznamu se srážejí podle téže definice jako s jinými doklady ({@see BilledCosts::clashes()}, review
+     * #2162 S2): táž položka účtenky dvakrát, nebo celý náklad a zvlášť jeho položka. Náklad bez položky účtenky (třeba
+     * z věty) smí být rozepsaný do víc položek.
+     *
+     * @param  list<Billed>  $earlier  zdroje dřívějších položek seznamu
+     * @param  Closure(string, string): Rejection  $fail
+     *
+     * @throws Rejection `invalid_line_source`
+     */
+    private static function assertNoClashInList(DraftLine $line, array $earlier, Closure $fail): void
+    {
+        foreach ($earlier as $other) {
+            if (($line->sourceReceiptLineId !== null || $other['receipt_line_id'] !== null) && BilledCosts::clashes((string) $line->sourceCostId, $line->sourceReceiptLineId, $other)) {
+                throw $fail('invalid_line_source', $line->sourceReceiptLineId !== null && $other['receipt_line_id'] !== null ? self::TWICE : self::WHOLE_AND_ITEM);
+            }
+        }
+    }
+
     private static function receiptLineOf(string $costId, string $receiptLineId): bool
     {
         return DB::table('cost_receipt_lines')->where('cost_id', $costId)->where('id', $receiptLineId)->exists();
     }
 
     /**
-     * Náklad smí být přeúčtovaný jen jednou ({@see BilledCosts}): ne v jiném konceptu ani na vystaveném dokladu.
+     * Položka účtenky smí být přeúčtovaná jen jednou a celý náklad (bez položky účtenky) jen tam, kde žádná jeho položka
+     * jinde není ({@see BilledCosts}, zakladatel 20. 12. 2026: „Ano, po položkách (Doporučeno)“). Výsledek řekne, kde
+     * položka už je, ať to Bára řekne řemeslníkovi.
      *
      * @param  list<string>  $costIds
      * @param  list<DraftLine>  $lines
@@ -97,13 +134,15 @@ final class DraftLineSources
      */
     private static function assertNotBilledElsewhere(Document $draft, array $costIds, array $lines): void
     {
-        $billed = BilledCosts::first($costIds, $draft->id);
-        if ($billed === null) {
-            return;
+        $billed = BilledCosts::lines($costIds, $draft->id);
+        foreach ($lines as $index => $line) {
+            foreach ($line->sourced() ? $billed : [] as $other) {
+                if (BilledCosts::clashes((string) $line->sourceCostId, $line->sourceReceiptLineId, $other)) {
+                    throw new Rejection('cost_already_billed', sprintf($line->sourceReceiptLineId === null ? self::COST_BILLED : self::RECEIPT_LINE_BILLED, BilledCosts::place($other)), [
+                        'document_id' => $other['document_id'], 'issued' => $other['issued'], 'line' => $index + 1,
+                    ]);
+                }
+            }
         }
-        $index = array_key_first(array_filter($lines, fn (DraftLine $line) => strtolower((string) $line->sourceCostId) === $billed['cost_id']));
-        throw new Rejection('cost_already_billed', $billed['issued'] ? 'Náklad, ze kterého položka je, už je na vystaveném dokladu.' : 'Náklad, ze kterého položka je, už je v jiném konceptu.', [
-            'document_id' => $billed['document_id'], 'issued' => $billed['issued'], 'line' => ((int) $index) + 1,
-        ]);
     }
 }

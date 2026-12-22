@@ -41,7 +41,7 @@ const enquiryCard = (enquiry: Enquiry, references: Partial<Pick<OpenProposal, 'c
   ...references,
 });
 
-const appointment = { appointment_id: 'a-3', start: '2026-11-11T10:00:00+01:00', end: '2026-11-11T11:00:00+01:00', kind: 'survey', state: 'awaiting_tradesman', customer: 'Karel Novák', customer_short: 'Novák', job: 'Koupelna' };
+const appointment = { appointment_id: 'a-3', start: '2026-11-11T10:00:00+01:00', end: '2026-11-11T11:00:00+01:00', kind: 'survey', state: 'awaiting_tradesman', customer: 'Karel Novák', customer_short: 'Novák', job: 'Koupelna' } satisfies OpenProposal['appointments'][number];
 
 /** Karta termínu, která kartu poptávky zastupuje. */
 const appointmentCard = (enquiry: Enquiry): OpenProposal => ({
@@ -205,7 +205,7 @@ it('věta i tichá varianta od modulu: text tiché varianty zůstane v kartě', 
 });
 
 it('zákazník bez jména a bez zprávy s termínem: termín ho nejmenuje, řádek ho ukáže kontaktem jednou', async () => {
-  const nameless = { customer: { ...customer, name: null, short_name: null }, appointments: [{ ...appointment, customer: null, customer_short: undefined, state: 'awaiting_customer' }] };
+  const nameless = { customer: { ...customer, name: null, short_name: null }, appointments: [{ ...appointment, customer: null, customer_short: undefined, state: 'awaiting_customer' }] } satisfies Pick<OpenProposal, 'customer' | 'appointments'>;
   const shown = await renderNative(card(enquiryCard(full, nameless)));
 
   expect(byLabel(shown, '+420 777 123 456')).toBeDefined();

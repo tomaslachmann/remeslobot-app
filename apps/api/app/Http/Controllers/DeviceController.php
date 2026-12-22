@@ -39,7 +39,7 @@ final class DeviceController extends Controller
         $platform = $request->string('platform')->value();
         $result = $actions->run(
             Actor::user(UserContext::active()),
-            $signingKey === null ? new RegisterDevice($id, $platform, $pushToken) : new RegisterSigningKey($id, $platform, $pushToken, $signingKey),
+            $signingKey === null ? new RegisterDevice($id, $platform, $pushToken, liveActivity: $request->liveActivity()) : new RegisterSigningKey($id, $platform, $pushToken, $signingKey),
             RequireIdempotencyKey::key($request),
         );
         if (! $result->ok()) {

@@ -53,6 +53,12 @@ final readonly class RenderedTemplate implements OutboundContent
         return $this->answering && $this->template->allowedWhenSilent();
     }
 
+    /** Šablona, kterou zahajuje Bára sama ({@see initiated()}), i na pokyn řemeslníka; šablona jako reakce tahu ne. */
+    public function heldAsAssistant(): bool
+    {
+        return ! $this->answering;
+    }
+
     public function partOfConversation(): bool
     {
         return $this->template->partOfConversation();

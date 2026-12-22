@@ -4,6 +4,8 @@ import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OpenDocumentPdf } from '@/documents/pdf/OpenDocumentPdf';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
+import { detailHref } from '@/calendar/detail/detailKinds';
+import type { DetailRequest } from '@/calendar/detail/detailModule';
 import { personHref } from '@/drawer/sections/people/personHref';
 import { useReaderGender } from '@/session/useReaderGender';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
@@ -39,6 +41,16 @@ import { useConversation } from './useConversation';
 
 const noop = () => undefined;
 
+/** Odeslání, které začalo (ne `false`), oznámí `started`; seznam podle toho sjede dolů. */
+const sendCounted =
+  (send: (text: string) => Promise<boolean> | false, started: () => void) =>
+  (text: string) => {
+    const delivery = send(text);
+    if (delivery !== false) started();
+
+    return delivery;
+  };
+
 type Props = { userId: string; companyId: string };
 
 /**
@@ -58,7 +70,9 @@ function Conversation({ userId, companyId }: Props) {
   const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
-  const startAtNewest = useStartAtNewest<ConversationRow>(noop);
+  // Po každém odeslání (lišta, rychlá odpověď, „Shrň mi den“ z karty uprostřed historie) seznam sjede k odpovědi.
+  const [sent, setSent] = useState(0);
+  const startAtNewest = useStartAtNewest<ConversationRow>(noop, { sent, followsKeyboard: false });
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
@@ -70,7 +84,7 @@ function Conversation({ userId, companyId }: Props) {
   const signature = useSignatureConfirmation(cards);
   // Server požádal o podpis karty (#1811): list se otevře sám, jen když je rozhovor na popředí.
   useSignaturePrompt({ signals, proposals, choose: signature.cards.choose, pending: signature.pending, reader, focused });
-  const { shownText, waiting, onChangeText, submit, sendText } = useComposer(reply.send ?? send, clearSendError, explainBusy);
+  const { shownText, waiting, onChangeText, submit, sendText } = useComposer(sendCounted(reply.send ?? send, () => setSent((count) => count + 1)), clearSendError, explainBusy);
   const quickReplies = useQuickReplies(sendText, reply.attached);
   // Pruh nepřítomnosti (#1608): „Ukončit“ pošle Báře zprávu stejnou cestou jako lišta.
   const { absence, ending, end } = useAbsence(pages?.[0], { ended: endedTurns, live: liveTurns }, sendText, refreshToday);
@@ -103,13 +117,18 @@ function Conversation({ userId, companyId }: Props) {
 
     return document === undefined ? null : <OpenDocumentPdf companyId={companyId} documentId={document.id} title={document.title} />;
   };
-  const quietState = showsThinking(rows) ? 'thinkingBelow' : 'silent';
+  const thinkingNow = showsThinking(rows);
+  const quietState = thinkingNow ? 'thinkingBelow' : 'silent';
+  // Věta z bloku (rychlá odpověď, „Shrň mi den“) teď odejít nesmí ani tehdy, když Bára přemýšlí; psát do lišty jde dál.
+  const replyActions = { ...quickReplies, busy: quickReplies.busy || thinkingNow };
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
   const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
   const openPerson = (person: string) => router.navigate(personHref(companyId, person));
+  // Detail po klepnutí na kalendář je list přes rozhovor; `navigate` jako u místnosti, druhé ťuknutí rukavicí ho neotevře podruhé.
+  const openDetail = (request: DetailRequest) => router.navigate(detailHref(companyId, request));
   // List šuplíku vyjede přes rozhovor: vytažená klávesnice by zůstala trčet nad ním, proto ji pilulka zavře.
   const openDrawer = () => {
     Keyboard.dismiss();
@@ -167,8 +186,8 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies, issuedPdf })}
-                extraData={quickReplies.busy}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf })}
+                extraData={replyActions.busy}
                 ListHeaderComponent={
                   previous ? (
                     <Pressable accessibilityRole="button" onPress={loadOlder} style={styles.previous}>

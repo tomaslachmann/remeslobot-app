@@ -24,6 +24,11 @@ final readonly class AppleMethod implements SignInMethod
         return false;
     }
 
+    public function registrationNeedsEmail(): bool
+    {
+        return false;
+    }
+
     public function rules(): array
     {
         return OidcSignIn::RULES;

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 /**
  * Čtení odeslaných nabídek pro jiné moduly (#1295): kdy zakázce naposledy odešla nabídka, na kterou čeká
@@ -106,6 +107,23 @@ final class SentQuotes
             'number' => $row->number,
             'state' => QuoteRevision::customerState($row->state, $row->valid_until === null ? null : LocalDate::fromString($row->valid_until), $today),
         ], $rows);
+    }
+
+    /**
+     * Naposledy založená z odeslaných nabídek zakázky (řadí `quotes.created_at`, ne čas odeslání): stav, jak ho vidí zákazník, a její poslední odeslaná verze (ne rozpracovaný
+     * koncept); `null`, dokud žádná nabídka neodešla. Sdílí ji detail termínu v kalendáři a peníze zakázky (#293).
+     *
+     * @return array{state: string, revision: QuoteRevision}|null
+     */
+    public static function newestOfJob(string $jobId, LocalDate $today): ?array
+    {
+        $facts = self::factsOfJob($jobId, $today);
+        if ($facts === []) {
+            return null;
+        }
+        $newest = $facts[array_key_last($facts)];
+
+        return ['state' => $newest['state'], 'revision' => self::latest($newest['id']) ?? throw new LogicException("Odeslaná nabídka {$newest['id']} nemá odeslanou verzi.")];
     }
 
     /**

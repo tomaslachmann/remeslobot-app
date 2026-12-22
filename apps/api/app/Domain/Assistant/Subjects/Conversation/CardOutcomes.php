@@ -84,6 +84,8 @@ final readonly class CardOutcomes
                     'text' => $message['text'],
                     'truncated' => $message['truncated'] ? true : null,
                     'status' => $message['status'],
+                    // Proč neodešla, jako fakt (zákaz zákazníka ve frontě, #2064).
+                    'why_not_sent' => $message['why_not_sent'],
                 ], fn (mixed $value) => $value !== null),
                 'customer_message' => $customerMessage?->forModel(),
                 'appointments' => ScheduleSlots::forModel(array_map(fn (array $part) => $this->spoken($part, $timezone), $appointments[$proposal->id])),

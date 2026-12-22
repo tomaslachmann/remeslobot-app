@@ -70,7 +70,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 
     private const string DESCRIPTION = 'Přesune termín na jiný čas a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho přesuneš („přesuň Nováka na čtvrtek na deset“). Vznikne karta se zprávou; až ji řemeslník schválí, nebo ji hned schválí dohoda o termínech, nový čas čeká, až ho zákazník potvrdí, a zpráva odejde. Původní termín platí, dokud zákazník nový nepotvrdí. Když řekne, že přesun má se zákazníkem už domluvený, tohle nevolej a zapiš ho přes '.RecordAgreedRescheduleTool::NAME.'. '
         .'Termín najdi přes get_day_schedule, get_week_schedule nebo get_record a pošli jeho appointment_id; když jeho slovům sedí víc termínů, nevolej to a zeptej se, který myslí. parts nového času pošli stejně jako u record_agreed_appointment. '
-        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu nový čas hodí. '.CustomerVoice::ABOUT_HIM.' '.CustomerVoice::NO_OPENING.' Místo nového dne a hodiny dej do textu {time:1}, kód tam doplní čas i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá. '
+        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu nový čas hodí. '.CustomerVoice::NO_OPENING.' Místo nového dne a hodiny dej do textu {time:1}, kód tam doplní čas i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá. '
         .'Když je nový čas obsazený, řekni mu s čím a podle get_free_time mu nabídni volno.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať termín přesuneš, doslova z jeho zprávy, jak ji napsal. Nic nepřidávej.';
@@ -105,7 +105,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
                 'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
                 'appointment_id' => ['type' => 'string', 'description' => 'ID termínu (z get_day_schedule, get_week_schedule nebo get_record).'],
                 'parts' => AgreedParts::schema('Dny nového času. from_time a to_time jsou HH:MM v pásmu firmy (konec dne 24:00), null = neřekl.'),
-                'text' => ['type' => 'string', 'minLength' => 1, 'description' => 'Zpráva pro zákazníka s {time:1} místo nového dne a hodiny; den, datum ani hodinu jinde v textu nepiš.'],
+                'text' => ['type' => 'string', 'minLength' => 1, 'description' => 'Zpráva pro zákazníka s {time:1} místo nového dne a hodiny; den, datum ani hodinu jinde v textu nepiš. '.CustomerVoice::ABOUT_HIM],
                 'claims' => [
                     'type' => 'array',
                     'minItems' => 1,
@@ -200,9 +200,9 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
             return self::UNREACHABLE;
         }
         // Zákaz platí před kartou, ať úkon bez zprávy neproběhne: nic nevznikne a Bára řekne proč, stejně jako u write_customer (#2064).
-        $banned = app(CustomerBans::class)->reason($room, null);
+        $banned = app(CustomerBans::class)->of($room, $appointment->job_id);
         if ($banned !== null) {
-            return OfferAppointmentTool::NOT_RAISED.$banned;
+            return OfferAppointmentTool::NOT_RAISED.$banned['text'];
         }
         $message = OfferedTimeMessageCommand::input($appointment->job_id, IsoTimeRange::instantIn($during[0]->start, $timezone), $draft, $text);
         // `MovableAppointment::open()` pustí jen domluvený termín a nabídku čekající na zákazníka.

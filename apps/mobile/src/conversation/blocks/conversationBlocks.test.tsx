@@ -17,6 +17,15 @@ const show = (block: ConversationBlock, openSection = vi.fn(), openPerson = vi.f
   renderNative(<BlockView block={block} today={sampleToday} openSection={openSection} openPerson={openPerson} sendText={vi.fn()} busy={false} />);
 const spoken = async (block: ConversationBlock) => readableOf(await show(block)).map((node) => node.props.accessibilityLabel);
 
+it('neznámý stav termínu z novějšího serveru ukáže jako návrh i čtečce', async () => {
+  // @ts-expect-error Stav mimo výčet může přijít jen po síti.
+  const unknown = part('Horáková', '2026-10-30T15:00', '2026-10-30T16:00', { state: 'future_state' });
+  const day = await show({ type: 'schedule_day', slots: { date: '2026-10-30', appointments: [unknown] } });
+
+  expect(textsOf(day)).toContain('návrh');
+  expect(readableOf(day).map((node) => node.props.accessibilityLabel)).toContainEqual(expect.stringContaining('Horáková, Pokládka vinylu, práce, návrh'));
+});
+
 it('den ukáže nadpis „z kalendáře“, termíny s tím, kdo, kde a co, a mezi nimi volno v pořadí času (#602)', async () => {
   const day = await show(blockSamples.day);
 

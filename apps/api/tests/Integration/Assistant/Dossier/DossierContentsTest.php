@@ -34,6 +34,7 @@ use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
+use Tests\Support\Subscriptions;
 
 /*
  * Co složka subjektu (#225) nese: zprávy v obalu se stavem a příznakem karantény, otevřené věci
@@ -250,6 +251,7 @@ it('čas firmy: pracovní doba, tiché hodiny, zahajované zprávy dnes a úspor
     $today = (string) CompanyContext::run($a->company->id, fn () => Company::current()->today());
     dossierOutgoing($a->company, $room, 'sent', $today);
     dossierOutgoing($a->company, $room, 'undone', $today);
+    Subscriptions::payments();
     CompanyActions::run($a->company, SwitchReducedMode::enter(TrialEndReason::NAME));
 
     $time = Dossiers::of($a->company, CueSubject::ROOM, $room)['time'];

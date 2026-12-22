@@ -36,7 +36,7 @@ it('detail nese hlavičku, verze s částkou v haléřích a příběh', functio
         'customer_name' => 'Jan Novák',
         'revision_no' => 1,
         'valid_until' => '2026-12-05',
-        'revisions' => [['revision_no' => 1, 'sent_at' => '2026-11-09T10:00:00+01:00', 'accepted' => false, 'payable_hellers' => 700000, 'currency' => 'CZK']],
+        'revisions' => [['revision_no' => 1, 'sent_at' => '2026-11-09T10:00:00+01:00', 'accepted' => false, 'payable_hellers' => 700000, 'currency' => 'CZK', 'pdf_revision_id' => null]],
     ]);
     expect(array_column($read->json('story'), 'kind'))->toBe(['created', 'sent']);
     ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/quotes/{quote}');

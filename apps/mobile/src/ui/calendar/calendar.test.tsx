@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { byLabel, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
+import { byLabel, byType, readableOf, renderNative, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { DateRow } from './dateRow/DateRow';
 import { MonthGrid } from './month/MonthGrid';
 import { monthWeeks } from './month/monthWeeks';
@@ -7,6 +7,7 @@ import { TimeSlot } from './timeSlot/TimeSlot';
 import { WeekGrid } from './week/WeekGrid';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 
 afterEach(unmountAll);
 
@@ -129,4 +130,26 @@ it('měsíc: dny stojí v týdnech po sedmi pod svým dnem, poslední týden je 
 
 it('měsíc: měsíc, který končí v neděli, žádný týden navíc nemá', () => {
   expect(monthWeeks(0, Array.from({ length: 28 }, (_, index) => index))).toHaveLength(4);
+});
+
+it('rozbalitelný řádek dne a vybraný den měsíce říkají čtečce stav (rozbaleno / sbaleno), bez něj stav nemají (#606)', async () => {
+  const closed = await renderNative(<DateRow when="today" tile={{ label: 'ČT', number: '29' }} spoken="čtvrtek 29. října" title="Svoboda 7:30" onPress={() => undefined} expanded={false} />);
+  const open = await renderNative(<DateRow when="today" tile={{ label: 'ČT', number: '29' }} spoken="čtvrtek 29. října" title="Svoboda 7:30" onPress={() => undefined} expanded />);
+  const plain = await renderNative(<DateRow when="today" tile={{ label: 'ČT', number: '29' }} spoken="čtvrtek 29. října" title="Svoboda 7:30" />);
+
+  expect(byLabel(closed, 'čtvrtek 29. října')?.props.accessibilityState).toEqual({ expanded: false });
+  expect(byLabel(open, 'čtvrtek 29. října')?.props.accessibilityState).toEqual({ expanded: true });
+  expect(byLabel(plain, 'čtvrtek 29. října')?.props.accessibilityState).toBeUndefined();
+
+  const selected = await renderNative(<MonthGrid title="Říjen" weekdays={weekdays} leadingBlanks={0} note="Věta." reader="days" days={[{ key: 'a', number: '1', look: 'agreed', spoken: 'den a', onPress: () => undefined, selected: true }, { key: 'b', number: '2', look: null, spoken: 'den b' }]} />);
+
+  expect(byLabel(selected, 'den a')?.props.accessibilityState).toEqual({ expanded: true });
+  expect(byLabel(selected, 'den b')?.props.accessibilityState).toBeUndefined();
+});
+
+it('měsíc: číslo dne se při velkém písmu nezvětšuje nad míru, do které se vejde do kruhu dne, a zůstane na jednom řádku', async () => {
+  const month = await renderNative(<MonthGrid title="Listopad 2026" weekdays={weekdays} leadingBlanks={6} note="Věta." reader="days" days={monthDays} />);
+  const numbers = byType(month, 'Text').filter((node) => ['1', '2'].includes(String(node.children[0])));
+
+  expect(numbers.map((node) => [node.props.numberOfLines, node.props.maxFontSizeMultiplier])).toEqual([[1, 1.3], [1, 1.3]]);
 });

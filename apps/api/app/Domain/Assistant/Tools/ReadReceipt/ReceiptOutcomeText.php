@@ -118,6 +118,7 @@ final class ReceiptOutcomeText
 
     private const array TEXTS = [
         Receipts::NOT_A_RECEIPT => 'Na fotce není účtenka ani faktura za nákup, náklad se nezapsal.',
+        Receipts::OWN_DOCUMENT => 'Doklad na fotce vystavila sama firma (dodavatel má její IČO), není to nákup. Náklad se nezapsal ani nezměnil.',
         Receipts::UNREADABLE => 'Účtenku z fotky se nepodařilo přečíst, náklad se nezapsal. Požádej řemeslníka o ostřejší fotku celé účtenky.',
         // TODO(#325): mobil převede fotku z iPhonu (HEIC) při nahrání na JPEG; do té doby jen tahle rada.
         Receipts::UNSUPPORTED_IMAGE => 'Tenhle formát fotky (třeba HEIC z iPhonu) zatím přečíst neumím, náklad se nezapsal. Požádej řemeslníka o fotku jako JPEG nebo snímek obrazovky.',

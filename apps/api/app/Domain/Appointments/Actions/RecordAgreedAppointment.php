@@ -5,7 +5,6 @@ namespace App\Domain\Appointments\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\Rejection;
@@ -27,7 +26,6 @@ use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Proposer;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
-use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Support\Time\TimeRange;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -113,7 +111,8 @@ final readonly class RecordAgreedAppointment implements Action, ConcernsCustomer
      */
     private function created(ActionContext $context, Party $party, string $worker, AppointmentKind $kind): array
     {
-        $job = AggregateLookup::find(Job::class, $this->jobId);
+        // Zámek zákazníka a zakázky: souběžný výmaz zákazníka (#296) zakázku nejdřív uzavře a termín se odmítne.
+        $job = JobCustomer::share($this->jobId);
         $party->authorize($context->actor, $job);
         app(OpenJob::class)->require($job);
         [$times, $deadline] = app(OfferedTimes::class)->agreed($party, $worker, $kind, $this->during);

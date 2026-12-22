@@ -76,6 +76,20 @@ final class OtherToldTestEvent extends ToldTestEvent
     }
 }
 
+/** Typ, který proti kontraktu vrací i pole jádra. */
+final class OverridingToldTestEvent extends ToldTestEvent
+{
+    public function name(): string
+    {
+        return 'test.told_overriding';
+    }
+
+    public function toldFacts(array $events): array
+    {
+        return array_map(fn (array $facts) => [...$facts, 'done_at' => 'nikdy', 'done_by' => 'Bára'], parent::toldFacts($events));
+    }
+}
+
 /** Jedna akce, která zapíše dvě přihlášené události. */
 final readonly class ToldTwiceTestAction implements Action, Free
 {
@@ -133,7 +147,7 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     ToldTestEvent::$failing = [];
     ToldTestEvent::$calls = [];
-    app()->tag([ToldTestEvent::class, OtherToldTestEvent::class], EventsServiceProvider::TYPES);
+    app()->tag([ToldTestEvent::class, OtherToldTestEvent::class, OverridingToldTestEvent::class], EventsServiceProvider::TYPES);
     app()->tag([ToldTestCommand::class], ProposalsServiceProvider::COMMANDS);
     // Registry jsou singletony: po přidání typu se sestaví znovu. Druh záznamu drží registr typů a subjekt tahu registr druhů.
     foreach ([EventTypes::class, EntryKinds::class, TurnSubjects::class] as $registry) {
@@ -307,9 +321,25 @@ it('v dalším tahu Bára o úkonu ví z historie i s časem úkonu; vstupem tah
     $inputs = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
 
     expect(TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'])->toEqual([
-        ['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00', 'tradesman_in_app' => ['done_at' => doneAt($event), 'action' => 'day_left_free', 'day' => '2026-11-11']],
+        ['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00', 'tradesman_in_app' => ['done_by' => AppActionKind::DONE_BY_TRADESMAN, 'done_at' => doneAt($event), 'action' => 'day_left_free', 'day' => '2026-11-11']],
     ])->and(array_column($inputs, 'body'))->toBe(['Co je nového?']);
 });
+
+it('každý typ úkonu začíná sdělením, že ho udělal řemeslník a ne Bára; typ ho nepřepíše ani nevynechá', function (string $type, string $action) {
+    Appointments::ok(CompanyActions::run($this->scene->company, toldAction(type: $type), actor: $this->scene->tradesman()));
+    Turns::drainEvents();
+    $told = nextConversation($this->scene)['history'][0]['tradesman_in_app'];
+
+    // Na pořadí záleží: sdělení čte model dřív než úkon.
+    expect(array_keys($told))->toBe(['done_by', 'done_at', 'action', 'day'])
+        ->and($told['done_by'])->toBe('Tohle udělal řemeslník sám v aplikaci. Ty jsi to neudělala a nikdo tě o to nežádal.')
+        ->and($told['done_at'])->not->toBe('nikdy')
+        ->and($told['action'])->toBe($action);
+})->with([
+    'první typ' => [ToldTestEvent::class, 'day_left_free'],
+    'druhý typ' => [OtherToldTestEvent::class, 'day_taken'],
+    'typ, který vrací i pole jádra' => [OverridingToldTestEvent::class, 'day_left_free'],
+]);
 
 it('úkon nejsou jeho slova: nejsou v nich v tomto tahu ani v dřívějších', function () {
     TradesmanTurns::ask($this->scene, 'Ve středu mám volno.', [Reply::withText('Dobře.')]);

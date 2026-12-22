@@ -23,6 +23,7 @@ use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Proposals\AcceptSignatures;
@@ -70,7 +71,13 @@ final class Rules
     ): Result {
         $rule = new AgreeRule($kind, $scopeType, $scopeId, $sentence, $origin, $params, supersedes: $supersedes);
 
-        return self::signs($rule) ? self::agreeSigned($company, $rule) : CompanyActions::run($company, $rule, actor: $actor ?? self::tradesman($company));
+        if (self::signs($rule)) {
+            return $actor === null
+                ? self::agreeSigned($company, $rule)
+                : throw new LogicException('Dohodu, která chce podpis, podepisuje v testech řemeslník z agreeSigned(); jiného aktéra pošli přímo přes Actions.');
+        }
+
+        return CompanyActions::run($company, $rule, actor: $actor ?? self::tradesman($company));
     }
 
     /** Dohoda, kterou řemeslník podepsal skutečným klíčem svého zařízení, jako po schválené kartě (#1617). */

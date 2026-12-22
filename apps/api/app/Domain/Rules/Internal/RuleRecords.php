@@ -17,7 +17,6 @@ use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleState;
 use App\Domain\Rules\RuleVersion;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,7 +24,7 @@ use Illuminate\Support\Facades\DB;
  * zámek rozsahu, teprve potom čas zápisu a zámky řádků (review #1431 kolo 3 L1); jinak by souběžný zápis mohl dostat
  * čas před verzí, kterou pak ukončuje, nebo by se dva zápisy zablokovaly navzájem. Zápisy na stejném druhu a rozsahu
  * jdou za sebou (zámek rozsahu), takže kontrola vynucené dohody na stejné úrovni vidí i souběžnou;
- * `EXCLUDE` v databázi je pojistka. Druh, jehož dohodu kód čte pod vlastním zámkem ({@see LocksBeforeAgreement}),
+ * `EXCLUDE` v databázi je pojistka ({@see RuleConflicts}). Druh, jehož dohodu kód čte pod vlastním zámkem ({@see LocksBeforeAgreement}),
  * si ho vezme před řádkem a zámkem rozsahu té dohody. Každý zápis zaznamená `rule.agreed`, ukončení `rule.ended`.
  */
 final class RuleRecords
@@ -43,7 +42,7 @@ final class RuleRecords
         RuleLocks::kind($context, $draft->kind);
         RuleLocks::scope($context, $draft->kind->name(), $draft->scopeType, $draft->scopeId);
         $now = CarbonImmutable::now();
-        self::refuseConflict($draft, $now, null);
+        RuleConflicts::refuse($draft, $now, null);
         self::endContradicted($context, $draft, null, $now, $ends);
 
         $rule = Rule::query()->create(['state' => RuleState::Active, 'version' => 1]);
@@ -79,7 +78,7 @@ final class RuleRecords
             throw new Rejection('supersede_other_scope', 'Nahradit jde jen dohodu na stejné úrovni.');
         }
         AgreementRelation::requireReplaces($draft->kind, $draft->params, self::paramsOf($old));
-        self::refuseConflict($draft, $now, $old->id);
+        RuleConflicts::refuse($draft, $now, $old->id);
         self::endContradicted($context, $draft, $old->id, $now, $ends);
 
         return self::replace($context, $rule, $old, $draft, $now);
@@ -91,7 +90,8 @@ final class RuleRecords
      * dohoda stejného druhu se stejnými parametry, verze se jen ukončí a platí ta cílová. S jinými
      * parametry je to `merge_rule_conflict` a transakce akce se celá vrátí; `EXCLUDE` je pojistka. Dohoda sloučeného,
      * jejíž verze se jen ukončí, skončí celá ({@see self::close()}). Odmítnutí nabídne i ukončení jedné z dohod (Bára ho
-     * navrhne nástrojem `end_rule`, #1616). Odporující dohody ({@see AgreementRelation::Contradicts}) sloučení neukončí: platí obě a rozhoduje novější (review #1431 kolo 3 L2).
+     * navrhne nástrojem `end_rule`, #1616). Odporující dohody
+     * ({@see AgreementRelation::Contradicts}) sloučení neukončí: platí obě a rozhoduje novější (review #1431 kolo 3 L2).
      *
      * @throws Rejection `rule_version_not_current`, `merge_rule_conflict`
      */
@@ -104,7 +104,7 @@ final class RuleRecords
         if ($rule->state !== RuleState::Active || ! self::open($old->id)) {
             throw new Rejection('rule_version_not_current', 'Dohoda jednoho z lidí se mezitím změnila. Zkus je sloučit znovu.');
         }
-        $conflicting = self::conflicting($draft, $now, null)?->selectRaw('params = ?::jsonb as same', [$old->params])->first();
+        $conflicting = RuleConflicts::existing($draft, $now, null)?->selectRaw('params = ?::jsonb as same', [$old->params])->first();
         if ($conflicting === null) {
             self::replace($context, $rule, $old, $draft, $now);
 
@@ -255,42 +255,6 @@ final class RuleRecords
         ]);
 
         return ['rule_id' => $rule->id, 'rule_version_id' => $version->id, 'version' => $rule->version];
-    }
-
-    /**
-     * Vynucená dohoda téhož druhu a tématu, která na stejné úrovni rozsahu platí od `$now` dál, je
-     * nabídka nahrazení: odmítnutí s jejím ID. Volné druhy se můžou překrývat. Stav dohody se
-     * tu (stejně jako v `EXCLUDE`) nečte, rozhoduje jen platnost verze: proto ukončení ({@see self::terminate()}) zavře `valid_during` platné verze.
-     *
-     * @throws Rejection
-     */
-    private static function refuseConflict(RuleDraft $draft, CarbonImmutable $now, ?string $superseded): void
-    {
-        $conflicting = self::conflicting($draft, $now, $superseded)?->value('id');
-
-        if (is_string($conflicting)) {
-            throw new Rejection('rule_conflict', 'Na stejné úrovni už platí dohoda stejného druhu. Chceš ji nahradit?', ['conflicting_rule_version_id' => $conflicting]);
-        }
-    }
-
-    /**
-     * Dotaz na vynucenou verzi téhož druhu a tématu, která na rozsahu návrhu platí od `$now` dál; u volného
-     * druhu `null`, ty se můžou překrývat. Téma porovná stejná funkce jako `EXCLUDE` (`rule_version_topic()`, #260):
-     * zákazy různých témat platí vedle sebe.
-     */
-    private static function conflicting(RuleDraft $draft, CarbonImmutable $now, ?string $superseded): ?Builder
-    {
-        if (! $draft->kind->enforced()) {
-            return null;
-        }
-
-        return DB::table('rule_versions')
-            ->where('kind', $draft->kind->name())
-            ->where('scope_type', $draft->scopeType)
-            ->where('scope_id', $draft->scopeId)
-            ->whereRaw('rule_version_topic(params) = rule_version_topic(?::jsonb)', [json_encode((object) $draft->params, JSON_THROW_ON_ERROR)])
-            ->whereRaw("valid_during && tstzrange(?, null, '[)')", [$now->toIso8601ZuluString('microsecond')])
-            ->when($superseded !== null, fn ($query) => $query->where('id', '<>', $superseded));
     }
 
     private static function open(string $versionId): bool

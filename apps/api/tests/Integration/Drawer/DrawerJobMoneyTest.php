@@ -1,0 +1,169 @@
+<?php
+
+use App\Domain\Actions\Actor;
+use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Actions\ReversePayment;
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\EditQuote;
+use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Actions\WithdrawQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Quote;
+use App\Domain\Units\Unit;
+use App\Domain\Users\AccessTokens;
+use App\Models\User;
+use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Actions\IssueDocumentContent;
+use Tests\Support\ApiContract;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\PersonDocuments;
+use Tests\Support\Jobs;
+use Tests\Support\Quotes;
+use Tests\Support\Users\SignIns;
+
+/*
+ * Šev 1 (#293): detail zakázky nese `money` do hlavičky (návrh 25b: „Nabídka 12 546 Kč“, „Zaplaceno 0 Kč“).
+ *
+ * | Situace | `money` |
+ * |---|---|
+ * | nic, nebo jen koncept nabídky a faktury | nabídka `null`, zaplaceno 0 |
+ * | odeslaná nabídka 7 000 Kč a nad ní neodeslaná úprava | 700 000, `sent` |
+ * | po odeslání druhé nabídky (vícepráce) 1 234,56 Kč | druhá nabídka |
+ * | druhá nabídka stažená nebo odmítnutá | pořád druhá, `withdrawn` / `declined` |
+ * | poslední den platnosti 5. 12., 22:30 UTC / 23:30 UTC | `sent` / `lapsed` (v Praze už 6. 12.) |
+ * | dvě faktury: na jednu 1 000 Kč a 500,50 Kč, na druhou celá 1 200 Kč, stornovaná 300 Kč | zaplaceno 270 050 |
+ * | dobropis k zaplacené faktuře | zaplaceno se nemění |
+ * | platba faktury jiné zakázky nebo faktury bez zakázky | nepočítá se |
+ * | člen firmy | `null` |
+ * | Bára (`get_record`) | `money` nedostane |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    $this->travelTo('2026-11-10 09:00:00');
+    ['token' => $this->token, 'company' => $this->company, 'user' => $this->user] = CompanyDetailsApi::owner($this);
+    $this->firm = Companies::find($this->company);
+    $this->tradesman = Actor::tradesman($this->company, $this->user->id);
+    $this->job = DocumentDrafts::job($this->firm);
+    $this->content = fn (int $price) => new QuoteContent([new QuoteLine('Práce', '1.000', Unit::Hour, $price, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05');
+    $this->quote = function (int $price): string {
+        $id = CompanyActions::run($this->firm, new CreateQuote($this->job, ($this->content)($price)))->data['quote_id'];
+        expect(Quotes::run($this->firm, SendQuote::direct($id, 1))->ok())->toBeTrue();
+
+        return $id;
+    };
+    $this->issue = function (int $payable, ?string $job = null): string {
+        $id = DocumentDrafts::create($this->firm, job: $job ?? $this->job);
+        expect(CompanyActions::run($this->firm, new IssueDocumentContent($id, lumpSum: $payable))->ok())->toBeTrue();
+
+        return $id;
+    };
+    $this->pay = function (string $invoice, ?int $amount): string {
+        $result = CompanyActions::run($this->firm, new RecordManualPayment($invoice, $amount), actor: $this->tradesman);
+        expect($result->ok())->toBeTrue((string) $result->reason);
+
+        return (string) $result->data['payment_id'];
+    };
+    $this->detail = fn (?string $token = null, ?string $company = null) => $this->withToken($token ?? $this->token)
+        ->getJson('/api/companies/'.($company ?? $this->company)."/drawer/records/jobs/{$this->job}");
+    $this->money = function (): array {
+        $read = ($this->detail)()->assertOk();
+        ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
+
+        return $read->json('money');
+    };
+});
+
+it('bez odeslané nabídky a bez plateb: nabídka null a zaplaceno nula, koncepty se nepočítají', function () {
+    CompanyActions::run($this->firm, new CreateQuote($this->job, ($this->content)(700000)));
+    DocumentDrafts::create($this->firm, job: $this->job);
+
+    expect(($this->money)())->toBe(['currency' => 'CZK', 'quote' => null, 'paid_hellers' => 0]);
+});
+
+it('nabídka je poslední odeslaná verze, ne rozpracovaná úprava; po odeslání druhé nabídky ta druhá', function () {
+    $first = ($this->quote)(700000);
+    expect(CompanyActions::run($this->firm, new EditQuote($first, 2, ($this->content)(900000)))->ok())->toBeTrue()
+        ->and(($this->money)()['quote'])->toBe(['address' => "quotes/{$first}", 'payable_hellers' => 700000, 'state' => 'sent']);
+
+    $this->travelTo('2026-11-11 09:00:00');
+    $second = ($this->quote)(123456);
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$second}", 'payable_hellers' => 123456, 'state' => 'sent']);
+});
+
+it('naposledy založená nabídka se ukáže i stažená nebo odmítnutá, starší odeslaná ji nenahradí', function () {
+    ($this->quote)(700000);
+    $this->travelTo('2026-11-11 09:00:00');
+    $second = ($this->quote)(123456);
+
+    expect(Quotes::run($this->firm, new WithdrawQuote($second, 2))->ok())->toBeTrue()
+        ->and(($this->money)()['quote'])->toBe(['address' => "quotes/{$second}", 'payable_hellers' => 123456, 'state' => 'withdrawn']);
+
+    Quotes::setState($this->firm, $second, Quote::DECLINED);
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$second}", 'payable_hellers' => 123456, 'state' => 'declined']);
+});
+
+it('platnost nabídky končí dnem firmy, ne dnem UTC', function () {
+    ($this->quote)(700000);
+
+    $this->travelTo('2026-12-05 22:30:00');
+    expect(($this->money)()['quote']['state'])->toBe('sent');
+
+    $this->travelTo('2026-12-05 23:30:00');
+    expect(($this->money)()['quote']['state'])->toBe('lapsed');
+});
+
+it('zaplaceno sečte částečné i celé platby všech faktur zakázky, stornovanou ne a dobropis ho nemění', function () {
+    $a = ($this->issue)(237500);
+    $b = ($this->issue)(120000);
+    ($this->pay)($a, 100000);
+    ($this->pay)($a, 50050);
+    ($this->pay)($b, null);
+    $reversed = ($this->pay)($a, 30000);
+    expect(($this->money)()['paid_hellers'])->toBe(300050)
+        ->and(CompanyActions::run($this->firm, new ReversePayment($reversed), actor: $this->tradesman)->ok())->toBeTrue()
+        ->and(($this->money)()['paid_hellers'])->toBe(270050);
+
+    expect(CreditNotes::issue($this->firm, $b, [CreditNotes::amount(1, 20000)], -20000)->ok())->toBeTrue()
+        ->and(($this->money)()['paid_hellers'])->toBe(270050);
+});
+
+it('platba faktury jiné zakázky ani faktury bez zakázky se do zakázky nepočítá', function () {
+    $customer = Jobs::load($this->firm, $this->job)->customer_person_id;
+    ($this->pay)(($this->issue)(10000), null);
+    ($this->pay)(($this->issue)(20000, Jobs::create($this->firm, $customer, 'Dveře')), null);
+    $loose = ($this->issue)(40000);
+    ($this->pay)($loose, null);
+    PersonDocuments::move($this->firm, $loose, $customer);
+
+    expect(($this->money)()['paid_hellers'])->toBe(10000);
+});
+
+it('člen firmy peníze nevidí a jiná firma dostane 404', function () {
+    ($this->quote)(700000);
+    $memberToken = SignIns::newUser($this);
+    Companies::addMember($this->firm, (new User)->forceFill(['id' => (string) app(AccessTokens::class)->userId($memberToken)]), 'member');
+    $other = CompanyDetailsApi::owner($this);
+
+    $read = ($this->detail)($memberToken)->assertOk();
+    ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
+    expect($read->json('money'))->toBeNull()
+        ->and($read->json('address'))->toBe("jobs/{$this->job}");
+    ($this->detail)($other['token'], $other['company'])->assertNotFound();
+});
+
+it('čtení zakázky pro Báru se nemění: money v něm není', function () {
+    $record = CompanyContext::run($this->company, fn () => app(RecordKinds::class)->read((new RecordAddress(JobsRecordKind::NAME, $this->job))->toString(), $this->tradesman));
+
+    expect($record)->toHaveKey('title')->not->toHaveKey('money');
+});

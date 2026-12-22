@@ -912,7 +912,7 @@
         "/companies/{company}": {
             "get": {
                 "operationId": "companies.show",
-                "summary": "Firma, ve kter\u00e9 m\u00e1 p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel aktivn\u00ed \u010dlenstv\u00ed, a jeho role v n\u00ed",
+                "summary": "Firma, ve kter\u00e9 m\u00e1 p\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel aktivn\u00ed \u010dlenstv\u00ed, jeho role v n\u00ed a par\u0165\u00e1k firmy",
                 "tags": [
                     "Company"
                 ],
@@ -3369,7 +3369,7 @@
         "/companies/{company}/drawer/records/jobs/{job}": {
             "get": {
                 "operationId": "companies.drawer.records.jobs.show",
-                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`status` je stav zak\u00e1zky, `close_reason` a `close_note` d\u016fvod u ztracen\u00e9 nebo zru\u0161en\u00e9.\n`sentence`, `progress`, `quoted_at` a `muted` jsou do hlavi\u010dky, stejn\u00e9 jako v \u0159\u00e1dku v\u00fdpisu\n(v\u011bta, pr\u016fb\u011bh a `quoted_at` jsou `null` a `muted` je `false` u uzav\u0159en\u00e9 zak\u00e1zky). `customer` a `contacts` nesou adresy z\u00e1znam\u016f lid\u00ed, `visits` nejv\u00fd\u0161 dvacet\nnejnov\u011bj\u0161\u00edch n\u00e1v\u0161t\u011bv toho, kdo \u010dte (`visits_count` je po\u010det v\u0161ech). `room_id` je m\u00edstnost z\u00e1kazn\u00edka,\nkam vede \u201eDo m\u00edstnosti\u201c; `null`, dokud z\u00e1kazn\u00edk nenapsal. `work_balance` (jen vlastn\u00edk, jinak `null`) je vyfakturov\u00e1no,\nn\u00e1klady a \u201ezb\u00fdv\u00e1 na pr\u00e1ci\u201c v hal\u00e9\u0159\u00edch CZK (`remaining_hellers` z\u00e1porn\u00e9, kdy\u017e n\u00e1klady p\u0159evy\u0161uj\u00ed vyfakturovan\u00e9),\n`basis` je z\u00e1klad (`without_vat` u pl\u00e1tce DPH, `with_vat` u nepl\u00e1tce), `nothing_invoiced` p\u0159\u00edznak, \u017ee nic nevyfakturov\u00e1no,\n`complete` a `gaps` ne\u00fapln\u00e9 podklady, `other_currencies` n\u00e1klady v jin\u00fdch m\u011bn\u00e1ch zvl\u00e1\u0161\u0165. P\u0159ehled je pro \u0159emesln\u00edka, ne pro dan\u011b.\nZak\u00e1zka jin\u00e9 firmy je 404.",
+                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`status` je stav zak\u00e1zky, `close_reason` a `close_note` d\u016fvod u ztracen\u00e9 nebo zru\u0161en\u00e9.\n`sentence`, `progress`, `quoted_at` a `muted` jsou do hlavi\u010dky, stejn\u00e9 jako v \u0159\u00e1dku v\u00fdpisu\n(v\u011bta, pr\u016fb\u011bh a `quoted_at` jsou `null` a `muted` je `false` u uzav\u0159en\u00e9 zak\u00e1zky). `customer` a `contacts` nesou adresy z\u00e1znam\u016f lid\u00ed, `visits` nejv\u00fd\u0161 dvacet\nnejnov\u011bj\u0161\u00edch n\u00e1v\u0161t\u011bv toho, kdo \u010dte (`visits_count` je po\u010det v\u0161ech). `room_id` je m\u00edstnost z\u00e1kazn\u00edka,\nkam vede \u201eDo m\u00edstnosti\u201c; `null`, dokud z\u00e1kazn\u00edk nenapsal. `work_balance` (jen vlastn\u00edk, jinak `null`) je vyfakturov\u00e1no,\nn\u00e1klady a \u201ezb\u00fdv\u00e1 na pr\u00e1ci\u201c v hal\u00e9\u0159\u00edch CZK (`remaining_hellers` z\u00e1porn\u00e9, kdy\u017e n\u00e1klady p\u0159evy\u0161uj\u00ed vyfakturovan\u00e9),\n`basis` je z\u00e1klad (`without_vat` u pl\u00e1tce DPH, `with_vat` u nepl\u00e1tce), `nothing_invoiced` p\u0159\u00edznak, \u017ee nic nevyfakturov\u00e1no,\n`complete` a `gaps` ne\u00fapln\u00e9 podklady, `other_currencies` n\u00e1klady v jin\u00fdch m\u011bn\u00e1ch zvl\u00e1\u0161\u0165. P\u0159ehled je pro \u0159emesln\u00edka, ne pro dan\u011b.\n`money` (jen vlastn\u00edk, jinak `null`) je naposledy zalo\u017een\u00e1 z odeslan\u00fdch nab\u00eddek a kolik je na faktur\u00e1ch zak\u00e1zky zaplaceno, v hal\u00e9\u0159\u00edch s DPH.\nZak\u00e1zka jin\u00e9 firmy je 404.",
                 "summary": "Cel\u00e1 zak\u00e1zka: stav, v\u011bta stavu, pr\u016fb\u011bh, z\u00e1kazn\u00edk, kontakty, n\u00e1v\u0161t\u011bvy a m\u00edstnost z\u00e1kazn\u00edka",
                 "tags": [
                     "DrawerRecords"
@@ -3939,6 +3939,277 @@
                                             "$ref": "#/components/schemas/Rejection"
                                         }
                                     ]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/exports": {
+            "post": {
+                "operationId": "companies.exports.start",
+                "description": "Archiv se skl\u00e1d\u00e1 na pozad\u00ed, odpov\u011b\u010f je export ve stavu `preparing`; jak je na tom, \u0159\u00edk\u00e1\n`GET \u2026/exports/{export}`. Kdy\u017e se export firmy u\u017e p\u0159ipravuje, druh\u00fd nevznikne a vr\u00e1t\u00ed se ten b\u011b\u017e\u00edc\u00ed.",
+                "summary": "Spust\u00ed export v\u0161ech dat firmy",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`CompanyExportResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyExportResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "companies.exports.latest",
+                "summary": "Posledn\u00ed export firmy; `latest` je `null`, kdy\u017e firma o \u017e\u00e1dn\u00fd ne\u017e\u00e1dala",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "latest": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/CompanyExportResource"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "latest"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/exports/{export}": {
+            "get": {
+                "operationId": "companies.exports.show",
+                "description": "`state` je `preparing`, dokud se archiv skl\u00e1d\u00e1, `ready`, kdy\u017e jde st\u00e1hnout, `expired` po 24 hodin\u00e1ch a `failed`,\nkdy\u017e se slo\u017eit nepoda\u0159il nebo se p\u0159ipravuje d\u00e9le ne\u017e 2 hodiny. `download_url` m\u00e1 jen `ready`: podepsan\u00e1 adresa\narchivu, kter\u00e1 plat\u00ed do `expires_at` a stahuje se s p\u0159ihl\u00e1\u0161en\u00edm jako ostatn\u00ed adresy API. `missing` je po\u010det v\u011bc\u00ed,\nkter\u00e9 se do archivu nedostaly; vyjmenov\u00e1v\u00e1 je soubor `missing.txt` v n\u011bm.",
+                "summary": "Jak je export na tom",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "export",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`CompanyExportResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyExportResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/exports/{export}/archive": {
+            "get": {
+                "operationId": "companies.exports.archive",
+                "description": "Adresa bez platn\u00e9ho podpisu je 404, stejn\u011b jako export jin\u00e9 firmy. Po 24 hodin\u00e1ch je odpov\u011b\u010f 410 s k\u00f3dem\n`export_expired` a archiv se ma\u017ee; nov\u00e1 data p\u0159iprav\u00ed nov\u00fd export.",
+                "summary": "Archiv exportu (ZIP) podle odkazu z `download_url`",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "export",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/zip": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Content-Disposition": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "example": "attachment; filename=.zip"
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "code": {
+                                            "type": "string",
+                                            "const": "export_expired"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Odkaz ke sta\u017een\u00ed platil 24 hodin a u\u017e vypr\u0161el. P\u0159iprav si data znovu."
+                                        }
+                                    },
+                                    "required": [
+                                        "code",
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
                                 }
                             }
                         }
@@ -6125,7 +6396,7 @@
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
-                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;\np\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele rod ne\u017e\u00e1d\u00e1.\nMus\u00ed poslat v\u0161echny souhlasy s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl, a verzi\na otisk text\u016f obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.\nDokumenty k p\u0159e\u010dten\u00ed, kter\u00e9 obrazovka registrace nab\u00eddla odkazem (`documents`) a kter\u00e9 si\nu\u017eivatel otev\u0159el (`opened_documents`), po\u0161le s verz\u00ed a otiskem zn\u011bn\u00ed; server zap\u00ed\u0161e jejich\nzobrazen\u00ed a registraci kv\u016fli nim neodm\u00edtne.\nKdy\u017e zn\u011bn\u00ed nen\u00ed aktu\u00e1ln\u00ed, dostane `consents_outdated` a m\u00e1 ho na\u010d\u00edst znovu. Ve v\u0161ech\nt\u0159ech p\u0159\u00edpadech k\u00f3d z SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
+                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;\np\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele rod ne\u017e\u00e1d\u00e1.\nNov\u00fd u\u017eivatel s telefonem mus\u00ed poslat i e-mail (`email`), jinak dostane `email_required`;\nneplatn\u00fd e-mail vr\u00e1t\u00ed `invalid_email` je\u0161t\u011b p\u0159ed kontrolou souhlas\u016f. E-mail se neov\u011b\u0159uje\na nep\u0159ihla\u0161uje se j\u00edm.\nMus\u00ed poslat v\u0161echny souhlasy s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl, a verzi\na otisk text\u016f obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.\nDokumenty k p\u0159e\u010dten\u00ed, kter\u00e9 obrazovka registrace nab\u00eddla odkazem (`documents`) a kter\u00e9 si\nu\u017eivatel otev\u0159el (`opened_documents`), po\u0161le s verz\u00ed a otiskem zn\u011bn\u00ed; server zap\u00ed\u0161e jejich\nzobrazen\u00ed a registraci kv\u016fli nim neodm\u00edtne.\nKdy\u017e zn\u011bn\u00ed nen\u00ed aktu\u00e1ln\u00ed, dostane `consents_outdated` a m\u00e1 ho na\u010d\u00edst znovu. Ve v\u0161ech\nt\u011bchto p\u0159\u00edpadech k\u00f3d z SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
                 "summary": "P\u0159ihl\u00e1\u0161en\u00ed \u010di registrace (telefon s k\u00f3dem z SMS, Apple, Google)",
                 "tags": [
                     "SignIn"
@@ -7318,6 +7589,50 @@
                 ],
                 "title": "CompanyDetailsResource"
             },
+            "CompanyExportResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "preparing",
+                            "ready",
+                            "expired",
+                            "failed"
+                        ]
+                    },
+                    "requested_at": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "download_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "missing": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "state",
+                    "requested_at",
+                    "expires_at",
+                    "download_url",
+                    "missing"
+                ],
+                "title": "CompanyExportResource"
+            },
             "CompanyMembershipResource": {
                 "type": "object",
                 "properties": {
@@ -7333,12 +7648,67 @@
                             "owner",
                             "member"
                         ]
+                    },
+                    "assistant": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "gender": {
+                                "type": "string",
+                                "enum": [
+                                    "female",
+                                    "male"
+                                ]
+                            },
+                            "forms": {
+                                "type": "object",
+                                "properties": {
+                                    "genitive": {
+                                        "type": "string"
+                                    },
+                                    "dative": {
+                                        "type": "string"
+                                    },
+                                    "accusative": {
+                                        "type": "string"
+                                    },
+                                    "instrumental": {
+                                        "type": "string"
+                                    },
+                                    "possessive_plural": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "genitive",
+                                    "dative",
+                                    "accusative",
+                                    "instrumental",
+                                    "possessive_plural"
+                                ]
+                            },
+                            "sample_url": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "gender",
+                            "forms",
+                            "sample_url"
+                        ]
                     }
                 },
                 "required": [
                     "id",
                     "name",
-                    "role"
+                    "role",
+                    "assistant"
                 ],
                 "title": "CompanyMembershipResource"
             },
@@ -7736,6 +8106,21 @@
                         "type": "string",
                         "description": "Ve\u0159ejn\u00fd kl\u00ed\u010d P-256 pro podpis pen\u011b\u017en\u00edch akc\u00ed: base64 SubjectPublicKeyInfo (DER). Bez pole se kl\u00ed\u010d nem\u011bn\u00ed.",
                         "maxLength": 1024
+                    },
+                    "live_activity_token": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Tokeny \u017eiv\u00e9 aktivity iPhonu s dal\u0161\u00ed zast\u00e1vkou (#495): b\u011b\u017e\u00edc\u00ed aktivity a pro spu\u0161t\u011bn\u00ed ze serveru. Bez pole\nse nem\u011bn\u00ed, `null` = nen\u00ed. Nepos\u00edlaj\u00ed se spolu s podpisov\u00fdm kl\u00ed\u010dem.",
+                        "maxLength": 4096
+                    },
+                    "live_activity_start_token": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 4096
                     }
                 },
                 "required": [
@@ -8778,6 +9163,51 @@
                             "gaps",
                             "other_currencies"
                         ]
+                    },
+                    "money": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "Nab\u00eddka a zaplaceno do hlavi\u010dky (#293) v hal\u00e9\u0159\u00edch s DPH; jen vlastn\u00edk, jinak `null`. `quote` je naposledy\nzalo\u017een\u00e1 z odeslan\u00fdch nab\u00eddek zak\u00e1zky (\u010d\u00e1stka posledn\u00ed odeslan\u00e9 verze, `null` bez \u010d\u00e1stky; `state` jak ji vid\u00ed z\u00e1kazn\u00edk:\n`sent`, `accepted`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`), `null`, dokud \u017e\u00e1dn\u00e1 neode\u0161la.\n`paid_hellers` jsou platn\u00e9 platby na v\u0161echny vystaven\u00e9 faktury zak\u00e1zky, bez stornovan\u00fdch.",
+                        "properties": {
+                            "currency": {
+                                "type": "string"
+                            },
+                            "quote": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "address": {
+                                        "type": "string"
+                                    },
+                                    "payable_hellers": {
+                                        "type": [
+                                            "integer",
+                                            "null"
+                                        ]
+                                    },
+                                    "state": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "address",
+                                    "payable_hellers",
+                                    "state"
+                                ]
+                            },
+                            "paid_hellers": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "currency",
+                            "quote",
+                            "paid_hellers"
+                        ]
                     }
                 },
                 "required": [
@@ -8797,7 +9227,8 @@
                     "visits_count",
                     "visits",
                     "room_id",
-                    "work_balance"
+                    "work_balance",
+                    "money"
                 ],
                 "title": "DrawerJobResource"
             },
@@ -9458,7 +9889,7 @@
                     },
                     "revisions": {
                         "type": "array",
-                        "description": "verze od prvn\u00ed: \u010d\u00edslo, \u010d\u00e1stka k \u00fahrad\u011b v hal\u00e9\u0159\u00edch, odesl\u00e1no (`null` u konceptu), p\u0159ijata z\u00e1kazn\u00edkem",
+                        "description": "verze od prvn\u00ed: \u010d\u00edslo, \u010d\u00e1stka k \u00fahrad\u011b v hal\u00e9\u0159\u00edch, odesl\u00e1no (`null` u konceptu), p\u0159ijata z\u00e1kazn\u00edkem, ID verze pro sta\u017een\u00ed PDF (`null`, dokud PDF nen\u00ed)",
                         "items": {
                             "type": "object",
                             "properties": {
@@ -9482,6 +9913,12 @@
                                 },
                                 "currency": {
                                     "type": "string"
+                                },
+                                "pdf_revision_id": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
                                 }
                             },
                             "required": [
@@ -9489,7 +9926,8 @@
                                 "sent_at",
                                 "accepted",
                                 "payable_hellers",
-                                "currency"
+                                "currency",
+                                "pdf_revision_id"
                             ]
                         }
                     },
@@ -12724,13 +13162,15 @@
                     "consents_required",
                     "consents_outdated",
                     "device_taken",
+                    "invalid_email",
                     "signing_key_exists",
                     "room_already_assigned",
                     "unreachable_channel",
                     "person_no_contact",
                     "person_unreachable",
                     "not_queued",
-                    "already_dispatched"
+                    "already_dispatched",
+                    "export_expired"
                 ],
                 "title": "RejectionCode"
             },
@@ -13588,6 +14028,14 @@
                             }
                         ]
                     },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Jen nov\u00fd u\u017eivatel; u registrace telefonem povinn\u00fd (`email_required`, #210). Tvar posoud\u00ed\nregistrace (`invalid_email`), p\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele e-mail ne\u010dte.",
+                        "maxLength": 254
+                    },
                     "device": {
                         "type": "object",
                         "properties": {
@@ -13773,7 +14221,7 @@
             },
             "StepChange": {
                 "type": "string",
-                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). `notebook_entry_added` B\u00e1ra zapsala z\u00e1znam do Z\u00e1pisn\u00edku, `notebook_entry_done` ho od\u0161krtla, `notebook_entry_reopened` vr\u00e1tila mezi otev\u0159en\u00e9, `notebook_entry_cancelled` zru\u0161ila (#299). N\u00e1klady (#1546, krok nese `cost_id` a \u010d\u00e1stku po zm\u011bn\u011b): `cost_recorded` B\u00e1ra zapsala n\u00e1klad z v\u011bty nebo \u00fa\u010dtenku z fotky, `cost_receipt_attached` dolo\u017eila \u00fa\u010dtenku k n\u00e1kladu, `cost_receipt_detached` ji od n\u00e1kladu odpojila, `cost_clarified` doplnila nejasn\u00e9 \u00fadaje, `cost_corrected` opravila jist\u00e9 \u00fadaje (i \u010d\u00e1stku podle \u00fa\u010dtenky), `cost_cancelled` n\u00e1klad zru\u0161ila a `cost_restored` ho obnovila. `access_revoked` B\u00e1ra na pokyn \u0159emesln\u00edka vypnula p\u0159\u00edstup; krok nese druh p\u0159\u00edstupu (`access`) (#1634). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). `notebook_entry_added` B\u00e1ra zapsala z\u00e1znam do Z\u00e1pisn\u00edku, `notebook_entry_done` ho od\u0161krtla, `notebook_entry_reopened` vr\u00e1tila mezi otev\u0159en\u00e9, `notebook_entry_cancelled` zru\u0161ila (#299). N\u00e1klady (#1546, krok nese `cost_id` a \u010d\u00e1stku po zm\u011bn\u011b): `cost_recorded` B\u00e1ra zapsala n\u00e1klad z v\u011bty nebo \u00fa\u010dtenku z fotky, `cost_receipt_attached` dolo\u017eila \u00fa\u010dtenku k n\u00e1kladu, `cost_receipt_detached` ji od n\u00e1kladu odpojila, `cost_clarified` doplnila nejasn\u00e9 \u00fadaje, `cost_corrected` opravila jist\u00e9 \u00fadaje (i \u010d\u00e1stku podle \u00fa\u010dtenky), `cost_cancelled` n\u00e1klad zru\u0161ila a `cost_restored` ho obnovila. `access_revoked` B\u00e1ra na pokyn \u0159emesln\u00edka vypnula p\u0159\u00edstup; krok nese druh p\u0159\u00edstupu (`access`) (#1634). `data_exported` B\u00e1ra p\u0159ipravila export dat firmy ke sta\u017een\u00ed; krok nese `export_id` (#71). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
                 "enum": [
                     "contact_refused",
                     "contact_allowed",
@@ -13804,7 +14252,8 @@
                     "cost_corrected",
                     "cost_cancelled",
                     "cost_restored",
-                    "access_revoked"
+                    "access_revoked",
+                    "data_exported"
                 ],
                 "title": "StepChange"
             },

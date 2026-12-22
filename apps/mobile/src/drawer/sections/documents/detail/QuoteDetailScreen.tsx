@@ -1,5 +1,6 @@
 import { useCallback, useState, type ComponentType } from 'react';
 import { Text, View } from 'react-native';
+import { OpenQuotePdf } from '@/documents/pdf/OpenQuotePdf';
 import { SharePortalLink } from '@/documents/share/SharePortalLink';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
@@ -10,7 +11,7 @@ import type { RecordOrigin } from '../../../records/row/recordOrigin';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { documentsSection } from '../documentsSection';
 import { detailStyles as styles, headerOf } from './detailParts';
-import { QuoteRevisions } from './QuoteRevisions';
+import { QuoteRevisions, type RevisionPdfProps } from './QuoteRevisions';
 import { QuoteStatus, quoteLead, quoteTitle } from './quoteHeader';
 import { quoteSteps } from './quoteSteps';
 import { useQuote, type Quote, type QuoteState } from './useQuote';
@@ -25,9 +26,9 @@ type ScreenProps = {
 
 /**
  * Detail nabídky `quoteId` firmy `companyId` (#292, návrh 34e): hlavička (stav, zákazník, částka a platnost), všechny verze
- * s částkou a příběh nabídky z jednoho čtení serveru (#1535). Odeslanou nabídku jde sdílet odkazem do portálu. V adrese je
- * jen ID, dokud se nenačte, je nadpis „Nabídka“. „Doklady“ vede do přihrádky Doklady, výsledek hledání (`origin`) vrací pilulka „Hledání“.
- * TODO(#292): PDF nabídky, až ho server dá (zatím je PDF jen u vystavených dokladů).
+ * s částkou a příběh nabídky z jednoho čtení serveru (#1535). Odeslanou nabídku jde sdílet odkazem do portálu a PDF
+ * verze otevřít (#1457). V adrese je jen ID, dokud se nenačte, je nadpis „Nabídka“. „Doklady“ vede do přihrádky Doklady,
+ * výsledek hledání (`origin`) vrací pilulka „Hledání“.
  */
 export function QuoteDetailScreen({ companyId, quoteId, origin }: ScreenProps) {
   const quote = useQuote(companyId, quoteId);
@@ -36,7 +37,9 @@ export function QuoteDetailScreen({ companyId, quoteId, origin }: ScreenProps) {
   // Stálá komponenta: překreslení rodiče (obnovení čtení) nesmí Sdílet odmontovat a ztratit mu stav.
   const Actions = useCallback(() => <SharePortalLink companyId={companyId} recordId={quoteId} />, [companyId, quoteId]);
 
-  return <QuoteDetailView quote={quote} year={now.getFullYear()} back={back} Actions={Actions} />;
+  const Pdf = useCallback((pdf: RevisionPdfProps) => <OpenQuotePdf companyId={companyId} {...pdf} titleHidden />, [companyId]);
+
+  return <QuoteDetailView quote={quote} year={now.getFullYear()} back={back} Actions={Actions} Pdf={Pdf} />;
 }
 
 type ViewProps = {
@@ -45,10 +48,12 @@ type ViewProps = {
   back: RecordBack;
   /** Akce nad nabídkou (Sdílet odkaz do portálu; v příbězích jen jeho podoba); komponenta, ne element, ať ji Storybook v argumentech neprochází. */
   Actions: ComponentType;
+  /** Otevření PDF verze; ze stejného důvodu komponenta. */
+  Pdf: ComponentType<RevisionPdfProps>;
 };
 
 /** Podoba detailu nabídky nad daty odkudkoli (obrazovka, Storybook). Koncept se nikomu neposlal, takže se nesdílí. */
-export function QuoteDetailView({ quote: { data, loading, failure, retry, retryable }, year, back, Actions }: ViewProps) {
+export function QuoteDetailView({ quote: { data, loading, failure, retry, retryable }, year, back, Actions, Pdf }: ViewProps) {
   return (
     <DrawerPage>
       <PageHeader {...quoteHeaderOf(data, year)} title={quoteTitle(data)} back={back} />
@@ -61,7 +66,7 @@ export function QuoteDetailView({ quote: { data, loading, failure, retry, retrya
             </View>
           )}
           {data.decline_customer_words === null ? null : <Text style={styles.note}>{texts.declinedWords(data.decline_customer_words)}</Text>}
-          <QuoteRevisions quote={data} year={year} />
+          <QuoteRevisions quote={data} year={year} Pdf={Pdf} />
           <QuoteStory quote={data} year={year} />
         </>
       )}

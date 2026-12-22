@@ -14,6 +14,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -38,6 +39,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | tentýž podpis podruhé, na tutéž i na jinou kartu | odmítnuto, žádná další dohoda |
  * | povolení peněz, nebo ve všem | karta chce podpis |
  * | „v penězích se zeptej“, povolení termínů nebo zpráv | karta podpis nechce |
+ * | neznámá oblast, neplatný vstup karty | podpis chce (raději navíc než chybět) |
  * | nepodepsaný zápis povolení peněz mimo kartu, i jako nahrazení „zeptej se“ | `signature_required`, dřívější dohoda platí dál |
  * | Bára s platným podpisem řemeslníka | odmítnuto |
  * | sloučení lidí | dohoda výsledného člověka zůstane podepsaná |
@@ -119,6 +121,11 @@ it('podpis chce jen karta, která povoluje peníze', function (array $params, bo
     'termíny: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'appointments'], false],
     'zprávy: sama' => [['level' => 'alone', 'area' => 'messages'], false],
 ]);
+
+it('co server nepozná, podpis chce: neznámá oblast i vstup, ze kterého dohoda nejde složit', function () {
+    expect(app(MessageAreas::class)->autonomySigned('unknown'))->toBeTrue()
+        ->and(app(AgreeRuleCommand::class)->requiresSignatureFor(['kind' => 'unknown', 'scope_type' => 'company', 'sentence' => 'Dělej to sama.']))->toBeTrue();
+});
 
 it('tentýž podpis podruhé neprojde, ani na tutéž kartu, ani na jinou', function () {
     $card = autonomyCard($this->scene, ['level' => 'do_and_tell', 'area' => 'money']);

@@ -114,6 +114,31 @@ final readonly class EntryDigest
     }
 
     /**
+     * Čeho se týká, co se stalo mimo rozhovor ({@see OutsideHistory::AFFECTS}): za každý seznam z {@see apart()} sjednocení
+     * přes jeho položky, bez opakování a v pořadí položek, pod klíčem seznamu s {@see OutsideHistory::AFFECTS_SUFFIX}.
+     * Seznam, jehož položky nic takového neříkají, ve výsledku chybí. Jde ke vstupu tahu, ne k záznamům historie: údaj,
+     * který úkon váže na Bářin záznam, jí úkon připsal a starší větu neopravil (přehrání #2241, kola 2 a 3).
+     *
+     * @param  array<string, list<mixed>>  $lists
+     * @return array<string, array<string, list<mixed>>>
+     */
+    public static function affected(array $lists): array
+    {
+        $affected = [];
+        foreach ($lists as $key => $items) {
+            foreach ($items as $item) {
+                $affects = is_array($item) ? $item[OutsideHistory::AFFECTS] ?? [] : [];
+                foreach (is_array($affects) ? $affects : [] as $what => $which) {
+                    $known = $affected[$key.OutsideHistory::AFFECTS_SUFFIX][$what] ?? [];
+                    $affected[$key.OutsideHistory::AFFECTS_SUFFIX][$what] = array_values(array_unique([...$known, ...(is_array($which) ? array_values($which) : [$which])], SORT_REGULAR));
+                }
+            }
+        }
+
+        return $affected;
+    }
+
+    /**
      * Znění nahrazené karty v historii jen jednou (#1717, review #2125 L2): když historie ukazuje výsledek předchůdce i se
      * zněním, nese ho tam a nástupce u `replaces` nechá jen `card_id`, který na ten záznam (`proposal_id`) odkazuje. Ve
      * vstupu tahu a v kontrole odpovědi `replaces.text` zůstává.

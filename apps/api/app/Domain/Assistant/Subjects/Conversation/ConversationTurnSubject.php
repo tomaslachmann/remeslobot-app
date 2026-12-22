@@ -95,6 +95,10 @@ final readonly class ConversationTurnSubject implements TurnSubject
             $answers = $this->cardAnswers->answers($entries);
             $facts = $this->digest->facts($entries);
             $outcomes = $this->cardAnswers->systemOutcomes($entries);
+            // Čeho se týká, co se stalo mimo rozhovor a je v historii tohoto tahu ({@see OutsideHistory::AFFECTS}): u posledního
+            // vstupu a před jeho poli, ať si Bára takový den nebo věc přečte, než o nich odpoví ze starší vlastní věty.
+            $last = $entries === [] ? null : $entries[array_key_last($entries)]->id;
+            $affected = $entries === [] ? [] : EntryDigest::affected($this->digest->apart($this->slice($entries[0]->seq)[1]->entries)[1]);
 
             // Výsledek karty od systému nese text a `id` pro tvrzení jen jako jeho odpověď na kartě (`said_on_card`, ADR 0049
             // zásada 9); jinak slova řemeslníka to nejsou (zásada 5).
@@ -102,7 +106,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
                 $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? $answers[$entry->id]['said_on_card'] ?? '', $entry->created_at,
                 $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null,
                 citable: in_array($entry->kind, $tradesman, true) || ($answers[$entry->id]['said_on_card'] ?? null) !== null,
-                facts: [...($facts[$entry->id] ?? []), ...(isset($outcomes[$entry->id]) ? ['outcome' => $outcomes[$entry->id]] : [])],
+                facts: [...($entry->id === $last ? $affected : []), ...($facts[$entry->id] ?? []), ...(isset($outcomes[$entry->id]) ? ['outcome' => $outcomes[$entry->id]] : [])],
             ), $entries), null);
         });
     }
@@ -155,7 +159,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $timezone = TurnClock::timezone()->name;
 
         return UserContext::run($turn->subjectId, function () use ($turn, $inputs, $timezone): array {
-            [, $slice] = $this->slice($inputs);
+            [, $slice] = $this->slice($this->firstSeq($inputs));
             $history = $this->digest->briefs($slice->entries, $timezone, citable: true);
             // Jeho slova jsou jeho zprávy a výsledek karty, který je jeho odpovědí na kartě: v historii s `citable` nesou `id` (#1828).
             $said = array_filter($history, fn (array $brief): bool => (($brief['author'] ?? null) === EntryAuthor::Tradesman->value || isset($brief['id'])) && is_string($brief['text'] ?? null) && is_string($brief['at'] ?? null));
@@ -183,17 +187,21 @@ final readonly class ConversationTurnSubject implements TurnSubject
      */
     private function history(TurnInputs $inputs, string $timezone): array
     {
-        [$summary, $slice] = $this->slice($inputs);
+        [$summary, $slice] = $this->slice($this->firstSeq($inputs));
 
         [$history, $outside] = $this->digest->history($slice->entries, $timezone);
 
         return [$summary, $history, $slice->omitted(), $outside];
     }
 
-    /** @return array{0: ConversationSummary|null, 1: SpokenSlice} použitelné shrnutí a výřez historie po něm ({@see history()}) */
-    private function slice(TurnInputs $inputs): array
+    private function firstSeq(TurnInputs $inputs): int
     {
-        $firstSeq = ConversationEntry::query()->whereKey($inputs->first()->id)->first()->seq ?? 0;
+        return ConversationEntry::query()->whereKey($inputs->first()->id)->first()->seq ?? 0;
+    }
+
+    /** @return array{0: ConversationSummary|null, 1: SpokenSlice} použitelné shrnutí a výřez historie před vstupem `$firstSeq` ({@see history()}) */
+    private function slice(int $firstSeq): array
+    {
         $summary = config()->boolean('ai.conversation_summary.enabled')
             ? ConversationSummary::query()->where('user_id', UserContext::active())->where('to_seq', '<', $firstSeq)->first()
             : null;

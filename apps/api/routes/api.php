@@ -169,6 +169,8 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.rooms.assignment.people.create');
         Route::post('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'assign'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name('companies.rooms.assignment');
+        Route::get('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'preview'])->whereUuid(['company', 'room'])
+            ->name('companies.rooms.assignment.preview');
         Route::delete('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'unassign'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name('companies.rooms.assignment.delete');
         // Napsat člověku (#1992): místnost člověka s kontaktem, která se při prvním otevření založí.

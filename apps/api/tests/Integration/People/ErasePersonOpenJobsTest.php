@@ -17,6 +17,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
@@ -49,6 +50,7 @@ use Tests\Support\Quotes;
  * | odkaz na nabídku, který čeká na ráno | stažený, ráno neodejde (`QuoteMessageTest`) |
  * | odeslaná nabídka, i u zrušené zakázky | odmítnutá; koncept zůstane |
  * | zakázka, kde je jen kontaktní osobou, a její termín | beze změny |
+ * | znovuotevření uzavřené zakázky a odeslání konceptu nabídky, i k dokončené | `person_erased` |
  * | zpráva zákazníkovi, karta, otázka, oznámení, zamyšlení Hlídače | nevznikne žádné, ani později z časovačů |
  */
 uses(CleanDatabase::class);
@@ -241,6 +243,28 @@ it('zákazník nedostane žádnou zprávu a řemeslník žádnou kartu ani zamy�
         ->and($new)->not->toBeEmpty()
         ->and($new->map(fn (AssistantCue $cue) => [$cue->status, $cue->drop_reason])->unique()->values()->all())->toBe([[CueStatus::Dropped, CueDropReason::SubjectClosed]]);
 })->with('kdo maže');
+
+it('uzavřenou zakázku vymazaného znovu neotevře řemeslník a koncept nabídky k ní neodejde', function (JobStatus $before, JobStatus $after, JobStatus $reopen) {
+    $scene = Appointments::scene();
+    $draft = draftErasureQuote($scene, $scene->jobId);
+    if ($before !== JobStatus::Enquiry) {
+        moveErasureJob($scene, $scene->jobId, $before);
+    }
+    eraseSceneCustomer($scene);
+    $job = Jobs::load($scene->company, $scene->jobId);
+
+    $reopened = Jobs::asTradesman($scene->company, new OverrideJobStatus($job->id, $reopen, $job->version));
+    $sent = Quotes::run($scene->company, SendQuote::direct($draft, Quotes::load($scene->company, $draft)->version));
+
+    expect($reopened->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
+        ->and($sent->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
+        ->and(Quotes::load($scene->company, $draft)->state)->toBe(Quote::DRAFT)
+        ->and(Jobs::load($scene->company, $job->id)->only(['status', 'version']))->toBe(['status' => $after, 'version' => $job->version]);
+})->with([
+    'ztracená' => [JobStatus::Enquiry, JobStatus::Lost, JobStatus::Enquiry],
+    'zrušená' => [JobStatus::Agreed, JobStatus::Cancelled, JobStatus::Agreed],
+    'dokončená' => [JobStatus::Completed, JobStatus::Completed, JobStatus::Enquiry],
+]);
 
 it('nad dokončenou zakázkou vymazaného se Bára nezamýšlí', function () {
     $scene = Appointments::scene();

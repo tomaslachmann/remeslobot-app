@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms;
 
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use Carbon\CarbonImmutable;
@@ -200,47 +201,48 @@ final readonly class RoomTimeline
     }
 
     /**
-     * Odešla už zákazníkovi do místnosti tímto kanálem nějaká zpráva parťáka ({@see OutboundStatus::reached()},
+     * Odešla už příjemci `$personId` do místnosti tímto kanálem nějaká zpráva parťáka ({@see OutboundStatus::reached()},
      * nebo `failed` z doručenky: poskytovatel ji přijal, má jeho ID; „Jen po odeslání“, zakladatel 15. 11. 2026, #1034)?
-     * První zpráva parťáka v kanálu musí říct, že je AI (ADR 0033); zpráva, která se ještě může vrátit
-     * nebo selhala už při odeslání, to za další zprávy neřekne.
+     * První zpráva parťáka v kanálu musí říct, že je AI (ADR 0033); vratná nebo při odeslání selhaná to za další neřekne. Bez příjemce (skryté číslo) platí celá místnost.
      */
-    public function assistantReached(string $roomId, string $channel): bool
+    public function assistantReached(string $roomId, string $channel, ?string $personId): bool
     {
-        return $this->assistantOutbound($roomId, $channel)->where(fn (Builder $q) => $q->whereIn('status', self::values(OutboundStatus::reached()))->orWhere(fn (Builder $f) => $f->where('status', OutboundStatus::Failed->value)->whereNotNull('provider_message_id')))->exists();
+        return $this->assistantOutbound($roomId, $channel, $personId)->where(fn (Builder $q) => $q->whereIn('status', self::values(OutboundStatus::reached()))->orWhere(fn (Builder $f) => $f->where('status', OutboundStatus::Failed->value)->whereNotNull('provider_message_id')))->exists();
+    }
+
+    /** @return Builder<RoomMessage> */
+    private function assistantOutbound(string $roomId, string $channel, ?string $personId): Builder
+    {
+        $messages = $this->messages($roomId)->where('direction', MessageDirection::Outbound)->where('author_kind', AuthorKind::Assistant)->where('channel', $channel);
+
+        return $personId === null ? $messages : Addressee::addressedTo($messages, $personId);
+    }
+
+    /** Odesílá se právě příjemci `$personId` do místnosti tímto kanálem zpráva parťáka (`dispatching`)? */
+    public function assistantDispatching(string $roomId, string $channel, ?string $personId): bool
+    {
+        return $this->assistantOutbound($roomId, $channel, $personId)->where('status', OutboundStatus::Dispatching->value)->exists();
     }
 
     /**
-     * @return Builder<RoomMessage>
-     */
-    private function assistantOutbound(string $roomId, string $channel): Builder
-    {
-        return $this->messages($roomId)->where('direction', MessageDirection::Outbound)
-            ->where('author_kind', AuthorKind::Assistant)->where('channel', $channel);
-    }
-
-    /** Odesílá se právě zákazníkovi do místnosti tímto kanálem zpráva parťáka (`dispatching`)? */
-    public function assistantDispatching(string $roomId, string $channel): bool
-    {
-        return $this->assistantOutbound($roomId, $channel)->where('status', OutboundStatus::Dispatching->value)->exists();
-    }
-
-    /**
-     * Příchozí zpráva, na kterou odpovědět: `$messageId` této místnosti, bez ní poslední příchozí
-     * zpráva místnosti; `null`, když taková zpráva není.
+     * Příchozí zpráva, na kterou odpovědět: `$messageId` této místnosti, bez ní poslední, kterou napsal člověk místnosti, ne
+     * kontaktní osoba (#137; {@see self::lastInbound()}). `null`, když taková zpráva není.
      */
     public function replyInput(string $roomId, ?string $messageId): ?RoomMessage
     {
-        $query = $messageId === null
-            ? $this->messages($roomId)->where('direction', MessageDirection::Inbound)->orderByDesc('created_at')->orderByDesc('id')
-            : $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereKey(Str::isUuid($messageId) ? $messageId : null);
-
-        return $query->first();
+        return $messageId === null
+            ? $this->lastInbound($roomId, Room::query()->whereKey(Str::isUuid($roomId) ? $roomId : null)->first()?->person_id)
+            : $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereKey(Str::isUuid($messageId) ? $messageId : null)->first();
     }
 
-    /**
-     * Kanál, kterým odpovědět: kanál příchozí zprávy {@see self::replyInput()}.
-     */
+    /** Poslední příchozí zpráva místnosti od člověka `$personId` nebo bez autora; bez člověka od kohokoli (tomu odpovídá „Píšu sám“). */
+    public function lastInbound(string $roomId, ?string $personId = null): ?RoomMessage
+    {
+        return $this->messages($roomId)->where('direction', MessageDirection::Inbound)->orderByDesc('created_at')->orderByDesc('id')
+            ->when($personId !== null, fn (Builder $all) => $all->where(fn (Builder $own) => $own->whereNull('author_person_id')->orWhere('author_person_id', $personId)))->first();
+    }
+
+    /** Kanál, kterým odpovědět: kanál příchozí zprávy {@see self::replyInput()}. */
     public function replyChannel(string $roomId, ?string $messageId): ?string
     {
         return $this->replyInput($roomId, $messageId)?->channel;
@@ -255,9 +257,7 @@ final readonly class RoomTimeline
         return array_map(fn (OutboundStatus $status) => $status->value, $statuses);
     }
 
-    /**
-     * @return Builder<RoomMessage>
-     */
+    /** @return Builder<RoomMessage> */
     private function messages(string $roomId): Builder
     {
         return RoomMessage::query()->where('room_id', Str::isUuid($roomId) ? $roomId : null);

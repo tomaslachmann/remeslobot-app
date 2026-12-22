@@ -62,6 +62,7 @@ const floor: Job = {
   room_id: 'r-5',
   work_balance: null,
   money: null,
+  handover_protocol: null,
 };
 
 type Reply = { status: number; body?: unknown } | 'network';
@@ -132,6 +133,25 @@ it('„Do místnosti“ otevře místnost zákazníka zúženou na tuhle zakázk
   await tap(buttonNamed(screen, ROOM));
 
   expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: COMPANY, room: 'r-5', job: JOB } } }]);
+});
+
+it.each([
+  [false, 'Podepsat předávací protokol'],
+  [true, 'Předávací protokol'],
+])('zakázka s protokolem (podepsaný: %s) má tlačítko „%s“, které protokol otevře; jen jednou', async (signed, label) => {
+  const { screen } = await showing({ ...floor, handover_protocol: { id: 'h-1', signed } });
+
+  await tap(buttonNamed(screen, label));
+  await tap(buttonNamed(screen, label));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/handover-protocols/[protocol]', params: { company: COMPANY, protocol: 'h-1' } } }]);
+});
+
+it('zakázka bez protokolu tlačítko na protokol nemá', async () => {
+  const { screen } = await showing(floor);
+
+  expect(buttonNamed(screen, 'Podepsat předávací protokol')).toBeUndefined();
+  expect(buttonNamed(screen, 'Předávací protokol')).toBeUndefined();
 });
 
 const stepButtons = ({ screen }: Shown) => touchableOf(screen).filter((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith('Návštěva'));

@@ -12,6 +12,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Company\Membership;
 use App\Domain\Contacts\Contacts;
+use App\Domain\Contacts\Events\ContactsChanged;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
@@ -51,7 +52,7 @@ final readonly class ResolveContactConflict implements Action, CustomerNever, Fo
             throw new Rejection('question_not_pending', 'Otázka už nečeká na odpověď.');
         }
         Contacts::questions($this->userId)->where('id', $question->id)->update(['use_for_work' => $this->useForWork]);
-        Contacts::announce($context, $this->userId);
+        Contacts::announce($context, $this->userId, ['change' => ContactsChanged::QUESTION_ANSWERED, 'use_for_work' => $this->useForWork]);
 
         return ['asked' => false, 'use_for_work' => $this->useForWork];
     }

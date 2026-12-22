@@ -65,7 +65,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | upozornění na kartě, nerozhodnutá účtenka, nákupní cena s nejasnou DPH | karta čeká, výsledek řekne proč |
  * | „nikdy mu sama nepiš“, „zprávy: zeptej se“ (nerozhodnuté otázky zakladatele, výchozí opatrně) | karta čeká, výsledek řekne proč |
  * | koncept se napřed připraví a doplní v témže tahu | odejde jedna faktura se vším |
- * | z konceptu zmizela položka | karta čeká i na zopakované volání; po další zprávě řemeslníka odejde |
+ * | z konceptu zmizela položka, změnila se cena, množství, jednotka nebo sazba | karta čeká i na zopakované volání; po další zprávě řemeslníka odejde |
+ * | podle dohody vystavená faktura s přidanou položkou | výsledek se na změny položek už neptá |
  * | dvě faktury z jedněch slov | druhá čeká |
  * | tah obnovený po rozhodnutí dohodou | druhá faktura ani koncept nevznikne |
  * | zákaz psát domluvený mezi souhlasem a odesláním | faktura je vystavená, zpráva neodejde a výsledek řekne proč |
@@ -261,35 +262,47 @@ it('bez údaje intent se faktura jen připraví', function () {
 it('koncept připravený a doplněný v témže tahu odejde jako jedna faktura se vším', function () {
     ($this->agree)('person', $this->novak);
 
-    invoiceByAgreementTurn($this, 'Vystav Novákovi fakturu za práci 12 000 a přidej dopravu 500.',
+    $model = invoiceByAgreementTurn($this, 'Vystav Novákovi fakturu za práci 12 000 a přidej dopravu 500.',
         invoiceByAgreementCall($this, ['intent' => IssueByAgreement::PREPARE, 'said' => null], 'call_prepare'),
         invoiceByAgreementCall($this, ['lines' => [invoiceByAgreementLine('Práce', 12000), invoiceByAgreementLine('Doprava', 500)]], 'call_issue'));
     $lines = CompanyContext::run($this->company->id, fn () => DB::table('document_lines')->orderBy('position')->pluck('name')->all());
 
     expect(($this->invoices)())->toBe([Document::ISSUED])
         ->and($lines)->toBe(['Práce', 'Doprava'])
+        // Na změny položek se u vystavené faktury ptát pozdě.
+        ->and(invoiceByAgreementResult($model, 1))->toStartWith(CardByAgreement::REPORTED)
+        ->and(invoiceByAgreementResult($model, 1))->not->toContain('Zápis změnil v konceptu')
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
 });
 
-it('zmizelá položka: karta čeká i na zopakované volání, po další zprávě řemeslníka fakturu vystaví dohoda', function () {
+it('co se změnilo proti tomu, co řemeslník viděl: karta čeká i na zopakované volání, po jeho další zprávě fakturu vystaví dohoda', function (array $seen, array $now, bool $vatPayer = false) {
+    if ($vatPayer) {
+        PriceList::vatPayer($this->company, true);
+    }
     // Čas změny konceptu dává databáze (skutečné teď): tyhle zprávy jsou před ním, poslední až po něm.
     $day = fn (int $days): string => date('Y-m-d', time() + $days * 86400).' 10:00';
     Outbound::at($day(-1));
-    invoiceByAgreementTurn($this, 'Připrav fakturu za práci a dopravu.', invoiceByAgreementCall($this, ['intent' => IssueByAgreement::PREPARE, 'said' => null, 'lines' => [invoiceByAgreementLine('Práce', 12000), invoiceByAgreementLine('Doprava', 500)]]));
+    invoiceByAgreementTurn($this, 'Připrav Novákovi fakturu.', invoiceByAgreementCall($this, ['intent' => IssueByAgreement::PREPARE, 'said' => null, 'lines' => $seen]));
     ($this->agree)('person', $this->novak);
 
-    $model = invoiceByAgreementTurn($this, INVOICE_BY_AGREEMENT_SAID, invoiceByAgreementCall($this, id: 'call_first'), invoiceByAgreementCall($this, id: 'call_again'));
+    $model = invoiceByAgreementTurn($this, INVOICE_BY_AGREEMENT_SAID, invoiceByAgreementCall($this, ['lines' => $now], 'call_first'), invoiceByAgreementCall($this, ['lines' => $now], 'call_again'));
 
     expect(($this->invoices)())->toBe([Document::DRAFT])
         ->and(invoiceByAgreementResult($model))->toContain(IssueByAgreement::LINES_CHANGED)
         ->and(invoiceByAgreementResult($model, 1))->toContain(IssueByAgreement::LINES_CHANGED);
 
     Outbound::at($day(1));
-    invoiceByAgreementTurn($this, 'Ano, bez dopravy. Pošli to.', invoiceByAgreementCall($this, ['said' => 'Pošli to'], 'call_confirmed'));
+    invoiceByAgreementTurn($this, 'Ano, je to tak. Pošli to.', invoiceByAgreementCall($this, ['said' => 'Pošli to', 'lines' => $now], 'call_confirmed'));
 
     expect(($this->invoices)())->toBe([Document::ISSUED])
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
-});
+})->with([
+    'zmizelá položka' => [[invoiceByAgreementLine('Práce', 12000), invoiceByAgreementLine('Doprava', 500)], [invoiceByAgreementLine('Práce', 12000)]],
+    'jiná cena' => [[invoiceByAgreementLine('Práce', 12000)], [invoiceByAgreementLine('Práce', 13000)]],
+    'jiné množství' => [[invoiceByAgreementLine('Práce', 500, ['quantity' => '12', 'unit' => 'square_metre'])], [invoiceByAgreementLine('Práce', 500, ['quantity' => '14', 'unit' => 'square_metre'])]],
+    'jiná jednotka' => [[invoiceByAgreementLine('Práce', 500, ['quantity' => '12', 'unit' => 'square_metre'])], [invoiceByAgreementLine('Práce', 500, ['quantity' => '12', 'unit' => 'metre'])]],
+    'jiná sazba DPH' => [[invoiceByAgreementLine('Práce', 12000, ['vat_code' => 'standard'])], [invoiceByAgreementLine('Práce', 12000, ['vat_code' => 'reduced'])], true],
+]);
 
 it('z jedněch slov dohoda vystaví jen jednu fakturu, druhá čeká na řemeslníka', function () {
     ($this->agree)('person', $this->novak);

@@ -8,7 +8,6 @@ use App\Domain\Assistant\Tools\ProposeInvoice\PurchasePricedLines;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Costs\Receipts\Billing\UnbilledPurchases;
 use App\Domain\Documents\Document;
-use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Events\DocumentDraftRevised;
 use App\Domain\Events\EventLog;
@@ -23,7 +22,7 @@ use Carbon\CarbonImmutable;
  * - model řekl, že se má vystavit teď ({@see self::ISSUE}); bez toho se jen připravuje;
  * - řekl to řemeslník v tomhle tahu ({@see HisWordsInTurn}) a z týchž slov se ještě nic nevystavilo;
  * - nezbývá nic, na co se ho Bára má zeptat nebo upozornit. Čte se z uloženého konceptu, ne z toho, co změnilo tohle
- *   volání: zopakované volání tak otázku nepřeskočí. Položky, které od jeho slov z konceptu zmizely, ještě neviděl;
+ *   volání: zopakované volání tak otázku nepřeskočí. Co se od jeho slov v položkách změnilo, ještě neviděl;
  * - odeslání nedrží jiná dohoda ({@see SendingAgreements}).
  *
  * Jestli dohoda opravdu platí a je potvrzená, rozhoduje brána, ne tahle třída.
@@ -43,7 +42,7 @@ final readonly class IssueByAgreement
 
     public const string ALREADY_ISSUED = 'z těchhle jeho slov už se zákazníkovi jedna faktura vystavila';
 
-    public const string LINES_CHANGED = 'od jeho poslední zprávy z konceptu zmizely nebo se vyměnily položky';
+    public const string LINES_CHANGED = 'od jeho poslední zprávy se položky v konceptu změnily nebo z něj zmizely';
 
     public const string PRICE_UNCLEAR = 'u položky za nákupní cenu z účtenky není jasné, jestli je cena s DPH, nebo bez';
 
@@ -54,9 +53,6 @@ final readonly class IssueByAgreement
         SendingAgreements::NEVER_INITIATE => 'máte dohodu, že tomuhle zákazníkovi sama nepíšeš',
         SendingAgreements::MESSAGES_ASK => 'máte dohodu, že se na zprávy tomuhle zákazníkovi nejdřív zeptáš',
     ];
-
-    /** Změna těchto polí na místě položky znamená jinou položku nebo jiný zdroj, ne úpravu ceny a množství. */
-    private const array REPLACED_FIELDS = ['name', 'price_list_item_id', DraftLine::SOURCE];
 
     public function __construct(private HisWordsInTurn $words, private SendingAgreements $sending, private EventLog $events) {}
 
@@ -97,7 +93,7 @@ final readonly class IssueByAgreement
             return match (true) {
                 data_get($card, 'preview.warnings') !== [] => self::WARNING,
                 self::issuedSince($draft, $heard['at']) => self::ALREADY_ISSUED,
-                $this->linesReplacedSince($draft, $heard['at']) => self::LINES_CHANGED,
+                $this->linesChangedSince($draft, $heard['at']) => self::LINES_CHANGED,
                 PurchasePricedLines::sentence(DraftLines::of($draft)) !== '' => self::PRICE_UNCLEAR,
                 $draft->job_id !== null && UnbilledPurchases::undecidedOf($draft->job_id) !== [] => self::RECEIPTS_UNDECIDED,
                 // Karta bez kanálu nic neposílá, dohody o psaní se jí netýkají.
@@ -114,13 +110,16 @@ final readonly class IssueByAgreement
             ->where('job_id', $draft->job_id)->where('person_id', $draft->person_id)->where('issued_at', '>=', $since)->exists();
     }
 
-    /** Zmizela od `$since` z konceptu položka, vyměnila se za jinou, nebo se změnil její zdroj? Přidaná položka a jiná cena nebo množství ne. */
-    private function linesReplacedSince(Document $draft, CarbonImmutable $since): bool
+    /**
+     * Změnilo se od `$since` v konceptu cokoli kromě přidané položky? Model posílá celý seznam, takže se může změnit i to,
+     * o čem řemeslník nemluvil, třeba cena položky, když má ceník mezitím jinou (review #2185, kolo 2 B1).
+     */
+    private function linesChangedSince(Document $draft, CarbonImmutable $since): bool
     {
         foreach ($this->events->matching(DocumentDraftRevised::class, aggregateId: $draft->id) as $revised) {
             /** @var list<array{line: int, change: string, fields: list<string>}> $changes */
             $changes = $revised->occurredAt->lessThan($since) ? [] : $revised->payload['changes'] ?? [];
-            if (array_any($changes, fn (array $change) => $change['change'] === 'removed' || array_intersect(self::REPLACED_FIELDS, $change['fields']) !== [])) {
+            if (array_any($changes, fn (array $change) => $change['change'] !== 'added')) {
                 return true;
             }
         }

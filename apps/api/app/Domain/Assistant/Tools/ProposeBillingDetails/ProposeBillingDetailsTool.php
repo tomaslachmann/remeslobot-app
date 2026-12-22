@@ -31,9 +31,9 @@ use App\Domain\Proposals\Types\CommandCall;
  * za řemeslníka. Člověka určuje jistě jako `name_person` ({@see PersonTargets::certain()}). Jen v režimu řemeslník.
  *
  * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`, jako `propose_person_merge`): zakládá jen kartu.
- * TODO(#58): akce je „na potvrzení, dokud řemeslník oblast nepovolí“; s povolením by Bára zapsala rovnou. Brána
- * ale v rozhovoru s řemeslníkem rozsah zákazníka bere z `TurnTool::person()`, které argument modelu neurčuje
- * (`ToolRoomFromTurnTest`), takže zápis s povolením by skončil mimo rozsah; do povolení oblastí proto vždy karta.
+ * Vždy karta, i když je akce „na potvrzení, dokud řemeslník oblast nepovolí“: brána v rozhovoru s řemeslníkem bere
+ * rozsah zákazníka z `TurnTool::person()`, které argument modelu neurčuje (`ToolRoomFromTurnTest`), takže zápis podle
+ * dohody by skončil mimo její rozsah.
  */
 final readonly class ProposeBillingDetailsTool implements TurnTool
 {

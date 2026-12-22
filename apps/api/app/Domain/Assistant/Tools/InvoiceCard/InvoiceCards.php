@@ -27,6 +27,7 @@ use App\Domain\Proposals\Commands\IssueInvoice\InvoiceCardInput;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
@@ -169,6 +170,14 @@ final readonly class InvoiceCards
         $this->agreement->leftWaiting($run, $card);
 
         return $outcome->saying($outcome->text.($amount === null ? '' : ' '.$amount).$held);
+    }
+
+    /** Vyřídila už kartu z výsledku `$outcome` dohoda? Pak se faktura nemění a otázky k jejím položkám jsou pozdě. */
+    public static function answered(ToolOutcome $outcome): bool
+    {
+        $card = $outcome->proposalId === null ? null : Proposal::query()->find($outcome->proposalId);
+
+        return $card !== null && $card->status !== ProposalStatus::Pending;
     }
 
     /** Karta, kterou volání `$run` už nechalo vyřídit dohodu (obnovený tah), nebo `null`: koncept je vystavený, další nevznikne. */

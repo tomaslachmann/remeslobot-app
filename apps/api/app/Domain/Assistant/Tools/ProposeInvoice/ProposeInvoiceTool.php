@@ -216,7 +216,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         $replaced = $lines === null ? '' : $this->revise($draft, $before, $lines, $run);
         $from = $quote === null ? '' : QuoteInvoice::SENTENCE;
 
-        return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $terms->terms, $terms->sentence().$from.$replaced, $before);
+        return $replaced instanceof ToolOutcome ? $replaced : $this->card($call, $run, $draft, $terms->terms, $terms->sentence().$from, $before, $replaced);
     }
 
     /**
@@ -225,8 +225,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
      * vejdou do zbytku stropu paměti nástrojů: delší výsledek by nahradila značka a s ním i `invoice_id` a verzi.
      *
      * @param  ?list<DraftLine>  $before  položky konceptu před zápisem; `null` u obnoveného tahu
+     * @param  string  $changed  co zápis v položkách změnil a na co se zeptat; u faktury, kterou už vyřídila dohoda, se neříká
      */
-    private function card(ToolCall $call, ToolRun $run, Document $draft, InvoiceTerms $terms, string $said, ?array $before = null): ToolOutcome
+    private function card(ToolCall $call, ToolRun $run, Document $draft, InvoiceTerms $terms, string $said, ?array $before = null, string $changed = ''): ToolOutcome
     {
         $outcome = $this->invoiceCards->raise($call, $run, $draft->id, $terms);
         if ($outcome->isError) {
@@ -234,8 +235,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
         }
 
         // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
-        return $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before): string {
-            $text = $outcome->text.InvoiceJob::aside($draft).$said;
+        return $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): string {
+            $text = $outcome->text.InvoiceJob::aside($draft).$said.(InvoiceCards::answered($outcome) ? '' : $changed);
             if ($draft->refresh()->state !== Document::DRAFT) {
                 return $text;
             }

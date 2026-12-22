@@ -144,8 +144,8 @@ final readonly class AlternativeSlots
      *
      * @param  list<string>  $except
      *
-     * Okna jsou jen podle kalendáře; o cestu od sousedních termínů dne je pro zákazníka zkracuje
-     * `Appointments\Travel\WindowTravel` (síť, proto až po transakci volajícího).
+     * Okna jsou jen podle kalendáře; o cestu od sousedních termínů dne a z výchozího místa člena je pro
+     * zákazníka zkracuje `Appointments\Travel\WindowTravel` (síť, proto až po transakci volajícího).
      *
      * TODO(#143): zbývá vzdálenost od bydliště a pracoviště; zakladatel: „nejdriv se bara zepta na adresu, co projde pres
      * geo coding a az potom navrhne schuzky zalozene i na vzdalenosti“. Zakladatel 19. 11. 2026 výběrem (#1197):

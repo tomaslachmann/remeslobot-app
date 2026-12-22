@@ -19,8 +19,13 @@ final class PortalLinkIssued implements LeavesRecordUnchanged, LinksAggregates, 
 
     public function toldFacts(array $events): array
     {
-        return array_column(array_map(fn (StoredEvent $event): array => [$event->id, array_filter([
-            'action' => 'portal_link_issued', 'job_id' => $event->payload['job_id'], 'person_id' => $event->payload['person_id'],
-        ])], $events), 1, 0);
+        $facts = [];
+        foreach ($events as $event) {
+            /** @var array{job_id: string|null, person_id: string} $payload */
+            $payload = $event->payload;
+            $facts[$event->id] = array_filter(['action' => 'portal_link_issued', 'job_id' => $payload['job_id'], 'person_id' => $payload['person_id']]);
+        }
+
+        return $facts;
     }
 }

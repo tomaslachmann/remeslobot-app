@@ -4,10 +4,9 @@ namespace App\Domain\Documents\Events;
 
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Events\EventType;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
-use App\Domain\Events\StoredEvent;
-use App\Domain\Events\TellsConversation;
 
 /**
  * Položky konceptu dokladu se přepsaly novou verzí (#1487). Log nese vazby, typ ({@see BelongsToDocument}), novou verzi
@@ -15,7 +14,7 @@ use App\Domain\Events\TellsConversation;
  * zmizela, nebo které její pole se změnilo, i zdroj přeúčtování `source`, #1464); názvy, ceny ani částky v něm nejsou
  * (obsah dokladu je osobní údaj).
  */
-final class DocumentDraftRevised implements LinksAggregates, TellsConversation
+final class DocumentDraftRevised implements EventType, LinksAggregates
 {
     use BelongsToDocument;
 
@@ -28,13 +27,5 @@ final class DocumentDraftRevised implements LinksAggregates, TellsConversation
     {
         return [...DocumentOwner::fields(), 'doc_type' => Field::code(), 'version' => Field::integer(), 'line_count' => Field::integer(),
             'changes' => Field::lineChanges(...DraftLine::FIELDS, ...[DraftLine::SOURCE])];
-    }
-
-    public function toldFacts(array $events): array
-    {
-        return array_column(array_map(fn (StoredEvent $event): array => [$event->id, [
-            'action' => 'document_draft_revised', 'document_id' => $event->aggregateId,
-            'doc_type' => $event->payload['doc_type'], 'changes' => $event->payload['changes'],
-        ]], $events), 1, 0);
     }
 }

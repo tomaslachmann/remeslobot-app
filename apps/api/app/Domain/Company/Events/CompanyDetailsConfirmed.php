@@ -35,8 +35,13 @@ final class CompanyDetailsConfirmed implements TellsConversation
 
     public function toldFacts(array $events): array
     {
-        return array_column(array_map(fn (StoredEvent $event): array => [$event->id, [
-            'action' => 'company_details_confirmed', 'source' => $event->payload['source'],
-        ]], $events), 1, 0);
+        $facts = [];
+        foreach ($events as $event) {
+            /** @var array{source: string} $payload */
+            $payload = $event->payload;
+            $facts[$event->id] = ['action' => 'company_details_confirmed', 'source' => $payload['source']];
+        }
+
+        return $facts;
     }
 }

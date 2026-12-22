@@ -11,18 +11,14 @@ use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
-use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
-use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\AccessOffer\AccessOfferContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
-use App\Domain\Quotes\Quote;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -38,7 +34,6 @@ use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Proposals;
 use Tests\Support\Proposals\AcceptSignatures;
-use Tests\Support\Quotes;
 
 /*
  * Úkony v Účtu a u dokladů, které řemeslník dělá přímo v aplikaci, celou cestou (#2204, ADR 0049 zásada 10): požadavek
@@ -51,7 +46,7 @@ use Tests\Support\Quotes;
  * | „Povolit“ na kartě, odebrání nástrojem Báry, odmítnutý požadavek | žádný další záznam |
  * | údaje firmy řečené ručně | `company_details_confirmed` se zdrojem, bez jména a IČO |
  * | podpis protokolu, odkaz do portálu | `handover_protocol_signed`, `portal_link_issued` |
- * | položky přepsané na kartě faktury a nabídky | `document_draft_revised`, `quote_edited`, bez názvů a částek |
+ * | položky přepsané na kartě | žádný `app_action`: Bára to ví z výsledku karty (`edited_on_card`, #2055) |
  */
 
 uses(CleanDatabase::class);
@@ -190,7 +185,7 @@ it('podpis protokolu a odkaz do portálu Bára dostane jako dva úkony', functio
     ]);
 });
 
-it('položky přepsané na kartě faktury Bára dostane jako úkon bez názvů a částek', function () {
+it('položky přepsané na kartě Bára zná z výsledku karty (#2055), podruhé se jako úkon nehlásí', function () {
     $draft = Issuing::draft($this->company, [Issuing::freeRow()]);
     $card = Proposals::approval($this->company, CreditNotes::room($this->company, $draft), ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($this->company, $draft)], text: null);
     $version = CompanyContext::run($this->company->id, fn (): int => Document::query()->findOrFail($draft)->version);
@@ -199,27 +194,10 @@ it('položky přepsané na kartě faktury Bára dostane jako úkon bez názvů a
     accountRequest($this, 'PUT', "proposals/{$card}/lines", ['expected_version' => $version, 'lines' => [
         ['name' => 'baterie', 'quantity' => '2.000', 'unit' => 'piece', 'unit_price' => 150000, 'vat_code' => null],
     ]])->assertOk()->assertJsonPath('version', $version + 1);
-
-    expect(accountTold($this))->toEqual([[
-        'action' => 'document_draft_revised', 'document_id' => $draft, 'doc_type' => 'invoice',
-        'changes' => [['line' => 1, 'change' => 'changed', 'fields' => ['unit_price']]],
-    ]]);
-});
-
-it('položky přepsané na kartě nabídky Bára dostane jako úkon bez názvů a částek', function () {
-    $quote = Quotes::create($this->company);
-    $until = (string) $this->company->today()->plusDays(30);
-    CompanyActions::run($this->company, new RunStatement('update quote_revisions set valid_until = ? where quote_id = ?', [$until, $quote]));
-    $preview = CompanyContext::run($this->company->id, fn (): array => app(QuoteSentCardPreview::class)->of(Quote::query()->findOrFail($quote), 'sms'));
-    $card = Proposals::approval($this->company, Proposals::room($this->company), ['type' => SendQuoteCommand::NAME, 'input' => ['quote_id' => $quote, 'expected_version' => 1, 'channel' => 'sms', 'preview' => ['unsent' => null, ...$preview]]], text: null);
     Turns::drainEvents();
 
-    accountRequest($this, 'PUT', "proposals/{$card}/lines", ['expected_version' => 1, 'lines' => [
-        ['name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', 'unit_price' => 40000, 'vat_code' => null],
-    ]])->assertOk();
+    $model = TradesmanTurns::ask($this->scene, 'Co je nového?', [Reply::withText('Nic.')]);
 
-    $told = accountTold($this);
-    expect($told)->toHaveCount(1)
-        ->and(array_keys($told[0]))->toBe(['action', 'quote_id', 'job_id', 'revision_no'])
-        ->and([$told[0]['action'], $told[0]['quote_id']])->toBe(['quote_edited', $quote]);
+    expect(json_encode(TradesmanTurns::subject($model->prompts()[0]->system)['conversation']))->toContain('edited_on_card')
+        ->and(accountKinds($this))->not->toContain('app_action');
 });

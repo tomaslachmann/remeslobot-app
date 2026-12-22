@@ -27,9 +27,16 @@ final class HandoverProtocolSigned implements LinksAggregates, TellsConversation
 
     public function toldFacts(array $events): array
     {
-        return array_column(array_map(fn (StoredEvent $event): array => [$event->id, [
-            'action' => 'handover_protocol_signed', 'protocol_id' => $event->aggregateId,
-            'job_id' => $event->payload['job_id'], 'has_reservations' => $event->payload['has_reservations'],
-        ]], $events), 1, 0);
+        $facts = [];
+        foreach ($events as $event) {
+            /** @var array{job_id: string, has_reservations: bool} $payload */
+            $payload = $event->payload;
+            $facts[$event->id] = [
+                'action' => 'handover_protocol_signed', 'protocol_id' => $event->aggregateId,
+                'job_id' => $payload['job_id'], 'has_reservations' => $payload['has_reservations'],
+            ];
+        }
+
+        return $facts;
     }
 }

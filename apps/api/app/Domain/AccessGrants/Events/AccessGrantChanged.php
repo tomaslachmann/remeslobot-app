@@ -32,8 +32,13 @@ final class AccessGrantChanged implements TellsConversation
 
     public function toldFacts(array $events): array
     {
-        return array_column(array_map(fn (StoredEvent $event): array => [$event->id, [
-            'action' => 'access_'.$event->payload['state'], 'access' => $event->payload['access'],
-        ]], $events), 1, 0);
+        $facts = [];
+        foreach ($events as $event) {
+            /** @var array{access: string, state: string} $payload */
+            $payload = $event->payload;
+            $facts[$event->id] = ['action' => "access_{$payload['state']}", 'access' => $payload['access']];
+        }
+
+        return $facts;
     }
 }

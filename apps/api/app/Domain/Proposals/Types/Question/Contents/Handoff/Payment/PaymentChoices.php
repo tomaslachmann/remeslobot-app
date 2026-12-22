@@ -6,8 +6,8 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReleaseInvoiceReminder\ReleaseInvoiceReminderCommand;
-use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 
 /**

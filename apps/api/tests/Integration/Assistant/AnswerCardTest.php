@@ -302,11 +302,6 @@ it('poznámku zákazníka vyřídí jeho věta, možností i vlastními slovy (#
     'zahodit' => [['option' => 'discard'], null],
     'jeho slova' => [null, null],
 ]);
-})->with([
-    'zapamatovat' => [['option' => 'remember'], 'remember_customer_note'],
-    'zahodit' => [['option' => 'discard'], null],
-    'jeho slova' => [null, null],
-]);
 
 it('slova, která v jeho zprávě nejsou, se nezapíšou', function () {
     [, $card] = sentenceHeld($this);

@@ -2,13 +2,13 @@
 
 namespace App\Http;
 
-use App\Domain\Sms\SmsDailyCap;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Domain\Users\SignInSettings;
 use App\Http\Controllers\Storefront\StorefrontController;
 use App\Http\Responses\SignInError;
 use App\Http\Routing\RouteMiddleware;
 use App\Http\Storefront\StorefrontLiveAccess;
+use App\Support\Codes\DailyCap;
 use App\Support\Network\ClientAddress;
 use Closure;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -20,8 +20,8 @@ use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Limity požadavků přihlášení (#13) a dotazů do registru firem (#74). Adresa klienta je IPv4,
- * nebo IPv6 síť /64 ({@see ClientAddress}). Globální denní strop SMS s kódem není limit trasy: počítá odeslání
- * kódu pro přihlášení ({@see SmsDailyCap}). Odpověď 429 má tvar odmítnutí přihlášení
+ * nebo IPv6 síť /64 ({@see ClientAddress}). Globální denní strop kódů není limit trasy: počítá odeslání
+ * kódu pro přihlášení ({@see DailyCap}). Odpověď 429 má tvar odmítnutí přihlášení
  * (`rate_limited`, `retry_after`).
  *
  * Registr firem: jeden uživatel nesmí vyčerpat limit ARES pro celý server (MF omezuje provoz
@@ -126,7 +126,7 @@ final class RateLimits
     private static function limiters(): array
     {
         return [
-            // Globální denní strop SMS s kódem hlídá odeslání (`SmsDailyCap`).
+            // Globální denní strop kódů hlídá odeslání (`DailyCap`).
             self::SIGN_IN_CODE => fn (Request $request) => self::respond(
                 Limit::perHour(SignInSettings::positive('limits.codes_per_ip_per_hour'))->by('ip:'.ClientAddress::key($request->ip())),
             ),

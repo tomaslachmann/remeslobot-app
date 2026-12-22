@@ -10,6 +10,7 @@ import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { balanceOf, costRow } from './balance/balanceFixtures';
+import { jobMoneyOf } from './money/jobMoneyFixtures';
 import { memoryRow } from '../../../records/memories/memoryFixtures';
 import type { RecordPage, RecordRow } from '../../../records/recordSource';
 import { JobDetailScreen } from './JobDetailScreen';
@@ -443,4 +444,14 @@ it('zakázka bez faktury a bez nákladů neříká nic o mínusu nákladů', asy
 
   expect(spoken(shown)).toContain(`Zbývá na práci, 0${NBSP}Kč, Zatím žádné náklady.`);
   expect(textsOf(shown.screen).join(' ')).not.toContain('mínus');
+});
+
+it('vlastník vidí hned pod hlavičkou „Nabídka“ a „Zaplaceno“ ze serveru; kdo peníze nevidí (`money` chybí), dlaždice nemá', async () => {
+  const owner = await showing({ ...floor, money: jobMoneyOf({ paid_hellers: 270_050 }) });
+  const member = await showing(floor);
+
+  expect(textsOf(owner.screen).slice(4, 11)).toEqual(['Jana Horáková · Na Ořechovce 14', 'Nabídka', `12${NBSP}546${NBSP}Kč`, 'čeká na zákazníka', 'Zaplaceno', `2${NBSP}700,50${NBSP}Kč`, 'Kroky']);
+  expect(spoken(owner).slice(0, 3)).toEqual(['Probíhá, od 29. 10.', `Nabídka, 12${NBSP}546${NBSP}Kč, čeká na zákazníka`, `Zaplaceno, 2${NBSP}700,50${NBSP}Kč`]);
+  expect(textsOf(member.screen)).not.toContain('Zaplaceno');
+  expect(textsOf(member.screen)).not.toContain('Nabídka');
 });

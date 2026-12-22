@@ -46,10 +46,11 @@ export const WaitingForYou: Story = {
   name: 'Návrh čeká na tebe: „Potvrdit termín“',
   args: { content: appointmentContent(waiting, confirm()) },
 };
-export const Confirming: Story = { name: 'Potvrzuje se', args: { content: appointmentContent(waiting, confirm({ busy: true, disabled: true })) } };
+export const Confirming: Story = { name: 'Potvrzuje se', args: { content: appointmentContent(waiting, confirm({ busy: true })) } };
 export const ConfirmOffline: Story = { name: 'Potvrdit bez signálu: neaktivní', args: { content: appointmentContent(waiting, confirm({ disabled: true, hint: offlineMessage })) } };
 export const ConfirmFailed: Story = { name: 'Potvrzení neprošlo', args: { content: appointmentContent(waiting, confirm(), networkFailure.message) } };
-export const ConfirmLate: Story = { name: 'Rozhodnuto, termín se zatím nezměnil', args: { content: appointmentContent(waiting, [], calendarDetailTexts.decisionLate) } };
+export const ConfirmRejected: Story = { name: 'Žádost mezitím vyřízená nebo stažená, termín čeká dál', args: { content: appointmentContent(waiting, [], calendarDetailTexts.decisionRejected) } };
+export const ConfirmLate: Story = { name: 'Potvrzení odešlo, termín se zatím nezměnil', args: { content: appointmentContent(waiting, [], calendarDetailTexts.decisionLate) } };
 export const WaitingWithoutCard: Story = { name: 'Návrh čeká na tebe bez karty: bez „Potvrdit termín“', args: { content: appointmentContent(waiting) } };
 export const WaitingForCustomer: Story = { name: 'Návrh čeká na zákazníka', args: { content: appointmentContent({ ...agreed, state: 'awaiting_customer', proposed_by: 'assistant' }) } };
 export const NoAddress: Story = { name: 'Bez adresy: jen „Zavolat“', args: { content: appointmentContent({ ...agreed, job: { ...agreed.job, job_site_address: null } }) } };

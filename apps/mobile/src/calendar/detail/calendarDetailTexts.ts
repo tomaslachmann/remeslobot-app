@@ -18,8 +18,10 @@ export const calendarDetailTexts = {
   navigate: { label: 'Navigovat', hint: 'Otevře adresu v mapách' },
   /** Rozhodnutí o termínu, který čeká na řemeslníka (#607). */
   confirm: { label: 'Potvrdit termín', hint: 'Potvrdí navržený čas' },
-  /** Rozhodnuto je, ale termín se do chvíle nezměnil. */
-  decisionLate: 'O termínu už je rozhodnuto, tady se to ale zatím neukázalo. Jak to dopadlo, uvidíš v rozhovoru.',
+  /** Odpověď odešla, ale termín se do chvíle nezměnil. */
+  decisionLate: 'Potvrzení se tu zatím neukázalo. Jak to dopadlo, uvidíš v rozhovoru.',
+  /** Server odpověď odmítl: kartu mezitím vyřídila jiná odpověď, nebo ji stáhl přesun termínu; termín přitom může čekat dál. */
+  decisionRejected: 'Potvrzení neprošlo: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.',
   call: { label: 'Zavolat', hint: 'Otevře volání na telefon zákazníka' },
   /** Co se ukáže, když o termínu nevíme, co by se jinak vyplnilo. */
   noCustomer: 'Bez zákazníka',

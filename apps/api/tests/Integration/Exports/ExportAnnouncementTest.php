@@ -13,6 +13,7 @@ use App\Domain\Push\Gateways\PushGateways;
 use App\Domain\Push\SendPush;
 use App\Domain\Users\Actions\RegisterDevice;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
@@ -54,7 +55,7 @@ it('hotový export: jedno oznámení, push a krok v deníku toho, kdo o něj po�
 
     expect(($this->notices)())->toBe([AnnounceExport::READY])
         ->and(($this->steps)())->toEqual([['change' => 'data_exported', 'export_id' => $this->export]])
-        ->and(CompanyContext::run($this->company->id, fn () => DB::table('conversation_entries')->whereNotNull('step_id')->pluck('user_id')->all()))->toBe([$this->userId]);
+        ->and(DB::connection(Connections::OWNER)->table('conversation_entries')->where('company_id', $this->company->id)->whereNotNull('step_id')->pluck('user_id')->all())->toBe([$this->userId]);
 
     app(EventConsumers::class)->run();
     foreach (Queue::pushed(SendPush::class) as $job) {

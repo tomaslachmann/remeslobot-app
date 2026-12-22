@@ -25,7 +25,7 @@ const proposalLines = ({ proposals }: WindowData): DetailLine[] =>
 /**
  * Obsah detailu volného okna (návrh 7f): štítek „volno“, kdy to je, jestli ho výloha zákazníkům nabízí a které
  * čekající termíny do něj zasahují. Okno, které už není celé volné, to říká místo „volno“. `decisions` jsou
- * tlačítka akcí (`actions/windowActions`; TODO(#609) „Nabídni“) a `notice`, jak poslední dopadla.
+ * tlačítka akcí (`actions/windowActions`: „Nabídni“ #609, „Nech mi volno“ #610) a `notice`, jak poslední dopadla.
  */
 export function windowContent(data: WindowData, decisions: readonly DetailDecision[] = [], notice: DetailNotice | null = null): DetailContent {
   const { starts_at, ends_at, available, offered_to_customers } = data;

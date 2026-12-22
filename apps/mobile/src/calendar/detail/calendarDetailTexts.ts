@@ -68,6 +68,13 @@ export const calendarDetailTexts = {
     /** Volné okno, když je nad větou tlačítko. */
     freeDecision: 'Nebo řekni Báře, co s ním.',
   },
+  /** „Nabídni“ u volného okna (#609): `ask` je věta, která odejde Báře jménem řemeslníka; `when` je den a rozmezí slovy. */
+  offer: {
+    label: 'Nabídni zákazníkovi',
+    hint: 'Pošle Báře tvou prosbu, ať tenhle čas nabídne zákazníkovi',
+    ask: (when: string) => `Nabídni zákazníkovi volný čas: ${when}`,
+    handedOver: 'Předáno Báře. Komu a co napíše, s tebou dořeší v rozhovoru.',
+  },
   /** „Nech mi volno“ u volného okna (#610). */
   leaveFree: { label: 'Nech mi volno', hint: 'Zapíše tenhle čas jako obsazený, zákazníkům se nenabídne', done: 'Zapsáno jako obsazené.', taken: 'Tenhle čas už není celý volný.' },
   /** Detail volného okna. */

@@ -164,6 +164,13 @@ it('pevné hranice samé neznámé: oddíl se neukáže', async () => {
   expect(textsOf(screen)).not.toContain('Tyhle nejdou vypnout.');
 });
 
+// Znění schválil zakladatel 22. 12. 2026 (#1617): fakturu Bára podle potvrzené dohody vystaví, hranice to nesmí popírat.
+it('hranice o penězích a o slevě, stornu a faktuře říkají pravdu i s dohodou o fakturách', async () => {
+  const { screen } = await openAgreements(serving(fullAgreements));
+
+  expect(labelsOf(screen)).toEqual(expect.arrayContaining(['Platbu, dobropis ani změnu ceníku nikdy nepotvrdí sama', 'Slevu ani storno neudělá sama, fakturu jen podle dohody, kterou jí potvrdíš']));
+});
+
 it('strop zahajovaných zpráv nula říká, že Bára sama nezačne', async () => {
   const { screen } = await openAgreements(serving({ ...emptyAgreements, fixed_boundaries: [{ code: 'initiated_daily_limit', per_day: 0 }] }));
 
@@ -185,7 +192,7 @@ it('pevné hranice jen z kódů serveru, s hodinami a stropem ze serveru, bez �
   );
 
   expect(labelsOf(screen)).toEqual(expect.arrayContaining(['Mezi 23:00 a 05:30 zákazníkům sama nezačne', 'Sama zahájí nejvýš 5 zpráv zákazníkovi denně', 'Vždy řekne, že je AI']));
-  expect(textsOf(screen)).not.toContain('Peníze nikdy nepotvrdí sama');
+  expect(textsOf(screen)).not.toContain('Platbu, dobropis ani změnu ceníku nikdy nepotvrdí sama');
   expect(textsOf(screen)).toContain('Tyhle nejdou vypnout.');
   expect(byType(screen, 'Icon').map((icon) => icon.props.name)).toContain('lock');
   expect(changeButtons(screen)).toEqual([]);

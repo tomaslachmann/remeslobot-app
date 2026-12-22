@@ -21,7 +21,7 @@ Na `main` (6. 12. 2026) ťuknutí na kartu, podpis i provedení fungují a Bára
 4. Výsledek karty je záznam od systému, který říká, co se doopravdy stalo a co ne, a dostane ho právě jeden tah.
 5. Kód nikdy nepíše slova za člověka; za jeho slova platí jen to, co sám napsal nebo řekl.
 6. Ke které kartě věta patří, posuzuje Bára; kód hlídá hranice a češtině nerozumí.
-7. Peníze chrání podpis zařízení vázaný na obsah; karta si o něj řekne sama při vzniku a věta ho nenahradí.
+7. Peníze chrání podpis zařízení vázaný na obsah; karta si o něj řekne sama při vzniku a věta ho nenahradí. Nahradí ho jen dohoda „faktury vystavuj sama“, kterou řemeslník předem podepsal, a jen u vystavení faktury (dodatek 22. 12. 2026).
 8. Čeká jen to, na čem něco visí (příkaz, podpis, zákazník, myšlení); oznámení a rychlé odpovědi nečekají a nemají stav.
 9. Zákazník nemá karty ani nástroj odpovědi; jeho slova ani ťuknutí nic neschválí.
 10. Co se stane mimo rozhovor, se Báře říká jednou cestou: záznamem od systému v rozhovoru toho, kdo to smí vidět.
@@ -38,11 +38,15 @@ Další volby zakladatele z 6. 12. 2026, které zásady zpřesňují:
 - Zákazník ve výloze dostane možnosti k ťuknutí: „Ano, hlavně časy termínů“ (zásada 9: ťuknutí je jeho zpráva).
 - Co když měření ukáže, že nesouvisející věta umí zavřít kartu: „uvidime a potom domyslime je to todo“. Zásada 6 platí do té doby tak, jak je.
 
+## Dodatek 22. 12. 2026: podepsaná dohoda (#1617)
+
+Zakladatel 5. 11. 2026 (#275) rozhodl, že podepsané povolení oblasti nahradí podpis u faktury, a 25. 11. 2026, že ceník a mazání jdou „Vždy kartou s Face ID (Doporučeno)“. Zásada 7 proto má jednu výjimku: fakturu, o kterou si řemeslník v tahu řekne, schválí místo něj dohoda, kterou potvrdil Face ID nebo kódem telefonu. Karta vznikne stejně a provede ji týž vykonavatel (zásady 1 a 2). Má-li Bára otázku nebo upozornění, řemeslník o vystavení neřekl nebo dohoda neplatí, karta čeká a telefon si o podpis řekne ve chvíli, kdy čekat zůstane.
+
 ## Důsledky
 
 - Výsledek karty zapisuje systém jako záznam rozhovoru (`proposal_outcome`) s fakty o tom, co se provedlo a co ne, a je vstupem tahu. Větu za řemeslníka kód nepíše.
 - Nástroj pro odpověď větou odpověď zapíše a na výsledek čeká se stropem; příkaz v tahu neprovádí. Když se nedočká, výsledek dostane další tah.
-- Výzva k podpisu vzniká s kartou.
+- Výzva k podpisu vzniká s kartou; u karty, o které má napřed rozhodnout dohoda, až když zůstane čekat.
 - Oznámení nejsou čekající karty.
 - Rychlé odpovědi jsou nabídka u poslední zprávy; ťuknutí je zpráva toho, kdo ťukl, s vyznačeným původem.
 - Nový kanál, role, telefonní hovor, „schválit vše“ a odpověď z oznámení přidávají cestu k témuž zápisu, ne nový mechanismus.

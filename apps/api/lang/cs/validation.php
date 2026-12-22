@@ -203,6 +203,8 @@ return [
         'device.platform' => 'platforma zařízení',
         'platform' => 'platforma',
         'push_token' => 'token pro oznámení',
+        'live_activity_token' => 'token živé aktivity',
+        'live_activity_start_token' => 'token pro spuštění živé aktivity',
         'signed_in_at' => 'čas přihlášení zařízení',
         'signing_public_key' => 'nastavení potvrzování v telefonu',
         'gender' => 'rod',

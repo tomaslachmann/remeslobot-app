@@ -1,9 +1,14 @@
 <?php
 
+use App\Domain\Users\Codes\Channels\Sms\SmsCodeChannel;
+use App\Domain\Users\Codes\VerificationCodes;
 use App\Domain\Users\SignIn\SignInNonces;
+use App\Domain\Users\SignIn\SignInOrigin;
+use App\Domain\Users\SignIn\SignInRejected;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\Users\IdentityTokens;
 use Tests\Support\Users\SignIns;
@@ -107,13 +112,91 @@ describe('se zapnutou povinností', function () {
         $this->postJson('/api/auth/phone', [...$body, 'code' => SignIns::lastCode($body['phone'])])->assertOk();
     });
 
-    it('registrace přes Apple a Google doklad nežádá', function (string $provider) {
+    it('registrace přes Apple a Google doklad nežádá, ani když pošle e-mail', function (string $provider) {
         IdentityTokens::fake();
         $nonce = (string) $this->postJson('/api/auth/nonce')->assertCreated()->json('nonce');
 
         $this->postJson("/api/auth/{$provider}", [
             'id_token' => IdentityTokens::for($provider, 'sub-'.Str::random(8), $nonce, []), 'nonce' => $nonce,
-            'device' => SignIns::device(), ...Arr::except(SignIns::acceptance(), 'email'),
+            'device' => SignIns::device(), ...SignIns::acceptance(), 'email' => PROVED_EMAIL,
         ])->assertCreated();
     })->with(['apple', 'google']);
+});
+
+/*
+ * Platnost kódu z SMS při registraci (rozhodnutí orchestrátora, #210): 10 minut od posledního správného opsání,
+ * nejvýš 30 minut od odeslání. Ověření e-mailu se tak do platnosti vejde.
+ */
+describe('platnost kódu po správném opsání', function () {
+    beforeEach(fn () => config(['sign_in.email_proof_required' => true]));
+
+    /** Opíše správný kód, ale doklad chybí: registrace neprojde a kód platí dál. */
+    function enterWithoutProof(TestCase $test, array $body): void
+    {
+        $test->postJson('/api/auth/phone', $body)->assertStatus(422)->assertJsonPath('code', 'email_unverified');
+    }
+
+    function enterWithProof(TestCase $test, array $body): TestResponse
+    {
+        return $test->postJson('/api/auth/phone', [...$body, 'email_proof' => emailProof()]);
+    }
+
+    it('správné opsání v 9. minutě platnost obnoví a registrace v 15. minutě projde', function () {
+        $body = provedRegistration($this);
+        $this->travel(9)->minutes();
+        enterWithoutProof($this, $body);
+        $this->travel(6)->minutes();
+
+        enterWithProof($this, $body)->assertCreated();
+    });
+
+    it('bez opsání kód po 10 minutách neplatí', function () {
+        $body = provedRegistration($this);
+        $this->travel(11)->minutes();
+
+        enterWithProof($this, $body)->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+    });
+
+    it('po 30 minutách od odeslání neplatí, ani když se opisoval průběžně', function () {
+        $body = provedRegistration($this);
+        foreach ([9, 9, 9] as $minutes) {
+            $this->travel($minutes)->minutes();
+            enterWithoutProof($this, $body);
+        }
+        $this->travel(4)->minutes();
+
+        enterWithProof($this, $body)->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+    });
+
+    it('špatný pokus platnost neprodlouží', function () {
+        $body = provedRegistration($this);
+        $this->travel(9)->minutes();
+        $wrong = $body['code'] === '000000' ? '111111' : '000000';
+        $this->postJson('/api/auth/phone', [...$body, 'code' => $wrong])->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+        $this->travel(2)->minutes();
+
+        enterWithProof($this, $body)->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+    });
+
+    it('odmítnutí vrátí zápisy kroku za kódem a kód platí dál', function () {
+        $body = provedRegistration($this);
+        $verify = fn (Closure $then) => app(VerificationCodes::class)->verify(SmsCodeChannel::NAME, $body['phone'], $body['code'], new SignInOrigin('192.0.2.10'), $then);
+        $before = DB::table('sign_in_nonces')->count();
+
+        expect(fn () => $verify(function () {
+            app(SignInNonces::class)->issue();
+
+            throw SignInRejected::consentsRequired();
+        }))->toThrow(SignInRejected::class)
+            ->and(DB::table('sign_in_nonces')->count())->toBe($before)
+            ->and($verify(fn () => true))->toBeTrue();
+    });
+
+    it('po úspěšné registraci stejný kód znovu neprojde, ani z jiného zařízení', function () {
+        $body = provedRegistration($this);
+        enterWithoutProof($this, $body);
+        enterWithProof($this, $body)->assertCreated();
+
+        $this->postJson('/api/auth/phone', [...$body, 'device' => SignIns::device()])->assertStatus(422)->assertJsonPath('code', 'invalid_code');
+    });
 });

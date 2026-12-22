@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import type { ConfirmationMethod } from '@/biometrics/biometricTexts';
 import { Button } from '@/ui/controls/button/Button';
 import { Widget } from '@/ui/conversation/widget/Widget';
 import { BottomSheet } from '@/ui/sheet/BottomSheet';
@@ -14,6 +15,8 @@ type Props = {
   /** Návrh, který se podepisuje; `null` = list je zavřený. */
   readonly proposal: OpenProposal | null;
   readonly reader: ReaderGender;
+  /** Čím tenhle telefon potvrzuje. */
+  readonly method: ConfirmationMethod;
   readonly onConfirm: () => void;
   readonly onClose: () => void;
 };
@@ -24,7 +27,7 @@ type Props = {
  * neskládá ani nepočítá: částku ukáže karta, která ji nese (karta faktury, #1507). Zavření
  * nic neodešle.
  */
-export function SignatureSheet({ proposal, reader, onConfirm, onClose }: Props) {
+export function SignatureSheet({ proposal, reader, method, onConfirm, onClose }: Props) {
   const face = proposal && faceOf(proposal, reader);
 
   return (
@@ -33,7 +36,7 @@ export function SignatureSheet({ proposal, reader, onConfirm, onClose }: Props) 
         <View style={styles.content}>
           {face.sentence ? <Text style={styles.sentence}>{face.sentence}</Text> : null}
           {face.widget ? <Widget {...face.widget} arriving={false} /> : null}
-          <Text style={styles.explain}>{texts.explain}</Text>
+          <Text style={styles.explain}>{texts.explain(method)}</Text>
           <Button variant="primary" size="L" label={texts.confirm} onPress={onConfirm} />
         </View>
       ) : null}

@@ -17,7 +17,8 @@ interface TellsConversation extends EventType
      * Závazně (hlídá `tests/Arch/TellsConversationTest`):
      * - Čte jen payload události: typ nemá konstruktor a nesahá do databáze, na Eloquent ani do kontejneru. Popisuje tak
      *   tehdejší úkon, ne dnešní stav agregátu, a nevrátí osobní údaj, protože ten schéma payloadu nepustí.
-     * - Přihlásit se smí jen typ ze seznamu v tom testu.
+     * - Nepřihlašuje se typ z `Domain/Conversation` ani `Domain/Proposals`: zpráva řemeslníka i jeho odpověď na kartu
+     *   v rozhovoru záznam už mají a Bára by se o nich dozvěděla dvakrát.
      *
      * Závazně (hlídá review):
      * - Nevyhazuje výjimku. O události, o které nemá co říct (netýká se rozhovoru), ve výsledku nic není.
@@ -26,8 +27,6 @@ interface TellsConversation extends EventType
      * - Žádná jména ani jiné osobní údaje, jen ID a neosobní údaje: fakta jdou i do podkladu shrnutí rozhovoru, kam
      *   výmaz člověka nedosáhne (#296). Ani částky: kontrola odpovědi je v historii jako oporu nemá.
      * - Data, žádné věty ani pokyny.
-     * - Registrace zakládá firmu, členství a výchozí dohody také za řemeslníka bez stropu ({@see StoredEvent::$direct}).
-     *   Typ, který vzniká i tam, se do #2201 přihlásit nesmí.
      *
      * @param  list<StoredEvent>  $events  události tohoto typu
      * @return array<string, array<string, mixed>> neprázdná fakta podle ID události

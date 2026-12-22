@@ -26,6 +26,9 @@ use Throwable;
  */
 final class Actions
 {
+    /** Odmítnutí bez platného potvrzení v telefonu; stejně ho říká i rozhodnutí o návrhu. */
+    public const string CONFIRM_IN_PHONE = 'Tohle musíš potvrdit Face ID nebo kódem telefonu.';
+
     /**
      * @param  iterable<HardLimit>  $hardLimits
      */
@@ -207,7 +210,7 @@ final class Actions
         $verifiedSignature = $signedBy = null;
         if ($action instanceof RequiresSignature && ! $this->grantReplacesSignature($actor, $action)) {
             if (($signedBy = $this->signatures->verify($actor, $action, $signature)) === null) {
-                return $this->finish($actor, $invocation, Outcome::RejectedSignature, reason: 'Chybí platný podpis zařízení.', createsOwner: $createsOwner);
+                return $this->finish($actor, $invocation, Outcome::RejectedSignature, reason: self::CONFIRM_IN_PHONE, createsOwner: $createsOwner);
             }
             $verifiedSignature = $signature;
         }

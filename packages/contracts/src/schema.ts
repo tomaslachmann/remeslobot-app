@@ -1219,8 +1219,8 @@ export interface paths {
         put?: never;
         /**
          * Ověří kód z e-mailu a vydá jednorázový doklad o ověření
-         * @description Doklad `email_proof` platí jednou, krátce (`expires_in`) a jen pro tento e-mail. Registrace ho zatím
-         *     nežádá.
+         * @description Doklad `email_proof` platí jednou, krátce (`expires_in`) a jen pro tento e-mail. Registrace ho bere
+         *     v `email_proof`; jestli ho žádá, určuje nastavení serveru.
          */
         post: operations["auth.email.confirm"];
         delete?: never;
@@ -1923,8 +1923,10 @@ export interface paths {
          *     Nový uživatel musí poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;
          *     přihlášení existujícího uživatele rod nežádá.
          *     Nový uživatel s telefonem musí poslat i e-mail (`email`), jinak dostane `email_required`;
-         *     neplatný e-mail vrátí `invalid_email` ještě před kontrolou souhlasů. E-mail se neověřuje
-         *     a nepřihlašuje se jím.
+         *     neplatný e-mail vrátí `invalid_email` ještě před kontrolou souhlasů. E-mailem se
+         *     nepřihlašuje. Když server žádá ověřený e-mail a `email_proof` chybí, neplatí nebo patří k jinému e-mailu,
+         *     dostane nový uživatel `email_unverified` (také před kontrolou souhlasů); aplikace pak pošle kód přes
+         *     `/auth/email/code` a ověří ho přes `/auth/email/confirm`.
          *     Musí poslat všechny souhlasy s verzí a otiskem znění, které viděl, a verzi
          *     a otisk textů obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.
          *     Dokumenty k přečtení, které obrazovka registrace nabídla odkazem (`documents`) a které si
@@ -3794,7 +3796,7 @@ export interface components {
          * @description Kódy odmítnutí, podle kterých aplikace jedná (`Rejection.code`). Výčet je otevřený: server může poslat i jiný kód.
          * @enum {string}
          */
-        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "invalid_email" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched" | "export_expired";
+        RejectionCode: "consents_required" | "consents_outdated" | "device_taken" | "invalid_email" | "email_unverified" | "signing_key_exists" | "room_already_assigned" | "unreachable_channel" | "person_no_contact" | "person_unreachable" | "not_queued" | "already_dispatched" | "export_expired";
         /**
          * ReplyMode
          * @description Jak parťák jedná s člověkem (`persons.reply_mode`): běžně, nebo „mluvím jen já“ (`silent`, #43): zákazník dostane jen šablonu předání a odpověď jde řemeslníkovi jako návrh (návrh §1.3). Stejné hodnoty hlídá CHECK `persons_reply_mode_check`. Přepíná ho řemeslník v místnosti ({@see SetReplyMode}, #182); #36 jen hlídá, co v režimu smí ven. Moje rozhodnutí (implementace, #36): režim je u člověka, ne u místnosti, a jmenuje se `ReplyMode`, aby se nepletl s režimem tahu (`Assistant\AssistantMode`).
@@ -4039,6 +4041,11 @@ export interface components {
              *     registrace (`invalid_email`), přihlášení existujícího uživatele e-mail nečte.
              */
             email?: string | null;
+            /**
+             * @description Jen nový uživatel: doklad z `/auth/email/confirm` k témuž e-mailu. Jestli ho server žádá, určuje jeho
+             *     nastavení; bez platného dokladu pak vrátí `email_unverified`.
+             */
+            email_proof?: string | null;
             device: {
                 /** Format: uuid */
                 id: string;

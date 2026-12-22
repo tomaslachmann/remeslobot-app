@@ -88,6 +88,7 @@ it('vrátí zprávy původní místnosti a další zprávu rozhovoru pošle zase
     $events = CompanyActions::events($company, 'room.unassigned');
     expect(array_column($events, 'payload'))->toEqual([[
         'target_room_id' => $own->roomId,
+        'person_id' => $person,
         'reopened_input_ids' => [],
         'turn_input_ids' => [$during->messageId],
         'unanswered_input_ids' => [$source->messageId, $during->messageId],

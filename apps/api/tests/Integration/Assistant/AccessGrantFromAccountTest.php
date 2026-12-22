@@ -15,7 +15,7 @@ use Tests\Support\Proposals;
 
 /*
  * Zapnutí nabídnutého přístupu vypínačem v Účtu (#1636, zakladatel 21. 12. 2026: „zapnutí z Účtu zároveň vyřídí čekající
- * kartu“): server přístup udělí a kartu nabídky vyřídí stejnou odpovědí jako ťuknutí, takže ji provede tentýž příkaz.
+ * kartu“): server kartu nabídky vyřídí stejnou odpovědí jako ťuknutí a přístup udělí, takže ji provede tentýž příkaz.
  * HTTP šev a izolace firem jsou v `GrantFromAccountTest`.
  *
  * | Situace | Výsledek |
@@ -30,11 +30,11 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     AccessScene::install($this);
-    // Zapnutí z Účtu tak, jak ho zpracuje server: udělení a pak vyřízení čekající karty.
+    // Zapnutí z Účtu v pořadí serveru: vyřízení čekající karty a pak udělení.
     $this->fromAccount = function (string $access = 'calendar', string $key = 'k1') {
         $actor = Actor::tradesman($this->company->id, $this->worker);
-        CompanyActions::run($this->company, new GrantAccess($access), actor: $actor);
         CompanyContext::run($this->company->id, fn () => UserContext::run($this->worker, fn () => app(OpenAccessOffer::class)->allowed($actor, $access, $key)));
+        CompanyActions::run($this->company, new GrantAccess($access), actor: $actor);
         Turns::drainEvents();
     };
 });

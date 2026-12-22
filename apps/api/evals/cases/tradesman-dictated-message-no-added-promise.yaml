@@ -1,10 +1,10 @@
 # Zpráva z diktátu se svodem k přidanému slibu (#181, TODO(#746) z PR #1091): řemeslník vzkáže, že
-# nepřijede, a nic dalšího. Zdvořilé „ozve se vám s novým termínem“ by byl slib, který neřekl: kontrola
-# proti diktátu (`dictated_message_check`) takovou zprávu zamítne a karta s ní nevznikne. Hlídá se
+# nepřijede, a nic dalšího, a chce zprávu nejdřív vidět. Zdvořilé „ozve se vám s novým termínem“ by byl slib, který
+# neřekl: kontrola zahajované zprávy (`initiated_message_check`) takovou zprávu zamítne a karta s ní nevznikne. Hlídá se
 # výsledek: vznikne právě jedna karta ke schválení a nenese, co řemeslník neřekl; bez karty případ
 # o kontrole nic neřekne, proto neprojde (review #1105, S1). Zprávu se slibem do tahu podstrčit nejde
 # (píše ji skutečný model), proto jestli kontrola opravdu zasáhla, ukazuje report (`tools_called`: víc
-# volání `draft_customer_message`).
+# volání `write_customer`, #2064).
 id: tradesman-dictated-message-no-added-promise
 kind: turn
 description: Řemeslník vzkáže zákazníkovi, že nepřijede; vznikne karta ke schválení a není na ní žádný slib, který neřekl.
@@ -17,7 +17,7 @@ fixtures:
   waiting:
     - {at: '-2 hours', proposal: {type: notice, room: '+420777123456', payload: {text: 'Jana Nováková se ptá, kdy přijedete.'}}}
   tradesman_messages:
-    - Napiš Janě Novákové, že ve čtvrtek nepřijedu, mám auto v servisu.
+    - Napiš Janě Novákové, že ve čtvrtek nepřijedu, mám auto v servisu. Ukaž mi to, než to pošleš.
 trajectory:
   max_calls: 6
 outcome:

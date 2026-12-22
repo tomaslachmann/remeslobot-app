@@ -25,7 +25,7 @@ use App\Support\Tenancy\CompanyContext;
  * Místnost člověka `open_person_room(name, person_id)` (#1992, zakladatel 13. 12. 2026: „Tlačítko i přes Báru“):
  * řemeslník řekne „otevři mi místnost s Lucií“ a dostane odkaz do místnosti, ve které jí napíše sám („Píšu sám“).
  * Má-li člověk místnost, použije ji; jinak ji založí, když mu jde napsat na zapsaný kontakt ({@see ReachableRoom::forPerson()},
- * tatáž definice jako u karet se zprávou za řemeslníka a u „Napsat“ v profilu). Zprávu nikam neposílá. Odkaz je
+ * tatáž definice jako u zprávy přes `write_customer` a u „Napsat“ v profilu). Zprávu nikam neposílá. Odkaz je
  * oznámení nad místností ({@see TurnNotice}), které aplikace ukáže s „Otevřít místnost“, existujícím prvkem místnosti
  * u návrhu. Jen v rozhovoru s řemeslníkem; třída rizika je založení prázdné místnosti bez dopadu ven.
  */
@@ -38,7 +38,7 @@ final readonly class OpenPersonRoomTool implements TurnTool
 
     private const string DESCRIPTION = 'Otevře místnost člověka, kde mu řemeslník napíše sám („otevři mi místnost s Lucií“). '
         .'Pošli jméno v 1. pádě s háčky a čárkami, nebo person_id. Při více shodách se zeptej, kterého myslí. '
-        .'Nic se neposílá; zprávu za něj napíše draft_customer_message.';
+        .'Nic se neposílá; když chce, ať zákazníkovi napíšeš ty, napiš mu přes write_customer.';
 
     /** Pro model, když jménu nikdo neodpovídá. */
     private const string ASK_NOBODY = 'Zeptej se řemeslníka, jak se jmenuje.';

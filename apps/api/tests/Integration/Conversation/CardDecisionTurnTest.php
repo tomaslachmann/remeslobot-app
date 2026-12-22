@@ -448,5 +448,5 @@ it('karta ze skutečného nástroje: po schválení je v rozhovoru výsledek od 
         ->and($inputs)->toHaveCount(1)
         ->and($inputs[0]['body'])->toBe('')
         ->and($inputs[0]['outcome'])->toMatchArray(['answer' => 'Schváleno, je to hotové.', 'answered_via' => 'card', 'result' => 'approved'])
-        ->and($inputs[0]['in_reply_to']['question'])->toBe('Komu: Jana Nováková. Napsala bych takhle. Můžu to poslat?');
+        ->and($inputs[0]['in_reply_to']['question'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?');
 });

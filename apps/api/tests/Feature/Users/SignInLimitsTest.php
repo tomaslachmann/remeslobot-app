@@ -1,7 +1,7 @@
 <?php
 
 use App\Domain\Sms\Drivers\Fake\FakeSmsSender;
-use App\Domain\Sms\SmsDailyCap;
+use App\Domain\Users\Codes\Channels\CodeChannels;
 use App\Domain\Users\Methods\Phone\PhoneCodes;
 use App\Domain\Users\SignIn\SignInOrigin;
 use App\Domain\Users\SignIn\SignInRejected;
@@ -92,7 +92,7 @@ it('nad database store strop počítá jen kód, který odešel, a provozovatele
     };
     // Zápočet v transakci, která se vrátí, strop nespotřebuje.
     expect(fn () => Transaction::run(function () {
-        SmsDailyCap::take();
+        app(CodeChannels::class)->get('sms')->dailyCap()->take();
 
         throw new RuntimeException('rollback');
     }))->toThrow(RuntimeException::class);

@@ -14,6 +14,7 @@ use App\Domain\Ai\Stream\Event;
 use App\Support\Tenancy\Connections;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\PumpStream;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -321,8 +322,8 @@ it('sazbu za dlouhý prompt určuje velikost jednoho pokusu, ne součet pokusů'
 it('po přerušeném streamu čerpá i výpadek připojení zbytek společného počtu opakování', function () {
     config(['ai.anthropic.max_retries' => 1]);
     $sent = 0;
-    Http::fake([INTERRUPTED_URL => function () use (&$sent) {
-        return ++$sent === 1 ? brokenStream(partialText('Dobrý')) : Http::failedConnection('síť není');
+    Http::fake([INTERRUPTED_URL => function (Request $request) use (&$sent) {
+        return ++$sent === 1 ? brokenStream(partialText('Dobrý')) : Http::failedConnection('síť není')($request);
     }]);
 
     expect(fn () => interruptedReply())->toThrow(ModelFailed::class, 'síť není')

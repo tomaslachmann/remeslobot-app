@@ -30,6 +30,18 @@ final class JobCustomer
     }
 
     /**
+     * Odmítne krok, který by u zamčené zakázky `$job` vymazaného zákazníka znovu něco otevřel (`person_erased`, #296):
+     * znovuotevření zakázky a odeslání nabídky. Zákazníka nezamyká: souběžný výmaz čeká na zámek zakázky a co krok
+     * otevřel, pak uzavře.
+     *
+     * @throws Rejection
+     */
+    public static function refuseReopening(Job $job): void
+    {
+        UnmergedPerson::refuseErased($job->customer()->firstOrFail());
+    }
+
+    /**
      * Zakázka pro úpravu ({@see LockedAggregate}), do které se zapisuje volný text nebo adresa `$text`. Když je její zákazník
      * vymazaný, zápis odmítne `person_erased` (#296): zakázku jde dál vést, osobní údaj se do ní nevrátí. Bez textu
      * (jen změna stavu) se zákazník nečte ani nezamyká. Když zakázka mezitím přešla na jiného zákazníka
@@ -43,7 +55,48 @@ final class JobCustomer
     {
         $customerId = trim((string) $text) === '' ? null : self::refuseErased($jobId);
         $job = LockedAggregate::find(Job::class, $jobId);
-        if ($customerId !== null && $job->customer_person_id !== $customerId) {
+
+        return $customerId === null ? $job : self::stillOf($job, $customerId);
+    }
+
+    /**
+     * Zakázka, na kterou zápis jen odkáže (nový termín), zamčená `FOR SHARE` i se svým zákazníkem do konce transakce:
+     * souběžný výmaz zákazníka i změna zakázky počkají a zápis čte stav, který po nich platí. Zápisy k téže zakázce
+     * na sebe nečekají.
+     *
+     * @throws ConflictException
+     * @throws ModelNotFoundException
+     */
+    public static function share(string $jobId): Job
+    {
+        $customerId = UnmergedPerson::shareCurrent(self::of($jobId))->id;
+
+        return self::stillOf(AggregateLookup::shared(Job::class, $jobId), $customerId);
+    }
+
+    /**
+     * {@see self::share()} pro zápis textu, který by vymazaného zákazníka mohl jmenovat (dohoda, paměť): odmítne ho
+     * `person_erased` (#296).
+     *
+     * @throws ConflictException
+     * @throws ModelNotFoundException
+     * @throws Rejection
+     */
+    public static function shareForText(string $jobId): Job
+    {
+        $customerId = self::refuseErased($jobId);
+
+        return self::stillOf(AggregateLookup::shared(Job::class, $jobId), $customerId);
+    }
+
+    /**
+     * Zamčená zakázka má pořád zákazníka, kterého zápis zamkl před ní; jinak konflikt.
+     *
+     * @throws ConflictException
+     */
+    private static function stillOf(Job $job, string $customerId): Job
+    {
+        if ($job->customer_person_id !== $customerId) {
             throw new ConflictException("Zakázka {$job->id} mezitím přešla na jiného zákazníka.");
         }
 
@@ -59,7 +112,7 @@ final class JobCustomer
      * @throws ModelNotFoundException
      * @throws Rejection
      */
-    public static function refuseErased(string $jobId): string
+    private static function refuseErased(string $jobId): string
     {
         $customer = UnmergedPerson::shareCurrent(self::of($jobId));
         UnmergedPerson::refuseErased($customer);

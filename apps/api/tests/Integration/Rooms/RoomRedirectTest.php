@@ -49,6 +49,17 @@ it('spojené místnosti jsou aktuální a všechny, které do ní vedou, z kter�
     expect(CompanyContext::run($company->id, fn () => RoomRedirect::merged($other)))->toBe([$other]);
 });
 
+it('přiřazené místnosti jdou od poslední, přiřazení bez času (starší než sloupec) je až za nimi', function () {
+    [$company] = Companies::two();
+    [$target, $first, $second, $undated] = [redirectRoom($company, 'a'), redirectRoom($company, 'b'), redirectRoom($company, 'c'), redirectRoom($company, 'd')];
+    foreach ([[$first, '2026-11-03 10:00+00'], [$second, '2026-11-04 10:00+00'], [$undated, null]] as [$room, $at]) {
+        pointRoom($room, $target);
+        DB::connection(Connections::OWNER)->table('rooms')->where('id', $room)->update(['assigned_at' => $at]);
+    }
+
+    expect(CompanyContext::run($company->id, fn () => array_column(RoomRedirect::assignedTo($target), 'id')))->toBe([$second, $first, $undated]);
+});
+
 it('zmizelá místnost je spojená jen sama se sebou', function () {
     [$company] = Companies::two();
     $gone = (string) Str::uuid7();

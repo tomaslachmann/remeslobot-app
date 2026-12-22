@@ -7,7 +7,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 
 /** Obsah nabídky se změnil: koncept na místě, nebo nový koncept po odeslané verzi. Log nese jen vazby a číslo verze ({@see BelongsToQuote}). */
-final class QuoteEdited implements TellsConversation, LinksAggregates
+final class QuoteEdited implements LinksAggregates, TellsConversation
 {
     use BelongsToQuote;
 

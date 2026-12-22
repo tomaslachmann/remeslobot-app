@@ -15,7 +15,7 @@ use App\Domain\Events\TellsConversation;
  * zmizela, nebo které její pole se změnilo, i zdroj přeúčtování `source`, #1464); názvy, ceny ani částky v něm nejsou
  * (obsah dokladu je osobní údaj).
  */
-final class DocumentDraftRevised implements TellsConversation, LinksAggregates
+final class DocumentDraftRevised implements LinksAggregates, TellsConversation
 {
     use BelongsToDocument;
 

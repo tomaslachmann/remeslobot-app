@@ -5,13 +5,10 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Documents\Rendering\RenderDocumentPdf;
-use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Documents\Document;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
-use App\Domain\HandoverProtocols\Pdf\RenderHandoverPdf;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
@@ -62,7 +59,7 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     FileFixtures::bindRetention();
     $this->travelTo('2026-12-12 15:00:00');
-    Queue::fake([RunAssistantTurn::class, ScanFileObject::class, RenderHandoverPdf::class, RenderDocumentPdf::class]);
+    Queue::fake();
     app()->instance(ObjectStore::class, new MemoryObjectStore);
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     TradesmanTurns::install();
@@ -190,11 +187,12 @@ it('podpis protokolu a odkaz do portálu Bára dostane jako dva úkony', functio
 it('položky přepsané na kartě faktury Bára dostane jako úkon bez názvů a částek', function () {
     $draft = Issuing::draft($this->company, [Issuing::freeRow()]);
     $card = Proposals::approval($this->company, CreditNotes::room($this->company, $draft), ['type' => IssueInvoiceCommand::NAME, 'input' => InvoiceMessages::cardInput($this->company, $draft)], text: null);
+    $version = CompanyContext::run($this->company->id, fn (): int => Document::query()->findOrFail($draft)->version);
     Turns::drainEvents();
 
-    accountRequest($this, 'PUT', "proposals/{$card}/lines", ['expected_version' => 1, 'lines' => [
+    accountRequest($this, 'PUT', "proposals/{$card}/lines", ['expected_version' => $version, 'lines' => [
         ['name' => 'baterie', 'quantity' => '2.000', 'unit' => 'piece', 'unit_price' => 150000, 'vat_code' => null],
-    ]])->assertOk()->assertJsonPath('version', 2);
+    ]])->assertOk()->assertJsonPath('version', $version + 1);
 
     expect(accountTold($this))->toEqual([[
         'what' => 'document_draft_revised', 'document_id' => $draft, 'doc_type' => 'invoice',

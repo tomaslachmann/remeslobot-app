@@ -11,7 +11,7 @@ use App\Domain\Events\TellsConversation;
  * Zákazník protokol podepsal a protokol je neměnný (#1951). Log nese vazbu na zakázku, soubor podpisu a jestli
  * protokol má výhrady, ne jejich text. Dokončení zakázky je vlastní událost `job.status_changed` v téže transakci.
  */
-final class HandoverProtocolSigned implements TellsConversation, LinksAggregates
+final class HandoverProtocolSigned implements LinksAggregates, TellsConversation
 {
     use BelongsToHandoverProtocol;
 

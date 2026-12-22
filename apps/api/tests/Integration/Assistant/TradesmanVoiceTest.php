@@ -115,12 +115,12 @@ it('odmítnutí kvůli představení nese i to, kdo ve zprávě mluví, ať sta�
     expect($error)->toBeTrue()->and($result)->toContain('začne představení')->toContain(CustomerVoice::ABOUT_HIM);
 });
 
-it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, ani u karty se zněním', function () {
+it('pokyny režimu nemají pokyn psát zákazníkovi v 1. osobě řemeslníka, ani u zprávy, kterou chce nejdřív vidět', function () {
     $instructions = voiceInstructions();
 
     expect($instructions)->not->toContain('jako by ji psal on sám')
         ->not->toContain('Ta zpráva odejde pod jeho jménem')
-        ->toContain('Nic, co neřekl, k ní nepřidávej.');
+        ->toContain('Nic, co neřekl, ke zprávě nepřidávej.');
 });
 
 it('nástroje termínů říkají, že představení přidá kód', function () {

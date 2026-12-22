@@ -20,4 +20,9 @@ final class MonthlyBilling implements BillingPeriod
     {
         return CalendarMonth::after($start);
     }
+
+    public function price(int $monthlyPrice): int
+    {
+        return $monthlyPrice;
+    }
 }

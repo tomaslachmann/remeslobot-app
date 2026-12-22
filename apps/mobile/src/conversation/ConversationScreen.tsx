@@ -8,6 +8,7 @@ import { detailHref } from '@/calendar/detail/detailKinds';
 import type { DetailRequest } from '@/calendar/detail/detailModule';
 import { personHref } from '@/drawer/sections/people/personHref';
 import { useAssistantRefresh } from '@/session/assistant/SessionAssistant';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { useReaderGender } from '@/session/useReaderGender';
 import { useStartAtNewest } from '@/room/messages/scroll/useStartAtNewest';
 import { AskBar } from '@/ui/bar/AskBar';
@@ -89,9 +90,10 @@ function Conversation({ userId, companyId }: Props) {
   const quickReplies = useQuickReplies(sendText, reply.attached);
   // Pruh nepřítomnosti (#1608): „Ukončit“ pošle Báře zprávu stejnou cestou jako lišta.
   const { absence, ending, end } = useAbsence(pages?.[0], { ended: endedTurns, live: liveTurns }, sendText, refreshToday);
+  const assistant = useAssistant();
   const allRows = useMemo(
-    () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns), pages, thinking) : []),
-    [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking],
+    () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns, assistant), pages, thinking) : []),
+    [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking, assistant],
   );
   const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns, thinking.round?.turnId ?? null);
   const reportSeen = useReportSeen(seen, rows, seenLimit, focused);
@@ -161,7 +163,7 @@ function Conversation({ userId, companyId }: Props) {
               <InfoStrip
                 kind="absence"
                 message={absenceTexts.strip(absence)}
-                action={{ label: absenceTexts.end, accessibilityLabel: absenceTexts.endLabel, hint: absenceTexts.endHint, disabled: ending, onPress: () => void end() }}
+                action={{ label: absenceTexts.end, accessibilityLabel: absenceTexts.endLabel, hint: absenceTexts.endHint(assistant), disabled: ending, onPress: () => void end() }}
               />
             </View>
           ) : null}

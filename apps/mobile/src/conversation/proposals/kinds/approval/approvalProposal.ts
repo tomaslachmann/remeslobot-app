@@ -5,6 +5,7 @@ import { editableOf } from '@/conversation/proposals/lines/cardLines';
 import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalChoice, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { channelNamed } from '@/ui/conversation/channel/channelKinds';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { appointmentFace } from './appointment/appointmentFace';
 import type { CommandFace } from './commandFace';
 import { documentFace } from './document/documentFace';
@@ -21,10 +22,10 @@ const replyTextOf = (input: ProposalAnswer) => {
 };
 
 /** Příkazy, které mají v kartě vlastní obsah. Ostatní nesou všechno ve větě návrhu. */
-const commandFaces = new Map<string, (input: ProposalAnswer, person: ProposalPerson | null) => CommandFace>([
+const commandFaces = new Map<string, (input: ProposalAnswer, person: ProposalPerson | null, assistant: Assistant) => CommandFace>([
   ['customer_reply', replyTextOf],
   ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
-  ['issue_invoice', invoiceFace],
+  ['issue_invoice', (input, _person, assistant) => invoiceFace(input, assistant)],
   ['chain', appointmentFace],
   ['send_quote', (input) => documentFace(input, proposalTexts.quote, editableOf(input))],
   ['resend_document', (input) => documentFace(input, proposalTexts.resendDocument)],
@@ -65,9 +66,9 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * Zpráva zákazníkovi ukáže kanál a adresu, kam by teď odešla (`recipient`, #788; při schválení se spočítá znovu); tam, kam nepůjde, server nic nepošle a řádek chybí.
  * Karta s textem, který po schválení zákazníkovi pošle řemeslník svým jménem (`customer_reply` s `initiated_by = tradesman`, i „napiš mu…“), to řekne (`toCustomer`, #1038); odpověď Báry a zpráva zahájená Bárou ne.
  */
-export const approvalProposal: ProposalModule<'approval'> = (proposal) => {
+export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, assistant) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
-  const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal)) ?? {};
+  const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal), assistant) ?? {};
   const sentence = text ?? ownSentence;
   if (sentence === undefined) return null;
   const channel = proposal.recipient === undefined ? undefined : channelNamed(proposal.recipient.channel);

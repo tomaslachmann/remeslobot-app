@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { Button } from '@/ui/controls/button/Button';
 import { Widget } from '@/ui/conversation/widget/Widget';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { spacing } from '@/ui/theme';
 import type { BlockContent, BlockContext, BlockModule, BlockSlots, BlockType, ConversationBlock } from './blockModule';
 import { assistantPairsBlock } from './kinds/assistantPairs/assistantPairsBlock';
@@ -41,8 +42,9 @@ function contentOf<Type extends BlockType>(type: Type, slots: BlockSlots<Type>, 
  * odkaz zarovnaný vlevo (návrh 7f). Blok, který právě přišel (`arriving`), jednou vyjede
  * a zazáří jako každý widget; starší v rozhovoru stojí.
  */
-export function BlockView({ block, arriving = false, ...context }: { readonly block: ConversationBlock; readonly arriving?: boolean } & BlockContext) {
-  const { link, ...card } = contentOf(block.type, block.slots, context);
+export function BlockView({ block, arriving = false, ...context }: { readonly block: ConversationBlock; readonly arriving?: boolean } & Omit<BlockContext, 'assistant'>) {
+  const assistant = useAssistant();
+  const { link, ...card } = contentOf(block.type, block.slots, { ...context, assistant });
 
   return (
     <View style={styles.block}>

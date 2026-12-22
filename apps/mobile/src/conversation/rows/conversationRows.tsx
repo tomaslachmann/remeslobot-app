@@ -19,6 +19,7 @@ import type { Draft } from '@/conversation/stream/streamHandlers';
 import type { ThinkingStageRow, ThinkingTraceRow } from '@/conversation/thinking/placeThinking';
 import { ThinkingNow, ThinkingTook } from '@/conversation/thinking/AssistantThinking';
 import type { ReaderGender } from '@/session/useReaderGender';
+import { defaultAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { AssistantRow } from './assistant/AssistantRow';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
@@ -175,6 +176,7 @@ export function conversationRows(
   proposals: readonly OpenProposal[] = [],
   isNew: (proposalId: string) => boolean = () => false,
   liveTurns: ReadonlySet<string> = new Set(),
+  assistant: Assistant = defaultAssistant,
 ): readonly ConversationRow[] {
   const inTurn = new Map<string, number>();
   const turnKey = (turnId: string) => {
@@ -205,7 +207,7 @@ export function conversationRows(
     block,
     today: companyToday,
     fresh: today && entry.seq > settledSeq,
-    arrival: blockTexts.arrived[block.type],
+    arrival: blockTexts.arrived(assistant)[block.type],
     author: entry.author,
     text: '',
     seq: entry.seq,

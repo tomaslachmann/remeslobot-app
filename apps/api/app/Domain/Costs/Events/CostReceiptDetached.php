@@ -3,7 +3,6 @@
 namespace App\Domain\Costs\Events;
 
 use App\Domain\Events\Schema\Field;
-use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 
 /** Odpojení omylem doložené fotky od nákladu z věty; nese částku před odpojením i po něm (vrácená oprava). */
@@ -37,6 +36,11 @@ final class CostReceiptDetached implements TellsConversation
 
     public function toldFacts(array $events): array
     {
-        return array_column(array_map(fn (StoredEvent $event) => [$event->id, ['action' => 'cost_receipt_detached', 'cost_id' => $event->aggregateId, 'file_id' => $event->payload['file_id']]], $events), 1, 0);
+        $told = [];
+        foreach ($events as $event) {
+            $told[$event->id] = ['action' => 'cost_receipt_detached', 'cost_id' => $event->aggregateId, 'file_id' => $event->payload['file_id']];
+        }
+
+        return $told;
     }
 }

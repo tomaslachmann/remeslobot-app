@@ -6,12 +6,18 @@ use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
 use App\Domain\Assistant\Tools\Notebook\NotebookTool;
 use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
+use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Contacts\ContactKeys;
+use App\Domain\Contacts\Events\ContactsChanged;
+use App\Domain\Events\StoredEvent;
+use App\Domain\Events\TellsConversation;
+use App\Domain\Memories\Events\MemoryForgotten;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\DeviceInfo;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -118,7 +124,7 @@ it('odškrtnutí v Zápisníku Bára ví; odškrtnutí jejím nástrojem, věc b
     ($this->send)('PUT', "drawer/notebook/entries/{$glue}/state", ['state' => 'done'])->assertUnprocessable();
 
     expect(($this->recorded)())->toBe(1)
-        ->and(($this->told)())->toBe([['action' => 'notebook_entry_state_changed', 'entry_id' => $silicone, 'state' => 'done', 'previous_state' => 'open']]);
+        ->and(($this->told)())->toBe([['action' => 'notebook_entry_state_changed', 'entry_id' => $silicone, 'previous_state' => 'open', 'state' => 'done']]);
 });
 
 it('„zapomeň“ z aplikace Bára ví jedním záznamem i u paměti se starším zněním; její nástroj záznam nemá', function () {
@@ -139,20 +145,57 @@ it('„zapomeň“ z aplikace Bára ví jedním záznamem i u paměti se starš�
         ->and(($this->told)())->toBe([['action' => 'memory_forgotten', 'memory_id' => $current]]);
 });
 
-it('synchronizace kontaktů je jeden záznam s počty; prázdná a zastaralá dávka záznam nemají', function () {
+it('po „zapomeň“ z aplikace se zapomenutý text do dalšího tahu nedostane ani z paměti nástrojů', function () {
+    $text = 'Zvonit dvakrát, mají psa.';
+    TradesmanTurns::ask($this->scene, 'Zapiš si, jak to u nich chodí.', [Reply::withToolCall(RememberTool::NAME, [
+        'subject' => 'none', 'kind' => 'fact', 'text' => $text, 'affects_customer_or_money' => false, 'about_money' => false,
+    ], id: 'call_remember'), Reply::withText('Dobře.')]);
+    Turns::drainEvents();
+    // Všechno, co model v dalším tahu dostane: systém, stálá část i zprávy.
+    $seen = function (string $at): string {
+        TimeTravel::to($this, $at);
+
+        return print_r(TradesmanTurns::ask($this->scene, 'Co je nového?', [Reply::withText('Nic.')])->prompts(), true);
+    };
+    $before = $seen('2026-11-23 10:04');
+    preg_match('~memories/([0-9a-f-]{36})~', $before, $memory);
+
+    ($this->send)('POST', "memories/{$memory[1]}/forget")->assertNoContent();
+
+    // Před zapomenutím je text v paměti i ve vstupu `remember` z paměti nástrojů.
+    expect(substr_count($before, $text))->toBeGreaterThan(1)
+        ->and($seen('2026-11-23 10:08'))->not->toContain($text)->toContain('memory_forgotten');
+});
+
+it('událost starší verze, ze které úkon poznat nejde, Báře nic neřekne', function (TellsConversation $type, array $payload) {
+    $now = CarbonImmutable::now();
+    $event = new StoredEvent((string) Str::uuid7(), $this->company, 1, $type->name(), 1, $type->aggregate(), (string) Str::uuid7(), 'tradesman', $this->scene->workerId, (string) Str::uuid7(), $now, $this->scene->company->timezone->localDate($now), $payload, $type, true);
+
+    expect($type->toldFacts([$event]))->toBe([]);
+})->with([
+    'paměť' => [new MemoryForgotten, []],
+    'kontakty' => [new ContactsChanged, ['version' => 3]],
+]);
+
+it('u kontaktů Bára ví jen o změně přístupu včetně prvního importu; běžná, opakovaná ani zastaralá dávka záznam nemá', function () {
     $hashes = array_map(fn (string $seed) => hash('sha256', $seed), ['a', 'b', 'c']);
-    $sync = fn (array $added, array $removed, int $version) => ($this->send)('PUT', 'contacts', ['access' => 'all', 'added' => $added, 'removed' => $removed, 'version' => $version]);
+    $version = 0;
+    $sync = function (string $access, array $added, array $removed = [], bool $reset = false) use (&$version): void {
+        $version = ($this->send)('PUT', 'contacts', ['access' => $access, 'added' => $added, 'removed' => $removed, 'version' => $version, 'reset' => $reset])->assertOk()->json('version');
+    };
 
-    $version = $sync($hashes, [], 0)->assertOk()->json('version');
-    $version = $sync([], [], $version)->assertOk()->json('version');
-    $sync([], [$hashes[0]], 0)->assertConflict();
-    $sync([], [$hashes[0]], $version)->assertOk();
+    $sync('none', []);
+    $sync('all', $hashes);
+    $sync('all', [hash('sha256', 'd')]);
+    $sync('all', [], [$hashes[0]]);
+    $sync('all', $hashes, reset: true);
+    ($this->send)('PUT', 'contacts', ['access' => 'none', 'added' => [], 'removed' => [], 'version' => 0])->assertConflict();
+    expect(($this->recorded)())->toBe(1);
 
-    expect(($this->recorded)())->toBe(2)
-        ->and(($this->told)())->toEqual([
-            ['action' => 'contacts_synced', 'access' => 'all', 'full_list' => false, 'added_numbers' => 3, 'removed_numbers' => 0],
-            ['action' => 'contacts_synced', 'access' => 'all', 'full_list' => false, 'added_numbers' => 0, 'removed_numbers' => 1],
-        ]);
+    $sync('limited', [$hashes[1]]);
+    $sync('none', []);
+
+    expect(($this->told)())->toBe(array_map(fn (string $access) => ['action' => 'contacts_access_changed', 'access' => $access], ['all', 'limited', 'none']));
 });
 
 it('soukromé označení a odpověď na otázku z aplikace Bára ví bez člověka a čísla; odpověď jejím nástrojem záznam nemá', function () {
@@ -173,13 +216,17 @@ it('soukromé označení a odpověď na otázku z aplikace Bára ví bez člově
         ->and(CompanyContext::run($company->id, fn () => UserContext::run($worker, fn () => DB::table('contact_questions')->whereNull('use_for_work')->count())))->toBe(1);
 
     $hash = CompanyContext::run($company->id, fn () => app(ContactKeys::class)->hash($worker, '+420777000999'));
-    ($this->send)('PUT', 'contacts/privacy', ['hmac' => $hash, 'private' => true])->assertOk();
+    // Druhé označení a zrušení už zrušeného nic nemění.
+    foreach ([true, true, false, false] as $private) {
+        ($this->send)('PUT', 'contacts/privacy', ['hmac' => $hash, 'private' => $private])->assertOk();
+    }
     ($this->send)('PUT', "contacts/questions/{$first}", ['use_for_work' => false])->assertOk();
     ($this->send)('PUT', "contacts/questions/{$first}", ['use_for_work' => true])->assertUnprocessable();
 
     // První záznamy jsou synchronizace a dvě označení čísel z přípravy (běží za řemeslníka jako z aplikace).
     expect(array_slice(($this->told)(), $before))->toBe([
         ['action' => 'contact_privacy_changed', 'private' => true],
+        ['action' => 'contact_privacy_changed', 'private' => false],
         ['action' => 'contact_question_answered', 'use_for_work' => false],
     ]);
 });

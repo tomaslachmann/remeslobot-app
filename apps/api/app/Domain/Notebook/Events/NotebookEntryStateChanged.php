@@ -32,7 +32,10 @@ final class NotebookEntryStateChanged implements TellsConversation
     {
         $told = [];
         foreach ($events as $event) {
-            $told[$event->id] = ['action' => 'notebook_entry_state_changed', 'entry_id' => $event->aggregateId, ...$event->payload];
+            $told[$event->id] = [
+                'action' => 'notebook_entry_state_changed', 'entry_id' => $event->aggregateId,
+                'previous_state' => $event->payload['previous_state'], 'state' => $event->payload['state'],
+            ];
         }
 
         return $told;

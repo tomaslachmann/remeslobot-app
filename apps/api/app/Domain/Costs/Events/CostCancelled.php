@@ -4,7 +4,6 @@ namespace App\Domain\Costs\Events;
 
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Events\Schema\Field;
-use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 
 /**
@@ -41,6 +40,11 @@ final class CostCancelled implements TellsConversation
 
     public function toldFacts(array $events): array
     {
-        return array_column(array_map(fn (StoredEvent $event) => [$event->id, ['action' => 'cost_cancelled', 'cost_id' => $event->aggregateId, 'job_id' => $event->payload['job_id']]], $events), 1, 0);
+        $told = [];
+        foreach ($events as $event) {
+            $told[$event->id] = ['action' => 'cost_cancelled', 'cost_id' => $event->aggregateId, 'job_id' => $event->payload['job_id']];
+        }
+
+        return $told;
     }
 }

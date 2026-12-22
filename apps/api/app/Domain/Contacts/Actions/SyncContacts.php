@@ -55,13 +55,9 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
             throw new ConflictException('Zastaralá verze synchronizace kontaktů.');
         }
         $companyId = $context->companyId();
-        // Telefon pošle celý seznam: po resetu, nebo když přístup zúží z plného na omezený.
-        $fullList = $this->access !== 'none' && ($this->reset || ($state?->access === 'all' && $this->access === 'limited'));
-        // Dávka, která nic nemění, není úkon, o kterém by se měl dozvědět rozhovor.
-        $changes = $this->added !== [] || $this->removed !== [] || $this->reset || $state?->access !== $this->access;
         if ($this->access === 'none') {
             Contacts::forgetMember($userId);
-        } elseif ($fullList) {
+        } elseif ($this->reset || ($state?->access === 'all' && $this->access === 'limited')) {
             Contacts::hashes($userId)->delete();
         }
         if ($state === null) {
@@ -82,10 +78,9 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
         // Ve vstupech zůstane nejvýš tato dávka (pseudonymizované údaje mimo uživatelskou RLS).
         Contacts::forgetSyncInputs($context, $userId);
 
-        $change = $changes ? [
-            'change' => ContactsChanged::SYNCED, 'access' => $this->access, 'full_list' => $fullList,
-            'added_numbers' => count(array_unique($this->added)), 'removed_numbers' => count(array_unique($this->removed)),
-        ] : [];
+        // Rozhovoru se hlásí jen změna přístupu (i první import), tu udělal řemeslník. Dávku se stejným přístupem posílá
+        // telefon sám na pozadí a Bára s ní nic neudělá.
+        $change = ($state->access ?? 'none') === $this->access ? [] : ['change' => ContactsChanged::ACCESS_CHANGED, 'access' => $this->access];
 
         return ['access' => $this->access, 'version' => Contacts::bump($context, $userId, $change)];
     }

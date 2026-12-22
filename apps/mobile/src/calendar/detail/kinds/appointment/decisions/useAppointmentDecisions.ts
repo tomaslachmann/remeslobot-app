@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
-import { isRejection } from '@/api/rejection';
+import { isRejection, isTemporaryFailure, type Rejection } from '@/api/rejection';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
 import type { OpenProposal, ProposalAnswer } from '@/conversation/proposals/proposalModule';
@@ -22,6 +22,13 @@ const SETTLE_LIMIT_MS = 15_000;
 type Sent = { readonly card: string; readonly option: string };
 type Request = { readonly decision: AppointmentDecision; readonly card: OpenProposal; readonly answer: ProposalAnswer };
 
+/** Proč rozhodnutí neprošlo: nahrazená karta, karta vyřízená nebo stažená jinde, jinak věta serveru či výpadku sítě. */
+const reasonOf = ({ code, message, successorId }: Rejection): string => {
+  if (successorId !== undefined) return proposalTexts.replaced;
+
+  return code === 'already_decided' ? texts.decisionRejected : message;
+};
+
 export type AppointmentDecisions = {
   /** Tlačítka rozhodnutí; prázdné, když o termínu žádná karta nečeká. */
   readonly decisions: readonly DetailDecision[];
@@ -35,7 +42,9 @@ export type AppointmentDecisions = {
  * Rozhodnutí o termínu z jeho detailu (#607): odpověď na kartu žádosti o termín, stejná jako ťuknutí na ni v rozhovoru
  * (týž výpis, `answer` i příkaz na serveru), nic vlastního. Opakování po výpadku nese stejný klíč, jiná volba nebo karta
  * je nová akce (ADR 0043). Server příkaz provede na pozadí, detail se proto po odpovědi čte znovu, dokud termín
- * na řemeslníka čeká; do té doby tlačítko pracuje. Kartu, kterou mezitím vyřídil někdo jiný, bere stejně.
+ * na řemeslníka čeká; do té doby tlačítko pracuje. Totéž po výpadku, po kterém karta zmizela: odpověď mohla dorazit.
+ * Odmítnutí nic neprovedlo: detail hned řekne proč. Po každém neúspěchu termín přečte jednou znovu (zákazník ho mohl
+ * v portálu přesunout).
  */
 export function useAppointmentDecisions(companyId: string, appointmentId: string, { data, loading, retry }: DrawerRead<AppointmentData>): AppointmentDecisions {
   const client = useQueryClient();
@@ -46,11 +55,21 @@ export function useAppointmentDecisions(companyId: string, appointmentId: string
   const lastSent = useRef<Sent | null>(null);
   const { mutate, resetKey, isPending, isSuccess, error } = useIdempotentMutation((requestKey, { card: asked, answer }: Request) =>
     // Výpis se obnoví i po zavření detailu a po neúspěchu: karta v rozhovoru pak neukazuje, co už neplatí.
-    source.target(asked).answer(answer, requestKey.headers()).finally(() => void client.invalidateQueries({ queryKey: key })),
+    source
+      .target(asked)
+      .answer(answer, requestKey.headers())
+      .catch((failure: unknown) => {
+        retry();
+        throw failure;
+      })
+      .finally(() => void client.invalidateQueries({ queryKey: key })),
   );
 
   const waiting = data?.state === 'awaiting_tradesman';
-  const answered = sent !== null && !isPending && (card === null || (isSuccess && card.id === sent.card));
+  const maybeDone = isSuccess || isTemporaryFailure(error);
+  const answered = sent !== null && !isPending && ((card === null && maybeDone) || (isSuccess && card?.id === sent.card));
+  // TODO(#608): po „Jiný čas“ (`propose`) termín na řemeslníka čeká dál, dokud Bára nedá kartu s novým časem. Kdy je hotovo
+  // a věty `decisionLate` a `decisionRejected` („Potvrzení…“) pak musí určit modul rozhodnutí, ne tohle společné čekání.
   const settling = waiting && answered;
 
   useEffect(() => {
@@ -80,13 +99,14 @@ export function useAppointmentDecisions(companyId: string, appointmentId: string
     const { option, label, hint, icon, variant } = decision;
     const answer = card === null ? undefined : answerOf(card, option);
     const request = card === null || answer === undefined ? null : { decision, card, answer };
-    // Karta po odpovědi z výpisu zmizí dřív, než se změní termín: tlačítko zatím zůstává a pracuje.
+    // Karta po odpovědi z výpisu zmizí dřív, než se změní termín: tlačítko zatím zůstává a pracuje (stisk blokuje `busy`,
+    // `disabled` by ho zbledlo).
     const busy = working && sent?.option === option;
     if (request === null && !busy) return [];
 
-    return [{ label, icon, variant, hint: online ? hint : offlineMessage, busy, disabled: working || !online, onPress: () => (request === null ? undefined : choose(request)) }];
+    return [{ label, icon, variant, hint: online ? hint : offlineMessage, busy, disabled: !online || (working && !busy), onPress: () => (request === null ? undefined : choose(request)) }];
   };
-  const failure = isRejection(error) ? (error.successorId === undefined ? error.message : proposalTexts.replaced) : null;
+  const failure = isRejection(error) ? reasonOf(error) : null;
   const gaveUp = settling && late;
 
   return {

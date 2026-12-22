@@ -14,6 +14,7 @@ use App\Domain\Company\CompanyMode;
 use App\Domain\Company\Events\ReducedModeSwitched;
 use App\Domain\Company\ReducedMode\ReducedModeReason;
 use App\Domain\Company\ReducedMode\ReducedModeReasons;
+use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use LogicException;
@@ -64,7 +65,8 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         $reason = app(ReducedModeReasons::class)->get($this->reason);
         $company = LockedAggregate::find(Company::class, $context->companyId());
         $now = CarbonImmutable::now();
-        $switched = $this->entering ? $this->enterWith($company, $reason, $now) : $this->leaveFrom($company);
+        $switched = SubscriptionPayments::current()->allows($reason)
+            && ($this->entering ? $this->enterWith($company, $reason, $now) : $this->leaveFrom($company));
 
         if ($switched) {
             AggregateVersion::advance($company, $company->version);

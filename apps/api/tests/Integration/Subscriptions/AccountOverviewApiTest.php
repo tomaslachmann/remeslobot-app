@@ -5,7 +5,7 @@ use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\SpendingCap\Cap\SpendingCapState;
-use App\Domain\Subscriptions\Overview\AccountOverview;
+use App\Domain\Subscriptions\Payments\SubscriptionPayments;
 use App\Domain\Subscriptions\Subscription;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -54,7 +54,7 @@ it('pilotní firma: tarif, minuty, strop doplatku, útrata proti stropům, stav,
         ],
         'overage_cap' => $subscription->overage_cap,
         'model_spend' => ['spent' => 0, 'soft_cap' => 10_000, 'hard_cap' => 30_000, 'state' => 'below'],
-        'mode' => 'trial',
+        'mode' => 'active',
         'mode_reason' => null,
         'payment' => null,
     ]);
@@ -91,6 +91,7 @@ it('firma v úsporném režimu z tvrdého stropu vrátí stav a důvod', functio
 });
 
 it('úsporný režim z konce zkoušky nebo selhané platby: důvod se vrátí a stav stropu zůstane podle útraty', function (string $reason) {
+    config([SubscriptionPayments::CONFIG => true]);
     CompanyActions::run($this->company, SwitchReducedMode::enter($reason));
 
     $response = accountOf($this)->assertOk();
@@ -129,8 +130,8 @@ it('firma bez předplatného je 404: přehled nic nevymýšlí', function () {
 });
 
 it('se zapnutými platbami: cenový bod bez DPH a s DPH, měna, období a konec zkušebního období', function () {
-    config([AccountOverview::PAYMENTS_CONFIG => true]);
-    DB::connection(Connections::OWNER)->table('subscriptions')->where('company_id', $this->companyId)->update(['price_point' => 49_900]);
+    config([SubscriptionPayments::CONFIG => true, 'subscriptions.monthly_price' => 49_900]);
+    ['token' => $this->token, 'company' => $this->companyId] = CompanyDetailsApi::owner($this);
     $subscription = CompanyContext::run($this->companyId, fn () => Subscription::query()->sole());
 
     $response = accountOf($this)->assertOk();
@@ -145,9 +146,15 @@ it('se zapnutými platbami: cenový bod bez DPH a s DPH, měna, období a konec 
     ApiContract::matches($response, 'GET', ACCOUNT_PATH);
 });
 
+it('zapnutí bez určené ceny neukáže vylosovanou cenu pilotu', function () {
+    config([SubscriptionPayments::CONFIG => true, 'subscriptions.monthly_price' => null]);
+
+    accountOf($this)->assertOk()->assertJsonPath('payment', null);
+});
+
 it('po zkušebním období řádek platby konec zkušebního období nemá', function () {
-    config([AccountOverview::PAYMENTS_CONFIG => true]);
-    DB::connection(Connections::OWNER)->table('companies')->where('id', $this->companyId)->update(['mode' => 'active']);
+    config([SubscriptionPayments::CONFIG => true, 'subscriptions.monthly_price' => 49_900]);
+    expect(accountOf($this)->assertOk()->json('payment.price_point'))->toBe(49_900);
 
     expect(accountOf($this)->assertOk()->json('payment.trial_ends_at'))->toBeNull();
 });

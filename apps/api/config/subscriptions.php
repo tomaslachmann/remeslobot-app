@@ -1,7 +1,9 @@
 <?php
 
 return [
-    // Přepínač plateb předplatného (#318, story #82): v pilotu se v aplikaci neplatí, proto výchozí
-    // vypnuto. Dnes podle něj jen přehled účtu (#1630) ukáže řádek platby; zbytek přepínače staví #318.
-    'payments_enabled' => (bool) env('SUBSCRIPTION_PAYMENTS_ENABLED', false),
+    'payments_enabled' => filter_var(env('SUBSCRIPTION_PAYMENTS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+    // Jedna měsíční cena po pilotu v haléřích bez DPH. Bez rozhodnutí cenu nezobrazujeme.
+    'monthly_price' => filter_var(env('SUBSCRIPTION_MONTHLY_PRICE'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null,
+    // HMAC-SHA256 ověřené identity „druh:identifikátor“ klíčem config('app.key').
+    'free_pilot_identity' => env('SUBSCRIPTION_FREE_PILOT_IDENTITY'),
 ];

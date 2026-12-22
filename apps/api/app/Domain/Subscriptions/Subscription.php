@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Předplatné firmy (CONTEXT: Předplatné): tarif, cenový bod, období platby a minuty měsíce.
+ * Předplatné firmy (CONTEXT: Předplatné): tarif, cenový bod, období platby, předplacené období a minuty měsíce.
  * Firma má právě jedno; stav firmy (zkušební období, aktivní, úsporný režim) nese `companies.mode`.
  * Částky jsou v haléřích bez DPH; cenu s DPH pro zobrazení spočítá až `DocumentTotals` (#46).
  * Minuty a strop doplatku jsou měsíční (`cena-pilotu.md` §5.1): měsíc minut začíná
@@ -25,6 +25,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $overage_cap měsíční strop doplatku v haléřích
  * @property CarbonImmutable $minutes_month_start začátek aktuálního měsíce minut
  * @property CarbonImmutable|null $trial_ends_at
+ * @property CarbonImmutable|null $paid_period_start začátek souvisle předplaceného období (platba předem ho nemění); `null`, dokud firma nezaplatila
+ * @property CarbonImmutable|null $paid_period_end konec předplaceného období (vylučující)
  * @property int $version
  */
 final class Subscription extends Model
@@ -45,6 +47,8 @@ final class Subscription extends Model
             'overage_cap' => 'integer',
             'minutes_month_start' => 'immutable_datetime',
             'trial_ends_at' => 'immutable_datetime',
+            'paid_period_start' => 'immutable_datetime',
+            'paid_period_end' => 'immutable_datetime',
             'version' => 'integer',
         ];
     }

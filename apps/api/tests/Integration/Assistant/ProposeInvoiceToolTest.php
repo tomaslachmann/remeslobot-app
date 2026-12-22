@@ -261,7 +261,7 @@ it('firma bez účtu: koncept bez karty; po doplnění účtu táž věta založ
     [[$second]] = ($this->call)([]);
     [[$third]] = ($this->call)([]);
 
-    expect($first)->toBe(sprintf(InvoiceCards::NOT_ISSUABLE, '19 000 Kč', 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.'))
+    expect($first)->toBe(sprintf(InvoiceCards::NOT_ISSUABLE, '19 000 Kč', 'Bezhotovostní doklad potřebuje bankovní účet firmy. Bankovní účet firmy navrhneš přes propose_bank_account, až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.'))
         ->and($second)->toBe(($this->pending)(1900000))
         ->and($third)->toBe(($this->pending)(1900000))
         ->and(array_map(fn (array $card) => [$card['status'], $card['input']['preview']['blockers']], ($this->cards)()))->toBe([['pending', []]])
@@ -374,7 +374,7 @@ it('přepsaný koncept, který vystavit nejde: Bára dostane důvod i položky, 
 
     [[$result, $error]] = ($this->call)(['lines' => [$this->lines[1]]]);
 
-    expect([$result, $error])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '12 000 Kč', 'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti. '.InvoiceCards::REMEDIES[PaymentTerms::BANK_ACCOUNT_REQUIRED]).sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč').$this->rewritten, false])
+    expect([$result, $error])->toBe([sprintf(InvoiceCards::NOT_ISSUABLE, '12 000 Kč', 'Bezhotovostní doklad potřebuje bankovní účet firmy. '.InvoiceCards::REMEDIES[PaymentTerms::BANK_ACCOUNT_REQUIRED]).sprintf(ReplacedLines::SAID, 'Pokládka vinylu, 20 m² × 350 Kč').$this->rewritten, false])
         ->and(($this->cards)())->toBe([]);
 });
 

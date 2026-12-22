@@ -16,7 +16,7 @@ use Carbon\CarbonImmutable;
  * žádný práh tu není. Zpráva, která k zákazníkovi nedošla a nedojde, se nepočítá ({@see RoomTimeline::before()}).
  * Ve firmě z `CompanyContext::run()` volajícího.
  *
- * TODO(#746): pravidlo pozdravu po tichu je jen věta v instrukci (`Modes/Tradesman`, `DraftCustomerMessageTool`); případ do evalu.
+ * TODO(#746): pravidlo pozdravu po tichu je jen věta v instrukci (`Modes/Tradesman`, popis `write_customer` v `TradesmanWriting`); případ do evalu.
  */
 final readonly class LastMessage
 {

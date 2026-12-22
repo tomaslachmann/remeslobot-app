@@ -10,18 +10,20 @@ use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Calendar\Entries\BusyTime\BusyTimeEntries;
 use App\Domain\Calendar\Events\BusyTimeRecorded;
 use App\Domain\Calendar\Internal\CalendarRecords;
+use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Zapíše čas, který řemeslník řekl větou jako obsazený (#313), do `busy_times` jeho členství. Čas určil
- * model a poslal ho jako strukturované hodnoty; akce hlídá jen meze: obsazení musí skončit v budoucnu,
+ * Zapíše čas, který řemeslník řekl větou jako obsazený (#313) nebo si ho v detailu volného okna nechal pro sebe
+ * („Nech mi volno“, #610), do `busy_times` jeho členství. Čas přijde jako strukturované hodnoty; akce hlídá jen meze: obsazení musí skončit v budoucnu,
  * nejvýš {@see self::MAX_DAYS} dní dlouhé a nejvýš {@see CalendarRecords::MAX_AHEAD_DAYS} dní dopředu. Důvod se
  * neukládá a zákazník ho nikdy neuvidí: kalendář zná jen čas.
  *
- * Nic nepřesouvá ani neruší: domluvené termíny v tom čase zůstanou a řemeslníkovi je řekne tah.
+ * Nic nepřesouvá ani neruší: domluvené termíny v tom čase zůstanou. U věty je řemeslníkovi řekne tah; detail okna
+ * zapisuje přes `LeaveWindowFree`, která okno s termínem odmítne.
  * Zapisuje člen, a to jen sám sobě, i přes parťáka; zákazník ne. Zápis nic neposílá ven.
  */
 final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUser
@@ -44,7 +46,7 @@ final readonly class RecordBusyTime implements Action, CustomerNever, FreeForUse
             "insert into busy_times (id, company_id, membership_id, source, during, created_at, updated_at) values (?, ?, ?, ?, tstzrange(?, ?, '[)'), now(), now())",
             [$id, $context->companyId(), $member->id, BusyTimeEntries::SAID, $this->during->start->toIso8601String(), $this->during->end->toIso8601String()],
         );
-        $context->record(BusyTimeRecorded::class, $id, ['membership_id' => $member->id]);
+        $context->record(BusyTimeRecorded::class, $id, ['membership_id' => $member->id, ...IsoTimeRange::toFieldsIn($this->during, CalendarRecords::company()->timezone)]);
 
         return ['busy_time_id' => $id, 'starts_unix' => $this->during->start->getTimestamp(), 'ends_unix' => $this->during->end->getTimestamp()];
     }

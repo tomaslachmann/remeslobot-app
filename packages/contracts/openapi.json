@@ -5777,7 +5777,7 @@
         "/companies/{company}/rooms/{room}": {
             "get": {
                 "operationId": "companies.rooms.show",
-                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nZak\u00e1zky jsou v\u0161echny zak\u00e1zky \u010dlov\u011bka m\u00edstnosti (i uzav\u0159en\u00e9) a zak\u00e1zky, o kter\u00fdch se\nv m\u00edstnosti mluvilo, od nejnov\u011bj\u0161\u00ed. M\u00edstnost bez \u010dlov\u011bka (skryt\u00e9 \u010d\u00edslo) m\u00e1 `person` null.\n`channels` jsou kan\u00e1ly, kter\u00fdmi jde z\u00e1kazn\u00edkovi te\u010f napsat (bez hovoru a bez kan\u00e1l\u016f, kter\u00fdmi\nzpr\u00e1va nedojde). `reply_channel` je v\u00fdchoz\u00ed z nich, kan\u00e1l, kter\u00fdm z\u00e1kazn\u00edk psal naposledy;\nnull, kdy\u017e j\u00edm te\u010f doru\u010dit nejde. Kdy\u017e \u010dlov\u011bk m\u00edstnosti je\u0161t\u011b nenapsal, nab\u00edz\u00ed m\u00edstnost kan\u00e1ly jeho zapsan\u00e9ho\nkontaktu a v\u00fdchoz\u00ed je prvn\u00ed z nich (#1926). `morning_at` je okam\u017eik, kdy by\nzpr\u00e1va \u201eP\u00ed\u0161u s\u00e1m\u201c s volbou \u201eR\u00e1no v \u2026\u201c ode\u0161la (za\u010d\u00e1tek okna zpr\u00e1v firmy); jen mezi 22:00\na 06:00 \u010dasu firmy; jinak chyb\u00ed, i kdy\u017e firma okno zpr\u00e1v vypnula (#465). `sign_off` je podpis \u010dtouc\u00edho \u010dlena\n(\u201eJan H\u00e1jek, H\u00e1jek podlahy\u201c, u \u00fa\u010dtu bez jm\u00e9na jen firma, firma stejn\u00e1 jako jm\u00e9no se vynech\u00e1), kter\u00fd \u201eP\u00ed\u0161u s\u00e1m\u201c uk\u00e1\u017ee\nna konci textu, dokud je zpr\u00e1va v m\u00edstnosti prvn\u00ed: \u010dlov\u011bk nenapsal a \u017e\u00e1dn\u00e1 zpr\u00e1va mu nedo\u0161la ani ne\u010dek\u00e1 (#1591).\nPsan\u00ed ho k textu nep\u0159id\u00e1v\u00e1, odejde, co aplikace po\u0161le; jinak chyb\u00ed.",
+                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nZak\u00e1zky jsou v\u0161echny zak\u00e1zky \u010dlov\u011bka m\u00edstnosti (i uzav\u0159en\u00e9) a zak\u00e1zky, o kter\u00fdch se\nv m\u00edstnosti mluvilo, od nejnov\u011bj\u0161\u00ed. M\u00edstnost bez \u010dlov\u011bka (skryt\u00e9 \u010d\u00edslo) m\u00e1 `person` null.\n`channels` jsou kan\u00e1ly, kter\u00fdmi jde z\u00e1kazn\u00edkovi te\u010f napsat (bez hovoru a bez kan\u00e1l\u016f, kter\u00fdmi\nzpr\u00e1va nedojde). `reply_channel` je v\u00fdchoz\u00ed z nich, kan\u00e1l, kter\u00fdm z\u00e1kazn\u00edk psal naposledy;\nnull, kdy\u017e j\u00edm te\u010f doru\u010dit nejde. Kdy\u017e \u010dlov\u011bk m\u00edstnosti je\u0161t\u011b nenapsal, nab\u00edz\u00ed m\u00edstnost kan\u00e1ly jeho zapsan\u00e9ho\nkontaktu a v\u00fdchoz\u00ed je prvn\u00ed z nich (#1926). `morning_at` je okam\u017eik, kdy by\nzpr\u00e1va \u201eP\u00ed\u0161u s\u00e1m\u201c s volbou \u201eR\u00e1no v \u2026\u201c ode\u0161la (za\u010d\u00e1tek okna zpr\u00e1v firmy); jen mezi 22:00\na 06:00 \u010dasu firmy; jinak chyb\u00ed, i kdy\u017e firma okno zpr\u00e1v vypnula (#465). `sign_off` je podpis \u010dtouc\u00edho \u010dlena\n(\u201eJan H\u00e1jek, H\u00e1jek podlahy\u201c, u \u00fa\u010dtu bez jm\u00e9na jen firma, firma stejn\u00e1 jako jm\u00e9no se vynech\u00e1), kter\u00fd \u201eP\u00ed\u0161u s\u00e1m\u201c uk\u00e1\u017ee\nna konci textu, dokud je zpr\u00e1va v m\u00edstnosti prvn\u00ed: \u010dlov\u011bk nenapsal a \u017e\u00e1dn\u00e1 zpr\u00e1va mu nedo\u0161la ani ne\u010dek\u00e1 (#1591).\nPsan\u00ed ho k textu nep\u0159id\u00e1v\u00e1, odejde, co aplikace po\u0161le; jinak chyb\u00ed. `assigned_rooms` jsou p\u016fvodn\u00ed m\u00edstnosti bez\n\u010dlov\u011bka p\u0159i\u0159azen\u00e9 do t\u00e9hle, od naposledy p\u0159i\u0159azen\u00e9: jejich p\u0159i\u0159azen\u00ed jde vr\u00e1tit (#479); bez nich chyb\u00ed.",
                 "summary": "M\u00edstnost: \u010dlov\u011bk, se kter\u00fdm se v n\u00ed mluv\u00ed, a zak\u00e1zky, na kter\u00e9 jde historii z\u00fa\u017eit",
                 "tags": [
                     "Room"
@@ -6445,6 +6445,60 @@
                     }
                 }
             },
+            "get": {
+                "operationId": "companies.rooms.assignment.preview",
+                "description": "Co by vr\u00e1cen\u00ed te\u010f ud\u011blalo, ve tvaru jeho v\u00fdsledku; nic nezm\u011bn\u00ed. `moved_count` je po\u010det zpr\u00e1v z historie, kter\u00e9 by se vr\u00e1tily (bez t\u011bch, kter\u00e9 \u0159emesln\u00edk vzal zp\u011bt), `withdrawn_messages` jsou za\u0159azen\u00e9 odpov\u011bdi par\u0165\u00e1ka, kter\u00e9 by se zastavily. Ne\u017e \u0159emesln\u00edk potvrd\u00ed, m\u016f\u017ee zpr\u00e1va odej\u00edt: plat\u00ed a\u017e v\u00fdsledek vr\u00e1cen\u00ed. Nep\u0159i\u0159azen\u00e1 m\u00edstnost vr\u00e1t\u00ed `room_not_assigned`, m\u00edstnost slou\u010den\u00e9ho \u010dlov\u011bka `person_merged`.",
+                "summary": "N\u00e1hled vr\u00e1cen\u00ed p\u0159i\u0159azen\u00ed p\u016fvodn\u00ed m\u00edstnosti",
+                "tags": [
+                    "RoomAssignment"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "room",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`RoomUnassignmentResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoomUnassignmentResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
             "delete": {
                 "operationId": "companies.rooms.assignment.delete",
                 "description": "Zpr\u00e1vy odeslan\u00e9 z c\u00edlov\u00e9 m\u00edstnosti (i mo\u017en\u00e1 odeslan\u00e9) v n\u00ed z\u016fstanou. Za\u0159azen\u00e9 odpov\u011bdi par\u0165\u00e1ka na vracen\u00e9 vstupy se zastav\u00ed a uk\u00e1\u017ee je `withdrawn_messages`. Nov\u00fd po\u017eadavek na nep\u0159i\u0159azenou m\u00edstnost vr\u00e1t\u00ed `room_not_assigned`.",
@@ -6955,6 +7009,88 @@
                     },
                     "429": {
                         "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            }
+        },
+        "/companies/{company}/calendar/window/busy-time": {
+            "post": {
+                "operationId": "companies.calendar.window.busy-time",
+                "summary": "Zap\u00ed\u0161e cel\u00e9 okno jako obsazen\u00fd \u010das p\u0159ihl\u00e1\u0161en\u00e9ho \u010dlena, bez d\u016fvodu; z\u00e1kazn\u00edk\u016fm se pak nenab\u00edz\u00ed. Nic se nep\u0159esouv\u00e1\nani neru\u0161\u00ed a nikomu se nic nepos\u00edl\u00e1. Okno le\u017e\u00ed v jednom dni firmy; u\u017e skon\u010den\u00e9 je 422 `busy_time_in_past`,\nokno, kter\u00e9 u\u017e cel\u00e9 voln\u00e9 nen\u00ed, 422 `window_not_free`, a okno, u kter\u00e9ho kalend\u00e1\u0159 n\u011bkter\u00fd zdroj nezn\u00e1, 422 `window_unknown`",
+                "tags": [
+                    "WindowBusyTime"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WindowRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "busy_time_id": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "busy_time_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
                     }
                 }
             }
@@ -7527,7 +7663,12 @@
                                         "string",
                                         "null"
                                     ],
-                                    "description": "K\u00f3d sazby DPH; nepl\u00e1tce `null`."
+                                    "description": "K\u00f3d sazby DPH; nepl\u00e1tce `null`.",
+                                    "enum": [
+                                        "reduced",
+                                        "standard",
+                                        null
+                                    ]
                                 }
                             },
                             "required": [
@@ -7547,6 +7688,21 @@
                 ],
                 "title": "CardLinesRequest"
             },
+            "ChainStepName": {
+                "type": "string",
+                "enum": [
+                    "release_appointment",
+                    "confirm_appointment",
+                    "release_lost_collision",
+                    "propose_appointment_time",
+                    "hold_for_customer",
+                    "offered_time_message",
+                    "cancel_for_tradesman",
+                    "ended_time_message"
+                ],
+                "description": "Jm\u00e9na krok\u016f \u0159et\u011bzu na kart\u011b schv\u00e1len\u00ed (`payload.command.input.steps[].type` u p\u0159\u00edkazu `chain`); vstup p\u0159\u00edkazu je voln\u00fd JSON. V\u00fd\u010det je otev\u0159en\u00fd: nov\u011bj\u0161\u00ed server m\u016f\u017ee poslat i jin\u00fd krok a aplikace ho p\u0159esko\u010d\u00ed.",
+                "title": "ChainStepName"
+            },
             "ChangeNotebookEntryStateRequest": {
                 "type": "object",
                 "description": "\u0164uknut\u00ed na v\u011bc v Z\u00e1pisn\u00edku (#1584): c\u00edlov\u00fd stav `done` (od\u0161krtnout), nebo `open` (vr\u00e1tit); zru\u0161it jde jen v\u011btou.",
@@ -7563,6 +7719,66 @@
                     "state"
                 ],
                 "title": "ChangeNotebookEntryStateRequest"
+            },
+            "CommandName": {
+                "type": "string",
+                "enum": [
+                    "change_price_list_item_price",
+                    "confirm_price_list_item",
+                    "confirm_price_list_items",
+                    "edit_confirmed_price_list_item",
+                    "retire_price_list_item",
+                    "set_price_basis",
+                    "customer_reply",
+                    "resend_message",
+                    "send_over_initiated_limit",
+                    "release_appointment",
+                    "confirm_appointment",
+                    "decline_appointment",
+                    "release_lost_collision",
+                    "extend_appointment_hold",
+                    "propose_appointment_time",
+                    "hold_for_customer",
+                    "offered_time_message",
+                    "cancel_for_tradesman",
+                    "cancel_without_message",
+                    "ended_time_message",
+                    "chain",
+                    "set_weekend_reminders",
+                    "remember_customer_note",
+                    "assign_room",
+                    "agree_rule",
+                    "end_rule",
+                    "merge_persons",
+                    "record_payment",
+                    "set_person_billing_details",
+                    "set_company_details",
+                    "set_company_from_register",
+                    "issue_credit_note",
+                    "issue_invoice",
+                    "reverse_payment",
+                    "remove_job_contact",
+                    "add_bank_account",
+                    "set_default_bank_account",
+                    "remove_bank_account",
+                    "set_company_working_hours",
+                    "set_member_working_hours",
+                    "set_trade_and_region",
+                    "set_tradesman_address",
+                    "set_home_base",
+                    "correct_account_name_forms",
+                    "set_tradesman_salutation",
+                    "sign_out_device",
+                    "decline_access",
+                    "grant_access",
+                    "send_quote",
+                    "withdraw_quote",
+                    "discount_quote",
+                    "resend_document",
+                    "adopt_rule_templates"
+                ],
+                "description": "Jm\u00e9na odlo\u017een\u00fdch p\u0159\u00edkaz\u016f karty schv\u00e1len\u00ed (`payload.command.type`). V\u00fd\u010det je otev\u0159en\u00fd: nov\u011bj\u0161\u00ed server m\u016f\u017ee poslat i jin\u00fd p\u0159\u00edkaz a aplikace pak uk\u00e1\u017ee jen v\u011btu n\u00e1vrhu.",
+                "title": "CommandName"
             },
             "CompanyDetailsRequest": {
                 "type": "object",
@@ -13343,6 +13559,7 @@
                     "email_unverified",
                     "signing_key_exists",
                     "room_already_assigned",
+                    "room_not_assigned",
                     "unreachable_channel",
                     "person_no_contact",
                     "person_unreachable",
@@ -13739,6 +13956,27 @@
                     },
                     "sign_off": {
                         "type": "string"
+                    },
+                    "assigned_rooms": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string"
+                                },
+                                "assigned_at": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "assigned_at"
+                            ]
+                        }
                     }
                 },
                 "required": [
@@ -14644,6 +14882,23 @@
                 ],
                 "additionalProperties": false,
                 "title": "VisitsBlock"
+            },
+            "WindowRequest": {
+                "type": "object",
+                "description": "Okno z bloku volna (`starts_at`, `ends_at` s posunem p\u00e1sma), kter\u00e9 le\u017e\u00ed v jednom dni firmy: pro jeho detail i akce nad n\u00edm.",
+                "properties": {
+                    "starts_at": {
+                        "type": "string"
+                    },
+                    "ends_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "starts_at",
+                    "ends_at"
+                ],
+                "title": "WindowRequest"
             },
             "WriteRoomMessageRequest": {
                 "type": "object",

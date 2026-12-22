@@ -9,12 +9,14 @@ export type CardLine = components['schemas']['CardLinesRequest']['lines'][number
 /** Co server vrátí po úpravě položek: verze konceptu, nová karta (`null`, když koncept vystavit nejde) a důvody. */
 export type RevisedCard = components['schemas']['RevisedCardResource'];
 
+/** Kód sazby DPH, jak ho vypisuje kontrakt z tabulky sazeb na serveru (#1979). */
+export type VatCode = NonNullable<CardLine['vat_code']>;
+
 /**
- * Kódy sazeb, které smí řemeslník na kartě zvolit (`standard`, `reduced`; neplátce má `null` a sazbu nemění).
- * Kontrakt je zatím píše jen jako `string`: TODO(#1979) výčet z OpenAPI, ať překlep shodí kontrolu typů.
+ * Kódy sazeb, které smí řemeslník na kartě zvolit, v pořadí nabídky (neplátce má `null` a sazbu nemění).
+ * Kód mimo výčet kontraktu neprojde kontrolou typů.
  */
-export const vatCodes = ['standard', 'reduced'] as const;
-export type VatCode = (typeof vatCodes)[number];
+export const vatCodes = ['standard', 'reduced'] as const satisfies readonly VatCode[];
 
 const isUnit = (value: unknown): value is Unit => typeof value === 'string' && Object.hasOwn(unitCatalog, value);
 
@@ -27,7 +29,7 @@ export function cardLinesOf(preview: unknown): readonly CardLine[] | undefined {
   const items = objectsOf(objectOf(preview)?.lines);
   const lines = items?.map(({ name, quantity, unit, unit_price: price, vat_code: vat }): CardLine | undefined =>
     typeof name === 'string' && typeof quantity === 'string' && isUnit(unit) && Number.isInteger(price) && typeof price === 'number' && (vat === null || typeof vat === 'string')
-      ? { name, quantity, unit, unit_price: price, vat_code: vat }
+      ? { name, quantity, unit, unit_price: price, vat_code: vat as CardLine['vat_code'] } // kód mimo výčet (novější server) se vrací beze změny
       : undefined,
   );
 

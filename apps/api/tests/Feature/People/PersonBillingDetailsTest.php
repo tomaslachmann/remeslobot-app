@@ -31,7 +31,7 @@ function billingAddress(string $street = 'Lipová', ?string $country = 'CZ'): Bu
 /** Zápis s verzí člověka, jak ji teď vidí řemeslník; `$version` jen tam, kde se načíst nedá nebo má být zastaralá. */
 function billingAction(Company $company, string $person, ?BusinessAddress $address, ?string $ico, ?string $dic, ?int $version = null, ?string $name = null): SetPersonBillingDetails
 {
-    return new SetPersonBillingDetails($person, $name, $address, $ico, $dic, $version ?? People::load($company, $person)['person']->version);
+    return SetPersonBillingDetails::withoutSignature($person, $name, $address, $ico, $dic, $version ?? People::load($company, $person)['person']->version);
 }
 
 function billingSet(Company $company, string $person, ?BusinessAddress $address, ?string $ico, ?string $dic, ?int $version = null, ?string $name = null): Outcome

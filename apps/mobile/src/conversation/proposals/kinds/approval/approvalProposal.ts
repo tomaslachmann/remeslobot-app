@@ -1,12 +1,12 @@
 import { channelRow } from '@/conversation/proposals/customer/channelRow';
 import { customerMessageContent } from '@/conversation/proposals/customer/message/customerMessageCard';
-import { proposalPerson, type ProposalPerson } from '@/conversation/proposals/customer/proposalPerson';
+import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson';
 import { editableOf } from '@/conversation/proposals/lines/cardLines';
 import { choicesFrom, type ProposalAnswer, type ProposalApproval, type ProposalChoice, type ProposalModule, type ProposalOf } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { channelNamed } from '@/ui/conversation/channel/channelKinds';
 import { appointmentFace } from './appointment/appointmentFace';
-import type { CommandFace } from './commandFace';
+import { commandFacesOf } from './commandFace';
 import { documentFace } from './document/documentFace';
 import { invoiceFace } from './invoice/invoiceFace';
 
@@ -20,8 +20,8 @@ const replyTextOf = (input: ProposalAnswer) => {
   return typeof text === 'string' ? { preview: text, toCustomer: input.initiated_by === 'tradesman' } : {};
 };
 
-/** Příkazy, které mají v kartě vlastní obsah. Ostatní nesou všechno ve větě návrhu. */
-const commandFaces = new Map<string, (input: ProposalAnswer, person: ProposalPerson | null) => CommandFace>([
+/** Příkazy, které mají v kartě vlastní obsah. Ostatní, i příkaz mimo výčet kontraktu, nesou všechno ve větě návrhu. */
+const commandFaces = commandFacesOf([
   ['customer_reply', replyTextOf],
   ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
   ['issue_invoice', invoiceFace],

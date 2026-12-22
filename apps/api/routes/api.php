@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
 use App\Http\Controllers\Auth\SignOutController;
 use App\Http\Controllers\Calendar\Appointment\AppointmentDetailController;
+use App\Http\Controllers\Calendar\Window\WindowBusyTimeController;
 use App\Http\Controllers\Calendar\Window\WindowDetailController;
 use App\Http\Controllers\Company\AccountOverviewController;
 use App\Http\Controllers\Company\BusinessRegisterController;
@@ -86,6 +87,7 @@ Route::middleware('user')->group(function () {
     Route::middleware('company')->group(function () {
         Route::get('/companies/{company}/calendar/appointments/{appointment}', AppointmentDetailController::class)->whereUuid(['company', 'appointment'])->name('companies.calendar.appointment');
         Route::get('/companies/{company}/calendar/window', WindowDetailController::class)->whereUuid('company')->name('companies.calendar.window');
+        Route::post('/companies/{company}/calendar/window/busy-time', WindowBusyTimeController::class)->whereUuid('company')->middleware('idempotent')->name('companies.calendar.window.busy-time');
 
         Route::put('/companies/{company}/contacts/privacy', [ContactController::class, 'privacy'])->whereUuid('company')->middleware('idempotent')->name('contacts.privacy');
         Route::get('/companies/{company}/contacts/questions', [ContactController::class, 'questions'])->whereUuid('company')->name('contacts.questions');
@@ -167,6 +169,8 @@ Route::middleware('user')->group(function () {
             ->middleware('idempotent')->name('companies.rooms.assignment.people.create');
         Route::post('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'assign'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name('companies.rooms.assignment');
+        Route::get('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'preview'])->whereUuid(['company', 'room'])
+            ->name('companies.rooms.assignment.preview');
         Route::delete('/companies/{company}/rooms/{room}/assignment', [RoomAssignmentController::class, 'unassign'])->whereUuid(['company', 'room'])
             ->middleware('idempotent')->name('companies.rooms.assignment.delete');
         // Napsat člověku (#1992): místnost člověka s kontaktem, která se při prvním otevření založí.

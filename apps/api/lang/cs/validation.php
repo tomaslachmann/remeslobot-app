@@ -180,6 +180,7 @@ return [
 
     // Jména polí, která API přijímá (těla požadavků i parametry dotazu z kontraktu).
     'attributes' => [
+        'email_proof' => 'doklad o ověření e-mailu',
         // Kontakty (#236 A–B). Jména polí platí pro celé API: jiné pole `access`, `reset`
         // nebo `private` jinde by dostalo tentýž popisek, proto ho tam pojmenuj jinak.
         'access' => 'přístup ke kontaktům',

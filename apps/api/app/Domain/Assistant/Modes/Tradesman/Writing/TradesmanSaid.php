@@ -129,7 +129,8 @@ final readonly class TradesmanSaid
     }
 
     /**
-     * Komu zpráva jde, jak člověka Bára zná z nástrojů (jméno a identifikátory); nic, když ho firma nemá.
+     * Komu zpráva jde, jak člověka Bára zná z nástrojů (jméno a identifikátory), s rolí zákazníka ({@see ClaimCheck::ROLE}),
+     * ať ho kontrola nesplete s řemeslníkem ze `speaks_for`; nic, když ho firma nemá.
      *
      * @return list<array{kind: string, content: array<string, mixed>}>
      */
@@ -137,6 +138,6 @@ final readonly class TradesmanSaid
     {
         $person = $personId === null ? null : Person::query()->with('identifiers')->find($personId);
 
-        return $person === null ? [] : [['kind' => ClaimCheck::RECIPIENT, 'content' => ['name' => $person->display_name, 'identifiers' => $person->shownIdentifiers()]]];
+        return $person === null ? [] : [['kind' => ClaimCheck::RECIPIENT, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_CUSTOMER, 'name' => $person->display_name, 'identifiers' => $person->shownIdentifiers()]]];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\Placeholders;
 
+use App\Domain\Assistant\Outgoing\TextPlace;
 use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
 use IntlChar;
@@ -184,17 +185,6 @@ final readonly class ClaimText
     }
 
     /**
-     * První zástupné místo jakéhokoli klíče (`{time:1}`, `{claim:2}`), které v hotovém textu `$text` zůstalo nevyplněné,
-     * nebo `null`. Místo je strukturovaný identifikátor kontraktu, ne jazyk (ADR 0041). Kontrakt jedné cesty hlídá jen
-     * svůj klíč ({@see violation()}); místo cizího klíče (`{time:1}` ve `write_customer`, který čas nevyplňuje) pozná až
-     * tohle, jednou pro všechny cesty na švu odchozího textu (živá zkouška #2168: zákazník dostal doslova „{time:1}“).
-     */
-    public static function unfilled(string $text): ?string
-    {
-        return preg_match('/\{[a-z_]+:\d+\}/i', $text, $match) === 1 ? $match[0] : null;
-    }
-
-    /**
      * Text s doplněnými frázemi. Platí, jen když {@see violation()} nic nenašlo. Fráze, která končí
      * tečkou (datum „14. 9.“), před tečkou věty tu svou nenese, ať věta nekončí dvěma.
      */
@@ -218,7 +208,7 @@ final readonly class ClaimText
     /** Vzor místa bez koncového oddělovače, ať jde rozšířit ({@see rendered()}). */
     private function placeholder(): string
     {
-        return '/\{'.preg_quote($this->key, '/').':([1-9]\d*)\}';
+        return '/'.TextPlace::shape(preg_quote($this->key, '/'));
     }
 
     /** Věta porušení ze slov nástroje; porušení, které nástroj slovy nemá, řekne slovy odpovědi zákazníkovi. */

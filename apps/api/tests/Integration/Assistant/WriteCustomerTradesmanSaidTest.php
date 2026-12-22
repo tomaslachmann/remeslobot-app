@@ -53,7 +53,7 @@ use Tests\Support\Users\NamedMembers;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „napiš jí, že přijdu zítra v osm“, zpráva odkáže na jeho zprávu tohoto tahu | kontrola dostane jeho slova, čas i příjemce, zpráva odejde |
+ * | „napiš jí, že přijdu zítra v osm“, zpráva odkáže na jeho zprávu tohoto tahu | kontrola dostane jeho slova, čas i příjemce, kdo je řemeslník a kdo zákazník (`role`), zpráva odejde |
  * | ID velkými písmeny a totéž ID dvakrát | jeden podklad, zpráva odejde |
  * | chybné ID za opakovaným | číslo odkazu je jeho pořadí ve volání |
  * | kontrola najde údaj, který v jeho slovech není | nic neodejde, výsledek vede na otázku řemeslníkovi |
@@ -146,6 +146,9 @@ it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova, ča
         ->and($said[0]['content'])->not->toHaveKey('to')
         ->and($recipient)->toHaveCount(1)
         ->and($recipient[0]['content']['name'])->toBe('Jana Nováková')
+        // Kdo je kdo, jako fakt (živá zkouška #2168: kontrola pletla pana Hájka ze `speaks_for` se zákazníkem).
+        ->and($recipient[0]['content']['role'])->toBe('zákazník')
+        ->and(array_column(wcsFacts($model)[0], 'content', 'kind')[ClaimCheck::SPEAKS_FOR])->toMatchArray(['role' => 'řemeslník', 'name' => 'pan Hájek'])
         ->and($recipient[0]['content']['identifiers'])->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room)[0]->body)->toBe(WCS_TEXT);

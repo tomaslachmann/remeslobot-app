@@ -62,6 +62,18 @@ final readonly class ClaimCheck
     public const string RECIPIENT = 'recipient';
 
     /**
+     * Kdo je kdo (živá zkouška #2168): podklad o člověku nese v `content.role`, jestli je to řemeslník, za kterého parťák
+     * píše ({@see self::SPEAKS_FOR}), nebo zákazník, kterému zpráva jde ({@see self::RECIPIENT}). Bez toho kontrola na
+     * Haiku četla „pan Novák“ ze `speaks_for` jako zákazníka a hlásila jiného příjemce (přehrání: 6 z 9 omylů, s rolí 3 z 27).
+     * Hodnoty jsou data pro model slovy, kterými o těch lidech mluví pokyn kontroly.
+     */
+    public const string ROLE = 'role';
+
+    public const string ROLE_TRADESMAN = 'řemeslník';
+
+    public const string ROLE_CUSTOMER = 'zákazník';
+
+    /**
      * Podklad kontroly: co se v tomhle tahu doopravdy stalo u řemeslníka (#745, zakladatel: „Opora z tahu“).
      * Dodává ho kód z kroků tahu, model ho neposílá a není to druh tvrzení; slova zákazníka v něm nejsou.
      */

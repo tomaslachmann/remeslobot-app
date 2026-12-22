@@ -42,6 +42,7 @@ use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
+use Tests\Support\Users\NamedMembers;
 
 /*
  * Slova řemeslníka jako opora zprávy zákazníkovi z rozhovoru s ním (#1997 díl 2c): `write_customer` odkáže polem
@@ -77,7 +78,9 @@ beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
     Outbound::at('2026-11-09 10:00');
-    $this->scene = Appointments::scene();
+    // Řemeslník s tvary jména: kontrola pak dostane i podklad `speaks_for`, za koho Bára mluví.
+    $company = Companies::create('Hájek podlahy');
+    $this->scene = Appointments::scene($company, workerId: NamedMembers::add($company, 'Jan Hájek', 'male', NamedMembers::HAJEK)->id);
     Rules::messagesDefault($this->scene->company);
     // Nováková napsala SMS a jednu zahájenou zprávu už dostala: představení má za sebou.
     People::create($this->scene->company, 'Jana Nováková', '+420777555444');

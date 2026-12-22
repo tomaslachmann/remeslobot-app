@@ -11,12 +11,12 @@ import type { PhonePurpose } from './purposes/PhonePurpose';
 import { findPhonePurpose } from './purposes/phonePurposes';
 import { requestPhoneCode, type SentPhoneCode } from './requestPhoneCode';
 
-type Props = { purposeName: string | undefined; phone: string; sent: SentPhoneCode | undefined; consentsRoute?: '/consents' };
+type Props = { purposeName: string | undefined; phone: string; sent: SentPhoneCode | undefined; registrationRoute?: '/email' };
 type FormProps = Omit<Props, 'purposeName' | 'sent'> & { purpose: PhonePurpose; sent: SentPhoneCode };
 
 /**
  * Kód z SMS (iOS i Android ho nabídnou z klávesnice). Po přihlášení přepne aplikaci stav sezení,
- * nový uživatel bez souhlasů pokračuje na obrazovku souhlasů. Počet políček je počet číslic
+ * nový uživatel bez souhlasů pokračuje registrací (e-mail, pak souhlasy, #210). Počet políček je počet číslic
  * z odpovědi serveru na odeslání kódu (#438).
  */
 export function PhoneCodeScreen({ purposeName, sent, ...props }: Props) {
@@ -25,7 +25,7 @@ export function PhoneCodeScreen({ purposeName, sent, ...props }: Props) {
   return purpose === undefined || sent === undefined ? null : <CodeForm purpose={purpose} sent={sent} {...props} />;
 }
 
-function CodeForm({ purpose, phone, sent, consentsRoute }: FormProps) {
+function CodeForm({ purpose, phone, sent, registrationRoute }: FormProps) {
   const router = useRouter();
   const services = useServices();
   const [code, setCode] = useState('');
@@ -44,7 +44,7 @@ function CodeForm({ purpose, phone, sent, consentsRoute }: FormProps) {
     setError(null);
     const outcome = await submit.run(code.trim());
     if (outcome.status === 'rejected') setError(outcome.rejection.message);
-    if (outcome.status === 'consentsRequired' && consentsRoute) router.push(consentsRoute);
+    if (outcome.status === 'consentsRequired' && registrationRoute) router.push(registrationRoute);
   };
 
   const sendAgain = async () => {

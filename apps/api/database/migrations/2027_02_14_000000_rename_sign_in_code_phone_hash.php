@@ -9,11 +9,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('sign_in_codes', fn (Blueprint $table) => $table->renameColumn('phone_hash', 'address_hash'));
+        Schema::table('sign_in_codes', function (Blueprint $table) {
+            $table->renameColumn('phone_hash', 'address_hash');
+            $table->renameIndex('sign_in_codes_phone_hash_unique', 'sign_in_codes_address_hash_unique');
+        });
     }
 
     public function down(): void
     {
-        Schema::table('sign_in_codes', fn (Blueprint $table) => $table->renameColumn('address_hash', 'phone_hash'));
+        Schema::table('sign_in_codes', function (Blueprint $table) {
+            $table->renameIndex('sign_in_codes_address_hash_unique', 'sign_in_codes_phone_hash_unique');
+            $table->renameColumn('address_hash', 'phone_hash');
+        });
     }
 };

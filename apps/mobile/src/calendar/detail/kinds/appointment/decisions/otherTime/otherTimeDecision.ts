@@ -13,4 +13,6 @@ export const otherTimeDecision: AppointmentDecision = {
   icon: 'clock',
   variant: 'outline',
   handedOver: texts.otherTime.handedOver,
+  unseen: texts.otherTime.unseen,
+  rejected: texts.otherTime.rejected,
 };

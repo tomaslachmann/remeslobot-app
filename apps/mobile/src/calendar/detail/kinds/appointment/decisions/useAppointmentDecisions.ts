@@ -1,14 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
-import { isRejection } from '@/api/rejection';
+import { isRejection, isTemporaryFailure, type Rejection } from '@/api/rejection';
 import { offlineMessage } from '@/connectivity/offlineTexts';
 import { useOnline } from '@/connectivity/useOnline';
 import type { OpenProposal, ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { DrawerRead } from '@/drawer/source/useDrawerRead';
 import { announce } from '@/ui/accessibility/useAnnouncement';
-import { calendarDetailTexts as texts } from '../../../calendarDetailTexts';
 import type { DetailDecision } from '../../../DetailSheet';
 import type { AppointmentData } from '../appointmentContent';
 import type { AppointmentDecision } from './appointmentDecision';
@@ -20,8 +19,15 @@ const REREAD_MS = 1_000;
 /** Jak dlouho detail čeká, než se rozhodnutí v termínu ukáže; pak řekne, kde to řemeslník uvidí. */
 const SETTLE_LIMIT_MS = 15_000;
 
-type Sent = { readonly card: OpenProposal; readonly option: string };
+type Sent = { readonly card: OpenProposal; readonly decision: AppointmentDecision };
 type Request = { readonly decision: AppointmentDecision; readonly card: OpenProposal; readonly answer: ProposalAnswer };
+
+/** Proč rozhodnutí neprošlo: nahrazená karta, karta vyřízená nebo stažená jinde, jinak věta serveru či výpadku sítě. */
+const reasonOf = ({ code, message, successorId }: Rejection, decision: AppointmentDecision | undefined): string => {
+  if (successorId !== undefined) return proposalTexts.replaced;
+
+  return code === 'already_decided' && decision !== undefined ? decision.rejected : message;
+};
 
 export type AppointmentDecisions = {
   /** Tlačítka rozhodnutí; prázdné, když o termínu žádná karta nečeká. */
@@ -36,8 +42,11 @@ export type AppointmentDecisions = {
  * Rozhodnutí o termínu z jeho detailu (#607): odpověď na kartu žádosti o termín, stejná jako ťuknutí na ni v rozhovoru
  * (týž výpis, `answer` i příkaz na serveru), nic vlastního. Opakování po výpadku nese stejný klíč, jiná volba nebo karta
  * je nová akce (ADR 0043). Server příkaz provede na pozadí, detail se proto po odpovědi čte znovu, dokud termín
- * na řemeslníka čeká; do té doby tlačítko pracuje. Kartu, kterou mezitím vyřídil někdo jiný, bere stejně.
- * Rozhodnutí, které termín nezmění (`handedOver`, „Jiný čas“ #608), detail po odeslání zavře: pokračuje v rozhovoru.
+ * na řemeslníka čeká; do té doby tlačítko pracuje. Totéž po výpadku, po kterém karta zmizela: odpověď mohla dorazit.
+ * Odmítnutí nic neprovedlo: detail hned řekne proč. Po každém neúspěchu termín přečte jednou znovu (zákazník ho mohl
+ * v portálu přesunout).
+ * Rozhodnutí, které termín samo nezmění (`handedOver`, „Jiný čas“ #608), na termín nečeká: po odeslání se detail zavře
+ * a pokračuje se v rozhovoru. Věty o výsledku dodá modul rozhodnutí.
  */
 export function useAppointmentDecisions(
   companyId: string,
@@ -58,12 +67,19 @@ export function useAppointmentDecisions(
       .target(asked)
       .answer(answer, requestKey.headers())
       .then(() => (decision.handedOver === null ? undefined : announce(decision.handedOver)))
+      .catch((failure: unknown) => {
+        retry();
+        throw failure;
+      })
       .finally(() => void client.invalidateQueries({ queryKey: key })),
   );
 
   const waiting = data?.state === 'awaiting_tradesman';
-  const answered = sent !== null && !isPending && (card === null || (isSuccess && card.id === sent.card.id));
-  const settling = waiting && answered;
+  const maybeDone = isSuccess || isTemporaryFailure(error);
+  const answered = waiting && sent !== null && !isPending && ((card === null && maybeDone) || (isSuccess && card?.id === sent.card.id));
+  // Po výpadku odpověď mohla dorazit; předané rozhodnutí se v termínu neukáže, tak na něj detail nečeká a rovnou to řekne.
+  const unsure = answered && !isSuccess && sent.decision.handedOver !== null;
+  const settling = answered && !unsure;
 
   useEffect(() => {
     if (!settling || late || loading) return;
@@ -80,8 +96,8 @@ export function useAppointmentDecisions(
   }, [settling]);
 
   const choose = (request: Request) => {
-    const next = { card: request.card, option: request.decision.option };
-    if (lastSent.current?.card.id !== next.card.id || lastSent.current.option !== next.option) resetKey();
+    const next = { card: request.card, decision: request.decision };
+    if (lastSent.current?.card.id !== next.card.id || lastSent.current.decision !== next.decision) resetKey();
     lastSent.current = next;
     setSent(next);
     mutate(request, request.decision.handedOver === null ? {} : { onSuccess: onClose });
@@ -94,16 +110,17 @@ export function useAppointmentDecisions(
     const { option, label, hint, icon, variant } = decision;
     const answer = shown === null ? undefined : answerOf(shown, option);
     if (shown === null || answer === undefined) return [];
-    const busy = working && sent?.option === option;
+    const busy = working && sent?.decision === decision;
 
-    return [{ label, icon, variant, hint: online ? hint : offlineMessage, busy, disabled: working || !online, onPress: () => choose({ decision, card: shown, answer }) }];
+    // Ťuknuté tlačítko blokuje `busy`; `disabled` by ho zbledlo.
+    return [{ label, icon, variant, hint: online ? hint : offlineMessage, busy, disabled: !online || (working && !busy), onPress: () => choose({ decision, card: shown, answer }) }];
   };
-  const failure = isRejection(error) ? (error.successorId === undefined ? error.message : proposalTexts.replaced) : null;
-  const gaveUp = settling && late;
+  const failure = isRejection(error) ? reasonOf(error, sent?.decision) : null;
+  const gaveUp = unsure || (settling && late);
 
   return {
     decisions: !waiting || gaveUp ? [] : appointmentDecisions.flatMap(buttonOf),
-    notice: gaveUp ? texts.decisionLate : waiting && !working ? failure : null,
+    notice: gaveUp ? (sent?.decision.unseen ?? null) : waiting && !working ? failure : null,
     settled: sent !== null && data !== null && !waiting,
   };
 }

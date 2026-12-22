@@ -16,4 +16,8 @@ export type AppointmentDecision = {
    * `null`, když se výsledek ukáže v termínu; detail pak zůstane otevřený a počká na něj.
    */
   readonly handedOver: string | null;
+  /** Odpověď odešla nebo mohla odejít, ale v detailu není vidět, jak dopadla. */
+  readonly unseen: string;
+  /** Kartu mezitím vyřídila jiná odpověď nebo ji stáhl přesun termínu: tohle rozhodnutí neprošlo. */
+  readonly rejected: string;
 };

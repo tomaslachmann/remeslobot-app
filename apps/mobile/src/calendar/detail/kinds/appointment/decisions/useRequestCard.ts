@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { sameId } from '@/conversation/proposals/kinds/question/contents/appointmentRows/appointmentRows';
 import type { OpenProposal, ProposalAnswer } from '@/conversation/proposals/proposalModule';
 import { apiProposalSource, proposalsKey, type ProposalSource } from '@/conversation/proposals/proposalSource';
 import { useServices } from '@/services/ServicesContext';
@@ -7,7 +8,7 @@ import { useSessionState } from '@/session/useSession';
 
 /** Čeká karta `proposal` na rozhodnutí právě o termínu `appointmentId` (žádost o termín)? */
 const asksAbout = ({ type, payload }: OpenProposal, appointmentId: string): boolean =>
-  type === 'question' && 'kind' in payload && payload.kind === 'appointment_request' && 'appointment_id' in payload && payload.appointment_id === appointmentId;
+  type === 'question' && 'kind' in payload && payload.kind === 'appointment_request' && 'appointment_id' in payload && sameId(payload.appointment_id, appointmentId);
 
 /** Odpověď karty pro možnost `option` přesně tak, jak přišla z výpisu; `undefined`, když ji karta nenabízí. */
 export const answerOf = (card: OpenProposal, option: string): ProposalAnswer | undefined => card.answer_options.find((answer) => answer['option'] === option);

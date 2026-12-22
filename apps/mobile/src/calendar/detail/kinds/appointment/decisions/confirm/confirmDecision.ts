@@ -9,4 +9,6 @@ export const confirmDecision: AppointmentDecision = {
   icon: 'check',
   variant: 'primary',
   handedOver: null,
+  unseen: texts.confirm.unseen,
+  rejected: texts.confirm.rejected,
 };

@@ -12,6 +12,7 @@ import { createQueryClient } from '@/query/createQueryClient';
 import { me, type Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
+import { colors } from '@/ui/theme';
 import { buttonNamed, renderNative, tap, textsOf, touchableOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import type { AppointmentData } from '../appointmentContent';
@@ -41,7 +42,10 @@ const PROPOSALS = `/companies/${COMPANY}/proposals`;
 const CONFIRM = 'Potvrdit termín';
 const OTHER = 'Jiný čas';
 const HANDED_OVER = 'Předáno Báře. Pokračuje v rozhovoru.';
-const LATE = 'O termínu už je rozhodnuto, tady se to ale zatím neukázalo. Jak to dopadlo, uvidíš v rozhovoru.';
+const LATE = 'Potvrzení se tu zatím neukázalo. Jak to dopadlo, uvidíš v rozhovoru.';
+const REJECTED = 'Potvrzení neprošlo: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.';
+const OTHER_UNSEEN = 'Prosba o jiný čas možná odešla, ale vypadlo spojení. Jak to je teď, uvidíš v rozhovoru.';
+const OTHER_REJECTED = 'Prosba o jiný čas neprošla: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.';
 const ALREADY = { status: 422, body: { code: 'already_decided', message: 'Už vyřízeno.' } };
 const ANSWERED = { status: 200, body: { proposal_id: 'p-1', status: 'answered' } };
 
@@ -101,6 +105,7 @@ async function open(world: World) {
 
 const world = (changes: Partial<World> = {}): World => ({ appointment: waitingAppointment, cards: [request('p-1')], answer: () => ANSWERED, ...changes });
 const names = (screen: TestInstance) => touchableOf(screen).filter(({ props }) => props.accessibilityRole === 'button').map(({ props }) => props.accessibilityLabel);
+const look = (screen: TestInstance, label: string) => Object.assign({}, ...[buttonNamed(screen, label)?.props.style].flat(Infinity)) as object;
 const press = async (screen: TestInstance, label = CONFIRM) => {
   await tap(buttonNamed(screen, label));
   await pass();
@@ -140,6 +145,26 @@ it('potvrzení odešle možnost karty tak, jak přišla, a detail ukáže „pot
   expect(buttonNamed(screen, CONFIRM)).toBeUndefined();
   expect(nativeSystem.announcements).toContain('potvrzeno');
   expect(nativeSystem.navigations).toEqual([]);
+});
+
+it('ťuknuté tlačítko pracuje v klidovém vzhledu, jiné rozhodnutí je zatím vypnuté', async () => {
+  const { screen } = await open(world());
+  await press(screen);
+
+  expect(look(screen, CONFIRM)).toMatchObject({ backgroundColor: colors.fill.ink });
+  expect(look(screen, OTHER)).toMatchObject({ borderColor: colors.disabled.line });
+});
+
+it('ID termínu na kartě velkými písmeny je tentýž termín', async () => {
+  const { screen } = await open(world({ cards: [request('p-1', 'A-1')] }));
+
+  expect(buttonNamed(screen, CONFIRM)).toBeDefined();
+});
+
+it('otevření už domluveného termínu čtečce žádný výsledek neohlásí', async () => {
+  await open(world({ appointment: agreedAppointment, cards: [] }));
+
+  expect(nativeSystem.announcements).not.toContain('potvrzeno');
 });
 
 it.each([
@@ -238,6 +263,31 @@ it('„Jiný čas“ na kartu, kterou mezitím potvrdil jiný telefon: detail z�
   expect(textsOf(screen)).toContain('potvrzeno');
 });
 
+it.each<[string, Reply, string]>([
+  ['kartu mezitím vyřídil někdo jiný', ALREADY, OTHER_REJECTED],
+  ['po výpadku karta zmizela, odpověď mohla dorazit', 'network', OTHER_UNSEEN],
+])('„Jiný čas“, %s a termín čeká dál: detail to hned řekne, zůstane a na termín nečeká', async (_case, reply, sentence) => {
+  const state = world({
+    answer: () => {
+      state.cards = [];
+
+      return reply;
+    },
+  });
+  const { screen, reads } = await open(state);
+  const before = reads();
+
+  await press(screen, OTHER);
+
+  expect(textsOf(screen)).toContain(sentence);
+  expect(nativeSystem.announcements).toContain(sentence);
+  expect(buttonNamed(screen, OTHER)).toBeUndefined();
+  await pass(16_000);
+  expect(reads()).toBe(before + 1);
+  expect(textsOf(screen)).toContain(sentence);
+  expect(nativeSystem.navigations).toEqual([]);
+});
+
 it('„Jiný čas“: ručně zavřený detail se po odeslání nezavírá podruhé a čtečka to řekne', async () => {
   let release: (reply: Reply) => void = () => undefined;
   const { screen } = await open(world({ answer: () => new Promise<Reply>((resolve) => (release = resolve)) }));
@@ -319,6 +369,86 @@ it('kartu mezitím vyřídil jiný telefon: detail se přečte znovu a ukáže n
 
   expect(textsOf(screen)).toContain('zrušeno');
   expect(buttonNamed(screen, CONFIRM)).toBeUndefined();
+});
+
+/** Zákazník termín v portálu přesunul: totéž ID, nový čas, dál čeká na řemeslníka. */
+const moved: AppointmentData = { ...waitingAppointment, parts: [{ starts_at: '2026-11-05T08:00:00+01:00', ends_at: '2026-11-05T09:00:00+01:00' }] };
+
+it.each([
+  ['zákazník termín v portálu přesunul', moved, 'čt 5. 11.'],
+  ['jinde mezitím odpověděl „Jiný čas“', waitingAppointment, 'út 3. 11.'],
+])('%s a termín čeká dál: detail hned řekne, že potvrzení neprošlo, a termín přečte jednou znovu', async (_case, appointment, day) => {
+  const state = world({
+    answer: () => {
+      state.cards = [];
+      state.appointment = appointment;
+
+      return ALREADY;
+    },
+  });
+  const { screen, reads } = await open(state);
+  const before = reads();
+
+  await press(screen);
+  expect(textsOf(screen)).toContain(REJECTED);
+  expect(nativeSystem.announcements).toContain(REJECTED);
+  expect(textsOf(screen).join(' ')).toContain(day);
+  expect(textsOf(screen)).toContain('návrh · čeká na tebe');
+  expect(buttonNamed(screen, CONFIRM)).toBeUndefined();
+
+  await pass(16_000);
+  expect(reads()).toBe(before + 1);
+  expect(textsOf(screen)).toContain(REJECTED);
+  expect(textsOf(screen)).not.toContain(LATE);
+});
+
+it('jiné odmítnutí serveru: detail hned řekne jeho důvod, i když karta zmizela', async () => {
+  const state = world({
+    answer: () => {
+      state.cards = [];
+
+      return { status: 422, body: { code: 'invalid_answer', message: 'Tuhle odpověď návrh nezná.' } };
+    },
+  });
+  const { screen } = await open(state);
+
+  await press(screen);
+  expect(textsOf(screen)).toContain('Tuhle odpověď návrh nezná.');
+  expect(buttonNamed(screen, CONFIRM)).toBeUndefined();
+});
+
+it('po odpovědi přišla o termínu nová žádost: tlačítko na nic nečeká a odpoví na ni', async () => {
+  const state = world({
+    answer: () => {
+      state.cards = [request('p-2')];
+
+      return ANSWERED;
+    },
+  });
+  const { screen, answers } = await open(state);
+
+  await press(screen);
+  expect(buttonNamed(screen, CONFIRM)?.props.accessibilityState).toMatchObject({ busy: false, disabled: false });
+  await press(screen);
+  expect(answers().map(({ path }) => path)).toEqual([`${PROPOSALS}/p-1/answer`, `${PROPOSALS}/p-2/answer`]);
+});
+
+it('výpadek, po kterém karta zmizela: odpověď mohla dorazit, detail na výsledek počká', async () => {
+  const state = world({
+    answer: () => {
+      state.cards = [];
+
+      return 'network';
+    },
+  });
+  const { screen } = await open(state);
+
+  await press(screen);
+  expect(buttonNamed(screen, CONFIRM)?.props.accessibilityState).toMatchObject({ busy: true });
+
+  state.appointment = { ...agreedAppointment, proposed_by: 'customer' };
+  await pass(1_100);
+  expect(textsOf(screen)).toContain('potvrzeno');
 });
 
 it('termín se ani po chvíli nezměnil: detail přestane číst a řekne, kde to řemeslník uvidí', async () => {

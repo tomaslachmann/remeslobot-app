@@ -218,9 +218,9 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
             return self::UNREACHABLE;
         }
         // Zákaz platí před kartou, ať úkon bez zprávy neproběhne: nic nevznikne a Bára řekne proč, stejně jako u write_customer (#2064).
-        $banned = app(CustomerBans::class)->reason($room, $jobId);
+        $banned = app(CustomerBans::class)->of($room, $jobId);
         if ($banned !== null) {
-            return self::NOT_RAISED.$banned;
+            return self::NOT_RAISED.$banned['text'];
         }
         $message = OfferedTimeMessageCommand::input($jobId, IsoTimeRange::instantIn($during[0]->start, $timezone), $draft, $text);
 

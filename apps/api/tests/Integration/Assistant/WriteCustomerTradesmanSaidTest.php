@@ -53,6 +53,7 @@ use Tests\Support\Rules;
  * | ID velkými písmeny a totéž ID dvakrát | jeden podklad, zpráva odejde |
  * | chybné ID za opakovaným | číslo odkazu je jeho pořadí ve volání |
  * | kontrola najde údaj, který v jeho slovech není | nic neodejde, výsledek vede na kartu se zněním |
+ * | termín řekl o jiném zákazníkovi, než kterého Bára vybrala | kontrola příjemce ověřuje, její nález zprávu zastaví |
  * | odkaz na jeho zprávu z dřívějšího tahu | nic neodejde, kontrola neběží, výsledek vede na kartu |
  * | odkaz na zprávu cizího rozhovoru, kolegy, Báry nebo podvržené ID | dopadne stejně jako starý vstup |
  * | ťukl „Ano“ na otázku Báry, zpráva odkáže na výsledek karty | kontrola dostane jeho odpověď i otázku |
@@ -151,6 +152,22 @@ it('údaj, který v jeho slovech není: kontrola ho najde, nic neodejde a výsle
     expect($error)->toBeTrue()
         ->and($result)->toStartWith(WriteCustomerTool::UNSENT)->toContain(InstructedMessageChannel::INSTEAD)->toContain(DraftCustomerMessageTool::NAME)
         ->and(wcsSaid(wcsFacts($model)[0]))->toHaveCount(1)
+        ->and(wcsSent($this->scene, $this->room))->toBe([]);
+});
+
+it('termín řekl o Dvořákovi, ale Bára vybrala Novákovou: kontrola dostane obě jména s pokynem příjemce ověřit a její nález zprávu zastaví', function () {
+    $model = TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, že přijdu zítra v osm.', [
+        wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene)]), ReplyTurns::checkFinds('pan Hájek k vám přijde zítra'), Reply::withText('Spletla jsem si zákazníka.'),
+    ]);
+    [[$result, $error]] = ReplyTurns::results($model);
+    $facts = array_column(wcsFacts($model)[0], 'content', 'kind');
+
+    expect($error)->toBeTrue()
+        ->and($result)->toStartWith(WriteCustomerTool::UNSENT)
+        ->and($facts[ClaimCheck::RECIPIENT]['name'])->toBe('Jana Nováková')
+        ->and($facts[ClaimCheck::TRADESMAN_SAID]['said'])->toContain('Dvořákovi')
+        // Zákazníka vybírá model: kontrola to musí vědět, jinak by záměnu brala za ověřenou (review #2164 S2).
+        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Vybral ho parťák a mohl se splést, proto ho ověř proti slovům řemeslníka.')->not->toContain('určil ho kód')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 

@@ -255,9 +255,9 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         $named = [$customer->shownName() ?? self::UNNAMED, SpokenTime::on($appointment->startsAt(), $timezone)];
         // Zákazníkovi se zákazem Bára nepíše, termín ale zruší a dohoda o termínech platí pro úkon dál (zakladatel
         // 21. 12. 2026: „Zrušit bez zpráv a zeptat se jestli mu má dát vědět, že má zákaz“).
-        $banned = app(CustomerBans::class)->reason($room, $appointment->job_id);
+        $banned = app(CustomerBans::class)->of($room, $appointment->job_id);
         $subject = new SubjectRef(RoomSubject::NAME, $room);
-        if ($banned === CustomerBans::REFUSED) {
+        if ($banned !== null && ! $banned['releasable']) {
             return [new Deferral($subject, self::sentence(self::CARD_REFUSED, $appointment, $named), new CommandCall(CancelForTradesmanCommand::NAME, CancelForTradesmanCommand::input($appointment, $timezone))), null, null];
         }
         $card = $banned === null

@@ -31,26 +31,35 @@ final readonly class CustomerBans
 
     public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Řekni mu to: zákazníkovi může napsat sám, nebo dohodu změnit.';
 
-    /** Text ke každému kódu zákazu ({@see TradesmanStops::forbidden()}). */
-    private const array REFUSALS = [
-        TradesmanStops::REFUSED => self::REFUSED,
-        TradesmanStops::NEVER => self::NEVER,
+    /** Zákaz řemeslníka „mluvím jen já“. */
+    private const array SILENT_BAN = ['text' => self::SILENT, 'releasable' => true];
+
+    /**
+     * Zákaz ke každému kódu ({@see TradesmanStops::forbidden()}): text pro model a jestli ho řemeslník smí pro jednu zprávu
+     * pustit (dal ho on), nebo ne (vyžádal si ho zákazník).
+     */
+    private const array BANS = [
+        TradesmanStops::REFUSED => ['text' => self::REFUSED, 'releasable' => false],
+        TradesmanStops::NEVER => ['text' => self::NEVER, 'releasable' => true],
     ];
 
     public function __construct(private TradesmanStops $stops) {}
 
     /**
-     * Proč Bára zákazníkovi místnosti `$room` nepíše (text pro model), nebo `null`; `$jobId` je zakázka zprávy, ať drží
+     * Zákaz, kvůli kterému Bára zákazníkovi místnosti `$room` nepíše, nebo `null`: `text` pro model a `releasable`, jestli ho
+     * smí řemeslník pro jednu zprávu pustit. `$jobId` je zakázka zprávy, ať drží
      * i „nikdy nezahajuj“ na jejím rozsahu (#260 b2). Téma tu není: vlastní text drží zákaz na jakékoli téma
      * ({@see CustomerStop::agreementTopic()}).
+     *
+     * @return array{text: string, releasable: bool}|null
      */
-    public function reason(string $room, ?string $jobId): ?string
+    public function of(string $room, ?string $jobId): ?array
     {
         $code = $this->stops->forbidden($room, $jobId);
         if ($code !== TradesmanStops::REFUSED && CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
-            return self::SILENT;
+            return self::SILENT_BAN;
         }
 
-        return $code === null ? null : self::REFUSALS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
+        return $code === null ? null : self::BANS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
     }
 }

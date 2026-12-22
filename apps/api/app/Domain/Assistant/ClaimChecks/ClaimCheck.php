@@ -57,7 +57,7 @@ final readonly class ClaimCheck
     /**
      * Podklad kontroly: zákazník, kterému zpráva z rozhovoru s řemeslníkem jde (jméno a identifikátory). Vlastní podklad,
      * ne pole u slov řemeslníka: uvnitř nich ho kontrola nepoznala a hlásila „jiného zákazníka“ (živá zkouška live37).
-     * Dodává ho kód z místnosti (`TradesmanSaid`), model ho neposílá.
+     * Jméno dodává kód (`TradesmanSaid`), zákazníka ale vybral model ve volání, takže ho kontrola ověřuje proti slovům.
      */
     public const string RECIPIENT = 'recipient';
 

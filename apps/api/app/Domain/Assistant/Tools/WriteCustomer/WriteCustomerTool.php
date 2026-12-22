@@ -134,6 +134,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         return new Tool(self::NAME, $description, json_encode(ToolRun::withAgreement([
             'type' => 'object',
             'properties' => [
+                // TODO(#2064): Hlídač speaks_for v datech nemá (jen rozhovor řemeslníka a scénář zákazníka), takže o něm mluví jako o řemeslníkovi.
                 'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení. '.CustomerVoice::ABOUT_HIM],
                 'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'Čeho se zpráva týká.'],
                 ChannelWish::FIELD => $this->wish->schema(self::CHANNEL),

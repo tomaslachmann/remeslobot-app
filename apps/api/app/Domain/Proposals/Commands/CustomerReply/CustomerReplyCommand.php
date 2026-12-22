@@ -173,7 +173,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         return $this->outbox->send(
             $actor,
             $command->subject->id,
-            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false),
+            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
             $origin,
             $delivery['key'],
             $input['reply_to_input_id'],
@@ -195,8 +195,9 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $replyTo = is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
         $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
         $content = $reply === null ? null : self::content($input);
+        $delivery = $content === null || $content->refusal($pending, $reply, $replyTo) !== null ? null : $content->delivery($pending, $reply);
 
-        return $content === null || $content->refusal($pending, $reply, $replyTo) !== null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $reply, '', heldAsAssistant: $content->delivery($pending, $reply)['held_as_assistant'] ?? false));
+        return $delivery === null ? null : $this->replyRoute->of($input, $proposal, new ApprovedReply($proposal->id, $reply, '', heldAsAssistant: $delivery['held_as_assistant'] ?? false, releasedByTradesman: $delivery['released_by_tradesman'] ?? false));
     }
 
     /**

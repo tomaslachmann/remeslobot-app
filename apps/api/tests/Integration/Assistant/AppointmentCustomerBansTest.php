@@ -2,26 +2,34 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Company\Company;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\CancelForTradesman\CancelForTradesmanCommand;
 use App\Domain\Proposals\Commands\CancelWithoutMessage\CancelWithoutMessageCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\EndedTimeNotice\EndedTimeNoticeReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Users\Gender\FillAccountGender;
+use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -51,6 +59,10 @@ use Tests\Support\Rules;
  * | „ano, napiš mu“ (zakladatel 22. 12. 2026: „Tahle jedna zpráva odejde (Doporučeno)“) | odejde právě ta zpráva, další `write_customer` zákaz dál odmítne |
  * | „ne, zavolám sám“ | nic neodejde, nic dalšího se nezruší |
  * | zrušení × zákaz kontaktu (vyžádal si ho zákazník; i spolu s „mluvím jen já“ i když přijde až po otázce) | zpráva neodejde nikdy, otázka nevznikne |
+ * | „ano“ s „Ráno v …“, v noci zákaz kontaktu / nic nového | ráno se stáhne s `contact_refused` / odejde i přes zákaz řemeslníka |
+ * | „ano“ po začátku zrušeného termínu; termín jiného zákazníka | zpráva neodejde |
+ * | otázku na zprávu založit nejde | zrušení se vrátí, termín platí |
+ * | zrušení se zprávou schválené večer, v noci kterýkoli zákaz (#2161) | ráno neodejde |
  * | „nikdy nezahajuj“ jen na zakázce A (#260 b2) × nabídka na zakázce A / B | u A nic nevznikne a Bára dostane důvod, u B nabídka projde kontrolou diktátu |
  */
 
@@ -75,7 +87,10 @@ beforeEach(function () {
     BlindFake::knows($this->scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
 });
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 /**
  * Tah řemeslníka, ve kterém Bára zavolá `$tool` se vstupem `$input` a pak odpoví; kontrola diktátu v scénáři modelu
@@ -291,3 +306,111 @@ it('„nikdy nezahajuj“ na jedné zakázce drží zprávu o termínu té zaká
         // Karta, nebo rovnou podržený čas na jiné zakázce: u zákazu ani jedno.
         ->and(bansCardsAndSent($this)[0] + CompanyContext::run($this->scene->company->id, fn () => Appointment::query()->where('job_id', $other)->count()) > 0)->toBe(! $banned);
 })->with(['nabídka na zakázce se zákazem' => [true], 'nabídka na jiné zakázce' => [false]]);
+
+/** Je večer 9. 11. 23:00 (hodiny PHP i databáze) a odchozí zprávy se doopravdy odesílají. */
+function bansEvening(): void
+{
+    Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
+    Outbound::at('2026-11-09 23:00');
+}
+
+/** Řemeslník schválí kartu `$card` s „Ráno v …“; vrátí zprávu, která čeká na ráno. */
+function bansMorning(mixed $test, Proposal $card): RoomMessage
+{
+    Proposals::answer($test->scene->company, $test->scene->workerId, $card->id, ['decision' => 'approve', OffersMorning::ANSWER => true]);
+    HoldTurns::consumers();
+    Turns::drainEvents();
+    [$held] = Outbound::outgoing($test->scene->company, $card->subject_id);
+    expect($held->held_until)->not->toBeNull();
+
+    return $held;
+}
+
+it('„ano“ s „Ráno v …“: zákaz řemeslníka zprávu ráno nezastaví, zákaz kontaktu, který přišel v noci, ano', function (Closure $ban, string $reason, bool $refused) {
+    bansEvening();
+    $notice = bansCancelled($this, $ban);
+    $route = fn () => CompanyContext::run($this->scene->company->id, fn () => app(CustomerReplyCommand::class)->route($notice->payload['command']['input'], $notice));
+    // Karta ukazuje, kudy zpráva půjde: zákaz, který „ano“ pustí, ji nezastaví ani tam.
+    expect($route())->not->toBeNull();
+    $held = bansMorning($this, $notice);
+    if ($refused) {
+        bansRefuse($this);
+        expect($route())->toBeNull();
+    }
+    Outbound::dispatch('2026-11-10 08:05');
+    $message = Outbound::message($this->scene->company, $held->id);
+
+    expect([$message->status, $message->status_reason])->toBe($refused ? [OutboundStatus::Withdrawn, ClaimMessage::CONTACT_REFUSED] : [OutboundStatus::Sent, null])
+        ->and($message->body)->toContain('bohužel nestihne, termín ruší.');
+})->with('tradesman bans')->with(['bez zákazu kontaktu' => [false], 'v noci zákaz kontaktu' => [true]]);
+
+it('zpráva o zrušeném termínu platí do jeho začátku: „ano“ po něm ji nepošle a zpráva z fronty se po něm stáhne', function (Closure $ban) {
+    bansEvening();
+    $notice = bansCancelled($this, $ban);
+    $held = bansMorning($this, $notice);
+    Outbound::dispatch('2026-11-11 09:05');
+
+    expect($held->valid_until?->equalTo(Appointments::at('2026-11-11 09:00')))->toBeTrue()
+        ->and(Outbound::message($this->scene->company, $held->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(ClaimMessage::PAST_VALID_UNTIL);
+
+    $late = Proposals::approval($this->scene->company, $notice->subject_id, ['type' => CustomerReplyCommand::NAME, 'input' => $notice->payload['command']['input']]);
+    Proposals::answer($this->scene->company, $this->scene->workerId, $late, ['decision' => 'approve']);
+    HoldTurns::consumers();
+    Turns::drainEvents();
+
+    expect(Proposals::load($this->scene->company, $late)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(Outbound::outgoing($this->scene->company, $notice->subject_id))->toHaveCount(1);
+})->with('tradesman bans');
+
+it('zrušený termín jiného zákazníka zprávu do téhle místnosti nepustí', function () {
+    $other = $this->scene->otherCustomer();
+    $appointment = $other->agreed(Appointments::slot('2026-11-13 09:00'));
+    $version = (int) CompanyContext::run($this->scene->company->id, fn () => Appointment::query()->whereKey($appointment)->value('version'));
+    Appointments::ok(CompanyActions::run($this->scene->company, new CancelForTradesman($appointment, $version), actor: $this->scene->tradesman()));
+    $answered = function (Appointments $scene) use ($appointment): ?SettlementOutcome {
+        $card = Proposals::approval($scene->company, HoldTurns::room($scene), ['type' => CustomerReplyCommand::NAME, 'input' => CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Termín ruším.', 'appointment_id' => $appointment], null, EndedTimeNoticeReply::NAME)->input]);
+        Proposals::answer($scene->company, $scene->workerId, $card, ['decision' => 'approve']);
+        HoldTurns::consumers();
+        Turns::drainEvents();
+
+        return Proposals::load($scene->company, $card)->outcome;
+    };
+
+    expect($answered($this->scene))->toBe(SettlementOutcome::Failed)
+        ->and(bansCardsAndSent($this)[1])->toBe(0)
+        // Jeho vlastní místnost zprávu o tomtéž termínu pošle.
+        ->and($answered($other))->toBe(SettlementOutcome::Approved)
+        ->and(bansCardsAndSent($this)[1])->toBe(1);
+});
+
+it('otázku na zprávu založit nejde: zrušení se vrátí a termín dál platí', function () {
+    $before = bansAppointments($this);
+    $input = CompanyContext::run($this->scene->company->id, fn () => CancelWithoutMessageCommand::input(Appointment::query()->findOrFail($this->agreedId), Company::current()->timezone, 'Termín ruším.', 'Mám mu to napsat?'));
+    // Karta mimo místnost zákazníka: termín zrušit jde, zprávu z ní ne.
+    $card = Proposals::id(Proposals::raise($this->scene->company, 'approval', ['text' => 'Můžu termín zrušit?', 'command' => ['type' => CancelWithoutMessageCommand::NAME, 'input' => $input]], $this->scene->workerId, subjectType: 'conversation'));
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'approve']);
+    HoldTurns::consumers();
+    Turns::drainEvents();
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(bansAppointments($this))->toBe($before)
+        ->and(bansCardsAndSent($this))->toBe([1, 0]);
+});
+
+it('zrušení se zprávou schválené večer a v noci zákaz: termín je zrušený, zpráva ráno neodejde', function (Closure $ban, string $code) {
+    bansEvening();
+    bansTurn($this, CancelAppointmentTool::NAME, ['appointment_id' => $this->agreedId, 'text' => BANS_CANCEL], checked: true);
+    [$card] = bansCards($this);
+    bansSays($this, $card, 'Jo, zruš to.', 'approve');
+    [$held] = Outbound::outgoing($this->scene->company, $card->subject_id);
+    $ban($this);
+    Outbound::dispatch('2026-11-10 08:05');
+
+    expect($held->held_until)->not->toBeNull()
+        ->and(bansAppointments($this)[0][0])->toBe(AppointmentState::Cancelled->value)
+        ->and(Outbound::message($this->scene->company, $held->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe($code);
+})->with([
+    '„mluvím jen já“' => [fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId), ClaimMessage::SILENT_MODE],
+    'zákaz kontaktu' => [bansRefuse(...), ClaimMessage::CONTACT_REFUSED],
+    '„nikdy nezahajuj“' => [fn ($test) => Rules::agree($test->scene->company, 'never_initiate', 'person', $test->scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']), ClaimMessage::AGREEMENT_FORBIDS],
+]);

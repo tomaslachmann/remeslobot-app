@@ -32,6 +32,9 @@ final readonly class EndedTimeMessageCommand extends TradesmanMessageStep
     /** Termín pořád platí: zpráva o zrušení neodejde (pojistka kroku, když řetěz zrušení přeskočí). */
     public const string STILL_STANDS = 'Termín pořád platí, zpráva o zrušení by neříkala pravdu.';
 
+    /** Termín je jiného zákazníka než místnost, do které má zpráva jít. */
+    public const string FOREIGN = 'Termín nepatří zákazníkovi místnosti.';
+
     public function name(): string
     {
         return self::NAME;
@@ -59,13 +62,18 @@ final readonly class EndedTimeMessageCommand extends TradesmanMessageStep
         if ($subject->type !== RoomSubject::NAME) {
             throw new Rejection('invalid_subject', 'Zpráva o zrušeném termínu patří do místnosti zákazníka.');
         }
-        try {
-            $sameCustomer = AppointmentCustomer::ofAppointment($appointmentId) === RoomCustomer::of($subject->id);
-        } catch (ModelNotFoundException) {
-            $sameCustomer = false;
+        if (! self::belongs($appointmentId, $subject->id)) {
+            throw new Rejection(self::CODE, self::FOREIGN);
         }
-        if (! $sameCustomer) {
-            throw new Rejection(self::CODE, 'Termín nepatří zákazníkovi místnosti.');
+    }
+
+    /** Patří termín `$appointmentId` zákazníkovi místnosti `$roomId`? Termín, který firma nemá, ne; čte ve firmě z kontextu. */
+    public static function belongs(string $appointmentId, string $roomId): bool
+    {
+        try {
+            return AppointmentCustomer::ofAppointment($appointmentId) === RoomCustomer::of($roomId);
+        } catch (ModelNotFoundException) {
+            return false;
         }
     }
 

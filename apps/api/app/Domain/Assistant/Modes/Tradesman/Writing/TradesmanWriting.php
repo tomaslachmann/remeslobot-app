@@ -173,7 +173,7 @@ final readonly class TradesmanWriting implements CustomerWriting
             return self::HANDED[$handed] ?? throw new LogicException("Kód obsloužení {$handed} nemá text pro tah řemeslníka.");
         }
 
-        return $this->bans->reason($room, $target['job_id']);
+        return $this->bans->of($room, $target['job_id'])['text'] ?? null;
     }
 
     /** Tah řemeslníka větu o představení v kontextu nemá: dostane ji od nástroje. */

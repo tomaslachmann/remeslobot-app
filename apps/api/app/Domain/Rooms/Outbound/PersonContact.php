@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Rooms\Actions\OpenPersonRoom;
 use App\Domain\Rooms\Channels\Recipient;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
@@ -38,18 +39,23 @@ final readonly class PersonContact
         $room = RoomCustomer::roomIdOfPerson($personId);
         $recipient = new Recipient(CompanyContext::active(), $room, $personId);
         if ($room !== null && $this->timeline->replyInput($room, null) !== null) {
-            $offer = $this->outbox->offer($room);
-        } else {
-            $channels = $this->reachable->of($recipient);
-            $offer = new ChannelOffer($channels, $channels[0] ?? null);
+            return $this->preferring($this->outbox->offer($room), $recipient);
         }
+        $channels = $this->reachable->of($recipient);
+
+        return $this->preferring(new ChannelOffer($channels, $channels[0] ?? null), $recipient);
+    }
+
+    /** Nabídka `$offer` s výchozím kanálem, který si příjemce `$recipient` přeje, když v ní je. */
+    private function preferring(ChannelOffer $offer, Recipient $recipient): ChannelOffer
+    {
         $preferred = $this->reachable->preferred($recipient);
 
         return $preferred !== null && in_array($preferred, $offer->channels, true) ? new ChannelOffer($offer->channels, $preferred) : $offer;
     }
 
     /**
-     * Nabídka kanálů místnosti `$roomId` pro řemeslníka, který píše sám (#180): místnost s člověkem nabízí, kudy
+     * Nabídka kanálů místnosti `$roomId` pro zprávu, kterou zahajujeme: místnost s člověkem nabízí, kudy
      * napsat jemu ({@see self::offer()}), i když ještě nenapsal; místnost bez člověka jen nabídku místnosti.
      */
     public function ofRoom(string $roomId): ChannelOffer
@@ -57,6 +63,26 @@ final readonly class PersonContact
         $personId = RoomRedirect::find($roomId)?->person_id;
 
         return $personId === null ? $this->outbox->offer($roomId) : $this->offer($personId);
+    }
+
+    /** Vstup, na který v místnosti `$roomId` odpovídá „Píšu sám“ (#180): poslední příchozí zpráva, i od kontaktní osoby. */
+    public function lastInput(string $roomId): ?string
+    {
+        $room = RoomRedirect::find($roomId);
+
+        return $room === null ? null : $this->timeline->lastInbound($room->id)?->id;
+    }
+
+    /**
+     * Nabídka kanálů pro řemeslníka, který v místnosti `$roomId` píše sám (#180): tomu, kdo psal naposledy
+     * ({@see self::lastInput()}), i kontaktní osobě; dokud nikdo nenapsal, člověku místnosti ({@see self::ofRoom()}).
+     */
+    public function ofLastWriter(string $roomId): ChannelOffer
+    {
+        $input = $this->lastInput($roomId);
+
+        return $input === null ? $this->ofRoom($roomId)
+            : $this->preferring($this->outbox->offer($roomId, $input), Addressee::recipient(CompanyContext::active(), RoomRedirect::resolve($roomId)->id, $input));
     }
 
     /**

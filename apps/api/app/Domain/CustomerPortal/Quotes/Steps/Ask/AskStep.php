@@ -18,7 +18,7 @@ use App\Support\Tenancy\CompanyContext;
  * „Mám dotaz“ k nabídce (#274, návrh 18b a 34c): text zákazníka jde jedinou cestou příchozích zpráv
  * ({@see Inbox::receive()}, kanál `portal`) do místnosti autora. Tah nad ní pak, jako u každé příchozí zprávy,
  * připraví řemeslníkovi návrh (#31). Odesílatel je příjemce odkazu, jen z odkazu, nikdy ze vstupu. Místnost
- * je jeho vlastní jako u jeho SMS: kontaktní osoba tak nedostane tah v rozsahu celého zákazníka, tedy ani
+ * je jeho vlastní, na rozdíl od jeho SMS (#137): kontaktní osoba tak nedostane tah v rozsahu celého zákazníka, tedy ani
  * k jeho jiným zakázkám (rozhodnutí orchestrátora k review #1388, ADR 0047).
  *
  * Předmětem je nabídka zakázky odkazu, která už odešla (zákazník ji viděl). Vazbu dotazu na nabídku zpráva

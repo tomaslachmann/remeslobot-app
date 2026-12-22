@@ -33,6 +33,8 @@ use App\Domain\Rooms\Events\RoomAssigned;
 use App\Domain\Rooms\Events\RoomUnassigned;
 use App\Domain\Rooms\InboundQuarantine\QuarantineTrigger;
 use App\Domain\Rooms\InboundQuarantine\StaleQuarantineCommand;
+use App\Domain\Rooms\InboundRouting\InboundRoute;
+use App\Domain\Rooms\InboundRouting\InboundRoutes;
 use App\Domain\Rooms\Outbound\Consumers\RecordMessageSteps;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchCommand;
 use App\Domain\Rooms\Outbound\Events\MessageHeld;
@@ -104,6 +106,9 @@ final class RoomsServiceProvider extends ServiceProvider
      */
     public const string SENDER_SCREENS = 'rooms.sender_screens';
 
+    /** Směrování příchozí zprávy do místnosti jiného člověka ({@see InboundRoute}, #137), v modulu, kterému vztah patří. */
+    public const string INBOUND_ROUTES = 'rooms.inbound_routes';
+
     /** Odeslání kanálů ({@see Transport}); kanál bez odeslání nechá zprávy ve frontě. */
     public const string TRANSPORTS = 'rooms.transports';
 
@@ -151,6 +156,7 @@ final class RoomsServiceProvider extends ServiceProvider
         // Ne singleton: testy přidávají filtry pod tag a registr se má sestavit znovu.
         $this->app->tag([TeamMemberScreen::class, PrivateContactScreen::class], self::SENDER_SCREENS);
         $this->app->bind(SenderScreens::class, fn (Application $app) => new SenderScreens($app->tagged(self::SENDER_SCREENS)));
+        $this->app->bind(InboundRoutes::class, fn (Application $app) => new InboundRoutes($app->tagged(self::INBOUND_ROUTES)));
 
         // Ne singletony: testy přidávají moduly pod tag a registr se má sestavit znovu.
         $this->app->tag([StorefrontTransport::class, SmsTransport::class, EmailTransport::class], self::TRANSPORTS);

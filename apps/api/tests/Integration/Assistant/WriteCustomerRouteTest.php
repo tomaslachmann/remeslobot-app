@@ -6,8 +6,10 @@ use App\Domain\Company\Company;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
 use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPreferredChannel;
+use App\Domain\People\Identifiers\IdentifierFingerprint;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
@@ -46,7 +48,7 @@ use Tests\Support\Rooms;
  * | přeje si e-mail, na starší adresu si stěžovala | novější adresa |
  * | přeje si e-mail, novou adresu uvedla sama (#1996) | nová adresa |
  * | píše z výlohy (kanál bez adresy) | jen jméno, žádné číslo |
- * | do její místnosti psala naposledy kontaktní osoba Eva | jméno i číslo Evy, stejně pole `recipient` a výsledek pro Báru |
+ * | do její místnosti psala naposledy kontaktní osoba Eva | jméno i číslo Jany (#137), stejně pole `recipient` a výsledek pro Báru |
  * | po vzniku karty napsala z druhého čísla | věta zůstane (platí ke vzniku karty), `recipient` i odeslání mají druhé číslo |
  */
 
@@ -181,7 +183,7 @@ it('karta ukáže přesně adresu, na kterou zpráva po schválení odejde', fun
     }, WCROUTE_SECOND_EMAIL.', e-mailem', WCROUTE_SECOND_EMAIL, 'email'],
     'přeje si e-mail, na starší adresu si stěžovala' => [function (Company $company): string {
         wcrouteJana($company, [['email', WCROUTE_EMAIL], ['email', WCROUTE_SECOND_EMAIL], ['phone', WCROUTE_PHONE]], 'email');
-        DB::connection(Connections::OWNER)->table('person_identifiers')->where('company_id', $company->id)->where('value_normalized', WCROUTE_EMAIL)->update(['complained_at' => now()]);
+        People::run($company, new RecordIdentifierComplaint(IdentifierFingerprint::of($company->id, 'email', WCROUTE_EMAIL)));
 
         return (string) Rooms::sms($company, WCROUTE_PHONE, 'Kdy dorazíte?')->roomId;
     }, WCROUTE_SECOND_EMAIL, WCROUTE_SECOND_EMAIL],
@@ -220,7 +222,7 @@ function wcrouteRecipient(Appointments $scene, string $card): ?array
     });
 }
 
-it('do místnosti Jany psala naposledy kontaktní osoba Eva: karta, `recipient` i výsledek pro Báru říkají Evu a zpráva jde jí', function () {
+it('do místnosti Jany psala naposledy kontaktní osoba Eva: karta, `recipient` i výsledek pro Báru říkají Janu a zpráva jde jí (#137)', function () {
     $jana = wcrouteJana($this->scene->company, [['phone', WCROUTE_PHONE]]);
     People::create($this->scene->company, 'Eva Nováková', WCROUTE_SECOND_PHONE);
     $room = (string) Rooms::sms($this->scene->company, WCROUTE_PHONE, 'Kdy dorazíte?')->roomId;
@@ -232,10 +234,10 @@ it('do místnosti Jany psala naposledy kontaktní osoba Eva: karta, `recipient` 
     WriteCustomerScene::drain();
     [$card] = array_values(array_filter(WriteCustomerScene::cards($this->scene), fn (array $card) => $card['type'] === 'approval'));
 
-    expect(WriteCustomerScene::cardText($card))->toBe('Komu: Eva Nováková, +420 602 555 666. Napsala bych takhle. Můžu to poslat?')
-        ->and(ReplyTurns::results($model)[0])->toBe([CustomerCard::PENDING.CustomerCard::recipientNamed('Eva Nováková'), false])
-        ->and(wcrouteRecipient($this->scene, (string) $card['id']))->toBe(['person' => 'Eva Nováková', 'address' => WCROUTE_SECOND_PHONE])
-        ->and(wcrouteApprove($this->scene, (string) $card['id']))->toBe([WCROUTE_SECOND_PHONE]);
+    expect(WriteCustomerScene::cardText($card))->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?')
+        ->and(ReplyTurns::results($model)[0])->toBe([CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false])
+        ->and(wcrouteRecipient($this->scene, (string) $card['id']))->toBe(['person' => 'Jana Nováková', 'address' => WCROUTE_PHONE])
+        ->and(wcrouteApprove($this->scene, (string) $card['id']))->toBe([WCROUTE_PHONE]);
 });
 
 it('Jana po vzniku karty napíše z druhého čísla: věta karty zůstane, `recipient` i odeslání mají druhé číslo', function () {

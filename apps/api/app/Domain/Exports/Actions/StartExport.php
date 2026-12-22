@@ -54,10 +54,8 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
             'updated_at' => now(),
         ]) === 1;
         if ($started) {
-            // Databázová fronta je na stejném spojení: export a úloha se commitnou spolu, nebo vůbec.
-            // TODO(#1622): vlastní fronta a worker exportů. `default` má jediný worker a jdou přes ni i zprávy zákazníkům
-            // a push. Doklady ji drží vteřiny, všechny soubory by to byly minuty a balíky za víc měsíců (jeden za druhým)
-            // taky: vlastní fronta má být dřív, než balíky začne spouštět Bára (#1624).
+            // Databázová fronta je na stejném spojení: export a úloha se commitnou spolu, nebo vůbec. Úloha jde vlastní
+            // frontou exportů ({@see BuildExport::QUEUE}), ať za ní nečekají zprávy zákazníkům a push.
             Bus::dispatch(new BuildExport($context->companyId(), $id));
 
             return ['export_id' => $id, 'started' => true];

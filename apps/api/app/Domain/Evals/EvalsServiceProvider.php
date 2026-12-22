@@ -13,12 +13,14 @@ use App\Domain\Evals\Kinds\Reply\ReplyKind;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Appointments\AppointmentsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Calendar\CalendarFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Changes\ChangesFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\Costs\CostsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Cue\CueFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Decided\DecidedFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Fixtures;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Holds\HoldsFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Jobs\JobsFixture;
+use App\Domain\Evals\Kinds\Turn\Fixtures\JobSubject\JobSubjectFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Member\MemberFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Memories\MemoriesFixture;
 use App\Domain\Evals\Kinds\Turn\Fixtures\Messages\MessagesFixture;
@@ -67,8 +69,8 @@ final class EvalsServiceProvider extends ServiceProvider
         // starší čekající návrhy, rozhodnuté karty a vrácené zprávy nad místností ze zpráv, Minule až po zprávách, změny po Minule,
         // podnět až nad hotovou složkou.
         $this->app->tag([
-            MemberFixture::class, ProfileFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class, MemoriesFixture::class,
-            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
+            MemberFixture::class, ProfileFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class, CostsFixture::class, MemoriesFixture::class,
+            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, JobSubjectFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
             SeenFixture::class, ChangesFixture::class, CueFixture::class,
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, AiDisclosureCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);

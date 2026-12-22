@@ -7,6 +7,7 @@ import { motion } from '@/ui/theme';
 import { blockSamples } from './blocks/stories/blockSamples';
 import type { ConversationEntry } from './conversationSource';
 import { conversationTexts } from './conversationTexts';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -41,6 +42,6 @@ it('„Shrň mi den“ z rozbaleného dne je neaktivní, dokud Bára přemýšl�
   await act(async () => socket.emit({ type: 'turn_event', turn_id: TURN, event: { type: 'thinking_delta', text: 'Mrknu do kalendáře.' } as never }));
   await act(async () => vi.advanceTimersByTimeAsync(motion.thinking.appearAfter));
 
-  expect(textsOf(screen)).toContain(conversationTexts.thinking.now);
+  expect(textsOf(screen)).toContain(conversationTexts.thinking.now(defaultAssistant));
   expect(buttonNamed(screen, SUMMARY)?.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
 });

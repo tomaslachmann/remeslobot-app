@@ -130,7 +130,7 @@ final class TurnWorld
 
     public function subject(): WorldSubject
     {
-        return $this->subject ?? throw new LogicException('Případ nezačíná žádný rozhovor (`fixtures.messages` nebo `fixtures.tradesman_messages`).');
+        return $this->subject ?? throw new LogicException('Případ nezačíná žádný rozhovor (`fixtures.messages` nebo `fixtures.tradesman_messages`) ani nemá zakázku (`fixtures.job_subject`).');
     }
 
     /**

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Users\Methods\Phone;
+namespace App\Domain\Users\Codes;
 
 /**
  * Klíč zámku špatných kódů s vlastní politikou (rozhodnutí zakladatele v #13): kolik špatných

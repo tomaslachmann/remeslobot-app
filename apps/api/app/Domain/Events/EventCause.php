@@ -13,5 +13,7 @@ final readonly class EventCause
         public string $actorKind,
         public ?string $actorId,
         public string $invocationId,
+        /** Jednal aktér bez stropu verdiktu (#2196)? Kdo to byl, říká `actorKind`: bez stropu jedná i systém a konzumenti. */
+        public bool $direct = false,
     ) {}
 }

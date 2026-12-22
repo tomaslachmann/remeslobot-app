@@ -36,7 +36,7 @@ final readonly class ActionContext
     public function record(string $type, string $aggregateId, array $payload = []): void
     {
         $this->events->append(
-            new EventCause($this->companyId(), $this->actor->kind->value, $this->actor->id, $this->invocationId),
+            new EventCause($this->companyId(), $this->actor->kind->value, $this->actor->id, $this->invocationId, direct: $this->actor->ceiling === null),
             $type,
             $aggregateId,
             $payload,

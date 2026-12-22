@@ -6,7 +6,7 @@ import { useServices } from '@/services/ServicesContext';
  * Po přihlášení (i po restartu) zaregistruje zařízení i s veřejným podpisovým klíčem (#276): klíč
  * vznikne v telefonu při první registraci a server ho potřebuje dřív, než řemeslník poprvé podepíše.
  * Když registrace s klíčem neprošla (slabý signál, telefon bez kódu), zkusí se znovu po návratu do
- * popředí (`focusManager`, jako `useMissingGenderRefresh`) a před každým podpisem; jinak v mobilu nic
+ * popředí (`focusManager`, jako `useMeRefresh`) a před každým podpisem; jinak v mobilu nic
  * nečeká (ADR 0043).
  */
 export function useDeviceRegistration(): void {

@@ -1,4 +1,5 @@
 import { View } from 'react-native';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { Orb } from '@/ui/identity/orb/Orb';
 import { barSizes } from '@/ui/theme';
 
@@ -16,7 +17,7 @@ function OrbLeading() {
  * filtrem, lišta s malou koulí pošle dotaz Báře.
  */
 export const searchKind = {
-  placeholder: 'Zeptej se Báry, najde to za tebe',
+  placeholder: ({ forms }: Assistant) => `Zeptej se ${forms.genitive}, najde to za tebe`,
   Leading: OrbLeading,
   paddingStart: barSizes.orbPaddingStart,
 } as const;

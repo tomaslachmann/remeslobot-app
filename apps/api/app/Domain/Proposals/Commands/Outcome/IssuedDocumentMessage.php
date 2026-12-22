@@ -14,6 +14,7 @@ use App\Domain\Documents\Messages\Issued\IssuedMessageKey;
 use App\Domain\Documents\Types\DocumentTypes;
 use App\Domain\Documents\Types\SentToCustomer;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\IssueInvoice\SendingAgreements;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
@@ -40,7 +41,7 @@ final readonly class IssuedDocumentMessage
     /**
      * Vystavený doklad z výsledku `$issued` pošle zákazníkovi kanálem z karty (`$command->input['channel']`) šablonou
      * svého typu ({@see SentToCustomer}; tvrzení skládá až odeslání nad vystaveným dokladem) v téže transakci
-     * exekutoru jako vystavení; karta bez kanálu nic neposílá, jen se zapíše proč. Výsledek vystavení vrací vždy:
+     * exekutoru jako vystavení; doklad vystavený podle dohody drží zákazy psaní ({@see SendingAgreements}); karta bez kanálu nic neposílá, jen se zapíše proč. Výsledek vystavení vrací vždy:
      * odeslání běží v uloženém bodě, takže odmítnutí ani chyba (i při skládání tvrzení) vystavení nevrátí. Opakované
      * provedení zprávu podruhé nezařadí (klíč zprávy je z dokladu, {@see IssuedMessageKey}).
      */
@@ -50,7 +51,7 @@ final readonly class IssuedDocumentMessage
         $id = $issued->data['document_id'] ?? null;
         $document = is_string($id) ? CompanyContext::run($command->companyId, fn () => Document::query()->find($id)) : null;
         if ($document !== null) {
-            $this->deliver($actor, $document, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, followUp: true);
+            $this->deliver($actor, $document, IssuedMessageKey::of($document), is_string($channel) ? $channel : null, followUp: true, heldAsAssistant: SendingAgreements::heldAsAssistant($command));
         }
 
         return $issued;
@@ -113,12 +114,12 @@ final readonly class IssuedDocumentMessage
     }
 
     /** Zpráva s dokladem šablonou jeho typu; doklad zakázky i doklad na člověka bez zakázky (#1907), odkaz podle vlastníka. */
-    private function deliver(Actor $actor, Document $document, string $messageKey, ?string $channel, bool $followUp): PortalMessageOutcome
+    private function deliver(Actor $actor, Document $document, string $messageKey, ?string $channel, bool $followUp, bool $heldAsAssistant = false): PortalMessageOutcome
     {
         $type = $this->typeOf($document);
         $recipient = CompanyContext::run($document->company_id, fn () => PortalMessageRecipient::ofDocument($document));
 
-        return $this->messages->send($actor, $recipient, $type->issuedTemplate(), $messageKey, $channel, fn (): array => $type->issuedClaims(Document::query()->findOrFail($document->id)), followUp: $followUp);
+        return $this->messages->send($actor, $recipient, $type->issuedTemplate(), $messageKey, $channel, fn (): array => $type->issuedClaims(Document::query()->findOrFail($document->id)), followUp: $followUp, heldAsAssistant: $heldAsAssistant);
     }
 
     /** Modul typu dokladu `$document`, který se zákazníkovi posílá; typ bez {@see SentToCustomer} je chyba volajícího. */

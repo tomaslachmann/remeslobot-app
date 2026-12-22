@@ -33,6 +33,7 @@ final class StatusChange
         $message->fill(['status' => $to, ...$changes])->save();
         $context->record(MessageStatusChanged::class, $message->id, [
             'room_id' => $message->room_id,
+            'author' => $message->author_kind->value,
             'status' => $to->value,
             'attempt' => $message->attempt,
             'reason' => $message->status_reason,

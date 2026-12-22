@@ -118,6 +118,7 @@ it.each([
   );
   await settle();
 
-  expect(server.requests).toHaveLength(1);
+  // Šuplík a karta „Odnes si všechno“ (#1623), kvůli počtu na dlaždici nic dalšího.
+  expect(server.requests.map((request) => request.path).sort()).toEqual([`/companies/${COMPANY}/drawer`, `/companies/${COMPANY}/exports`]);
   expect(buttonNamed(screen, `Ceník, ${words}`)).toBeDefined();
 });

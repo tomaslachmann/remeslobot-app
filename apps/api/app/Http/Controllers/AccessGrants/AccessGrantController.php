@@ -9,6 +9,7 @@ use App\Domain\AccessGrants\Actions\RevokeAccess;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Types\Question\Contents\AccessOffer\OpenAccessOffer;
 use App\Http\Controllers\Controller;
@@ -46,11 +47,13 @@ final class AccessGrantController extends Controller
      */
     public function grant(Request $request, Actions $actions, OpenAccessOffer $offer, string $company, string $kind): JsonResponse
     {
-        $response = $this->run($request, $actions, $company, new GrantAccess($kind));
-        // Vypínač v Účtu u nabídnutého přístupu (#1636): čekající kartu nabídky vyřídí jako ťuknutí na „Povolit“.
-        $offer->allowed(Actor::tradesman($company, UserContext::active()), $kind, RequireIdempotencyKey::key($request));
+        $tradesman = Actor::tradesman($company, UserContext::active());
+        // Vypínač v Účtu u nabídnutého přístupu (#1636): čekající kartu nabídky vyřídí jako ťuknutí na „Povolit“ a Bára se
+        // o udělení dozví z jejího výsledku. Pod výslovným stropem (jako příkaz karty) to pak v logu není úkon v aplikaci,
+        // takže ho nedostane podruhé; když se karta nevyřídila, je to úkon jako každý jiný (#2204).
+        $actor = $offer->allowed($tradesman, $kind, RequireIdempotencyKey::key($request)) ? $tradesman->under(VerdictCeiling::explicit()) : $tradesman;
 
-        return $response;
+        return $this->run($request, $actions, $actor, new GrantAccess($kind));
     }
 
     /**
@@ -62,7 +65,7 @@ final class AccessGrantController extends Controller
      */
     public function decline(Request $request, Actions $actions, string $company, string $kind): JsonResponse
     {
-        return $this->run($request, $actions, $company, new DeclineAccess($kind));
+        return $this->run($request, $actions, Actor::tradesman($company, UserContext::active()), new DeclineAccess($kind));
     }
 
     /**
@@ -74,13 +77,13 @@ final class AccessGrantController extends Controller
      */
     public function revoke(Request $request, Actions $actions, string $company, string $kind): JsonResponse
     {
-        return $this->run($request, $actions, $company, new RevokeAccess($kind));
+        return $this->run($request, $actions, Actor::tradesman($company, UserContext::active()), new RevokeAccess($kind));
     }
 
     /** @throws Rejection */
-    private function run(Request $request, Actions $actions, string $company, Action $action): JsonResponse
+    private function run(Request $request, Actions $actions, Actor $actor, Action $action): JsonResponse
     {
-        $result = $actions->run(Actor::tradesman($company, UserContext::active()), $action, RequireIdempotencyKey::key($request));
+        $result = $actions->run($actor, $action, RequireIdempotencyKey::key($request));
         if (! $result->ok()) {
             throw ActionFailure::rejection($result);
         }

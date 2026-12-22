@@ -57,7 +57,7 @@ final readonly class ForgetMemory implements Action, CustomerNever, FreeForUser
             foreach ($trace as $record) {
                 InvocationInput::clearRecord($context, $record['invocation'], $record['type'], $record['result']);
             }
-            $context->record(MemoryForgotten::class, $memory->id);
+            $context->record(MemoryForgotten::class, $memory->id, ['requested' => $memory->id === strtolower($this->memoryId)]);
             $emptied[] = $memory->id;
         }
 

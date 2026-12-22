@@ -15,6 +15,8 @@ import { conversationSocket, type OpenConversationSocket, type SocketLike } from
 import { DeviceIdentity } from '@/device/DeviceIdentity';
 import { SigningKeyRegistration } from '@/device/SigningKeyRegistration';
 import type { LinkSharer } from '@/documents/share/LinkSharer';
+import type { ArchiveSharer } from '@/drawer/export/archive/ArchiveSharer';
+import { nativeArchiveSharer } from '@/drawer/export/archive/nativeArchiveSharer';
 import { nativeLinkSharer } from '@/documents/share/nativeLinkSharer';
 import { nativePdfViewer } from '@/documents/pdf/viewer/nativePdfViewer';
 import type { PdfViewer } from '@/documents/pdf/viewer/PdfViewer';
@@ -46,6 +48,8 @@ export type Services = {
   pdfViewer: PdfViewer;
   /** Systémové sdílení odkazu do portálu u dokladu (#2038). */
   linkSharer: LinkSharer;
+  /** Stažení a systémové sdílení archivu dat firmy (#1623). */
+  archiveSharer: ArchiveSharer;
 };
 
 /**
@@ -89,5 +93,6 @@ export function createServices(): Services {
     }),
     pdfViewer: nativePdfViewer,
     linkSharer: nativeLinkSharer,
+    archiveSharer: nativeArchiveSharer,
   };
 }

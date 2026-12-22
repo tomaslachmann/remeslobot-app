@@ -4,25 +4,30 @@ import { Icon } from '@/ui/icon/Icon';
 import { colors, drawerSizes, radii, spacing, typography } from '@/ui/theme';
 
 type Props = {
-  /** Stáhnout celý Šuplík. */
+  /** Ťuknutí na tlačítko: stáhnout celý Šuplík, nebo export připravit znovu. */
   onDownload: () => void;
-  /** Export se připravuje: tlačítko ukáže „pracuju“. */
-  busy?: boolean;
+  /** Export se připravuje nebo stahuje: tlačítko ukáže „pracuju“. */
+  busy?: boolean | undefined;
+  disabled?: boolean | undefined;
+  /** Stav exportu místo věty „kdykoli, bez podmínek“. */
+  status?: string | undefined;
+  /** Popisek tlačítka, když ťuknutí nestahuje („Připravit znovu“). */
+  action?: string | undefined;
 };
 
 /**
  * Odnes si všechno (návrh „Odnes si všechno“): export celého Šuplíku na konci jeho domovské
  * stránky. Šedý podklad, linková ikona a outline tlačítko S „Stáhnout“.
  */
-export function ExportAllCard({ onDownload, busy = false }: Props) {
+export function ExportAllCard({ onDownload, busy = false, disabled = false, status = 'kdykoli, bez podmínek', action = 'Stáhnout' }: Props) {
   return (
     <View style={styles.card}>
       <Icon name="downloadLine" size={drawerSizes.exportIconSize} tint={colors.text.ink} />
       <View style={styles.texts}>
         <Text style={styles.title}>Odnes si všechno</Text>
-        <Text style={styles.subtitle}>kdykoli, bez podmínek</Text>
+        <Text style={styles.subtitle}>{status}</Text>
       </View>
-      <Button label="Stáhnout" variant="outline" size="S" busy={busy} onPress={onDownload} />
+      <Button label={action} variant="outline" size="S" busy={busy} disabled={disabled} onPress={onDownload} />
     </View>
   );
 }
@@ -30,6 +35,8 @@ export function ExportAllCard({ onDownload, busy = false }: Props) {
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
+    // Při největším písmu tlačítko spadne pod text, místo aby ho stlačilo.
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.ml,
     paddingVertical: spacing.ml,
@@ -37,7 +44,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.panel,
     backgroundColor: colors.fill.surfaceSoft,
   },
-  texts: { flex: 1 },
+  texts: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
   title: { ...typography.calloutStrong, color: colors.text.ink },
   subtitle: { ...typography.footnote, color: colors.text.gray },
 });

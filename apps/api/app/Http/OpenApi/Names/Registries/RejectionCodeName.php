@@ -6,6 +6,7 @@ use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\PersonRoom;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
+use App\Domain\Rooms\Unassignment\ReturnedMessages;
 use App\Domain\Users\Actions\RegisterSigningKey;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Http\Controllers\Exports\ExportController;
@@ -32,6 +33,7 @@ final class RejectionCodeName implements RegistryNames
             SignInRejected::EMAIL_UNVERIFIED,
             RegisterSigningKey::KEY_EXISTS,
             AssignRoom::ALREADY_ASSIGNED,
+            ReturnedMessages::NOT_ASSIGNED,
             RefuseOutbound::UNREACHABLE_CHANNEL,
             PersonRoom::NO_CONTACT,
             PersonRoom::UNREACHABLE,

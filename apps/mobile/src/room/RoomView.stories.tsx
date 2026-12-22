@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { networkFailure } from '@/api/rejection';
 import { createQueryClient } from '@/query/createQueryClient';
 import { memoryAssignment } from './assignment/stories/assignmentSamples';
+import type { UnassignSource } from './assignment/unassign/unassignSource';
+import { useRoomUnassign } from './assignment/unassign/useRoomUnassign';
 import { useRoomAssignment } from './assignment/useRoomAssignment';
 import { useRoomComposer } from './composer/useRoomComposer';
 import { useRoomHistoryOf } from './history/useRoomHistory';
@@ -118,6 +120,11 @@ const newKey = () => `story-key-${Date.now()}-${Math.random()}`;
 
 type Props = { source: RoomSource; jobId: string | null };
 
+const nothingSent = async (roomId: string) => ({ room_id: roomId, target_room_id: room.id, moved_count: 2, sent_messages: [], possibly_sent_messages: [], withdrawn_messages: [] });
+
+/** Vrácení přiřazení v paměti (#479); stavy listu mají vlastní příběhy. */
+const unassignSource: UnassignSource = { preview: nothingSent, unassign: nothingSent };
+
 const storyRoom = ['story-room'];
 
 function RoomWithHistory({ source, jobId }: Props) {
@@ -126,8 +133,9 @@ function RoomWithHistory({ source, jobId }: Props) {
   const composer = useRoomComposer(history, state.room, newKey);
   const [assignmentSource] = useState(() => memoryAssignment());
   const assignment = useRoomAssignment(assignmentSource, newKey, history.refreshRoom);
+  const unassign = useRoomUnassign(unassignSource, newKey, history.refreshRoom);
 
-  return <RoomView state={state} composer={composer} assignment={assignment} now={now} onBack={() => undefined} onNarrow={history.narrow} onOlder={() => undefined} onRetry={history.retry} />;
+  return <RoomView state={state} composer={composer} assignment={assignment} unassign={unassign} now={now} onBack={() => undefined} onNarrow={history.narrow} onOlder={() => undefined} onRetry={history.retry} openRoom={() => () => undefined} />;
 }
 
 /** Každý příběh má vlastní cache, ať si příběhy historii nepůjčují. */
@@ -163,6 +171,9 @@ export const Stavy: Story = { name: 'Stavy zpráv', args: { source: memory(statu
 
 /** Plná stránka 50 zpráv: po otevření stojí dole u „Zpráva 50 z 50“. */
 export const PlnaStranka: Story = { name: 'Plná stránka', args: { source: memory(fullPage) } };
+
+/** Místnost s přiřazením, které jde vrátit (#479): „Vrátit přiřazení“ pod hlavičkou. */
+export const Prirazena: Story = { name: 'S přiřazením k vrácení', args: { source: memory(messages, { ...room, assigned_rooms: [{ id: 'story-returnable', assigned_at: at(0, 9, 38) }] }) } };
 
 /** Místnost, ve které se ještě nic nenapsalo. */
 export const Prazdna: Story = { name: 'Prázdná', args: { source: memory([]) } };

@@ -3946,6 +3946,183 @@
                 }
             }
         },
+        "/auth/email/code": {
+            "post": {
+                "operationId": "auth.email.code",
+                "description": "Platnost, odstup a z\u00e1mky jsou stejn\u00e9 jako u k\u00f3du z SMS. Odpov\u011b\u010f neprozrad\u00ed, jestli e-mail\npat\u0159\u00ed existuj\u00edc\u00edmu \u00fa\u010dtu. Kdy\u017e k\u00f3d jist\u011b neode\u0161el, vr\u00e1t\u00ed `code_not_sent` a nov\u00fd jde poslat hned.",
+                "summary": "Po\u0161le k\u00f3d k ov\u011b\u0159en\u00ed e-mailu p\u0159i registraci",
+                "tags": [
+                    "EmailCode"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "maxLength": 254
+                                    }
+                                },
+                                "required": [
+                                    "email"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "code_length": {
+                                            "type": "integer"
+                                        },
+                                        "expires_in": {
+                                            "type": "integer"
+                                        },
+                                        "resend_after": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "code_length",
+                                        "expires_in",
+                                        "resend_after"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "409": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
+        "/auth/email/confirm": {
+            "post": {
+                "operationId": "auth.email.confirm",
+                "description": "Doklad `email_proof` plat\u00ed jednou, kr\u00e1tce (`expires_in`) a jen pro tento e-mail. Registrace ho zat\u00edm\nne\u017e\u00e1d\u00e1.",
+                "summary": "Ov\u011b\u0159\u00ed k\u00f3d z e-mailu a vyd\u00e1 jednor\u00e1zov\u00fd doklad o ov\u011b\u0159en\u00ed",
+                "tags": [
+                    "EmailCode"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "maxLength": 254
+                                    },
+                                    "code": {
+                                        "type": "string",
+                                        "maxLength": 16
+                                    }
+                                },
+                                "required": [
+                                    "email",
+                                    "code"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "email_proof": {
+                                            "type": "string"
+                                        },
+                                        "expires_in": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "email_proof",
+                                        "expires_in"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "409": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": []
+            }
+        },
         "/companies/{company}/handover-protocols/{protocol}": {
             "get": {
                 "operationId": "companies.handover-protocols.show",

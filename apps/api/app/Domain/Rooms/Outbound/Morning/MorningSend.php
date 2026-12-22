@@ -21,6 +21,9 @@ use Carbon\CarbonImmutable;
  */
 final readonly class MorningSend
 {
+    /** Odmítnutí volby „Ráno v …“ u zprávy, která ráno už neplatí. */
+    public const string TOO_LATE = 'Ráno by zpráva přišla pozdě. Pošli ji hned.';
+
     public function __construct(
         private QuietHours $quietHours,
         private MessageWindows $windows,
@@ -78,16 +81,24 @@ final readonly class MorningSend
 
     /**
      * Odmítne volbu „Ráno v …“, když firma `$companyId` okno zpráv `$window` vypnula a zpráva by nikdy neodešla:
-     * hned při odpovědi, stejným odmítnutím jako zařazení zprávy ({@see QuietHours::initiationClosed()}).
+     * hned při odpovědi, stejným odmítnutím jako zařazení zprávy ({@see QuietHours::initiationClosed()}). Stejně tak,
+     * když zpráva platí jen do `$validUntil` a ráno by přišla pozdě ({@see self::tooLate()}).
      *
-     * @throws Rejection `initiation_closed`
+     * @throws Rejection `initiation_closed`, nebo `invalid_answer` u zprávy, která ráno už neplatí
      */
-    public function ensureOpen(string $companyId, string $window): void
+    public function ensureOpen(string $companyId, string $window, ?CarbonImmutable $validUntil = null): void
     {
         $company = self::company($companyId);
-        if ($this->quietHours->opensAt($company, $this->now(), $this->windows->get($window)->of($company)) === null) {
-            throw QuietHours::initiationClosed();
+        $opensAt = $this->quietHours->opensAt($company, $this->now(), $this->windows->get($window)->of($company)) ?? throw QuietHours::initiationClosed();
+        if (self::tooLate($opensAt, $validUntil)) {
+            throw new Rejection('invalid_answer', self::TOO_LATE);
         }
+    }
+
+    /** Přišla by zpráva s platností `$validUntil` ráno v `$at` pozdě? Fronta by ji po platnosti stáhla bez otázky. */
+    public static function tooLate(CarbonImmutable $at, ?CarbonImmutable $validUntil): bool
+    {
+        return $validUntil !== null && $validUntil <= $at;
     }
 
     private function isNight(Company $company, CarbonImmutable $now): bool

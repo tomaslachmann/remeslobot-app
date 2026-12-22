@@ -20,19 +20,19 @@ interface OffersMorning extends DeferredCommand
 
     /**
      * Kdy by schválená zpráva s volbou „Ráno v …“ teď odešla; `null` = volba se nenabízí (přes den,
-     * firma okno zpráv vypnula, nebo zprávu drží tiché hodiny i bez volby). Firma je firma návrhu.
+     * firma okno zpráv vypnula, zprávu drží tiché hodiny i bez volby, nebo ráno už neplatí). Firma je firma návrhu.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      */
     public function morning(array $input, Proposal $proposal): ?CarbonImmutable;
 
     /**
-     * Odmítne volbu „Ráno v …“, když by zpráva nikdy neodešla (firma okno zpráv vypnula), hned při
-     * odpovědi, jako „Píšu sám“.
+     * Odmítne volbu „Ráno v …“, když by zpráva nikdy neodešla (firma okno zpráv vypnula, nebo ráno už neplatí),
+     * hned při odpovědi, jako „Píšu sám“.
      *
      * @param  array<string, mixed>  $input  vstup uloženého návrhu
      *
-     * @throws Rejection `initiation_closed`
+     * @throws Rejection `initiation_closed`, nebo `invalid_answer` u zprávy, která ráno už neplatí
      */
     public function ensureMorningPossible(array $input, Proposal $proposal): void;
 

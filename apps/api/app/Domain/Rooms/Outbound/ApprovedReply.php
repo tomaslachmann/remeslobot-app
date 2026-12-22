@@ -40,6 +40,8 @@ final readonly class ApprovedReply implements OutboundContent
         public ?CarbonImmutable $validUntil = null,
         /** Vlastní text Báry ke schválení (`own_text`, #2072): pravidla zákazníka ho drží až do odeslání (#2064). */
         public bool $heldAsAssistant = false,
+        /** Zákazy řemeslníka u téhle zprávy pustilo jeho „ano“ ({@see CustomerStop}, #2064); zákaz kontaktu ji drží dál. */
+        public bool $releasedByTradesman = false,
     ) {}
 
     public function text(AssistantPersona $persona): string
@@ -55,11 +57,12 @@ final readonly class ApprovedReply implements OutboundContent
 
     /**
      * Odpověď schválil řemeslník sám, takže smí odejít i v režimu „mluvím jen já“. Vlastní text Báry ne: „mluvím jen já“ ho
-     * zastaví i po schválení (zakladatel 17. 12. 2026: zákaz se ruší změnou pravidla, ne schválením karty).
+     * zastaví i po schválení (zakladatel 17. 12. 2026: zákaz se ruší změnou pravidla, ne schválením karty); výjimkou je
+     * jedna zpráva o zrušeném termínu, na kterou se ho Bára i přes zákaz výslovně zeptala (zakladatel 22. 12. 2026).
      */
     public function allowedWhenSilent(): bool
     {
-        return ! $this->heldAsAssistant;
+        return ! $this->heldAsAssistant || $this->releasedByTradesman;
     }
 
     public function heldAsAssistant(): bool

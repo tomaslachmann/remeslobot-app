@@ -20,6 +20,8 @@ final readonly class RegisterDevice implements UserAction
      * @param  string|null  $replacesToken  změna jen tehdy, když zařízení má pořád tento token (jedním podmíněným
      *                                      zápisem): tak se smaže token, který poskytovatel push odmítl, a nový
      *                                      token zaregistrovaný mezitím se nepřepíše. Zařízení nezakládá.
+     * @param  array{live_activity_token?: string|null, live_activity_start_token?: string|null}  $liveActivity  tokeny
+     *                                      živé aktivity iPhonu (#495); chybějící klíč token nemění
      */
     public function __construct(
         public string $deviceId,
@@ -27,6 +29,7 @@ final readonly class RegisterDevice implements UserAction
         public ?string $pushToken = null,
         public bool $setPushToken = true,
         public ?string $replacesToken = null,
+        public array $liveActivity = [],
     ) {}
 
     /** @throws SignInRejected */
@@ -39,6 +42,12 @@ final readonly class RegisterDevice implements UserAction
         if ($this->setPushToken) {
             $changes['push_token'] = $this->pushToken;
         }
+        $changes = [...$changes, ...$this->liveActivity];
+        if (array_key_exists('live_activity_token', $this->liveActivity)) {
+            // Aktivita běží od prvního tokenu; `null` z aplikace = aktivita skončila.
+            $changes['live_activity_started_at'] = $this->liveActivity['live_activity_token'] === null ? null
+                : DB::table('devices')->where('id', $this->deviceId)->value('live_activity_started_at') ?? $now;
+        }
         if ($this->replacesToken !== null) {
             DB::table('devices')->where('id', $this->deviceId)->where('push_token', $this->replacesToken)->update($changes);
 
@@ -48,8 +57,8 @@ final readonly class RegisterDevice implements UserAction
             return ['device_id' => $this->deviceId];
         }
         $inserted = DB::table('devices')->insertOrIgnore([
-            'id' => $this->deviceId, 'user_id' => $userId, 'platform' => $platform,
-            'push_token' => $this->setPushToken ? $this->pushToken : null, 'created_at' => $now, 'updated_at' => $now,
+            ...$changes, 'id' => $this->deviceId, 'user_id' => $userId,
+            'push_token' => $this->setPushToken ? $this->pushToken : null, 'created_at' => $now,
         ]);
         if ($inserted !== 1) {
             throw SignInRejected::deviceTaken();

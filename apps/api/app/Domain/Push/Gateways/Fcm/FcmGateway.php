@@ -2,6 +2,7 @@
 
 namespace App\Domain\Push\Gateways\Fcm;
 
+use App\Domain\Push\NextStop\NextStop;
 use App\Domain\Push\PushGateway;
 use App\Domain\Push\PushMessage;
 use App\Domain\Push\PushResult;
@@ -13,6 +14,9 @@ use Illuminate\Support\Facades\Log;
  * Brána Androidu: překládá {@see PushMessage} do tvaru FCM HTTP v1. `collapseKey` je `collapse_key`
  * a `tag` oznámení, takže novější oznámení nahradí starší. Akce jdou jako JSON v datech, aplikace
  * je vykreslí (TODO(#20)). Přístupový token OAuth dodá zakladatel do konfigurace; bez ní se nic nevolá.
+ *
+ * Další zastávka je datová zpráva `next_stop` bez oznámení: trvalou notifikaci z ní vykreslí aplikace (TODO(#328));
+ * zpráva bez faktů termínu ji ruší.
  */
 final readonly class FcmGateway implements PushGateway
 {
@@ -23,6 +27,30 @@ final readonly class FcmGateway implements PushGateway
 
     public function send(PushMessage $message, string $token): PushResult
     {
+        return self::post(self::payload($message, $token));
+    }
+
+    public function nextStop(array $device, ?NextStop $stop): ?array
+    {
+        $token = $device['push_token'];
+        $key = $stop?->key();
+        if ($token === null || $device['next_stop_sent'] === $key) {
+            return null;
+        }
+        $data = ['type' => 'next_stop', ...($stop?->data() ?? [])];
+
+        return match (self::post(['token' => $token, 'data' => $data, 'android' => ['priority' => 'high', 'collapse_key' => 'next_stop']])) {
+            PushResult::Sent => ['next_stop_sent' => $key],
+            PushResult::InvalidToken => ['push_token' => null],
+            default => null,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function post(array $payload): PushResult
+    {
         $host = config('push.fcm.host');
         $project = config('push.fcm.project');
         $authorization = config('push.fcm.authorization');
@@ -32,7 +60,7 @@ final readonly class FcmGateway implements PushGateway
 
         try {
             $response = Http::timeout(10)->connectTimeout(5)->withHeaders(['authorization' => $authorization])->asJson()
-                ->post(rtrim($host, '/').'/v1/projects/'.rawurlencode($project).'/messages:send', ['message' => self::payload($message, $token)]);
+                ->post(rtrim($host, '/').'/v1/projects/'.rawurlencode($project).'/messages:send', ['message' => $payload]);
         } catch (ConnectionException) {
             return PushResult::Failed;
         }

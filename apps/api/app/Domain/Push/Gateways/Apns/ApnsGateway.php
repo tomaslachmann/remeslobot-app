@@ -2,9 +2,11 @@
 
 namespace App\Domain\Push\Gateways\Apns;
 
+use App\Domain\Push\NextStop\NextStop;
 use App\Domain\Push\PushGateway;
 use App\Domain\Push\PushMessage;
 use App\Domain\Push\PushResult;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -13,15 +15,38 @@ use Illuminate\Support\Facades\Log;
  * Brána iOS: překládá {@see PushMessage} do tvaru APNs a posílá HTTP/2 na provider API.
  * `collapseKey` je `apns-collapse-id` (nejvýš 64 bajtů) a `thread-id`. Podpis tokenu (JWT z klíče .p8)
  * dodá zakladatel do konfigurace (TODO(#20)); bez konfigurace se nic nevolá.
+ *
+ * Další zastávka jde živou aktivitou ({@see LiveActivity}) ve tvaru, který čte `expo-widgets`: jméno aktivity
+ * a její vlastnosti jako JSON.
  */
 final readonly class ApnsGateway implements PushGateway
 {
+    /** Jméno živé aktivity, pod kterým ji aplikace zakládá (`createLiveActivity`, TODO(#327)). */
+    public const string ACTIVITY = 'NextStop';
+
+    /** Nadpis upozornění, kterým iOS dovolí spustit aktivitu ze serveru. */
+    public const string START_TITLE = 'Další zastávka';
+
     public function name(): string
     {
         return 'ios';
     }
 
     public function send(PushMessage $message, string $token): PushResult
+    {
+        return self::post($token, 'alert', self::headers($message), self::payload($message));
+    }
+
+    public function nextStop(array $device, ?NextStop $stop): ?array
+    {
+        return LiveActivity::sync($device, $stop, fn (string $token, string $event, ?NextStop $stop) => self::post($token, 'liveactivity', [], self::activity($event, $stop)));
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     * @param  array<string, mixed>  $payload
+     */
+    private static function post(string $token, string $type, array $headers, array $payload): PushResult
     {
         $host = config('push.apns.host');
         $topic = config('push.apns.topic');
@@ -31,8 +56,13 @@ final readonly class ApnsGateway implements PushGateway
         }
 
         try {
-            $response = Http::withOptions(['version' => 2.0])->timeout(10)->connectTimeout(5)->withHeaders(self::headers($message, $authorization, $topic))
-                ->asJson()->post(rtrim($host, '/').'/3/device/'.rawurlencode($token), self::payload($message));
+            $response = Http::withOptions(['version' => 2.0])->timeout(10)->connectTimeout(5)->withHeaders([
+                'authorization' => $authorization,
+                'apns-topic' => $type === 'liveactivity' ? $topic.'.push-type.liveactivity' : $topic,
+                'apns-push-type' => $type,
+                'apns-priority' => '10',
+                ...$headers,
+            ])->asJson()->post(rtrim($host, '/').'/3/device/'.rawurlencode($token), $payload);
         } catch (ConnectionException) {
             return PushResult::Failed;
         }
@@ -52,18 +82,38 @@ final readonly class ApnsGateway implements PushGateway
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private static function activity(string $event, ?NextStop $stop): array
+    {
+        $now = CarbonImmutable::now()->getTimestamp();
+        $aps = [
+            'timestamp' => $now,
+            'event' => $event,
+            'content-state' => ['name' => self::ACTIVITY, 'props' => json_encode((object) ($stop?->data() ?? []), JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)],
+        ];
+        if ($event === 'end') {
+            $aps['dismissal-date'] = $now;
+        }
+        if ($event === 'start' && $stop !== null) {
+            $aps += [
+                'attributes-type' => 'LiveActivityAttributes',
+                'attributes' => (object) [],
+                'input-push-token' => 1,
+                'alert' => ['title' => self::START_TITLE, 'body' => implode(' · ', array_filter([$stop->time(), $stop->customer ?? $stop->job, $stop->place]))],
+            ];
+        }
+
+        return ['aps' => $aps];
+    }
+
+    /**
      * @return array<string, string>
      */
-    private static function headers(PushMessage $message, string $authorization, string $topic): array
+    private static function headers(PushMessage $message): array
     {
-        return [
-            'authorization' => $authorization,
-            'apns-topic' => $topic,
-            'apns-push-type' => 'alert',
-            'apns-priority' => '10',
-            // Limit 64 bajtů (ne znaků); klíče jsou ASCII.
-            ...($message->collapseKey === '' ? [] : ['apns-collapse-id' => substr($message->collapseKey, 0, 64)]),
-        ];
+        // Limit 64 bajtů (ne znaků); klíče jsou ASCII.
+        return $message->collapseKey === '' ? [] : ['apns-collapse-id' => substr($message->collapseKey, 0, 64)];
     }
 
     /**

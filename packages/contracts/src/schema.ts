@@ -2250,6 +2250,10 @@ export interface components {
             push_token: string | null;
             /** @description Veřejný klíč P-256 pro podpis peněžních akcí: base64 SubjectPublicKeyInfo (DER). Bez pole se klíč nemění. */
             signing_public_key?: string;
+            /** @description Tokeny živé aktivity iPhonu s další zastávkou (#495): běžící aktivity a pro spuštění ze serveru. Bez pole
+             *     se nemění, `null` = není. Neposílají se spolu s podpisovým klíčem. */
+            live_activity_token?: string | null;
+            live_activity_start_token?: string | null;
         };
         /**
          * DictationAnswerRequest

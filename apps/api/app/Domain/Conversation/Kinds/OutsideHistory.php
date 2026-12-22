@@ -9,8 +9,9 @@ use App\Domain\Conversation\ConversationEntry;
  * s autorem, ale jeho fakta ({@see EntryFacts}) ve vlastním seznamu pod jejich klíčem, hned za historií. Záznam historie
  * je pro model věta nebo krok někoho z rozhovoru; úkon řemeslníka v aplikaci mezi nimi četl jako svůj a připsal si ho,
  * ať u něj stál kterýkoli autor (přehrání živé zkoušky #2174). Kdo záznam píše ({@see EntryKind::author()}), co spouští
- * tah a čí slova to jsou, se tím nemění; shrnutí a věta o změnách ho dál dostávají mezi záznamy. Vlastnost druhu, jádro
- * se podle jména druhu nevětví ({@see EntryKinds::outsideHistory()}).
+ * tah a čí slova to jsou, se tím nemění. Shrnutí rozhovoru ho dostává stejným dělením jako tah; věta o změnách úkon
+ * nenese vůbec, není to věc dne ({@see NotAThing}). Vlastnost druhu, jádro se podle jména druhu nevětví
+ * ({@see EntryKinds::outsideHistory()}).
  */
 interface OutsideHistory extends EntryFacts
 {

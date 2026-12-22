@@ -17,7 +17,7 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -142,15 +142,9 @@ it('bez dohody, která na zákazníka platí, karta čeká na podpis jako dnes',
         Outbound::silent($test->company, $test->novak);
     }],
     'dohoda bez podpisu' => [function (mixed $test): void {
-        // Akce ji nezapíše; vzor je podepsaná dohoda pro jiného zákazníka.
-        $signed = ($test->agree)('person', $test->scene->customerId);
-        CompanyContext::run($test->company->id, function () use ($signed, $test): void {
-            $version = (array) DB::table('rule_versions')->where('id', $signed)->sole();
-            $rule = (array) DB::table('rules')->where('id', $version['rule_id'])->sole();
-            $ruleId = (string) Str::uuid7();
-            DB::table('rules')->insert([...$rule, 'id' => $ruleId]);
-            DB::table('rule_versions')->insert([...$version, 'id' => (string) Str::uuid7(), 'rule_id' => $ruleId, 'scope_id' => $test->novak, 'signed_key_fingerprint' => null]);
-        });
+        // Akce dohod ji nezapíše, proto surový řádek.
+        $row = Rules::row($test->company, Rules::identity($test->company), AutonomyKind::NAME, 'Faktury vystavuj sama.', '['.now()->toIso8601String().',)', 'person', $test->novak);
+        Rules::run($test->company, new InsertRow('rule_versions', [...$row, 'params' => '{"level": "do_and_tell", "area": "money"}']));
     }],
 ]);
 

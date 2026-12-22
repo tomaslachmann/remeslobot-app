@@ -41,10 +41,10 @@ function approvedActionAreas(): array
         CancelForTradesman::class => 'appointments',
         // Zakladatel 5. 12. 2026: „bara ma podrzet termin a potvrdit sama a remeslnik az pozdeji to kdyztak zrusit“ (#1791).
         HoldAppointment::class => 'appointments',
-        // Vystavení faktury: #1613 „vystavení dokladu → peníze“, #1617; povolí ho jen podepsaná dohoda.
-        IssueDocument::class => 'money',
         // Přesun termínu z pokynu řemeslníka: zakladatel 8. 12. 2026 „Vše do termínů (Doporučeno)“ (#1601).
         ProposeAppointmentTime::class => 'appointments',
+        // Vystavení faktury: #1613 „vystavení dokladu → peníze“, #1617; povolí ho jen podepsaná dohoda.
+        IssueDocument::class => 'money',
     ];
 }
 

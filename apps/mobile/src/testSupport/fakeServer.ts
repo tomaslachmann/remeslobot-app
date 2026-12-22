@@ -77,4 +77,12 @@ const assistant = {
   sample_url: null,
 };
 
+/** Dvojice Tomáš, jak ji posílá API (`AssistantPair`): mužský rod a psané tvary jména. */
+export const tomasAssistant = {
+  name: 'Tomáš',
+  gender: 'male' as const,
+  forms: { genitive: 'Tomáše', dative: 'Tomášovi', accusative: 'Tomáše', instrumental: 'Tomášem', possessive_plural: 'Tomášovy' },
+  sample_url: null,
+};
+
 export const me = { id: 'user-1', name: 'František Hájek', gender: null, missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const, assistant }] };

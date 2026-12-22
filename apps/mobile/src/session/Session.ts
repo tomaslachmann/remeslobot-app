@@ -53,18 +53,21 @@ export class Session {
   }
 
   /**
-   * Znovu načte `/me` (po restartu, po doplnění telefonu, po návratu signálu). S `quiet` je načtení
+   * Znovu načte `/me` (po restartu, po doplnění telefonu, po návratu signálu nebo do popředí). S `quiet` je načtení
    * jen kosmetické doplnění: při výpadku nebo chybě serveru stav zůstane, jak je (401 odhlásí dál).
    */
   async refresh({ quiet = false }: { quiet?: boolean } = {}): Promise<void> {
-    if (this.currentToken === null) return;
+    const token = this.currentToken;
+    if (token === null) return;
     try {
       const { data, response } = await this.api.GET('/me');
+      // Odpověď na token, který mezitím skončil (odhlášení, jiný účet), už nic nemění.
+      if (token !== this.currentToken) return;
       // 401 vyřídí middleware přes expire().
       if (data !== undefined) this.set({ status: 'signedIn', me: data });
       else if (response.status !== 401 && !quiet) this.set({ status: 'unreachable' });
     } catch {
-      if (!quiet) this.set({ status: 'unreachable' });
+      if (!quiet && token === this.currentToken) this.set({ status: 'unreachable' });
     }
   }
 

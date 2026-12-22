@@ -9,6 +9,7 @@ import { defaultAssistant, type Assistant } from '@/ui/identity/assistant/assist
 export const roomTexts = {
   /** TODO(#457, díl B2): čte už jen šuplík (`drawerTexts`); zmizí, až bude brát jméno z `useAssistant`. */
   assistantName: defaultAssistant.name,
+  // TODO(#1645): předložka „k“ je napevno; po přejmenování větou („ke Kláře“) ji musí s tvarem dodat server.
   back: ({ forms }: Assistant) => `Zpět k ${forms.dative}`,
   everyone: (name: string, { forms }: Assistant) => `Místnost · ${name} vidí tvoje i ${forms.possessive_plural} zprávy`,
   nobody: (name: string) => `Místnost · ${name} tyhle zprávy nevidí`,

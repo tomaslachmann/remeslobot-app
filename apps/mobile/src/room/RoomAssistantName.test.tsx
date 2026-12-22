@@ -2,7 +2,7 @@ import type { TestInstance } from 'test-renderer';
 import { expect, it, vi } from 'vitest';
 import type { Me } from '@/session/Session';
 import { SessionAssistant } from '@/session/assistant/SessionAssistant';
-import { me } from '@/testSupport/fakeServer';
+import { me, tomasAssistant as tomas } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { renderNative, textsOf } from '@/testSupport/renderNative';
 import { history, layOut, room, roomElement, settle, setUpRoomScreen } from '@/testSupport/roomScreen';
@@ -18,21 +18,14 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 setUpRoomScreen();
 
 const [company] = me.companies;
-/** Dvojice Tomáš, jak ji posílá API (`AssistantPair`): mužský rod a psané tvary jména. */
-const tomas = {
-  name: 'Tomáš',
-  gender: 'male' as const,
-  forms: { genitive: 'Tomáše', dative: 'Tomášovi', accusative: 'Tomáše', instrumental: 'Tomášem', possessive_plural: 'Tomášovy' },
-  sample_url: null,
-};
 const refused = { ...room, person: room.person === null ? null : { ...room.person, contact_refused: true } };
 
 /** Místnost zákaznice se zákazem kontaktu, jak ji vidí přihlášený řemeslník firmy s parťákem `assistant`. */
-async function open(assistant: Me['companies'][number]['assistant']) {
+async function open(assistant: Me['companies'][number]['assistant'], shownRoom = refused) {
   const { services } = fakeServices((request) => {
     if (request.path === '/me') return { status: 200, body: { ...me, companies: [{ ...company, assistant }] } };
 
-    return { status: 200, body: request.path.endsWith('/messages') ? { messages: history } : refused };
+    return { status: 200, body: request.path.endsWith('/messages') ? { messages: history } : shownRoom };
   });
   provideServices(services);
   await services.session.signedIn('t-1');
@@ -56,6 +49,13 @@ it('firma s parťákem Tomáš má v místnosti jeho jméno ve správných tvare
   expect(all).toContain('Místnost · Horáková vidí tvoje i Tomášovy zprávy');
   expect(all).toContain('Horáková nechce zprávy od Tomáše. Od tebe zpráva odejde.');
   expect(all.filter((text) => text.startsWith('Tomáš, AI za tebe') && text.endsWith(': Chodbu pan Hájek doměří v sobotu.'))).toHaveLength(1);
+  expect(all.filter((text) => text.includes('Bár') || text.includes('Bář'))).toEqual([]);
+});
+
+it('zákaz u zákazníka, kterému nejde psát, mluví taky jménem parťáka', async () => {
+  const all = shownAndHeard(await open(tomas, { ...refused, channels: [] }));
+
+  expect(all).toContain('Horáková nechce zprávy od Tomáše.');
   expect(all.filter((text) => text.includes('Bár') || text.includes('Bář'))).toEqual([]);
 });
 

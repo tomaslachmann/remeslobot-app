@@ -6,8 +6,10 @@ use App\Domain\Company\Company;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
 use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Actions\RecordIdentifierComplaint;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPreferredChannel;
+use App\Domain\People\Identifiers\IdentifierFingerprint;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
@@ -181,7 +183,7 @@ it('karta ukáže přesně adresu, na kterou zpráva po schválení odejde', fun
     }, WCROUTE_SECOND_EMAIL.', e-mailem', WCROUTE_SECOND_EMAIL, 'email'],
     'přeje si e-mail, na starší adresu si stěžovala' => [function (Company $company): string {
         wcrouteJana($company, [['email', WCROUTE_EMAIL], ['email', WCROUTE_SECOND_EMAIL], ['phone', WCROUTE_PHONE]], 'email');
-        DB::connection(Connections::OWNER)->table('person_identifiers')->where('company_id', $company->id)->where('value_normalized', WCROUTE_EMAIL)->update(['complained_at' => now()]);
+        People::run($company, new RecordIdentifierComplaint(IdentifierFingerprint::of($company->id, 'email', WCROUTE_EMAIL)));
 
         return (string) Rooms::sms($company, WCROUTE_PHONE, 'Kdy dorazíte?')->roomId;
     }, WCROUTE_SECOND_EMAIL, WCROUTE_SECOND_EMAIL],

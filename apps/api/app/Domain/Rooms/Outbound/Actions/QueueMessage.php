@@ -167,7 +167,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
             'link_kind' => $this->linkKind,
             'link_ref' => $this->linkRef,
         ]);
-        $context->record(MessageQueued::class, $message->id, ['room_id' => $room->id, 'channel' => $message->channel, 'initiated_by' => $this->initiatedBy->value]);
+        $context->record(MessageQueued::class, $message->id, ['room_id' => $room->id, 'channel' => $message->channel, 'initiated_by' => $this->initiatedBy->value, 'author' => $this->author->value]);
 
         if ($message->held_until !== null) {
             app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);

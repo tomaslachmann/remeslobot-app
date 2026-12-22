@@ -6,6 +6,7 @@ use App\Domain\Events\Cueing;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Events\StoredEvent;
+use App\Domain\Events\TellsConversation;
 use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
@@ -21,7 +22,7 @@ use App\Domain\Rooms\RoomRedirect;
  * Parťák se zamyslí jen nad zprávou, která k zákazníkovi nedošla nebo o které se to neví; běžné
  * přechody (`queued → dispatching → sent → delivered → read`) jsou technické.
  */
-final class MessageStatusChanged implements AsksTradesman, Cueing
+final class MessageStatusChanged implements AsksTradesman, Cueing, TellsConversation
 {
     /** Důvody, u kterých není nad čím se zamýšlet: oprava přiřazení se člověka v místnosti netýká. */
     private const array QUIET_REASONS = [UnassignRoom::REPLY_WITHDRAWN];
@@ -65,6 +66,23 @@ final class MessageStatusChanged implements AsksTradesman, Cueing
         $room = RoomRedirect::find($payload['room_id']);
 
         return $room === null ? null : CueSubject::room($room->id);
+    }
+
+    /**
+     * Z přímých úkonů řemeslníka se hlásí jen „Vrátit“: zpráva neodejde (`undone`), nebo se ruší jen nový pokus zprávy,
+     * o které se neví, jestli došla (`unknown`). Jiný jeho přímý úkon zprávu do těchto stavů nepřevede; stažení při
+     * vrácení přiřazení hlásí {@see \App\Domain\Rooms\Events\RoomUnassigned}.
+     */
+    public function toldFacts(array $events): array
+    {
+        $told = [];
+        foreach ($events as $event) {
+            if (in_array($event->payload['status'], [OutboundStatus::Undone->value, OutboundStatus::Unknown->value], true)) {
+                $told[$event->id] = ['what' => 'message_undone', 'message_id' => $event->aggregateId, 'room_id' => $event->payload['room_id'], 'status' => $event->payload['status']];
+            }
+        }
+
+        return $told;
     }
 
     /**

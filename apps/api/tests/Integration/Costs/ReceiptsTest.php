@@ -78,7 +78,7 @@ function receiptJob(Company $company, string $title = 'Koupelna Nováková', str
 function receiptReply(array $fields = []): Reply
 {
     return Reply::withText(json_encode([
-        'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 1234.5,
+        'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'supplier_ico' => null, 'purchased_on' => '2026-11-20', 'total' => 1234.5,
         'currency' => 'CZK', 'vat_amount' => 214.25, 'job' => 'overhead', 'job_id' => null, ...$fields,
     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 }

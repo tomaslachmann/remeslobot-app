@@ -5,6 +5,7 @@ namespace App\Domain\Quotes;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Quotes\Events\QuoteAccepted;
 use App\Domain\Quotes\Events\QuoteCreated;
 use App\Domain\Quotes\Events\QuoteDeclined;
@@ -24,6 +25,7 @@ use App\Domain\Quotes\Messages\Sent\QuoteSentAttachment;
 use App\Domain\Quotes\Messages\Sent\QuoteSentSubject;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Pdf\RenderSentQuotes;
+use App\Domain\Quotes\PersonErasure\QuotesErasureStep;
 use App\Domain\Quotes\Rechecks\StillAwaiting\QuoteStillAwaitingRecheck;
 use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
@@ -41,5 +43,6 @@ final class QuotesServiceProvider extends ServiceProvider
         $this->app->tag([QuoteStillAwaitingRecheck::class], RoomsServiceProvider::RECHECKS);
         $this->app->tag([QuoteSentAttachment::class], RoomsServiceProvider::TEMPLATE_ATTACHMENTS);
         $this->app->tag([DeclineQuotesOfLostJob::class], JobsServiceProvider::STATUS_FOLLOWERS);
+        $this->app->tag([QuotesErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
     }
 }

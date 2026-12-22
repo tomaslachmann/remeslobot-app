@@ -8,6 +8,7 @@ use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\People\Merge\UnmergedPerson;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -20,6 +21,12 @@ final class JobCustomer
     public static function of(string $jobId): string
     {
         return AggregateLookup::find(Job::class, $jobId)->customer_person_id;
+    }
+
+    /** Je zákazník zakázky vymazaný (#296)? Jen pro čtení, bez zámku; zakázka, která ve firmě není, ne. */
+    public static function erased(string $jobId): bool
+    {
+        return Job::query()->whereKey($jobId)->whereHas('customer', fn (Builder $customer) => $customer->whereNotNull('erased_at'))->exists();
     }
 
     /**

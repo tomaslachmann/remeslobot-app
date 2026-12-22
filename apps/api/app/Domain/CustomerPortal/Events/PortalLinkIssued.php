@@ -4,7 +4,6 @@ namespace App\Domain\CustomerPortal\Events;
 
 use App\Domain\Events\LeavesRecordUnchanged;
 use App\Domain\Events\LinksAggregates;
-use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 
 /** Příjemce dostal odkaz do portálu zakázky. Log nese jen vazby ({@see BelongsToPortalLink}). */

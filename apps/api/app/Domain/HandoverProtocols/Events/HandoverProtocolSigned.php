@@ -4,7 +4,6 @@ namespace App\Domain\HandoverProtocols\Events;
 
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
-use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 
 /**

@@ -4,7 +4,6 @@ namespace App\Domain\AccessGrants\Events;
 
 use App\Domain\AccessGrants\AccessGrants;
 use App\Domain\Events\Schema\Field;
-use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 
 /** Stav přístupu se zapsal (#77): který druh a do jakého stavu. Komu patří, v payloadu není. */

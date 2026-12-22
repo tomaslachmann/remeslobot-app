@@ -19,7 +19,8 @@ interface OutsideHistory extends EntryFacts
      * Pole položky seznamu: čeho se to, co se stalo, týká (dny, později věci), jako seznamy pod jménem. Co o tom Bára řekla
      * nebo přečetla dřív, už nemusí platit. Jádro to za všechny položky sjednotí a dá ke vstupu tahu pod klíč seznamu
      * s {@see self::AFFECTS_SUFFIX}: jen u položky v seznamu za historií starší vlastní větu o tom dni opakovala (přehrání
-     * #2241, kolo 3). Říká to ten, kdo fakta skládá; položka bez něj se k vstupu nedostane.
+     * #2241, kolo 3). Dostane to jen model tahu, věta o změnách ani kontrola odpovědi ne. Říká to ten, kdo fakta skládá;
+     * položka bez něj se k vstupu nedostane.
      */
     public const string AFFECTS = 'affects';
 

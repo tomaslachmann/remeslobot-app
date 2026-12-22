@@ -95,10 +95,6 @@ final readonly class ConversationTurnSubject implements TurnSubject
             $answers = $this->cardAnswers->answers($entries);
             $facts = $this->digest->facts($entries);
             $outcomes = $this->cardAnswers->systemOutcomes($entries);
-            // Čeho se týká, co se stalo mimo rozhovor a je v historii tohoto tahu ({@see OutsideHistory::AFFECTS}): u posledního
-            // vstupu a před jeho poli, ať si Bára takový den nebo věc přečte, než o nich odpoví ze starší vlastní věty.
-            $last = $entries === [] ? null : $entries[array_key_last($entries)]->id;
-            $affected = $entries === [] ? [] : EntryDigest::affected($this->digest->apart($this->slice($entries[0]->seq)[1]->entries)[1]);
 
             // Výsledek karty od systému nese text a `id` pro tvrzení jen jako jeho odpověď na kartě (`said_on_card`, ADR 0049
             // zásada 9); jinak slova řemeslníka to nejsou (zásada 5).
@@ -106,8 +102,8 @@ final readonly class ConversationTurnSubject implements TurnSubject
                 $entry->id, self::SOURCE, $this->kind($entry)->view($entry)->text ?? $answers[$entry->id]['said_on_card'] ?? '', $entry->created_at,
                 $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null,
                 citable: in_array($entry->kind, $tradesman, true) || ($answers[$entry->id]['said_on_card'] ?? null) !== null,
-                facts: [...($entry->id === $last ? $affected : []), ...($facts[$entry->id] ?? []), ...(isset($outcomes[$entry->id]) ? ['outcome' => $outcomes[$entry->id]] : [])],
-            ), $entries), null);
+                facts: [...($facts[$entry->id] ?? []), ...(isset($outcomes[$entry->id]) ? ['outcome' => $outcomes[$entry->id]] : [])],
+            ), $entries), null, forModel: $entries === [] ? null : fn (): array => UserContext::run($subjectId, fn () => $this->affected($entries[0]->seq)));
         });
     }
 
@@ -210,6 +206,19 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $limit = $summary === null ? self::HISTORY_LIMIT : self::HISTORY_AFTER_SUMMARY_LIMIT;
 
         return [$summary, $this->window->between($after, $firstSeq, $limit, $limit)];
+    }
+
+    /**
+     * Čeho se týká, co se stalo mimo rozhovor a je v historii před vstupem `$firstSeq` ({@see OutsideHistory::AFFECTS}): u
+     * posledního vstupu, ať si Bára takový den nebo věc přečte, než o nich odpoví ze starší vlastní věty. Vstup dobraný za
+     * běhu tahu má historii až k sobě: nese i úkon, který přišel až za běhu a v seznamu za historií, složené na začátku
+     * tahu, ještě není. Úkon mezi dvěma vstupy téhož tahu historie nemá, dostane ho až další tah.
+     *
+     * @return array<string, array<string, list<mixed>>>
+     */
+    private function affected(int $firstSeq): array
+    {
+        return EntryDigest::affected($this->digest->apart($this->slice($firstSeq)[1]->entries)[1]);
     }
 
     /** Nic, co by tah předběhlo, tu nevzniká. */

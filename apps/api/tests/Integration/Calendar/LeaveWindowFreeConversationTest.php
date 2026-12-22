@@ -5,7 +5,10 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Text;
+use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanWords;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Calendar\Actions\RecordBusyTime;
 use App\Domain\Calendar\Events\BusyTimeRecorded;
@@ -30,6 +33,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Conversation\ChangeSentences;
 use Tests\Support\Conversations;
 use Tests\Support\Proposals;
 
@@ -138,6 +142,70 @@ it('dny, kterých se volno z aplikace týká, nese poslední vstup tahu před sv
     // Po Bářině odpovědi údaj nemizí: starší věta o tom dni je v historii dál.
     expect($inputs(TradesmanTurns::ask($this->scene, 'A ten čtvrtek?', [Reply::withText('Obsazeno.')]))[0]['tradesman_in_app_affects'])
         ->toBe(['days' => ['2026-11-12', '2026-11-13']]);
+});
+
+it('obal vstupů pro model tahu je přesně tenhle JSON: údaj první u posledního vstupu, ostatní pole beze změny', function () {
+    ($this->leaveFree)()->assertOk();
+    Turns::drainEvents();
+    $first = Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Co mám ve čtvrtek?'])->data['entry_id'];
+    $model = TradesmanTurns::ask($this->scene, 'A v pátek?', [Reply::withText('Volno.')]);
+    $last = TradesmanTurns::lastSaid($this->scene);
+
+    expect(Turns::inputsOf($model->prompts()[0]))->toBe(
+        '[{"id":"'.$first.'","source":"app","received_at":"2026-11-09T10:00:00+01:00","body":"Co mám ve čtvrtek?"},'
+        .'{"tradesman_in_app_affects":{"days":["2026-11-12"]},"id":"'.$last.'","source":"app","received_at":"2026-11-09T10:00:00+01:00","body":"A v pátek?"}]',
+    );
+});
+
+it('dotčené dny dostane jen model tahu: věta o změnách ani kontrola odpovědi je u jeho zprávy nemají', function () {
+    ($this->leaveFree)()->assertOk();
+    Turns::drainEvents();
+    $asked = TradesmanTurns::ask($this->scene, 'Co mám ve čtvrtek?', [Reply::withText('Obsazeno.')]);
+    $company = $this->scene->company;
+    $model = FakeModel::swap([ChangeSentences::reply('Ve čtvrtek máš obsazeno.')]);
+    ChangeSentences::prepare($company->id, $this->scene->workerId);
+    $turn = Turns::first($company);
+    $inputs = CompanyContext::run($company->id, fn () => app(ConversationTurnSubject::class)->inputs($turn->subjectId, [], $turn->afterInputId, $turn->lastInputId, resume: true));
+    $message = ['source' => 'app', 'received_at' => '2026-11-09T10:00:00+01:00', 'body' => 'Co mám ve čtvrtek?'];
+
+    expect(Turns::inputsOf($asked->prompts()[0]))->toContain('tradesman_in_app_affects')
+        ->and(ChangeSentences::data(ChangeSentences::prompts($model)[0])['tradesman_messages'])->toBe([$message])
+        ->and(app(TradesmanWords::class)->of($turn, $inputs)['tradesman_said'])->toBe([['id' => $turn->lastInputId, ...$message]]);
+});
+
+it('volno zapsané až za běhu tahu nese vstup dobraný po něm; seznam za historií ze začátku tahu ho ještě nemá', function () {
+    $model = TradesmanTurns::ask($this->scene, 'V pátek mám doktora od devíti do půl jedenácté.', [
+        function (): Reply {
+            ($this->leaveFree)()->assertOk();
+            Turns::drainEvents();
+            Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'A co ten čtvrtek?']);
+
+            return Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30']);
+        },
+        Reply::withText('Ve čtvrtek máš obsazeno.'),
+    ]);
+    $second = $model->prompts()[1];
+    $block = $second->messages[array_key_last($second->messages)]->content[0];
+    $arrived = json_decode($block instanceof Text ? $block->text : '', true, flags: JSON_THROW_ON_ERROR);
+
+    expect(Turns::inputsOf($second))->not->toContain('tradesman_in_app_affects')
+        ->and(array_column($arrived, 'body'))->toBe(['A co ten čtvrtek?'])
+        ->and($arrived[0]['tradesman_in_app_affects'])->toBe(['days' => ['2026-11-12']])
+        ->and(TradesmanTurns::toldInApp($second->system))->toBe([]);
+});
+
+it('volno zapsané mezi dvěma zprávami jednoho tahu tah nedostane, ani v seznamu, ani u vstupu; další tah obojí', function () {
+    Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Co mám ve čtvrtek?']);
+    ($this->leaveFree)()->assertOk();
+    Turns::drainEvents();
+    $now = TradesmanTurns::ask($this->scene, 'A v pátek?', [Reply::withText('Volno.')])->prompts()[0];
+    $next = TradesmanTurns::ask($this->scene, 'A ten čtvrtek?', [Reply::withText('Obsazeno.')])->prompts()[0];
+
+    expect(json_decode(Turns::inputsOf($now), true, flags: JSON_THROW_ON_ERROR))->toHaveCount(2)
+        ->and(Turns::inputsOf($now))->not->toContain('tradesman_in_app_affects')
+        ->and(TradesmanTurns::toldInApp($now->system))->toBe([])
+        ->and(Turns::inputsOf($next))->toContain('"tradesman_in_app_affects":{"days":["2026-11-12"]}')
+        ->and(TradesmanTurns::toldInApp($next->system))->toHaveCount(1);
 });
 
 it('dotčené dny: přes půlnoc oba, konec o půlnoci další den nezabírá, dlouhé obsazení jen prvních čtrnáct', function (string $from, string $to, array $days) {

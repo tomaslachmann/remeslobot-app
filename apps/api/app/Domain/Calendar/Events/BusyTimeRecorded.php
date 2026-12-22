@@ -14,7 +14,11 @@ use Carbon\CarbonImmutable;
  */
 final class BusyTimeRecorded implements TellsConversation
 {
-    /** Kolik dotčených dní fakta vyjmenují (moje volba, #2241): vstup tahu je nese v každém tahu, dokud je úkon v okně. */
+    /**
+     * Kolik dotčených dní fakta vyjmenují (moje volba, #2241): vstup tahu je nese v každém tahu, dokud je úkon v okně.
+     * Další dny výčet vynechá a neřekne to, takže u nich může Bára zopakovat starší větu. Dnes to nenastane, okno z aplikace
+     * leží v jednom dni; typ s vícedenním úkonem musí ve faktech říct i to, že výčet není úplný.
+     */
     private const int DAYS_LISTED = 14;
 
     public function name(): string
@@ -58,6 +62,8 @@ final class BusyTimeRecorded implements TellsConversation
 
     /**
      * Dny, do kterých čas zasahuje, v posunu pásma, se kterým je v události; konec přesně o půlnoci další den nezabírá.
+     * Posun je po celou dobu ten ze začátku: obsazení přes změnu času, které končí o místní půlnoci, by na podzim přidalo
+     * den navíc. Z aplikace nenastane, okno leží v jednom dni.
      * Nejvýš {@see self::DAYS_LISTED} prvních: delší obsazení si Bára stejně čte nástrojem.
      *
      * @return list<string>

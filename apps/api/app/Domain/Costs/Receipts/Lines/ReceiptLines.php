@@ -13,6 +13,7 @@ use App\Domain\Files\Files;
 use App\Domain\Units\Quantity\Quantity;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -101,6 +102,18 @@ final readonly class ReceiptLines
     private function withCost(Actor $actor, string $status, string $costId): array
     {
         return ['status' => $status, 'cost_id' => $costId, 'cost' => $this->receipts->cost($actor, $costId)];
+    }
+
+    /**
+     * ID položky číslo `$position` (pořadí na účtence) z dokladu, který náklad `$costId` má teď, ve firmě z kontextu;
+     * `null`, když náklad doklad nemá nebo takovou položku ne (#1465). Model položku vybírá číslem, ID drží server.
+     */
+    public static function idAt(string $costId, int $position): ?string
+    {
+        $id = DB::table('cost_receipt_lines')->join('costs', fn (JoinClause $join) => $join->on('costs.id', '=', 'cost_receipt_lines.cost_id')->on('costs.file_id', '=', 'cost_receipt_lines.file_id'))
+            ->where('cost_receipt_lines.cost_id', $costId)->where('cost_receipt_lines.position', $position)->value('cost_receipt_lines.id');
+
+        return is_string($id) ? $id : null;
     }
 
     /**

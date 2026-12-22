@@ -232,8 +232,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
     /**
      * Zapíše úplný seznam položek do konceptu; stejné položky verzi neposunou (karta nad nimi se nemění). Vrátí větu
-     * o položkách, které koncept měl a nový seznam nemá ({@see ReplacedLines}), a o změněných a přidaných položkách
-     * ({@see ChangedLines}), nebo proč zápis neprošel. Koncept, který se změnil mezi kontrolou verze a zápisem, vrátí
+     * o položkách, které koncept měl a nový seznam nemá ({@see ReplacedLines}), o změněných a přidaných položkách
+     * ({@see ChangedLines}), o nových položkách bez zdroje vedle volných položek účtenek zakázky ({@see UnbilledReceiptItems})
+     * a o položkách za nákupní cenu s DPH navíc ({@see PurchasePricedLines}), nebo proč zápis neprošel. Koncept, který se změnil mezi kontrolou verze a zápisem, vrátí
      * Báře aktuální koncept jako zastaralá verze ({@see InvoiceDraftTarget::stale()}).
      *
      * @param  non-empty-list<DraftLine>  $lines
@@ -257,6 +258,12 @@ final readonly class ProposeInvoiceTool implements TurnTool
         /** @var list<array{line: int, change: string, fields: list<string>}> $changes */
         $changes = $before === [] ? [] : $result->data['changes'] ?? [];
 
-        return $result->ok() ? CompanyContext::run($run->turn->companyId, fn () => ReplacedLines::sentence($before, $lines)).ChangedLines::sentence($changes, $lines) : ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason);
+        if (! $result->ok()) {
+            return ToolOutcome::fromAction($result, InvoiceJob::NOT_PROPOSED.(is_int($line) ? "položka {$line}: " : '').(string) $result->reason);
+        }
+
+        // Fakta o zdroji a nákupní ceně nových položek (živá zkouška 33) jsou ze zapsaného seznamu, ne z opisu modelu.
+        return CompanyContext::run($run->turn->companyId, fn () => ReplacedLines::sentence($before, $lines).ChangedLines::sentence($changes, $lines)
+            .UnbilledReceiptItems::sentence($draft, $before, $lines).PurchasePricedLines::sentence($lines));
     }
 }

@@ -54,6 +54,7 @@ const floor: Job = {
   visits: [{ address: 'visits/1', starts_at: '2026-11-02T08:00:00+01:00', ends_at: '2026-11-02T15:00:00+01:00' }],
   room_id: null,
   work_balance: null,
+  money: null,
 };
 
 const doc = (kind: 'quotes' | 'invoices', id: string, title: string, summary: string, date: string | null, status: string, sent_at?: string | null): RecordRow => ({

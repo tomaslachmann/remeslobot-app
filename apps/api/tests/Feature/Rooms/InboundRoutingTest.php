@@ -27,6 +27,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
@@ -412,5 +413,24 @@ describe('odpověď kontaktní osobě', function () {
             ->and([$fromAssistant->channel, $fromAssistant->reply_to_id])->toBe(['sms', $this->customer['input']])
             ->and($fromTradesman->channel)->toBe('email')
             ->and($fromTradesman->reply_to_id)->not->toBe($this->customer['input']);
+    });
+
+    it('aplikace nabídne u „Píšu sám“ kanál kontaktní osoby, která psala naposledy', function () {
+        ['token' => $token, 'company' => $companyId] = CompanyDetailsApi::owner($this);
+        $company = Companies::find($companyId);
+        $customer = Outbound::customer($company, 'sms', ROUTED_CUSTOMER);
+        routedContact($company, $customer['person'], 'email', 'jana@novakova.cz');
+        Rooms::receive($company, new IncomingMessage('email', 'postmark', (string) Str::uuid7(), 'Píšu za manžela.', senderAddress: 'jana@novakova.cz'));
+
+        $this->withToken($token)->getJson("/api/companies/{$companyId}/rooms/{$customer['room']}")->assertOk()
+            ->assertJsonPath('reply_channel', 'email');
+    });
+
+    it('zpráva ze skrytého čísla v místnosti zákazníka se počítá za jeho: zahajovaná zpráva na ni naváže', function () {
+        $hidden = Rooms::sms($this->company, null, 'To jsem já, z jiného telefonu.', roomPersonId: $this->customer['person']);
+
+        $message = Outbound::queued($this->company, Outbound::send($this->company, $this->customer['room'], new ReminderTemplate, InitiatedBy::Assistant));
+
+        expect($message->reply_to_id)->toBe($hidden->messageId);
     });
 });

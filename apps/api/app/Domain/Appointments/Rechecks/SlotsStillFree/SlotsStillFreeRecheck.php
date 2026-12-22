@@ -10,7 +10,6 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Json\JsonObjects;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Str;
 
 /**
  * Omluva s nabídkou dvou jiných časů (`apology_two_slots`, #231 část 4) čeká na odeslání (tiché hodiny, okno firmy)
@@ -50,7 +49,7 @@ final readonly class SlotsStillFreeRecheck implements Recheck
         $member = array_find($claims, fn (array $claim): bool => ($claim['kind'] ?? null) === SlotsMember::KIND)['user_id'] ?? null;
         $now = CarbonImmutable::now();
 
-        return is_string($member) && Str::isUuid($member) && array_all($offered, fn (TimeRange $slot): bool => $this->slots->stillFree($member, $slot, $now));
+        return is_string($member) && array_all($offered, fn (TimeRange $slot): bool => $this->slots->stillFree($member, $slot, $now));
     }
 
     /**

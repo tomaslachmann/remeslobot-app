@@ -8,6 +8,7 @@ use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Names\NameForms;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Support\Tenancy\BelongsToCompany;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -36,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $billing_country
  * @property string|null $ico
  * @property string|null $dic
+ * @property CarbonImmutable|null $erased_at kdy se vymazaly osobní údaje (#296); zbyla jen kostra, na kterou odkazují zakázky a doklady
  * @property int $version
  * @property-read Collection<int, RoleAssignment> $roles
  * @property-read Collection<int, PersonIdentifier> $identifiers
@@ -56,6 +58,7 @@ final class Person extends Model
             'unverified_contacts' => 'array',
             'reply_mode' => ReplyMode::class,
             'contact_refused' => 'boolean',
+            'erased_at' => 'immutable_datetime',
             'version' => 'integer',
         ];
     }
@@ -78,14 +81,23 @@ final class Person extends Model
 
     /**
      * Dosadí krátké jméno, iniciálu a tvary od modelu (#458). Ukládá je akce modulu.
-     * TODO(#296): výmaz člověka vyprázdní i `short_name`, `initial`, `name_forms`, `unverified_contacts` a fakturační
-     * údaje (`billing_*`, `ico`, `dic`), jsou to osobní údaje (ADR 0040).
      */
     public function applyNameForms(NameForms $forms): void
     {
         $this->short_name = $forms->shortName;
         $this->initial = $forms->initial;
         $this->name_forms = $forms->cases;
+    }
+
+    /**
+     * Vyprázdní osobní údaje a uloží kostru (#296, ADR 0040): jméno s tvary, neověřené kontakty, fakturační údaje
+     * a přání kanálu. Že nic z osobních údajů nezůstane, drží i CHECK `persons_erased_empty_check`; nový sloupec s osobním
+     * údajem patří sem i do něj. Identifikátory maže akce výmazu.
+     */
+    public function erase(CarbonImmutable $at): void
+    {
+        BillingDetails::told(null, null, null, null)->applyTo($this);
+        $this->update(['display_name' => null, 'short_name' => null, 'initial' => null, 'name_forms' => null, 'unverified_contacts' => null, 'preferred_channel' => null, 'erased_at' => $at]);
     }
 
     /**

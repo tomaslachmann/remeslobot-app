@@ -191,6 +191,11 @@ Dva záznamy téhož člověka se spojí v jeden, výsledný. Slučuje se jen po
 _Kód_: `person_merges`, MergePersons, MergeStep
 _Avoid_: spojení kontaktů, deduplikace
 
+**Výmaz člověka**:
+Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. K vymazanému člověku už nejde nic zapsat; když se ozve znovu, je to nový člověk.
+_Kód_: `persons.erased_at`, ErasePerson, ErasureStep
+_Avoid_: smazání kontaktu, zapomenutí (to je paměť)
+
 **Zákazník**:
 Člověk v roli zákazníka, tedy ten, pro koho řemeslník pracuje.
 _Kód_: Customer

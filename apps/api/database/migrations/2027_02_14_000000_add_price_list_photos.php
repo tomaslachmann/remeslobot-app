@@ -13,15 +13,14 @@ return new class extends Migration
         DB::statement('alter table price_list_items drop constraint price_list_items_origin_check');
         DB::statement("alter table price_list_items add constraint price_list_items_origin_check check (origin in ('dictation','conversation','manual','photo'))");
 
-        // Stejný obsah může přijít jako jiný soubor. Podklad drží i neúplné řádky bez vymyšlené ceny nebo jednotky.
+        // Co model z fotky přečetl, podle obsahu: stejný obsah může přijít jako jiný soubor a podruhé se nečte.
         Schema::create('price_list_photos', function (Blueprint $table) {
             $table->uuid('id')->primary();
             CompanyTable::scope($table);
             CompanyTable::foreign($table, 'file_id', 'files');
             $table->string('sha256', 64);
             $table->unique(['company_id', 'sha256']);
-            $table->string('run_key');
-            $table->jsonb('lines');
+            $table->jsonb('reading');
             $table->timestampTz('created_at');
         });
         CompanyTable::enableRls('price_list_photos');

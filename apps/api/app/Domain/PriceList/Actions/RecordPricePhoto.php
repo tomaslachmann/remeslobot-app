@@ -16,11 +16,17 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** @phpstan-import-type PhotoLine from PricePhotoReader */
+/**
+ * Uloží, co model z fotky přečetl (#63), ať se stejný obsah nečte (a neplatí) podruhé. Do ceníku nic nezapisuje.
+ *
+ * TODO(#73): výmaz `reading` a `file_id` spolu s fotkou.
+ *
+ * @phpstan-import-type PhotoReading from PricePhotoReader
+ */
 final readonly class RecordPricePhoto implements Action, CustomerNever, FreeForUser
 {
-    /** @param list<PhotoLine> $lines */
-    public function __construct(public string $fileId, public string $sha256, public string $runKey, public array $lines) {}
+    /** @param PhotoReading $reading */
+    public function __construct(public string $fileId, public string $sha256, public array $reading) {}
 
     /** Jen fotka z vlastního rozhovoru, i při opakovaném čtení. Volá se ve firmě aktéra. */
     public static function inConversation(Actor $actor, string $fileId): bool
@@ -29,17 +35,17 @@ final readonly class RecordPricePhoto implements Action, CustomerNever, FreeForU
             ->where('kind', FileUserKind::NAME)->where('body->file_id', $fileId)->exists());
     }
 
-    /** @return array{run_key: string, lines: list<PhotoLine>}|null */
+    /** @return array{id: string, reading: PhotoReading}|null uložené čtení fotky se stejným obsahem */
     public static function stored(string $hash): ?array
     {
-        $row = DB::table('price_list_photos')->where('sha256', $hash)->first();
-        if ($row === null || ! is_string($row->lines) || ! is_string($row->run_key)) {
+        $row = DB::table('price_list_photos')->where('sha256', $hash)->first(['id', 'reading']);
+        if ($row === null || ! is_string($row->id) || ! is_string($row->reading)) {
             return null;
         }
-        /** @var list<PhotoLine> $lines */
-        $lines = json_decode($row->lines, true, flags: JSON_THROW_ON_ERROR);
+        /** @var PhotoReading $reading */
+        $reading = json_decode($row->reading, true, flags: JSON_THROW_ON_ERROR);
 
-        return ['run_key' => $row->run_key, 'lines' => $lines];
+        return ['id' => $row->id, 'reading' => $reading];
     }
 
     /** @throws Rejection */
@@ -50,11 +56,10 @@ final readonly class RecordPricePhoto implements Action, CustomerNever, FreeForU
         }
         TransactionLock::acquire('price_list_photo', $context->companyId().':'.$this->sha256);
         if (self::stored($this->sha256) === null) {
-            $lines = array_map(fn (array $line) => ['id' => Str::uuid7()->toString()] + $line, $this->lines);
             DB::table('price_list_photos')->insert([
                 'id' => Str::uuid7()->toString(), 'company_id' => $context->companyId(),
-                'file_id' => $this->fileId, 'sha256' => $this->sha256, 'run_key' => $this->runKey,
-                'lines' => json_encode($lines, JSON_THROW_ON_ERROR), 'created_at' => now(),
+                'file_id' => $this->fileId, 'sha256' => $this->sha256,
+                'reading' => json_encode($this->reading, JSON_THROW_ON_ERROR), 'created_at' => now(),
             ]);
         }
 

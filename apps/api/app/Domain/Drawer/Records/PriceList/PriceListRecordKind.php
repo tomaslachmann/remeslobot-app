@@ -14,9 +14,7 @@ use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
-use App\Domain\PriceList\Photos\PriceListEntries;
 use App\Domain\PriceList\PriceListItem;
-use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\PriceList\PriceListItemState;
 use App\Domain\PriceList\Uses\PriceListUses;
 use Illuminate\Database\Eloquent\Builder;
@@ -78,7 +76,7 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
     public function source(Actor $actor): Builder
     {
         // Počty použití dostanou naráz všechny položky, které dotaz vrátí, ne každý řádek zvlášť.
-        return PriceListEntries::withUnreadable()->afterQuery(function (Collection $result): void {
+        return PriceListItem::query()->afterQuery(function (Collection $result): void {
             /** @var list<PriceListItem> $items */
             $items = array_values($result->all());
             $uses = PriceListUses::of(array_map(fn (PriceListItem $item) => $item->id, $items));
@@ -104,19 +102,10 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
     {
         // Mimo zdroj druhu: jeho `afterQuery` by načetl počty pro řádek, které celá položka nepotřebuje. Ceník nic
         // nevyřazuje (`NothingToExclude`), firmu drží `BelongsToCompany` i RLS.
-        $item = PriceListEntries::withUnreadable()->find($address->id);
+        $item = PriceListItem::query()->find($address->id);
 
         if ($item === null) {
             return null;
-        }
-
-        if ($item->getAttribute('note') !== null) {
-            return [
-                'address' => $address->toString(), 'name' => $item->name, 'state' => $item->state->value,
-                'origin' => $item->origin->value, 'note' => $item->getAttribute('note'),
-                'unit' => $item->getRawOriginal('unit'),
-                'unit_price' => $item->getRawOriginal('unit_price') === null ? null : SpokenAmount::of($item->unit_price, $item->currency),
-            ];
         }
 
         return [
@@ -175,10 +164,9 @@ final readonly class PriceListRecordKind implements NothingToExclude, RecordKind
         return new RecordRow(
             new RecordAddress(self::NAME, $item->id),
             $item->name,
-            $item->getAttribute('note') === null ? $item->spokenUnitPrice() : 'nečitelné',
+            $item->spokenUnitPrice(),
             $item->created_at?->toImmutable()->setTimezone(Company::current()->timezone->name),
             $item->state->value,
-            origin: $item->origin === PriceListItemOrigin::Photo ? 'z fotky faktury' : null,
             priceListItem: AppOnly::each([
                 'uses' => $this->uses[$item] ?? throw new LogicException("Položka ceníku {$item->id} nepřišla z dotazu druhu, použití nejsou načtená."),
             ]),

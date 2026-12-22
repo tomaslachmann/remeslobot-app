@@ -272,6 +272,11 @@ function approvedActionClasses(): array
         // Úprava potvrzené položky (#525, zakladatel 8. 12. 2026: „Nová akce pro změnu názvu, jednotky nebo DPH potvrzené položky, s podpisem jako změna ceny.“).
         'App\Domain\PriceList\Actions\EditConfirmedPriceListItem' => $settings,
         'App\Domain\PriceList\Actions\RetirePriceListItem' => $settings,
+        // Ceník z fotky (#63, zakladatel 22. 12. 2026: „Jedna karta, jeden podpis (Doporučeno)“): seznam potvrdí jeden podpis,
+        // nepotvrzenou položku ze seznamu vyřadí Bára na větu řemeslníka; uložené čtení fotky ven nic neříká.
+        'App\Domain\PriceList\Actions\ConfirmPriceListItems' => $settings,
+        'App\Domain\PriceList\Actions\DiscardPriceListItem' => $people,
+        'App\Domain\PriceList\Actions\RecordPricePhoto' => $people,
         // Kartu z pokynu řemeslníka vyřídí dohoda (#1613 část C, zakladatel 8. 12. 2026: „Kartu schválí dohoda (Doporučeno)“):
         // sama nic neposílá, jestli dohoda platí, rozhodne akce bránou dohod; třídu rizika zvolila implementace jako u odpovědi větou.
         'App\Domain\Proposals\Actions\AnswerCardByAgreement' => ['free_for_user'],

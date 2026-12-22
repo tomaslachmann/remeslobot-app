@@ -15,6 +15,7 @@ use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ReadPriceList\PhotoItemsCard;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -61,6 +62,9 @@ final readonly class AddPriceListItemTool implements TurnTool
     public const string WAITING_OTHER_PRICE = 'Tahle položka se stejnou jednotkou už čeká na potvrzení s cenou %s, nic jsem neměnila. Řekni to řemeslníkovi.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
+    public const string WAITING_WITH_PHOTO = 'Položka už za tuhle cenu čeká na potvrzení spolu s ostatními z fotky. Jinou sazbu jí nastav přes edit_price_list_item.';
+
+    /** TODO(#746): změna textu pro model bez evalu. */
     public const string FIRST_ITEM = 'Je to první položka ceníku a firma je plátce DPH; ceny v ceníku teď znamenají ceny %s. Zeptej se řemeslníka, jestli své ceny uvádí s DPH, nebo bez DPH. Když je myslí jinak, změň základ cen přes edit_price_list_item (price_basis).';
 
     private const string FAILED = 'Návrh nešel založit';
@@ -76,7 +80,7 @@ final readonly class AddPriceListItemTool implements TurnTool
         .'Sazbu DPH pošli jen tehdy, když ji řemeslník výslovně řekl, jinak null a platí výchozí sazba firmy. '
         .'Když chce u položky, která čeká na potvrzení, jinou sazbu, zavolej nástroj znovu se stejnou položkou a řečenou sazbou: nová karta nahradí čekající.';
 
-    public function __construct(private Actions $actions, private CommandCards $cards, private ConfirmPriceListItemCommand $confirm) {}
+    public function __construct(private Actions $actions, private CommandCards $cards, private ConfirmPriceListItemCommand $confirm, private PhotoItemsCard $photoItems) {}
 
     public function name(): string
     {
@@ -131,13 +135,16 @@ final readonly class AddPriceListItemTool implements TurnTool
         // Celý vstup zápisu je v klíči: totéž volání z téže zprávy se přehraje, jiné z téže zprávy nezkončí konfliktem.
         $key = InvocationKeys::fromMessage('price_list_item', $run->turn->lastInput(), hash('sha256', $name), $unit, (string) $price, $vat ?? 'none');
         $written = $this->actions->run($run->actor(), new AddPriceListItem($name, $unit, $price, $vat, PriceListItemOrigin::Conversation), $key);
+        // Nepotvrzená položka z fotky čeká na společné kartě (#63), vlastní kartu vedle ní nedostane.
+        $itemId = $written->data['item_id'] ?? null;
+        $waits = ! $written->ok() && is_string($itemId) && CompanyContext::run($run->turn->companyId, fn (): bool => (new FreeItemCard('', $price, $vat))($written) !== null);
+        $photoCard = $waits ? $this->photoItems->holding($run, $itemId) : null;
+        if ($photoCard !== null) {
+            $revised = $this->photoItems->revise($call, $run, $photoCard);
 
-        return $this->offer($call, $run, $written, $price, $vat, $saidVat);
-    }
+            return $revised->isError ? $revised : $revised->saying($revised->text.' '.self::WAITING_WITH_PHOTO);
+        }
 
-    /** Stejná podepisovaná karta pro novou položku z fotky i pro položku z věty. */
-    public function offer(ToolCall $call, ToolRun $run, Result $written, int $price, ?string $vat, ?string $saidVat = null): ToolOutcome
-    {
         $outcome = $this->cards->raise($call, $run, fn (): Deferral|ToolOutcome => $this->proposal($written, $price, $vat, $saidVat, $run), self::FAILED, self::REPLACING, cardInResult: true);
         $first = $outcome->isError || ! $written->ok() ? null : CompanyContext::run($run->turn->companyId, fn (): ?string => self::firstItemOfPayer());
 

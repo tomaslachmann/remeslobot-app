@@ -59,6 +59,8 @@ return [
         'effort' => env('AI_CHANGE_SENTENCE_EFFORT') ?: 'low',
     ],
 
+    // Ceník z fotky staré faktury nebo nabídky (#63): samostatné volání bez nástrojů se strukturovaným výstupem. Výchozí
+    // Sonnet podle docs/fable/system-nad-agentem.md §1.6, ovladač bez něj jede na `ai.model`; opis, ne úvaha.
     'price_photos' => [
         'model' => env('AI_PRICE_PHOTOS_MODEL') ?: $driverSonnet,
         'thinking' => env('AI_PRICE_PHOTOS_THINKING') ?: 'minimal',

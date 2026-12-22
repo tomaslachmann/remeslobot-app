@@ -4037,7 +4037,7 @@
         "/auth/email/confirm": {
             "post": {
                 "operationId": "auth.email.confirm",
-                "description": "Doklad `email_proof` plat\u00ed jednou, kr\u00e1tce (`expires_in`) a jen pro tento e-mail. Registrace ho zat\u00edm\nne\u017e\u00e1d\u00e1.",
+                "description": "Doklad `email_proof` plat\u00ed jednou, kr\u00e1tce (`expires_in`) a jen pro tento e-mail. Registrace ho bere\nv `email_proof`; jestli ho \u017e\u00e1d\u00e1, ur\u010duje nastaven\u00ed serveru.",
                 "summary": "Ov\u011b\u0159\u00ed k\u00f3d z e-mailu a vyd\u00e1 jednor\u00e1zov\u00fd doklad o ov\u011b\u0159en\u00ed",
                 "tags": [
                     "EmailCode"
@@ -6573,7 +6573,7 @@
         "/auth/{method}": {
             "post": {
                 "operationId": "auth.sign-in",
-                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;\np\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele rod ne\u017e\u00e1d\u00e1.\nNov\u00fd u\u017eivatel s telefonem mus\u00ed poslat i e-mail (`email`), jinak dostane `email_required`;\nneplatn\u00fd e-mail vr\u00e1t\u00ed `invalid_email` je\u0161t\u011b p\u0159ed kontrolou souhlas\u016f. E-mail se neov\u011b\u0159uje\na nep\u0159ihla\u0161uje se j\u00edm.\nMus\u00ed poslat v\u0161echny souhlasy s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl, a verzi\na otisk text\u016f obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.\nDokumenty k p\u0159e\u010dten\u00ed, kter\u00e9 obrazovka registrace nab\u00eddla odkazem (`documents`) a kter\u00e9 si\nu\u017eivatel otev\u0159el (`opened_documents`), po\u0161le s verz\u00ed a otiskem zn\u011bn\u00ed; server zap\u00ed\u0161e jejich\nzobrazen\u00ed a registraci kv\u016fli nim neodm\u00edtne.\nKdy\u017e zn\u011bn\u00ed nen\u00ed aktu\u00e1ln\u00ed, dostane `consents_outdated` a m\u00e1 ho na\u010d\u00edst znovu. Ve v\u0161ech\nt\u011bchto p\u0159\u00edpadech k\u00f3d z SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
+                "description": "Telefon pos\u00edl\u00e1 `phone` a `code` (k\u00f3d z `/auth/phone/code`), Apple a Google `id_token`.\nNov\u00fd u\u017eivatel mus\u00ed poslat rod (`gender`: `female`, `male`), jinak dostane `gender_required`;\np\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele rod ne\u017e\u00e1d\u00e1.\nNov\u00fd u\u017eivatel s telefonem mus\u00ed poslat i e-mail (`email`), jinak dostane `email_required`;\nneplatn\u00fd e-mail vr\u00e1t\u00ed `invalid_email` je\u0161t\u011b p\u0159ed kontrolou souhlas\u016f. E-mailem se\nnep\u0159ihla\u0161uje. Kdy\u017e server \u017e\u00e1d\u00e1 ov\u011b\u0159en\u00fd e-mail a `email_proof` chyb\u00ed, neplat\u00ed nebo pat\u0159\u00ed k jin\u00e9mu e-mailu,\ndostane nov\u00fd u\u017eivatel `email_unverified` (tak\u00e9 p\u0159ed kontrolou souhlas\u016f); aplikace pak po\u0161le k\u00f3d p\u0159es\n`/auth/email/code` a ov\u011b\u0159\u00ed ho p\u0159es `/auth/email/confirm`.\nMus\u00ed poslat v\u0161echny souhlasy s verz\u00ed a otiskem zn\u011bn\u00ed, kter\u00e9 vid\u011bl, a verzi\na otisk text\u016f obrazovky registrace (`registration_texts`), jinak dostane `consents_required`.\nDokumenty k p\u0159e\u010dten\u00ed, kter\u00e9 obrazovka registrace nab\u00eddla odkazem (`documents`) a kter\u00e9 si\nu\u017eivatel otev\u0159el (`opened_documents`), po\u0161le s verz\u00ed a otiskem zn\u011bn\u00ed; server zap\u00ed\u0161e jejich\nzobrazen\u00ed a registraci kv\u016fli nim neodm\u00edtne.\nKdy\u017e zn\u011bn\u00ed nen\u00ed aktu\u00e1ln\u00ed, dostane `consents_outdated` a m\u00e1 ho na\u010d\u00edst znovu. Ve v\u0161ech\nt\u011bchto p\u0159\u00edpadech k\u00f3d z SMS plat\u00ed d\u00e1l; registrace zalo\u017e\u00ed i firmu s n\u00edm jako vlastn\u00edkem (201). Po registraci\np\u0159es Apple \u010di Google chyb\u00ed telefon (`missing`). P\u011bt \u0161patn\u00fdch k\u00f3d\u016f zamkne \u010d\u00edslo na\n15 minut (`locked`, `Retry-After`). Apple a Google pos\u00edlaj\u00ed i `nonce` z `/auth/nonce`.\nZa\u0159\u00edzen\u00ed, kter\u00e9 pat\u0159\u00ed jin\u00e9mu p\u0159ihl\u00e1\u0161en\u00e9mu u\u017eivateli, vrac\u00ed `device_taken`; aplikace pak\nvygeneruje nov\u00e9 ID za\u0159\u00edzen\u00ed (po odhl\u00e1\u0161en\u00ed je za\u0159\u00edzen\u00ed voln\u00e9).",
                 "summary": "P\u0159ihl\u00e1\u0161en\u00ed \u010di registrace (telefon s k\u00f3dem z SMS, Apple, Google)",
                 "tags": [
                     "SignIn"
@@ -13340,6 +13340,7 @@
                     "consents_outdated",
                     "device_taken",
                     "invalid_email",
+                    "email_unverified",
                     "signing_key_exists",
                     "room_already_assigned",
                     "unreachable_channel",
@@ -14212,6 +14213,14 @@
                         ],
                         "description": "Jen nov\u00fd u\u017eivatel; u registrace telefonem povinn\u00fd (`email_required`, #210). Tvar posoud\u00ed\nregistrace (`invalid_email`), p\u0159ihl\u00e1\u0161en\u00ed existuj\u00edc\u00edho u\u017eivatele e-mail ne\u010dte.",
                         "maxLength": 254
+                    },
+                    "email_proof": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Jen nov\u00fd u\u017eivatel: doklad z `/auth/email/confirm` k t\u00e9mu\u017e e-mailu. Jestli ho server \u017e\u00e1d\u00e1, ur\u010duje jeho\nnastaven\u00ed; bez platn\u00e9ho dokladu pak vr\u00e1t\u00ed `email_unverified`.",
+                        "maxLength": 255
                     },
                     "device": {
                         "type": "object",

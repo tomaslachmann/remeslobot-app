@@ -128,8 +128,8 @@ final class Person extends Model
     }
 
     /**
-     * Identifikátory, na které jde člověku psát: bez těch, na které si stěžoval u poskytovatele jako na spam (#1594,
-     * `complained_at`). Jediné místo pro „kam člověku psát“. Hromadně načti `identifiers` předem.
+     * Identifikátory, na které jde člověku psát: bez adres, na které si ve firmě někdo stěžoval u poskytovatele jako na
+     * spam (#1594, `complained_at`), i když je mezitím někdo odebral a přidal znovu (#244). Jediné místo pro „kam člověku psát“. Hromadně načti `identifiers` předem.
      *
      * @return Collection<int, PersonIdentifier>
      */
@@ -139,7 +139,7 @@ final class Person extends Model
     }
 
     /**
-     * Identifikátory, na které si člověk stěžoval u poskytovatele jako na spam (#1594), od nejstarší stížnosti.
+     * Identifikátory se stížností u poskytovatele jako na spam (#1594), od nejstarší stížnosti.
      * Hromadně načti `identifiers` předem.
      *
      * @return Collection<int, PersonIdentifier>

@@ -3,7 +3,7 @@ import { drawerTexts } from '../../drawerTexts';
 /**
  * Texty přihrádky Dohody (#295, návrh 33a, 33b). Úvod, nadpisy oddílů, úrovně samostatnosti, „Řekni
  * „tohle zapomeň“…“, věty pevných hranic a „Tyhle nejdou vypnout.“ jsou z návrhu 33; „Na všechno se ptám“
- * a „Změnit“ z ticketu (zakladatel 25. 11. 2026). Ostatní znění jsou volby agenta, ke kontrole zakladatelem.
+ * a „Změnit“ z ticketu (zakladatel 25. 11. 2026). Hranice o penězích a o slevě, stornu a faktuře: zakladatel 22. 12. 2026 (#1617). Ostatní znění jsou volby agenta, ke kontrole zakladatelem.
  */
 export const agreementsTexts = {
   lead: 'Na čem jsme se domluvili. Měníš to větou Báře.',
@@ -55,13 +55,13 @@ export const agreementsTexts = {
   fixedBoundaries: {
     title: 'Pevné hranice',
     locked: 'Tyhle nejdou vypnout.',
-    moneyNeverAlone: 'Peníze nikdy nepotvrdí sama',
+    moneyNeverAlone: 'Platbu, dobropis ani změnu ceníku nikdy nepotvrdí sama',
     saysItIsAi: 'Vždy řekne, že je AI',
     quietHours: (from: string, until: string) => `Mezi ${from} a ${until} zákazníkům sama nezačne`,
     initiatedDailyLimit: (messages: string) => `Sama zahájí nejvýš ${messages} zákazníkovi denně`,
     /** `zero` je prázdné, protože strop 0 říká celá věta `neverInitiates`, ne tvar slova. */
     messages: { zero: '', one: 'zprávu', few: 'zprávy', many: 'zpráv' },
     neverInitiates: 'Sama zákazníkům psát nezačne',
-    noDiscountCancelDocument: 'Slevu, storno ani doklad neudělá sama',
+    noDiscountCancelDocument: 'Slevu ani storno neudělá sama, fakturu jen podle dohody, kterou jí potvrdíš',
   },
 };

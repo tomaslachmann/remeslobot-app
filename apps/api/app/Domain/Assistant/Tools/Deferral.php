@@ -21,5 +21,10 @@ final readonly class Deferral
          * vznikne vedle čekající, třeba když model řekl, že čekající odpověď pořád platí (`waiting_reply_stands`).
          */
         public bool $replacesWaiting = true,
+        /**
+         * Rozhodne o kartě hned po založení dohoda (#1617)? Žádost o podpis pak s kartou nevznikne a založí ji nástroj, až
+         * karta opravdu zůstane čekat na řemeslníka (`CardByAgreement::leftWaiting()`).
+         */
+        public bool $agreementFirst = false,
     ) {}
 }

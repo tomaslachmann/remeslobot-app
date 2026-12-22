@@ -48,6 +48,15 @@ final readonly class ReceiptTurns
         return new self($scene);
     }
 
+    /** Totéž u kolegy z téže firmy, v jeho vlastním rozhovoru. */
+    public function colleague(): self
+    {
+        $scene = Appointments::scene($this->scene->company, '602999888');
+        Turns::drainEvents();
+
+        return new self($scene);
+    }
+
     /** Řemeslník pošle fotku do rozhovoru; s `$clean` ji kontrola virů už pustila. */
     public function photo(string $bytes, bool $clean = true): string
     {
@@ -135,7 +144,7 @@ final readonly class ReceiptTurns
     public function receipt(array $fields = []): Reply
     {
         $read = [
-            'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'purchased_on' => '2026-11-20', 'total' => 123450,
+            'is_receipt' => true, 'supplier' => 'Hornbach Brno', 'supplier_ico' => null, 'purchased_on' => '2026-11-20', 'total' => 123450,
             'currency' => 'CZK', 'vat_amount' => 21425, 'job' => 'overhead', 'job_id' => null, ...$fields,
         ];
         foreach (['total', 'vat_amount'] as $amount) {

@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { accountTexts } from '@/account/accountTexts';
 import { Button } from '@/ui/controls/button/Button';
@@ -7,6 +8,7 @@ import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
+import { ExportAll } from '../export/ExportAll';
 import { DrawerPage } from '../page/DrawerPage';
 import { useDrawerQuestion, type DrawerQuestion } from '../search/ask/useDrawerQuestion';
 import { DrawerSearchBar } from '../search/DrawerSearchBar';
@@ -35,7 +37,7 @@ export function WholeDrawerScreen({ companyId }: { companyId: string }) {
   const question = useDrawerQuestion(companyId, null, (search) => once(() => router.push(drawerSearchHref(companyId, search.id)))());
   const openAccount = once(() => router.navigate({ pathname: '/(app)/companies/[company]/account', params: { company: companyId } }));
 
-  return <WholeDrawerView state={state} question={question} onBack={once(() => router.back())} onOpenSection={openSection} onOpenAccount={openAccount} />;
+  return <WholeDrawerView state={state} question={question} onBack={once(() => router.back())} onOpenSection={openSection} onOpenAccount={openAccount} exportAll={<ExportAll companyId={companyId} />} />;
 }
 
 type ViewProps = {
@@ -47,6 +49,8 @@ type ViewProps = {
   onOpenSection?: (name: string) => void;
   /** Odkaz „Účet a předplatné“ pod dlaždicemi (návrh 10b, #315); bez něj tam odkaz není. */
   onOpenAccount?: () => void;
+  /** „Odnes si všechno“ pod dlaždicemi (návrh 10b, #1623); čte si vlastní data, proto ji dává obrazovka. */
+  exportAll?: ReactNode;
 };
 
 /**
@@ -59,10 +63,8 @@ type ViewProps = {
  *
  * Pod dlaždicemi je odkaz „Účet a předplatné“ (návrh 10b), i když se šuplík nenačetl: na účet
  * a odhlášení se jde dostat vždycky.
- *
- * TODO(#1623): karta „Odnes si všechno“ pod dlaždicemi (návrh 10b).
  */
-export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpenAccount }: ViewProps) {
+export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpenAccount, exportAll }: ViewProps) {
   const { drawer } = state;
   const known = (drawer?.sections ?? []).flatMap(({ name, count, figures = {} }) => {
     const section = drawerSection(name);
@@ -87,6 +89,7 @@ export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpen
           ))}
         </View>
       ) : null}
+      {exportAll}
       {onOpenAccount ? (
         <View style={styles.account}>
           <Button label={accountTexts.entry} variant="link" onPress={onOpenAccount} />

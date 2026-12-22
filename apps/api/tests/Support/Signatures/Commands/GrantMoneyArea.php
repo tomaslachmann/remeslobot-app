@@ -10,13 +10,13 @@ use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use Tests\Support\Risk\GrantedAreas;
 
 /**
- * Povolení oblasti peníze: jen s podpisem. Skutečný zápis samostatnosti přinese #58; tady povolí
+ * Povolení oblasti peníze: jen s podpisem. Skutečný zápis je `AgreeSignedRule` (#1617); tady povolí
  * oblast v testovacích {@see GrantedAreas}, takže je vidět celý řetěz podpis → povolení → akce Báry.
  */
 final readonly class GrantMoneyArea implements AlwaysConfirm, ConcernsNoCustomer, RequiresSignature
 {
-    // TODO(#58): skutečný zápis povolení musí ve zprávě vázat jednorázový objekt (třeba návrh), jinak
-    // jde tentýž podpis přehrát s novým klíčem idempotence ({@see RequiresSignature::signedMessage()}).
+    // Skutečný zápis váže ve zprávě jednorázový návrh, jinak by šel týž podpis přehrát s novým klíčem idempotence
+    // ({@see RequiresSignature::signedMessage()}).
     public function signedMessage(Actor $actor): string
     {
         return self::class.':'.$actor->companyId;

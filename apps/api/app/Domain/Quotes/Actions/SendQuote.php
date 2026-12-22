@@ -28,7 +28,8 @@ use App\Support\Json\CanonicalJson;
  * Třída rizika (na potvrzení, dokud řemeslník oblast nepovolí) plyne z podpisu, značku nepotřebuje.
  * Verzi s odhadnutou sazbou DPH neodešle (`quote_incomplete`, #1528), obdobně jako vystavení faktury
  * (`document_incomplete`, #1488): zákazník by dostal cenu se sazbou, kterou nikdo neřekl.
- * Odeslání posune zakázku na „nabídnuto“, jen dopředu ({@see QuoteJobStatus}, #1534).
+ * Odeslání posune zakázku na „nabídnuto“, jen dopředu ({@see QuoteJobStatus}, #1534). K zakázce vymazaného zákazníka
+ * nabídku neodešle, ani k dokončené (`person_erased`, #296).
  *
  * Ke schválení s podpisem ji nabízí karta `send_quote` ({@see self::fromApproved()}, #1531): podepsaná je pak zpráva
  * souhlasu s kartou, jinak obsah akce.
@@ -82,6 +83,7 @@ final readonly class SendQuote implements ConcernsCustomer, CustomerNever, Expec
     public function handle(ActionContext $context): array
     {
         $job = QuoteJobStatus::lockJob($this->quoteId);
+        JobCustomer::refuseReopening($job);
         $quote = Quote::forChange($this->quoteId, $this->expectedVersion);
         $revision = $quote->latestRevision();
         self::assertSendable($revision);

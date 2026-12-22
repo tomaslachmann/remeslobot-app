@@ -5,7 +5,6 @@ namespace App\Domain\PriceList\Photos;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Documents\PriceBases\Gross\GrossBasis;
-use App\Domain\Documents\PriceBases\PriceBases;
 use App\Domain\Documents\Totals\DocumentTotals;
 use App\Domain\Documents\Totals\LineItem;
 use App\Domain\Documents\Totals\PaymentMethod;
@@ -27,7 +26,7 @@ use App\Support\Time\LocalDate;
  * @phpstan-import-type PhotoLine from PricePhotoReader
  * @phpstan-import-type PhotoReading from PricePhotoReader
  *
- * @phpstan-type SaidPrices array{price_basis: ?string, vat_code: ?string} co o cenách na dokladu řekl řemeslník
+ * @phpstan-type SaidPrices array{price_basis: ?string, vat_code: ?string}
  * @phpstan-type PricedLine array{name: string, unit: string, unit_price: int, vat_code: ?string}
  */
 final class PhotoPrices
@@ -45,7 +44,7 @@ final class PhotoPrices
      * Volá se ve firmě z kontextu.
      *
      * @param  PhotoReading  $reading
-     * @param  SaidPrices  $said
+     * @param  SaidPrices  $said  co o cenách na dokladu řekl řemeslník
      * @return array{items: array<int, PricedLine>, missing: list<string>} položky pod pořadím řádku na fotce
      *
      * @throws Rejection když je přepočtená částka mimo rozsah

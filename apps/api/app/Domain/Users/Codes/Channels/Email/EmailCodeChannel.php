@@ -22,8 +22,6 @@ final readonly class EmailCodeChannel implements CodeChannel
 
     private const string SUBJECT = 'Kód k ověření e-mailu';
 
-    public function __construct(private EmailDriver $driver) {}
-
     public function name(): string
     {
         return self::NAME;
@@ -36,7 +34,7 @@ final readonly class EmailCodeChannel implements CodeChannel
 
     public function assertReachable(string $address): void
     {
-        if (! $this->driver->delivers()) {
+        if (! self::driver()->delivers()) {
             throw SignInRejected::codeNotSent();
         }
     }
@@ -44,7 +42,7 @@ final readonly class EmailCodeChannel implements CodeChannel
     public function send(string $address, string $code): void
     {
         $minutes = intdiv(SignInSettings::positive('code.valid_seconds'), 60);
-        $result = $this->driver->send(EmailMessage::system($address, self::SUBJECT,
+        $result = self::driver()->send(EmailMessage::system($address, self::SUBJECT,
             "Kód pro ověření e-mailu v Remeslobotovi: {$code}. Platí {$minutes} minut. Pokud ses neregistroval, e-mail ignoruj."));
         if ($result->status === OutboundStatus::Failed) {
             throw SignInRejected::codeNotSent();
@@ -59,5 +57,11 @@ final readonly class EmailCodeChannel implements CodeChannel
     public function addressLimitReached(int $retryAfter): SignInRejected
     {
         return SignInRejected::emailDailyLimit($retryAfter);
+    }
+
+    /** Až při použití: registr kanálů je singleton a držel by ovladač, který platil při jeho sestavení. */
+    private static function driver(): EmailDriver
+    {
+        return app(EmailDriver::class);
     }
 }

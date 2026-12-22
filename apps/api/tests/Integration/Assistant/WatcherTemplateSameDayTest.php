@@ -14,6 +14,8 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
@@ -28,8 +30,9 @@ use Tests\Support\Rooms;
 /*
  * Pojistka „stejná šablona témuž zákazníkovi nejvýš jednou za den“ (`TemplateGuards::SAME_TODAY`) a zprávy, které
  * přeověření stáhlo (review #1349 L1). Pravidlo platí pro všechny šablony, ne jen pro omluvu: zpráva stažená, protože
- * její obsah přestal platit (přeověření, které se při opakování neptá, `Recheck::askOnRetry()`), se nepočítá. Jiná
- * stažená nebo vrácená zpráva se počítá dál. Na připomínce nepotvrzeného termínu (`confirm_reminder`). Šev 3 s fake
+ * její obsah přestal platit (přeověření, které se při opakování neptá, `Recheck::askOnRetry()`, nebo konec platnosti,
+ * #231), se nepočítá. Jiná stažená nebo vrácená zpráva se počítá dál, a stejně zpráva, jejíž dřívější pokus zákazník
+ * možná dostal (review #2238 S1). Na připomínce nepotvrzeného termínu (`confirm_reminder`). Šev 3 s fake
  * modelem nad podnětem, skutečná fronta odchozích zpráv s hodinami databáze. Řemeslník v pondělí 9. 11. 2026 nabídl
  * středu 11. 11. v 9:00, připomínka se zařadí v úterý v 6:30 a čeká na okno firmy.
  *
@@ -37,7 +40,8 @@ use Tests\Support\Rooms;
  * |---|---|
  * | řemeslník mezitím změní čas nabídky | stažená (`appointment_not_awaiting`), týž den odejde připomínka nového času |
  * | zákazník mezitím napíše, nebo řemeslník zprávu vrátí | druhá připomínka téhož dne odmítnuta (`SAME_TODAY`) |
- * | registr bez přeověření, které se neptá | `withoutStale()` nic nevynechá |
+ * | registr bez přeověření, které se neptá | `withoutStale()` nevynechá zprávu staženou přeověřením, jen tu po platnosti |
+ * | stažená (neplatný obsah i konec platnosti) je až nový pokus zprávy, o které se neví, jestli došla | počítá se: druhá připomínka téhož dne odmítnuta (`SAME_TODAY`) |
  */
 
 uses(CleanDatabase::class);
@@ -126,7 +130,20 @@ it('zpráva stažená jinak než pro neplatný obsah, nebo vrácená řemeslník
     }, OutboundStatus::Undone, null],
 ]);
 
-it('registr bez přeověření, které se při opakování neptá, žádnou staženou zprávu nevynechá', function () {
+it('stažený nový pokus zprávy, o které se neví, jestli došla, se počítá: zákazník první možná dostal a druhá týž den neodejde', function (string $reason) {
+    $scene = Appointments::scene();
+    [$id, $queued] = sameDayQueued($scene);
+    Outbound::at('2026-11-10 09:00');
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $queued->id)
+        ->update(['status' => OutboundStatus::Withdrawn->value, 'status_reason' => $reason, 'retries_unknown' => true]);
+
+    $model = sameDayReminder($scene, $id);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, ReminderTemplate::NAME))
+        ->and(sameDayReminders($scene))->toHaveCount(1);
+})->with(['konec platnosti' => ['past_valid_until'], 'neplatný obsah' => ['appointment_not_awaiting']]);
+
+it('registr bez přeověření, které se při opakování neptá, zprávu staženou přeověřením nevynechá', function () {
     $scene = Appointments::scene();
     [$id, $queued] = sameDayQueued($scene);
     Outbound::at('2026-11-10 07:00');

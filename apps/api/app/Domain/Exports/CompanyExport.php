@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $id
  * @property string $company_id
  * @property string $requested_by uživatel, který o export požádal
- * @property string $state {@see self::PREPARING}, {@see self::READY}, nebo {@see self::FAILED}
+ * @property 'preparing'|'ready'|'failed' $state {@see self::PREPARING}, {@see self::READY}, nebo {@see self::FAILED}
  * @property int $missing kolik věcí se do archivu nedostalo
  * @property CarbonImmutable|null $ready_at
  * @property CarbonImmutable|null $expires_at do kdy jde archiv stáhnout; jen hotový export

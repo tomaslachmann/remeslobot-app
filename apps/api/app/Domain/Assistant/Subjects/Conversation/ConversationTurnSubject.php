@@ -78,7 +78,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
             return new TurnInputs([], null);
         }
 
-        return UserContext::run($subjectId, function () use ($afterId, $untilId, $resume): TurnInputs {
+        return UserContext::run($subjectId, function () use ($subjectId, $afterId, $untilId, $resume): TurnInputs {
             $tradesman = $this->kinds->writtenBy(EntryAuthor::Tradesman);
             $query = ConversationEntry::query()->where(fn (Builder $inputs) => $inputs->whereIn('kind', $tradesman)->orWhere(
                 fn (Builder $system) => $system->whereIn('kind', $this->kinds->systemInputs())->whereJsonContains('body', [SystemInput::STARTS_TURN => true]),

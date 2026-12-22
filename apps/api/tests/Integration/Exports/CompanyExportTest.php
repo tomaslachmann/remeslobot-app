@@ -44,6 +44,8 @@ beforeEach(function () {
     $this->objects = config('files.root');
     config(['files.root' => sys_get_temp_dir().'/company-export-'.Str::uuid7()]);
     Queue::fake([RenderDocumentPdf::class, ScanFileObject::class, BuildExport::class]);
+    // Jen doklady: záznamy firmy jako JSON zkouší `RecordsExportTest`.
+    exportOnly(app(DocumentsPart::class));
     ['token' => $this->token, 'company' => $this->companyId, 'user' => $this->user] = CompanyDetailsApi::owner($this);
     $this->company = Companies::find($this->companyId);
     $this->base = "/api/companies/{$this->companyId}/exports";

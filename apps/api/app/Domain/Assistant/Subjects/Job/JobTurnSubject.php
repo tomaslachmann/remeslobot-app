@@ -8,6 +8,7 @@ use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\Proposals\Subjects\Job\JobSubject;
 use Illuminate\Support\Str;
@@ -25,10 +26,14 @@ final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject,
 
     /**
      * Uzavřená je ztracená nebo zrušená zakázka. Dokončená ne: i bez dokladu je to věc, nad kterou
-     * se má Bára zamyslet (třeba ještě není vyfakturovaná).
+     * se má Bára zamyslet (třeba ještě není vyfakturovaná). Zakázka vymazaného zákazníka (#296) je uzavřená vždy, i
+     * dokončená a s nezaplacenou fakturou: nikomu už psát nejde a doklady vymazaného Bára nevidí (ADR 0040).
      */
     public function closedWithoutOpenDocuments(string $subjectId): bool
     {
+        if (JobCustomer::erased($subjectId)) {
+            return true;
+        }
         $job = Job::query()->find($subjectId);
 
         return $job !== null && $this->status->requiresCloseReason($job->status) && ! $this->documents->existFor($job->id);

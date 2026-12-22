@@ -13,6 +13,9 @@ return [
         'digits' => (int) env('SIGN_IN_CODE_DIGITS', 6),
         'valid_seconds' => (int) env('SIGN_IN_CODE_VALID_SECONDS', 600),
         'resend_seconds' => (int) env('SIGN_IN_CODE_RESEND_SECONDS', 60),
+        // Rozhodnutí orchestrátora (#210): správné opsání, po kterém ještě něco chybí, platnost obnoví; od odeslání
+        // ale kód nikdy neplatí déle než 30 minut.
+        'max_seconds' => (int) env('SIGN_IN_CODE_MAX_SECONDS', 1800),
     ],
 
     'lock' => [
@@ -45,6 +48,10 @@ return [
         // Moje rozhodnutí (implementace): nejvýš 20 pokusů o přihlášení z jedné adresy za minutu.
         'attempts_per_ip_per_minute' => (int) env('SIGN_IN_ATTEMPTS_PER_IP_PER_MINUTE', 20),
     ],
+
+    // Povinný doklad o ověřeném e-mailu při registraci s povinným e-mailem (#210). Zakladatel 22. 12. 2026: „Postavit
+    // hned, zapnout s #490“, protože dřív e-mail s kódem neodejde. TODO(#490): zapnout se skutečným odesíláním.
+    'email_proof_required' => (bool) env('SIGN_IN_EMAIL_PROOF_REQUIRED', false),
 
     // Rozhodnutí zakladatele (#13): nonce pro Apple a Google platí 10 min; stejně platí doklad o ověřeném e-mailu (#210).
     'nonce_seconds' => (int) env('SIGN_IN_NONCE_SECONDS', 600),

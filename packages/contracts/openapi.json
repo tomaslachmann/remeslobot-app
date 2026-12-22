@@ -3946,6 +3946,277 @@
                 }
             }
         },
+        "/companies/{company}/exports": {
+            "post": {
+                "operationId": "companies.exports.start",
+                "description": "Archiv se skl\u00e1d\u00e1 na pozad\u00ed, odpov\u011b\u010f je export ve stavu `preparing`; jak je na tom, \u0159\u00edk\u00e1\n`GET \u2026/exports/{export}`. Kdy\u017e se export firmy u\u017e p\u0159ipravuje, druh\u00fd nevznikne a vr\u00e1t\u00ed se ten b\u011b\u017e\u00edc\u00ed.",
+                "summary": "Spust\u00ed export v\u0161ech dat firmy",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`CompanyExportResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyExportResource"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "companies.exports.latest",
+                "summary": "Posledn\u00ed export firmy; `latest` je `null`, kdy\u017e firma o \u017e\u00e1dn\u00fd ne\u017e\u00e1dala",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "latest": {
+                                            "anyOf": [
+                                                {
+                                                    "$ref": "#/components/schemas/CompanyExportResource"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "latest"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/exports/{export}": {
+            "get": {
+                "operationId": "companies.exports.show",
+                "description": "`state` je `preparing`, dokud se archiv skl\u00e1d\u00e1, `ready`, kdy\u017e jde st\u00e1hnout, `expired` po 24 hodin\u00e1ch a `failed`,\nkdy\u017e se slo\u017eit nepoda\u0159il nebo se p\u0159ipravuje d\u00e9le ne\u017e 2 hodiny. `download_url` m\u00e1 jen `ready`: podepsan\u00e1 adresa\narchivu, kter\u00e1 plat\u00ed do `expires_at` a stahuje se s p\u0159ihl\u00e1\u0161en\u00edm jako ostatn\u00ed adresy API. `missing` je po\u010det v\u011bc\u00ed,\nkter\u00e9 se do archivu nedostaly; vyjmenov\u00e1v\u00e1 je soubor `missing.txt` v n\u011bm.",
+                "summary": "Jak je export na tom",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "export",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`CompanyExportResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CompanyExportResource"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/companies/{company}/exports/{export}/archive": {
+            "get": {
+                "operationId": "companies.exports.archive",
+                "description": "Adresa bez platn\u00e9ho podpisu je 404, stejn\u011b jako export jin\u00e9 firmy. Po 24 hodin\u00e1ch je odpov\u011b\u010f 410 s k\u00f3dem\n`export_expired` a archiv se ma\u017ee; nov\u00e1 data p\u0159iprav\u00ed nov\u00fd export.",
+                "summary": "Archiv exportu (ZIP) podle odkazu z `download_url`",
+                "tags": [
+                    "Export"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "export",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/zip": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Content-Disposition": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string"
+                                },
+                                "example": "attachment; filename=.zip"
+                            }
+                        }
+                    },
+                    "410": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "code": {
+                                            "type": "string",
+                                            "const": "export_expired"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "const": "Odkaz ke sta\u017een\u00ed platil 24 hodin a u\u017e vypr\u0161el. P\u0159iprav si data znovu."
+                                        }
+                                    },
+                                    "required": [
+                                        "code",
+                                        "message"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/handover-protocols/{protocol}": {
             "get": {
                 "operationId": "companies.handover-protocols.show",
@@ -7317,6 +7588,50 @@
                     "bank_accounts"
                 ],
                 "title": "CompanyDetailsResource"
+            },
+            "CompanyExportResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "preparing",
+                            "ready",
+                            "expired",
+                            "failed"
+                        ]
+                    },
+                    "requested_at": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "download_url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "missing": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "state",
+                    "requested_at",
+                    "expires_at",
+                    "download_url",
+                    "missing"
+                ],
+                "title": "CompanyExportResource"
             },
             "CompanyMembershipResource": {
                 "type": "object",
@@ -12839,7 +13154,8 @@
                     "person_no_contact",
                     "person_unreachable",
                     "not_queued",
-                    "already_dispatched"
+                    "already_dispatched",
+                    "export_expired"
                 ],
                 "title": "RejectionCode"
             },
@@ -13890,7 +14206,7 @@
             },
             "StepChange": {
                 "type": "string",
-                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). `notebook_entry_added` B\u00e1ra zapsala z\u00e1znam do Z\u00e1pisn\u00edku, `notebook_entry_done` ho od\u0161krtla, `notebook_entry_reopened` vr\u00e1tila mezi otev\u0159en\u00e9, `notebook_entry_cancelled` zru\u0161ila (#299). N\u00e1klady (#1546, krok nese `cost_id` a \u010d\u00e1stku po zm\u011bn\u011b): `cost_recorded` B\u00e1ra zapsala n\u00e1klad z v\u011bty nebo \u00fa\u010dtenku z fotky, `cost_receipt_attached` dolo\u017eila \u00fa\u010dtenku k n\u00e1kladu, `cost_receipt_detached` ji od n\u00e1kladu odpojila, `cost_clarified` doplnila nejasn\u00e9 \u00fadaje, `cost_corrected` opravila jist\u00e9 \u00fadaje (i \u010d\u00e1stku podle \u00fa\u010dtenky), `cost_cancelled` n\u00e1klad zru\u0161ila a `cost_restored` ho obnovila. `access_revoked` B\u00e1ra na pokyn \u0159emesln\u00edka vypnula p\u0159\u00edstup; krok nese druh p\u0159\u00edstupu (`access`) (#1634). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
+                "description": "Co krok \u201eud\u011blal\u201c zm\u011bnil bez zpr\u00e1vy a n\u00e1vrhu (CONTEXT: Krok), a\u0165 ho aplikace v den\u00edku pojmenuje ze st\u00e1l\u00e9 hodnoty: `contact_refused` z\u00e1kazn\u00edk B\u00e1\u0159e zak\u00e1zal ps\u00e1t, `contact_allowed` j\u00ed to zase dovolil (#1038); `busy_time_recorded`, `absence_recorded` B\u00e1ra zapsala obsazeno \u010di nep\u0159\u00edtomnost, `busy_time_cancelled`, `absence_cancelled` je zru\u0161ila (#1606; zru\u0161en\u00ed je druh z\u00e1znamu kalend\u00e1\u0159e a `_cancelled`, viz `CancelEntryStep`); `appointment_agreed` B\u00e1ra zapsala term\u00edn domluven\u00fd mimo aplikaci (#1598), `appointment_cancelled` zru\u0161ila term\u00edn zapsan\u00fd omylem (#1602); `person_recorded` B\u00e1ra z v\u011bty \u0159emesln\u00edka zapsala nov\u00e9ho \u010dlov\u011bka, `person_contact_added` \u010dlov\u011bku p\u0159idala nebo potvrdila kontakt (#1563), `person_contact_removed` mu kontakt odebrala (#1566); `job_created` B\u00e1ra z v\u011bty \u0159emesln\u00edka zalo\u017eila zak\u00e1zku (#1573), `document_draft_discarded` zahodila koncept faktury nebo dobropisu (#1514); `job_status_changed` zm\u011bnila z v\u011bty \u0159emesln\u00edka stav zak\u00e1zky, i vr\u00e1cen\u00ed omylu (#1574); `job_renamed` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159ejmenovala zak\u00e1zku, `job_site_set` ulo\u017eila nebo potvrdila jej\u00ed adresu (#1575). `job_contact_added` B\u00e1ra z v\u011bty \u0159emesln\u00edka p\u0159idala zak\u00e1zce kontaktn\u00ed osobu (#1567). `appointment_moved` B\u00e1ra zapsala p\u0159esun term\u00ednu domluven\u00fd mimo aplikaci; krok nese nov\u00fd \u010das (`period`) i p\u016fvodn\u00ed (`previous_period`) (#1913). `notebook_entry_added` B\u00e1ra zapsala z\u00e1znam do Z\u00e1pisn\u00edku, `notebook_entry_done` ho od\u0161krtla, `notebook_entry_reopened` vr\u00e1tila mezi otev\u0159en\u00e9, `notebook_entry_cancelled` zru\u0161ila (#299). N\u00e1klady (#1546, krok nese `cost_id` a \u010d\u00e1stku po zm\u011bn\u011b): `cost_recorded` B\u00e1ra zapsala n\u00e1klad z v\u011bty nebo \u00fa\u010dtenku z fotky, `cost_receipt_attached` dolo\u017eila \u00fa\u010dtenku k n\u00e1kladu, `cost_receipt_detached` ji od n\u00e1kladu odpojila, `cost_clarified` doplnila nejasn\u00e9 \u00fadaje, `cost_corrected` opravila jist\u00e9 \u00fadaje (i \u010d\u00e1stku podle \u00fa\u010dtenky), `cost_cancelled` n\u00e1klad zru\u0161ila a `cost_restored` ho obnovila. `access_revoked` B\u00e1ra na pokyn \u0159emesln\u00edka vypnula p\u0159\u00edstup; krok nese druh p\u0159\u00edstupu (`access`) (#1634). `data_exported` B\u00e1ra p\u0159ipravila export dat firmy ke sta\u017een\u00ed; krok nese `export_id` (#71). Nov\u00e1 zm\u011bna je nov\u00e1 hodnota tady, j\u00e1dro den\u00edku se podle n\u00ed nev\u011btv\u00ed.\n",
                 "enum": [
                     "contact_refused",
                     "contact_allowed",
@@ -13921,7 +14237,8 @@
                     "cost_corrected",
                     "cost_cancelled",
                     "cost_restored",
-                    "access_revoked"
+                    "access_revoked",
+                    "data_exported"
                 ],
                 "title": "StepChange"
             },

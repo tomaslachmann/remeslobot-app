@@ -1,8 +1,11 @@
 <?php
 
 use App\Domain\Actions\Outcome;
+use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
+use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
+use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
 use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
 use App\Domain\Subscriptions\Periods\Year\YearlyBilling;
 use App\Domain\Subscriptions\Plans\Assistant\AssistantPlan;
@@ -28,7 +31,8 @@ use Tests\Support\Users\SignIns;
  * právě jedno s tarifem, cenovým bodem losem, obdobím platby a stavem.
  */
 
-it('registrace založí firmě právě jedno předplatné: Parťák, cenový bod losem, měsíc, zkušební období', function () {
+it('registrace založí firmě právě jedno předplatné: Parťák, cenový bod losem, měsíc, bez zkušebního období', function () {
+    config(['subscriptions.free_pilot_identity' => hash_hmac('sha256', 'phone:'.SignIns::freshPhone(), config('app.key'))]);
     $this->travelTo(CarbonImmutable::parse('2026-11-09 10:00 Europe/Prague'));
     $signIn = SignIns::phone($this, SignIns::freshPhone())->assertCreated();
     $companyId = UserContext::run($signIn->json('user_id'), fn () => DB::table('memberships')->value('company_id'));
@@ -41,13 +45,14 @@ it('registrace založí firmě právě jedno předplatné: Parťák, cenový bod
         ->and($subscription->price_point)->toBeIn([39_000, 69_000, 99_000])
         ->and($subscription->currency)->toBe('CZK')
         ->and($subscription->billing_period)->toBe(MonthlyBilling::NAME)
-        ->and($subscription->minutes_included)->toBe(30)
+        ->and($subscription->minutes_included)->toBe(100)
         ->and($subscription->minutes_used_month)->toBe(0)
         ->and($subscription->overage_cap)->toBe(20_000)
         ->and($subscription->minutes_month_start->toIso8601String())->toBe('2026-11-09T09:00:00+00:00')
-        ->and($subscription->trial_ends_at->toIso8601String())->toBe('2026-12-09T09:00:00+00:00')
+        ->and($subscription->trial_ends_at)->toBeNull()
         ->and($subscription->version)->toBe(1)
-        ->and($company->mode)->toBe(CompanyMode::Trial);
+        ->and($company->mode)->toBe(CompanyMode::Active)
+        ->and($company->version)->toBe(1);
 });
 
 it('cenový bod je ten z losu a událost nese jen tarif, bod a období', function () {
@@ -67,6 +72,7 @@ it('cenový bod je ten z losu a událost nese jen tarif, bod a období', functio
 });
 
 it('zkušební období končí za kalendářní měsíc v pásmu firmy, i přes změnu času a na konci měsíce', function (string $now, string $end) {
+    Subscriptions::payments();
     $this->travelTo(CarbonImmutable::parse($now));
     $company = Companies::create('Hájek podlahy');
 
@@ -201,3 +207,38 @@ it('databáze odmítne záporné minuty a strop, nulovou cenu, jinou měnu a jm�
     'tarif mimo tvar jména' => [['plan' => 'Parťák']],
     'období mimo tvar jména' => [['billing_period' => 'Month']],
 ]);
+
+it('bezplatný pilot přes ověřenou identitu nemá bod ani podíl na losu', function () {
+    $this->mock(PricePointDraw::class)->shouldNotReceive('draw');
+    $phone = SignIns::freshPhone();
+    config(['subscriptions.free_pilot_identity' => strtoupper(hash_hmac('sha256', "phone:{$phone}", config('app.key')))]);
+    $signIn = SignIns::phone($this, $phone)->assertCreated();
+    $companyId = UserContext::run($signIn->json('user_id'), fn () => DB::table('memberships')->value('company_id'));
+    $company = Companies::find($companyId);
+
+    expect(Subscriptions::of($company))->price_point->toBeNull()->trial_ends_at->toBeNull()->minutes_included->toBe(100)
+        ->and($company->mode)->toBe(CompanyMode::Active)
+        ->and(DB::select('select * from subscription_price_point_counts(?)', [AssistantPlan::NAME]))->toBe([])
+        ->and(CompanyActions::events($company, 'subscription.'))->toContainNoPersonalData([$phone]);
+});
+
+it('po pilotu registrace začíná zkouškou bez pilotního cenového bodu', function () {
+    Subscriptions::payments();
+    $this->mock(PricePointDraw::class)->shouldNotReceive('draw');
+    $signIn = SignIns::phone($this, SignIns::freshPhone())->assertCreated();
+    $companyId = UserContext::run($signIn->json('user_id'), fn () => DB::table('memberships')->value('company_id'));
+    $company = Companies::find($companyId);
+
+    expect(Subscriptions::of($company))->price_point->toBeNull()->trial_ends_at->not->toBeNull()->minutes_included->toBe(30)
+        ->and($company->mode)->toBe(CompanyMode::Trial);
+});
+
+it('v pilotu neprošlá platba ani konec zkoušky nezmění stav, verzi ani události', function (string $reason) {
+    $company = Companies::create('Pilot');
+    Subscriptions::start($company);
+    $before = Companies::find($company->id);
+
+    $result = CompanyActions::run($company, SwitchReducedMode::enter($reason));
+    expect($result->data)->toMatchArray(['switched' => false, 'mode' => 'active', 'reason' => null, 'version' => $before->version])
+        ->and(CompanyActions::events($company, 'company.reduced_mode_switched'))->toBe([]);
+})->with([PaymentFailedReason::NAME, TrialEndReason::NAME]);

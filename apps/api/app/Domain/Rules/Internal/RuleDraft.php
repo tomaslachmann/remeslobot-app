@@ -3,8 +3,10 @@
 namespace App\Domain\Rules\Internal;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\SigningDevice;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\ComposesSentence;
+use App\Domain\Rules\Kinds\RequiresSignedConsent;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleOrigin;
@@ -16,7 +18,7 @@ use Illuminate\Support\Str;
 /**
  * Ověřený vstup nové verze dohody: druh a rozsah z registrů, parametry podle druhu, rozsah, na
  * kterém druh smí platit, původ a kanonická věta. Druh, který větu skládá sám ({@see ComposesSentence}), ji
- * složí z ověřených parametrů a věta volajícího se nečte.
+ * složí z ověřených parametrů a věta volajícího se nečte. Nese i otisk klíče, kterým řemeslník dohodu podepsal (#1617).
  */
 final readonly class RuleDraft
 {
@@ -31,13 +33,16 @@ final readonly class RuleDraft
         public string $sentence,
         public RuleOrigin $origin,
         public ?string $originRef,
+        public ?string $signedKeyFingerprint,
     ) {}
 
     /**
+     * `$signedBy` je zařízení, jehož podpis `Actions::run` ověřil; bez něj je dohoda nepodepsaná.
+     *
      * @throws Rejection
      * @throws ModelNotFoundException člověk nebo zakázka rozsahu z jiné firmy (404)
      */
-    public static function from(AgreeRule $command, string $companyId): self
+    public static function from(AgreeRule $command, string $companyId, ?SigningDevice $signedBy = null): self
     {
         $kind = app(RuleKinds::class)->get($command->kind);
         $scope = app(ScopeTypes::class)->get($command->scopeType);
@@ -65,12 +70,31 @@ final readonly class RuleDraft
             $sentence,
             $origin,
             $command->originRef === null ? null : strtolower($command->originRef),
+            $signedBy?->keyFingerprint,
         );
     }
 
     /**
+     * Musí dohodu druhu `$kind` s ověřenými parametry `$params` podepsat zařízení ({@see RequiresSignedConsent})?
+     *
+     * @param  array<string, mixed>  $params
+     */
+    public static function needsSignature(RuleKind $kind, array $params): bool
+    {
+        return $kind instanceof RequiresSignedConsent && $kind->requiresSignature($params);
+    }
+
+    /** @throws Rejection `signature_required` dohoda, která podpis chce, ho nemá */
+    public function requireSignature(): void
+    {
+        if ($this->signedKeyFingerprint === null && self::needsSignature($this->kind, $this->params)) {
+            throw new Rejection('signature_required', 'Tuhle dohodu musíš potvrdit Face ID nebo kódem telefonu.');
+        }
+    }
+
+    /**
      * Táž dohoda na jiném rozsahu téhož typu (sloučení lidí, #1111): druh, parametry i kanonická věta
-     * zůstanou, mění se jen ID rozsahu a původ.
+     * zůstanou i s podpisem, mění se jen ID rozsahu a původ.
      */
     public static function movedTo(RuleVersion $version, string $scopeId, RuleOrigin $origin, string $originRef): self
     {
@@ -85,6 +109,7 @@ final readonly class RuleDraft
             $version->canonical_sentence,
             $origin,
             $originRef,
+            $version->signed_key_fingerprint,
         );
     }
 }

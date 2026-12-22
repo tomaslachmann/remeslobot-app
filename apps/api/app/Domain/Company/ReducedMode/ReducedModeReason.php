@@ -10,6 +10,9 @@ use App\Support\Registry\Named;
  */
 interface ReducedModeReason extends Named
 {
+    /** Vstup z tohoto důvodu vyžaduje zapnuté platby předplatného. */
+    public function fromSubscription(): bool;
+
     /**
      * Úsporný režim kvůli útratě za model (tvrdý strop, ADR 0042). Stav stropu útraty je v něm
      * `Hard` a začátkem dalšího kalendářního měsíce v pásmu firmy se firma sama vrátí do stavu

@@ -3,22 +3,22 @@
 use Tests\Support\Arch\RegistryModules;
 
 /*
- * Tarify a období platby jsou moduly v registrech (CLAUDE.md: varianty jako moduly). Jádro
+ * Tarify, období a režimy plateb jsou moduly v registrech (CLAUDE.md: varianty jako moduly). Jádro
  * předplatného nezná jejich jména ani třídy; moduly zná jen service provider.
  */
 const SUBSCRIPTIONS_DIR = 'app/Domain/Subscriptions';
 
-const SUBSCRIPTIONS_REGISTRIES = ['Plans', 'Periods'];
+const SUBSCRIPTIONS_REGISTRIES = ['Plans', 'Periods', 'Payments'];
 
-test('jádro předplatného nezná jména tarifů ani období platby', function () {
+test('jádro předplatného nezná jména tarifů, období ani režimů plateb', function () {
     $names = RegistryModules::names(SUBSCRIPTIONS_DIR, SUBSCRIPTIONS_REGISTRIES);
 
-    expect($names)->toContain('assistant', 'month', 'year')
+    expect($names)->toContain('assistant', 'month', 'year', 'pilot', 'live')
         ->and(RegistryModules::literalsInCore(SUBSCRIPTIONS_DIR, SUBSCRIPTIONS_REGISTRIES, $names))->toBe([]);
 });
 
 /*
- * Zvenku modul předplatného jeho tarify a období nezná: výchozí předplatné nové firmy dává
+ * Zvenku modul předplatného jeho tarify, období ani režimy plateb nezná: výchozí předplatné nové firmy dává
  * jediný vstup `StartSubscription::forNewCompany()`.
  */
 $subscriptionModules = [];
@@ -29,7 +29,7 @@ foreach (SUBSCRIPTIONS_REGISTRIES as $registry) {
     }
 }
 
-test('modul předplatného má tarify i období platby jako moduly', function () use ($subscriptionModules) {
+test('modul předplatného má tarify, období a režimy plateb jako moduly', function () use ($subscriptionModules) {
     expect($subscriptionModules)->toContain('App\Domain\Subscriptions\Plans\Assistant', 'App\Domain\Subscriptions\Periods\Month');
 });
 

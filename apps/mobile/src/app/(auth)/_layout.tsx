@@ -5,7 +5,7 @@ import { backOnlyHeader } from '@/ui/screen/stackOptions';
 export const unstable_settings = { anchor: 'index' };
 
 /**
- * Nepřihlášený uživatel: uvítání, telefon s kódem, Apple a Google, souhlasy při registraci
+ * Nepřihlášený uživatel: uvítání, telefon s kódem a e-mailem, Apple a Google, souhlasy při registraci
  * a dokument k přečtení, který souhlasy otevřou (#178).
  */
 export default function AuthLayout() {
@@ -15,6 +15,7 @@ export default function AuthLayout() {
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="phone" />
         <Stack.Screen name="code" />
+        <Stack.Screen name="email" />
         <Stack.Screen name="consents" />
         <Stack.Screen name="document" />
       </Stack>

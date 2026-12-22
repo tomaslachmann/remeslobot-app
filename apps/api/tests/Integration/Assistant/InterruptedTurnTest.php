@@ -17,8 +17,8 @@ use Tests\Support\Conversations;
 use Tests\Support\ModelCallRecords;
 
 /*
- * Přerušený stream v tahu řemeslníka (#83): kus textu mu už odešel, takže se volání samo nezopakuje a tah dokončí
- * další pokus jobu. Řemeslník dostane jednu odpověď se zpožděním, ne chybu ani předání.
+ * Přerušený stream v tahu řemeslníka (#83): kus odpovědi už převzalo relé streamu (`TurnRelay`), takže se volání samo
+ * nezopakuje a tah dokončí další pokus jobu. Řemeslník dostane jednu odpověď se zpožděním, useknutý text ani předání ne.
  */
 
 uses(CleanDatabase::class);
@@ -43,7 +43,8 @@ it('stream přerušený uprostřed textu dokončí další pokus jobu: jedna odp
     $job = new RunAssistantTurn($scene->company->id, ConversationTurnSubject::NAME, $scene->workerId, AssistantMode::Tradesman);
 
     expect(fn () => $job->handle(app(AssistantTurns::class)))->toThrow(TurnFailed::class)
-        ->and(RecordingStream::messages())->toContain('text_delta:Ahoj, co pro te', 'error:provider');
+        // Useknutý text relé zahodí, aplikace se dozví jen konec volání.
+        ->and(RecordingStream::messages())->toBe(['error:provider']);
     $job->handle(app(AssistantTurns::class));
 
     $answers = array_values(array_filter(TradesmanTurns::entries($scene), fn (array $entry) => $entry[0] === 'text_assistant'));

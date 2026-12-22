@@ -231,11 +231,11 @@ final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakes
     }
 
     /** Říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, odpovědí myšlení nebudí. */
-    public function answerWakesThinking(array $payload): bool
+    public function answerWakesThinking(array $payload, array $answer): bool
     {
         $content = $this->contents->tryOf($payload);
 
-        return $content instanceof AnswerWakesThinking && $content->answerWakesThinking($payload);
+        return $content instanceof AnswerWakesThinking && $content->answerWakesThinking($payload, $answer);
     }
 
     /** Říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, volbu nevykládají. */

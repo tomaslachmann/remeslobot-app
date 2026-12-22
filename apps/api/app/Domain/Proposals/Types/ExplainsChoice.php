@@ -3,9 +3,9 @@
 namespace App\Domain\Proposals\Types;
 
 /**
- * Karta, jejíž volba sama neříká, co znamená (#1522, živá zkouška #2218): hodnotu `discard` u poznámky zákazníka
- * o penězích Bára četla jako „nepřipomínej“. Volba proto do složky nejde jako holá hodnota, ale jako fakt, co jí
- * řemeslník rozhodl a co ne. Schopnost má druh návrhu, který ji předá obsahu karty, i obsah sám (stejně jako
+ * Karta, jejíž volba sama neříká, co znamená a co se jí stalo (#1522, živá zkouška #2218: holou hodnotu volby Bára
+ * četla po svém). Volba proto do složky nejde jako holá hodnota, ale jako fakt, co jí řemeslník rozhodl a co se tím
+ * provedlo: u otázky na platbu třeba, že schválená připomínka odejde sama. Schopnost má druh návrhu, který ji předá obsahu karty, i obsah sám (stejně jako
  * {@see CarriesCustomerWords}); kdo ji nemá, volbu nevykládá. Jádro se podle druhu ani podle volby nevětví, jen se ptá.
  */
 interface ExplainsChoice

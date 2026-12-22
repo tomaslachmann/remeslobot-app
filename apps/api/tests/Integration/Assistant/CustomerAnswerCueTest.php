@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\JobCustomerRoom;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
@@ -42,8 +43,9 @@ use Tests\Support\Rooms;
  * | Situace | Výsledek |
  * |---|---|
  * | otázka z tahu zákazníka, odpověď se předává | podnět `event` k místnosti; myšlení až po navazujícím tahu (níž, celá cesta `LearnCompanyServicesTest`) |
- * | poznámka od zákazníka z jeho tahu („Zahodit“), která není o penězích | podnět ne, myšlení ne (odpověď se nepředává) |
- * | poznámka od zákazníka o penězích (s příznakem i bez něj), jakákoli odpověď | podnět `event` k místnosti: držela připomínku platby (#1522) |
+ * | poznámka od zákazníka z jeho tahu, i o penězích | podnět ne, myšlení ne (odpověď se nepředává, připomínky neovlivňuje, #1522) |
+ * | otázka na platbu: „Nezaplatil, připomeň“, „Zaplatil“ bez faktury, vlastní slova | podnět `event` k místnosti (#1522) |
+ * | otázka na platbu: „Zatím nepřipomínat“ | podnět ne: není co dělat |
  * | oznámení z tahu zákazníka | podnět ne, myšlení ne |
  * | žádost o termín z tahu zákazníka: prosté potvrzení / jiný čas (`propose`) | potvrzení podnět z vyřízení karty nezaloží (odpověď se nepředává), jiný čas ano |
  * | myšlení probuzené odpovědí z tahu zákazníka | podklad `tradesman_words` dostane taky: slova řemeslníka smí Bára zopakovat kdykoli (#1989) |
@@ -67,6 +69,9 @@ beforeEach(function () {
     $this->room = ReplyTurns::room($this->company);
     $this->tradesman = Proposals::tradesman($this->company);
 });
+
+/** Předání z tahu se zákazníkem bez tématu; test si téma doplní. */
+const CUSTOMER_ANSWER_HANDOFF = ['kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => '0190a0a0-0000-7000-8000-000000000001', 'pending_tools' => [], 'customer_notified' => true];
 
 /** Karta `$type` s obsahem `$payload` z tahu `$mode` nad místností, zodpovězená `$answer`; vrátí ID karty. */
 function customerAnswered(Company $company, string $room, string $tradesman, AssistantMode $mode, string $type, array $payload, array $answer): string
@@ -105,17 +110,25 @@ it('odpověď z tahu zákazníka, která se nepředává, myšlení nebudí', fu
     'oznámení' => ['notice', ['text' => 'Novák poslal fotky koupelny.'], ['acknowledged' => true]],
 ]);
 
-it('odpověď na poznámku zákazníka o penězích budí myšlení nad místností, ať řemeslník odpoví cokoli (#1522)', function (array $flag, array $answer) {
-    $card = customerAnswered($this->company, $this->room, $this->tradesman, AssistantMode::Customer, 'question', ['kind' => 'customer_note', 'text' => 'Platil jsem hotově.', ...$flag], $answer);
+it('odpověď na otázku na platbu budí myšlení nad místností, jen když po ní zbývá co udělat (#1522)', function (array $answer, bool $cues) {
+    $payload = [...CUSTOMER_ANSWER_HANDOFF, 'topic_kind' => 'payment', 'payment' => ['said_at' => '2026-11-18T09:00:00+00:00']];
+    $card = customerAnswered($this->company, $this->room, $this->tradesman, AssistantMode::Customer, 'question', $payload, $answer);
 
-    expect(Proposals::settledCue($this->company, $card)?->only(['subject_type', 'subject_id', 'kind']))->toBe(['subject_type' => 'room', 'subject_id' => $this->room, 'kind' => CueKind::Event]);
+    expect(Proposals::settledCue($this->company, $card)?->only(['subject_type', 'subject_id', 'kind']))->toBe($cues ? ['subject_type' => 'room', 'subject_id' => $this->room, 'kind' => CueKind::Event] : null);
 })->with([
-    'o penězích' => [['about_money' => true]],
-    'bez příznaku (před #989)' => [[]],
-])->with([
+    'Nezaplatil, připomeň' => [['option' => PaymentChoices::REMIND], true],
+    'Zaplatil bez faktury na kartě' => [['option' => PaymentChoices::PAID], true],
+    'vlastní slova' => [['text' => 'Pošle to v pátek, do té doby ho nech.'], true],
+    'Zatím nepřipomínat' => [['option' => PaymentChoices::HOLD], false],
+]);
+
+it('odpověď na poznámku zákazníka o penězích myšlení nebudí: připomínky neovlivňuje (#1522)', function (array $answer) {
+    $card = customerAnswered($this->company, $this->room, $this->tradesman, AssistantMode::Customer, 'question', ['kind' => 'customer_note', 'text' => 'Platil jsem hotově.', 'about_money' => true], $answer);
+
+    expect(Proposals::settledCue($this->company, $card))->toBeNull();
+})->with([
     'vlastní slova' => [['text' => 'Nezaplatil, připomeň mu to.']],
     'Zahodit' => [['option' => 'discard']],
-    'Zapamatovat' => [['option' => 'remember']],
 ]);
 
 it('žádost o termín z tahu zákazníka: prosté potvrzení myšlení nebudí, jiný čas ano', function (string $option, bool $cues) {

@@ -25,7 +25,7 @@ use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
 use App\Domain\Documents\PersonMerge\DocumentsMergeStep;
 use App\Domain\Documents\Rechecks\InvoiceStillOpen\InvoiceStillOpenRecheck;
-use App\Domain\Documents\Rechecks\MoneyNoteWaiting\MoneyNoteWaitingRecheck;
+use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
 use App\Domain\Documents\Rendering\RenderIssuedDocuments;
 use App\Domain\Documents\Story\DocumentStory;
 use App\Domain\Documents\Story\Sources\CreditNoteSource;
@@ -77,7 +77,7 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([InvoiceIssuedTemplate::class, CreditNoteIssuedTemplate::class], RoomsServiceProvider::TEMPLATES);
         // Připomínka platby faktury (#53) a její přeověření před odesláním: zaplacené se nepřipomíná a poznámka zákazníka o penězích má přednost (#1522).
         $this->app->tag([InvoiceReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
-        $this->app->tag([InvoiceStillOpenRecheck::class, MoneyNoteWaitingRecheck::class], RoomsServiceProvider::RECHECKS);
+        $this->app->tag([InvoiceStillOpenRecheck::class, PaymentQuestionRecheck::class], RoomsServiceProvider::RECHECKS);
         // Jejich věcný předmět e-mailu: druh dokladu, číslo a zakázka (#2007), u připomínky číslo faktury (#53).
         $this->app->tag([InvoiceIssuedSubject::class, CreditNoteIssuedSubject::class, InvoiceReminderSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
         // Doklady bez zakázky přejdou při sloučení lidí na výsledného člověka (koncepty #1885, vystavené #1882).

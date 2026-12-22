@@ -23,12 +23,15 @@ final class DecisionTopic
 
     public const string WORK_DATE = 'work_date';
 
+    /** Zákazník se ozval k úhradě nezaplacené faktury: zaplatil, zaplatí později, pošle část (#1522). */
+    public const string PAYMENT = 'payment';
+
     public const string OTHER = 'other';
 
     /** Témata, kde je každé jedno rozhodnutí: k jednomu čeká nejvýš jedna karta. */
-    public const array KEYED = [self::DISCOUNT, self::COMPLAINT, self::WORK_DATE];
+    public const array KEYED = [self::DISCOUNT, self::COMPLAINT, self::WORK_DATE, self::PAYMENT];
 
-    public const array TOPICS = [self::DISCOUNT, self::COMPLAINT, self::WORK_DATE, self::OTHER];
+    public const array TOPICS = [self::DISCOUNT, self::COMPLAINT, self::WORK_DATE, self::PAYMENT, self::OTHER];
 
     /**
      * Téma z pole obsahu, nebo `null`, když ho obsah nenese, nebo je to `other`.

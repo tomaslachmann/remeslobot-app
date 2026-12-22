@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Domain\Assistant\Context\Dossier\Observations\AnsweredMoneyNotes;
+namespace App\Domain\Assistant\Context\Dossier\Observations\AnsweredPaymentQuestions;
 
 use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\Observations\ObservationSource;
-use App\Domain\Proposals\CustomerMoneyNotes;
+use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ExplainsChoice;
@@ -15,26 +15,25 @@ use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
- * Postřeh „co řemeslník odpověděl na poznámku zákazníka o penězích“ (#1522, review #2218 S1): poznámka držela připomínku
- * platby a zařazená připomínka se po ní zahodila, ať odpověděl cokoli. Jestli připomenout znovu, rozhodne Bára podle
- * jeho odpovědi; bez ní by po „ano, zaplatil“ připomněla zákazníkovi, kterému řemeslník platbu potvrdil. Že jde
- * o poznámku o penězích, říká jméno části a pravidlo {@see CustomerMoneyNotes}. Řádek nese jeho slova (`answer`: co napsal do
- * karty nebo řekl v rozhovoru), zkrácená jako zprávy složky, a u volby fakt, co jí rozhodl a co ne (`choice`,
- * {@see ExplainsChoice}): holou hodnotu `discard` četla Bára jako „nepřipomínej“ (živá zkouška #2218). Slova zákazníka
- * tu nejsou a kód odpověď nečte, jen vybírá pole.
+ * Postřeh „co řemeslník odpověděl na otázku, jestli zákazník zaplatil“ (#1522): otázka na platbu držela připomínku
+ * platby ({@see CustomerPaymentQuestions}). Co odpovědí rozhodl, najde Bára tady, i když se nad zákazníkem zamyslí až
+ * později: bez toho by po „Zatím nepřipomínat“ připomněla znovu. Řádek nese jeho slova (`answer`: co napsal do karty
+ * nebo řekl v rozhovoru), zkrácená jako zprávy složky, a u volby fakt, co jí rozhodl a co se tím stalo (`choice`,
+ * {@see ExplainsChoice}). Slova zákazníka tu nejsou a kód odpověď nečte, jen vybírá pole.
  *
- * Poznámka visí u místnosti zákazníka, a tak ji dostane složka místnosti i složka zakázky toho zákazníka (ve
+ * Otázka visí u místnosti zákazníka, a tak ji dostane složka místnosti i složka zakázky toho zákazníka (ve
  * `settled_cards` zakázky není). Složka firmy ne: porada připomínky jednotlivých zákazníků neřeší.
  *
- * TODO(#746): eval, že po „ano, zaplatil“ Bára znovu nepřipomene a po „nezaplatil“ ano.
+ * TODO(#746): eval, že po „Zatím nepřipomínat“ Bára znovu nepřipomene a po „Nezaplatil, připomeň“ bez čekající
+ * připomínky ji připraví.
  *
  * @phpstan-import-type Observation from ObservationSource
  */
-final readonly class AnsweredMoneyNotes implements ObservationSource
+final readonly class AnsweredPaymentQuestions implements ObservationSource
 {
-    public const string NAME = 'answered_customer_money_notes';
+    public const string NAME = 'answered_payment_questions';
 
-    public function __construct(private SettledCards $cards, private ProposalTypes $types, private CustomerMoneyNotes $moneyNotes) {}
+    public function __construct(private SettledCards $cards, private ProposalTypes $types, private CustomerPaymentQuestions $questions) {}
 
     public function name(): string
     {
@@ -46,7 +45,7 @@ final readonly class AnsweredMoneyNotes implements ObservationSource
         if ($focus['room_id'] === null) {
             return [];
         }
-        $answered = $this->moneyNotes->answeredIn($focus['room_id'])
+        $answered = $this->questions->answeredIn($focus['room_id'])
             ->where('settled_at', '>=', $since->format('Y-m-d H:i:s.uP'))
             ->orderByDesc('settled_at')->orderByDesc('id');
 

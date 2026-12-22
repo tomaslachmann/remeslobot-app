@@ -30,7 +30,7 @@ use Illuminate\Database\Eloquent\Collection;
  * (#53) by chtěla starou částku: Bára ji stáhne, ať řemeslník neschvaluje, co neodejde (živá zkouška #2074). Platí totéž
  * pravidlo jako při schválení karty ({@see TemplateDraft::outdated()}): šablona z aktuální faktury musí vyjít přesně
  * jako text na kartě; karta, se kterou se nic nestalo (platba jiné faktury, storno, po kterém zbývá totéž), čeká dál,
- * i když ji drží poznámka zákazníka o penězích (#1522).
+ * i když ji drží otázka na platbu (#1522).
  * Zaplacenou fakturu nabídka znovu nepřipomene, s novým zbytkem ji Bára může poslat hned (karta už nečeká).
  *
  * Stažení nese důvod ({@see InvoiceChangedWithdrawal}) za toho, kdo změnu zapsal: Bára to uvidí v jeho rozhovoru v dalším

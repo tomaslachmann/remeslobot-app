@@ -29,8 +29,8 @@ use App\Domain\Proposals\WithdrawnBy;
  *   bod 2): navazující tah zákazníka ji předá, ale učit se nesmí, a tak se nad místností zamyslí Hlídač, jestli
  *   z ní nenabídne zapamatování. Je to tatáž odpověď, kterou složka ukáže jako postřeh (#1216). Myšlení počká, než
  *   navazující tah skončí; to hlídá stráž podnětů `follow_up_pending` v modulu Hlídače, ne tahle událost.
- * - odpověď, o které to řekne sama karta ({@see AnswerWakesThinking}, #1522): poznámka zákazníka o penězích držela
- *   připomínku platby, po odpovědi se Bára nad zákazníkem zamyslí znovu. Odpověď najde ve složce, kód ji nečte.
+ * - odpověď, o které to řekne sama karta ({@see AnswerWakesThinking}, #1522): otázka, jestli zákazník zaplatil, držela
+ *   připomínku platby, po odpovědi se Bára nad zákazníkem zamyslí znovu. Odpověď najde ve složce.
  * Odpověď na jinou otázku z rozhovoru se zákazníkem nebo s řemeslníkem už navazující tah budí sama, podnět by byl
  * druhé volání modelu. Stažený jen tehdy, když ho stáhl člověk (zakladatel
  * 8. 11. 2026 v PR #675): když parťák sám stáhne nebo nahradí svou otázku (`SupersedeProposal`,
@@ -108,7 +108,7 @@ final class ProposalSettled implements Cueing
     {
         $type = app(ProposalTypes::class)->find($proposal->type);
         $awaited = $type instanceof AnswerCuesThinkingType && $proposal->turn_id !== null && app(TurnOrigins::class)->fromThinking($proposal->turn_id);
-        $wakes = $type instanceof AnswerWakesThinking && $type->answerWakesThinking($proposal->payload);
+        $wakes = $type instanceof AnswerWakesThinking && $type->answerWakesThinking($proposal->payload, $proposal->answer ?? []);
 
         return $awaited || $wakes || app(RelayedAnswers::class)->toCustomer($proposal);
     }

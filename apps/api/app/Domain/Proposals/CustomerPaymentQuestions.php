@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Domain\Proposals;
+
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Otázky řemeslníkovi „zákazník se ozval k platbě“ (#1522), jak je smí číst zbytek aplikace: připomínka platby, její
+ * přeověření před odesláním a složka Hlídače se ptají tady a třídu obsahu karty neznají. Která karta je otázka na
+ * platbu, drží obsah karty sám. Čte ve firmě volajícího.
+ */
+interface CustomerPaymentQuestions
+{
+    /** Čeká u zákazníka z místnosti `$roomId` (i ve sloučených) otázka na platbu na odpověď řemeslníka? */
+    public function waitIn(string $roomId): bool;
+
+    /** Vznikla u zákazníka z místnosti `$roomId` otázka na platbu od okamžiku `$since`, ať ji řemeslník mezitím vyřídil jakkoli? */
+    public function raisedSince(string $roomId, DateTimeInterface $since): bool;
+
+    /**
+     * Na které otázky na platbu z místnosti `$roomId` (i sloučených) řemeslník odpověděl. Dotaz si volající omezí a
+     * seřadí sám.
+     *
+     * @return Builder<Proposal>
+     */
+    public function answeredIn(string $roomId): Builder;
+}

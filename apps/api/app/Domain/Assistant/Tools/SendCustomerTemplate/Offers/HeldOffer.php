@@ -6,7 +6,7 @@ use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 
 /**
  * Nabídka šablony, kterou může něco dočasně podržet, i když její tvrzení platí (#1522: připomínka platby čeká, až
- * řemeslník vyřídí poznámku zákazníka o penězích). Až důvod pomine, jde poslat beze změny. Jádro nástroje se podle
+ * řemeslník odpoví na otázku, jestli zákazník zaplatil). Až důvod pomine, jde poslat beze změny. Jádro nástroje se podle
  * šablony nevětví, jen se zeptá, jestli ji nabídka má, jako u {@see LinkedOffer}.
  *
  * @phpstan-import-type Focus from DossierSubject

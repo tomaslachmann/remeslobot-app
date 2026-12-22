@@ -4,7 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\Context\Dossier\Observations\AnsweredMoneyNotes\AnsweredMoneyNotes;
+use App\Domain\Assistant\Context\Dossier\Observations\AnsweredPaymentQuestions\AnsweredPaymentQuestions;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
@@ -15,7 +15,6 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CardConversation;
-use App\Domain\Proposals\CustomerMoneyNotes;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
@@ -285,23 +284,24 @@ it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a k
     'předání: jeho slova' => ['handoff', SENTENCE_HANDOFF, null, AnswerCardTool::NOT_BY_SENTENCE],
 ]);
 
-it('poznámku zákazníka o penězích vyřídí jeho věta, možností i vlastními slovy, a připomínku pak nedrží', function (?array $choice, ?string $command) {
+it('poznámku zákazníka vyřídí jeho věta, možností i vlastními slovy (#1522)', function (?array $choice, ?string $command) {
     // Poznámka je z tahu se zákazníkem jako ve skutečnosti: výsledek karty z místnosti jde tomu, kdo ji vyřídil.
     $turn = Turns::finished($this->company, AssistantMode::Customer, $this->room);
-    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'customer_note', 'text' => 'Platil jsem hotově.', 'about_money' => true], $this->room, turnId: $turn)));
-    $waits = fn (): bool => CompanyContext::run($this->company->id, fn () => app(CustomerMoneyNotes::class)->waitIn($this->room));
-    expect($waits())->toBeTrue();
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'customer_note', 'text' => 'Platím vždy hotově.', 'about_money' => true], $this->room, turnId: $turn)));
 
-    $results = SentenceAnswers::turn($this, $this->scene, 'Nezaplatil, připomeň mu to.', sentenceChoice($card, 'Nezaplatil, připomeň mu to', $choice));
+    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, to si pamatuj.', sentenceChoice($card, 'Jo, to si pamatuj', $choice));
 
     expect($results[0][1])->toBeFalse()
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Answered)
         ->and(SentenceAnswers::command($this->company, $card)[0])->toBe($command)
-        ->and($waits())->toBeFalse()
-        // Výsledek dostal rozhovor, ve kterém to řekl: myšlení odpověď na poznámku o penězích podruhé nebudí.
+        // Poznámka je jen o paměti: odpověď na ni myšlení nebudí a mezi odpověďmi o platbě ve složce není.
         ->and(Proposals::settledCue($this->company, $card))->toBeNull()
-        // Ve složce jsou jeho slova, i když z nich Bára vybrala možnost.
-        ->and(array_column(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'][AnsweredMoneyNotes::NAME], 'answer'))->toBe(['Nezaplatil, připomeň mu to']);
+        ->and(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'])->not->toHaveKey(AnsweredPaymentQuestions::NAME);
+})->with([
+    'zapamatovat' => [['option' => 'remember'], 'remember_customer_note'],
+    'zahodit' => [['option' => 'discard'], null],
+    'jeho slova' => [null, null],
+]);
 })->with([
     'zapamatovat' => [['option' => 'remember'], 'remember_customer_note'],
     'zahodit' => [['option' => 'discard'], null],

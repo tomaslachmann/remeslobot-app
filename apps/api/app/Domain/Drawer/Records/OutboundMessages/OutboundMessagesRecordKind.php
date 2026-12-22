@@ -16,6 +16,7 @@ use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Time\IsoTimeRange;
 use Illuminate\Database\Eloquent\Builder;
@@ -127,6 +128,7 @@ final readonly class OutboundMessagesRecordKind implements NothingToExclude, Rec
             'address' => $address->toString(),
             'state' => $message->status?->value,
             'status_reason' => $message->status_reason,
+            'why_not_sent' => StopFacts::why($message->status_reason),
             'channel' => $message->channel,
             'body' => $message->body,
             'written_by' => $message->author_kind->value,

@@ -69,8 +69,8 @@ final class EvalsServiceProvider extends ServiceProvider
         // starší čekající návrhy, rozhodnuté karty a vrácené zprávy nad místností ze zpráv, Minule až po zprávách, změny po Minule,
         // podnět až nad hotovou složkou.
         $this->app->tag([
-            MemberFixture::class, ProfileFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class, CostsFixture::class, JobSubjectFixture::class, MemoriesFixture::class,
-            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
+            MemberFixture::class, ProfileFixture::class, CalendarFixture::class, PeopleFixture::class, JobsFixture::class, CostsFixture::class, MemoriesFixture::class,
+            AppointmentsFixture::class, HoldsFixture::class, MessagesFixture::class, TradesmanMessagesFixture::class, JobSubjectFixture::class, WaitingFixture::class, DecidedFixture::class, ReturnedFixture::class,
             SeenFixture::class, ChangesFixture::class, CueFixture::class,
         ], self::FIXTURES);
         $this->app->tag([LastMessageCheck::class, AiDisclosureCheck::class, DatabaseCheck::class, JudgeCheck::class, ChangeSentenceCheck::class], self::OUTCOMES);

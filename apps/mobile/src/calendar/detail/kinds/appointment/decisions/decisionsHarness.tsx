@@ -82,7 +82,12 @@ export async function open(world: World) {
 
   const listInvalidated = () => client.getQueryState(proposalsKey(me.id, COMPANY))?.isInvalidated;
 
-  return { screen, answers, reads, listInvalidated, lists: () => server.requests.filter(({ path }) => path === PROPOSALS).length };
+  const refreshCards = async () => {
+    await act(async () => client.invalidateQueries({ queryKey: proposalsKey(me.id, COMPANY) }));
+    await pass();
+  };
+
+  return { screen, answers, reads, listInvalidated, refreshCards, lists: () => server.requests.filter(({ path }) => path === PROPOSALS).length };
 }
 
 export const world = (changes: Partial<World> = {}): World => ({ appointment: waitingAppointment, cards: [request('p-1')], answer: () => ANSWERED, ...changes });

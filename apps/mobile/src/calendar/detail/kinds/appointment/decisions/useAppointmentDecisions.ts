@@ -8,7 +8,7 @@ import type { OpenProposal, ProposalAnswer } from '@/conversation/proposals/prop
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { DrawerRead } from '@/drawer/source/useDrawerRead';
 import { announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
-import type { DetailDecision } from '../../../DetailSheet';
+import type { DetailDecision, DetailNotice } from '../../../DetailSheet';
 import type { AppointmentData } from '../appointmentContent';
 import type { AppointmentDecision } from './appointmentDecision';
 import { appointmentDecisions } from './appointmentDecisions';
@@ -32,8 +32,8 @@ const reasonOf = ({ code, message, successorId }: Rejection, decision: Appointme
 export type AppointmentDecisions = {
   /** Tlačítka rozhodnutí; prázdné, když o termínu žádná karta nečeká. */
   readonly decisions: readonly DetailDecision[];
-  /** Proč rozhodnutí neprošlo, nebo že se v termínu zatím neukázalo; jinak `null`. */
-  readonly notice: string | null;
+  /** Proč rozhodnutí neprošlo, že se v termínu zatím neukázalo, nebo že je předané Báře; jinak `null`. */
+  readonly notice: DetailNotice | null;
   /** Rozhodnutí odsud se v termínu už ukázalo: čtečka řekne nový stav. */
   readonly settled: boolean;
 };
@@ -45,16 +45,11 @@ export type AppointmentDecisions = {
  * na řemeslníka čeká; do té doby tlačítko pracuje. Totéž po výpadku, po kterém karta zmizela: odpověď mohla dorazit.
  * Odmítnutí nic neprovedlo: detail hned řekne proč. Po každém neúspěchu termín přečte jednou znovu (zákazník ho mohl
  * v portálu přesunout).
- * Rozhodnutí, které termín samo nezmění (`handedOver`, „Jiný čas“ #608), na termín nečeká: po odeslání se detail zavře
- * a pokračuje se v rozhovoru. Věty o výsledku dodá modul rozhodnutí. Neúspěch, který přijde až po ručním zavření
- * detailu, řekne aspoň čtečka.
+ * Rozhodnutí, které termín samo nezmění (`handedOver`, „Jiný čas“ #608), na termín nečeká: detail po odeslání zůstane
+ * otevřený a místo tlačítek řekne, že pokračuje Bára v rozhovoru. Věty o výsledku dodá modul rozhodnutí. Neúspěch, který
+ * přijde až po ručním zavření detailu, řekne aspoň čtečka.
  */
-export function useAppointmentDecisions(
-  companyId: string,
-  appointmentId: string,
-  { data, loading, retry }: DrawerRead<AppointmentData>,
-  onClose: () => void,
-): AppointmentDecisions {
+export function useAppointmentDecisions(companyId: string, appointmentId: string, { data, loading, retry }: DrawerRead<AppointmentData>): AppointmentDecisions {
   const client = useQueryClient();
   const online = useOnline();
   const { card, source, key } = useRequestCard(companyId, appointmentId);
@@ -77,12 +72,8 @@ export function useAppointmentDecisions(
     source
       .target(asked)
       .answer(answer, requestKey.headers())
-      .then(() => {
-        if (decision.handedOver === null) return;
-        if (attached.current) onClose();
-        // Až po zavření a ve frontě: přesun fokusu do rozhovoru by větu řečenou předem mohl utnout.
-        announceAfterSpeech(decision.handedOver);
-      })
+      // Klidný proužek se sám neohlašuje; ve frontě, protože ťuknuté tlačítko zmizí a čtečka přesune fokus.
+      .then(() => (decision.handedOver === null ? undefined : announceAfterSpeech(decision.handedOver)))
       .catch((failure: unknown) => {
         // TODO(#604): neúspěch po ručním zavření detailu řekne jen čtečka. Pro oko zůstává čekající karta v rozhovoru;
         // věta u ní potřebuje, aby stav karty (`failure` v `useProposals`) šel nastavit i odsud.
@@ -99,9 +90,9 @@ export function useAppointmentDecisions(
   const waiting = data?.state === 'awaiting_tradesman';
   const maybeDone = isSuccess || isTemporaryFailure(error);
   const answered = waiting && sent !== null && !isPending && ((card === null && maybeDone) || (isSuccess && card?.id === sent.card.id));
-  // Po výpadku odpověď mohla dorazit; předané rozhodnutí se v termínu neukáže, tak na něj detail nečeká a rovnou to řekne.
-  const unsure = answered && !isSuccess && sent.decision.handedOver !== null;
-  const settling = answered && !unsure;
+  // Předané rozhodnutí se v termínu neukáže, detail na něj nečeká a rovnou řekne, že je u Báry, nebo že po výpadku mohlo dorazit.
+  const handedOver = answered ? sent.decision.handedOver : null;
+  const settling = answered && handedOver === null;
 
   useEffect(() => {
     if (!settling || late || loading) return;
@@ -140,11 +131,18 @@ export function useAppointmentDecisions(
     return [{ label, icon, variant, hint: online ? hint : offlineMessage, busy, disabled: !online || (working && !busy), onPress: () => choose({ decision, card: shown, answer }) }];
   };
   const failure = isRejection(error) ? reasonOf(error, sent?.decision) : null;
-  const gaveUp = unsure || (settling && late);
+  const warning = (message: string | null): DetailNotice | null => (message === null ? null : { kind: 'warning', message });
+  const outcome = (): DetailNotice | null => {
+    if (handedOver !== null && isSuccess) return { kind: 'info', message: handedOver };
+    if (handedOver !== null || (settling && late)) return warning(sent?.decision.unseen ?? null);
+
+    return null;
+  };
+  const concluded = outcome();
 
   return {
-    decisions: !waiting || gaveUp ? [] : appointmentDecisions.flatMap(buttonOf),
-    notice: gaveUp ? (sent?.decision.unseen ?? null) : waiting && !working ? failure : null,
+    decisions: !waiting || concluded !== null ? [] : appointmentDecisions.flatMap(buttonOf),
+    notice: concluded ?? (waiting && !working ? warning(failure) : null),
     settled: sent !== null && data !== null && !waiting,
   };
 }

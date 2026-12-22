@@ -12,8 +12,8 @@ export type AppointmentDecision = {
   readonly icon: IconName;
   readonly variant: ButtonVariantName;
   /**
-   * Rozhodnutí termín samo nezmění a pokračuje v rozhovoru: detail se po odeslání zavře a čtečka řekne tuhle větu.
-   * `null`, když se výsledek ukáže v termínu; detail pak zůstane otevřený a počká na něj.
+   * Rozhodnutí termín samo nezmění a pokračuje v rozhovoru: detail po odeslání místo tlačítek ukáže tuhle větu.
+   * `null`, když se výsledek ukáže v termínu; detail na něj pak počká.
    */
   readonly handedOver: string | null;
   /** Odpověď odešla nebo mohla odejít, ale v detailu není vidět, jak dopadla. */

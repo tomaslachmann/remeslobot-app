@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
 import { offlineMessage } from '@/connectivity/offlineTexts';
-import { DetailSheet, type DetailContent, type DetailDecision } from './DetailSheet';
+import { DetailSheet, type DetailContent, type DetailDecision, type DetailNotice } from './DetailSheet';
 import { appointmentContent } from './kinds/appointment/appointmentContent';
 import { agreedAppointment as agreed, waitingAppointment as waiting } from './kinds/appointment/appointmentFixtures';
 import type { AppointmentDecision } from './kinds/appointment/decisions/appointmentDecision';
@@ -28,6 +28,8 @@ const free: WindowData = {
 const decide = (state: Partial<DetailDecision> = {}, busy: AppointmentDecision | null = null): DetailDecision[] =>
   [confirmDecision, otherTimeDecision].map((decision) => ({ ...decision, onPress: noop, disabled: busy !== null && decision !== busy, ...state, busy: decision === busy }));
 
+const warning = (message: string): DetailNotice => ({ kind: 'warning', message });
+
 const settled = { loading: false, failure: null, retry: noop };
 
 type Props = { content: DetailContent | null; fallbackTitle?: string; failure?: string | null; loading?: boolean };
@@ -51,10 +53,11 @@ export const WaitingForYou: Story = {
 export const Confirming: Story = { name: 'Potvrzuje se', args: { content: appointmentContent(waiting, decide({}, confirmDecision)) } };
 export const AskingOtherTime: Story = { name: 'Předává se „Jiný čas“', args: { content: appointmentContent(waiting, decide({}, otherTimeDecision)) } };
 export const ConfirmOffline: Story = { name: 'Bez signálu: rozhodnutí neaktivní', args: { content: appointmentContent(waiting, decide({ disabled: true, hint: offlineMessage })) } };
-export const ConfirmFailed: Story = { name: 'Rozhodnutí neprošlo', args: { content: appointmentContent(waiting, decide(), networkFailure.message) } };
-export const ConfirmRejected: Story = { name: 'Žádost mezitím vyřízená nebo stažená, termín čeká dál', args: { content: appointmentContent(waiting, [], confirmDecision.rejected) } };
-export const ConfirmLate: Story = { name: 'Potvrzení odešlo, termín se zatím nezměnil', args: { content: appointmentContent(waiting, [], confirmDecision.unseen) } };
-export const OtherTimeUnseen: Story = { name: '„Jiný čas“ možná odešel, jisté to není', args: { content: appointmentContent(waiting, [], otherTimeDecision.unseen) } };
+export const ConfirmFailed: Story = { name: 'Rozhodnutí neprošlo', args: { content: appointmentContent(waiting, decide(), warning(networkFailure.message)) } };
+export const ConfirmRejected: Story = { name: 'Žádost mezitím vyřízená nebo stažená, termín čeká dál', args: { content: appointmentContent(waiting, [], warning(confirmDecision.rejected)) } };
+export const ConfirmLate: Story = { name: 'Potvrzení odešlo, termín se zatím nezměnil', args: { content: appointmentContent(waiting, [], warning(confirmDecision.unseen)) } };
+export const HandedOver: Story = { name: '„Jiný čas“ předaný Báře', args: { content: appointmentContent(waiting, [], { kind: 'info', message: otherTimeDecision.handedOver ?? '' }) } };
+export const OtherTimeUnseen: Story = { name: '„Jiný čas“ možná odešel, jisté to není', args: { content: appointmentContent(waiting, [], warning(otherTimeDecision.unseen)) } };
 export const WaitingWithoutCard: Story = { name: 'Návrh čeká na tebe bez karty: bez rozhodnutí', args: { content: appointmentContent(waiting) } };
 export const WaitingForCustomer: Story = { name: 'Návrh čeká na zákazníka', args: { content: appointmentContent({ ...agreed, state: 'awaiting_customer', proposed_by: 'assistant' }) } };
 export const NoAddress: Story = { name: 'Bez adresy: jen „Zavolat“', args: { content: appointmentContent({ ...agreed, job: { ...agreed.job, job_site_address: null } }) } };

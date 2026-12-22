@@ -28,8 +28,8 @@ export const calendarDetailTexts = {
   /** „Jiný čas“ (#608); popisek je společný s kartou v rozhovoru (`proposalTexts`). */
   otherTime: {
     hint: 'Bára vybere jiný čas a dá ti ho v rozhovoru k potvrzení',
-    /** Řekne čtečka, když se detail po odeslání zavře. */
-    handedOver: 'Předáno Báře. Pokračuje v rozhovoru.',
+    /** Odesláno: detail zůstane otevřený a větu ukáže i ohlásí. */
+    handedOver: 'Předáno Báře. Jiný čas ti dá v rozhovoru k potvrzení.',
     /** Vypadlo spojení nebo server skončil chybou: odpověď mohla dorazit, ale nevíme to. */
     unseen: 'Prosba o jiný čas možná odešla, jisté to není. Jak to je teď, uvidíš v rozhovoru.',
     rejected: 'Prosba o jiný čas neprošla: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.',

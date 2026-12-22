@@ -1,10 +1,12 @@
+import type { TestInstance } from 'test-renderer';
 import { expect, it, vi } from 'vitest';
 import { IDEMPOTENCY_HEADER } from '@/api/idempotency/idempotencyMiddleware';
 import { networkFailure } from '@/api/rejection';
 import { nativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, byType, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { stripKinds } from '@/ui/status/strip/stripKinds';
 import { agreedAppointment } from '../../appointmentFixtures';
-import { ALREADY, ANSWERED, CONFIRM, names, open, OTHER, pass, press, PROPOSALS, setUpDecisions, world, type Reply } from '../decisionsHarness';
+import { ALREADY, ANSWERED, CONFIRM, names, open, OTHER, pass, press, PROPOSALS, request, setUpDecisions, world, type Reply } from '../decisionsHarness';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -13,18 +15,20 @@ vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).ro
 vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
-/* „Jiný čas“ (#608) v detailu kalendáře: odpověď se předá Báře a detail se zavře. */
+/* „Jiný čas“ (#608) v detailu kalendáře: odpověď se předá Báře, detail zůstane otevřený a řekne to. */
 
 setUpDecisions();
 
-const HANDED_OVER = 'Předáno Báře. Pokračuje v rozhovoru.';
+const HANDED_OVER = 'Předáno Báře. Jiný čas ti dá v rozhovoru k potvrzení.';
 const UNSEEN = 'Prosba o jiný čas možná odešla, jisté to není. Jak to je teď, uvidíš v rozhovoru.';
 const REJECTED = 'Prosba o jiný čas neprošla: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.';
 
-it('„Jiný čas“ odešle možnost karty, detail se jednou zavře a čtečka řekne, že pokračuje Bára', async () => {
+const iconsOf = (screen: TestInstance) => byType(screen, 'Icon').map(({ props }) => props.name);
+
+it('„Jiný čas“ odešle možnost karty, detail zůstane otevřený a místo tlačítek klidně řekne, že pokračuje Bára', async () => {
   let release: (reply: Reply) => void = () => undefined;
   const state = world({ answer: () => new Promise<Reply>((resolve) => (release = resolve)) });
-  const { screen, answers, lists } = await open(state);
+  const { screen, answers, lists, reads } = await open(state);
   expect(names(screen).indexOf(OTHER)).toBe(names(screen).indexOf(CONFIRM) + 1);
   const listed = lists();
 
@@ -39,16 +43,37 @@ it('„Jiný čas“ odešle možnost karty, detail se jednou zavře a čtečka 
   expect(answers().map(({ path, body }) => [path, body])).toEqual([[`${PROPOSALS}/p-1/answer`, { answer: { option: 'propose' } }]]);
 
   state.cards = [];
-  const closed = vi.spyOn(nativeSystem.navigations, 'push');
-  const said = vi.spyOn(nativeSystem.queuedAnnouncements, 'push');
   release(ANSWERED);
   await pass();
 
-  expect(nativeSystem.navigations).toHaveLength(1);
-  // Až po zavření a ve frontě za řečí, ať větu přesun fokusu do rozhovoru neutne.
-  expect(nativeSystem.queuedAnnouncements).toEqual([HANDED_OVER]);
-  expect(said.mock.invocationCallOrder[0]).toBeGreaterThan(closed.mock.invocationCallOrder[0]!);
   expect(lists()).toBeGreaterThan(listed);
+  const read = reads();
+  // I po době, po které by detail vzdal čekání na potvrzení: termín se nemění, není na co čekat.
+  await pass(16_000);
+  expect(textsOf(screen)).toContain(HANDED_OVER);
+  expect(iconsOf(screen)).not.toContain(stripKinds.warning.icon);
+  expect(nativeSystem.announcements).toEqual([HANDED_OVER]);
+  expect(buttonNamed(screen, OTHER)).toBeUndefined();
+  expect(buttonNamed(screen, CONFIRM)).toBeUndefined();
+  expect(names(screen)).toEqual(expect.arrayContaining(['Navigovat', 'Zavolat']));
+  expect(textsOf(screen)).toContain('návrh · čeká na tebe');
+  expect(reads()).toBe(read);
+  expect(nativeSystem.navigations).toEqual([]);
+});
+
+it('po předání zůstala stará karta ještě ve výpisu: znovu ťuknout nejde; na novou žádost ano', async () => {
+  const state = world();
+  const { screen, refreshCards } = await open(state);
+
+  await press(screen, OTHER);
+  expect(textsOf(screen)).toContain(HANDED_OVER);
+  expect(buttonNamed(screen, OTHER)).toBeUndefined();
+  expect(buttonNamed(screen, CONFIRM)).toBeUndefined();
+
+  state.cards = [request('p-2')];
+  await refreshCards();
+  expect(textsOf(screen)).not.toContain(HANDED_OVER);
+  expect(buttonNamed(screen, OTHER)?.props.accessibilityState).toMatchObject({ busy: false, disabled: false });
 });
 
 it('„Jiný čas“ po výpadku sítě: detail zůstane otevřený, řekne proč a opakování nese stejný klíč', async () => {
@@ -64,7 +89,8 @@ it('„Jiný čas“ po výpadku sítě: detail zůstane otevřený, řekne pro�
   const keys = answers().map(({ headers }) => headers.get(IDEMPOTENCY_HEADER));
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);
-  expect(nativeSystem.navigations).toHaveLength(1);
+  expect(textsOf(screen)).toContain(HANDED_OVER);
+  expect(textsOf(screen)).not.toContain(networkFailure.message);
 });
 
 it('po výpadku u „Jiný čas“ řemeslník radši potvrdí: je to nová akce s novým klíčem', async () => {
@@ -114,6 +140,7 @@ it.each<[string, Reply, string]>([
   await press(screen, OTHER);
 
   expect(textsOf(screen)).toContain(sentence);
+  expect(iconsOf(screen)).toContain(stripKinds.warning.icon);
   // Jednou: otevřený detail větu ukáže a ohlásí proužek.
   expect(nativeSystem.announcements.filter((said) => said === sentence)).toHaveLength(1);
   expect(buttonNamed(screen, OTHER)).toBeUndefined();
@@ -123,7 +150,7 @@ it.each<[string, Reply, string]>([
   expect(nativeSystem.navigations).toEqual([]);
 });
 
-it('„Jiný čas“: ručně zavřený detail se po odeslání nezavírá podruhé a čtečka to řekne', async () => {
+it('„Jiný čas“ odešel až po ručním zavření detailu: čtečka to řekne a nic dalšího se nezavírá', async () => {
   let release: (reply: Reply) => void = () => undefined;
   const { screen } = await open(world({ answer: () => new Promise<Reply>((resolve) => (release = resolve)) }));
   await press(screen, OTHER);

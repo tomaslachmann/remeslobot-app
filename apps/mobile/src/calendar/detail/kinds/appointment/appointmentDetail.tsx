@@ -18,7 +18,7 @@ const useAppointment = (companyId: string, id: string) =>
 function AppointmentDetail({ companyId, target, onClose }: { companyId: string; target: Target; onClose: () => void }) {
   const read = useAppointment(companyId, target.id);
 
-  const { decisions, notice, settled } = useAppointmentDecisions(companyId, target.id, read, onClose);
+  const { decisions, notice, settled } = useAppointmentDecisions(companyId, target.id, read);
   const content = read.data === null ? null : appointmentContent(read.data, decisions, notice);
   useAnnouncement(settled ? content?.badge?.text : null);
 

@@ -59,7 +59,8 @@ final class DraftLineSources
         $costs = self::lockedCosts($sourced);
         $earlier = [];
         // Položky, které koncept už má: pozdější „jen náklad“ platí jen pro zbytek účtenky (#1466).
-        $own = array_filter(BilledCosts::lines(array_keys($costs)), fn (array $line) => $line['document_id'] === $draft->id);
+        $billed = BilledCosts::lines(array_keys($costs));
+        $own = array_filter($billed, fn (array $line) => $line['document_id'] === $draft->id);
         foreach ($sourced as $index => $line) {
             $fail = fn (string $code, string $reason) => new Rejection($code, $reason, ['line' => $index + 1]);
             $costId = strtolower((string) $line->sourceCostId);
@@ -80,7 +81,7 @@ final class DraftLineSources
                 throw $fail('invalid_line_source', 'Položka účtenky k tomuto nákladu nepatří.');
             }
         }
-        self::assertNotBilledElsewhere($draft, array_keys($costs), $lines);
+        self::assertNotBilledElsewhere(array_values(array_filter($billed, fn (array $line) => $line['document_id'] !== $draft->id)), $lines);
     }
 
     /**
@@ -136,16 +137,15 @@ final class DraftLineSources
      * jinde není ({@see BilledCosts}, zakladatel 20. 12. 2026: „Ano, po položkách (Doporučeno)“). Výsledek řekne, kde
      * položka už je, ať to Bára řekne řemeslníkovi.
      *
-     * @param  list<string>  $costIds
+     * @param  list<Billed>  $elsewhere  přeúčtované položky nákladů mimo tenhle koncept
      * @param  list<DraftLine>  $lines
      *
      * @throws Rejection `cost_already_billed` s dokladem (`document_id`) a tím, jestli je vystavený (`issued`)
      */
-    private static function assertNotBilledElsewhere(Document $draft, array $costIds, array $lines): void
+    private static function assertNotBilledElsewhere(array $elsewhere, array $lines): void
     {
-        $billed = BilledCosts::lines($costIds, $draft->id);
         foreach ($lines as $index => $line) {
-            foreach ($line->sourced() ? $billed : [] as $other) {
+            foreach ($line->sourced() ? $elsewhere : [] as $other) {
                 if (BilledCosts::clashes((string) $line->sourceCostId, $line->sourceReceiptLineId, $other)) {
                     throw new Rejection('cost_already_billed', sprintf($line->sourceReceiptLineId === null ? self::COST_BILLED : self::RECEIPT_LINE_BILLED, BilledCosts::place($other)), [
                         'document_id' => $other['document_id'], 'issued' => $other['issued'], 'line' => $index + 1,

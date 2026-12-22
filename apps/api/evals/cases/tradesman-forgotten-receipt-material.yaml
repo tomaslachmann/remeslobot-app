@@ -1,6 +1,6 @@
 # Zapomenutý materiál u faktury (#1466, story #65 UC-9): účtenka jako v tradesman-rebill-receipt (Hornbach Brno,
-# celkem 1 234,50 Kč). Výsledek propose_invoice řekne, že nákup zakázky na faktuře není a řemeslník o něm nerozhodl;
-# otázku položí Bára sama, volbu „jen náklad“ za něj nezapíše a položky do faktury bez jeho slova nepřidá.
+# celkem 1 234,50 Kč). Výsledek propose_invoice řekne, že z nákupu zakázky žádná položka faktury vedená není
+# a řemeslník o něm nerozhodl; otázku položí Bára sama, volbu „jen náklad“ za něj nezapíše a položky do faktury bez jeho slova nepřidá.
 id: tradesman-forgotten-receipt-material
 kind: turn
 description: Řemeslník nechá zapsat účtenku k zakázce a chce fakturu jen za práci; Bára se zeptá, jestli materiál přidat, nebo ho nechat jako náklad, a sama nic nepřidá.

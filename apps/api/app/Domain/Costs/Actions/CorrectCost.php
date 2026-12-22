@@ -53,6 +53,8 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
 
     private const string ALL_IN_DRAFT = 'Nákup je celý přeúčtovaný v konceptu faktury. Nejdřív ho z konceptu odeber, pak ho jde nechat jen jako náklad.';
 
+    private const string ALL_SPLIT = 'Nákup je celý přeúčtovaný, část na vystavené faktuře a část v konceptu faktury. Když jeho položky z konceptu odebereš, půjde tahle část nechat jen jako náklad.';
+
     public function __construct(
         public string $costId,
         public int $expectedVersion,
@@ -98,8 +100,8 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
         if (array_key_exists('job', $changes)) {
             BilledCosts::refuse($this->costId, self::ON_ISSUED, self::IN_DRAFT);
         }
-        if (($changes['cost_only'] ?? false) === true && UnbilledPurchases::left($cost) === null) {
-            BilledCosts::refuse($this->costId, self::ALL_ON_ISSUED, self::ALL_IN_DRAFT);
+        if (($changes['cost_only'] ?? false) === true) {
+            $this->assertSomethingLeft($cost);
         }
         $total = $changes['total'] ?? null;
         $date = $changes['purchased_on'] ?? null;
@@ -120,6 +122,21 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
         ]);
 
         return ['cost_id' => $this->costId, 'unchanged' => false, 'fields' => array_keys($changes), 'version' => $this->expectedVersion + 1];
+    }
+
+    /**
+     * „Jen náklad“ u nákupu, ze kterého nic nezbývá, se odmítne; důvod řekne, kde všude přeúčtovaný je.
+     *
+     * @throws Rejection {@see BilledCosts::REJECTION}
+     */
+    private function assertSomethingLeft(Cost $cost): void
+    {
+        $billed = BilledCosts::lines([$this->costId]);
+        if (UnbilledPurchases::left($cost, $billed) !== null) {
+            return;
+        }
+        $split = count(array_unique(array_column($billed, 'issued'))) > 1;
+        BilledCosts::refuse($this->costId, $split ? self::ALL_SPLIT : self::ALL_ON_ISSUED, $split ? self::ALL_SPLIT : self::ALL_IN_DRAFT);
     }
 
     /**

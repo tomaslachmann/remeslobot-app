@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ClarifyCost\ClarifyCostTool;
 use App\Domain\Assistant\Tools\ClarifyCost\CostCorrection;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
@@ -23,6 +24,11 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Content\QuoteContent;
+use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
@@ -36,26 +42,33 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\PriceList;
+use Tests\Support\Quotes;
 
 /*
  * Zapomenutý materiál u faktury a volba „jen náklad“ (#1466, story #65 UC-9; zakladatel 23. 11. 2026: „Ano, otázkou
- * u faktury“). Výsledek `propose_invoice` nese fakt, které nákupy zakázky na faktuře nejsou a řemeslník o nich
- * nerozhodl; jestli a jak se zeptat, posoudí Bára (měří eval). Volbu zapíše `clarify_cost`, hlídá ji koncept.
+ * u faktury“). Výsledek `propose_invoice` nese fakt, které nákupy zakázky nejsou zdrojem žádné položky faktury a řemeslník
+ * o nich nerozhodl; jestli a jak se zeptat, posoudí Bára (měří eval). Volbu zapíše `clarify_cost`, hlídá ji koncept.
  *
  * | Situace | Výsledek |
  * |---|---|
  * | u zakázky je nerozhodnutá účtenka | fakt s adresou nákladu, částkou a položkami; do konceptu se nic nepřidá |
+ * | materiál už na faktuře je, ale bez zdroje (z dřívějšího volání) | fakt netvrdí, že na faktuře není; zdroj jde doplnit u téže položky a fakt zmizí |
+ * | faktura z přijaté nabídky, u zakázky účtenka | fakt řekne, že materiál může být v ceně nabídky; nic se nepřidá |
+ * | část účtenky na jiné vystavené faktuře | fakt jen o zbytku s částkou zbytku; po dobropisu celé položky zase o celé účtence, s „jen náklad“ mlčí |
+ * | zbývá jen položka s nejasnou cenou | fakt za „nejasnou částku“ |
+ * | mnoho účtenek a položek, nebo velký koncept | výčet má strop a řekne počet zbytku; výsledek se vejde do paměti nástrojů i s `invoice_id` a verzí |
  * | účtenka, jejíž položky nikdo nečetl | fakt s `file_id`, čím položky přečíst |
  * | „nech to jen jako náklad“ | volba uložená na nákladu, částka zůstane, další výsledek faktury o něm mlčí |
  * | řemeslník neodpoví | nic se neuloží, fakt platí dál |
  * | zrušený náklad, režie, jiná zakázka, náklad z věty bez dokladu, celý přeúčtovaný, zbývá jen sleva | nic |
  * | lepidlo na faktuře, zbytek „jen náklad“ | lepidlo zůstane, nová položka z účtenky se odmítne |
  * | „přece jen to přeúčtuj“ | volba se zruší a položka projde |
- * | „jen náklad“ u nákupu celého na faktuře | odmítnuto s důvodem |
+ * | „jen náklad“ u nákupu celého na faktuře | odmítnuto s důvodem; část na vystavené a část v konceptu řekne obojí |
  * | volba spolu s nejasným údajem | údaj se upřesní, volba se odmítne zvlášť |
  */
 
@@ -75,12 +88,12 @@ beforeEach(function () {
     $this->job = DocumentDrafts::job($company);
     $this->owner = Actor::assistantFor($company->id, $this->scene->workerId);
     $this->act = fn ($action) => CompanyActions::run($company, $action, actor: $this->scene->tradesman());
-    // Účtenka z fotky; položky `[název, cena]` jen když je někdo četl.
+    // Účtenka z fotky; položky `[název, cena]` jen když je někdo četl (cena `null` je nejasná).
     $this->receipt = function (string $supplier, ?string $job, array $items = [], int $total = 84460, array $unclear = []) use ($company): string {
         $photo = app(Files::class)->storeTrusted(Actor::system($company->id), FileFixtures::stream(FileFixtures::png($supplier)), 'company', $company->id, 'communication');
         $cost = CompanyActions::string(($this->act)(new RecordCost(CostOrigin::ReceiptPhoto, $photo, $job, $supplier, in_array('purchased_on', $unclear, true) ? null : '2026-11-20', $total, 'CZK', null, $unclear))->data['cost_id'] ?? null, 'Účtenka se nezapsala.');
         if ($items !== []) {
-            ($this->act)(new RecordReceiptLines($cost, $photo, array_map(fn (array $item, int $index) => ['position' => $index + 1, 'name' => $item[0], 'quantity' => '1', 'unit' => 'package', 'unit_price' => $item[1], 'total' => $item[1], 'unclear' => []], $items, array_keys($items))));
+            ($this->act)(new RecordReceiptLines($cost, $photo, array_map(fn (array $item, int $index) => ['position' => $index + 1, 'name' => $item[0], 'quantity' => '1', 'unit' => 'package', 'unit_price' => $item[1], 'total' => $item[1], 'unclear' => $item[1] === null ? ['unit_price', 'total'] : []], $items, array_keys($items))));
         }
 
         return $cost;
@@ -98,6 +111,12 @@ beforeEach(function () {
         return $outcome;
     };
     $this->invoice = fn (?array $lines = null): ToolOutcome => ($this->call)(ProposeInvoiceTool::NAME, ($this->input)($lines));
+    // Další faktura téže zakázky, když je první vystavená (čekající koncept zakázky se použije znovu).
+    $this->next = fn (?array $lines = null): ToolOutcome => ($this->call)(ProposeInvoiceTool::NAME, [...($this->input)($lines ?? [($this->line)('Doprava', 300)]), 'invoice_id' => null, 'version' => null, 'job_id' => $this->job]);
+    $this->issue = function () use ($company): void {
+        $lines = CompanyContext::run($company->id, fn () => DraftLines::of(Document::query()->findOrFail($this->draft)));
+        expect(Issuing::issue($company, $lines, $this->draft)->ok())->toBeTrue();
+    };
     $this->clarifyInput = fn (string $cost, array $input): array => ['cost_id' => $cost, 'supplier' => null, 'purchased_on' => null, 'total' => null, 'currency' => null, 'job_id' => null, 'overhead' => false, ...$input];
     $this->clarify = fn (string $cost, array $input): ToolOutcome => ($this->call)(ClarifyCostTool::NAME, ($this->clarifyInput)($cost, $input));
     Turns::drainEvents();
@@ -152,7 +171,7 @@ it('„materiál nech jen jako náklad“ v rozhovoru: volba na nákladu, část
         ->and([($this->cost)($cost)->cost_only, ($this->cost)($cost)->total])->toBe([true, 38990])
         ->and([$payload[0]['fields'] ?? null, $payload[0]['cost_only'] ?? null])->toBe([['cost_only'], true])
         ->and($read['cost_only'] ?? null)->toBeTrue()
-        ->and(($this->invoice)()->text)->not->toContain('na žádné faktuře nejsou');
+        ->and(($this->invoice)()->text)->not->toContain('řemeslník zatím neřekl');
 });
 
 it('co zapomenutý materiál není, výsledek faktury neříká', function (Closure $prepare) {
@@ -161,7 +180,7 @@ it('co zapomenutý materiál není, výsledek faktury neříká', function (Clos
     $outcome = ($this->invoice)();
 
     expect($outcome->isError)->toBeFalse($outcome->text)
-        ->and($outcome->text)->not->toContain('na žádné faktuře nejsou');
+        ->and($outcome->text)->not->toContain('řemeslník zatím neřekl');
 })->with([
     'zrušený náklad' => [function () {
         ($this->act)(new CancelCost(($this->receipt)('Hornbach', $this->job)));
@@ -194,14 +213,16 @@ it('lepidlo na faktuře a zbytek „jen náklad“: lepidlo zůstane, nová polo
     $repriced = ($this->invoice)([[...$glue, 'unit_price' => 460]]);
     $refused = ($this->invoice)([$glue, ($this->line)('Spárovačka', 520, $cost, 2)]);
     $names = ($this->names)();
+    $items = CompanyContext::run($this->scene->company->id, fn () => app(RecordKinds::class)->readForModel("costs/{$cost}", $this->owner))['receipt_items'];
     $reopened = ($this->clarify)($cost, ['billing' => CostCorrection::REBILL]);
     $added = ($this->invoice)([$glue, ($this->line)('Spárovačka', 520, $cost, 2)]);
 
     expect($kept->text)->toContain(CostCorrection::KEPT.CostCorrection::PARTLY_BILLED)
         ->and($repriced->isError)->toBeFalse($repriced->text)
-        ->and($repriced->text)->not->toContain('na žádné faktuře nejsou')
+        ->and($repriced->text)->not->toContain('řemeslník zatím neřekl')
         ->and($refused->isError)->toBeTrue()
-        ->and($refused->text)->toContain('položka 2: '.DraftLineSources::COST_ONLY)
+        ->and($refused->text)->toContain('položka 2: '.DraftLineSources::COST_ONLY.ProposeInvoiceTool::REOPEN_COST)
+        ->and([$items[0]['rebilled'] ?? null, $items[0]['cost_only'] ?? null, $items[1]['cost_only'] ?? null])->toBe(['v konceptu faktury', null, true])
         ->and($names)->toBe(['Lepidlo'])
         ->and($reopened->text)->toContain(CostCorrection::REOPENED)
         ->and($added->isError)->toBeFalse($added->text)
@@ -212,8 +233,7 @@ it('„jen náklad“ u nákupu, který je celý na faktuře, se odmítne a nic 
     $cost = ($this->receipt)('Hornbach Brno', $this->job, [['Lepidlo', 38990]], 38990);
     ($this->invoice)([($this->line)('Lepidlo', 450, $cost, 1)]);
     if ($issued) {
-        $lines = CompanyContext::run($this->scene->company->id, fn () => DraftLines::of(Document::query()->findOrFail($this->draft)));
-        expect(Issuing::issue($this->scene->company, $lines, $this->draft)->ok())->toBeTrue();
+        ($this->issue)();
     }
 
     $outcome = ($this->clarify)($cost, ['billing' => CostCorrection::COST_ONLY]);
@@ -247,4 +267,91 @@ it('stejná volba podruhé nic nezmění a volba jde zadat i dřív, než je u n
 
     expect([$first->data['unchanged'] ?? null, $second->data['unchanged'] ?? null])->toBe([false, true])
         ->and(($this->cost)($cost)->version)->toBe(2);
+});
+
+it('materiál zapsaný na faktuře bez zdroje: fakt netvrdí, že na faktuře není, a zdroj jde doplnit u téže položky', function () {
+    $cost = ($this->receipt)('Hornbach Brno', $this->job, [['Lepidlo', 38990]], 38990);
+    $work = ($this->line)('Pokládka', 6500);
+    $bare = ($this->invoice)([$work, [...($this->line)('Lepidlo', 450), 'unit' => 'package']]);
+
+    $later = ($this->invoice)();
+    $sourced = ($this->invoice)([$work, ($this->line)('Lepidlo', 450, $cost, 1)]);
+
+    expect($bare->text)->toContain(sprintf(UnbilledReceiptItems::UNSOURCED, '„Lepidlo“'))
+        ->and($later->text)->not->toContain('nejsou vedené z žádného nákladu')
+        ->and($later->text)->toContain("(costs/{$cost}): 1 Lepidlo. Že materiál na faktuře není, to neznamená: mohl se zapsat jako položka bez účtenky, i na dřívější faktuře, nebo být v ceně přijaté nabídky.")
+        ->and($sourced->isError)->toBeFalse($sourced->text)
+        ->and($sourced->text)->not->toContain('řemeslník zatím neřekl')
+        ->and(($this->names)())->toBe(['Pokládka', 'Lepidlo']);
+});
+
+it('faktura z přijaté nabídky: fakt řekne, že materiál může být v ceně nabídky, a nic se nepřidá', function () {
+    $company = $this->scene->company;
+    $cost = ($this->receipt)('Hornbach Brno', $this->job, [['Lepidlo', 38990]], 38990);
+    $quote = CompanyActions::string(CompanyActions::run($company, new CreateQuote($this->job, new QuoteContent([new QuoteLine('Pokládka včetně materiálu', '1.000', Unit::LumpSum, 1200000, 'non_payer', null, 'said')], 'net', '2026-11-05', null)))->data['quote_id'] ?? null, 'Nabídka nevznikla.');
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    Quotes::setState($company, $quote, Quote::ACCEPTED);
+
+    $outcome = ($this->call)(ProposeInvoiceTool::NAME, [...($this->input)(null), 'invoice_id' => null, 'version' => null, 'quote_id' => $quote]);
+
+    expect($outcome->isError)->toBeFalse($outcome->text)
+        ->and($outcome->text)->toContain("(costs/{$cost}): 1 Lepidlo", 'nebo být v ceně přijaté nabídky')
+        ->and(($this->names)())->toBe(['Pokládka včetně materiálu']);
+});
+
+it('lepidlo na vystavené faktuře: další faktura řekne jen zbytek; dobropis celé položky ji vrátí, s „jen náklad“ ne', function (bool $costOnly) {
+    $cost = ($this->receipt)('Hornbach Brno', $this->job, [['Lepidlo', 38990], ['Spárovačka', 45470]]);
+    ($this->invoice)([($this->line)('Lepidlo', 450, $cost, 1), ($this->line)('Pokládka', 6500)]);
+    ($this->issue)();
+
+    $rest = ($this->next)();
+    if ($costOnly) {
+        expect(($this->clarify)($cost, ['billing' => CostCorrection::COST_ONLY])->isError)->toBeFalse();
+    }
+    $credited = CreditNotes::issue($this->scene->company, $this->draft, [CreditNotes::quantity(1, '1')], -45000);
+    $after = ($this->next)();
+
+    expect($credited->ok())->toBeTrue($credited->reason ?? '')
+        ->and($rest->text)->toContain("účtenka Hornbach Brno z 2026-11-20, část už je přeúčtovaná, zbývá za 454,70 Kč (costs/{$cost}): 2 Spárovačka.")
+        ->and(str_contains($after->text, "účtenka Hornbach Brno z 2026-11-20 za 844,60 Kč (costs/{$cost}): 1 Lepidlo, 2 Spárovačka."))->toBe(! $costOnly)
+        ->and(str_contains($after->text, 'řemeslník zatím neřekl'))->toBe(! $costOnly);
+})->with(['nerozhodnuto' => [false], 'zbytek „jen náklad“' => [true]]);
+
+it('zbývá jen položka s nejasnou cenou: ve faktu je, za nejasnou částku', function () {
+    $cost = ($this->receipt)('Hornbach', $this->job, [['Lepidlo', 38990], ['Lišta', null]]);
+
+    expect(($this->invoice)([($this->line)('Lepidlo', 450, $cost, 1)])->text)
+        ->toContain("účtenka Hornbach z 2026-11-20, část už je přeúčtovaná, zbývá za nejasnou částku (costs/{$cost}): 2 Lišta.");
+});
+
+it('mnoho účtenek a položek: výčet má strop, řekne počet zbytku a výsledek se vejde do paměti nástrojů', function (int $draftLines) {
+    foreach (range(1, 12) as $n) {
+        ($this->receipt)("Stavebniny {$n}", $this->job, array_map(fn (int $i) => ["Flexibilní lepidlo na velkoformátovou dlažbu, pytel číslo {$i}", 1000], range(1, 40)), 40000);
+    }
+    $draftLines === 0 || Issuing::draft($this->scene->company, array_map(fn (int $i) => new DraftLine(str_repeat('Pokládka dlažby v koupelně ', 5).$i, '1', Unit::LumpSum, 10000, null, 'said'), range(1, $draftLines)), $this->draft);
+
+    $text = ($this->invoice)()->text;
+    preg_match('/nevešly \(počet: (\d+)\)/u', $text, $omitted);
+    $limit = app(TurnModes::class)->of(AssistantMode::Tradesman)->toolMemory()->resultChars;
+
+    expect(mb_strlen($text))->toBeLessThanOrEqual($limit)
+        ->and($text)->toContain('"invoice_id":"'.$this->draft.'","version":'.($this->version)())
+        ->and(substr_count($text, 'účtenka Stavebniny') + (int) ($omitted[1] ?? 0))->toBe(12)
+        ->and((int) ($omitted[1] ?? 0))->toBeGreaterThan(0)
+        ->and(str_contains($text, 'další položky (počet: '))->toBe($draftLines === 0);
+})->with(['krátký koncept' => [0], 'velký koncept' => [36]]);
+
+it('„jen náklad“, když je část na vystavené faktuře a zbytek v konceptu: důvod řekne obojí a po odebrání z konceptu projde', function () {
+    $cost = ($this->receipt)('Hornbach Brno', $this->job, [['Lepidlo', 38990], ['Spárovačka', 45470]]);
+    ($this->invoice)([($this->line)('Lepidlo', 450, $cost, 1)]);
+    ($this->issue)();
+    ($this->next)([($this->line)('Spárovačka', 520, $cost, 2)]);
+
+    $refused = ($this->clarify)($cost, ['billing' => CostCorrection::COST_ONLY]);
+    ($this->next)();
+    $kept = ($this->clarify)($cost, ['billing' => CostCorrection::COST_ONLY]);
+
+    expect($refused->text)->toBe(CostCorrection::NOT_CHANGED.'Nákup je celý přeúčtovaný, část na vystavené faktuře a část v konceptu faktury. Když jeho položky z konceptu odebereš, půjde tahle část nechat jen jako náklad.')
+        ->and($kept->isError)->toBeFalse($kept->text)
+        ->and(($this->cost)($cost)->cost_only)->toBeTrue();
 });

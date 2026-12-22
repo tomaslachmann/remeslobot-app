@@ -14,8 +14,8 @@ use App\Domain\Units\Unit;
  * a nákupní cenu za jednotku i celkem ({@see SpokenAmount}): podklad, ne prodejní cena, s údajem, jestli je s DPH
  * (`purchase_vat`, {@see ReceiptLinesVat}). Prázdný údaj je nejasný
  * (`unclear`). Kde je položka přeúčtovaná (`rebilled`: „v konceptu faktury“, „na faktuře 2026-0012“), řekne jedno
- * pravidlo {@see BilledCosts}; náklad přeúčtovaný celý, bez položky účtenky, nese `rebilled` u nákladu. Volá se ve
- * firmě nákladu.
+ * pravidlo {@see BilledCosts}; náklad přeúčtovaný celý, bez položky účtenky, nese `rebilled` u nákladu.
+ * Nepřeúčtovaná položka nákladu „jen náklad“ nese `cost_only` (#1466). Volá se ve firmě nákladu.
  *
  * @phpstan-import-type StoredLine from ReceiptLines
  * @phpstan-import-type Billed from BilledCosts
@@ -68,7 +68,7 @@ final class ReceiptItems
                 'purchase_total' => SpokenAmount::inCurrency($line['total'], $cost->currency),
                 'purchase_vat' => $vat,
                 ...($line['unclear'] === [] ? [] : ['unclear' => array_map(fn (string $field) => self::PURCHASE[$field] ?? $field, $line['unclear'])]),
-                ...($place === null ? [] : ['rebilled' => $place]),
+                ...($place === null ? ($cost->cost_only ? ['cost_only' => true] : []) : ['rebilled' => $place]),
             ];
         }
 

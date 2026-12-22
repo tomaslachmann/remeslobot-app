@@ -7,8 +7,9 @@ use App\Domain\Costs\Receipts\Lines\ReceiptLines;
 use App\Domain\Documents\Drafts\Sources\BilledCosts;
 
 /**
- * Nákupy z účtenek, které nejsou na žádné faktuře (#1466, story #65 UC-9): jedna definice „zapomenutého materiálu“
+ * Nákupy z účtenek, které nejsou zdrojem žádné položky faktury (#1466, story #65 UC-9): jedna definice „zapomenutého materiálu“
  * pro výsledek faktury i pro složku zakázky (#1550). Co je přeúčtované, říká {@see BilledCosts}. Volá se ve firmě nákladu.
+ * Víc kód neví: materiál zapsaný na faktuře bez zdroje, nebo v ceně přijaté nabídky, je tu pořád.
  *
  * @phpstan-import-type StoredLine from ReceiptLines
  * @phpstan-import-type Billed from BilledCosts
@@ -18,9 +19,9 @@ final class UnbilledPurchases
     /**
      * Účtenky zakázky `$jobId`, o jejichž přeúčtování řemeslník nerozhodl: platný náklad s dokladem, bez volby „jen
      * náklad“ (`cost_only`), ze kterého něco na faktuře není. `items` jsou volné položky; prázdné u účtenky, jejíž
-     * položky zatím nikdo nečetl. Zbude-li z účtenky jen sleva (záporná položka), materiál to není.
+     * položky zatím nikdo nečetl. `partly_billed`: zbytek účtenky už přeúčtovaný je. Zbude-li z účtenky jen sleva (záporná položka), materiál to není.
      *
-     * @return list<array{cost: Cost, items: list<StoredLine>}>
+     * @return list<array{cost: Cost, items: list<StoredLine>, partly_billed: bool}>
      */
     public static function undecidedOf(string $jobId): array
     {
@@ -31,7 +32,7 @@ final class UnbilledPurchases
         foreach ($costs as $cost) {
             $items = self::left($cost, $billed);
             if ($items === [] || ($items !== null && array_filter($items, fn (array $item) => $item['total'] === null || $item['total'] > 0) !== [])) {
-                $undecided[] = ['cost' => $cost, 'items' => $items];
+                $undecided[] = ['cost' => $cost, 'items' => $items, 'partly_billed' => in_array(strtolower($cost->id), array_column($billed, 'cost_id'), true)];
             }
         }
 

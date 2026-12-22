@@ -5,6 +5,7 @@ namespace App\Domain\Events;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use stdClass;
+use UnexpectedValueException;
 
 /**
  * Událost, jak leží v logu `domain_events`.
@@ -63,7 +64,7 @@ final readonly class StoredEvent
             localDate: LocalDate::fromString(self::string($row, 'local_date')),
             payload: $payload,
             eventType: $types->named(self::string($row, 'type')),
-            direct: ($row->direct ?? null) === true,
+            direct: is_bool($row->direct ?? null) ? $row->direct : throw new UnexpectedValueException('Řádek události nemá příznak direct.'),
         );
     }
 

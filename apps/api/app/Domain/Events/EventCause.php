@@ -13,7 +13,7 @@ final readonly class EventCause
         public string $actorKind,
         public ?string $actorId,
         public string $invocationId,
-        /** Jednal aktér bez stropu verdiktu, tedy sám, ne příkazem schválené karty ani nástrojem (#2196)? */
+        /** Jednal aktér bez stropu verdiktu (#2196)? Kdo to byl, říká `actorKind`: bez stropu jedná i systém a konzumenti. */
         public bool $direct = false,
     ) {}
 }

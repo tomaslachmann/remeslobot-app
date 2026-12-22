@@ -13,11 +13,13 @@ use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\NotAThing;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventTypes;
+use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
+use Throwable;
 
 /**
  * Úkon řemeslníka přímo v aplikaci, mimo kartu, jako záznam od systému (ADR 0049 zásada 10, #2196): obsah je jen
- * `event_id`. Co udělal, říká při čtení typ události ({@see TellsConversation}), takže se do rozhovoru nic nekopíruje.
+ * `event_id`. Co udělal, říká při čtení typ události ({@see TellsConversation}), takže se do záznamu nic nekopíruje.
  * Bára o něm ví v dalším tahu. Vstupem tahu není a tah nespouští; za slova řemeslníka neplatí (zásada 5). Aplikace
  * ho neukazuje.
  */
@@ -70,18 +72,45 @@ final readonly class AppActionKind implements Aside, EntryFacts, NotAThing
                 $eventIds[$entry->id] = $eventId;
             }
         }
-        $events = $this->log->findByIds(array_values($eventIds));
+        $told = $this->told($this->log->findByIds(array_values($eventIds)));
 
         $facts = [];
         foreach ($eventIds as $entryId => $eventId) {
-            $event = $events[$eventId] ?? null;
-            $type = $event === null ? null : $this->types->named($event->type);
-            $told = $event !== null && $type instanceof TellsConversation ? $type->toldFacts($event) : null;
-            if ($told !== null) {
-                $facts[$entryId] = [self::FACTS => $told];
+            if (($told[$eventId] ?? []) !== []) {
+                $facts[$entryId] = [self::FACTS => $told[$eventId]];
             }
         }
 
         return $facts;
+    }
+
+    /**
+     * Fakta událostí, každý typ jednou pro všechny své. Typ, který proti kontraktu vyhodí výjimku, se nahlásí a jeho fakta
+     * chybí: historie se skládá v každém tahu člena a jeden vadný typ je nesmí shodit.
+     *
+     * @param  array<string, StoredEvent>  $events
+     * @return array<string, array<string, mixed>> podle ID události
+     */
+    private function told(array $events): array
+    {
+        $byType = [];
+        foreach ($events as $event) {
+            $byType[$event->type][] = $event;
+        }
+
+        $told = [];
+        foreach ($byType as $name => $ofType) {
+            $type = $this->types->named($name);
+            if (! $type instanceof TellsConversation) {
+                continue;
+            }
+            try {
+                $told += $type->toldFacts($ofType);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $told;
     }
 }

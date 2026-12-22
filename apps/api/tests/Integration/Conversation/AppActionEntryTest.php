@@ -1,12 +1,17 @@
 <?php
 
+use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Result;
+use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\Tradesman\Summaries\ComposeConversationSummary;
+use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryComposer;
 use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanWords;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
@@ -38,16 +43,20 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Events\RecordEvent;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\RemoveMembership;
+use Tests\Support\Risk\RiskTool;
 
 /*
  * Úkon řemeslníka přímo v aplikaci jako záznam od systému v jeho rozhovoru (#2196, ADR 0049 zásady 5 a 10): Bára o něm
@@ -58,6 +67,12 @@ use Tests\Support\Proposals;
 /** Přihlášený typ události: den, který řemeslník v aplikaci nechal volný; `silent` = rozhovoru nic neříká. */
 final class ToldTestEvent implements TellsConversation
 {
+    /** Vadný typ: proti kontraktu vyhodí výjimku. */
+    public static bool $broken = false;
+
+    /** @var list<int> kolik událostí dostalo každé volání */
+    public static array $calls = [];
+
     public function name(): string
     {
         return 'test.told';
@@ -78,9 +93,29 @@ final class ToldTestEvent implements TellsConversation
         return ['day' => Field::date(), 'silent' => Field::boolean()];
     }
 
-    public function toldFacts(StoredEvent $event): ?array
+    public function toldFacts(array $events): array
     {
-        return $event->payload['silent'] === true ? null : ['action' => 'day_left_free', 'day' => $event->payload['day']];
+        self::$calls[] = count($events);
+        if (self::$broken) {
+            throw new RuntimeException('Typ selhal.');
+        }
+        $told = [];
+        foreach ($events as $event) {
+            if ($event->payload['silent'] === false) {
+                $told[$event->id] = ['action' => 'day_left_free', 'day' => $event->payload['day']];
+            }
+        }
+
+        return $told;
+    }
+}
+
+/** Akce nástroje Báry, která zapíše tutéž událost. */
+final readonly class ToldTestAction implements Action, Free
+{
+    public function handle(ActionContext $context): array
+    {
+        return toldAction()->handle($context);
     }
 }
 
@@ -118,6 +153,8 @@ function toldAction(bool $silent = false): RecordEvent
 uses(CleanDatabase::class);
 
 beforeEach(function () {
+    ToldTestEvent::$broken = false;
+    ToldTestEvent::$calls = [];
     app()->tag([ToldTestEvent::class], EventsServiceProvider::TYPES);
     app()->tag([ToldTestCommand::class], ProposalsServiceProvider::COMMANDS);
     // Registry jsou singletony: po přidání typu se sestaví znovu. Druh záznamu drží registr typů a subjekt tahu registr druhů.
@@ -133,7 +170,10 @@ beforeEach(function () {
     Turns::drainEvents();
 });
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    RiskTool::reset();
+    Turns::repairInserts();
+});
 
 /** Aktér `$actor` způsobí přihlášenou událost; vrátí ji, jak leží v logu. */
 function toldBy(Appointments $scene, Actor $actor, bool $silent = false): StoredEvent
@@ -196,6 +236,40 @@ it('schválená karta provede příkaz za řemeslníka, ale úkon v aplikaci to 
 
     expect([$event->actorKind, $event->actorId, $event->direct])->toBe(['tradesman', $this->scene->workerId, false])
         ->and(appActions($this->scene))->toBe([$own->id]);
+});
+
+it('nástroj Báry, který projde branou a zapíše tutéž událost, úkon v aplikaci není', function () {
+    RiskTool::register(['test_told' => ToldTestAction::class]);
+    // Režim se sestaví znovu s novým nástrojem.
+    TradesmanTurns::install();
+    TradesmanTurns::ask($this->scene, 'Nech mi ve středu volno.', [Reply::withToolCall('test_told', [], id: 'call_told'), Reply::withText('Hotovo.')]);
+    $event = lastTold($this->scene);
+    $own = toldBy($this->scene, $this->scene->tradesman());
+    Turns::drainEvents();
+
+    expect([$event->actorKind, $event->actorId, $event->direct])->toBe(['assistant', $this->scene->workerId, false])
+        ->and(appActions($this->scene))->toBe([$own->id]);
+});
+
+it('kdo mezitím přestal být členem, záznam nedostane a další události firmy se zpracují', function () {
+    $colleague = Proposals::tradesman($this->scene->company);
+    toldBy($this->scene, $this->scene->tradesman());
+    Appointments::ok(CompanyActions::run($this->scene->company, new RemoveMembership($this->scene->workerId)));
+    toldBy($this->scene, Actor::tradesman($this->scene->company->id, $colleague));
+    Turns::drainEvents();
+
+    expect(Conversations::visible($this->scene->company, $this->scene->workerId))->toBe(0)
+        ->and(Conversations::visible($this->scene->company, $colleague))->toBe(1);
+});
+
+it('úkon v jedné firmě nezaloží nic v rozhovoru téhož člověka v jiné firmě', function () {
+    [$a, $b] = Companies::two();
+    $user = Companies::memberOfBoth($a, $b);
+    toldBy(Appointments::scene($a, workerId: $user->id), Actor::tradesman($a->id, $user->id));
+    Turns::drainEvents();
+
+    expect(Conversations::visible($a, $user->id))->toBe(1)
+        ->and(Conversations::visible($b, $user->id))->toBe(0);
 });
 
 it('nepřihlášený typ události záznam nedostane', function () {
@@ -269,10 +343,20 @@ it('úkon vidí jen rozhovor toho, kdo ho udělal: kolega ani čtení bez uživa
         ->and(CompanyActions::count($this->scene->company, 'conversation_entries'))->toBe(0);
 });
 
-it('úkon, o kterém typ nic neříká nebo jehož událost v logu není, je v historii bez faktů', function () {
+it('událost, o které typ nic neříká, záznam nedostane', function () {
     toldBy($this->scene, $this->scene->tradesman(), silent: true);
+    $own = toldBy($this->scene, $this->scene->tradesman());
     Turns::drainEvents();
-    Appointments::ok(Conversations::append($this->scene->system(), $this->scene->workerId, 'app_action', ['event_id' => (string) Str::uuid7()]));
+
+    expect(appActions($this->scene))->toBe([$own->id]);
+});
+
+it('zapsaný úkon, jehož událost v logu není nebo typ už přihlášený není, je v historii bez faktů', function () {
+    Appointments::ok(CompanyActions::run($this->scene->company, new RecordEvent(CompanyRenamed::class, $this->scene->company->id, ['version' => 2]), actor: $this->scene->tradesman()));
+    $unsubscribed = CompanyContext::run($this->scene->company->id, fn () => DB::table('domain_events')->where('type', 'company.renamed')->value('id'));
+    foreach ([(string) Str::uuid7(), $unsubscribed] as $eventId) {
+        Appointments::ok(Conversations::append($this->scene->system(), $this->scene->workerId, 'app_action', ['event_id' => $eventId]));
+    }
 
     $bare = ['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00'];
     $facts = UserContext::run($this->scene->workerId, fn () => CompanyContext::run($this->scene->company->id, fn () => app(AppActionKind::class)->facts(array_values(ConversationEntry::query()->orderBy('seq')->get()->all()))));
@@ -282,7 +366,33 @@ it('úkon, o kterém typ nic neříká nebo jehož událost v logu není, je v h
         ->and(nextConversation($this->scene)['history'])->toEqual([$bare, $bare]);
 });
 
-it('dávka úkonů nad strop skupiny krok ani kartu z okna nevytlačí', function () {
+it('typ, který při čtení vyhodí výjimku, tah neshodí: chyba se nahlásí a fakta chybí', function () {
+    toldBy($this->scene, $this->scene->tradesman());
+    Turns::drainEvents();
+    ToldTestEvent::$broken = true;
+    Exceptions::fake();
+
+    expect(nextConversation($this->scene)['history'])->toEqual([['author' => 'assistant', 'at' => '2026-11-09T10:00:00+01:00']])
+        ->and(TradesmanTurns::entries($this->scene)[2])->toEqual(['text_assistant', ['text' => 'Nic.']]);
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'Typ selhal.');
+});
+
+it('úkony se do prahu shrnutí nepočítají: shrnutí spustí až řeč', function () {
+    config(['ai.conversation_summary.enabled' => true]);
+    Conversations::assistantTexts($this->scene->company, $this->scene->workerId, ConversationSummaryComposer::THRESHOLD - 1);
+    foreach (range(1, 3) as $ignored) {
+        toldBy($this->scene, $this->scene->tradesman());
+    }
+    Turns::drainEvents();
+    Queue::assertNotPushed(ComposeConversationSummary::class);
+
+    Conversations::assistantText($this->scene->company, $this->scene->workerId);
+    Turns::drainEvents();
+
+    Queue::assertPushed(ComposeConversationSummary::class, 1);
+});
+
+it('dávka úkonů nad strop skupiny krok ani kartu z okna nevytlačí, mezi vynechané kroky Báry se nepočítá a typ ji čte najednou', function () {
     $company = $this->scene->company;
     $step = app(Steps::class)->record($this->scene->system(), new RecordStep(StepKind::Did), 'step:1')->data['step_id'];
     Appointments::ok(Conversations::append($this->scene->system(), $this->scene->workerId, 'step_ref', [], stepId: $step));
@@ -293,10 +403,12 @@ it('dávka úkonů nad strop skupiny krok ani kartu z okna nevytlačí', functio
     }
     Turns::drainEvents();
 
+    ToldTestEvent::$calls = [];
     $conversation = nextConversation($this->scene);
 
     expect(array_column($conversation['history'], 'tradesman_in_app'))->toHaveCount(ConversationTurnSubject::HISTORY_LIMIT)
         ->and(array_column($conversation['history'], 'step'))->toHaveCount(1)
         ->and(array_column($conversation['history'], 'proposal_id'))->toBe([$card])
-        ->and($conversation['omitted_steps'])->toBe(5);
+        ->and($conversation)->not->toHaveKey('omitted_steps')
+        ->and(array_values(array_unique(ToldTestEvent::$calls)))->toBe([ConversationTurnSubject::HISTORY_LIMIT]);
 });

@@ -8,6 +8,7 @@ use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\EntryIds;
 use App\Domain\Events\Consumer;
+use App\Domain\Events\EventTypes;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
@@ -15,13 +16,14 @@ use App\Domain\Events\TellsConversation;
 /**
  * Co řemeslník udělal přímo v aplikaci, dostane záznam v jeho rozhovoru (ADR 0049 zásada 10, #2196): jediná cesta pro
  * všechny přihlášené typy událostí ({@see TellsConversation}). Jen úkon, který udělal sám: schválená karta běží také za
- * něj, ale pod stropem verdiktu ({@see StoredEvent::$direct}), a o ní i o svých krocích Bára ví odjinud.
+ * něj, ale pod stropem verdiktu ({@see StoredEvent::$direct}), a o ní i o svých krocích Bára ví odjinud. Událost, o které
+ * typ nic neříká, záznam nedostane.
  *
  * ID záznamu je odvozené z události, takže opakované zpracování druhý záznam nezaloží.
  */
 final readonly class AppActionEntries implements Consumer
 {
-    public function __construct(private Conversation $conversation) {}
+    public function __construct(private Conversation $conversation, private EventTypes $types) {}
 
     public function name(): string
     {
@@ -35,7 +37,11 @@ final readonly class AppActionEntries implements Consumer
 
     public function handle(StoredEvent $event): void
     {
-        if (! $event->is(TellsConversation::class) || ! $event->direct || $event->actorKind !== ActorKind::Tradesman->value || $event->actorId === null) {
+        if (! $event->direct || $event->actorKind !== ActorKind::Tradesman->value || $event->actorId === null) {
+            return;
+        }
+        $type = $this->types->named($event->type);
+        if (! $type instanceof TellsConversation || ($type->toldFacts([$event])[$event->id] ?? []) === []) {
             return;
         }
 

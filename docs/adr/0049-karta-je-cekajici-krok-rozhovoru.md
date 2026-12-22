@@ -55,7 +55,7 @@ Dotaz na uživatele v Claude Code tah zastaví, dokud uživatel neodpoví. Tady 
 
 Zásada 10 platí i pro to, co řemeslník udělá přímo v aplikaci mimo kartu (zakladatel 22. 12. 2026: „přímo, ale musí to mít v kontextu nějak, ne ? jinak to může působit problémy“).
 
-- **Jedna cesta:** typ události se přihlásí rozhraním `TellsConversation` a vrátí fakta, jeden konzument (`AppActionEntries`) zapíše do rozhovoru toho, kdo úkon udělal, záznam `app_action` s odkazem na událost. Fakta se čtou až při čtení rozhovoru.
+- **Jedna cesta:** typ události se přihlásí rozhraním `TellsConversation` a vrátí fakta, jeden konzument (`AppActionEntries`) zapíše do rozhovoru toho, kdo úkon udělal, záznam `app_action` s odkazem na událost. Událost, o které typ nic neřekne, záznam nedostane. Fakta se čtou znovu při čtení rozhovoru; popisují tehdejší úkon a nenesou osobní údaje ani částky.
 - **Původ v logu:** `domain_events.direct` říká, že aktér jednal bez stropu verdiktu. Schválená karta běží také za řemeslníka, takže druh aktéra úkon v aplikaci od karty nerozliší; o kartě a svých krocích Bára ví z jejich výsledku.
 - **Není to vstup tahu ani jeho slova** (zásady 4 a 5): záznam tah nespustí, nic neposílá a neopře se o něj žádné tvrzení. Bára ho čte v historii dalšího tahu.
 - **Zpoždění** je zpoždění konzumenta jako u výsledku karty: tah spuštěný hned po úkonu ho ještě nemusí vidět. Stav (kalendář, doklady) Bára dál čte nástroji.

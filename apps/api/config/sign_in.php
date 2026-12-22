@@ -13,6 +13,9 @@ return [
         'digits' => (int) env('SIGN_IN_CODE_DIGITS', 6),
         'valid_seconds' => (int) env('SIGN_IN_CODE_VALID_SECONDS', 600),
         'resend_seconds' => (int) env('SIGN_IN_CODE_RESEND_SECONDS', 60),
+        // Rozhodnutí orchestrátora (#210): správné opsání, po kterém ještě něco chybí, platnost obnoví; od odeslání
+        // ale kód nikdy neplatí déle než 30 minut.
+        'max_seconds' => (int) env('SIGN_IN_CODE_MAX_SECONDS', 1800),
     ],
 
     'lock' => [

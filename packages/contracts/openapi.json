@@ -8283,6 +8283,21 @@
                         "type": "string",
                         "description": "Ve\u0159ejn\u00fd kl\u00ed\u010d P-256 pro podpis pen\u011b\u017en\u00edch akc\u00ed: base64 SubjectPublicKeyInfo (DER). Bez pole se kl\u00ed\u010d nem\u011bn\u00ed.",
                         "maxLength": 1024
+                    },
+                    "live_activity_token": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Tokeny \u017eiv\u00e9 aktivity iPhonu s dal\u0161\u00ed zast\u00e1vkou (#495): b\u011b\u017e\u00edc\u00ed aktivity a pro spu\u0161t\u011bn\u00ed ze serveru. Bez pole\nse nem\u011bn\u00ed, `null` = nen\u00ed. Nepos\u00edlaj\u00ed se spolu s podpisov\u00fdm kl\u00ed\u010dem.",
+                        "maxLength": 4096
+                    },
+                    "live_activity_start_token": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 4096
                     }
                 },
                 "required": [

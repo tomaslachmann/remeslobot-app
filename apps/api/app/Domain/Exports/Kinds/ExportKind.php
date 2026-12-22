@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Domain\Exports\Kinds;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Exports\CompanyExport;
+use App\Domain\Exports\ExportsServiceProvider;
+use App\Domain\Exports\Parts\ExportPart;
+use App\Support\Registry\Named;
+use App\Support\Time\LocalDate;
+
+/**
+ * Druh exportu: z jakých částí se archiv složí a co se o něm řekne. Modul v podsložce `Kinds/<Druh>` registrovaný pod
+ * {@see ExportsServiceProvider::KINDS}; fronta, úložiště, platnost a oznámení jsou společné a podle druhu se nevětví.
+ */
+interface ExportKind extends Named
+{
+    /**
+     * Jde export za `$month` založit? Vrátí první den měsíce, za který bude, nebo `null` u druhu bez období. Volá se
+     * v kontextu firmy.
+     *
+     * @throws Rejection když export za ten měsíc nemá smysl
+     */
+    public function admit(?LocalDate $month): ?LocalDate;
+
+    /**
+     * Části archivu v pořadí, v jakém se zapisují.
+     *
+     * @return list<ExportPart>
+     */
+    public function parts(CompanyExport $export): array;
+
+    /** Oznámení o hotovém exportu, i s tím, že se do něj něco nedostalo ({@see CompanyExport::$missing}). */
+    public function readyText(CompanyExport $export): string;
+
+    /** Oznámení, že se export připravit nepodařilo. */
+    public function failedText(CompanyExport $export): string;
+}

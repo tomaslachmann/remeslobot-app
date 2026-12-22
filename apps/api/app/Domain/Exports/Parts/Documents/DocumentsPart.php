@@ -50,11 +50,21 @@ final readonly class DocumentsPart implements ExportPart
         $ids = CompanyContext::run($company, fn (): array => array_values(Document::query()->where('state', Document::ISSUED)->orderBy('seal_no')->pluck('id')->all()));
 
         foreach ($ids as $id) {
-            // Číslo nezávisí na snímku dokladu; doklad bez čísla nebo roku řady se pojmenuje svým ID.
-            $number = self::attempt(fn () => CompanyContext::run($company, fn () => IssuedPayment::numberOf(Document::query()->findOrFail($id)))) ?? $id;
-            $this->addIsdoc($company, $archive, $id, "documents/{$number}.isdoc");
-            $this->addPdf($system, $archive, $id, "documents/{$number}.pdf");
+            $this->add($system, $archive, $id, 'documents/'.self::numberOf($company, $id));
         }
+    }
+
+    /** Tištěné číslo dokladu do jména souboru. Nezávisí na snímku; doklad bez čísla nebo roku řady se pojmenuje svým ID. */
+    public static function numberOf(string $company, string $id): string
+    {
+        return self::attempt(fn () => CompanyContext::run($company, fn () => IssuedPayment::numberOf(Document::query()->findOrFail($id)))) ?? $id;
+    }
+
+    /** Zapíše ISDOC a PDF dokladu `$id` jako `$path` s příponou; sdílí to balík pro účetní (#301). */
+    public function add(Actor $system, ExportArchive $archive, string $id, string $path): void
+    {
+        $this->addIsdoc($system->companyId ?? throw new LogicException('Export patří firmě.'), $archive, $id, "{$path}.isdoc");
+        $this->addPdf($system, $archive, $id, "{$path}.pdf");
     }
 
     private function addIsdoc(string $company, ExportArchive $archive, string $id, string $name): void
@@ -84,15 +94,15 @@ final readonly class DocumentsPart implements ExportPart
     }
 
     /**
-     * Přečte jednu věc dokladu; co nejde (poškozený snímek, obsah chybí v úložišti), nahlásí a vrátí `null`. Chyba
-     * databáze není vada dokladu: projde ven a úloha to zkusí znovu. Zápis do archivu sem nepatří.
+     * Přečte jednu věc do archivu (i části balíku pro účetní); co nejde (poškozený snímek, obsah chybí
+     * v úložišti), nahlásí a vrátí `null`. Chyba databáze není vada té věci: projde ven a úloha to zkusí znovu. Zápis do archivu sem nepatří.
      *
      * @template T
      *
      * @param  Closure(): T  $read
      * @return T|null
      */
-    private static function attempt(Closure $read): mixed
+    public static function attempt(Closure $read): mixed
     {
         try {
             return $read();

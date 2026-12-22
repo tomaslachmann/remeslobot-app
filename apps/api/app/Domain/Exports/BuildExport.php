@@ -8,8 +8,8 @@ use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\Archive\ExportArchive;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Parts\ExportPart;
-use App\Domain\Exports\Parts\ExportParts;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -19,8 +19,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Složí archiv exportu ve frontě `default` (#71): projde části z registru, zveřejní ZIP, zapíše konec platnosti a řekne to
- * řemeslníkovi ({@see AnnounceExport}).
+ * Složí archiv exportu ve frontě `default` (#71): projde části jeho druhu ({@see ExportKinds}), zveřejní ZIP,
+ * zapíše konec platnosti a řekne to řemeslníkovi ({@see AnnounceExport}).
  * Pokus začíná vždy od prázdného archivu, takže opakování nic nezdvojí. Selhání části úlohu zopakuje; po posledním
  * pokusu vznikne archiv bez ní a výčet chybějícího ji uvede (story #72, UC-1). Když nejde složit ani tak, je export
  * neúspěšný a archiv se smaže.
@@ -40,7 +40,8 @@ final class BuildExport implements ShouldQueue
      * Nejdelší běh, který dovolí `retry_after` fronty.
      *
      * TODO(#1622): fronta `default` má jediný worker a jdou přes ni i zprávy zákazníkům a push. S doklady ji export drží
-     * vteřiny, se soubory by to byly minuty: před nimi potřebuje export vlastní frontu a worker.
+     * vteřiny (i s fotkami účtenek za měsíc, #301), se všemi soubory by to byly minuty: před nimi potřebuje
+     * export vlastní frontu a worker.
      */
     public int $timeout = 180;
 
@@ -49,7 +50,7 @@ final class BuildExport implements ShouldQueue
 
     public function __construct(public string $companyId, public string $exportId) {}
 
-    public function handle(ExportParts $parts, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
+    public function handle(ExportKinds $kinds, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
     {
         $export = $this->export();
         if ($export->state !== CompanyExport::PREPARING) {
@@ -60,7 +61,7 @@ final class BuildExport implements ShouldQueue
         }
         $system = Actor::system($this->companyId);
         $archive = $store->begin($this->companyId, $this->exportId);
-        foreach ($parts->all() as $part) {
+        foreach ($kinds->get($export->kind)->parts($export) as $part) {
             $this->write($part, $system, $archive);
         }
         $expiresAt = CarbonImmutable::now()->addHours(CompanyExport::VALID_HOURS)->startOfSecond();

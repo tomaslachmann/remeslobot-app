@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { TestInstance } from 'test-renderer';
 import { contactRefusalTexts } from '@/people/contactRefusal/contactRefusalTexts';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { visibleToReaderOf } from '@/testSupport/renderNative';
 import { openRoom as open, room, setUpRoomScreen } from '@/testSupport/roomScreen';
 import { sendButton, serveWriting as serve, type, writeAndSend, writes } from '@/testSupport/roomWriting';
@@ -21,8 +22,8 @@ const refused = { ...room, person: room.person === null ? null : { ...room.perso
 const heardNotices = (screen: TestInstance) => visibleToReaderOf(screen).filter((node) => node.type === 'Text' && node.children.includes(NOTICE));
 
 it('znění upozornění je jedno, s krátkým jménem zákazníka (#1038)', () => {
-  expect(contactRefusalTexts.notice('Horáková')).toBe(NOTICE);
-  expect(contactRefusalTexts.refused('Horáková')).toBe('Horáková nechce zprávy od Báry.');
+  expect(contactRefusalTexts.notice('Horáková', defaultAssistant)).toBe(NOTICE);
+  expect(contactRefusalTexts.refused('Horáková', defaultAssistant)).toBe('Horáková nechce zprávy od Báry.');
 });
 
 it('se zákazem kontaktu je v místnosti jediný proužek pod hlavičkou a čtečka ho přečte před tlačítkem Odeslat', async () => {
@@ -40,7 +41,7 @@ it('když psát nejde, proužek řekne jen stav, bez „Od tebe zpráva odejde�
   const screen = await open();
 
   expect(heardNotices(screen)).toEqual([]);
-  expect(visibleToReaderOf(screen).filter((node) => node.type === 'Text' && node.children.includes(contactRefusalTexts.refused('Horáková')))).toHaveLength(1);
+  expect(visibleToReaderOf(screen).filter((node) => node.type === 'Text' && node.children.includes(contactRefusalTexts.refused('Horáková', defaultAssistant)))).toHaveLength(1);
 });
 
 it('bez zákazu řádek upozornění nikde není', async () => {

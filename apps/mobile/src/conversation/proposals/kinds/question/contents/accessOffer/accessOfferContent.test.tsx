@@ -6,6 +6,8 @@ import { buttonNamed, renderNative, tap, textsOf, unmountAll } from '@/testSuppo
 import { ProposalCard, faceOf, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal, ProposalChoice, ProposalTarget } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
+import { tomasAssistant } from '@/testSupport/fakeServer';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -98,7 +100,7 @@ it('systém odmítne: na server nic nejde a ťuknutí řekne proč', async () =>
   phone.outcome = 'denied';
   const { answer, target: server } = target();
 
-  await expect(choiceOf('Povolit').send(server, 'key-1' as never)).rejects.toThrow(proposalTexts.accessOffer.denied);
+  await expect(choiceOf('Povolit').send(server, 'key-1' as never)).rejects.toThrow(proposalTexts.accessOffer.denied(defaultAssistant));
 
   expect(answer).not.toHaveBeenCalled();
 });
@@ -108,7 +110,7 @@ it('nativní chyba při žádosti se ukáže jako zamítnutí česky, surový te
   const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const { answer, target: server } = target();
 
-  await expect(choiceOf('Povolit').send(server, 'key-1' as never)).rejects.toThrow(proposalTexts.accessOffer.denied);
+  await expect(choiceOf('Povolit').send(server, 'key-1' as never)).rejects.toThrow(proposalTexts.accessOffer.denied(defaultAssistant));
 
   expect(answer).not.toHaveBeenCalled();
   expect(log).toHaveBeenCalledOnce();
@@ -125,9 +127,9 @@ it('Teď ne o oprávnění nežádá a jde rovnou na server', async () => {
 
 it('po odmítnutí systémem karta ukáže hlášení a odkaz do nastavení telefonu', async () => {
   const openSettings = vi.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
-  const card = await show(offer(), { ...idle, failure: proposalTexts.accessOffer.denied });
+  const card = await show(offer(), { ...idle, failure: proposalTexts.accessOffer.denied(defaultAssistant) });
 
-  expect(textsOf(card)).toContain(proposalTexts.accessOffer.denied);
+  expect(textsOf(card)).toContain(proposalTexts.accessOffer.denied(defaultAssistant));
   expect(buttonNamed(card, 'Otevřít nastavení')?.props.accessibilityRole).toBe('button');
   await tap(buttonNamed(card, 'Otevřít nastavení'));
 
@@ -142,7 +144,7 @@ it('jiná chyba (výpadek spojení) odkaz do nastavení neukáže', async () => 
 
 it('nastavení, které systém neotevře, nic nerozbije', async () => {
   vi.spyOn(Linking, 'openSettings').mockRejectedValue(new Error('nejde'));
-  const card = await show(offer(), { ...idle, failure: proposalTexts.accessOffer.denied });
+  const card = await show(offer(), { ...idle, failure: proposalTexts.accessOffer.denied(defaultAssistant) });
 
   await tap(buttonNamed(card, 'Otevřít nastavení'));
 
@@ -161,4 +163,8 @@ it('druh, který telefon z karty nepovolí (oznámení), nabízí jen Teď ne, i
   const card = await show(offer('notifications'));
 
   expect(textsOf(card)).toEqual(['Termíny pak domluvím jen do volna.', SEES, 'Teď ne']);
+});
+
+it('po zamítnutí systémem mluví karta o parťákovi jeho jménem (#457)', () => {
+  expect(faceOf(offer(), null, tomasAssistant)?.failureAction?.message).toBe('Telefon oprávnění nedal, takže Tomášovi přístup zatím dát nemůžu. Povolit ho můžeš v nastavení telefonu.');
 });

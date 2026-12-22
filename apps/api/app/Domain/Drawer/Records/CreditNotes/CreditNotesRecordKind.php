@@ -26,6 +26,7 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 
 /**
  * Druh záznamu `credit_notes` (#850): vystavené dobropisy (opravné doklady k faktuře). Samostatný druh vedle
@@ -41,7 +42,8 @@ use Illuminate\Database\Eloquent\Model;
  * TODO(#596): člen s právem na peníze.
  *
  * Částky detailu jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (bez pravdivé
- * věty chybí), základ, daň a celkem, cena za jednotku u položek.
+ * věty chybí), základ, daň a celkem, cena za jednotku u položek. Položky jsou z {@see DocumentLines::priced()}, které
+ * sdílí s nástroji Báry (#292); detail z nich ukazuje sazbu DPH, cenu celé položky ne.
  *
  * @implements RecordKind<Document>
  */
@@ -101,14 +103,11 @@ final readonly class CreditNotesRecordKind implements CarriesMoney, OwnerOnly, R
             'correction_reason' => $document->correction_reason,
             ...SpokenAmount::payableField($document->totals ?? [], $payment->currency),
             'totals' => SpokenAmount::totals($document->totals ?? [], $payment->currency),
-            'lines' => array_map(fn (object $line) => [
-                'name' => $line->name,
-                'quantity' => $line->quantity,
-                'unit' => $line->unit,
-                'unit_price' => SpokenAmount::of($line->unit_price, $payment->currency),
-                'vat_code' => $line->vat_code,
-                'vat_rate_bp' => $line->vat_rate_bp,
-            ], DocumentLines::of($document)),
+            'lines' => array_map(fn (array $line): array => [
+                ...Arr::only($line, ['name', 'quantity', 'unit']),
+                'unit_price' => SpokenAmount::of($line['unit_price'], $payment->currency),
+                ...Arr::only($line, ['vat_code', 'vat_rate_bp']),
+            ], DocumentLines::priced($document)),
             'invoice' => $document->original_document_id === null ? null : (new RecordAddress(InvoicesRecordKind::NAME, $document->original_document_id))->toString(),
             'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),
             'customer' => (new RecordAddress(PeopleRecordKind::NAME, DocumentCustomer::of($document)))->toString(),

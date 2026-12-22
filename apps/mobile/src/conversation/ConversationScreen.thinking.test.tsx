@@ -8,6 +8,7 @@ import { motion } from '@/ui/theme';
 import { blockSamples } from './blocks/stories/blockSamples';
 import type { ConversationEntry } from './conversationSource';
 import { conversationTexts } from './conversationTexts';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { DRAFT_SILENCE_MS } from './useConversation';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -23,7 +24,8 @@ afterEach(async () => {
   await unmountAll();
 });
 
-const { thinking: texts } = conversationTexts;
+/** Texty přemýšlení výchozího parťáka (Bára); jiné jméno a rod hlídá `assistantName.test.tsx`. */
+const texts = { now: conversationTexts.thinking.now(defaultAssistant), took: (durationMs: number) => conversationTexts.thinking.took(durationMs, defaultAssistant) };
 const { appearAfter, firstWordAfter, settle: settleMs, word } = motion.thinking;
 const TURN = 'turn-1';
 const THOUGHT = 'Mrknu do kalendáře.';

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\Company\Company;
+use App\Domain\Company\Persona\CompanyAssistant;
 use App\Domain\Users\CompanyMembership;
 use App\Http\Middleware\ActForCompany;
 use App\Http\Resources\CompanyMembershipResource;
@@ -12,7 +13,7 @@ use LogicException;
 final class CompanyController extends Controller
 {
     /**
-     * Firma, ve které má přihlášený uživatel aktivní členství, a jeho role v ní.
+     * Firma, ve které má přihlášený uživatel aktivní členství, jeho role v ní a parťák firmy.
      */
     public function show(Request $request): CompanyMembershipResource
     {
@@ -20,6 +21,7 @@ final class CompanyController extends Controller
 
         return new CompanyMembershipResource(new CompanyMembership(
             $company->id, $company->name, ActForCompany::role($request) ?? throw new LogicException('Roli ve firmě ověřuje middleware company.'),
+            CompanyAssistant::of($company->id),
         ));
     }
 }

@@ -13,10 +13,11 @@ use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Krok výmazu člověka pro zakázky (#296, ADR 0040): zakázkám, jejichž je zákazníkem, zmizí adresa místa realizace s místy
- * z geocodingu, poznámka k uzavření, obě strany zápisu poptávky a poznámky u kontaktních osob (jmenují vztah k němu); název nahradí {@see Job::ERASED_TITLE}. Zakázka, její
- * stav, termíny a doklady zůstanou a jde ji dál vést. Kde je člověk jen kontaktní osobou, zmizí poznámka k němu a zakázka
- * se jinak nemění, ani její verze: řádek zakázky by krok zamykal proti pořadí v `ChangeJobCustomer` (zakázka, pak člověk).
+ * Krok výmazu člověka pro zakázky (#296, ADR 0040). Zakázkám, jejichž je zákazníkem, zmizí adresa místa realizace
+ * s místy z geocodingu, poznámka k uzavření, obě strany zápisu poptávky a poznámky u kontaktních osob (jmenují vztah
+ * k němu); název nahradí {@see Job::ERASED_TITLE}. Zakázka, její stav, termíny a doklady zůstanou a jde ji dál vést.
+ * Kde je člověk jen kontaktní osobou, zmizí poznámka k němu a zakázka se jinak nemění, ani její verze: řádek zakázky by
+ * krok zamykal proti pořadí v `ChangeJobCustomer` (zakázka, pak člověk).
  *
  * Zápis textu a adresy k zakázce drží zákazníka zamčeného ({@see JobCustomer::lockForText()}), takže se během výmazu
  * nevrátí. Zakázky se zamykají až po člověku, v pořadí podle ID.

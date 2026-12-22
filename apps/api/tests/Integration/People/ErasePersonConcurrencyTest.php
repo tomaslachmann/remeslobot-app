@@ -20,6 +20,7 @@ use Tests\Support\Rules;
  * | vložení s cizím klíčem na člověka drží jeho řádek | výmaz počká |
  * | paměť k zakázce nebo dohoda během výmazu | počká a skončí `person_erased` |
  * | adresa nebo název zakázky během výmazu zákazníka | počká a skončí `person_erased` |
+ * | adresa zakázky, která mezitím přešla na vymazaného | konflikt, nic se nezapíše |
  * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
  * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
  */
@@ -191,4 +192,19 @@ it('adresa a název zakázky souběžné s výmazem zákazníka počkají a odm�
 
     expect(array_column($results, 'code'))->toBe(['person_erased', 'person_erased'])
         ->and(Jobs::load($company, $job)->only(['title', 'job_site_address', 'version']))->toBe(['title' => 'Koupelna', 'job_site_address' => null, 'version' => 1]);
+});
+
+it('adresa zakázky, která mezitím přešla na vymazaného zákazníka, se nezapíše', function () {
+    [$company] = Companies::two();
+    $job = Jobs::create($company, $id = People::create($company, 'Petr Malý', '+420777000222'), 'Koupelna');
+    $erased = People::create($company, 'Jana Horáková', '+420777000111');
+
+    // Zápis už přečetl a zamkl původního zákazníka a čeká na zakázku, kterou převádí `ChangeJobCustomer`.
+    $results = erasureRace($company->id, $id, ['job_site'], function ($owner) use ($job, $erased): void {
+        $owner->table('persons')->where('id', $erased)->update(['display_name' => null, 'erased_at' => now()]);
+        $owner->table('jobs')->where('id', $job)->update(['customer_person_id' => $erased]);
+    }, $job);
+
+    expect(array_column($results, 'outcome'))->toBe(['conflict'])
+        ->and(Jobs::load($company, $job)->job_site_address)->toBeNull();
 });

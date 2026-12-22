@@ -4,6 +4,7 @@ namespace App\Domain\Jobs;
 
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\People\Merge\UnmergedPerson;
@@ -24,29 +25,38 @@ final class JobCustomer
     /**
      * Zakázka pro úpravu ({@see LockedAggregate}), do které se zapisuje volný text nebo adresa `$text`. Když je její zákazník
      * vymazaný, zápis odmítne `person_erased` (#296): zakázku jde dál vést, osobní údaj se do ní nevrátí. Bez textu
-     * (jen změna stavu) se zákazník nečte ani nezamyká.
+     * (jen změna stavu) se zákazník nečte ani nezamyká. Když zakázka mezitím přešla na jiného zákazníka
+     * (`ChangeJobCustomer`), skončí zápis konfliktem: zamčený je ten původní a nový mohl být vymazaný.
      *
+     * @throws ConflictException
      * @throws ModelNotFoundException
      * @throws Rejection
      */
     public static function lockForText(string $jobId, ?string $text): Job
     {
-        if (trim((string) $text) !== '') {
-            self::refuseErased($jobId);
+        $customerId = trim((string) $text) === '' ? null : self::refuseErased($jobId);
+        $job = LockedAggregate::find(Job::class, $jobId);
+        if ($customerId !== null && $job->customer_person_id !== $customerId) {
+            throw new ConflictException("Zakázka {$job->id} mezitím přešla na jiného zákazníka.");
         }
 
-        return LockedAggregate::find(Job::class, $jobId);
+        return $job;
     }
 
     /**
      * Odmítne zápis k zakázce vymazaného zákazníka. Zákazníka zamkne `FOR SHARE` do konce transakce, takže souběžný výmaz
      * počká; volá se před zámkem zakázky (člověk před zakázkou, jako u výmazu a sloučení lidí).
      *
+     * @return string ID zamčeného zákazníka
+     *
      * @throws ModelNotFoundException
      * @throws Rejection
      */
-    public static function refuseErased(string $jobId): void
+    public static function refuseErased(string $jobId): string
     {
-        UnmergedPerson::refuseErased(UnmergedPerson::shareCurrent(self::of($jobId)));
+        $customer = UnmergedPerson::shareCurrent(self::of($jobId));
+        UnmergedPerson::refuseErased($customer);
+
+        return $customer->id;
     }
 }

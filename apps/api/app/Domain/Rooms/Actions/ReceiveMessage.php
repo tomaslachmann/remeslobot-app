@@ -7,10 +7,13 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Identifiers\PersonIdentifier;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Inbox;
+use App\Domain\Rooms\InboundRouting\InboundRoute;
+use App\Domain\Rooms\InboundRouting\InboundRoutes;
 use App\Domain\Rooms\Internal\InboundChecks;
 use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Internal\RoomRecords;
@@ -28,6 +31,8 @@ use Illuminate\Support\Str;
  *   stejným ID (jiný odesílatel, místnost nebo obsah) je odmítnutí `provider_message_conflict`.
  * - Místnost patří `roomPersonId` (zákazník, za kterého píše kontaktní osoba), jinak
  *   autorovi. Člověk má jednu místnost; chybí-li, vznikne.
+ * - `routed` (odesílatel poznaný podle čísla nebo adresy): bez `roomPersonId` se zeptá modulů {@see InboundRoute}, jestli
+ *   autor nepíše za někoho jiného (#137). Čte se v transakci zápisu, autor zůstává ten, kdo psal.
  * - Bez autora i bez místnosti (skryté nebo neplatné číslo) jde zpráva do místnosti bez
  *   člověka: podle `conversationKey` do místnosti téhož rozhovoru, bez něj do vlastní.
  * - `quarantine` je, co ze zprávy kanálu s karanténou vzala karanténa (`Extraction::toArray()`);
@@ -56,6 +61,7 @@ final readonly class ReceiveMessage implements Action, Free
         public AuthorKind $authorKind = AuthorKind::Customer,
         public ?array $quarantine = null,
         public ?string $senderIdentifierId = null,
+        public bool $routed = false,
     ) {}
 
     /**
@@ -70,14 +76,15 @@ final readonly class ReceiveMessage implements Action, Free
         // Souběžné doručení téže zprávy jde za sebou, druhé najde první a nic nezapíše.
         TransactionLock::acquire(self::LOCK_SCOPE, "{$context->companyId()}:{$this->provider}:{$this->providerMessageId}");
 
-        [$author, $roomPerson] = self::current($this->authorPersonId, $this->roomPersonId);
+        [$author, $roomPerson] = self::current($this->authorPersonId, $this->roomPersonId ?? $this->routedRoomPersonId());
         $identity = new InboundIdentity(
             $channel,
             $this->authorKind,
             $author,
-            $this->roomPersonId === null ? $author : $roomPerson,
+            $roomPerson ?? $author,
             $this->conversationKey,
             $this->body,
+            $this->routed,
         );
 
         if (($stored = InboundChecks::stored($this->provider, $this->providerMessageId, $identity)) !== null) {
@@ -106,6 +113,14 @@ final readonly class ReceiveMessage implements Action, Free
         $context->record(MessageReceived::class, $message->id, ['room_id' => $room->id, 'channel' => $channel]);
 
         return ['message_id' => $message->id, 'room_id' => $room->id, 'author_person_id' => $author, 'duplicate' => false];
+    }
+
+    /** Čí je místnost podle směrování ({@see InboundRoutes}); `null` u nesměrované zprávy a bez autora. */
+    private function routedRoomPersonId(): ?string
+    {
+        return $this->routed && $this->authorPersonId !== null
+            ? app(InboundRoutes::class)->roomPersonId(PersonMerge::currentId($this->authorPersonId))
+            : null;
     }
 
     /**

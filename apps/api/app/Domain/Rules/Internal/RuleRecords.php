@@ -203,6 +203,8 @@ final class RuleRecords
 
     /**
      * @return array{rule_id: string, rule_version_id: string, version: int}
+     *
+     * @throws Rejection `signature_required`
      */
     private static function replace(ActionContext $context, Rule $rule, RuleVersion $old, RuleDraft $draft, CarbonImmutable $now): array
     {
@@ -222,6 +224,8 @@ final class RuleRecords
 
     /**
      * @return array{rule_id: string, rule_version_id: string, version: int}
+     *
+     * @throws Rejection `signature_required`
      */
     private static function insert(ActionContext $context, Rule $rule, RuleDraft $draft, CarbonImmutable $now, ?string $supersedes): array
     {
@@ -265,11 +269,7 @@ final class RuleRecords
         $conflicting = self::conflicting($draft, $now, $superseded)?->value('id');
 
         if (is_string($conflicting)) {
-            throw new Rejection(
-                'rule_conflict',
-                'Na stejné úrovni už platí dohoda stejného druhu. Chceš ji nahradit?',
-                ['conflicting_rule_version_id' => $conflicting],
-            );
+            throw new Rejection('rule_conflict', 'Na stejné úrovni už platí dohoda stejného druhu. Chceš ji nahradit?', ['conflicting_rule_version_id' => $conflicting]);
         }
     }
 

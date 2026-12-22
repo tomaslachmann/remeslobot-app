@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
 use App\Domain\People\Roles\PersonRole;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Proposals\AcceptSignatures;
 use Tests\Support\Signatures\DeviceKey;
 
 /**
@@ -74,9 +76,11 @@ final class Rules
     /** Dohoda, kterou řemeslník podepsal skutečným klíčem svého zařízení, jako po schválené kartě (#1617). */
     public static function agreeSigned(Company $company, AgreeRule $rule): Result
     {
-        $user = Proposals::tradesman($company);
+        // Bez členství: druhý pracovník firmy by změnil, komu se nabízí termíny.
+        $user = Companies::user()->id;
         $approved = new ApprovedCommand($company->id, $user, (string) Str::uuid7(), hash('sha256', 'karta'), new SubjectRef('room', (string) Str::uuid7()), [], ['decision' => 'approve'], 'klic');
-        $signature = DeviceKey::registeredFor($user)->sign($approved->signedMessage());
+        // Test s falešným ověřením (`AcceptSignatures`) skutečný podpis nepřijme.
+        $signature = app(SignatureVerifier::class) instanceof AcceptSignatures ? Quotes::SIGNED : DeviceKey::registeredFor($user)->sign($approved->signedMessage());
 
         return app(Actions::class)->run(Actor::tradesman($company->id, $user), AgreeSignedRule::fromApproved($approved, $rule), signature: $signature);
     }

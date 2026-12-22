@@ -37,8 +37,11 @@ final readonly class DictationCheck
 
     public const string NO_DICTATION = 'Zprávu opři o to, co ti řemeslník řekl: do claims dej tvrzení s id jeho zprávy.';
 
-    /** Fakt bez slovníku mechaniky karet (směr #2153). TODO(#746): bez evalu. */
-    public const string GAVE_UP = 'Nic se nepřipravilo a znovu to nezkoušej: řekni řemeslníkovi, co ze zprávy nešlo opřít o jeho slova (třeba den nebo hodinu, kterou neřekl), a zeptej se ho, co tam chce.';
+    /**
+     * Fakt bez slovníku mechaniky karet (směr #2153). Pokusy mohly dojít nálezem i formální chybou (chybějící místo času),
+     * proto příčinu netvrdí a odkazuje na důvody pokusů. TODO(#746): bez evalu.
+     */
+    public const string GAVE_UP = 'Nic se nepřipravilo a znovu to nezkoušej: řekni řemeslníkovi, že se to nepovedlo a proč (důvod je ve výsledcích těchto pokusů). Jen když ve zprávě něco nemělo oporu v jeho slovech (třeba den nebo hodina, kterou neřekl), zeptej se ho, co tam chce.';
 
     /**
      * Obnovený tah: důvod předchozího neúspěchu kroky neukládají (zpráva, opora tvrzení i založení karty),

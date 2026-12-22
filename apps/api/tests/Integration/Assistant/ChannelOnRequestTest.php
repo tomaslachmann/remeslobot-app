@@ -184,6 +184,7 @@ it('odpověď na kartě nese kanál na přání a ukáže ho; po schválení ode
 it('řemeslník: „pošli jí to e-mailem“: karta ukáže kanál a po schválení zpráva odejde jím', function () {
     TradesmanTurns::install();
     Outbound::registerTestModules();
+    TestTransport::$address = 'jana.novakova@example.cz';
     Outbound::at('2026-11-09 10:00');
     $scene = Appointments::scene();
     wishJana($scene->company);

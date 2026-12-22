@@ -107,7 +107,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu tvými slovy. '
         .'Smí to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho, připomenout mu, co se čeká od něj, a říct, co uděláš ty (že se zeptáš řemeslníka a ozveš se); to slib za řemeslníka není. '
         .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
-        .'Zprávu napiš celou, i s pozdravem a oslovením; kód před ni přidá jen představení, a to jen když o něm máš větu v kontextu nebo ve výsledku nástroje (pak se řiď jí). Sama se nepředstavuj. ';
+        .'Zprávu napiš celou, i s pozdravem a oslovením (v rozhovoru s řemeslníkem pozdrav jen po delším tichu, viz níž); kód před ni přidá jen představení, a to jen když o něm máš větu v kontextu nebo ve výsledku nástroje (pak se řiď jí). Sama se nepředstavuj. ';
 
     /** Co dál, když kanál z volání nejde ({@see ChannelWish::refusal()}). TODO(#746): text pro model bez evalu. */
     public const string OTHER_CHANNEL = 'Pošli ji kanálem, který jde, nebo se řemeslníka zeptej na jiný kontakt.';
@@ -135,7 +135,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             'type' => 'object',
             'properties' => [
                 // TODO(#2064): Hlídač speaks_for v datech nemá (jen rozhovor řemeslníka a scénář zákazníka), takže o něm mluví jako o řemeslníkovi.
-                'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení. '.CustomerVoice::ABOUT_HIM],
+                'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení nebo nemá podle popisu nástroje začít rovnou věcí. '.CustomerVoice::ABOUT_HIM],
                 'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'Čeho se zpráva týká.'],
                 ChannelWish::FIELD => $this->wish->schema(self::CHANNEL),
                 UndeliveredResend::FIELD => ['type' => 'string', 'description' => UndeliveredResend::DESCRIPTION],

@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -18,9 +19,11 @@ use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Outgoing\Tally;
 use App\Domain\Assistant\Outgoing\Verdict;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\TurnEnd;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -42,6 +45,7 @@ use Tests\Support\Outbound;
  * | pokusy už došly | návrh se neskládá, vyčerpané pokusy |
  * | obnovený tah přehrává volání s výsledkem | návrh se neskládá ani nekontroluje, další pokus |
  * | odmítnutí cesty | projde beze změny, do pokusů se nepočítá |
+ * | hotový text nástroje s nevyplněným místem `{klíč:n}` (#2168) | formální chyba se slovy kanálu a místem, kontrola se nevolá; text na konci tahu a návrh nad stropem brány se tím neřídí |
  */
 
 uses(CleanDatabase::class);
@@ -276,3 +280,28 @@ it('výsledek cesty projde beze změny; bez druhu je nález, odmítnutí nese sv
     'odmítnutí' => [AttemptFailure::Refusal, AttemptFailure::Refusal],
     'formální' => [AttemptFailure::Formal, AttemptFailure::Formal],
 ]);
+
+it('nevyplněné místo v hotovém textu nástroje: formální chyba se slovy kanálu, kontrola se nevolá a po posledním pokusu zbude důvod', function (string $place) {
+    $model = FakeModel::swap([]);
+    $draft = fn () => new Draft("Pan Hájek přijde {$place}.", "Pan Hájek přijde {$place}.");
+
+    $outcome = outgoingJudge($this->run, outgoingChannel(), $draft)->outcome();
+    $last = outgoingJudge($this->run, outgoingChannel(['formal' => 2]), $draft);
+
+    expect($outcome->text)->toBe("Zpráva neodešla: v textu zůstalo místo {$place}, které tenhle nástroj nevyplňuje, a člověk by ho dostal doslova. Napiš slovy, co mělo doplnit (čas dnem v týdnu nebo datem a hodinou), a zavolej nástroj znovu.")
+        ->and($outcome->failure)->toBe(AttemptFailure::Formal)
+        ->and($last->outcome()->text)->toBe("Pokusy došly. Zpráva neodešla: v textu zůstalo nevyplněné místo {$place}.")
+        ->and($last->fallback)->toBeNull()
+        ->and($model->prompts())->toBe([]);
+})->with(['čas' => ['{time:1}'], 'tvrzení' => ['{claim:2}'], 'součet' => ['{total:10}']]);
+
+it('místa hlídá šev jen v textu nástroje: závorky bez tvaru místa, text na konci tahu a návrh nad stropem brány se tím neřídí', function () {
+    FakeModel::swap([]);
+    $channel = outgoingChannel(checks: false);
+    $end = new TurnEnd($this->turn, new TurnInputs([], null), Reply::withText('Napsala jsem jí „{time:1}“.'), 0);
+
+    expect(outgoingJudge($this->run, $channel, fn () => new Draft('Rozměr {a: 1} a {time:0} nejsou místa.', ''))->draft)->not->toBeNull()
+        ->and(app(OutgoingText::class)->judge($channel, $end, fn () => new Draft('Napsala jsem jí „{time:1}“.', ''))->draft)->not->toBeNull()
+        // Návrh nad stropem brány má místa nedoplněná záměrně a zůstává nálezem, ne formální chybou.
+        ->and(outgoingJudge($this->run, $channel, fn () => new Draft('Přijedeme {claim:1}.', 'Přijedeme {claim:1}.', aboveGate: true))->outcome()->failure)->toBe(AttemptFailure::Finding);
+});

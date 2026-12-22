@@ -3,12 +3,13 @@
 namespace App\Domain\Rooms\Events;
 
 use App\Domain\Events\StoredEvent;
+use App\Domain\Events\TellsConversation;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 
 /**
  * Tah po vrácení přiřazení: odpovídá v původní místnosti na vrácené vstupy. Čte zprávy, proto stojí mimo typ události,
- * který se přihlásil do rozhovoru ({@see \App\Domain\Events\TellsConversation}).
+ * který se přihlásil do rozhovoru ({@see TellsConversation}).
  */
 trait TurnsUnassignedRoom
 {

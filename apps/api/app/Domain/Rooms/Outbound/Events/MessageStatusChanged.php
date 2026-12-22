@@ -8,6 +8,7 @@ use App\Domain\Events\Schema\Field;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 use App\Domain\Rooms\Actions\UnassignRoom;
+use App\Domain\Rooms\Events\RoomUnassigned;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestion;
 use App\Domain\Rooms\RoomRedirect;
@@ -71,7 +72,7 @@ final class MessageStatusChanged implements AsksTradesman, Cueing, TellsConversa
     /**
      * Z přímých úkonů řemeslníka se hlásí jen „Vrátit“: zpráva neodejde (`undone`), nebo se ruší jen nový pokus zprávy,
      * o které se neví, jestli došla (`unknown`). Jiný jeho přímý úkon zprávu do těchto stavů nepřevede; stažení při
-     * vrácení přiřazení hlásí {@see \App\Domain\Rooms\Events\RoomUnassigned}.
+     * vrácení přiřazení hlásí {@see RoomUnassigned}.
      */
     public function toldFacts(array $events): array
     {

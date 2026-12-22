@@ -121,7 +121,7 @@ it('„Mluvím jen já“: Bára ví, u koho a jaký režim nastavil', function 
     $customer = Outbound::customer($this->company, 'sms');
     Turns::drainEvents();
 
-    inApp($this, 'PUT', "/rooms/{$customer['room']}/reply-mode", ['mode' => 'silent'])->assertOk();
+    inApp($this, 'PUT', "/rooms/{$customer['room']}/reply-mode", ['reply_mode' => 'silent'])->assertOk();
 
     expect(toldInNextTurn($this))->toBe([['what' => 'reply_mode_changed', 'person_id' => $customer['person'], 'reply_mode' => 'silent']]);
 });
@@ -130,7 +130,7 @@ it('odmítnutý úkon (režim v místnosti bez člověka) nic nehlásí', functi
     $room = anonymousRoom($this->company);
     Turns::drainEvents();
 
-    inApp($this, 'PUT', "/rooms/{$room}/reply-mode", ['mode' => 'silent'])->assertUnprocessable();
+    inApp($this, 'PUT', "/rooms/{$room}/reply-mode", ['reply_mode' => 'silent'])->assertUnprocessable();
 
     expect(toldInNextTurn($this))->toBe([]);
 });

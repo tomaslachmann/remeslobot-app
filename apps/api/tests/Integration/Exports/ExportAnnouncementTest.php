@@ -32,6 +32,8 @@ use Tests\Support\Push\FakePushGateway;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
+    // Archivy má každý test ve své složce: části sady běží souběžně nad sdíleným úložištěm souborů.
+    config(['files.root' => sys_get_temp_dir().'/company-export-'.Str::uuid7()]);
     Queue::fake();
     $this->ios = new FakePushGateway('ios');
     app()->instance(PushGateways::class, new PushGateways([$this->ios, new FakePushGateway('android')]));
@@ -48,7 +50,7 @@ beforeEach(function () {
         ->map(fn (?string $result) => json_decode((string) $result, true))->all());
 });
 
-afterEach(fn () => File::deleteDirectory(config('files.root').'/exports'));
+afterEach(fn () => File::deleteDirectory(config('files.root')));
 
 /** Registr s jedinou částí, která do archivu zapíše, co řekne `$write`. */
 function onlyExportPart(Closure $write): void

@@ -23,10 +23,12 @@ final readonly class CompanyAssistant
 
     public static function of(string $companyId): self
     {
-        $persona = app(AssistantPersonas::class)->of($companyId);
-        $voice = CompanyContext::run($companyId, fn () => Company::current()->getAttribute('assistant_voice'));
-        $pair = AssistantPair::fromKey(is_string($voice) ? $voice : null) ?? AssistantPair::DEFAULT;
+        return CompanyContext::run($companyId, function () use ($companyId) {
+            $persona = app(AssistantPersonas::class)->of($companyId);
+            $voice = Company::current()->getAttribute('assistant_voice');
+            $pair = AssistantPair::fromKey(is_string($voice) ? $voice : null) ?? AssistantPair::DEFAULT;
 
-        return new self($persona->name, $persona->gender, $pair->forms(), $pair->sampleUrl());
+            return new self($persona->name, $persona->gender, $pair->forms(), $pair->sampleUrl());
+        });
     }
 }

@@ -449,6 +449,8 @@ it('sloučení, položky účtenek a popisky dohod se čtou po dávce, ne dotaze
 
     $reads = fn (string ...$parts): int => count(array_filter($queries, fn (string $sql) => array_filter($parts, fn (string $part) => ! str_contains($sql, $part)) === []));
     expect($reads('from "cost_receipt_lines"'))->toBe(1)
+        // Řazení musí být v dotazu: bez něj položky seřadí jen index, který databáze zrovna zvolí, a výsledek by to neukázal.
+        ->and($reads('from "cost_receipt_lines"', 'order by "cost_receipt_lines"."position" asc'))->toBe(1)
         ->and($reads('from "person_merges"', '"into_person_id" in ('))->toBe(1)
         ->and(count(array_filter($queries, fn (string $sql) => str_contains($sql, 'from "persons"') && str_ends_with($sql, 'limit 1'))))->toBe(2, 'jeden dotaz na každého ze dvou lidí, ne na každou ze tří dohod');
     expect(array_map(fn (array $cost) => array_column($cost['receipt_lines'], 'name'), json_decode($files['costs.json'], true)))->toBe([['Lepidlo', 'Lišta'], ['Písek'], []])

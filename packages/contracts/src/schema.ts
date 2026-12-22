@@ -181,7 +181,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Firma, ve které má přihlášený uživatel aktivní členství, a jeho role v ní */
+        /** Firma, ve které má přihlášený uživatel aktivní členství, jeho role v ní a parťák firmy */
         get: operations["companies.show"];
         put?: never;
         post?: never;
@@ -2156,6 +2156,19 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "owner" | "member";
+            assistant: {
+                name: string;
+                /** @enum {string} */
+                gender: "female" | "male";
+                forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                    possessive_plural: string;
+                };
+                sample_url: string | null;
+            };
         };
         /** ConsentResource */
         ConsentResource: {

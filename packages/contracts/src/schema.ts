@@ -963,6 +963,7 @@ export interface paths {
          *     náklady a „zbývá na práci“ v haléřích CZK (`remaining_hellers` záporné, když náklady převyšují vyfakturované),
          *     `basis` je základ (`without_vat` u plátce DPH, `with_vat` u neplátce), `nothing_invoiced` příznak, že nic nevyfakturováno,
          *     `complete` a `gaps` neúplné podklady, `other_currencies` náklady v jiných měnách zvlášť. Přehled je pro řemeslníka, ne pro daně.
+         *     `money` (jen vlastník, jinak `null`) je naposledy založená z odeslaných nabídek a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH.
          *     Zakázka jiné firmy je 404.
          */
         get: operations["companies.drawer.records.jobs.show"];
@@ -2517,6 +2518,21 @@ export interface components {
                     count: number;
                 }[];
             } | null;
+            /**
+             * @description Nabídka a zaplaceno do hlavičky (#293) v haléřích s DPH; jen vlastník, jinak `null`. `quote` je naposledy
+             *     založená z odeslaných nabídek zakázky (částka poslední odeslané verze, `null` bez částky; `state` jak ji vidí zákazník:
+             *     `sent`, `accepted`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`), `null`, dokud žádná neodešla.
+             *     `paid_hellers` jsou platné platby na všechny vystavené faktury zakázky, bez stornovaných.
+             */
+            money: {
+                currency: string;
+                quote: {
+                    address: string;
+                    payable_hellers: number | null;
+                    state: string;
+                } | null;
+                paid_hellers: number;
+            } | null;
         };
         /** DrawerMoneyResource */
         DrawerMoneyResource: {
@@ -2667,13 +2683,14 @@ export interface components {
             decline_customer_words: string | null;
             /** @description poslední den platnosti */
             valid_until: string | null;
-            /** @description verze od první: číslo, částka k úhradě v haléřích, odesláno (`null` u konceptu), přijata zákazníkem */
+            /** @description verze od první: číslo, částka k úhradě v haléřích, odesláno (`null` u konceptu), přijata zákazníkem, ID verze pro stažení PDF (`null`, dokud PDF není) */
             revisions: {
                 revision_no: number;
                 sent_at: string | null;
                 accepted: boolean;
                 payable_hellers: number | null;
                 currency: string;
+                pdf_revision_id: string | null;
             }[];
             /** @description příběh od nejstaršího kroku, `by` říká, kdo krok provedl (odmítnutí zákazníkem × řemeslníkem při ztrátě zakázky); druhů může přibýt, neznámý mobil přeskočí */
             story: {

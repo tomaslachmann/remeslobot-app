@@ -27,6 +27,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\AppProcess;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
@@ -206,6 +207,7 @@ it('u zaplacené faktury Bára neslyší o poznámce, ale že není co připomí
     Outbound::at('2026-11-23 09:00');
     expect(CompanyActions::run($this->company, new RecordManualPayment($this->invoice, InvoiceReminders::PAYABLE), actor: Actor::tradesman($this->company->id, $this->tradesman))->ok())->toBeTrue();
     moneyNoteRaised($this->company, $this->room);
+    BlindFake::knows($this->invoice, 'zaplacená faktura ve složce mezi doklady k úhradě není; fake ji posílá schválně');
 
     $model = InvoiceReminders::thought($this->company, $this->job, $this->invoice);
 

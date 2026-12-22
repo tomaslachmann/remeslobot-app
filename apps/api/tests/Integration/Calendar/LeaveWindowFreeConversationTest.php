@@ -100,6 +100,7 @@ it('volno zapsané ťuknutím má Bára v dalším tahu v historii i s časem v 
     $told = array_column(TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'], AppActionKind::FACTS);
 
     expect($told)->toEqual([[
+        'done_by' => AppActionKind::DONE_BY_TRADESMAN,
         'done_at' => $event->occurredAt->setTimezone('Europe/Prague')->format(DATE_ATOM),
         'action' => 'busy_time_recorded',
         'entry_id' => $entryId,

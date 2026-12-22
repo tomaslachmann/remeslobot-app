@@ -18,6 +18,8 @@ final class SignInRejected extends Rejection
 
     public const string DEVICE_TAKEN = 'device_taken';
 
+    public const string INVALID_EMAIL = 'invalid_email';
+
     private function __construct(string $reasonCode, string $reason, public readonly ?int $retryAfter = null)
     {
         parent::__construct($reasonCode, $reason, $retryAfter === null ? [] : ['retry_after' => $retryAfter]);
@@ -41,6 +43,18 @@ final class SignInRejected extends Rejection
     public static function dailyLimit(int $retryAfter): self
     {
         return new self('daily_limit', 'Na toto číslo dnes už další kód nepošleme.', $retryAfter);
+    }
+
+    /** Denní strop kódů na jeden e-mail (#210); kód `daily_limit` je stejný jako u telefonu. */
+    public static function emailDailyLimit(int $retryAfter): self
+    {
+        return new self('daily_limit', 'Na tento e-mail dnes už další kód nepošleme.', $retryAfter);
+    }
+
+    /** Kód jistě neodešel (#210); nový jde poslat hned. */
+    public static function codeNotSent(): self
+    {
+        return new self('code_not_sent', 'Kód se nepodařilo poslat. Zkus to znovu.');
     }
 
     public static function rateLimited(int $retryAfter): self
@@ -98,6 +112,12 @@ final class SignInRejected extends Rejection
     public static function genderRequired(): self
     {
         return new self('gender_required', 'K registraci je potřeba vybrat, jestli jsi pan, nebo paní.');
+    }
+
+    /** E-mail nového uživatele nemá platný tvar (#210); aplikace chybu ukáže u pole. */
+    public static function invalidEmail(): self
+    {
+        return new self(self::INVALID_EMAIL, 'Tohle není platná e-mailová adresa.');
     }
 
     public static function invalidIdentityToken(): self

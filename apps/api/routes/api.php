@@ -2,6 +2,7 @@
 
 use App\Domain\Users\Methods\SignInMethods;
 use App\Http\Controllers\AccessGrants\AccessGrantController;
+use App\Http\Controllers\Auth\EmailCodeController;
 use App\Http\Controllers\Auth\NonceController;
 use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
@@ -61,6 +62,8 @@ Route::get('/legal-documents', LegalDocumentsController::class)->name('legal-doc
 // Limity přihlášení běží před middlewarem `user`, tedy mimo transakci požadavku (#13).
 $methods = app(SignInMethods::class)->names();
 Route::post('/auth/phone/code', PhoneCodeController::class)->middleware('throttle:'.RateLimits::SIGN_IN_CODE)->name('auth.phone.code');
+Route::post('/auth/email/code', [EmailCodeController::class, 'send'])->middleware('throttle:'.RateLimits::EMAIL_CODE)->name('auth.email.code');
+Route::post('/auth/email/confirm', [EmailCodeController::class, 'confirm'])->middleware('throttle:'.RateLimits::SIGN_IN)->name('auth.email.confirm');
 Route::post('/auth/nonce', NonceController::class)->middleware('throttle:'.RateLimits::SIGN_IN)->name('auth.nonce');
 Route::post('/auth/{method}', SignInController::class)->whereIn('method', $methods)->middleware('throttle:'.RateLimits::SIGN_IN)->name('auth.sign-in');
 Route::post('/me/identities/{method}', MyIdentityController::class)->whereIn('method', $methods)

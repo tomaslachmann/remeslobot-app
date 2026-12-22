@@ -47,7 +47,7 @@ final readonly class VerificationCodes
     }
 
     /**
-     * @throws SignInRejected neplatná, nepodporovaná nebo zamčená adresa, kód poslaný před chvílí, denní strop adresy či platformy
+     * @throws SignInRejected neplatná, nepodporovaná nebo zamčená adresa, kód poslaný před chvílí, denní strop adresy či platformy, kód neodešel
      */
     public function send(string $channelName, string $address, SignInOrigin $origin): void
     {
@@ -69,7 +69,13 @@ final readonly class VerificationCodes
             throw $rejected;
         }
 
-        $channel->send($address, $code);
+        try {
+            $channel->send($address, $code);
+        } catch (SignInRejected $rejected) {
+            $this->discard($addressHash, $code);
+
+            throw $rejected;
+        }
     }
 
     /**
@@ -157,6 +163,16 @@ final readonly class VerificationCodes
                 'updated_at' => $now,
             ]);
         });
+    }
+
+    /**
+     * Zruší kód, který jistě neodešel: nový jde poslat hned a do denního počtu adresy se nepočítá. Novější kód téže
+     * adresy nechá být. Zápočet do globálního stropu zůstává, chrání před opakováním proti nefunkčnímu poskytovateli.
+     */
+    private function discard(string $addressHash, string $code): void
+    {
+        DB::table('sign_in_codes')->where('address_hash', $addressHash)->where('code_hash', $this->codeHash($addressHash, $code))
+            ->decrement('sent_count', 1, ['code_hash' => null, 'expires_at' => null, 'sent_at' => null, 'updated_at' => now()]);
     }
 
     /**

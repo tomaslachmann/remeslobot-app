@@ -14,7 +14,7 @@ use App\Domain\Rooms\Outbound\PersonContact;
 
 /**
  * Kanál na přání (#1593, story #37 UC-5): zákazník řekne „pište mi na mail“, nebo řemeslník „pošli mu to SMS“. Že si
- * o kanál řekli, pozná model a pošle ho v poli `channel` nástroje (`reply_customer`, `draft_customer_message`); kód ho
+ * o kanál řekli, pozná model a pošle ho v poli `channel` nástroje (`reply_customer`, `write_customer`, …); kód ho
  * jen ověří proti nabídce kanálů, kterými jde člověku teď napsat ({@see PersonContact::offer()},
  * {@see CustomerOutbox::offer()}), a předá hranici odchozích zpráv jako `$via` s `$reachableOnly`. Kanál mimo nabídku
  * je odmítnutí s důvodem, ne tiché přepnutí na jiný; adresu model nedodává. Bez přání platí výchozí pravidlo kanálu.

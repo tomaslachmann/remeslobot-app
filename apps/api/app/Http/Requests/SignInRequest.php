@@ -37,6 +37,9 @@ final class SignInRequest extends FormRequest
             'name' => ['sometimes', 'nullable', 'string', 'max:120'],
             // Jen nový uživatel, u něj povinný (`gender_required`, #1062): rod, ve kterém se o něm mluví („řekla“, „řekl“).
             'gender' => ['sometimes', 'nullable', Rule::enum(AccountGender::class)],
+            // Jen nový uživatel; u registrace telefonem povinný (`email_required`, #210). Tvar posoudí
+            // registrace (`invalid_email`), přihlášení existujícího uživatele e-mail nečte.
+            'email' => ['sometimes', 'nullable', 'string', 'max:254'],
             'device' => ['required', 'array'],
             'device.id' => ['required', 'uuid'],
             'device.platform' => ['required', Rule::enum(Platform::class)],
@@ -76,7 +79,7 @@ final class SignInRequest extends FormRequest
      */
     public function attributes(): array
     {
-        return ['name' => 'jméno', 'gender' => 'rod'];
+        return ['name' => 'jméno', 'gender' => 'rod', 'email' => 'e-mail'];
     }
 
     public function origin(): SignInOrigin

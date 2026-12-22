@@ -11,6 +11,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ChainableCommand;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -27,6 +28,12 @@ use App\Domain\Rooms\Outbound\Morning\MorningSend;
  *
  * Zpráva je následek úkonu karty a nikdo u ní nevybíral mezi „Poslat“ a „Ráno v …“: v noci proto počká na ráno
  * ({@see MorningSend::holdsFollowUp()}), ať kartu ťukl řemeslník, nebo ji schválila dohoda; úkon karty proběhne hned.
+ *
+ * Zpráva je Bářina, ne řemeslníkova (zakladatel 21. 12. 2026 k #2064: „Ano, vše Bářino (Doporučeno)“): jde jako její
+ * vlastní text ke schválení ({@see OwnTextReply}), takže ji převzetí začne oznámením AI (při prvním kontaktu i s firmou)
+ * a drží ji zákaz kontaktu, „nikdy nezahajuj“ i „mluvím jen já“ jako každou její zprávu; původ zůstává `tradesman`.
+ * Zákaz platí už při volání nástroje termínu, takže karta ani úkon nevzniknou (`CustomerBans`, review #2164 B1); tady
+ * je jen pojistka pro zákaz, který přišel mezi kartou a schválením: úkon karty pak proběhl a zpráva neodejde.
  */
 abstract readonly class TradesmanMessageStep implements CarriesMessageText, ChainableCommand
 {
@@ -98,13 +105,13 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
     }
 
     /**
-     * Vstup `customer_reply` se schváleným textem: zpráva na pokyn řemeslníka, která na nic neodpovídá.
+     * Vstup `customer_reply` se schváleným textem: Bářina zpráva na pokyn řemeslníka, která na nic neodpovídá.
      *
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
     private static function reply(array $input): array
     {
-        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $input['text'] ?? null], null)->input;
+        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $input['text'] ?? null], null, OwnTextReply::NAME)->input;
     }
 }

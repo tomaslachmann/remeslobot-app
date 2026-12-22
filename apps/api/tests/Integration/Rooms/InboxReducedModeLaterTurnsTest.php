@@ -26,6 +26,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Quarantine\QuarantineReplies;
 use Tests\Support\Rooms;
+use Tests\Support\Subscriptions;
 
 /*
  * Kdo zprávu z úsporného režimu (#1136, karanténa ji nečetla, `status: skipped`) později čte s modelem. Tah po návratu
@@ -57,6 +58,7 @@ function laterTurnsQuarantineCalls(FakeModel $model): int
 it('po návratu z úsporného režimu tah zprávu z úsporného režimu před voláním modelu přečte karanténou', function () {
     Turns::registerTestModules();
     $a = Companies::create('Hájek instalatérství');
+    Subscriptions::payments();
     CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
     $quiet = FakeModel::swap([]);
     $sms = Rooms::sms($a, LATER_TURNS_PHONE, LATER_TURNS_BODY);
@@ -78,6 +80,7 @@ it('po návratu z úsporného režimu tah zprávu z úsporného režimu před vo
 it('zprávu z úsporného režimu karanténa dočte nejvýš jednou a další tah tím nespustí', function () {
     Queue::fake();
     $a = Companies::create('Hájek instalatérství');
+    Subscriptions::payments();
     CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
     FakeModel::swap([]);
     $sms = Rooms::sms($a, LATER_TURNS_PHONE, LATER_TURNS_BODY);
@@ -105,6 +108,7 @@ it('zprávu z úsporného režimu karanténa dočte nejvýš jednou a další ta
 it('v jednom tahu karanténa dočte nejvýš pět nejnovějších zpráv z úsporného režimu, starší dostane jako nepřečtené', function () {
     Turns::registerTestModules();
     $a = Companies::create('Hájek instalatérství');
+    Subscriptions::payments();
     CompanyActions::run($a, SwitchReducedMode::enter(TrialEndReason::NAME));
     FakeModel::swap([]);
     $messages = array_map(fn (int $i) => Rooms::sms($a, LATER_TURNS_PHONE, LATER_TURNS_BODY.' ('.$i.')'), range(1, 7));

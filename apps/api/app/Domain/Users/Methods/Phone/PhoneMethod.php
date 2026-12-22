@@ -22,6 +22,12 @@ final readonly class PhoneMethod implements SignInMethod
         return true;
     }
 
+    /** Zakladatel 3. 11. 2026 (#210): „Povinný e-mail“. */
+    public function registrationNeedsEmail(): bool
+    {
+        return true;
+    }
+
     public function rules(): array
     {
         return [
@@ -38,8 +44,7 @@ final readonly class PhoneMethod implements SignInMethod
         if (! is_string($phone) || ! is_string($code)) {
             throw SignInRejected::invalidCredentials();
         }
-        $phone = PhoneNumbers::normalize($phone);
 
-        return $this->codes->verify($phone, $code, $origin, fn () => $then($phone));
+        return $this->codes->verify($phone, $code, $origin, $then);
     }
 }

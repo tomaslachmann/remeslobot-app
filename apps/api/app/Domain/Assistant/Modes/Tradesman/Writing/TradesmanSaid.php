@@ -25,19 +25,19 @@ use App\Support\Tenancy\UserContext;
  * s kalendářem dnů od toho dne ({@see TradesmanWords::week()}), stejně jako u nástrojů termínů: podle něj jediná
  * kontrola slov řemeslníka posoudí převod „zítra“ na den (#2064).
  *
- * Každý podklad nese i příjemce zprávy (`to`: jméno a identifikátory zákazníka, jak je o něm Bára dostává z nástrojů,
+ * První podklad je příjemce zprávy ({@see ClaimCheck::RECIPIENT}: jméno a identifikátory zákazníka, jak je o něm Bára dostává z nástrojů,
  * `Person::display_name` a {@see Person::shownIdentifiers()}): jeho slova dokládají tvrzení jen pro toho, o kom mluvil,
  * a v tahu s víc zákazníky by kontrola jinak nepoznala cenu řečenou o jiném (review #2061 S1).
  */
 final readonly class TradesmanSaid
 {
     /** `%d` je pořadí odkazu ve volání. TODO(#746): nový text pro model bez evalu. */
-    public const string NOT_IN_TURN = 'Nic neodešlo: odkaz %d v tradesman_message_ids není jeho zpráva z tohoto tahu. Dej jen id jeho zpráv z tohoto tahu (pole id u vstupu). Co ti řekl dřív, nech ho zopakovat, nebo to připrav na kartu se zněním (draft_customer_message).';
+    public const string NOT_IN_TURN = 'Nic neodešlo: odkaz %d v tradesman_message_ids není jeho zpráva z tohoto tahu. Dej jen id jeho zpráv z tohoto tahu (pole id u vstupu). Co ti řekl dřív, nech ho zopakovat.';
 
     public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim) {}
 
     /**
-     * Podklady z jeho zpráv `$ids` pro zprávu člověku `$personId` v pořadí volání, každá jednou (ID bez ohledu na velikost
+     * Příjemce `$personId` (když ho firma má) a podklady z jeho zpráv `$ids` v pořadí volání, každá jednou (ID bez ohledu na velikost
      * písmen), nebo text chyby pro model, když některé ID není jeho zpráva z tohoto tahu; číslo v chybě je pořadí v `$ids`.
      *
      * @param  list<string>  $ids
@@ -52,8 +52,7 @@ final readonly class TradesmanSaid
         $turn = $run->turn;
 
         return CompanyContext::run($turn->companyId, fn (): array|string => UserContext::run(ConversationOwner::of($turn), function () use ($ids, $inputs, $personId): array|string {
-            $to = self::recipient($personId);
-            $facts = [];
+            $facts = self::recipient($personId);
             $seen = [];
             foreach ($ids as $index => $id) {
                 $key = strtolower($id);
@@ -62,7 +61,7 @@ final readonly class TradesmanSaid
                 }
                 $seen[$key] = true;
                 $input = $inputs[$key] ?? null;
-                $fact = $input === null ? null : $this->fact($input, $to);
+                $fact = $input === null ? null : $this->fact($input);
                 if ($fact === null) {
                     return sprintf(self::NOT_IN_TURN, $index + 1);
                 }
@@ -91,7 +90,7 @@ final readonly class TradesmanSaid
         return CompanyContext::run($turn->companyId, fn (): bool => UserContext::run(ConversationOwner::of($turn), function () use ($ids, $inputs): bool {
             foreach ($ids as $id) {
                 $input = $inputs[strtolower($id)] ?? null;
-                if ($input !== null && $this->fact($input, null) !== null) {
+                if ($input !== null && $this->fact($input) !== null) {
                     return true;
                 }
             }
@@ -116,29 +115,28 @@ final readonly class TradesmanSaid
     }
 
     /**
-     * Podklad z jeho vstupu pro příjemce `$to`, když ho napsal on v rozhovoru vlastníka tahu; jinak `null`.
+     * Podklad z jeho vstupu, když ho napsal on v rozhovoru vlastníka tahu; jinak `null`.
      *
-     * @param  array{name: string|null, identifiers: list<array{type: string, value: string}>}|null  $to
      * @return array{kind: string, content: array<string, mixed>}|null
      */
-    private function fact(TurnInput $input, ?array $to): ?array
+    private function fact(TurnInput $input): ?array
     {
         // Scénář zákazníka strana řemeslníka nemá, druh ho dostane prázdný (stejně jako `DictationCheck`).
         $support = $this->claim->support(['conversation_entry_id' => $input->id], new ScriptContent([], [], [], [], []));
         // Čas jeho slov (`at` s kalendářem) dává opora sama, stejně jako nástrojům termínů (jedna kontrola, #2064).
 
-        return $support === null ? null : ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, 'to' => $to]];
+        return $support === null ? null : ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => $support];
     }
 
     /**
-     * Komu zpráva jde, jak člověka Bára zná z nástrojů (jméno a identifikátory); `null`, když ho firma nemá.
+     * Komu zpráva jde, jak člověka Bára zná z nástrojů (jméno a identifikátory); nic, když ho firma nemá.
      *
-     * @return array{name: string|null, identifiers: list<array{type: string, value: string}>}|null
+     * @return list<array{kind: string, content: array<string, mixed>}>
      */
-    private static function recipient(?string $personId): ?array
+    private static function recipient(?string $personId): array
     {
         $person = $personId === null ? null : Person::query()->with('identifiers')->find($personId);
 
-        return $person === null ? null : ['name' => $person->display_name, 'identifiers' => $person->shownIdentifiers()];
+        return $person === null ? [] : [['kind' => ClaimCheck::RECIPIENT, 'content' => ['name' => $person->display_name, 'identifiers' => $person->shownIdentifiers()]]];
     }
 }

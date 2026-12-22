@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Domain\Exports;
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Exports\Actions\FinishExport;
+use App\Domain\Exports\Actions\StartExport;
+use App\Domain\Exports\Archive\ArchiveStore;
+use App\Domain\Exports\Archive\ExportArchive;
+use App\Domain\Exports\Parts\ExportPart;
+use App\Domain\Exports\Parts\ExportParts;
+use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Složí archiv exportu ve frontě `default` (#71): projde části z registru, zveřejní ZIP, zapíše konec platnosti a řekne to
+ * řemeslníkovi ({@see AnnounceExport}).
+ * Pokus začíná vždy od prázdného archivu, takže opakování nic nezdvojí. Selhání části úlohu zopakuje; po posledním
+ * pokusu vznikne archiv bez ní a výčet chybějícího ji uvede (story #72, UC-1). Když nejde složit ani tak, je export
+ * neúspěšný a archiv se smaže.
+ */
+final class BuildExport implements ShouldQueue
+{
+    use Queueable;
+
+    /** Kolikrát zkusí oznámení {@see self::failed()} a kolik milisekund mezi pokusy počká. */
+    private const int ANNOUNCE_TIMES = 3;
+
+    private const int ANNOUNCE_PAUSE_MS = 1000;
+
+    public int $tries = 3;
+
+    /**
+     * Nejdelší běh, který dovolí `retry_after` fronty.
+     *
+     * TODO(#1622): fronta `default` má jediný worker a jdou přes ni i zprávy zákazníkům a push. S doklady ji export drží
+     * vteřiny, se soubory by to byly minuty: před nimi potřebuje export vlastní frontu a worker.
+     */
+    public int $timeout = 180;
+
+    /** @var list<int> */
+    public array $backoff = [30, 120];
+
+    public function __construct(public string $companyId, public string $exportId) {}
+
+    public function handle(ExportParts $parts, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
+    {
+        $export = $this->export();
+        if ($export->state !== CompanyExport::PREPARING) {
+            // Dřívější pokus archiv dokončil a spadl až na oznámení.
+            $this->announce($export, $announce);
+
+            return;
+        }
+        $system = Actor::system($this->companyId);
+        $archive = $store->begin($this->companyId, $this->exportId);
+        foreach ($parts->all() as $part) {
+            $this->write($part, $system, $archive);
+        }
+        $expiresAt = CarbonImmutable::now()->addHours(CompanyExport::VALID_HOURS)->startOfSecond();
+        $store->publish($this->companyId, $this->exportId, $archive, $expiresAt);
+        $this->finish($actions, $store, new FinishExport($this->exportId, $expiresAt, $archive->missingCount()));
+        $this->announce($this->export(), $announce);
+    }
+
+    /**
+     * Pokusy došly. Hotový export spadl až na oznámení: není neúspěšný, jen se o něm řemeslník ještě nedozvěděl.
+     * Laravel `failed()` neopakuje, proto má oznámení pokusy tady; klíče z ID exportu ho nezdvojí.
+     */
+    public function failed(?Throwable $exception): void
+    {
+        $announce = app(AnnounceExport::class);
+        $export = $this->export();
+        $context = ['company_id' => $this->companyId, 'export_id' => $this->exportId, 'exception' => $exception === null ? null : $exception::class];
+        if ($export->state === CompanyExport::READY) {
+            Log::error('Export dat firmy je hotový, ale oznámení o něm se nepodařilo.', $context);
+            retry(self::ANNOUNCE_TIMES, fn () => $announce->ready($export), self::ANNOUNCE_PAUSE_MS);
+
+            return;
+        }
+        Log::error('Export dat firmy se nepodařilo složit.', $context);
+        if ($export->state === CompanyExport::PREPARING) {
+            $this->finish(app(Actions::class), app(ArchiveStore::class), new FinishExport($this->exportId, null));
+            retry(self::ANNOUNCE_TIMES, fn () => $announce->failed($export), self::ANNOUNCE_PAUSE_MS);
+        }
+    }
+
+    private function write(ExportPart $part, Actor $system, ExportArchive $archive): void
+    {
+        try {
+            $part->write($system, $archive);
+        } catch (Throwable $e) {
+            if ($this->attempts() < $this->tries) {
+                throw $e;
+            }
+            report($e);
+            $archive->missing($part->title(), 'Tuhle část se nepodařilo připravit celou.');
+        }
+    }
+
+    /** Zapíše výsledek; archiv exportu, který není hotový (neúspěch, mezitím ukončený), na disku nezůstane. */
+    private function finish(Actions $actions, ArchiveStore $store, FinishExport $finish): void
+    {
+        $result = $actions->run(Actor::system($this->companyId), $finish);
+        if (! $result->ok()) {
+            throw new RuntimeException("Výsledek exportu nejde zapsat: {$result->reason}");
+        }
+        if ($result->data['state'] !== CompanyExport::READY) {
+            $store->discard($this->companyId, $this->exportId);
+        }
+    }
+
+    /** Hotový export oznámí; export, který mezitím nahradil nový ({@see StartExport}), neříká nic. */
+    private function announce(CompanyExport $export, AnnounceExport $announce): void
+    {
+        if ($export->state === CompanyExport::READY) {
+            $announce->ready($export);
+        }
+    }
+
+    private function export(): CompanyExport
+    {
+        return CompanyContext::run($this->companyId, fn () => CompanyExport::query()->findOrFail($this->exportId));
+    }
+}

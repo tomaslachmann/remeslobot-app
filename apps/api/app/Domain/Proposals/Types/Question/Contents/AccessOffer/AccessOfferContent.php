@@ -6,13 +6,17 @@ use App\Domain\AccessGrants\Kinds\AccessKinds;
 use App\Domain\AccessGrants\Kinds\GrantsOnCard;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\DeclineAccess\DeclineAccessCommand;
 use App\Domain\Proposals\Commands\GrantAccess\GrantAccessCommand;
+use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\AnsweredBySentence;
 use App\Domain\Proposals\Types\Question\CardOnlyAnswers;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
+use App\Domain\Proposals\Types\Question\QuestionType;
 use Illuminate\Support\Facades\Lang;
 
 /**
@@ -68,6 +72,15 @@ final readonly class AccessOfferContent extends QuestionContentModule implements
     public static function content(string $access, string $text): array
     {
         return ['kind' => self::NAME, 'access' => $access, 'text' => $text, 'sees' => self::sees($access)];
+    }
+
+    /**
+     * Klíč skupiny nabídky přístupu `$access` v rozhovoru člena `$userId` (#226): táž nabídka u člena čeká nejvýš jednou.
+     * Podle něj nabídku zakládá nástroj Báry ({@see OfferAccessTool}) a podle něj ji najde Účet ({@see OpenAccessOffer}).
+     */
+    public static function groupKey(string $userId, string $access): string
+    {
+        return RaiseProposal::groupKey(QuestionType::NAME, new SubjectRef(ConversationSubject::NAME, $userId), self::NAME.':'.$access);
     }
 
     /** „Povolit“ jen u druhu, který telefon z karty umí povolit; „Teď ne“ vždy. */

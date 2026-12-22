@@ -1,7 +1,9 @@
 <?php
 
+use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Notebook\Reminders\SendReminders;
+use App\Domain\Push\NextStop\SyncNextStops;
 use App\Support\Time\DatabaseHolidayCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -43,6 +45,10 @@ Schedule::command('rooms:stale-quarantine')->everyMinute()->withoutOverlapping(5
 // Lhůty a připomínky termínů (#27, datový model §9.1).
 Schedule::command('appointments:timers')->everyMinute()->withoutOverlapping(5);
 
+// Další zastávka na zamčené obrazovce (#495): konec termínu, přesun, nový den i obnova živé aktivity.
+Artisan::command('push:next-stop', fn (SyncNextStops $stops) => $stops->run())->purpose('Pošle telefonům členů jejich další zastávku, když se změnila');
+Schedule::command('push:next-stop')->everyMinute()->onOneServer()->withoutOverlapping(5);
+
 // Připomínky Zápisníku v čas (#300): oznámení řemeslníkovi a push, bez volání modelu.
 Artisan::command('notebook:reminders {--limit=500 : Kolik záznamů nejvýš zpracovat}', function (SendReminders $reminders): int {
     /** @var Command $this */
@@ -68,6 +74,14 @@ Artisan::command('files:clean-temporary', function (ObjectStore $store): int {
     return Command::SUCCESS;
 });
 Schedule::command('files:clean-temporary')->daily()->onOneServer()->withoutOverlapping(10);
+
+// Archivy exportů po 24 hodinách (#71, ADR 0040).
+Artisan::command('exports:clean', function (ArchiveStore $store): int {
+    $store->clean(now());
+
+    return Command::SUCCESS;
+})->purpose('Smaže archivy exportů, kterým skončila platnost');
+Schedule::command('exports:clean')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(10);
 
 // Retence kódů z SMS a nonce pro přihlášení (#13, ADR 0040).
 Schedule::command('sign-in:prune')->hourly()->withoutOverlapping(5);

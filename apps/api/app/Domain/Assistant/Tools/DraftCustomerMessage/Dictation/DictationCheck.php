@@ -77,7 +77,7 @@ final readonly class DictationCheck
      * ({@see CheckFacts}, i za koho Bára mluví) a jeho slova jako `tradesman_said` (druh podkladu je jméno druhu
      * tvrzení), u nástrojů termínů i čas od kódu. Tvrzení s frázemi zpráva z jeho slov nemá.
      *
-     * TODO(#2064): příjemce (`to`) u jeho slov, až D2 dá nástrojům termínů oporu ze serveru.
+     * TODO(#2064): podklad příjemce (`ClaimCheck::RECIPIENT`), až D2 dá nástrojům termínů oporu ze serveru.
      *
      * @param  list<array{kind: string, content: array<string, mixed>}>  $said
      * @return array<string, mixed>

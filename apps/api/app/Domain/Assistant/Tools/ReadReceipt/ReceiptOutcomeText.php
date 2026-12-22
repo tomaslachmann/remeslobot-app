@@ -6,6 +6,7 @@ use App\Domain\Assistant\Tools\CancelCost\CancelCostTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Costs\Receipts\Attachment\ReceiptAttachment;
 use App\Domain\Costs\Receipts\Receipts;
+use App\Domain\Documents\Drafts\Sources\BilledCosts;
 use App\Domain\Documents\Totals\SpokenAmount;
 use LogicException;
 
@@ -125,6 +126,9 @@ final class ReceiptOutcomeText
         Receipts::ATTACHMENT_REJECTED => 'Fotku se nepodařilo připojit k nákladu. Nic se nezměnilo. Řekni to řemeslníkovi.',
         Receipts::NOT_ATTACHED => 'Tahle fotka zatím není doklad u žádného nákladu z věty: není co odpojit ani podle čeho přepsat částku. Nic se nezměnilo. '
             .'Když ji řemeslník chce doložit k nákladu, který už zapsal, zavolej read_receipt s tímhle file_id a mode attach; jinak jen s file_id, vrátí její aktuální stav.',
+        // Odpojení fotky od přeúčtovaného nákladu (#1465, review #2162 S3). TODO(#746): text pro model bez evalu.
+        BilledCosts::REJECTION => 'Fotku od nákladu odpojit nejde: náklad nebo položky z její účtenky jsou přeúčtované na faktuře. Nic se nezměnilo. '
+            .'Řekni to řemeslníkovi: z konceptu faktury je jde nejdřív odebrat, z vystavené faktury jen dobropisem. Kde přesně jsou, řekne get_record nákladu.',
         Receipts::SCANNING => 'Fotka se ještě kontroluje na viry, přečíst ji půjde za chvíli. Řekni řemeslníkovi, že ji přečteš, až se ozve.',
     ];
 

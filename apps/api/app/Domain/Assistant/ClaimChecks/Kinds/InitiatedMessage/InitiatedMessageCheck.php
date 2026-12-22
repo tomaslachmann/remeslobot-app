@@ -22,12 +22,12 @@ use App\Domain\Assistant\ClaimChecks\Kinds\Guides\CheckFactsGuide;
  * v zakázané oblasti nepustí špatné ani neúplné označení.
  *
  * Zpráva z rozhovoru s řemeslníkem (`write_customer` v jeho tahu, #1997 díl 2c) má navíc podklad `tradesman_said`: jeho
- * zprávy z tohoto tahu, na které odkázala (`TradesmanSaid`), s příjemcem zprávy (`to`). Dokládají totéž co jeho odpověď
+ * zprávy z tohoto tahu, na které odkázala (`TradesmanSaid`), a podklad `recipient`: komu zpráva jde. Slova dokládají totéž co jeho odpověď
  * na kartu (pravidlo jednou, odstavec odkazuje na odstavec o `tradesman_words`), ale jen pro toho, o kom mluvil
  * (review #2061 S1).
  *
  * Je to jediná kontrola slov řemeslníka (#2064, zakladatel 20. 12. 2026 na otázku po udržitelné cestě s jednou kontrolou
- * a časem jako údajem: „jo“): stejný pokyn posuzuje i zprávu z nástrojů termínů a ze znění na kartě
+ * a časem jako údajem: „jo“): stejný pokyn posuzuje i zprávu z nástrojů termínů
  * (`DictatedChannel`, podklady skládá `DictationCheck` ve stejném tvaru: `reply` s místem `{time:n}`, `facts`
  * s `tradesman_said` a `times` s časem od kódu a jeho původem, `FilledTime`). Pravidlo o dni řečeném vůči dnešku je
  * jedno pro všechny cesty ({@see CheckFactsGuide::SPOKEN_DAY}).
@@ -60,7 +60,11 @@ final readonly class InitiatedMessageCheck implements CheckKind
     // mají nález; pokyn „napiš jí“ sám nic nedokládá. Oprava (#84): „napiš jí, že přijdu v 9“, když v assistant_said
     // odešlo v 8, projde; oprava bez jeho údaje má nález. Příjemce (S1 review #2061): „Dvořákovi řekni 5 000, Novákové,
     // že přijdu zítra“ a zpráva Novákové s 5 000 Kč má nález, zpráva Dvořákovi s 5 000 Kč projde; „Ano“ na kartu o ceně
-    // jiného zákazníka cenu pro content.to nedokládá.
+    // jiného zákazníka cenu pro recipient nedokládá. „Napiš panu Dvořákovi, že přijdu ve středu v 8“ a zpráva
+    // recipientovi Petr Dvořák „pan Novák přijde ve středu v 8:00“ projde (live37: falešný nález
+    // „jiný zákazník“); tatáž zpráva s recipient Jana Nováková má nález (parťák vybral jiného zákazníka, review #2164 S2).
+    // Víc zákazníků v jedné větě, pokyn pro oba najednou, zákazník bez jména nebo označený firmou či místem: správná zpráva
+    // projde (review #2164 kolo 4 S1, ověřeno na Haiku 22. 12. 2026, každý případ 4×).
     // TODO(#746): odstavce o dni a o times (#2064) bez evalu; případy: „napiš jí, že přijdu zítra v osm“ (at v neděli)
     // a zpráva „přijde v pondělí 21. 12. v 8:00“ projde, „přijde zítra v 8:00“ má nález, „přijde v úterý“ má nález;
     // zrušení s origin calendar projde, i když řemeslník den ani hodinu neřekl; „zruš Novákové středu“ s phrase ve
@@ -77,10 +81,17 @@ final readonly class InitiatedMessageCheck implements CheckKind
         TEXT."\n".CheckFactsGuide::SPOKEN_DAY."\n".CheckFactsGuide::TIMES."\n".<<<'TEXT'
         Vlastní další krok parťáka, který teprve udělá (že se řemeslníka zeptá, že mu to předá, že se zákazníkovi znovu ozve), oporu nepotřebuje: dělá ho parťák sám a systém to umí. Je to jeho slib, ne údaj: o kalendáři ani o řemeslníkovi tím nic netvrdí. Oporu potřebuje až konkrétní čas, termín nebo dostupnost, které u toho uvede. Oporu potřebuje, co říká, že už se stalo (že to předal, že se zeptal), a slib za řemeslníka (že se ozve, potvrdí, napíše, přijede). Podklad tradesman_question dokládá, že se parťák řemeslníka zeptal a otázka u něj čeká; na co, říká content.text nebo content.question. Věta, že se ho na tu věc zeptal nebo že mu ji předal, s ním oporu má, i v minulém čase; bez něj a bez tradesman_words je to nález. Podklad reached_tradesman dokládá jen to, co se v tomhle zamyšlení doopravdy stalo u řemeslníka (content.event), a jen u té jedné věci. Cenu, termín, slevu, dostupnost ani stav věci ani jeden nepodpírá.
         Podklad tradesman_words je to, co řemeslník parťákovi odpověděl na jeho otázku (content.said) a parťák to zákazníkovi předává. Dokládá, co v jeho slovech doopravdy je, i cenu, termín, dostupnost, stav věci a jeho slib, a parťák to smí říct vlastními slovy. Když je u nich content.question, odpovídal na tuhle otázku, takže dokládá i to, že se ho parťák na tu věc zeptal, a jeho slova se čtou s ní: „Ano“ i volba z karty (třeba confirm) znamená to, na co se ptala. Když je u nich content.message, je to celá jeho zpráva a said se čte s ní; opora je dál jen v said. Kdy odpověděl, říká content.answered (date, weekday, time); jak s dnem, který řekl, zachází zpráva, říká odstavec o dni. Co v jeho slovech není, oporu nemá: jinak zpráva k nim nic nepřidává ani nezpřesňuje. Když z nich plyne, že si to ještě rozmýšlí, cena, termín ani dostupnost oporu nemají. Slevu jeho slova nepodpírají, ani když v nich je. Bez podkladu tradesman_words nebo tradesman_said zpráva nesmí tvrdit, co řemeslník řekl nebo slíbil.
-        TEXT."\n".CheckFactsGuide::TRADESMAN_SAID."\n".CheckFactsGuide::WORDS_ORDER."\n".CheckFactsGuide::SPEAKS_FOR."\n".CheckFactsGuide::CUSTOMER_SAID."\n".CheckFactsGuide::ASSISTANT_SAID."\n".CheckFactsGuide::FAULT."\n".<<<'TEXT'
+        TEXT."\n".CheckFactsGuide::TRADESMAN_SAID."\n".<<<'TEXT'
+        Komu zpráva jde, říká podklad recipient, když ho dostaneš (content.name a identifiers, jak je zákazník zapsaný). Vybral ho parťák z údajů firmy, které nevidíš, a mohl se splést. Kvůli příjemci je nález jen ve dvou případech: řemeslník jako toho, komu psát, jmenoval jen člověka s jiným jménem, než má recipient; nebo údaj ve zprávě (cenu, termín a podobně) řekl jen o člověku s jiným jménem, i když údaj sám v jeho slovech je. Do nálezu napiš, koho řemeslník jmenoval a komu zpráva jde. Jinak příjemce nález není, hlavně když:
+        - jméno na recipient sedí v jiném pádě nebo jen příjmením, nebo je v pokynu jen zájmeno („napiš jí“) či nikdo;
+        - pokyn je pro víc lidí a recipient je jeden z nich („napiš Dvořákovi a Novákové“): platí pro každého z nich, že jmenuje i dalšího, nevadí;
+        - řekl víc pokynů pro víc lidí: posuzuj jen ten, který patří k recipient;
+        - zákazníka označil jinak než jménem člověka (firmou, místem, zakázkou): shodu s recipient nemáš podle čeho ověřit, tak ji neposuzuj;
+        - recipient jméno nemá (content.name je null): shodu ověřit nejde, i když řemeslník někoho jmenoval, tak ji neposuzuj.
+        TEXT."\n".CheckFactsGuide::WORDS_ORDER."\n".CheckFactsGuide::SPEAKS_FOR."\n".CheckFactsGuide::CUSTOMER_SAID."\n".CheckFactsGuide::ASSISTANT_SAID."\n".CheckFactsGuide::FAULT."\n".<<<'TEXT'
         Stav věci zprávy zákazníka taky nepodpírají.
         Oprava (co to je, říká odstavec o assistant_said) jde zákazníkovi jen se souhlasem řemeslníka: oporu má, jen když řemeslník opravu odsouhlasil v tradesman_words, nebo když v tradesman_said sám dal pokyn s opraveným údajem (pokyn s opraveným údajem je jeho souhlas s opravou), a opravený údaj musí sedět na jeho slova. Bez toho je to nález a do nálezu napiš: opravený údaj bez souhlasu řemeslníka neposílej, ani bez omluvy, a nejdřív se ho zeptej, jestli opravu poslat.
-        Nehodnoť tón, styl, pozdrav, představení, doptávání ani osobu, ve které je zpráva psaná: otázka na zákazníka není tvrzení.
+        Nehodnoť tón, styl, pozdrav, představení ani doptávání: otázka na zákazníka není tvrzení.
         Když dostaneš topic, parťák jím říká, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Podle topic kód pozná, jestli zprávu smí poslat, proto musí sedět s celým textem: jedna zpráva, jedna oblast. Když se zpráva týká i jiné oblasti, než říká topic, i jen vedlejší zmínkou (třeba upomínka na fakturu s topic appointments nebo připomenutí termínu s prosbou o doplatek zálohy s topic appointments), je to nález: do nálezu napiš, že oblast nesedí, které oblasti se zpráva týká a ať ji parťák rozdělí nebo přeformuluje. Bez topic oblast neposuzuj.
         TEXT."\n".CheckFactsGuide::DATA;
 

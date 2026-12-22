@@ -12,11 +12,6 @@ use Random\Randomizer;
  * který má zatím nejméně předplatných tarifu; mezi stejně obsazenými body rozhodne náhoda
  * (výchozí `Randomizer` je CSPRNG, testy dosadí pevné semínko).
  * Zámek tarifu do konce transakce řadí souběžné registrace, aby dvě nevzaly tentýž volný bod.
- *
- * TODO(#318): los dnes běží pro každou novou firmu napořád a vyvažuje přes všechny firmy tarifu,
- * zdroj ho ale váže na pilot (vize-v4.md:419, cena-pilotu.md:250). Otevřené otázky pro zakladatele
- * v #318: platí los jen v pilotu a co s ním po pilotu, a jak se do losu a vyvážení počítá tchán
- * s pilotem zdarma (vize-v4.md:423).
  */
 final class BalancedPricePointDraw implements PricePointDraw
 {

@@ -38,9 +38,13 @@ interface ReplyContent extends Named
      * Klíč a platnost odchozí zprávy, se kterou schválená odpověď `$reply` odejde; volá se až po {@see refusal()} bez
      * důvodu. Zpráva ze šablony nese klíč a platnost jako při provedení (#227), ať ji přeověření před odesláním
      * (termín, který přestal platit, lhůta, kterou slibuje) zastaví stejně; jinak je to klíč příkazu bez platnosti.
+     * `held_as_assistant` říká, že zprávu zahajuje Bára sama (vlastní text, #2064): pravidla zákazníka, která drží
+     * {@see refusal()} při schválení, pak drží i frontu až do odeslání; bez klíče ne.
+     * `released_by_tradesman` k tomu říká, že zákazy řemeslníka (dohodu a „mluvím jen já“) pustilo jeho „ano“ k téhle zprávě;
+     * zákaz kontaktu od zákazníka ji drží dál.
      *
      * @param  array<string, mixed>  $reply
-     * @return array{key: string, valid_until: CarbonImmutable|null}
+     * @return array{key: string, valid_until: CarbonImmutable|null, held_as_assistant?: bool, released_by_tradesman?: bool}
      */
     public function delivery(ApprovedCommand $command, array $reply): array;
 

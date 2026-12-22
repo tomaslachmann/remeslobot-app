@@ -26,8 +26,8 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Karta se zprávou zákazníkovi z rozhovoru s řemeslníkem: věta, komu zpráva půjde, a výsledek založení pro model. Jedno
- * místo pro obě cesty, ať karta zní a chová se stejně: znění z věty řemeslníka (`draft_customer_message`, #631) i vlastní
- * text Báry ke schválení (`write_customer`, #2072).
+ * místo pro karty se zprávou zákazníkovi, ať zní a chovají se stejně; dnes vlastní text Báry ke schválení (`write_customer`,
+ * #2072, od #2064 jediný nástroj zprávy z rozhovoru s řemeslníkem).
  *
  * Vlastní text ke schválení ({@see ownText()}, návrh #2064 díl 1): když modul psaní řekne, že zpráva potřebuje souhlas
  * řemeslníka ({@see CustomerWriting::needsApproval()}), vznikne karta z textu, který už prošel kontrolou tvrzení. Druhé
@@ -90,19 +90,24 @@ final readonly class CustomerCard
     /**
      * Karta s vlastním textem Báry `$text` do místnosti `$room` zákazníka `$personId`, který prošel kontrolou tvrzení;
      * `$topic` je téma, které u něj Bára označila (při schválení podle něj rozhodne dohoda „nikdy nezahajuj“, {@see OwnTextReply}).
-     * Kanál z volání ({@see ChannelWish::of()}, #1592) jde do příkazu i do věty karty stejně jako u `draft_customer_message`:
-     * text psaný s představením pro ten kanál odejde jím, ne výchozím.
+     * Kanál z volání ({@see ChannelWish::of()}, #1592) jde do příkazu i do věty karty: text psaný s představením pro ten
+     * kanál odejde jím, ne výchozím. Věta ukáže jméno i kontakt, kam zpráva odejde ({@see ChannelWish::contact()}), ať
+     * řemeslník rozezná stejná jména a pozná zákazníka bez jména (#1996, #478); stejně jako dřív karta znění z věty řemeslníka.
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
     public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic): ToolOutcome
     {
         $companyId = $run->turn->companyId;
-        $name = $personId === null ? null : CompanyContext::run($companyId, fn (): ?string => Person::query()->find($personId)?->display_name);
         $wish = app(ChannelWish::class);
+        $recipient = $personId === null ? [] : CompanyContext::run($companyId, function () use ($personId, $wish, $call): array {
+            $person = Person::query()->with('identifiers')->find($personId);
+
+            return $person === null ? [] : [$person->display_name, $wish->contact($call, $person)];
+        });
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($companyId, [$name], $wish->words($call)),
+            $this->sentence($companyId, $recipient, $wish->words($call)),
             CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME, ChannelWish::of($call)),
         );
 

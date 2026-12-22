@@ -5,6 +5,7 @@ use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\Internal\Storage\StorageKey;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
+use Tests\Support\Files\VanishingDirectory;
 
 it('uloží, přečte a smaže obsah na stejném portu', function (string $adapter) {
     $root = sys_get_temp_dir().'/files-'.bin2hex(random_bytes(8));
@@ -34,6 +35,16 @@ it('uloží, přečte a smaže obsah na stejném portu', function (string $adapt
         rmdir($root);
     }
 })->with(['memory', 'disk']);
+
+it('úklid přeskočí adresář, který během průchodu někdo smazal, a pokračuje', function () {
+    stream_wrapper_register('vanishing', VanishingDirectory::class);
+    try {
+        expect((new LocalObjectStore('vanishing://root'))->cleanupTemporaryFiles(time()))->toBe(0)
+            ->and(VanishingDirectory::$opened)->toBe(['vanishing://root', 'vanishing://root/export.build']);
+    } finally {
+        stream_wrapper_unregister('vanishing');
+    }
+});
 
 it('uklidí pouze staré nezamčené dočasné soubory', function () {
     $root = sys_get_temp_dir().'/files-'.bin2hex(random_bytes(8));

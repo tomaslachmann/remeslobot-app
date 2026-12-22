@@ -6,6 +6,7 @@ use App\Domain\Assistant\Context\Opening\OpeningBrief;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\RepeatedCalls\Fingerprint;
+use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -20,8 +21,8 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
  */
 final readonly class OpeningCheck
 {
-    /** `%s` místnost a věta o představení. TODO(#746): text pro model bez evalu. */
-    public const string TEXT = 'Nic neodešlo: zprávu zákazníkovi z místnosti %s začne představení. %s Pošli zprávu znovu takhle.';
+    /** `%s` místnost, věta o představení a kdo v ní mluví ({@see CustomerVoice::ABOUT_HIM}), ať stačí jeden další pokus. TODO(#746): text pro model bez evalu. */
+    public const string TEXT = 'Nic neodešlo: zprávu zákazníkovi z místnosti %s začne představení. %s '.CustomerVoice::ABOUT_HIM.' Pošli zprávu znovu takhle.';
 
     public function __construct(private TurnJournal $journal) {}
 

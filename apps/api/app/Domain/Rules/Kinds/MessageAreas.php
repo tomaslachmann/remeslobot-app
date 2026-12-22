@@ -21,4 +21,10 @@ interface MessageAreas
      * není. Většinou totéž co {@see about()}; oblast, jejíž samostatnost pokrývá užší okruh zpráv, ho řekne sama (#2023).
      */
     public function autonomyAbout(string $name): ?string;
+
+    /**
+     * Musí dohodu, která v oblasti `$name` povolí jednat bez ptaní, podepsat zařízení řemeslníka ({@see RequiresSignedConsent},
+     * #1617)? Neznámá oblast ano.
+     */
+    public function autonomySigned(string $name): bool;
 }

@@ -32,7 +32,7 @@ async function acceptedDigits(screen: TestInstance) {
 }
 
 const renderScreen = (codeLength: number) =>
-  renderNative(<PhoneCodeScreen purposeName="signIn" phone="+420603118427" sent={{ resendAfter: 0, codeLength }} consentsRoute="/consents" />);
+  renderNative(<PhoneCodeScreen purposeName="signIn" phone="+420603118427" sent={{ resendAfter: 0, codeLength }} registrationRoute="/email" />);
 
 /** Ťukne na tlačítko a počká na odpověď falešného serveru. */
 async function press(screen: TestInstance, label: string) {
@@ -67,17 +67,17 @@ it('po „Poslat znovu“ přijme pole kódu tolik číslic, kolik hlásí nová
   expect(await acceptedDigits(screen)).toBe(8);
 });
 
-it('nový uživatel po kódu z SMS pokračuje na souhlasy', async () => {
+it('nový uživatel po kódu z SMS pokračuje na e-mail', async () => {
   serverRequiringConsents();
   const screen = await renderScreen(6);
   await acceptedDigits(screen);
 
   await press(screen, 'Pokračovat');
 
-  expect(nativeSystem.navigations).toEqual([{ method: 'push', href: '/consents' }]);
+  expect(nativeSystem.navigations).toEqual([{ method: 'push', href: '/email' }]);
 });
 
-it('doplnění telefonu bez obrazovky souhlasů nikam nepřejde', async () => {
+it('doplnění telefonu bez cesty k registraci nikam nepřejde', async () => {
   const server = serverRequiringConsents();
   const screen = await renderNative(<PhoneCodeScreen purposeName="addPhone" phone="+420603118427" sent={{ resendAfter: 0, codeLength: 6 }} />);
   await acceptedDigits(screen);

@@ -9,7 +9,6 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\TurnClock;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ForTradesman;
 use App\Domain\Conversation\ConversationEntry;
@@ -23,7 +22,7 @@ use Illuminate\Support\Str;
  * Báře řekl v rozhovoru. Opora je jeho záznam rozhovoru: text a u odpovědi na otázku Báry i znění té otázky, na kartě
  * i v její poslední zprávě ({@see AnsweredQuestion}), aby „Ano“ něco znamenalo, a kdy to napsal (`at` s kalendářem dnů od
  * toho dne, {@see TradesmanWords::week()}), aby kontrola převod „zítra“ na den posoudila bez počítání (#2064). Kontrolní
- * volání pak porovná zprávu s tímhle diktátem, ne se scénářem ({@see DraftCustomerMessageTool}). Tutéž oporu
+ * volání pak porovná zprávu s tímhle diktátem, ne se scénářem (nástroje termínů na jeho pokyn). Tutéž oporu
  * bere i zpráva z rozhovoru (`TradesmanSaid`, `write_customer`): jedna kontrola, jeden tvar `at`.
  *
  * Opora je jen záznam, který napsal řemeslník (druh záznamu s autorem řemeslník, ne odpověď Báry ani blok), nebo
@@ -33,8 +32,8 @@ use Illuminate\Support\Str;
  * Bez `UserContext` (tah zákazníka) oporu nemá nikdy. Strana řemeslníka ({@see ForTradesman}): odpověď
  * zákazníkovi tvrzení nezná.
  *
- * Zpráva z diktátu jde vždy ke schválení (#43). Drží to nástroj, ne tahle třída: `draft_customer_message` má třídu
- * rizika `RaiseProposal` a nic neodkládá, odešle až schválení karty. Druhy strany řemeslníka brána u tvrzení nečte;
+ * Jestli zpráva odejde hned, nebo čeká na ano řemeslníka, rozhoduje nástroj termínu přes dohodu (`CardByAgreement`,
+ * #2064), ne tahle třída. Druhy strany řemeslníka brána u tvrzení nečte;
  * `AlwaysConfirm` je jen pojistka, kdyby se druh dostal na stranu zákazníka. Fráze nemá: co řemeslník řekl, Bára
  * předá vlastními slovy.
  *

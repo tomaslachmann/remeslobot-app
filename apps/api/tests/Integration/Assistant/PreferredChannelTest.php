@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\RecordPerson\Operations\PreferChannel\PreferChannelOperation;
 use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
@@ -196,7 +197,7 @@ it('řemeslník: record_person prefer_channel zapíše přání rovnou a řekne,
 it('karta s kanálem na přání ukáže kontakt, na který zpráva opravdu odejde: ten, který zákazník uvedl sám (#1996)', function () {
     [$a, , $jana] = preferJana();
     $from = CompanyContext::run($a->id, fn () => (string) DB::table('person_identifiers')->where('value_normalized', '+420777123456')->value('id'));
-    $call = new ToolCall('call_card', 'draft_customer_message', '{"channel":"email"}');
+    $call = new ToolCall('call_card', WriteCustomerTool::NAME, '{"channel":"email"}');
     $shown = fn () => CompanyContext::run($a->id, fn () => app(ChannelWish::class)->contact($call, Person::query()->with('identifiers')->findOrFail($jana)));
     $before = $shown();
 

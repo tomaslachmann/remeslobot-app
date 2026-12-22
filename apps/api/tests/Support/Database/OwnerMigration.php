@@ -49,7 +49,14 @@ final class OwnerMigration
     private static function run(string $name, string $direction): void
     {
         $migration = require database_path("migrations/{$name}.php");
-        if (! $migration instanceof Migration || ! method_exists($migration, $direction)) {
+        if (! $migration instanceof Migration) {
+            throw new RuntimeException("Migrace {$name} není migrace.");
+        }
+        // Jen dopředná migrace: rollback ji stejně jako `Migrator` Laravelu přeskočí a `migrate` ji pustí znovu.
+        if ($direction === 'down' && ! method_exists($migration, 'down')) {
+            return;
+        }
+        if (! method_exists($migration, $direction)) {
             throw new RuntimeException("Migrace {$name} nemá {$direction}().");
         }
         $default = DB::getDefaultConnection();

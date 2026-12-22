@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Subscriptions;
 
 /*
  * Jediný přepínač úsporného režimu (#1118): `companies.mode = reduced` právě s důvodem, vstup uloží
@@ -76,6 +77,7 @@ it('vstup uloží stav před úsporným režimem a výstup ho vrátí; každá z
 
 it('tvrdý strop jiný důvod nepřepíše; konec zkušebního období přepíše tvrdý strop a stav před ním zůstane', function () {
     activeCompany($this->company);
+    Subscriptions::payments();
     CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME));
 
     expect(CompanyActions::run($this->company, SwitchReducedMode::enter(HardCapReason::NAME))->data['switched'])->toBeFalse()
@@ -108,6 +110,7 @@ it('opakovaný vstup se stejným důvodem a výstup s jiným důvodem nebo jiný
 });
 
 it('opakovaný vstup s trvalým důvodem nezmění okamžik ani nevyrobí událost', function () {
+    Subscriptions::payments();
     CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME));
     $this->travel(1)->days();
 
@@ -118,6 +121,7 @@ it('opakovaný vstup s trvalým důvodem nezmění okamžik ani nevyrobí událo
 
 it('nový důvod u firmy ze zkušebního období ponechá uložené zkušební období', function () {
     CompanyActions::run($this->company, SwitchReducedMode::enter(HardCapReason::NAME));
+    Subscriptions::payments();
     CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME));
 
     expect(reducedState($this->company)[2])->toBe(CompanyMode::Trial);
@@ -138,6 +142,7 @@ it('neznámý důvod akce odmítne', function () {
 });
 
 it('parťák bez uživatele ani zákazník přes odkaz úsporný režim nepřepnou', function (Closure $actor) {
+    Subscriptions::payments();
     $result = CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME), actor: $actor($this->company));
 
     expect($result->ok())->toBeFalse()
@@ -159,3 +164,16 @@ it('databáze drží úsporný režim právě s důvodem, stavem před ním a ok
     'stav před ním úsporný' => [['mode' => 'reduced', 'mode_reason' => 'hard_cap', 'previous_mode' => 'reduced', 'mode_reason_at' => '2026-11-20 09:00Z']],
     'důvod mimo tvar jména' => [['mode' => 'reduced', 'mode_reason' => 'Hard Cap', 'previous_mode' => 'trial', 'mode_reason_at' => '2026-11-20 09:00Z']],
 ]);
+
+it('po vypnutí plateb lze výslovně opustit dřívější úsporný režim předplatného', function (string $reason) {
+    activeCompany($this->company);
+    Subscriptions::payments();
+    expect(CompanyActions::run($this->company, SwitchReducedMode::enter($reason))->data['switched'])->toBeTrue();
+
+    Subscriptions::payments(false);
+    $left = CompanyActions::run($this->company, SwitchReducedMode::leave($reason));
+
+    expect($left->data['switched'])->toBeTrue()
+        ->and(reducedState($this->company))->toBe([CompanyMode::Active, null, null, null])
+        ->and(array_column(switchEvents($this->company), 'reason'))->toBe([$reason, null]);
+})->with([PaymentFailedReason::NAME, TrialEndReason::NAME]);

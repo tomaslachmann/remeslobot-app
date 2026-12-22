@@ -10,9 +10,12 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
+use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -68,12 +71,12 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         .'Volej jen tehdy, když řemeslník v téhle zprávě výslovně řekne, ať se zákazníka zeptáš nebo mu čas nabídneš. Když je to s ním už domluvené, volej record_agreed_appointment. Když z jeho slov nepoznáš, jestli je to domluvené, nebo se má zákazník zeptat, nevolej nic a zeptej se: „Máš to s ním domluvené, nebo se ho mám zeptat?“ '
         .'Zakázku najdi přes search_records nebo get_record; když člověk nebo zakázka v šuplíku nejsou, nic nezakládej a řekni mu to. '
         .'kind a parts pošli stejně jako u record_agreed_appointment (den bez času je pracovní doba toho dne, zaměření bez konce doplní nastavení, u práce bez konce se zeptej „Do kdy to mám blokovat?“). '
-        .'text je zpráva zákazníkovi, odejde pod jeho jménem jako jeho vlastní: piš jeho slovy v 1. osobě, krátce a slušně, a zeptej se, jestli se mu čas hodí. Místo dne a hodiny dej do textu {time:1}, kód tam doplní celý čas i s předložkou („ve středu 25. listopadu v 9:00“). Den, datum, hodinu ani předložku před {time:1} sama nepiš, jinak by byl čas ve zprávě dvakrát; napiš třeba „Dobrý den, mohl bych přijet {time:1} na zaměření. Hodí se vám to?“ Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá; před kartou se zpráva porovná s jeho slovy. '
+        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu čas hodí. '.CustomerVoice::NO_OPENING.' Místo dne a hodiny dej do textu {time:1}, kód tam doplní celý čas i s předložkou („ve středu 25. listopadu v 9:00“). Den, datum, hodinu ani předložku před {time:1} sama nepiš, jinak by byl čas ve zprávě dvakrát; napiš třeba „Pan Hájek by mohl přijet {time:1} na zaměření. Hodilo by se vám to?“ Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá; před kartou se zpráva porovná s jeho slovy. '
         .'Když výsledek řekne, že zákazníkovi nemáš kam napsat, nic nevzniklo: řekni mu to a nabídni, že termín zapíšeš jako domluvený, až se se zákazníkem domluví sám. Když je čas obsazený domluveným termínem, řekni mu s čím a podle get_free_time mu nabídni volno. Když čas drží čekající termín jiného zákazníka, řekni mu čí a zeptej se, co s ním; tomu zákazníkovi nic nepiš.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať se zákazníka zeptáš nebo mu čas nabídneš, doslova z jeho zprávy, jak ji napsal; ne jen čas. Nic nepřidávej.';
 
-    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka s {time:1} místo dne a hodiny; den, datum ani hodinu jinde v textu nepiš. Odejde přesně takhle, jako zpráva řemeslníka.';
+    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka s {time:1} místo dne a hodiny; den, datum ani hodinu jinde v textu nepiš. Odejde přesně takhle. '.CustomerVoice::ABOUT_HIM;
 
     public const string NOT_RAISED = 'Nic se nepřipravilo, zákazníkovi nic neodešlo. ';
 
@@ -158,15 +161,15 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         }
         $jobId = JobPerson::knownJobId($call, $run->turn);
         if ($jobId === null) {
-            return ToolOutcome::error(self::NOT_RAISED.ucfirst(JobPerson::NOT_FOUND));
+            return ToolOutcome::error(self::NOT_RAISED.ucfirst(JobPerson::NOT_FOUND))->failedAs(AttemptFailure::Refusal);
         }
         $said = $call->input['said'] ?? null;
         if (! is_string($said) || $this->words->messages($run, trim($said)) === null) {
-            return ToolOutcome::error(self::NOT_HIS_WORDS);
+            return ToolOutcome::error(self::NOT_HIS_WORDS)->failedAs(AttemptFailure::Formal);
         }
-        $card = CompanyContext::run($run->turn->companyId, fn (): array|string => $this->card($call, $run, $jobId));
-        if (is_string($card)) {
-            return ToolOutcome::error($card);
+        $card = CompanyContext::run($run->turn->companyId, fn (): array|string|ToolOutcome => $this->card($call, $run, $jobId));
+        if (! is_array($card)) {
+            return is_string($card) ? ToolOutcome::error($card)->failedAs(AttemptFailure::Refusal) : $card;
         }
         [$deferral, $message, $time] = $card;
 
@@ -178,15 +181,16 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
     /**
      * Karta s řetězem podržení a zprávy, znění zprávy s časem a nabízený čas pro kontrolu proti jeho slovům (vybrala ho
-     * Bára z jeho slov, #2064), nebo instruktivní chyba; čte v kontextu firmy tahu.
+     * Bára z jeho slov, #2064), nebo odmítnutí cesty (text: čas, zákazník, zákaz; pokus ze stropu nespotřebuje, #2051), nebo
+     * formální chyba volání; čte v kontextu firmy tahu.
      *
-     * @return array{Deferral, string, FilledTime}|string
+     * @return array{Deferral, string, FilledTime}|string|ToolOutcome
      */
-    private function card(ToolCall $call, ToolRun $run, string $jobId): array|string
+    private function card(ToolCall $call, ToolRun $run, string $jobId): array|string|ToolOutcome
     {
         $kind = AppointmentKind::tryFrom(is_string($call->input['kind'] ?? null) ? $call->input['kind'] : '');
         if ($kind === null) {
-            return self::NO_KIND;
+            return ToolOutcome::error(self::NO_KIND)->failedAs(AttemptFailure::Formal);
         }
         $worker = TradesmanCalendar::worker($run);
         $timezone = TradesmanCalendar::timezone($run);
@@ -206,7 +210,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         $draft = is_string($call->input['text'] ?? null) ? trim($call->input['text']) : '';
         $text = OfferedTimeText::card($draft, $during[0]->start, $timezone, $violation);
         if ($text === null) {
-            return (string) $violation;
+            return ToolOutcome::error((string) $violation)->failedAs(AttemptFailure::Formal);
         }
         $hold = HoldForCustomerCommand::input($jobId, $worker, $kind, array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $during));
         // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li
@@ -215,9 +219,12 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         if ($room === null) {
             return self::UNREACHABLE;
         }
-        // První zpráva nese podpis už na kartě (#1973); kontrola diktátu dostane text bez něj.
-        $signed = OfferedTimeText::signed($room, $run->actor()->id, $draft, $text);
-        $message = OfferedTimeMessageCommand::input($jobId, IsoTimeRange::instantIn($during[0]->start, $timezone), $signed[0], $signed[1]);
+        // Zákaz platí před kartou, ať úkon bez zprávy neproběhne: nic nevznikne a Bára řekne proč, stejně jako u write_customer (#2064).
+        $banned = app(CustomerBans::class)->of($room, $jobId);
+        if ($banned !== null) {
+            return self::NOT_RAISED.$banned['text'];
+        }
+        $message = OfferedTimeMessageCommand::input($jobId, IsoTimeRange::instantIn($during[0]->start, $timezone), $draft, $text);
 
         return [new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),

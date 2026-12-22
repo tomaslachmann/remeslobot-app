@@ -80,10 +80,6 @@ const TOOL_ARGUMENTS = [
     'create_job' => ['about', 'address', 'open', 'person_id', 'separate_job', 'side', 'status', 'title'],
     // Jen režim řemeslníka (#1514): koncept ověří kód ve firmě tahu (RLS), zakázka ani zákazník jen zúží, které koncepty se nabídnou; místnost neurčují.
     'discard_draft' => ['document_id', 'job_id', 'name', 'person_id'],
-    // Zpráva na pokyn řemeslníka (#631): člověka (`name`, `person_id`) určuje řemeslník, místnost je z databáze.
-    // Jen režim řemeslníka: `room_id` (#1183) jen ukazuje na zákazníka bez jména; karta jde do místnosti jeho
-    // člověka z databáze, místnost bez člověka nikoho neurčí.
-    'draft_customer_message' => ['channel', 'claims', 'name', 'person_id', 'room_id', 'text'],
     // Jen režim řemeslníka (#1578): zakázku z `job_id` ověří kód ve firmě tahu; osoba je její zákazník, místnost žádná, nic neodchází.
     'draft_handover_protocol' => ['job_id', 'photo_file_ids', 'reservations', 'work'],
     // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
@@ -170,9 +166,10 @@ const TOOL_ARGUMENTS = [
     // (#1513) nikoho neurčují: účet `bank_account_id` je účet firmy tahu. `without_job` (#1880) jen řekne, že faktura je
     // na zákazníka bez zakázky; zákazníka dál určí `name`/`person_id` ve firmě tahu. Upravovanou fakturu `invoice_id` (#1509)
     // čte kód ve firmě tahu (RLS) a osoba je zákazník dokladu; `version` jen hlídá zastaralou úpravu. Přijatou nabídku
-    // `quote_id` (#1539) čte kód ve firmě tahu (RLS) a osoba je zákazník zakázky nabídky. Zdroj řádku `lines.cost_id` /
-    // `lines.receipt_line_id` (#1464) čte kód ve firmě tahu a nikoho neurčuje.
-    'propose_invoice' => ['bank_account_id', 'due_days', 'invoice_id', 'job_id', 'lines', 'lines.cost_id', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.receipt_line_id', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'payment_method', 'person_id', 'quote_id', 'version', 'without_job'],
+    // `quote_id` (#1539) čte kód ve firmě tahu (RLS) a osoba je zákazník zakázky nabídky. Zdroj řádku `lines.cost_id`
+    // (#1464), číslo položky jeho účtenky `lines.receipt_item` a údaj o ceně s DPH `lines.unit_price_with_vat` (#1465) čte kód
+    // ve firmě tahu a nikoho neurčují.
+    'propose_invoice' => ['bank_account_id', 'due_days', 'invoice_id', 'job_id', 'lines', 'lines.cost_id', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.receipt_item', 'lines.unit', 'lines.unit_price', 'lines.unit_price_with_vat', 'lines.vat_code', 'name', 'payment_method', 'person_id', 'quote_id', 'version', 'without_job'],
     // Jen režim řemeslníka (#1113): oba lidé jsou ID nebo adresy `people/…`, které `PersonTargets::byId` čte ve firmě
     // tahu (cizí firma pod RLS nikoho neurčí, staré ID sloučeného vede na výsledného); místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a sloučí až řemeslník po schválení.
@@ -276,7 +273,7 @@ const TOOL_ARGUMENTS = [
     // Jen Hlídač (#1281): vlastní text bez tvrzení; místnost a zákazník jsou ze složky subjektu tahu. Oblast (#260) jen
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka. Odkaz na
     // dohodu (#1219) jako u šablony.
-    'write_customer' => ['agreement_id', 'channel', 'name', 'person_id', 'resend', 'room_id', 'text', 'topic', 'tradesman_message_ids'],
+    'write_customer' => ['agreement_id', 'channel', 'name', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'topic', 'tradesman_message_ids'],
 ];
 
 /**

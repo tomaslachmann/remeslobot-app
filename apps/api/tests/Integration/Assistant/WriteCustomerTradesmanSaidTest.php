@@ -14,8 +14,8 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventConsumers;
@@ -54,8 +54,9 @@ use Tests\Support\Rules;
  * | „napiš jí, že přijdu zítra v osm“, zpráva odkáže na jeho zprávu tohoto tahu | kontrola dostane jeho slova, čas i příjemce, zpráva odejde |
  * | ID velkými písmeny a totéž ID dvakrát | jeden podklad, zpráva odejde |
  * | chybné ID za opakovaným | číslo odkazu je jeho pořadí ve volání |
- * | kontrola najde údaj, který v jeho slovech není | nic neodejde, výsledek vede na kartu se zněním |
- * | odkaz na jeho zprávu z dřívějšího tahu | nic neodejde, kontrola neběží, výsledek vede na kartu |
+ * | kontrola najde údaj, který v jeho slovech není | nic neodejde, výsledek vede na otázku řemeslníkovi |
+ * | termín řekl o jiném zákazníkovi, než kterého Bára vybrala | kontrola příjemce ověřuje, její nález zprávu zastaví |
+ * | odkaz na jeho zprávu z dřívějšího tahu | nic neodejde, kontrola neběží, výsledek nevede na druhý nástroj (#2064) |
  * | odkaz na zprávu cizího rozhovoru, kolegy, Báry nebo podvržené ID | dopadne stejně jako starý vstup |
  * | ťukl „Ano“ na otázku Báry, zpráva odkáže na výsledek karty | kontrola dostane jeho odpověď i otázku |
  * | doptání bez odkazu | kontrola podklad `tradesman_said` nedostane, zpráva odejde s původem `assistant` |
@@ -129,40 +130,60 @@ it('„napiš jí, že přijdu zítra v osm“: kontrola dostane jeho slova, ča
         wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene)]), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí, že přijdeš zítra v osm.'),
     ]);
     $said = wcsSaid(wcsFacts($model)[0]);
+    $recipient = array_values(array_filter(wcsFacts($model)[0], fn (array $fact) => $fact['kind'] === ClaimCheck::RECIPIENT));
 
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and($said)->toHaveCount(1)
         ->and($said[0]['content']['said'])->toBe(WCS_SAID)
         ->and($said[0]['content']['at'])->toMatchArray(['date' => '2026-11-09', 'time' => '10:05'])->toHaveKey('weekday')
         // Příjemce, ať kontrola pozná slova o jiném zákazníkovi (review #2061 S1); porozumění je na evalu (TODO(#746)).
-        ->and($said[0]['content']['to']['name'])->toBe('Jana Nováková')
-        ->and($said[0]['content']['to']['identifiers'])->toHaveCount(1)
+        // Vlastní podklad, ne pole u jeho slov: jinak ho kontrola nepoznala a hlásila „jiného zákazníka“ (live37).
+        ->and($said[0]['content'])->not->toHaveKey('to')
+        ->and($recipient)->toHaveCount(1)
+        ->and($recipient[0]['content']['name'])->toBe('Jana Nováková')
+        ->and($recipient[0]['content']['identifiers'])->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room)[0]->body)->toBe(WCS_TEXT);
 });
 
-it('údaj, který v jeho slovech není: kontrola ho najde, nic neodejde a výsledek vede na kartu se zněním', function () {
+it('údaj, který v jeho slovech není: kontrola ho najde, nic neodejde a výsledek vede na otázku řemeslníkovi', function () {
     $model = TradesmanTurns::ask($this->scene, WCS_SAID, [
         wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene)], 'Dobrý den, pan Hájek přijde zítra, v úterý 10. 11. v 8:00, práce bude stát 5 000 Kč.'),
-        ReplyTurns::checkFinds('5 000 Kč'), Reply::withText('Cenu jsi neřekl, dám ti to na kartu.'),
+        ReplyTurns::checkFinds('5 000 Kč'), Reply::withText('Cenu jsi neřekl, kolik to bude?'),
     ]);
     [[$result, $error]] = ReplyTurns::results($model);
 
     expect($error)->toBeTrue()
-        ->and($result)->toStartWith(WriteCustomerTool::UNSENT)->toContain(InstructedMessageChannel::INSTEAD)->toContain(DraftCustomerMessageTool::NAME)
+        ->and($result)->toStartWith(WriteCustomerTool::UNSENT)->toContain(InstructedMessageChannel::INSTEAD)->not->toContain('draft_customer_message')
         ->and(wcsSaid(wcsFacts($model)[0]))->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 
-it('jeho zpráva z dřívějšího tahu oporou není: nic neodejde, kontrola neběží a výsledek vede na kartu', function () {
+it('termín řekl o Dvořákovi, ale Bára vybrala Novákovou: kontrola dostane obě jména s pokynem příjemce ověřit a její nález zprávu zastaví', function () {
+    $model = TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, že přijdu zítra v osm.', [
+        wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene)]), ReplyTurns::checkFinds('pan Hájek k vám přijde zítra'), Reply::withText('Spletla jsem si zákazníka.'),
+    ]);
+    [[$result, $error]] = ReplyTurns::results($model);
+    $facts = array_column(wcsFacts($model)[0], 'content', 'kind');
+
+    expect($error)->toBeTrue()
+        ->and($result)->toStartWith(WriteCustomerTool::UNSENT)
+        ->and($facts[ClaimCheck::RECIPIENT]['name'])->toBe('Jana Nováková')
+        ->and($facts[ClaimCheck::TRADESMAN_SAID]['said'])->toContain('Dvořákovi')
+        // Zákazníka vybírá model: kontrola to musí vědět, jinak by záměnu brala za ověřenou (review #2164 S2).
+        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Vybral ho parťák z údajů firmy, které nevidíš, a mohl se splést.')->not->toContain('určil ho kód')
+        ->and(wcsSent($this->scene, $this->room))->toBe([]);
+});
+
+it('jeho zpráva z dřívějšího tahu oporou není: nic neodejde, kontrola neběží a výsledek nevede na druhý nástroj', function () {
     TradesmanTurns::ask($this->scene, 'Novákové přijdu zítra v osm.', [Reply::withText('Dobře.')]);
     $older = TradesmanTurns::lastSaid($this->scene);
     BlindFake::knows($older, 'jeho zpráva z dřívějšího tahu: test hlídá, že oporou zprávy zákazníkovi není');
 
-    $model = TradesmanTurns::ask($this->scene, 'Napiš jí to.', [wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene), $older]), Reply::withText('Dám ti to na kartu.')]);
+    $model = TradesmanTurns::ask($this->scene, 'Napiš jí to.', [wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene), $older]), Reply::withText('Zopakuj mi prosím, kdy přijdeš.')]);
 
     expect(ReplyTurns::results($model))->toBe([[sprintf(TradesmanSaid::NOT_IN_TURN, 2), true]])
-        ->and(TradesmanSaid::NOT_IN_TURN)->toContain(DraftCustomerMessageTool::NAME)
+        ->and(TradesmanSaid::NOT_IN_TURN)->not->toContain('draft_customer_message')
         ->and(wcsFacts($model))->toBe([])
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
@@ -277,11 +298,16 @@ it('Hlídač pole s ID jeho zprávy nečte: kontrola podklad tradesman_said nedo
         ->and($own)->toHaveCount(1);
 });
 
-it('táž věta řemeslníka přes write_customer, kartu se zněním i nabídku termínu: jedna kontrola, jeden pokyn a stejná jeho slova', function () {
+it('táž věta řemeslníka přes write_customer, zrušení i nabídku termínu: jedna kontrola, jeden pokyn a stejná jeho slova i ostatní podklady', function () {
+    $agreed = $this->scene->agreed(Appointments::slot('2026-11-12 09:00'));
+    Turns::drainEvents();
+    BlindFake::knows($agreed, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
     BlindFake::knows($this->scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
     $calls = [
         WriteCustomerTool::NAME => wcsWrite(fn () => [TradesmanTurns::lastSaid($this->scene)]),
-        DraftCustomerMessageTool::NAME => fn () => Reply::withToolCall(DraftCustomerMessageTool::NAME, ['name' => 'Jana Nováková', 'text' => WCS_TEXT, 'claims' => TradesmanTurns::saidClaims($this->scene)], id: 'call_draft'),
+        CancelAppointmentTool::NAME => fn () => Reply::withToolCall(CancelAppointmentTool::NAME, [
+            'said' => 'přijdu zítra v osm', 'appointment_id' => $agreed, 'text' => 'Pan Hájek {time:1} bohužel nestihne, termín ruší.', 'claims' => TradesmanTurns::saidClaims($this->scene),
+        ], id: 'call_cancel'),
         OfferAppointmentTool::NAME => fn () => Reply::withToolCall(OfferAppointmentTool::NAME, [
             'said' => 'přijdu zítra v osm', 'job_id' => $this->scene->jobId, 'kind' => 'survey',
             'parts' => [['date' => '2026-11-10', 'from_time' => '08:00', 'to_time' => null]],
@@ -296,13 +322,17 @@ it('táž věta řemeslníka přes write_customer, kartu se zněním i nabídku 
         Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Zkusíme to jinak.']);
         $checks[$tool] = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
     }
-    // Jeho slova bez příjemce: `to` zatím nese jen write_customer (TODO(#2064) D2).
-    $words = fn (Prompt $check): array => array_map(fn (array $fact) => array_diff_key($fact['content'], ['to' => true]), wcsSaid(ReplyTurns::checkInput($check)['facts']));
+    $words = fn (Prompt $check): array => array_column(wcsSaid(ReplyTurns::checkInput($check)['facts']), 'content');
+    // Druhy podkladů bez příjemce: ten zatím nese jen write_customer (TODO(#2064) D2).
+    $kinds = fn (Prompt $check): array => collect(ReplyTurns::checkInput($check)['facts'])->pluck('kind')->diff([ClaimCheck::RECIPIENT])->sort()->values()->all();
 
     expect(array_map(fn (array $prompts) => count($prompts), $checks))->toBe(array_fill_keys(array_keys($calls), 1))
         ->and(array_unique(array_map(fn (array $prompts) => $prompts[0]->stablePrefix[0]->text, $checks)))->toBe([WriteCustomerTool::NAME => (new InitiatedMessageCheck)->instructions()])
-        ->and($words($checks[DraftCustomerMessageTool::NAME][0]))->toBe($words($checks[WriteCustomerTool::NAME][0]))
+        ->and($words($checks[CancelAppointmentTool::NAME][0]))->toBe($words($checks[WriteCustomerTool::NAME][0]))
         ->and($words($checks[OfferAppointmentTool::NAME][0]))->toBe($words($checks[WriteCustomerTool::NAME][0]))
+        ->and($kinds($checks[WriteCustomerTool::NAME][0]))->toContain(ClaimCheck::SPEAKS_FOR)
+        ->and($kinds($checks[CancelAppointmentTool::NAME][0]))->toBe($kinds($checks[WriteCustomerTool::NAME][0]))
+        ->and($kinds($checks[OfferAppointmentTool::NAME][0]))->toBe($kinds($checks[WriteCustomerTool::NAME][0]))
         ->and($words($checks[WriteCustomerTool::NAME][0])[0]['said'])->toBe(WCS_SAID)
         // Čas jeho slov s kalendářem dnů, ve kterém kontrola „zítra“ najde a nepočítá ho.
         ->and($words($checks[WriteCustomerTool::NAME][0])[0]['at']['calendar'][1])->toBe(['date' => '2026-11-10', 'weekday' => 'úterý', 'week' => 'tento týden'])

@@ -6,6 +6,8 @@ use App\Http\Controllers\Auth\NonceController;
 use App\Http\Controllers\Auth\PhoneCodeController;
 use App\Http\Controllers\Auth\SignInController;
 use App\Http\Controllers\Auth\SignOutController;
+use App\Http\Controllers\Calendar\Appointment\AppointmentDetailController;
+use App\Http\Controllers\Calendar\Window\WindowDetailController;
 use App\Http\Controllers\Company\AccountOverviewController;
 use App\Http\Controllers\Company\BusinessRegisterController;
 use App\Http\Controllers\Company\CompanyDetailsController;
@@ -27,6 +29,7 @@ use App\Http\Controllers\Drawer\DrawerNotebookController;
 use App\Http\Controllers\Drawer\DrawerRecordsController;
 use App\Http\Controllers\Drawer\DrawerSearchController;
 use App\Http\Controllers\Drawer\DrawerStepsController;
+use App\Http\Controllers\Exports\ExportController;
 use App\Http\Controllers\HandoverProtocols\HandoverProtocolController;
 use App\Http\Controllers\HandoverProtocols\HandoverProtocolPdfController;
 use App\Http\Controllers\HealthController;
@@ -78,6 +81,9 @@ Route::middleware('user')->group(function () {
     Route::post('/devices/{device}/sign-out', [DevicesController::class, 'signOut'])->whereUuid('device')->middleware('idempotent')->name('devices.sign-out');
 
     Route::middleware('company')->group(function () {
+        Route::get('/companies/{company}/calendar/appointments/{appointment}', AppointmentDetailController::class)->whereUuid(['company', 'appointment'])->name('companies.calendar.appointment');
+        Route::get('/companies/{company}/calendar/window', WindowDetailController::class)->whereUuid('company')->name('companies.calendar.window');
+
         Route::put('/companies/{company}/contacts/privacy', [ContactController::class, 'privacy'])->whereUuid('company')->middleware('idempotent')->name('contacts.privacy');
         Route::get('/companies/{company}/contacts/questions', [ContactController::class, 'questions'])->whereUuid('company')->name('contacts.questions');
         Route::put('/companies/{company}/contacts/questions/{person}', [ContactController::class, 'answer'])->whereUuid(['company', 'person'])->middleware('idempotent')->name('contacts.answer');
@@ -198,6 +204,13 @@ Route::middleware('user')->group(function () {
         // Předávací protokol (#1951): čtení pro obrazovku podpisu; podpis je níž mimo transakci.
         Route::get('/companies/{company}/handover-protocols/{protocol}', [HandoverProtocolController::class, 'show'])->whereUuid(['company', 'protocol'])
             ->name('companies.handover-protocols.show');
+        // Odnes si všechno (#71): spuštění exportu, jeho stav a archiv podle podepsaného odkazu.
+        Route::post('/companies/{company}/exports', [ExportController::class, 'start'])->whereUuid('company')
+            ->middleware('idempotent')->name('companies.exports.start');
+        Route::get('/companies/{company}/exports', [ExportController::class, 'latest'])->whereUuid('company')->name('companies.exports.latest');
+        Route::get('/companies/{company}/exports/{export}', [ExportController::class, 'show'])->whereUuid(['company', 'export'])->name('companies.exports.show');
+        Route::get('/companies/{company}/exports/{export}/archive', [ExportController::class, 'archive'])->whereUuid(['company', 'export'])
+            ->name(ExportController::ARCHIVE_ROUTE);
         // Diktát (#268): začátek; okna a konec jsou níž mimo transakci.
         Route::post('/companies/{company}/dictations', [DictationController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.dictations.start');

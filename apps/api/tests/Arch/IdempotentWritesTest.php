@@ -32,6 +32,7 @@ const KEYLESS_WRITES = [
     'POST api/webhooks/email/inbound' => 'Webhook poskytovatele e-mailu, ne mobil: klíč z telefonu nemá. Opakované doručení zastaví unikát (`provider`, `provider_message_id`) v Inbox a evidence doručení ho pošle do téže firmy (#242).',
     'POST api/webhooks/ses/events' => 'Událost SES přes SNS, ne mobil: klíč z telefonu nemá. Doručenku hlídá klíč DeliveryReceipts ze zprávy, pokusu a stavu, stížnost klíč podle identifikátoru; opakování nic nezmění (#1594).',
     'POST api/webhooks/vonage/messages/status' => 'Doručenka poskytovatele, ne mobil: klíč z telefonu nemá. Idempotenční klíč Actions::run skládá DeliveryReceipts ze zprávy, pokusu a stavu; opakovaná doručenka nic nezmění (#1034).',
+    'POST api/webhooks/subscription-payments/{gateway}' => 'Webhook poskytovatele plateb, ne mobil: klíč z telefonu nemá. Idempotenční klíč Actions::run skládá kontroler z poskytovatele a ID platby; opakovaná platba nic nezmění (#319).',
 ];
 
 /**

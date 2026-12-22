@@ -2010,6 +2010,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/subscription-payments/{gateway}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Platba předplatného od poskytovatele plateb
+         * @description Volá jen poskytovatel plateb s podepsaným webhookem, ne mobil. Přijatá platba otevře firmě předplacené
+         *     období. Zapsanou, opakovanou i ignorovanou událost potvrdí 204; na jinou odpověď poskytovatel posílá znovu.
+         *     S vypnutými platbami nebo pro neznámého poskytovatele adresa neexistuje (404).
+         */
+        post: operations["webhooks.subscription_payments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/vonage/messages/inbound": {
         parameters: {
             query?: never;
@@ -7857,6 +7879,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "webhooks.subscription_payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["ModelNotFoundException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
             429: components["responses"]["TooManyRequests"];

@@ -77,6 +77,16 @@ Na jak dlouho firma předplatné platí: měsíc, nebo rok. Roční platba jsou 
 _Kód_: BillingPeriod
 _Avoid_: fakturační období
 
+**Předplacené období**:
+Od kdy do kdy má firma předplatné zaplacené. Otevře ho přijatá platba; další platba před jeho koncem prodlouží konec a začátek nechá. Není to měsíc minut: minuty jsou měsíční i při roční platbě.
+_Kód_: paid period (`paid_period_start`, `paid_period_end`)
+_Avoid_: období platby (to je délka, ne zaplacený úsek)
+
+**Poskytovatel plateb**:
+Služba, přes kterou firma předplatné platí. Systém ho zná jen přes port plateb; do rozhodnutí o skutečném poskytovateli je jediný fake pro testy a vývoj.
+_Kód_: PaymentGateway
+_Avoid_: platební brána v textech pro řemeslníka
+
 **Zkušební období**:
 Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial

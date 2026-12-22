@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
@@ -136,7 +137,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
                 'claims' => [
                     'type' => 'array',
                     'minItems' => 1,
-                    // Stejný strop jako `draft_customer_message`: kontrola je táž.
+                    // Každé tvrzení zvětší data kontroly.
                     'maxItems' => 10,
                     'description' => 'O co se zpráva opírá: jeho zprávy, aspoň jedna.',
                     'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->claims->side(tradesman: true))],
@@ -167,7 +168,11 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         return null;
     }
 
-    /** Karta s řetězem zrušení a zprávy, nebo instruktivní výsledek, proč karta nevznikla. */
+    /**
+     * Karta s řetězem zrušení a zprávy, nebo instruktivní výsledek, proč karta nevznikla. Odmítnutí cesty před kontrolou
+     * (termín, zákazník, zákaz) nese druh {@see AttemptFailure::Refusal} a pokus ze stropu společného nástrojům termínů
+     * nespotřebuje (#2051); slovo, které neřekl, a čas mimo místo v textu jsou formální chyby modelu.
+     */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         // Obnovený tah: karta pod tímto klíčem už je, druhá nevznikne.
@@ -177,11 +182,11 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         }
         $said = $call->input['said'] ?? null;
         if (! is_string($said) || $this->words->messages($run, trim($said)) === null) {
-            return ToolOutcome::error(self::NOT_HIS_WORDS);
+            return ToolOutcome::error(self::NOT_HIS_WORDS)->failedAs(AttemptFailure::Formal);
         }
         $card = $this->card($call, $run);
-        if (is_string($card)) {
-            return ToolOutcome::error($card);
+        if (! is_array($card)) {
+            return is_string($card) ? ToolOutcome::error($card)->failedAs(AttemptFailure::Refusal) : $card;
         }
         [$deferral, $message, $time] = $card;
         $refused = $message === null || $time === null ? null : app(DictationCheck::class)->refusal($call, $run, $message, $time);
@@ -216,23 +221,23 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 
     /**
      * Karta s řetězem zrušení a zprávy, znění zprávy s časem a čas rušeného termínu z kalendáře pro kontrolu proti jeho
-     * slovům (fakt systému, #2064), nebo instruktivní chyba. U zákazníka, který si zprávy nepřeje, karta jen zruší, zpráva
-     * ani její kontrola nejsou.
+     * slovům (fakt systému, #2064), nebo odmítnutí cesty (text), nebo formální chyba textu. U zákazníka, který si zprávy
+     * nepřeje, karta jen zruší, zpráva ani její kontrola nejsou.
      *
-     * @return array{Deferral, ?string, ?FilledTime}|string
+     * @return array{Deferral, ?string, ?FilledTime}|string|ToolOutcome
      */
-    private function card(ToolCall $call, ToolRun $run): array|string
+    private function card(ToolCall $call, ToolRun $run): array|string|ToolOutcome
     {
         $appointment = CancellableAppointment::open($call, $run->turn->companyId);
         if (is_string($appointment)) {
             return $appointment;
         }
 
-        return CompanyContext::run($run->turn->companyId, fn (): array|string => $this->composed($call, $run, $appointment));
+        return CompanyContext::run($run->turn->companyId, fn (): array|string|ToolOutcome => $this->composed($call, $run, $appointment));
     }
 
-    /** @return array{Deferral, ?string, ?FilledTime}|string */
-    private function composed(ToolCall $call, ToolRun $run, Appointment $appointment): array|string
+    /** @return array{Deferral, ?string, ?FilledTime}|string|ToolOutcome */
+    private function composed(ToolCall $call, ToolRun $run, Appointment $appointment): array|string|ToolOutcome
     {
         $customer = Person::query()->find(JobCustomer::of($appointment->job_id));
         if ($customer === null || ! app(ReachableRoom::class)->reaches($customer->id)) {
@@ -242,7 +247,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
         $draft = is_string($call->input['text'] ?? null) ? trim($call->input['text']) : '';
         $text = OfferedTimeText::card($draft, $appointment->startsAt(), $timezone, $violation);
         if ($text === null) {
-            return CancellableAppointment::NOT_CANCELLED.$violation;
+            return ToolOutcome::error(CancellableAppointment::NOT_CANCELLED.$violation)->failedAs(AttemptFailure::Formal);
         }
         // Zákazníkovi, který ještě nenapsal, založí místnost (předmět karty) až nad kartou, ve které jinak nic nechybí (#1926). Neprojde-li
         // pak kontrola diktátu nebo založení karty, místnost zůstane prázdná a další pokus použije tutéž.

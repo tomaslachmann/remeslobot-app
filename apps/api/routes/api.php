@@ -49,9 +49,11 @@ use App\Http\Controllers\Rooms\RoomAssignmentController;
 use App\Http\Controllers\Rooms\RoomController;
 use App\Http\Controllers\Webhooks\InboundEmailController;
 use App\Http\Controllers\Webhooks\SesEventController;
+use App\Http\Controllers\Webhooks\SubscriptionPaymentController;
 use App\Http\Controllers\Webhooks\VonageInboundMessageController;
 use App\Http\Controllers\Webhooks\VonageMessageStatusController;
 use App\Http\Middleware\Webhooks\VerifyInboundEmail;
+use App\Http\Middleware\Webhooks\VerifyPaymentSignature;
 use App\Http\Middleware\Webhooks\VerifySnsSignature;
 use App\Http\RateLimits;
 use App\Http\Requests\Rooms\WriteRoomMessageRequest;
@@ -272,3 +274,8 @@ Route::post('/webhooks/ses/events', SesEventController::class)
 // (`provider`, `provider_message_id`) v `Inbox` (výjimka v `tests/Arch/IdempotentWritesTest.php`).
 Route::post('/webhooks/email/inbound', InboundEmailController::class)
     ->middleware(['throttle:'.RateLimits::SES_WEBHOOK, VerifyInboundEmail::class])->name('webhooks.email.inbound');
+// Platby předplatného (#319): veřejná adresa s limitem podle adresy; poskytovatele vybírá jméno v adrese a projde
+// jen webhook s jeho platným podpisem, jinak 401 bez zápisu (`VerifyPaymentSignature`). Opakované doručení zastaví idempotenční klíč
+// z poskytovatele a ID platby. S vypnutými platbami adresa neexistuje.
+Route::post('/webhooks/subscription-payments/{gateway}', SubscriptionPaymentController::class)
+    ->middleware(['throttle:'.RateLimits::PAYMENT_WEBHOOK, VerifyPaymentSignature::class])->name('webhooks.subscription_payments');

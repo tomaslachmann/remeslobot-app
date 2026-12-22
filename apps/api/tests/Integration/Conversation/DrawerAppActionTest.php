@@ -9,6 +9,7 @@ use App\Domain\Assistant\Tools\RecordCost\RecordCostTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Events\ContactsChanged;
+use App\Domain\Conversation\Kinds\AppAction\AppActionKind;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Events\TellsConversation;
 use App\Domain\Memories\Events\MemoryForgotten;
@@ -58,12 +59,16 @@ beforeEach(function () {
         return $response;
     };
     $this->recorded = fn (): int => count(array_filter(TradesmanTurns::entries($this->scene), fn (array $entry) => $entry[0] === 'app_action'));
-    // Úkony, jak je v dalším tahu dostane model, bez času úkonu (ten dává jádro).
+    // Úkony, jak je v dalším tahu dostane model, bez polí jádra: kdo (ověří se tady) a kdy.
     $this->told = function (): array {
         $prompt = TradesmanTurns::ask($this->scene, 'Co je nového?', [Reply::withText('Nic.')])->prompts()[0];
         $history = TradesmanTurns::subject($prompt->system)['conversation']['history'];
 
-        return array_map(fn (array $facts) => array_diff_key($facts, ['done_at' => true]), array_values(array_filter(array_column($history, 'tradesman_in_app'))));
+        return array_map(function (array $facts): array {
+            expect($facts[AppActionKind::DONE_BY])->toBe(AppActionKind::DONE_BY_TRADESMAN);
+
+            return array_diff_key($facts, [AppActionKind::DONE_BY => true, AppActionKind::DONE_AT => true]);
+        }, array_values(array_filter(array_column($history, AppActionKind::FACTS))));
     };
     $this->undo = function (string $change): TestResponse {
         $rows = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/steps")->assertOk()->json('items');

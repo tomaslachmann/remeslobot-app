@@ -3,11 +3,12 @@ import type { ReactElement } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createQueryClient } from '@/query/createQueryClient';
+import { namingBara, shownAndHeard } from '@/testSupport/assistantName';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import { tomasAssistant as tomas } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
-import { renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { renderNative, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { MissingPriceItem } from '@/ui/drawer/priceList/item/missing/MissingPriceItem';
 import { AssistantContext, defaultAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
@@ -72,7 +73,7 @@ const bodies: Readonly<Record<string, unknown>> = {
 };
 
 /** Všechno, co obrazovka šuplíku firmy s parťákem `assistant` napíše a co přečte čtečka. */
-async function shownAndHeard(element: ReactElement, assistant: Assistant, served: Readonly<Record<string, unknown>> = bodies): Promise<string[]> {
+async function shown(element: ReactElement, assistant: Assistant, served: Readonly<Record<string, unknown>> = bodies): Promise<string[]> {
   const { services } = fakeServices(({ path }) => ({ status: 200, body: served[path] }));
   provideServices(services);
   const screen: TestInstance = await renderNative(
@@ -82,14 +83,11 @@ async function shownAndHeard(element: ReactElement, assistant: Assistant, served
   );
   await settle();
 
-  return [...textsOf(screen), ...screen.queryAll((node) => typeof node.props.accessibilityLabel === 'string').map((node) => String(node.props.accessibilityLabel))];
+  return shownAndHeard(screen);
 }
 
-/** Co z toho jmenuje výchozího parťáka v kterémkoli tvaru. */
-const namingBara = (all: readonly string[]) => all.filter((text) => text.includes('Bár') || text.includes('Bář'));
-
 it('celý šuplík vede zpět k Tomášovi a přihrádka deníku se jmenuje po něm v mužském rodě', async () => {
-  const all = await shownAndHeard(<WholeDrawerScreen companyId={COMPANY} />, tomas);
+  const all = await shown(<WholeDrawerScreen companyId={COMPANY} />, tomas);
 
   expect(all).toContain('Zpět k Tomášovi');
   expect(all).toContain('Co udělal Tomáš');
@@ -97,7 +95,7 @@ it('celý šuplík vede zpět k Tomášovi a přihrádka deníku se jmenuje po n
 });
 
 it('Dohody mluví o Tomášovi jeho jménem, tvary a v mužském rodě', async () => {
-  const all = await shownAndHeard(<DrawerSectionScreen companyId={COMPANY} name="agreements" />, tomas);
+  const all = await shown(<DrawerSectionScreen companyId={COMPANY} name="agreements" />, tomas);
 
   expect(all).toContain('Na čem jsme se domluvili. Měníš to větou Tomášovi.');
   expect(all).toContain('1 · Co smí Tomáš sám');
@@ -112,7 +110,7 @@ it('Dohody mluví o Tomášovi jeho jménem, tvary a v mužském rodě', async (
 });
 
 it('prázdné Dohody říká Tomáš v mužském rodě', async () => {
-  const all = await shownAndHeard(<DrawerSectionScreen companyId={COMPANY} name="agreements" />, tomas, { ...bodies, [`/companies/${COMPANY}/drawer/agreements`]: emptyAgreements });
+  const all = await shown(<DrawerSectionScreen companyId={COMPANY} name="agreements" />, tomas, { ...bodies, [`/companies/${COMPANY}/drawer/agreements`]: emptyAgreements });
 
   expect(all).toContain('Až mi řekneš, co smím dělat sám, uvidíš to tady.');
   expect(all).toContain('Zatím jsem se nic nenaučil');
@@ -120,7 +118,7 @@ it('prázdné Dohody říká Tomáš v mužském rodě', async () => {
 });
 
 it('deník kroků má název, přepínač i věty kroků v mužském rodě a se jménem Tomáše', async () => {
-  const all = await shownAndHeard(<DrawerSectionScreen companyId={COMPANY} name="step_log" />, tomas);
+  const all = await shown(<DrawerSectionScreen companyId={COMPANY} name="step_log" />, tomas);
 
   expect(all).toContain('Co udělal Tomáš');
   expect(all).toEqual(expect.arrayContaining(['Vše', 'Odeslal', 'Zahodil']));
@@ -143,46 +141,53 @@ it('deník kroků má název, přepínač i věty kroků v mužském rodě a se 
 });
 
 it('osa dne jmenuje u kroků Tomáše v mužském rodě', async () => {
-  const all = await shownAndHeard(<DayDetailScreen companyId={COMPANY} date="2026-11-09" />, tomas);
+  const all = await shown(<DayDetailScreen companyId={COMPANY} date="2026-11-09" />, tomas);
 
   expect(all).toEqual(expect.arrayContaining(['9:00, Tomáš udělal', '10:00, Tomáš navrhl', '11:00, Tomáš zahodil']));
   expect(namingBara(all)).toEqual([]);
 });
 
 it('hledání v deníku říká lišta v mužském rodě', async () => {
-  const all = await shownAndHeard(<DrawerSearchScreen companyId={COMPANY} searchId="h-1" />, tomas);
+  const all = await shown(<DrawerSearchScreen companyId={COMPANY} searchId="h-1" />, tomas);
 
   expect(all).toContain('Hledám v tom, co jsem udělal…');
   expect(namingBara(all)).toEqual([]);
 });
 
+it('druh kroku, který aplikace nezná (novější server), osu dne neshodí a řekne se obecně', async () => {
+  const newer = { ...day, steps: [{ id: 'k-9', kind: 'delegated', at: '2026-11-09T12:00:00+01:00' }] };
+
+  expect(await shown(<DayDetailScreen companyId={COMPANY} date="2026-11-09" />, tomas, { ...bodies, [`/companies/${COMPANY}/drawer/days/2026-11-09`]: newer })).toContain('12:00, Tomáš udělal');
+  expect(await shown(<DayDetailScreen companyId={COMPANY} date="2026-11-09" />, defaultAssistant, { ...bodies, [`/companies/${COMPANY}/drawer/days/2026-11-09`]: newer })).toContain('12:00, Bára udělala');
+});
+
 it('prázdný den říká, že v něm není ani krok Tomáše', async () => {
-  const all = await shownAndHeard(<DayDetailScreen companyId={COMPANY} date="2026-11-09" />, tomas, { ...bodies, [`/companies/${COMPANY}/drawer/days/2026-11-09`]: { ...day, steps: [] } });
+  const all = await shown(<DayDetailScreen companyId={COMPANY} date="2026-11-09" />, tomas, { ...bodies, [`/companies/${COMPANY}/drawer/days/2026-11-09`]: { ...day, steps: [] } });
 
   expect(all).toContain('Zastávka ani krok Tomáše z tohohle dne tu zatím nejsou.');
 });
 
 it('odpověď hledání čte čtečka jménem Tomáše', async () => {
   const answered = { ...search, state: 'done', answer: { sentence: 'Novák dluží 4 200 Kč.', records: [] } };
-  const all = await shownAndHeard(<DrawerSearchScreen companyId={COMPANY} searchId="h-1" />, tomas, { ...bodies, [`/companies/${COMPANY}/drawer/searches/h-1`]: answered });
+  const all = await shown(<DrawerSearchScreen companyId={COMPANY} searchId="h-1" />, tomas, { ...bodies, [`/companies/${COMPANY}/drawer/searches/h-1`]: answered });
 
   expect(all).toContain('Tomáš: Novák dluží 4 200 Kč.');
   expect(namingBara(all)).toEqual([]);
 });
 
 it('položka ceníku bez ceny posílá za Tomášem', async () => {
-  const all = await shownAndHeard(<MissingPriceItem name="Vyrovnání podkladu" detail="na fotce nečitelné" />, tomas);
+  const all = await shown(<MissingPriceItem name="Vyrovnání podkladu" detail="na fotce nečitelné" />, tomas);
 
   expect(all).toEqual(['Vyrovnání podkladu', 'na fotce nečitelné', 'řekni Tomášovi', 'Vyrovnání podkladu, na fotce nečitelné, řekni Tomášovi']);
 });
 
 it('firma s Bárou má v šuplíku totéž co dřív', async () => {
-  expect(await shownAndHeard(<WholeDrawerScreen companyId={COMPANY} />, defaultAssistant)).toEqual(expect.arrayContaining(['Zpět k Báře', 'Co udělala Bára']));
+  expect(await shown(<WholeDrawerScreen companyId={COMPANY} />, defaultAssistant)).toEqual(expect.arrayContaining(['Zpět k Báře', 'Co udělala Bára']));
 
-  const log = await shownAndHeard(<DrawerSectionScreen companyId={COMPANY} name="step_log" />, defaultAssistant);
+  const log = await shown(<DrawerSectionScreen companyId={COMPANY} name="step_log" />, defaultAssistant);
   expect(log).toEqual(expect.arrayContaining(['Odeslala', 'Zahodila', '15:07, Krok, udělala sama', '15:07, Zákaz zpráv od Báry, udělala sama', '15:07, Připravila jsem export, udělala sama']));
   expect(log).toContain('15:07, Odpověď, nakonec neposlala, protože jsi jí psaní zákazníkům sama od sebe vypnul');
 
-  const agreements = await shownAndHeard(<DrawerSectionScreen companyId={COMPANY} name="agreements" />, defaultAssistant);
+  const agreements = await shown(<DrawerSectionScreen companyId={COMPANY} name="agreements" />, defaultAssistant);
   expect(agreements).toEqual(expect.arrayContaining(['1 · Co smí Bára sama', '3 · Co se naučila', 'Slevu ani storno neudělá sama, fakturu jen podle dohody, kterou jí potvrdíš']));
 });

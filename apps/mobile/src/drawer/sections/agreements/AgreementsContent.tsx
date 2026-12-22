@@ -49,8 +49,8 @@ export function AgreementsView({ read: { data, loading, failure, retry }, onChan
       {data === null ? null : (
         <>
           <Text style={styles.lead}>{agreementsTexts.lead(assistant)}</Text>
-          {parts.map(({ title, Body }, index) => (
-            <View key={index} style={styles.part}>
+          {parts.map(({ name, title, Body }, index) => (
+            <View key={name} style={styles.part}>
               <Text accessibilityRole="header" style={styles.heading}>
                 {agreementsTexts.heading(index + 1, forAssistant(title, assistant))}
               </Text>

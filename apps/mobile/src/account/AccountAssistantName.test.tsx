@@ -5,11 +5,12 @@ import { installNativeProbe } from '@/access/nativeAccess';
 import { createQueryClient } from '@/query/createQueryClient';
 import type { Me } from '@/session/Session';
 import { SessionAssistant } from '@/session/assistant/SessionAssistant';
+import { namingBara, shownAndHeard } from '@/testSupport/assistantName';
 import { settle } from '@/testSupport/conversationScreen';
 import { me, tomasAssistant as tomas } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
-import { renderNative, tap, textsOf, touchableOf, unmountAll } from '@/testSupport/renderNative';
+import { renderNative, tap, touchableOf, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { AccessGrantsSection } from './accessGrants/AccessGrantsSection';
 import { allGiven, nothingGiven } from './accessGrants/accessFixtures';
@@ -79,16 +80,6 @@ async function open(element: ReactElement, assistant: Me['companies'][number]['a
 
   return screen;
 }
-
-type Screen = Awaited<ReturnType<typeof open>>;
-
-/** Všechno, co oddíl napíše a co přečte čtečka (popisky i nápovědy). */
-const shownAndHeard = (screen: Screen): string[] => [
-  ...textsOf(screen),
-  ...screen.queryAll((node) => typeof node.props.accessibilityLabel === 'string').map((node) => String(node.props.accessibilityLabel)),
-  ...screen.queryAll((node) => typeof node.props.accessibilityHint === 'string').map((node) => String(node.props.accessibilityHint)),
-];
-const namingBara = (all: readonly string[]) => all.filter((text) => text.includes('Bár') || text.includes('Bář'));
 
 it('přehled účtu mluví o Tomášovi: co dostanou zákazníci v úsporném režimu a přes koho se mění strop', async () => {
   const all = shownAndHeard(await open(<AccountOverviewCard overview={reduced} />, tomas));

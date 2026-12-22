@@ -38,4 +38,4 @@ const styles = StyleSheet.create({
   note: { ...typography.footnote, color: colors.text.gray },
 });
 
-export const learnedPart: AgreementsPart = { title: texts.title, Body: LearnedBody };
+export const learnedPart: AgreementsPart = { name: 'learned', title: texts.title, Body: LearnedBody };

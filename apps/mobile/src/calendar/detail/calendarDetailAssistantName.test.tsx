@@ -1,18 +1,18 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BlockView } from '@/conversation/blocks/conversationBlocks';
 import { blockSamples, sampleToday } from '@/conversation/blocks/stories/blockSamples';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { createQueryClient } from '@/query/createQueryClient';
+import { namingBara, shownAndHeard } from '@/testSupport/assistantName';
 import { settle } from '@/testSupport/conversationScreen';
 import type { Me } from '@/session/Session';
 import { SessionAssistant } from '@/session/assistant/SessionAssistant';
 import { me, tomasAssistant as tomas } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, renderNative, tap, unmountAll } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { CalendarDetailScreen } from './CalendarDetailScreen';
 import type { AppointmentData } from './kinds/appointment/appointmentContent';
@@ -65,14 +65,6 @@ const appointment = (data: AppointmentData, assistant: Assistant = tomas, cards:
 const window = (assistant: Assistant) =>
   render(<CalendarDetailScreen companyId={COMPANY} kind="window" params={{ starts_at: freeWindow.starts_at, ends_at: freeWindow.ends_at }} />, assistant, freeWindow);
 
-/** Všechno, co detail napíše a co přečte čtečka (popisky i nápovědy). */
-const shownAndHeard = (screen: TestInstance): string[] => [
-  ...textsOf(screen),
-  ...screen.queryAll((node) => typeof node.props.accessibilityLabel === 'string').map((node) => String(node.props.accessibilityLabel)),
-  ...screen.queryAll((node) => typeof node.props.accessibilityHint === 'string').map((node) => String(node.props.accessibilityHint)),
-];
-const namingBara = (all: readonly string[]) => all.filter((text) => text.includes('Bár') || text.includes('Bář'));
-
 it('věta dole posílá s termínem za Tomášem, ať čeká na kohokoli', async () => {
   const agreed = shownAndHeard(await appointment(agreedAppointment));
   const waitingForCustomer = shownAndHeard(await appointment({ ...agreedAppointment, state: 'awaiting_customer', proposed_by: 'assistant' }));
@@ -109,6 +101,14 @@ it('„Shrň mi den“ říká čtečce, že prosba jde Tomášovi', async () =>
   await tap(buttonNamed(screen, /^čtvrtek 29\. října/));
 
   expect(buttonNamed(screen, 'Shrň mi den, čtvrtek 29. října')?.props.accessibilityHint).toBe('Pošle Tomášovi prosbu o shrnutí toho dne');
+});
+
+it('navrhovatel, kterého aplikace nezná (novější server), detail neshodí: řádek „kdo navrhl“ chybí, zbytek je vidět', async () => {
+  const all = shownAndHeard(await appointment({ ...waitingAppointment, proposed_by: 'broker' } as unknown as AppointmentData));
+
+  expect(all).toContain('návrh · čeká na tebe');
+  expect(all).toContain('Řekni Tomášovi, co jí má napsat.');
+  expect(all.filter((text) => text.startsWith('Navrh'))).toEqual([]);
 });
 
 it('firma s Bárou vidí detail kalendáře beze změny', async () => {

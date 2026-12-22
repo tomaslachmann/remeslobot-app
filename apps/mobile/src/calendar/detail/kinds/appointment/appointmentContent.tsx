@@ -65,7 +65,8 @@ function proposalLines({ state, proposed_by, hold_expires_at, replaces_appointme
   const hold = hold_expires_at === null ? undefined : texts.holdUntil(`${shortDate(calendarDay(dateOf(hold_expires_at)))} ${clockOf(hold_expires_at)}`);
 
   return [
-    ...(waiting ? [iconLine('proposal', 'clock', texts.proposedBy[proposed_by], hold)] : []),
+    // Navrhovatel, kterého aplikace nezná (novější server), řádek nemá.
+    ...(waiting && Object.hasOwn(texts.proposedBy, proposed_by) ? [iconLine('proposal', 'clock', texts.proposedBy[proposed_by], hold)] : []),
     ...(replaces_appointment_id === null ? [] : [iconLine('replaces', 'calendar', texts.replaces)]),
   ];
 }

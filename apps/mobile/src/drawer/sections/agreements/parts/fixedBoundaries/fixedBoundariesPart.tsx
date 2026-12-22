@@ -64,4 +64,4 @@ const styles = StyleSheet.create({
 });
 
 // `shown` věty jen počítá; počet na jménu ani rodě parťáka nezávisí, proto stačí výchozí.
-export const fixedBoundariesPart: AgreementsPart = { title: texts.title, shown: (agreements) => sentencesOf(agreements, defaultAssistant).length > 0, Body: FixedBoundariesBody };
+export const fixedBoundariesPart: AgreementsPart = { name: 'fixed_boundaries', title: texts.title, shown: (agreements) => sentencesOf(agreements, defaultAssistant).length > 0, Body: FixedBoundariesBody };

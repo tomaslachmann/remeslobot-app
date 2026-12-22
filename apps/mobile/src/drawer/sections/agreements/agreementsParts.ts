@@ -22,6 +22,8 @@ export type AgreementsPartProps = {
  * `shown`: oddíl se ukáže, jen když platí („Čeká na tvoje ano“, jen když něco čeká); bez něj vždy.
  */
 export type AgreementsPart = {
+  /** Stálé jméno oddílu; klíč v seznamu, ať se oddíl nepřipojuje znovu, když jiný zmizí. */
+  readonly name: string;
   /** Nadpis oddílu; u oddílů o parťákovi podle jeho jména a rodu (#457). */
   readonly title: string | ByAssistant;
   readonly shown?: (agreements: DrawerAgreements) => boolean;

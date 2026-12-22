@@ -41,4 +41,4 @@ function AutonomyBody({ agreements, onChange }: AgreementsPartProps) {
   );
 }
 
-export const autonomyPart: AgreementsPart = { title: texts.title, shown: (agreements) => agreements.autonomy.length === 0 || levelsOf(agreements).length > 0, Body: AutonomyBody };
+export const autonomyPart: AgreementsPart = { name: 'autonomy', title: texts.title, shown: (agreements) => agreements.autonomy.length === 0 || levelsOf(agreements).length > 0, Body: AutonomyBody };

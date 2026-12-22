@@ -2,7 +2,7 @@ import type { components } from '@remeslobot/contracts';
 import type { RejectionCode } from '@/api/rejection';
 import type { ReaderGender } from '@/session/useReaderGender';
 import { gendered, inGender, ungendered, type ByGender } from '@/text/byGender';
-import { assistantSays, type Assistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
+import { assistantAlone, assistantSays, toAssistant, type Assistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { countForm } from '@/text/countForm';
 
 /** Tvary jména zákazníka kroku, jak je dodal model; aplikace je ze jména neodvozuje (ADR 0041). */
@@ -25,19 +25,18 @@ export type Said = (speakers: Speakers) => string;
 /** Věta, která na rodu nezávisí. */
 const anyone = (text: string): Said => () => text;
 /** Věta o tom, kdo čte, v jeho rodě. */
-const yoursIn = (female: string, male: string) => gendered(female, male);
-const yours = (female: string, male: string): Said => ({ reader }) => inGender(yoursIn(female, male), reader);
+const yours = (female: string, male: string): Said => ({ reader }) => inGender(gendered(female, male), reader);
 /** Věta o parťákovi v jeho rodě. */
 const hers = (female: string, male: string): Said => ({ assistant }) => assistantSays(female, male)(assistant);
 
 const didAlone = assistantSays('udělala sama', 'udělal sám');
 const proposed = assistantSays('navrhla', 'navrhl');
 const noReason = assistantSays('důvod si nezapsala', 'důvod si nezapsal');
-const did = assistantSays('udělala', 'udělal');
+/** „udělala“ / „udělal“ o parťákovi; sdílí ho název přihrádky a osa dne (`drawerTexts`). */
+export const assistantDid = assistantSays('udělala', 'udělal');
 const notSent = assistantSays('nakonec neposlala', 'nakonec neposlal');
 const exported = assistantSays('Připravila jsem export', 'Připravil jsem export');
-const toHer = assistantSays('jí', 'mu');
-const byHerself = assistantSays('sama', 'sám');
+
 
 /**
  * Texty přihrádky Co udělala Bára (#291, návrh 11h): „Vše“, „Odeslala“, „Zahodila“,
@@ -68,7 +67,7 @@ export const stepLogTexts = {
     discarded: { label: assistantSays('Zahodila', 'Zahodil'), origin: (detail: string | null, assistant: Assistant) => detail ?? noReason(assistant) },
   },
   /** Druh, který aplikace ještě nezná (novější server). */
-  unknownKind: (detail: string | null, assistant: Assistant) => detail ?? did(assistant),
+  unknownKind: (detail: string | null, assistant: Assistant) => detail ?? assistantDid(assistant),
   /**
    * Co krok byl: příkaz (`command`), jinak co změnil (`change`), jinak zpráva, kterou nese, jinak druh
    * návrhu, ze kterého vznikl (`proposal.type`). Název se jménem zákazníka v pádě, který věta chce.
@@ -131,9 +130,9 @@ export const stepLogTexts = {
   /** Jak řemeslník vyřídil návrh, ze kterého krok vznikl (`pending`: ještě nevyřídil). */
   proposal: {
     pending: ungendered('čeká na tebe'),
-    approved: yoursIn('schválila jsi ty', 'schválil jsi ty'),
-    declined: yoursIn('zamítla jsi', 'zamítl jsi'),
-    answered: yoursIn('odpověděla jsi', 'odpověděl jsi'),
+    approved: gendered('schválila jsi ty', 'schválil jsi ty'),
+    declined: gendered('zamítla jsi', 'zamítl jsi'),
+    answered: gendered('odpověděla jsi', 'odpověděl jsi'),
     withdrawn: ungendered('už nebyl potřeba'),
     failed: ungendered('nakonec nešel provést'),
   } satisfies Record<components['schemas']['SettlementOutcome'] | 'pending', ByGender<string>>,
@@ -165,7 +164,7 @@ export const stepLogTexts = {
     past_valid_until: anyone('už to neplatilo'),
     appointment_not_agreed: anyone('termín už nebyl domluvený'),
     initiated_limit: hers('by překročila denní strop zpráv', 'by překročil denní strop zpráv'),
-    initiation_closed: ({ reader, assistant }) => `jsi ${toHer(assistant)} psaní zákazníkům ${byHerself(assistant)} od sebe ${inGender(yoursIn('vypnula', 'vypnul'), reader)}`,
+    initiation_closed: ({ reader, assistant }) => `jsi ${toAssistant(assistant)} psaní zákazníkům ${assistantAlone(assistant)} od sebe ${inGender(gendered('vypnula', 'vypnul'), reader)}`,
     room_unassigned: anyone('se zpráva vrátila do původní místnosti'),
     silent_mode: yours('jsi zákazníkovi zapnula „mluvím jen já“', 'jsi zákazníkovi zapnul „mluvím jen já“'),
     /** Zákaz kontaktu (#1038): zprávu od Báry dispečer stáhl, protože zákazník mezitím zprávy od ní zakázal. */

@@ -1,11 +1,9 @@
-import { assistantSays, type Assistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
+import { assistantAlone, assistantSays, toAssistant, type Assistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { drawerTexts } from '../../drawerTexts';
 
 /** „Sama“ / „sám“ v rodě parťáka (#457); rod je z API. */
-const alone = assistantSays('sama', 'sám');
 const aloneCapital = assistantSays('Sama', 'Sám');
 const learned = assistantSays('naučila', 'naučil');
-const her = assistantSays('jí', 'mu');
 
 /**
  * Texty přihrádky Dohody (#295, návrh 33a, 33b). Úvod, nadpisy oddílů, úrovně samostatnosti, „Řekni
@@ -20,15 +18,15 @@ export const agreementsTexts = {
   heading: (position: number, title: string) => `${position} · ${title}`,
   change: 'Změnit',
   autonomy: {
-    title: (assistant: Assistant) => `Co smí ${assistant.name} ${alone(assistant)}`,
-    empty: (assistant: Assistant) => ({ title: 'Na všechno se ptám', message: `Až mi řekneš, co smím dělat ${alone(assistant)}, uvidíš to tady.` }),
+    title: (assistant: Assistant) => `Co smí ${assistant.name} ${assistantAlone(assistant)}`,
+    empty: (assistant: Assistant) => ({ title: 'Na všechno se ptám', message: `Až mi řekneš, co smím dělat ${assistantAlone(assistant)}, uvidíš to tady.` }),
     /**
      * `invoice_facts`: jen částka, splatnost a položky vystavené faktury, které Bára řekne zákazníkovi (#1930, #635). `messages`: jen
      * zprávy, které Bára zákazníkovi píše vlastními slovy; upomínky a další šablony dál schvaluješ (zakladatel 14. 12. 2026:
      * „Jen vlastní zprávy Báry (Doporučeno)“, #2023).
      */
     areas: { appointments: 'Termíny', messages: 'Zprávy vlastními slovy', money: 'Peníze', invoice_facts: 'Částka, splatnost a položky faktury' } as Readonly<Record<string, string>>,
-    levels: { ask: 'vždy se zeptá', do_and_tell: 'udělá a řekne', alone } as Readonly<Record<string, string | ByAssistant>>,
+    levels: { ask: 'vždy se zeptá', do_and_tell: 'udělá a řekne', alone: assistantAlone } as Readonly<Record<string, string | ByAssistant>>,
     /** Úroveň, která dnes nic nepovolí (`allows: false`): v oblasti zatím žádný úkon samostatnost nemá. */
     notYet: 'zatím se stejně zeptá',
   },
@@ -63,13 +61,13 @@ export const agreementsTexts = {
   fixedBoundaries: {
     title: 'Pevné hranice',
     locked: 'Tyhle nejdou vypnout.',
-    moneyNeverAlone: (assistant: Assistant) => `Platbu, dobropis ani změnu ceníku nikdy nepotvrdí ${alone(assistant)}`,
+    moneyNeverAlone: (assistant: Assistant) => `Platbu, dobropis ani změnu ceníku nikdy nepotvrdí ${assistantAlone(assistant)}`,
     saysItIsAi: 'Vždy řekne, že je AI',
-    quietHours: (from: string, until: string, assistant: Assistant) => `Mezi ${from} a ${until} zákazníkům ${alone(assistant)} nezačne`,
+    quietHours: (from: string, until: string, assistant: Assistant) => `Mezi ${from} a ${until} zákazníkům ${assistantAlone(assistant)} nezačne`,
     initiatedDailyLimit: (messages: string, assistant: Assistant) => `${aloneCapital(assistant)} zahájí nejvýš ${messages} zákazníkovi denně`,
     /** `zero` je prázdné, protože strop 0 říká celá věta `neverInitiates`, ne tvar slova. */
     messages: { zero: '', one: 'zprávu', few: 'zprávy', many: 'zpráv' },
     neverInitiates: (assistant: Assistant) => `${aloneCapital(assistant)} zákazníkům psát nezačne`,
-    noDiscountCancelDocument: (assistant: Assistant) => `Slevu ani storno neudělá ${alone(assistant)}, fakturu jen podle dohody, kterou ${her(assistant)} potvrdíš`,
+    noDiscountCancelDocument: (assistant: Assistant) => `Slevu ani storno neudělá ${assistantAlone(assistant)}, fakturu jen podle dohody, kterou ${toAssistant(assistant)} potvrdíš`,
   },
 };

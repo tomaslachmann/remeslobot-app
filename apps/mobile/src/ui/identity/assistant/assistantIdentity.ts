@@ -45,5 +45,11 @@ export const assistantSays =
   (assistant) =>
     inAssistantGender(gendered(female, male), assistant);
 
+/** Zájmeno parťáka ve 3. pádě v jeho rodě („řekl jsi jí“ / „řekl jsi mu“). */
+export const toAssistant = assistantSays('jí', 'mu');
+
+/** „sama“ / „sám“ o parťákovi v jeho rodě. */
+export const assistantAlone = assistantSays('sama', 'sám');
+
 /** Text, který na parťákovi nezávisí, nebo znění podle něj: obojí jako hotový text pro parťáka `assistant`. */
 export const forAssistant = (text: string | ByAssistant, assistant: Assistant): string => (typeof text === 'string' ? text : text(assistant));

@@ -4,7 +4,7 @@ import { assistantSays, type Assistant, type ByAssistant } from '@/ui/identity/a
 import { documentsTexts } from './sections/documents/documentsTexts';
 import { moneyTexts } from './sections/money/moneyTexts';
 import { notebookTexts } from './sections/notebook/notebookTexts';
-import { stepLogTexts } from './sections/stepLog/stepLogTexts';
+import { assistantDid as did, stepLogTexts } from './sections/stepLog/stepLogTexts';
 
 /**
  * Texty šuplíku na jednom místě. Nadpisy, „Otevřít celý šuplík“, „Zpět k Báře“, věta pod nadpisem
@@ -60,7 +60,6 @@ import { stepLogTexts } from './sections/stepLog/stepLogTexts';
  * Jméno parťáka, jeho tvary a rod sloves („Co udělala Bára“, „Co udělal Tomáš“) jsou data z API (#457, `useAssistant`);
  * „Zpět k Báře“ má šuplík z `roomTexts.back`.
  */
-const did = assistantSays('udělala', 'udělal');
 const noDays = { title: 'Zatím tu žádný den není', message: 'Jakmile spolu něco vyřídíme, najdeš tu každý den na jednom řádku.' };
 
 /** Řádek o starších záznamech, které server neposlal („+ 3 starší“). */
@@ -190,6 +189,8 @@ export const drawerTexts = {
         proposed: (assistant) => `${assistant.name} ${assistantSays('navrhla', 'navrhl')(assistant)}`,
         discarded: (assistant) => `${assistant.name} ${assistantSays('zahodila', 'zahodil')(assistant)}`,
       } satisfies Record<components['schemas']['StepKind'], ByAssistant>,
+      /** Druh kroku, který aplikace nezná (novější server): obecně, jako v deníku. */
+      unknownStep: (assistant: Assistant) => `${assistant.name} ${did(assistant)}`,
     },
   },
   priceList: {

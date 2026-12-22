@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Users\Methods\Phone;
+namespace App\Domain\Users\Codes;
 
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Support\Time\DatabaseTime;

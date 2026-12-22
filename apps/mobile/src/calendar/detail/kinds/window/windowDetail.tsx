@@ -21,13 +21,14 @@ function WindowDetail({ companyId, target, onClose }: { companyId: string; targe
   const read = useWindow(companyId, target);
 
   const results = windowActions.map((useAction) => useAction({ companyId, data: read.data, onClose }));
+  const message = results.find(({ notice }) => notice !== null)?.notice ?? null;
   const content =
     read.data === null
       ? null
       : {
           ...windowContent(read.data),
           decisions: results.flatMap(({ decision }) => (decision === null ? [] : [decision])),
-          notice: results.find(({ notice }) => notice !== null)?.notice ?? null,
+          notice: message === null ? null : ({ kind: 'warning', message } as const),
         };
 
   return <DetailSheet fallbackTitle={calendarDetailTexts.windowTitle} read={read} content={content} onClose={onClose} />;

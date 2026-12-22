@@ -34,6 +34,17 @@ final class InvoiceDraftFacts
     /** Věta s konceptem `$draft`. */
     public static function of(Document $draft): string
     {
+        return sprintf(self::DRAFT, json_encode(self::data($draft), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * Koncept `$draft` jako data: `invoice_id`, verze a položky; tentýž tvar ukazuje i čtení zakázky (#1465), aby Bára
+     * koncept založený mimo rozhovor viděla a upravila.
+     *
+     * @return array{invoice_id: string, version: int, lines: list<array<string, mixed>>}
+     */
+    public static function data(Document $draft): array
+    {
         $stored = DraftLines::of($draft);
         $from = self::origins($stored);
         $lines = array_map(fn (DraftLine $line, int $index): array => [
@@ -48,7 +59,7 @@ final class InvoiceDraftFacts
             ...(isset($from[$index]) ? ['from' => $from[$index]] : []),
         ], $stored, array_keys($stored));
 
-        return sprintf(self::DRAFT, json_encode(['invoice_id' => $draft->id, 'version' => $draft->version, 'lines' => $lines], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return ['invoice_id' => $draft->id, 'version' => $draft->version, 'lines' => $lines];
     }
 
     /**

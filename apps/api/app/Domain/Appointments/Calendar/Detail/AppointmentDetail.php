@@ -100,9 +100,8 @@ final readonly class AppointmentDetail
      */
     private static function quote(string $jobId, LocalDate $today): ?array
     {
-        $facts = SentQuotes::factsOfJob($jobId, $today);
-        $newest = $facts === [] ? null : $facts[array_key_last($facts)];
+        $newest = SentQuotes::newestOfJob($jobId, $today);
 
-        return $newest === null ? null : ['payable' => SentQuotes::latest($newest['id'])?->spokenPayable(), 'state' => $newest['state']];
+        return $newest === null ? null : ['payable' => $newest['revision']->spokenPayable(), 'state' => $newest['state']];
     }
 }

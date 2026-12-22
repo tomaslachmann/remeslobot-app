@@ -17,11 +17,23 @@ export const calendarDetailTexts = {
   summarizeDay: { label: 'Shrň mi den', spoken: (day: string) => `Shrň mi den, ${day}`, hint: 'Pošle Báře prosbu o shrnutí toho dne', ask: (day: string) => `Shrň mi den: ${day}` },
   navigate: { label: 'Navigovat', hint: 'Otevře adresu v mapách' },
   /** Rozhodnutí o termínu, který čeká na řemeslníka (#607). */
-  confirm: { label: 'Potvrdit termín', hint: 'Potvrdí navržený čas' },
-  /** Odpověď odešla, ale termín se do chvíle nezměnil. */
-  decisionLate: 'Potvrzení se tu zatím neukázalo. Jak to dopadlo, uvidíš v rozhovoru.',
-  /** Server odpověď odmítl: kartu mezitím vyřídila jiná odpověď, nebo ji stáhl přesun termínu; termín přitom může čekat dál. */
-  decisionRejected: 'Potvrzení neprošlo: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.',
+  confirm: {
+    label: 'Potvrdit termín',
+    hint: 'Potvrdí navržený čas',
+    /** Odpověď odešla, ale termín se do chvíle nezměnil. */
+    unseen: 'Potvrzení se tu zatím neukázalo. Jak to dopadlo, uvidíš v rozhovoru.',
+    /** Server odpověď odmítl: kartu mezitím vyřídila jiná odpověď, nebo ji stáhl přesun termínu; termín přitom může čekat dál. */
+    rejected: 'Potvrzení neprošlo: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.',
+  },
+  /** „Jiný čas“ (#608); popisek je společný s kartou v rozhovoru (`proposalTexts`). */
+  otherTime: {
+    hint: 'Bára vybere jiný čas a dá ti ho v rozhovoru k potvrzení',
+    /** Odesláno: detail zůstane otevřený a větu ukáže i ohlásí. */
+    handedOver: 'Předáno Báře. Jiný čas ti dá v rozhovoru k potvrzení.',
+    /** Vypadlo spojení nebo server skončil chybou: odpověď mohla dorazit, ale nevíme to. */
+    unseen: 'Prosba o jiný čas možná odešla, jisté to není. Jak to je teď, uvidíš v rozhovoru.',
+    rejected: 'Prosba o jiný čas neprošla: žádost o termín už je vyřízená nebo stažená. Jak to je teď, uvidíš v rozhovoru.',
+  },
   call: { label: 'Zavolat', hint: 'Otevře volání na telefon zákazníka' },
   /** Co se ukáže, když o termínu nevíme, co by se jinak vyplnilo. */
   noCustomer: 'Bez zákazníka',

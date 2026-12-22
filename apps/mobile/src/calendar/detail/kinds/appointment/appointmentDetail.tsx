@@ -14,7 +14,7 @@ const useAppointment = (companyId: string, id: string) =>
     api.GET('/companies/{company}/calendar/appointments/{appointment}', { params: { path: { company: companyId, appointment: id } } }),
   );
 
-/** Detail termínu: nadpis zákazník, štítek stavu, kdy, řádky, rozhodnutí („Potvrdit termín“) a „Navigovat“, „Zavolat“. */
+/** Detail termínu: nadpis zákazník, štítek stavu, kdy, řádky, rozhodnutí („Potvrdit termín“, „Jiný čas“) a „Navigovat“, „Zavolat“. */
 function AppointmentDetail({ companyId, target, onClose }: { companyId: string; target: Target; onClose: () => void }) {
   const read = useAppointment(companyId, target.id);
 

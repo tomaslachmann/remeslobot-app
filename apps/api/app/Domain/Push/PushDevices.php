@@ -55,7 +55,7 @@ final readonly class PushDevices
      * idempotenčního klíče: zápis je podmíněný tokenem, takže opakování je neškodné a znovu zaregistrovaný
      * a znovu odmítnutý token se smaže znovu.
      */
-    private function forget(string $userId, string $deviceId, string $platform, string $token): void
+    public function forget(string $userId, string $deviceId, string $platform, string $token): void
     {
         $this->actions->run(Actor::user($userId), new RegisterDevice($deviceId, $platform, null, replacesToken: $token));
     }

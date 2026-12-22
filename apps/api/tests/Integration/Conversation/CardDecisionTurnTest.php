@@ -213,6 +213,32 @@ it('schváleno, ale termín se mezitím změnil: výsledek řekne proč, bez tec
     expect(TradesmanTurns::outcomeAnswer($scene))->toBe('Schváleno, ale nešlo to: mezitím se to změnilo.');
 });
 
+it('schválené prodloužení lhůty, které akce odmítne: výsledek nese věcný důvod bez pokynu Báře (#780)', function (Closure $spoil, string $reason) {
+    $scene = $this->scene;
+    $held = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    $spoil($scene, $held);
+    $card = raiseCard($scene->company, cardTurn($scene), 'appointment', $held, ['text' => 'Počkat na Nováka ještě den?', 'command' => ['type' => 'extend_appointment_hold', 'input' => ['appointment_id' => $held, 'version' => $scene->load($held)->version]]]);
+
+    decide($scene, $card, 'approve');
+
+    expect(Proposals::load($scene->company, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(TradesmanTurns::outcomeAnswer($scene))->toBe("Schváleno, ale nešlo to: {$reason}");
+})->with([
+    'před otázkou po lhůtě' => [fn () => null, 'Lhůtu termínu jde prodloužit až po otázce, jestli termín uvolnit, nebo ještě počkat.'],
+    'podruhé' => [function (Appointments $scene, string $held) {
+        test()->travelTo(Appointments::at('2026-11-10 12:00'));
+        Appointments::timers();
+        Appointments::timers();
+        Appointments::ok($scene->extend($scene->tradesman(), $held));
+    }, 'Lhůta termínu už jednou prodloužená byla, podruhé to nejde.'],
+    'po začátku termínu' => [function (Appointments $scene, string $held) {
+        test()->travelTo(Appointments::at('2026-11-10 12:00'));
+        Appointments::timers();
+        Appointments::timers();
+        test()->travelTo(Appointments::at('2026-11-11 09:30'));
+    }, 'Termín už začal, lhůtu prodloužit nejde.'],
+]);
+
 it('neprovedená karta bez odpovědi řečí (nepotvrzený termín, „Uvolnit“): vstup nese znění karty, jeho odpověď a důvod, výtah znění ne', function () {
     $scene = $this->scene;
     $held = $scene->held($scene->customer(), Appointments::slot('2026-11-11 09:00'));

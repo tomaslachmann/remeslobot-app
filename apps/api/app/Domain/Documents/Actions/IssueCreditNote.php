@@ -135,7 +135,7 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
         InvoiceCredits::lock($invoice);
         $content = CreditNoteContent::of($invoice, $corrections, $reason, $dueDays, $day);
         if ($content->totals->payable !== $payable) {
-            throw new Rejection('total_changed', 'Částka dobropisu se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $content->totals->payable]);
+            throw new Rejection('total_changed', 'Částka dobropisu se od náhledu změnila.', ['payable' => $content->totals->payable]);
         }
 
         return [$invoice, $content];

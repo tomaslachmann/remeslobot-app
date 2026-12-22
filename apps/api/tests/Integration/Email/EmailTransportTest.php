@@ -7,6 +7,9 @@ use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Email\EmailServiceProvider;
 use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\People\Actions\RecordIdentifierComplaint;
+use App\Domain\People\Actions\RemovePersonIdentifier;
+use App\Domain\People\Identifiers\IdentifierFingerprint;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Identifiers\PreferredIdentifier;
 use App\Domain\Rooms\Channels\DispatchResult;
@@ -20,10 +23,8 @@ use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -33,7 +34,7 @@ use Tests\Support\Rooms;
 
 /*
  * Odeslání e-mailu (#244, díl 1) přes port e-mailu s falešným ovladačem: šev 1, příjem přes `Inbox`, odeslání přes
- * hranici odchozích zpráv a dispečer. Skutečný commit: stížnost (#1594) se v testu zapíše pod vlastníkem schématu.
+ * hranici odchozích zpráv a dispečer. Skutečný commit: dispečer odesílá mimo transakci testu.
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -41,6 +42,7 @@ use Tests\Support\Rooms;
  * | dvě adresy, psala z druhé | na druhou |
  * | zpráva, která na nic neodpovídá | na nejstarší adresu |
  * | stížnost na adresu (#1594) | ta adresa se nevybere; bez jiné se e-mail nenabídne a zpráva neodejde (`no_email_address`) |
+ * | adresa se stížností odebraná a přidaná znovu (díl 5) | pořád se nevybere, e-mail se nenabídne a zpráva neodejde |
  * | člověk bez adresy | e-mail se nenabídne, `no_email_address` |
  * | zpráva bez člověka | `no_address` |
  * | adresa člověka je adresa parťáka | e-mail se nenabídne, `own_address` |
@@ -104,7 +106,7 @@ function emailTransport(Company $company, string $roomId, ?string $replyTo, stri
 /** Stížnost příjemce na adresu `$address` (#1594). */
 function emailComplain(Company $company, string $address): void
 {
-    DB::connection(Connections::OWNER)->table('person_identifiers')->where('company_id', $company->id)->where('value_normalized', $address)->update(['complained_at' => now()]);
+    expect(People::run($company, new RecordIdentifierComplaint(IdentifierFingerprint::of($company->id, 'email', $address)))->ok())->toBeTrue();
 }
 
 beforeEach(fn () => Outbound::at('2026-11-03 10:00'));
@@ -161,6 +163,18 @@ it('stížnost na adresu: ta se nevybere, jde se na jinou; bez jiné se e-mail n
     expect(array_map(fn (EmailMessage $email) => $email->to, app(FakeEmailSender::class)->sent()))->toBe([EMAIL_SECOND])
         ->and($refused)->status->toBe(OutboundStatus::Failed)->reason->toBe('no_email_address')
         ->and(emailOffer($a, $first['room']))->not->toContain('email');
+});
+
+it('adresa se stížností odebraná a přidaná znovu zůstane zablokovaná: e-mail se nenabídne a zpráva neodejde', function () {
+    $a = Companies::create('Hájek podlahy');
+    $customer = emailReceive($a, EMAIL_FIRST);
+    emailComplain($a, EMAIL_FIRST);
+    expect(People::run($a, new RemovePersonIdentifier($customer['person'], 'email', EMAIL_FIRST))->ok())->toBeTrue()
+        ->and(People::run($a, new AddPersonIdentifier($customer['person'], 'email', EMAIL_FIRST))->ok())->toBeTrue();
+
+    expect(emailOffer($a, $customer['room']))->not->toContain('email')
+        ->and(emailTransport($a, $customer['room'], null))->status->toBe(OutboundStatus::Failed)->reason->toBe('no_email_address')
+        ->and(app(FakeEmailSender::class)->sent())->toBe([]);
 });
 
 it('člověk bez adresy: e-mail se nenabídne a zpráva neodejde (no_email_address)', function () {

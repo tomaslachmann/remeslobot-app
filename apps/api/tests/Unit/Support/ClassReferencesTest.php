@@ -57,10 +57,15 @@ it('rozliší jméno varianty jako hodnotu od větvení podle druhu', function (
     'výčet v rameni match' => ['return match ($kind) { ToneKind::NAME, Other::NAME => 1, default => 2 };', ClassReferences::COMPARED],
     'case' => ['switch ($kind) { case ToneKind::NAME: return 1; }', ClassReferences::COMPARED],
     'klíč pole' => ['return [ToneKind::NAME => 1][$kind];', ClassReferences::COMPARED],
+    'in_array' => ['return in_array($kind, [ToneKind::NAME], true);', ClassReferences::COMPARED],
+    'array_search s druhým prvkem' => ['return \\array_search($kind, [Other::NAME, ToneKind::NAME]);', ClassReferences::COMPARED],
+    'volání uvnitř in_array' => ['return in_array($rules->of(ToneKind::NAME), $all, true);', ClassReferences::NAME],
+    'typ konstanty třídy' => ['class Sample { public const ToneKind DEFAULT = null; }', ClassReferences::USED],
+    'řetězec s plným jménem třídy' => ["return app('App\\Domain\\Rules\\Kinds\\Tone\\ToneKind');", ClassReferences::USED],
     'jiná konstanta' => ['return ToneKind::LABEL;', ClassReferences::USED],
 ]);
 
-it('pozná implements a extends; komentář, řetězec, člen objektu a use uzávěru odkazem nejsou', function () {
+it('pozná implements a extends; komentář, text v řetězci, člen objektu a use uzávěru odkazem nejsou', function () {
     expect(classReferences(<<<'PHP'
         use App\Domain\Actions\Risk\Free\Free;
 
@@ -73,7 +78,7 @@ it('pozná implements a extends; komentář, řetězec, člen objektu a use uzá
             {
                 $run = function () use ($x) { return $this->Hidden->Other(); };
 
-                return 'App\Domain\Rooms\Text';
+                return 'Text o App\Domain\Rooms\Text';
             }
         }
         PHP))->toBe([
@@ -84,4 +89,18 @@ it('pozná implements a extends; komentář, řetězec, člen objektu a use uzá
         'App\Domain\Rooms\Trait\Shared: used',
         'App\Domain\Rooms\string: used',
     ]);
+});
+
+it('případ enumu a jméno konstanty nejsou odkaz na stejnojmennou importovanou třídu', function () {
+    expect(classReferences(<<<'PHP'
+        use App\Domain\People\Identifiers\Phone\Phone;
+
+        enum Channel: string
+        {
+            case Phone = 'phone';
+            public const Phone = 'x';
+        }
+
+        enum Way { case Phone; }
+        PHP))->not->toContain('App\Domain\People\Identifiers\Phone\Phone: used');
 });

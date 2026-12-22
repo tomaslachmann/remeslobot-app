@@ -7,7 +7,8 @@ use PhpToken;
 /**
  * Odkazy na třídy v kódu jednoho souboru, přeložené na plná jména podle `namespace` a `use`
  * (i relativní `Fake\FakeDriver`, alias a skupinový import). Čte tokeny, takže komentáře
- * a řetězce nevidí. Jména, která třídou nejsou (`self`, `true`, konstanty), přeloží taky:
+ * nevidí; z řetězců jen ten, který je celý plným jménem třídy (`app('App\Domain\…')`).
+ * Jména, která třídou nejsou (`self`, `true`, konstanty), přeloží taky:
  * volající si z výsledku vybere třídy, které hledá.
  */
 final class ClassReferences
@@ -15,13 +16,13 @@ final class ClassReferences
     /** `X::NAME` jako hodnota: jméno varianty se uloží nebo předá registru. */
     public const string NAME = 'name';
 
-    /** `X::NAME` v porovnání, v rameni `match`, v `case` nebo jako klíč pole: větvení podle druhu. */
+    /** `X::NAME` v porovnání, v rameni `match`, v `case`, v `in_array` nebo jako klíč pole: větvení podle druhu. */
     public const string COMPARED = 'compared';
 
     /** Třída v `extends` nebo `implements`. */
     public const string DECLARED = 'declared';
 
-    /** Cokoli jiného: `new`, `::class`, `instanceof`, typ parametru, statické volání. */
+    /** Cokoli jiného: `new`, `::class`, `instanceof`, typ parametru, statické volání, řetězec s plným jménem třídy. */
     public const string USED = 'used';
 
     /** Import `use` na úrovni souboru; sám o sobě nic nedělá, ale jméno třídy do souboru přivádí. */
@@ -30,6 +31,11 @@ final class ClassReferences
     private const array NAMES = [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED, T_NAME_RELATIVE];
 
     private const array COMPARISONS = [T_IS_IDENTICAL, T_IS_NOT_IDENTICAL, T_IS_EQUAL, T_IS_NOT_EQUAL];
+
+    private const array SEARCHES = ['in_array', 'array_search'];
+
+    /** Řetězec, který je celý plným jménem třídy aplikace (identifikátor v kódu, ne text). */
+    private const string CLASS_STRING = '~^\\\\?(App(?:\\\\[A-Za-z_]\w*)+)$~i';
 
     /**
      * @return list<array{class: string, use: string}>
@@ -66,7 +72,13 @@ final class ClassReferences
                 }
             } elseif ($token->is([T_EXTENDS, T_IMPLEMENTS])) {
                 $declaring = true;
-            } elseif ($token->is(self::NAMES) && ! ($tokens[$index - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_CONST])) {
+            } elseif ($token->is(T_CONSTANT_ENCAPSED_STRING)) {
+                $value = str_replace('\\\\', '\\', substr($token->text, 1, -1));
+
+                if (preg_match(self::CLASS_STRING, $value, $match) === 1) {
+                    $references[] = ['class' => $match[1], 'use' => self::USED];
+                }
+            } elseif ($token->is(self::NAMES) && ! self::isMember($tokens, $index)) {
                 $references[] = [
                     'class' => self::resolve($token, $namespace, $imports),
                     'use' => $declaring ? self::DECLARED : self::useOf($tokens, $index),
@@ -75,6 +87,22 @@ final class ClassReferences
         }
 
         return $references;
+    }
+
+    /**
+     * Jméno, které třídou být nemůže: člen objektu nebo třídy, jméno funkce, konstanty (`const NAME =`, ne její typ)
+     * a případu enumu (`case Phone;`).
+     *
+     * @param  list<PhpToken>  $tokens
+     */
+    private static function isMember(array $tokens, int $index): bool
+    {
+        $previous = $tokens[$index - 1] ?? null;
+        $next = $tokens[$index + 1] ?? null;
+
+        return $previous?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION]) === true
+            || ($previous?->is(T_CONST) === true && $next?->is('=') === true)
+            || ($previous?->is(T_CASE) === true && $next?->is([';', '=']) === true);
     }
 
     /**
@@ -156,7 +184,32 @@ final class ClassReferences
         }
 
         return ($tokens[$before] ?? null)?->is([...self::COMPARISONS, T_CASE]) || ($tokens[$after] ?? null)?->is([...self::COMPARISONS, T_DOUBLE_ARROW])
+            || self::isSearched($tokens, $index)
             ? self::COMPARED
             : self::NAME;
+    }
+
+    /**
+     * Stojí jméno přímo v argumentu `in_array` nebo `array_search` (i jako prvek pole v něm)?
+     *
+     * @param  list<PhpToken>  $tokens
+     */
+    private static function isSearched(array $tokens, int $index): bool
+    {
+        $closed = 0;
+
+        for ($at = $index - 1; $at > 0 && ! $tokens[$at]->is([';', '{', '}']); $at--) {
+            if ($tokens[$at]->is([')', ']'])) {
+                $closed++;
+            } elseif ($tokens[$at]->is(['(', '['])) {
+                if ($closed > 0) {
+                    $closed--;
+                } elseif ($tokens[$at]->is('(')) {
+                    return in_array(ltrim(strtolower($tokens[$at - 1]->text), '\\'), self::SEARCHES, true);
+                }
+            }
+        }
+
+        return false;
     }
 }

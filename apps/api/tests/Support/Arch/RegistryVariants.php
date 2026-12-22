@@ -97,10 +97,11 @@ final class RegistryVariants
     /**
      * Odkazy na třídy variant ze souborů mimo doménu varianty (cesta => kód, cesty vůči `apps/api`).
      * Import sám odkazem není. `implements` rozhraní varianty taky ne: třída se k variantě hlásí
-     * sama (značka) nebo plní její port a nikdo se podle druhu nevětví.
+     * sama (značka) nebo plní její port a nikdo se podle druhu nevětví. Service provider smí třídu varianty použít
+     * ({@see ClassReferences::USED}): tak modul z cizí domény registruje; jméno ani větvení mu to nepovoluje.
      *
      * @param  array<string, string>  $files
-     * @return array<string, array<string, list<string>>> soubor => varianta => způsoby použití ({@see ClassReferences})
+     * @return array<string, array<string, list<string>>> soubor => varianta => způsob každého výskytu ({@see ClassReferences})
      */
     public static function foreign(array $files): array
     {
@@ -113,13 +114,14 @@ final class RegistryVariants
                 [$domain] = explode('/', $variant ?? '', 2);
 
                 if ($variant === null || str_starts_with($path, "app/Domain/{$domain}/") || $use === ClassReferences::IMPORTED
-                    || ($use === ClassReferences::DECLARED && interface_exists($class))) {
+                    || ($use === ClassReferences::DECLARED && interface_exists($class))
+                    || ($use === ClassReferences::USED && str_ends_with($path, 'ServiceProvider.php'))) {
                     continue;
                 }
 
                 $uses = [...$found[$path][$variant] ?? [], $use];
                 sort($uses);
-                $found[$path][$variant] = array_values(array_unique($uses));
+                $found[$path][$variant] = $uses;
             }
 
             if (isset($found[$path])) {

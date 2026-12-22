@@ -86,7 +86,7 @@ const press = async (screen: TestInstance, label: string, index = 0) => {
   await tap(byType(screen, 'Pressable').filter((node) => node.props.accessibilityLabel === label)[index] ?? buttonNamed(screen, label));
   await settle();
 };
-const sheetOpen = (screen: TestInstance) => textsOf(screen).includes('Podepíšeš přesně to, co tu vidíš. Telefon se zeptá na obličej nebo kód.');
+const sheetOpen = (screen: TestInstance) => textsOf(screen).includes('Potvrdíš přesně to, co tu vidíš. Telefon se zeptá na kód telefonu.');
 const answers = (server: Parameters<typeof requests>[0]) => requests(server, 'POST', ANSWER).map(({ body }) => body as { answer: unknown; payload_hash?: string; signature?: string });
 
 it('Schválit nic neodešle, jen otevře list s větou a obsahem karty; zavření listu nic nepodepíše', async () => {
@@ -110,13 +110,13 @@ it('Podepsat a schválit pošle otisk obsahu a podpis, který server ověří; p
   const { screen, server } = await conversation(phone.signer);
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
 
   const [body] = answers(server);
   expect(body).toEqual({ answer: { decision: 'approve' }, payload_hash: vector.payload_hash, signature: expect.any(String) });
   expect(phone.accepts(SIGNED_MESSAGE, body?.signature ?? '')).toBe(true);
   expect(phone.accepts(SIGNED_MESSAGE.replace(vector.payload_hash, '0'.repeat(64)), body?.signature ?? '')).toBe(false);
-  expect(phone.reasons).toEqual(['Podepsat schválení']);
+  expect(phone.reasons).toEqual(['Potvrdit schválení']);
   expect(requests(server, 'POST', ANSWER)[0]?.headers.get('Idempotency-Key')).toMatch(/^uuid-/);
   expect(sheetOpen(screen)).toBe(false);
 });
@@ -132,15 +132,15 @@ it('odmítnutí se nepodepisuje', async () => {
 });
 
 it.each([
-  ['cancelled', 'Podpis se nedokončil, nic neodešlo.'],
-  ['unavailable', 'Telefon teď podepsat neumí. Podpis potřebuje nastavený kód telefonu.'],
-  ['failed', 'Podpis v telefonu se nepovedl. Zkus to znovu.'],
-  ['missing', 'V telefonu chybí klíč pro podpis, nic neodešlo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.'],
+  ['cancelled', 'Potvrzení se nedokončilo, nic neodešlo.'],
+  ['unavailable', 'V telefonu to teď potvrdit nejde. Nastav si v něm kód.'],
+  ['failed', 'Ověření v telefonu se nepovedlo. Zkus to znovu.'],
+  ['missing', 'Potvrzování v telefonu není nastavené, nic neodešlo. Zkontroluj, že máš nastavený kód telefonu, a zkus to znovu.'],
 ] as const)('podpis v telefonu %s nic neodešle a karta řekne proč', async (code, message) => {
   const { screen, server } = await conversation({ supported: true, publicKey: async () => null, sign: async () => Promise.reject(new SigningFailure(code)) });
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
 
   expect(answers(server)).toEqual([]);
   expect(textsOf(screen)).toContain(message);
@@ -148,18 +148,29 @@ it.each([
 });
 
 it.each([
-  ['signature_required', 'Tohle se musí podepsat. Zkus to znovu.'],
-  ['rejected_signature', 'Podpis z tohohle telefonu neprošel. Když se to opakuje, odhlas se a přihlas znovu.'],
-  ['payload_changed', 'Podpis se s návrhem nesešel, nic neodešlo. Dej mi vědět.'],
+  ['signature_required', 'Tohle musíš potvrdit kódem telefonu. Zkus to znovu.'],
+  ['rejected_signature', 'Potvrzení z tohohle telefonu neprošlo. Když se to opakuje, odhlas se a přihlas znovu.'],
+  ['payload_changed', 'Potvrzení nesedí s návrhem, nic neodešlo. Dej mi vědět.'],
 ])('odmítnutí serveru %s má srozumitelný text a karta zůstane k opakování', async (code, message) => {
-  const { screen } = await conversation(phoneKey().signer, () => ({ status: 422, body: { code, message: 'Chybí platný podpis zařízení.' } }));
+  const { screen } = await conversation(phoneKey().signer, () => ({ status: 422, body: { code, message: 'Tohle musíš potvrdit Face ID nebo kódem telefonu.' } }));
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
 
   expect(textsOf(screen)).toContain(message);
-  expect(textsOf(screen)).not.toContain('Chybí platný podpis zařízení.');
+  expect(textsOf(screen)).not.toContain('Tohle musíš potvrdit Face ID nebo kódem telefonu.');
   expect(buttonNamed(screen, 'Schválit')?.props.accessibilityState).toEqual(expect.objectContaining({ disabled: false }));
+});
+
+it('telefon s Face ID ho jmenuje v listu i v odmítnutí serveru', async () => {
+  const { screen, services } = await conversation(phoneKey().signer, () => ({ status: 422, body: { code: 'signature_required', message: 'x' } }));
+  vi.spyOn(services.biometricLock, 'confirmationMethod').mockReturnValue('faceId');
+
+  await press(screen, 'Schválit');
+  expect(textsOf(screen)).toContain('Potvrdíš přesně to, co tu vidíš. Telefon se zeptá na Face ID nebo kód.');
+  await press(screen, 'Potvrdit a schválit');
+
+  expect(textsOf(screen)).toContain('Tohle musíš potvrdit Face ID nebo kódem telefonu. Zkus to znovu.');
 });
 
 it('nový podpis po odmítnutí jde se stejným klíčem idempotence (ADR 0038)', async () => {
@@ -167,9 +178,9 @@ it('nový podpis po odmítnutí jde se stejným klíčem idempotence (ADR 0038)'
   const { screen, server } = await conversation(phoneKey().signer, () => (rejections-- > 0 ? { status: 422, body: { code: 'rejected_signature', message: 'x' } } : answered));
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
 
   const keys = requests(server, 'POST', ANSWER).map(({ headers }) => headers.get('Idempotency-Key'));
   expect(keys).toHaveLength(2);
@@ -181,7 +192,7 @@ it('před podpisem se klíč zaregistruje na serveru a odpověď jde až po regi
   const { screen, server } = await conversation(phone.signer);
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
 
   const order = server.requests.filter(({ method }) => method === 'PUT' || method === 'POST').map(({ method, path }) => `${method} ${path}`);
   expect(order).toEqual(['PUT /devices/device-1', `POST ${ANSWER}`]);
@@ -194,13 +205,13 @@ it('neprošlá registrace klíče nic neodešle, na obličej se neptá, řekne p
   const { screen, server } = await conversation(phone.signer, () => answered, () => (failures-- > 0 ? { status: 503 } : registered));
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
   expect(answers(server)).toEqual([]);
   expect(phone.reasons).toEqual([]);
-  expect(textsOf(screen)).toContain('Klíč pro podpis se zatím nedostal na server, nic neodešlo. Zkontroluj připojení a zkus to znovu.');
+  expect(textsOf(screen)).toContain('Potvrzování se ještě nenastavilo, nic neodešlo. Zkontroluj připojení a zkus to znovu.');
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
   expect(answers(server)).toHaveLength(1);
 });
 
@@ -209,11 +220,11 @@ it('jiný klíč na serveru (signing_key_exists) nic neodešle, na obličej se n
   const { screen, server } = await conversation(phone.signer, () => answered, () => ({ status: 422, body: { code: 'signing_key_exists', message: 'Zařízení už klíč má.' } }));
 
   await press(screen, 'Schválit');
-  await press(screen, 'Podepsat a schválit');
+  await press(screen, 'Potvrdit a schválit');
 
   expect(answers(server)).toEqual([]);
   expect(phone.reasons).toEqual([]);
-  expect(textsOf(screen)).toContain('Server má pro tenhle telefon jiný klíč pro podpis, nic neodešlo. Odhlas se a přihlas znovu.');
+  expect(textsOf(screen)).toContain('Potvrzování v tomhle telefonu přestalo platit, nic neodešlo. Odhlas se a přihlas znovu.');
 });
 
 it('telefon, který podepisovat neumí (Android do #1785), list neslibuje, nic neodešle a řekne pravdu', async () => {
@@ -223,5 +234,5 @@ it('telefon, který podepisovat neumí (Android do #1785), list neslibuje, nic n
 
   expect(sheetOpen(screen)).toBe(false);
   expect(answers(server)).toEqual([]);
-  expect(textsOf(screen)).toContain('Schválení s podpisem zatím umí jen iPhone, nic neodešlo.');
+  expect(textsOf(screen)).toContain('Tohle jde zatím schválit jen na iPhonu, nic neodešlo.');
 });

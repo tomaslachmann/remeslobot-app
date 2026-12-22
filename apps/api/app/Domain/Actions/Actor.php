@@ -62,9 +62,24 @@ final readonly class Actor
         return $this->companyId ?? 'user:'.strtolower($this->id ?? throw new LogicException('Uživatelská akce potřebuje ID uživatele.'));
     }
 
+    /**
+     * Řemeslník sám: požadavek přihlášeného uživatele z aplikace. Událost, kterou způsobí, je jeho úkon v aplikaci
+     * (`domain_events.direct`, #2196). Modul příkazu karty ho vrací také, strop mu nastaví exekutor. Kdo ho skládá
+     * bez požadavku uživatele, bere {@see onBehalfOfTradesman()}.
+     */
     public static function tradesman(string $companyId, string $userId): self
     {
         return new self(ActorKind::Tradesman, $companyId, $userId);
+    }
+
+    /**
+     * Kód jedná za řemeslníka, který tu akci sám v aplikaci neudělal (registrace, ukázková data, konzument, #2201).
+     * Smí totéž co {@see tradesman()}, ale rozhodl kód, proto má výslovný strop ({@see VerdictCeiling::explicit()})
+     * jako schválený příkaz karty a v logu to jeho úkon v aplikaci není.
+     */
+    public static function onBehalfOfTradesman(string $companyId, string $userId): self
+    {
+        return self::tradesman($companyId, $userId)->under(VerdictCeiling::explicit());
     }
 
     public static function customerLink(string $companyId, string $personId): self

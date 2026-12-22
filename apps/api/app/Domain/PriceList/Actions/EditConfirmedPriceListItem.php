@@ -94,7 +94,7 @@ final readonly class EditConfirmedPriceListItem implements ConcernsNoCustomer, C
     {
         $item->assertNotRetired();
         if ($item->state === PriceListItemState::Unconfirmed) {
-            throw new Rejection('item_unconfirmed', 'Položka ještě není potvrzená: oprav ji bez podpisu.');
+            throw new Rejection('item_unconfirmed', 'Položka ještě není potvrzená, oprav ji rovnou.');
         }
         $unit = PriceListItem::assertUnit($this->unit);
         if ($unit !== $item->unit && $this->unitPrice === null) {

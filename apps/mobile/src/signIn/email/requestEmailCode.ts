@@ -1,9 +1,9 @@
 import type { ApiClient } from '@remeslobot/contracts';
 import type { RequestKey } from '@/api/idempotency/RequestKey';
 import { rejected, rejectionOf, type Rejected } from '@/api/rejection';
-import type { SentPhoneCode } from '@/signIn/phone/requestPhoneCode';
+import type { SentCode } from '@/signIn/code/CodeStep';
 
-export type EmailCodeSent = { status: 'sent' } & SentPhoneCode;
+export type EmailCodeSent = { status: 'sent'; expiresIn: number } & SentCode;
 
 /**
  * Pošle kód k ověření e-mailu (`POST /auth/email/code`). Server odpovídá stejně jako u kódu z SMS
@@ -12,7 +12,7 @@ export type EmailCodeSent = { status: 'sent' } & SentPhoneCode;
 export async function requestEmailCode(api: ApiClient, email: string, key: RequestKey): Promise<EmailCodeSent | Rejected> {
   const { data, error } = await api.POST('/auth/email/code', { body: { email }, headers: key.headers() });
 
-  return data === undefined ? rejected(rejectionOf(error)) : { status: 'sent', resendAfter: data.resend_after, codeLength: data.code_length };
+  return data === undefined ? rejected(rejectionOf(error)) : { status: 'sent', resendAfter: data.resend_after, codeLength: data.code_length, expiresIn: data.expires_in };
 }
 
 /** Ověří kód z e-mailu (`POST /auth/email/confirm`) a vrátí jednorázový doklad pro registraci. */

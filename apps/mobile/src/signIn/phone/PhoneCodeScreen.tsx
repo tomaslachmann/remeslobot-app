@@ -1,14 +1,15 @@
 import { useRouter } from 'expo-router';
 import { useCallback } from 'react';
 import type { RequestKey } from '@/api/idempotency/RequestKey';
+import { rejected } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
-import { CodeStep } from '@/signIn/code/CodeStep';
+import { CodeStep, type SentCode } from '@/signIn/code/CodeStep';
 import type { PhonePurpose } from './purposes/PhonePurpose';
 import { findPhonePurpose } from './purposes/phonePurposes';
-import { requestPhoneCode, type SentPhoneCode } from './requestPhoneCode';
+import { requestPhoneCode } from './requestPhoneCode';
 
-type Props = { purposeName: string | undefined; phone: string; sent: SentPhoneCode | undefined; registrationRoute?: '/email' };
-type FormProps = Omit<Props, 'purposeName' | 'sent'> & { purpose: PhonePurpose; sent: SentPhoneCode };
+type Props = { purposeName: string | undefined; phone: string; sent: SentCode | undefined; registrationRoute?: '/email' };
+type FormProps = Omit<Props, 'purposeName' | 'sent'> & { purpose: PhonePurpose; sent: SentCode };
 
 /**
  * Kód z SMS (iOS i Android ho nabídnou z klávesnice). Po přihlášení přepne aplikaci stav sezení,
@@ -32,7 +33,14 @@ function CodeForm({ purpose, phone, sent, registrationRoute }: FormProps) {
     },
     [purpose, services, phone, registrationRoute, router],
   );
-  const resend = useCallback((key: RequestKey) => requestPhoneCode(services.api, phone, key), [services, phone]);
+  const resend = useCallback(
+    async (key: RequestKey) => {
+      const outcome = await requestPhoneCode(services.api, phone, key);
+
+      return outcome.status === 'invalidPhone' ? rejected(outcome.rejection) : outcome;
+    },
+    [services, phone],
+  );
 
   return (
     <CodeStep title="Zadej kód z SMS" subtitle={`Poslali jsme ho na ${phone}.`} inputLabel="Kód z SMS" sent={sent} submit={submit} resend={resend} />

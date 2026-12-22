@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import type { RequestKey } from '@/api/idempotency/RequestKey';
 import { useIdempotentWrite } from '@/api/idempotency/useIdempotentWrite';
-import type { Rejected, Rejection } from '@/api/rejection';
-import type { SentPhoneCode } from '@/signIn/phone/requestPhoneCode';
+import type { Rejected } from '@/api/rejection';
 import { Button } from '@/ui/controls/button/Button';
 import { CodeInput } from '@/ui/controls/codeInput/CodeInput';
 import { Screen } from '@/ui/screen/Screen';
 import { formatSeconds, useCountdown } from '@/ui/useCountdown';
+
+/** Odeslaný kód (SMS i e-mail): za kolik sekund jde poslat znovu a kolik má číslic (délku zná jen server, #438). */
+export type SentCode = { resendAfter: number; codeLength: number };
 
 type Texts = { title: string; subtitle: string; inputLabel: string };
 
@@ -52,10 +54,10 @@ export function CodeStepView({ title, subtitle, inputLabel, code, codeLength, er
 }
 
 /** Odpověď na nové poslání kódu: nový kód, nebo odmítnutí (i adresy samé). */
-export type ResendOutcome = ({ status: 'sent' } & SentPhoneCode) | { status: 'rejected' | 'invalidPhone'; rejection: Rejection };
+export type ResendOutcome = ({ status: 'sent' } & SentCode) | Rejected;
 
 type Props = Texts & {
-  sent: SentPhoneCode;
+  sent: SentCode;
   /** Ověří opsaný kód. Vrácené odmítnutí se ukáže na obrazovce; `undefined` = už se pokračuje dál. */
   submit: (key: RequestKey, code: string) => Promise<Rejected | undefined>;
   resend: (key: RequestKey) => Promise<ResendOutcome>;

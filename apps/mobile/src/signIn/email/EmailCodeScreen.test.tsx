@@ -78,6 +78,13 @@ it('správný kód vydá doklad, pošle ho s čekajícím přihlášením a pokr
   expect(nativeSystem.navigations).toEqual([{ method: 'push', href: '/consents' }]);
 });
 
+it('po ověření kódu zůstane doklad u čekajícího přihlášení, i když registrace nedoběhne', async () => {
+  const { screen, pending } = await entering(byPath(() => verified, () => 'network'));
+  await send(screen);
+
+  expect(pending.get()?.credentials).toEqual({ ...phoneCode, email, email_proof: 'proof-1' });
+});
+
 it.each([
   ['špatný nebo prošlý kód', rejection(422, 'invalid_code', 'Kód nesouhlasí nebo vypršel.'), 'Kód nesouhlasí nebo vypršel.'],
   ['příliš pokusů', rejection(429, 'locked', 'Příliš mnoho špatných pokusů, zkus to později.'), 'Příliš mnoho špatných pokusů, zkus to později.'],

@@ -4,6 +4,7 @@ import type { RequestKey } from '@/api/idempotency/RequestKey';
 import { useIdempotentWrite } from '@/api/idempotency/useIdempotentWrite';
 import { isCode } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
+import type { SentCode } from '@/signIn/code/CodeStep';
 import { phoneCodeParams } from '@/signIn/phone/phoneCodeParams';
 import type { PendingSignIn } from '@/signIn/SignInCredentials';
 import { submitSignIn } from '@/signIn/submitSignIn';
@@ -35,18 +36,22 @@ export function EmailScreen() {
   const { run, busy, reset } = useIdempotentWrite(action);
   const sendAction = useCallback((key: RequestKey, address: string) => requestEmailCode(services.api, address, key), [services]);
   const sending = useIdempotentWrite(sendAction);
-  // Po návratu z obrazovky kódu se na tutéž adresu nový kód neposílá: server by ho hned neposlal.
-  const lastSent = useRef<{ address: string; code: EmailCodeSent } | null>(null);
+  // Po návratu z obrazovky kódu se na tutéž adresu nový kód neposílá, dokud ten poslaný platí a není použitý.
+  const lastSent = useRef<{ address: string; code: EmailCodeSent; sentAt: number } | null>(null);
 
-  const verify = async (address: string) => {
-    let code = lastSent.current?.address === address ? lastSent.current.code : null;
-    if (code === null) {
-      const outcome = await sending.run(address);
-      if (outcome.status === 'rejected') return setError(outcome.rejection.message);
-      code = outcome;
-      lastSent.current = { address, code };
-    }
+  const openCodeScreen = (address: string, code: SentCode) =>
     router.push({ pathname: '/email-code', params: { email: address, ...phoneCodeParams(code) } });
+
+  const verify = async (address: string, used: boolean) => {
+    const last = lastSent.current;
+    if (last !== null && !used && last.address === address) {
+      const elapsed = Math.floor((Date.now() - last.sentAt) / 1000);
+      if (elapsed < last.code.expiresIn) return openCodeScreen(address, { ...last.code, resendAfter: Math.max(0, last.code.resendAfter - elapsed) });
+    }
+    const code = await sending.run(address);
+    if (code.status === 'rejected') return setError(code.rejection.message);
+    lastSent.current = { address, code, sentAt: Date.now() };
+    openCodeScreen(address, code);
   };
 
   const submit = async () => {
@@ -60,7 +65,8 @@ export function EmailScreen() {
     if (outcome.status === 'consentsRequired') router.push('/consents');
     if (outcome.status !== 'rejected') return;
     const { code, message } = outcome.rejection;
-    if (isCode(code, 'email_unverified')) return verify(address);
+    // Doklad k téže adrese znamená, že poslaný kód už je použitý.
+    if (isCode(code, 'email_unverified')) return verify(address, pending.credentials.email === address && pending.credentials.email_proof != null);
     (isCode(code, 'invalid_email') ? setEmailError : setError)(message);
   };
 

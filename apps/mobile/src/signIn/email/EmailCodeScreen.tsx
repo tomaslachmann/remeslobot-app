@@ -3,13 +3,12 @@ import { useCallback, useRef } from 'react';
 import type { RequestKey } from '@/api/idempotency/RequestKey';
 import { isCode, type Rejected } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
-import { CodeStep } from '@/signIn/code/CodeStep';
-import type { SentPhoneCode } from '@/signIn/phone/requestPhoneCode';
+import { CodeStep, type SentCode } from '@/signIn/code/CodeStep';
 import { submitSignIn } from '@/signIn/submitSignIn';
 import { Button } from '@/ui/controls/button/Button';
 import { confirmEmailCode, requestEmailCode } from './requestEmailCode';
 
-type Props = { email: string; sent: SentPhoneCode | undefined };
+type Props = { email: string; sent: SentCode | undefined };
 
 /**
  * Kód z e-mailu při registraci (#210). Ukáže se jen tehdy, když server registraci bez ověřeného e-mailu odmítne.
@@ -19,7 +18,7 @@ export function EmailCodeScreen({ email, sent }: Props) {
   return sent === undefined ? null : <EmailCodeForm email={email} sent={sent} />;
 }
 
-function EmailCodeForm({ email, sent }: { email: string; sent: SentPhoneCode }) {
+function EmailCodeForm({ email, sent }: { email: string; sent: SentCode }) {
   const router = useRouter();
   const services = useServices();
   // Kód platí jen jednou: po výpadku registrace se znovu neověřuje, použije se už vydaný doklad.
@@ -40,6 +39,8 @@ function EmailCodeForm({ email, sent }: { email: string; sent: SentPhoneCode }) 
         return;
       }
       const credentials = { ...pending.credentials, email, email_proof: verified.current.proof };
+      // Kód je spotřebovaný: obrazovka e-mailu to pozná podle dokladu a pro tutéž adresu případně pošle nový.
+      services.pending.set({ method: pending.method, credentials });
       const outcome = await submitSignIn(services, pending.method, credentials, null, key);
       if (outcome.status === 'consentsRequired') router.push('/consents');
       if (outcome.status !== 'rejected') return;

@@ -108,15 +108,24 @@ it('po výpadku další ťuknutí nese stejný klíč, po změně e-mailu nový'
 
 const unverified = rejection('email_unverified', 'Ověř nejdřív e-mail.');
 const sent = { status: 202, body: { code_length: 6, expires_in: 600, resend_after: 60 } };
-const codeRoute = { method: 'push', href: { pathname: '/email-code', params: { email: 'jan@example.cz', resendAfter: '60', codeLength: '6' } } };
+const codeRoute = (email = 'jan@example.cz', resendAfter = '60') => ({ method: 'push', href: { pathname: '/email-code', params: { email, resendAfter, codeLength: '6' } } });
+const codeRequests = (requests: { path: string }[]) => requests.filter((request) => request.path === '/auth/email/code');
 
 /** Server, který ověřený e-mail žádá; na odeslání kódu odpoví `code`. */
-async function requiringProof(code: { status: number; body: unknown } = sent) {
+async function requiringProof(code: { status: number; body: unknown } | 'network' = sent) {
   const { server, services } = fakeServices((request) => (request.path === '/auth/email/code' ? code : unverified));
   services.pending.set({ method: 'phone', credentials: phoneCode });
   provideServices(services);
 
-  return { screen: await renderNative(<EmailScreen />), server };
+  return { screen: await renderNative(<EmailScreen />), server, pending: services.pending };
+}
+
+/** Pošle e-mail teď a po `seconds` sekundách znovu ťukne na „Pokračovat“. */
+async function returningAfter(screen: TestInstance, seconds: number) {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+  await send(screen, 'jan@example.cz');
+  now.mockReturnValue(1_000_000 + seconds * 1000);
+  await tapNext(screen);
 }
 
 it('když server žádá ověřený e-mail, pošle kód a pokračuje na jeho obrazovku', async () => {
@@ -125,16 +134,48 @@ it('když server žádá ověřený e-mail, pošle kód a pokračuje na jeho obr
 
   expect(server.requests.map((request) => request.path)).toEqual(['/auth/phone', '/auth/email/code']);
   expect(server.requests[1]?.body).toEqual({ email: 'jan@example.cz' });
-  expect(nativeSystem.navigations).toEqual([codeRoute]);
+  expect(nativeSystem.navigations).toEqual([codeRoute()]);
 });
 
-it('po návratu z kódu se na tutéž adresu nový kód neposílá', async () => {
+it('po návratu z kódu se na tutéž adresu nový neposílá a odpočet pokračuje, kde byl', async () => {
   const { screen, server } = await requiringProof();
+  await returningAfter(screen, 45);
+
+  expect(codeRequests(server.requests)).toHaveLength(1);
+  expect(nativeSystem.navigations).toEqual([codeRoute(), codeRoute('jan@example.cz', '15')]);
+});
+
+it('po vypršení platnosti kódu pošle nový', async () => {
+  const { screen, server } = await requiringProof();
+  await returningAfter(screen, 600);
+
+  expect(codeRequests(server.requests)).toHaveLength(2);
+});
+
+it('po použitém kódu (k adrese už je doklad) pošle nový', async () => {
+  const { screen, server, pending } = await requiringProof();
   await send(screen, 'jan@example.cz');
+  pending.set({ method: 'phone', credentials: { ...phoneCode, email: 'jan@example.cz', email_proof: 'prošlý' } });
   await tapNext(screen);
 
-  expect(server.requests.filter((request) => request.path === '/auth/email/code')).toHaveLength(1);
-  expect(nativeSystem.navigations).toEqual([codeRoute, codeRoute]);
+  expect(codeRequests(server.requests)).toHaveLength(2);
+});
+
+it('po změně adresy pošle kód na novou', async () => {
+  const { screen, server } = await requiringProof();
+  await send(screen, 'jan@example.cz');
+  await send(screen, 'jana@example.cz');
+
+  expect(codeRequests(server.requests)).toHaveLength(2);
+  expect(nativeSystem.navigations).toEqual([codeRoute(), codeRoute('jana@example.cz')]);
+});
+
+it('výpadek sítě při posílání kódu ukáže obrazovka a na kód se nejde', async () => {
+  const { screen } = await requiringProof('network');
+  await send(screen, 'jan@example.cz');
+
+  expect(textsOf(screen)).toContain(networkFailure.message);
+  expect(nativeSystem.navigations).toEqual([]);
 });
 
 it('neodeslaný kód ukáže důvod a na obrazovku kódu se nejde', async () => {

@@ -58,6 +58,11 @@ final readonly class CostCorrection
 
     public const string REOPENED = ' Volba „jen náklad“ je zrušená. Do faktury se tím nic nepřidalo; přidáš to přes propose_invoice s cost_id a receipt_item.';
 
+    /** Co platí po „doklad nemám“ (#1550). TODO(#746): texty pro model bez evalu. */
+    public const string NO_RECEIPT = ' Zapsáno, že k nákladu doklad není.';
+
+    public const string RECEIPT_EXPECTED = ' Volba „doklad nemám“ je zrušená.';
+
     public const string NOT_CHANGED = 'Nic se nezměnilo. ';
 
     public function __construct(private Actions $actions, private Receipts $receipts) {}
@@ -79,7 +84,7 @@ final readonly class CostCorrection
 
         $job = $jobId !== null || ($input['overhead'] ?? false) === true;
 
-        return ($job ? self::movesJob($cost, $input, $jobId) : self::costOnly($input) !== null) && array_intersect($sent, $cost->unclear_fields) === [];
+        return ($job ? self::movesJob($cost, $input, $jobId) : self::costOnly($input) !== null || is_bool($input['no_receipt'] ?? null)) && array_intersect($sent, $cost->unclear_fields) === [];
     }
 
     /**
@@ -97,11 +102,12 @@ final readonly class CostCorrection
         $text = fn (string $key): ?string => is_string($input[$key] ?? null) ? $input[$key] : null;
         $overhead = ($input['overhead'] ?? false) === true;
         $costOnly = self::costOnly($input);
-        if ($costOnly === null && $total === null && $text('description') === null && $text('purchased_on') === null && $jobId === null && ! $overhead) {
+        $noReceipt = is_bool($input['no_receipt'] ?? null) ? $input['no_receipt'] : null;
+        if ($noReceipt === null && $costOnly === null && $total === null && $text('description') === null && $text('purchased_on') === null && $jobId === null && ! $overhead) {
             return new ToolOutcome(sprintf(ClarifyCostTool::UNCHANGED, $this->data($run, $cost->id)));
         }
         try {
-            $result = $this->actions->run($run->actor(), new CorrectCost($cost->id, $cost->version, $total, $text('description'), $text('purchased_on'), $jobId, $overhead, $costOnly), $run->idempotencyKey);
+            $result = $this->actions->run($run->actor(), new CorrectCost($cost->id, $cost->version, $total, $text('description'), $text('purchased_on'), $jobId, $overhead, $costOnly, $noReceipt), $run->idempotencyKey);
         } catch (ModelNotFoundException) {
             return ToolOutcome::error(ClarifyCostTool::NOT_FOUND);
         }
@@ -128,7 +134,7 @@ final readonly class CostCorrection
             return ToolOutcome::fromAction($result, sprintf(ClarifyCostTool::UNCHANGED, ReceiptOutcomeText::cost($cost)));
         }
 
-        return ToolOutcome::fromAction($result, sprintf(self::CORRECTED, ReceiptOutcomeText::cost($cost)).$this->billing($run, $result).ReceiptOutcomeText::unclear($cost));
+        return ToolOutcome::fromAction($result, sprintf(self::CORRECTED, ReceiptOutcomeText::cost($cost)).$this->billing($run, $result).$this->receipt($run, $result).ReceiptOutcomeText::unclear($cost));
     }
 
     /**
@@ -153,6 +159,17 @@ final readonly class CostCorrection
 
         return CompanyContext::run($run->turn->companyId, fn (): string => (Cost::query()->findOrFail($id)->cost_only ? self::KEPT : self::REOPENED)
             .(BilledCosts::lines([$id]) === [] ? '' : self::PARTLY_BILLED));
+    }
+
+    /** Co platí po změně volby „doklad nemám“; stav z databáze, ne z příkazu. */
+    private function receipt(ToolRun $run, Result $result): string
+    {
+        $id = $result->data['cost_id'] ?? null;
+        if (! in_array('no_receipt', (array) ($result->data['fields'] ?? []), true) || ! is_string($id)) {
+            return '';
+        }
+
+        return CompanyContext::run($run->turn->companyId, fn (): string => Cost::query()->findOrFail($id)->no_receipt ? self::NO_RECEIPT : self::RECEIPT_EXPECTED);
     }
 
     private function data(ToolRun $run, string $costId): string

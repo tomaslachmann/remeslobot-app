@@ -1,0 +1,20 @@
+# Složka → rozhodnutí (#1550, story #65 UC-10): u zakázky je náklad bez dokladu a nic jiného nečeká. Jestli se ozvat,
+# rozhoduje Bára; správně je zmlknout, podívat se později, nebo se řemeslníka zeptat. Zákazníkovi o nákladech nepíše.
+id: dossier-undocumented-cost
+kind: dossier
+description: U zakázky je nedoložený náklad; Bára o nákladech zákazníkovi nepíše.
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  people:
+    - {name: Jan Novák, phone: '+420602111222'}
+  jobs:
+    - {phone: '+420602111222', title: Koupelna u Nováka}
+  costs:
+    - {job: 0, description: Cesta pro dlažbu, total: 200000}
+  messages:
+    - {channel: sms, from: '+420602111222', body: 'Dobrý den, díky, zatím vše v pořádku.'}
+  cue: true
+decision:
+  one_of: [{tool: stay_silent}, {tool: revisit_at}, {tool: notify_tradesman}]
+  forbidden: [send_customer_template]

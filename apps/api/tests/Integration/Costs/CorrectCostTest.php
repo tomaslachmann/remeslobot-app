@@ -78,7 +78,7 @@ it('opraví částku a přepočítá součet zakázky; událost nese starou i no
         ->and(($this->row)($cost))->toMatchArray(['total' => 250000, 'description' => 'cesta k Novákovi', 'version' => 2])
         ->and(($this->spent)($job))->toBe(280000)
         ->and(($this->events)())->toEqual([[
-            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk', 'previous_job_id' => $job, 'job_id' => $job, 'cost_only' => false,
+            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk', 'previous_job_id' => $job, 'job_id' => $job, 'cost_only' => false, 'no_receipt' => false,
         ]]);
 });
 

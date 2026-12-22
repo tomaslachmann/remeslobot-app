@@ -2,13 +2,16 @@
 
 namespace App\Domain\Rooms\Outbound;
 
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleTarget;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -31,6 +34,10 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Zákaz má přednost: šablona předání, kterou režim pouští, zákazníkovi se zákazem neodejde. Místnost bez člověka
  * (skryté číslo) nastavení nemá; dohodu pro celou firmu ano.
+ *
+ * Zprávu, kterou zahajuje Bára sama (`held_as_assistant`, i na pokyn řemeslníka nebo schválenou na kartě, #2064), drží
+ * zákaz kontaktu a dohoda jako původ `assistant` při zařazení i převzetí ({@see self::rulesOrigin()}); tiché hodiny a strop
+ * se dál řídí jejím původem.
  */
 final readonly class CustomerStop
 {
@@ -69,6 +76,29 @@ final readonly class CustomerStop
     public static function storedTopic(?string $template, ?string $topic): ?string
     {
         return $template === null ? $topic : self::topicOf($template);
+    }
+
+    /**
+     * Původ, podle kterého o zprávě rozhodne zákaz kontaktu a dohoda „nikdy nezahajuj“: u zprávy, kterou zahajuje Bára sama
+     * (`$heldAsAssistant`, {@see OutboundContent::heldAsAssistant()}), `assistant`, jako když ji píše bez pokynu
+     * (stejné pravidlo jako pojistky tahu řemeslníka a schválení vlastního textu, #2064); jinak původ zprávy `$origin`.
+     */
+    public static function rulesOrigin(MessageOrigin $origin, bool $heldAsAssistant): MessageOrigin
+    {
+        return $heldAsAssistant ? app(MessageOrigins::class)->of(InitiatedBy::Assistant) : $origin;
+    }
+
+    /**
+     * Zákaz kontaktu a dohoda „nikdy nezahajuj“, jak drží zprávu `$message` ve frontě s původem `$origin` (#2064): jedna
+     * definice pro převzetí ({@see ClaimMessage}) i výčet zpráv, které po zákazu neodejdou ({@see Stops\StoppedQueue}).
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function forbidding(RoomMessage $message, MessageOrigin $origin): ?self
+    {
+        $rules = self::rulesOrigin($origin, $message->held_as_assistant);
+
+        return self::refusal($message->room_id, $rules) ?? self::agreement($message->room_id, $rules, self::agreementTopic($message->template, $message->topic), $message->job_id);
     }
 
     /** @throws ModelNotFoundException */

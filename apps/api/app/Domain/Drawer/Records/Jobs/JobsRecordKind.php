@@ -171,6 +171,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             ])->all()),
             // Co je s Bárou domluvené u zákazníka zakázky (#1618); jen pro model, aplikace to nečte (`DrawerJobResource`).
             ...$this->agreements->aboutCustomer($job->customer, $job->id),
+            ...JobInvoiceDraft::of($job, $actor),
         ];
     }
 

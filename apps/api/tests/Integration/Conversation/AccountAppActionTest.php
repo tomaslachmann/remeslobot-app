@@ -140,6 +140,12 @@ it('zapnutí, na které čeká karta nabídky, Bára dostane jen jako výsledek 
     }
 
     expect(accountKinds($this))->toBe(['proposal_outcome']);
+
+    // Vyřízená karta už nečeká: další zapnutí po odebrání je zase úkon v aplikaci.
+    accountRequest($this, 'DELETE', 'access-grants/calendar')->assertOk();
+    accountRequest($this, 'PUT', 'access-grants/calendar/grant')->assertOk();
+
+    expect(accountKinds($this))->toBe(['proposal_outcome', 'app_action', 'app_action']);
 });
 
 it('přístup povolený ťuknutím na kartě není úkon v aplikaci', function () {

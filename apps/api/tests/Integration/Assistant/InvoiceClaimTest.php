@@ -81,8 +81,7 @@ use Tests\Support\Rules;
  * | uhrazená, celá dobropisovaná, přeplacená | k částce a splatnosti „; doplatit už nic nezbývá“ |
  * | mezi kartou a schválením přišla platba | odpověď neodejde |
  * | cizí doklad (jiný zákazník, jiná firma), dobropis, koncept, vymyšlené nebo neplatné id | nic: rada zjistit doklady nástrojem |
- * | kontaktní osoba víc zakázek (píše do své místnosti) se ptá na fakturu zakázky, i s výchozími dohodami | nic, stejná rada |
- * | kontaktní osoba jediné zakázky (od #137 píše do místnosti zákazníka) se ptá na fakturu, výchozí dohody | částka jako zákazníkovi; čeká na rozhodnutí zakladatele (PR #137) |
+ * | kontaktní osoba zakázky se ptá na fakturu zakázky, i s výchozími dohodami | nic, stejná rada |
  * | `list_documents_without_job` | jen doklady zákazníka místnosti bez zakázky, i s obsahem jako `get_job_details` (#635) |
  */
 
@@ -349,31 +348,16 @@ it('cizí doklad, dobropis, koncept ani vymyšlené id oporu nedají: rada zjist
     }],
 ]);
 
-it('kontaktní osoba víc zakázek se ptá na fakturu zakázky: nic, stejná rada, i s výchozími dohodami', function () {
+it('kontaktní osoba zakázky se ptá na fakturu zakázky: nic, stejná rada, i s výchozími dohodami', function () {
     $id = ($this->invoice)();
     invoiceClaimDefaults($this->scene);
-    $contact = People::create($this->scene->company, 'Eva Nováková', '777123457');
-    Jobs::run($this->scene->company, new AddJobContact($this->scene->jobId, $contact));
-    Jobs::run($this->scene->company, new AddJobContact($this->scene->otherCustomer()->jobId, $contact));
+    Jobs::run($this->scene->company, new AddJobContact($this->scene->jobId, People::create($this->scene->company, 'Eva Nováková', '777123457')));
 
     [$model, $room] = ($this->ask)($id, '777123457', ReplyTurns::call('Kterou fakturu myslíte?', [], 'call_second'), ReplyTurns::checkPasses());
 
     expect(ReplyTurns::results($model)[0][0])->toContain(InvoiceClaim::UNKNOWN)
         ->and(($this->bodies)($room))->toHaveCount(1)
         ->and(($this->bodies)($room)[0])->toEndWith('Kterou fakturu myslíte?');
-});
-
-// Zpráva kontaktní osoby jediné zakázky je v místnosti zákazníka (#137) a tah má jeho rozsah, i pro fakturu.
-it('kontaktní osoba jediné zakázky píše do místnosti zákazníka: s výchozími dohodami dostane částku faktury jako on', function () {
-    $id = ($this->invoice)();
-    invoiceClaimDefaults($this->scene);
-    Jobs::run($this->scene->company, new AddJobContact($this->scene->jobId, People::create($this->scene->company, 'Eva Nováková', '777123457', roles: [])));
-
-    [, $room] = ($this->ask)($id, '777123457');
-
-    expect(Rooms::room($this->scene->company, $room)->person_id)->toBe($this->scene->customerId)
-        ->and(($this->bodies)($room))->toHaveCount(1)
-        ->and(($this->bodies)($room)[0])->toEndWith('Dobrý den. '.INVOICE_CLAIM_PHRASE);
 });
 
 it('list_documents_without_job vrátí jen doklady zákazníka místnosti bez zakázky, i s obsahem jako get_job_details (#635)', function () {

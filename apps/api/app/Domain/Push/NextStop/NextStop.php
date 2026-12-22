@@ -6,6 +6,8 @@ use App\Domain\Appointments\Calendar\WorkerSchedule;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Push\PushDigest;
+use App\Domain\Rooms\Outbound\QuietHours;
+use App\Support\Time\NoHolidays;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
@@ -14,14 +16,18 @@ use Carbon\CarbonImmutable;
  * zastávkou až do konce). Nabídka ani nepotvrzený přesun zastávku nemění. Části termínů čte z téhož kalendáře jako
  * aplikace a Bára ({@see WorkerSchedule::between()}).
  *
- * Odjezd z adresy zastávku zatím neukončí: server polohu telefonu nezná (příjezd a odjezd nemá ticket), končí koncem termínu.
+ * V noci se nová zastávka neukáže (rozhodnutí zakladatele 22. 12. 2026: 22–6, první zastávka dne přijde v 6:00). Zůstává
+ * rozdělaná návštěva a to, co na telefonu už je ({@see self::waitsForMorning()}). Hranice noci má jediné místo
+ * {@see QuietHours::wall()}.
  *
- * @phpstan-type NextStopDevice array{push_token: string|null, live_activity_token: string|null, live_activity_start_token: string|null, live_activity_started_at: string|null, next_stop_sent: string|null}
+ * Odjezd z adresy zastávku zatím neukončí: server polohu telefonu nezná, končí koncem termínu (kritérium #495 je otevřené).
+ *
+ * @phpstan-type NextStopDevice array{push_token: string|null, live_activity_token: string|null, live_activity_start_token: string|null, live_activity_started_at: string|null, live_activity_closed_at: string|null, next_stop_sent: string|null}
  */
 final readonly class NextStop
 {
     /** Sloupce zařízení, podle kterých se srovnává ({@see self::device()}). */
-    public const array DEVICE_COLUMNS = ['push_token', 'live_activity_token', 'live_activity_start_token', 'live_activity_started_at', 'next_stop_sent'];
+    public const array DEVICE_COLUMNS = ['push_token', 'live_activity_token', 'live_activity_start_token', 'live_activity_started_at', 'live_activity_closed_at', 'next_stop_sent'];
 
     /** Stropy délky (znaky): zpráva pro telefon je nejvýš 4 KB a adresa zakázky je v databázi bez limitu. */
     private const int NAME_MAX = 80;
@@ -31,6 +37,7 @@ final readonly class NextStop
     /**
      * @param  string  $startsAt  s posunem pásma firmy
      * @param  string  $endsAt  s posunem pásma firmy
+     * @param  bool  $startsThisNight  je noc a zastávka začíná až v ní nebo po ní
      */
     public function __construct(
         public string $appointmentId,
@@ -39,6 +46,7 @@ final readonly class NextStop
         public string $job,
         public ?string $customer,
         public ?string $place,
+        private bool $startsThisNight = false,
     ) {}
 
     /** Ve firmě z `CompanyContext::run()`. */
@@ -56,7 +64,26 @@ final readonly class NextStop
         return new self(
             $part['appointment_id'], $part['start'], $part['end'],
             PushDigest::clip($part['job'], self::NAME_MAX), $clip($part['customer'], self::NAME_MAX), $clip($part['place'], self::PLACE_MAX),
+            self::startsThisNight($company, $now, CarbonImmutable::parse($part['start'])),
         );
+    }
+
+    private static function startsThisNight(Company $company, CarbonImmutable $now, CarbonImmutable $start): bool
+    {
+        $day = QuietHours::wall($company);
+        $morning = $day->nextOpening($now, new NoHolidays) ?? $now;
+
+        return $morning > $now && $day->nextOpening($start, new NoHolidays) >= $morning;
+    }
+
+    /**
+     * Má zastávka na tomhle zařízení počkat do rána? V noci zůstane jen ta, kterou už ukazuje.
+     *
+     * @param  NextStopDevice  $device
+     */
+    public function waitsForMorning(array $device): bool
+    {
+        return $this->startsThisNight && $device['next_stop_sent'] !== $this->key();
     }
 
     /** @return NextStopDevice zařízení z řádku se sloupci {@see self::DEVICE_COLUMNS} */
@@ -69,6 +96,7 @@ final readonly class NextStop
             'live_activity_token' => $text($row->live_activity_token),
             'live_activity_start_token' => $text($row->live_activity_start_token),
             'live_activity_started_at' => $text($row->live_activity_started_at),
+            'live_activity_closed_at' => $text($row->live_activity_closed_at),
             'next_stop_sent' => $text($row->next_stop_sent),
         ];
     }

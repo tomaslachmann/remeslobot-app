@@ -84,7 +84,7 @@ final readonly class SyncNextStops
     /** @param NextStopDevice $device */
     private function syncDevice(string $userId, string $id, string $platform, array $device, ?NextStop $stop): void
     {
-        $changes = $this->gateways->get($platform)->nextStop($device, $stop);
+        $changes = $this->gateways->get($platform)->nextStop($device, $stop?->waitsForMorning($device) === true ? null : $stop);
         if ($changes === null) {
             return;
         }

@@ -7,6 +7,7 @@ use App\Domain\Users\Actions\SignOutDevice;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Uklidí další zastávku z telefonu, který se odhlásil ({@see SignOutDevice}), i na dálku: jméno a adresa zákazníka na
@@ -21,17 +22,27 @@ final class EndNextStop implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
-    private const int RETRY_SECONDS = 60;
-
     public int $tries = 5;
+
+    /** @var list<int> rozestupy pokusů v sekundách: dohromady přečkají asi 80 minut výpadku poskytovatele */
+    public array $backoff = [60, 5 * 60, 15 * 60, 60 * 60];
 
     /** @param  NextStopDevice  $device */
     public function __construct(public string $platform, public array $device) {}
 
     public function handle(PushGateways $gateways): void
     {
-        if ($gateways->get($this->platform)->nextStop($this->device, null) === null && $this->attempts() < $this->tries) {
-            $this->release(self::RETRY_SECONDS);
+        $gateway = $gateways->get($this->platform);
+        $reachable = $this->device['push_token'] !== null || $this->device['live_activity_token'] !== null;
+        if (! $reachable || ! $gateway->configured() || $gateway->nextStop($this->device, null) !== null) {
+            return;
         }
+        $delay = $this->backoff[$this->attempts() - 1] ?? null;
+        if ($delay === null) {
+            Log::warning('Další zastávku se z odhlášeného telefonu nepodařilo uklidit.', ['platform' => $this->platform]);
+
+            return;
+        }
+        $this->release($delay);
     }
 }

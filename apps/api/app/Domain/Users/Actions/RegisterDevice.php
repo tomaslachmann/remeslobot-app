@@ -4,6 +4,7 @@ namespace App\Domain\Users\Actions;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\UserAction;
+use App\Domain\Push\Gateways\Apns\LiveActivity;
 use App\Domain\Users\Platform;
 use App\Domain\Users\SignIn\SignInRejected;
 use Illuminate\Support\Facades\DB;
@@ -39,19 +40,17 @@ final readonly class RegisterDevice implements UserAction
         $now = now();
         $changes = ['platform' => $platform, 'updated_at' => $now];
         $current = DB::table('devices')->where('id', $this->deviceId)->first(['push_token', 'live_activity_started_at']);
+        $newPushToken = $this->setPushToken && $current?->push_token !== $this->pushToken;
         if ($this->setPushToken) {
             $changes['push_token'] = $this->pushToken;
-            if ($current?->push_token !== $this->pushToken) {
-                // Nový token = třeba přeinstalovaná aplikace, která další zastávku nemá: pošle se znovu (#495).
-                $changes['next_stop_sent'] = null;
-            }
         }
-        $changes = [...$changes, ...$this->liveActivity];
-        if (($this->liveActivity['live_activity_token'] ?? null) !== null) {
-            // Aktivita běží od prvního tokenu. `null` z aplikace (zavřená, nebo token teprve přijde) začátek nemaže:
-            // jinak by ji server do minuty spustil znovu.
-            $changes['live_activity_started_at'] = $current->live_activity_started_at ?? $now;
+        if ($newPushToken && $current !== null) {
+            // Jiný token = třeba přeinstalovaná aplikace. Prázdný otisk znamená „nevíme, co na telefonu je“: pošle se
+            // zastávka znovu, a když žádná není, zrušení (#495).
+            $changes['next_stop_sent'] = '';
         }
+        $running = $current?->live_activity_started_at !== null;
+        $changes = [...$changes, ...LiveActivity::reported($this->liveActivity, $running, $newPushToken && $this->pushToken !== null)];
         if ($this->replacesToken !== null) {
             DB::table('devices')->where('id', $this->deviceId)->where('push_token', $this->replacesToken)->update($changes);
 

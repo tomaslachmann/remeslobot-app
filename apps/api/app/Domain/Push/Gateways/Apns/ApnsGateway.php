@@ -32,6 +32,11 @@ final readonly class ApnsGateway implements PushGateway
         return 'ios';
     }
 
+    public function configured(): bool
+    {
+        return self::config() !== null;
+    }
+
     public function send(PushMessage $message, string $token): PushResult
     {
         return self::post($token, 'alert', self::headers($message), self::payload($message));
@@ -42,18 +47,30 @@ final readonly class ApnsGateway implements PushGateway
         return LiveActivity::sync($device, $stop, fn (string $token, string $event, ?NextStop $stop) => self::post($token, 'liveactivity', ['apns-expiration' => (string) self::expiresAt($stop)], self::activity($event, $stop)));
     }
 
+    /** @return array{host: string, topic: string, authorization: string}|null `null` = chybí klíče */
+    private static function config(): ?array
+    {
+        $host = config('push.apns.host');
+        $topic = config('push.apns.topic');
+        $authorization = config('push.apns.authorization');
+        if (! is_string($host) || ! is_string($topic) || $topic === '' || ! is_string($authorization) || $authorization === '') {
+            return null;
+        }
+
+        return ['host' => $host, 'topic' => $topic, 'authorization' => $authorization];
+    }
+
     /**
      * @param  array<string, string>  $headers
      * @param  array<string, mixed>  $payload
      */
     private static function post(string $token, string $type, array $headers, array $payload): PushResult
     {
-        $host = config('push.apns.host');
-        $topic = config('push.apns.topic');
-        $authorization = config('push.apns.authorization');
-        if (! is_string($host) || ! is_string($topic) || $topic === '' || ! is_string($authorization) || $authorization === '') {
+        $config = self::config();
+        if ($config === null) {
             return PushResult::Unconfigured;
         }
+        ['host' => $host, 'topic' => $topic, 'authorization' => $authorization] = $config;
 
         try {
             $response = Http::withOptions(['version' => 2.0])->timeout(10)->connectTimeout(5)->withHeaders([

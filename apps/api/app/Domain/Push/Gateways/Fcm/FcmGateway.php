@@ -25,6 +25,11 @@ final readonly class FcmGateway implements PushGateway
         return 'android';
     }
 
+    public function configured(): bool
+    {
+        return self::config() !== null;
+    }
+
     public function send(PushMessage $message, string $token): PushResult
     {
         return self::post(self::payload($message, $token));
@@ -46,17 +51,29 @@ final readonly class FcmGateway implements PushGateway
         };
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private static function post(array $payload): PushResult
+    /** @return array{host: string, project: string, authorization: string}|null `null` = chybí klíče */
+    private static function config(): ?array
     {
         $host = config('push.fcm.host');
         $project = config('push.fcm.project');
         $authorization = config('push.fcm.authorization');
         if (! is_string($host) || ! is_string($project) || $project === '' || ! is_string($authorization) || $authorization === '') {
+            return null;
+        }
+
+        return ['host' => $host, 'project' => $project, 'authorization' => $authorization];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function post(array $payload): PushResult
+    {
+        $config = self::config();
+        if ($config === null) {
             return PushResult::Unconfigured;
         }
+        ['host' => $host, 'project' => $project, 'authorization' => $authorization] = $config;
 
         try {
             $response = Http::timeout(10)->connectTimeout(5)->withHeaders(['authorization' => $authorization])->asJson()

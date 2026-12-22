@@ -32,6 +32,11 @@ final class FakePushGateway implements PushGateway
         $this->results[$token] = $result;
     }
 
+    public function configured(): bool
+    {
+        return true;
+    }
+
     public function nextStop(array $device, ?NextStop $stop): ?array
     {
         return null;

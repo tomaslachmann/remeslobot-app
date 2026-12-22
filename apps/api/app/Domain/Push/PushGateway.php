@@ -15,6 +15,9 @@ use App\Support\Registry\Named;
  */
 interface PushGateway extends Named
 {
+    /** Má klíče poskytovatele? Bez nich se nic neposílá a opakovat nemá smysl. */
+    public function configured(): bool;
+
     /** Nikdy nevyhodí výjimku kvůli poskytovateli: výpadek je {@see PushResult::Failed}. */
     public function send(PushMessage $message, string $token): PushResult;
 

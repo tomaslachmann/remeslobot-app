@@ -340,3 +340,18 @@ it('vlastní souřadnice výchozího místa platí, i když na hledání další
 
     expect(homeWednesday($scene)['windows'])->toBe([['08:21', '15:30', ['from_home' => 21, 'to_home' => 30]]]);
 });
+
+it('výpadek služby při známém výchozím místě: okno zůstane podle kalendáře, minuty jsou null a výsledek to řekne', function (string $service) {
+    $scene = Appointments::scene();
+    $prague = homeSite($scene, 'place-prague', HOME_PRAGUE);
+    homeWorkshop($scene, $prague);
+    app($service)->unavailable();
+
+    $result = homeWednesday($scene);
+
+    expect($result['windows'])->toBe([['08:00', '16:00', ['from_home' => null, 'to_home' => null]]])
+        ->and($result['home_travel'])->toBe(HomeTravelFact::of(HomeTravel::Incomplete));
+})->with([
+    'trasy neodpovídají' => [FakeRouting::class],
+    'geocoding neodpovídá' => [FakeGeocoding::class],
+]);

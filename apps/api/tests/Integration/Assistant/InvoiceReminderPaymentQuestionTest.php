@@ -12,6 +12,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
 use App\Domain\Events\CueSubject;
+use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\RoutesMessage;
 use App\Domain\Proposals\Proposal;
@@ -258,11 +259,17 @@ it('Nezaplatil, připomeň nic nezařadí, když schválená připomínka neček
     $question = paymentQuestionRaised($this->company, $this->room, $this->invoice);
 
     InvoiceReminders::consume();
+    $confirmed = fn () => array_map(fn ($message) => $message->confirmed_at?->toIso8601String(), InvoiceReminders::messages($this->company, $this->room));
+    $before = $confirmed();
+    Outbound::at('2026-11-24 09:10');
     expect(Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::REMIND])->ok())->toBeTrue();
     InvoiceReminders::consume();
 
     expect(Proposals::load($this->company, $question)->outcome)->toBe(SettlementOutcome::Answered)
         ->and(array_map(fn ($message) => $message->status, InvoiceReminders::messages($this->company, $this->room)))->toBe($statuses)
+        // Souhlas se neobnovil ani u zprávy, která patří k jiné faktuře, a volba platby se zákazníkovi nepředává.
+        ->and($confirmed())->toBe($before)
+        ->and(CompanyContext::run($this->company->id, fn () => app(RelayedAnswers::class)->toCustomer(Proposal::query()->findOrFail($question))))->toBeFalse()
         ->and(Proposals::settledCue($this->company, $question)?->only(['subject_type', 'subject_id']))->toBe(['subject_type' => CueSubject::ROOM, 'subject_id' => $this->room]);
 })->with([
     'žádná připomínka' => [fn (object $test) => null, []],

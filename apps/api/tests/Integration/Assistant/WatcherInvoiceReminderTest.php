@@ -308,7 +308,7 @@ it('schválená připomínka čeká ve frontě na ráno: tah před otevřením o
 
     $model = InvoiceReminders::thought($this->company, $this->job, $this->invoice);
 
-    expect(ReplyTurns::results($model)[0][0])->toContain(sprintf(TemplateGuards::SAME_TODAY, InvoiceReminderTemplate::NAME))
+    expect(ReplyTurns::results($model)[0][0])->toContain(sprintf(TemplateGuards::QUEUED, InvoiceReminderTemplate::NAME))
         ->and(InvoiceReminders::messages($this->company, $this->room))->toHaveCount(1)
         ->and(InvoiceReminders::cards($this->company))->toHaveCount(1);
 });

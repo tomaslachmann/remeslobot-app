@@ -127,6 +127,7 @@ it('k tématu čeká karta: Hlídač druhou nezaloží a výsledek ukáže ID ka
 })->with([
     'termín' => [TOPIC_CARD_REQUEST, DecisionTopic::WORK_DATE],
     'předání slevy' => [TOPIC_CARD_HANDOFF, DecisionTopic::DISCOUNT],
+    'předání platby (#1522)' => [[...TOPIC_CARD_HANDOFF, 'topic_kind' => 'payment', 'payment' => ['said_at' => '2026-11-18T09:00:00+00:00']], DecisionTopic::PAYMENT],
 ]);
 
 it('jiné téma nebo other: otázka vedle karty termínu projde', function (array $topic) {

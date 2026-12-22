@@ -7,6 +7,7 @@ use App\Domain\Proposals\Types\Question\Contents\CustomerNote\MoneyNotes;
 use App\Domain\Rooms\Outbound\Rechecks\ExplainsStop;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\RoomMessage;
+use LogicException;
 
 /**
  * Připomínka platby faktury čeká na odeslání (tiché hodiny, okno na vrácení) a zákazník mezitím řekl něco o penězích
@@ -43,6 +44,8 @@ final readonly class MoneyNoteWaitingRecheck implements ExplainsStop
             return true;
         }
 
-        return ! MoneyNotes::waitIn($message->room_id) && ! MoneyNotes::raisedSince($message->room_id, $message->confirmed_at ?? $message->created_at);
+        $since = $message->confirmed_at ?? $message->created_at ?? throw new LogicException('Zařazená zpráva nemá čas vzniku.');
+
+        return ! MoneyNotes::waitIn($message->room_id) && ! MoneyNotes::raisedSince($message->room_id, $since);
     }
 }

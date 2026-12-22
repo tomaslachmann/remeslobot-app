@@ -110,7 +110,7 @@ final class SentQuotes
     }
 
     /**
-     * Nejnovější odeslaná nabídka zakázky: stav, jak ho vidí zákazník, a její poslední odeslaná verze (ne rozpracovaný
+     * Naposledy založená z odeslaných nabídek zakázky (řadí `quotes.created_at`, ne čas odeslání): stav, jak ho vidí zákazník, a její poslední odeslaná verze (ne rozpracovaný
      * koncept); `null`, dokud žádná nabídka neodešla. Sdílí ji detail termínu v kalendáři a peníze zakázky (#293).
      *
      * @return array{state: string, revision: QuoteRevision}|null

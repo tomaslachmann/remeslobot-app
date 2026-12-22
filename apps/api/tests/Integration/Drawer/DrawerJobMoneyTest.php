@@ -9,8 +9,10 @@ use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Actions\WithdrawQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
+use App\Domain\Quotes\Quote;
 use App\Domain\Units\Unit;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
@@ -36,6 +38,7 @@ use Tests\Support\Users\SignIns;
  * | nic, nebo jen koncept nabídky a faktury | nabídka `null`, zaplaceno 0 |
  * | odeslaná nabídka 7 000 Kč a nad ní neodeslaná úprava | 700 000, `sent` |
  * | po odeslání druhé nabídky (vícepráce) 1 234,56 Kč | druhá nabídka |
+ * | druhá nabídka stažená nebo odmítnutá | pořád druhá, `withdrawn` / `declined` |
  * | poslední den platnosti 5. 12., 22:30 UTC / 23:30 UTC | `sent` / `lapsed` (v Praze už 6. 12.) |
  * | dvě faktury: na jednu 1 000 Kč a 500,50 Kč, na druhou celá 1 200 Kč, stornovaná 300 Kč | zaplaceno 270 050 |
  * | dobropis k zaplacené faktuře | zaplaceno se nemění |
@@ -96,6 +99,18 @@ it('nabídka je poslední odeslaná verze, ne rozpracovaná úprava; po odeslán
     $this->travelTo('2026-11-11 09:00:00');
     $second = ($this->quote)(123456);
     expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$second}", 'payable_hellers' => 123456, 'state' => 'sent']);
+});
+
+it('naposledy založená nabídka se ukáže i stažená nebo odmítnutá, starší odeslaná ji nenahradí', function () {
+    ($this->quote)(700000);
+    $this->travelTo('2026-11-11 09:00:00');
+    $second = ($this->quote)(123456);
+
+    expect(Quotes::run($this->firm, new WithdrawQuote($second, 2))->ok())->toBeTrue()
+        ->and(($this->money)()['quote'])->toBe(['address' => "quotes/{$second}", 'payable_hellers' => 123456, 'state' => 'withdrawn']);
+
+    Quotes::setState($this->firm, $second, Quote::DECLINED);
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$second}", 'payable_hellers' => 123456, 'state' => 'declined']);
 });
 
 it('platnost nabídky končí dnem firmy, ne dnem UTC', function () {

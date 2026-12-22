@@ -81,7 +81,7 @@ final class DrawerRecordsController extends Controller
      * náklady a „zbývá na práci“ v haléřích CZK (`remaining_hellers` záporné, když náklady převyšují vyfakturované),
      * `basis` je základ (`without_vat` u plátce DPH, `with_vat` u neplátce), `nothing_invoiced` příznak, že nic nevyfakturováno,
      * `complete` a `gaps` neúplné podklady, `other_currencies` náklady v jiných měnách zvlášť. Přehled je pro řemeslníka, ne pro daně.
-     * `money` (jen vlastník, jinak `null`) je nejnovější odeslaná nabídka a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH.
+     * `money` (jen vlastník, jinak `null`) je naposledy založená z odeslaných nabídek a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH.
      * Zakázka jiné firmy je 404.
      *
      * @throws Rejection

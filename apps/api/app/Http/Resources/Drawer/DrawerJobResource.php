@@ -95,8 +95,8 @@ final class DrawerJobResource extends JsonResource
              */
             'work_balance' => $job['work_balance'],
             /**
-             * Nabídka a zaplaceno do hlavičky (#293) v haléřích s DPH; jen vlastník, jinak `null`. `quote` je nejnovější
-             * odeslaná nabídka zakázky (částka poslední odeslané verze, `null` bez částky; `state` jak ji vidí zákazník:
+             * Nabídka a zaplaceno do hlavičky (#293) v haléřích s DPH; jen vlastník, jinak `null`. `quote` je naposledy
+             * založená z odeslaných nabídek zakázky (částka poslední odeslané verze, `null` bez částky; `state` jak ji vidí zákazník:
              * `sent`, `accepted`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`), `null`, dokud žádná neodešla.
              * `paid_hellers` jsou platné platby na všechny vystavené faktury zakázky, bez stornovaných.
              *

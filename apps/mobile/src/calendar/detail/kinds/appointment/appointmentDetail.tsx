@@ -1,9 +1,10 @@
 import { useRecordDetail } from '@/drawer/records/detail/useRecordDetail';
+import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import { calendarDetailTexts } from '../../calendarDetailTexts';
 import { DetailSheet } from '../../DetailSheet';
 import { paramOf, type DetailModule, type DetailTargets } from '../../detailModule';
-
 import { appointmentContent, type AppointmentData } from './appointmentContent';
+import { useAppointmentDecisions } from './decisions/useAppointmentDecisions';
 
 type Target = DetailTargets['appointment'];
 
@@ -13,11 +14,15 @@ const useAppointment = (companyId: string, id: string) =>
     api.GET('/companies/{company}/calendar/appointments/{appointment}', { params: { path: { company: companyId, appointment: id } } }),
   );
 
-/** Detail termínu: nadpis zákazník, štítek stavu, kdy, řádky a „Navigovat“, „Zavolat“. */
+/** Detail termínu: nadpis zákazník, štítek stavu, kdy, řádky, rozhodnutí („Potvrdit termín“) a „Navigovat“, „Zavolat“. */
 function AppointmentDetail({ companyId, target, onClose }: { companyId: string; target: Target; onClose: () => void }) {
   const read = useAppointment(companyId, target.id);
 
-  return <DetailSheet fallbackTitle={calendarDetailTexts.appointmentTitle} read={read} content={read.data === null ? null : appointmentContent(read.data)} onClose={onClose} />;
+  const { decisions, notice, settled } = useAppointmentDecisions(companyId, target.id, read);
+  const content = read.data === null ? null : appointmentContent(read.data, decisions, notice);
+  useAnnouncement(settled ? content?.badge?.text : null);
+
+  return <DetailSheet fallbackTitle={calendarDetailTexts.appointmentTitle} read={read} content={content} onClose={onClose} />;
 }
 
 export const appointmentDetail: DetailModule<Target> = {

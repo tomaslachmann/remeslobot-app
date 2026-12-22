@@ -48,7 +48,7 @@ it('potvrzení odešle možnost karty tak, jak přišla, a detail ukáže „pot
   const { screen, answers, lists } = await open(state);
   expect(names(screen)).toEqual(expect.arrayContaining([CONFIRM, 'Navigovat', 'Zavolat']));
   expect(names(screen).indexOf(CONFIRM)).toBeLessThan(names(screen).indexOf('Navigovat'));
-  expect(textsOf(screen)).toContain('Nebo řekni Báře, co jí má napsat.');
+  expect(textsOf(screen)).toContain('Nebo řekni Báře, co má zákazníkovi napsat.');
   const listed = lists();
 
   await press(screen);
@@ -105,7 +105,7 @@ it.each([
 
   expect(buttonNamed(screen, CONFIRM)).toBeUndefined();
   expect(buttonNamed(screen, OTHER)).toBeUndefined();
-  expect(textsOf(screen)).not.toContain('Nebo řekni Báře, co jí má napsat.');
+  expect(textsOf(screen)).not.toContain('Nebo řekni Báře, co má zákazníkovi napsat.');
 });
 
 it.each([

@@ -4,6 +4,7 @@ import { clockOf } from '@/time/calendar/calendarDates';
 import { useReaderGender, type ReaderGender } from '@/session/useReaderGender';
 import { StepLogRow } from '@/ui/drawer/stepLog/StepLogRow';
 import type { StepLogRowProps } from '@/ui/drawer/stepLog/stepLogKinds';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { spacing } from '@/ui/theme';
 import { useCountdown } from '@/ui/useCountdown';
@@ -77,8 +78,9 @@ type ViewProps = {
  * udělala a komu, jak to dopadlo a ikona; pod ním věta o vrácení, které neprošlo.
  */
 export function StepEntryView({ step, reader, onOpen, onUndo, failure }: ViewProps) {
-  const { form, origin } = stepState(step, reader);
-  const row = rows[form]({ ...stepSubject(step), time: clockOf(step.at), origin, onOpen, ...(onUndo ? { onUndo } : {}) });
+  const assistant = useAssistant();
+  const { form, origin } = stepState(step, { reader, assistant });
+  const row = rows[form]({ ...stepSubject(step, assistant), time: clockOf(step.at), origin, onOpen, ...(onUndo ? { onUndo } : {}) });
 
   return (
     <View>

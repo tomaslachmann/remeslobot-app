@@ -1,7 +1,7 @@
-import type { TestInstance } from 'test-renderer';
 import { expect, it, vi } from 'vitest';
 import type { Me } from '@/session/Session';
 import { SessionAssistant } from '@/session/assistant/SessionAssistant';
+import { namingBara, shownAndHeard } from '@/testSupport/assistantName';
 import { me, tomasAssistant as tomas } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { buttonNamed, renderNative, tap, textsOf } from '@/testSupport/renderNative';
@@ -39,12 +39,6 @@ async function open(assistant: Me['companies'][number]['assistant'], shownRoom: 
   return screen;
 }
 
-/** Všechno, co je v místnosti napsané a co má popisek pro čtečku. */
-const shownAndHeard = (screen: TestInstance) => [
-  ...textsOf(screen),
-  ...screen.queryAll((node) => typeof node.props.accessibilityLabel === 'string').map((node) => String(node.props.accessibilityLabel)),
-];
-
 it('firma s parťákem Tomáš má v místnosti jeho jméno ve správných tvarech a „Bára“ nikde (#457)', async () => {
   const all = shownAndHeard(await open(tomas));
 
@@ -52,14 +46,14 @@ it('firma s parťákem Tomáš má v místnosti jeho jméno ve správných tvare
   expect(all).toContain('Místnost · Horáková vidí tvoje i Tomášovy zprávy');
   expect(all).toContain('Horáková nechce zprávy od Tomáše. Od tebe zpráva odejde.');
   expect(all.filter((text) => text.startsWith('Tomáš, AI za tebe') && text.endsWith(': Chodbu pan Hájek doměří v sobotu.'))).toHaveLength(1);
-  expect(all.filter((text) => text.includes('Bár') || text.includes('Bář'))).toEqual([]);
+  expect(namingBara(all)).toEqual([]);
 });
 
 it('zákaz u zákazníka, kterému nejde psát, mluví taky jménem parťáka', async () => {
   const all = shownAndHeard(await open(tomas, { ...refused, channels: [] }));
 
   expect(all).toContain('Horáková nechce zprávy od Tomáše.');
-  expect(all.filter((text) => text.includes('Bár') || text.includes('Bář'))).toEqual([]);
+  expect(namingBara(all)).toEqual([]);
 });
 
 it('vrácení přiřazení mluví o odpovědích parťáka jeho jménem', async () => {

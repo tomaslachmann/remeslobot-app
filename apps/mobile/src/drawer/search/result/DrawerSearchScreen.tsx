@@ -5,6 +5,7 @@ import { SearchingBar } from '@/ui/bar/searching/SearchingBar';
 import { AssistantSentence } from '@/ui/conversation/assistantSentence/AssistantSentence';
 import { Bubble } from '@/ui/conversation/bubble/Bubble';
 import { HeaderPill } from '@/ui/headers/pill/HeaderPill';
+import { forAssistant, useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { Orb } from '@/ui/identity/orb/Orb';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
@@ -85,9 +86,10 @@ export function DrawerSearchView({ state, today, question, cancel, onBack, onOpe
   const { search, loading, failure, retry } = state;
   const answer = search?.answer ?? null;
   useAnnouncement(answer?.sentence);
+  const assistant = useAssistant();
 
   return (
-    <DrawerPage {...(search ? { bar: search.state === 'searching' ? <SearchingBarWithCancel status={search.status_text ?? sectionOf(search)?.searching ?? texts.searching} cancel={cancel} /> : <DrawerSearchBar question={question} /> } : {})}>
+    <DrawerPage {...(search ? { bar: search.state === 'searching' ? <SearchingBarWithCancel status={search.status_text ?? forAssistant(sectionOf(search)?.searching ?? texts.searching, assistant)} cancel={cancel} /> : <DrawerSearchBar question={question} /> } : {})}>
       <View style={styles.back}>
         <HeaderPill kind="back" label={drawerTexts.backToDrawer} title={drawerTexts.title} onPress={onBack} />
       </View>
@@ -121,6 +123,8 @@ function SearchingBarWithCancel({ status, cancel: { run, disabled, failure } }: 
  * ani věta „Spočítala jsem to jen ze záznamů níže.“; čeká na rozhodnutí zakladatele (otázky z #934).
  */
 function SearchAnswer({ answer: { sentence, records }, today, onOpenRecord }: { answer: NonNullable<DrawerSearch['answer']> } & Pick<ViewProps, 'today' | 'onOpenRecord'>) {
+  const assistant = useAssistant();
+
   return (
     <>
       <View style={styles.sentence}>
@@ -128,7 +132,7 @@ function SearchAnswer({ answer: { sentence, records }, today, onOpenRecord }: { 
           <Orb size="pill" />
         </View>
         <View style={styles.words}>
-          <AssistantSentence assistantName={texts.assistantName} text={sentence} />
+          <AssistantSentence assistantName={assistant.name} text={sentence} />
         </View>
       </View>
       {records.length === 0 ? null : <SearchRecords records={records} today={today} onOpen={onOpenRecord} />}

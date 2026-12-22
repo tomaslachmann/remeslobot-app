@@ -16,6 +16,7 @@ use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\Aside;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\OutsideHistory;
 use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
@@ -77,7 +78,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
             return new TurnInputs([], null);
         }
 
-        return UserContext::run($subjectId, function () use ($afterId, $untilId, $resume): TurnInputs {
+        return UserContext::run($subjectId, function () use ($subjectId, $afterId, $untilId, $resume): TurnInputs {
             $tradesman = $this->kinds->writtenBy(EntryAuthor::Tradesman);
             $query = ConversationEntry::query()->where(fn (Builder $inputs) => $inputs->whereIn('kind', $tradesman)->orWhere(
                 fn (Builder $system) => $system->whereIn('kind', $this->kinds->systemInputs())->whereJsonContains('body', [SystemInput::STARTS_TURN => true]),
@@ -102,7 +103,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
                 $answers[$entry->id]['in_reply_to'] ?? null, $answers[$entry->id]['from'] ?? null,
                 citable: in_array($entry->kind, $tradesman, true) || ($answers[$entry->id]['said_on_card'] ?? null) !== null,
                 facts: [...($facts[$entry->id] ?? []), ...(isset($outcomes[$entry->id]) ? ['outcome' => $outcomes[$entry->id]] : [])],
-            ), $entries), null);
+            ), $entries), null, forModel: $entries === [] ? null : fn (): array => UserContext::run($subjectId, fn () => $this->affected($entries[0]->seq)));
         });
     }
 
@@ -110,7 +111,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
     {
         $timezone = TurnClock::timezone()->name;
         $now = TurnClock::now();
-        [$summary, $history, $omitted] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
+        [$summary, $history, $omitted, $outside] = UserContext::run($turn->subjectId, fn (): array => $this->history($inputs, $timezone));
         $name = TradesmanProfile::accountName($turn->subjectId);
         $salutation = CompanyContext::run($turn->companyId, fn (): ?string => Membership::salutationOf($turn->subjectId));
         $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
@@ -130,6 +131,9 @@ final readonly class ConversationTurnSubject implements TurnSubject
             // Co si Bára pamatuje ze starší části rozhovoru (#807); dokud nic, klíč chybí.
             ...($summary === null ? [] : ['history_summary' => ['from_seq' => $summary->from_seq, 'to_seq' => $summary->to_seq, 'text' => $summary->text]]),
             'history' => $history,
+            // Co se stalo mimo rozhovor a nikdo to v něm neřekl ({@see OutsideHistory}): za historií, ne v ní; když nic, klíče
+            // chybí. Před historií si Bára úkon připsala častěji (přehrání živé zkoušky #2174).
+            ...$outside,
             // Kolik starších kroků Báry se do okna nevešlo (#291); bez vynechaných klíč chybí.
             ...$omitted,
         ];
@@ -151,7 +155,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $timezone = TurnClock::timezone()->name;
 
         return UserContext::run($turn->subjectId, function () use ($turn, $inputs, $timezone): array {
-            [, $slice] = $this->slice($inputs);
+            [, $slice] = $this->slice($this->firstSeq($inputs));
             $history = $this->digest->briefs($slice->entries, $timezone, citable: true);
             // Jeho slova jsou jeho zprávy a výsledek karty, který je jeho odpovědí na kartě: v historii s `citable` nesou `id` (#1828).
             $said = array_filter($history, fn (array $brief): bool => (($brief['author'] ?? null) === EntryAuthor::Tradesman->value || isset($brief['id'])) && is_string($brief['text'] ?? null) && is_string($brief['at'] ?? null));
@@ -171,22 +175,29 @@ final readonly class ConversationTurnSubject implements TurnSubject
      * o tom, co bylo až po vstupu. Vypnuté shrnutí se nepoužije vůbec.
      *
      * Okno i strop se počítají jen z vět; záznamy stranou (kroky, karty a jejich výsledky) do nich nepatří a model je
-     * vidí mezi nimi, nejvýš stejně mnoho ({@see SpokenWindow}, #291, #1991), takže dávka připomínek ani karet řeč
-     * řemeslníka nevytlačí. Kolik záznamů stranou se nevešlo, dostane model počtem.
+     * vidí mezi nimi (úkony v aplikaci v seznamu za historií, {@see OutsideHistory}), nejvýš stejně mnoho
+     * ({@see SpokenWindow}, #291, #1991), takže dávka připomínek ani karet řeč řemeslníka nevytlačí. Kolik záznamů
+     * stranou se nevešlo, dostane model počtem.
      *
-     * @return array{0: ConversationSummary|null, 1: list<array<string, mixed>>, 2: array{omitted_steps?: int}}
+     * @return array{0: ConversationSummary|null, 1: list<array<string, mixed>>, 2: array{omitted_steps?: int}, 3: array<string, list<mixed>>}
      */
     private function history(TurnInputs $inputs, string $timezone): array
     {
-        [$summary, $slice] = $this->slice($inputs);
+        [$summary, $slice] = $this->slice($this->firstSeq($inputs));
 
-        return [$summary, $this->digest->briefs($slice->entries, $timezone, citable: true), $slice->omitted()];
+        [$history, $outside] = $this->digest->history($slice->entries, $timezone);
+
+        return [$summary, $history, $slice->omitted(), $outside];
     }
 
-    /** @return array{0: ConversationSummary|null, 1: SpokenSlice} použitelné shrnutí a výřez historie po něm ({@see history()}) */
-    private function slice(TurnInputs $inputs): array
+    private function firstSeq(TurnInputs $inputs): int
     {
-        $firstSeq = ConversationEntry::query()->whereKey($inputs->first()->id)->first()->seq ?? 0;
+        return ConversationEntry::query()->whereKey($inputs->first()->id)->first()->seq ?? 0;
+    }
+
+    /** @return array{0: ConversationSummary|null, 1: SpokenSlice} použitelné shrnutí a výřez historie před vstupem `$firstSeq` ({@see history()}) */
+    private function slice(int $firstSeq): array
+    {
         $summary = config()->boolean('ai.conversation_summary.enabled')
             ? ConversationSummary::query()->where('user_id', UserContext::active())->where('to_seq', '<', $firstSeq)->first()
             : null;
@@ -195,6 +206,19 @@ final readonly class ConversationTurnSubject implements TurnSubject
         $limit = $summary === null ? self::HISTORY_LIMIT : self::HISTORY_AFTER_SUMMARY_LIMIT;
 
         return [$summary, $this->window->between($after, $firstSeq, $limit, $limit)];
+    }
+
+    /**
+     * Čeho se týká, co se stalo mimo rozhovor a je v historii před vstupem `$firstSeq` ({@see OutsideHistory::AFFECTS}): u
+     * posledního vstupu, ať si Bára takový den nebo věc přečte, než o nich odpoví ze starší vlastní věty. Vstup dobraný za
+     * běhu tahu má historii až k sobě: nese i úkon, který přišel až za běhu a v seznamu za historií, složené na začátku
+     * tahu, ještě není. Úkon mezi dvěma vstupy téhož tahu historie nemá, dostane ho až další tah.
+     *
+     * @return array<string, array<string, list<mixed>>>
+     */
+    private function affected(int $firstSeq): array
+    {
+        return EntryDigest::affected($this->digest->apart($this->slice($firstSeq)[1]->entries)[1]);
     }
 
     /** Nic, co by tah předběhlo, tu nevzniká. */

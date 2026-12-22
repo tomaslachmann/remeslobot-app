@@ -1,5 +1,7 @@
+import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { handoverTexts } from '@/handover/handoverTexts';
 import { Button } from '@/ui/controls/button/Button';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
@@ -40,11 +42,14 @@ export function JobDetailScreen({ companyId, jobId, origin }: { companyId: strin
   // K zakázce patří i to, co Bára ví o jejím zákazníkovi (filtr zakázky v `memories`), jedním čtením.
   const memories = useMemories(companyId, { 'filters[job_id]': jobId });
   const documents = useJobDocuments(companyId, jobId);
-  const openDocument = useOpenRecord(companyId, useLeaveOnce(), 'job');
+  const once = useLeaveOnce();
+  const openDocument = useOpenRecord(companyId, once, 'job');
+  const router = useRouter();
+  const openProtocol = (protocol: string) => once(() => router.navigate({ pathname: '/(app)/companies/[company]/drawer/handover-protocols/[protocol]', params: { company: companyId, protocol } }))();
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 
-  return <JobDetailView state={state} memories={memories} costs={<JobCosts companyId={companyId} jobId={jobId} />} documents={documents} onOpenDocument={openDocument} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
+  return <JobDetailView state={state} memories={memories} costs={<JobCosts companyId={companyId} jobId={jobId} />} documents={documents} onOpenDocument={openDocument} onOpenProtocol={openProtocol} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
 }
 
 type ViewProps = {
@@ -57,6 +62,8 @@ type ViewProps = {
   documents: JobDocumentsState;
   /** Ťuknutí na řádek dokladu otevře jeho detail. */
   onOpenDocument: (row: RecordRow) => void;
+  /** Otevře předávací protokol zakázky (#280). */
+  onOpenProtocol: (protocolId: string) => void;
   /** Kdy se detail otevřel: data z jiného roku, než je letošní, nesou i rok. */
   now: Date;
   /** Pilulka zpět; kam vede, určuje obrazovka. */
@@ -78,11 +85,13 @@ type ViewProps = {
  * kde žádná věta neplatí (rozhodnutí manažera k #949, otázka 3 zůstává otevřená).
  * „Zbývá na práci“ a náklady (#1548) jsou nad kroky, jen když server pošle `work_balance` (vlastník).
  * TODO(#1526): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
+ * Předávací protokol (#280) otevře tlačítko nad kroky, jen když ho zakázka má: k podpisu, nebo podepsaný ke čtení.
  * Doklady zakázky (nabídky, faktury) jsou pod kroky a kroky z dokladů mezi nimi (`jobSteps`, #292); TODO(#940): fotky v tomtéž oddílu.
  */
-export function JobDetailView({ state, memories, costs, documents, onOpenDocument, now, back, onOpenRoom }: ViewProps) {
+export function JobDetailView({ state, memories, costs, documents, onOpenDocument, onOpenProtocol, now, back, onOpenRoom }: ViewProps) {
   const { data: job, loading, failure, retry } = state;
   const roomId = job?.room_id ?? null;
+  const protocol = job?.handover_protocol ?? null;
 
   return (
     <DrawerPage {...(roomId === null ? {} : { bar: <Button label={openRoomLabel(job)} icon="usersThree" variant="secondary" onPress={() => onOpenRoom(roomId)} /> })}>
@@ -96,6 +105,7 @@ export function JobDetailView({ state, memories, costs, documents, onOpenDocumen
       <ReadStatus loaded={job !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {job === null ? null : (
         <>
+          {protocol === null ? null : <Button label={protocol.signed ? handoverTexts.open.signed : handoverTexts.open.unsigned} variant="secondary" onPress={() => onOpenProtocol(protocol.id)} />}
           <JobBody job={job} year={now.getFullYear()} costs={costs} documents={documents} onOpenDocument={onOpenDocument} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />
           <MemorySection records={memories} now={now} />
         </>

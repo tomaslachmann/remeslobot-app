@@ -17,14 +17,14 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * Co si Bára k zakázce pamatuje, detail nenese: aplikace to čte výpisem druhu `memories`
  * s `filters[job_id]`, stejnou cestou a se stejnou hranicí paměti jako Šuplík i Bára.
  *
- * @property array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null, work_balance: array{basis: string, currency: string, invoiced_hellers: int, costs_hellers: int, remaining_hellers: int, nothing_invoiced: bool, complete: bool, gaps: list<array{kind: string, count: int}>, other_currencies: list<array{currency: string, costs_hellers: int, count: int}>}|null, money: array{currency: string, quote: array{address: string, payable_hellers: int|null, state: string}|null, paid_hellers: int}|null} $resource
+ * @property array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null, work_balance: array{basis: string, currency: string, invoiced_hellers: int, costs_hellers: int, remaining_hellers: int, nothing_invoiced: bool, complete: bool, gaps: list<array{kind: string, count: int}>, other_currencies: list<array{currency: string, costs_hellers: int, count: int}>}|null, money: array{currency: string, quote: array{address: string, payable_hellers: int|null, state: string}|null, paid_hellers: int}|null, handover_protocol: array{id: string, signed: bool}|null} $resource
  */
 final class DrawerJobResource extends JsonResource
 {
     public static $wrap = null;
 
     /**
-     * @return array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null, work_balance: array{basis: string, currency: string, invoiced_hellers: int, costs_hellers: int, remaining_hellers: int, nothing_invoiced: bool, complete: bool, gaps: list<array{kind: string, count: int}>, other_currencies: list<array{currency: string, costs_hellers: int, count: int}>}|null, money: array{currency: string, quote: array{address: string, payable_hellers: int|null, state: string}|null, paid_hellers: int}|null}
+     * @return array{address: string, title: string, status: string, close_reason: string|null, close_note: string|null, job_site_address: string|null, created_at: string|null, customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: string|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, contacts: list<array{address: string, name: string|null, note: string|null}>, visits_count: int, visits: list<array{address: string, starts_at: string, ends_at: string}>, room_id: string|null, work_balance: array{basis: string, currency: string, invoiced_hellers: int, costs_hellers: int, remaining_hellers: int, nothing_invoiced: bool, complete: bool, gaps: list<array{kind: string, count: int}>, other_currencies: list<array{currency: string, costs_hellers: int, count: int}>}|null, money: array{currency: string, quote: array{address: string, payable_hellers: int|null, state: string}|null, paid_hellers: int}|null, handover_protocol: array{id: string, signed: bool}|null}
      */
     public function toArray(Request $request): array
     {
@@ -103,6 +103,12 @@ final class DrawerJobResource extends JsonResource
              * @var array{currency: string, quote: array{address: string, payable_hellers: int|null, state: string}|null, paid_hellers: int}|null
              */
             'money' => $job['money'],
+            /**
+             * Předávací protokol zakázky (#280): nepodepsaný, jinak naposledy podepsaný; `null`, když zakázka žádný nemá.
+             *
+             * @var array{id: string, signed: bool}|null
+             */
+            'handover_protocol' => $job['handover_protocol'],
         ];
     }
 }

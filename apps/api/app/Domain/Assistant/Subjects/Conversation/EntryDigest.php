@@ -7,6 +7,7 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\OutsideHistory;
 use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Proposals\Proposal;
@@ -69,6 +70,76 @@ final readonly class EntryDigest
                 ...($facts[$entry->id] ?? []),
             ]);
         }, $entries);
+    }
+
+    /**
+     * Historie tahu: záznamy rozhovoru ({@see briefs()}, s `id` pro tvrzení) a zvlášť fakta záznamů o tom, co se stalo
+     * mimo rozhovor ({@see apart()}).
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array{0: list<array<string, mixed>>, 1: array<string, list<mixed>>}
+     */
+    public function history(array $entries, string $timezone): array
+    {
+        [$said, $lists] = $this->apart($entries);
+
+        return [$this->briefs($said, $timezone, citable: true), $lists];
+    }
+
+    /**
+     * Jedno dělení pro tah i shrnutí: záznamy rozhovoru a zvlášť fakta záznamů o tom, co se stalo mimo rozhovor
+     * ({@see OutsideHistory}), v seznamech pod svým klíčem od nejstaršího. Záznam bez faktů v nich chybí.
+     *
+     * Kde úkon leží vůči záznamům historie, fakta neříkají, model má jen časy: údaj, který úkon váže na záznam historie
+     * (čas posledního záznamu před ním, i jen Bářina), jí úkon v přehrání znovu připsal (review #2241 S1, ADR 0049).
+     * Čeho se úkon týká, jde proto ke vstupu tahu ({@see affected()}).
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array{0: list<ConversationEntry>, 1: array<string, list<mixed>>}
+     */
+    public function apart(array $entries): array
+    {
+        $outside = $this->kinds->outsideHistory();
+        $apart = array_values(array_filter($entries, fn (ConversationEntry $entry) => in_array($entry->kind, $outside, true)));
+        $said = array_values(array_filter($entries, fn (ConversationEntry $entry) => ! in_array($entry->kind, $outside, true)));
+
+        $lists = [];
+        $facts = $this->facts($apart);
+        foreach ($apart as $entry) {
+            foreach ($facts[$entry->id] ?? [] as $key => $value) {
+                $lists[$key][] = $value;
+            }
+        }
+
+        return [$said, $lists];
+    }
+
+    /**
+     * Čeho se týká, co se stalo mimo rozhovor ({@see OutsideHistory::AFFECTS}): za každý seznam z {@see apart()} sjednocení
+     * přes jeho položky, bez opakování a v pořadí položek, pod klíčem seznamu s {@see OutsideHistory::AFFECTS_SUFFIX}.
+     * Seznam, jehož položky nic takového neříkají, ve výsledku chybí. Jde ke vstupu tahu, ne k záznamům historie: údaj,
+     * který úkon váže na Bářin záznam, jí úkon připsal a starší větu neopravil (přehrání #2241, kola 2 a 3).
+     *
+     * @param  array<string, list<mixed>>  $lists
+     * @return array<string, array<string, list<mixed>>>
+     */
+    public static function affected(array $lists): array
+    {
+        $affected = [];
+        foreach ($lists as $key => $items) {
+            foreach ($items as $item) {
+                $affects = is_array($item) ? $item[OutsideHistory::AFFECTS] ?? [] : [];
+                foreach (is_array($affects) ? $affects : [] as $what => $which) {
+                    if (! is_string($what)) {
+                        continue;
+                    }
+                    $known = $affected[$key.OutsideHistory::AFFECTS_SUFFIX][$what] ?? [];
+                    $affected[$key.OutsideHistory::AFFECTS_SUFFIX][$what] = array_values(array_unique([...$known, ...(is_array($which) ? array_values($which) : [$which])], SORT_REGULAR));
+                }
+            }
+        }
+
+        return $affected;
     }
 
     /**

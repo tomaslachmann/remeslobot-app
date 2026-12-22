@@ -147,10 +147,13 @@ final readonly class ConversationSummaryComposer
         $slice = $this->window->between($current->to_seq ?? 0, $kept, self::MAX_ENTRIES, self::MAX_STEPS, trailing: false);
         $picked = $slice->entries;
         $previous = $current === null ? null : ['from_seq' => $current->from_seq, 'to_seq' => $current->to_seq, 'text' => $current->text];
-        $briefs = $this->digest->briefs($picked, Company::current()->timezone->name);
+        // Co se stalo mimo rozhovor, není záznam s autorem ani tady: stejné dělení jako v tahu ({@see EntryDigest::apart()}).
+        [$said, $outside] = $this->digest->apart($picked);
+        $briefs = $this->digest->briefs($said, Company::current()->timezone->name);
         $data = [
             'previous_summary' => $previous,
-            'entries' => array_map(fn (ConversationEntry $entry, array $brief): array => ['seq' => $entry->seq, ...$brief], $picked, $briefs),
+            'entries' => array_map(fn (ConversationEntry $entry, array $brief): array => ['seq' => $entry->seq, ...$brief], $said, $briefs),
+            ...$outside,
             // Kolik kroků Báry mezi řečí se nad strop nevešlo (#291); bez vynechaných klíč chybí.
             ...$slice->omitted(),
         ];

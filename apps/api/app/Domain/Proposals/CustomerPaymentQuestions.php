@@ -12,6 +12,12 @@ use Illuminate\Database\Eloquent\Builder;
  */
 interface CustomerPaymentQuestions
 {
+    /** Téma předání, kterým Bára otázku na platbu zakládá; je to i téma rozhodnutí karty. */
+    public const string TOPIC = 'payment';
+
+    /** Pole obsahu otázky, které k tématu přidá modul tématu: kdy to zákazník řekl a jeho jediná nezaplacená faktura. */
+    public const string FIELD = 'payment';
+
     /** Čeká u zákazníka z místnosti `$roomId` (i ve sloučených) otázka na platbu na odpověď řemeslníka? */
     public function waitIn(string $roomId): bool;
 

@@ -125,6 +125,8 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
      * @param  CarbonImmutable|null  $confirmedAt  od kdy souhlas platí: přeověření počítá jen to, co přišlo potom (#685)
      * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
      * @return array<string, mixed>
+     *
+     * @throws Rejection
      */
     public static function confirmedAttempt(ActionContext $context, RoomMessage $message, CarbonImmutable $now, ?CarbonImmutable $confirmedAt, bool $waitsForWindow = false): array
     {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\Observations\AnsweredPaymentQuestions\AnsweredPaymentQuestions;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
@@ -110,11 +111,12 @@ afterEach(function () {
  */
 function paymentQuestionRaised(Company $company, string $room, ?string $invoice = null, int $outstanding = InvoiceReminders::PAYABLE): string
 {
-    return Proposals::id(Proposals::raise($company, 'question', [
+    // Otázku zakládá tah se zákazníkem jako ve skutečnosti: výsledek karty bez tahu by šel jen do rozhovoru řemeslníka.
+    return Proposals::id(Proposals::send($company, Proposals::make('question', [
         'kind' => HandoffContent::NAME, 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => PAYMENT_QUESTION_INPUT,
         'pending_tools' => [], 'customer_notified' => true, 'topic_kind' => DecisionTopic::PAYMENT, 'requested_discount_bp' => null, 'quote_id' => null,
         PaymentChoices::FIELD => ['said_at' => now()->utc()->toAtomString(), ...($invoice === null ? [] : ['invoice' => ['document_id' => $invoice, 'number' => '2026000001', 'outstanding' => $outstanding, 'currency' => 'CZK']])],
-    ], $room));
+    ], $room, turnId: Turns::finished($company, AssistantMode::Customer, $room))));
 }
 
 /** Kolik na faktuře `$invoice` zbývá zaplatit. */

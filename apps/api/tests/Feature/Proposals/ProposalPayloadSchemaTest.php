@@ -45,6 +45,7 @@ function payloadSamples(): array
             'pending_tools' => [['reply_seq' => 1, 'tool_index' => 0, 'tool_name' => 'get_day_schedule']], 'customer_notified' => false,
             'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => $id, 'quote_revision_id' => $id,
             'done_writes' => ['Náklad je zapsaný: 2 000 Kč (cesta k Novákovi).'], 'waiting_cards' => [$id],
+            'payment' => ['said_at' => '2026-11-18T09:00:00+00:00', 'invoice' => ['document_id' => $id, 'number' => '2026000015', 'outstanding' => 1240000, 'currency' => 'CZK']],
             'discount_options' => [['discount_bp' => 2000, 'payable' => 560000, 'currency' => 'CZK', 'tax_note' => 's DPH'], ['discount_bp' => 0, 'payable' => 700000, 'currency' => 'CZK', 'tax_note' => 's DPH']],
         ]],
         'appointment_request' => ['question', ['kind' => 'appointment_request', 'appointment_id' => $id, 'version' => 1]],

@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReleaseInvoiceReminder\ReleaseInvoiceReminderCommand;
+use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
@@ -29,7 +30,7 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 final class PaymentChoices
 {
     /** Pole obsahu předání s volbami platby. */
-    public const string FIELD = 'payment';
+    public const string FIELD = CustomerPaymentQuestions::FIELD;
 
     public const string PAID = 'Zaplatil';
 
@@ -126,13 +127,16 @@ final class PaymentChoices
      */
     public static function command(array $payload, array $answer): ?CommandCall
     {
-        $option = self::options($payload) === [] ? null : $answer['option'] ?? null;
+        if (self::options($payload) === []) {
+            return null;
+        }
+        $option = $answer['option'] ?? null;
         $invoice = self::invoiceOf($payload);
         if ($option === self::PAID && $invoice !== null) {
             return new CommandCall(RecordPaymentCommand::NAME, [
                 'document_id' => $invoice['document_id'],
                 'amount' => $invoice['outstanding'],
-                'told_at' => $payload[self::FIELD]['said_at'],
+                'told_at' => self::fieldOf($payload)['said_at'],
                 // Zpráva zákazníka, na kterou otázka vznikla: tatáž zpráva a doklad zapíšou úhradu jednou.
                 'message_id' => $payload['last_input_id'],
             ]);
@@ -185,7 +189,16 @@ final class PaymentChoices
      */
     private static function invoiceOf(array $payload): ?array
     {
-        /** @var array{document_id: string, number: string, outstanding: int, currency: string}|null validate() hlídá tvar */
-        return $payload[self::FIELD]['invoice'] ?? null;
+        return self::fieldOf($payload)['invoice'] ?? null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload  ověřený obsah předání s polem `payment`
+     * @return array{said_at: string, invoice?: array{document_id: string, number: string, outstanding: int, currency: string}}
+     */
+    private static function fieldOf(array $payload): array
+    {
+        /** @var array{said_at: string, invoice?: array{document_id: string, number: string, outstanding: int, currency: string}} validate() hlídá tvar */
+        return $payload[self::FIELD];
     }
 }

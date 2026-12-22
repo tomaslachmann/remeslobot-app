@@ -9,15 +9,15 @@ use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\People\Names\NameCase;
-use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
-use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Domain\Proposals\CustomerPaymentQuestions;
 use Carbon\CarbonImmutable;
 
 /**
  * Zákazník se ozval k úhradě nezaplacené faktury (#1522; zakladatel 22. 12. 2026: „Ano, jedna karta o platbě“):
  * zaplatil, zaplatí později, pošle část („Stejná karta; u sporu připomínka stojí“). Že jde o platbu, pozná Bára a řekne
  * to tématem; kód jeho slova nečte (ADR 0041). Řemeslník dostane jednu otázku s volbami „Zaplatil“, „Nezaplatil,
- * připomeň“ a „Zatím nepřipomínat“ ({@see PaymentChoices}) a připomínka platby na jeho odpověď počká.
+ * připomeň“ a „Zatím nepřipomínat“ (obsah předání je nabídne, když nese pole {@see CustomerPaymentQuestions::FIELD})
+ * a připomínka platby na jeho odpověď počká.
  *
  * K otázce kód přidá fakturu, jen když má zákazník právě jednu nezaplacenou: pak „Zaplatil“ zapíše úhradu jejího
  * zbytku. S víc nezaplacenými nebo žádnou kód nehádá a volba „Zaplatil“ nic nezapíše.
@@ -28,7 +28,7 @@ final readonly class PaymentTopic implements CustomerTopic
 {
     public function name(): string
     {
-        return DecisionTopic::PAYMENT;
+        return CustomerPaymentQuestions::TOPIC;
     }
 
     public function phrase(): array
@@ -59,7 +59,7 @@ final readonly class PaymentTopic implements CustomerTopic
         $invoice = count($open) === 1 ? array_find($issued, fn (Document $document): bool => isset($open[$document->id])) : null;
         $payment = $invoice === null ? null : IssuedPayment::of($invoice);
 
-        return [PaymentChoices::FIELD => [
+        return [CustomerPaymentQuestions::FIELD => [
             'said_at' => $now->utc()->toAtomString(),
             ...($invoice === null || $payment === null ? [] : ['invoice' => [
                 'document_id' => $invoice->id,

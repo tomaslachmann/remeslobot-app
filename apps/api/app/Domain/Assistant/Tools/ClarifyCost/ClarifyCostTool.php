@@ -79,6 +79,9 @@ final readonly class ClarifyCostTool implements TurnTool
     /** Volba „jen náklad“ poslaná s upřesněním (#1466): upřesnění ji nezapíše, projde sama. TODO(#746): text pro model bez evalu. */
     public const string NO_BILLING = ' Volba, jestli nákup přeúčtovat, se nezapsala: pošli ji znovu zvlášť, jen s cost_id a billing.';
 
+    /** Volba „doklad nemám“ poslaná s upřesněním (#1550): stejně jako {@see self::NO_BILLING}. TODO(#746): text pro model bez evalu. */
+    public const string NO_RECEIPT_CHOICE = ' Volba „doklad nemám“ se nezapsala: pošli ji znovu zvlášť, jen s cost_id a no_receipt.';
+
     public const string NO_JOB = 'Tuhle zakázku ve firmě nenajdu, náklad se nezměnil. Vyber job_id z otevřených zakázek ve výsledku read_receipt, najdi zakázku přes search_records, nebo se řemeslníka zeptej.';
 
     public const string NOT_FOUND = 'Tenhle náklad tu není. Použij cost_id z výsledku record_cost nebo read_receipt; když ho nemáš, najdi náklad přes list_records nebo search_records nad druhem costs, '
@@ -151,8 +154,9 @@ final readonly class ClarifyCostTool implements TurnTool
         }
         $text = fn (string $key): ?string => is_string($input[$key] ?? null) ? $input[$key] : null;
         $clarify = new ClarifyCost(strtolower($costId), $text('supplier'), $text('purchased_on'), $total, $text('currency'), $jobId, ($input['overhead'] ?? false) === true);
-        // Popis ani volbu „jen náklad“ upřesnění nezná: odmítnou se zvlášť a zbytek volání se upřesní.
-        $note = ($text('description') === null ? '' : self::NO_DESCRIPTION).(CostCorrection::costOnly($input) === null ? '' : self::NO_BILLING);
+        // Popis ani volby „jen náklad“ a „doklad nemám“ upřesnění nezná: odmítnou se zvlášť a zbytek volání se upřesní.
+        $note = ($text('description') === null ? '' : self::NO_DESCRIPTION).(CostCorrection::costOnly($input) === null ? '' : self::NO_BILLING)
+            .(CostCorrection::noReceipt($input) === null ? '' : self::NO_RECEIPT_CHOICE);
         if ($note !== '' && $cost !== null && $clarify->supplier === null && $clarify->purchasedOn === null && $total === null && $clarify->currency === null && $jobId === null && ! $clarify->overhead) {
             return ToolOutcome::error(trim($note));
         }

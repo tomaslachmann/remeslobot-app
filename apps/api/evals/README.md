@@ -186,6 +186,15 @@ Pro doložení nákladu `seed_cost` připraví náklad z věty bez fotky přes s
         text: Tady je doklad k té cestě.
 ```
 
+### Náklady bez rozhovoru (`fixtures.costs`, #1550)
+
+`fixtures.costs` zapíše náklady z věty řemeslníka, bez dokladu, stejně jako `seed_cost`, ale rozhovor řemeslníka neotevře: hodí se pro složku zakázky (`kind: dossier`). Potřebuje `fixtures.member` a `fixtures.jobs`; `job` je pořadí zakázky od nuly a `total` částka v haléřích (vždy CZK).
+
+```yaml
+  costs:
+    - {job: 0, description: Cesta pro dlažbu, total: 200000}
+```
+
 ### Veřejná vizitka v tahu zákazníka (`fixtures.profile`, #586)
 
 Tah zákazníka zná obor a region firmy. `fixtures.profile` je zapíše stejnou akcí jako vlastník v aplikaci (`SetTradeAndRegion`), proto potřebuje `fixtures.member`; chybějící údaj firma nemá.

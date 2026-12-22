@@ -85,6 +85,12 @@ final class Cost extends Model
         return $this->job_id === null || ! $this->amountKnown() || $this->currency !== Measure::CZK ? null : $this->baseAmount($withoutVat);
     }
 
+    /** Náklad je bez dokladu a řemeslník řekl, že doklad nemá (#1550). Doložený náklad to neříká, i kdyby značka zůstala. */
+    public function receiptUnavailable(): bool
+    {
+        return $this->no_receipt && $this->file_id === null;
+    }
+
     /** Má náklad jistou částku i měnu, takže smí do součtu? */
     public function amountKnown(): bool
     {

@@ -48,6 +48,7 @@ use Tests\Support\People;
  * | účtenka s nejasnou zakázkou a popisem | zakázka se upřesní, popis se odmítne zvlášť |
  * | souběh (verze se mezitím posunula) | věta o souběhu, nic se nezmění |
  * | náklad cizí firmy | nenalezený, nic se nezmění |
+ * | „doklad nemám“ s nejasným údajem (#1550) | údaj se upřesní, volba se odmítne zvlášť; sama projde a účtenka z fotky ji odmítne |
  * | obnovené upřesnění účtenky | vezme hotové upřesnění, ne opravu |
  * | náklad z věty s doloženou fotkou | opraví se (zakladatel 8. 12. 2026: „Povolit opravu“) |
  * | dodavatel, měna | odmítnuto, nic se nezmění; stejná hodnota z paměti nevadí |
@@ -350,6 +351,20 @@ it('náklad změněný mezi načtením a opravou: pravdivá věta o souběhu, ne
 
     expect([$outcome->text, $outcome->isError])->toBe([CostCorrection::CONFLICT, true])
         ->and(($this->row)($cost))->toMatchArray(['total' => 200000, 'description' => 'cesta do Brna', 'version' => 2]);
+});
+
+it('„doklad nemám“ s nejasným datem: datum se upřesní a o volbě výsledek řekne, že se nezapsala; sama dostane důvod (#1550)', function () {
+    $cost = ($this->photoCost)(['purchased_on'], $this->scene->jobId);
+    $marked = fn (): bool => CompanyContext::run($this->scene->company->id, fn () => (bool) DB::table('costs')->where('id', $cost)->value('no_receipt'));
+
+    $alone = ($this->correct)($cost, ['no_receipt' => true]);
+    $together = ($this->correct)($cost, ['purchased_on' => '2026-11-19', 'no_receipt' => true]);
+
+    expect([$alone->text, $alone->isError])->toBe([CostCorrection::NOT_CHANGED.'U tohohle nákladu doklad už je.', true])
+        ->and($together->isError)->toBeFalse($together->text)
+        ->and($together->text)->toContain(ClarifyCostTool::NO_RECEIPT_CHOICE)->not->toContain(ClarifyCostTool::NO_BILLING)
+        ->and(($this->row)($cost)['purchased_on'])->toBe('2026-11-19')
+        ->and($marked())->toBeFalse();
 });
 
 it('náklad cizí firmy nástroj nenajde a nic na něm nezmění', function () {

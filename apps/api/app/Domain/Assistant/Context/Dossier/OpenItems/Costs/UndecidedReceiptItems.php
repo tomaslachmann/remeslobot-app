@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Context\Dossier\OpenItems\Costs;
 
 use App\Domain\Assistant\Context\Dossier\Dossier;
+use App\Domain\Assistant\Context\Dossier\OpenItems\NotShown;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Costs\Cost;
@@ -25,6 +26,9 @@ final readonly class UndecidedReceiptItems implements OpenItemSource
 {
     public const string NAME = 'undecided_receipts';
 
+    /** Pole poslední položky: kolik dalších účtenek do složky patří, ale nevešlo se. */
+    public const string NOT_SHOWN = 'more_receipts_not_shown';
+
     /** Nejvýš tolik jmen zbylých položek; o dalších řekne počet `unbilled_items_more`. */
     private const int ITEMS = 5;
 
@@ -38,11 +42,12 @@ final readonly class UndecidedReceiptItems implements OpenItemSource
         if ($focus['job_id'] === null) {
             return [];
         }
+        $undecided = UnbilledPurchases::undecidedOf($focus['job_id']);
 
-        return array_map(
+        return NotShown::mark(array_map(
             fn (array $row): array => $this->row($row['cost'], $row['items'], $row['partly_billed']),
-            array_slice(UnbilledPurchases::undecidedOf($focus['job_id']), 0, $limit),
-        );
+            array_slice($undecided, 0, $limit),
+        ), count($undecided), self::NOT_SHOWN);
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Context\Dossier\OpenItems\Costs;
 
 use App\Domain\Assistant\Context\Dossier\Dossier;
+use App\Domain\Assistant\Context\Dossier\OpenItems\NotShown;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Costs\Cost;
@@ -20,6 +21,9 @@ final readonly class UndocumentedCostItems implements OpenItemSource
 {
     public const string NAME = 'undocumented_costs';
 
+    /** Pole poslední položky: kolik dalších nákladů do složky patří, ale nevešlo se. */
+    public const string NOT_SHOWN = 'more_costs_not_shown';
+
     public function name(): string
     {
         return self::NAME;
@@ -31,13 +35,13 @@ final readonly class UndocumentedCostItems implements OpenItemSource
             return [];
         }
         $costs = Cost::query()->where('job_id', $focus['job_id'])->whereNull('cancelled_at')->whereNull('file_id')->where('no_receipt', false)
-            ->orderBy('purchased_on')->orderBy('id')->limit($limit)->get();
+            ->orderBy('purchased_on')->orderBy('id')->get();
 
-        return array_values($costs->map(fn (Cost $cost): array => [
+        return NotShown::mark(array_values($costs->take($limit)->map(fn (Cost $cost): array => [
             'cost_id' => $cost->id,
             ...($cost->description === null ? [] : Dossier::shortened('description', $cost->description)),
             ...($cost->purchased_on === null ? [] : ['purchased_on' => $cost->purchased_on]),
             ...($cost->total === null || $cost->currency === null ? [] : ['amount' => SpokenAmount::of($cost->total, $cost->currency)]),
-        ])->all());
+        ])->all()), $costs->count(), self::NOT_SHOWN);
     }
 }

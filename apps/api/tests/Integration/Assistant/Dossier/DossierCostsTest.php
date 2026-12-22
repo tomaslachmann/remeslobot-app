@@ -42,6 +42,7 @@ use Tests\Support\Files\FileFixtures;
  * | účtenka bez rozhodnutí o přeúčtování | `undecided_receipts` |
  * | „jen náklad“, nebo celá na faktuře | nic |
  * | část na faktuře | `partly_billed` a jména zbylých položek |
+ * | víc nákladů nebo účtenek, než se vejde | poslední položka nese počet nevypsaných |
  * | složka firmy, režie, cizí firma | nic |
  * | „doklad nemám“ u nákladu s dokladem | odmítnuto, nic se nezapíše |
  */
@@ -136,6 +137,22 @@ it('částečně přeúčtovaná účtenka jmenuje zbytek, celá na faktuře zmi
     Issuing::draft($company, [$billed('Lepidlo', $glue), $billed('Spárovačka', $grout)], $draft);
 
     expect(($this->items)())->toBe([]);
+});
+
+it('co se do složky nevejde, řekne poslední položka počtem; když se vejde vše, počet chybí', function () {
+    foreach (['Cesta', 'Parkování', 'Pronájem lešení'] as $description) {
+        ($this->spoken)($this->job, $description);
+    }
+    foreach (range(1, 3) as $ignored) {
+        ($this->receipt)();
+    }
+    $of = fn (string $source, int $limit): array => CompanyContext::run($this->scene->company->id, fn () => app($source)->of(['job_id' => $this->job], now()->toImmutable(), $limit));
+
+    foreach ([UndocumentedCostItems::class => 'more_costs_not_shown', UndecidedReceiptItems::class => 'more_receipts_not_shown'] as $source => $field) {
+        expect(array_map(fn (array $item) => $item[$field] ?? null, $of($source, 1)))->toBe([2])
+            ->and(array_map(fn (array $item) => $item[$field] ?? null, $of($source, 2)))->toBe([null, 1])
+            ->and(array_map(fn (array $item) => $item[$field] ?? null, $of($source, 3)))->toBe([null, null, null]);
+    }
 });
 
 it('náklady cizí firmy ani jiné zakázky ve složce nejsou a složka firmy je nenese', function () {

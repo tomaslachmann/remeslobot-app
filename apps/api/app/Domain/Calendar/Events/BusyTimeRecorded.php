@@ -32,13 +32,13 @@ final class BusyTimeRecorded implements TellsConversation
         return ['membership_id' => Field::id(), 'starts_at' => Field::instant(), 'ends_at' => Field::instant()];
     }
 
-    /** Verze 1 čas nemá a bez něj není co říct. Vlastníka fakta neuvádějí: obsazeno si zapisuje člen jen sám sobě. */
+    /** Verze 1 čas nemá a bez něj není co říct. `entry_id` je vstup `cancel_calendar_entry`, volno jde zrušit bez hledání. Vlastníka fakta neuvádějí: obsazeno si zapisuje člen jen sám sobě. */
     public function toldFacts(array $events): array
     {
         $told = [];
         foreach ($events as $event) {
             if ($event->version >= 2) {
-                $told[$event->id] = ['action' => 'busy_time_recorded', 'starts_at' => $event->payload['starts_at'], 'ends_at' => $event->payload['ends_at']];
+                $told[$event->id] = ['action' => 'busy_time_recorded', 'entry_id' => $event->aggregateId, 'starts_at' => $event->payload['starts_at'], 'ends_at' => $event->payload['ends_at']];
             }
         }
 

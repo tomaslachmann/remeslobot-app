@@ -89,7 +89,7 @@ beforeEach(function () {
 afterEach(fn () => Turns::repairInserts());
 
 it('volno zapsané ťuknutím má Bára v dalším tahu v historii i s časem v pásmu firmy; tah samo nespustí', function () {
-    ($this->leaveFree)()->assertOk();
+    $entryId = ($this->leaveFree)()->assertOk()->json('busy_time_id');
     Turns::drainEvents();
     $event = ($this->recorded)();
 
@@ -102,6 +102,7 @@ it('volno zapsané ťuknutím má Bára v dalším tahu v historii i s časem v 
     expect($told)->toEqual([[
         'done_at' => $event->occurredAt->setTimezone('Europe/Prague')->format(DATE_ATOM),
         'action' => 'busy_time_recorded',
+        'entry_id' => $entryId,
         'starts_at' => '2026-11-12T08:00:00+01:00',
         'ends_at' => '2026-11-12T16:00:00+01:00',
     ]]);
@@ -146,5 +147,5 @@ it('událost verze 1 čas nenese: v dávce s novou o ní typ nic neřekne', func
     $times = ['starts_at' => '2026-11-12T08:00:00+01:00', 'ends_at' => '2026-11-12T16:00:00+01:00'];
 
     expect((new BusyTimeRecorded)->toldFacts([$event('old', 1, ['membership_id' => 'm']), $event('new', 2, ['membership_id' => 'm', ...$times])]))
-        ->toBe(['new' => ['action' => 'busy_time_recorded', ...$times]]);
+        ->toBe(['new' => ['action' => 'busy_time_recorded', 'entry_id' => 'b', ...$times]]);
 });

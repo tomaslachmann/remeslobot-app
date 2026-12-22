@@ -134,10 +134,8 @@ final readonly class ApprovalWords
     /**
      * Důvod skládá modul příkazu jako fakt. Záznam se váže k řemeslníkovu rozhodnutí a důvod
      * popisuje jeho výsledek. Konflikt verze má jen technickou zprávu s názvem třídy a ID, a
-     * ta do rozhovoru nepatří. Důvod má být věcná věta bez pokynu (#780): věta za dvojtečkou
+     * ta do rozhovoru nepatří. Důvod je proto věcná věta bez pokynu (#780): věta za dvojtečkou
      * se čte jako výsledek řemeslníkova rozhodnutí.
-     *
-     * TODO(#780): s pokynem zbývají důvody vystavení dokladu (`PaymentTerms`, `IssueDocument`, `IssueCreditNote`).
      */
     private function notDone(Proposal $proposal): string
     {

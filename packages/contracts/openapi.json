@@ -6907,6 +6907,50 @@
                 "security": []
             }
         },
+        "/webhooks/subscription-payments/{gateway}": {
+            "post": {
+                "operationId": "webhooks.subscription_payments",
+                "description": "Vol\u00e1 jen poskytovatel plateb s podepsan\u00fdm webhookem, ne mobil. P\u0159ijat\u00e1 platba otev\u0159e firm\u011b p\u0159edplacen\u00e9\nobdob\u00ed. Zapsanou, opakovanou i ignorovanou ud\u00e1lost potvrd\u00ed 204; na jinou odpov\u011b\u010f poskytovatel pos\u00edl\u00e1 znovu.\nS vypnut\u00fdmi platbami nebo pro nezn\u00e1m\u00e9ho poskytovatele adresa neexistuje (404).",
+                "summary": "Platba p\u0159edplatn\u00e9ho od poskytovatele plateb",
+                "tags": [
+                    "SubscriptionPayment"
+                ],
+                "parameters": [
+                    {
+                        "name": "gateway",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    }
+                }
+            }
+        },
         "/webhooks/vonage/messages/inbound": {
             "post": {
                 "operationId": "webhooks.vonage.messages.inbound",

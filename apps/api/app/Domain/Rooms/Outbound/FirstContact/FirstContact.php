@@ -97,6 +97,9 @@ final readonly class FirstContact
     /**
      * Text `$text` první zprávy člena `$userId` do místnosti `$roomId` s podpisem na konci; text, který podpisem už
      * končí (nový návrh téže zprávy), ani text další zprávy se nemění.
+     *
+     * TODO(#2064 D2): v aplikaci už nemá volajícího (zprávy z nástrojů jsou od #2064 Bářiny, bez podpisu); smazat, nebo
+     * použít, až se rozhodne o zprávě řemeslníka jeho slovy.
      */
     public function signed(string $roomId, ?string $userId, string $text): string
     {

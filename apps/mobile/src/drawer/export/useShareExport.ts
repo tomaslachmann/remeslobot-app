@@ -39,5 +39,5 @@ export function useShareExport(source: { latest: () => Promise<LatestExport> }, 
     }
   };
 
-  return { share, busy, problem };
+  return { share, busy, problem, forgetProblem: () => setProblem(null) };
 }

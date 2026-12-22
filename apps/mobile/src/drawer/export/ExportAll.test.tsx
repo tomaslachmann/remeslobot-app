@@ -8,12 +8,25 @@ import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import { nativeArchiveSharer } from './archive/nativeArchiveSharer';
 import { provideServices } from '@/testSupport/servicesMock';
 import { ExportAll } from './ExportAll';
 import type { CompanyExport } from './exportSource';
 import { exportTexts } from './exportTexts';
 import { EXPORT_POLL_MS } from './useCompanyExport';
 
+/** Disk telefonu pro `nativeArchiveSharer`: co se smazalo, co se stahuje a co se nabídlo ke sdílení. */
+const disk = vi.hoisted(() => ({ deleted: 0, downloads: [] as (() => void)[], shared: 0 }));
+vi.mock('expo-file-system', () => ({
+  Paths: { cache: 'cache' },
+  Directory: class {
+    exists = true;
+    delete = () => void disk.deleted++;
+    create = () => undefined;
+  },
+  File: { downloadFileAsync: () => new Promise((resolve) => disk.downloads.push(() => resolve({ uri: 'file://export.zip' }))) },
+}));
+vi.mock('expo-sharing', () => ({ shareAsync: async () => void disk.shared++ }));
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
 vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
@@ -186,4 +199,55 @@ it('když se stav nepodaří přečíst, řekne proč, a „Zkusit znovu“ jen 
 
   expect(textsOf(screen)).toContain(exportTexts.ready);
   expect(posts()).toHaveLength(0);
+});
+
+it('dvě ťuknutí na hotový export ho stáhnou jednou', async () => {
+  const { screen, archives } = await show(anExport('ready'));
+  // Stažení ještě běží, když přijde druhé ťuknutí.
+  let downloads = 0;
+  archives.share = () => {
+    downloads++;
+
+    return new Promise<never>(() => undefined);
+  };
+  const button = buttonNamed(screen, exportTexts.download);
+
+  await tap(button);
+  await tap(button);
+  await settle();
+
+  expect(downloads).toBe(1);
+});
+
+it('chyba staršího stažení zmizí s přípravou nového exportu', async () => {
+  const { screen, state, archives } = await show(anExport('ready'));
+  archives.share = async () => {
+    state.latest = anExport('expired');
+    throw new Error('UnableToDownload');
+  };
+
+  await press(screen);
+  await press(screen, exportTexts.prepareAgain);
+
+  expect(textsOf(screen)).toContain(exportTexts.preparing);
+  expect(textsOf(screen)).not.toContain(exportTexts.downloadFailed);
+});
+
+it('druhé stažení za běhu (návrat na obrazovku) se napojí na první a rozdělaný soubor nesmaže', async () => {
+  const first = nativeArchiveSharer.share(URL, {});
+  const second = nativeArchiveSharer.share(URL, {});
+  expect(disk.downloads).toHaveLength(1);
+  expect(disk.deleted).toBe(1);
+
+  disk.downloads[0]?.();
+  await Promise.all([first, second]);
+  expect(disk.shared).toBe(1);
+
+  // Po dokončení se stahuje znovu a odhlášení archiv smaže.
+  const next = nativeArchiveSharer.share(URL, {});
+  disk.downloads[1]?.();
+  await next;
+  nativeArchiveSharer.clear();
+  expect(disk.downloads).toHaveLength(2);
+  expect(disk.deleted).toBe(3);
 });

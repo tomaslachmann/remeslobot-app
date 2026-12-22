@@ -51,14 +51,17 @@ export function useCompanyExport(companyId: string): ExportControl {
 
   const steps: Record<ExportStep, () => void> = {
     share: () => void sharing.share(),
-    start: () =>
+    start: () => {
+      // Chyba staršího stažení k novému exportu nepatří a přebila by chybu spuštění.
+      sharing.forgetProblem();
       start.mutate(undefined, {
         onSuccess: async (started) => {
           // Rozběhnuté čtení by novější stav přepsalo starším.
           await client.cancelQueries({ queryKey: key });
           client.setQueryData<LatestExport>(key, { latest: started });
         },
-      }),
+      });
+    },
     wait: () => undefined,
   };
 

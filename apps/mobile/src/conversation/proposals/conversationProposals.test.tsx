@@ -3,6 +3,7 @@ import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, labelledOf, renderNative, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { conversationProposals, faceOf, isKnownProposal, ProposalCard, type ProposalState } from './conversationProposals';
 import { choicesFrom, type OpenProposal, type ProposalChoice, type ProposalFace } from './proposalModule';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -28,7 +29,7 @@ it('modul registrovaný jen v testu složí kartu a jádro se kvůli němu nemě
   const poll = { ...base, id: 'p-poll', type: 'poll', payload: {}, answer_options: [{ vote: 'yes' }] } as unknown as OpenProposal;
   const pollModule = (proposal: OpenProposal): ProposalFace => ({ sentence: `Anketa ${proposal.id}`, replies: choicesFrom(proposal.answer_options, () => 'Ano').replies });
 
-  const face = faceOf(poll, null, { ...conversationProposals, poll: pollModule });
+  const face = faceOf(poll, null, defaultAssistant, { ...conversationProposals, poll: pollModule });
 
   expect(face?.sentence).toBe('Anketa p-poll');
   expect(labels(face).replies).toEqual(['Ano']);

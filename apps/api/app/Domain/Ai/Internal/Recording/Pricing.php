@@ -51,9 +51,21 @@ final readonly class Pricing
     }
 
     /**
+     * Cena všech pokusů volání. Zaokrouhlí se až součet.
+     *
      * @param  Price  $price
      */
     private static function cost(array $price, Usage $usage): int
+    {
+        return (int) round(array_sum(array_map(fn (Usage $attempt): float => self::attemptCost($price, $attempt), $usage->attempts())));
+    }
+
+    /**
+     * Cena jednoho requestu; o sazbě za dlouhý prompt rozhoduje jen jeho vlastní vstup.
+     *
+     * @param  Price  $price
+     */
+    private static function attemptCost(array $price, Usage $usage): float
     {
         $promptTokens = $usage->inputTokens + $usage->cacheReadTokens + $usage->cacheWriteShortTokens + $usage->cacheWriteLongTokens;
         if (isset($price['long_prompt']) && $promptTokens > $price['long_prompt']['above_tokens']) {
@@ -61,7 +73,7 @@ final readonly class Pricing
         }
 
         // Cena za milion tokenů × počet tokenů = cena v miliontinách dolaru.
-        return (int) round(
+        return (float) (
             $usage->inputTokens * $price['input']
             + $usage->outputTokens * $price['output']
             + $usage->cacheReadTokens * $price['cache_read']

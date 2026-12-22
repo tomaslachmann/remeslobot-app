@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { announce, announceAfterSpeech } from '@/ui/accessibility/useAnnouncement';
 import { conversationTexts } from '@/conversation/conversationTexts';
 import { showsThinking } from '@/conversation/thinking/placeThinking';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { heardSentence } from '@/ui/conversation/assistantSentence/markup/sentenceMarkup';
 import type { CardRow, ConversationRow } from './conversationRows';
 
@@ -40,9 +41,10 @@ export function useSentenceAnnouncement(rows: readonly ConversationRow[], cards:
 
   const thinking = showsThinking(rows);
   const wasThinking = useRef(false);
+  const thinkingNow = conversationTexts.thinking.now(useAssistant());
   useEffect(() => {
     const started = thinking && !wasThinking.current;
     wasThinking.current = thinking;
-    if (started && focused) announceAfterSpeech(conversationTexts.thinking.now);
-  }, [focused, thinking]);
+    if (started && focused) announceAfterSpeech(thinkingNow);
+  }, [focused, thinking, thinkingNow]);
 }

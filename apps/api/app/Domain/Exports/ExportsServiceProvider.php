@@ -2,6 +2,9 @@
 
 namespace App\Domain\Exports;
 
+use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
+use App\Domain\Exports\Kinds\CompanyData\CompanyDataExport;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Parts\Agreements\AgreementsPart;
 use App\Domain\Exports\Parts\Appointments\AppointmentsPart;
 use App\Domain\Exports\Parts\Calendar\CalendarPart;
@@ -14,10 +17,15 @@ use App\Domain\Exports\Parts\People\PeoplePart;
 use App\Domain\Exports\Parts\PriceList\PriceListPart;
 use Illuminate\Support\ServiceProvider;
 
-/** Modul exportu dat firmy (CONTEXT: Export, #71). Nová část je nový modul v `Parts/<Část>` a řádek tady. */
+/**
+ * Modul exportu dat firmy (CONTEXT: Export, #71). Nová část je nový modul v `Parts/<Část>` a řádek tady,
+ * nový druh exportu modul v `Kinds/<Druh>`.
+ */
 final class ExportsServiceProvider extends ServiceProvider
 {
     public const string PARTS = 'exports.parts';
+
+    public const string KINDS = 'exports.kinds';
 
     public function register(): void
     {
@@ -25,5 +33,7 @@ final class ExportsServiceProvider extends ServiceProvider
         // Záznamy firmy jako JSON (#1621).
         $this->app->tag([PeoplePart::class, JobsPart::class, AppointmentsPart::class, CalendarPart::class, PriceListPart::class, AgreementsPart::class, MemoriesPart::class, CostsPart::class], self::PARTS);
         ExportParts::bind($this->app, self::PARTS);
+        $this->app->tag([CompanyDataExport::class, AccountantPack::class], self::KINDS);
+        ExportKinds::bind($this->app, self::KINDS);
     }
 }

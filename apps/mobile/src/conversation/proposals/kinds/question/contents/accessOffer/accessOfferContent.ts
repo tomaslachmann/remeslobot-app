@@ -15,7 +15,8 @@ const ALLOW = 'allow';
  * v nastavení telefonu. Druh, který tohle sestavení aplikace povolit neumí (oznámení, přesměrování, chybějící nativní
  * modul), „Povolit“ nenabídne, i kdyby ho server poslal.
  */
-export const accessOfferContent: QuestionContent<'access_offer'> = (payload) => {
+export const accessOfferContent: QuestionContent<'access_offer'> = (payload, _references, _reader, assistant) => {
+  const denied = texts.denied(assistant);
   const kind = accessKindOf(payload.access)?.permission;
   const canAllow = kind?.available() === true;
 
@@ -27,10 +28,10 @@ export const accessOfferContent: QuestionContent<'access_offer'> = (payload) => 
     ...(kind && canAllow
       ? {
           beforeAnswer: async (answer) => {
-            if (answer.option === ALLOW && (await requestOrDenied(kind)) === 'denied') throw new Error(texts.denied);
+            if (answer.option === ALLOW && (await requestOrDenied(kind)) === 'denied') throw new Error(denied);
           },
         }
       : {}),
-    failureAction: { message: texts.denied, label: texts.openSettings, open: openPhoneSettings },
+    failureAction: { message: denied, label: texts.openSettings, open: openPhoneSettings },
   };
 };

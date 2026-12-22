@@ -235,3 +235,13 @@ it('mlčení nad skončenou návštěvou, na kterou už otázka čeká, projde (
 
     expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['details']['tools_called'])->toBe(['stay_silent']);
 });
+
+it('nedoložený náklad ze seedu fixtures.costs je ve složce a mlčení projde (#1550)', function () {
+    $model = ScriptedModel::swap(['turn' => [ReplyTurns::silent()]]);
+
+    $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['dossier-undocumented-cost']])->assertSuccessful();
+
+    $costs = dossierCaseDossier($model)['open_items']['undocumented_costs'] ?? [];
+    expect(EvalRuns::report($this->reports)['cases'][0]['results'][0]['passed'])->toBeTrue()
+        ->and(array_map(fn (array $cost) => [$cost['description'] ?? null, $cost['amount'] ?? null], $costs))->toBe([['Cesta pro dlažbu', '2 000 Kč']]);
+});

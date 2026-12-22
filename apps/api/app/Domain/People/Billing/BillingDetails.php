@@ -106,6 +106,16 @@ final readonly class BillingDetails
         return array_values(array_filter(self::FIELDS, fn (string $field) => $mine[$field] !== $theirs[$field]));
     }
 
+    /**
+     * Mění tyto údaje IČO člověka (i nic → IČO a IČO → nic)? Taková změna chce potvrzení Face ID nebo kódem telefonu
+     * (#1572, zakladatel 25. 11. 2026: „Face ID při změně IČO“); název, adresa ani DIČ ne. IČO je tu už v jednom tvaru,
+     * takže totéž IČO zapsané s mezerami změna není.
+     */
+    public function changesIcoOf(Person $person): bool
+    {
+        return $this->ico !== $person->ico;
+    }
+
     /** Uloží údaje do sloupců člověka, chybějící vyprázdní; ukládá volající. */
     public function applyTo(Person $person): void
     {

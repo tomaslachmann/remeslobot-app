@@ -227,18 +227,33 @@ it('předmětem přijetí je jen odeslaná verze nabídky zakázky odkazu, jinak
     'není UUID' => [fn () => 'nabidka-1'],
 ]);
 
-/** Nabídka na stránce z verze se snímkem o jedné položce za 7 000 Kč, bez databáze. */
-function portalQuoteOf(string $state, string $vatMode = 'non_payer', ?string $validUntil = null): PortalQuote
+/**
+ * Nabídka na stránce z verze se snímkem o jedné položce za 7 000 Kč, bez databáze; `$line` přepíše pole položky.
+ *
+ * @param  array<string, mixed>  $line
+ */
+function portalQuoteOf(string $state, string $vatMode = 'non_payer', ?string $validUntil = null, array $line = []): PortalQuote
 {
     $quote = new Quote(['state' => $state]);
     $quote->id = (string) Str::uuid7();
     $totals = ['payable' => 700000, 'vat' => 0, 'recap' => [['vat_mode' => $vatMode]], 'lines' => [['total' => 700000]]];
     $revision = new QuoteRevision(['currency' => 'CZK', 'valid_until' => $validUntil, 'totals' => $totals]);
     $revision->id = (string) Str::uuid7();
-    $line = ['position' => 1, 'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre'];
+    $line = ['position' => 1, 'name' => 'Pokládka vinylu', 'quantity' => '20.000', 'unit' => 'square_metre', ...$line];
 
     return PortalQuote::of($quote, $revision, [$line], LocalDate::fromString('2026-11-20'));
 }
+
+it('množství položky je číslo k přečtení s jednotkou; co verze nemá nebo aplikace nezná, chybí (#292)', function (array $line, string $quantity) {
+    expect(portalQuoteOf(Quote::SENT, line: $line)->lines[0]['quantity'])->toBe($quantity);
+})->with([
+    'celé množství' => [[], '20 m²'],
+    'desetinné s tisíci' => [['quantity' => '1000.500', 'unit' => 'metre'], '1 000,5 m'],
+    'jednotka, kterou aplikace nezná' => [['unit' => 'loket'], '20'],
+    'bez jednotky' => [['unit' => null], '20'],
+    'bez množství' => [['quantity' => null, 'unit' => 'hour'], 'h'],
+    'bez množství i jednotky' => [['quantity' => null, 'unit' => null], ''],
+]);
 
 it('bez pravdivé věty o dani stránka neřekne žádnou částku, ani u položek, a „Přijímám“ nenabídne', function (string $vatMode, bool $priced) {
     $quote = portalQuoteOf(Quote::SENT, $vatMode);

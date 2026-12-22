@@ -128,7 +128,7 @@ it('neproveditelný návrh nevznikne', function (Closure $input, string $code) {
     'chybí verze' => [fn (array $input) => array_diff_key($input, ['expected_version' => 1]), 'invalid_payload'],
     'záporná cena' => [fn (array $input) => [...$input, 'unit_price' => -1], 'invalid_payload'],
     'cena textem' => [fn (array $input) => [...$input, 'unit_price' => '380'], 'invalid_payload'],
-    'neznámý původ' => [fn (array $input) => [...$input, 'origin' => 'photo'], 'invalid_payload'],
+    'neznámý původ' => [fn (array $input) => [...$input, 'origin' => 'unknown'], 'invalid_payload'],
     'položka není UUID' => [fn (array $input) => [...$input, 'item_id' => 'x'], 'invalid_payload'],
     'položka neexistuje' => [fn (array $input) => [...$input, 'item_id' => (string) Str::uuid7()], 'invalid_payload'],
     'položka cizí firmy' => [fn (array $input, string $foreign) => [...$input, 'item_id' => $foreign], 'invalid_payload'],

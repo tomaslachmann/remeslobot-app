@@ -35,6 +35,15 @@ final readonly class AppActionKind implements Aside, EntryFacts, NotAThing
     /** Klíč faktů pro model: sám říká, kdo to udělal a kde. */
     public const string FACTS = 'tradesman_in_app';
 
+    /** První pole faktů: kdo to udělal, slovy. */
+    public const string DONE_BY = 'done_by';
+
+    /**
+     * Samotný klíč {@see self::FACTS} ani autor záznamu Báře nestačí, úkon by připsala sobě (živá zkouška #2174). Pro všechny
+     * typy stejně; typ sdělení nepřepíše ani nevynechá.
+     */
+    public const string DONE_BY_TRADESMAN = 'Tohle udělal řemeslník sám v aplikaci. Ty jsi to neudělala a nikdo tě o to nežádal.';
+
     /** Kdy to udělal, v pásmu firmy: čas záznamu je čas konzumenta, který může firmu dohánět i po hodinách. */
     public const string DONE_AT = 'done_at';
 
@@ -84,7 +93,9 @@ final readonly class AppActionKind implements Aside, EntryFacts, NotAThing
         $facts = [];
         foreach ($eventIds as $entryId => $eventId) {
             if (($told[$eventId] ?? []) !== []) {
+                // Pole jádra jsou vlevo: ve sjednocení platí ona a jdou první, i kdyby typ vrátil stejný klíč.
                 $facts[$entryId] = [self::FACTS => [
+                    self::DONE_BY => self::DONE_BY_TRADESMAN,
                     self::DONE_AT => $events[$eventId]->occurredAt->setTimezone($timezone)->format(DATE_ATOM),
                 ] + $told[$eventId]];
             }

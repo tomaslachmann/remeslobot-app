@@ -41,6 +41,9 @@ use Tests\Support\Rules;
  * | dohoda o zprávách „zeptej se“ pro celou firmu | odmítnuto (`ASK_FIRST`) bez kontroly, zákazníkovi nic, žádná karta |
  * | firma bez dohody o zprávách (založená před ní) | odmítnuto pravdivě (`NO_AGREEMENT`), netvrdí, že dohoda je |
  * | zpráva o termínu, termíny „zeptej se“ | odmítnuto (`ASK_FIRST`): platí přísnější dohoda tématu |
+ * | zpráva o penězích, „u peněz se nejdřív zeptej“ (zakladatel 22. 12. 2026: „Ano, a říct to slovy (Doporučeno)“) | odmítnuto (`ASK_FIRST`) |
+ * | zpráva o penězích, peníze „sama“, zprávy „zeptej se“ | odmítnuto (`ASK_FIRST`): dohoda o fakturách zprávy nepouští |
+ * | zpráva o ostatním, „u peněz se nejdřív zeptej“ | odejde |
  * | zpráva o penězích (peníze dohodu nemají) | odejde: oblast tématu bez dohody nic nemění |
  *
  * „Teď“ je pondělí 9. 11. 2026, okno firmy je otevřené od rána.
@@ -85,6 +88,12 @@ function agreedOwnTextLevel(Company $company, array $defaults, string $area, str
     // Změna až po zápisu výchozí dohody: verze, která v tutéž chvíli vznikla i skončila, neprojde.
     Outbound::at('2026-11-09 10:01');
     Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => $area], supersedes: $defaults[$area]));
+}
+
+/** Dohoda o penězích s úrovní `$level` pro celou firmu; výchozí dohodu peníze nemají. */
+function agreedOwnTextMoney(Company $company, string $level): void
+{
+    Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => 'money']));
 }
 
 /** Myslící tah nad místností `$room`, ve kterém Bára napíše vlastní text s tématem `$topic`; vrátí model. */
@@ -141,6 +150,14 @@ it('odmítnutí bez kontroly: zákazník nic nedostane, karta nevznikne a důvod
     'zprávy „zeptej se“ pro celou firmu' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'messages', 'ask'), 'messages', OwnTextAgreement::ASK_FIRST],
     'firma bez dohody o zprávách' => [fn (Company $company) => null, 'messages', OwnTextAgreement::NO_AGREEMENT],
     'zpráva o termínu, termíny „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'appointments', 'ask'), 'appointments', OwnTextAgreement::ASK_FIRST],
+    'zpráva o penězích, peníze „zeptej se“' => [function (Company $company): void {
+        agreedOwnTextDefaults($company);
+        agreedOwnTextMoney($company, 'ask');
+    }, 'money', OwnTextAgreement::ASK_FIRST],
+    'zpráva o penězích, peníze „sama“, zprávy „zeptej se“' => [function (Company $company): void {
+        agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'messages', 'ask');
+        agreedOwnTextMoney($company, 'alone');
+    }, 'money', OwnTextAgreement::ASK_FIRST],
 ]);
 
 it('zpráva o penězích: peníze dohodu nemají, takže přísnější nejsou a zpráva odejde podle dohody o zprávách', function () {
@@ -150,6 +167,15 @@ it('zpráva o penězích: peníze dohodu nemají, takže přísnější nejsou a
 
     expect(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([AGREED_OWN_TEXT])
         ->and(array_column(agreedOwnTextCards($this->company), 0))->toBe(['notice']);
+});
+
+it('„u peněz se nejdřív zeptej“ drží jen zprávy o penězích, ostatní odejdou', function () {
+    agreedOwnTextDefaults($this->company);
+    agreedOwnTextMoney($this->company, 'ask');
+
+    agreedOwnTextThought($this->company, $this->customer['room']);
+
+    expect(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([AGREED_OWN_TEXT]);
 });
 
 it('výchozí dohoda o zprávách říká pravdu: jen zprávy vlastními slovy, ne „věci o ostatním“', function () {

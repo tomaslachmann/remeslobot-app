@@ -1,5 +1,6 @@
 import type { ConversationDay } from '@/conversation/conversationSource';
 import { dayBefore, shortDateOf } from '@/time/calendar/calendarDates';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /** Nepřítomnost z hlavičky dne rozhovoru (#1607); `null`: řemeslník dnes pryč není. */
 export type Absence = ConversationDay['absence'];
@@ -16,5 +17,5 @@ export const absenceTexts = {
   subtitle: (absence: NonNullable<Absence>) => `jsi pryč do ${lastDayOf(absence)}`,
   end: 'Ukončit',
   endLabel: 'Ukončit nepřítomnost',
-  endHint: 'Pošle Báře zprávu, že jsi zpátky.',
+  endHint: ({ forms }: Assistant) => `Pošle ${forms.dative} zprávu, že jsi zpátky.`,
 };

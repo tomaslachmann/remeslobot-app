@@ -65,6 +65,16 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
+it('„doklad nemám“ se zapíše i zruší a událost ho nese v payloadu verze 2 (#1550)', function () {
+    $cost = $this->turns->spoken(200000);
+
+    expect(($this->correct)($cost, noReceipt: true)->ok())->toBeTrue()
+        ->and(($this->correct)($cost, noReceipt: true)->data['unchanged'] ?? null)->toBeTrue()
+        ->and(($this->correct)($cost, noReceipt: false)->ok())->toBeTrue()
+        ->and(array_map(fn (array $payload) => [$payload['fields'], $payload['no_receipt']], ($this->events)()))->toBe([[['no_receipt'], true], [['no_receipt'], false]])
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('domain_events')->where('type', 'cost.corrected')->distinct()->pluck('schema_version')->all()))->toBe([2]);
+});
+
 it('opraví částku a přepočítá součet zakázky; událost nese starou i novou částku', function () {
     $cost = $this->turns->spoken(200000, 'cesta k Novákovi');
     $this->turns->spoken(30000, 'materiál');
@@ -78,7 +88,7 @@ it('opraví částku a přepočítá součet zakázky; událost nese starou i no
         ->and(($this->row)($cost))->toMatchArray(['total' => 250000, 'description' => 'cesta k Novákovi', 'version' => 2])
         ->and(($this->spent)($job))->toBe(280000)
         ->and(($this->events)())->toEqual([[
-            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk', 'previous_job_id' => $job, 'job_id' => $job, 'cost_only' => false,
+            'fields' => ['total'], 'previous_total' => 200000, 'total' => 250000, 'currency' => 'czk', 'previous_job_id' => $job, 'job_id' => $job, 'cost_only' => false, 'no_receipt' => false,
         ]]);
 });
 

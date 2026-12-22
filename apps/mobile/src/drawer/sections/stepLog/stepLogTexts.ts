@@ -9,6 +9,9 @@ type NameForms = NonNullable<NonNullable<components['schemas']['DrawerStepResour
 /** Počet kroků („1 krok“, „11 kroků“); nula je „zatím žádný“. */
 const steps = (count: number) => countForm(count, { zero: 'zatím žádný', one: 'krok', few: 'kroky', many: 'kroků' });
 
+/** Čím krok jde pojmenovat, vše z výčtů kontraktu (#1979): příkaz, změna, zpráva a druh návrhu. Překlep shodí kontrolu typů. */
+type SubjectKey = components['schemas']['CommandName'] | components['schemas']['StepChange'] | 'message' | 'approval' | 'question' | 'notice';
+
 /** Název kroku bez jména a se jménem v pádě, který věta chce. */
 const subject = (plain: string, named: (forms: NameForms) => string) => ({ plain, named });
 
@@ -87,7 +90,7 @@ export const stepLogTexts = {
     /** Export dat firmy (#71); název je doslova ze story #72, rozhodnutí zakladatele 22. 12. 2026. */
     data_exported: subject('Připravila jsem export', () => 'Připravila jsem export'),
     cost_restored: subject('Obnovení nákladu', () => 'Obnovení nákladu'),
-  },
+  } satisfies Partial<Record<SubjectKey, ReturnType<typeof subject>>>,
   /** Náklad kroku je teď jinak, než ho krok nechal (třeba po „Vrátit“, #1549): druhý řádek to řekne místo „udělala sama“. */
   costNow: { cancelled: 'náklad je teď zrušený', valid: 'náklad teď zase platí', receiptDetached: 'účtenka je teď od nákladu odpojená' },
   /** Co čtečka ohlásí po vrácení kroku (ne zprávy) podle změny kroku; jiná změna jen „Vráceno.“. */

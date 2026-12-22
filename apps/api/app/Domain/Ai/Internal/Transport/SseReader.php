@@ -2,12 +2,14 @@
 
 namespace App\Domain\Ai\Internal\Transport;
 
+use App\Domain\Ai\Internal\JsonObject;
 use Generator;
 use Psr\Http\Message\StreamInterface;
 
 /**
  * Čte Server-Sent Events z těla HTTP odpovědi po kouscích, jak přicházejí. Komentáře
- * a neznámá pole přeskočí; událost bez dat nevydá.
+ * a neznámá pole přeskočí; událost bez dat nevydá. Událost, kterou konec těla uťal uprostřed dat,
+ * zahodí: stream pak skončí jako useknutý, ne chybou neplatného JSON.
  */
 final class SseReader
 {
@@ -37,7 +39,9 @@ final class SseReader
                 $buffer = substr($buffer, $end + 1);
 
                 if ($line === '') {
-                    if ($data !== []) {
+                    // Prázdný řádek doplněný na konci těla: ukončí jen událost, jejíž data došla celá.
+                    $cut = $eof && $buffer === '' && ! JsonObject::isComplete(implode("\n", $data));
+                    if ($data !== [] && ! $cut) {
                         yield new SseEvent($event ?? 'message', implode("\n", $data));
                     }
                     [$event, $data] = [null, []];

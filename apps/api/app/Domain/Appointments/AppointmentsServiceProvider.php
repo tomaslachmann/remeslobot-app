@@ -33,6 +33,7 @@ use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Parties\Party;
 use App\Domain\Appointments\Parties\System\SystemParty;
 use App\Domain\Appointments\Parties\Tradesman\TradesmanParty;
+use App\Domain\Appointments\PersonErasure\AppointmentsErasureStep;
 use App\Domain\Appointments\Rechecks\SlotsStillFree\SlotsStillFreeRecheck;
 use App\Domain\Appointments\Rechecks\StillAgreed\StillAgreedRecheck;
 use App\Domain\Appointments\Rechecks\StillAwaiting\StillAwaitingRecheck;
@@ -49,6 +50,7 @@ use App\Domain\Appointments\Timers\Timer;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Calendar\Sources\AppointmentSource;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
@@ -92,6 +94,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
         ], EventsServiceProvider::CONSUMERS);
         // Změnu termínu oznámí myšlení; jen podnět, ke kterému myšlení nedojde, oznámí kód (review #1344 S1).
         $this->app->tag([SkippedChangeNotice::class], EventsServiceProvider::SKIPPED_CUE_COVERS);
+        $this->app->tag([AppointmentsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
         $this->app->tag([StillAgreedRecheck::class, StillAwaitingRecheck::class, SlotsStillFreeRecheck::class], RoomsServiceProvider::RECHECKS);
         // Šablony zpráv k termínům jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([

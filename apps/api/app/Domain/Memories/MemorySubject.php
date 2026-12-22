@@ -48,7 +48,7 @@ enum MemorySubject: string
     {
         $found = match ($this) {
             self::Person => UnmergedPerson::share($id)->exists,
-            self::Job => self::jobOfLivingCustomer($id),
+            self::Job => JobCustomer::shareForText($id)->exists,
             self::Tradesman => Membership::activeFor($id) !== null,
             self::None => false,
         };
@@ -56,13 +56,5 @@ enum MemorySubject: string
         if (! $found) {
             throw new ModelNotFoundException("Subjekt paměti ({$this->value}) ve firmě není.");
         }
-    }
-
-    /** @throws Rejection */
-    private static function jobOfLivingCustomer(string $id): bool
-    {
-        JobCustomer::refuseErased($id);
-
-        return true;
     }
 }

@@ -16,6 +16,7 @@ use App\Domain\Jobs\Events\JobSiteSet;
 use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobCustomerRoom;
 use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobsServiceProvider;
@@ -93,6 +94,11 @@ final class JobRecords
     ): array {
         [$reason, $note] = self::closing($status, $closeReason, $closeNote);
         $previous = $job->status;
+        // Uzavřenou zakázku vymazaného zákazníka (#296) už nic neotevře.
+        $policy = app(JobStatusPolicy::class);
+        if ($policy->isTerminal($previous) && ! $policy->isTerminal($status)) {
+            JobCustomer::refuseReopening($job);
+        }
 
         $job->fill([
             'status' => $status,

@@ -1,11 +1,9 @@
 import type { ApiClient } from '@remeslobot/contracts';
 import type { RequestKey } from '@/api/idempotency/RequestKey';
 import { rejected, rejectionOf, type Rejected, type Rejection } from '@/api/rejection';
+import type { SentCode } from '@/signIn/code/CodeStep';
 
-/** Odeslaný kód: za kolik sekund jde poslat znovu a kolik má číslic (délku zná jen server, #438). */
-export type SentPhoneCode = { resendAfter: number; codeLength: number };
-
-export type PhoneCodeSent = { status: 'sent' } & SentPhoneCode;
+export type PhoneCodeSent = { status: 'sent' } & SentCode;
 
 /**
  * Server odmítl číslo samo (422: neplatný vstup `phone`, `invalid_phone`, `unsupported_phone`, `invalid_utf8`).

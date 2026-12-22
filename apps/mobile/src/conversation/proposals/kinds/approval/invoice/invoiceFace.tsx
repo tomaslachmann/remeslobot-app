@@ -8,6 +8,7 @@ import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { countForm } from '@/text/countForm';
 import { amountOf, ibanOf } from '@/text/figures';
 import { channelKinds, channelNamed } from '@/ui/conversation/channel/channelKinds';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 
 const texts = proposalTexts.invoice;
 
@@ -27,15 +28,17 @@ function reasonsOf(value: unknown): readonly string[] | undefined {
 }
 
 /** Proč faktura neodejde: server posílá v `preview.unsent` kód řetězcem (`customer_refused`, `no_contact`); čte se i objekt s `code`. */
-function unsentText(unsent: unknown): string {
+function unsentText(unsent: unknown, assistant: Assistant): string {
   const code = typeof unsent === 'string' ? unsent : textOf(objectOf(unsent)?.code);
 
-  return code !== undefined && Object.hasOwn(texts.unsentReasons, code) ? texts.unsentReasons[code]! : texts.unsent;
+  const reasons = texts.unsentReasons(assistant);
+
+  return code !== undefined && Object.hasOwn(reasons, code) ? reasons[code]! : texts.unsent;
 }
 
 /** Kanál, kterým faktura po schválení odejde; bez kanálu se jen vystaví. Kanál, který aplikace nezná, řádek nemá. */
-function channelOf(channel: unknown, unsent: unknown): DocumentFigure[] {
-  if (channel === null) return [{ label: texts.channel, value: unsentText(unsent) }];
+function channelOf(channel: unknown, unsent: unknown, assistant: Assistant): DocumentFigure[] {
+  if (channel === null) return [{ label: texts.channel, value: unsentText(unsent, assistant) }];
   const name = typeof channel === 'string' ? channelNamed(channel) : undefined;
 
   return figure(texts.channel, name && channelKinds[name].label);
@@ -64,7 +67,7 @@ function addressOf(address: Json | undefined): string | undefined {
  * karta ukáže pod důvody (jednou, nahoře). Náhled, který tahle verze aplikace nepřečte, karta neukáže a schválit nejde:
  * souhlas s něčím, co nejde přečíst, nesmí být na jedno ťuknutí. Celý náhled (údaje odběratele nad jméno, účet, součty) je po podržení a ukáže jen to, co karta nahoře neříká.
  */
-export function invoiceFace(input: ProposalAnswer): CommandFace {
+export function invoiceFace(input: ProposalAnswer, assistant: Assistant): CommandFace {
   const preview = objectOf(input.preview);
   const { payable } = input;
   const figures = preview && isAmount(payable) ? documentFigures(preview, payable) : undefined;
@@ -88,7 +91,7 @@ export function invoiceFace(input: ProposalAnswer): CommandFace {
   return {
     card: {
       spoken: texts.spoken(name, countForm(figures.lines.length, proposalTexts.document.items), value),
-      lead: figureList([{ label: texts.buyer, value: name }, ...channelOf(input.channel, preview.unsent), ...payment]),
+      lead: figureList([{ label: texts.buyer, value: name }, ...channelOf(input.channel, preview.unsent, assistant), ...payment]),
       ...(notes.reasons.length > 0 ? { text: { title: notes.title, body: notes.reasons.join('\n') } } : {}),
       rows: [<EditableLines key="lines" figures={figures} sections={sections} editable={editableOf(input)} />],
       total: { label: texts.payable, value },

@@ -15,7 +15,10 @@ use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
+use App\Domain\Documents\Drafts\Sources\BilledCosts;
+use App\Domain\Documents\Drafts\Sources\DraftLineSources;
 use App\Domain\Documents\Drafts\Sources\KeptSources;
+use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Seal\Seal;
 use App\Domain\Documents\Seal\SealChain;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
@@ -144,17 +147,20 @@ it('náklad cizí firmy je neznámý náklad', function () {
     expect(DraftRevisions::revise($this->company, $this->draft, 1, [sourcedLine($foreign, null)])->rejectionCode(''))->toBe('unknown_cost');
 });
 
-it('náklad v jiném konceptu ani na vystaveném dokladu znovu přeúčtovat nejde', function () {
+it('táž položka účtenky ani celý náklad jinde přeúčtovat nejde; výsledek řekne kde (po položkách, #1465)', function () {
     $other = DocumentDrafts::create($this->company, job: $this->job);
     DraftRevisions::revise($this->company, $other, 1, [sourcedLine($this->cost, $this->receiptLines[0])]);
 
-    $inDraft = DraftRevisions::revise($this->company, $this->draft, 1, [sourcedLine($this->cost, $this->receiptLines[1])]);
+    $inDraft = DraftRevisions::revise($this->company, $this->draft, 1, [sourcedLine($this->cost, $this->receiptLines[0])]);
     expect(Issuing::run($this->company, Issuing::action($this->company, $other))->ok())->toBeTrue();
     $issued = DraftRevisions::revise($this->company, $this->draft, 1, [DraftRevisions::line(), sourcedLine($this->cost, null)]);
+    $number = CompanyContext::run($this->company->id, fn () => IssuedPayment::numberOf(Document::query()->findOrFail($other)));
 
     expect($inDraft->rejectionCode(''))->toBe('cost_already_billed')
+        ->and($inDraft->reason)->toBe(sprintf(DraftLineSources::RECEIPT_LINE_BILLED, BilledCosts::IN_DRAFT))
         ->and($inDraft->data)->toMatchArray(['document_id' => $other, 'issued' => false, 'line' => 1])
         ->and($issued->rejectionCode(''))->toBe('cost_already_billed')
+        ->and($issued->reason)->toBe(sprintf(DraftLineSources::COST_BILLED, sprintf(BilledCosts::ON_INVOICE, $number)))
         ->and($issued->data)->toMatchArray(['document_id' => $other, 'issued' => true, 'line' => 2]);
 });
 
@@ -197,7 +203,7 @@ it('úprava na kartě zdroj nesmaže: karta ho nenese a zůstane z položky konc
         ->and($edited[0]->changedFields($stored[0]))->not->toContain(DraftLine::SOURCE);
 });
 
-it('úprava větou zdroj neopisuje: koncept ho Báře řekne lidsky a nová položka ze zdroje ho z volání nese', function () {
+it('úprava větou zdroj neopisuje: koncept ho Báře řekne lidsky a nová položka ze zdroje nese náklad z volání a položku účtenky podle čísla', function () {
     DraftRevisions::revise($this->company, $this->draft, 1, [DraftRevisions::line(), sourcedLine($this->cost, $this->receiptLines[0])]);
     $facts = CompanyContext::run($this->company->id, fn () => InvoiceDraftFacts::of(Document::query()->findOrFail($this->draft)));
     $json = json_decode(substr($facts, strlen(InvoiceDraftFacts::PREFIX), strpos($facts, '}]}') + 3 - strlen(InvoiceDraftFacts::PREFIX)), true);
@@ -205,9 +211,9 @@ it('úprava větou zdroj neopisuje: koncept ho Báře řekne lidsky a nová polo
     $item = PriceList::confirmedItem($this->company, 'Lepidlo flex', 45000, $this->owner);
 
     $said = CompanyContext::run($this->company->id, fn () => SaidInvoiceLines::from([
-        ['name' => 'Lepidlo', 'quantity' => '1', 'unit' => 'piece', 'unit_price' => 480, 'price_list_item_id' => null, 'vat_code' => null, 'cost_id' => $this->cost, 'receipt_line_id' => $this->receiptLines[0]],
-        ['name' => 'Lepidlo flex', 'quantity' => '1', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $item, 'vat_code' => null, 'cost_id' => $this->cost, 'receipt_line_id' => $this->receiptLines[1]],
-        ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 500, 'price_list_item_id' => null, 'vat_code' => null, 'cost_id' => null, 'receipt_line_id' => null],
+        ['name' => 'Lepidlo', 'quantity' => '1', 'unit' => 'piece', 'unit_price' => 480, 'price_list_item_id' => null, 'vat_code' => null, 'cost_id' => $this->cost, 'receipt_item' => 1],
+        ['name' => 'Lepidlo flex', 'quantity' => '1', 'unit' => null, 'unit_price' => null, 'price_list_item_id' => $item, 'vat_code' => null, 'cost_id' => "costs/{$this->cost}", 'receipt_item' => 2],
+        ['name' => 'Doprava', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 500, 'price_list_item_id' => null, 'vat_code' => null, 'cost_id' => null, 'receipt_item' => null],
     ]));
 
     expect($json['lines'][0])->not->toHaveKey('from')
@@ -216,7 +222,8 @@ it('úprava větou zdroj neopisuje: koncept ho Báře řekne lidsky a nová polo
         ->and([$said[0]->sourceCostId, $said[0]->sourceReceiptLineId])->toBe([$this->cost, $this->receiptLines[0]])
         ->and([$said[1]->sourceCostId, $said[1]->sourceReceiptLineId, $said[1]->priceListItemId])->toBe([$this->cost, $this->receiptLines[1], $item])
         ->and([$said[2]->sourceCostId, $said[2]->sourceReceiptLineId])->toBe([null, null])
-        ->and(array_keys(SaidInvoiceLines::schema(sourced: true)['properties']))->toContain('cost_id', 'receipt_line_id')
+        ->and(array_keys(SaidInvoiceLines::schema(sourced: true)['properties']))->toContain('cost_id', 'receipt_item')
+        ->and(array_keys(SaidInvoiceLines::schema(sourced: true)['properties']))->not->toContain('receipt_line_id')
         ->and(array_keys(SaidInvoiceLines::schema()['properties']))->not->toContain('cost_id');
 });
 
@@ -256,9 +263,7 @@ it('zdroj nepřeskočí na jinou položku téhož názvu: „první dlažbu sma�
 
     expect($result->ok())->toBeTrue($result->reason ?? '')
         ->and(draftSources($this))->toBe([['Dlažba', $second, $secondLines[0]]])
-        ->and($said)->toContain('Dlažba, 1 ')
-        ->and($said)->toContain(', položka z účtenky Hornbach Brno')
-        ->and($said)->not->toContain('už není vedená');
+        ->and($said)->toBe(sprintf(ReplacedLines::RELEASED, 'Položka z účtenky Hornbach Brno', 'Dlažba'));
 });
 
 it('zdroj, který nejde přiřadit jednoznačně, se nepřilepí: zmizí a Bára se to dozví', function () {
@@ -304,7 +309,8 @@ it('zdroj se nepřilepí na dvojče bez zdroje: „vyhoď pokládku a druhé lep
     expect($result->ok())->toBeTrue($result->reason ?? '')
         ->and($kept[0]->sourceCostId)->toBeNull()
         ->and(draftSources($this))->toBe([['Lepidlo', null, null]])
-        ->and($said)->toContain('Lepidlo, 1 ks × 450 Kč, položka z účtenky Hornbach Brno');
+        ->and($said)->toContain(sprintf(ReplacedLines::RELEASED, 'Položka z účtenky Hornbach Brno', 'Lepidlo'))
+        ->and($said)->not->toContain('Lepidlo, 1 ks');
 });
 
 it('zdroj jen s nákladem se nezdvojí a druhý běh párování nic nezmění', function () {

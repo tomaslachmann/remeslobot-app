@@ -162,7 +162,7 @@ it('filtruje zakázku, režii, stav s dokladem a měnu a hledá v popisu, dodava
         ->and(fn () => ($this->list)(['currency' => 'koruny']))->toThrow(Rejection::class, 'takhle filtrovat nejde');
 });
 
-it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje a adresu zakázky', function () {
+it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje, adresu zakázky a položky účtenky (#1465)', function () {
     expect(($this->read)($this->hornbach))->toBe([
         'address' => "costs/{$this->hornbach}",
         'cost_id' => $this->hornbach,
@@ -177,6 +177,8 @@ it('přečtený náklad nese cost_id, peníze, doklad, nejasné údaje a adresu 
         'cost_state' => 'complete',
         'unclear' => [],
         'job' => "jobs/{$this->scene->jobId}",
+        'receipt_items' => [],
+        'rebilled' => null,
     ])->and(($this->read)($this->phone))->toHaveKey('job', null);
 });
 

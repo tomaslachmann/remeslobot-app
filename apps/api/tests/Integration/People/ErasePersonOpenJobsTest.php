@@ -15,6 +15,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
@@ -41,6 +42,7 @@ use Tests\Support\Quotes;
  * | domluvený termín, který už začal | beze změny |
  * | odeslaná nabídka, i u zrušené zakázky | odmítnutá; koncept zůstane |
  * | zakázka, kde je jen kontaktní osobou, a její termín | beze změny |
+ * | znovuotevření zavřené zakázky, i odesláním nabídky | `person_erased` |
  * | zpráva zákazníkovi, karta, otázka, oznámení, zamyšlení Hlídače | nevznikne žádné, ani později z časovačů |
  */
 uses(CleanDatabase::class);
@@ -202,6 +204,21 @@ it('zákazník nedostane žádnou zprávu a řemeslník žádnou kartu ani zamy�
         ->and($new)->not->toBeEmpty()
         ->and($new->map(fn (AssistantCue $cue) => [$cue->status, $cue->drop_reason])->unique()->values()->all())->toBe([[CueStatus::Dropped, CueDropReason::SubjectClosed]]);
 })->with('kdo maže');
+
+it('uzavřenou zakázku vymazaného znovu neotevře řemeslník ani odeslaná nabídka', function () {
+    $scene = Appointments::scene();
+    $draft = draftErasureQuote($scene, $scene->jobId);
+    eraseSceneCustomer($scene);
+    $job = Jobs::load($scene->company, $scene->jobId);
+
+    $reopened = Jobs::asTradesman($scene->company, new OverrideJobStatus($job->id, JobStatus::Enquiry, $job->version));
+    $sent = Quotes::run($scene->company, SendQuote::direct($draft, Quotes::load($scene->company, $draft)->version));
+
+    expect($reopened->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
+        ->and($sent->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
+        ->and(Quotes::load($scene->company, $draft)->state)->toBe(Quote::DRAFT)
+        ->and(Jobs::load($scene->company, $job->id)->only(['status', 'version']))->toBe(['status' => JobStatus::Lost, 'version' => $job->version]);
+});
 
 it('nad dokončenou zakázkou vymazaného se Bára nezamýšlí', function () {
     $scene = Appointments::scene();

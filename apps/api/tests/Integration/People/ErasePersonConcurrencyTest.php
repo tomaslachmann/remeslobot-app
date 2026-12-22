@@ -1,7 +1,12 @@
 <?php
 
+use App\Domain\Calendar\AppointmentState;
 use App\Support\Tenancy\Connections;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -11,7 +16,7 @@ use Tests\Support\People;
 use Tests\Support\Rules;
 
 /*
- * Souběh výmazu člověka (#296, díly A, B a B2), skutečné transakce.
+ * Souběh výmazu člověka (#296, díly A až B4), skutečné transakce.
  *
  * | Souběh | Výsledek |
  * |---|---|
@@ -20,7 +25,9 @@ use Tests\Support\Rules;
  * | vložení s cizím klíčem na člověka drží jeho řádek | výmaz počká |
  * | paměť k zakázce nebo dohoda během výmazu | počká a skončí `person_erased` |
  * | adresa, název nebo dohoda zakázky během výmazu zákazníka | počká a skončí `person_erased` |
- * | adresa zakázky, která mezitím přešla na vymazaného | konflikt, nic se nezapíše |
+ * | adresa, dohoda nebo paměť zakázky, která mezitím přešla na vymazaného | konflikt, nic se nezapíše |
+ * | nový termín zakázky během výmazu zákazníka | počká a skončí `job_closed` |
+ * | přesun termínu, který vznikne, zatímco výmaz čeká na původní termín | výmaz ho uvidí a uvolní |
  * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
  * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
  */
@@ -40,6 +47,8 @@ const ERASURE_SCRIPT = <<<'PHP'
         'job_agree' => new App\Domain\Rules\Actions\AgreeRule('free', 'job', $argv[4], 'Paní Horákové vykej.', 'sentence'),
         'job_site' => new App\Domain\Jobs\Actions\SetJobSite($argv[4], 'Lipová 12, Kolín'),
         'job_title' => new App\Domain\Jobs\Actions\RenameJob($argv[4], 'Koupelna Horáková', 1),
+        'job_hold' => new App\Domain\Appointments\Actions\HoldAppointment($argv[4], '0190a000-0000-7000-8000-000000000001', App\Domain\Calendar\AppointmentKind::Survey, [new App\Support\Time\TimeRange(new DateTimeImmutable('2027-03-01 09:00'), new DateTimeImmutable('2027-03-01 10:00'))]),
+        'job_visit' => new App\Domain\Appointments\Actions\RecordAgreedAppointment($argv[4], App\Domain\Calendar\AppointmentKind::Survey, [new App\Support\Time\TimeRange(new DateTimeImmutable('2027-03-01 09:00'), new DateTimeImmutable('2027-03-01 10:00'))]),
         'job_memory' => new App\Domain\Memories\Actions\RememberMemory('job', $argv[4], 'fact', 'Klíče pod rohožkou.', 'said'),
     };
     $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], '0190a000-0000-7000-8000-000000000001'), $action);
@@ -195,17 +204,53 @@ it('adresa, název a dohoda zakázky souběžné s výmazem zákazníka počkaj�
         ->and(Jobs::load($company, $job)->only(['title', 'job_site_address', 'version']))->toBe(['title' => 'Koupelna', 'job_site_address' => null, 'version' => 1]);
 });
 
-it('adresa zakázky, která mezitím přešla na vymazaného zákazníka, se nezapíše', function () {
+it('adresa, dohoda ani paměť zakázky, která mezitím přešla na vymazaného zákazníka, se nezapíše', function () {
     [$company] = Companies::two();
     $job = Jobs::create($company, $id = People::create($company, 'Petr Malý', '+420777000222'), 'Koupelna');
     $erased = People::create($company, 'Jana Horáková', '+420777000111');
 
     // Zápis už přečetl a zamkl původního zákazníka a čeká na zakázku, kterou převádí `ChangeJobCustomer`.
-    $results = erasureRace($company->id, $id, ['job_site'], function ($owner) use ($job, $erased): void {
+    $results = erasureRace($company->id, $id, ['job_site', 'job_agree', 'job_memory'], function ($owner) use ($job, $erased): void {
         $owner->table('persons')->where('id', $erased)->update(['display_name' => null, 'erased_at' => now()]);
         $owner->table('jobs')->where('id', $job)->update(['customer_person_id' => $erased]);
     }, $job);
 
-    expect(array_column($results, 'outcome'))->toBe(['conflict'])
-        ->and(Jobs::load($company, $job)->job_site_address)->toBeNull();
+    $owner = DB::connection(Connections::OWNER);
+    expect(array_column($results, 'outcome'))->toBe(['conflict', 'conflict', 'conflict'])
+        ->and(Jobs::load($company, $job)->job_site_address)->toBeNull()
+        ->and($owner->table('rule_versions')->count())->toBe(0)
+        ->and($owner->table('memories')->count())->toBe(0);
+});
+
+it('nový termín zakázky souběžný s výmazem zákazníka počká a nevznikne', function () {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($company, $id);
+
+    $results = erasureRace($company->id, $id, ['job_hold', 'job_visit'], function ($owner) use ($id, $job): void {
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        $owner->table('jobs')->where('id', $job)->update(['status' => 'lost', 'close_reason' => 'other']);
+    }, $job);
+
+    expect(array_column($results, 'code'))->toBe(['job_closed', 'job_closed'])
+        ->and(DB::connection(Connections::OWNER)->table('appointments')->count())->toBe(0);
+});
+
+it('přesun, který vznikl, zatímco výmaz čekal na původní termín, výmaz také uvolní', function () {
+    $scene = Appointments::scene();
+    $start = CarbonImmutable::now(Appointments::TIMEZONE)->addWeeks(2)->startOfWeek()->setTime(9, 0);
+    $original = $scene->agreed(new TimeRange($start, $start->addHour()));
+    $reschedule = (string) Str::uuid7();
+
+    $results = erasureRace($scene->company->id, $scene->customerId, ['erase'],
+        fn ($owner) => $owner->select('select id from appointments where id = ? for no key update', [$original]),
+        whileWaiting: fn ($owner) => $owner->insert(<<<'SQL'
+            insert into appointments select (jsonb_populate_record(a, jsonb_build_object(
+                'id', ?::text, 'state', 'awaiting_customer', 'replaces_appointment_id', a.id, 'hold_expires_at', now() + interval '1 day', 'timer', null, 'timer_at', null
+            ))).* from appointments a where a.id = ?
+            SQL, [$reschedule, $original]));
+
+    expect(array_column($results, 'outcome'))->toBe(['ok'])
+        ->and($scene->load($original)->state)->toBe(AppointmentState::Cancelled)
+        ->and($scene->load($reschedule)->state)->toBe(AppointmentState::Released);
 });

@@ -114,7 +114,8 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
     public function guide(): string
     {
         return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah (forbids false); '
-            .'volitelně jen v jedné oblasti (topic: '.implode(', ', array_map(fn (string $area) => "{$area} = zprávy {$this->areas->about($area)}", $this->areas->names())).').';
+            .'volitelně jen v jedné oblasti (topic: '.implode(', ', array_map(fn (string $area) => "{$area} = zprávy {$this->areas->about($area)}", $this->areas->names())).'). '
+            .'Odpovědí na zprávy zákazníků se netýká.';
     }
 
     /**

@@ -146,6 +146,18 @@ it('„Porady dělej v šest a v pět“: čas porad pro celou firmu', function 
         ->and(Rules::inEffect($this->scene->company, 'briefing_time', new RuleTarget)?->params)->toEqual(['morning' => '06:00', 'evening' => '17:00']);
 });
 
+it('„Než zákazníkovi odpovíš, ukaž mi to“: karta nahradí výchozí dohodu a po „ano“ platí „napřed ukaž“ (#1446)', function () {
+    Rules::agree($this->scene->company, 'customer_replies', 'company', null, Rules::COMPOSED, ['show_first' => false], origin: 'default');
+
+    ($this->replace)('Než zákazníkovi odpovíš, ukaž mi to.', ['kind' => 'customer_replies', 'sentence' => 'Odpovědi mi napřed ukaž.', 'scope' => 'company', 'params' => ['show_first' => true]]);
+    $cards = ($this->cards)();
+    ($this->approve)();
+
+    expect($cards)->toHaveCount(1)
+        ->and($cards[0]['payload']['text'])->toBe('Mám se tím řídit? „Odpovědi zákazníkům mi napřed ukaž.“ Nahradí dohodu „Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.“ Platí pro: celá firma.')
+        ->and(Rules::inEffect($this->scene->company, 'customer_replies', new RuleTarget)?->params)->toBe(['show_first' => true]);
+});
+
 it('zákaz na zakázce jde navrhnout, zrušení zákazu na zakázce do #137 ne', function (bool $forbids, ?string $outcome) {
     $job = Jobs::create($this->scene->company, $this->scene->customerId);
 
@@ -402,9 +414,9 @@ it('nabídka z pozorování u vynuceného druhu: Bára dostane proč, karta nevz
 it('schéma nabízí params s vlastnostmi obou druhů a pokynem doptat se; porady jen pro firmu s výchozími časy', function () {
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
-    expect(array_keys($schema['properties']['params']['properties']))->toBe(['forbids', 'topic', 'level', 'area', 'morning', 'evening'])
+    expect(array_keys($schema['properties']['params']['properties']))->toBe(['forbids', 'topic', 'level', 'area', 'morning', 'evening', 'show_first'])
         ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack'])
-        ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, briefing_time')->toContain('zeptej se ho')
+        ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, briefing_time, customer_replies')->toContain('zeptej se ho')
         ->and($schema['properties']['kind']['description'])->toContain('money = zprávy o penězích')->toContain('jen pro celou firmu (scope company)')->toContain('ráno v 07:00 a večer v 18:00');
 });
 

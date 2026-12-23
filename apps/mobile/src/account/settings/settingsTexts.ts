@@ -1,4 +1,4 @@
-import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
+import { assistantSays, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /**
  * Texty oddílu Nastavení v Účtu (#1062, story #75). Tykání. Oddíl je jen ke čtení; změna jde větou Báře
@@ -12,7 +12,11 @@ export const settingsTexts = {
   change: 'Změnit',
   changeSpoken: ({ forms }: Assistant) => `Změnit nastavení přes ${forms.accusative}`,
 
+  /** Hlas dvojice jméno a hlas (#1649) podle rodu z API: ženská dvojice má ženský hlas, mužská mužský. */
+  voice: assistantSays('ženský hlas', 'mužský hlas'),
+
   fields: {
+    assistant: 'Jméno a hlas',
     address: 'Oslovení',
     salutation: 'Oslovení v rozhovoru',
     nameForms: 'Tvary jména (2., 3., 4. a 7. pád)',

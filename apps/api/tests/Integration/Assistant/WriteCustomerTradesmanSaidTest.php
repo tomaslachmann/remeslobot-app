@@ -293,8 +293,8 @@ it('táž věta řemeslníka přes write_customer, zrušení i nabídku termínu
         Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Zkusíme to jinak.']);
         $checks[$tool] = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
     }
-    // Jeho zpráva tohoto tahu: dřívější z předchozích kol smyčky se u nástrojů liší.
-    $words = fn (Prompt $check): array => array_column(array_filter(wcsSaid(ReplyTurns::checkInput($check)['facts']), fn (array $fact): bool => $fact['content'][TradesmanSaid::CURRENT]), 'content');
+    // Jeho poslední zpráva, ta s pokynem: dřívější z předchozích kol smyčky se u nástrojů liší.
+    $words = fn (Prompt $check): array => array_column(array_slice(wcsSaid(ReplyTurns::checkInput($check)['facts']), -1), 'content');
     $kinds = fn (Prompt $check): array => collect(ReplyTurns::checkInput($check)['facts'])->pluck('kind')->unique()->sort()->values()->all();
 
     expect(array_map(fn (array $prompts) => count($prompts), $checks))->toBe(array_fill_keys(array_keys($calls), 1))

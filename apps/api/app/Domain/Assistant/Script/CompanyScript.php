@@ -48,10 +48,10 @@ final readonly class CompanyScript implements Script
 
             return [$worker, $worker === null ? [null] : $this->jobs->placeIds((string) $personId), DayNeighbours::ownOffers($personId)];
         });
-        // Dva termíny jako ve vizi (vize-v4: „nabídne dva termíny jen z kalendáře“). Volá síť, proto mimo transakci.
+        // Dva termíny jako ve vizi (vize-v4), z kalendáře a s cestou řemeslníka (#143). Volá síť, proto mimo transakci.
         $slots = $worker === null ? [] : $this->times->first($companyId, $worker, AppointmentKind::Survey, $placeIds[0], $now, except: $own);
 
-        return $this->content($companyId, $personId, $channel, $now, $slots, null);
+        return $this->content($companyId, $personId, $worker, $channel, $now, $slots, null);
     }
 
     public function forApproval(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
@@ -61,19 +61,20 @@ final readonly class CompanyScript implements Script
 
     public function forClaims(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
     {
-        return $this->content($companyId, $personId, $channel, $now, [], fn (string $id): ?ScriptSlot => CompanyContext::run($companyId, fn () => $this->earlierOffer($id, $personId, $now)));
+        $worker = CompanyContext::run($companyId, fn (): ?string => self::worker($personId));
+
+        return $this->content($companyId, $personId, $worker, $channel, $now, [], fn (string $id): ?ScriptSlot => CompanyContext::run($companyId, fn () => $this->earlierOffer($id, $personId, $now)));
     }
 
     /**
-     * @param  list<TimeRange>  $slots  volné časy zaměření
+     * @param  string|null  $worker  kdo k člověku pojede; `null` = nejasný člověk nebo řemeslník: ani volné časy, ani den návratu
+     * @param  list<TimeRange>  $slots  volné časy zaměření řemeslníka `$worker`
      * @param  (Closure(string): ?ScriptSlot)|null  $earlierOffer
      */
-    private function content(string $companyId, ?string $personId, string $channel, CarbonImmutable $now, array $slots, ?Closure $earlierOffer): ScriptContent
+    private function content(string $companyId, ?string $personId, ?string $worker, string $channel, CarbonImmutable $now, array $slots, ?Closure $earlierOffer): ScriptContent
     {
-        return CompanyContext::run($companyId, function () use ($personId, $channel, $now, $slots, $earlierOffer): ScriptContent {
+        return CompanyContext::run($companyId, function () use ($personId, $worker, $channel, $now, $slots, $earlierOffer): ScriptContent {
             $company = Company::current();
-            // Nejasný člověk nebo řemeslník: ani volné časy, ani den návratu.
-            $worker = self::worker($personId);
             $return = $worker === null ? null : $this->calendar->returnDate($worker, $now);
             // Za koho Bára se zákazníkem mluví (#1061); neznámého volby, šablony a fráze nazvou jako dosud.
             $persona = $this->personas->of($company->id);
@@ -147,7 +148,9 @@ final readonly class CompanyScript implements Script
 
     /**
      * Čas, který Bára už nabídla: platí, dokud je volný a jde ho ještě podržet ({@see AlternativeSlots::stillFree()}).
-     * TODO(#143): změnu sousedního termínu po nabídce čas ze scénáře nepozná, zachytí ji až podržení.
+     * TODO(#143): ověřuje se jen kalendář, cesta ne. Čas proto projde, i když zákazník řekl adresu až v tomhle tahu (scénář
+     * vznikl bez ní) nebo se od nabídky změnil sousední termín; zachytí to až podržení a zákazník dostane jiný čas. Řešení:
+     * otisk cesty v `id` času a ověření přes `ReachableTimes::stillReachable()` jako u `free_window`, s radou v `SlotClaim`.
      */
     private function earlierOffer(string $id, ?string $personId, CarbonImmutable $now): ?ScriptSlot
     {

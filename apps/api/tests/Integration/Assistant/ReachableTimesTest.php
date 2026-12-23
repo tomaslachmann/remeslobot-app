@@ -310,6 +310,19 @@ it('volné časy scénáře počítají s cestou a tah je dostane, i když se zb
         ->not->toContain('2026-11-10T08:00:00+01:00');
 });
 
+it('výpadek map nebo tras: tah doběhne a scénář má časy podle kalendáře', function (string $service) {
+    $scene = reachableScene();
+    ScriptClock::pin(Appointments::at('2026-11-09 10:00'));
+    app($service)->unavailable();
+    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($scene->company, HoldTurns::room($scene));
+    $prompt = implode("\n", array_map(fn ($segment) => $segment->text, $model->prompts()[0]->stablePrefix));
+
+    expect(Turns::all($scene->company)[0]->state)->toBe('done')
+        ->and($prompt)->toContain('2026-11-10T08:00:00+01:00')->toContain('2026-11-11T08:00:00+01:00');
+})->with(['trasy' => [FakeRouting::class], 'geocoding' => [FakeGeocoding::class]]);
+
 it('čas ze scénáře tvrzení ověří podle jeho id, bez dotazu na trasy', function () {
     $scene = reachableScene();
     $now = Appointments::at('2026-11-09 10:00');
@@ -435,7 +448,7 @@ it('termín jiného zákazníka na začátku dne neposune odjezd z dílny', func
     expect(HoldTurns::turn($scene, HoldTurns::input(Appointments::slot($at), $scene->jobId))->isError)->toBe($refused);
 })->with(['z dílny dojede v 8:21' => ['2026-11-11 08:30', false], 'v 8:20 tam ještě není' => ['2026-11-11 08:20', true]]);
 
-it('rozpočet na hledání poloh platí pro celý dotaz, ne pro každou část dnů', function () {
+it('rozpočet platí pro celý dotaz: po jeho vyčerpání se na polohy ani na trasy dalších dnů nikdo neptá', function () {
     $scene = reachableScene();
     // Úterý je na zaměření krátké, takže se po středě hledá i ve čtvrtek.
     $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-10 09:00+01,2026-11-10 16:00+01)']);
@@ -467,7 +480,10 @@ it('rozpočet na hledání poloh platí pro celý dotaz, ne pro každou část d
     });
     $before = count(app(FakeGeocoding::class)->placeQueries());
 
-    reachableTimes($scene);
+    $times = reachableTimes($scene);
 
-    expect(array_slice(app(FakeGeocoding::class)->placeQueries(), $before))->toBe(['place-prague', 'place-pilsen', 'place-prague']);
+    // Ve čtvrtek už jen podle kalendáře, od 8:00.
+    expect($times)->toBe(['2026-11-11 08:30', '2026-11-12 08:00'])
+        ->and(array_slice(app(FakeGeocoding::class)->placeQueries(), $before))->toBe(['place-prague', 'place-pilsen'])
+        ->and(app(FakeRouting::class)->matrixQueries())->toHaveCount(1);
 });

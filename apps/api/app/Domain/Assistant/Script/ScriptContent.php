@@ -25,7 +25,7 @@ final readonly class ScriptContent
      * @param  list<ScriptEntry>  $topics
      * @param  list<ScriptEntry>  $templates
      * @param  string|null  $personId  člověk, se kterým Bára mluví; tvrzení o jeho termínu se o něj opírá
-     * @param  (Closure(string): ?ScriptSlot)|null  $earlierOffer  čas z nabídky, kterou Bára už dala a řemeslník ji schvaluje ({@see Script::forApproval()})
+     * @param  (Closure(string): ?ScriptSlot)|null  $earlierOffer  čas z nabídky podle jeho `id`, při ověření tvrzení i při schválení karty ({@see Script::forClaims()})
      * @param  Principal|null  $principal  za koho Bára mluví (#1061); `null` = zástupné „řemeslník“
      */
     public function __construct(

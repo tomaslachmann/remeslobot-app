@@ -40,7 +40,8 @@ final readonly class ReachableTimes
     /**
      * První volné časy člena, které stihne i s cestou k `$placeId`, nejvýš jeden za den, na dva týdny dopředu
      * ({@see AlternativeSlots::upcoming()}). Dny se počítají po `$count`, dokud časů není dost, aby se kvůli dvěma
-     * časům nehledala místa všech termínů dvou týdnů.
+     * časům nehledala místa všech termínů dvou týdnů. Když mezitím vyprší čas na cesty, další dny jsou jen podle kalendáře:
+     * na trasy se kvůli nim už nečeká, jen první dotaz má vlastní limit služby.
      *
      * @param  string|null  $placeId  ověřené místo, kam se jede; `null` = časy jsou jen podle kalendáře
      * @param  positive-int  $count
@@ -62,9 +63,12 @@ final readonly class ReachableTimes
         }
         [, $legs, $home, $timezone] = $read;
         $found = [];
-        // Jeden rozpočet na celý dotaz, ne na každou část dnů.
+        // Jeden rozpočet na celý dotaz, ne na každou část dnů; platí pro polohy i pro další dotaz na trasy.
         $lookupUntil = WindowTravel::lookupUntil();
-        foreach (array_chunk(self::byDay($legs, $timezone), $count) as $days) {
+        foreach (array_chunk(self::byDay($legs, $timezone), $count) as $part => $days) {
+            if ($part > 0 && microtime(true) >= $lookupUntil) {
+                $placeId = null;
+            }
             $travelled = $this->travel->shorten($companyId, array_merge(...$days), $minutes, $placeId, $home, $lookupUntil);
             $windows = $placeId === null
                 ? array_map(fn (TravelledWindow $window) => $window->during, $travelled->windows)

@@ -144,12 +144,13 @@ final readonly class CustomerMode implements PreparesContext, RemembersToolResul
         return (string) file_get_contents(__DIR__.'/instructions.md');
     }
 
-    /** Kontext režimu skládá {@see CustomerContext}; bere se z kontejneru až tady, registr režimů je singleton. */
+    /** Volné časy scénáře se spočítají hned, zbytek kontextu složí vrácená funkce ({@see CustomerContext::prepare()}). */
     public function prepareContext(AssistantTurn $turn, TurnInputs $inputs): Closure
     {
         return app(CustomerContext::class)->prepare($turn, $inputs);
     }
 
+    /** Kontext režimu skládá {@see CustomerContext}; bere se z kontejneru až při volání, registr režimů je singleton. */
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
         return $this->prepareContext($turn, $inputs)();

@@ -6,7 +6,6 @@ use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\Typst\FontCoverage;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
-use Tests\Support\Files\FileFixtures;
 use Tests\Support\Pdf\DocumentTemplate;
 use Tests\Support\Pdf\Poppler;
 
@@ -35,7 +34,8 @@ function printablePdf(string $document, string $customer, string $text): string
     if ($document === 'document') {
         return DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, $text)], ['buyer' => printableParty($customer)]);
     }
-    $png = FileFixtures::png();
+    // Platné PNG 1 × 1 (`FileFixtures::png` má poškozené CRC, které Typst nedekóduje).
+    $png = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', true);
     [$data, $attachments] = match ($document) {
         'quote' => [[
             'title' => 'Nabídka', 'job' => 'Koupelna', 'number' => '1', 'vat_payer' => false,

@@ -228,7 +228,9 @@ it('zmizí fotka zahozeného konceptu protokolu, účtenka u nákladu a PDF dokl
     $job = Jobs::create($this->company, $this->erased);
     expect(CompanyActions::run($this->company, new DraftHandoverProtocol($job, new HandoverContent('Obklad.', null, [$photo('koncept')])))->ok())->toBeTrue();
     $receipt = $photo('účtenka');
-    expect(CompanyActions::run($this->company, new RecordCost(CostOrigin::ReceiptPhoto, $receipt, $job, 'Hornbach', '2026-11-02', 50000, 'CZK', null, []))->ok())->toBeTrue();
+    $owner = Companies::user();
+    Companies::addMember($this->company, $owner, 'owner');
+    expect(CompanyActions::run($this->company, new RecordCost(CostOrigin::ReceiptPhoto, $receipt, $job, 'Hornbach', '2026-11-02', 50000, 'CZK', null, []), actor: Actor::tradesman($this->company->id, $owner->id))->ok())->toBeTrue();
     $invoice = ($this->store)('document', DocumentDrafts::create($this->company, job: $job), 'doklad', DocumentRetention::NAME);
 
     $erased = ($this->erase)();

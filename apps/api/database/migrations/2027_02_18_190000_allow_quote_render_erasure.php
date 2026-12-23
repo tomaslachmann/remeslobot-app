@@ -24,7 +24,11 @@ return new class extends Migration
         self::protect('');
     }
 
-    /** Funkce triggeru `quote_render_immutable` s danou výjimkou z neměnnosti. */
+    /**
+     * Funkce triggeru `quote_render_immutable` s danou výjimkou z neměnnosti.
+     *
+     * @param  literal-string  $exception
+     */
     private static function protect(string $exception): void
     {
         DB::unprepared(<<<SQL

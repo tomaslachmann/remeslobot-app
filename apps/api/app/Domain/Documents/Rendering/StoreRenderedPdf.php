@@ -77,7 +77,11 @@ final readonly class StoreRenderedPdf
         return null;
     }
 
-    /** Výmaz člověka proběhl během renderu (#1569): PDF s jeho údaji nesmí v úložišti zůstat. Smazat ho mohl už sám výmaz. */
+    /**
+     * Výmaz člověka proběhl během renderu (#1569): PDF s jeho údaji nesmí v úložišti zůstat. Smazat ho mohl už sám výmaz.
+     *
+     * @throws FileRejected
+     */
     private function discard(Actor $system, string $fileId): void
     {
         try {

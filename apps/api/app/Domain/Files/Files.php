@@ -157,7 +157,7 @@ final readonly class Files
     /**
      * Výmaz volá řízený systémový proces; retenční pravidla a #73 zůstávají na volajícím.
      *
-     * @throws FileRejected
+     * @throws FileRejected|ModelNotFoundException
      */
     public function delete(Actor $actor, string $fileId): void
     {

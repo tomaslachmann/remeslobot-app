@@ -2,12 +2,15 @@
 
 namespace Tests\Support\BusinessRegister;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Users\SignIns;
 use Tests\TestCase;
 
@@ -30,8 +33,10 @@ final class CompanyDetailsApi
      */
     public static function identified(string $company, ?string $ico, bool $vatPayer): void
     {
-        CompanyContext::run($company, fn () => DB::table('companies')->where('id', $company)
-            ->update(['ico' => $ico, 'vat_payer' => $vatPayer, 'dic' => $vatPayer ? 'CZ7801011234' : null]));
+        app(Actions::class)->run(Actor::system($company), new RunStatement(
+            'update companies set ico = ?, vat_payer = ?, dic = ? where id = ?',
+            [$ico, $vatPayer ? 'true' : 'false', $vatPayer ? 'CZ7801011234' : null, $company],
+        ));
     }
 
     /**

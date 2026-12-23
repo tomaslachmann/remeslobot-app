@@ -93,7 +93,7 @@ function contentsRaise(mixed $test, string $kind): array
             'evidence' => ['proposals/0193a0f2-0000-7000-8000-000000000001']], $test->scene->workerId, 'conversation'),
         'collision_resolution' => $raise(Proposals::collisionResolution($held('2026-11-11 09:00'), $held('2026-11-11 10:00')), $test->room),
         'appointment_unconfirmed' => (function () use ($test, $held, $raise): array {
-            // Nepotvrzený termín čeká na zákazníka: řemeslník mu nabídl jiný čas (`TradesmanQuestions`).
+            // Nepotvrzený termín čeká na zákazníka: řemeslník mu nabídl jiný čas (`UnconfirmedAppointments`).
             $id = $held('2026-11-11 09:00');
             $test->scene->propose($test->scene->tradesman(), $id, Appointments::slot('2026-11-12 09:00'));
 

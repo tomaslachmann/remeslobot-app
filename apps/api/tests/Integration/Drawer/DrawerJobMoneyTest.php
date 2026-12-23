@@ -54,6 +54,7 @@ use Tests\Support\Users\SignIns;
  * | platba faktury jiné zakázky nebo faktury bez zakázky | nepočítá se |
  * | člen firmy | `null` |
  * | Bára (`get_record`) | `money` nedostane |
+ * | výpis zakázek a kapitola člověka (#1526) | stejné `money` jako detail; členovi `null`, Báře v řádku nic; dotazů nepřibývá |
  */
 
 uses(CleanDatabase::class);
@@ -90,6 +91,17 @@ beforeEach(function () {
         ApiContract::matches($read, 'GET', '/companies/{company}/drawer/records/jobs/{job}');
 
         return $read->json('money');
+    };
+    // Peníze podle ID zakázky z výpisu zakázek a z kapitol jejího zákazníka (#1526).
+    $this->overview = function (string $token): array {
+        $records = "/api/companies/{$this->company}/drawer/records";
+        $list = $this->withToken($token)->getJson("{$records}?kind=jobs")->assertOk();
+        ApiContract::matches($list, 'GET', '/companies/{company}/drawer/records');
+        $person = $this->withToken($token)->getJson("{$records}/people/".Jobs::load($this->firm, $this->job)->customer_person_id)->assertOk();
+        ApiContract::matches($person, 'GET', '/companies/{company}/drawer/records/people/{person}');
+        $byJob = fn (array $items, string $key) => collect($items)->mapWithKeys(fn (array $item) => [substr($item['address'], 5) => data_get($item, $key)])->all();
+
+        return [$byJob($list->json('items'), 'job.money'), $byJob($person->json('jobs'), 'money')];
     };
 });
 
@@ -242,4 +254,73 @@ it('čtení zakázky pro Báru se nemění: money v něm není', function () {
     $record = CompanyContext::run($this->company, fn () => app(RecordKinds::class)->read((new RecordAddress(JobsRecordKind::NAME, $this->job))->toString(), $this->tradesman));
 
     expect($record)->toHaveKey('title')->not->toHaveKey('money');
+});
+
+it('výpis zakázek i kapitola člověka nesou tytéž peníze jako detail zakázky', function () {
+    $first = ($this->quote)(700000);
+    Quotes::setState($this->firm, $first, Quote::ACCEPTED);
+    $this->travelTo('2026-11-11 09:00:00');
+    Quotes::setState($this->firm, ($this->quote)(123456), Quote::ACCEPTED);
+    ($this->pay)(($this->issue)(237500), 100000);
+    $detail = ($this->money)();
+    expect($detail['quote']['payable_hellers'])->toBe(823456)->and($detail['paid_hellers'])->toBe(100000);
+
+    [$list, $person] = ($this->overview)($this->token);
+    expect($list[$this->job])->toBe($detail)
+        ->and($person[$this->job])->toBe($detail);
+});
+
+it('každá zakázka výpisu i kapitoly má vlastní peníze: bez přijaté poslední odeslaná, bez nabídky null', function () {
+    $customer = Jobs::load($this->firm, $this->job)->customer_person_id;
+    ($this->quote)(700000);
+    $this->travelTo('2026-11-11 09:00:00');
+    $second = ($this->quote)(123456);
+    $doors = Jobs::create($this->firm, $customer, 'Dveře');
+    ($this->pay)(($this->issue)(20000, $doors), null);
+
+    foreach (($this->overview)($this->token) as $money) {
+        expect($money[$this->job])->toBe(['currency' => 'CZK', 'quote' => ['address' => "quotes/{$second}", 'payable_hellers' => 123456, 'state' => 'sent'], 'paid_hellers' => 0])
+            ->and($money[$doors])->toBe(['currency' => 'CZK', 'quote' => null, 'paid_hellers' => 20000]);
+    }
+});
+
+it('počet dotazů výpisu ani kapitol neroste s počtem zakázek', function () {
+    $customer = Jobs::load($this->firm, $this->job)->customer_person_id;
+    Quotes::setState($this->firm, ($this->quote)(700000), Quote::ACCEPTED);
+    $queries = function (string $path): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/records{$path}")->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $add = function (string $title) use ($customer): string {
+        $job = Jobs::create($this->firm, $customer, $title);
+        $quote = CompanyActions::run($this->firm, new CreateQuote($job, ($this->content)(10000)))->data['quote_id'];
+        expect(Quotes::run($this->firm, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+
+        return $quote;
+    };
+    $add('Dveře');
+    $paths = ['?kind=jobs', "/people/{$customer}"];
+    $queries($paths[0]);
+    $before = array_map($queries, $paths);
+    $add('Okna');
+    Quotes::setState($this->firm, $add('Schody'), Quote::ACCEPTED);
+
+    expect(array_map($queries, $paths))->toBe($before);
+});
+
+it('člen firmy nedostane peníze ani ve výpisu, ani v kapitole; Bára je v řádku nemá', function () {
+    ($this->quote)(700000);
+    $memberToken = SignIns::newUser($this);
+    Companies::addMember($this->firm, (new User)->forceFill(['id' => (string) app(AccessTokens::class)->userId($memberToken)]), 'member');
+
+    foreach (($this->overview)($memberToken) as $money) {
+        expect($money)->toBe([$this->job => null]);
+    }
+    $row = CompanyContext::run($this->company, fn () => app(RecordKinds::class)->row((new RecordAddress(JobsRecordKind::NAME, $this->job))->toString(), $this->tradesman));
+    expect($row?->toArray()['job']['money']['quote']['payable_hellers'])->toBe(700000)
+        ->and($row?->forModel()['job'])->not->toHaveKey('money');
 });

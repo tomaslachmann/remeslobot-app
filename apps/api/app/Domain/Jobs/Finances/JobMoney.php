@@ -12,7 +12,8 @@ use App\Domain\Documents\Totals\ExactAmount;
 use LogicException;
 
 /**
- * Peníze zakázky do hlavičky detailu (#293, návrh 25b: „Nabídka 12 546 Kč“, „Zaplaceno 0 Kč“), jen pro aplikaci.
+ * Peníze zakázky do hlavičky detailu (#293, návrh 25b: „Nabídka 12 546 Kč“, „Zaplaceno 0 Kč“), do výpisu zakázek
+ * a kapitol člověka (#1526), jen pro aplikaci.
  * Nabídka je součet přijatých nabídek, jinak naposledy založená z odeslaných ({@see JobQuote}),
  * zaplaceno součet platných alokací na všechny vystavené faktury zakázky ({@see DocumentBilling::allocated()}):
  * stornovaná platba se nepočítá a dobropis přijaté peníze nemění. Faktura bez zakázky (ADR 0002) sem nepatří.
@@ -35,14 +36,36 @@ final readonly class JobMoney
      */
     public static function of(Actor $actor, string $jobId): self
     {
+        return self::ofJobs($actor, [$jobId])[$jobId];
+    }
+
+    /**
+     * {@see self::of()} pro celou stránku zakázek naráz (výpis zakázek, kapitoly člověka): počet dotazů nezávisí na
+     * počtu zakázek.
+     *
+     * @param  list<string>  $jobIds
+     * @return array<string, self> podle ID zakázky, každá z `$jobIds`
+     *
+     * @throws Rejection když se součet nevejde do `bigint`
+     * @throws LogicException když `$actor` není vlastník firmy
+     */
+    public static function ofJobs(Actor $actor, array $jobIds): array
+    {
         if (! CompanyRoles::ownerActs($actor)) {
             throw new LogicException('Peníze zakázky čte jen vlastník firmy.');
         }
-        $documents = array_map(fn (Document $document) => $document->id, DocumentBilling::issuedForJobs([$jobId]));
+        $documents = DocumentBilling::issuedForJobs($jobIds);
+        $allocated = DocumentBilling::allocated(array_map(fn (Document $document) => $document->id, $documents));
+        $paid = [];
+        foreach ($documents as $document) {
+            $paid[$document->job_id][] = $allocated[$document->id] ?? 0;
+        }
+        $quotes = JobQuote::ofJobs($jobIds, Company::current()->today());
+        $money = [];
+        foreach ($jobIds as $jobId) {
+            $money[$jobId] = new self($quotes[$jobId] ?? null, ExactAmount::sum($paid[$jobId] ?? []));
+        }
 
-        return new self(
-            JobQuote::of($jobId, Company::current()->today()),
-            ExactAmount::sum(array_values(DocumentBilling::allocated($documents))),
-        );
+        return $money;
     }
 }

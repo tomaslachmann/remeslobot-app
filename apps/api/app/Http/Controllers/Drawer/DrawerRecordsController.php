@@ -7,6 +7,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\Jobs\ShownJobMoney;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -19,7 +20,6 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Drawer\DrawerRecordsRequest;
 use App\Http\Resources\Drawer\DrawerInvoiceResource;
-use App\Http\Resources\Drawer\DrawerJobMoney;
 use App\Http\Resources\Drawer\DrawerJobResource;
 use App\Http\Resources\Drawer\DrawerJobWorkBalance;
 use App\Http\Resources\Drawer\DrawerPersonResource;
@@ -97,7 +97,7 @@ final class DrawerRecordsController extends Controller
         // Finance jen vlastníkovi: „zbývá na práci“ (#1547) počítá jediná definice (#1467), nabídku a zaplaceno `JobMoney` (#293).
         $owner = CompanyRoles::ownerActs($reader);
         $workBalance = $owner ? DrawerJobWorkBalance::of(JobWorkBalance::of($reader, strtolower($job))) : null;
-        $money = $owner ? DrawerJobMoney::of(JobMoney::of($reader, strtolower($job))) : null;
+        $money = $owner ? ShownJobMoney::of(JobMoney::of($reader, strtolower($job))) : null;
 
         // Místnost (#183) a protokol k podpisu (#280) jsou jen pro aplikaci: Bára je při čtení záznamu nedostává.
         return new DrawerJobResource([
@@ -115,14 +115,18 @@ final class DrawerRecordsController extends Controller
      * `null`, dokud je nedodal. `identifier` je identifikátor, kterým se člověk ukazuje; `jobs` nese
      * nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
      * `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
-     * „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404. Přes ID sloučeného člověka
+     * „Do místnosti“; `null`, dokud nenapsal. `money` u zakázky (jen vlastník, jinak `null`) je nabídka a zaplaceno
+     * jako v detailu zakázky. Člověk jiné firmy je 404. Přes ID sloučeného člověka
      * přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho. `contact_refused` je zákaz
      * kontaktu (zákazník nechce zprávy od Báry) a `billing` jsou fakturační údaje (název, adresa po částech,
      * IČO, DIČ); `null`, když člověk žádné nemá.
+     *
+     * @throws Rejection
      */
     public function person(string $company, string $person): DrawerPersonResource
     {
-        $record = $this->record(PeopleRecordKind::NAME, $person, $this->reader($company)) ?? throw new NotFoundHttpException;
+        $reader = $this->reader($company);
+        $record = $this->record(PeopleRecordKind::NAME, $person, $reader) ?? throw new NotFoundHttpException;
 
         // Místnost je jen pro aplikaci (#183): Bára ji při čtení záznamu nedostává. Adresa záznamu je
         // výsledného člověka i při čtení přes staré ID sloučeného (#1110), řetěz sloučení se znovu neprochází.
@@ -130,7 +134,14 @@ final class DrawerRecordsController extends Controller
         $personId = (is_string($address) ? RecordAddress::idOf($address, PeopleRecordKind::NAME) : null)
             ?? throw new LogicException('Čtení člověka nevrátilo adresu člověka.');
 
-        return new DrawerPersonResource([...$record, 'room_id' => RoomCustomer::roomIdOfPerson($personId)]);
+        // Peníze kapitol (#1526) jen vlastníkovi a jen aplikaci: stejné jako v detailu zakázky, všechny zakázky naráz.
+        /** @var list<array{address: string}> $jobs */
+        $jobs = $record['jobs'];
+        $ids = array_map(fn (array $job) => (string) RecordAddress::idOf($job['address'], JobsRecordKind::NAME), $jobs);
+        $money = CompanyRoles::ownerActs($reader) ? JobMoney::ofJobs($reader, $ids) : [];
+        $jobs = array_map(fn (array $job, string $id) => [...$job, 'money' => isset($money[$id]) ? ShownJobMoney::of($money[$id]) : null], $jobs, $ids);
+
+        return new DrawerPersonResource([...$record, 'jobs' => $jobs, 'room_id' => RoomCustomer::roomIdOfPerson($personId)]);
     }
 
     /**

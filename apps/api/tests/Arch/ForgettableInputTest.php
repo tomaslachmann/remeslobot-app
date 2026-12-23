@@ -98,6 +98,8 @@ const TEXT_WITHOUT_PERSON = [
         'People\ResolveSender' => ['type'], 'People\SetPreferredChannel' => ['channel'],
         'Rooms\ReceiveMessage' => ['channel', 'provider'], 'Rooms\RecordDemoRoom' => ['channel'],
         'Rooms\Outbound\QueueMessage' => ['channel', 'sendWindow', 'template', 'topic', 'linkKind'], 'Rooms\Outbound\RecordDispatch' => ['provider', 'reason'],
+        // Důvod skládá kód ze stálých vět a názvu kanálu.
+        'Rooms\Outbound\RefuseOutbound' => ['code', 'reason'],
         'Rules\AgreeRule' => ['kind', 'scopeType', 'origin'], 'Steps\RecordStep' => ['deferredCommand'],
         'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
     ],
@@ -111,7 +113,8 @@ const TEXT_WITHOUT_PERSON = [
         'HandoverProtocols\RecordHandoverRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'HandoverProtocols\RecordHandoverRenderFailure' => ['exception'],
         'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'], 'Proposals\AnswerSignedProposal' => ['payloadHash'],
         'Quotes\RecordQuoteRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Quotes\RecordQuoteRenderFailure' => ['exception'],
-        'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef'], 'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
+        'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef'], 'Rooms\Outbound\RefuseOutbound' => ['replyTo'],
+        'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
     ],
     'datum nebo čas' => [
         'Appointments\HoldAppointment' => ['during'], 'Appointments\ProposeAppointmentTime' => ['during'], 'Appointments\RecordAgreedAppointment' => ['during'],
@@ -121,6 +124,7 @@ const TEXT_WITHOUT_PERSON = [
         'Costs\ClarifyCost' => ['purchasedOn'], 'Costs\CorrectCost' => ['purchasedOn'], 'Costs\RecordCost' => ['purchasedOn'],
         'Demo\Calendar\RecordDemoCalendar' => ['busyFrom', 'busyTo', 'absenceFirstDay', 'absenceReturnDate'],
         'Documents\RecordManualPayment' => ['toldAt'], 'Rooms\Outbound\RequeueJudgedMessage' => ['seenAt'],
+        'Rooms\Outbound\Settings\SetInitiationWindow' => ['week'],
         'Subscriptions\RecordPeriodPayment' => ['paidAt'],
     ],
     'údaj firmy, jejího člena, dodavatele nebo ceníku, ne zákazníka' => [

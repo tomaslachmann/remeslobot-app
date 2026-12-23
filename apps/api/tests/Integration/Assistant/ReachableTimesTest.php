@@ -24,11 +24,14 @@ use App\Domain\Geocoding\GeocodingResult;
 use App\Domain\Geocoding\PlaceLocation;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Location\GeoPoint;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Routing\Drivers\Fake\FakeRouting;
 use App\Domain\Routing\DrivingRoute;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
@@ -319,6 +322,22 @@ it('čas ze scénáře tvrzení ověří podle jeho id, bez dotazu na trasy', fu
         ->and($claims->slots)->toBe([])
         ->and($claims->slot($slots[0]->id)?->during)->toEqual(Appointments::slot('2026-11-10 08:30'))
         ->and(app(FakeRouting::class)->matrixQueries())->toHaveCount(1);
+});
+
+it('odpověď s časem ze scénáře odejde a její kontrola se na trasy znovu neptá', function () {
+    $scene = reachableScene();
+    $now = Appointments::at('2026-11-09 10:00');
+    ScriptClock::pin($now);
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    $slot = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', $now)->slots[0];
+    FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'slot', 'slot_id' => $slot->id]]), ReplyTurns::checkPasses()]);
+
+    Turns::run($scene->company, $room = HoldTurns::room($scene));
+
+    // Jednou se ptala příprava testu, jednou kontext tahu.
+    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Můžu v úterý 10. listopadu v 8:30.'])
+        ->and(app(FakeRouting::class)->matrixQueries())->toHaveCount(2);
 });
 
 it('scénář nepočítá cestu k nabídce, která čeká na zákazníka', function () {

@@ -52,8 +52,8 @@ use App\Support\Tenancy\CompanyContext;
  * připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty (zakladatel 21. 11. 2026: „Odejde sama, stopa
  * v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy (zakladatel 7. 11. 2026 pro rozhovor): model dostane
  * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723). Oporou jsou i slova řemeslníka z karty, jejíž
- * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`), a v rozhovoru s řemeslníkem jeho zprávy z tohoto tahu,
- * na které zpráva odkáže (`tradesman_message_ids`, podklad `tradesman_said`, #1997 díl 2c).
+ * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`), a v rozhovoru s řemeslníkem jeho zprávy z tohoto
+ * rozhovoru, které kontrole dodá server (podklad `tradesman_said`, #2064 D2).
  *
  * Co se liší podle režimu tahu, říká modul psaní ({@see CustomerWriting} z registru {@see CustomerWritings}): komu zpráva
  * jde (Hlídač zákazníkovi ze složky subjektu, řemeslník podle `room_id`, `person_id` nebo jména), pojistky a dohoda

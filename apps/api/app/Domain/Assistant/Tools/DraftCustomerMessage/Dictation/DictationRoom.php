@@ -11,38 +11,28 @@ use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
 
 /**
- * Místnost diktátu proti místnosti volání (#1212): nese-li zpráva, o kterou se opírá zpráva zákazníkovi z rozhovoru
- * s řemeslníkem (`write_customer` polem `tradesman_message_ids`, návrh #2064 díl 2),
- * `room_id` místnosti, ze které řemeslník diktoval, smí volání poslat jen tuto místnost. Jiná by poslala zprávu
+ * Místnost diktátu proti místnosti volání (#1212): nese-li zpráva řemeslníka z tohoto tahu `room_id` místnosti, ze
+ * které diktoval, smí volání `write_customer` poslat jen tuto místnost. Jiná by poslala zprávu
  * cizímu zákazníkovi a karta zákazníka bez jména to řemeslníkovi neukáže. Čisté porovnání ID, žádný jazyk;
  * zprávu jinému člověku pošle `person_id` nebo jméno, ty se tu nehlídají. Rozhoduje místnost zpráv, které tah
- * vzal, a když žádná žádnou nenese, místnost citovaných záznamů; bez místnosti nikde kontrola neběží. Text pro model
+ * vzal, ne dřívějších (#2064 D2); když ji žádná nenese, kontrola neběží. Text pro model
  * dává nástroj, každý podle toho, co se nestalo.
  */
 final readonly class DictationRoom
 {
-    /**
-     * Míří volání do jiné místnosti, než ze které se diktovalo? `$cited` jsou ID záznamů, o které se volání opírá.
-     *
-     * @param  list<string>  $cited
-     */
-    public function mismatch(ToolCall $call, ToolRun $run, array $cited): bool
+    /** Míří volání do jiné místnosti, než ze které se v tomhle tahu diktovalo? */
+    public function mismatch(ToolCall $call, ToolRun $run): bool
     {
         $given = $call->input['room_id'] ?? null;
         if (! is_string($given)) {
             return false;
         }
-        $cited = array_values(array_filter($cited, fn (string $id): bool => Str::isUuid($id)));
         $owner = ConversationOwner::of($run->turn);
-        $rooms = CompanyContext::run($run->turn->companyId, fn (): array => UserContext::run($owner, function () use ($cited, $run, $owner): array {
-            // Místnost vstupů tohoto tahu rozhoduje; až když žádný nese ji, citované záznamy.
-            $inputs = $this->roomsOf(TurnInputs::entries($run->turn, $owner)->where('kind', TextUserKind::NAME));
-
-            return $inputs !== [] ? $inputs : $this->roomsOf(ConversationEntry::query()->whereKey($cited)->where('user_id', $owner)->where('kind', TextUserKind::NAME));
-        }));
+        $rooms = CompanyContext::run($run->turn->companyId, fn (): array => UserContext::run($owner, fn (): array => $this->roomsOf(
+            TurnInputs::entries($run->turn, $owner)->where('kind', TextUserKind::NAME),
+        )));
 
         return $rooms !== [] && ! in_array(strtolower(trim($given)), $rooms, true);
     }

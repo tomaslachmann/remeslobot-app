@@ -67,7 +67,8 @@ use Tests\Support\Rules;
  * |---|---|
  * | dohoda o zprávách „zeptej se“ / firma bez dohody | jedno volání, kontrola proběhne jednou, karta s týmž zněním (`own_text`, původ `tradesman`), `PENDING` s příjemcem a větou jádra o čekajícím kroku s id karty, nic neodešlo, tah pokračuje |
  * | dohoda „zeptej se“ + `channel: email` (zákazník má i e-mail) | karta nese kanál v příkazu i ve větě („…, e-mailem“), po schválení zpráva odejde e-mailem, autor Bára (#1592, review #2077 S2) |
- * | vlastní iniciativa ve 21:00 / nad denním stropem | karta z téhož znění, nic neodešlo |
+ * | ve 21:00, i na jeho pokyn (dočasná pojistka #2064 D2) | karta z téhož znění, nic neodešlo |
+ * | tah bez jeho slov (po neprovedené kartě) ve 21:00 / nad denním stropem | karta z téhož znění, nic neodešlo |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ (i s dohodou „zeptej se“) | odmítnuto bez kontroly, karta nevznikne, text bez druhého nástroje |
  * | kontrola najde údaj bez opory | nic neodejde, karta nevznikne |
  * | druhé volání témuž zákazníkovi po kartě v tahu | `ALREADY_PENDING` (nic neodešlo, čeká na souhlas), druhá karta nevznikne |
@@ -118,12 +119,10 @@ function wcaNovakova(Appointments $scene): array
     return WriteCustomerScene::introduced($scene, 'Jana Nováková', '+420777555444');
 }
 
-/** Argumenty volání na pokyn řemeslníka: odkaz na jeho poslední zprávu (návrh #2064 díl 2). @param array<string, mixed> $input @return array<string, mixed> */
+/** Argumenty volání; slova řemeslníka dodá kontrole server (#2064 D2). @param array<string, mixed> $input @return array<string, mixed> */
 function wcaInput(array $input = []): array
 {
-    $said = TradesmanTurns::lastSaid(test()->scene);
-
-    return array_filter([...['name' => 'Jana Nováková', 'text' => WCA_TEXT, 'topic' => 'messages', TradesmanWriting::MESSAGE_IDS => $said === '' ? null : [$said]], ...$input], fn (mixed $value) => $value !== null);
+    return ['name' => 'Jana Nováková', 'text' => WCA_TEXT, 'topic' => 'messages', ...$input];
 }
 
 /** Volání až v čase tahu, kdy jeho zpráva je. @param array<string, mixed> $input @return Closure(Prompt): Reply */
@@ -136,6 +135,20 @@ function wcaWrite(string $id = 'call_write', array $input = []): Closure
 function wcaAsk(Appointments $scene, array $replies): FakeModel
 {
     return TradesmanTurns::ask($scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', $replies);
+}
+
+/** Tah bez jeho slov: karta s testovacím příkazem se po schválení neprovede a Bára dostane výsledek od systému. @param list<Reply|Closure(Prompt): Reply> $replies */
+function wcaAfterFailedCard(Appointments $scene, array $replies): FakeModel
+{
+    Proposals::registerTestModules();
+    TradesmanTurns::ask($scene, 'Pošli Novákovi potvrzení.', [Reply::withText('Dám ti to ke schválení.')]);
+    $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->sole()->id);
+    $card = Proposals::id(Proposals::send($scene->company, Proposals::make('approval', ['text' => 'Poslat Novákovi potvrzení?', 'command' => ['type' => 'test_command', 'input' => ['fail' => true]]], Proposals::room($scene->company), subjectType: 'room', turnId: $turn)));
+    wcaApprove($scene, Proposals::load($scene->company, $card));
+    $model = FakeModel::swap($replies);
+    TradesmanTurns::run($scene);
+
+    return $model;
 }
 
 function wcaChecks(FakeModel $model): int
@@ -222,7 +235,7 @@ it('dohoda „zeptej se“ a kanál z volání: karta nese kanál, po schválen�
         ->body->toEndWith($text);
 });
 
-it('vlastní iniciativa ve 21:00 nebo nad denním stropem: karta z téhož znění, nic neodejde', function (string $at, int $more) {
+it('mimo okno zpráv jde ke schválení i zpráva na jeho pokyn, tah bez jeho slov i nad denním stropem: karta z téhož znění, nic neodejde', function (string $at, int $more, bool $speaks) {
     Rules::messagesDefault($this->scene->company);
     $novakova = wcaNovakova($this->scene);
     foreach (range(1, $more) as $ignored) {
@@ -230,16 +243,18 @@ it('vlastní iniciativa ve 21:00 nebo nad denním stropem: karta z téhož zněn
     }
     Outbound::dispatch('2026-11-09 10:10');
     Outbound::at($at);
+    $replies = [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)];
 
-    $model = wcaAsk($this->scene, [wcaWrite(input: [TradesmanWriting::MESSAGE_IDS => null]), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
+    $model = $speaks ? wcaAsk($this->scene, $replies) : wcaAfterFailedCard($this->scene, $replies);
 
     expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcaChecks($model))->toBe(1)
-        ->and(wcaCards($this->scene))->toHaveCount(1)
+        ->and(array_filter(wcaCards($this->scene), fn (Proposal $card) => ($card->payload['command']['input']['reply']['text'] ?? null) === WCA_TEXT))->toHaveCount(1)
         ->and(wcaSent($this->scene))->toBe([]);
 })->with([
-    've 21:00' => ['2026-11-09 21:00', 1],
-    'nad denním stropem' => ['2026-11-09 11:00', 2],
+    'na pokyn ve 21:00' => ['2026-11-09 21:00', 1, true],
+    'bez jeho slov ve 21:00' => ['2026-11-09 21:00', 1, false],
+    'bez jeho slov nad denním stropem' => ['2026-11-09 11:00', 2, false],
 ]);
 
 it('zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ i s dohodou „zeptej se“: nic neodejde, karta nevznikne a Bára to řekne', function (Closure $forbid, string $refusal) {

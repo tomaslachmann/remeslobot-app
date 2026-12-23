@@ -341,9 +341,8 @@ it('řemeslník: „pošli jí to e-mailem“: představení podle e-mailu, kudy
     undeliveredAfterOpening($scene->company, $room);
 
     $model = TradesmanTurns::ask($scene, 'Novákové nedošla SMS, pošli jí to e-mailem.', [
-        // Na jeho pokyn: odkaz na jeho zprávu tohoto tahu, která je až v čase volání (návrh #2064 díl 2).
-        fn (Prompt $prompt): Reply => undeliveredWrite(['name' => 'Jana Nováková', TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($scene)]]),
-        fn (Prompt $prompt): Reply => Reply::withToolCall(WriteCustomerTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Posílám znovu: pan Hájek potřebuje fotky koupelny.', 'topic' => 'messages', 'channel' => 'email', TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($scene)]], id: 'call_again'),
+        fn (Prompt $prompt): Reply => undeliveredWrite(['name' => 'Jana Nováková']),
+        fn (Prompt $prompt): Reply => Reply::withToolCall(WriteCustomerTool::NAME, ['name' => 'Jana Nováková', 'text' => 'Posílám znovu: pan Hájek potřebuje fotky koupelny.', 'topic' => 'messages', 'channel' => 'email'], id: 'call_again'),
         ReplyTurns::checkPasses(), Reply::withText('Poslala jsem jí to e-mailem.'),
     ]);
     $results = ReplyTurns::results($model);
@@ -359,7 +358,7 @@ it('řemeslník: „pošli jí to e-mailem“: představení podle e-mailu, kudy
     expect(array_map(fn (array $item) => [$item['channel'], $item['author']], undeliveredItems($scene->company, $room)))->toBe([['sms', 'assistant'], ['email', 'assistant']]);
 });
 
-it('řemeslník ve 21:00: resend s odkazem, který není jeho zprávou z tohoto tahu, pokyn nedoloží: karta, nic neodejde', function () {
+it('řemeslník ve 21:00: resend mimo okno zpráv jde ke schválení, nic neodejde (dočasná pojistka #2064 D2)', function () {
     TradesmanTurns::install();
     $scene = Appointments::scene();
     Rules::messagesDefault($scene->company);
@@ -367,13 +366,11 @@ it('řemeslník ve 21:00: resend s odkazem, který není jeho zprávou z tohoto 
     $room = (string) Rooms::sms($scene->company, '+420777555444', 'Dobrý den, kdy se můžete podívat?')->roomId;
     People::run($scene->company, new AddPersonIdentifier($person, 'email', 'jana.novakova@example.cz'));
     $failed = undeliveredMessage($scene->company, $room);
-    $foreign = (string) Str::uuid7();
     BlindFake::knows($failed, 'nedoručená zpráva z přípravy testu');
-    BlindFake::knows($foreign, 'schválně ID, které není jeho zprávou z tohoto tahu: test hlídá, že pokyn nedoloží');
     Outbound::at('2026-11-09 21:00');
 
     $model = TradesmanTurns::ask($scene, 'Novákové nedošla SMS.', [
-        undeliveredResend($failed, ['name' => 'Jana Nováková', TradesmanWriting::MESSAGE_IDS => [$foreign]]),
+        undeliveredResend($failed, ['name' => 'Jana Nováková']),
         Reply::withText('Připravila jsem jí to e-mailem, odejde, až to potvrdíš.'),
     ]);
 

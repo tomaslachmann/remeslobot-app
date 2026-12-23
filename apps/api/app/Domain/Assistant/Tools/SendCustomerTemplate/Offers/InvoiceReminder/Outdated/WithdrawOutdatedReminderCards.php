@@ -76,8 +76,8 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
         // Otázka „zaplatil?“ na fakturu, kterou mezitím zaplatil jinudy, už není na co odpovídat (#1522): nezůstane viset
         // ani dál držet připomínky jiných faktur zákazníka.
         if (RemindableInvoice::find($invoice) !== null && $this->claim($invoice) === null) {
-            foreach ($this->questions->waitingOn($invoice)->orderBy('created_at')->pluck('id') as $question) {
-                $this->withdraw($event, $for, $question, $invoice);
+            foreach ($this->questions->waitingOn($invoice)->orderBy('created_at')->get() as $question) {
+                $this->withdraw($event, $for, $question->id, $invoice);
             }
         }
     }

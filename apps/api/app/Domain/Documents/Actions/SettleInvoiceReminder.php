@@ -106,8 +106,8 @@ final readonly class SettleInvoiceReminder implements Action, ConcernsCustomer, 
     private function stop(ActionContext $context, string $reason): int
     {
         $stopped = 0;
-        foreach ($this->reminders()->where('status', OutboundStatus::Queued)->orderBy('created_at')->orderBy('id')->pluck('id') as $id) {
-            $message = LockedAggregate::find(RoomMessage::class, $id);
+        foreach ($this->reminders()->where('status', OutboundStatus::Queued)->orderBy('created_at')->orderBy('id')->get() as $queued) {
+            $message = LockedAggregate::find(RoomMessage::class, $queued->id);
             if ($message->status === OutboundStatus::Queued) {
                 StatusChange::apply($context, $message, OutboundStatus::Withdrawn, ['status_reason' => $reason, 'limit_waiver' => null]);
                 $stopped++;

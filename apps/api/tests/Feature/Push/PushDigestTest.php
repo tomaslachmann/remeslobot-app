@@ -73,6 +73,20 @@ it('místnost bez člověka (skryté číslo) je neznámý zákazník', function
     expect($message->title)->toBe('Neznámý zákazník');
 });
 
+it('souhrn má kartu o čísle z kontaktů se zadrženou zprávou, i když je v rozhovoru: číslo ano, nic dalšího', function () {
+    $card = openProposal('', type: 'question');
+    $card->proposal->subject_type = 'conversation';
+    $card->proposal->payload = ['kind' => 'phone_contact', 'phone' => '+420602111222'];
+    $ordinary = openProposal('Kartu z rozhovoru vidí v aplikaci.', type: 'question');
+    $ordinary->proposal->subject_type = 'conversation';
+    $ordinary->proposal->payload = ['kind' => 'text', 'text' => 'Kartu z rozhovoru vidí v aplikaci.', 'options' => ['Jo', 'Ne']];
+
+    $message = app(PushDigest::class)->build([$ordinary, $card], $this->since, 'firma');
+
+    expect($message->data['proposal_id'])->toBe($card->proposal->id)
+        ->and($message->body)->toBe('Z čísla +420 602 111 222 mi přišla zpráva. Máš ho v kontaktech, ale mezi zákazníky ho neznám. Je to zákazník?');
+});
+
 it('dlouhá věta a dlouhé jméno se vejdou do obálky', function () {
     $long = str_repeat('Příliš žluťoučký kůň úpěl ďábelské ódy. ', 400);
     $message = app(PushDigest::class)->build([openProposal($long, personNamed(str_repeat('Ž', 500)))], $this->since, 'firma');

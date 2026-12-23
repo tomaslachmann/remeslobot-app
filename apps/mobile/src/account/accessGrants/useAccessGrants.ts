@@ -24,7 +24,8 @@ export type AccessGrantsRead = {
   readonly retry: () => void;
 };
 
-const grantsKey = (userId: string | null, companyId: string) => [...accountKey(userId, companyId), 'access-grants'];
+/** Klíč dotazu přístupů; sdílí ho i synchronizace kontaktů, která si přístup ověřuje čerstvě (#238). */
+export const grantsKey = (userId: string | null, companyId: string) => [...accountKey(userId, companyId), 'access-grants'];
 
 /** Přístupy přihlášeného uživatele ve firmě `companyId`; neúspěch vyhodí `Rejection` (výpadek sítě je `networkFailure`). */
 export const readAccessGrants = (api: ApiClient, companyId: string): Promise<AccessGrant[]> =>

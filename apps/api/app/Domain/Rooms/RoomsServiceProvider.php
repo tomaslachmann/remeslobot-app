@@ -31,6 +31,7 @@ use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Events\MessageScreened;
 use App\Domain\Rooms\Events\RoomAssigned;
 use App\Domain\Rooms\Events\RoomUnassigned;
+use App\Domain\Rooms\HeldMessages\HeldNumberKnown;
 use App\Domain\Rooms\InboundQuarantine\QuarantineTrigger;
 use App\Domain\Rooms\InboundQuarantine\StaleQuarantineCommand;
 use App\Domain\Rooms\InboundRouting\InboundRoute;
@@ -194,7 +195,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([AssistantAuthor::class, CustomerAuthor::class, TradesmanAuthor::class], self::STOREFRONT_AUTHORS);
         StorefrontAuthors::bind($this->app, self::STOREFRONT_AUTHORS);
 
-        $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class, HeldNumberKnown::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 
         $this->app->tag([MessageReceived::class, MessageScreened::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);

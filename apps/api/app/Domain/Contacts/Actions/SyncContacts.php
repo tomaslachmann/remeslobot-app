@@ -16,7 +16,12 @@ use App\Domain\Contacts\Events\ContactsChanged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-/** Delta z telefonu. Reset slouží k plné synchronizaci po změně verze nebo zařízení. */
+/**
+ * Delta z telefonu. Reset slouží k plné synchronizaci po změně verze nebo zařízení.
+ *
+ * TODO(#238): po výpadku mezi dávkami hlásí stav `all`, i když je na serveru jen část seznamu, a číslo ze zbytku není
+ * soukromé, dokud telefon seznam nepošle celý znovu. Poslední dávku by musel označit telefon (nové pole kontraktu).
+ */
 final readonly class SyncContacts implements CustomerNever, ExpectsVersion, ForgettableInput, FreeForUser
 {
     public const array ACCESS = ['all', 'limited', 'none'];

@@ -7,6 +7,7 @@ import { BusyContent } from './BusyContent';
 import { buttonAccessibilityState, buttonLook } from './buttonLook';
 import { buttonShapes } from './buttonShapes';
 import { buttonVariants, type ButtonVariantName } from './buttonVariants';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = {
   label: string;
@@ -51,7 +52,7 @@ export function Button({ label, accessibilityLabel = label, onPress, variant = '
       {({ pressed }) => (
         <BusyContent busy={busy} tint={lookOf(pressed).label}>
           {icon ? <Icon name={icon} size={form.iconSize} tint={lookOf(pressed).label} /> : null}
-          <Text style={[form.label, styles.label, textColorStyle(lookOf(pressed).label)]}>{label}</Text>
+          <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={[form.label, styles.label, textColorStyle(lookOf(pressed).label)]}>{label}</Text>
         </BusyContent>
       )}
     </Pressable>

@@ -6,7 +6,6 @@ use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
-use App\Domain\Files\Internal\Storage\ObjectMissing;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Merge\UnmergedPerson;
@@ -70,15 +69,7 @@ beforeEach(function () {
 /** @param  array<string, string>  $keys */
 function storedQuotePdfs(array $keys): int
 {
-    return count(array_filter($keys, function (string $key): bool {
-        try {
-            fclose(app(ObjectStore::class)->get($key));
-
-            return true;
-        } catch (ObjectMissing) {
-            return false;
-        }
-    }));
+    return count(array_filter($keys, FileFixtures::stored(...)));
 }
 
 it('PDF odeslané nabídky zmizí i z úložiště, PDF jiného zákazníka zůstane', function () {

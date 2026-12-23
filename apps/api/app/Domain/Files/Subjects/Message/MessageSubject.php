@@ -2,22 +2,17 @@
 
 namespace App\Domain\Files\Subjects\Message;
 
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Rejection;
 use App\Domain\Files\Subjects\ErasedWithPerson;
-use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\PersonErasure\ExchangedMessages;
+use App\Domain\Rooms\PersonErasure\UnerasedMessage;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder as FilesQuery;
 
-/**
- * Soubor zprávy. Zápis zamkne zprávu `FOR SHARE`, takže souběžný výmaz člověka (#1569) počká a soubor uvidí, nebo
- * počká zápis a zprávu už nenajde. Ke zprávě vymazaného v místnosti jiného zákazníka, ze které zůstal jen řádek, se
- * soubor odmítne (`person_erased`).
- */
+/** Soubor ke zprávě. Nový soubor ke zprávě vymazaného člověka se odmítne (`person_erased`, {@see UnerasedMessage}). */
 final class MessageSubject implements ErasedWithPerson
 {
     public function name(): string
@@ -29,15 +24,10 @@ final class MessageSubject implements ErasedWithPerson
     public function exists(string $id): bool
     {
         try {
-            $message = AggregateLookup::shared(RoomMessage::class, $id);
+            return UnerasedMessage::share($id)->exists;
         } catch (ModelNotFoundException) {
             return false;
         }
-        if (ExchangedMessages::withErased($message)) {
-            throw new Rejection(UnmergedPerson::ERASED, 'Údaje člověka, který zprávu psal, jsou vymazané, soubor k ní uložit nejde.');
-        }
-
-        return true;
     }
 
     public function jobId(string $id): ?string

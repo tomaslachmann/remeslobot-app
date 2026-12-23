@@ -85,6 +85,16 @@ const weekendReminders: ProposalOf<'question'> = {
   free_text_field: 'text',
 };
 
+/** Zpráva z čísla, které má řemeslník jen v kontaktech telefonu (#238): bez obsahu a bez odpovědi vlastními slovy. */
+const phoneContact: ProposalOf<'question'> = {
+  ...base,
+  id: 'p-phone-contact',
+  type: 'question',
+  payload: { kind: 'phone_contact', phone: '+420602111222' },
+  answer_options: [{ option: 'customer' }, { option: 'private' }],
+  free_text_field: null,
+};
+
 /** Odpověď zákazníkovi ke schválení (7j, vektor `proposal-answer.json`). */
 const customerReply: ProposalOf<'approval'> = {
   ...base,
@@ -199,6 +209,9 @@ export const QuestionKinds: Story = {
       </StorySection>
       <StorySection title="Víkendové připomínky · otázka větou" layout="column">
         <Shown proposal={weekendReminders} />
+      </StorySection>
+      <StorySection title="Zpráva z čísla v kontaktech · je to zákazník?" layout="column">
+        <Shown proposal={phoneContact} />
       </StorySection>
       <StorySection title="Řešení srážky · zatím jen věta a volby" layout="column">
         <Shown proposal={collisionResolution} />

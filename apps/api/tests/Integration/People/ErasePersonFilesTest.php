@@ -13,7 +13,6 @@ use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\DeleteErasedContent;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
-use App\Domain\Files\Internal\Storage\ObjectMissing;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\Internal\Storage\StorageKey;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
@@ -29,7 +28,6 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Connection;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -61,7 +59,7 @@ use Tests\Support\Rooms;
  * | soubor se právě ukládá (obsah už je v úložišti, vazba ještě ne hotová) | uložení skončí `person_erased`, nezůstane soubor ani obsah |
  * | výmaz odmítl jiný krok nebo přiložený soubor | nic se nesmaže, ani obsah |
  * | soubor ke zprávě se ukládá, když začne výmaz | výmaz počká a soubor smaže |
- * | soubor ke zprávě se ukládá, zatímco ji výmaz maže | uložení počká a skončí 404 |
+ * | soubor ke zprávě se ukládá, zatímco ji výmaz maže | uložení počká a skončí `person_erased` |
  * | jiný zákazník nahrává týž obsah, zatímco ho výmaz posílá do výmazu | počká a dostane „hned zopakovat“, vazba na mazaný obsah nevznikne |
  */
 
@@ -89,12 +87,8 @@ const FILE_ERASURE_SCRIPT = <<<'PHP'
         'erase' => new App\Domain\People\Actions\ErasePerson($argv[4]),
         'reserve' => new App\Domain\Files\Internal\Actions\ReserveFile(hash('sha256', 'fotka'), 'image/png', 5, $argv[3], $argv[4], App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention::NAME, App\Domain\Files\Origin::Incoming),
     };
-    try {
-        $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), $action);
-        echo json_encode(['ok' => $result->ok(), 'code' => $result->data['code'] ?? null]);
-    } catch (Illuminate\Database\Eloquent\ModelNotFoundException) {
-        echo json_encode(['ok' => false, 'code' => 'not_found']);
-    }
+    $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::system($argv[1]), $action);
+    echo json_encode(['ok' => $result->ok(), 'code' => $result->data['code'] ?? null]);
     PHP;
 
 /**
@@ -143,13 +137,7 @@ function erasureContent(Connection $owner, string $companyId, string $type, stri
 /** Leží obsah v úložišti firmy? */
 function erasureStored(Company $company, string $content): bool
 {
-    try {
-        fclose(app(ObjectStore::class)->get(StorageKey::for($company->id, hash('sha256', FileFixtures::png($content)))));
-
-        return true;
-    } catch (ObjectMissing) {
-        return false;
-    }
+    return FileFixtures::stored(StorageKey::for($company->id, hash('sha256', FileFixtures::png($content))));
 }
 
 it('soubory člověka, sloučeného a jeho zpráv zmizí i z úložiště, cizí zůstanou', function () {
@@ -192,14 +180,15 @@ it('z místnosti jiného zákazníka zmizí jen soubor vymazaného a nový se k 
         ->and(erasureStored($this->company, 'klíče'))->toBeFalse()
         ->and(erasureStored($this->company, 'odpověď'))->toBeFalse()
         ->and(erasureStored($this->company, 'plot'))->toBeTrue();
-    try {
-        ($this->store)('message', $contact, 'pozdě');
-        $code = null;
-    } catch (FileRejected $rejection) {
-        $code = $rejection->reasonCode;
+    $codes = [];
+    foreach ([$contact, $deleted] as $message) {
+        try {
+            ($this->store)('message', $message, 'pozdě');
+        } catch (FileRejected $rejection) {
+            $codes[] = $rejection->reasonCode;
+        }
     }
-    expect($code)->toBe(UnmergedPerson::ERASED)
-        ->and(fn () => ($this->store)('message', $deleted, 'pozdě'))->toThrow(ModelNotFoundException::class)
+    expect($codes)->toBe([UnmergedPerson::ERASED, UnmergedPerson::ERASED])
         ->and(($this->files)())->toBe([$kept]);
 });
 
@@ -321,7 +310,7 @@ it('soubor ke zprávě, kterou výmaz právě maže, se neuloží', function () 
         $owner->table('room_messages')->where('id', $message)->delete();
     });
 
-    expect($result)->toBe(['ok' => false, 'code' => 'not_found'])
+    expect($result)->toBe(['ok' => false, 'code' => UnmergedPerson::ERASED])
         ->and(($this->files)())->toBe([]);
 });
 

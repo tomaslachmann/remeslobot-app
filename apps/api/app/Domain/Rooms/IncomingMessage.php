@@ -30,10 +30,10 @@ final readonly class IncomingMessage
      * @param  AuthorKind  $authorKind  `customer`, když píše zákazník (i kontaktní osoba) sám; `tradesman`, když obsah
      *                                  od zákazníka vložil do místnosti řemeslník (sdílení #85), přičemž `senderPersonId`
      *                                  je pořád ten, kdo skutečně psal. `assistant` se odmítne
-     * @param  string|null  $recipientUserId  člen firmy, kterému patří číslo, na které odesílatel píše nebo volá. Jen podle
-     *                                        jeho kontaktů se pozná soukromý kontakt (zakladatel 21. 11. 2026, #236);
-     *                                        `null`, když ho adaptér nezná, a soukromé kontakty se pak nefiltrují.
-     *                                        TODO(#37), TODO(#45): vazbu čísla firmy na člena dodá adaptér SMS a hovorů
+     * @param  string|null  $recipientUserId  člen firmy, kterému patří číslo, na které odesílatel píše nebo volá; `null`, když
+     *                                        ho adaptér nezná. Soukromý kontakt na něm nezávisí: rozhodují kontakty
+     *                                        všech členů (zakladatel 23. 12. 2026, #238).
+     *                                        TODO(#45): vazbu čísla firmy na člena dodá adaptér hovorů
      */
     public function __construct(
         public string $channel,

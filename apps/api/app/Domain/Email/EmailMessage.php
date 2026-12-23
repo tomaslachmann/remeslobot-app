@@ -10,8 +10,7 @@ use Illuminate\Support\Str;
  * Odchozí e-mail, jak ho dostane ovladač ({@see Drivers\EmailDriver}): z adresy parťáka na adresu člověka, předmět,
  * text zprávy, reference pokusu, podle které se páruje událost poskytovatele (#1594), přílohy (#2036) a obrázky v těle
  * (#1595). Text je vždy celá zpráva; tělo s obrázky ({@see self::html()}) je navíc, pro klienta, který je ukáže.
- *
- * TODO(#242): vlákno (Message-ID příchozího e-mailu, Reply-To).
+ * Odpověď na e-mail zákazníka nese hlavičky vlákna a adresu parťáka pro odpověď (#242).
  */
 final readonly class EmailMessage
 {
@@ -32,6 +31,10 @@ final readonly class EmailMessage
         public array $attachments = [],
         /** @var list<EmailImage> obrázky v těle (platební QR faktury, #1595); bez obrázku prázdné */
         public array $images = [],
+        /** Adresa, na kterou má jít odpověď příjemce (`Reply-To`); `null` = na adresu odesílatele. */
+        public ?string $replyTo = null,
+        /** @var array<string, string> hlavičky vlákna (`In-Reply-To`, `References`), jméno → hodnota; bez vlákna prázdné */
+        public array $headers = [],
     ) {}
 
     /**
@@ -67,10 +70,16 @@ final readonly class EmailMessage
         ));
     }
 
-    /** Zpráva bez příloh a obrázků: co odejde, když poskytovatel zprávu s nimi odmítne. */
+    /** Zpráva bez příloh, obrázků a hlaviček vlákna: co odejde, když poskytovatel zprávu s nimi odmítne. */
     public function plain(): self
     {
-        return new self($this->companyId, $this->from, $this->to, $this->subject, $this->text, $this->reference);
+        return new self($this->companyId, $this->from, $this->to, $this->subject, $this->text, $this->reference, replyTo: $this->replyTo);
+    }
+
+    /** Nese zpráva něco, bez čeho umí odejít znovu ({@see self::plain()})? */
+    public function hasExtras(): bool
+    {
+        return $this->attachments !== [] || $this->images !== [] || $this->headers !== [];
     }
 
     /**

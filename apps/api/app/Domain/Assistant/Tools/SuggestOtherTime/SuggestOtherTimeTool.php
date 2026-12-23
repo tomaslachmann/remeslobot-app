@@ -10,6 +10,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\LostHolds;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Parties\Parties;
+use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\FollowUpAppointments;
@@ -38,7 +39,8 @@ use App\Support\Time\TimeRange;
  * na řemeslníka; které podržení to je, říká karta, ne argument modelu. Čas ověří stejná kontrola jako
  * podržení ({@see OfferedTimes}, z kalendáře a s lhůtou v budoucnu), přesouvané podržení svůj čas neblokuje. Čas, který
  * se kryje s jiným čekajícím termínem pracovníka, nenavrhne ({@see LostHolds::pendingAgainstAt()}): řemeslník
- * srážku na kartě nevidí a po přesunu by ji nic nezachytilo (review #1081, S1).
+ * srážku na kartě nevidí a po přesunu by ji nic nezachytilo (review #1081, S1). Čas, ve kterém by řemeslník nestihl cestu,
+ * nenavrhne taky, stejně jako podržení ({@see ReachableTimes::fits()}, #143).
  * Třída nástroje je „otázka řemeslníkovi“ ({@see TradesmanQuestionTool}): volání jen položí kartu.
  *
  * TODO(#746): eval sada zatím neumí navazující tah; chybí v ní případ „Jiný čas“ u podržení (#1073).
@@ -58,6 +60,8 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
     public const string NOT_WAITING = 'Ten termín už na řemeslníka nečeká, jiný čas k němu nenavrhneš. Řekni zákazníkovi po pravdě, jak to je, nebo se zeptej řemeslníka.';
 
     public const string COLLIDES = 'Ten čas se kryje s jiným čekajícím termínem řemeslníka (podržení nebo nabídka jinému zákazníkovi). Nic se nenavrhlo; vyber jiný čas.';
+
+    public const string NO_TRAVEL = 'Ten čas navrhnout nejde: v kalendáři je volno, ale řemeslník by v něm nestihl cestu k zákazníkovi nebo od něj. Nic se nenavrhlo; vyber jiný volný čas z list_free_slots.';
 
     public const string INVALID_TIME = 'Části času potřebují začátek a konec v ISO 8601 s posunem, začátek před koncem. Nic se nenavrhlo; oprav čas a zavolej nástroj znovu.';
 
@@ -108,17 +112,24 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
         if ($parts === null) {
             return ToolOutcome::error(self::INVALID_TIME);
         }
-        $content = CompanyContext::run($run->turn->companyId, fn () => $this->content($run, $parts));
+        $checked = CompanyContext::run($run->turn->companyId, fn () => $this->content($run, $parts));
+        if (is_string($checked)) {
+            return ToolOutcome::error($checked);
+        }
+        [$appointment, $content] = $checked;
 
-        return is_string($content) ? ToolOutcome::error($content) : $this->question->ask($call, $run, $content, self::ASKED);
+        // Cesta volá síť, proto až po transakci firmy.
+        return app(ReachableTimes::class)->fits($run->turn->companyId, $appointment->worker_user_id, $parts, $appointment->job_id, $appointment->ownTimeIds())
+            ? $this->question->ask($call, $run, $content, self::ASKED)
+            : ToolOutcome::error(self::NO_TRAVEL);
     }
 
     /**
-     * Obsah karty, nebo instruktivní chyba: podržení z karty, na kterou tah navazuje, a nový čas ověřený
+     * Podržení a obsah karty, nebo instruktivní chyba: podržení z karty, na kterou tah navazuje, a nový čas ověřený
      * jako u podržení. Čte ve firmě tahu.
      *
      * @param  non-empty-list<TimeRange>  $parts
-     * @return array<string, mixed>|string
+     * @return array{Appointment, array<string, mixed>}|string
      */
     private function content(ToolRun $run, array $parts): array|string
     {
@@ -136,13 +147,13 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
         }
         $timezone = Company::current()->timezone;
 
-        return [
+        return [$appointment, [
             'kind' => TimeContent::NAME,
             'appointment_id' => $appointment->id,
             'version' => $appointment->version,
             'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $parts),
             'held_parts' => $appointment->facts($timezone)['parts'],
-        ];
+        ]];
     }
 
     /** Podržení čekající na řemeslníka, na které odkazuje karta navazujícího tahu; jiná karta žádné nemá. */

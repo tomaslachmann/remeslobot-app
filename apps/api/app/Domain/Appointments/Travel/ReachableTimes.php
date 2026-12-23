@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
 
 /**
  * Konkrétní časy s cestou řemeslníka (#143): volné časy, které Bára nabídne ({@see self::first()}), čas, který si zákazník
- * vybral ({@see self::fits()}), a okno, které už nabídla ({@see self::stillReachable()}). Cestu počítá jen
+ * vybral ({@see self::fits()}), a okno nebo čas, které už nabídla ({@see self::stillReachable()}). Cestu počítá jen
  * {@see WindowTravel}, stejně jako u volných oken; tady se jen vybírá, čeho se zeptat. Pracovní doba je včetně cesty
  * (zakladatel 22. 12. 2026: „Ano, pracovní doba včetně cesty (Doporučeno)“). Neznámá cesta čas nevyřadí, rozhoduje pak
  * jen kalendář.
@@ -41,13 +41,14 @@ final readonly class ReachableTimes
      * První volné časy člena, které stihne i s cestou k `$placeId`, nejvýš jeden za den, na dva týdny dopředu
      * ({@see AlternativeSlots::upcoming()}). Dny se počítají po `$count`, dokud časů není dost, aby se kvůli dvěma
      * časům nehledala místa všech termínů dvou týdnů. Když mezitím vyprší čas na cesty, další dny jsou jen podle kalendáře:
-     * na trasy se kvůli nim už nečeká, jen první dotaz má vlastní limit služby.
+     * na trasy se kvůli nim už nečeká, jen první dotaz má vlastní limit služby. Otisk cesty nese i takový čas: neznámá cesta
+     * ho nevyřadí, ale změna místa nebo sousedů ano.
      *
      * @param  string|null  $placeId  ověřené místo, kam se jede; `null` = časy jsou jen podle kalendáře
      * @param  positive-int  $count
      * @param  int|null  $fallbackMinutes  délka času, když ji neurčuje druh (práce); bez ní práce žádný čas nemá
      * @param  list<string>  $except  termíny zákazníka, které svůj čas ještě drží, ale nejsou sousedé: místo nich se čas hledá
-     * @return list<TimeRange>
+     * @return list<ReachableTime>
      */
     public function first(string $companyId, string $workerUserId, AppointmentKind $kind, ?string $placeId, CarbonImmutable $now, ?int $fallbackMinutes = null, int $count = 2, array $except = []): array
     {
@@ -63,17 +64,20 @@ final readonly class ReachableTimes
         }
         [, $legs, $home, $timezone] = $read;
         $found = [];
+        $routedPlaceId = $placeId;
         // Jeden rozpočet na celý dotaz, ne na každou část dnů; platí pro polohy i pro další dotaz na trasy.
         $lookupUntil = WindowTravel::lookupUntil();
         foreach (array_chunk(self::byDay($legs, $timezone), $count) as $part => $days) {
             if ($part > 0 && microtime(true) >= $lookupUntil) {
-                $placeId = null;
+                $routedPlaceId = null;
             }
-            $travelled = $this->travel->shorten($companyId, array_merge(...$days), $minutes, $placeId, $home, $lookupUntil);
-            $windows = $placeId === null
+            $travelled = $this->travel->shorten($companyId, array_merge(...$days), $minutes, $routedPlaceId, $home, $lookupUntil);
+            $windows = $routedPlaceId === null
                 ? array_map(fn (TravelledWindow $window) => $window->during, $travelled->windows)
                 : array_values(array_filter(array_map(fn (TravelledWindow $window) => self::rounded($window->during), $travelled->windows)));
-            $found = [...$found, ...AlternativeSlots::firstPerDay($timezone, $windows, $minutes, $count - count($found))];
+            foreach (AlternativeSlots::firstPerDay($timezone, $windows, $minutes, $count - count($found)) as $during) {
+                $found[] = new ReachableTime($during, WindowLegs::around($legs, $during)?->basis($placeId, $home));
+            }
             if (count($found) >= $count) {
                 break;
             }
@@ -97,7 +101,9 @@ final readonly class ReachableTimes
             return [$job?->site()?->placeId, DayNeighbours::ownOffers($job?->customer_person_id)];
         });
 
-        return $this->first($companyId, $workerUserId, $kind, $placeId, CarbonImmutable::now(), (int) $wanted->start->diffInMinutes($wanted->end), except: $heldId === null ? $own : [...$own, $heldId]);
+        $times = $this->first($companyId, $workerUserId, $kind, $placeId, CarbonImmutable::now(), (int) $wanted->start->diffInMinutes($wanted->end), except: $heldId === null ? $own : [...$own, $heldId]);
+
+        return array_map(fn (ReachableTime $time): TimeRange => $time->during, $times);
     }
 
     /**
@@ -106,13 +112,14 @@ final readonly class ReachableTimes
      * je volno, se tu nerozhoduje. Zakázka bez ověřeného místa a firma bez kalendáře projdou.
      *
      * @param  non-empty-list<TimeRange>  $parts
+     * @param  list<string>  $except  přesouvaný termín a jeho původní: ze svého dosavadního času se už nepojede
      */
-    public function fits(string $companyId, string $workerUserId, array $parts, string $jobId): bool
+    public function fits(string $companyId, string $workerUserId, array $parts, string $jobId, array $except = []): bool
     {
-        [$placeId, $home, $legs] = CompanyContext::run($companyId, function () use ($workerUserId, $parts, $jobId): array {
+        [$placeId, $home, $legs] = CompanyContext::run($companyId, function () use ($workerUserId, $parts, $jobId, $except): array {
             $job = Job::query()->find($jobId);
             $placeId = $job?->site()?->placeId;
-            $own = DayNeighbours::ownOffers($job?->customer_person_id);
+            $own = [...DayNeighbours::ownOffers($job?->customer_person_id), ...$except];
             $timezone = Company::current()->timezone;
             $legs = [];
             foreach ($placeId === null ? [] : $parts as $part) {
@@ -136,11 +143,11 @@ final readonly class ReachableTimes
     }
 
     /**
-     * Platí cesta, se kterou okno kolem `$during` vzniklo? Porovná jen otisk ({@see WindowLegs::basis()}) s dneškem, trasy
-     * se neptá. Kam se jelo, okno neříká, proto stačí shoda pro některé z míst `$placeIds`. V tahu po potvrzení jiného času
-     * se okna hledají, jako by nabídka čekající na zákazníka neblokovala, proto platí i otisk s takovými okny.
+     * Platí cesta, se kterou vzniklo okno kolem `$during` nebo čas `$during` sám? Porovná jen otisk ({@see WindowLegs::basis()})
+     * s dneškem, trasy se neptá. Kam se jelo, otisk neříká, proto stačí shoda pro některé z míst `$placeIds`. V tahu po
+     * potvrzení jiného času se okna hledají, jako by nabídka čekající na zákazníka neblokovala, proto platí i otisk s takovými okny.
      *
-     * @param  string|null  $basis  otisk z okna; `null` = okno vzniklo jen podle kalendáře
+     * @param  string|null  $basis  otisk z okna nebo času; `null` = vznikly jen podle kalendáře
      * @param  list<string|null>  $placeIds  kam se k zákazníkovi může jet
      */
     public function stillReachable(string $workerUserId, AppointmentKind $kind, TimeRange $during, ?string $basis, array $placeIds, ?string $personId, CarbonImmutable $now): bool

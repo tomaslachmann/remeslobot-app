@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot;
 
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptSlot;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\OwnAppointmentAdvice;
@@ -13,6 +14,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
 use App\Domain\Assistant\Worker\TurnWorker;
 use App\Domain\Company\Company;
 use App\Support\Time\SpokenTime;
+use Carbon\CarbonImmutable;
 
 /**
  * Tvrzení `slot` (návrh §2.2, #628): Bára zákazníkovi nabídne volný čas na zaměření ze scénáře.
@@ -24,11 +26,16 @@ use App\Support\Time\SpokenTime;
  * (Doporučeno)“, s popisem „odpovědi s volnými časy z kalendáře odejdou hned. Cena, sleva a sliby mimo
  * kalendář jdou dál na kartu.“ Čas, který ve scénáři není (mezitím obsazený, vymyšlený), oporu nedá:
  * tah skončí předáním hned, stejně jako u ceny mimo scénář (moje volba k #628). Výjimkou je čas, který
- * zabral termín téhož zákazníka: Bára dostane další pokus s radou z tvrzení `appointment` (#812).
+ * zabral termín téhož zákazníka: Bára dostane další pokus s radou z tvrzení `appointment` (#812). Druhou výjimkou je
+ * čas, který je dál volný, jen se počítal s jinou cestou řemeslníka, než známe teď (#143): typicky zákazník řekl adresu až
+ * v tomhle tahu. Bára dostane radu podívat se na volná okna znovu, stejně jako u `free_window`.
  */
 final readonly class SlotClaim implements Free, GuidesRetry, OffersTimes, SingleIdClaim
 {
     public const string NAME = 'slot';
+
+    /** Čas je v kalendáři volný, ale nepočítal se s cestou, jakou řemeslník pojede. */
+    public const string TRAVEL_CHANGED = 'Tenhle čas ze scénáře už neplatí, protože nepočítá s cestou řemeslníka k zákazníkovi, jak ji známe teď. Nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
 
     public function name(): string
     {
@@ -66,8 +73,13 @@ final readonly class SlotClaim implements Free, GuidesRetry, OffersTimes, Single
         $worker = TurnWorker::userId();
         $company = Company::current();
         $slot = is_string($id) && $worker !== null ? ScriptSlot::fromId($id, $company->id, $worker, $company->timezone) : null;
+        if ($slot === null) {
+            return null;
+        }
 
-        return $slot === null ? null : app(OwnAppointmentAdvice::class)->of($worker, $slot->during, $script);
+        // Kalendář se bere z kontejneru až tady: modul žije celý běh workeru a svátky jsou scoped (jako u `free_window`).
+        return app(OwnAppointmentAdvice::class)->of($worker, $slot->during, $script)
+            ?? (app(AlternativeSlots::class)->stillFree($worker, $slot->during, CarbonImmutable::now()) ? self::TRAVEL_CHANGED : null);
     }
 
     /** Začátek nabízeného času ze `slot_id` téže firmy a řemeslníka tahu; cizí nebo neznámé id nic nenabízí (#1815). */

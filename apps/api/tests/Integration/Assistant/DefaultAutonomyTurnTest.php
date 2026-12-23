@@ -10,6 +10,7 @@ use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
@@ -222,13 +223,13 @@ it('výchozí dohody dají povolení oblasti termínů a tvrzení o faktuře: ce
 ]);
 
 // #1613: výslovné zařazení akcí do oblastí (a „bez oblasti“); část C přidala zrušení termínu z pokynu řemeslníka, #1601 přesun,
-// #1615 potvrzení nabídnutého času na „ano“ zákazníka.
+// #1615 potvrzení nabídnutého času na „ano“ zákazníka, #231 uvolnění termínu, který zákazník do lhůty nepotvrdil.
 it('s výchozími dohodami dostane povolení jen typ akce z oblasti termínů; ruční platba jde dál na kartu', function () {
     $scene = defaultAutonomyBase();
     $forUser = Actor::assistantFor($scene->company->id, $scene->workerId);
     $granted = array_values(array_filter(ActionTypes::company(), fn (string $type) => app(AreaPermissions::class)->granted($forUser, $type, $scene->customerId)));
 
-    expect($granted)->toBe([AcceptOfferedTime::class, CancelForTradesman::class, HoldAppointment::class, ProposeAppointmentTime::class])
+    expect($granted)->toBe([AcceptOfferedTime::class, CancelForTradesman::class, HoldAppointment::class, ProposeAppointmentTime::class, ReleaseAppointment::class])
         ->and(app(RiskPolicy::class)->decide($forUser, RecordManualPayment::class, $scene->customerId)->verdict->value)->toBe('propose');
 });
 

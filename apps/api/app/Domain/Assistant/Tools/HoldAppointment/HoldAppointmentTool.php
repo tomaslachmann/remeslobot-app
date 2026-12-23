@@ -170,7 +170,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         $jobId = $scene->enquiry->jobId;
         // Obsazený čas odmítne akce a řekne proč. Nová poptávka místo realizace ještě nemá, cesta se u ní neověřuje.
         if ($jobId !== null && $this->timeRefusal($run, $scene, $request) === null
-            && ! app(ReachableTimes::class)->fits($run->turn->companyId, $scene->workerUserId, $request->kind, $request->parts, $jobId)) {
+            && ! app(ReachableTimes::class)->fits($run->turn->companyId, $scene->workerUserId, $request->parts, $jobId)) {
             return $this->refused($run, self::NO_TRAVEL, 'time_not_free', $scene, $request);
         }
         if ($jobId === null) {
@@ -266,19 +266,19 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
     {
         $kept = HoldTexts::collidesWith($hold);
         $collision = $kept === null ? null : CollisionResolutionContent::NAME;
-        [$workerUserId, $notice, $timezone, $picked, $jobId] = CompanyContext::run($run->turn->companyId, function () use ($hold, $request, $enquiryJobId, $run): array {
+        [$appointment, $notice, $timezone, $picked, $jobId] = CompanyContext::run($run->turn->companyId, function () use ($hold, $request, $enquiryJobId, $run): array {
             $timezone = Company::current()->timezone;
             $appointment = Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail();
 
             return [
-                $appointment->worker_user_id,
+                $appointment,
                 HoldTexts::notice($hold, $request->parts[0]->start, $timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId), self::customerHasContact($appointment->job_id)),
                 $timezone,
                 self::pickedJob($request, $appointment->job_id, $enquiryJobId),
                 $appointment->job_id,
             ];
         });
-        $slots = $kept === null ? [] : app(ReachableTimes::class)->insteadOf($run->turn->companyId, $workerUserId, $request->kind, $request->parts[0], $jobId, (string) $hold->data['appointment_id']);
+        $slots = $kept === null ? [] : app(ReachableTimes::class)->insteadOf($run->turn->companyId, $appointment->worker_user_id, $request->kind, $request->parts[0], $jobId, $appointment->id);
         $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $picked);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {

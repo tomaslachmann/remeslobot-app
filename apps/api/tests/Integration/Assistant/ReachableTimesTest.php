@@ -398,6 +398,14 @@ it('jiné časy po srážce nepočítají cestu od podržení, místo kterého s
         ->and(HoldTurns::freeSlots($result))->toBe(['2026-11-10 08:30', '2026-11-11 10:30']);
 });
 
+it('termín jiného zákazníka na začátku dne neposune odjezd z dílny', function (string $at, bool $refused) {
+    $scene = reachableScene();
+    $other = $scene->otherCustomer('602333444');
+    $other->held($other->customer(), Appointments::slot('2026-11-11 08:00'));
+
+    expect(HoldTurns::turn($scene, HoldTurns::input(Appointments::slot($at), $scene->jobId))->isError)->toBe($refused);
+})->with(['z dílny dojede v 8:21' => ['2026-11-11 08:30', false], 'v 8:20 tam ještě není' => ['2026-11-11 08:20', true]]);
+
 it('rozpočet na hledání poloh platí pro celý dotaz, ne pro každou část dnů', function () {
     $scene = reachableScene();
     // Úterý je na zaměření krátké, takže se po středě hledá i ve čtvrtek.

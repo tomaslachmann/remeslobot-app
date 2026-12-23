@@ -2,7 +2,9 @@
 
 namespace App\Domain\Appointments\Travel;
 
+use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Appointments\Booking\AlternativeSlots;
+use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\HomeBase\HomeBase;
@@ -32,6 +34,7 @@ final readonly class ReachableTimes
         private AlternativeSlots $slots,
         private DayNeighbours $neighbours,
         private WindowTravel $travel,
+        private StoredAppointments $appointments,
     ) {}
 
     /**
@@ -100,17 +103,20 @@ final readonly class ReachableTimes
      *
      * @param  non-empty-list<TimeRange>  $parts
      */
-    public function fits(string $companyId, string $workerUserId, AppointmentKind $kind, array $parts, string $jobId): bool
+    public function fits(string $companyId, string $workerUserId, array $parts, string $jobId): bool
     {
-        [$placeId, $home, $legs] = CompanyContext::run($companyId, function () use ($workerUserId, $kind, $parts, $jobId): array {
+        [$placeId, $home, $legs] = CompanyContext::run($companyId, function () use ($workerUserId, $parts, $jobId): array {
             $job = Job::query()->find($jobId);
             $placeId = $job?->site()?->placeId;
             $own = DayNeighbours::ownOffers($job?->customer_person_id);
             $timezone = Company::current()->timezone;
             $legs = [];
             foreach ($placeId === null ? [] : $parts as $part) {
-                $free = $this->slots->windows($workerUserId, $kind, self::dayOf($part, $timezone), CarbonImmutable::now(), $own);
-                // Volná okna dne říkají, odkdy dokdy člen ten den jezdí; sousedy má jen část sama.
+                $day = self::dayOf($part, $timezone);
+                // Odkdy dokdy člen ten den jezdí, říká volno bez termínů, i krátké (práce nemá nejkratší délku): termín
+                // na kraji dne, se kterým se část kryje, by jinak posunul i odjezd z výchozího místa. Sousedy má jen část sama.
+                $booked = array_map(fn (AppointmentDay $other): string => $other->appointment_id, $this->appointments->occupying($workerUserId, $day));
+                $free = $this->slots->windows($workerUserId, AppointmentKind::Work, $day, CarbonImmutable::now(), $booked);
                 $legs = $free === null ? $legs : [...$legs, $this->neighbours->of($workerUserId, [$part, ...$free->windows], $timezone, $own)[0]];
             }
 

@@ -2402,7 +2402,7 @@ export interface components {
          * ConversationBlock
          * @description Blok v rozhovoru; druh je `type`, tvar `slots` určuje modul druhu.
          */
-        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"] | components["schemas"]["AssistantPairsBlock"];
+        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"] | components["schemas"]["AssistantPairsBlock"] | components["schemas"]["HandoverProtocolBlock"];
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;
@@ -3269,6 +3269,18 @@ export interface components {
                     initial?: string;
                     place?: string;
                 }[];
+            };
+        };
+        /** HandoverProtocolBlock */
+        HandoverProtocolBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "handover_protocol";
+            slots: {
+                protocol_id: string;
+                job: string;
             };
         };
         /** HandoverProtocolResource */

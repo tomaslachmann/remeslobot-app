@@ -8266,6 +8266,9 @@
                     },
                     {
                         "$ref": "#/components/schemas/AssistantPairsBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/HandoverProtocolBlock"
                     }
                 ],
                 "discriminator": {
@@ -8277,7 +8280,8 @@
                         "free_time": "#/components/schemas/FreeTimeBlock",
                         "visits": "#/components/schemas/VisitsBlock",
                         "learned_week": "#/components/schemas/LearnedWeekBlock",
-                        "assistant_pairs": "#/components/schemas/AssistantPairsBlock"
+                        "assistant_pairs": "#/components/schemas/AssistantPairsBlock",
+                        "handover_protocol": "#/components/schemas/HandoverProtocolBlock"
                     }
                 },
                 "title": "ConversationBlock"
@@ -11576,6 +11580,39 @@
                 ],
                 "additionalProperties": false,
                 "title": "FreeTimeBlock"
+            },
+            "HandoverProtocolBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "handover_protocol"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "protocol_id": {
+                                "type": "string"
+                            },
+                            "job": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "protocol_id",
+                            "job"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "HandoverProtocolBlock"
             },
             "HandoverProtocolResource": {
                 "type": "object",

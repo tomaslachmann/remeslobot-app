@@ -7,6 +7,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -22,7 +23,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * opíše z poslední verze; poslané bloky nahradí všechny dosavadní a ponechaný blok si drží své `id`. Stejný obsah
  * a stejné strany nejsou změna a novou verzi nezaloží; po opravě údajů firmy nebo zákazníka ji založí i stejný obsah.
  */
-final readonly class EditPaper implements CustomerNever, ExpectsVersion, FreeForUser
+final readonly class EditPaper implements CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {
     /** Části, které volající posílá. */
     private const array EDITABLE = ['title', 'blocks', 'signers'];
@@ -41,6 +42,11 @@ final readonly class EditPaper implements CustomerNever, ExpectsVersion, FreeFor
         public ?array $blocks = null,
         public ?array $signers = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['title', 'blocks'];
+    }
 
     /**
      * @throws Rejection zahozený nebo zamčený dokument, nic k úpravě, obsah mimo meze, vymazaný nebo sloučený člověk

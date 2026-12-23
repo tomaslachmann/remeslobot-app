@@ -16,6 +16,8 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Papers\Actions\CreatePaper;
+use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
@@ -50,7 +52,7 @@ test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného sezna
 
 // Užší redakce při výmazu člověka (#1570): akce sama jmenuje pole s osobními údaji, ostatní pole vstupu zůstávají.
 test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', function () {
-    $approved = [AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class];
+    $approved = [AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class, CreatePaper::class, EditPaper::class];
     $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
 
     expect($personal)->toEqualCanonicalizing($approved);
@@ -81,6 +83,7 @@ const TEXT_WITHOUT_PERSON = [
         'Files\Internal\ReserveFile' => ['mime', 'subjectType', 'retentionClass'],
         'Jobs\CreateJob' => ['sourceChannel'], 'Jobs\OpenEnquiry' => ['sourceChannel'],
         'Notebook\AddNotebookEntry' => ['origin', 'repeat'], 'Notebook\ChangeNotebookEntryState' => ['state'],
+        'Papers\CreatePaper' => ['signers'], 'Papers\EditPaper' => ['signers'],
         'People\AddPersonIdentifier' => ['type'], 'People\CreatePerson' => ['roles'], 'People\RemovePersonIdentifier' => ['type'],
         'People\ResolveSender' => ['type'], 'People\SetPreferredChannel' => ['channel'],
         'Rooms\ReceiveMessage' => ['channel', 'provider'], 'Rooms\RecordDemoRoom' => ['channel'],

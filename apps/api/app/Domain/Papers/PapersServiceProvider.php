@@ -19,7 +19,7 @@ use Illuminate\Support\ServiceProvider;
  * Modul dokumentů (CONTEXT: Dokument, #2285): druhy bloků obsahu a typy událostí.
  *
  * TODO(#2297): krok výmazu člověka (`PeopleServiceProvider::ERASURE_STEPS`, i zahozené dokumenty a jejich verze), krok
- * sloučení lidí (`PeopleServiceProvider::MERGE_STEPS`, `papers.person_id`) a redakce vstupů `CreatePaper` a `EditPaper`
+ * sloučení lidí (`PeopleServiceProvider::MERGE_STEPS`, `papers.person_id`) a redakce vstupů `CreatePaper` a `EditPaper` podle `personalInput()`
  * (příkaz verze je `paper_versions.invocation_id`). Musí být dřív, než dokument založí Bára (#2286).
  */
 final class PapersServiceProvider extends ServiceProvider

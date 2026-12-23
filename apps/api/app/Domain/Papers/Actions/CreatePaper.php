@@ -2,9 +2,9 @@
 
 namespace App\Domain\Papers\Actions;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ConflictException;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Založí rozepsaný dokument s první verzí u zakázky, nebo bez ní přímo na člověka (CONTEXT: Dokument, #2285). Nic
  * neposílá, proto je za uživatele volné jako koncept nabídky a protokolu; zákazník dokument nezakládá.
  */
-final readonly class CreatePaper implements Action, CustomerNever, FreeForUser
+final readonly class CreatePaper implements CustomerNever, FreeForUser, PersonalInput
 {
     /**
      * @param  list<array<string, mixed>>  $blocks  bloky `{"type", "slots"}` bez `id` ({@see PaperContent})
@@ -32,6 +32,11 @@ final readonly class CreatePaper implements Action, CustomerNever, FreeForUser
         public array $blocks,
         public array $signers = [],
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['title', 'blocks'];
+    }
 
     /**
      * @throws Rejection vazba není právě jedna, vymazaný nebo sloučený člověk, obsah mimo meze

@@ -11166,6 +11166,26 @@
                             "ends_at"
                         ]
                     },
+                    "allowed": {
+                        "type": "object",
+                        "description": "Co \u0159emesln\u00edk s potvrzen\u00edm karty povolil (\u201ep\u0159\u00ed\u0161t\u011b se neptat\u201c, #488): oblast samostatnosti `area` a `for`, pro koho\n(`customer` z\u00e1kazn\u00edk karty, `everyone` v\u0161ichni). Chyb\u00ed u kroku bez povolen\u00ed.",
+                        "properties": {
+                            "area": {
+                                "type": "string"
+                            },
+                            "for": {
+                                "type": "string",
+                                "enum": [
+                                    "customer",
+                                    "everyone"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "area",
+                            "for"
+                        ]
+                    },
                     "cost": {
                         "type": "object",
                         "description": "N\u00e1klad, kter\u00e9ho se krok t\u00fdk\u00e1 (`cost_recorded`, `cost_cancelled`\u2026 #1546): `id` n\u00e1kladu a `text` \u201e\u010d\u00e1stka, popis,\nzak\u00e1zka\u201c (bez zak\u00e1zky \u201ere\u017eie\u201c) pro \u0159\u00e1dek den\u00edku. \u010c\u00e1stka je ta po zm\u011bn\u011b, kterou krok zapsal; popis a zak\u00e1zka\njsou aktu\u00e1ln\u00ed. Dodavatele ani datum n\u00e1kupu nenese. `cancelled` je, jestli je n\u00e1klad te\u010f zru\u0161en\u00fd (t\u0159eba po\nvr\u00e1cen\u00ed z\u00e1pisu z den\u00edku), a\u0165 \u0159\u00e1dek \u0159ekne, jak to s n\u00edm je. Chyb\u00ed u kroku bez n\u00e1kladu.",

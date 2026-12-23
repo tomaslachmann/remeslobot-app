@@ -3164,6 +3164,15 @@ export interface components {
                 ends_at: string;
             };
             /**
+             * @description Co řemeslník s potvrzením karty povolil („příště se neptat“, #488): oblast samostatnosti `area` a `for`, pro koho
+             *     (`customer` zákazník karty, `everyone` všichni). Chybí u kroku bez povolení.
+             */
+            allowed?: {
+                area: string;
+                /** @enum {string} */
+                for: "customer" | "everyone";
+            };
+            /**
              * @description Náklad, kterého se krok týká (`cost_recorded`, `cost_cancelled`… #1546): `id` nákladu a `text` „částka, popis,
              *     zakázka“ (bez zakázky „režie“) pro řádek deníku. Částka je ta po změně, kterou krok zapsal; popis a zakázka
              *     jsou aktuální. Dodavatele ani datum nákupu nenese. `cancelled` je, jestli je náklad teď zrušený (třeba po

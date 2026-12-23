@@ -146,19 +146,24 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
     /**
      * Zákazníka a zakázku, kterou oprava ověří ({@see self::textJob()}), zamkne dřív než náklad: člověk → zakázka →
      * náklad, stejné pořadí jako výmaz člověka ({@see CostsErasureStep}), takže na sebe nečekají křížem (#1569).
-     * Náklad proto čte napřed bez zámku; co se mezi čtením a zámkem změní, zachytí verze pod zámkem. Tady se jen
-     * zamyká: konflikt verze i ostatní odmítnutí si drží pořadí z {@see self::handle()}.
+     * Náklad proto čte napřed bez zámku; co se mezi čtením a zámkem změní, zachytí verze pod zámkem.
+     *
+     * Poslaný popis k zakázce vymazaného odmítne `person_erased` už tady, dřív než konflikt verze: souběžný výmaz verzi
+     * nákladu zvedne, a po konfliktu by popis zůstal ve vstupu příkazu (#1570). Ostatní odmítnutí si drží pořadí
+     * z {@see self::handle()}.
      *
      * @throws ConflictException zakázka mezitím přešla na jiného zákazníka
      * @throws ModelNotFoundException
+     * @throws Rejection zákazník zakázky je vymazaný
      */
     private function lockJobFirst(): void
     {
         $stored = self::stored(AggregateLookup::find(Cost::class, $this->costId));
         $changes = array_filter($this->sent(), fn (mixed $value, string $field): bool => $value !== $stored[$field], ARRAY_FILTER_USE_BOTH);
-        $job = self::textJob($changes, [...$stored, ...$changes]);
-        if ($job !== null && Job::query()->whereKey($job)->exists()) {
-            JobCustomer::share($job);
+        $after = [...$stored, ...$changes];
+        $job = $this->description === null ? self::textJob($changes, $after) : $after['job'];
+        if (is_string($job) && Job::query()->whereKey($job)->exists()) {
+            $this->description === null ? JobCustomer::share($job) : JobCustomer::shareForText($job);
         }
     }
 

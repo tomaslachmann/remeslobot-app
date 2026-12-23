@@ -248,6 +248,7 @@ function templateAreasBeforeExplicit(): array
         'tomorrow_confirm' => [null, 'appointments', null, ['execute']],
         'apology_two_slots' => [null, 'appointments', null, ['execute']],
         'apology_no_slots' => [null, 'appointments', null, ['execute']],
+        'unconfirmed_two_slots' => [null, 'appointments', null, ['execute']],
         'receipt_confirmation' => [null, 'messages', null, ['execute']],
         'invoice_issued' => [null, 'money', null, ['execute']],
         'credit_note_issued' => [null, 'money', null, ['execute']],

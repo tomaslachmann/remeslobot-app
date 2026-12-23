@@ -14,7 +14,7 @@
         "app/Domain/Appointments/Notices/AppointmentNoticeOnce.php": {"Proposals/Subjects/Appointment": ["name"], "Proposals/Types/Notice": ["used"]},
         "app/Domain/Appointments/Notices/SkippedChangeNotice.php": {"Proposals/Subjects/Appointment": ["name"], "Proposals/Types/Notice": ["name"]},
         "app/Domain/Appointments/Releases/ApologyNoSlotsTemplate.php": {"Rooms/Outbound/TemplateAreas/Appointments": ["used"]},
-        "app/Domain/Appointments/Releases/ApologyTwoSlotsTemplate.php": {"Rooms/Outbound/TemplateAreas/Appointments": ["used"]},
+        "app/Domain/Appointments/Releases/TwoSlotsTemplate.php": {"Rooms/Outbound/TemplateAreas/Appointments": ["used"]},
         "app/Domain/Appointments/Reminders/ReminderTemplate.php": {"Rooms/Outbound/TemplateAreas/Appointments": ["used"], "Rooms/Outbound/Windows/Weekends": ["name"]},
         "app/Domain/Appointments/Timers/HoldExpiring/HoldExpiring.php": {"Rooms/Outbound/Windows/Weekends": ["name"]},
         "app/Domain/Appointments/Waiting/StillConfirmingTemplate.php": {"Rooms/Outbound/TemplateAreas/Appointments": ["used"]},

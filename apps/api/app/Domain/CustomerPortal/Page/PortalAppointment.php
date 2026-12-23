@@ -4,6 +4,7 @@ namespace App\Domain\CustomerPortal\Page;
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\AlternativeSlots;
+use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Lifecycle\Command;
 use App\Domain\Appointments\Lifecycle\Lifecycle;
 use App\Domain\Appointments\Side;
@@ -12,6 +13,7 @@ use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 
@@ -23,7 +25,8 @@ use Illuminate\Support\Str;
  * k výběru nové žádosti (akceptační kritérium #35). Počítají se jen u karty, která je nabízí.
  *
  * Texty jsou v `lang/cs/portal.php` pod `$copy`: podle stavu, u skončeného termínu podle důvodu konce,
- * když pro něj text je (zákazník, který žádost stáhl sám, nedostane omluvu, že termín nevyšel).
+ * když pro něj text je (zákazník, který žádost stáhl sám, nedostane omluvu, že termín nevyšel). Termín, který zákazník do lhůty nepotvrdil, má texty `_unconfirmed` (#231): čeká-li dál
+ * („zeptej se“), stránka prošlou lhůtu nejmenuje; uvolněný řekne, že chybělo potvrzení, ať ho uvolnil kdokoli.
  *
  * Každý formulář má vlastní klíč idempotence: dvojí odeslání téhož formuláře se přehraje, různé
  * formuláře se neperou o jeden klíč.
@@ -70,13 +73,25 @@ final readonly class PortalAppointment
         );
     }
 
-    /** Klíč textů karty: podle důvodu konce, když pro něj text je, jinak podle stavu. */
+    /** Klíč textů karty: podle důvodu konce, pak podle prošlé lhůty, když pro ně text je, jinak podle stavu. */
     private static function copy(Appointment $appointment): string
     {
         $state = self::COPY.$appointment->state->value;
-        $reason = $appointment->end_reason === null ? null : $state.'_'.$appointment->end_reason->value;
+        $reasons = [$appointment->end_reason, self::unconfirmed($appointment) ? EndReason::Unconfirmed : null];
+        $keys = array_map(fn (EndReason $reason): string => $state.'_'.$reason->value, array_filter($reasons));
 
-        return $reason !== null && Lang::has($reason) ? $reason : $state;
+        return array_find($keys, fn (string $key): bool => Lang::has($key)) ?? $state;
+    }
+
+    /**
+     * Uplynula lhůta na potvrzení? U živého termínu podle lhůty teď („Ještě počkat“ ji prodlouží), u skončeného podle toho,
+     * jestli po ní zákazníkovo potvrzení chybělo (`escalated_at`): lhůta sama by po čase uplynula i dřív uvolněnému.
+     */
+    private static function unconfirmed(Appointment $appointment): bool
+    {
+        return $appointment->state->occupiesTime()
+            ? $appointment->hold_expires_at !== null && $appointment->hold_expires_at <= CarbonImmutable::now()
+            : $appointment->escalated_at !== null;
     }
 
     private static function key(): string

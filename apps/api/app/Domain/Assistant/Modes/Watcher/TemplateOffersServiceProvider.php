@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\StillConfirming\Still
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TomorrowConfirm\TomorrowConfirmOffer;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\UnconfirmedTwoSlots\UnconfirmedTwoSlotsOffer;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
 use Illuminate\Support\ServiceProvider;
@@ -33,7 +34,7 @@ final class TemplateOffersServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([TomorrowConfirmOffer::class, ReceiptConfirmationOffer::class, AppointmentConfirmedOffer::class, StillConfirmingOffer::class, ConfirmReminderOffer::class, ApologyTwoSlotsOffer::class, ApologyNoSlotsOffer::class, QuoteFollowUpOffer::class, InvoiceReminderOffer::class], self::TEMPLATE_OFFERS);
+        $this->app->tag([TomorrowConfirmOffer::class, ReceiptConfirmationOffer::class, AppointmentConfirmedOffer::class, StillConfirmingOffer::class, ConfirmReminderOffer::class, ApologyTwoSlotsOffer::class, ApologyNoSlotsOffer::class, UnconfirmedTwoSlotsOffer::class, QuoteFollowUpOffer::class, InvoiceReminderOffer::class], self::TEMPLATE_OFFERS);
         TemplateOffers::bind($this->app, self::TEMPLATE_OFFERS);
         $this->app->tag([WithdrawOutdatedReminderCards::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([InvoiceChangedWithdrawal::class], WithdrawalReasons::TAG);

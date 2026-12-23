@@ -25,7 +25,7 @@ use Tests\Support\Proposals;
 
 /*
  * „Povolit“ na kartě nabídky přístupu (#1635, story #82 UC-3): telefon pošle udělení až po oprávnění systému, věta ani jádro
- * ho nahradit nesmí a Bára dostane pravdivě, že z uděleného kalendáře a kontaktů zatím nic nechodí (#498, #238).
+ * ho nahradit nesmí a Bára dostane pravdivě, že z uděleného kalendáře zatím nic nechodí (#498); kontakty už telefon synchronizuje (#238).
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -34,7 +34,7 @@ use Tests\Support\Proposals;
  * | „Povolit“ větou | neplatná odpověď, karta čeká, stav se nezmění |
  * | `allow` odpovězený jádrem jako věta Báry (mimo filtr odpovědí větou) | příkaz karty ho odmítne, stav zůstane „nabídnuto“ |
  * | přístup už udělen | věta pro Báru s pravdivým faktem, karta nevznikne |
- * | udělený kalendář a kontakty | podklady tahu nesou `note`; blok přístupů se v nejhorším stavu vejde do 300 znaků |
+ * | udělený kalendář | podklady tahu nesou `note` (kontakty ne); blok přístupů se v nejhorším stavu vejde do 300 znaků |
  */
 
 uses(CleanDatabase::class);
@@ -107,13 +107,13 @@ it('`allow` odpovězený jádrem jako věta Báry přístup neudělí: příkaz 
         ->and(($this->state)())->toBe('offered');
 });
 
-it('udělený kalendář a kontakty nesou fakt, že z nich zatím nic nechodí; ostatní druhy ne', function (string $access, bool $notUsedYet) {
+it('udělený kalendář nese fakt, že z něj zatím nic nechodí; ostatní druhy ne', function (string $access, bool $notUsedYet) {
     ($this->grant)($access);
     $overview = CompanyContext::run($this->company->id, fn () => app(AccessGrants::class)->overview($this->worker, CarbonImmutable::now()))[$access];
 
     expect($overview['state'])->toBe('granted')
         ->and(isset($overview['note']))->toBe($notUsedYet);
-})->with([['calendar', true], ['contacts', true], ['call_forwarding', false], ['notifications', false]]);
+})->with([['calendar', true], ['contacts', false], ['call_forwarding', false], ['notifications', false]]);
 
 it('blok přístupů v nejhorším stavu (dva udělené s fakty, dva odmítnuté) se vejde do 300 znaků', function () {
     foreach (['calendar', 'contacts'] as $access) {

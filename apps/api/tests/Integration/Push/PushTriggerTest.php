@@ -6,6 +6,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Events\ProposalRaised;
+use App\Domain\Proposals\PhoneContact\PhoneContactQuestion;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Push\Consumers\NotifyTradesman;
 use App\Domain\Push\Gateways\PushGateways;
@@ -175,6 +176,30 @@ it('návrh z rozhovoru uživatele s Bárou se mu nepushuje', function () {
 
     Queue::assertNotPushed(SendPush::class);
     expect(pushed($this))->toBe([]);
+});
+
+it('karta o SMS z čísla v kontaktech, kterou nezaložil rozhovor, se pushuje jen svému členovi: číslo ano, kódy možností ne', function () {
+    $colleague = Proposals::tradesman($this->company);
+    $device = (string) Str::uuid7();
+    app(Actions::class)->run(Actor::user($colleague), new RegisterDevice($device, 'ios', 'token-2'), 'device-'.$device);
+    $card = app(PhoneContactQuestion::class)->card($this->userId, '+420602111222', (string) Str::uuid7());
+    Proposals::send($this->company, $card);
+
+    sendWindow($this);
+
+    [$message] = pushed($this);
+    expect(array_column($this->ios->sent, 'token'))->toBe(['token-1'])
+        ->and($message->title)->toBe('Bára')
+        ->and($message->body)->toBe('Z čísla +420 602 111 222 mi přišla zpráva. Máš ho v kontaktech, ale mezi zákazníky ho neznám. Je to zákazník?')
+        ->and($message->actions)->toBe([['id' => 'option:0', 'title' => 'Je to zákazník'], ['id' => 'option:1', 'title' => 'Je to soukromé']]);
+});
+
+it('karta stejného obsahu založená v tahu rozhovoru se nepushuje', function () {
+    Proposals::raise($this->company, 'question', ['kind' => 'phone_contact', 'phone' => '+420602111222'], $this->userId, subjectType: 'conversation');
+
+    app(EventConsumers::class)->run();
+
+    Queue::assertNotPushed(SendPush::class);
 });
 
 it('člen bez zařízení s tokenem nic nedostane, členové s tokenem každý svůj push', function () {

@@ -122,6 +122,8 @@ type Props = {
   readonly cardLinks?: CardLinks | undefined;
   /** „Otevřít PDF“ dokladu, který vyřízená karta vystavila (#1508): stojí pod stopou. */
   readonly issuedPdf?: ReactNode;
+  /** Jméno k číslu z kontaktů telefonu (#238); stojí pod větou karty, která číslo nese (`contactPhone`). */
+  readonly contactName?: (phone: string) => ReactNode;
 };
 
 /** Odkazy na jiné karty v rozhovoru: je karta v načteném rozhovoru, a posun k ní. */
@@ -155,7 +157,7 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * TODO(#184): „Napíšu sám.“ otevře místnost rovnou s psaním (17b).
  * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
-export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf }: Props) {
+export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf, contactName }: Props) {
   const assistant = useAssistant();
   const face = faceOf(proposal, reader, assistant);
   const online = useOnline();
@@ -180,7 +182,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
     reply && proposal.free_text_field !== null
       ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
       : undefined;
-  const { sentence, note, done = [], cards = [], widget, approval, replies, toCustomer = false, failureAction } = face;
+  const { sentence, note, contactPhone, done = [], cards = [], widget, approval, replies, toCustomer = false, failureAction } = face;
   const linked = cardLinks === undefined ? [] : cards.filter(cardLinks.has);
   const options = replies.map(({ label }) => ({ label }));
   const onReply = ({ label }: { readonly label: string }) => {
@@ -191,6 +193,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
   return (
     <View style={styles.proposal}>
       {sentence ? <AssistantSentence ref={anchor} assistantName={assistant.name} text={sentence} /> : null}
+      {contactPhone ? contactName?.(contactPhone) : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
       {proposal.signature_request ? <Text style={styles.note}>{proposalTexts.signatureWaiting}</Text> : null}
       {done.length > 0 ? (

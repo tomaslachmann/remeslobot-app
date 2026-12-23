@@ -22,7 +22,7 @@ use LogicException;
 
 /**
  * Samostatnost (ADR 0044, #1446, druh vynucený kódem): kolik smí parťák sám v oblasti (`appointments`, `money`,
- * `invoice_facts`, `messages`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
+ * `invoice_facts`, `messages`, `accountant_pack`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
  * uziovatel zakazat“ a „vse je dohoda my jen dodame defaulty“. Povolení z dohod čte brána ({@see AutonomyRules}).
  *
  * Parametry: `level` ({@see self::LEVELS}: zeptá se, udělá a dá vědět, sama) a volitelně oblast; bez oblasti dohoda

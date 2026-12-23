@@ -202,6 +202,8 @@ function approvedActionClasses(): array
         // Export dat firmy (#71): výsledek zapisuje jen systém (`system_required`); spuštění je volné za uživatele, nic nejde
         // ven a archiv si stáhne jen člen firmy, zákazník nikdy. Třídy zvolila implementace.
         'App\Domain\Exports\Actions\FinishExport' => $untilGranted,
+        // Odkaz na balík pro účetní (#1626): zakladatel 25. 11. 2026 „Pokaždé se zeptá (Doporučeno)“: bez dohody karta, dohoda to může povolit; zákazník nikdy.
+        'App\Domain\Exports\Actions\SharePack' => $settings,
         'App\Domain\Exports\Actions\StartExport' => $people,
         'App\Domain\Files\Internal\Actions\AttachFile' => $untilGranted,
         'App\Domain\Files\Internal\Actions\DeferRecovery' => $untilGranted,
@@ -348,6 +350,8 @@ function approvedActionClasses(): array
         // Výsledek karantény příchozí zprávy z jobu (#1758); zapisuje jen systém.
         'App\Domain\Rooms\Actions\SettleQuarantine' => $free,
         'App\Domain\Rooms\Actions\UnassignRoom' => ['always_confirm', 'customer_never'],
+        // Vlákno, předmět a přílohy příchozího e-mailu u zprávy (#242): zapisuje jen příjem e-mailu, nic neposílá.
+        'App\Domain\Rooms\EmailThreads\RecordInboundEmail' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\ClaimMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordDispatch' => $untilGranted,
@@ -383,6 +387,8 @@ function approvedActionClasses(): array
         'App\Domain\Subscriptions\Actions\RecordFailedPayment' => ['always_confirm', 'customer_never'],
         'App\Domain\Subscriptions\Actions\RecordPeriodPayment' => ['always_confirm', 'customer_never'],
         'App\Domain\Subscriptions\Actions\RestrictUnpaid' => ['always_confirm', 'customer_never'],
+        // Strop doplatku (#1637): peníze předplatného, vždy s podpisem jako základ ceny firmy.
+        'App\Domain\Subscriptions\Actions\SetOverageCap' => $settings,
         'App\Domain\Subscriptions\Actions\StartSubscription' => $always,
     ];
 }

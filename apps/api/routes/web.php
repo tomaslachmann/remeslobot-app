@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\CustomerPortal\CustomerPortalController;
 use App\Http\Controllers\CustomerPortal\PortalStepController;
+use App\Http\Controllers\Exports\SharedPackController;
 use App\Http\Controllers\Storefront\StorefrontController;
 use App\Http\Controllers\Storefront\StorefrontLiveController;
 use App\Http\Middleware\Input\RequireValidUtf8;
@@ -20,6 +21,10 @@ Route::get('/p/{token}', [CustomerPortalController::class, 'show'])->withoutMidd
     ->middleware([KeepUrlPrivate::class, 'throttle:'.RateLimits::PORTAL])->name('portal.show');
 Route::post('/p/{token}', [PortalStepController::class, 'step'])->withoutMiddleware('web')
     ->middleware([KeepUrlPrivate::class, 'throttle:'.RateLimits::PORTAL, 'throttle:'.RateLimits::PORTAL_STEP])->name('portal.step');
+
+// Balík pro účetní z e-mailu (#1626): stejné hlavičky a limit jako portál, token v adrese je jediné oprávnění.
+Route::get('/b/{token}', SharedPackController::class)->withoutMiddleware('web')
+    ->middleware([KeepUrlPrivate::class, 'throttle:'.RateLimits::PORTAL])->name('exports.shared');
 
 // Výloha je záložní trasa: `/{slug}` se zkouší až po všech ostatních, takže jednosegmentové
 // trasy registrované později (`then:`, testy) nepřebírá.

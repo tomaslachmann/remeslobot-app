@@ -8051,10 +8051,12 @@
                     "decline_access",
                     "grant_access",
                     "resolve_phone_contact",
+                    "set_overage_cap",
                     "send_quote",
                     "withdraw_quote",
                     "discount_quote",
                     "resend_document",
+                    "send_accountant_pack",
                     "adopt_rule_templates"
                 ],
                 "description": "Jm\u00e9na odlo\u017een\u00fdch p\u0159\u00edkaz\u016f karty schv\u00e1len\u00ed (`payload.command.type`). V\u00fd\u010det je otev\u0159en\u00fd: nov\u011bj\u0161\u00ed server m\u016f\u017ee poslat i jin\u00fd p\u0159\u00edkaz a aplikace pak uk\u00e1\u017ee jen v\u011btu n\u00e1vrhu.",

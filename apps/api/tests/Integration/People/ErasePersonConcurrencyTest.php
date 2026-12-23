@@ -5,6 +5,8 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Papers\Actions\CreatePaper;
+use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Quotes\CustomerAnswer\CustomerAnswer;
 use App\Support\Tenancy\Connections;
@@ -40,6 +42,7 @@ use Tests\Support\Rules;
  * | nový termín zakázky během výmazu zákazníka | počká a skončí `job_closed` |
  * | oprava popisu nákladu u zakázky během výmazu zákazníka | počká bez zámku nákladu (žádný deadlock) a skončí `person_erased`, popis se nevrátí ani nezůstane ve vstupu příkazu |
  * | odmítnutí nabídky, které neprojde a zákazníka samo nezamyká, během výmazu | počká a důvod se do vstupu příkazu neuloží |
+ * | úprava dokumentu během výmazu zákazníka | počká a skončí `person_erased`, název se do vstupu příkazu neuloží |
  * | přesun termínu, který vznikne, zatímco výmaz čeká na původní termín | výmaz ho uvidí a uvolní |
  * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
  * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
@@ -65,6 +68,7 @@ const ERASURE_SCRIPT = <<<'PHP'
         'job_visit' => new App\Domain\Appointments\Actions\RecordAgreedAppointment($argv[4], App\Domain\Calendar\AppointmentKind::Survey, [new App\Support\Time\TimeRange(new DateTimeImmutable('2027-03-01 09:00'), new DateTimeImmutable('2027-03-01 10:00'))]),
         'cost_text' => new App\Domain\Costs\Actions\CorrectCost($argv[4], 1, description: 'cesta k Horákové, druhá'),
         'quote_decline' => new App\Domain\Quotes\Actions\DeclineQuote($argv[4], '0190a000-0000-7000-8000-000000000002', 'Horáková na to nemá.'),
+        'paper_edit' => new App\Domain\Papers\Actions\EditPaper($argv[4], 1, title: 'Záruka Horáková'),
         'job_memory' => new App\Domain\Memories\Actions\RememberMemory('job', $argv[4], 'fact', 'Klíče pod rohožkou.', 'said'),
     };
     $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[5]), $action);
@@ -336,4 +340,23 @@ it('odmítnutí nabídky, které neprojde a zákazníka samo nezamyká, na soub�
 
     expect(array_column($results, 'code'))->toBe([CustomerAnswer::CUSTOMER_ONLY])
         ->and(storedInput(DeclineQuote::class)['reason'])->toBeNull();
+});
+
+it('úprava dokumentu souběžná s výmazem počká a odmítne se, název se do záznamu neuloží', function () {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $paper = CompanyActions::string(CompanyActions::run($company, new CreatePaper(null, $id, 'Záruční list', [
+        ['type' => 'paragraph', 'slots' => ['text' => 'Dobrý den.']],
+    ]), actor: Actor::tradesman($company->id, (string) Str::uuid7()))->data['paper_id'] ?? null, 'Dokument nevznikl.');
+
+    // Rozběhnutý výmaz dokument už smazal, úprava ho ještě viděla a čeká na člověka.
+    $results = erasureRace($company->id, $id, ['paper_edit'], function ($owner) use ($id, $paper): void {
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        $owner->table('persons')->where('id', $id)->update(['display_name' => null, 'erased_at' => now()]);
+        $owner->table('paper_versions')->where('paper_id', $paper)->delete();
+        $owner->table('papers')->where('id', $paper)->delete();
+    }, $paper);
+
+    expect(array_column($results, 'code'))->toBe(['person_erased'])
+        ->and(storedInput(EditPaper::class)['title'])->toBeNull();
 });

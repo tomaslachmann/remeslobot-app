@@ -75,6 +75,7 @@ use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
 use App\Domain\Assistant\Tools\ProposeDeviceSignOut\ProposeDeviceSignOutTool;
 use App\Domain\Assistant\Tools\ProposeHomeBase\ProposeHomeBaseTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
+use App\Domain\Assistant\Tools\ProposeOverageCap\ProposeOverageCapTool;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
@@ -111,6 +112,7 @@ use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
@@ -235,6 +237,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             DraftQuoteTool::class,
             SendQuoteTool::class,
             ResendDocumentTool::class,
+            SendAccountantPackTool::class,
             WithdrawQuoteTool::class,
             SendQuoteAcceptanceLinkTool::class,
             DraftHandoverProtocolTool::class,
@@ -255,6 +258,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             DevicesTool::class,
             ProposeDeviceSignOutTool::class,
             ProposeAccountDeletionTool::class,
+            ProposeOverageCapTool::class,
             ProposeTradesmanSalutationTool::class,
             ProposeRuleTemplatesTool::class,
             OfferAccessTool::class,

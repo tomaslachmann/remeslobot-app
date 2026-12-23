@@ -251,6 +251,8 @@ it('nový čas u čekajícího přesunu má lhůtu nejpozději do začátku pův
     expect($scene->load($moved)->hold_expires_at?->equalTo(Appointments::at('2026-11-11 09:00')))->toBeTrue();
 
     $this->travelTo(Appointments::at('2026-11-11 09:00'));
+    // První běh doběhne připomínku, druhý uvolní.
+    Appointments::timers();
     Appointments::timers();
 
     expect($scene->load($moved)->end_reason?->value)->toBe('unconfirmed')

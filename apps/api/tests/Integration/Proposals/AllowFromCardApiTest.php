@@ -104,10 +104,13 @@ function allowAgreed(mixed $test, string $level, ?string $area, ?string $personI
     $test->travel(1)->minutes();
 }
 
-/** Zákazník scény si v tahu vybere čas; ID karty, kterou se Bára ptá řemeslníka, nebo `null`, když se neptala. */
+/**
+ * Zákazník scény si v tahu vybere čas; ID žádosti o termín, kterou se Bára ptá řemeslníka, nebo `null`, když se neptala.
+ * Předání tahu (model testu zákazníkovi neodpoví) se nepočítá.
+ */
 function allowHeld(mixed $test, Appointments $scene, string $slot = '2026-11-11 09:00'): ?string
 {
-    $cards = fn (): array => CompanyContext::run($test->companyId, fn () => Proposal::query()->where('type', 'question')->pluck('id')->all());
+    $cards = fn (): array => CompanyContext::run($test->companyId, fn () => Proposal::query()->where('type', 'question')->where('payload->kind', 'appointment_request')->pluck('id')->all());
     $before = $cards();
     // Tah se spustí jen nad novou zprávou; výstup předchozího tahu se zapomene, aby nezastoupil tah, který neproběhl.
     RecordingDecision::forget();

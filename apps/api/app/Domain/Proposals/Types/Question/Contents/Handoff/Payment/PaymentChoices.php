@@ -52,11 +52,11 @@ final class PaymentChoices
 
     private const string PAID_UNRECORDED = 'Řemeslník potvrdil, že zákazník zaplatil. Úhrada se nezapsala, protože u otázky nebyla jedna určitá faktura: zeptej se řemeslníka, ke které platba patří. Připomínka platby, která čekala na odeslání, neodejde a další neposílej.';
 
-    private const string REMIND_SAID = 'Řemeslník řekl, že zákazník nezaplatil a máš mu platbu připomenout.';
+    private const string REMIND_SAID = 'Řemeslník ví, co zákazník k platbě napsal, a rozhodl: zákazník nezaplatil a máš mu platbu připomenout.';
 
     private const string REMIND_RELEASED = self::REMIND_SAID.' Připomínka, kterou už dřív schválil a která neodešla, se tím pustila a odejde sama. Další k ní nepřipravuj a řemeslníka se na ni znovu neptej.';
 
-    private const string REMIND_WANTED = self::REMIND_SAID.' Žádná připomínka, kterou už schválil, na odeslání nečekala, takže zatím nic neodešlo. Je potřeba připravit další připomínku a dát mu ji ke schválení; jestli zákazník zaplatil, se ho znovu neptej.';
+    private const string REMIND_WANTED = self::REMIND_SAID.' Žádná připomínka, kterou už schválil, na odeslání nečekala, takže zatím nic neodešlo. Připrav teď další připomínku šablonou a dej mu ji ke schválení: neodkládej to, ani když zákazník slibuje, že zaplatí, a řemeslníka se znovu neptej, jestli zákazník zaplatil nebo jestli má připomínka odejít.';
 
     private const string REMIND_UNKNOWN = self::REMIND_SAID.' Připomínka, která čekala na odeslání, neodejde, protože u otázky nebyla jedna určitá faktura. Připrav připomínku k faktuře, které se to týká; když to nepoznáš, zeptej se řemeslníka, ke které.';
 

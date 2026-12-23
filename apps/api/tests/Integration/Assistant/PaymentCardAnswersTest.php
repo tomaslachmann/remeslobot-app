@@ -269,7 +269,7 @@ it('odpověď, kterou připomenutí nechtěl nebo u které kód nezná fakturu, 
     'ano, zaplatil' => [true, ['text' => 'Ano, zaplatil.'], ['answer' => 'Ano, zaplatil.'], true],
     'zavolám mu sám' => [true, ['text' => 'Zavolám mu sám.'], ['answer' => 'Zavolám mu sám.'], true],
     'zatím nepřipomínat' => [true, ['option' => PaymentChoices::HOLD], ['choice' => 'Řemeslník nechce zákazníkovi platbu zatím připomínat. Připomínka, která čekala na odeslání, neodejde. Novou nepřipravuj, dokud se nestane něco nového: uplyne termín, který zákazník slíbil, nebo si o ni řemeslník řekne.'], false],
-    'připomeň bez faktury na kartě' => [false, ['option' => PaymentChoices::REMIND], ['choice' => 'Řemeslník řekl, že zákazník nezaplatil a máš mu platbu připomenout. Připomínka, která čekala na odeslání, neodejde, protože u otázky nebyla jedna určitá faktura. Připrav připomínku k faktuře, které se to týká; když to nepoznáš, zeptej se řemeslníka, ke které.'], true],
+    'připomeň bez faktury na kartě' => [false, ['option' => PaymentChoices::REMIND], ['choice' => 'Řemeslník ví, co zákazník k platbě napsal, a rozhodl: zákazník nezaplatil a máš mu platbu připomenout. Připomínka, která čekala na odeslání, neodejde, protože u otázky nebyla jedna určitá faktura. Připrav připomínku k faktuře, které se to týká; když to nepoznáš, zeptej se řemeslníka, ke které.'], true],
 ]);
 
 it('po vlastních slovech si myšlení řekne o připomínku: vznikne nová a o staré neslyší, že odejde', function () {

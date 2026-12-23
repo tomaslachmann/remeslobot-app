@@ -13656,6 +13656,9 @@
                                                     ],
                                                     "additionalProperties": false
                                                 }
+                                            },
+                                            "misses_travel": {
+                                                "type": "boolean"
                                             }
                                         },
                                         "required": [

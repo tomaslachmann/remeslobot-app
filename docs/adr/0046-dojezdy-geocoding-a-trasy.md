@@ -19,6 +19,7 @@ Spike RÚIAN je popsaný v rešerši, bod 6a: proběhl na 51 adresách (RÚIAN) 
 - Geocoding i trasy jsou porty s ovladači (`App\Domain\Geocoding`, `App\Domain\Routing`); jádro se podle poskytovatele nevětví a nový poskytovatel je nový ovladač s registrací.
 - Kód dojezd nehádá: nejde-li zjistit, Bára se zeptá (CONTEXT.md, Dojezd). Termín bez adresy kód neblokuje, Bára si o adresu řekne sama („Důvod, ne podmínka“, 19. 11. 2026).
 - Které časy nabídnout, rozhoduje model z podkladů; kód počítá dojezdy a hlídá hranice (ADR 0041).
+- Čas, který řekne sám řemeslník, platí, i když na něj podle výpočtu nestihne cestu; karta ho jen upozorní. Cesta se hlídá u časů, které vybírá Bára nebo zákazník (zakladatel 23. 12. 2026: „Můj čas platí, Bára jen upozorní (Doporučeno)“).
 
 ## Co je potřeba rozhodnout
 

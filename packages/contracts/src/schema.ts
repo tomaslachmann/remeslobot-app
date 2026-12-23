@@ -3844,6 +3844,7 @@ export interface components {
                     /** Format: date-time */
                     ends_at: string;
                 }[];
+                misses_travel?: boolean;
             } | {
                 /** @enum {string} */
                 kind: "collision_resolution";

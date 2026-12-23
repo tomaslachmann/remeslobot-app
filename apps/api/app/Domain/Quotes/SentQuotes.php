@@ -110,8 +110,24 @@ final class SentQuotes
     }
 
     /**
+     * Přijaté nabídky zakázky a verze, kterou zákazník přijal (`accepted_revision_id`), od nejdřív založené nabídky.
+     * Jediné čtení přijatých nabídek zakázky: peníze zakázky (#1526), složka hotové zakázky i podklady protokolu.
+     *
+     * @return array<string, QuoteRevision> podle ID nabídky
+     */
+    public static function acceptedOfJob(string $jobId): array
+    {
+        /** @var array<string, string> $accepted */
+        $accepted = Quote::query()->where('job_id', $jobId)->where('state', Quote::ACCEPTED)->whereNotNull('accepted_revision_id')
+            ->orderBy('created_at')->orderBy('id')->pluck('accepted_revision_id', 'id')->all();
+        $revisions = $accepted === [] ? [] : QuoteRevision::query()->findMany(array_values($accepted))->keyBy('id')->all();
+
+        return array_filter(array_map(fn (string $revision) => $revisions[$revision] ?? null, $accepted));
+    }
+
+    /**
      * Naposledy založená z odeslaných nabídek zakázky (řadí `quotes.created_at`, ne čas odeslání): stav, jak ho vidí zákazník, a její poslední odeslaná verze (ne rozpracovaný
-     * koncept); `null`, dokud žádná nabídka neodešla. Sdílí ji detail termínu v kalendáři a peníze zakázky (#293).
+     * koncept); `null`, dokud žádná nabídka neodešla. Sdílí ji detail termínu v kalendáři a peníze zakázky bez přijaté nabídky (#293, #1526).
      *
      * @return array{state: string, revision: QuoteRevision}|null
      */

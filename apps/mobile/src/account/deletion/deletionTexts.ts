@@ -1,6 +1,6 @@
 /**
  * Texty smazání účtu (#1628). Znění karet a odmítnutí píše server (#323); tady je jen to, co je kolem nich.
- * `preparing` je věta serveru o čekání na export, schválená 23. 12. 2026. Ostatní čekají na schválení zakladatele.
+ * `preparing` je věta serveru o čekání na export, schválená 23. 12. 2026. Ostatní texty schválil zakladatel 23. 12. 2026.
  */
 export const deletionTexts = {
   action: 'Smazat účet',

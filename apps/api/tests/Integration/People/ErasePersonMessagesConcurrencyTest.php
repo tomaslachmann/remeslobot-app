@@ -1,6 +1,11 @@
 <?php
 
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
+use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Connection;
@@ -8,7 +13,9 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Rooms;
 
@@ -20,6 +27,8 @@ use Tests\Support\Rooms;
  * | příchozí SMS, zatímco výmaz drží odesílatele | počká a skončí u nového člověka, do místnosti vymazaného nic nepřibude |
  * | zařazení zprávy vymazanému během výmazu | počká a skončí `person_erased` |
  * | převzetí zprávy drží místnost (jeho, i jiného zákazníka, kam psal) | výmaz na ni počká dřív, než zamkne cokoli dalšího |
+ * | převzetí nebo vrácení přiřazení drží místnost sloučeného nebo přiřazený hovor | výmaz na ni počká dřív, než zamkne místnost, do které vede |
+ * | „Poslat znovu“ odpovědi vymazanému během výmazu | výmaz počká a nový pokus stáhne |
  */
 
 uses(CleanDatabase::class);
@@ -116,3 +125,38 @@ it('výmaz čeká na místnost dřív, než zamkne zakázku nebo zprávu, takže
 
     expect($result)->toBe(['code' => null, 'erased' => true]);
 })->with(['jeho místnost' => false, 'místnost jiného zákazníka, kam psal' => true]);
+
+it('výmaz zamyká přesměrovanou místnost před tou, do které vede, jako převzetí a vrácení přiřazení', function (bool $merged) {
+    if ($merged) {
+        // Sloučený je novější, takže podle abecedy klíčů by jeho místnost přišla na řadu až po výsledné.
+        $source = People::create($this->company, 'J. Horáková', '+420777000333');
+        Rooms::sms($this->company, '+420777000333');
+        People::merge($this->company, $source, $this->person);
+        $key = "person:{$source}";
+    } else {
+        $call = (string) Rooms::hiddenCall($this->company, null)->roomId;
+        expect(CompanyActions::run($this->company, new AssignRoom($call, $this->person))->ok())->toBeTrue();
+        $key = "room:{$call}";
+    }
+    $lock = fn (Connection $owner, string $function, string $key) => $owner->scalar("select {$function}(hashtextextended(?, 0))", [TransactionLock::key('room', "{$this->company->id}:{$key}")]);
+    $free = null;
+
+    $result = messageErasureRace($this->company, 'erase', $this->person, $this->room, fn (Connection $owner) => $lock($owner, 'pg_advisory_xact_lock', $key), function (Connection $owner) use ($lock, &$free): void {
+        $free = $lock($owner, 'pg_try_advisory_xact_lock', "person:{$this->person}");
+    });
+
+    expect($free)->toBeTrue()->and($result)->toBe(['code' => null, 'erased' => true]);
+})->with(['sloučený' => true, 'přiřazený hovor bez klíče' => false]);
+
+it('nový pokus „Poslat znovu“, na který výmaz čekal, stáhne', function () {
+    $neighbour = People::create($this->company, 'Petr Soused', '+420777000222');
+    $contact = Rooms::sms($this->company, '+420777000111', 'Klíče mám já.', roomPersonId: $neighbour);
+    $reply = Outbound::queued($this->company, Outbound::send($this->company, (string) $contact->roomId, new HandoffTemplate, InitiatedBy::Reply, $contact->messageId))->id;
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $reply)->update(['status' => 'unknown']);
+
+    // `RequeueMessage` drží jen řádek zprávy a jeho zápis ještě nikdo nevidí.
+    $result = messageErasureRace($this->company, 'erase', $this->person, $this->room, fn (Connection $owner) => $owner->table('room_messages')->where('id', $reply)->update(['status' => 'queued']));
+
+    expect($result['erased'])->toBeTrue()
+        ->and(Outbound::message($this->company, $reply)->only(['status', 'status_reason']))->toBe(['status' => OutboundStatus::Withdrawn, 'status_reason' => UnmergedPerson::ERASED]);
+});

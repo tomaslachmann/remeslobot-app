@@ -105,9 +105,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         if ($person !== null) {
             UnmergedPerson::refuseErased($person);
         }
-        RoomRecords::lock($context, $room);
-        $room->refresh();
-        $room = RoomRecords::lockCurrent($context, $room);
+        $room = RoomRecords::lockPath($context, $room);
         // Přiřazení místnosti bez člověka mezi čtením zákazníka a zámkem: člověk by se zamykal až po místnosti.
         if ($room->person_id !== $person?->id) {
             throw new Rejection(RefuseOutbound::ROOM_ASSIGNED, 'Místnost mezitím dostala člověka, odpověď neodejde.');

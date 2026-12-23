@@ -235,11 +235,12 @@ final readonly class RoomTimeline
             : $this->messages($roomId)->where('direction', MessageDirection::Inbound)->whereKey(Str::isUuid($messageId) ? $messageId : null)->first();
     }
 
-    /** Poslední příchozí zpráva místnosti od člověka `$personId` nebo bez autora; bez člověka od kohokoli (tomu odpovídá „Píšu sám“). */
+    /** Poslední příchozí zpráva místnosti od člověka `$personId` nebo bez autora; bez člověka od kohokoli kromě vymazaného (#1569), tomu odpovídá „Píšu sám“. */
     public function lastInbound(string $roomId, ?string $personId = null): ?RoomMessage
     {
         return $this->messages($roomId)->where('direction', MessageDirection::Inbound)->orderByDesc('created_at')->orderByDesc('id')
-            ->when($personId !== null, fn (Builder $all) => $all->where(fn (Builder $own) => $own->whereNull('author_person_id')->orWhere('author_person_id', $personId)))->first();
+            ->when($personId !== null, fn (Builder $all) => $all->where(fn (Builder $own) => $own->whereNull('author_person_id')->orWhere('author_person_id', $personId)))
+            ->when($personId === null, fn (Builder $all) => $all->whereDoesntHave('author', fn (Builder $author) => $author->whereNotNull('erased_at')))->first();
     }
 
     /** Kanál, kterým odpovědět: kanál příchozí zprávy {@see self::replyInput()}. */

@@ -59,7 +59,6 @@ final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
         RoomMessage::query()->whereIn('room_id', $own)->delete();
         Room::query()->whereIn('id', $own)->whereNotNull('conversation_key')->update(['conversation_key' => null]);
 
-        StatusChange::withdrawQueued($context, self::exchanged($personIds), UnmergedPerson::ERASED);
         self::exchanged($personIds)->update([
             'body' => self::ERASED_BODY,
             'subject' => null,
@@ -67,6 +66,8 @@ final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
             'claims' => null,
             'excluded_from_turn' => true,
         ]);
+        // Až po přepsání textu, které řádky zamkne: „Poslat znovu“ místnost nezamyká a nový pokus, na který se tu čekalo, už stažení uvidí.
+        StatusChange::withdrawQueued($context, self::exchanged($personIds), UnmergedPerson::ERASED);
     }
 
     /**

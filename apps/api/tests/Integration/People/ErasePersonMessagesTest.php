@@ -9,12 +9,16 @@ use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Actions\UnassignRoom;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\PersonContact;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\PersonErasure\RoomsErasureStep;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
@@ -39,6 +43,8 @@ use Tests\Support\Rooms;
  * | tah nad jeho místností | nemá vstupy ani historii |
  * | tah jiného zákazníka, jehož kurzor ukazuje na smazaný text | další zprávu dostane |
  * | nová zpráva Báry jemu, odpověď na jeho zprávu | `person_erased` |
+ * | „Píšu sám“ v místnosti jiného zákazníka, kde vymazaný psal naposledy | jde tomu zákazníkovi, i když sám ještě nenapsal |
+ * | „Poslat znovu“ u odpovědi jemu, o které se neví, jestli došla | nejde |
  * | nová zpráva z jeho čísla nebo z přiřazeného hovoru | nová místnost |
  * | zpráva od relace, která vede na něj | `person_erased` |
  */
@@ -154,6 +160,36 @@ it('vymazanému Bára nic nezařadí, ani odpověď na jeho zprávu u jiného z�
     expect($own->ok())->toBeFalse()
         ->and($reply->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
         ->and(CompanyActions::count($this->company, 'room_messages'))->toBe($count);
+});
+
+it('řemeslník napíše zákazníkovi, i když v jeho místnosti naposledy psal vymazaný', function (bool $wrote) {
+    if ($wrote) {
+        Rooms::sms($this->company, '+420777000222', 'Chci plot.');
+        Outbound::at('2026-11-03 10:01');
+    }
+    $room = (string) Rooms::sms($this->company, ERASED_PHONE, 'Klíče mám já.', roomPersonId: $this->neighbour)->roomId;
+    ($this->erase)();
+
+    $offer = CompanyContext::run($this->company->id, fn () => app(PersonContact::class)->ofLastWriter($room));
+    $written = app(TradesmanMessages::class)->write(Outbound::tradesman($this->company), $room, 'Přijedu v osm.', null, 'erased-last-writer');
+    Outbound::dispatch('2026-11-03 10:10');
+
+    expect($offer->replyChannel)->toBe('sms')
+        ->and($written->ok())->toBeTrue($written->reason ?? '')
+        ->and(array_column(Outbound::sms(), 'phone'))->toBe(['+420777000222']);
+})->with(['zákazník psal dřív' => true, 'zákazník ještě nepsal' => false]);
+
+it('odpověď vymazanému, o které se neví, jestli došla, znovu poslat nejde', function () {
+    $contact = Rooms::sms($this->company, ERASED_PHONE, 'Klíče mám já.', roomPersonId: $this->neighbour);
+    $room = (string) $contact->roomId;
+    $reply = Outbound::queued($this->company, Outbound::send($this->company, $room, new HandoffTemplate, InitiatedBy::Reply, $contact->messageId));
+    DB::connection(Connections::OWNER)->table('room_messages')->where('id', $reply->id)->update(['status' => 'unknown']);
+    $resendable = fn (): bool => CompanyContext::run($this->company->id, fn () => app(CustomerOutbox::class)->resendable($room, $reply->id, null));
+    expect($resendable())->toBeTrue();
+
+    ($this->erase)();
+
+    expect($resendable())->toBeFalse();
 });
 
 it('zpráva z jeho čísla založí nového člověka, zprávu relace, která vede na něj, příjem odmítne', function () {

@@ -122,14 +122,13 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Zámky ve stejném pořadí jako zařazení: nastavení (sdílený, okno se čte pod ním), místnost, řádek.
         $snapshot = AggregateLookup::find(RoomMessage::class, $this->messageId);
         OutboundSettingsLock::shared($context);
-        $room = AggregateLookup::find(Room::class, $snapshot->origin_room_id ?? $snapshot->room_id);
-        RoomRecords::lock($context, $room);
+        $from = $snapshot->origin_room_id ?? $snapshot->room_id;
+        $lockedRoomId = RoomRecords::lockPath($context, AggregateLookup::find(Room::class, $from))->id;
         // Přesun mohl změnit místnost zprávy, zatímco jsme čekali na zámek jejího původu, a sloučení lidí (#1112) ji mohlo
         // přesunout dál, zatímco jsme čekali na zámek té další: po každém zámku se místnost zprávy načte znovu (#1113).
-        $lockedRoomId = $room->id;
-        while (($currentRoomId = AggregateLookup::find(RoomMessage::class, $this->messageId)->room_id) !== $lockedRoomId) {
-            RoomRecords::lock($context, AggregateLookup::find(Room::class, $currentRoomId));
-            $lockedRoomId = $currentRoomId;
+        while (! in_array($currentRoomId = AggregateLookup::find(RoomMessage::class, $this->messageId)->room_id, [$from, $lockedRoomId], true)) {
+            $from = $currentRoomId;
+            $lockedRoomId = RoomRecords::lockPath($context, AggregateLookup::find(Room::class, $from))->id;
         }
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
         // Hodiny databáze jako při zařazení (#756 A5): zralost, tiché hodiny, stáří i den stropu z jednoho okamžiku.

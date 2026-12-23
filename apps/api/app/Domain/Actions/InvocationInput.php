@@ -181,9 +181,13 @@ final class InvocationInput
      * pole {@see PersonalInput} se proto redigují vždy, když je zákazník akce ({@see ConcernsCustomer}) vymazaný.
      * Rediguje se i příkaz, u kterého zákazníka zjistit nejde: jeho věc ve firmě není, takže ji mohl smazat výmaz
      * (dokument, #2297), a příkaz bez zákazníka, který skončil {@see MissingAggregate}. Jinak se vstup nemění.
+     * Akce se značkou {@see ForgetsRefusedInput} vstup po neúspěchu nenechá nikdy, ať skončila jakkoli (#1636).
      */
     public static function afterRefusal(Action $action, string $input, mixed $code, bool $lock = false): string
     {
+        if ($action instanceof ForgetsRefusedInput) {
+            return '{}';
+        }
         $refusedErased = $code === UnmergedPerson::ERASED;
         if ($refusedErased && ($action instanceof ForgettableInput || $action instanceof ForgettableRecordInput)) {
             return '{}';

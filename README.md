@@ -237,14 +237,15 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 Záloha databáze starší než výmaz člověka vrátí i jeho údaje. Výmaz proto zapisuje ID do tabulky `erasure_ledger` a `erasures:copy` (plánovač, každou minutu) ji kopíruje na disk souborů do `$FILE_STORAGE_ROOT/erasure-ledger/<firma>/<člověk>.json`. Jsou v ní jen ID a čas.
 
 - **Kopie mimo server:** složku `erasure-ledger` kopíruj mimo server průběžně a zvlášť, ne jen s noční zálohou souborů. Soubory se v ní jen přidávají. Výmaz, který se od poslední kopie mimo server stal, se po ztrátě celého serveru nezopakuje.
-- **Po každé obnově databáze**, dokud stojí API, workery i plánovač (jinak by Bára mohla vymazanému napsat):
+- **Po každé obnově databáze nebo disku souborů**, dokud stojí API, workery i plánovač (jinak by Bára mohla vymazanému napsat):
   1. Po logické obnově srovnej `tx_id` podle odstavce výš.
   2. Když se obnovoval i disk souborů, vrať složku `erasure-ledger` z nejnovější kopie, nikdy ze stejně staré zálohy jako databázi.
   3. Pusť `php artisan erasures:repeat`. Lidi, které záloha vrátila, vymaže znovu se vším, co výmaz maže; vystavené doklady nechá. Vypíše, kolik výmazů zopakoval a kolik selhalo.
   4. Skončí-li chybou, aplikaci nespouštěj: ID nepovedených jsou v logu, oprav příčinu a pusť ho znovu. Už vymazané přeskočí. Chybějící složku hlásí chybou, prázdnou ne.
-  5. Ručně zkontroluj místnosti bez člověka se vzkazy ze skrytého čísla: záznam zná jen ID lidí, takže vzkaz, který řemeslník vymazanému přiřadil až po záloze, opakování nenajde.
+  5. Vymazané účty (#1627, `$FILE_STORAGE_ROOT/erasure-ledger/accounts/<uživatel>.json`) smaže týž příkaz i s firmou a doklady, ještě před lidmi. Složky všech vymazaných firem, které vrátila obnova disku (i samotného, bez databáze), pak domaže `accounts:erase` (plánovač, každých pět minut). Žádosti o smazání účtu, které v databázi zbyly, `erasures:repeat` posune aspoň na sedm dní ode dneška: uživatel mohl účet po záloze obnovit a databáze o tom neví. Bez kroku 3 by plánovač takový účet nevratně smazal, proto ho nespouštěj dřív.
+  6. Ručně zkontroluj místnosti bez člověka se vzkazy ze skrytého čísla: záznam zná jen ID lidí, takže vzkaz, který řemeslník vymazanému přiřadil až po záloze, opakování nenajde.
 
-  Když krok 3 někdo zapomene, `erasures:copy` každou minutu končí chybou a jednou za hodinu zapíše do logu kritické upozornění s ID lidí, kterým se údaje vrátily. Sám nic nemaže.
+  Když krok 3 někdo zapomene, `erasures:copy` každou minutu končí chybou a jednou za hodinu zapíše do logu kritické upozornění s ID lidí a účtů, kterým se údaje vrátily. Sám nic nemaže.
 
 ## Návrhy a deník parťáka
 

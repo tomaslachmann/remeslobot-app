@@ -77,7 +77,7 @@ final class DrawerSearches
         DB::connection(Connections::OWNER)->table('drawer_searches')->where('id', $searchId)->update(['state' => 'cancelled', 'cancelled_at' => now()]);
     }
 
-    /** Řádek hledání zmizel (zápis mimo akci: mazání hledání zatím nic nedělá). */
+    /** Řádek hledání zmizel (zápis mimo akci, jako po výmazu člověka). */
     public static function delete(string $searchId): void
     {
         DB::connection(Connections::OWNER)->table('drawer_searches')->where('id', $searchId)->delete();

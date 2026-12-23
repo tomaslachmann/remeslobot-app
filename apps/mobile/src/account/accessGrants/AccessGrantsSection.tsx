@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { openPhoneSettings } from '@/access/phoneAccess';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
@@ -11,6 +11,7 @@ import { BottomSheet } from '@/ui/sheet/BottomSheet';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, typography } from '@/ui/theme';
 import { accessRows, type AccessRow } from './kinds/accessKinds';
+import { accessStatusOf } from './kinds/accessStatuses';
 import { accessTexts as texts } from './accessTexts';
 import { useAccessGrants, useChangeAccess, type AccessGrantsRead } from './useAccessGrants';
 
@@ -33,6 +34,7 @@ export function AccessGrantsSection({ companyId }: { companyId: string }) {
       pending={pending}
       denied={denied}
       available={(row) => row.module.permission?.available() ?? true}
+      status={(row) => <KindStatus row={row} companyId={companyId} />}
       onToggle={(row) => row.on ? setPending(row) : change(row)}
       onConfirm={() => {
         if (pending !== null) change(pending);
@@ -43,6 +45,12 @@ export function AccessGrantsSection({ companyId }: { companyId: string }) {
   );
 }
 
+/** Stav zapnutého přístupu z registru `accessStatuses`; jádro oddílu neví, o jaký druh jde. Hook druhu se pro řádek nemění. */
+function KindStatus({ row, companyId }: { row: AccessRow; companyId: string }) {
+  const status = accessStatusOf(row.grant.kind)(companyId);
+
+  return status === null ? null : <InfoStrip kind={status.kind} message={status.message} action={status.action} />;
+}
 type ViewProps = {
   readonly read: AccessGrantsRead;
   /** Změna běží: vypínače jsou neaktivní. */
@@ -53,13 +61,15 @@ type ViewProps = {
   readonly pending: AccessRow | null;
   readonly denied: string | null;
   readonly available: (row: AccessRow) => boolean;
+  /** Co se u zapnutého přístupu právě děje; bez něj (Storybook) řádek stav nemá. */
+  readonly status?: (row: AccessRow) => ReactNode;
   readonly onToggle: (row: AccessRow) => void;
   readonly onConfirm: () => void;
   readonly onClose: () => void;
 };
 
 /** Oddíl nad daty odkudkoli (Účet, Storybook): stav čtení, řádky přístupů, neúspěch vypnutí a potvrzovací list. */
-export function AccessGrantsView({ read: { grants, loading, failure, retry }, busy, error, pending, denied, available, onToggle, onConfirm, onClose }: ViewProps) {
+export function AccessGrantsView({ read: { grants, loading, failure, retry }, busy, error, pending, denied, available, status, onToggle, onConfirm, onClose }: ViewProps) {
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -70,7 +80,7 @@ export function AccessGrantsView({ read: { grants, loading, failure, retry }, bu
       {grants === null ? null : (
         <RowGroup>
           {accessRows(grants).map((row) => (
-            <AccessRowView key={row.grant.kind} row={row} busy={busy} available={available(row)} denied={denied === row.grant.kind} onToggle={onToggle} />
+            <AccessRowView key={row.grant.kind} row={row} busy={busy} available={available(row)} denied={denied === row.grant.kind} status={status} onToggle={onToggle} />
           ))}
         </RowGroup>
       )}
@@ -79,12 +89,14 @@ export function AccessGrantsView({ read: { grants, loading, failure, retry }, bu
   );
 }
 
-function AccessRowView({ row, busy, available, denied, onToggle }: Pick<ViewProps, 'busy' | 'onToggle'> & { row: AccessRow; available: boolean; denied: boolean }) {
+function AccessRowView({ row, busy, available, denied, status, onToggle }: Pick<ViewProps, 'busy' | 'onToggle' | 'status'> & { row: AccessRow; available: boolean; denied: boolean }) {
   const assistant = useAssistant();
   const { module, on, grant } = row;
   const showSwitch = on || available;
   const notes = [module.sees(assistant), module.hidden];
   if (grant.state === 'revoked') notes.push(module.without(assistant));
+  // Povolení systému telefonu po vypnutí zůstává (UC-4 v #82); druh bez něj (`permission`) o něm nemluví.
+  if (grant.state === 'revoked' && module.permission !== undefined) notes.push(texts.alsoInPhoneSettings);
   if (!showSwitch) notes.push(texts.turnOnImpossible);
 
   return (
@@ -106,6 +118,7 @@ function AccessRowView({ row, busy, available, denied, onToggle }: Pick<ViewProp
         <InfoStrip kind="warning" message={proposalTexts.accessOffer.denied(assistant)}
           action={{ label: proposalTexts.accessOffer.openSettings, onPress: openPhoneSettings }} />
       ) : null}
+      {on ? status?.(row) : null}
     </View>
   );
 }

@@ -215,7 +215,7 @@ it('„kontakty ti nedám“: smažou se jen otisky z telefonu, ruční označen
     expect($error)->toBeFalse()
         ->and($said)->toStartWith(sprintf(RevokeAccessTool::REVOKED, 'ke kontaktům', ' a otisky čísel z jeho kontaktů jsou smazané; co ti sám řekl o soukromých číslech, platí dál'))
         ->and(ManualPrivateMarks::left($this->company->id, $this->worker))->toBe(['hashes' => 0, 'marks' => 1])
-        ->and(ManualPrivateMarks::screenedBy($this->company->id, $this->worker, '+420602999888'))->toBe('private_contact');
+        ->and(ManualPrivateMarks::screenedBy($this->company->id, '+420602999888'))->toBe('private_contact');
 });
 
 it('vypnutí přístupu, který Bára nemá, nic nezmění', function (string $before) {
@@ -344,7 +344,7 @@ it('tah řemeslníka nese stav přístupů a jestli je smí nabídnout, z téže
     expect($access)->toBe([
         'notifications' => ['state' => 'offered', 'can_offer' => false],
         'calendar' => ['state' => 'declined', 'can_offer' => false],
-        'contacts' => ['state' => 'granted', 'can_offer' => false, 'note' => 'kontakty zatím nečteš'],
+        'contacts' => ['state' => 'granted', 'can_offer' => false],
         'call_forwarding' => ['state' => 'none', 'can_offer' => true],
     ])
         // Složka nese i čekající nabídku (`since`), nabídnout znovu ale nejde.

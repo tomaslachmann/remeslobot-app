@@ -9,6 +9,8 @@ export type AskBarKind = {
   readonly placeholder: (assistant: Assistant) => string;
   readonly Leading: ComponentType;
   readonly paddingStart: number;
+  /** Strop zvětšení nápovědy v prázdném poli: dlouhá nápověda se nevejde a systém by ji zmenšil a posadil nízko. */
+  readonly placeholderMaxScale: number;
 };
 
 /**

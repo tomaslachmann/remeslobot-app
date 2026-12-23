@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, labelledOf, readableOf, renderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
-import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
+import { ProposalCard, type ProposalState, type RoomOpening } from '@/conversation/proposals/conversationProposals';
 import type { CustomerMessage, OpenProposal, ProposalChoice } from '@/conversation/proposals/proposalModule';
 import type { QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 
@@ -53,7 +53,7 @@ const handoff = (message?: CustomerMessage, room: string | null = null, topic: T
   ...(message ? { customer_message: message } : {}),
 });
 
-const showCard = (proposal: OpenProposal, onOpenRoom: (roomId: string) => void = () => undefined) =>
+const showCard = (proposal: OpenProposal, onOpenRoom: (roomId: string, opening?: RoomOpening) => void = () => undefined) =>
   renderNative(<ProposalCard proposal={proposal} state={idle} arriving={false} onChoose={() => undefined} onOpenRoom={onOpenRoom} />);
 
 type Card = Awaited<ReturnType<typeof showCard>>;
@@ -93,7 +93,7 @@ it.each([
   const proposal = handoff({ customer: null, text: 'Kdy přijedete?', truncated: false, ...received }, 'r-1');
   const card = await showCard({ ...proposal, ...(customer ? { customer } : {}) });
 
-  expect(textsOf(card)).toEqual([SENTENCE, `${who} · ${STAMP}`, '„Kdy přijedete?“', 'Otevřít místnost']);
+  expect(textsOf(card)).toEqual([SENTENCE, `${who} · ${STAMP}`, '„Kdy přijedete?“', 'Napíšu sám', 'Otevřít místnost']);
 });
 
 it('jméno ze zprávy má přednost před zákazníkem místnosti', async () => {
@@ -208,6 +208,25 @@ it('zkrácená zpráva vede do místnosti, kde je celá; čtečka větu o histor
   await tap(buttonNamed(card, 'Otevřít místnost'));
 
   expect(onOpenRoom).toHaveBeenCalledExactlyOnceWith('r-1');
+});
+
+it('předání se zprávou zákazníka má „Napíšu sám“ před volbou místnosti: otevře tu místnost k psaní a čtečce řekne, co udělá', async () => {
+  const onOpenRoom = vi.fn<(roomId: string, opening?: RoomOpening) => void>();
+  const card = await showCard(handoff({ customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Kdy přijedete?', truncated: false, ...received }, 'r-1'), onOpenRoom);
+  const write = buttonNamed(card, 'Napíšu sám');
+
+  expect(visibleToReaderOf(card).filter((node) => node.props.accessibilityRole === 'button').map((node) => node.props.accessibilityLabel)).toEqual(['Napíšu sám', 'Otevřít místnost']);
+  expect(write?.props.accessibilityHint).toBe('Otevře místnost rovnou s psaním. Na kartu tím neodpovíš.');
+  expect(write?.props.accessibilityState.disabled).toBe(false);
+  await tap(write);
+
+  expect(onOpenRoom).toHaveBeenCalledExactlyOnceWith('r-1', { writing: true });
+});
+
+it('předání se zprávou, ale bez místnosti „Napíšu sám“ nemá: není kam psát', async () => {
+  const card = await showCard(handoff({ customer: 'Jana Horáková', text: 'Kdy přijedete?', truncated: false, ...received }, null));
+
+  expect(buttonNamed(card, 'Napíšu sám')).toBeUndefined();
 });
 
 it('předání z místnosti bez karty kdo a co chtěl volbu má taky, jediné tlačítko je ona', async () => {
@@ -340,7 +359,7 @@ it('návrh bez místnosti se žádného zákazníka netýká: věta navíc není
 
 it('se zprávou zákazníka: oko i čtečka jdou stejně, věta, zákazník bez odpovědi, kdo a co chtěl, místnost', async () => {
   const card = await showCard(withoutReply({ topic_kind: 'discount', requested_discount_bp: 2000 }, words));
-  const seen = ['Zákazník chce slevu 20\u00a0%. Dáš mu ji?', WITHOUT_REPLY, `Horáková · ${STAMP}`, '„díky“', 'Otevřít místnost'];
+  const seen = ['Zákazník chce slevu 20\u00a0%. Dáš mu ji?', WITHOUT_REPLY, `Horáková · ${STAMP}`, '„díky“', 'Napíšu sám', 'Otevřít místnost'];
 
   expect(textsOf(card)).toEqual(seen);
   expect(readerTextsOf(card).filter((text) => seen.slice(1, 4).includes(text))).toEqual(seen.slice(1, 4));

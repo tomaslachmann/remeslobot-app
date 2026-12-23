@@ -9,6 +9,7 @@ use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\SetPersonBillingDetails;
@@ -19,6 +20,7 @@ use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
@@ -36,9 +38,10 @@ use Tests\Support\Quotes;
  * | podepsaná dohoda (`AgreeSignedRule`): vložená dohoda a zpráva souhlasu | pole `null` |
  * | důvod odmítnutí nabídky u jeho zakázky | pole `null` |
  * | popis nákladu u jeho zakázky a jeho oprava, i nákladu, který k zakázce přešel později | pole `null` |
- * | popis a jeho oprava u nákladu, který od jeho zakázky mezitím přešel jinam | pole `null` |
+ * | popis a jeho opravy u nákladu, který od jeho zakázky mezitím přešel jinam, i opravy až po přesunu | pole `null` |
  * | seznam a text záznamu Zápisníku u jeho zakázky | pole `null` |
  * | nový příkaz k vymazanému, který neprojde dřív, než výmaz pozná (chybí podpis, cizí aktér, starší verze) | uloží se bez textu, opakování se stejným klíčem dopadne stejně |
+ * | nový příkaz k vymazanému, který skončí `not_found` | uloží se bez textu, opakování je zase 404 |
  * | dohoda firmy, náklad a záznam bez zakázky, jiný zákazník, jiná firma | beze změny |
  */
 
@@ -143,13 +146,13 @@ it('popis nákladu, který od zakázky vymazaného přešel jinam, zmizí ze vst
     $cost = fn (?string $jobId, string $text) => CompanyActions::string($run(new RecordCost(CostOrigin::Spoken, null, $jobId, null, null, 50000, 'CZK', null, [], description: $text))->data['cost_id'] ?? null, 'Akce nevrátila ID nákladu.');
     $moved = $cost(null, 'cesta k Horákové');
     $cost($otherJob, 'beton pro Malého');
-    foreach ([new CorrectCost($moved, 1, jobId: $job), new CorrectCost($moved, 2, description: 'dlažba Horákové'), new CorrectCost($moved, 3, jobId: $otherJob)] as $action) {
+    foreach ([new CorrectCost($moved, 1, jobId: $job), new CorrectCost($moved, 2, description: 'dlažba Horákové'), new CorrectCost($moved, 3, jobId: $otherJob), new CorrectCost($moved, 4, description: 'obklad po Horákové')] as $action) {
         $result = $run($action);
         expect($result->ok())->toBeTrue($result->reason ?? '');
     }
 
     expect($run(new ErasePerson($erased))->ok())->toBeTrue()
-        ->and(array_values(array_map(fn (array $invocation) => $invocation['input']['description'], domainInvocations($a))))->toBe([null, 'beton pro Malého', null, null, null]);
+        ->and(array_values(array_map(fn (array $invocation) => $invocation['input']['description'], domainInvocations($a))))->toBe([null, 'beton pro Malého', null, null, null, null]);
 });
 
 it('příkaz, který u vymazaného neprojde dřív, než výmaz pozná, se uloží bez textu a opakování dopadne stejně', function () {
@@ -189,4 +192,21 @@ it('příkaz, který u vymazaného neprojde dřív, než výmaz pozná, se ulož
 
     expect(json_encode(array_map(fn (string $input) => json_decode($input), $inputs()), JSON_UNESCAPED_UNICODE))->not->toContain('Horákov')->not->toContain('Lipová')
         ->and($inputs())->toHaveCount(14);
+});
+
+it('příkaz k zakázce vymazaného, který skončí not_found, se uloží bez textu a opakování je zase 404', function () {
+    [$a] = Companies::two();
+    $customer = People::create($a, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($a, $customer);
+    $contact = fn (string $jobId) => new AddJobContact($jobId, (string) Str::uuid7(), 'švagr Horákové');
+    $otherContact = $contact(Jobs::create($a, People::create($a, 'Petr Malý', '+420777000333')));
+    $erasedContact = $contact($job);
+    expect(CompanyActions::run($a, new ErasePerson($customer), actor: Actor::tradesman($a->id, (string) Str::uuid7()))->ok())->toBeTrue();
+
+    foreach ([$erasedContact, $erasedContact, $otherContact] as $action) {
+        expect(fn () => CompanyActions::run($a, $action, $action->jobId))->toThrow(ModelNotFoundException::class);
+    }
+
+    $notes = CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', AddJobContact::class)->orderBy('id')->pluck('input')->all());
+    expect(array_map(fn (string $input) => json_decode($input, true)['note'], $notes))->toBe([null, null, 'švagr Horákové']);
 });

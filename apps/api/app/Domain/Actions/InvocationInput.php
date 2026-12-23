@@ -109,8 +109,9 @@ final class InvocationInput
      * výsledek příkazu, i odmítnutý a rozpracovaný pokus. ID se porovnávají malými písmeny (ID od modelu, jako
      * v {@see InvocationHistory}).
      *
-     * Opakování původního příkazu se stejným klíčem pak skončí `IdempotencyKeyConflict` (vstup už nesedí), jako
-     * u {@see self::clear()}.
+     * Opakování provedeného příkazu se stejným klíčem pak skončí `IdempotencyKeyConflict` (vstup už nesedí), jako
+     * u {@see self::clear()}. Neprovedený příkaz, jehož zákazník je vymazaný, se pozná i bez textu a dopadne stejně
+     * ({@see self::afterRefusal()}).
      *
      * `$result` jmenuje pole výsledku, která nesou tytéž údaje (jméno před změnou); nahradí se taky `null`, chybějící se
      * nepřidá. `$unlinked` přidá odmítnuté pokusy, jejichž výsledek nemá žádný z klíčů `$byResult`: nic neprovedly

@@ -65,6 +65,8 @@ export type ProposalFace = {
   readonly sentence?: string;
   /** Věta navíc pod větou Báry (nabídka zrušení). */
   readonly note?: string;
+  /** Číslo (E.164), pod kterým karta ukáže jméno z kontaktů telefonu (#238): server ho nezná, z telefonu neodejde. */
+  readonly contactPhone?: string;
   /** Co tah stihl zapsat, než ho řemeslník převzal (#1726): hotové věty od serveru, každá na svém řádku. */
   readonly done?: readonly string[];
   /** Karty k rozhodnutí, na které návrh odkazuje (#1726): id návrhů; ťuknutí k nim sjede v rozhovoru. */

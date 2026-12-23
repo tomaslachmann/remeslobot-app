@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Screening;
 
 use App\Domain\People\Identifiers\Identifier;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\NamedRegistry;
 
@@ -25,6 +26,15 @@ final class SenderScreens extends NamedRegistry
         }
 
         return null;
+    }
+
+    /** Zpráva, kterou vyřadil filtr `$screen`: filtr se značkou {@see HoldsMessage} ji smí odložit, jinak se zahodí. */
+    public function hold(string $screen, IncomingMessage $message): void
+    {
+        $module = $this->get($screen);
+        if ($module instanceof HoldsMessage) {
+            $module->hold($message);
+        }
     }
 
     protected function kind(): string

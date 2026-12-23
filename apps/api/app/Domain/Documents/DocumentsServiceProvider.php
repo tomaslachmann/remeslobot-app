@@ -15,6 +15,7 @@ use App\Domain\Documents\Events\PaymentReversed;
 use App\Domain\Documents\Files\Retention\DocumentRetention;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
 use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
+use App\Domain\Documents\Messages\Issued\InvoiceIssuedQr;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\Subject\CreditNoteIssuedSubject;
 use App\Domain\Documents\Messages\Issued\Subject\InvoiceIssuedSubject;
@@ -86,6 +87,8 @@ final class DocumentsServiceProvider extends ServiceProvider
         // Jejich věcný předmět e-mailu: druh dokladu, číslo a zakázka (#2007), u připomínky číslo faktury (#53).
         $this->app->bind(self::NEXT_REMINDER_SUBJECT, fn () => new InvoiceReminderSubject(InvoiceNextReminderTemplate::NAME));
         $this->app->tag([InvoiceIssuedSubject::class, CreditNoteIssuedSubject::class, InvoiceReminderSubject::class, self::NEXT_REMINDER_SUBJECT], RoomsServiceProvider::TEMPLATE_SUBJECTS);
+        // Platební QR faktury v těle e-mailu s ní (#1595).
+        $this->app->tag([InvoiceIssuedQr::class], RoomsServiceProvider::TEMPLATE_IMAGES);
         // Doklady bez zakázky přejdou při sloučení lidí na výsledného člověka (koncepty #1885, vystavené #1882).
         $this->app->tag([DocumentsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
 

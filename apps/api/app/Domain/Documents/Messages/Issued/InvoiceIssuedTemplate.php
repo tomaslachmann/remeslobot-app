@@ -18,7 +18,8 @@ use App\Support\Time\SpokenTime;
  * Faktura zákazníkovi po vystavení (#277, UC-6 story #51; návrh 18d: krátká, vlídná, s odkazem): částka, splatnost
  * a VS z tvrzení {@see InvoiceClaim} a odkaz do portálu ({@see PortalMessageLink}), kde je faktura, PDF a QR platba
  * (#278). Text nese jen zástupné místo odkazu; adresu s tokenem dosadí až odeslání (dodatek ADR 0047). Posílá ji jen souhlas řemeslníka na kartě „Vystavit a poslat“ ({@see PortalMessages}); PDF jde odkazem,
- * ne přílohou. QR v textu zprávy není (jen e-mail, #244). Text schvaluje zakladatel před sloučením.
+ * ne přílohou. QR v textu zprávy není; e-mail ho nese jako obrázek v těle ({@see InvoiceIssuedQr}, #1595). Text schvaluje
+ * zakladatel před sloučením.
  */
 final readonly class InvoiceIssuedTemplate extends MessageTemplate
 {

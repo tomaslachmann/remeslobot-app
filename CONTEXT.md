@@ -222,8 +222,8 @@ _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
 
 **Záznam o výmazu**:
-Trvalá stopa, že se údaje člověka vymazaly: jen ID firmy a člověka a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
-_Kód_: `erasure_ledger`, ErasureLedger, RepeatErasures
+Trvalá stopa, že se údaje člověka nebo celý účet s firmou vymazaly: jen ID a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
+_Kód_: `erasure_ledger`, `account_erasures`, ErasureLedger, AccountErasure, RepeatErasures
 _Avoid_: deník výmazů (deník je Bářin), log
 
 **Zákazník**:
@@ -1095,7 +1095,7 @@ _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
 **Export**:
-Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy firmy, zprávy, později soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
+Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy firmy, zprávy, PDF nabídek, nahrané soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
 _Kód_: CompanyExport, `ExportPart`
 _Avoid_: záloha, balík pro účetní (to je výběr dokladů a nákladů za měsíc), dump
 

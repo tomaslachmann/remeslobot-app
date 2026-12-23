@@ -4,6 +4,7 @@ namespace App\Domain\Users\Deletion;
 
 use App\Domain\Users\Actions\RequestAccountDeletion;
 use App\Domain\Users\Actions\RestoreAccount;
+use App\Domain\Users\Erasure\AccountErasure;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -12,8 +13,7 @@ use Illuminate\Support\Facades\DB;
  * Účet ke smazání (CONTEXT: Ochranná lhůta, #323): uživatel o smazání požádal a účet jde do `eraseAt` obnovit.
  * Zapisují ho jen {@see RequestAccountDeletion} a {@see RestoreAccount}; čte se pod RLS uživatele.
  *
- * TODO(#1627): po `eraseAt` účet i firmu bez dalšího člověka vymazat (u přihlášení přes Apple i zrušit token u Applu)
- * a přihlášení po lhůtě odmítnout. Do té doby po lhůtě jen nejde obnovit.
+ * Po `eraseAt` účet i firmu bez dalšího člověka vymaže {@see AccountErasure}.
  */
 final readonly class AccountDeletion
 {

@@ -5,19 +5,25 @@ namespace App\Domain\Exports;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\Exports\Kinds\CompanyData\CompanyDataExport;
 use App\Domain\Exports\Kinds\ExportKinds;
+use App\Domain\Exports\Messages\PackLink;
+use App\Domain\Exports\Messages\PackSentSubject;
+use App\Domain\Exports\Messages\PackSentTemplate;
 use App\Domain\Exports\Parts\Agreements\AgreementsPart;
 use App\Domain\Exports\Parts\Appointments\AppointmentsPart;
 use App\Domain\Exports\Parts\Calendar\CalendarPart;
 use App\Domain\Exports\Parts\Costs\CostsPart;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Exports\Parts\ExportParts;
+use App\Domain\Exports\Parts\Files\FilesPart;
 use App\Domain\Exports\Parts\Jobs\JobsPart;
 use App\Domain\Exports\Parts\Memories\MemoriesPart;
 use App\Domain\Exports\Parts\Messages\MessagesPart;
 use App\Domain\Exports\Parts\Payments\PaymentsPart;
 use App\Domain\Exports\Parts\People\PeoplePart;
 use App\Domain\Exports\Parts\PriceList\PriceListPart;
+use App\Domain\Exports\Parts\QuotePdfs\QuotePdfsPart;
 use App\Domain\Exports\Parts\Quotes\QuotesPart;
+use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -37,8 +43,14 @@ final class ExportsServiceProvider extends ServiceProvider
         $this->app->tag([PeoplePart::class, JobsPart::class, AppointmentsPart::class, CalendarPart::class, PriceListPart::class, AgreementsPart::class, MemoriesPart::class, CostsPart::class], self::PARTS);
         // Nabídky, platby a zprávy (#1622).
         $this->app->tag([QuotesPart::class, PaymentsPart::class, MessagesPart::class], self::PARTS);
+        // Nahrané soubory a PDF nabídek (#1622); jsou největší, proto až po záznamech.
+        $this->app->tag([QuotePdfsPart::class, FilesPart::class], self::PARTS);
         ExportParts::bind($this->app, self::PARTS);
         $this->app->tag([CompanyDataExport::class, AccountantPack::class], self::KINDS);
         ExportKinds::bind($this->app, self::KINDS);
+        // E-mail účetní s odkazem na balík (#1626).
+        $this->app->tag([PackLink::class], RoomsServiceProvider::LINKS);
+        $this->app->tag([PackSentTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([PackSentSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
     }
 }

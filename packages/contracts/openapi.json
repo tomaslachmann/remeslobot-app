@@ -1663,6 +1663,7 @@
             },
             "put": {
                 "operationId": "contacts.sync",
+                "description": "Bez povolen\u00e9ho p\u0159\u00edstupu ke kontakt\u016fm (`access-grants/contacts` nen\u00ed `granted`) vr\u00e1t\u00ed `all` i `limited` 422\n`contacts_access_required` a z d\u00e1vky nez\u016fstane nic: znovu ji nepos\u00edlej, dokud \u010dlen p\u0159\u00edstup nepovol\u00ed. `none` projde v\u017edy.",
                 "summary": "Rozd\u00edly kontakt\u016f: jen 64 mal\u00fdch hex znak\u016f HMAC, nikdy \u010d\u00edsla ani jm\u00e9na.\n`none` sma\u017ee v\u0161echny hashe a historick\u00e9 vstupy synchronizace tohoto \u010dlena.\nP\u0159echod all -> limited vypr\u00e1zdn\u00ed star\u00fd seznam; added mus\u00ed obsahovat cel\u00fd sd\u00edlen\u00fd v\u00fdb\u011br.\nP\u0159i 409 na\u010dti stav a po\u0161li cel\u00fd aktu\u00e1ln\u00ed seznam s reset=true a nov\u00fdm kl\u00ed\u010dem idempotence",
                 "tags": [
                     "Contact"
@@ -8055,6 +8056,7 @@
                     "withdraw_quote",
                     "discount_quote",
                     "resend_document",
+                    "send_accountant_pack",
                     "adopt_rule_templates"
                 ],
                 "description": "Jm\u00e9na odlo\u017een\u00fdch p\u0159\u00edkaz\u016f karty schv\u00e1len\u00ed (`payload.command.type`). V\u00fd\u010det je otev\u0159en\u00fd: nov\u011bj\u0161\u00ed server m\u016f\u017ee poslat i jin\u00fd p\u0159\u00edkaz a aplikace pak uk\u00e1\u017ee jen v\u011btu n\u00e1vrhu.",

@@ -8,6 +8,7 @@ use App\Domain\AccessGrants\Kinds\Calendar\CalendarAccess;
 use App\Domain\AccessGrants\Kinds\CallForwarding\CallForwardingAccess;
 use App\Domain\AccessGrants\Kinds\Contacts\ContactsAccess;
 use App\Domain\AccessGrants\Kinds\Notifications\NotificationsAccess;
+use App\Domain\Contacts\Access\ContactsPermission;
 use App\Domain\Events\EventsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,6 +22,7 @@ final class AccessGrantsServiceProvider extends ServiceProvider
         // Pořadí je pořadí v Účtu: oznámení z seznámení první, pak přístupy, které parťák nabízí.
         $this->app->tag([NotificationsAccess::class, CalendarAccess::class, ContactsAccess::class, CallForwardingAccess::class], self::KINDS);
         AccessKinds::bind($this->app, self::KINDS);
+        $this->app->bind(ContactsPermission::class, ContactsAccess::class);
         $this->app->tag([AccessGrantChanged::class], EventsServiceProvider::TYPES);
     }
 }

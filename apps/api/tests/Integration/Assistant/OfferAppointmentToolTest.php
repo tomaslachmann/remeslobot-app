@@ -210,6 +210,17 @@ it('lhůta ve zprávě je ta, kterou termín dostal podržením, ne ta z doby, k
         ->and(askedOutbound($this)[0]->body)->toEndWith("?\nTermín prosím potvrďte nejpozději ve středu 11. listopadu ve 12:00.");
 });
 
+it('zakázka se dvěma nabídnutými časy: každá zpráva nese lhůtu svého času', function () {
+    $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
+    Outbound::at('2026-11-10 14:00');
+    $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    $sentence = fn (string $start) => app(OfferedTimeMessages::class)->deadlineSentence($this->scene->company->id, $this->scene->jobId, Appointments::at($start), Appointments::at('2026-11-10 10:00'));
+
+    expect($sentence('2026-11-12 09:00'))->toBe(OFFER_DEADLINE)
+        ->and($sentence('2026-11-13 09:00'))->toBe('Termín prosím potvrďte nejpozději ve středu 11. listopadu ve 12:00.')
+        ->and($sentence('2026-11-13 10:00'))->toBeNull();
+});
+
 it('zpráva čekající přes noc řekne jen lhůtu, která ráno ještě běží; prošlá v ní nezazní', function (string $from, ?string $sentence) {
     askedTurn($this, ['parts' => [['date' => '2026-11-11', 'from_time' => $from, 'to_time' => null]]]);
     Outbound::at('2026-11-10 23:00');

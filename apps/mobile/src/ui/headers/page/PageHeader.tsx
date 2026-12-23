@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, typography } from '@/ui/theme';
 import { HeaderPill, type HeaderPillAction } from '@/ui/headers/pill/HeaderPill';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = {
   /** Co stojí nad nadpisem (odznak stavu s datem v detailu zakázky, návrh 25b); čtečka to přečte před nadpisem. */
@@ -24,7 +25,7 @@ export function PageHeader({ above, title, lead, back }: Props) {
       <HeaderPill kind="back" {...back} />
       <View style={styles.titles}>
         {above}
-        <Text accessibilityRole="header" style={styles.title}>
+        <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} accessibilityRole="header" style={styles.title}>
           {title}
         </Text>
         {lead === undefined ? null : <Text style={styles.lead}>{lead}</Text>}

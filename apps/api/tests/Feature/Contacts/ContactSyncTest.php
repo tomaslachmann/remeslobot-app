@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
+use App\Domain\Company\Actions\SetPhoneRegion;
 use App\Domain\Contacts\Actions\ErasePersonContacts;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Contacts\ContactKeys;
@@ -53,7 +54,7 @@ it('vrátí jen vlastní stabilní klíč, oddělený podle uživatele i firmy, 
 it('synchronizuje rozdíly přes kontrakt, opakování neopakuje zápis a zastaralou dávku odmítne', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $url = "/api/companies/{$company}/contacts";
-    $this->withToken($token)->getJson($url)->assertExactJson(['access' => 'none', 'version' => 0]);
+    $this->withToken($token)->getJson($url)->assertExactJson(['access' => 'none', 'version' => 0, 'phone_region' => 'CZ']);
     $first = str_repeat('a', 64);
     $second = str_repeat('b', 64);
     $body = ['access' => 'all', 'added' => [$first, $first], 'removed' => [], 'version' => 0];
@@ -78,6 +79,13 @@ it('odebrání přístupu smaže hashe i všechny starší dávky a starý klí�
     expect($inputs)->not->toContain($hash);
     $this->withToken($token)->putJson($url, $body, $headers)->assertUnprocessable()->assertJsonPath('code', 'idempotency_key_reused');
     expect(contactHashes($company, $user->id))->toBe([]);
+});
+
+it('stav nese telefonní region firmy: podle něj telefon převede čísla bez předvolby stejně jako server', function () {
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    expect(app(Actions::class)->run(Actor::tradesman($company, $user->id), new SetPhoneRegion('SK', Companies::find($company)->version))->ok())->toBeTrue();
+
+    $this->withToken($token)->getJson("/api/companies/{$company}/contacts")->assertOk()->assertJsonPath('phone_region', 'SK');
 });
 
 it('omezený přístup zahodí dřívější plný seznam a reset nahradí vlastní seznam', function () {

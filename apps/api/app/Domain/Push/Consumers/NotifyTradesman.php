@@ -8,7 +8,7 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
-use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Push\PushedProposals;
 use App\Domain\Push\SendPush;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -17,7 +17,7 @@ use Throwable;
  * Nový návrh pro řemeslníka (`proposal.raised`) otevře okno firmy a po jeho konci pošle job {@see SendPush}.
  * Další návrhy v okně jen přibudou do téhož jobu, takže tři věci naráz zabzučí jednou. Okno drží klíč
  * v cache: zmizí, když job začne, a po výpadku sám vyprší. Odeslání je účinek mimo databázi, proto job po
- * commitu; návrh z rozhovoru uživatele s Bárou push nespouští (právě je v aplikaci).
+ * commitu; které návrhy push spouští, říká {@see PushedProposals}.
  */
 final readonly class NotifyTradesman implements Consumer
 {
@@ -43,7 +43,7 @@ final readonly class NotifyTradesman implements Consumer
         return count($parts) === 2 ? [$parts[0], $parts[1]] : null;
     }
 
-    public function __construct(private ProposalSubjects $subjects) {}
+    public function __construct(private PushedProposals $pushed) {}
 
     public function name(): string
     {
@@ -61,8 +61,7 @@ final readonly class NotifyTradesman implements Consumer
             return;
         }
         $proposal = Proposal::query()->find($event->aggregateId);
-        if ($proposal === null || ! in_array($proposal->status, ProposalStatus::open(), true)
-            || in_array($proposal->subject_type, $this->subjects->ownedBySubjectUser(), true)) {
+        if ($proposal === null || ! in_array($proposal->status, ProposalStatus::open(), true) || ! $this->pushed->includes($proposal)) {
             return;
         }
         $window = max(0, config()->integer('push.window_seconds'));

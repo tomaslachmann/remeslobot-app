@@ -8,11 +8,13 @@ use App\Domain\Files\Subjects\FileSubjectTypes;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
 
 /** Dotazy na soubory firmy z aktivního kontextu pro ostatní moduly (subjekt návrhu, #160; čekání na kontrolu, #504; převod, #1961). */
 final class StoredFiles
@@ -108,6 +110,37 @@ final class StoredFiles
             if (is_string($row->id) && is_string($row->mime) && is_string($row->created_at) && is_string($row->scan_status)) {
                 $files[] = ['file_id' => $row->id, 'type' => $row->mime, 'received_at' => $row->created_at, 'state' => $row->scan_status];
             }
+        }
+
+        return $files;
+    }
+
+    /**
+     * Stránka dokončených souborů, které do firmy nahrál člověk (fotky, účtenky, přílohy), od nejstaršího (#1622), i těch,
+     * které číst nejdou: o tom mluví `state`. Soubory, které vytvořil systém (PDF dokladů a nabídek), tu nejsou.
+     *
+     * @param  string|null  $after  ID posledního souboru předchozí stránky
+     * @return list<array{file_id: string, subject_type: string, subject_id: string, type: string, size: int, state: ScanStatus, created_at: CarbonImmutable}>
+     */
+    public static function uploaded(?string $after, int $limit): array
+    {
+        CompanyContext::active();
+        $rows = DB::table('files')->join('file_objects', function (JoinClause $join) {
+            $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id');
+        })->where('files.origin', Origin::Incoming->value)->where('files.announced', true)
+            ->when($after !== null, fn (Builder $query) => $query->where('files.id', '>', $after))
+            ->orderBy('files.id')->limit($limit)
+            ->get(['files.id', 'files.subject_type', 'files.subject_id', 'files.created_at', 'file_objects.mime', 'file_objects.size', 'file_objects.scan_status']);
+        $files = [];
+        foreach ($rows as $row) {
+            if (! is_string($row->id) || ! is_string($row->subject_type) || ! is_string($row->subject_id) || ! is_string($row->created_at)
+                || ! is_string($row->mime) || ! is_numeric($row->size) || ! is_string($row->scan_status)) {
+                throw new LogicException('Soubor má v databázi nečekaný tvar.');
+            }
+            $files[] = [
+                'file_id' => $row->id, 'subject_type' => $row->subject_type, 'subject_id' => $row->subject_id, 'type' => $row->mime,
+                'size' => (int) $row->size, 'state' => ScanStatus::from($row->scan_status), 'created_at' => CarbonImmutable::parse($row->created_at),
+            ];
         }
 
         return $files;

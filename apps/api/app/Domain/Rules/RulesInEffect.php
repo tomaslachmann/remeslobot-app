@@ -85,20 +85,25 @@ final readonly class RulesInEffect
     }
 
     /**
-     * Kdy se naposled změnila dohoda druhu přesně na rozsahu v oblasti `$topic` (dohoda bez oblasti mluví o všech):
-     * začátek nebo konec platnosti kterékoli verze, i ukončené dohody; `null`, když tam žádná nebyla. Co se stalo
-     * před změnou, o nové dohodě nic neříká (#264: schválení před zrušením dohody ji znovu nedoloží).
+     * Kdy se naposled změnila dohoda druhu v oblasti `$topic` (dohoda bez oblasti mluví o všech) na každém rozsahu,
+     * kde kdy nějaká byla: začátek nebo konec platnosti kterékoli verze, i ukončené dohody. Co se stalo před změnou,
+     * o nové dohodě nic neříká (#264: schválení před zrušením dohody ji znovu nedoloží, ani pro užší rozsah).
+     *
+     * @return list<array{scope_type: string, scope_id: string, at: CarbonImmutable}>
      */
-    public function lastChange(string $kind, string $scopeType, string $scopeId, string $topic): ?CarbonImmutable
+    public function lastChanges(string $kind, string $topic): array
     {
-        /** @var object{at: ?string} $changed */
-        $changed = DB::selectOne(<<<'SQL'
-            select to_char(max(case when upper_inf(valid_during) then lower(valid_during) else upper(valid_during) end) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as at
+        /** @var list<object{scope_type: string, scope_id: string, at: string}> $rows */
+        $rows = DB::select(<<<'SQL'
+            select scope_type, scope_id,
+                   to_char(max(case when upper_inf(valid_during) then lower(valid_during) else upper(valid_during) end) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as at
             from rule_versions
-            where kind = ? and scope_type = ? and scope_id = ? and rule_version_topic(params) in ('', ?)
-            SQL, [$this->kinds->get($kind)->name(), $scopeType, $scopeId, $topic]);
+            where kind = ? and rule_version_topic(params) in ('', ?)
+            group by scope_type, scope_id
+            SQL, [$this->kinds->get($kind)->name(), $topic]);
 
-        return $changed->at === null ? null : CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $changed->at, 'UTC');
+        return array_map(fn (object $row) => ['scope_type' => $row->scope_type, 'scope_id' => $row->scope_id,
+            'at' => CarbonImmutable::createFromFormat('Y-m-d\\TH:i:s.u', $row->at, 'UTC') ?? throw new UnexpectedValueException("Změna dohody {$row->at} nemá tvar.")], $rows);
     }
 
     /**

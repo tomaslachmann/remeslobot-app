@@ -100,8 +100,9 @@ final class InvocationInput
      * Redakce při výmazu člověka (#1570): ve vstupech záznamů typu `$type` u vlastníka běžící akce nahradí pole
      * {@see PersonalInput::personalInput()} hodnotou `null`. Ostatní pole, výsledek i důvod zůstávají. Záznam se pozná
      * podle ID věci, které nese: ve vstupu (`$byInput`, vlastnost akce => ID) nebo ve výsledku (`$byResult`, klíč
-     * výsledku => ID); stačí jedna shoda. Pole uvnitř vložené akce se píše s tečkou (`change.personId`). Platí pro každý výsledek příkazu, i odmítnutý a rozpracovaný pokus. ID se
-     * porovnávají malými písmeny (ID od modelu, jako v {@see InvocationHistory}).
+     * výsledku => ID); stačí jedna shoda. Pole uvnitř vložené akce se píše s tečkou (`change.personId`). Platí pro každý
+     * výsledek příkazu, i odmítnutý a rozpracovaný pokus. ID se porovnávají malými písmeny (ID od modelu, jako
+     * v {@see InvocationHistory}).
      *
      * Opakování původního příkazu se stejným klíčem pak skončí `IdempotencyKeyConflict` (vstup už nesedí), jako
      * u {@see self::clear()}.

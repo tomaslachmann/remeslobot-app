@@ -6,15 +6,15 @@ import { Progress } from '@/ui/status/progress/Progress';
 import { colors, minimumTouchTarget, opacity, radii, shadows, spacing, typography } from '@/ui/theme';
 import type { RecordCardProps } from '../../../records/kinds/recordKind';
 import { recordId } from '../../../records/recordSource';
-import { quoteLine } from '../detail/money/jobMoneyLine';
+import { cardQuoteLines } from '../detail/money/jobMoneyLine';
 import { jobBadge } from '../sentence/jobBadge';
-import { mutedNote, progressNote } from './jobNotes';
+import { progressNote } from './jobNotes';
 
 /**
  * Zakázka jako samostatná karta (návrh 11c), v přihrádce Zakázky i ve výsledku hledání (#986):
  * vlevo avatar zákazníka v jeho barvě s iniciálou od modelu, název a podtitul ze serveru, vpravo odznak s větou stavu (nebo
  * slovem stavu) a pod tím průběh rozdělané práce. Nabídka, na kterou zákazník 14 dní nenapsal,
- * je ztlumená: bez stínu a odznaku. O nabídce je na kartě jediný řádek.
+ * je ztlumená: bez stínu a odznaku.
  *
  * Karta je jedno tlačítko do detailu; čtečka ji čte jako celek v pořadí, jak ji vidí oko. Avatar
  * přeskočí (jméno je v podtitulu) a průběh přečte slovy pod ním. S velkým písmem karta roste,
@@ -27,16 +27,15 @@ import { mutedNote, progressNote } from './jobNotes';
  * TODO(#292): výměra v podtitulu („· 31 m²“), až zakázka ponese zaměření.
  *
  * Podtitul nese nabídku se slovem stavu („· nabídka 12 546 Kč, přijata“, ztlumená „· nabídka 12 546 Kč · odeslána
- * 22. 10., bez odpovědi“), stejnou jako detail zakázky (#1526); peníze posílá server jen vlastníkovi. Ztlumená karta bez
- * částky (server peníze neposlal nebo zakázka nabídku nemá) má místo toho řádek „nabídka 22. 10. · bez odpovědi“.
+ * 22. 10., bez odpovědi“), stejnou jako detail zakázky (#1526); peníze posílá server jen vlastníkovi. Ztlumená karta, jejíž
+ * podtitul o čekající nabídce nemluví (bez částky od serveru, bez nabídky, poslední nabídka přijatá…), má pod ním řádek
+ * „nabídka 22. 10. · bez odpovědi“ (`cardQuoteLines`).
  */
 export const JobCard = memo(function JobCard({ row, today, onOpen }: RecordCardProps) {
   const { job } = row;
   const muted = job?.muted === true;
   const badge = muted ? undefined : jobBadge(row.status, job);
-  const money = job?.money ?? null;
-  const offer = money === null ? undefined : quoteLine(money, muted ? { since: job?.quoted_at ?? null, today } : undefined);
-  const note = muted && offer === undefined ? mutedNote(job?.quoted_at ?? null, today) : null;
+  const { offer, note } = cardQuoteLines(job?.money ?? null, muted ? { since: job?.quoted_at ?? null, today } : undefined);
   const progress = job?.progress ?? null;
   const progressWords = progress === null ? null : progressNote(progress, today);
   const subtitle = [row.subtitle, offer].filter((part) => part != null).join(' · ');

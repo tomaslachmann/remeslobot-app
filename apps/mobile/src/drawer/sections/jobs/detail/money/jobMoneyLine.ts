@@ -1,7 +1,7 @@
 import { amountOf } from '@/text/figures';
 import { drawerTexts } from '../../../../drawerTexts';
 import { quoteStateWord } from '../../../documents/record/quoteBadge';
-import { quotedDay } from '../../row/jobNotes';
+import { mutedNote, quotedDay } from '../../row/jobNotes';
 import type { JobMoney } from './JobMoneyTiles';
 import { jobMoneyTexts as texts } from './jobMoneyTexts';
 
@@ -22,6 +22,19 @@ export function quoteLine({ quote, currency }: JobMoney, unanswered?: Unanswered
   const sent = unanswered.since === null ? word : `${word} ${quotedDay(unanswered.since, unanswered.today)}`;
 
   return `${amount} · ${sent}, ${drawerTexts.jobs.muted.unanswered}`;
+}
+
+/**
+ * Řádky karty zakázky o nabídce: `offer` do podtitulu, `note` pod něj u ztlumené karty (`muted`). Druhý řádek odpadá,
+ * jen když `offer` sám mluví o nabídce, na kterou se čeká (odeslaná nebo propadlá). Jiný stav (třeba přijatá
+ * s nezodpovězenými vícepracemi) by zamlčel, proč je karta šedá.
+ */
+export function cardQuoteLines(money: JobMoney | null, muted?: Unanswered): { offer: string | undefined; note: readonly string[] | null } {
+  const offer = money === null ? undefined : quoteLine(money, muted);
+  const state = money?.quote?.state;
+  const waiting = state === 'sent' || state === 'lapsed';
+
+  return { offer, note: muted === undefined || waiting ? null : mutedNote(muted.since, muted.today) };
 }
 
 /** Zaplaceno slovy; dokud nic nepřišlo, řádek o tom mlčí (zakladatel 23. 12. 2026: „ukázat až když něco přijde“). */

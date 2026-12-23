@@ -48,12 +48,23 @@ const silent = (card: RecordRow): RecordRow => ({ ...card, job: { ...card.job!, 
 
 it.each([
   ['sent', `nabídka 12${NBSP}546${NBSP}Kč · odeslána 22. 10., bez odpovědi`],
-  ['accepted', `nabídka 12${NBSP}546${NBSP}Kč, přijata`],
-])('ztlumená karta s nabídkou ve stavu %s má o nabídce jediný řádek', async (state, words) => {
+  ['lapsed', `nabídka 12${NBSP}546${NBSP}Kč, propadla`],
+])('ztlumená karta s čekající nabídkou (%s) má o nabídce jediný řádek', async (state, words) => {
   const { texts, spoken } = await shown(silent(offered(1_254_600, state)));
 
   expect(texts.filter((text) => text.includes('nabídka'))).toEqual([`Horáková · ${words}`]);
   expect(spoken).toEqual([`Podlaha 2026, Horáková · ${words}`]);
+});
+
+it.each([
+  ['accepted', 'přijata'],
+  ['declined', 'odmítnuta'],
+])('ztlumená karta s nabídkou ve stavu %s říká i to, že jiná zůstala bez odpovědi', async (state, word) => {
+  const line = `Horáková · nabídka 12${NBSP}546${NBSP}Kč, ${word}`;
+  const { texts, spoken } = await shown(silent(offered(1_254_600, state)));
+
+  expect(texts.slice(-2)).toEqual([line, 'nabídka 22. 10. · bez odpovědi']);
+  expect(spoken).toEqual([`Podlaha 2026, ${line}, nabídka 22. 10., bez odpovědi`]);
 });
 
 it('ztlumená karta bez částky od serveru má dál řádek „nabídka 22. 10. · bez odpovědi“', async () => {

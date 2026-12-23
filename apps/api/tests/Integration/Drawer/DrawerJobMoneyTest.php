@@ -46,6 +46,7 @@ use Tests\Support\Users\SignIns;
  * | přijatá 7 000 Kč a vícepráce jen odeslaná | 700 000, `accepted`, adresa přijaté |
  * | přijatá 7 000 Kč a vícepráce odmítnutá nebo stažená | 700 000, `accepted`, adresa přijaté |
  * | přijatá nabídka po datu platnosti | pořád `accepted` |
+ * | přijatá nabídka má dvě odeslané verze, 7 000 Kč a 8 000 Kč | 800 000, jednou |
  * | některá z přijatých nemá částku | částka `null`, `accepted` |
  * | poslední den platnosti 5. 12., 22:30 UTC / 23:30 UTC | `sent` / `lapsed` (v Praze už 6. 12.) |
  * | dvě faktury: na jednu 1 000 Kč a 500,50 Kč, na druhou celá 1 200 Kč, stornovaná 300 Kč | zaplaceno 270 050 |
@@ -156,7 +157,16 @@ it('přijatá nabídka a vícepráce jen odeslaná, odmítnutá nebo stažená: 
     'vícepráce stažená' => [Quote::WITHDRAWN],
 ]);
 
-it('rozpracovaná úprava ani koncept další nabídky součet přijatých nemění', function () {
+it('přijatá nabídka se dvěma odeslanými verzemi se počítá jednou, částkou verze, kterou zákazník přijal', function () {
+    $first = ($this->quote)(700000);
+    expect(CompanyActions::run($this->firm, new EditQuote($first, 2, ($this->content)(800000)))->ok())->toBeTrue()
+        ->and(Quotes::run($this->firm, SendQuote::direct($first, 3))->ok())->toBeTrue();
+    Quotes::setState($this->firm, $first, Quote::ACCEPTED);
+
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$first}", 'payable_hellers' => 800000, 'state' => 'accepted']);
+});
+
+it('koncept další nabídky součet přijatých nemění', function () {
     $first = ($this->quote)(700000);
     Quotes::setState($this->firm, $first, Quote::ACCEPTED);
     CompanyActions::run($this->firm, new CreateQuote($this->job, ($this->content)(900000)));

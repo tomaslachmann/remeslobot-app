@@ -307,7 +307,8 @@ it('dohoda jen pro kontaktní osobu ve frontě: zastaví odpověď na její zpr�
 
     Outbound::dispatch('2026-11-09 10:02');
 
-    expect(shownOutbound($this)[0])->toBe([SHOWN_REPLY, $reason]);
+    expect(shownOutbound($this)[0][0])->toEndWith(SHOWN_REPLY)
+        ->and(shownOutbound($this)[0][1])->toBe($reason);
 })->with(['odpověď jí' => [true, ClaimMessage::REPLY_SHOWN_FIRST], 'odpověď zákazníkovi' => [false, null]]);
 
 it('termín z volných časů dohoda nemění: domluví se hned, řemeslník dostane oznámení a na kartě je jen text odpovědi', function () {

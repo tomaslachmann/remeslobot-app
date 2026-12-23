@@ -52,7 +52,9 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     Sleep::fake();
-    test()->travelTo(CarbonImmutable::parse('2027-03-01 08:00Z'));
+    // Rozhodnutí o kartě má čas databáze, potvrzení údajů čas aplikace: test proto stojí na skutečném teď.
+    $this->now = CarbonImmutable::now()->startOfSecond();
+    test()->travelTo($this->now);
     $this->company = Companies::create('Hájek podlahy');
     $this->owner = Proposals::tradesman($this->company);
     // Řemeslník řekl údaje sám: nová živnost s IČO, které registr zatím nevede.
@@ -201,7 +203,7 @@ it('registru se neptá na firmu bez IČO, s údaji z registru ani po lhůtě', f
     expect($this->lookups)->toBe(0)->and(($this->cards)())->toBe([]);
 
     test()->travelBack();
-    test()->travelTo(CarbonImmutable::parse('2027-03-01 08:00Z')->addDays(config('business_register.recheck_days')));
+    test()->travelTo($this->now->addDays(config('business_register.recheck_days')));
     ($this->recheck)();
     expect($this->lookups)->toBe(1)->and(($this->cards)())->toHaveCount(1);
 });

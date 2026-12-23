@@ -2,6 +2,7 @@
 
 namespace App\Domain\Exports\Archive;
 
+use App\Domain\Files\CompanyFolder;
 use App\Domain\Files\FilesServiceProvider;
 use Carbon\CarbonInterface;
 use FilesystemIterator;
@@ -49,6 +50,29 @@ final readonly class ArchiveStore
         File::deleteDirectory($this->work($companyId, $exportId));
     }
 
+    /**
+     * Prodlouží platnost hotového archivu do `$expiresAt`; `false`, když na disku (už) není. `touch` by archiv, který
+     * úklid smaže mezi kontrolou a zápisem, založil prázdný: takový se zahodí.
+     */
+    public function extend(string $companyId, string $exportId, CarbonInterface $expiresAt): bool
+    {
+        $path = $this->find($companyId, $exportId);
+        if ($path === null) {
+            return false;
+        }
+        if (! touch($path, $expiresAt->getTimestamp())) {
+            throw new RuntimeException('Platnost archivu exportu nejde prodloužit.');
+        }
+        clearstatcache(true, $path);
+        if (filesize($path) === 0) {
+            File::delete($path);
+
+            return false;
+        }
+
+        return true;
+    }
+
     /** Cesta hotového archivu, nebo `null`, když na disku (už) není. */
     public function find(string $companyId, string $exportId): ?string
     {
@@ -63,6 +87,12 @@ final readonly class ArchiveStore
     {
         File::delete($this->path($companyId, $exportId));
         File::deleteDirectory($this->work($companyId, $exportId));
+    }
+
+    /** Smaže všechny archivy vymazané firmy, hotové i rozdělané (#1627); co smazat nejde, je výjimka. */
+    public function eraseCompany(string $companyId): void
+    {
+        CompanyFolder::delete($this->root(), $companyId);
     }
 
     /** Smaže archivy, kterým v čase `$now` skončila platnost, a den staré zbytky po spadlých úlohách. Vrátí počet souborů. */

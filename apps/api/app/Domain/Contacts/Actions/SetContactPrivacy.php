@@ -9,6 +9,7 @@ use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Contacts\Access\ContactsAccessRequired;
 use App\Domain\Contacts\Classification\ContactClassifier;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
@@ -36,7 +37,7 @@ final readonly class SetContactPrivacy implements Action, CustomerNever, Forgett
         Contacts::lock();
         $state = app(Contacts::class)->ownState();
         if ($state['access'] === 'none') {
-            throw new Rejection('contacts_access_required', 'Přístup ke kontaktům není povolený.');
+            throw ContactsAccessRequired::rejection();
         }
         if ($this->private) {
             $changed = Contacts::markPrivate($userId, $this->hmac);

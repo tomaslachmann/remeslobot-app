@@ -7,7 +7,7 @@ import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlock
 import type { DetailRequest } from '@/calendar/detail/detailModule';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
-import { isKnownProposal, ProposalCard, type CardAnchor, type CardLinks, type CardReplyAttachment } from '@/conversation/proposals/conversationProposals';
+import { isKnownProposal, ProposalCard, type CardAnchor, type CardLinks, type CardReplyAttachment, type RoomOpening } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { issuedDocumentRow, issuedDocumentsOf, type IssuedDocumentRow } from '@/conversation/proposals/issued/issuedDocuments';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
@@ -78,7 +78,7 @@ export const waitingCards = (rows: readonly ConversationRow[], stateOf: Proposal
 export type RowActions = {
   readonly onSpoken: (key: string, text: string) => void;
   readonly proposals: ProposalCards;
-  readonly openRoom: (roomId: string) => void;
+  readonly openRoom: (roomId: string, opening?: RoomOpening) => void;
   /** Přihrádka šuplíku, kam vede blok (shrnutí toho, co se Bára naučila → Dohody). */
   readonly openSection: (name: DrawerSectionName) => void;
   /** Detail člověka v šuplíku, kam vede blok (návštěvy → zákazník). */

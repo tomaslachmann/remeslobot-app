@@ -5,6 +5,7 @@ namespace App\Domain\Exports\Parts\Quotes;
 use App\Domain\Actions\Actor;
 use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
+use App\Domain\Exports\Parts\QuotePdfs\QuotePdfsPart;
 use App\Domain\Exports\Parts\RecordsFile;
 use App\Domain\Jobs\Job;
 use App\Domain\Quotes\Quote;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
 /**
  * Nabídky firmy v každém stavu se všemi verzemi a jejich položkami (#1622), `quotes.json`: i koncept, který ještě
  * neodešel, a neodeslaná úprava nad odeslanou verzí (`sent_at` je `null`). Částky jsou ze snímku verze, nic se
- * nepočítá znovu. PDF nabídek tu nejsou.
+ * nepočítá znovu. PDF odeslaných verzí přidává {@see QuotePdfsPart}.
  *
  * Důvod odmítnutí jsou slova zákazníka a výmaz člověka (#296) je z databáze zatím nemaže, proto ho u nabídky zakázky
  * vymazaného zákazníka nevydá už tahle část.

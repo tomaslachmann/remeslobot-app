@@ -2,6 +2,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AccountDeletionStrip } from '@/account/deletion/AccountDeletionStrip';
 import { OpenDocumentPdf } from '@/documents/pdf/OpenDocumentPdf';
 import { PhoneContactName } from '@/contacts/name/PhoneContactName';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
@@ -28,7 +29,9 @@ import { useAbsence } from './absence/useAbsence';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
+import { useOpenWhenShown } from './pinned/useOpenWhenShown';
 import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
+import type { RoomOpening } from './proposals/conversationProposals';
 import { issuedDocumentsOf } from './proposals/issued/issuedDocuments';
 import { AttachedCard } from './proposals/reply/AttachedCard';
 import { useCardReply } from './proposals/reply/useCardReply';
@@ -131,7 +134,9 @@ function Conversation({ userId, companyId }: Props) {
   const replyActions = { ...quickReplies, busy: quickReplies.busy || thinkingNow };
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
-  const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
+  // „Napíšu sám“ z karty (#184) otevře tutéž místnost s `write=1`: pole pro zprávu má hned kurzor.
+  const openRoom = (room: string, opening?: RoomOpening) =>
+    router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room, ...(opening?.writing ? { write: '1' } : {}) } });
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
   const openPerson = (person: string) => router.navigate(personHref(companyId, person));
@@ -143,6 +148,7 @@ function Conversation({ userId, companyId }: Props) {
     Keyboard.dismiss();
     router.navigate({ pathname: '/(app)/companies/[company]/drawer', params: { company: companyId } });
   };
+  const openCardWhenShown = useOpenWhenShown(cardLinks);
   useSentenceAnnouncement(rows, announcedCards, focused);
   // Parťák si ve svém tahu mohl změnit jméno (výběr dvojice): po tahu se načte znovu (#457).
   useAssistantRefresh(endedTurns);
@@ -173,6 +179,7 @@ function Conversation({ userId, companyId }: Props) {
               />
             </View>
           ) : null}
+          <AccountDeletionStrip companyId={companyId} focused={focused} onCard={openCardWhenShown} />
           {pages === null ? (
             <View style={styles.center}>
               {loading ? (

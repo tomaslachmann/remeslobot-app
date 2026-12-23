@@ -30,6 +30,15 @@ final class ErasureLedger
     }
 
     /**
+     * Kolik výmazů má firma z kontextu za sebou. Jen přibývají, takže stejné číslo před čtením a při zápisu znamená, že
+     * mezi nimi nikdo vymazaný nepřibyl: text složený mimo transakci (shrnutí rozhovoru) tím pozná starý podklad.
+     */
+    public static function count(): int
+    {
+        return DB::table('erasure_ledger')->count();
+    }
+
+    /**
      * Všechny záznamy napříč firmami; RLS obchází retenční role, která tu smí jen číst.
      *
      * @return list<object{company_id: string, person_id: string, erased_at: string}>

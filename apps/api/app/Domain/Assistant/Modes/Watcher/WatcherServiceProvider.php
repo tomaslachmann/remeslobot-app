@@ -66,6 +66,7 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Log\StoredThinkingLog;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
+use App\Domain\Assistant\Modes\Watcher\PersonErasure\ThinkingErasureStep;
 use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
 use App\Domain\Assistant\Rejections\DisableRejectedAgreement;
 use App\Domain\Assistant\Rejections\RememberRejectedKind;
@@ -79,6 +80,7 @@ use App\Domain\Assistant\Tools\ResendJudgment\Resend\ResendMessageTool;
 use App\Domain\Assistant\Tools\ResendJudgment\Withdraw\WithdrawMessageTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\TemplateDraft;
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
 use App\Domain\Proposals\TurnCardCap;
@@ -141,6 +143,7 @@ final class WatcherServiceProvider extends ServiceProvider
 
         $this->app->tag([UnjudgedResendNotice::class, CueTrigger::class, CollisionRetries::class, InvoiceOverdueCues::class, AbsenceReturnCues::class, SkippedCueCovers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([CueRecorded::class, CueUpdated::class, DecisionRecorded::class], EventsServiceProvider::TYPES);
+        $this->app->tag([ThinkingErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
     }
 
     public function boot(): void

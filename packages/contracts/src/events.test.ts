@@ -11,8 +11,8 @@ const schema = JSON.parse(readFileSync(new URL('../events/model.json', import.me
 // Jeden příklad každé události; `satisfies` hlídá typy, test hlídá schéma.
 const examples = [
   { type: 'text_delta', text: 'Dobrý den' },
-  { type: 'tool_call_start', tool_call_id: 'call_1', index: 2, name: 'preda_remeslnikovi' },
-  { type: 'tool_call_delta', index: 2, partial_json: '{"shrnuti":' },
+  { type: 'tool_call_start', tool_call_id: 'call_1', index: 2, name: 'hand_to_tradesman' },
+  { type: 'tool_call_delta', index: 2, partial_json: '{"summary":' },
   { type: 'tool_call_end', index: 2 },
   { type: 'done', stop_reason: 'tool_call' },
   { type: 'error', category: 'provider', message: 'Model teď neodpověděl.' },

@@ -2,15 +2,13 @@
 
 namespace App\Domain\Assistant\Approvals;
 
-use App\Domain\Actions\Action;
-use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Rejection;
-use App\Domain\Actions\Risk\ActionAreas;
 use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
 use App\Domain\Assistant\Rejections\OfferRefusals;
 use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
+use App\Domain\Proposals\Allowances\CardConcern;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Answer;
@@ -37,7 +35,7 @@ use Throwable;
  * stáhla Bára nebo kód, a schválený příkaz, který se neprovedl, nikdo nerozhodl; řadu nemění. Souhlas s kartou, která
  * nahradila staženou kartu téhož druhu (řemeslník návrh opravil, {@see self::replaced()}), není „beze změny“ a řadu
  * ukončí stejně jako zamítnutí. Oblast a zákazník karty jsou oblast a zákazník akcí, které by karta po souhlasu
- * provedla ({@see AnswerCardByAgreement::onConsent()}, {@see ActionAreas}, {@see ConcernsCustomer}); text se nečte.
+ * provedla ({@see AnswerCardByAgreement::onConsent()}, {@see CardConcern::ofActions()}); text se nečte.
  *
  * Co dohodu na rozsahu doloží ({@see self::of()}): rozhodnutí o zákazníkovi, kterého rozsah pokrývá, u kterého v oblasti
  * neplatí konkrétnější dohoda (jeho karty řídí ta, ne nabízená) a které padlo až po poslední změně dohody v oblasti
@@ -61,7 +59,7 @@ final readonly class ApprovalStreaks
     /** O tolik sekund se smí rozejít hodiny databáze (`withdrawn_at`) a aplikace (`created_at`), obojí na celé sekundy. */
     private const int CLOCK_SKEW = 5;
 
-    public function __construct(private SettledCards $cards, private ActionAreas $areas, private RuleKinds $kinds, private RulesInEffect $rules, private ScopeTypes $scopes) {}
+    public function __construct(private SettledCards $cards, private RuleKinds $kinds, private RulesInEffect $rules, private ScopeTypes $scopes) {}
 
     /**
      * Řady, o které se dá opřít nabídka: druh dohody doložitelný schváleními, oblast a rozsah (celá firma, zákazník
@@ -204,14 +202,13 @@ final readonly class ApprovalStreaks
     private function concernOf(Proposal $card): ?array
     {
         try {
-            $actions = AnswerCardByAgreement::onConsent($card)['actions'] ?? [];
-            $customers = array_unique(array_filter(array_map(fn (Action $action) => $action instanceof ConcernsCustomer ? $action->customerId() : null, $actions)));
+            $concern = CardConcern::ofActions(AnswerCardByAgreement::onConsent($card)['actions'] ?? []);
+            $customers = array_values(array_filter($concern?->customers(null) ?? []));
         } catch (Throwable) {
             return null;
         }
-        $areas = array_unique(array_map(fn (Action $action) => $this->areas->of($action::class)?->name(), $actions));
 
-        return count($areas) === 1 && $areas[0] !== null ? ['area' => $areas[0], 'person' => count($customers) === 1 ? strtolower((string) array_first($customers)) : null] : null;
+        return $concern === null ? null : ['area' => $concern->area, 'person' => count($customers) === 1 ? strtolower($customers[0]) : null];
     }
 
     /**

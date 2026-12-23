@@ -85,14 +85,14 @@ function roomDictationPut(mixed $test, ?string $room, ?string $entry = null, str
 }
 
 /**
- * Volání `write_customer` s odkazem na jeho poslední zprávu (je až v čase volání), přáním znění nejdřív vidět a příjemcem `$target`.
+ * Volání `write_customer` s přáním znění nejdřív vidět a příjemcem `$target`.
  *
  * @param  array<string, string>  $target
  */
 function roomDictationWrite(mixed $test, array $target, string $id, string $text = DICTATED_TEXT): Closure
 {
     return fn () => Reply::withToolCall(WriteCustomerTool::NAME, [
-        'text' => $text, 'topic' => 'money', TradesmanWriting::SHOW_FIRST => true, TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($test->scene)], ...$target,
+        'text' => $text, 'topic' => 'money', TradesmanWriting::SHOW_FIRST => true, ...$target,
     ], id: $id);
 }
 
@@ -216,18 +216,17 @@ it('pokyn z jedné místnosti, volání s jinou: nic neodejde ani nevznikne a ji
     expect(roomDictationCards($this)[0]['subject_id'])->toBe((string) $other->roomId);
 });
 
-it('model cituje jen starší zprávu bez místnosti, ale pokyn tahu nese místnost: jiná místnost ve volání nic nepošle', function () {
+it('starší zpráva místnost nemá, pokyn tahu ano: jiná místnost ve volání nic nepošle', function () {
     $other = Rooms::sms($this->scene->company, '+420731000555', 'Dobrý den');
     roomDictationDrain();
     roomDictationPut($this, null, text: 'Dnes jsem u nich byl.')->assertOk();
-    $older = TradesmanTurns::lastSaid($this->scene);
     FakeModel::swap([Reply::withText('Rozumím.')]);
     TradesmanTurns::run($this->scene);
     roomDictationPut($this, $this->room)->assertOk();
     BlindFake::knows((string) $other->roomId, 'schválně jiná místnost, než ze které řemeslník píše: test hlídá, že nic nevznikne');
 
     $model = FakeModel::swap([
-        fn () => Reply::withToolCall(WriteCustomerTool::NAME, ['text' => DICTATED_TEXT, 'topic' => 'money', 'room_id' => (string) $other->roomId, TradesmanWriting::MESSAGE_IDS => [$older]], id: 'call_write'),
+        fn () => Reply::withToolCall(WriteCustomerTool::NAME, ['text' => DICTATED_TEXT, 'topic' => 'money', 'room_id' => (string) $other->roomId], id: 'call_write'),
         Reply::withText('Nejde to.'),
     ]);
     TradesmanTurns::run($this->scene);
@@ -235,6 +234,20 @@ it('model cituje jen starší zprávu bez místnosti, ale pokyn tahu nese místn
     expect(RecordTools::results($model)[0]['text'])->toBe(TradesmanWriting::ELSEWHERE)
         ->and(roomDictationCards($this))->toBe([])
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
+});
+
+it('místnost z dřívějšího tahu volání neomezuje: rozhoduje jen zpráva tohoto tahu (#2064 D2)', function () {
+    $other = Rooms::sms($this->scene->company, '+420731000555', 'Dobrý den');
+    roomDictationDrain();
+    roomDictationPut($this, $this->room, text: 'Dnes jsem u nich byl.')->assertOk();
+    FakeModel::swap([Reply::withText('Rozumím.')]);
+    TradesmanTurns::run($this->scene);
+    roomDictationPut($this, null)->assertOk();
+    BlindFake::knows((string) $other->roomId, 'místnost jiného zákazníka z přípravy testu; Bára ji má z hledání');
+
+    roomDictationTurn($this, ['room_id' => (string) $other->roomId]);
+
+    expect(roomDictationCards($this)[0]['subject_id'])->toBe((string) $other->roomId);
 });
 
 it('write_customer: diktát z místnosti, pokyn pro jiného zákazníka: rozpor řekne, komu místnost patří, a zpráva podle jména odejde jemu s příjemcem ve výsledku', function () {
@@ -247,7 +260,6 @@ it('write_customer: diktát z místnosti, pokyn pro jiného zákazníka: rozpor 
     BlindFake::knows($zeman, 'člověk z přípravy testu; test hlídá, že zpráva podle jména jde jemu, ne zákazníkovi místnosti');
     $write = fn (array $recipient, string $id) => fn () => Reply::withToolCall(WriteCustomerTool::NAME, [
         ...$recipient, 'text' => 'Pošlete prosím ještě fotky chodby.', 'topic' => 'messages',
-        TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($this->scene)],
     ], id: $id);
     $model = FakeModel::swap([
         $write(['name' => 'Petr Zeman', 'room_id' => $this->room], 'call_both'),

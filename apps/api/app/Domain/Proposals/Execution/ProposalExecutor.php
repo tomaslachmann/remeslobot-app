@@ -23,6 +23,7 @@ use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Settlement;
@@ -136,6 +137,16 @@ final readonly class ProposalExecutor implements Consumer
     }
 
     /**
+     * Povolení, které řemeslník dal s odpovědí („příště se neptat“, {@see Answer::ALLOW}, #488): stopa v kroku vyřízení.
+     *
+     * @return array{allowed?: mixed}
+     */
+    private static function allowed(Proposal $proposal): array
+    {
+        return isset($proposal->answer[Answer::ALLOW]) ? ['allowed' => $proposal->answer[Answer::ALLOW]] : [];
+    }
+
+    /**
      * Kroky příkazu v pořadí provedení; příkaz bez kroků je jediný krok.
      *
      * @return non-empty-list<CommandCall>
@@ -179,7 +190,7 @@ final readonly class ProposalExecutor implements Consumer
                 $stepKind,
                 $proposal->id,
                 $settlement->command?->name,
-                $command === null ? $trace : [...self::outcome($command), ...$order],
+                $command === null ? $trace : [...self::outcome($command), ...$order, ...self::allowed($proposal)],
                 $command?->companyInvocationId(),
                 $proposal->turn_id,
             ),

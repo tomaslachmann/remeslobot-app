@@ -2,11 +2,15 @@
 
 namespace App\Domain\Appointments\Travel;
 
+use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Appointments\AppointmentJob;
 use App\Domain\Appointments\Calendar\StoredAppointments;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Job;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
+use Illuminate\Support\Str;
 
 /**
  * Ke každému volnému oknu najde termíny člena téhož místního dne, mezi kterými okno leží: poslední,
@@ -22,8 +26,21 @@ final readonly class DayNeighbours
     public function __construct(private StoredAppointments $appointments) {}
 
     /**
+     * Nabídky, které čekají na odpověď zákazníka `$personId`: když si řekne o jiný čas, od nich ani k nim se nepojede,
+     * proto při hledání času pro něj nejsou sousedé. Jediná definice pro volná okna, podržení i ověření okna (#143).
+     *
+     * @return list<string>
+     */
+    public static function ownOffers(?string $personId): array
+    {
+        /** @var list<string> */
+        return $personId === null || ! Str::isUuid($personId) ? [] : Appointment::query()->where('state', AppointmentState::AwaitingCustomer->value)
+            ->whereIn('job_id', Job::query()->where('customer_person_id', $personId)->select('id'))->pluck('id')->all();
+    }
+
+    /**
      * @param  list<TimeRange>  $windows  v pořadí začátku
-     * @param  list<string>  $except  termíny, které okna neblokují, a proto ani nejsou sousedé
+     * @param  list<string>  $except  termíny, které nejsou sousedé ({@see self::ownOffers()})
      * @return list<WindowLegs> pro každé okno ve stejném pořadí
      */
     public function of(string $workerUserId, array $windows, Timezone $timezone, array $except): array

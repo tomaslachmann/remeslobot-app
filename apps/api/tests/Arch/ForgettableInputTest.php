@@ -92,6 +92,7 @@ const TEXT_WITHOUT_PERSON = [
         // ID záznamů v archivu a kódy, co z nich chybí.
         'Exports\FinishExport' => ['items'],
         'Files\Internal\RecordScan' => ['signature'], 'Files\Internal\ReserveFile' => ['sha256'],
+        'HandoverProtocols\EditHandoverProtocol' => ['photoFileIds'],
         'HandoverProtocols\RecordHandoverRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'HandoverProtocols\RecordHandoverRenderFailure' => ['exception'],
         'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'], 'Proposals\AnswerSignedProposal' => ['payloadHash'],
         'Quotes\RecordQuoteRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Quotes\RecordQuoteRenderFailure' => ['exception'],
@@ -157,10 +158,10 @@ const TEXT_TO_REDACT = [
     'Steps\RecordStep' => ['result'], 'Steps\UpdateStepResult' => ['changes'],
 ];
 
-/** Může vlastnost akce nést text? Číslo, výčet, datum a ID (jméno končí na `Id` nebo `Ids`) ne, cokoli jiného ano. */
+/** Může vlastnost akce nést text? Číslo, výčet, datum a jedno ID (jméno končí na `Id`) ne, cokoli jiného ano: seznam `…Ids` je pole a může nést i `offeredPlaceIds`. */
 function carriesText(ReflectionProperty $property): bool
 {
-    if (preg_match('/Ids?$/', $property->getName()) === 1) {
+    if (preg_match('/Id$/', $property->getName()) === 1) {
         return false;
     }
     $type = $property->getType();

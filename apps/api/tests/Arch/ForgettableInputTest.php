@@ -11,6 +11,7 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
@@ -42,7 +43,7 @@ test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného sezna
 
 // Užší redakce při výmazu člověka (#1570): akce sama jmenuje pole s osobními údaji, ostatní pole vstupu zůstávají.
 test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', function () {
-    $approved = [AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class];
+    $approved = [AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class];
     $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
 
     expect($personal)->toEqualCanonicalizing($approved);
@@ -50,6 +51,28 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
         // Pole musí být veřejná vlastnost akce, jinak by redakce do vstupu přidala nový klíč a nic nesmazala.
         expect(array_diff($type::personalInput(), array_keys(get_class_vars($type))))->toBe([], $type);
     }
+});
+
+/*
+ * Pojistka proti zapomenuté akci (#1570, review PR #2266: `OpenEnquiry` značku neměla): akce zakázek, jejichž vstup
+ * nese text nebo složenou hodnotu, je musí jmenovat v `personalInput()`. ID (`…Id`), čísla, příznaky a výčty text
+ * nenesou. Výjimka má důvod.
+ */
+test('každé textové pole vstupu akce zakázek je označené jako osobní údaj', function () {
+    $exceptions = ['sourceChannel' => 'název kanálu z registru JobSources, ne volný text'];
+    $unmarked = [];
+    foreach (array_filter(ActionTypes::all(), fn (string $type) => str_starts_with($type, 'App\\Domain\\Jobs\\Actions\\')) as $type) {
+        $personal = is_a($type, PersonalInput::class, true) ? $type::personalInput() : [];
+        foreach ((new ReflectionClass($type))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+            $kind = $property->getType();
+            $plain = $kind instanceof ReflectionNamedType && (in_array($kind->getName(), ['int', 'bool'], true) || enum_exists($kind->getName()));
+            if (! $plain && ! str_ends_with($property->getName(), 'Id') && ! isset($exceptions[$property->getName()]) && ! in_array($property->getName(), $personal, true)) {
+                $unmarked[] = "{$type}::\${$property->getName()}";
+            }
+        }
+    }
+
+    expect($unmarked)->toBe([]);
 });
 
 arch('vstup příkazu vyprazdňuje jen modul paměti, kontaktů a zakázek')

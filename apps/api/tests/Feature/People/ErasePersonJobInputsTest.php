@@ -9,6 +9,7 @@ use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
@@ -24,6 +25,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Rooms;
 
 /*
  * Šev 1 (#1570, díl „vstupy akcí“, zakázky): redakce `action_invocations.input` přes `ErasePerson`.
@@ -32,6 +34,7 @@ use Tests\Support\People;
  * |---|---|
  * | název (`CreateJob`, `RenameJob`), adresa a místa (`CreateJob`, `SetJobSite`), zápis poptávky (`KeepEnquiryBrief`) | pole `null` |
  * | poznámka k uzavření (`CreateJob`, `OverrideJobStatus`, `AdvanceJobStatus`), poznámka ke kontaktu (`AddJobContact`) | pole `null` |
+ * | název poptávky z rozhovoru (`OpenEnquiry`), i odmítnuté nad denním stropem a u sloučeného | pole `null` |
  * | totéž u zakázky sloučeného, u odmítnutého pokusu a s ID zakázky velkými písmeny | pole `null` |
  * | ID, stav, důvod uzavření, strana zápisu, verze, výsledek a důvod odmítnutí | beze změny |
  * | poznámka ke kontaktu u cizí zakázky, kde je vymazaný jen kontaktní osobou | `null`, ostatní vstupy té zakázky beze změny |
@@ -39,7 +42,7 @@ use Tests\Support\People;
  */
 
 const JOB_INPUT_COMMANDS = [
-    CreateJob::class, RenameJob::class, SetJobSite::class, KeepEnquiryBrief::class, OverrideJobStatus::class, AdvanceJobStatus::class, AddJobContact::class,
+    CreateJob::class, OpenEnquiry::class, RenameJob::class, SetJobSite::class, KeepEnquiryBrief::class, OverrideJobStatus::class, AdvanceJobStatus::class, AddJobContact::class,
 ];
 
 function eraseForInputs(Company $company, string $personId): void
@@ -179,4 +182,27 @@ it('založení zakázky se rediguje podle zakázky i podle zákazníka, pro kter
 
     $created = array_filter(jobInvocations($a), fn (array $invocation) => $invocation['type'] === CreateJob::class);
     expect(array_column(array_column($created, 'input'), 'title', 'customerPersonId'))->toBe([$erased => null, $other => null, $third => 'Střecha Tiché']);
+});
+
+it('poptávky z rozhovoru vymazaného i sloučeného nenesou název, ani odmítnutá nad denním stropem', function () {
+    [$a] = Companies::two();
+    $messages = ['from' => Rooms::sms($a, '+420777000222', 'Dobrý den.'), 'into' => Rooms::sms($a, '+420777000111', 'Dobrý den.'), 'other' => Rooms::sms($a, '+420777000333', 'Dobrý den.')];
+    $outcomes = [];
+    foreach ($messages as $who => $message) {
+        // Čtvrtá poptávka dne je nad stropem: nic nezaloží, název ve vstupu ale nese.
+        foreach (range(1, OpenEnquiry::PER_DAY + 1) as $number) {
+            $outcomes[$who][] = CompanyActions::run($a, new OpenEnquiry((string) $message->senderPersonId, "Koupelna Horák {$who} {$number}", 'sms', (string) $message->roomId, 'seed'))->outcome;
+        }
+    }
+    expect($outcomes)->toBe(array_fill_keys(array_keys($messages), [Outcome::Ok, Outcome::Ok, Outcome::Ok, Outcome::Rejected]));
+    People::merge($a, (string) $messages['from']->senderPersonId, (string) $messages['into']->senderPersonId);
+    $before = jobInvocations($a);
+
+    eraseForInputs($a, (string) $messages['into']->senderPersonId);
+
+    $titles = array_count_values(array_map(fn (array $invocation) => $invocation['input']['title'] === null ? 'redacted' : 'kept', jobInvocations($a)));
+    $kept = array_filter(jobInvocations($a), fn (array $invocation) => $invocation['input']['title'] !== null);
+    expect($titles)->toBe(['redacted' => 8, 'kept' => 4])
+        ->and(array_unique(array_column(array_column($kept, 'input'), 'customerPersonId')))->toBe([(string) $messages['other']->senderPersonId])
+        ->and(withoutPersonalFields(jobInvocations($a)))->toBe(withoutPersonalFields($before));
 });

@@ -10,6 +10,7 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
@@ -35,7 +36,7 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Tytéž texty zmizí i ze vstupů příkazů, které je zapsaly (#1570): pole, která příkaz sám označil ({@see PersonalInput}),
  * se nahradí `null`, i u odmítnutých pokusů; ID, stavy a výsledek zůstanou. Příkaz se k zakázce pozná podle `jobId`
- * ve vstupu, založení zakázky podle `job_id` ve výsledku a odmítnuté založení podle zákazníka ve vstupu. Poznámka ke
+ * ve vstupu, založení zakázky (i poptávka z rozhovoru) podle `job_id` ve výsledku a odmítnuté založení podle zákazníka ve vstupu. Poznámka ke
  * kontaktní osobě se rediguje i tam, kde je vymazaný jen kontaktní osobou.
  *
  * Zápis textu a adresy k zakázce drží zákazníka zamčeného ({@see JobCustomer::lockForText()}), takže se během výmazu
@@ -51,6 +52,14 @@ final readonly class JobsErasureStep implements ErasureStep
     private const array JOB_COMMANDS = [
         AddJobContact::class, AdvanceJobStatus::class, KeepEnquiryBrief::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class,
     ];
+
+    /**
+     * Příkazy, které zakázku zakládají: ID zakázky mají až ve výsledku, ve vstupu zákazníka (`customerPersonId`).
+     * Poptávka z rozhovoru ({@see OpenEnquiry}) volá založení přímo, takže má jen vlastní záznam.
+     *
+     * @var list<class-string<PersonalInput>>
+     */
+    private const array OPENING_COMMANDS = [CreateJob::class, OpenEnquiry::class];
 
     public function __construct(private JobStatusPolicy $policy) {}
 
@@ -91,7 +100,9 @@ final readonly class JobsErasureStep implements ErasureStep
         foreach (self::JOB_COMMANDS as $command) {
             InvocationInput::redact($context, $command, ['jobId' => $jobIds]);
         }
-        InvocationInput::redact($context, CreateJob::class, ['customerPersonId' => $personIds], ['job_id' => $jobIds]);
+        foreach (self::OPENING_COMMANDS as $command) {
+            InvocationInput::redact($context, $command, ['customerPersonId' => $personIds], ['job_id' => $jobIds]);
+        }
         InvocationInput::redact($context, AddJobContact::class, ['personId' => $personIds]);
     }
 }

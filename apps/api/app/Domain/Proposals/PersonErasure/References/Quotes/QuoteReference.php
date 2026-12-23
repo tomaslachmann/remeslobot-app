@@ -39,8 +39,8 @@ final readonly class QuoteReference implements CardReference
                 }
             }
         }
-        foreach (Quote::query()->whereKey(array_keys($deleted))->pluck('id') as $kept) {
-            unset($deleted[$kept]);
+        foreach (Quote::query()->whereKey(array_keys($deleted))->get(['id']) as $kept) {
+            unset($deleted[$kept->id]);
         }
 
         /** @var list<string> */

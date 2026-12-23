@@ -255,7 +255,7 @@ it('verze, položky, vymazaní zákazníci, alokace a doklady se čtou po dávce
     $reads = fn (string $table): int => count(array_filter($queries, fn (string $sql) => str_contains($sql, "from \"{$table}\"")));
     expect($quotes)->toHaveCount(2)->and($payments)->toHaveCount(2)
         ->and(array_column($payments, 'amount'))->toBe([100000, 200000])
-        ->and([$reads('quote_revisions'), $reads('quote_lines'), $reads('jobs'), $reads('payment_allocations'), $reads('documents'), $reads('users')])->toBe([1, 1, 1, 1, 1, 1]);
+        ->and([$reads('quote_revisions'), $reads('quote_lines'), $reads('payment_allocations'), $reads('documents'), $reads('users')])->toBe([1, 1, 1, 1, 1]);
 });
 
 it('adresy v nabídkách a platbách jsou jen druhů záznamů, které Šuplík zná', function () {

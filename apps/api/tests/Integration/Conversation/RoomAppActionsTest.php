@@ -62,7 +62,7 @@ function toldInNextTurn(mixed $test): array
     Turns::drainEvents();
     $records = array_filter(TradesmanTurns::entries($test->scene), fn (array $entry) => $entry[0] === AppActionKind::NAME);
     $system = TradesmanTurns::ask($test->scene, 'Co je nového?', [Reply::withText('Nic.')])->prompts()[0]->system;
-    $facts = array_values(array_filter(array_column(TradesmanTurns::subject($system)['conversation']['history'], AppActionKind::FACTS)));
+    $facts = TradesmanTurns::toldInApp($system);
 
     expect($facts)->toHaveCount(count($records));
 

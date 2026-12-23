@@ -79,7 +79,7 @@ final readonly class RemoveBankAccount implements AlwaysConfirm, ConcernsNoCusto
     public static function refuseDefault(BankAccount $account): void
     {
         if ($account->is_default && self::firmHasOthers($account)) {
-            throw new Rejection(self::IS_DEFAULT, 'Výchozí účet nejde zrušit, dokud je výchozí. Nejdřív nastav výchozí jiný účet.', ['bank_account_id' => $account->id]);
+            throw new Rejection(self::IS_DEFAULT, 'Výchozí účet nejde zrušit, dokud je výchozí.', ['bank_account_id' => $account->id]);
         }
     }
 

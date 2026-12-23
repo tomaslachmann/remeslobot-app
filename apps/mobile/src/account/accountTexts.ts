@@ -1,11 +1,12 @@
 import { countForm } from '@/text/countForm';
 import { amountOf } from '@/text/figures';
+import type { Assistant, ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /** Částka v haléřích jako text pro člověka („100 Kč“). */
 const money = (hellers: number, currency?: string) => amountOf(hellers, currency);
 
-/** Co dostane zákazník v úsporném režimu (příběh 150): stejné ve všech důvodech. */
-const customersAcknowledged = 'Bára zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě.';
+/** Co dostane zákazník v úsporném režimu (příběh 150): stejné ve všech důvodech; jméno parťáka je z API (#457). */
+const customersAcknowledged = ({ name }: Assistant) => `${name} zákazníkům zatím jen potvrdí, že zpráva došla, a zprávy předá tobě.`;
 
 /**
  * Texty obrazovky Účet (#315, návrh 22a) a obrazovky pro uživatele bez firmy. Tykání. Vše, co čtou
@@ -33,7 +34,7 @@ export const accountTexts = {
    */
   minutesIncluded: (included: number) => countForm(included, { zero: 'Žádné minuty v ceně', one: 'minuta v ceně', few: 'minuty v ceně', many: 'minut v ceně' }),
   overageCapTitle: 'Strop doplatku',
-  overageCapNote: 'Změníš ho přes Báru.',
+  overageCapNote: ({ forms }: Assistant) => `Změníš ho přes ${forms.accusative}.`,
 
   paymentTitle: 'Platba',
   /** Období platby podle jména z API; neznámé období se nevypíše. */
@@ -49,10 +50,10 @@ export const accountTexts = {
   },
   /** Proč je firma v úsporném režimu, podle důvodu z API (`mode_reason`); neznámý důvod řekne jen, co dostane zákazník. */
   reducedReasons: {
-    hard_cap: `Útrata za AI dosáhla tvrdého stropu. ${customersAcknowledged} Začátkem dalšího měsíce se to samo vrátí.`,
-    trial_end: `Skončilo zkušební období. ${customersAcknowledged}`,
-    payment_failed: `Neprošla platba předplatného. ${customersAcknowledged}`,
-  } as Readonly<Record<string, string>>,
+    hard_cap: (assistant) => `Útrata za AI dosáhla tvrdého stropu. ${customersAcknowledged(assistant)} Začátkem dalšího měsíce se to samo vrátí.`,
+    trial_end: (assistant) => `Skončilo zkušební období. ${customersAcknowledged(assistant)}`,
+    payment_failed: (assistant) => `Neprošla platba předplatného. ${customersAcknowledged(assistant)}`,
+  } as Readonly<Record<string, ByAssistant>>,
   reducedUnknown: customersAcknowledged,
 
   documentsTitle: 'Dokumenty',
@@ -64,5 +65,5 @@ export const accountTexts = {
   signOutCancel: 'Zrušit',
 
   noCompanyTitle: 'Zatím nemáš žádnou firmu.',
-  noCompanyLead: 'Tenhle účet nepatří k žádné firmě, takže tu Bára nemá co dělat. Když je to špatný účet, odhlas se a přihlas se tím správným.',
+  noCompanyLead: ({ name }: Assistant) => `Tenhle účet nepatří k žádné firmě, takže tu ${name} nemá co dělat. Když je to špatný účet, odhlas se a přihlas se tím správným.`,
 } as const;

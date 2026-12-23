@@ -1,6 +1,6 @@
 import { drawerTexts } from '../../drawerTexts';
 import type { DrawerSectionModule } from '../drawerSection';
-import { stepViewOptions } from './kinds/stepKinds';
+import { useStepViewOptions } from './kinds/stepKinds';
 import { StepLogContent } from './StepLogContent';
 
 /**
@@ -12,7 +12,7 @@ export const stepLogSection: DrawerSectionModule = {
   name: 'step_log',
   icon: 'notebookLine',
   ...drawerTexts.sections.stepLog,
-  toggle: { label: drawerTexts.stepLog.toggle, useOptions: stepViewOptions },
+  toggle: { label: drawerTexts.stepLog.toggle, useOptions: useStepViewOptions },
   Content: StepLogContent,
   tileCount: drawerTexts.stepLog.tile,
 };

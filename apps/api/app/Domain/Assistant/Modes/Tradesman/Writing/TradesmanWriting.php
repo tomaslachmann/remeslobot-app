@@ -48,14 +48,24 @@ final readonly class TradesmanWriting implements CustomerWriting
 {
     /**
      * Pole s id jeho zpráv z tohoto tahu, o které se zpráva opírá (#1997 díl 2c), včetně té s pokynem (původ, návrh #2064 díl 2). Jméno je jiné než tvrzení `tradesman_said`
-     * u `draft_customer_message` (`{kind, conversation_entry_id}`), ať model dva tvary nesplete (review #2061).
+     * u nástrojů termínů (`{kind, conversation_entry_id}`), ať model dva tvary nesplete (review #2061).
      */
     public const string MESSAGE_IDS = 'tradesman_message_ids';
 
-    /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
-    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Do tradesman_message_ids dej id jeho zprávy z tohoto tahu, ve které ti to řekl, a zpráv, ze kterých zákazníkovi předáváš cenu, termín nebo co slíbil. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Jen když chce znění před odesláním vidět, použij místo toho draft_customer_message. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
+    /**
+     * Řemeslník chce znění vidět, než odejde („napiš jí to, ale ukaž mi to nejdřív“): zpráva počká na jeho ano i při dohodě
+     * „sama“ (zakladatel 21. 12. 2026: „Karta se zněním (Doporučeno)“, výslovné přání jen zpřísní dohodu). Že to chce, pozná
+     * model z jeho věty (ADR 0041); pole nic nepovolí, jen pošle zprávu ke schválení ({@see needsApproval()}).
+     */
+    public const string SHOW_FIRST = 'show_first';
 
-    public const string MESSAGE_IDS_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. id jeho zpráv z tohoto tahu (pole id u vstupu): té, ve které ti řekl, ať zákazníkovi napíšeš nebo se ho zeptáš (pak zpráva odejde hned i večer), a těch, ve kterých ti řekl, co zákazníkovi předáváš: cenu, termín, dostupnost nebo co slíbil. Kontrola pak zprávu porovná i s jeho slovy a co v nich není, neodejde. Když se doptáváš z vlastní iniciativy, vynech: zpráva pak čeká na okno zpráv a drží denní strop.';
+    /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
+    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Do tradesman_message_ids dej id jeho zprávy z tohoto tahu, ve které ti to řekl, a zpráv, ze kterých zákazníkovi předáváš cenu, termín nebo co slíbil. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Zpráva nemusí odejít hned a zákazník ji může číst jiný den, než kdy vznikla, proto den ve zprávě piš dnem v týdnu nebo datem (stačí jedno z nich), ne jen slovem „dnes“ nebo „zítra“. Den i hodinu napiš slovy: místo {time:1} tenhle nástroj nemá a kód by ho nevyplnil. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. Když chce znění vidět, než odejde („ukaž mi to nejdřív“), dej show_first: true; výsledek ti řekne, jestli zpráva odešla, nebo čeká na jeho ano. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
+
+    public const string MESSAGE_IDS_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. id jeho zpráv z tohoto tahu (pole id u vstupu): té, ve které ti řekl, ať zákazníkovi napíšeš nebo se ho zeptáš (pak zpráva odejde hned i večer), a těch, ve kterých ti řekl, co zákazníkovi předáváš: cenu, termín, dostupnost nebo co slíbil. Kontrola pak zprávu porovná i s jeho slovy a co v nich není, neodejde. Když se doptáváš z vlastní iniciativy, vynech: zpráva pak mimo okno zpráv nebo nad denním stropem počká na jeho ano.';
+
+    /** TODO(#746): nový text pro model bez evalu. */
+    public const string SHOW_FIRST_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. true, když řemeslník chce znění vidět, než odejde („ukaž mi to nejdřív“): zpráva pak počká na jeho ano, i když ji dohoda dovoluje poslat hned. Jinak vynech.';
 
     /** Volání míří jinam než do místnosti, ze které řemeslník píše ({@see DictationRoom}). TODO(#746): text pro model bez evalu. */
     public const string ELSEWHERE = 'Nic neodešlo: room_id neodpovídá místnosti, ze které ti řemeslník píše. Pošli room_id z jeho zprávy; jinému člověku napiš přes person_id nebo jeho jméno.';
@@ -83,9 +93,9 @@ final readonly class TradesmanWriting implements CustomerWriting
     public const string UNREACHABLE = 'Tomuhle člověku teď nemáš kam napsat, nic neodešlo. Řekni to řemeslníkovi a nabídni mu, co jde, třeba číslo přes get_person_contact.';
 
     /** `%s` je důvod odchozích zpráv. */
-    public const string NOT_SENT = 'Zpráva zákazníkovi neodešla: %s Řekni to řemeslníkovi; když to má zákazník dostat, připrav to na kartu se zněním (draft_customer_message).';
+    public const string NOT_SENT = 'Zpráva zákazníkovi neodešla: %s Řekni to řemeslníkovi a nabídni, co jde.';
 
-    /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `draft_customer_message`). */
+    /** Kolik lidí se stejným jménem model dostane na výběr (stejně jako `open_person_room`). */
     private const int CANDIDATES = 5;
 
     /** Text ke každému kódu obsloužení zákazníka v tahu ({@see TradesmanStops::handedTo()}). */
@@ -110,8 +120,9 @@ final readonly class TradesmanWriting implements CustomerWriting
     {
         return [
             ...CustomerRecipient::fields(),
-            // Strop jako u tvrzení diktátu (`draft_customer_message`): každá zpráva zvětší data kontroly.
+            // Strop jako u tvrzení nástrojů termínů: každá zpráva zvětší data kontroly.
             self::MESSAGE_IDS => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string'], 'description' => self::MESSAGE_IDS_DESCRIPTION],
+            self::SHOW_FIRST => ['type' => 'boolean', 'description' => self::SHOW_FIRST_DESCRIPTION],
         ];
     }
 
@@ -183,7 +194,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     }
 
     /**
-     * Ke schválení jde zpráva z vlastní iniciativy mimo okno zpráv nebo nad denním stropem ({@see TradesmanStops::ownInitiative()})
+     * Ke schválení jde zpráva, kterou chce řemeslník nejdřív vidět ({@see self::SHOW_FIRST}), zpráva z vlastní iniciativy mimo okno zpráv nebo nad denním stropem ({@see TradesmanStops::ownInitiative()})
      * a každá zpráva, kterou dohoda o zprávách (nebo přísnější dohoda tématu) sama nedovolí ({@see OwnTextAgreement::refusal()}).
      * Pravidla jsou z kontejneru až při volání jako výš.
      */
@@ -191,7 +202,8 @@ final readonly class TradesmanWriting implements CustomerWriting
     {
         $room = $target['room_id'];
 
-        return ($this->origin($call, $run) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room)) !== null
+        return ($call->input[self::SHOW_FIRST] ?? false) === true
+            || ($this->origin($call, $run) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room)) !== null
             || app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic) !== null;
     }
 
@@ -227,7 +239,10 @@ final readonly class TradesmanWriting implements CustomerWriting
         return self::NOT_SENT;
     }
 
-    /** Komu zpráva opravdu jde, nese výsledek jako fakt z místnosti, ne z jeho věty (živá zkouška #2142: S3). */
+    /**
+     * Komu zpráva opravdu jde, nese výsledek jako fakt z místnosti, ne z jeho věty (živá zkouška #2142: S3). TODO(#2064 D2): příjemce z trasy
+     * zprávy jako u karty ({@see CustomerCard::ownText()}); dnes je to vždy člověk místnosti, jiného autora v ní žádný kanál nezapíše.
+     */
     public function queued(ToolRun $run, ?string $personId): string
     {
         return self::SENT.app(CustomerCard::class)->recipientFact($run->turn->companyId, $personId);

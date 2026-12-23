@@ -21,6 +21,7 @@ final class CompanyController extends Controller
 
         return new CompanyMembershipResource(new CompanyMembership(
             $company->id, $company->name, ActForCompany::role($request) ?? throw new LogicException('Roli ve firmě ověřuje middleware company.'),
+            $company->timezone,
             CompanyAssistant::of($company->id),
         ));
     }

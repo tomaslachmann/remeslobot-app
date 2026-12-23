@@ -55,6 +55,7 @@ const floor: Job = {
   room_id: null,
   work_balance: null,
   money: null,
+  handover_protocol: null,
 };
 
 const doc = (kind: 'quotes' | 'invoices', id: string, title: string, summary: string, date: string | null, status: string, sent_at?: string | null): RecordRow => ({

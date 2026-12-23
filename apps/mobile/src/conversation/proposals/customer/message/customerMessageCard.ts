@@ -29,7 +29,7 @@ function words({ text, truncated }: CustomerMessage): NonNullable<CardContent['t
 /**
  * Hlavička podle 20a („Novák · SMS dnes 11:02“): kanál a čas stejně jako popisek téže zprávy v historii
  * místnosti (kanál, který aplikace nezná, vynechá). Čtečka dostane stejné pořadí s čárkami místo tečky,
- * jako v bublině. TODO(#686): čas v pásmu firmy, teď je v pásmu telefonu jako v historii místnosti.
+ * jako v bublině. Čas i „dnes“ jsou v pásmu firmy jako v historii místnosti (#686).
  */
 function heading(message: CustomerMessage, person: ProposalPerson | null): { readonly title: string; readonly spoken: string } {
   const who = message.customer === null ? (person?.shown ?? texts.unnamed) : customerOf(message);

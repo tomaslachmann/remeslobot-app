@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { forAssistant, useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { drawerTexts } from '../../drawerTexts';
 import type { DrawerSectionModule } from '../../sections/drawerSection';
@@ -20,9 +21,10 @@ export type RecordExits = { readonly back: RecordBack; readonly openRoom: (roomI
 export function useRecordExits(companyId: string, origin: RecordOrigin | undefined, section: Pick<DrawerSectionModule, 'name' | 'title'>, backLabel: string): RecordExits {
   const router = useRouter();
   const once = useLeaveOnce();
+  const assistant = useAssistant();
   const back =
     origin === undefined
-      ? { label: backLabel, title: section.title, onPress: once(() => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: section.name } })) }
+      ? { label: backLabel, title: forAssistant(section.title, assistant), onPress: once(() => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section: section.name } })) }
       : { ...drawerTexts.records.backFrom[origin], onPress: once(() => router.back()) };
 
   return {

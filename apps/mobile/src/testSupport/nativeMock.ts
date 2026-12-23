@@ -1,5 +1,6 @@
-import { createContext, createElement, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, createElement, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { flatListMock } from './flatListMock';
+import { scrollViewMock } from './scrollViewMock';
 import { resetProvidedServices } from './servicesMock';
 
 /**
@@ -22,6 +23,8 @@ export const nativeSystem = {
   /** Přechody, které obrazovka požádala router udělat (`routerMock`). */
   canGoBack: true,
   navigations: [] as { method: 'push' | 'navigate' | 'replace' | 'dismissTo' | 'back'; href?: unknown }[],
+  /** Obrazovka drží odchod (`usePreventRemove`): router ho neudělá a předá jí ho k zopakování. */
+  preventRemove: null as ((blocked: { repeat: () => void }) => void) | null,
   /** Obrazovka je nahoře zásobníku (`useIsFocused`). */
   screenFocused: true,
   /** Kdo poslouchá změnu fokusu obrazovky (`useIsFocused`). */
@@ -51,7 +54,7 @@ export const nativeSystem = {
 /** Výchozí stav systému před každým testem, včetně služeb podstrčených přes `provideServices`. */
 export function resetNativeSystem() {
   resetProvidedServices();
-  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], canGoBack: true, screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], keyboardDismissals: 0, screenTop: 0, platform: 'ios' });
+  Object.assign(nativeSystem, { reduceMotion: false, appState: 'active', appStateListeners: [], listeners: [], announcements: [], queuedAnnouncements: [], loops: new Set(), transitions: new Set(), timings: 0, splashHides: 0, navigations: [], preventRemove: null, canGoBack: true, screenFocused: true, focusListeners: [], scrollsToEnd: 0, scrollsToIndex: [], scrollsToOffset: [], accessibilityEvents: [], keyboardListeners: [], keyboardDismissals: 0, screenTop: 0, platform: 'ios' });
 }
 
 /** Klávesnice dojela na své místo. */
@@ -214,7 +217,7 @@ export const reactNativeMock = {
       return nativeSystem.platform;
     },
   },
-  ScrollView: 'ScrollView',
+  ScrollView: scrollViewMock(nativeSystem),
   FlatList: flatListMock(nativeSystem),
   Easing: { linear: () => 0, ease: () => 0, inOut: () => () => 0, out: () => () => 0, bezier: () => () => 0 },
   Pressable,
@@ -250,9 +253,23 @@ const router = {
   push: (href: unknown) => nativeSystem.navigations.push({ method: 'push', href }),
   navigate: (href: unknown) => nativeSystem.navigations.push({ method: 'navigate', href }),
   replace: (href: unknown) => nativeSystem.navigations.push({ method: 'replace', href }),
-  dismissTo: (href: unknown) => nativeSystem.navigations.push({ method: 'dismissTo', href }),
-  back: () => nativeSystem.navigations.push({ method: 'back' }),
+  dismissTo: (href: unknown) => remove(() => nativeSystem.navigations.push({ method: 'dismissTo', href })),
+  back: () => remove(() => nativeSystem.navigations.push({ method: 'back' })),
 };
+
+/** Odchod, který obrazovku zavře: drží-li ho `usePreventRemove`, neudělá se a obrazovka ho dostane k zopakování. */
+function remove(leave: () => void) {
+  if (nativeSystem.preventRemove === null) leave();
+  else nativeSystem.preventRemove({ repeat: leave });
+}
+
+function usePreventRemove(prevent: boolean, callback: (blocked: { repeat: () => void }) => void) {
+  useEffect(() => {
+    nativeSystem.preventRemove = prevent ? callback : null;
+
+    return () => void (nativeSystem.preventRemove = null);
+  });
+}
 
 const subscribeToFocus = (listener: () => void) => {
   nativeSystem.focusListeners.push(listener);
@@ -275,4 +292,4 @@ const SplashScreen = {
  * `expo-router` pro `vi.mock`: router zapíše přechody do `nativeSystem.navigations`, fokus čte
  * `setScreenFocused`, návrat `nativeSystem.canGoBack`, splash screen počítá `nativeSystem.splashHides`.
  */
-export const routerMock = { useRouter: () => router, useCanGoBack: () => nativeSystem.canGoBack, useIsFocused: () => useSyncExternalStore(subscribeToFocus, () => nativeSystem.screenFocused), Stack, SplashScreen };
+export const routerMock = { useRouter: () => router, useCanGoBack: () => nativeSystem.canGoBack, useIsFocused: () => useSyncExternalStore(subscribeToFocus, () => nativeSystem.screenFocused), usePreventRemove, Stack, SplashScreen };

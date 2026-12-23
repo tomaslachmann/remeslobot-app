@@ -18,6 +18,7 @@ use App\Domain\CustomerPortal\Openings\PortalOpenings;
 use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpened;
 use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpening;
 use App\Domain\CustomerPortal\Pdf\PortalPdf;
+use App\Domain\CustomerPortal\PersonErasure\PortalLinksErasureStep;
 use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
 use App\Domain\CustomerPortal\Quotes\PortalQuotePdfs;
 use App\Domain\CustomerPortal\Quotes\Steps\Accept\AcceptStep;
@@ -68,6 +69,7 @@ final class CustomerPortalServiceProvider extends ServiceProvider
         $this->app->bind(DocumentsServiceProvider::STORY_SOURCES.'.opened', fn (Application $app) => new DocumentEventSource($app->make(EventLog::class), 'opened', DocumentOpened::class));
         $this->app->tag([DocumentsServiceProvider::STORY_SOURCES.'.opened'], DocumentsServiceProvider::STORY_SOURCES);
         $this->app->tag([PortalLinksMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
+        $this->app->tag([PortalLinksErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
         $this->app->tag([PortalMessageLink::class], RoomsServiceProvider::LINKS);
         $this->app->tag([PortalLinkIssued::class, PortalLinkRevoked::class, DocumentOpened::class, QuoteOpened::class], EventsServiceProvider::TYPES);
     }

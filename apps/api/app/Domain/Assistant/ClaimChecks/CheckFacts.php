@@ -55,7 +55,7 @@ final readonly class CheckFacts
 
         $speaksFor = $this->personas->of($turn->companyId)->principal()->data();
 
-        return [...$questions, ...$reached, ...$source, ...$this->evidence($turn, $steps), ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => $speaksFor]])];
+        return [...$questions, ...$reached, ...$source, ...$this->evidence($turn, $steps), ...($speaksFor === null ? [] : [['kind' => ClaimCheck::SPEAKS_FOR, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_TRADESMAN, ...$speaksFor]]])];
     }
 
     /**

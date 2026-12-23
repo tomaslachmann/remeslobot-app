@@ -9,7 +9,8 @@ namespace App\Domain\Conversation\Kinds;
  * kdo záznam píše. Za jeho slova takový záznam neplatí (zásada 5): tvrzení ani nástroje, které hledají jeho slova,
  * berou jen druhy, které píše řemeslník.
  *
- * Co řemeslník udělal přímo v aplikaci (`app_action`, zásada 10), vstupem tahu není: tah nespouští a Bára to čte v historii.
+ * Co řemeslník udělal přímo v aplikaci (`app_action`, zásada 10), vstupem tahu není: tah nespouští a Bára to čte
+ * v kontextu dalšího tahu vedle historie ({@see OutsideHistory}).
  */
 interface SystemInput extends EntryKind
 {

@@ -157,7 +157,7 @@ it('zvolený účet firma mezitím odebrala: nic se nevystaví, návrh failed s 
 
     expect(DocumentDrafts::load($company, $this->draft)->state)->toBe(Document::DRAFT)
         ->and(Proposals::load($company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Tenhle bankovní účet firma odebrala. Vyber jiný účet.')
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Tenhle bankovní účet firma odebrala.')
         ->and(DocumentDrafts::load($company, $next)->state)->toBe(Document::ISSUED)
         ->and(Proposals::load($company, $nextCard)->outcome)->toBe(SettlementOutcome::Approved);
 });
@@ -181,7 +181,7 @@ it('odběratel změněný mezi kartou a souhlasem: faktura se na jiného odběra
 
     expect(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
         ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Náhled dokladu se mezitím změnil. Podívej se na něj znovu.');
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Náhled dokladu se mezitím změnil.');
 })->with([
     'fakturační název' => ["update persons set billing_name = 'Novák stavby s.r.o.' where id = (select customer_person_id from jobs where id = ?)"],
     'IČO' => ["update persons set ico = '27074358' where id = (select customer_person_id from jobs where id = ?)"],
@@ -207,7 +207,7 @@ it('karta bezhotovostní faktury z doby bez účtu firmy: firma pak účet přid
     expect([$input['preview_digest'], $input['preview']['bank_account']])->toBe([null, null])
         ->and(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
         ->and(Proposals::load($this->company, $proposal)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Náhled dokladu se mezitím změnil. Podívej se na něj znovu.');
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Náhled dokladu se mezitím změnil.');
 });
 
 it('karta s důvodem, který brání vystavení: vznikne s ním; souhlas nic nevystaví a koncept zůstane', function (Closure $before, PaymentMethod $method, string $code, string $reason) {
@@ -233,7 +233,7 @@ it('karta s důvodem, který brání vystavení: vznikne s ním; souhlas nic nev
         fn () => null,
         PaymentMethod::Cashless,
         'bank_account_required',
-        'Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.',
+        'Bezhotovostní doklad potřebuje bankovní účet firmy.',
     ],
     'řádek s odhadem sazby DPH' => [
         function (Company $company, string $draft) {
@@ -260,7 +260,7 @@ it('firma mezitím nemá výchozí účet: souhlas nic nevystaví a důvod je ve
     CreditNotes::approveCard($this->company, $proposal);
 
     expect(DocumentDrafts::load($this->company, $this->draft)->state)->toBe(Document::DRAFT)
-        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Bezhotovostní doklad potřebuje bankovní účet firmy. Přidej účet, nebo vystav doklad v hotovosti.');
+        ->and(($this->spoken)($proposal))->toBe('Schváleno, ale nešlo to: Bezhotovostní doklad potřebuje bankovní účet firmy.');
 });
 
 it('karta s odhadem sazby ukáže příznak odhadu u řádku', function () {

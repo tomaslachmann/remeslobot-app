@@ -44,7 +44,7 @@ it('volání modelu skončí timeoutem dřív než tah, ve kterém běží, ve f
 it('worker každé fronty má timeout s rezervou kratší než retry_after', function () {
     $workers = app(QueueWorkers::class);
 
-    expect($workers->queues())->toBe(['assistant', 'watcher', 'default']);
+    expect($workers->queues())->toBe(['assistant', 'watcher', 'default', 'exports']);
     foreach ($workers->queues() as $queue) {
         $worker = $workers->worker($queue);
 
@@ -63,7 +63,7 @@ it('worker odmítne frontu, jejíž timeout se do retry_after nevejde', function
 
 it('worker neznámé fronty nenaběhne', function () {
     expect(fn () => $this->artisan('workers:run', ['queue' => 'reports']))
-        ->toThrow(InvalidArgumentException::class, 'Fronta reports nemá worker; známé fronty: assistant, watcher, default.');
+        ->toThrow(InvalidArgumentException::class, 'Fronta reports nemá worker; známé fronty: assistant, watcher, default, exports.');
 });
 
 it('worker zpracuje joby své fronty s jejím nastavením a skončí, když je prázdná', function () {

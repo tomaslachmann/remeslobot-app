@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $vat_amount
  * @property string|null $cancelled_at
  * @property bool $cost_only řemeslník řekl „jen náklad“, zákazníkovi se nepřeúčtuje (#1466)
+ * @property bool $no_receipt řemeslník řekl, že k nákladu doklad nemá (#1550)
  * @property int $version posouvá výslovně každá akce, která řádek mění (ADR 0038)
  * @property list<string> $unclear_fields
  * @property bool $needs_clarification
@@ -51,6 +52,7 @@ final class Cost extends Model
             'unclear_fields' => 'array',
             'needs_clarification' => 'boolean',
             'cost_only' => 'boolean',
+            'no_receipt' => 'boolean',
             'created_at' => 'immutable_datetime',
         ];
     }
@@ -81,6 +83,12 @@ final class Cost extends Model
     public function workBalanceAmount(bool $withoutVat): ?int
     {
         return $this->job_id === null || ! $this->amountKnown() || $this->currency !== Measure::CZK ? null : $this->baseAmount($withoutVat);
+    }
+
+    /** Náklad je bez dokladu a řemeslník řekl, že doklad nemá (#1550). Doložený náklad to neříká, i kdyby značka zůstala. */
+    public function receiptUnavailable(): bool
+    {
+        return $this->no_receipt && $this->file_id === null;
     }
 
     /** Má náklad jistou částku i měnu, takže smí do součtu? */

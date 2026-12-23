@@ -8,6 +8,7 @@ import { motion } from '@/ui/theme';
 import { blockSamples } from './blocks/stories/blockSamples';
 import type { ConversationEntry } from './conversationSource';
 import { conversationTexts } from './conversationTexts';
+import { defaultAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -60,7 +61,7 @@ async function asked(earlier: readonly ConversationEntry[] = []) {
     await elapse(50);
   };
   const shown = (text: string) => said(screen).some((line) => line.includes(text));
-  const working = () => textsOf(screen).includes(conversationTexts.thinking.now);
+  const working = () => textsOf(screen).includes(conversationTexts.thinking.now(defaultAssistant));
 
   return { screen, turn, added, shown, working };
 }

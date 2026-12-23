@@ -111,7 +111,7 @@ it('když podle serveru nic neodešlo ani nečeká, potvrzení to řekne a nadpi
   serveAssigned({ preview: () => ({ status: 200, body: facts({ moved_count: 1, sent_messages: [], possibly_sent_messages: [], withdrawn_messages: [] }) }) });
   const texts = textsOf(await openSheet());
 
-  expect(texts).toEqual(expect.arrayContaining(['1 zpráva se vrátí mezi nepřiřazené.', 'Nevím o žádné odpovědi na tyhle zprávy, která by už odešla.', 'Žádná Bářina odpověď na ně nečeká.']));
+  expect(texts).toEqual(expect.arrayContaining(['1 zpráva se vrátí mezi nepřiřazené.', 'Nevím o žádné odpovědi na tyhle zprávy, která by už odešla.', 'Žádné Bářiny odpovědi na ně nečekají.']));
   expect(texts.filter((text) => text.endsWith(':'))).toEqual([]);
 });
 

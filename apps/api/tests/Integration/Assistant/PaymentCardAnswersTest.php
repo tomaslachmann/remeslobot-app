@@ -68,7 +68,7 @@ use Tests\Support\Rooms;
  */
 
 /** Fakt pro Báru, když kód po „Nezaplatil, připomeň“ založil kartu. */
-const PAYMENT_CARD_PREPARED = 'Řemeslník ví, co zákazník k platbě napsal, a rozhodl: zákazník nezaplatil a platba se mu má připomenout. Žádná schválená připomínka se nepustila; připomínku k faktuře dostal na kartu ke schválení.';
+const PAYMENT_CARD_PREPARED = 'Řemeslník ví, co zákazník k platbě napsal, a rozhodl: zákazník nezaplatil a platba se mu má připomenout. Připomínku k faktuře dostal na kartu ke schválení.';
 
 uses(CleanDatabase::class);
 
@@ -301,7 +301,7 @@ it('Nezaplatil, připomeň po částečné platbě: připomínka se starou čás
     expect(Outbound::message($this->company, $message))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('invoice_not_open')
         ->and(Proposals::load($this->company, $question)->outcome)->toBe(SettlementOutcome::Answered)
         ->and($card->payload['command']['input']['reply']['text'])->toBe(paymentCardText(InvoiceReminderTemplate::NAME, '7 400 Kč'))
-        ->and(InvoiceReminders::answers($this->company, CueSubject::ROOM, $this->room)[0]['choice'])->toBe(PAYMENT_CARD_PREPARED.' Ta, která čekala na odeslání, neodešla, protože v ní už neplatila částka.');
+        ->and(InvoiceReminders::answers($this->company, CueSubject::ROOM, $this->room)[0]['choice'])->toBe(PAYMENT_CARD_PREPARED.' Dřívější připomínka ve frontě k odeslání se stáhla, protože v ní přestala platit částka; na kartě je jiná zpráva.');
 
     // I kartu bez tahu změna faktury posoudí podle jejího textu: další platba ji stáhne.
     $pay(100000);

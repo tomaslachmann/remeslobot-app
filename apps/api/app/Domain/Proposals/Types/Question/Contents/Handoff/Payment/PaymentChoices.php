@@ -57,9 +57,9 @@ final class PaymentChoices
     private const string REMIND_RELEASED = self::REMIND_SAID.' Připomínka, kterou už dřív schválil a která neodešla, se tím pustila a odejde sama. Další k ní nepřipravuj a řemeslníka se na ni znovu neptej.';
 
     /** Co se odpovědí stalo, ne pokyn: platí, i když kartu mezitím vyřídil (review #2218 k4 S1). */
-    private const string REMIND_CARD = self::REMIND_SAID.' Žádná schválená připomínka se nepustila; připomínku k faktuře dostal na kartu ke schválení.';
+    private const string REMIND_CARD = self::REMIND_SAID.' Připomínku k faktuře dostal na kartu ke schválení.';
 
-    private const string REMIND_STALE = ' Ta, která čekala na odeslání, neodešla, protože v ní už neplatila částka.';
+    private const string REMIND_STALE = ' Dřívější připomínka ve frontě k odeslání se stáhla, protože v ní přestala platit částka; na kartě je jiná zpráva.';
 
     private const string REMIND_UNKNOWN = self::REMIND_SAID.' Připomínka, která čekala na odeslání, neodejde, protože u otázky nebyla jedna určitá faktura. Připrav připomínku k faktuře, které se to týká; když to nepoznáš, zeptej se řemeslníka, ke které.';
 

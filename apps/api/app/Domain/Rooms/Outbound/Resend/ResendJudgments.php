@@ -9,7 +9,6 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Events\ResendBlocked;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\RoomMessage;
 
@@ -19,8 +18,8 @@ use App\Domain\Rooms\RoomMessage;
  * ještě čeká a ke které schválené kartě patří. Co se zprávou dál, rozhodne model, ne kód.
  *
  * Úsudek vzniká jen u zprávy, o které se neví, jestli došla (`unknown`), a zákazník po ní napsal (přeověření
- * `customer_wrote` z registru {@see Rechecks}, u potvrzené zprávy jen po souhlasu). Které původy to drží, ví přeověření samo
- * ({@see CustomerWroteRecheck}): vlastní zprávu řemeslníka, zprávu schválenou na kartě,
+ * `customer_wrote` z registru {@see Rechecks}, u potvrzené zprávy jen po souhlasu). Které původy to drží, ví přeověření
+ * samo: vlastní zprávu řemeslníka, zprávu schválenou na kartě,
  * odpověď ani předání nezastaví a „Poslat znovu?“ je pošle jako dřív. Zprávu, kterou dispečer stáhl a řemeslník řekl
  * „Poslat i tak“, kód nezastaví: o tom, co se do té doby stalo, rozhodl on sám a přeověření při převzetí počítá jen
  * to, co přišlo po jeho souhlasu (#685).

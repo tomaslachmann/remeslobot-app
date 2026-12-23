@@ -36,7 +36,7 @@ use Tests\Support\Proposals;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | schválená ve 21:45, Bára už dnes poslala tři zprávy | odejde hned, bez „Poslat i tak?“ |
+ * | schválená ve 22:10, Bára už dnes poslala tři zprávy | odejde hned, bez „Poslat i tak?“ |
  * | totéž s „Ráno v …“, které karta nabídne | odejde ráno |
  * | „Ráno v …“ a zákazník v noci napíše | odejde |
  * | „Ráno v …“ a do rána je zaplaceno / platí „mluvím jen já“ | neodejde |
@@ -59,11 +59,13 @@ beforeEach(function () {
 
 afterEach(fn () => Outbound::resetClock());
 
-/** Řemeslník teď odpoví „Nezaplatil, připomeň“; vrátí kartu s připomínkou, kterou založil kód. */
-function requestedReminderCard(object $test): Proposal
+/** Zákazník se v `$asked` ozval k platbě a řemeslník v `$answered` odpoví „Nezaplatil, připomeň“; vrátí kartu, kterou založil kód. */
+function requestedReminderCard(object $test, string $asked, string $answered): Proposal
 {
+    Outbound::at($asked);
     $question = InvoiceReminders::question($test->company, $test->room, $test->invoice);
     InvoiceReminders::consume();
+    Outbound::at($answered);
     Proposals::answer($test->company, $test->tradesman, $question, ['option' => PaymentChoices::REMIND]);
     InvoiceReminders::consume();
 
@@ -81,7 +83,7 @@ function requestedReminderApproved(object $test, Proposal $card, bool $morning):
     return $messages[0];
 }
 
-it('schválená ve 21:45 odejde hned i po třech zprávách, které dnes Bára poslala sama; s „Ráno v …“ až ráno', function (bool $morning) {
+it('schválená ve 22:10 odejde hned i po třech zprávách, které dnes Bára poslala sama; s „Ráno v …“ až ráno', function (bool $morning) {
     Outbound::at('2026-11-24 10:00');
     foreach (range(1, 3) as $ignored) {
         Outbound::send($this->company, $this->room, new ReminderTemplate, InitiatedBy::Assistant);
@@ -90,12 +92,11 @@ it('schválená ve 21:45 odejde hned i po třech zprávách, které dnes Bára p
     foreach (['10:05', '10:06', '10:07'] as $time) {
         Outbound::dispatch("2026-11-24 {$time}");
     }
-    Outbound::at('2026-11-24 21:45');
-    $card = requestedReminderCard($this);
+    $card = requestedReminderCard($this, '2026-11-24 22:00', '2026-11-24 22:10');
     $offered = CompanyContext::run($this->company->id, fn () => app(CustomerReplyCommand::class)->morning($card->payload['command']['input'], $card));
 
     $message = requestedReminderApproved($this, $card, $morning);
-    Outbound::dispatch('2026-11-24 21:50');
+    Outbound::dispatch('2026-11-24 22:15');
     $night = Outbound::message($this->company, $message->id);
     Outbound::dispatch('2026-11-25 09:00');
     InvoiceReminders::consume();
@@ -108,9 +109,8 @@ it('schválená ve 21:45 odejde hned i po třech zprávách, které dnes Bára p
 })->with(['hned' => false, 'Ráno v …' => true]);
 
 it('s „Ráno v …“: zpráva zákazníka ji nezastaví, zaplacená faktura a „mluvím jen já“ ano', function (Closure $meanwhile, OutboundStatus $status, ?string $reason) {
-    Outbound::at('2026-11-24 21:45');
-    $message = requestedReminderApproved($this, requestedReminderCard($this), morning: true);
-    Outbound::at('2026-11-24 22:10');
+    $message = requestedReminderApproved($this, requestedReminderCard($this, '2026-11-24 22:00', '2026-11-24 22:10'), morning: true);
+    Outbound::at('2026-11-24 22:30');
     $meanwhile($this);
 
     Outbound::dispatch('2026-11-25 09:00');
@@ -124,10 +124,9 @@ it('s „Ráno v …“: zpráva zákazníka ji nezastaví, zaplacená faktura a
 
 it('zákazníkovi, který do místnosti ještě nenapsal, odejde na zapsaný kontakt', function () {
     DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $this->room)->delete();
-    Outbound::at('2026-11-24 10:00');
 
-    $message = requestedReminderApproved($this, requestedReminderCard($this), morning: false);
-    Outbound::dispatch('2026-11-24 10:05');
+    $message = requestedReminderApproved($this, requestedReminderCard($this, '2026-11-24 10:00', '2026-11-24 10:05'), morning: false);
+    Outbound::dispatch('2026-11-24 10:10');
 
     expect(Outbound::message($this->company, $message->id))->status->toBe(OutboundStatus::Sent)->channel->toBe('sms');
 });

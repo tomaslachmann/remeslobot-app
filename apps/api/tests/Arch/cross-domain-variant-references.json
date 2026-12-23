@@ -137,7 +137,7 @@
         "app/Domain/Assistant/Tools/ProposeRule/ProposeRuleTool.php": {"Proposals/Commands/AgreeRule": ["name", "used"]},
         "app/Domain/Assistant/Tools/ProposeRule/RuleScopes.php": {"Proposals/Commands/AgreeRule": ["name", "used"]},
         "app/Domain/Assistant/Tools/ProposeRuleTemplates/ProposeRuleTemplatesTool.php": {"Proposals/Commands/AdoptRuleTemplates": ["name", "used", "used"]},
-        "app/Domain/Assistant/Tools/ProposeTemplateWording/ProposeTemplateWordingTool.php": {"Proposals/Commands/SetTemplateWording": ["name", "used", "used"]},
+        "app/Domain/Assistant/Tools/ProposeTemplateWording/ProposeTemplateWordingTool.php": {"Proposals/Commands/SetTemplateWording": ["name", "name", "used"]},
         "app/Domain/Assistant/Tools/ProposeTradeAndRegion/ProposeTradeAndRegionTool.php": {"Proposals/Commands/SetTradeAndRegion": ["name", "used", "used"]},
         "app/Domain/Assistant/Tools/ProposeTradesmanAddress/ProposeTradesmanAddressTool.php": {"Proposals/Commands/SetTradesmanAddress": ["name", "used", "used"]},
         "app/Domain/Assistant/Tools/ProposeTradesmanSalutation/ProposeTradesmanSalutationTool.php": {"Proposals/Commands/SetTradesmanSalutation": ["name", "used", "used"]},

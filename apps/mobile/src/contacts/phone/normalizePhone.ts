@@ -51,3 +51,12 @@ export function shownPhone(e164: string): string {
 
   return number === null || number === 'unknown_country' ? e164 : number.formatInternational();
 }
+
+/** Je číslo tak, jak je zapsané v kontaktech, číslo `e164`? Bez předvolby se bere ze země čísla `e164`. */
+export function sameNumber(written: string, e164: string): boolean {
+  // Rychlé síto: převod tisíců čísel by zasekl obrazovku, poslední číslice má každý zápis stejné.
+  if (!written.replace(/[^0-9]/g, '').endsWith(e164.slice(-4))) return false;
+  const number = parsed(e164, 'CZ');
+
+  return number !== null && number !== 'unknown_country' && normalizePhone(written, number.country ?? 'CZ') === e164;
+}

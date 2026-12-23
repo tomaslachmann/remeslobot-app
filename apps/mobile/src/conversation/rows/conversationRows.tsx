@@ -96,6 +96,8 @@ export type RowActions = {
   readonly quickReplies: QuickReplyActions;
   /** „Otevřít PDF“ dokladu, který karta vystavila (#1508); `null`, když žádný nevystavila. */
   readonly issuedPdf: (proposalId: string) => ReactElement | null;
+  /** Jméno k číslu na kartě z kontaktů telefonu (#238). */
+  readonly contactName: (phone: string) => ReactElement;
 };
 
 /** Klíč řádku karty návrhu: podle něj řádek najde posun i odkaz z jiné karty. */
@@ -120,7 +122,7 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   block: ({ block, today, fresh }, _speaking, { openSection, openPerson, openDetail, quickReplies }) => (
     <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} openDetail={openDetail} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
   ),
-  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf }) => (
+  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf, contactName }) => (
     <ProposalCard
       proposal={proposal}
       state={proposals.stateOf(proposal.id)}
@@ -133,6 +135,7 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
       reply={replyAttachment(proposal)}
       cardLinks={cardLinks}
       issuedPdf={issuedPdf(proposal.id)}
+      contactName={contactName}
     />
   ),
   supersededTrace: () => <Widget kind="trace" content={{ text: proposalTexts.replaced }} />,

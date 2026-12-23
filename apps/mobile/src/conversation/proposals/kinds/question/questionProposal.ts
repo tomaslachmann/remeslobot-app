@@ -32,6 +32,8 @@ export type QuestionFace = {
   readonly sentence: string;
   /** Věta navíc pod větou otázky. */
   readonly note?: string;
+  /** Číslo, k němuž karta dohledá jméno v kontaktech telefonu (`ProposalFace`). */
+  readonly contactPhone?: string;
   /** Hotové zápisy tahu a karty, na které otázka odkazuje (`ProposalFace`). */
   readonly done?: readonly string[];
   readonly cards?: readonly string[];
@@ -107,7 +109,7 @@ export const questionProposal: ProposalModule<'question'> = (proposal, reader, a
   const { payload, answer_options: options, free_text_field: field } = proposal;
   const face = contentFace(payload, proposal, reader, assistant);
   if (face === null) return null;
-  const { sentence, note, done = [], cards = [], widget, primary, labelOf, written = [], beforeAnswer, failureAction } = face;
+  const { sentence, note, contactPhone, done = [], cards = [], widget, primary, labelOf, written = [], beforeAnswer, failureAction } = face;
   const found = choicesFrom(
     options,
     ({ option }) => (typeof option === 'string' ? labelOf(option) : undefined),
@@ -119,7 +121,7 @@ export const questionProposal: ProposalModule<'question'> = (proposal, reader, a
   const chosen = found.replies.map(guarded);
   const replies = field === null ? chosen : [...chosen, ...written.map((text) => writtenChoice(field, text))];
 
-  const words = { sentence, ...(note === undefined ? {} : { note }), ...(done.length > 0 ? { done } : {}), ...(cards.length > 0 ? { cards } : {}), ...(failureAction ? { failureAction } : {}) };
+  const words = { sentence, ...(note === undefined ? {} : { note }), ...(contactPhone === undefined ? {} : { contactPhone }), ...(done.length > 0 ? { done } : {}), ...(cards.length > 0 ? { cards } : {}), ...(failureAction ? { failureAction } : {}) };
 
   return widget ? { ...words, widget, ...(approval ? { approval } : {}), replies } : { ...words, replies: approval ? [approval, ...replies] : replies };
 };

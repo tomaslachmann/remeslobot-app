@@ -9,7 +9,7 @@ const labelOf = labelsFrom({ customer: texts.customer, private: texts.private })
 
 /**
  * Napsal někdo, koho má řemeslník jen v kontaktech telefonu (#238, zakladatel 23. 12. 2026): Bára řekne číslo, ne obsah
- * zprávy, a zeptá se, jestli je to zákazník. Obě odpovědi jsou rovnocenné. Odpověď vlastními slovy server nebere
+ * zprávy, a zeptá se, jestli je to zákazník. Jméno server nezná, dohledá ho telefon (`contactPhone`). Obě odpovědi jsou rovnocenné. Odpověď vlastními slovy server nebere
  * (`free_text_field` je `null`), takže kartu nejde připojit k liště.
  */
-export const phoneContactContent: QuestionContent<'phone_contact'> = ({ phone }) => ({ sentence: texts.sentence(shownPhone(phone)), note: texts.note, labelOf });
+export const phoneContactContent: QuestionContent<'phone_contact'> = ({ phone }) => ({ sentence: texts.sentence(shownPhone(phone)), contactPhone: phone, note: texts.note, labelOf });

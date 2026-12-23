@@ -18,8 +18,11 @@
 // Mezera mezi sloupci a mezi bloky stránky.
 #let gutter = 22pt
 
-// Nadpis bloku („DODAVATEL“, „POLOŽKA“): malé tučné písmo s prostrkáním.
-#let caption(content) = text(size: 9.5pt, weight: 700, tracking: 0.08em, fill: muted, upper(content))
+// Písmo nadpisů: malé tučné s prostrkáním; text nechá, jak je napsaný.
+#let label-text(content) = text(size: 9.5pt, weight: 700, tracking: 0.08em, fill: muted, content)
+
+// Pevný nadpis bloku šablony („DODAVATEL“, „POLOŽKA“) velkými písmeny.
+#let caption(content) = label-text(upper(content))
 
 // Řádek „popisek … hodnota“; prázdná hodnota (`none`) řádek vynechá.
 #let fact(label, value, strong: false) = if value != none {

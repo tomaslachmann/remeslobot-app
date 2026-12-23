@@ -44,3 +44,10 @@ export function normalizePhone(value: string, region: string): string | null {
 
   return number?.isValid() === true ? number.number : null;
 }
+
+/** Číslo v E.164 k přečtení: mezinárodní zápis s mezerami (`+420 777 123 456`) jako `PhoneType::shown` na serveru; co knihovna nepřečte, zůstane, jak je. */
+export function shownPhone(e164: string): string {
+  const number = parsed(e164, 'CZ');
+
+  return number === null || number === 'unknown_country' ? e164 : number.formatInternational();
+}

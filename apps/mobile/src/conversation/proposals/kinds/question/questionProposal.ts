@@ -10,6 +10,7 @@ import { customerNoteContent } from './contents/customerNote/customerNoteContent
 import { handoffContent } from './contents/handoff/handoffContent';
 import { initiatedLimitContent } from './contents/initiatedLimit/initiatedLimitContent';
 import { learningContent } from './contents/learning/learningContent';
+import { phoneContactContent } from './contents/phoneContact/phoneContactContent';
 import { textContent } from './contents/text/textContent';
 import { weekendRemindersContent } from './contents/weekendReminders/weekendRemindersContent';
 
@@ -82,6 +83,7 @@ const questionContents: { readonly [Kind in QuestionKind]: QuestionContent<Kind>
   initiated_limit: initiatedLimitContent,
   learning: learningContent,
   access_offer: accessOfferContent,
+  phone_contact: phoneContactContent,
 };
 
 const lookup: Readonly<Record<string, ContentOf<never>>> = questionContents;

@@ -52,7 +52,8 @@ final readonly class TradesmanSaid
 
     /**
      * Pole podkladu: kterého zákazníka se jeho slova týkala podle místa, kde je řekl (`name`, když ho jde pojmenovat),
-     * a jestli je to příjemce zprávy (`is_recipient`). Chybí u slov z jeho rozhovoru bez místnosti a karty zákazníka.
+     * a jestli je to příjemce zprávy (`is_recipient`). Chybí u slov z jeho rozhovoru bez místnosti a karty zákazníka. Když
+     * v nich řemeslník někoho sám označí, platí jeho označení; to čte kontrola, ne kód (review #2254 kolo 2 S1).
      */
     public const string CUSTOMER = 'customer';
 
@@ -69,9 +70,12 @@ final readonly class TradesmanSaid
             $current = $this->inputIds($run);
             // Z kontejneru až při čtení: subjekt rozhovoru drží odpovědi na karty a ty registr návrhů (cyklus závislostí).
             $entries = app(ConversationTurnSubject::class)->seenUntil($run->turn->afterInputId, $run->turn->lastInputId);
-            $said = [];
+            $said = $customers = [];
             foreach ($this->supports($entries) as [$entry, $support, $card]) {
-                $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$this->customer($entry, $card, $personId), self::CURRENT => in_array($entry->id, $current, true)]];
+                // Zákazník se v okně opakuje: jednou na kartu a místnost, ne dotazy pro každou zprávu zvlášť (review #2254 L2).
+                $room = $this->rooms->of($entry);
+                $customer = $customers[($card->id ?? '').'|'.($room ?? '')] ??= $this->customer($card, $room, $personId);
+                $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$customer, self::CURRENT => in_array($entry->id, $current, true)]];
             }
 
             return [...self::recipient($personId), ...$said];
@@ -115,22 +119,24 @@ final readonly class TradesmanSaid
     }
 
     /**
-     * {@see self::CUSTOMER} záznamu: zákazník subjektu karty `$card`, na kterou odpovídal ({@see ProposalSubject::customerId()}),
-     * jinak zákazník místnosti, ze které psal ({@see DictationRoom::of()}). Strukturované údaje, text kód nečte. Karta
-     * v jeho rozhovoru zákazníka nemá a pole chybí; místnost bez člověka (skryté číslo) příjemcem není a jméno nemá.
+     * {@see self::CUSTOMER} jeho slov: zákazník subjektu karty `$card`, na kterou odpovídal ({@see ProposalSubject::customerId()}),
+     * jinak zákazník místnosti `$room`, ze které psal ({@see DictationRoom::of()}). Strukturované údaje, text kód nečte. Karta
+     * v jeho rozhovoru zákazníka nemá a pole chybí; místnost bez člověka (skryté číslo), ať z ní psal, nebo do ní vede
+     * subjekt karty ({@see ProposalSubject::roomIds()}), příjemcem není a jméno nemá (review #2254 L1).
      *
      * @return array<string, array{name?: string, is_recipient: bool}>
      */
-    private function customer(ConversationEntry $entry, ?Proposal $card, ?string $recipientId): array
+    private function customer(?Proposal $card, ?string $room, ?string $recipientId): array
     {
-        $room = $this->rooms->of($entry);
+        $subject = $card === null ? null : $this->subjects->find($card->subject_type);
         try {
-            $customerId = $card === null ? null : $this->subjects->find($card->subject_type)?->customerId($card->subject_id);
+            $customerId = $card === null ? null : $subject?->customerId($card->subject_id);
             $customerId ??= $room === null ? null : RoomCustomer::of($room);
         } catch (ModelNotFoundException) {
             $customerId = null;
         }
-        if ($customerId === null && $room === null) {
+        $inRoom = $room !== null || ($card !== null && $subject !== null && $subject->roomIds([$card->subject_id]) !== []);
+        if ($customerId === null && ! $inRoom) {
             return [];
         }
         $name = $customerId === null ? null : Person::query()->with('identifiers')->find($customerId)?->shownName();

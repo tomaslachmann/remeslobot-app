@@ -101,7 +101,7 @@ afterEach(function () {
  */
 function bansTurn(mixed $test, string $tool, array $input, bool $checked = false): array
 {
-    $call = fn () => Reply::withToolCall($tool, ['said' => 'napiš jí to', 'claims' => TradesmanTurns::saidClaims($test->scene), ...$input], id: 'call_ban');
+    $call = fn () => Reply::withToolCall($tool, ['said' => 'napiš jí to', ...$input], id: 'call_ban');
     $model = TradesmanTurns::ask($test->scene, 'Zařiď to a napiš jí to.', [$call, ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Napiš jí to prosím sám.')]);
     [[$result, $error]] = ReplyTurns::results($model);
     Turns::drainEvents();

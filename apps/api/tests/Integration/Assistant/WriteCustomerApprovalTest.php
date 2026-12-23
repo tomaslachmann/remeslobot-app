@@ -69,6 +69,7 @@ use Tests\Support\Rules;
  * | dohoda „zeptej se“ + `channel: email` (zákazník má i e-mail) | karta nese kanál v příkazu i ve větě („…, e-mailem“), po schválení zpráva odejde e-mailem, autor Bára (#1592, review #2077 S2) |
  * | ve 21:00, i na jeho pokyn (dočasná pojistka #2064 D2) | karta z téhož znění, nic neodešlo |
  * | tah bez jeho slov (po neprovedené kartě) ve 21:00 / nad denním stropem | karta z téhož znění, nic neodešlo |
+ * | tah bez jeho slov v okně zpráv a pod denním stropem | odejde hned s původem `assistant` |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ (i s dohodou „zeptej se“) | odmítnuto bez kontroly, karta nevznikne, text bez druhého nástroje |
  * | kontrola najde údaj bez opory | nic neodejde, karta nevznikne |
  * | druhé volání témuž zákazníkovi po kartě v tahu | `ALREADY_PENDING` (nic neodešlo, čeká na souhlas), druhá karta nevznikne |
@@ -256,6 +257,20 @@ it('mimo okno zpráv jde ke schválení i zpráva na jeho pokyn, tah bez jeho sl
     'bez jeho slov ve 21:00' => ['2026-11-09 21:00', 1, false],
     'bez jeho slov nad denním stropem' => ['2026-11-09 11:00', 2, false],
 ]);
+
+it('tah bez jeho slov v okně zpráv a pod denním stropem: zpráva odejde hned s původem asistenta (review #2254 kolo 2 L5)', function () {
+    Rules::messagesDefault($this->scene->company);
+    wcaNovakova($this->scene);
+    Outbound::at('2026-11-09 11:00');
+
+    $model = wcaAfterFailedCard($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
+    $sent = wcaSent($this->scene);
+
+    expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0])->initiated_by->toBe(InitiatedBy::Assistant)->body->toBe(WCA_TEXT)
+        ->and(array_filter(wcaCards($this->scene), fn (Proposal $card) => ($card->payload['command']['input']['reply']['text'] ?? null) === WCA_TEXT))->toBe([]);
+});
 
 it('zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ i s dohodou „zeptej se“: nic neodejde, karta nevznikne a Bára to řekne', function (Closure $forbid, string $refusal) {
     wcaAsks($this->scene);

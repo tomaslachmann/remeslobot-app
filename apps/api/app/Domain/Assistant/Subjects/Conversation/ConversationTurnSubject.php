@@ -30,8 +30,9 @@ use Illuminate\Support\Str;
  * uživatel, jemuž rozhovor patří. Vstupy jsou záznamy, které napsal řemeslník (podle autora druhu
  * záznamu, ne podle jména druhu), a výsledky karet od systému, které tah spouštějí ({@see SystemInput}, #1820), v pořadí `seq`; tah jich najednou vezme nejvýš
  * {@see self::INPUT_LIMIT} nejstarších nezodpovězených (na začátku i při každém dobrání za běhu).
- * Kanály místnosti (`$sources`) se rozhovoru netýkají. Zprávy řemeslníka ve vstupech i v historii nesou `id`, aby
- * se o ně mohla opřít zpráva zákazníkovi z jeho diktátu (tvrzení `tradesman_said`, #181).
+ * Kanály místnosti (`$sources`) se rozhovoru netýkají. Zprávy řemeslníka ve vstupech i v historii nesou `id`;
+ * oporu zprávy zákazníkovi z jeho slov už z něj model neskládá, dodává ji server z téhož okna ({@see self::seenUntil()}, #2064 D2).
+ * TODO(#2064): krok 2 rozhodne, jestli `id` u jeho zpráv model ještě potřebuje.
  *
  * Čte v `UserContext` vlastníka rozhovoru (RLS `company_user_owner`) a ve firmě z
  * `CompanyContext::run()` volajícího.

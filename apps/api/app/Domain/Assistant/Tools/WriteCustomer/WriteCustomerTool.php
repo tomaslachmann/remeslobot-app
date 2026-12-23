@@ -235,8 +235,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      * kanál z volání nejde, platí pojistka či dohoda modulu psaní, zákazníkovi už jedna zpráva čeká na ano ({@see WaitingOwnText}), nebo model o představení zprávy ještě neví ({@see OpeningCheck}).
      * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}), ke kontrole jde stejně a `$approval`
      * to řekne volajícímu. Odmítnutí cesty nese druh {@see AttemptFailure::Refusal} a pokus nespotřebuje (#2051); chyba textu
-     * (`CheckedText`) zůstane nálezem, stejně jako odkaz na oporu, kterou tah nemá (podklady kontroly z volání dává modul
-     * psaní, {@see CustomerWriting::facts()}, #1997). Příjemce vrátí v `$target`. Kanál scénáře je kanál z volání, jinak ten,
+     * (`CheckedText`) zůstane nálezem (podklady kontroly dává modul psaní, {@see CustomerWriting::facts()}, #1997). Příjemce vrátí v `$target`. Kanál scénáře je kanál z volání, jinak ten,
      * kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}). Pravidlo se bere z kontejneru až při volání, nástroj
      * žije celý běh workeru ({@see TurnTools}).
      *
@@ -263,14 +262,10 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($refusal !== null) {
                 return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
             }
-            $facts = $writing->facts($call, $run, $found);
-            if (is_string($facts)) {
-                return new Malformed($facts);
-            }
             $target = $found;
             $approval = $writing->needsApproval($call, $run, $found, $this->topic($call));
 
-            return new CheckedTextScope($found['room_id'], true, $channel, $facts);
+            return new CheckedTextScope($found['room_id'], true, $channel, $writing->facts($call, $run, $found));
         });
         if (! $scope instanceof CheckedTextScope) {
             return $scope;

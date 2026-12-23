@@ -59,6 +59,7 @@ use Tests\Support\Users\NamedMembers;
  * | „Přijdu k ní zítra v osm.“ a v dalším tahu „Jo, napiš jí to.“ | kontrola dostane obě od nejstarší, dřívější s `current` false, zpráva odejde |
  * | dlouhý rozhovor | kontrola dostane jeho slova z téhož okna, které má Bára v historii tahu (žádný vlastní strop počtu) |
  * | cenu řekl v místnosti Dvořáka, zpráva jde Novákové (review #2254 S1) | u jeho slov je, čí místnost to byla a že to příjemce není (`customer`) |
+ * | odpověděl na kartu z místnosti bez člověka (skryté číslo; kolo 2 L1) | u jeho slov je zákazník bez jména, který příjemce není |
  * | odpověděl ťuknutím na kartu z místnosti a pak „Napiš jí to.“ (S2) | odpověď je v opoře, i když tah nespustila, s otázkou karty a zákazníkem místnosti |
  * | Bára řekla částku, on „Díky.“ (S4) | text Báry je jen otázka u jeho „Díky.“, mezi jeho slovy není |
  * | odpověď na kartu, která se neprovedla (L1) | jeho slova to nejsou v tom tahu ani později |
@@ -125,6 +126,14 @@ function wcsFacts(FakeModel $model): array
 function wcsSaid(array $facts): array
 {
     return array_values(array_filter($facts, fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_SAID));
+}
+
+/** Doběhnou následky událostí (výsledek karty v rozhovoru). */
+function wcsDrain(): void
+{
+    do {
+        $processed = app(EventConsumers::class)->run();
+    } while ($processed > 0);
 }
 
 /** Zprávy Báry Novákové na pokyn řemeslníka. @return list<RoomMessage> */
@@ -247,16 +256,11 @@ it('slova z místnosti zákazníka nesou, koho se týkala a jestli je to příje
         ['A sem přijdu zítra v osm.', ['name' => 'Jana Nováková', 'is_recipient' => true]],
         ['Napiš Novákové, kolik to bude.', null],
     ])
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Slova s is_recipient false se týkají toho jiného zákazníka a příjemci nic nedokládají')
+        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Taková slova s is_recipient false příjemci nic nedokládají.')->toContain('nikoho neoznačil a content.customer má is_recipient false')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 
 it('odpověď ťuknutím na kartu z místnosti, která tah nespustila, je v opoře i s otázkou a zákazníkem místnosti (review #2254 S2)', function (bool $sameTurn) {
-    $drain = function (): void {
-        do {
-            $processed = app(EventConsumers::class)->run();
-        } while ($processed > 0);
-    };
     // Dřívější tah skončil, nebo jeho zprávu tah ještě nevzal: odpověď na kartu leží před prvním vstupem tahu, nebo mezi jeho vstupy.
     $sameTurn
         ? Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Mrkni na Novákovou.'])
@@ -265,9 +269,9 @@ it('odpověď ťuknutím na kartu z místnosti, která tah nespustila, je v opo�
     $card = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => $question, 'options' => ['9 500 Kč', '12 000 Kč']], $this->room));
     // Karta z místnosti bez tahu v rozhovoru (založil ji kód): výsledek dostane ten, kdo ji vyřídil, a tah nespustí (#802).
     DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['turn_id' => null]);
-    $drain();
+    wcsDrain();
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => '9 500 Kč']);
-    $drain();
+    wcsDrain();
     $outcomes = array_filter(TradesmanTurns::entries($this->scene), fn (array $entry): bool => $entry[0] === 'proposal_outcome');
 
     $model = TradesmanTurns::ask($this->scene, 'Napiš jí to.', [
@@ -285,6 +289,23 @@ it('odpověď ťuknutím na kartu z místnosti, která tah nespustila, je v opo�
         ->and($said[1]['question'])->toBe($question)
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1);
 })->with(['po dřívějším tahu' => [false], 'mezi vstupy téhož tahu' => [true]]);
+
+it('odpověď na kartu z místnosti bez člověka (skryté číslo): zákazník bez jména, který příjemce není (review #2254 kolo 2 L1)', function () {
+    $hidden = (string) Rooms::hiddenCall($this->scene->company, 'call-hidden-1')->roomId;
+    $card = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => 'Kolik mu mám říct?', 'options' => ['5 000 Kč', '7 000 Kč']], $hidden));
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['turn_id' => null]);
+    wcsDrain();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => '5 000 Kč']);
+    wcsDrain();
+
+    $model = TradesmanTurns::ask($this->scene, 'Napiš Novákové, kolik to bude.', [
+        wcsWrite('Dobrý den, paní Nováková, bude to 5 000 Kč.'), ReplyTurns::checkFinds('5 000 Kč'), Reply::withText('Cenu pro paní Novákovou jsi neřekl.'),
+    ]);
+    $customers = array_map(fn (array $fact): array => [$fact['content']['said'], $fact['content'][TradesmanSaid::CUSTOMER] ?? null], wcsSaid(wcsFacts($model)[0]));
+
+    expect($customers)->toBe([['5 000 Kč', ['is_recipient' => false]], ['Napiš Novákové, kolik to bude.', null]])
+        ->and(wcsSent($this->scene, $this->room))->toBe([]);
+});
 
 it('částka od Báry a jeho „Díky.“: text Báry je u jeho slov jen jako otázka, jeho tvrzení to není (review #2254 S4)', function () {
     TradesmanTurns::ask($this->scene, 'Kolik vychází Nováková?', [Reply::withText('U Novákové to vychází na 12 000 Kč.')]);
@@ -305,15 +326,10 @@ it('částka od Báry a jeho „Díky.“: text Báry je u jeho slov jen jako ot
 });
 
 it('odpověď na kartu, která se neprovedla, jeho slova nejsou ani o tah později (review #2254 L1)', function (bool $failed) {
-    $drain = function (): void {
-        do {
-            $processed = app(EventConsumers::class)->run();
-        } while ($processed > 0);
-    };
     $card = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => 'Mám Novákové nabídnout úterý v osm?', 'options' => ['Ano', 'Ne']], $this->scene->workerId, subjectType: 'conversation'));
-    $drain();
+    wcsDrain();
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => 'Ano']);
-    $drain();
+    wcsDrain();
     FakeModel::swap([Reply::withText('Dobře.')]);
     TradesmanTurns::run($this->scene);
     // Neprovedení složíme stavem: otázka sama příkaz nemá, neprovedená bývá karta s krokem (obsazený čas).
@@ -352,15 +368,10 @@ it('zprávy z rozhovoru jiné firmy, kolegy ani odpovědi Báry mezi jeho slovy 
 
 it('ťukl „Ano“ na otázku Báry: kontrola dostane jeho odpověď i otázku, takže „Ano“ něco znamená', function () {
     $question = 'Mám Novákové napsat, že přijdeš zítra v osm?';
-    $drain = function (): void {
-        do {
-            $processed = app(EventConsumers::class)->run();
-        } while ($processed > 0);
-    };
     $proposal = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => $question, 'options' => ['Ano', 'Ne']], $this->scene->workerId, subjectType: 'conversation'));
-    $drain();
+    wcsDrain();
     Proposals::answer($this->scene->company, $this->scene->workerId, $proposal, ['option' => 'Ano']);
-    $drain();
+    wcsDrain();
 
     $model = FakeModel::swap([wcsWrite(), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí to.')]);
     TradesmanTurns::run($this->scene);

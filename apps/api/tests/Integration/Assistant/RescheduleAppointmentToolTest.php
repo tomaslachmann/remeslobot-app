@@ -85,7 +85,7 @@ function rescheduleSpoken(string $local): string
 function rescheduleTurn(mixed $test, string $id, array $input = [], bool $checked = true): array
 {
     $call = fn () => Reply::withToolCall(RescheduleAppointmentTool::NAME, [
-        'said' => 'přesuň', 'appointment_id' => $id, 'parts' => RESCHEDULE_PARTS, 'text' => RESCHEDULE_DRAFT, 'claims' => TradesmanTurns::saidClaims($test->scene), ...$input,
+        'said' => 'přesuň', 'appointment_id' => $id, 'parts' => RESCHEDULE_PARTS, 'text' => RESCHEDULE_DRAFT, ...$input,
     ], id: 'call_reschedule');
     $model = TradesmanTurns::ask($test->scene, 'Nováka přesuň na čtvrtek na deset.', [$call, ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Hotovo.')]);
     [[$result, $error]] = ReplyTurns::results($model);
@@ -411,7 +411,7 @@ it('obnovený tah se stejným klíčem volání: vrátí kartu, kterou volání 
     $company = $this->scene->company->id;
     $turn = new AssistantTurn((string) $card->turn_id, $company, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $run = new ToolRun($turn, (string) $card->idempotency_key, Actor::assistantFor($company, $this->scene->workerId));
-    $call = new ToolCall('call_reschedule', RescheduleAppointmentTool::NAME, (string) json_encode(['said' => 'přesuň', 'appointment_id' => $this->agreedId, 'parts' => RESCHEDULE_PARTS, 'text' => RESCHEDULE_DRAFT, 'claims' => []]));
+    $call = new ToolCall('call_reschedule', RescheduleAppointmentTool::NAME, (string) json_encode(['said' => 'přesuň', 'appointment_id' => $this->agreedId, 'parts' => RESCHEDULE_PARTS, 'text' => RESCHEDULE_DRAFT]));
 
     $again = app(RescheduleAppointmentTool::class)->run($call, $run);
 

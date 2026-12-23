@@ -188,6 +188,8 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\ReversePayment' => $always,
         // Úprava položek konceptu faktury (#1487): koncept bez čísla a bez dopadu ven, volný jako úprava nabídky; zákazník doklady neupravuje.
         'App\Domain\Documents\Actions\ReviseInvoiceDraft' => $people,
+        // Jedna karta o platbě (#1522): třídy přesně podle akce z `main` (b5a2d87), kde v seznamu chyběla.
+        'App\Domain\Documents\Actions\SettleInvoiceReminder' => $untilGranted,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.
@@ -369,7 +371,11 @@ function approvedActionClasses(): array
         // Předplatné (#317): vzniká s firmou jako ostatní kroky registrace, období platby je nastavení firmy.
         'App\Domain\Subscriptions\Actions\ChooseBillingPeriod' => $settings,
         // Přijatá platba (#319): fakt od poskytovatele, zapisuje jen systém z ověřeného webhooku (`system_required`); zákazník nikdy.
+        // Neprošlá platba a úsporný režim po lhůtách (#320): jen systém, jako přijatá platba.
+        'App\Domain\Subscriptions\Actions\RecordArrearsNotice' => ['always_confirm', 'customer_never'],
+        'App\Domain\Subscriptions\Actions\RecordFailedPayment' => ['always_confirm', 'customer_never'],
         'App\Domain\Subscriptions\Actions\RecordPeriodPayment' => ['always_confirm', 'customer_never'],
+        'App\Domain\Subscriptions\Actions\RestrictUnpaid' => ['always_confirm', 'customer_never'],
         'App\Domain\Subscriptions\Actions\StartSubscription' => $always,
     ];
 }

@@ -93,7 +93,7 @@ function contentsRaise(mixed $test, string $kind): array
             'evidence' => ['proposals/0193a0f2-0000-7000-8000-000000000001']], $test->scene->workerId, 'conversation'),
         'collision_resolution' => $raise(Proposals::collisionResolution($held('2026-11-11 09:00'), $held('2026-11-11 10:00')), $test->room),
         'appointment_unconfirmed' => (function () use ($test, $held, $raise): array {
-            // Nepotvrzený termín čeká na zákazníka: řemeslník mu nabídl jiný čas (`TradesmanQuestions`).
+            // Nepotvrzený termín čeká na zákazníka: řemeslník mu nabídl jiný čas (`UnconfirmedAppointments`).
             $id = $held('2026-11-11 09:00');
             $test->scene->propose($test->scene->tradesman(), $id, Appointments::slot('2026-11-12 09:00'));
 
@@ -206,6 +206,7 @@ it('model má u všech pěti obsahů v open_proposals otázku s významem možno
  * se vzorkem bez znění, test shodí. Kontroluje jen vzorek, ne každý možný obsah; výjimkou je schválení bez textu.
  */
 const CONTENTS_SAMPLES = [
+    'question:customer_note' => ['kind' => 'customer_note', 'text' => 'Platil jsem hotově.', 'about_money' => true],
     'question:text' => ['kind' => 'text', 'text' => 'Mám mu volat?', 'options' => ['ano', 'ne']],
     'question:appointment_request' => ['kind' => 'appointment_request', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1],
     'question:appointment_time' => ['kind' => 'appointment_time', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1,

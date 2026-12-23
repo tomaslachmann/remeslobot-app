@@ -5,6 +5,7 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\CloseReason;
@@ -32,7 +33,7 @@ use App\Domain\People\PersonCustomer;
  * Idempotenční klíč řeší `Actions::run`: druhé volání se stejným klíčem vrátí uložený
  * výsledek a nic nezaloží.
  */
-final readonly class CreateJob implements Action, ConcernsCustomer, FreeForUser
+final readonly class CreateJob implements Action, ConcernsCustomer, FreeForUser, PersonalInput
 {
     public function __construct(
         public string $customerPersonId,
@@ -43,6 +44,11 @@ final readonly class CreateJob implements Action, ConcernsCustomer, FreeForUser
         public ?CloseReason $closeReason = null,
         public ?string $closeNote = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['title', 'jobSite', 'closeNote'];
+    }
 
     public function customerId(): string
     {

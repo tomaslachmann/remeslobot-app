@@ -19,7 +19,7 @@ use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 /**
  * Zpráva zákazníkovi z nástroje termínu na pokyn řemeslníka (návrh §2.2 V2, #181): nabídka času `offer_appointment`
  * (#1599), zrušení `cancel_appointment` a přesun `reschedule_appointment`, se stropem pokusů společným v tahu (#2064).
- * Kontrola proti jeho diktátu vždy, nálezy i formální neúspěchy (tvrzení bez id jeho zprávy) každý se stropem
+ * Kontrola proti jeho diktátu vždy, nálezy i formální neúspěchy (nevyplněné místo času v textu) každý se stropem
  * {@see DictationCheck::MAX_FAILED_CALLS} (#1733); odmítnutí cesty před kontrolou (zákaz, nedosažitelný zákazník) nástroj
  * označí {@see AttemptFailure::Refusal} a pokus nespotřebuje (#2051). Tah řemeslníka chybou nekončí: zákazníkovi z něj nic nejde, zálohou je odpověď řemeslníkovi, takže když
  * pokusy dojdou, dostane Bára pokyn to nezkoušet ({@see DictationCheck::GAVE_UP}). Zálohu kanál nemá.

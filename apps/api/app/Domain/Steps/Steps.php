@@ -37,6 +37,22 @@ final readonly class Steps
     }
 
     /**
+     * Data výsledku příkazu, kterým exekutor návrh `$proposalId` firmy `$companyId` provedl (poslední krok „udělal“ se
+     * záznamem příkazu), nebo `null`: návrh příkaz neměl, neprošel, nebo se ještě neprovedl. Podle nich karta řekne, co
+     * se odpovědí stalo (#1522).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function commandData(string $companyId, string $proposalId): ?array
+    {
+        $invocation = AssistantStep::query()->where('proposal_id', $proposalId)->where('kind', StepKind::Did)->whereNotNull('action_invocation_id')
+            ->orderByDesc('created_at')->orderByDesc('id')->value('action_invocation_id');
+        $result = is_string($invocation) ? $this->actions->outcomeOf(Actor::system($companyId), $invocation) : null;
+
+        return $result !== null && $result->ok() ? $result->data : null;
+    }
+
+    /**
      * Krok, který aktér zapsal pod klíčem `$idempotencyKey`, nebo `null`. Volá ho jen ten, komu klíč
      * patří ({@see Actions::completed()}): deník zpráv u kroku zprávy bez návrhu, obnovený tah u kroku
      * odmítnutého volání.

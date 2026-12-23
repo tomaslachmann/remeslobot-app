@@ -12,7 +12,7 @@ use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Actions\Risk\RiskPolicy;
-use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Allowances\CardConcern;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Proposal;
@@ -111,12 +111,7 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
      */
     private static function grantedActions(Proposal $proposal, array $answer): array
     {
-        $probe = clone $proposal;
-        $probe->answer = $answer;
-        $call = app(ProposalTypes::class)->get($proposal->type)->settle($probe)->command;
-        $command = $call === null ? null : app(DeferredCommands::class)->find($call->name);
-
-        return $command instanceof GrantedByAgreement ? $command->grantedActions($call->input) : [];
+        return CardConcern::grantedActions($proposal, $answer);
     }
 
     private static function notGranted(): Rejection

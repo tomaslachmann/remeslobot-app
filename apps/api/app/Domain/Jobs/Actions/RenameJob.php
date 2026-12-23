@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\Internal\JobRecords;
@@ -21,13 +22,18 @@ use App\Domain\Jobs\JobStatusPolicy;
  *
  * Odmítnutí: `invalid_title`, `job_closed`, `person_erased`.
  */
-final readonly class RenameJob implements ConcernsCustomer, ExpectsVersion, FreeForUser
+final readonly class RenameJob implements ConcernsCustomer, ExpectsVersion, FreeForUser, PersonalInput
 {
     public function __construct(
         public string $jobId,
         public string $title,
         public int $expectedVersion,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['title'];
+    }
 
     public function customerId(): string
     {

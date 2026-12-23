@@ -32,7 +32,7 @@ use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteConten
  * brána (krok `tool_input`). Mez je mez paměti: co řemeslník potvrdí, si Bára zapamatuje celé
  * ({@see CustomerNoteContent::command()}).
  *
- * Že je poznámka o penězích („zaplatím až v pondělí“), řekne Bára polem `about_money` (#989); kód
+ * Že je poznámka o penězích („platím vždy hotově“), řekne Bára polem `about_money` (#989); kód
  * text nečte (ADR 0041). Příznak jde otázkou až do paměti, kterou pak slyší jen vlastník firmy
  * ({@see MemoryAudience}). Stejně jako u `remember` je poznámka běžná jen s výslovným `false`.
  */
@@ -47,11 +47,13 @@ final readonly class NoteFromCustomerTool implements TurnTool
 
     private const string DESCRIPTION = 'Předá řemeslníkovi, co si podle zákazníka máš pamatovat '
         .'(třeba „zvonit dvakrát“ nebo „klíče jsou pod rohožkou“). Sám si nic nezapamatuješ: '
-        .'řemeslník rozhodne, jestli si to zapamatuješ, nebo to zahodí.';
+        .'řemeslník rozhodne, jestli si to zapamatuješ, nebo to zahodí. '
+        .'Co zákazník říká o úhradě faktury, kterou ještě nemá zaplacenou (že už zaplatil, kdy zaplatí, že pošle jen část), poznámka není: '
+        .'to předej řemeslníkovi v reply_customer tvrzením handoff s tématem payment a poznámku k tomu neposílej.';
 
     private const string TEXT_DESCRIPTION = 'Co zákazník řekl, jeho slovy. Nic nepřidávej ani neměň.';
 
-    private const string ABOUT_MONEY_DESCRIPTION = 'true, když jde o peníze: kdy nebo kolik zákazník zaplatí, co už zaplatil, kolik co stálo. '
+    private const string ABOUT_MONEY_DESCRIPTION = 'true, když jde o peníze: jak zákazník obvykle platí, kolik co stálo. '
         .'Když si to řemeslník nechá zapamatovat, řekneš to pak jen vlastníkovi firmy, kolegům ani zákazníkovi ne. Když váháš, pošli true.';
 
     private const string SCHEMA = '{"type":"object","properties":{'

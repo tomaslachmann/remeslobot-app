@@ -5,6 +5,7 @@ namespace App\Domain\Rules\Actions;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
@@ -18,9 +19,14 @@ use App\Domain\Rules\Kinds\RequiresSignedConsent;
  * si vlastní samostatnost nerozšíří. Podepsaná je zpráva souhlasu s kartou, tedy jednorázový návrh, takže týž podpis
  * nejde použít podruhé ani na jinou dohodu. Zápis je týž jako {@see AgreeRule}, ověřený podpis mu jde v kontextu.
  */
-final readonly class AgreeSignedRule implements AlwaysConfirm, ConcernsCustomer, RequiresSignature, WithoutArea
+final readonly class AgreeSignedRule implements AlwaysConfirm, ConcernsCustomer, PersonalInput, RequiresSignature, WithoutArea
 {
     private function __construct(public AgreeRule $rule, public string $approvedMessage) {}
+
+    public static function personalInput(): array
+    {
+        return ['rule', 'approvedMessage'];
+    }
 
     /** Dohodu složil modul příkazu ze vstupu téže karty, zprávu souhlasu dá karta; zvenku ji předat nejde. */
     public static function fromApproved(ApprovedCommand $command, AgreeRule $rule): self

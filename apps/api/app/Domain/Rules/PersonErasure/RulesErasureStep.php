@@ -3,9 +3,12 @@
 namespace App\Domain\Rules\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\InvocationInput;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
 use App\Domain\Proposals\AgreementCitations;
+use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Domain\Rules\Events\RuleEnded;
 use App\Domain\Rules\Rule;
 use App\Domain\Rules\RuleState;
@@ -18,7 +21,8 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  * a pohlídat (Doporučeno)“): kanonická věta ho může jmenovat a verze je neměnná (ADR 0044), takže se dohoda smaže celá,
  * se všemi verzemi, i ukončenými a s těmi, které zůstaly na ID lidí sloučených do něj. Všechny verze jedné dohody mají
  * stejný rozsah: nahrazení jiný nedovolí a sloučení převede člověka na výsledného. Odkazy karet na verzi se napřed
- * odpojí ({@see AgreementCitations}). Platná dohoda skončí událostí `rule.ended`.
+ * odpojí ({@see AgreementCitations}). Platná dohoda skončí událostí `rule.ended`. Věta a parametry zmizí i ze vstupů
+ * příkazů, které dohodu zapsaly nebo o to jen přišly požádat (#1570).
  *
  * Potvrzení i nahrazení dohody člověka drží člověka zamčeného (`PersonScopeType::scopeId()`), během výmazu žádná
  * nepřibude. Ukončení dohody člověka nezamyká, počká na zámku dohody.
@@ -48,6 +52,11 @@ final readonly class RulesErasureStep implements ErasureStep
         AgreementCitations::detach($versionIds);
         RuleVersion::query()->whereIn('id', $versionIds)->delete();
         Rule::query()->whereIn('id', $rules->keys())->delete();
+
+        // Rozsah nese vstup i u odmítnutého pokusu, ze kterého žádná dohoda nevznikla.
+        $scopeIds = array_merge(...array_values($this->scopeIds($personIds)));
+        InvocationInput::redact($context, AgreeRule::class, ['scopeId' => $scopeIds]);
+        InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $scopeIds]);
     }
 
     /**
@@ -59,14 +68,30 @@ final readonly class RulesErasureStep implements ErasureStep
     private function ruleIds(array $personIds): array
     {
         $ids = [];
-        foreach ($this->scopes->all() as $scope) {
-            if ($scope instanceof ErasedWithPerson) {
-                /** @var list<string> $found */
-                $found = RuleVersion::query()->where('scope_type', $scope->name())->whereIn('scope_id', $scope->erasedScopeIds($personIds))->pluck('rule_id')->all();
-                $ids = [...$ids, ...$found];
-            }
+        foreach ($this->scopeIds($personIds) as $scope => $scopeIds) {
+            /** @var list<string> $found */
+            $found = RuleVersion::query()->where('scope_type', $scope)->whereIn('scope_id', $scopeIds)->pluck('rule_id')->all();
+            $ids = [...$ids, ...$found];
         }
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * ID rozsahů, které patří k vymazávaným lidem, podle druhu rozsahu.
+     *
+     * @param  list<string>  $personIds
+     * @return array<string, list<string>>
+     */
+    private function scopeIds(array $personIds): array
+    {
+        $ids = [];
+        foreach ($this->scopes->all() as $scope) {
+            if ($scope instanceof ErasedWithPerson) {
+                $ids[$scope->name()] = $scope->erasedScopeIds($personIds);
+            }
+        }
+
+        return $ids;
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Domain\Notebook\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\InvocationInput;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
@@ -20,10 +21,11 @@ use App\Domain\People\Person;
  * Zápis záznamu k zakázce drží jejího zákazníka zamčeného ({@see AddNotebookEntry}, {@see JobCustomer::shareForText()}),
  * takže během výmazu žádný nepřibude. Zakázky krok nezamyká: stačí zámek člověka, který výmaz drží.
  *
+ * Seznam i text zmizí i ze vstupu příkazu {@see AddNotebookEntry} (#1570); `jobId` ve vstupu a `entry_id` ve výsledku
+ * zůstanou a drží vazbu záznamu na zakázku, kterou nic nemění.
+ *
  * TODO(#1570): odeslaná připomínka záznamu zůstává jako oznámení řemeslníkovi (`notice` nad subjektem `notebook_entry`,
- * {@see SendReminders}) s textem záznamu a po smazání záznamu vede jen na jeho ID. Vazbu na zakázku dál drží záznam
- * příkazu {@see AddNotebookEntry} (`jobId` ve vstupu, `entry_id` ve výsledku; zakázku záznamu nic nemění): redakce
- * vstupů z něj ID záznamů zjistí a text oznámení i svého vstupu vyčistí.
+ * {@see SendReminders}) s textem záznamu a po smazání záznamu vede jen na jeho ID; vyčistí ji krok návrhů (#2268).
  */
 final readonly class NotebookErasureStep implements ErasureStep
 {
@@ -34,6 +36,9 @@ final readonly class NotebookErasureStep implements ErasureStep
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        NotebookEntry::query()->whereIn('job_id', Job::query()->whereIn('customer_person_id', $personIds)->select('id'))->delete();
+        /** @var list<string> $jobIds */
+        $jobIds = Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->pluck('id')->all();
+        NotebookEntry::query()->whereIn('job_id', $jobIds)->delete();
+        InvocationInput::redact($context, AddNotebookEntry::class, ['jobId' => $jobIds]);
     }
 }

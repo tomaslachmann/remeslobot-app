@@ -8,6 +8,7 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -46,7 +47,7 @@ use Illuminate\Support\Facades\DB;
  *
  * „Doklad nemám“ (`no_receipt`, #1550) jde jen u nákladu bez dokladu a řemeslník ji může vzít zpátky.
  */
-final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeForUser
+final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {
     /** Kódy opravitelných údajů v události a výsledku. */
     public const array FIELDS = ['total', 'description', 'purchased_on', 'job', 'cost_only', 'no_receipt'];
@@ -72,6 +73,11 @@ final readonly class CorrectCost implements CustomerNever, ExpectsVersion, FreeF
         public ?bool $costOnly = null,
         public ?bool $noReceipt = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['description'];
+    }
 
     /**
      * @throws Rejection kdo není vlastník firmy, rozporný nebo prázdný vstup, nejasný údaj, zrušený náklad, údaj mimo meze,

@@ -7,6 +7,8 @@ use App\Domain\Actions\PersonalInput;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
+use App\Domain\Costs\Actions\CorrectCost;
+use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
@@ -16,6 +18,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\NamePerson;
@@ -26,6 +29,9 @@ use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Quotes\Actions\DeclineQuote;
+use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
 use Tests\Support\Arch\ActionTypes;
@@ -56,6 +62,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
         AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class,
         AddPersonIdentifier::class, CreatePerson::class, NamePerson::class, RecordPersonNameForms::class, RecordUnverifiedContact::class, RemovePersonIdentifier::class,
         ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class,
+        AddNotebookEntry::class, AgreeRule::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, RecordCost::class,
     ];
     $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
 
@@ -66,9 +73,9 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
     }
 });
 
-arch('vstup příkazu vyprazdňuje jen záznam příkazů a modul paměti, kontaktů, zakázek a lidí')
+arch('vstup příkazu vyprazdňuje jen záznam příkazů, paměť, kontakty a kroky výmazu člověka')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
@@ -141,7 +148,6 @@ const TEXT_WITHOUT_PERSON = [
 const TEXT_TO_REDACT = [
     'Conversation\AppendEntry' => ['body'], 'Conversation\AttachEntryThinking' => ['thinking'], 'Conversation\KeepChangeSentence' => ['sentence'],
     'Conversation\KeepConversationSummary' => ['text'],
-    'Costs\CorrectCost' => ['description'], 'Costs\RecordCost' => ['description'],
     'Dictation\AnswerQuestion' => ['slots', 'correction', 'value'], 'Dictation\AppendSegments' => ['segments'],
     'Dictation\FinishDictation' => ['block', 'corrections', 'questions', 'remainder'], 'Dictation\RecordWindow' => ['block', 'corrections', 'remainder'],
     'Documents\IssueCreditNote' => ['corrections', 'reason', 'approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage', 'expectedBuyer'],
@@ -149,15 +155,13 @@ const TEXT_TO_REDACT = [
     'Drawer\Searches\AdvanceDrawerSearch' => ['text', 'records'], 'Drawer\Searches\StartDrawerSearch' => ['question'],
     'HandoverProtocols\DraftHandoverProtocol' => ['content'], 'HandoverProtocols\EditHandoverProtocol' => ['work', 'reservations'],
     'HandoverProtocols\SignHandoverProtocol' => ['reservations'],
-    'Notebook\AddNotebookEntry' => ['list', 'text'],
     'PriceList\RecordPricePhoto' => ['reading'],
     'Proposals\AnswerCardBySentence' => ['choice', 'said', 'message'], 'Proposals\AnswerInConversation' => ['said', 'message'],
     'Proposals\AnswerProposal' => ['answer'], 'Proposals\AnswerSignedProposal' => ['answer'], 'Proposals\ReplaceEditedCard' => ['withdrawal', 'replacement'],
     'Proposals\RequestSignature' => ['said'], 'Proposals\SupersedeProposal' => ['replacement'], 'Proposals\WithdrawProposal' => ['withdrawal'],
-    'Quotes\CreateQuote' => ['content'], 'Quotes\DeclineQuote' => ['reason'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],
+    'Quotes\CreateQuote' => ['content'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],
     'Rooms\ReceiveMessage' => ['body', 'conversationKey', 'quarantine'], 'Rooms\SettleQuarantine' => ['quarantine', 'expected'],
     'Rooms\Outbound\QueueMessage' => ['body', 'claims'], 'Rooms\Outbound\RecordSubject' => ['subject'],
-    'Rules\AgreeRule' => ['canonicalSentence', 'params'], 'Rules\AgreeSignedRule' => ['rule', 'approvedMessage'],
     'Steps\RecordStep' => ['result'], 'Steps\UpdateStepResult' => ['changes'],
 ];
 

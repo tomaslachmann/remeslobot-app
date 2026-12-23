@@ -13,10 +13,10 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
 
 /**
- * Vlastní text Báry ke schválení (`write_customer` v tahu řemeslníka, když dohoda říká „zeptej se“, #2072): `text` je
+ * Vlastní text Báry ke schválení (`write_customer`, když dohoda říká „zeptej se“, z rozhovoru s řemeslníkem #2072 i ze zamyšlení #1281): `text` je
  * zpráva, jak prošla kontrolou tvrzení a jak ji řemeslník na kartě viděl, nepovinné `topic` téma, které u ní Bára
  * označila. Zpráva je vždy Bářina, i na jeho pokyn (zakladatel 17. 12. 2026: „Vždy Bářina (Doporučeno)“): jde s původem
- * z karty (`tradesman`: po souhlasu hned, v noci „Ráno v …“), ale autor je parťák, takže převzetí jí dá oznámení AI
+ * `tradesman` (po souhlasu hned, v noci „Ráno v …“; ze zamyšlení stejně, zakladatel 23. 12. 2026), ale autor je parťák, takže převzetí jí dá oznámení AI
  * a při prvním kontaktu i firmu. Tvrzení se po schválení znovu nekontrolují: kontrola proběhla před kartou a řemeslník
  * text schválil.
  *
@@ -77,6 +77,11 @@ final readonly class OwnTextReply implements OffersAutonomy, ReplyContent
     }
 
     public function writtenByTradesman(MessageOrigin $origin): bool
+    {
+        return false;
+    }
+
+    public function composedByCode(): bool
     {
         return false;
     }

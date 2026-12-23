@@ -26,26 +26,35 @@ final readonly class ReplyRoute
 {
     public function __construct(private MessageRoutes $routes, private TurnOrigins $origins, private MessageOrigins $messageOrigins, private PersonContact $contact) {}
 
-    /** Tvrzený původ, pokud ho dovolí tah `$turnId`; jinak `assistant` (nejpřísnější hranice). */
-    public function origin(?string $turnId, InitiatedBy $claimed, ?string $replyTo): InitiatedBy
+    /**
+     * Původ, který tvrdí vstup příkazu, pokud ho dokládá karta ({@see self::allowed()}); jinak `assistant` (nejpřísnější
+     * hranice). `null`, když vstup žádný platný nenese.
+     *
+     * @param  array<string, mixed>  $input  vstup příkazu
+     */
+    public function origin(array $input, ?string $turnId): ?InitiatedBy
     {
-        $allowed = $this->allowed($turnId);
+        $claimed = InitiatedBy::tryFrom(is_string($input['initiated_by'] ?? null) ? $input['initiated_by'] : '');
+        if ($claimed === null) {
+            return null;
+        }
 
-        return $claimed === $allowed && ($claimed !== InitiatedBy::Reply || $replyTo !== null) ? $claimed : InitiatedBy::Assistant;
+        return $claimed === $this->allowed($input, $turnId) && ($claimed !== InitiatedBy::Reply || self::replyTo($input) !== null) ? $claimed : InitiatedBy::Assistant;
     }
 
     /**
      * Kanál, kterým odpověď jde: kanál na přání (#1593), jinak u první zprávy člověku, který ještě nenapsal, kanál jeho
-     * zapsaného kontaktu (#1926) a jen když její původ doložil tah karty; jinak `null` a platí výchozí pravidlo kanálu.
+     * zapsaného kontaktu (#1926) a jen když její původ karta dokládá ({@see self::allowed()}); jinak `null` a platí výchozí pravidlo kanálu.
      *
-     * @param  array{reply_to_input_id: string|null, channel?: string}  $input  vstup příkazu
+     * @param  array<string, mixed>  $input  vstup příkazu
      */
     public function via(array $input, string $roomId, ?string $turnId, InitiatedBy $origin): ?string
     {
-        $first = $origin === $this->allowed($turnId) && $input['reply_to_input_id'] === null && ! isset($input['channel'])
-            ? $this->contact->firstChannel($roomId) : null;
+        if (is_string($input['channel'] ?? null)) {
+            return $input['channel'];
+        }
 
-        return $input['channel'] ?? $first;
+        return $origin === $this->allowed($input, $turnId) && self::replyTo($input) === null ? $this->contact->firstChannel($roomId) : null;
     }
 
     /**
@@ -59,7 +68,7 @@ final readonly class ReplyRoute
      */
     public function of(array $input, Proposal $proposal, OutboundContent $content): ?MessageRoute
     {
-        $origin = $this->originIn($input, $proposal->turn_id);
+        $origin = $this->origin($input, $proposal->turn_id);
         $route = $this->chosen($input, $proposal->company_id, $proposal->subject_id, $proposal->turn_id, $content->partOfConversation());
         if ($origin === null || $route === null) {
             return null;
@@ -81,13 +90,12 @@ final readonly class ReplyRoute
      */
     public function chosen(array $input, string $companyId, string $roomId, ?string $turnId, bool $partOfConversation): ?MessageRoute
     {
-        $origin = $this->originIn($input, $turnId);
+        $origin = $this->origin($input, $turnId);
         if ($origin === null) {
             return null;
         }
-        $replyTo = self::replyTo($input);
-        $via = $this->via(['reply_to_input_id' => $replyTo, ...(is_string($input['channel'] ?? null) ? ['channel' => $input['channel']] : [])], $roomId, $turnId, $origin);
-        $route = $this->routes->choose($companyId, $roomId, $partOfConversation, $replyTo, $via, $via !== null);
+        $via = $this->via($input, $roomId, $turnId, $origin);
+        $route = $this->routes->choose($companyId, $roomId, $partOfConversation, self::replyTo($input), $via, $via !== null);
 
         return $route instanceof MessageRoute ? $route : null;
     }
@@ -125,27 +133,26 @@ final readonly class ReplyRoute
         return $this->delivery($input, $proposal)['valid_until'] ?? null;
     }
 
-    /**
-     * Původ ze vstupu příkazu, pokud ho dovolí tah ({@see self::origin()}); `null`, když vstup žádný platný nenese.
-     *
-     * @param  array<string, mixed>  $input
-     */
-    private function originIn(array $input, ?string $turnId): ?InitiatedBy
-    {
-        $claimed = InitiatedBy::tryFrom(is_string($input['initiated_by'] ?? null) ? $input['initiated_by'] : '');
-
-        return $claimed === null ? null : $this->origin($turnId, $claimed, self::replyTo($input));
-    }
-
     /** @param  array<string, mixed>  $input */
     private static function replyTo(array $input): ?string
     {
         return is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
     }
 
-    /** Původ, který doloží tah `$turnId` ({@see TurnOrigins::allowed()}); bez tahu `null`. Ve výpisu se tah ptá jednou ({@see ScopedMemo}). */
-    private function allowed(?string $turnId): ?InitiatedBy
+    /**
+     * Původ, který karta dokládá: tah `$turnId`, který ji založil ({@see TurnOrigins::allowed()}). Kartu bez tahu založil kód
+     * a původ `tradesman` dokládá obsah, jehož text kód skládá i ověřuje při schválení ({@see ReplyContent::composedByCode()}):
+     * schválená pak odejde hned jako každá jiná (zakladatel 23. 12. 2026: „Ano, hned jako každá schválená zpráva
+     * (Doporučeno)“). Jinak `null`. Ve výpisu se tah ptá jednou ({@see ScopedMemo}).
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function allowed(array $input, ?string $turnId): ?InitiatedBy
     {
-        return $turnId === null ? null : ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
+        if ($turnId === null) {
+            return CustomerReplyCommand::content($input)->composedByCode() ? InitiatedBy::Tradesman : null;
+        }
+
+        return ScopedMemo::remember(TurnOrigins::class.":{$turnId}", fn (): ?InitiatedBy => $this->origins->allowed($turnId));
     }
 }

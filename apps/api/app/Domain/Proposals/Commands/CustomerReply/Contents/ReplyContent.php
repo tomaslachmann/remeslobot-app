@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Commands\CustomerReply\Contents;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Support\Registry\Named;
 use Carbon\CarbonImmutable;
@@ -12,8 +13,8 @@ use Carbon\CarbonImmutable;
 /**
  * Obsah odpovědi na kartě `customer_reply` (#227): co odpověď nese a co se s ním děje při ověření karty, při
  * schválení a po odeslání. Druh je v obsahu návrhu (`content`), takže ho kryje otisk; příkaz
- * ({@see CustomerReplyCommand}) obsah jen najde v registru a nevětví se. Druh neurčuje původ zprávy:
- * původ dál rozhoduje tah návrhu; jen řekne, jestli je text řemeslníkův ({@see writtenByTradesman()}).
+ * ({@see CustomerReplyCommand}) obsah jen najde v registru a nevětví se. Původ zprávy rozhoduje tah návrhu; obsah
+ * řekne, jestli ho u karty bez tahu dokládá ({@see composedByCode()}) a jestli je text řemeslníkův ({@see writtenByTradesman()}).
  */
 interface ReplyContent extends Named
 {
@@ -54,4 +55,10 @@ interface ReplyContent extends Named
      * její, i na pokyn řemeslníka (#2072).
      */
     public function writtenByTradesman(MessageOrigin $origin): bool;
+
+    /**
+     * Skládá text zprávy kód a při schválení ho znovu ověří ({@see refusal()})? Kartu s ním pak smí založit i kód bez tahu a
+     * schválená odejde hned ({@see ReplyRoute::origin()}); text od modelu musí doložit tah.
+     */
+    public function composedByCode(): bool;
 }

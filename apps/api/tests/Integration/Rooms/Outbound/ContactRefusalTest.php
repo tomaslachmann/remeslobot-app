@@ -8,6 +8,7 @@ use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -87,21 +88,21 @@ it('zákazníkovi se zákazem se zpráva od Báry nezařadí v žádném kanálu
 })->with(['výloha' => 'storefront', 'SMS' => 'sms', 'e-mail' => 'email'])
     ->with(['zahajovaná' => InitiatedBy::Assistant, 'šablona předání' => InitiatedBy::Handoff, 'ověřím a ozvu se' => InitiatedBy::ReplyPending]);
 
-it('karta Hlídače, kterou řemeslník schválí, zákazníkovi se zákazem neodejde; bez zákazu odejde s původem assistant', function (bool $refused, array $expected) {
+it('karta Hlídače, kterou řemeslník schválí, zákazníkovi se zákazem neodejde; bez zákazu odejde s původem tradesman', function (bool $refused, array $expected) {
     $a = Companies::create('Hájek podlahy');
     $customer = Outbound::customer($a, 'sms');
     if ($refused) {
         refuseContact($a, $customer['person']);
     }
-    // Karta tvrdí původ řemeslníka; skutečný původ dovolí jen tah, který ji založil (`WatcherMode::proposalOrigin()`).
-    $command = ['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => 'Zítra dorazím v osm.'], 'reply_to_input_id' => null]];
+    // Schválená zpráva z myšlení odejde jako z rozhovoru (`WatcherMode::proposalOrigin()`), zákaz zákazníka ji ale drží dál (`OwnTextReply`).
+    $command = ['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => 'Zítra dorazím v osm.'], 'reply_to_input_id' => null, 'content' => OwnTextReply::NAME]];
     $card = Proposals::id(Proposals::send($a, Proposals::make('approval', ['text' => 'Poslat?', 'command' => $command], $customer['room'], turnId: Turns::finished($a, AssistantMode::Watcher, $customer['room']))));
 
     Proposals::answer($a, Proposals::tradesman($a), $card, ['decision' => 'approve']);
     refusalSettle();
 
     expect(array_map(fn (RoomMessage $message) => $message->initiated_by, Outbound::outgoing($a, $customer['room'])))->toBe($expected);
-})->with(['se zákazem' => [true, []], 'bez zákazu' => [false, [InitiatedBy::Assistant]]]);
+})->with(['se zákazem' => [true, []], 'bez zákazu' => [false, [InitiatedBy::Tradesman]]]);
 
 it('zpráva zařazená před zákazem se při převzetí stáhne bez otázky řemeslníkovi, ať má jakýkoli původ, který zákaz drží', function (InitiatedBy $origin) {
     $a = Companies::create('Hájek podlahy');

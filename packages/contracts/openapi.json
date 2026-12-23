@@ -8045,6 +8045,7 @@
                     "set_home_base",
                     "correct_account_name_forms",
                     "set_tradesman_salutation",
+                    "set_template_wording",
                     "sign_out_device",
                     "delete_account",
                     "erase_person",

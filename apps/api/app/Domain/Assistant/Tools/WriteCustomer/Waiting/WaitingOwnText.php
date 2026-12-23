@@ -12,9 +12,13 @@ use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rooms\RoomMessage;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Vlastní zpráva Báry, která příjemci čeká na ano řemeslníka z dřívějšího tahu, zastaví každou další témuž příjemci (#2064,
@@ -42,6 +46,16 @@ final readonly class WaitingOwnText
     public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
         return $writing->refusal($call, $run, $target, $topic) ?? $this->waiting($target['room_id'], $target['person_id']);
+    }
+
+    /**
+     * Zamítl už řemeslník znovu poslat zprávu `$message` (karta s jejím zněním `$text` založená po ní)? Z vlastní iniciativy
+     * mu ji Bára podruhé nepředloží ani nepošle; na jeho pokyn (`tradesman`) může. Porovnává se celý text, ne jazyk.
+     */
+    public function declined(RoomMessage $message, string $roomId, string $text): bool
+    {
+        return self::ownTexts($roomId)->where('payload->command->input->reply->text', $text)
+            ->where('outcome', SettlementOutcome::Declined)->where('created_at', '>=', $message->created_at)->exists();
     }
 
     /** Zpráva, na kterou text karty `$card` odpovídá a která určuje příjemce ({@see ContactThread}); `null` = člověk místnosti. */
@@ -72,8 +86,17 @@ final readonly class WaitingOwnText
     /** Nejstarší čekající vlastní zpráva příjemci `$personId` v místnosti `$room`. */
     private function oldest(string $room, ?string $personId): ?Proposal
     {
-        return RoomSubject::openIn($room)->where('payload->command->type', CustomerReplyCommand::NAME)
-            ->where('payload->command->input->content', OwnTextReply::NAME)->orderBy('created_at')->orderBy('id')->get()
+        return self::ownTexts($room)->whereIn('status', ProposalStatus::open())->orderBy('created_at')->orderBy('id')->get()
             ->first(fn (Proposal $card): bool => $this->thread->goesTo($room, self::replyTo($card), $personId));
+    }
+
+    /**
+     * Karty s vlastním textem Báry v místnosti `$room` (i sloučených), čekající i vyřízené.
+     *
+     * @return Builder<Proposal>
+     */
+    private static function ownTexts(string $room): Builder
+    {
+        return RoomSubject::in($room)->where('payload->command->type', CustomerReplyCommand::NAME)->where('payload->command->input->content', OwnTextReply::NAME);
     }
 }

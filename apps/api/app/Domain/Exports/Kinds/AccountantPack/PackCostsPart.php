@@ -7,6 +7,7 @@ use App\Domain\Company\Company;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\Text\CostText;
 use App\Domain\Exports\Archive\ExportArchive;
+use App\Domain\Exports\Messages\PackGaps;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
@@ -38,9 +39,6 @@ final readonly class PackCostsPart implements ExportPart
     private const array HEADER = ['Datum', 'Dodavatel', 'Popis', 'Částka', 'Měna', 'Zakázka', 'Doklad', 'Doplněk za měsíc', 'Poznámka'];
 
     private const string WITHOUT_RECEIPT = 'bez dokladu';
-
-    /** Co nákladu chybí, když jeho datum nákupu není jasné. */
-    public const string DATE = 'datum';
 
     private const string PHOTO_MISSING = 'Fotka se ještě kontroluje, nebo ji nejde přečíst.';
 
@@ -83,7 +81,7 @@ final readonly class PackCostsPart implements ExportPart
             $supplementFor = PackItems::supplementFor($day, $this->month);
             $folder = $supplementFor === null ? self::FOLDER : self::SUPPLEMENT_FOLDER;
             $photo = $cost->file_id === null ? null : $this->addPhoto($system, $company, $archive, $cost->file_id, sprintf('%s/%03d', $folder, ++$photos));
-            $missing = array_keys(array_filter([self::DATE => $cost->purchased_on === null, 'fotka' => $cost->file_id !== null && $photo === null]));
+            $missing = array_keys(array_filter([PackGaps::DATE => $cost->purchased_on === null, 'fotka' => $cost->file_id !== null && $photo === null]));
             $rows[] = [
                 CsvFile::date($cost->purchased_on),
                 CsvFile::text($cost->supplier),

@@ -4,7 +4,6 @@ namespace App\Domain\Exports\Messages;
 
 use App\Domain\Company\Company;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -33,19 +32,18 @@ final readonly class PackClaim implements TemplateClaim
     /** Vznikl balík dřív, než jeho měsíc skončil (den v pásmu firmy), takže nemusí nést celý měsíc? Volá se ve firmě exportu. */
     private static function early(CompanyExport $export): bool
     {
-        return Company::current()->timezone->localDate($export->created_at)->compare(self::monthEnd($export)) < 0;
+        return Company::current()->timezone->localDate($export->created_at)->firstOfMonth()->compare(self::monthOf($export)) <= 0;
     }
 
     /** Balík z doby před koncem měsíce, jehož měsíc už skončil: neposílá se, sestaví se nový. Volá se ve firmě exportu. */
     public static function outdated(CompanyExport $export): bool
     {
-        return self::early($export) && Company::current()->today()->compare(self::monthEnd($export)) >= 0;
+        return self::early($export) && Company::current()->today()->firstOfMonth()->compare(self::monthOf($export)) > 0;
     }
 
-    /** První den měsíce po měsíci balíku. */
-    private static function monthEnd(CompanyExport $export): LocalDate
+    private static function monthOf(CompanyExport $export): LocalDate
     {
-        return AccountantPack::next(LocalDate::fromString((string) $export->month));
+        return LocalDate::fromString((string) $export->month);
     }
 
     /** Měsíc balíku slovy: „říjen 2026“. */

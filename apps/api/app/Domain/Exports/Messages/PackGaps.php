@@ -4,11 +4,11 @@ namespace App\Domain\Exports\Messages;
 
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\Text\CostText;
+use App\Domain\Documents\Document;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
+use App\Domain\Documents\Payment\IssuedPayment;
+use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Exports\Kinds\AccountantPack\PackCostsPart;
-use App\Domain\Exports\Kinds\AccountantPack\PackItems;
-use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
 use Illuminate\Support\Arr;
@@ -22,7 +22,10 @@ use Illuminate\Support\Str;
  */
 final class PackGaps
 {
-    /** Kolik záznamů vyjmenuje; zbytek jen spočítá, celý seznam je v balíku. */
+    /** Co nákladu chybí, když jeho datum nákupu není jasné. */
+    public const string DATE = 'datum';
+
+    /** Kolik záznamů vyjmenuje; zbytek jen spočítá, ostatní mají poznámku v tabulkách balíku. */
     private const int SHOWN = 10;
 
     private const int NAME_LENGTH = 60;
@@ -45,21 +48,33 @@ final class PackGaps
             /** @var list<string> $missing */
             $missing = json_decode(Arr::string((array) $item, 'missing'), true, flags: JSON_THROW_ON_ERROR);
             // Nejasné datum nákladu není věc, která se do archivu nedostala, takže ho počet na exportu nezná.
-            $files += count(array_diff($missing, [PackCostsPart::DATE]));
+            $files += count(array_diff($missing, [self::DATE]));
             if ($index < self::SHOWN) {
-                $lines[] = self::named($export->company_id, Arr::string((array) $item, 'item_type'), Arr::string((array) $item, 'item_id')).': '.PackItems::note($missing);
+                $lines[] = self::named(Arr::string((array) $item, 'item_type'), Arr::string((array) $item, 'item_id')).': '.self::note($missing);
             }
         }
         if ($items->count() > self::SHOWN) {
-            $lines[] = 'neúplných záznamů je celkem '.$items->count().', všechny jsou v seznamu v balíku';
+            $lines[] = 'neúplných záznamů je celkem '.$items->count().', ostatní najde řemeslník v poznámkách tabulek v balíku';
         }
 
         return $export->missing > $files ? [...$lines, self::UNLISTED] : $lines;
     }
 
-    private static function named(string $companyId, string $type, string $id): string
+    /**
+     * Co záznamu chybí: „chybí PDF, údaje“; stejně v tabulkách balíku i pro řemeslníka.
+     *
+     * @param  list<string>  $missing
+     */
+    public static function note(array $missing): string
     {
-        return $type === DocumentSubject::NAME ? 'doklad '.DocumentsPart::numberOf($companyId, $id) : 'náklad '.self::cost($id);
+        return $missing === [] ? '' : 'chybí '.implode(', ', $missing);
+    }
+
+    private static function named(string $type, string $id): string
+    {
+        return $type === DocumentSubject::NAME
+            ? 'doklad '.(ExportArchive::attempt(fn (): string => IssuedPayment::numberOf(Document::query()->findOrFail($id))) ?? $id)
+            : 'náklad '.self::cost($id);
     }
 
     /** „200,05 Kč, Hornbach Brno, 12. října“: podle čeho řemeslník náklad pozná. */

@@ -4,6 +4,7 @@ namespace App\Domain\Exports\Kinds\AccountantPack;
 
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
+use App\Domain\Exports\Messages\PackGaps;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -59,6 +60,6 @@ final class PackItems
     /** @param  list<string>  $missing  co ze záznamu v balíku chybí */
     public static function note(array $missing): string
     {
-        return $missing === [] ? '' : 'chybí '.implode(', ', $missing);
+        return PackGaps::note($missing);
     }
 }

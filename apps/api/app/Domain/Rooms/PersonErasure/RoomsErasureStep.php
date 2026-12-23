@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Domain\Rooms\PersonErasure;
+
+use App\Domain\Actions\ActionContext;
+use App\Domain\People\Erasure\ErasureStep;
+use App\Domain\People\Erasure\LocksBeforeErasure;
+use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\People\Person;
+use App\Domain\Rooms\Actions\ReceiveMessage;
+use App\Domain\Rooms\Internal\RoomRecords;
+use App\Domain\Rooms\Outbound\Actions\QueueMessage;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
+use App\Domain\Rooms\Outbound\StatusChange;
+use App\Domain\Rooms\Room;
+use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
+use Illuminate\Database\Eloquent\Builder;
+
+/**
+ * Krok výmazu člověka pro místnosti a zprávy (#1569).
+ *
+ * - Z jeho místnosti, z místností do něj sloučených a z místností bez člověka, které mu řemeslník přiřadil, zmizí všechny
+ *   zprávy obou směrů, i zařazené: ty už neodejdou. Prázdné místnosti zůstanou, odkazují na ně karty a tahy a stráž
+ *   `closed_subject` podle nich pozná, že není komu psát. Přiřazená místnost ztratí klíč rozhovoru, takže další zpráva
+ *   z téhož rozhovoru založí novou.
+ * - V místnosti jiného zákazníka, kam psal jako kontaktní osoba (#137), jeho zprávy a odpovědi na ně zůstanou jako řádek
+ *   bez obsahu ({@see self::ERASED_BODY}); zařazená odpověď se stáhne. Smazat řádek nejde: kurzor tahu ukazuje na zprávu
+ *   ({@see RoomTimeline}) a místnost živého zákazníka by po něm další zprávu nedostala.
+ *
+ * Zámky místností jdou hned po lidech, před zámky ostatních kroků ({@see LocksBeforeErasure}). Příjem ({@see ReceiveMessage})
+ * a zařazení ({@see QueueMessage}), které na výmaz čekaly, se odmítnou kódem `person_erased`.
+ *
+ * TODO(#1569): soubory a nahrávky zpráv v úložišti. Přílohy dnes nic nezapisuje; zprávu s přílohou by databáze smazat
+ * nedovolila a výmaz by se celý vrátil, takže díl souborů musí vazbu a ID souborů vypořádat před smazáním zprávy.
+ */
+final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
+{
+    /** Text, který v místnosti jiného zákazníka zůstane místo obsahu zprávy. */
+    public const string ERASED_BODY = 'Text zprávy je smazaný.';
+
+    public function name(): string
+    {
+        return 'rooms';
+    }
+
+    /** Po zámku se místnosti čtou znovu, dokud nějaká přibývá: zpráva se mezitím mohla přesunout do jiné. */
+    public function lock(ActionContext $context, array $personIds): void
+    {
+        $locked = [];
+        while (($rooms = self::rooms($personIds)->whereNotIn('id', $locked)->get()->all()) !== []) {
+            RoomRecords::lockMany($context, array_values($rooms));
+            $locked = [...$locked, ...array_column($rooms, 'id')];
+        }
+    }
+
+    public function erase(ActionContext $context, Person $person, array $personIds): void
+    {
+        $own = self::ownRooms($personIds)->pluck('id')->all();
+        RoomMessage::query()->whereIn('room_id', $own)->delete();
+        Room::query()->whereIn('id', $own)->whereNotNull('conversation_key')->update(['conversation_key' => null]);
+
+        StatusChange::withdrawQueued($context, self::exchanged($personIds), UnmergedPerson::ERASED);
+        self::exchanged($personIds)->update([
+            'body' => self::ERASED_BODY,
+            'subject' => null,
+            'quarantine' => null,
+            'claims' => null,
+            'excluded_from_turn' => true,
+        ]);
+    }
+
+    /**
+     * Místnosti lidí `$personIds` a místnosti, které do nich vedou; přesměrování má jeden krok (`MoveMessages::redirect()`).
+     *
+     * @param  non-empty-list<string>  $personIds
+     * @return Builder<Room>
+     */
+    private static function ownRooms(array $personIds): Builder
+    {
+        return Room::query()->where(fn (Builder $room) => $room->whereIn('person_id', $personIds)
+            ->orWhereIn('assigned_room_id', Room::query()->whereIn('person_id', $personIds)->select('id')));
+    }
+
+    /**
+     * Všechny místnosti, ve kterých krok něco mění.
+     *
+     * @param  non-empty-list<string>  $personIds
+     * @return Builder<Room>
+     */
+    private static function rooms(array $personIds): Builder
+    {
+        return Room::query()->where(fn (Builder $room) => $room->whereIn('id', self::ownRooms($personIds)->select('id'))
+            ->orWhereIn('id', self::exchanged($personIds)->select('room_id')));
+    }
+
+    /**
+     * Zprávy, které psali lidé `$personIds`, a odpovědi na ně (komu odpověď patří, říká {@see Addressee}).
+     *
+     * @param  non-empty-list<string>  $personIds
+     * @return Builder<RoomMessage>
+     */
+    private static function exchanged(array $personIds): Builder
+    {
+        return RoomMessage::query()->where(fn (Builder $message) => $message->whereIn('author_person_id', $personIds)
+            ->orWhereIn('reply_to_id', RoomMessage::query()->whereIn('author_person_id', $personIds)->select('id')));
+    }
+}

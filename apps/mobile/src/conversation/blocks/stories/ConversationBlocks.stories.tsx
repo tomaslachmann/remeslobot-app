@@ -7,7 +7,7 @@ import { blockSamples, sampleToday } from './blockSamples';
 const noop = () => undefined;
 
 /** Co bloky potřebují od rozhovoru. */
-const context = { today: sampleToday, openSection: noop, openPerson: noop, openProtocol: noop, sendText: () => Promise.resolve(true), busy: false };
+const context = { today: sampleToday, openSection: noop, openPerson: noop, sendText: () => Promise.resolve(true), busy: false };
 
 const meta = { title: 'Rozhovor/Bloky kalendáře a návštěv', component: BlockView, args: { block: blockSamples.day, ...context } } satisfies Meta<typeof BlockView>;
 

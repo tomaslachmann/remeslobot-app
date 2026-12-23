@@ -46,7 +46,7 @@ function contentOf<Type extends BlockType>(type: Type, slots: BlockSlots<Type>, 
  */
 export function BlockView({ block, arriving = false, ...context }: { readonly block: ConversationBlock; readonly arriving?: boolean } & Omit<BlockContext, 'assistant'>) {
   const assistant = useAssistant();
-  const { link, ...card } = contentOf(block.type, block.slots, { ...context, assistant });
+  const { link, below, ...card } = contentOf(block.type, block.slots, { ...context, assistant });
 
   return (
     <View style={styles.block}>
@@ -56,6 +56,7 @@ export function BlockView({ block, arriving = false, ...context }: { readonly bl
           <Button variant="link" label={link.label} onPress={link.onPress} />
         </View>
       ) : null}
+      {below ? <View style={styles.link}>{below}</View> : null}
     </View>
   );
 }

@@ -192,7 +192,9 @@ it('fotka z rozhovoru je v protokolu; fotka jiné zakázky se odmítne a protoko
     expect($draftedError)->toBeFalse()
         ->and(handoverBody($drafted)['photo_file_ids'])->toBe([$own])
         ->and([$refused, $refusedError])->toBe([sprintf(DraftHandoverProtocolTool::NOT_EDITED, 'Některé fotky patří k jiné zakázce.'), true])
-        ->and(($this->protocols)())->toBe([['Obklad koupelny.', null, [$own], 1]]);
+        ->and(($this->protocols)())->toBe([['Obklad koupelny.', null, [$own], 1]])
+        // Odmítnutá úprava kartu nepřidá: v rozhovoru je jen ta od založení.
+        ->and(array_count_values(array_column(TradesmanTurns::entries($scene), 0))['block'])->toBe(1);
 });
 
 it('ztracenou zakázku protokolem předat nejde ani pro podklady; neznámou zakázku nástroj nenajde', function () {
@@ -321,5 +323,6 @@ it('protokol změněný někým jiným mezi čtením a zápisem se nepřepíše;
 
     expect($armed)->toBeFalse()
         ->and(ReplyTurns::results($model))->toBe([[DraftHandoverProtocolTool::CONFLICT, true]])
+        ->and(TradesmanTurns::lastBlock($this->scene))->toBeNull()
         ->and(($this->protocols)())->toBe([['Obklad koupelny.', null, [], 2]]);
 });

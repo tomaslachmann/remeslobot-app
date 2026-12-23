@@ -131,7 +131,7 @@ function Conversation({ userId, companyId }: Props) {
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
   const openPerson = (person: string) => router.navigate(personHref(companyId, person));
-  const openProtocol = (protocol: string) => router.navigate(protocolHref(companyId, protocol));
+  const protocols = { companyId, open: (protocol: string) => router.navigate(protocolHref(companyId, protocol)) };
   // Detail po klepnutí na kalendář je list přes rozhovor; `navigate` jako u místnosti, druhé ťuknutí rukavicí ho neotevře podruhé.
   const openDetail = (request: DetailRequest) => router.navigate(detailHref(companyId, request));
   // List šuplíku vyjede přes rozhovor: vytažená klávesnice by zůstala trčet nad ním, proto ji pilulka zavře.
@@ -193,7 +193,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, openProtocol, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocols, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf })}
                 extraData={replyActions.busy}
                 ListHeaderComponent={
                   previous ? (

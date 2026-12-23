@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, headerPillSizes, radii, typography } from '@/ui/theme';
 import { headerPillKinds, type HeaderPillKindName } from './headerPillKinds';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 /** Pilulka v hlavičce: druh a co se stane po ťuknutí. */
 export type HeaderPillAction = {
@@ -33,7 +34,7 @@ export function HeaderPill({ kind, label, title = label, onPress }: HeaderPillAc
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {look.mark}
       </View>
-      <Text style={styles.label}>{title}</Text>
+      <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.label}>{title}</Text>
     </Pressable>
   );
 }
@@ -41,10 +42,11 @@ export function HeaderPill({ kind, label, title = label, onPress }: HeaderPillAc
 const styles = StyleSheet.create({
   pill: {
     minHeight: headerPillSizes.height,
+    flexShrink: 1,
     borderRadius: radii.pill,
     flexDirection: 'row',
     alignItems: 'center',
     gap: headerPillSizes.gap,
   },
-  label: { ...typography.choice, color: colors.text.ink },
+  label: { ...typography.choice, flexShrink: 1, color: colors.text.ink },
 });

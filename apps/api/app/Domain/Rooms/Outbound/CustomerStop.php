@@ -152,8 +152,7 @@ final readonly class CustomerStop
     /**
      * Dohoda „odpovědi mi napřed ukaž“ (#1446) uzavřená, když odpověď už čekala ve frontě s původem `$origin`. Drží jen volnou
      * odpověď Báry: šablonu, zprávu, kterou zahajuje sama, ani text, který řemeslník viděl na kartě (`allowed_when_silent`)
-     * nebo potvrdil („Poslat i tak“), ne. Rozhoduje zákazník místnosti, stejně jako v bráně tahu, která odpověď posílá na
-     * kartu před zařazením.
+     * nebo potvrdil („Poslat i tak“), ne.
      *
      * @throws ModelNotFoundException
      */
@@ -162,11 +161,28 @@ final readonly class CustomerStop
         if (! $origin->answersCustomer() || $message->template !== null || $message->held_as_assistant || $message->allowed_when_silent || $message->confirmed_at !== null) {
             return null;
         }
-        $customer = RoomCustomer::person($message->room_id);
-        $rule = app(ReplyAgreements::class)->shownFirst($customer);
 
-        return $rule === null ? null
-            : new self(ClaimMessage::REPLY_SHOWN_FIRST, ClaimMessage::REPLY_SHOWN_FIRST, "Odpověď chce řemeslník nejdřív vidět: {$rule->sentence}", $rule->sentence, $customer?->id);
+        return self::shownFirst($message->room_id, $message->reply_to_id);
+    }
+
+    /**
+     * Chce řemeslník Bářinu odpověď na vstup `$replyToId` v místnosti `$roomId` nejdřív vidět (#1446)? Jedna definice pro bránu
+     * tahu, která ji pošle na kartu, i pro frontu ({@see self::unshown()}). Stačí dohoda, která platí pro jednoho z nich: příjemce
+     * (kontaktní osobu, {@see StopPeople}), nebo zákazníka místnosti.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function shownFirst(string $roomId, ?string $replyToId): ?self
+    {
+        $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, heldAsAssistant: false);
+        foreach ([...self::people($also), RoomCustomer::person($roomId)] as $person) {
+            $rule = app(ReplyAgreements::class)->shownFirst($person);
+            if ($rule !== null) {
+                return new self(ClaimMessage::REPLY_SHOWN_FIRST, ClaimMessage::REPLY_SHOWN_FIRST, "Odpověď chce řemeslník nejdřív vidět: {$rule->sentence}", $rule->sentence, $person?->id);
+            }
+        }
+
+        return null;
     }
 
     /**

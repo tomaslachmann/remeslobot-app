@@ -4,14 +4,18 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Gate\RepliesOnCard\ReplyShownFirstQuestion;
+use App\Domain\Assistant\Gate\ToolGate;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Calendar\AppointmentState;
+use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
-use App\Domain\Rooms\Outbound\OutboundMessages;
-use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Stops\StopFacts;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Book\RuleBook;
@@ -29,12 +33,16 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\SentenceAnswers;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
@@ -49,6 +57,10 @@ use Tests\Support\Rules;
  * | jeho „jo, pošli to“ | zákazník dostane text z karty, dohoda ho podruhé nedrží |
  * | firma a zákazník mají dohodu jinak | platí ta pro zákazníka |
  * | dohoda uzavřená, když odpověď čeká ve frontě | neodejde, z odpovědi je karta; schválení ji pošle |
+ * | dohoda jen pro kontaktní osobu, odpověď patří jí | na kartu, v bráně i ve frontě; odpověď zákazníkovi odejde |
+ * | „napiš jí, že…“, dohoda před i po zařazení | zpráva na jeho pokyn odejde, bez karty |
+ * | zákazník vybere volný čas | termín se domluví jako dřív, na kartě je jen text odpovědi |
+ * | samotné předání | karta nevznikne |
  * | ve frontě šablona, nebo odpověď, kterou řemeslník už potvrdil („Poslat i tak“) | odejde |
  */
 
@@ -58,11 +70,10 @@ const SHOWN_REPLY = 'Pošlete mi prosím fotku baterie.';
 
 beforeEach(function () {
     Proposals::registerTestModules();
-    Turns::registerTestModules();
     PriceList::acceptSignatures();
     CardOutcomeWaits::install();
     TradesmanTurns::install();
-    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    WriteCustomerScene::bindOutbound();
     Queue::fake();
     GrantedAreas::install(false);
     Outbound::at('2026-11-09 10:00');
@@ -245,3 +256,81 @@ it('„odpovídej rovnou“ nic nemění jen tam, kde „napřed ukaž“ neplat
     'firma odpovídej' => [[['params' => ['show_first' => false], 'specificity' => 0]], false],
     'napřed ukázat jen na konkrétnějším rozsahu' => [[['params' => ['show_first' => true], 'specificity' => 40]], false],
 ]);
+
+it('zpráva na pokyn řemeslníka odejde bez karty, ať dohoda vznikla před ní, nebo až když čeká ve frontě', function (bool $before) {
+    $jana = WriteCustomerScene::introduced($this->scene, 'Jana Nováková', '+420777555444');
+    if ($before) {
+        repliesShownFirst($this, true);
+    }
+    $write = WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => 'Dobrý den, pošlete nám prosím fotky koupelny.']);
+    TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [$write, ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí.')]);
+    if (! $before) {
+        repliesShownFirst($this, true);
+    }
+    [$queued] = WriteCustomerScene::sent($this->scene);
+
+    Outbound::dispatch('2026-11-09 10:20');
+
+    expect($queued)->room_id->toBe($jana['room'])->held_as_assistant->toBeTrue()
+        ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Sent)->status_reason->toBeNull()
+        ->and(shownCards($this))->toBe([]);
+})->with(['dohoda předtím' => [true], 'dohoda, když čeká ve frontě' => [false]]);
+
+/** Kontaktní osoba zakázky scény, se kterou jediná dohoda „odpovědi napřed ukaž“ je; vrátí její ID. */
+function shownContact(mixed $test): string
+{
+    $contact = People::create($test->company, 'Jana Nováková', '+420602111222', roles: []);
+    expect(Jobs::run($test->company, new AddJobContact($test->scene->jobId, $contact))->ok())->toBeTrue();
+    repliesShownFirst($test, true, $contact);
+
+    return $contact;
+}
+
+it('dohoda jen pro kontaktní osobu v bráně: odpověď na její zprávu jde na kartu, odpověď zákazníkovi ne', function (string $phone, string $decision) {
+    shownContact($this);
+    expect(Rooms::sms($this->company, $phone, 'Kdy přijedete?')->roomId)->toBe($this->room);
+    // Tah s její zprávou dnes model nevolá (`ContactPersonSkip`, #137), brána proto rozhoduje o volání přímo.
+    FakeModel::swap([ReplyTurns::call('Podívám se na to.'), ReplyTurns::checkPasses()]);
+    Turns::run($this->company, $this->room);
+
+    $turn = CompanyContext::run($this->company->id, fn () => TurnRecord::query()->orderByDesc('created_at')->orderByDesc('id')->firstOrFail()->turn());
+
+    expect(app(ToolGate::class)->decide(ReplyTurns::call(SHOWN_REPLY)->toolCalls()[0], $turn)->decision)->toBe($decision);
+})->with(['píše ona' => ['+420602111222', 'propose'], 'píše zákazník' => ['+420777123456', 'execute']]);
+
+it('dohoda jen pro kontaktní osobu ve frontě: zastaví odpověď na její zprávu, odpověď zákazníkovi ne', function (bool $hers, ?string $reason) {
+    shownReplyTurn($this);
+    $contact = shownContact($this);
+    if ($hers) {
+        DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $this->room)->where('direction', 'inbound')->update(['author_person_id' => $contact]);
+    }
+
+    Outbound::dispatch('2026-11-09 10:02');
+
+    expect(shownOutbound($this)[0])->toBe([SHOWN_REPLY, $reason]);
+})->with(['odpověď jí' => [true, ClaimMessage::REPLY_SHOWN_FIRST], 'odpověď zákazníkovi' => [false, null]]);
+
+it('termín z volných časů dohoda nemění: domluví se hned, řemeslník dostane oznámení a na kartě je jen text odpovědi', function () {
+    GrantedAreas::install(true, onlyFor: $this->scene->customerId, onlyType: HoldAppointment::class);
+    repliesShownFirst($this, true);
+    FakeModel::swap([HoldTurns::call(HoldTurns::input(Appointments::slot('2026-11-11 09:00'), $this->scene->jobId)), ReplyTurns::call(SHOWN_REPLY), ReplyTurns::checkPasses()]);
+
+    Turns::run($this->company, $this->room);
+
+    expect(HoldTurns::appointments($this->scene)[0]->state)->toBe(AppointmentState::Agreed)
+        ->and(array_column(HoldTurns::otherProposals($this->scene), 0))->toEqualCanonicalizing(['notice', 'approval'])
+        ->and(HoldTurns::questions($this->scene))->not->toContain('appointment_request')
+        ->and(json_decode(shownCards($this)[0]->payload, true)['command']['input']['reply']['text'])->toBe(SHOWN_REPLY)
+        ->and(shownOutbound($this))->toBe([[ReplyTurns::PENDING_TEXT, null]]);
+});
+
+it('samotné předání řemeslníkovi dohoda nemění: karta s odpovědí nevznikne', function () {
+    repliesShownFirst($this, true);
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 2000, 'quote_id' => null]])]);
+
+    Turns::run($this->company, $this->room);
+
+    expect(shownCards($this))->toBe([])
+        ->and(Turns::handoffs($this->company))->toHaveCount(1)
+        ->and(shownOutbound($this))->toBe([[ReplyTurns::HANDOFF_TEXT, null]]);
+});

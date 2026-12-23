@@ -46,6 +46,8 @@ const ARREARS_RESTRICTED = 'Předplatné není zaplacené, takže zákazníkům 
 
 const ARREARS_RESTORED = 'Platba předplatného přišla, díky. Zákazníkům zase odpovídám naplno.';
 
+const ARREARS_CAPPED = 'Platba předplatného přišla, díky. Můj měsíční objem je ale vyčerpaný, takže do konce měsíce zákazníkům dál jen potvrdím příjem zpráv a předám ti je; začátkem dalšího měsíce zase pojedu naplno.';
+
 /** Rok předplatného s DPH v haléřích. */
 const ARREARS_YEAR = 603_790;
 
@@ -402,23 +404,24 @@ it('ruční návrat provozovatelem příkaz nezruší a pozdější platba na n�
         ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_RESTRICTED]);
 });
 
-it('platba nezruší tvrdý strop útraty', function () {
+it('platba nezruší tvrdý strop útraty a Bára to řekne', function () {
     arrearsFail('2027-03-01 09:00');
     CompanyActions::run($this->company, SwitchReducedMode::enter(HardCapReason::NAME));
-    arrearsAt('2027-03-02 09:00');
-    arrearsPay('2027-03-02 09:00');
+    arrearsRun('2027-03-01 12:00');
+    arrearsPay('2027-03-01 12:00');
 
     expect(arrearsMode())->toBe([CompanyMode::Reduced, 'hard_cap'])
+        ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_CAPPED])
         ->and(Subscriptions::of($this->company)->unpaid_since)->toBeNull();
 });
 
-it('firmě nad tvrdým stropem útraty Bára po platbě neslíbí, že jede naplno', function () {
+it('firmě nad tvrdým stropem útraty Bára po platbě řekne, že přišla a proč šetří dál', function () {
     arrearsRestricted();
     CompanySpends::spentToday($this->company, 300);
     arrearsPay('2027-03-15 10:00');
 
     expect(arrearsMode())->toBe([CompanyMode::Active, null])
-        ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_RESTRICTED]);
+        ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_RESTRICTED, ARREARS_CAPPED]);
 });
 
 it('s vypnutými platbami příkaz neupozorní ani firmu nepřevede', function () {

@@ -65,8 +65,8 @@ final readonly class SubscriptionPaymentController
             ['gateway' => $gateway, 'payment_id' => $payment->paymentId, 'company_id' => $payment->companyId, 'subscription_id' => $payment->subscriptionId, 'amount' => $payment->amount],
         );
         // Z uloženého výsledku: opakované doručení po pádu větu doplní, podruhé ji nenapíše.
-        if (($result->data['restored'] ?? null) === true) {
-            $this->notices->restored($payment->companyId, $key);
+        if (($result->data['arrears_ended'] ?? null) === true) {
+            $this->notices->paid($payment->companyId, $key, $result->data['restored'] === true);
         }
     }
 

@@ -10,6 +10,7 @@ use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Conversation\MemberEntries;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 use App\Domain\Subscriptions\Actions\RecordArrearsNotice;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNoticeKinds;
 use App\Domain\Subscriptions\Subscription;
@@ -29,7 +30,7 @@ final readonly class ArrearsNotices
     /** Důvod úsporného režimu, do kterého firmu převede nezaplacené předplatné. */
     public const string REASON = PaymentFailedReason::NAME;
 
-    public function __construct(private Actions $actions, private MemberEntries $entries, private ArrearsNoticeKinds $kinds) {}
+    public function __construct(private Actions $actions, private MemberEntries $entries, private ArrearsNoticeKinds $kinds, private ReducedModeInEffect $reducedMode) {}
 
     /**
      * Připíše větu, která pro firmu dnes platí; bez nezaplaceného předplatného nebo po ruční výjimce nic.
@@ -54,10 +55,15 @@ final readonly class ArrearsNotices
         });
     }
 
-    /** Věta po platbě `$paymentKey`, která firmu vrátila. */
-    public function restored(string $companyId, string $paymentKey): void
+    /**
+     * Věta po platbě `$paymentKey`, která ukončila lhůty, na které Bára upozornila. Když firma v úsporném režimu nebyla
+     * (`$restored`) ani v něm z jiného důvodu není, není co říct.
+     */
+    public function paid(string $companyId, string $paymentKey, bool $restored): void
     {
-        CompanyContext::run($companyId, fn () => $this->tell(null, $paymentKey));
+        if ($restored || $this->reducedMode->for($companyId)) {
+            CompanyContext::run($companyId, fn () => $this->tell(null, $paymentKey));
+        }
     }
 
     /** Řekne větu, která teď platí; vrátí, jestli ji má aspoň jeden člen. */

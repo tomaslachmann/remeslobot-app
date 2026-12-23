@@ -85,6 +85,7 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
             'paid_period_end' => $end,
             'last_paid_at' => $paidAt->max($subscription->last_paid_at ?? $paidAt),
         ]);
+        $notified = $subscription->arrears_notified_at !== null;
         $cleared = $this->clearArrears($subscription, $paidAt);
         $subscription->save();
         $context->record(PeriodPaid::class, $subscription->id, [
@@ -99,7 +100,7 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
 
         $restored = $cleared && SwitchReducedMode::leave(ArrearsNotices::REASON, to: CompanyMode::Active)->handle($context)['switched'] === true;
 
-        return ['restored' => $restored, 'version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
+        return ['restored' => $restored, 'arrears_ended' => $notified && $cleared, 'version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
     }
 
     /**

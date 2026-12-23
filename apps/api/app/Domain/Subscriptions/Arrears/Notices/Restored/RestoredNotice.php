@@ -9,7 +9,7 @@ use App\Domain\Subscriptions\Arrears\Arrears;
 use App\Domain\Subscriptions\Arrears\Notices\ArrearsNotice;
 use Closure;
 
-/** Platba přišla a úsporný režim skončil; ne, když ho dál drží strop útraty. */
+/** Platba přišla a úsporný režim skončil; ne, když platí dál z jiného důvodu. */
 final readonly class RestoredNotice implements ArrearsNotice
 {
     public const string NAME = 'restored';

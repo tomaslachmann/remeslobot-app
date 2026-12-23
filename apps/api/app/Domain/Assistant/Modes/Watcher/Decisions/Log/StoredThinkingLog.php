@@ -16,6 +16,12 @@ use LogicException;
  * Myšlení z `assistant_cues` a `assistant_decisions` pro deník (#197). Podnět patří k tahu, který ho vzal
  * (`turn_id`), rozhodnutí k tahu, který jím skončil. Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
  *
+ * Dny se počítají výrazem nad `created_at`, takže dotaz projde rozhodnutí celé firmy (index tabulky začíná subjektem).
+ * Pro pilot to stačí: rozhodnutí je nejvýš tolik, kolik za den dovolí stropy tahů. Index nad dnem v pásmu firmy by
+ * musel pásmo znát; až bude výpis pomalý, patří sem index `(company_id, created_at)` a rozsah okamžiků místo dne.
+ *
+ * TODO(#298): rozhodnutí o vymazaném člověku se tu ukazují dál (ID, druh, důvod); výmaz a retence rozhodnutí.
+ *
  * @phpstan-import-type Decision from ThinkingLog
  */
 final readonly class StoredThinkingLog implements ThinkingLog

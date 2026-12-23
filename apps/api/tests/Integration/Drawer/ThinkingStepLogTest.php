@@ -45,6 +45,7 @@ use Tests\Support\Rules;
  * | krok z rozhovoru (tah bez podnětu a rozhodnutí) | `thinking` chybí |
  * | den: jednala, mlčela, mlčela, podívá se znovu | jeden řádek: zvažovala 4×, mlčela 3×; rozbalí se na ta tři od nejnovějšího |
  * | „podívám se znovu zítra“ | počítá se do dne, kdy rozhodla, ne do zítřka |
+ * | mlčení s důvodem `no_decision` (tah skončil bez rozhodnutí) nebo `other` | počítá se do „mlčela“ jako každé jiné |
  * | mlčení nad zakázkou / nad firmou | místnost a člověk zákazníka zakázky / bez místnosti |
  * | den, kdy jen jednala | řádek s mlčením 0×, bez rozbalení |
  * | den bez zvažování | řádek nemá |
@@ -182,7 +183,7 @@ it('den, kdy Bára jen jednala, má řádek bez mlčení; den bez zvažování �
     [, $proposal] = thinkingStep($this, $acted = thinkingTurn($this->firm, $this->room));
     thinkingDecision($this->firm, $this->room, DecisionKind::Acted, DecisionReason::Other, turn: $acted, proposalId: $proposal);
     $this->travelTo(Appointments::at('2026-11-12 10:00'));
-    thinkingDecision($this->firm, $this->room, DecisionKind::Silent, DecisionReason::AlreadyHandled);
+    thinkingDecision($this->firm, $this->room, DecisionKind::Silent, DecisionReason::NoDecision);
 
     $all = silentDays($this)->assertOk();
     $first = silentDays($this, ['limit' => 2])->assertOk();

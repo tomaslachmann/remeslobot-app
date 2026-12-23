@@ -85,6 +85,8 @@ function AccessRowView({ row, busy, available, denied, onToggle }: Pick<ViewProp
   const showSwitch = on || available;
   const notes = [module.sees(assistant), module.hidden];
   if (grant.state === 'revoked') notes.push(module.without(assistant));
+  // Povolení systému telefonu po vypnutí zůstává (UC-4 v #82); druh bez něj (`permission`) o něm nemluví.
+  if (grant.state === 'revoked' && module.permission !== undefined) notes.push(texts.alsoInPhoneSettings);
   if (!showSwitch) notes.push(texts.turnOnImpossible);
 
   return (

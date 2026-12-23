@@ -39,7 +39,6 @@ use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessageCommand;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReleaseAppointment\ReleaseAppointmentCommand;
-use App\Domain\Proposals\Commands\SettleInvoiceReminder\SettleInvoiceReminderCommand;
 use App\Domain\Proposals\Commands\ReleaseLostCollision\ReleaseLostCollisionCommand;
 use App\Domain\Proposals\Commands\RememberCustomerNote\RememberCustomerNoteCommand;
 use App\Domain\Proposals\Commands\RemoveBankAccount\RemoveBankAccountCommand;
@@ -56,6 +55,7 @@ use App\Domain\Proposals\Commands\SetDefaultBankAccount\SetDefaultBankAccountCom
 use App\Domain\Proposals\Commands\SetHomeBase\SetHomeBaseCommand;
 use App\Domain\Proposals\Commands\SetMemberWorkingHours\SetMemberWorkingHoursCommand;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
+use App\Domain\Proposals\Commands\SettleInvoiceReminder\SettleInvoiceReminderCommand;
 use App\Domain\Proposals\Commands\SetTradeAndRegion\SetTradeAndRegionCommand;
 use App\Domain\Proposals\Commands\SetTradesmanAddress\SetTradesmanAddressCommand;
 use App\Domain\Proposals\Commands\SetTradesmanSalutation\SetTradesmanSalutationCommand;

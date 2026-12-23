@@ -43,7 +43,7 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
 
     private const string PAID = 'Doklad tím bude uhrazený.';
 
-    public function __construct(private Actions $actions, private Proposals $proposals) {}
+    public function __construct(private Actions $actions) {}
 
     /**
      * Klíč zápisu platby ze zprávy řemeslníka: totéž řečené jednou se zapíše jednou.
@@ -113,7 +113,8 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
     {
         /** @var array{document_id: string, amount: int|null, told_at: string|null, message_id: string} $input */
         $input = $command->input;
-        $toldAt = $input['told_at'] ?? $this->proposals->answeredAt($command->proposalId)?->utc()->toAtomString();
+        // Návrhy z kontejneru až tady: registr příkazů je jejich závislost, v konstruktoru by vznikl kruh.
+        $toldAt = $input['told_at'] ?? app(Proposals::class)->answeredAt($command->proposalId)?->utc()->toAtomString();
 
         return $this->actions->run($actor, new RecordManualPayment($input['document_id'], $input['amount'], $toldAt), self::key($input));
     }

@@ -16,6 +16,7 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /** Hranice kontaktů: žádný seznam hashů ani klíč kolegy nesmí do aplikace. */
 final class Contacts
@@ -83,10 +84,43 @@ final class Contacts
         return DB::table('contact_privacy')->where('company_id', CompanyContext::active())->where('user_id', $userId);
     }
 
+    /** @internal Výslovně označí číslo člena jako soukromé; `false`, když už označené bylo. */
+    public static function markPrivate(string $userId, string $hmac): bool
+    {
+        return DB::table('contact_privacy')->insertOrIgnore([
+            'id' => (string) Str::uuid7(), 'company_id' => CompanyContext::active(), 'user_id' => $userId, 'hmac' => $hmac,
+        ]) > 0;
+    }
+
     /** @internal Jednorázové otázky člena u soukromého zákazníka. */
     public static function questions(string $userId): Builder
     {
         return DB::table('contact_questions')->where('company_id', CompanyContext::active())->where('user_id', $userId);
+    }
+
+    /** @internal Zprávy z čísel, u kterých se Bára řemeslníka ptá, jestli jsou zákazníci (#238); od nejstarší. */
+    public static function held(): Builder
+    {
+        return DB::table('contact_held_messages')->where('company_id', CompanyContext::active())->orderBy('id');
+    }
+
+    /** Zprávy zadržené z čísla `$number` (E.164), od nejstarší. */
+    public static function heldAt(string $number): Builder
+    {
+        return self::held()->where('phone', $number);
+    }
+
+    /**
+     * Zprávy zadržené z téhož čísla jako zpráva `$heldId`, od nejstarší; prázdné, když už zadržená není.
+     *
+     * @return list<object{phone: string, channel: string, provider: string, provider_message_id: string, body: string, conversation_key: string|null}>
+     */
+    public static function heldWith(string $heldId): array
+    {
+        /** @var list<object{phone: string, channel: string, provider: string, provider_message_id: string, body: string, conversation_key: string|null}> $held */
+        $held = self::held()->whereIn('phone', self::held()->reorder()->where('id', $heldId)->select('phone'))->get()->all();
+
+        return $held;
     }
 
     /**
@@ -167,7 +201,7 @@ final class Contacts
     public static function forgetPerson(ActionContext $context, string $userId, Person $person, array $personIds): void
     {
         if (self::hashes($userId)->exists() || self::privacy($userId)->exists()) {
-            $hashes = [...self::personHashes($userId, $person), ...self::unverifiedHashes($userId, $personIds)];
+            $hashes = self::hashed($userId, self::numbersToErase($person, $personIds));
             self::hashes($userId)->whereIn('hmac', $hashes)->delete();
             self::privacy($userId)->whereIn('hmac', $hashes)->delete();
         }
@@ -183,28 +217,53 @@ final class Contacts
      */
     public static function personHashes(string $userId, Person $person): array
     {
-        $keys = app(ContactKeys::class);
+        return self::hashed($userId, self::numbers($person));
+    }
+
+    /** @return list<string> telefonní čísla člověka v E.164 */
+    public static function numbers(Person $person): array
+    {
         /** @var list<string> $numbers */
         $numbers = $person->identifiers()->where('type', 'phone')->pluck('value_normalized')->all();
 
-        return array_map(fn (string $number) => $keys->hash($userId, $number), $numbers);
+        return $numbers;
+    }
+
+    /**
+     * Všechna čísla člověka k výmazu: jeho i neověřená, která uvedl on nebo někdo z `$personIds`.
+     *
+     * @param  list<string>  $personIds  člověk a všichni, kteří se do něj sloučili
+     * @return list<string>
+     */
+    public static function numbersToErase(Person $person, array $personIds): array
+    {
+        return array_values(array_unique([...self::numbers($person), ...self::unverifiedNumbers($personIds)]));
+    }
+
+    /**
+     * @param  list<string>  $numbers
+     * @return list<string>
+     */
+    private static function hashed(string $userId, array $numbers): array
+    {
+        return array_map(fn (string $number) => app(ContactKeys::class)->hash($userId, $number), $numbers);
     }
 
     /**
      * @param  list<string>  $personIds
      * @return list<string>
      */
-    private static function unverifiedHashes(string $userId, array $personIds): array
+    private static function unverifiedNumbers(array $personIds): array
     {
-        $hashes = [];
+        $numbers = [];
         foreach (Person::query()->whereIn('id', $personIds)->get() as $person) {
             $number = $person->unverified_contacts['phone'] ?? null;
             if ($number !== null) {
-                $hashes[] = app(ContactKeys::class)->hash($userId, $number);
+                $numbers[] = $number;
             }
         }
 
-        return $hashes;
+        return $numbers;
     }
 
     /** Má člen některé číslo člověka výslovně označené jako soukromé? */

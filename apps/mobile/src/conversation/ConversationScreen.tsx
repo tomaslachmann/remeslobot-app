@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AccountDeletionStrip } from '@/account/deletion/AccountDeletionStrip';
 import { OpenDocumentPdf } from '@/documents/pdf/OpenDocumentPdf';
+import { PhoneContactName } from '@/contacts/name/PhoneContactName';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import { detailHref } from '@/calendar/detail/detailKinds';
 import type { DetailRequest } from '@/calendar/detail/detailModule';
@@ -29,6 +30,7 @@ import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
 import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
+import type { RoomOpening } from './proposals/conversationProposals';
 import { issuedDocumentsOf } from './proposals/issued/issuedDocuments';
 import { AttachedCard } from './proposals/reply/AttachedCard';
 import { useCardReply } from './proposals/reply/useCardReply';
@@ -124,13 +126,16 @@ function Conversation({ userId, companyId }: Props) {
 
     return document === undefined ? null : <OpenDocumentPdf companyId={companyId} documentId={document.id} title={document.title} />;
   };
+  const contactName = (phone: string) => <PhoneContactName phone={phone} companyId={companyId} />;
   const thinkingNow = showsThinking(rows);
   const quietState = thinkingNow ? 'thinkingBelow' : 'silent';
   // Věta z bloku (rychlá odpověď, „Shrň mi den“) teď odejít nesmí ani tehdy, když Bára přemýšlí; psát do lišty jde dál.
   const replyActions = { ...quickReplies, busy: quickReplies.busy || thinkingNow };
   const router = useRouter();
   // `navigate`, ne `push`: druhé ťuknutí rukavicí neotevře tutéž místnost podruhé a „Zpět k Báře“ vede rovnou sem.
-  const openRoom = (room: string) => router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room } });
+  // „Napíšu sám“ z karty (#184) otevře tutéž místnost s `write=1`: pole pro zprávu má hned kurzor.
+  const openRoom = (room: string, opening?: RoomOpening) =>
+    router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room, ...(opening?.writing ? { write: '1' } : {}) } });
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
   const openPerson = (person: string) => router.navigate(personHref(companyId, person));
@@ -197,7 +202,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocolLink, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocolLink, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf, contactName })}
                 extraData={replyActions.busy}
                 ListHeaderComponent={
                   previous ? (

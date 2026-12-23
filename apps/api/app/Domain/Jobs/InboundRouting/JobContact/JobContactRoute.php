@@ -34,12 +34,11 @@ final readonly class JobContactRoute implements InboundRoute
 
     public function customersOf(string $personId): array
     {
-        return Job::query()
+        return array_values(Job::query()
             ->whereHas('contacts', fn (Builder $contacts) => $contacts->where('person_id', $personId))
             ->distinct()
             ->get(['customer_person_id'])
             ->map(fn (Job $job): string => $job->customer_person_id)
-            ->values()
-            ->all();
+            ->all());
     }
 }

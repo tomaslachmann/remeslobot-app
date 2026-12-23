@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\FollowUp;
 
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Proposals\Proposal;
@@ -34,16 +33,20 @@ final readonly class UnrelayedAnswer
 
     public function __construct(private NoticeOnce $notices, private AssistantPersonas $personas, private CustomerFollowUp $followUps) {}
 
-    /** Řekne řemeslníkovi do místnosti `$roomId`, že odpověď na kartu `$proposal` zákazníkovi nepředala kvůli `$obstacle`. */
-    public function tell(string $companyId, Proposal $proposal, string $roomId, string $obstacle): void
+    /**
+     * Řekne řemeslníkovi do místnosti `$roomId`, že odpověď na kartu `$proposal` nepředala kvůli `$obstacle`.
+     *
+     * @param  list<string>  $writers  kdo ji nedostal, když k věci psala kontaktní osoba ({@see CustomerFollowUp::writerNames()}); jinak zákazník
+     */
+    public function tell(string $companyId, Proposal $proposal, string $roomId, string $obstacle, array $writers): void
     {
-        $this->notices->raise($companyId, RoomSubject::NAME, $roomId, "proposal:{$proposal->id}:answer_not_relayed", fn (): string => $this->text($proposal, $obstacle, $this->personas->of($companyId)->tradesmanAddress));
+        $this->notices->raise($companyId, RoomSubject::NAME, $roomId, "proposal:{$proposal->id}:answer_not_relayed", fn (): string => $this->text($proposal, $obstacle, $writers, $this->personas->of($companyId)->tradesmanAddress));
     }
 
-    private function text(Proposal $proposal, string $obstacle, TradesmanAddress $address): string
+    /** @param  list<string>  $writers */
+    private function text(Proposal $proposal, string $obstacle, array $writers, TradesmanAddress $address): string
     {
-        // Komu odpověď neodešla: kdo k věci psal, i kontaktní osoba (#137); jinak zákazník.
-        $who = implode(' ani ', $this->followUps->writerNames($proposal, AssistantMode::Customer)) ?: ($this->followUps->customerName($proposal) ?? 'Zákazník');
+        $who = $writers === [] ? $this->followUps->customerName($proposal) ?? 'Zákazník' : implode(' ani ', $writers);
 
         return $address->pick(...self::ANSWER)." odpověď „{$proposal->answerWords()}“ se mi nepodařilo předat. {$who} se to ode mě nedozví: ".$address->pick(...(self::WHY[$obstacle] ?? self::UNKNOWN));
     }

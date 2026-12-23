@@ -21,7 +21,7 @@ use LogicException;
  *
  * @phpstan-import-type Stored from Extraction
  *
- * @phpstan-type Envelope array{source: string, author: string, received_at: string, body: string, quarantine?: Stored, status?: string, to?: array{contact_person: array{name?: string, person_id: string}}}
+ * @phpstan-type Envelope array{source: string, author: string, received_at: string, body: string, quarantine?: Stored, status?: string, to?: array{name?: string, person_id: string}}
  */
 final class HistoryEnvelope
 {
@@ -45,7 +45,7 @@ final class HistoryEnvelope
         return [
             'source' => $message->channel,
             'author' => $message->author_kind->value,
-            ...($contact === null ? [] : ['to' => ['contact_person' => [...($contact->display_name === null ? [] : ['name' => $contact->display_name]), 'person_id' => $contact->id]]]),
+            ...($contact === null ? [] : ['to' => [...($contact->display_name === null ? [] : ['name' => $contact->display_name]), 'person_id' => $contact->id]]),
             // V pásmu firmy jako `today` (#663): zpráva po půlnoci místního času má datum dalšího dne.
             'received_at' => IsoTimeRange::instantIn(self::time($message->created_at), $timezone),
             'body' => $message->body,

@@ -136,9 +136,9 @@ final readonly class CustomerFollowUp
         if ($contacts === []) {
             return [];
         }
-        $names = Person::query()->with('identifiers')->whereIn('id', $contacts)->orderBy('id')->get()->map(fn (Person $person): string => $person->shownName() ?? 'kontaktní osoba')->values()->all();
+        $names = Person::query()->with('identifiers')->whereIn('id', $contacts)->orderBy('id')->get()->map(fn (Person $person): string => $person->shownName() ?? 'Kontaktní osoba')->all();
 
-        return in_array($customer, $authors, true) ? [$this->customerName($proposal) ?? 'Zákazník', ...$names] : $names;
+        return [...(in_array($customer, $authors, true) ? [$this->customerName($proposal) ?? 'Zákazník'] : []), ...array_values($names)];
     }
 
     /** Proč navazující tah nevznikne (věta pro Báru, aby to řemeslníkovi řekla po pravdě); `null` = vznikne. */

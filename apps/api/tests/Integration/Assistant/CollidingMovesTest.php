@@ -109,7 +109,7 @@ it('dva termíny: jedna karta se dvěma návrhy po návratu, každý jiný den; 
         ->and($cards[0]->requires_signature)->toBeFalse()
         ->and(MoveAppointmentsCommand::appointmentIds($cards[0]->payload['command']['input']))->toBe([$first, $second])
         ->and(($this->offered)($cards[0]))->toBe(['2026-11-16T08:00', '2026-11-18T08:00'])
-        ->and($cards[0]->payload['text'])->toContain('místo středa 11. 11. v 9:00 navrhnu pondělí 16. 11. v 8:00')->toContain('navrhnu středa 18. 11. v 8:00')
+        ->and($cards[0]->payload['text'])->toContain('teď středa 11. 11. v 9:00, navrhnu pondělí 16. 11. v 8:00')->toContain('navrhnu středa 18. 11. v 8:00')
         ->and($result)->toContain('Navrhla jsem jejich přesun, zatím se nic nezměnilo')->toContain($cards[0]->id)
         ->and($this->scene->load($first)->state)->toBe(AppointmentState::Agreed)
         ->and(($this->movedTo)($first))->toBeNull()

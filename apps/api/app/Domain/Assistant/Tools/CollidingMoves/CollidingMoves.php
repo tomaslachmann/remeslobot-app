@@ -117,7 +117,7 @@ final readonly class CollidingMoves
             [$item, $start] = $offer;
             $items[] = $item;
             $days[] = (string) $timezone->localDate($start);
-            $rows[] = "{$who}: místo {$was} navrhnu ".SpokenTime::of($start, $timezone);
+            $rows[] = "{$who}: teď {$was}, navrhnu ".SpokenTime::of($start, $timezone);
         }
 
         return [$items, $rows, $left];

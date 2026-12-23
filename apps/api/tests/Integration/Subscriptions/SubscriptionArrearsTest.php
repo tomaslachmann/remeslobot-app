@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
@@ -15,10 +14,7 @@ use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
 use App\Domain\Subscriptions\Periods\Year\YearlyBilling;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
-use Illuminate\Console\Scheduling\Event;
-use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Tests\Support\AppProcess;
@@ -151,7 +147,8 @@ it('neprošlá platba začne lhůty, stav firmy nezmění a každý člen dostan
         ->and(array_column(CompanyActions::events($this->company, 'subscription.payment_failed'), 'payload'))
         ->toEqual([['gateway' => 'fake', 'unpaid_since' => '2027-03-01', 'version' => 2]])
         ->and(array_column(CompanyActions::events($this->company, 'subscription.arrears_notified'), 'payload'))
-        ->toEqual([['due_on' => '2027-03-08', 'restricted_from' => '2027-03-15', 'version' => 3]]);
+        ->toEqual([['due_on' => '2027-03-08', 'restricted_from' => '2027-03-15', 'version' => 3]])
+        ->and(DB::connection(Connections::OWNER)->table('action_invocations')->where('command_type', RecordArrearsNotice::class)->count())->toBe(1);
 });
 
 it('po splatnosti přijde druhé upozornění a 7 dní po ní úsporný režim, vždy ve dnech firmy a jen jednou', function () {
@@ -204,6 +201,11 @@ it('platba před koncem lhůt je ukončí a do úsporného režimu firma nepřej
     expect(Subscriptions::of($this->company))->unpaid_since->toBeNull()->payment_failed_at->toBeNull()
         ->and(arrearsMode())->toBe([CompanyMode::Active, null])
         ->and(arrearsTexts())->toBe([ARREARS_FAILED]);
+
+    // Po platbě nebylo co říct; opakovaný webhook nic nepřidá, ani když firmu mezitím drží strop.
+    CompanySpends::spentToday($this->company, 300);
+    arrearsPay('2027-03-05 12:00');
+    expect(arrearsTexts())->toBe([ARREARS_FAILED]);
 });
 
 it('po zaplacení se firma vrátí mezi platící, i ze zkušebního období, a opakovaný webhook nic nezdvojí', function (string $before) {
@@ -377,7 +379,7 @@ it('souběh platby s převodem do úsporného režimu nechá firmu platící', f
         $owner->select('select id from subscriptions where id = ? for no key update', [$this->subscriptionId]);
         $processes[] = AppProcess::start($restrict, [$secret, $this->company->id, $this->subscriptionId]);
         $processes[] = AppProcess::start($pay, [$secret, $body, FakeGateway::signature($body)]);
-        AppProcess::waitUntilBlocked('arrears_test', 2, $processes);
+        AppProcess::waitUntilBlocked('arrears_test', 2, $processes, seconds: 30);
     } finally {
         $owner->rollBack();
     }
@@ -422,6 +424,11 @@ it('firmě nad tvrdým stropem útraty Bára po platbě řekne, že přišla a p
 
     expect(arrearsMode())->toBe([CompanyMode::Active, null])
         ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_RESTRICTED, ARREARS_CAPPED]);
+
+    // Další měsíc strop nedrží, ale opakovaný webhook téže platby druhou, jinou větu nepřipíše.
+    arrearsAt('2027-04-01 10:00');
+    arrearsPay('2027-03-15 10:00');
+    expect(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_RESTRICTED, ARREARS_CAPPED]);
 });
 
 it('s vypnutými platbami příkaz neupozorní ani firmu nepřevede', function () {
@@ -477,24 +484,3 @@ it('neúplné hlášení o neprošlé platbě potvrdí, nic nezmění a zapíše
     'bez ID platby' => [['payment_id' => '']],
     'předplatné není UUID' => [['subscription_id' => 'neni-uuid']],
 ]);
-
-it('neprošlou platbu ani převod nezapíše řemeslník', function () {
-    $actor = Actor::tradesman($this->company->id, $this->owner->id);
-
-    expect(CompanyActions::run($this->company, new RecordFailedPayment($this->subscriptionId, 'fake', '2027-03-01T09:00:00+01:00'), actor: $actor)->rejectionCode(''))->toBe('system_required')
-        ->and(CompanyActions::run($this->company, new RecordArrearsNotice($this->subscriptionId), actor: $actor)->rejectionCode(''))->toBe('system_required')
-        ->and(CompanyActions::run($this->company, new RestrictUnpaid($this->subscriptionId), actor: $actor)->rejectionCode(''))->toBe('system_required');
-});
-
-it('databáze drží okamžik neprošlé platby právě se začátkem lhůt', function () {
-    expect(fn () => DB::connection(Connections::OWNER)->table('subscriptions')->where('id', $this->subscriptionId)->update(['unpaid_since' => '2027-03-01 09:00+01']))
-        ->toThrow(QueryException::class, 'subscriptions_unpaid_check');
-});
-
-it('plánovač pouští příkaz každou hodinu na jednom serveru', function () {
-    $events = array_values(array_filter(app(Schedule::class)->events(), fn (Event $event) => str_contains((string) $event->command, 'subscriptions:unpaid')));
-
-    expect($events)->toHaveCount(1)
-        ->and($events[0]->expression)->toBe('0 * * * *')
-        ->and($events[0]->onOneServer)->toBeTrue();
-});

@@ -14,6 +14,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
+use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
 use App\Domain\Subscriptions\Arrears\Arrears;
 use App\Domain\Subscriptions\Arrears\ArrearsNotices;
 use App\Domain\Subscriptions\Events\PeriodPaid;
@@ -69,7 +70,8 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
             throw new Rejection('payment_currency_mismatch', 'Platba je v jiné měně než předplatné.');
         }
 
-        $timezone = Company::current()->timezone;
+        $company = Company::current();
+        $timezone = $company->timezone;
         $paidAt = CarbonImmutable::parse($this->paidAt);
         if ($this->amount !== PriceWithVat::of($period->price(PaymentSettings::monthlyPrice()), $timezone->localDate($paidAt))) {
             throw new Rejection('payment_amount_mismatch', 'Zaplacená částka neodpovídá ceně období.');
@@ -100,7 +102,10 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
 
         $restored = $cleared && SwitchReducedMode::leave(ArrearsNotices::REASON, to: CompanyMode::Active)->handle($context)['switched'] === true;
 
-        return ['restored' => $restored, 'arrears_ended' => $notified && $cleared, 'version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
+        // Jestli po platbě říct větu, se rozhodne jednou tady: opakovaný webhook to podle pozdějšího stavu nezmění.
+        $announce = $notified && $cleared && ($restored || app(ReducedModeInEffect::class)->for($company->id));
+
+        return ['restored' => $restored, 'announce' => $announce, 'version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
     }
 
     /**

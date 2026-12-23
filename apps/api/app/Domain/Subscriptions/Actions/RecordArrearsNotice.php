@@ -36,7 +36,7 @@ final readonly class RecordArrearsNotice implements Action, AlwaysConfirm, Conce
         }
         $subscription = LockedAggregate::find(Subscription::class, $this->subscriptionId);
         $now = CarbonImmutable::now();
-        if ($subscription->arrears_notified_at !== null || $subscription->unpaid_since?->lessThanOrEqualTo($now) !== true) {
+        if (! Arrears::awaitsNotice($subscription, $now)) {
             return ['notified' => false, 'version' => $subscription->version];
         }
 

@@ -40,6 +40,12 @@ final readonly class Arrears
         return new self($subscription->id, $since, $dueOn, $dueOn->plusDays(self::GRACE_DAYS));
     }
 
+    /** Jestli nezaplacení už začalo a lhůty ještě čekají na první upozornění. */
+    public static function awaitsNotice(Subscription $subscription, CarbonImmutable $now): bool
+    {
+        return $subscription->arrears_notified_at === null && $subscription->unpaid_since?->lessThanOrEqualTo($now) === true;
+    }
+
     /**
      * Od kdy je předplatné nezaplacené, když platba neprošla `$failed`: nejdřív po konci toho, co má firma zaplacené
      * nebo zdarma. Jediná definice pro neprošlou i přijatou platbu, výsledek proto nezávisí na pořadí webhooků.

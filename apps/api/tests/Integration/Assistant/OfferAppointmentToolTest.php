@@ -210,6 +210,19 @@ it('lhůta ve zprávě je ta, kterou termín dostal podržením, ne ta z doby, k
         ->and(askedOutbound($this)[0]->body)->toEndWith("?\nTermín prosím potvrďte nejpozději ve středu 11. listopadu ve 12:00.");
 });
 
+it('nabídka na zítřejší ráno: zákazník má potvrdit do 18:00 den předem, a když už to nejde, do začátku termínu', function (string $approved, string $deadline) {
+    askedTurn($this);
+    Outbound::at($approved);
+
+    askedApprove($this);
+
+    expect(askedOutbound($this)[0]->body)->toEndWith("?\nTermín prosím potvrďte nejpozději {$deadline}.");
+})->with([
+    'úterý 10:00' => ['2026-11-10 10:00', 'v úterý 10. listopadu v 18:00'],
+    'úterý 17:00' => ['2026-11-10 17:00', 've středu 11. listopadu v 9:00'],
+    'úterý 19:00' => ['2026-11-10 19:00', 've středu 11. listopadu v 9:00'],
+]);
+
 it('zakázka se dvěma nabídnutými časy: každá zpráva nese lhůtu svého času', function () {
     $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
     Outbound::at('2026-11-10 14:00');

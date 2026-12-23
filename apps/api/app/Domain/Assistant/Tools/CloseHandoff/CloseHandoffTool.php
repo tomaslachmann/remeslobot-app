@@ -219,12 +219,12 @@ final readonly class CloseHandoffTool implements TurnTool
             return '';
         }
         $customer = RoomCustomer::of($written[0]->room_id);
-        $contacts = Person::query()->with('identifiers')->whereIn('id', array_filter(array_column($written, 'author_person_id'), fn (?string $id): bool => ! in_array($id, [null, $customer], true)))->orderBy('id')->get()->all();
+        $contacts = Person::query()->with('identifiers')->whereIn('id', array_filter(array_map(fn (RoomMessage $message): ?string => $message->author_person_id, $written), fn (?string $id): bool => ! in_array($id, [null, $customer], true)))->orderBy('id')->get()->all();
         $people = implode('', array_map(self::contactIs(...), $contacts));
         if (! array_any($written, fn (RoomMessage $message): bool => in_array($message->author_person_id, [null, $customer], true))) {
             return $people;
         }
-        $messages = app(CustomerMessages::class)->ofIds(array_column($written, 'id'));
+        $messages = app(CustomerMessages::class)->ofIds(array_map(fn (RoomMessage $message): string => $message->id, $written));
 
         return sprintf(self::CUSTOMER, $customer).$people.sprintf(self::MESSAGES, json_encode(
             array_values(array_filter(array_map(fn (RoomMessage $message): ?array => ($messages[$message->id] ?? null)?->forModel(), $written))),

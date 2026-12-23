@@ -18,6 +18,7 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -122,6 +123,8 @@ beforeEach(function () {
 
         return $message->id;
     };
+    // Komu zpráva jde, jedním pravidlem s odesláním: zpráva zákazníkovi odpovídá na jeho poslední zprávu, jí na její.
+    $this->recipient = fn (RoomMessage $message): ?string => Addressee::recipient($this->company->id, $message->room_id, $message->reply_to_id)->personId;
     $this->input = fn (string $personId): string => ($this->in)(fn () => RoomMessage::query()->where('author_person_id', $personId)->where('direction', 'inbound')->orderByDesc('id')->firstOrFail()->id);
     $this->person = fn (string $id): Person => ($this->in)(fn () => Person::query()->with('identifiers')->findOrFail($id));
     $this->phones = fn (): array => array_column(Outbound::sms(), 'phone');
@@ -222,14 +225,14 @@ it('psal zákazník i ona: samo nejde nic, výsledek nese obě zprávy a Bára n
     Outbound::dispatch('2026-11-09 10:10');
     $sent = [];
     foreach (WriteCustomerScene::sent($this->scene) as $message) {
-        $sent[] = [$message->room_id, $message->reply_to_id];
+        $sent[] = [$message->room_id, ($this->recipient)($message)];
     }
 
     expect($results[0][0])->toContain(CustomerFollowUp::BOTH_WROTE)
         ->toContain('Kdy přijedete?')->toContain('Kolik mám zaplatit?')
         ->toContain("Zákazník: person_id: {$this->scene->customerId}")
         ->toContain("Kontaktní osoba: Jana Nováková, person_id: {$this->contact}")
-        ->and($sent)->toBe([[$this->room, ($this->input)($this->contact)], [$this->room, null]])
+        ->and($sent)->toBe([[$this->room, $this->contact], [$this->room, $this->scene->customerId]])
         ->and(array_slice(($this->phones)(), 1))->toEqualCanonicalizing([RELAY_CONTACT, RELAY_CUSTOMER])
         ->and(collect(Outbound::sms())->slice(1)->firstWhere('phone', RELAY_CONTACT)['text'])->toContain(RELAY_TEXT)
         ->and(collect(Outbound::sms())->slice(1)->firstWhere('phone', RELAY_CUSTOMER)['text'])->toContain(RELAY_OTHER);
@@ -316,7 +319,7 @@ it('čekající zpráva zastaví další jen témuž příjemci', function (stri
     expect($same[0][0])->toContain(RELAY_TEXT)->and($same[0][1])->toBeTrue()
         ->and($other[0][1])->toBeFalse()
         ->and($sent)->toHaveCount(1)
-        ->and($sent[0]->reply_to_id)->toBe($second === 'ona' ? ($this->input)($this->contact) : null);
+        ->and(($this->recipient)($sent[0]))->toBe($people[$second]);
 })->with(['čeká zpráva jí' => ['ona', 'zákazník'], 'čeká zpráva zákazníkovi' => ['zákazník', 'ona']]);
 
 it('nedoručená zpráva jde jinudy jen tomu, komu šla', function (string $for, string $to, bool $goes) {
@@ -326,14 +329,13 @@ it('nedoručená zpráva jde jinudy jen tomu, komu šla', function (string $for,
     foreach ($people as $name => $person) {
         People::run($this->company, new AddPersonIdentifier($person, 'email', $name === 'ona' ? 'jana@example.cz' : 'novak@example.cz'));
     }
-    $contactInput = ($this->input)($this->contact);
-    $failed = ($this->undelivered)($for === 'ona' ? $contactInput : null);
+    $failed = ($this->undelivered)($for === 'ona' ? ($this->input)($this->contact) : null);
 
     [$result] = ($this->ask)([($this->write)(['person_id' => $people[$to], 'resend' => $failed, 'channel' => 'email'])]);
     $emails = array_values(array_filter(Outbound::outgoing($this->company, $this->room), fn (RoomMessage $message) => $message->channel === 'email'));
 
     expect($result[1])->toBe(! $goes)
-        ->and(array_map(fn (RoomMessage $message) => $message->reply_to_id, $emails))->toBe($goes ? [$for === 'ona' ? $contactInput : null] : []);
+        ->and(array_map($this->recipient, $emails))->toBe($goes ? [$people[$to]] : []);
     if (! $goes) {
         $addressee = ($this->person)($people[$for]);
         expect($result[0])->toBe(sprintf(UndeliveredResend::OTHER_RECIPIENT, "{$addressee->shownName()}, person_id: {$addressee->id}"));

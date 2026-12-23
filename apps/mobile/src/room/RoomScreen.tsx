@@ -7,6 +7,8 @@ import { useRoomUnassign } from './assignment/unassign/useRoomUnassign';
 import { useRoomAssignment } from './assignment/useRoomAssignment';
 import { useRoomComposer } from './composer/useRoomComposer';
 import { useRoomHistory } from './history/useRoomHistory';
+import { apiReplyModeSource } from './replyMode/replyModeSource';
+import { useRoomReplyMode } from './replyMode/useRoomReplyMode';
 import { RoomView } from './RoomView';
 
 type Props = {
@@ -14,13 +16,15 @@ type Props = {
   roomId: string;
   /** Zakázka, na kterou je historie zúžená hned po otevření („Do místnosti“ u zakázky, 25b). */
   jobId: string | null;
+  /** Otevřeno volbou „Napíšu sám“ z karty v rozhovoru (#184): pole pro zprávu má hned kurzor. */
+  writing?: boolean;
 };
 
 /**
  * Obrazovka místnosti se zákazníkem (#183): historie z API s autorem a kanálem u každé zprávy
- * a zúžení na zakázku, psaní zákazníkovi (#184), přiřazení místnosti bez člověka (#477) a jeho vrácení (#479). Pilulka Báry vrátí zpět do rozhovoru.
+ * a zúžení na zakázku, psaní zákazníkovi a „Mluvím jen já“ (#184), přiřazení místnosti bez člověka (#477) a jeho vrácení (#479). Pilulka Báry vrátí zpět do rozhovoru.
  */
-export function RoomScreen({ companyId, roomId, jobId }: Props) {
+export function RoomScreen({ companyId, roomId, jobId, writing = false }: Props) {
   const router = useRouter();
   const { api, newUuid } = useServices();
   const { state, history } = useRoomHistory(companyId, roomId, jobId);
@@ -43,6 +47,8 @@ export function RoomScreen({ companyId, roomId, jobId }: Props) {
     if (returnedId === roomId && state.jobId !== null) history.narrow(null);
     else history.load();
   });
+  const replyModeSource = useMemo(() => apiReplyModeSource(api, companyId, roomId), [api, companyId, roomId]);
+  const replyMode = useRoomReplyMode(state.room, replyModeSource, newUuid, history.refreshRoom);
   const [now] = useState(() => new Date());
 
   return (
@@ -51,6 +57,8 @@ export function RoomScreen({ companyId, roomId, jobId }: Props) {
       composer={composer}
       assignment={assignment}
       unassign={unassign}
+      replyMode={replyMode}
+      writing={writing}
       now={now}
       // Během požadavku se z místnosti neodchází, ať je výsledek nebo neúspěch vidět a text se neztratí.
       onBack={() => {

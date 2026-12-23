@@ -13,7 +13,7 @@ use App\Support\Time\TimeRange;
 
 /**
  * Čas, který vybírá parťák nebo zákazník přes odkaz, jen z kalendáře (že začíná až od nejdřívějšího
- * začátku podle lhůty na potvrzení, hlídá předem {@see HoldDeadline::confirmBy()}):
+ * začátku podle lhůty na potvrzení, hlídá předem {@see HoldDeadline::requireOfferable()}):
  * - má délku, kterou určuje druh (zaměření z nastavení firmy);
  * - leží ve volném okně člena. Okna se počítají jen proti domluveným termínům: čekající
  *   podržení se navzájem neblokují (rozhodnutí 3), srážku řeší otázka řemeslníkovi.

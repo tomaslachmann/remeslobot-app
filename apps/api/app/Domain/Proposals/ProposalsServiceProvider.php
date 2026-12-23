@@ -38,6 +38,7 @@ use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Commands\MergePersons\MergePersonsCommand;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessageCommand;
+use App\Domain\Proposals\Commands\PhoneContact\PhoneContactCommand;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReleaseAppointment\ReleaseAppointmentCommand;
@@ -49,6 +50,7 @@ use App\Domain\Proposals\Commands\ResendDocument\ResendDocumentCommand;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\RestoreAccount\RestoreAccountCommand;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
+use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
@@ -58,6 +60,7 @@ use App\Domain\Proposals\Commands\SetCompanyWorkingHours\SetCompanyWorkingHoursC
 use App\Domain\Proposals\Commands\SetDefaultBankAccount\SetDefaultBankAccountCommand;
 use App\Domain\Proposals\Commands\SetHomeBase\SetHomeBaseCommand;
 use App\Domain\Proposals\Commands\SetMemberWorkingHours\SetMemberWorkingHoursCommand;
+use App\Domain\Proposals\Commands\SetOverageCap\SetOverageCapCommand;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
 use App\Domain\Proposals\Commands\SettleInvoiceReminder\SettleInvoiceReminderCommand;
 use App\Domain\Proposals\Commands\SetTradeAndRegion\SetTradeAndRegionCommand;
@@ -87,6 +90,7 @@ use App\Domain\Proposals\PersonErasure\ProposalsErasureStep;
 use App\Domain\Proposals\PersonErasure\References\CardReferences;
 use App\Domain\Proposals\PersonErasure\References\Documents\DocumentReference;
 use App\Domain\Proposals\PersonErasure\References\Quotes\QuoteReference;
+use App\Domain\Proposals\PhoneContact\PhoneContactQuestion;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
@@ -112,6 +116,8 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentQuestions;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
+use App\Domain\Proposals\Types\Question\Contents\PhoneContact\PhoneContactCard;
+use App\Domain\Proposals\Types\Question\Contents\PhoneContact\PhoneContactContent;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 use App\Domain\Proposals\Types\Question\Contents\WeekendReminders\WeekendRemindersContent;
 use App\Domain\Proposals\Types\Question\QuestionContent;
@@ -155,10 +161,10 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
         $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, HoldForCustomerCommand::class, OfferedTimeMessageCommand::class, CancelForTradesmanCommand::class, CancelWithoutMessageCommand::class, EndedTimeMessageCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class, EndRuleCommand::class, MergePersonsCommand::class, RecordPaymentCommand::class, SettleInvoiceReminderCommand::class, SetPersonBillingDetailsCommand::class, SetCompanyDetailsCommand::class, SetCompanyDetailsFromRegisterCommand::class, IssueCreditNoteCommand::class, IssueInvoiceCommand::class, ReversePaymentCommand::class, RemoveJobContactCommand::class, AddBankAccountCommand::class, SetDefaultBankAccountCommand::class, RemoveBankAccountCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class, JobSubject::class, NotebookEntrySubject::class, ExportSubject::class], self::SUBJECTS);
-        $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class, SetTradesmanAddressCommand::class, SetHomeBaseCommand::class, CorrectAccountNameFormsCommand::class, SetTradesmanSalutationCommand::class, SignOutDeviceCommand::class, DeleteAccountCommand::class, RestoreAccountCommand::class, DeclineAccessCommand::class, GrantAccessCommand::class], self::COMMANDS);
-        $this->app->tag([SendQuoteCommand::class, WithdrawQuoteCommand::class, DiscountQuoteCommand::class, ResendDocumentCommand::class], self::COMMANDS);
+        $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class, SetTradesmanAddressCommand::class, SetHomeBaseCommand::class, CorrectAccountNameFormsCommand::class, SetTradesmanSalutationCommand::class, SignOutDeviceCommand::class, DeleteAccountCommand::class, RestoreAccountCommand::class, DeclineAccessCommand::class, GrantAccessCommand::class, PhoneContactCommand::class, SetOverageCapCommand::class], self::COMMANDS);
+        $this->app->tag([SendQuoteCommand::class, WithdrawQuoteCommand::class, DiscountQuoteCommand::class, ResendDocumentCommand::class, SendAccountantPackCommand::class], self::COMMANDS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
-        $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionResolutionContent::class, LearningContent::class, AccessOfferContent::class], self::QUESTION_CONTENTS);
+        $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionResolutionContent::class, LearningContent::class, AccessOfferContent::class, PhoneContactContent::class], self::QUESTION_CONTENTS);
 
         $this->app->tag([WrittenReply::class, TemplateReply::class, OwnTextReply::class, EndedTimeNoticeReply::class], self::REPLY_CONTENTS);
 
@@ -171,6 +177,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         // Důvody stažení karty, které Bára má v rozhovoru (#2055); stažení systémem bez člověka (#1717 A3).
         $this->app->tag([CardEditWithdrawal::class, SystemWithdrawal::class, DeviceSignedOutWithdrawal::class], WithdrawalReasons::TAG);
 
+        $this->app->bind(PhoneContactQuestion::class, PhoneContactCard::class);
         $this->app->bind(CustomerPaymentQuestions::class, PaymentQuestions::class);
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);

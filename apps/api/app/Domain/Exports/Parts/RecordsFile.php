@@ -57,6 +57,22 @@ final class RecordsFile
     }
 
     /**
+     * Připojí záznamy, které část skládá sama po dávkách (výčet souborů, #1622); čtou se až při zápisu souboru.
+     *
+     * @param  Closure(): iterable<list<array<string, mixed>>>  $pages
+     */
+    public function addPages(Closure $pages): self
+    {
+        $this->sources[] = function () use ($pages): Generator {
+            foreach ($pages() as $page) {
+                yield array_map(self::encode(...), $page);
+            }
+        };
+
+        return $this;
+    }
+
+    /**
      * Text souboru po dávkách, k zápisu do archivu bez skládání v paměti.
      *
      * @return Generator<int, string>

@@ -73,28 +73,30 @@ it('člověk s dohodou jen pro něj: `autonomy` ukazuje jeho úroveň s `only_fo
         ['area' => 'money', 'level' => 'ask', 'allows' => false],
         ['area' => 'invoice_facts', 'level' => 'ask', 'allows' => false],
         ['area' => 'messages', 'level' => 'ask', 'allows' => false, 'only_for' => $label],
+        ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
     ])->and($mine)->not->toHaveKey('agreements')->not->toHaveKey('agreements_beyond_company')
         ->and(customerRead($scene, "people/{$other->customerId}")['autonomy'])->toBe([
             ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
             ['area' => 'money', 'level' => 'ask', 'allows' => false],
             ['area' => 'invoice_facts', 'level' => 'ask', 'allows' => false],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
+            ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
         ]);
 });
 
-it('nejhorší stav: všechny čtyři oblasti jen pro člověka s dlouhým jménem, `only_for` bez kontaktu, do 500 znaků', function () {
+it('nejhorší stav: všech pět oblastí jen pro člověka s dlouhým jménem, `only_for` bez kontaktu, do 620 znaků', function () {
     $scene = Appointments::scene();
     $name = 'Ing. Mgr. Marie Josefa Nováková-Procházková';
     CompanyActions::run($scene->company, new RunStatement('update persons set display_name = ? where id = ?', [$name, $scene->customerId]));
-    foreach (['appointments', 'money', 'invoice_facts', 'messages'] as $area) {
+    foreach (['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack'] as $area) {
         Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => $area]);
     }
 
     $autonomy = customerRead($scene, "people/{$scene->customerId}")['autonomy'];
 
     expect(array_unique(array_column($autonomy, 'only_for')))->toBe([$name])
-        ->and($autonomy)->toHaveCount(4)
-        ->and(mb_strlen(json_encode($autonomy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)))->toBeLessThanOrEqual(500);
+        ->and($autonomy)->toHaveCount(5)
+        ->and(mb_strlen(json_encode($autonomy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)))->toBeLessThanOrEqual(620);
 });
 
 it('dohody role a skupiny o samostatnosti přebité dohodou člověka nejsou v `agreements`, úroveň je jen v `autonomy`', function () {

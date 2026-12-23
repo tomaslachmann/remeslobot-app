@@ -16,4 +16,10 @@ interface OfferedTimeMessages
      * Proč zpráva neodejde, nebo `null`. `$draft` je text se zástupným místem času, `$text` text z karty.
      */
     public function refusal(string $companyId, string $roomId, string $jobId, CarbonImmutable $startsAt, string $draft, string $text): ?string;
+
+    /**
+     * Věta, dokdy zákazník podržený čas potvrdí (#231), pro zprávu, která odejde v `$sentAt`; `null`, když lhůta do té
+     * doby uplyne.
+     */
+    public function deadlineSentence(string $companyId, string $jobId, CarbonImmutable $startsAt, CarbonImmutable $sentAt): ?string;
 }

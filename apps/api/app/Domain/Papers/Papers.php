@@ -54,18 +54,15 @@ final class Papers
      * Zúží dokumenty na ty, které patří člověku: přímo jeho i u zakázek, kde je zákazníkem. ID sloučeného vede na
      * výsledného.
      *
-     * TODO(#2297): dokumenty sloučeného člověka převede na výsledného krok sloučení, do té doby se čtou i pod jeho ID.
-     *
      * @param  Builder<Paper>  $papers
      * @return Builder<Paper>
      */
     public static function belongingTo(Builder $papers, string $personId): Builder
     {
         $current = PersonMerge::currentId($personId);
-        $ids = [$current, ...PersonMerge::mergedInto($current)];
 
-        return $papers->where(fn (Builder $owned) => $owned->whereIn('person_id', $ids)
-            ->orWhereIn('job_id', Job::query()->whereIn('customer_person_id', $ids)->select('id')));
+        return $papers->where(fn (Builder $owned) => $owned->where('person_id', $current)
+            ->orWhereIn('job_id', Job::query()->where('customer_person_id', $current)->select('id')));
     }
 
     /** @return Builder<Paper> nezahozené dokumenty bez řazení */

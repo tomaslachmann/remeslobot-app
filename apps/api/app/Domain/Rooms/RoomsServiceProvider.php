@@ -31,6 +31,7 @@ use App\Domain\Rooms\Events\MessageReceived;
 use App\Domain\Rooms\Events\MessageScreened;
 use App\Domain\Rooms\Events\RoomAssigned;
 use App\Domain\Rooms\Events\RoomUnassigned;
+use App\Domain\Rooms\HeldMessages\HeldNumberKnown;
 use App\Domain\Rooms\InboundQuarantine\QuarantineTrigger;
 use App\Domain\Rooms\InboundQuarantine\StaleQuarantineCommand;
 use App\Domain\Rooms\InboundRouting\InboundRoute;
@@ -65,6 +66,7 @@ use App\Domain\Rooms\Outbound\Questions\WithdrawalQuestions;
 use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
@@ -185,7 +187,7 @@ final class RoomsServiceProvider extends ServiceProvider
         // Předmět e-mailu od modelu má vlastní nastavení modelu (`email.subject`): start ho ověří.
         $this->app->tag([SubjectWriter::class], StartupCheck::TAG);
         // Jeden seznam oblastí: oblasti šablon jsou zároveň oblastmi akcí (#1613).
-        $this->app->tag([AppointmentsArea::class, MoneyArea::class, InvoiceFactsArea::class, MessagesArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
+        $this->app->tag([AppointmentsArea::class, MoneyArea::class, InvoiceFactsArea::class, MessagesArea::class, AccountantPackArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
         TemplateAreas::bind($this->app, self::TEMPLATE_AREAS);
         $this->app->bind(MessageAreas::class, TemplateAreas::class);
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class, ReplyPendingOrigin::class], self::ORIGINS);
@@ -194,7 +196,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([AssistantAuthor::class, CustomerAuthor::class, TradesmanAuthor::class], self::STOREFRONT_AUTHORS);
         StorefrontAuthors::bind($this->app, self::STOREFRONT_AUTHORS);
 
-        $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class, HeldNumberKnown::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 
         $this->app->tag([MessageReceived::class, MessageScreened::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);

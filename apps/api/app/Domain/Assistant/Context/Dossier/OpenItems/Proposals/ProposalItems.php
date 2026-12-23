@@ -5,16 +5,21 @@ namespace App\Domain\Assistant\Context\Dossier\OpenItems\Proposals;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Context\Dossier\Dossier;
+use App\Domain\Assistant\Context\Dossier\OpenItems\NotShown;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItemSource;
 use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\CarriesCustomerWords;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\ProposalWording;
+use App\Support\Tenancy\UserContext;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
 
@@ -36,12 +41,18 @@ use Carbon\CarbonImmutable;
  * Každá karta říká, jestli ji Hlídač založil sám v myšlení (`yours`, #1171; všechny karty jedním dotazem,
  * {@see TurnOrigins::thinkingAmong()}): jen takovou smí vzít zpátky, ostatní nechá řemeslníkovi a dá mu vědět
  * oznámením. Pozná to z pole, ne hádáním.
+ *
+ * Porada nad firmou čte karty z rozhovorů všech aktivních členů, ne jen toho, komu píše (#238, ADR 0040): role nerozlišujeme.
+ * Kolik karet se nevešlo, nese poslední položka v {@see self::NOT_SHOWN} ({@see NotShown}).
  */
 final readonly class ProposalItems implements OpenItemSource
 {
     public const string NAME = 'waiting_for_tradesman';
 
-    public function __construct(private PendingProposals $pending, private ProposalTypes $types, private ProposalWording $wording, private TopicCards $topics, private TurnOrigins $origins) {}
+    /** Pole poslední položky: kolik dalších karet čeká, ale do složky se nevešlo. */
+    public const string NOT_SHOWN = 'more_cards_not_shown';
+
+    public function __construct(private PendingProposals $pending, private ProposalTypes $types, private ProposalWording $wording, private TopicCards $topics, private TurnOrigins $origins, private ProposalSubjects $subjects) {}
 
     public function name(): string
     {
@@ -54,7 +65,7 @@ final readonly class ProposalItems implements OpenItemSource
         if ($subject === null) {
             return [];
         }
-        $pending = array_merge($this->topics->ofCustomer($subject), ...array_map(fn (string $type) => $this->pending->ofMerged($subject, $type), $this->types->names()));
+        $pending = array_merge($this->topics->ofCustomer($subject), $this->pendingCards($subject, $focus['company_wide'] ?? false));
         usort($pending, fn (Proposal $a, Proposal $b) => [$a->created_at, $a->id] <=> [$b->created_at, $b->id]);
         $timezone = Company::current()->timezone;
 
@@ -62,7 +73,7 @@ final readonly class ProposalItems implements OpenItemSource
         $jobs = $this->jobsOf($shown, $subject->type, $focus['job_id']);
         $yours = $this->origins->thinkingAmong(array_values(array_filter(array_map(fn (Proposal $proposal) => $proposal->turn_id, $shown))));
 
-        return array_map(fn (Proposal $proposal) => [
+        $items = array_map(fn (Proposal $proposal) => [
             'id' => $proposal->id,
             'type' => $proposal->type,
             'waiting_since' => IsoTimeRange::instantIn($proposal->created_at ?? $now, $timezone),
@@ -73,6 +84,25 @@ final readonly class ProposalItems implements OpenItemSource
             ...(($jobId = $jobs[$proposal->id]) !== null ? ['job_id' => $jobId] : []),
             ...(($topic = $this->topics->topicOf($proposal)) !== null ? ['topic' => $topic] : []),
         ], $shown);
+
+        return NotShown::mark($items, count($pending), self::NOT_SHOWN);
+    }
+
+    /**
+     * Čekající karty subjektu. Kartu z rozhovoru vidí jen člen, jehož ten rozhovor je, proto se čte za něj; porada nad
+     * firmou takto projde rozhovory všech aktivních členů (#238).
+     *
+     * @return list<Proposal>
+     */
+    private function pendingCards(SubjectRef $subject, bool $companyWide): array
+    {
+        $read = fn (SubjectRef $of): array => array_merge(...array_map(fn (string $type) => $this->pending->ofMerged($of, $type), $this->types->names()));
+        if (! in_array($subject->type, $this->subjects->ownedBySubjectUser(), true)) {
+            return $read($subject);
+        }
+        $users = $companyWide ? Membership::activeUserIds() : [$subject->id];
+
+        return array_merge(...array_map(fn (string $user) => UserContext::run($user, fn () => $read(new SubjectRef($subject->type, $user))), $users));
     }
 
     /** Slova zákazníka na kartě, když je její druh nese ({@see CarriesCustomerWords}); jinak nic. */

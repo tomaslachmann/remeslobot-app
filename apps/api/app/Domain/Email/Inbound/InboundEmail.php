@@ -8,6 +8,11 @@ use App\Domain\Rooms\IncomingMessage;
  * Příchozí e-mail, jak ho z webhooku přečte poskytovatel ({@see Providers\InboundEmailProvider}), nezávisle na jeho tvaru.
  *
  * Znak NUL, který databáze nepřijme, se vynechá, ať kvůli němu e-mail nezmizí.
+ *
+ * Vlákno ({@see self::$internetMessageId}, {@see self::$references}) jsou strukturované identifikátory hlaviček
+ * `Message-ID` a `References` (RFC 5322, `<…@…>`): hodnota v jiném tvaru se zahodí, ať se do hlaviček odpovědi nedostane
+ * nic, co tam odesílatel podstrčil. Přílohy jsou jen obsah; jméno ani typ od odesílatele se nikam nepřebírá, typ pozná
+ * úložiště z obsahu.
  */
 final readonly class InboundEmail
 {
@@ -17,16 +22,34 @@ final readonly class InboundEmail
     /** Poslední řádek zprávy zkrácené na {@see self::MAX_BODY}. */
     public const string SHORTENED = '[E-mail byl delší, zbytek tu chybí.]';
 
+    /** Celá zpráva e-mailu bez předmětu a textu, který nese aspoň jednu přílohu (#242). */
+    public const string ATTACHMENT_ONLY = '[E-mail bez textu, jen s přílohou.]';
+
     /** Délka sloupce `room_messages.provider_message_id`. */
     private const int MAX_MESSAGE_ID = 255;
+
+    /** Nejvíc identifikátorů v `References`; z delšího řetězu zůstane první zpráva vlákna a poslední (RFC 5322, §3.6.4). */
+    private const int MAX_REFERENCES = 20;
+
+    /** Tvar identifikátoru zprávy `<…>`: uvnitř jen tisknutelné ASCII bez mezer a lomených závorek (RFC 5322, §3.6.4). */
+    private const string MESSAGE_ID_SHAPE = '/^<[\x21-\x3B\x3D\x3F-\x7E]{1,250}>$/';
 
     /** ID zprávy u poskytovatele; delší než {@see self::MAX_MESSAGE_ID} zastoupí jeho otisk. */
     public string $messageId;
 
     public string $from;
 
-    /** Předmět na prvním řádku a pod ním text; prázdné, když e-mail nemá ani jedno. */
+    /** Předmět na prvním řádku a pod ním text; prázdné, když e-mail nemá předmět, text ani přílohu. */
     public string $body;
+
+    /** Předmět e-mailu, jak ho napsal odesílatel; odpověď z něj skládá „Re: …“. */
+    public string $subject;
+
+    /** Hlavička `Message-ID` e-mailu; `null`, když chybí nebo nemá tvar identifikátoru. */
+    public ?string $internetMessageId;
+
+    /** Identifikátory z `References` oddělené mezerou (starší zprávy vlákna); prázdné, když žádné nejsou. */
+    public string $references;
 
     /**
      * @param  string  $messageId  opakované doručení má stejné
@@ -37,6 +60,9 @@ final readonly class InboundEmail
      * @param  bool  $senderAuthenticated  poskytovatel ověřil, že e-mail opravdu poslala doména z `From:` (DMARC); bez
      *                                     verdiktu `false`
      * @param  bool  $automatic  e-mail poslal stroj ({@see AutomaticEmail::is()})
+     * @param  string  $internetMessageId  hlavička `Message-ID`
+     * @param  string  $references  hlavička `References`
+     * @param  list<string>  $attachments  obsah příloh (bajty), v pořadí z e-mailu
      */
     public function __construct(
         public string $provider,
@@ -47,11 +73,20 @@ final readonly class InboundEmail
         string $text,
         public bool $senderAuthenticated,
         public bool $automatic,
+        string $internetMessageId = '',
+        string $references = '',
+        public array $attachments = [],
     ) {
         $id = trim($messageId);
         $this->messageId = mb_strlen($id) > self::MAX_MESSAGE_ID ? hash('sha256', $id) : $id;
         $this->from = trim(self::withoutNul($from));
-        $this->body = self::compose(trim(self::withoutNul($subject)), self::withoutNul($text));
+        $this->subject = trim(self::withoutNul($subject));
+        $body = self::compose($this->subject, self::withoutNul($text));
+        $this->body = $body === '' && $attachments !== [] ? self::ATTACHMENT_ONLY : $body;
+        // Celá hlavička musí být jeden identifikátor: hodnota, za kterou odesílatel něco přidal, se nebere vůbec.
+        $this->internetMessageId = preg_match(self::MESSAGE_ID_SHAPE, trim($internetMessageId)) === 1 ? trim($internetMessageId) : null;
+        $ids = self::messageIds($references);
+        $this->references = implode(' ', count($ids) > self::MAX_REFERENCES ? [$ids[0], ...array_slice($ids, 1 - self::MAX_REFERENCES)] : $ids);
     }
 
     /**
@@ -84,6 +119,14 @@ final readonly class InboundEmail
         $marker = "\n\n".self::SHORTENED;
 
         return mb_substr($body, 0, self::MAX_BODY - mb_strlen($marker)).$marker;
+    }
+
+    /** @return list<string> identifikátory zpráv z hodnoty hlavičky, jen ty ve tvaru {@see self::MESSAGE_ID_SHAPE} */
+    private static function messageIds(string $header): array
+    {
+        $ids = preg_split('/\s+/', trim($header), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_values(array_filter($ids, fn (string $id): bool => preg_match(self::MESSAGE_ID_SHAPE, $id) === 1));
     }
 
     private static function withoutNul(string $value): string

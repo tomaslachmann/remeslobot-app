@@ -15,7 +15,7 @@ use Carbon\CarbonImmutable;
  * ({@see CalendarFit}). Jediné místo té kontroly: akce termínů i nástroj podržení, který ji pustí dřív,
  * než založí poptávku (#345, G5), aby poptávka nevznikla k času, který podržet nejde.
  *
- * Aktér, který z kalendáře nevybírá (řemeslník, systém), dostane běžnou lhůtu a jeho čas se nemezí; jen čas, který už
+ * Aktér, který z kalendáře nevybírá (řemeslník, systém), má stejnou lhůtu, jen se jeho čas nemezí; jen čas, který už
  * začal nebo uplynul, se zákazníkovi nenabízí ani za něj ({@see self::requireAhead()}, review #1920 S3: přesun na minulý
  * čas, i čas, který uplynul mezi kartou a jejím schválením). Zápis už domluveného termínu ({@see self::agreed()}) minulý
  * čas pustí: řemeslník zapisuje i to, co proběhlo (zakladatel 11. 12. 2026: „Ano, zpětný zápis má jít (Doporučeno)“).
@@ -38,7 +38,7 @@ final readonly class OfferedTimes
      * @param  list<string>  $except  přesouvaný termín a jeho původní, jejichž čas přesun neblokuje
      * @return array{AppointmentTimes, CarbonImmutable} části a lhůta na potvrzení
      *
-     * @throws Rejection `invalid_times`, `time_passed`, odmítnutí {@see HoldDeadline::confirmBy()} a {@see CalendarFit::check()}
+     * @throws Rejection `invalid_times`, `time_passed`, odmítnutí {@see HoldDeadline::requireOfferable()}, {@see HoldDeadline::confirmBy()} a {@see CalendarFit::check()}
      */
     public function check(Party $party, string $workerUserId, AppointmentKind $kind, array $during, array $except = []): array
     {
@@ -56,7 +56,7 @@ final readonly class OfferedTimes
      * @param  list<string>  $except  termíny, jejichž čas neblokuje
      * @return array{AppointmentTimes, CarbonImmutable} části a lhůta na potvrzení
      *
-     * @throws Rejection `invalid_times`, odmítnutí {@see HoldDeadline::confirmBy()} a {@see CalendarFit::check()}
+     * @throws Rejection `invalid_times`, odmítnutí {@see HoldDeadline::requireOfferable()}, {@see HoldDeadline::confirmBy()} a {@see CalendarFit::check()}
      */
     public function agreed(Party $party, string $workerUserId, AppointmentKind $kind, array $during, array $except = []): array
     {
@@ -64,11 +64,11 @@ final readonly class OfferedTimes
         $times = AppointmentTimes::of($during, Company::current()->timezone);
         $rule->validate($times->ranges());
         $now = CarbonImmutable::now();
-        if (! $party->offersFromCalendar()) {
-            return [$times, $this->deadline->regular($now)];
-        }
         $deadline = $this->deadline->confirmBy($times, $now);
-        $this->fit->check($workerUserId, $rule, $times, $except);
+        if ($party->offersFromCalendar()) {
+            $this->deadline->requireOfferable($times, $now);
+            $this->fit->check($workerUserId, $rule, $times, $except);
+        }
 
         return [$times, $deadline];
     }

@@ -232,6 +232,17 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
 
   Staré události se pak řadí jen podle `seq` a kurzor `('0', last_seq)` pokračuje za poslední zpracovanou. Hranice je přesná jen pro události, které se v obou pořadích řadí stejně: pár událostí souběžných transakcí těsně u kurzoru se může zpracovat znovu nebo přeskočit, proto po obnově zkontroluj konzumenty, u kterých na tom záleží.
 
+### Obnova ze zálohy a výmazy (#297, ADR 0040)
+
+Záloha databáze starší než výmaz člověka vrátí i jeho údaje. Výmaz proto zapisuje ID do tabulky `erasure_ledger` a `erasures:copy` (plánovač, každou minutu) ji kopíruje na disk souborů do `$FILE_STORAGE_ROOT/erasure-ledger/<firma>/<člověk>.json`. Jsou v ní jen ID a čas.
+
+- **Kopie mimo server:** složku `erasure-ledger` kopíruj mimo server průběžně a zvlášť, ne jen s noční zálohou souborů. Soubory se v ní jen přidávají. Výmaz, který se od poslední kopie mimo server stal, se po ztrátě celého serveru nezopakuje.
+- **Po každé obnově databáze**, dokud stojí API, workery i plánovač (jinak by Bára mohla vymazanému napsat):
+  1. Po logické obnově srovnej `tx_id` podle odstavce výš.
+  2. Když se obnovoval i disk souborů, vrať složku `erasure-ledger` z nejnovější kopie, nikdy ze stejně staré zálohy jako databázi.
+  3. Pusť `php artisan erasures:repeat`. Lidi, které záloha vrátila, vymaže znovu se vším, co výmaz maže; vystavené doklady nechá. Vypíše, kolik výmazů zopakoval a kolik selhalo.
+  4. Skončí-li chybou, aplikaci nespouštěj: ID nepovedených jsou v logu, oprav příčinu a pusť ho znovu. Už vymazané přeskočí. Chybějící složku hlásí chybou, prázdnou ne.
+
 ## Návrhy a deník parťáka
 
 - Návrh vzniká, odpovídá se na něj a stahuje se jen přes `App\Domain\Proposals\Proposals` (`raise`, `answer`, `withdraw` za parťáka, `confirmCancel` za řemeslníka); krok deníku zapisuje jen `App\Domain\Steps\Steps::record`. Druh návrhu, navazující krok, odložený příkaz a subjekt jsou moduly v podsložkách `Types`, `FollowUps`, `Commands`, `Subjects` registrované v `ProposalsServiceProvider` (registry dědí `App\Support\Registry\NamedRegistry`); architektonický test hlídá, že jádro jejich jména ani třídy nezná. Odložený příkaz běží v transakci konzumenta: jen zápis do databáze, nic mimo ni, nehází (kontrakt na `DeferredCommand::execute`).

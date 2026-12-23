@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\DraftPaper\DraftPaperTool;
+use App\Domain\Assistant\Tools\DraftPaper\DroppedBlocks;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -47,6 +48,8 @@ use Tests\Support\People;
  * | „Napiš Novákovi záruční list“ | dokument s verzí 1 u něj, výsledek ukáže bloky s ID; nic neodešlo, žádná karta |
  * | totéž u zakázky | dokument patří zakázce |
  * | „Přepiš druhý odstavec“ | nová verze, blok poslaný jen jako ID zůstane doslova; stará verze beze změny |
+ * | úprava bez některého bloku | blok zmizí a výsledek ho i s obsahem vyjmenuje, i v obnoveném tahu |
+ * | blok jen s ID, které dokument nemá | odmítnuto s důvodem o ID |
  * | „Udělej smlouvu jako u Nováka“ | Bára si dřívější dokument přečte přes `get_record` a napíše nový |
  * | chybí obsah, není jasné komu, víc Nováků | nic nevznikne, Bára se zeptá |
  * | fotka jiného zákazníka | odmítnuto s ID fotky |
@@ -147,6 +150,30 @@ it('„přepiš druhý odstavec“: nová verze, blok poslaný jen jako ID zůst
         ]);
 });
 
+it('blok, který Bára v úpravě nepošle, zmizí a výsledek ho vyjmenuje i s obsahem', function () {
+    $paper = ($this->existing)();
+    [, $paragraph] = ($this->blockIds)($paper);
+
+    [[$text, $error]] = ReplyTurns::results(paperTurn($this->scene, 'Přepiš odstavec o záruce na 36 měsíců.', ['paper_id' => $paper->id, 'blocks' => [
+        ['id' => $paragraph, 'type' => 'paragraph', 'slots' => ['text' => 'Na obklad je záruka 36 měsíců.']],
+    ]]));
+
+    expect($error)->toBeFalse()
+        ->and($text)->toEndWith(DraftPaperTool::EDITED.sprintf(DroppedBlocks::SAID, '{"slots":{"level":1,"text":"Záruka"},"type":"heading"}'))
+        ->and(array_column(paperBody($text)['blocks'], 'id'))->toBe([$paragraph]);
+});
+
+it('blok jen s ID, které dokument nemá, dostane důvod o ID a nic se nezmění', function () {
+    $paper = ($this->existing)();
+    $unknown = (string) Str::uuid();
+    BlindFake::knows($unknown, 'test chyby: ID bloku, které dokument nemá; akce ho má odmítnout');
+
+    [[$text, $error]] = ReplyTurns::results(paperTurn($this->scene, 'Uprav ho.', ['paper_id' => $paper->id, 'blocks' => [['id' => $unknown]]]));
+
+    expect([$text, $error])->toBe([sprintf(DraftPaperTool::NOT_EDITED, 'Blok 1 má ID, které předchozí verze dokumentu nezná. Nový blok pošli bez ID.'), true])
+        ->and(($this->versions)())->toHaveCount(1);
+});
+
 it('bez změny ukáže, jak dokument vypadá, a stejný obsah novou verzi nezaloží', function () {
     $paper = ($this->existing)();
     $kept = array_map(fn (string $id) => ['id' => $id], ($this->blockIds)($paper));
@@ -243,12 +270,12 @@ it('obnovený tah nic nezapíše znovu a řekne totéž u založení i úpravy',
 
     $drafted = $call(0, ['job_id' => $this->job, 'title' => 'Záruční list', 'blocks' => $this->blocks]);
     $draftedAgain = $call(0, ['job_id' => $this->job, 'title' => 'Záruční list', 'blocks' => $this->blocks]);
-    $rename = ['paper_id' => paperBody($drafted->text)['address'], 'title' => 'Záruka'];
+    $rename = ['paper_id' => paperBody($drafted->text)['address'], 'title' => 'Záruka', 'blocks' => [['id' => paperBody($drafted->text)['blocks'][0]['id']]]];
     $edited = $call(1, $rename);
     $editedAgain = $call(1, $rename);
 
     expect([$draftedAgain->text, $draftedAgain->isError])->toBe([$drafted->text, false])
-        ->and($edited->text)->toEndWith(DraftPaperTool::EDITED)
+        ->and($edited->text)->toContain(DraftPaperTool::EDITED, 'Na obklad je záruka 24 měsíců.')
         ->and([$editedAgain->text, $editedAgain->isError])->toBe([$edited->text, false])
         ->and(array_column(($this->versions)(), 0))->toBe(['Záruční list', 'Záruka']);
 });

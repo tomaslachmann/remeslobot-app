@@ -37,13 +37,14 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Text píše model jako bloky; kód mu nerozumí a neskládá ho (ADR 0041), druhy bloků a jejich sloty jdou do popisu
  * z registru {@see PaperBlockTypes}. Úprava posílá seznam bloků celý, ale blok, který se nemění, jen jako `id`: jeho
- * obsah opíše kód ({@see blocks()}), takže zbytek dokumentu zůstane doslova. Výsledek je týž záznam, jaký dává
+ * obsah opíše kód ({@see blocks()}), takže zbytek zůstane doslova; vynechané bloky vyjmenuje {@see DroppedBlocks}. Výsledek je týž záznam, jaký dává
  * `get_record` (`papers/…`), proto po úpravě stačí další volání bez čtení.
  *
  * Schéma není strict: strict nástroje režimu řemeslníka hlídá rozpočet schémat ({@see SchemaBudget}), vstup ověří akce
  * ({@see PaperContent::checked()}). Jen režim řemeslníka, zákazník dokument nezakládá.
  *
- * TODO(#2286): PDF a pohled v mobilu; do té doby nástroj říká, že soubor z dokumentu neudělá. TODO(#2288): odeslání.
+ * TODO(#2286): PDF a pohled v mobilu; do té doby nástroj říká, že soubor z dokumentu neudělá.
+ * TODO(#2286): kdyby šel dokument upravit i v mobilu, verzi musí poslat Bára; dnes ji čte kód až při volání. TODO(#2288): odeslání.
  */
 final readonly class DraftPaperTool implements TurnTool
 {
@@ -226,7 +227,7 @@ final readonly class DraftPaperTool implements TurnTool
         $text = match (true) {
             $created => self::DRAFTED,
             ($result->data['unchanged'] ?? false) === true => self::UNCHANGED,
-            default => self::EDITED,
+            default => self::EDITED.DroppedBlocks::sentence($result),
         };
         $id = $result->data['paper_id'] ?? null;
 

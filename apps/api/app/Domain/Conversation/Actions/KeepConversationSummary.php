@@ -20,8 +20,8 @@ use App\Support\Database\TransactionLock;
  * Text jmenuje lidi a jako celý vstup příkazu je i v `action_invocations.input`, bez vazby na
  * člověka (ADR 0040).
  *
- * TODO(#296): výmaz kohokoli ve firmě plošně smaže shrnutí firmy a rediguje vstup všech
- * `KeepConversationSummary`; podle jména hledat nejde (ADR 0041). Příští záznam shrnutí složí znovu.
+ * Výmaz kohokoli ve firmě plošně smaže shrnutí firmy (krok `assistant_derived_texts`, #298); podle jména hledat nejde
+ * (ADR 0041). Příští záznam shrnutí složí znovu. TODO(#296): výmaz rediguje i vstup všech `KeepConversationSummary`.
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do rozhovoru řemeslníka nesahá
  * nikdy (`CustomerNever`).

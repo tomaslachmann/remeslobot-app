@@ -26,7 +26,8 @@ use App\Domain\Drawer\Searches\DrawerSearchState;
  *
  * Věta, text stavu i řádky záznamů můžou jmenovat lidi a jako vstup příkazu jsou i v
  * `action_invocations.input`, bez vazby na člověka (ADR 0040).
- * TODO(#296): výmaz člověka rediguje i odpovědi hledání a vstupy téhle akce.
+ * Výmaz člověka smaže hledání celé firmy i s odpověďmi (krok `assistant_derived_texts`, #298).
+ * TODO(#296): výmaz rediguje i vstupy téhle akce.
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do šuplíku řemeslníka nesahá
  * nikdy (`CustomerNever`).

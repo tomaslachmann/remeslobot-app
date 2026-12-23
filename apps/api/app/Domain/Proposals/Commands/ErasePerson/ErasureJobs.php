@@ -2,9 +2,7 @@
 
 namespace App\Domain\Proposals\Commands\ErasePerson;
 
-use App\Domain\Company\Company;
-use App\Domain\Documents\Billing\BillingState;
-use App\Domain\Documents\Billing\DocumentBilling;
+use App\Domain\Documents\Billing\InvoicedJobs;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\Jobs\JobStatus;
@@ -27,14 +25,13 @@ final readonly class ErasureJobs
         return array_map(fn (Job $job): string => $job->id, $this->jobs->forPerson($personId));
     }
 
-    /** @return list<string> ID domluvených i dokončených zakázek bez vystavené faktury */
+    /** @return list<string> ID domluvených i dokončených zakázek bez platné faktury; stornovaná se nepočítá */
     public function unbilled(string $personId): array
     {
         /** @var list<string> $agreed */
         $agreed = Job::query()->where('customer_person_id', $personId)->whereIn('status', self::AGREED)
             ->orderBy('created_at')->orderBy('id')->pluck('id')->all();
-        $states = DocumentBilling::ofJobs($agreed, Company::current()->today());
 
-        return array_values(array_filter($agreed, fn (string $id): bool => $states[$id] === BillingState::None));
+        return InvoicedJobs::without($agreed);
     }
 }

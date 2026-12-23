@@ -3,7 +3,10 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Actions\ActorKind;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\ErasesOwnCard;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\Approval\ApprovalCall;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 
@@ -34,6 +37,7 @@ final readonly class CardConversation
         private ProposalSubjects $subjects,
         private ProposalTypes $types,
         private WithdrawnBy $withdrawnBy,
+        private DeferredCommands $commands,
     ) {}
 
     /** Čí rozhovor je místem návrhu: uživatel soukromého subjektu, jinak rozhovor tahu, který návrh založil. */
@@ -121,10 +125,17 @@ final readonly class CardConversation
         // Karta vymazaného člověka (#296) tah nespouští: vyprázdněná karta řemeslníkovi nemá co říct. Karta, která výmaz
         // sama provedla (#1568), ano: Bára mu řekne, že je hotovo.
         return $userId !== null
-            && (! $proposal->erased() || $proposal->erasedByOwnCommand())
+            && (! $proposal->erased() || $this->erasedByOwnCommand($proposal))
             && $type !== null
             && ! $this->byColleague($proposal, $userId)
             && ($failed || ($type instanceof SpokenAnswerType && $type->spokenAnswer($proposal) !== null));
+    }
+
+    /** Vyprázdnil kartu výmaz, který sama úspěšně provedla ({@see ErasesOwnCard})? Jméno příkazu v obsahu po výmazu zůstává. */
+    private function erasedByOwnCommand(Proposal $proposal): bool
+    {
+        return $proposal->outcome === SettlementOutcome::Approved
+            && (ApprovalCall::stored($proposal->payload, $this->commands)[0] ?? null) instanceof ErasesOwnCard;
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Actions\EraseSignedPerson;
 use App\Domain\Proposals\Commands\ErasePerson\ErasePersonCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\DeviceSignature;
@@ -27,7 +28,9 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\InvoiceReminders;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -43,6 +46,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | „smaž ho, chtěl to“ | karta s podpisem: co se smaže, co zůstane, otevřené zakázky a práce bez faktury; nic se nesmaže |
  * | souhlas s podpisem | člověk vymazaný, Bára řekne výsledek; jméno v kartě ani v záznamech příkazů nezbyde |
  * | odmítnutí, souhlas bez podpisu nebo s podpisem cizího zařízení | nic se nesmaže |
+ * | zařízení odhlášené mezi souhlasem a provedením | nic se nesmaže |
+ * | faktura celá dobropisovaná | zakázka je na kartě zase bez faktury; po částečném dobropisu ne |
  * | člověk se mezitím sloučil | neprovedeno; nová karta je pro výsledného |
  * | mezitím přibyla zakázka nebo faktura | neprovedeno, Bára se zeptá znovu |
  * | táž žádost podruhé, po změně zakázek | jedna karta; nahradí ji karta s novým zněním |
@@ -142,7 +147,7 @@ it('celá cesta: věta, karta, podpis, výmaz a odpověď; jméno nezbyde v kart
     $ran = TradesmanTurns::run($this->scene);
 
     [$card] = ($this->cards)();
-    $invocation = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', ErasePerson::class)->sole());
+    $invocation = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', EraseSignedPerson::class)->sole());
     $mentions = fn (string $table): int => DB::connection(Connections::OWNER)->table($table)->where('company_id', $this->company->id)->whereRaw("{$table}::text like '%Horák%'")->count();
     expect(($this->erased)())->toBeTrue()
         ->and([$invocation->actor_kind, $invocation->actor_id, $invocation->outcome])->toBe(['tradesman', $this->scene->workerId, 'ok'])
@@ -176,6 +181,37 @@ it('odmítnutá karta, souhlas bez podpisu ani s podpisem cizího zařízení ni
             ->sign(ProposalSignature::message($this->company->id, $card, $hash, ['decision' => 'approve']));
         expect(Proposals::answer($this->company, $this->scene->workerId, $card, ['decision' => 'approve'], new DeviceSignature($hash, $signature))->ok())->toBeFalse();
     }],
+]);
+
+it('zařízení odhlášené mezi souhlasem a provedením výmaz zastaví: podpis ověřuje i akce', function () {
+    ($this->propose)();
+    $card = ($this->cards)()[0]['id'];
+    $hash = Proposals::load($this->company, $card)->payload_hash;
+    $key = DeviceKey::registeredFor($this->scene->workerId);
+    $signature = $key->sign(ProposalSignature::message($this->company->id, $card, $hash, ['decision' => 'approve']));
+    expect(Proposals::answer($this->company, $this->scene->workerId, $card, ['decision' => 'approve'], new DeviceSignature($hash, $signature))->ok())->toBeTrue();
+    $key->revoke($this->scene->workerId);
+
+    Turns::drainEvents();
+
+    expect(CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', EraseSignedPerson::class)->sole()->outcome))->toBe('rejected_signature')
+        ->and(($this->cards)()[0]['outcome'])->toBe('failed')
+        ->and(($this->erased)())->toBeFalse();
+});
+
+it('zakázka s celou dobropisovanou fakturou je na kartě zase bez faktury, s částečně dobropisovanou ne', function (array $corrections, int $payable, bool $unbilled) {
+    $job = Jobs::create($this->company, $this->horak, 'Terasa');
+    ($this->move)($job, JobStatus::Completed);
+    $invoice = DocumentDrafts::create($this->company, job: $job);
+    GoldenDocuments::issue($this->company, $invoice, CreditNotes::INVOICE);
+    expect(CreditNotes::issue($this->company, $invoice, $corrections, $payable)->ok())->toBeTrue();
+
+    ($this->propose)();
+
+    expect(($this->cards)()[0]['payload']['command']['input']['unbilled_job_ids'])->toBe($unbilled ? [$job] : []);
+})->with([
+    'celá' => [[CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000, true],
+    'jen část' => [[CreditNotes::quantity(2, '1')], -65000, false],
 ]);
 
 it('člověk se mezitím sloučil: karta se neprovede a nová je pro výsledného', function () {

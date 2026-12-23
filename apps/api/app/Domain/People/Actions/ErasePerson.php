@@ -50,7 +50,7 @@ use Carbon\CarbonImmutable;
  * ({@see RepeatErasures}).
  *
  * Návrhy člověka stáhne a vyprázdní krok návrhů (`ProposalsErasureStep`, díl C). Akci volá schválená karta
- * výmazu (`ErasePersonCommand`, #1568) a opakování po obnově ze zálohy.
+ * výmazu přes {@see EraseSignedPerson} (#1568) a opakování po obnově ze zálohy.
  */
 final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {

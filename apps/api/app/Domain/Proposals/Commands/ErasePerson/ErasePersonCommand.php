@@ -9,9 +9,11 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Actions\EraseSignedPerson;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\ErasesOwnCard;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -21,7 +23,7 @@ use Illuminate\Support\Str;
 
 /**
  * Karta výmazu člověka (#1568, zakladatel: „Bára kartou s Face ID (Doporučeno)“): po souhlasu s podpisem smaže jeho údaje
- * akce {@see ErasePerson} za řemeslníka, který souhlasil. Podpis chce vždy a dohodou schválit nejde
+ * akce {@see EraseSignedPerson} za řemeslníka, který souhlasil. Podpis chce vždy a dohodou schválit nejde
  * (`GrantedByAgreement` nemá): výmaz je nevratný.
  *
  * Vstup nese jen ID: člověka a zakázky, o kterých karta řekla, že je výmaz uzavře nebo že už nepůjdou vyfakturovat
@@ -32,7 +34,7 @@ use Illuminate\Support\Str;
  * Text karty nese jméno a názvy zakázek; po výmazu ho s ostatními kartami vyprázdní krok návrhů. Věta o výsledku proto
  * nikoho nejmenuje.
  */
-final readonly class ErasePersonCommand implements ComposesText, LabelsKind, ReportsOutcome
+final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'erase_person';
 
@@ -114,7 +116,7 @@ final readonly class ErasePersonCommand implements ComposesText, LabelsKind, Rep
             return Result::rejected($rejection);
         }
 
-        return $this->actions->run($actor, new ErasePerson($personId), $command->idempotencyKey);
+        return $this->actions->run($actor, EraseSignedPerson::fromApproved($command, new ErasePerson($personId)), $command->idempotencyKey, $command->signature);
     }
 
     public function outcomeNote(Result $result): string

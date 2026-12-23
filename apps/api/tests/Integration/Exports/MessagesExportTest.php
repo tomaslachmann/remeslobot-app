@@ -235,7 +235,7 @@ it('víc zpráv, než je dávka: všechny jednou v pořadí, přílohy dotazem n
     $row = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->findOrFail($received->messageId))->getRawOriginal();
     $rows = [];
     foreach (range(1, RecordsFile::CHUNK) as $number) {
-        $id = (string) Str::uuid7(now()->addSeconds($number));
+        $id = (string) Str::uuid7();
         $rows[] = [...$row, 'id' => $id, 'provider_message_id' => $id, 'body' => "Zpráva {$number}"];
     }
     DB::connection(Connections::OWNER)->transaction(function ($owner) use ($rows): void {

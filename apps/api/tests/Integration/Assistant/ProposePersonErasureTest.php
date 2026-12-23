@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -31,6 +32,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
@@ -91,7 +93,7 @@ beforeEach(function () {
     };
     $this->erased = fn (?string $id = null): bool => People::load($this->company, $id ?? $this->horak)['person']->erased_at !== null;
     $this->pay = function (string $invoice, ?int $amount = null): void {
-        expect(Jobs::asTradesman($this->company, new RecordManualPayment($invoice, $amount))->ok())->toBeTrue();
+        expect(CompanyActions::run($this->company, new RecordManualPayment($invoice, $amount), actor: Actor::tradesman($this->company->id, $this->scene->workerId))->ok())->toBeTrue();
     };
     // V hotovosti: bezhotovostní faktura by chtěla bankovní účet firmy.
     $this->bill = fn (string $job): string => InvoiceReminders::issued($this->company, $job, PaymentMethod::Cash);
@@ -142,7 +144,7 @@ it('karta řekne nezaplacené faktury člověka u zakázky i bez ní; zaplacenou
     $partly = $billed('Koupelna');
     $direct = $billed('Terasa');
     $paid = $billed('Chodba');
-    $billed('Kuchyň', $this->scene->customerId);
+    $billed('Kuchyň', People::create($this->company, 'Jan Novák', '+420602333444'));
     $credited = DocumentDrafts::create($this->company, job: Jobs::create($this->company, $this->horak, 'Sklep'));
     GoldenDocuments::issue($this->company, $credited, CreditNotes::INVOICE);
     expect(CreditNotes::issue($this->company, $credited, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000)->ok())->toBeTrue();

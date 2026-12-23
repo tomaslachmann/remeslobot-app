@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
+use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Company\MembershipState;
 use App\Domain\Contacts\Actions\ErasePersonContacts;
@@ -52,6 +53,7 @@ use Tests\Support\Proposals;
  * | zpráva se do rozhovoru nedostane | zůstane zadržená a po vyčerpaných pokusech se zkusí znovu |
  * | chyba databáze při zadržení | hlášení nenese text ani číslo |
  * | porada nad firmou | karta je v podkladech mezi čekajícími |
+ * | porada a karty z rozhovorů | běžná karta vlastníka i karta kolegy tam jsou; nad 20 karet řekne, kolik se jich nevešlo |
  *
  * Oznámení na telefon: `PushTriggerTest`.
  */
@@ -315,4 +317,27 @@ it('porada nad firmou má kartu mezi věcmi, které čekají na řemeslníka, be
 
     expect(json_encode($dossier['open_items']['waiting_for_tradesman'], JSON_UNESCAPED_UNICODE))->toContain('Z čísla +420 602 111 222 mi přišla zpráva.')
         ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE))->not->toContain('bojler');
+});
+
+it('porada má čekající karty z rozhovoru kteréhokoli člena, i běžné', function () {
+    $colleague = Proposals::tradesman($this->company);
+    $mine = Proposals::id(Proposals::raise($this->company, 'question', ['kind' => 'text', 'text' => 'Mám objednat materiál?', 'options' => ['Jo', 'Ne']], $this->owner, subjectType: 'conversation'));
+    $theirs = Proposals::id(Proposals::raise($this->company, 'question', ['kind' => 'text', 'text' => 'Mám přesunout zítřek?', 'options' => ['Jo', 'Ne']], $colleague, subjectType: 'conversation'));
+
+    $waiting = Dossiers::of($this->company, CueSubject::COMPANY, $this->company->id)['open_items']['waiting_for_tradesman'];
+
+    expect(array_column($waiting, 'id'))->toBe([$mine, $theirs])
+        ->and(array_column($waiting, 'more_cards_not_shown'))->toBe([]);
+});
+
+it('porada řekne, kolik čekajících karet se jí nevešlo', function () {
+    $colleague = Proposals::tradesman($this->company);
+    foreach (range(1, Dossier::PER_PART + 2) as $i) {
+        Proposals::raise($this->company, 'question', ['kind' => 'text', 'text' => "Otázka {$i}?", 'options' => ['Jo', 'Ne']], $i % 2 === 0 ? $colleague : $this->owner, subjectType: 'conversation');
+    }
+
+    $waiting = Dossiers::of($this->company, CueSubject::COMPANY, $this->company->id)['open_items']['waiting_for_tradesman'];
+
+    expect($waiting)->toHaveCount(Dossier::PER_PART)
+        ->and($waiting[Dossier::PER_PART - 1]['more_cards_not_shown'])->toBe(2);
 });

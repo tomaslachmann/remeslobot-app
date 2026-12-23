@@ -34,17 +34,11 @@ final readonly class OwnTextAgreement
     /** Kód odmítnutí: firma dohodu o zprávách nemá (vznikla před výchozí dohodou nebo ji zrušila). */
     public const string UNAGREED = 'unagreed';
 
-    /** Text Hlídače ke kódu {@see ASKS} (#2023); tah řemeslníka má vlastní. TODO(#746): nový text pro model bez evalu. */
-    public const string ASK_FIRST = 'Podle dohody s řemeslníkem se ho na tuhle zprávu zákazníkovi nejdřív zeptáš: sama ji nezahájíš, nic neodešlo. Zeptej se ho (ask_for_decision); až odpoví, zprávu pošleš. Nebo mlč.';
-
-    /** Text Hlídače ke kódu {@see UNAGREED}; tah řemeslníka má vlastní. TODO(#746): nový text pro model bez evalu. */
-    public const string NO_AGREEMENT = 'Vlastní zprávu zákazníkovi sama nezahájíš: s řemeslníkem na to nemáš dohodu, nic neodešlo. Zeptej se ho (ask_for_decision); až odpoví, zprávu pošleš. Nebo mlč.';
-
     public function __construct(private AreaPermissions $permissions, private AutonomyRules $autonomy, private AnsweringMember $members) {}
 
     /**
      * Proč vlastní text do místnosti `$room` zákazníka `$personId` s tématem `$topic` neodejde: kód ({@see ASKS},
-     * {@see UNAGREED}), ke kterému text pro model dodá modul psaní režimu; `null`, když smí.
+     * {@see UNAGREED}); `null`, když smí. Bez souhlasu z ní modul psaní režimu udělá kartu se zněním.
      */
     public function refusal(ToolRun $run, string $room, ?string $personId, ?string $topic): ?string
     {

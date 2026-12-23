@@ -150,7 +150,7 @@ interface TurnMode extends Named
 
     /**
      * Nejvolnější původ odchozí zprávy, který smí nést návrh založený tahem v tomto režimu
-     * (rozhovor se zákazníkem `reply`, diktát řemeslníka `tradesman`, jinak `assistant`).
+     * (rozhovor se zákazníkem `reply`, diktát, rozhovor s řemeslníkem i myšlení `tradesman`, jinak `assistant`).
      * Původ z obsahu návrhu ho nepřekročí (review #186, S3).
      */
     public function proposalOrigin(): InitiatedBy;

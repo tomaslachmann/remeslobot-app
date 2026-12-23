@@ -86,7 +86,9 @@ final readonly class TemplateGuards
         }
         $today = (string) Company::current()->timezone->localDate(app(RoomTimeline::class)->clock());
         $same = app(Rechecks::class)->withoutStale(RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->where('direction', MessageDirection::Outbound)
-            ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)
+            ->where('template', $template)
+            // Bez karty (`assistant`), nebo schválená na kartě ({@see RoomMessage::approvedTemplate()}).
+            ->where(fn (Builder $query) => $query->where('initiated_by', InitiatedBy::Assistant)->orWhereNotNull('proposal_id'))
             ->where(fn (Builder $query) => $query->where('local_date', $today)->orWhere('status', OutboundStatus::Queued)));
         // Co čeká ve frontě, zákazník ještě nedostal: výsledek to říká zvlášť, ať Bára netvrdí, že zpráva odešla.
         if ((clone $same)->where('status', OutboundStatus::Queued)->exists()) {

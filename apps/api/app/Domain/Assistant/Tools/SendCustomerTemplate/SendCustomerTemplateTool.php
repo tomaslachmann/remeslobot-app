@@ -142,7 +142,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
 
     /**
      * Karta „navrhni“ se zprávou ze šablony: tytéž pojistky a tvrzení jako provedení, zpráva se jen nezařadí. Subjekt
-     * karty je místnost zákazníka, i když tah běží nad zakázkou; původ `assistant` je z režimu, ne z modelu.
+     * karty je místnost zákazníka, i když tah běží nad zakázkou; původ je z režimu, ne z modelu.
      */
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {

@@ -206,4 +206,22 @@ final class RoomMessage extends Model
             'version' => 'integer',
         ];
     }
+
+    /** Zpráva ze šablony, kterou Bára zahájila a řemeslník schválil na kartě (`TemplateReply`): text je z kódu, ne odpověď. */
+    public function approvedTemplate(): bool
+    {
+        return $this->proposal_id !== null && $this->template !== null;
+    }
+
+    /**
+     * Zprávy `$messages` bez schválených šablon ({@see self::approvedTemplate()}, SQL dvojče; mění se spolu): mají původ
+     * `tradesman`, ale zákazníkovi na jeho zprávu neodpovídají, takže reakcí ani odpovědí nejsou (#1281).
+     *
+     * @param  Builder<self>  $messages
+     * @return Builder<self>
+     */
+    public static function withoutApprovedTemplates(Builder $messages): Builder
+    {
+        return $messages->where(fn (Builder $message) => $message->whereNull('proposal_id')->orWhereNull('template'));
+    }
 }

@@ -20,7 +20,7 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 setUpRoomScreen();
 
 const LABEL = 'Mluvím jen já';
-const NOTE = 'Se zákazníkem tady mluvíš jen ty. Bára mu jen řekne, že se mu ozveš, a odpověď ti připraví ke schválení.';
+const NOTE = 'Se zákazníkem a jeho kontaktními osobami tady mluvíš jen ty. Bára jim jen řekne, že se ozveš, a odpověď ti připraví ke schválení.';
 const OFFLINE = 'Nepodařilo se spojit se serverem. Zkus to znovu.';
 const MODE_PATH = `/companies/${company}/rooms/${roomId}/reply-mode`;
 
@@ -52,7 +52,7 @@ it('vypnutý režim je vidět jako vypnutý přepínač; ťuknutí ho na serveru
   const screen = await openRoom();
 
   expect(stateOf(screen)).toEqual({ checked: false, disabled: false });
-  expect(modeSwitch(screen)?.props.accessibilityHint).toBe('Po zapnutí Bára zákazníkovi jen řekne, že se mu ozveš, a odpověď ti připraví ke schválení.');
+  expect(modeSwitch(screen)?.props.accessibilityHint).toBe('Po zapnutí Bára zákazníkovi a jeho kontaktním osobám jen řekne, že se ozveš, a odpověď ti připraví ke schválení.');
   expect(textsOf(screen)).not.toContain(NOTE);
 
   await tap(modeSwitch(screen));
@@ -69,7 +69,7 @@ it('zapnutý režim je vidět hned po otevření a ťuknutí ho vypne', async ()
   const screen = await openRoom();
 
   expect(stateOf(screen)).toEqual({ checked: true, disabled: false });
-  expect(modeSwitch(screen)?.props.accessibilityHint).toBe('Po vypnutí Bára zákazníkovi zase odpovídá.');
+  expect(modeSwitch(screen)?.props.accessibilityHint).toBe('Po vypnutí Bára zákazníkovi a jeho kontaktním osobám zase odpovídá.');
   expect(textsOf(screen)).toContain(NOTE);
 
   await tap(modeSwitch(screen));

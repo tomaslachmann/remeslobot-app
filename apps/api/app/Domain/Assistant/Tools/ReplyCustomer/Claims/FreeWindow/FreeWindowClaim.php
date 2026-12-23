@@ -6,7 +6,9 @@ use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\FreeWindow;
+use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\OwnAppointmentAdvice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
@@ -27,7 +29,8 @@ use Carbon\CarbonImmutable;
  * Oporu dá jen okno z výsledku `list_free_slots` téhle firmy a tohoto řemeslníka ({@see FreeWindow}), které je
  * v kalendáři pořád volné a jde ho ještě podržet: stejná otázka jako u času, který Bára už nabídla
  * ({@see AlternativeSlots::stillFree()}). Čas se ověří i s délkou zaměření; bez ní (práce) musí
- * být volno až do konce okna. Výsledek nic neříká o tom, co je v kalendáři obsazené a čím. Když okno
+ * být volno až do konce okna. S cestou řemeslníka je okno spočítané z termínů kolem něj a z adresy zákazníka; když se
+ * od vydání změnily, okno neplatí a Bára se podívá znovu ({@see ReachableTimes::stillReachable()}, #143). Výsledek nic neříká o tom, co je v kalendáři obsazené a čím. Když okno
  * platí a jen čas se do něj nevejde, dostane Bára další pokus (rozhodnutí manažera z review #728).
  * Neznámé, podvržené, cizí nebo mezitím obsazené okno tah nekončí: id může být z paměti nástrojů a
  * mezitím zastarat, proto Bára dostane radu podívat se přes `list_free_slots` znovu (#1668, pravidlo
@@ -54,6 +57,9 @@ final readonly class FreeWindowClaim implements ClaimKind, Free, GuidesRetry, Of
 
     public const string TAKEN = 'Tenhle čas už volný není, nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
 
+    /** Čas je volný, ale cesta řemeslníka se od nabídky změnila; „už volný není“ by nebyla pravda. */
+    public const string TRAVEL_CHANGED = 'Tohle okno už neplatí, protože řemeslník ten den pojede jinak, než když jsi okno zjistila. Nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
+
     private const string UNREADABLE_TIME = 'Čas napiš v ISO 8601 s posunem, třeba 2026-11-18T09:00:00+01:00, jinak ho neumíš ověřit. Nic neodešlo.';
 
     public function name(): string
@@ -77,9 +83,9 @@ final readonly class FreeWindowClaim implements ClaimKind, Free, GuidesRetry, Of
         if ($window === null || $times === null) {
             return null;
         }
-        $slots = app(AlternativeSlots::class);
         $now = CarbonImmutable::now();
-        if (! array_all($times, fn (TimeRange $during): bool => $slots->stillFree($window->workerUserId, $during, $now))) {
+        $places = $script->personId === null ? [null] : app(CustomerJobs::class)->placeIds($script->personId);
+        if (! self::free($window, $times) || ! array_all($times, fn (TimeRange $during): bool => app(ReachableTimes::class)->stillReachable($window->workerUserId, $window->kind, $during, $window->basis, $places, $script->personId, $now))) {
             return null;
         }
         $timezone = Company::current()->timezone;
@@ -122,7 +128,20 @@ final readonly class FreeWindowClaim implements ClaimKind, Free, GuidesRetry, Of
             }
         }
 
-        return self::TAKEN;
+        return self::free($window, $times) ? self::TRAVEL_CHANGED : self::TAKEN;
+    }
+
+    /**
+     * Jsou všechny časy v kalendáři pořád volné a jde je podržet?
+     *
+     * @param  list<TimeRange>  $times
+     */
+    private static function free(FreeWindow $window, array $times): bool
+    {
+        $slots = app(AlternativeSlots::class);
+        $now = CarbonImmutable::now();
+
+        return array_all($times, fn (TimeRange $during): bool => $slots->stillFree($window->workerUserId, $during, $now));
     }
 
     /** Vyjmenované začátky, které se do okna vejdou; celé okno (bez `starts_at`) žádný konkrétní čas nenabízí (#1815). */

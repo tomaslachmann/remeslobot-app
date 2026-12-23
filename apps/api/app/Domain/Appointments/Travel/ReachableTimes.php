@@ -47,9 +47,10 @@ final readonly class ReachableTimes
      * @param  positive-int  $count
      * @param  int|null  $fallbackMinutes  délka času, když ji neurčuje druh (práce); bez ní práce žádný čas nemá
      * @param  list<string>  $except  termíny zákazníka, které svůj čas ještě drží, ale nejsou sousedé: místo nich se čas hledá
+     * @param  CarbonImmutable|null  $notBefore  čas začne nejdřív tady, i uprostřed dne (konec zapsaného obsazeného času, #1611)
      * @return list<TimeRange>
      */
-    public function first(string $companyId, string $workerUserId, AppointmentKind $kind, ?string $placeId, CarbonImmutable $now, ?int $fallbackMinutes = null, int $count = 2, array $except = []): array
+    public function first(string $companyId, string $workerUserId, AppointmentKind $kind, ?string $placeId, CarbonImmutable $now, ?int $fallbackMinutes = null, int $count = 2, array $except = [], ?CarbonImmutable $notBefore = null): array
     {
         $read = CompanyContext::run($companyId, function () use ($workerUserId, $kind, $now, $except): ?array {
             $free = $this->slots->upcoming($workerUserId, $kind, $now);
@@ -73,7 +74,7 @@ final readonly class ReachableTimes
             $windows = $placeId === null
                 ? array_map(fn (TravelledWindow $window) => $window->during, $travelled->windows)
                 : array_values(array_filter(array_map(fn (TravelledWindow $window) => self::rounded($window->during), $travelled->windows)));
-            $found = [...$found, ...AlternativeSlots::firstPerDay($timezone, $windows, $minutes, $count - count($found))];
+            $found = [...$found, ...AlternativeSlots::firstPerDay($timezone, self::notBefore($windows, $notBefore), $minutes, $count - count($found))];
             if (count($found) >= $count) {
                 break;
             }
@@ -186,6 +187,25 @@ final readonly class ReachableTimes
         }
 
         return array_values($days);
+    }
+
+    /**
+     * Okna bez části před `$notBefore`; zkrácené začíná celou čtvrthodinou.
+     *
+     * @param  list<TimeRange>  $windows
+     * @return list<TimeRange>
+     */
+    private static function notBefore(array $windows, ?CarbonImmutable $notBefore): array
+    {
+        if ($notBefore === null) {
+            return $windows;
+        }
+        $left = array_filter($windows, fn (TimeRange $window): bool => $window->end > $notBefore);
+
+        return array_values(array_filter(array_map(
+            fn (TimeRange $window): ?TimeRange => $window->start >= $notBefore ? $window : self::rounded(new TimeRange($notBefore, $window->end)),
+            $left,
+        )));
     }
 
     /** Okno od nejbližší celé čtvrthodiny; `null`, když v něm žádná není. */

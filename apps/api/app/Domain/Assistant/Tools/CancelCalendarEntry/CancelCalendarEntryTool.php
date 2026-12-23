@@ -97,16 +97,17 @@ final readonly class CancelCalendarEntryTool implements CancelsCalendarEntries
             return ToolOutcome::fromAction($result, 'Nic se nezrušilo. '.(string) $result->reason);
         }
 
-        return ToolOutcome::fromAction($result, match ($result->data['outcome'] ?? null) {
+        $outcome = ToolOutcome::fromAction($result, match ($result->data['outcome'] ?? null) {
             CalendarEntryKind::CANCELLED => 'Záznam je zrušený a ten čas už neblokuje. Řekni řemeslníkovi, co jsi zrušila, ale neslibuj, že se čas zákazníkům nabízí: '
                 .'blokovat ho mohou ještě jiné záznamy, pracovní doba nebo termíny. '
                 .'Pokud měl čas změnit, zapiš nový přes '.RecordBusyTimeTool::NAME.' nebo '.RecordAbsenceTool::NAME.'.'
-                .$this->moves->withdraw($run, $id)
                 .$this->stillBlocking($run, $id, $result->data),
             CalendarEntryKind::ALREADY_CANCELLED => 'Záznam už byl zrušený, nic se nezměnilo. Zbytek kalendáře si případně přečti znovu přes '.ListCalendarEntriesTool::NAME.'.',
             CalendarEntryKind::EXTERNAL => self::EXTERNAL,
             default => self::UNKNOWN,
         });
+
+        return ($result->data['outcome'] ?? null) === CalendarEntryKind::CANCELLED ? $this->moves->cancelled($call, $run, $outcome, $id, TradesmanCalendar::timezone($run)) : $outcome;
     }
 
     /**

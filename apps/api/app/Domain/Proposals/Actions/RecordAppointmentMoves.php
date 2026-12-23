@@ -8,13 +8,12 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
-use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
 use App\Domain\Proposals\Internal\ProposalCustomer;
 use App\Domain\Proposals\Proposal;
 
 /**
  * Výsledek schválené karty s přesuny víc termínů (#1611): které termíny dostaly nový čas a které se přeskočily a proč.
- * Přesuny a zprávy provedl {@see MoveAppointmentsCommand} akcemi termínů a odchozích zpráv; tenhle záznam je jen drží
+ * Přesuny a zprávy provedl příkaz karty akcemi termínů a odchozích zpráv; tenhle záznam je jen drží
  * pohromadě, aby je Bára po souhlasu řekla po pravdě. Jména zákazníků v něm nejsou, čtou se z termínů.
  */
 final readonly class RecordAppointmentMoves implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea

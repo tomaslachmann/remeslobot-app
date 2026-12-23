@@ -16,6 +16,7 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RecordAppointmentMoves;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessageCommand;
@@ -44,7 +45,7 @@ use Carbon\CarbonImmutable;
  * Kartu schvaluje vždy řemeslník, dohoda o termínech ne (proto není {@see GrantedByAgreement}): přesun navrhla Bára sama,
  * řemeslník řekl jen, že bude pryč.
  */
-final readonly class MoveAppointmentsCommand implements ReportsOutcome
+final readonly class MoveAppointmentsCommand implements CarriesMessageText, ReportsOutcome
 {
     public const string NAME = 'move_appointments';
 
@@ -61,6 +62,9 @@ final readonly class MoveAppointmentsCommand implements ReportsOutcome
     /** Termín se od vzniku karty změnil: konflikt verze nebo chybějící termín mají jen technickou zprávu. */
     public const string CHANGED = 'Termín se mezitím změnil nebo zrušil.';
 
+    /** Krok odmítl bez důvodu. */
+    public const string NOT_MOVED = 'Termín se nepovedlo přesunout.';
+
     public function __construct(private Actions $actions, private ProposeAppointmentTimeCommand $propose, private OfferedTimeMessageCommand $message) {}
 
     public function name(): string
@@ -69,15 +73,16 @@ final readonly class MoveAppointmentsCommand implements ReportsOutcome
     }
 
     /**
-     * Položka karty: jediné místo, kde se skládá. `customer` a `job` jsou jen pro kartu (kdo a co), příkaz je nečte.
+     * Položka karty: jediné místo, kde se skládá. `customer` a `job` jsou pro kartu (kdo a co), `entry_id` je zápis,
+     * kvůli kterému se termín přesouvá, a `after` jeho konec; podle nich se karta počítá znovu. Přesun ani zpráva je nečtou.
      *
      * @param  array<string, mixed>  $propose  vstup {@see ProposeAppointmentTimeCommand}
      * @param  array<string, string>  $message  vstup {@see OfferedTimeMessageCommand}
-     * @return array{room_id: string, customer: string|null, job: string, propose: array<string, mixed>, message: array<string, string>}
+     * @return array{room_id: string, customer: string|null, job: string, entry_id: string, after: string, propose: array<string, mixed>, message: array<string, string>}
      */
-    public static function item(string $roomId, ?string $customer, string $job, array $propose, array $message): array
+    public static function item(string $roomId, ?string $customer, string $job, string $entryId, string $after, array $propose, array $message): array
     {
-        return ['room_id' => $roomId, 'customer' => $customer, 'job' => $job, self::PROPOSE => $propose, self::MESSAGE => $message];
+        return ['room_id' => $roomId, 'customer' => $customer, 'job' => $job, 'entry_id' => $entryId, 'after' => $after, self::PROPOSE => $propose, self::MESSAGE => $message];
     }
 
     /**
@@ -107,10 +112,14 @@ final readonly class MoveAppointmentsCommand implements ReportsOutcome
                 throw new Rejection(self::CODE, 'Termín karty musí být objekt.');
             }
             /** @var array<string, mixed> $item */
-            PayloadFields::only($item, ['room_id', 'customer', 'job', self::PROPOSE, self::MESSAGE], [], self::CODE);
+            PayloadFields::only($item, ['room_id', 'customer', 'job', 'entry_id', 'after', self::PROPOSE, self::MESSAGE], [], self::CODE);
             $room = new SubjectRef(RoomSubject::NAME, (string) PayloadFields::id($item, 'room_id', self::CODE));
             PayloadFields::nullableText($item, 'customer', self::CODE);
             PayloadFields::text($item, 'job', self::CODE);
+            PayloadFields::id($item, 'entry_id', self::CODE);
+            if (IsoTimeRange::instant($item['after']) === null) {
+                throw new Rejection(self::CODE, 'Konec zapsaného času potřebuje ISO 8601 s posunem.');
+            }
             $this->propose->validate(PayloadFields::object($item, self::PROPOSE, self::CODE), $room);
             $this->message->validate(PayloadFields::object($item, self::MESSAGE, self::CODE), $room);
         }
@@ -118,6 +127,15 @@ final readonly class MoveAppointmentsCommand implements ReportsOutcome
         if ($ids !== array_unique($ids)) {
             throw new Rejection(self::CODE, 'Každý termín smí být na kartě jen jednou.');
         }
+    }
+
+    /** Znění všech zpráv karty, každé u svého zákazníka: Bára ho ví, i když se řemeslník zeptá, co jim napíše. */
+    public function messageText(array $input): ?string
+    {
+        /** @var list<array{customer: string|null, message: array{text: string}}> $items ověřený vstup */
+        $items = is_array($input['items'] ?? null) ? $input['items'] : [];
+
+        return $items === [] ? null : implode("\n", array_map(fn (array $item): string => ($item['customer'] ?? 'zákazník beze jména').': '.$item['message']['text'], $items));
     }
 
     public function requiresSignature(): bool
@@ -138,7 +156,7 @@ final readonly class MoveAppointmentsCommand implements ReportsOutcome
         $skipped = [];
         foreach ($input['items'] as $item) {
             $id = $item['propose']['appointment_id'];
-            $reason = $this->move($command, $item['room_id'], $id, [self::PROPOSE => $item['propose'], self::MESSAGE => $item['message']]);
+            $reason = $this->move($actor, $command, $item['room_id'], $id, [self::PROPOSE => $item['propose'], self::MESSAGE => $item['message']]);
             if ($reason === null) {
                 $moved[] = ['appointment_id' => $id, 'starts_at' => $item['message']['starts_at']];
             } else {
@@ -162,12 +180,13 @@ final readonly class MoveAppointmentsCommand implements ReportsOutcome
      *
      * @param  array<string, array<string, mixed>>  $inputs
      */
-    private function move(ApprovedCommand $command, string $roomId, string $appointmentId, array $inputs): ?string
+    private function move(Actor $actor, ApprovedCommand $command, string $roomId, string $appointmentId, array $inputs): ?string
     {
-        $steps = [self::PROPOSE => $this->propose, self::MESSAGE => $this->message];
+        // Řemeslník schválil přesun i zprávu: obojí má strop jako u exekutora, zprávu píše Bára.
+        $steps = [self::PROPOSE => [$this->propose, $actor], self::MESSAGE => [$this->message, Actor::assistant($command->companyId)->under(VerdictCeiling::explicit())]];
         try {
             Transaction::run(function () use ($command, $roomId, $appointmentId, $inputs, $steps): void {
-                foreach ($steps as $field => $step) {
+                foreach ($steps as $field => [$step, $as]) {
                     $approved = new ApprovedCommand(
                         $command->companyId,
                         $command->approvedBy,
@@ -178,10 +197,9 @@ final readonly class MoveAppointmentsCommand implements ReportsOutcome
                         $command->answer,
                         "{$command->idempotencyKey}:{$appointmentId}:{$field}",
                     );
-                    // Řemeslník schválil i tenhle krok: strop jako u exekutora.
-                    $result = $step->execute($step->actor($approved)->under(VerdictCeiling::explicit()), $approved);
+                    $result = $step->execute($as, $approved);
                     if (! $result->ok()) {
-                        throw new Rejection('not_moved', $result->outcome === Outcome::Conflict ? self::CHANGED : $result->reason ?? self::CHANGED);
+                        throw new Rejection('not_moved', $result->outcome === Outcome::Conflict ? self::CHANGED : $result->reason ?? self::NOT_MOVED);
                     }
                 }
             });

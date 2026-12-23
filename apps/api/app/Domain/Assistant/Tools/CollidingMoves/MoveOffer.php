@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Tools\CollidingMoves;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Appointments\Travel\DayNeighbours;
 use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
@@ -33,13 +32,15 @@ use Carbon\CarbonImmutable;
  *
  * Zprávu skládá kód, ne model: čas vybral kód a zákazník se nemá dozvědět důvod (ticket #1611), takže v ní žádný není.
  *
- * @phpstan-import-type CalendarPart from AppointmentParts
+ * @phpstan-import-type Move from CollidingMoves
  */
 final readonly class MoveOffer
 {
     private const string UNREACHABLE = 'zákazníkovi teď není kam napsat; až se s ním řemeslník domluví, zapiš to přes '.RecordAgreedRescheduleTool::NAME.'.';
 
     private const string MORE_DAYS = 'termín je na víc dní, nový čas musí říct řemeslník.';
+
+    private const string OTHER_LENGTH = 'termín má jinou délku, než jaká je v nastavení, a přesunem by se změnila; nový čas musí říct řemeslník.';
 
     private const string NO_TIME = 'v nejbližších dvou týdnech po návratu není volný čas.';
 
@@ -50,16 +51,17 @@ final readonly class MoveOffer
     ];
 
     /**
-     * Položka karty a začátek nového času, nebo proč termín na kartu nejde (pro model).
+     * Položka karty, začátek nového času a znění zprávy, nebo proč termín na kartu nejde (pro model).
      *
-     * @param  CalendarPart  $part  část termínu v zapsaném čase
+     * @param  Move  $move
      * @param  list<string>  $usedDays  dny, které už dostaly jiné termíny téže karty
-     * @return array{array<string, mixed>, CarbonImmutable}|string
+     * @param  bool  $withTravel  hledat i podle cesty; bez ní jen podle kalendáře
+     * @return array{array<string, mixed>, CarbonImmutable, string}|string
      */
-    public function of(ToolCall $call, ToolRun $run, string $appointmentId, array $part, TimeRange $taken, array $usedDays, Timezone $timezone): array|string
+    public function of(ToolCall $call, ToolRun $run, array $move, array $usedDays, bool $withTravel, Timezone $timezone): array|string
     {
         $company = $run->turn->companyId;
-        $appointment = MovableAppointment::open(new ToolCall($call->id, $call->name, json_encode(['appointment_id' => $appointmentId], JSON_THROW_ON_ERROR)), $company);
+        $appointment = MovableAppointment::open(new ToolCall($call->id, $call->name, json_encode(['appointment_id' => $move['appointment_id']], JSON_THROW_ON_ERROR)), $company);
         if (is_string($appointment)) {
             return $appointment;
         }
@@ -74,12 +76,16 @@ final readonly class MoveOffer
         if (! CompanyContext::run($company, fn (): bool => app(ReachableRoom::class)->reaches($personId))) {
             return self::UNREACHABLE;
         }
-        $new = self::time($company, $appointment, $placeId, $parts[0], $taken, $usedDays, [...$own, ...$appointment->ownTimeIds()], $timezone);
+        $new = self::time($company, $appointment, $withTravel ? $placeId : null, $parts[0], $move['after'], $usedDays, [...$own, ...$appointment->ownTimeIds()], $timezone);
         if ($new === null) {
             return self::NO_TIME;
         }
+        // Zaměření má délku z nastavení firmy: delší domluvené by se přesunem potichu zkrátilo.
+        if ($new->end->getTimestamp() - $new->start->getTimestamp() !== $parts[0]->end->getTimestamp() - $parts[0]->start->getTimestamp()) {
+            return self::OTHER_LENGTH;
+        }
 
-        return CompanyContext::run($company, function () use ($run, $appointment, $part, $parts, $personId, $new, $timezone): array|string {
+        return CompanyContext::run($company, function () use ($run, $appointment, $move, $parts, $personId, $new, $timezone): array|string {
             $room = app(ReachableRoom::class)->open($run->actor(), $personId, "{$run->idempotencyKey}:{$appointment->id}");
             if ($room === null) {
                 return self::UNREACHABLE;
@@ -96,31 +102,33 @@ final readonly class MoveOffer
 
             return [MoveAppointmentsCommand::item(
                 $room,
-                $part['customer'],
-                $part['job'],
+                $move['customer'],
+                $move['job'],
+                $move['entry_id'],
+                IsoTimeRange::instantIn($move['after'], $timezone),
                 // Čas vybral kód z kalendáře: `chosen_by` ho nechá při schválení ověřit znovu.
                 PreviousTime::with(['appointment_id' => $appointment->id, 'version' => $appointment->version, 'parts' => [IsoTimeRange::toFieldsIn($new, $timezone)], 'chosen_by' => ActorKind::Assistant->value], $appointment, $timezone),
                 OfferedTimeMessageCommand::input($appointment->job_id, IsoTimeRange::instantIn($new->start, $timezone), $draft, $text),
-            ), $new->start];
+            ), $new->start, $text];
         });
     }
 
     /**
-     * První volný čas po konci zapsaného času `$taken` v dni, který ještě nemá jiný termín karty; stejně dlouhý jako
-     * původní, když délku neurčuje druh termínu. `$now` hledání je začátek dne před návratem, aby se nabízel i den návratu;
-     * nejdřív ale skutečné teď, takže mez pro zítřek platí dál.
+     * První volný čas po konci zapsaného času `$after` v dni, který ještě nemá jiný termín karty: napřed týž den po konci,
+     * teprve když v něm volno není, další den (zakladatel 23. 12. 2026: „Napřed týž den po konci (Doporučeno)“). Stejně
+     * dlouhý jako původní, když délku neurčuje druh termínu. `$now` hledání je začátek dne před koncem, aby se nabízel i den
+     * konce; nejdřív ale skutečné teď, takže mez pro zítřek platí dál.
      *
      * @param  list<string>  $usedDays
      * @param  list<string>  $except
      */
-    private static function time(string $company, Appointment $appointment, ?string $placeId, TimeRange $was, TimeRange $taken, array $usedDays, array $except, Timezone $timezone): ?TimeRange
+    private static function time(string $company, Appointment $appointment, ?string $placeId, TimeRange $was, CarbonImmutable $after, array $usedDays, array $except, Timezone $timezone): ?TimeRange
     {
-        $eve = $timezone->localDate($taken->end)->previous();
+        $eve = $timezone->localDate($after)->previous();
         $from = max(CarbonImmutable::now(), $timezone->days($eve, $eve)->start);
-        // O den víc než obsazených dnů: první čas v den konce může být ještě před koncem zapsaného času.
-        $times = app(ReachableTimes::class)->first($company, $appointment->worker_user_id, $appointment->kind, $placeId, $from, (int) $was->start->diffInMinutes($was->end), count($usedDays) + 2, array_values(array_unique($except)));
+        $times = app(ReachableTimes::class)->first($company, $appointment->worker_user_id, $appointment->kind, $placeId, $from, (int) $was->start->diffInMinutes($was->end), count($usedDays) + 1, array_values(array_unique($except)), $after);
 
-        return array_find($times, fn (TimeRange $time): bool => $time->start >= $taken->end && ! in_array((string) $timezone->localDate($time->start), $usedDays, true));
+        return array_find($times, fn (TimeRange $time): bool => ! in_array((string) $timezone->localDate($time->start), $usedDays, true));
     }
 
     /** Text zprávy se zástupným místem nového času; den původního termínu jen, když se s novým neplete. */

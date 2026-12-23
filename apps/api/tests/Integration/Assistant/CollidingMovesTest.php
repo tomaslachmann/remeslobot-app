@@ -3,17 +3,23 @@
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
+use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Calendar\Actions\RecordAbsence;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
@@ -21,12 +27,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\SentenceAnswers;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 
@@ -60,6 +69,27 @@ beforeEach(function () {
 
         return ReplyTurns::results($model)[0][0];
     };
+    /** Obsazený čas, jedno volání na den: [den, od, do], bez hodin celý den. */
+    $this->busy = function (array ...$days): void {
+        $calls = array_map(fn (array $day, int $index): Reply => Reply::withToolCall(RecordBusyTimeTool::NAME, count($day) === 1
+            ? ['date' => $day[0], 'all_day' => true, 'from_time' => null, 'to_time' => null]
+            : ['date' => $day[0], 'all_day' => false, 'from_time' => $day[1], 'to_time' => $day[2]], id: "call_busy_{$index}"), $days, array_keys($days));
+        TradesmanTurns::ask($this->scene, 'Mám obsazeno: '.implode(', ', array_merge(...$days)).'.', [
+            new Reply(array_merge(...array_map(fn (Reply $call): array => $call->content, $calls)), StopReason::ToolCall, $calls[0]->usage),
+            Reply::withText('Zapsala jsem to.'),
+        ]);
+        Turns::drainEvents();
+    };
+    /** Řemeslník záznam zruší; vrátí výsledek nástroje. */
+    $this->cancelEntry = function (string $entry): string {
+        BlindFake::knows($entry, 'záznam z přípravy testu');
+        $model = TradesmanTurns::ask($this->scene, 'Nakonec nikam nejedu.', [
+            Reply::withToolCall(CancelCalendarEntryTool::NAME, ['entry_id' => $entry]),
+            Reply::withText('Zrušila jsem to.'),
+        ]);
+
+        return ReplyTurns::results($model)[0][0];
+    };
     /** Oba termíny scény: [Novákův, druhého zákazníka]. */
     $this->both = function (): array {
         $ids = [$this->scene->agreed(Appointments::slot('2026-11-11 09:00')), $this->other->agreed(Appointments::slot('2026-11-12 10:00'))];
@@ -72,7 +102,7 @@ beforeEach(function () {
     $this->cards = fn (): array => CompanyContext::run($company, fn () => Proposal::query()
         ->where('payload->command->type', MoveAppointmentsCommand::NAME)->orderBy('created_at')->orderBy('id')->get()->all());
     $this->decide = function (string $decision): Proposal {
-        $card = ($this->cards)()[0];
+        $card = array_last(($this->cards)());
         Proposals::answer($this->scene->company, $this->scene->workerId, $card->id, ['decision' => $decision]);
         HoldTurns::consumers();
 
@@ -110,7 +140,10 @@ it('dva termíny: jedna karta se dvěma návrhy po návratu, každý jiný den; 
         ->and(MoveAppointmentsCommand::appointmentIds($cards[0]->payload['command']['input']))->toBe([$first, $second])
         ->and(($this->offered)($cards[0]))->toBe(['2026-11-16T08:00', '2026-11-18T08:00'])
         ->and($cards[0]->payload['text'])->toContain('teď středa 11. 11. v 9:00, navrhnu pondělí 16. 11. v 8:00')->toContain('navrhnu středa 18. 11. v 8:00')
-        ->and($result)->toContain('Navrhla jsem jejich přesun, zatím se nic nezměnilo')->toContain($cards[0]->id)
+        // Znění zprávy i připojenou větu o lhůtě karta říká předem.
+        ->toContain('Napíšu: „Domluvený termín 11. listopadu potřebujeme přesunout. Nově by to šlo v pondělí 16. listopadu v 8:00. Hodí se vám to?“')->toContain(OfferedTimeText::DEADLINE_NOTE)
+        ->and(app(MoveAppointmentsCommand::class)->messageText($cards[0]->payload['command']['input']))->toContain('v pondělí 16. listopadu v 8:00')->toContain('ve středu 18. listopadu v 8:00')
+        ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo')
         ->and($this->scene->load($first)->state)->toBe(AppointmentState::Agreed)
         ->and(($this->movedTo)($first))->toBeNull()
         ->and(($this->outbound)())->toHaveCount($before);
@@ -129,10 +162,12 @@ it('po schválení dostane každý zákazník jednu zprávu s novým časem a be
         ->and([($this->movedTo)($first), ($this->movedTo)($second)])->toBe(['2026-11-16 08:00', '2026-11-18 08:00'])
         ->and($this->scene->load($first)->state)->toBe(AppointmentState::Agreed)
         ->and($sent)->toHaveCount(2)
-        ->and($bodies[HoldTurns::room($this->scene)])->toStartWith('Domluvený termín 11. listopadu potřebujeme přesunout. Nově by to šlo v pondělí 16. listopadu v 8:00. Hodí se vám to?')
-        ->and($bodies[HoldTurns::room($this->other)])->toStartWith('Domluvený termín 12. listopadu potřebujeme přesunout. Nově by to šlo ve středu 18. listopadu v 8:00. Hodí se vám to?')
+        ->and($bodies[HoldTurns::room($this->scene)])->toStartWith('Domluvený termín 11. listopadu potřebujeme přesunout. Nově by to šlo v pondělí 16. listopadu v 8:00. Hodí se vám to? Termín prosím potvrďte nejpozději ')
+        ->and($bodies[HoldTurns::room($this->other)])->toStartWith('Domluvený termín 12. listopadu potřebujeme přesunout. Nově by to šlo ve středu 18. listopadu v 8:00. Hodí se vám to? Termín prosím potvrďte nejpozději ')
         ->and(implode(' ', $bodies))->not->toContain('dovolen')->not->toContain('moře')->not->toContain('pryč')
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
+        // Karta má dvě zprávy: stav jedné z nich Bára nedostane jako stav celé karty.
+        ->and(CompanyContext::run($this->scene->company->id, fn () => app(ApprovedMessages::class)->ofProposals([$card->id])))->toBe([])
         ->and(TradesmanTurns::outcomeAnswer($this->scene))->toContain('v pondělí 16. listopadu v 8:00')->not->toContain('Beze změny');
 });
 
@@ -230,24 +265,133 @@ it('delší nepřítomnost přes tytéž termíny starší návrh nahradí', fun
 it('zrušená nepřítomnost stáhne čekající návrh přesunů', function () {
     ($this->both)();
     ($this->away)();
-    $entry = (string) CompanyContext::run($this->scene->company->id, fn () => DB::table('absences')->value('id'));
-    BlindFake::knows($entry, 'záznam z přípravy testu');
 
-    $model = TradesmanTurns::ask($this->scene, 'Nakonec nikam nejedu.', [
-        Reply::withToolCall(CancelCalendarEntryTool::NAME, ['entry_id' => $entry]),
-        Reply::withText('Zrušila jsem to.'),
-    ]);
+    $result = ($this->cancelEntry)((string) CompanyContext::run($this->scene->company->id, fn () => DB::table('absences')->value('id')));
 
     expect(($this->cards)()[0]->status)->toBe(ProposalStatus::Withdrawn)
-        ->and(ReplyTurns::results($model)[0][0])->toContain('Návrh přesunout termíny z toho času už neplatí');
+        ->and($result)->toContain('Návrh přesunout termíny z toho času už neplatí');
 });
 
-it('obsazený čas v jednom dni navrhne termínu čas až po jeho konci', function () {
+it('obsazený čas v jednom dni navrhne napřed týž den po konci a po schválení se termín přesune tam', function () {
+    [$first] = ($this->both)();
+
+    ($this->busy)(['2026-11-11', '09:00', '12:00']);
+    expect(($this->offered)(($this->cards)()[0]))->toBe(['2026-11-11T12:00']);
+
+    ($this->decide)('approve');
+    expect(($this->movedTo)($first))->toBe('2026-11-11 12:00')
+        ->and(array_last(($this->outbound)())->body)->toStartWith('Domluvený termín potřebujeme přesunout. Nově by to šlo ve středu 11. listopadu ve 12:00.');
+});
+
+it('když v den obsazeného času po jeho konci volno není, navrhne další den', function () {
     ($this->both)();
-    TradesmanTurns::ask($this->scene, 'Ve středu od devíti do dvanácti jsem u doktora.', [
-        Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-11', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '12:00']),
-        Reply::withText('Zapsala jsem to.'),
-    ]);
+    $this->scene->otherCustomer('603444555')->agreed(Appointments::slot('2026-11-11 15:00'));
+
+    ($this->busy)(['2026-11-11', '09:00', '14:30']);
 
     expect(($this->offered)(($this->cards)()[0]))->toBe(['2026-11-12T08:00']);
+});
+
+it('„ve středu a ve čtvrtek mám obsazeno“: dva zápisy v jednom tahu dají jednu kartu s časy spočítanými znovu', function () {
+    [$first, $second] = ($this->both)();
+
+    ($this->busy)(['2026-11-11'], ['2026-11-12']);
+    $waiting = array_values(array_filter(($this->cards)(), fn (Proposal $card): bool => $card->status === ProposalStatus::Pending));
+
+    expect($waiting)->toHaveCount(1)
+        ->and(MoveAppointmentsCommand::appointmentIds($waiting[0]->payload['command']['input']))->toBe([$first, $second])
+        ->and(($this->offered)($waiting[0]))->toBe(['2026-11-13T08:00', '2026-11-16T08:00']);
+});
+
+it('další zápis bez termínů, který zabere navržený čas, kartu spočítá znovu; zápis jinam ji nechá být', function () {
+    ($this->both)();
+    ($this->busy)(['2026-11-11', '09:00', '12:00']);
+    ($this->busy)(['2026-11-18', '09:00', '10:00']);
+    expect(($this->cards)())->toHaveCount(1);
+
+    ($this->busy)(['2026-11-11', '12:00', '14:00']);
+
+    expect(array_map(fn (Proposal $card) => $card->status, ($this->cards)()))->toBe([ProposalStatus::Withdrawn, ProposalStatus::Pending])
+        ->and(($this->offered)(($this->cards)()[1]))->toBe(['2026-11-11T14:00']);
+});
+
+it('zrušení jednoho ze dvou zápisů nechá na kartě termín toho druhého', function () {
+    [, $second] = ($this->both)();
+    ($this->busy)(['2026-11-11'], ['2026-11-12']);
+    $entry = data_get(array_last(($this->cards)())->payload, 'command.input.items.0.entry_id');
+
+    ($this->cancelEntry)($entry);
+
+    expect(MoveAppointmentsCommand::appointmentIds(array_last(($this->cards)())->payload['command']['input']))->toBe([$second])
+        ->and(array_last(($this->cards)())->status)->toBe(ProposalStatus::Pending);
+});
+
+it('kartu schválí i věta v rozhovoru', function () {
+    [$first, $second] = ($this->both)();
+    ($this->away)();
+    CardOutcomeWaits::install();
+    $card = ($this->cards)()[0]->id;
+
+    SentenceAnswers::turn($this, $this->scene, 'Jo, pošli jim to.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Jo, pošli jim to.', 'answer' => ['decision' => 'approve']]));
+    HoldTurns::consumers();
+
+    expect(Proposals::load($this->scene->company, $card)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and([($this->movedTo)($first), ($this->movedTo)($second)])->toBe(['2026-11-16 08:00', '2026-11-18 08:00']);
+});
+
+it('zákaz kontaktu po vzniku karty: přesun bez zprávy nezůstane, druhý termín projde', function () {
+    [$first, $second] = ($this->both)();
+    ($this->away)();
+    CompanyActions::run($this->scene->company, new SetContactRefusal($this->scene->customerId, true));
+    $before = count(($this->outbound)());
+
+    ($this->decide)('approve');
+
+    expect([($this->movedTo)($first), ($this->movedTo)($second)])->toBe([null, '2026-11-18 08:00'])
+        ->and(array_slice(($this->outbound)(), $before))->toHaveCount(1);
+});
+
+it('termín, který Bára přesunout nemá nebo neumí, na kartu nejde a řekne proč', function (Closure $make, string $why) {
+    $make($this->scene);
+    HoldTurns::consumers();
+
+    expect(($this->away)())->toContain('Přesun jsem nenavrhla žádný.')->toContain($why)
+        ->and(($this->cards)())->toBe([]);
+})->with([
+    'zaměření delší než v nastavení' => [fn (Appointments $scene) => $scene->agreed(Appointments::slot('2026-11-11 09:00', 120)), 'jinou délku'],
+    'na víc dní' => [fn (Appointments $scene) => Appointments::ok($scene->hold($scene->tradesman(), [Appointments::slot('2026-11-11 08:00', 240), Appointments::slot('2026-11-12 08:00', 240)], AppointmentKind::Work)), 'na víc dní'],
+    '„mluvím jen já“' => [function (Appointments $scene): void {
+        $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+        Outbound::silent($scene->company, $scene->customerId);
+    }, 'Bez návrhu zůstávají'],
+    'přesun, který už čeká' => [fn (Appointments $scene) => Appointments::ok($scene->propose($scene->tradesman(), $scene->agreed(Appointments::slot('2026-11-11 09:00')), Appointments::slot('2026-11-19 09:00'))), 'Bez návrhu zůstávají'],
+]);
+
+it('v noci se termín přesune hned a Bára ví, kdy zprávy odejdou', function () {
+    [$first] = ($this->both)();
+    ($this->away)();
+    $this->travelTo(Appointments::at('2026-11-09 22:30'));
+
+    ($this->decide)('approve');
+
+    expect(($this->movedTo)($first))->toBe('2026-11-16 08:00')
+        ->and(TradesmanTurns::outcomeAnswer($this->scene))->toContain('Zpráva s novým časem odejde ');
+});
+
+it('výmaz jednoho ze zákazníků kartu stáhne', function () {
+    ($this->both)();
+    ($this->away)();
+
+    expect(CompanyActions::run($this->scene->company, new ErasePerson($this->other->customerId))->ok())->toBeTrue()
+        ->and(($this->cards)()[0]->status)->toBe(ProposalStatus::Withdrawn);
+});
+
+it('tentýž termín dvakrát karta nepřijme', function () {
+    ($this->both)();
+    ($this->away)();
+    $payload = ($this->cards)()[0]->payload;
+    $payload['command']['input']['items'][1] = $payload['command']['input']['items'][0];
+
+    expect(Proposals::raise($this->scene->company, 'approval', $payload, $this->scene->workerId, subjectType: 'conversation')->ok())->toBeFalse()
+        ->and(($this->cards)())->toHaveCount(1);
 });

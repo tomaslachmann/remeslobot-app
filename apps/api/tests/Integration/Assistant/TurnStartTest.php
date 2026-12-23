@@ -57,7 +57,7 @@ it('joby tahu watcher jdou do fronty watcher, ostatní režimy zůstávají ve f
     }
 
     expect($queues)->toBe(array_map(fn (string $queue) => [$queue, $queue], $expected))
-        ->and(array_keys($queues))->toContain(AssistantMode::Customer->value, AssistantMode::Tradesman->value, AssistantMode::Dictation->value, AssistantMode::DrawerSearch->value, AssistantMode::Watcher->value);
+        ->and(array_keys($queues))->toContain(AssistantMode::Customer->value, AssistantMode::Tradesman->value, AssistantMode::DrawerSearch->value, AssistantMode::Watcher->value);
 });
 
 it('start, který vstupy tahu nezabere, ukončí tah bez volání modelu', function () {

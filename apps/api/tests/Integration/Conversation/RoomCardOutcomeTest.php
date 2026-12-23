@@ -269,11 +269,11 @@ it('karta z tahu pro zákazníka: vyřídil ji kolega, záznam je v jeho rozhovo
     outcomeTurns(0);
 });
 
-it('karta z tahu diktátu do rozhovoru toho, kdo ji vyřídil, nejde', function () {
+it('karta z tahu hledání v šuplíku do rozhovoru toho, kdo ji vyřídil, nejde', function () {
     $company = $this->scene->company;
     $room = Proposals::room($company);
 
-    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($company, AssistantMode::Dictation, $room), 'room', $room), 'approve');
+    outcomeDecide($this->scene, outcomeRaise($company, Turns::finished($company, AssistantMode::DrawerSearch, $room), 'room', $room), 'approve');
 
     expect(outcomeKinds($this->scene))->toBe([]);
     outcomeTurns(0);

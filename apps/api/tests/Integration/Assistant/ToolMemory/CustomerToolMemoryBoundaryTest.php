@@ -129,7 +129,7 @@ it('tah zákazníka nevidí výsledek řemeslníka ani Hlídače v téže místn
     TimeTravel::to($this, '2026-11-09 10:04');
 
     expect(ToolMemories::system(ToolMemories::customerSays($scene->company, BOUNDARY_PHONE, 'A teď?')))->not->toContain('CIZI_REZIM');
-})->with([AssistantMode::Tradesman, AssistantMode::Watcher, AssistantMode::Dictation]);
+})->with([AssistantMode::Tradesman, AssistantMode::Watcher]);
 
 it('tah řemeslníka nevidí výsledek z rozhovoru se zákazníkem, ani zapsaný nad jeho rozhovorem', function () {
     TimeTravel::to($this, '2026-11-09 10:00');

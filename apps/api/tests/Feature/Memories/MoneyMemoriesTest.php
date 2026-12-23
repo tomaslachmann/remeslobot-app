@@ -28,7 +28,7 @@ use Tests\Support\Users\SignIns;
  * Paměť o penězích (#975; zakladatel 10. 11. 2026: „Peníze v paměti jen majiteli (Recommended)“).
  * Že se paměť týká peněz, řekne model při zápisu; kód ji pak dá jen vlastníkovi firmy, stejně
  * jako finance jinde (#846). Člen bez role vlastníka ji nedostane nikde: ve vybavování, v Šuplíku,
- * k zapomenutí ani v týdenním shrnutí. Zákazník, Hlídač a diktát nikdy. Paměť bez příznaku se
+ * k zapomenutí ani v týdenním shrnutí. Zákazník a Hlídač nikdy. Paměť bez příznaku se
  * chová jako dřív.
  */
 
@@ -155,7 +155,7 @@ it('ve vybavování má Bára paměť o penězích jen před vlastníkem, stálo
         ->and(moneyRecalled(CompanyContext::run($firm->id, fn () => $recall->stillHeld(MemoryAudience::member($member), $now, $ids))))->toBe([PLAIN_GLUE, PLAIN_BELL]);
 });
 
-it('posluchač z režimu tahu: peníze jen v rozhovoru a hledání vlastníka, ne u člena, zákazníka, Hlídače ani diktátu', function () {
+it('posluchač z režimu tahu: peníze jen v rozhovoru a hledání vlastníka, ne u člena, zákazníka ani Hlídače', function () {
     ['firm' => $firm, 'owner' => $owner, 'member' => $member] = moneyFirm();
     $room = Rooms::sms($firm, '777123456');
     $plain = [PLAIN_GLUE, PLAIN_BELL];
@@ -165,8 +165,7 @@ it('posluchač z režimu tahu: peníze jen v rozhovoru a hledání vlastníka, n
         ->and(moneyHeard($firm, moneyAudienceOf($firm, AssistantMode::Tradesman, $member)))->toBe($plain)
         ->and(moneyHeard($firm, moneyAudienceOf($firm, AssistantMode::DrawerSearch, $member)))->toBe($plain)
         ->and(moneyHeard($firm, moneyAudienceOf($firm, AssistantMode::Customer, (string) $room->roomId)))->toBe([PLAIN_BELL])
-        ->and(moneyHeard($firm, moneyAudienceOf($firm, AssistantMode::Watcher, (string) Str::uuid7())))->toBe($plain)
-        ->and(moneyHeard($firm, moneyAudienceOf($firm, AssistantMode::Dictation, (string) Str::uuid7())))->toBe([]);
+        ->and(moneyHeard($firm, moneyAudienceOf($firm, AssistantMode::Watcher, (string) Str::uuid7())))->toBe($plain);
 });
 
 it('platí role ve firmě, kde se paměť čte: vlastník jiné firmy, který je tu jen členem, peníze neslyší', function () {

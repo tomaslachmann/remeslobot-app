@@ -119,7 +119,7 @@ it('posluchač z firmy A paměť firmy B neslyší, ani když je členem obou ne
         ->and(heardBy($b, MemoryAudience::member($member)))->toBe(['Malý: zvonek nefunguje.', 'V dílně B má klid po obědě.']);
 });
 
-it('posluchače říká režim tahu: řemeslník a hledání ze Šuplíku člen, zákazník zákazník místnosti, Hlídač firma a diktát nikdo', function () {
+it('posluchače říká režim tahu: řemeslník a hledání ze Šuplíku člen, zákazník zákazník místnosti, a Hlídač firma', function () {
     $a = Companies::create('Hájek podlahy');
     $franta = Proposals::tradesman($a);
     $pavel = Proposals::tradesman($a);
@@ -139,6 +139,5 @@ it('posluchače říká režim tahu: řemeslník a hledání ze Šuplíku člen,
         ->and(heardBy($a, audienceOfMode($a, AssistantMode::Customer, (string) $message->roomId)))->toBe(['Svoboda: zvonit dvakrát.'])
         // Místnost bez člověka (skryté číslo): Bára neví, s kým mluví, a nevybaví si nic.
         ->and(heardBy($a, audienceOfMode($a, AssistantMode::Customer, (string) $hidden->roomId)))->toBe([])
-        ->and(heardBy($a, audienceOfMode($a, AssistantMode::Watcher, (string) Str::uuid7())))->toBe($firm)
-        ->and(heardBy($a, audienceOfMode($a, AssistantMode::Dictation, (string) Str::uuid7())))->toBe([]);
+        ->and(heardBy($a, audienceOfMode($a, AssistantMode::Watcher, (string) Str::uuid7())))->toBe($firm);
 });

@@ -26,7 +26,7 @@ it('vynucené volání se počítá jen se schématem, strict nástroje (i dalš
     $budgets = $tools->answerBudgets(AssistantMode::Customer);
 
     expect(array_map(fn (SchemaBudget $budget) => [$budget->strictTools, $budget->unionParameters], $budgets))->toBe(['answer_catalog' => [0, 6], 'other_answer' => [0, 5]])
-        ->and($tools->answerBudgets(AssistantMode::Dictation))->toBe([]);
+        ->and($tools->answerBudgets(AssistantMode::Watcher))->toBe([]);
 });
 
 it('strict nástroj na odpověď nad limit unionů je chyba registrace', function () {

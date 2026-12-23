@@ -324,7 +324,6 @@ it('čekající otázky jsou v kontextu jen u režimu, který je vidí', functio
     'zákazník' => [AssistantMode::Customer, true],
     'řemeslník' => [AssistantMode::Tradesman, false],
     'Hlídač' => [AssistantMode::Watcher, false],
-    'diktát' => [AssistantMode::Dictation, false],
 ]);
 
 it('nahrazení přes nástroj: otázka mezitím vyřízená je pro model chyba a nová nevznikne', function () {

@@ -105,13 +105,13 @@ it('jiný rozhovor téže firmy: výsledek druhého člena se nepřehraje a jeho
 
 it('jiný režim nad týmž rozhovorem: jeho výsledek se nepřehraje a jeho tahy okno neukrojí', function () {
     ($this->listed)();
-    ($this->earlier)(6, $this->scene, AssistantMode::Dictation, 'message', null, 'DIKTAT');
+    ($this->earlier)(6, $this->scene, AssistantMode::DrawerSearch, 'message', null, 'HLEDANI');
 
     TimeTravel::to($this, '2026-11-09 10:10');
     $system = ToolMemories::system(ToolMemories::say($this->scene, 'A teď?'));
 
     expect($system)->toContain('] list_calendar_entries {')
-        ->and($system)->not->toContain('DIKTAT');
+        ->and($system)->not->toContain('HLEDANI');
 });
 
 it('tahy z podnětu (událost, karta) okno neukrojí, ale jejich výsledek se přehraje', function () {

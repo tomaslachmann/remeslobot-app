@@ -302,9 +302,9 @@ it('zákazník dopíše, zatímco tah čeká na nástroj: tah zprávu nevezme a 
         ->and($second->after_input_id)->toBe($sms->messageId);
 });
 
-it('diktát a Hlídač vstupy za běhu tahu neberou (#844)', function (AssistantMode $mode) {
-    expect(app(TurnModes::class)->of($mode)->takesInputsMidTurn())->toBeFalse();
-})->with([AssistantMode::Dictation, AssistantMode::Watcher]);
+it('Hlídač vstupy za běhu tahu nebere (#844)', function () {
+    expect(app(TurnModes::class)->of(AssistantMode::Watcher)->takesInputsMidTurn())->toBeFalse();
+});
 
 it('režim registrovaný jen v testu jádro obslouží beze změny: jeho instrukce, nástroje a nastavení modelu', function () {
     $a = Companies::create('Hájek instalatérství');

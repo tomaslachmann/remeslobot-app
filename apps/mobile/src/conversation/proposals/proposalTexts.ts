@@ -31,6 +31,9 @@ export const proposalTexts = {
   /** Karta s podpisem, o jejíž podpis server požádal (#1811) a která čeká: list se sám neotevřel nebo ho řemeslník zavřel. */
   signatureWaiting: 'Čeká na tvoje potvrzení.',
   openRoom: 'Otevřít místnost',
+  /** „Napíšu sám.“ je z návrhu (17b, 20a); nápověda pro čtečku je volba agenta k #184. */
+  writeMyself: 'Napíšu sám',
+  writeMyselfHint: 'Otevře místnost rovnou s psaním. Na kartu tím neodpovíš.',
   /** Co tah stihl zapsat, než ho řemeslník převzal (#1726); věty pod nadpisem posílá server. */
   done: 'V tahu se stihlo:',
   /** Odkaz na kartu k rozhodnutí, kterou tah založil (#1726); při víc kartách s pořadím. */

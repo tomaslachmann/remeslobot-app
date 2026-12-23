@@ -93,6 +93,8 @@ beforeEach(function () {
     $this->pay = function (string $invoice, ?int $amount = null): void {
         expect(Jobs::asTradesman($this->company, new RecordManualPayment($invoice, $amount))->ok())->toBeTrue();
     };
+    // V hotovosti: bezhotovostní faktura by chtěla bankovní účet firmy.
+    $this->bill = fn (string $job): string => InvoiceReminders::issued($this->company, $job, PaymentMethod::Cash);
     $this->move = function (string $job, JobStatus $status): void {
         expect(Jobs::asTradesman($this->company, new OverrideJobStatus($job, $status, Jobs::load($this->company, $job)->version))->ok())->toBeTrue();
     };
@@ -124,7 +126,7 @@ it('karta předem jmenuje otevřené zakázky a domluvenou i hotovou práci bez 
     $billed = Jobs::create($this->company, $this->horak, 'Chodba');
     ($this->move)($agreed, JobStatus::Agreed);
     ($this->move)($done, JobStatus::Completed);
-    ($this->pay)(InvoiceReminders::issued($this->company, $billed));
+    ($this->pay)(($this->bill)($billed));
     ($this->move)($billed, JobStatus::Completed);
 
     ($this->propose)();
@@ -136,7 +138,7 @@ it('karta předem jmenuje otevřené zakázky a domluvenou i hotovou práci bez 
 });
 
 it('karta řekne nezaplacené faktury člověka u zakázky i bez ní; zaplacenou, stornovanou ani cizí ne', function () {
-    $billed = fn (string $title, ?string $person = null): string => InvoiceReminders::issued($this->company, Jobs::create($this->company, $person ?? $this->horak, $title));
+    $billed = fn (string $title, ?string $person = null): string => ($this->bill)(Jobs::create($this->company, $person ?? $this->horak, $title));
     $partly = $billed('Koupelna');
     $direct = $billed('Terasa');
     $paid = $billed('Chodba');
@@ -168,7 +170,7 @@ it('z víc než pěti zakázek karta vyjmenuje pět a řekne počet', function (
 
 it('celá cesta: věta, karta, podpis, výmaz a odpověď; jméno nezbyde v kartě ani v záznamech příkazů a faktura zůstane', function () {
     $job = Jobs::create($this->company, $this->horak, 'Koupelna Horák');
-    $invoice = InvoiceReminders::issued($this->company, $job, PaymentMethod::Cash);
+    $invoice = ($this->bill)($job);
     ($this->propose)();
 
     // Tah s výsledkem pustí test sám, ne úloha uvnitř konzumentů.
@@ -262,7 +264,7 @@ it('člověk se mezitím sloučil: karta se neprovede a nová je pro výslednéh
 it('když se zakázky nebo faktury od návrhu změnily, nic se nesmaže a řemeslník se to dozví', function (Closure $change) {
     $job = Jobs::create($this->company, $this->horak, 'Koupelna');
     ($this->move)($job, JobStatus::Completed);
-    $unpaid = InvoiceReminders::issued($this->company, Jobs::create($this->company, $this->horak, 'Chodba'));
+    $unpaid = ($this->bill)(Jobs::create($this->company, $this->horak, 'Chodba'));
     ($this->propose)();
 
     $change->call($this, $job, $unpaid);
@@ -276,7 +278,7 @@ it('když se zakázky nebo faktury od návrhu změnily, nic se nesmaže a řemes
         Jobs::create($this->company, $this->horak, 'Terasa');
     }],
     'vystavená faktura' => [function (string $job) {
-        ($this->pay)(InvoiceReminders::issued($this->company, $job));
+        ($this->pay)(($this->bill)($job));
     }],
     'zaplacená faktura' => [function (string $job, string $unpaid) {
         ($this->pay)($unpaid);

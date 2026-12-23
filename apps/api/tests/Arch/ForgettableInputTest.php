@@ -75,7 +75,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
 
 arch('vstup příkazu vyprazdňuje jen záznam příkazů, paměť, kontakty a kroky výmazu člověka')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,

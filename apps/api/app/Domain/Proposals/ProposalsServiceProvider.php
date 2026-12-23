@@ -52,6 +52,7 @@ use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
+use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\Recheck\RecheckRegisterCommand;
 use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\SetCompanyDetailsFromRegisterCommand;
 use App\Domain\Proposals\Commands\SetCompanyWorkingHours\SetCompanyWorkingHoursCommand;
 use App\Domain\Proposals\Commands\SetDefaultBankAccount\SetDefaultBankAccountCommand;
@@ -193,7 +194,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         // Karta odhlášení zařízení odhlášeného jinou cestou (#1633); zařízení je uživatele, ne firmy, proto mimo log událostí.
         Event::listen(DeviceSignedOut::class, WithdrawSignedOutDeviceCards::class);
         if ($this->app->runningInConsole()) {
-            $this->commands([FollowUpCommand::class]);
+            $this->commands([FollowUpCommand::class, RecheckRegisterCommand::class]);
         }
     }
 }

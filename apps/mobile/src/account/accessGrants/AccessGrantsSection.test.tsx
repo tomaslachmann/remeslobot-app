@@ -49,6 +49,7 @@ const GRANTS = `/companies/${COMPANY}/access-grants`;
 const IMPOSSIBLE = 'V téhle verzi aplikace přístup zapnout nejde.';
 const CONTACTS_FORGETS = 'Bára smaže otisky čísel z kontaktů. Co jsi jí o soukromých číslech řekl sám, zůstane. Soukromé číslo, které jsi neoznačil, pak může založit rozhovor jako od zákazníka.';
 const CALENDAR_FORGETS = 'Bára smaže obsazené časy načtené z kalendáře. To, co jsi jí o svém čase řekl sám, zůstane.';
+const IN_PHONE_SETTINGS = 'Povolení jde vypnout i v nastavení telefonu.';
 const CALENDAR_WITHOUT = 'Obsazené časy z kalendáře jsou smazané. Termíny nabídne jen podle toho, co jí řekneš sám.';
 
 type Reply = { status: number; body?: unknown } | 'network';
@@ -153,6 +154,15 @@ it('potvrzení zapíše odebrání, přístupy se načtou znovu a řádek řekne
   expect(reads(server)).toHaveLength(2);
   expect(switchNamed(screen, 'Kalendář')?.props.accessibilityState.checked).toBe(false);
   expect(textsOf(screen)).toContain(CALENDAR_WITHOUT);
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityHint).toContain(IN_PHONE_SETTINGS);
+  expect(textsOf(screen).filter((text) => text === IN_PHONE_SETTINGS)).toHaveLength(1);
+});
+
+it.each(['none', 'offered', 'declined', 'granted'] as const)('ve stavu %s o povolení v nastavení telefonu nemluví: nic nebylo vypnuto', async (state) => {
+  const { screen } = await open(() => [{ ...allGiven[1]!, state }]);
+
+  expect(textsOf(screen)).not.toContain(IN_PHONE_SETTINGS);
+  expect(switchNamed(screen, 'Kalendář')?.props.accessibilityHint).not.toContain(IN_PHONE_SETTINGS);
 });
 
 it('starý build bez modulů nenabídne zapnutí, vypnutí zůstane dostupné', async () => {

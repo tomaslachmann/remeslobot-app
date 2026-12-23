@@ -126,8 +126,14 @@ final class UnmergedPerson
     public static function refuseErased(Person $person): void
     {
         if ($person->erased_at !== null) {
-            throw new Rejection(self::ERASED, 'Údaje tohoto člověka jsou vymazané, nic k němu zapsat nejde.');
+            throw self::erased();
         }
+    }
+
+    /** Odmítnutí zápisu k vymazanému člověku, i když po něm záznam, na který zápis míří, už není. */
+    public static function erased(): Rejection
+    {
+        return new Rejection(self::ERASED, 'Údaje tohoto člověka jsou vymazané, nic k němu zapsat nejde.');
     }
 
     /** @throws Rejection */

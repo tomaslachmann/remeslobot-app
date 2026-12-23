@@ -67,7 +67,7 @@ beforeEach(function () {
     $this->open = fn (bool $export = false) => $this->withToken($this->token)
         ->postJson("/api/companies/{$this->company->id}/account-deletion", ['with_export' => $export], IdempotencyKey::header());
     $this->cards = fn (string $command): array => CompanyContext::run($this->company->id, fn () => DB::table('proposals')
-        ->whereRaw("payload->'command'->>'type' = ?", [$command])->orderBy('created_at')->get()
+        ->whereRaw("payload->'command'->>'type' = ?", [$command])->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'text' => json_decode($card->payload, true)['text'], 'outcome' => $card->outcome])->all());
     // Uživatel `$userId` požádá o smazání: karta ze strany aplikace a souhlas s podpisem.
     $this->delete = function (): void {

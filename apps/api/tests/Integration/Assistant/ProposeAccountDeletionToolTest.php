@@ -74,7 +74,7 @@ beforeEach(function () {
 
         return [explode("\n\nV tomto tahu", $result[0])[0], $result[1]];
     };
-    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->get()
+    $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', 'approval')->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'outcome' => $card->outcome, 'signed' => $card->requires_signature, 'hash' => $card->payload_hash, 'payload' => json_decode($card->payload, true)])->all());
     // Řemeslník odpoví na poslední kartu, s podpisem klíčem `$key`, nebo bez něj.
     $this->answer = function (?DeviceKey $key, string $decision = 'approve'): void {

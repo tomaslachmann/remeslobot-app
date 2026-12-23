@@ -86,7 +86,6 @@ it('zákazník s jednou nezaplacenou fakturou: jedna karta s volbami a fakturou,
     expect($cards)->toHaveCount(1)
         ->and($cards[0])->toMatchArray(['topic_kind' => 'payment', 'customer_notified' => true])
         ->and($cards[0][PaymentChoices::FIELD]['invoice'])->toMatchArray(['document_id' => $this->invoice, 'outstanding' => InvoiceReminders::PAYABLE, 'currency' => 'CZK'])
-        ->and($cards[0][PaymentChoices::FIELD]['said_at'])->toBe(now()->utc()->toAtomString())
         ->and($options)->toBe([PaymentChoices::PAID, PaymentChoices::REMIND, PaymentChoices::HOLD])
         ->and(array_column(Turns::outbound($this->company, $this->room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->count()))->toBe(1);
@@ -98,7 +97,7 @@ it('kód nehádá fakturu: se dvěma nezaplacenými nebo žádnou je karta bez f
     $cards = paymentHandoffSaid($this, 'Už jsem to poslal.');
 
     expect($cards)->toHaveCount(1)
-        ->and($cards[0][PaymentChoices::FIELD])->toHaveKey('said_at')->not->toHaveKey('invoice');
+        ->and($cards[0][PaymentChoices::FIELD])->toBe(['invoice' => null]);
 })->with([
     'dvě nezaplacené' => [fn (object $test) => InvoiceReminders::issued($test->company, $test->job)],
     'žádná nezaplacená' => [fn (object $test) => expect(CompanyActions::run($test->company, new RecordManualPayment($test->invoice), actor: Actor::tradesman($test->company->id, $test->tradesman))->ok())->toBeTrue()],

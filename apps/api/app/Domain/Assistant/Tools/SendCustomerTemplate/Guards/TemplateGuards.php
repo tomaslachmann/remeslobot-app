@@ -60,7 +60,7 @@ final readonly class TemplateGuards
     public const string SAME_TODAY = 'Šablonu %s dostal tenhle zákazník dnes už jednou, druhá neodejde.';
 
     /** Zařazená zpráva ještě neodešla: Bára ji nesmí vydávat za poslanou (#1522). TODO(#746): nový text pro model bez evalu. */
-    public const string QUEUED = 'Zpráva se šablonou %s tomuhle zákazníkovi už je zařazená a čeká na odeslání: zatím neodešla a odejde sama. Druhá nevznikne.';
+    public const string QUEUED = 'Zpráva se šablonou %s tomuhle zákazníkovi už je zařazená a čeká na odeslání: zatím neodešla. Druhá nevznikne.';
 
     public const string CARD_WAITS = 'Na zprávu se šablonou %s tomuhle zákazníkovi už u řemeslníka čeká karta; druhá nevznikne a zpráva bez ní neodejde.';
 

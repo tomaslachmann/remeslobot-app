@@ -10,7 +10,6 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Proposals\CustomerPaymentQuestions;
-use Carbon\CarbonImmutable;
 
 /**
  * Zákazník se ozval k úhradě nezaplacené faktury (#1522; zakladatel 22. 12. 2026: „Ano, jedna karta o platbě“):
@@ -53,20 +52,16 @@ final readonly class PaymentTopic implements CustomerTopic
 
     public function customerFields(string $customerId): array
     {
-        $now = CarbonImmutable::now();
         $issued = array_values(CustomerDocuments::of(Document::query()->where('state', Document::ISSUED), $customerId)->get()->all());
-        $open = array_filter(DocumentBilling::balances($issued, Company::current()->timezone->localDate($now)), fn (array $balance): bool => $balance['state']->isOpen() && $balance['outstanding'] > 0);
+        $open = array_filter(DocumentBilling::balances($issued, Company::current()->timezone->localDate(now())), fn (array $balance): bool => $balance['state']->isOpen() && $balance['outstanding'] > 0);
         $invoice = count($open) === 1 ? array_find($issued, fn (Document $document): bool => isset($open[$document->id])) : null;
         $payment = $invoice === null ? null : IssuedPayment::of($invoice);
 
-        return [CustomerPaymentQuestions::FIELD => [
-            'said_at' => $now->utc()->toAtomString(),
-            ...($invoice === null || $payment === null ? [] : ['invoice' => [
-                'document_id' => $invoice->id,
-                'number' => $payment->documentNumber,
-                'outstanding' => $open[$invoice->id]['outstanding'],
-                'currency' => $payment->currency,
-            ]]),
-        ]];
+        return [CustomerPaymentQuestions::FIELD => ['invoice' => $invoice === null || $payment === null ? null : [
+            'document_id' => $invoice->id,
+            'number' => $payment->documentNumber,
+            'outstanding' => $open[$invoice->id]['outstanding'],
+            'currency' => $payment->currency,
+        ]]];
     }
 }

@@ -3,8 +3,10 @@
 namespace App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder;
 
 use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentReminders;
+use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\HeldOffer;
 use App\Domain\Company\Company;
+use App\Domain\Documents\Messages\Reminder\InvoiceReminderClaim;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
@@ -18,17 +20,20 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
  * faktura zákazníka subjektu tahu, na které ke dni firmy ještě něco zbývá ({@see RemindableInvoice}); číslo, zbývá,
  * splatnost a VS doplní kód z dokladu. Při schválení karty se ověří znovu a zpráva ve frontě se před odesláním
  * přeověří (`InvoiceStillOpenRecheck`), takže zaplacené se nepřipomene. Je to jen první připomínka: k faktuře, ke které
- * už jedna odešla nebo čeká ve frontě na odeslání ({@see DocumentReminders}), ji nabídka odmítne.
+ * už jedna odešla nebo čeká ve frontě na odeslání ({@see DocumentReminders}), ji nabídka odmítne a odkáže na další
+ * (`InvoiceNextReminderOffer`).
  * Dokud řemeslník neodpoví na otázku, jestli zákazník zaplatil, připomínka počká ({@see CustomerPaymentQuestions}, #1522);
  * totéž hlídá před odesláním `PaymentQuestionRecheck`.
+ *
+ * @phpstan-import-type Focus from DossierSubject
  */
 final readonly class InvoiceReminderOffer implements HeldOffer
 {
     /** TODO(#746): text pro model bez evalu. */
     public const string NOT_OPEN = 'Doklad %s není vystavená faktura tohoto zákazníka, na které ještě něco zbývá zaplatit; nic neodešlo.';
 
-    /** TODO(#746): text pro model bez evalu. TODO(#1521): druhou a další připomínku přidá #1521. */
-    public const string ALREADY_SENT = 'K faktuře %s už první připomínka odešla; další připomínku zatím poslat nejde, nic neodešlo.';
+    /** TODO(#746): text pro model bez evalu. */
+    public const string ALREADY_SENT = 'K faktuře %s už připomínka odešla nebo čeká na odeslání, první podruhé nejde; nic neodešlo. Další, až ta předchozí odejde, připravíš šablonou invoice_next_reminder.';
 
     /** Pro model i jako důvod, proč schválená připomínka neodešla. TODO(#746): text pro model bez evalu. */
     public const string PAYMENT_QUESTION_WAITS = 'Zákazník se ozval k platbě a u řemeslníka čeká otázka, jestli zaplatil. Dokud na ni neodpoví, připomínka platby nepůjde; nic neodešlo.';
@@ -53,14 +58,38 @@ final readonly class InvoiceReminderOffer implements HeldOffer
 
     public function claims(array $ids, array $focus): array|string
     {
+        $claim = $this->open($ids, $focus);
+        if (is_string($claim)) {
+            return $claim;
+        }
+        $id = $ids['invoice'] ?? '';
+
+        return $this->reminded($id, [...OutboundStatus::left(), OutboundStatus::Queued]) ? sprintf(self::ALREADY_SENT, $id) : [$claim];
+    }
+
+    /**
+     * Tvrzení připomínky faktury `$ids['invoice']` zákazníka z ohniska, nebo proč ji připomenout nejde (text pro model).
+     * Sdílí ho nabídka další připomínky.
+     *
+     * @param  array<string, string>  $ids
+     * @param  Focus  $focus
+     */
+    public function open(array $ids, array $focus): InvoiceReminderClaim|string
+    {
         $id = $ids['invoice'] ?? '';
         $document = $focus['person_id'] === null ? null : RemindableInvoice::find($id, $focus['person_id']);
-        $claim = $document === null ? null : RemindableInvoice::claim($document, Company::current()->timezone->localDate(now()));
-        if ($document === null || $claim === null) {
-            return sprintf(self::NOT_OPEN, $id);
-        }
 
-        return app(DocumentReminders::class)->of([$document->id], 1, [...OutboundStatus::left(), OutboundStatus::Queued]) === [] ? [$claim] : sprintf(self::ALREADY_SENT, $id);
+        return ($document === null ? null : RemindableInvoice::claim($document, Company::current()->timezone->localDate(now()))) ?? sprintf(self::NOT_OPEN, $id);
+    }
+
+    /**
+     * Má faktura `$documentId` připomínku v některém ze stavů `$statuses`?
+     *
+     * @param  list<OutboundStatus>  $statuses
+     */
+    public function reminded(string $documentId, array $statuses): bool
+    {
+        return app(DocumentReminders::class)->of([$documentId], 1, $statuses) !== [];
     }
 
     public function held(array $focus): ?string

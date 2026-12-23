@@ -111,7 +111,7 @@ it('odpověď z tahu zákazníka, která se nepředává, myšlení nebudí', fu
 ]);
 
 it('odpověď na otázku na platbu budí myšlení nad místností, jen když po ní zbývá co udělat (#1522)', function (array $answer, bool $cues) {
-    $payload = [...CUSTOMER_ANSWER_HANDOFF, 'topic_kind' => 'payment', 'payment' => ['said_at' => '2026-11-18T09:00:00+00:00']];
+    $payload = [...CUSTOMER_ANSWER_HANDOFF, 'topic_kind' => 'payment', 'payment' => ['invoice' => null]];
     $card = customerAnswered($this->company, $this->room, $this->tradesman, AssistantMode::Customer, 'question', $payload, $answer);
 
     expect(Proposals::settledCue($this->company, $card)?->only(['subject_type', 'subject_id', 'kind']))->toBe($cues ? ['subject_type' => 'room', 'subject_id' => $this->room, 'kind' => CueKind::Event] : null);

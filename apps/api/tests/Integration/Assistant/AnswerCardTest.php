@@ -7,7 +7,9 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\Dossier\Observations\AnsweredPaymentQuestions\AnsweredPaymentQuestions;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
@@ -18,6 +20,7 @@ use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -301,6 +304,31 @@ it('poznámku zákazníka vyřídí jeho věta, možností i vlastními slovy (#
     'zapamatovat' => [['option' => 'remember'], 'remember_customer_note'],
     'zahodit' => [['option' => 'discard'], null],
     'jeho slova' => [null, null],
+]);
+
+it('kartu o platbě vyřídí jeho věta jako ťuknutí, volbou i vlastními slovy; zavřít jako předání nejde (#1522)', function (?array $choice, string $said) {
+    $turn = Turns::finished($this->company, AssistantMode::Customer, $this->room);
+    $payload = ['kind' => 'handoff', ...SENTENCE_HANDOFF, 'discount_options' => [], 'topic_kind' => 'payment', 'requested_discount_bp' => null, 'quote_id' => null, 'payment' => ['invoice' => null]];
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', $payload, $this->room, turnId: $turn)));
+    $open = CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->sentenceQuestionOf(Proposal::query()->findOrFail($card)));
+
+    $closed = SentenceAnswers::turn($this, $this->scene, $said, Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $card, 'said' => $said, 'tell_customer' => false], id: 'call_close'));
+    expect($closed)->toBe([[CloseHandoffTool::NOT_CLOSABLE, true]])
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
+        ->and($open)->toContain('Zaplatil: řemeslník potvrzuje, že zákazník zaplatil');
+
+    $results = SentenceAnswers::turn($this, $this->scene, $said, sentenceChoice($card, $said, $choice));
+    $answered = Proposals::load($this->company, $card);
+
+    expect($results[0][1])->toBeFalse()
+        ->and($answered->status)->toBe(ProposalStatus::Answered)
+        ->and($answered->answer)->toMatchArray($choice ?? ['text' => $said])
+        ->and(SentenceAnswers::command($this->company, $card)[0])->toBe('settle_invoice_reminder')
+        // Co volbou rozhodl a co se stalo, má Bára v rozhovoru jako fakt, ne jen jeho slova.
+        ->and(CompanyContext::run($this->company->id, fn () => app(CardOutcomes::class)->of([$card => $answered])[$card]['choice'] ?? null))->{$choice === null ? 'toBeNull' : 'toStartWith'}(...($choice === null ? [] : ['Řemeslník potvrdil, že zákazník zaplatil.']));
+})->with([
+    'jo zaplatil' => [['option' => 'Zaplatil'], 'jo zaplatil'],
+    'vlastní slova' => [null, 'zavolám mu sám'],
 ]);
 
 it('slova, která v jeho zprávě nejsou, se nezapíšou', function () {

@@ -4,17 +4,19 @@ namespace App\Domain\Proposals\Types\Question\Contents\Handoff\Payment;
 
 use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
-use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 /**
- * Otázky na platbu, čekající nebo vyřízené (#1522): předání s tématem `payment`, které Bára založí, když zákazník
- * mluví o úhradě nezaplacené faktury. Jediná definice pro připomínku platby: co Bára smí nabídnout, co smí odejít po
+ * Otázky na platbu, čekající nebo vyřízené (#1522): otázka s tématem `payment`. Je to předání, které Bára založí,
+ * když zákazník mluví o úhradě nezaplacené faktury (karta se třemi volbami), i otázka vlastním textem s tímhle tématem
+ * (`ask_tradesman`, `ask_for_decision`): připomínku drží každá. Jediná definice pro připomínku platby: co Bára smí nabídnout, co smí odejít po
  * schválení karty, co smí odejít z fronty a kterou odpověď Bára najde ve složce. Že jde o platbu, řekla Bára tématem
  * předání; co zákazník píše a co řemeslník odpověděl vlastními slovy, kód nečte (ADR 0041). Poznámka zákazníka pro
  * paměť sem nepatří a připomínky neovlivňuje. Čte ve firmě volajícího. Zbytek aplikace se ptá přes
@@ -39,6 +41,12 @@ final class PaymentQuestions implements CustomerPaymentQuestions
         return self::aboutPayment(RoomSubject::in($roomId))->where('outcome', SettlementOutcome::Answered);
     }
 
+    public function waitingOn(string $documentId): Builder
+    {
+        return self::aboutPayment(Proposal::query())->where('status', ProposalStatus::Pending)
+            ->where('payload->'.self::FIELD.'->invoice->document_id', Str::lower($documentId));
+    }
+
     /**
      * @template TModel of \Illuminate\Database\Eloquent\Model
      *
@@ -47,7 +55,6 @@ final class PaymentQuestions implements CustomerPaymentQuestions
      */
     private static function aboutPayment(Builder $proposals): Builder
     {
-        return $proposals->where('type', QuestionType::NAME)->where('payload->kind', HandoffContent::NAME)
-            ->where('payload->'.DecisionTopic::FIELD, DecisionTopic::PAYMENT);
+        return $proposals->where('type', QuestionType::NAME)->where('payload->'.DecisionTopic::FIELD, DecisionTopic::PAYMENT);
     }
 }

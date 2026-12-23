@@ -39,7 +39,7 @@ use LogicException;
  *   `ask = resend`): e-mail starší 24 h (rozhodnutí zakladatele 3. 11. 2026: „24 hodin, pak
  *   otázka“), nebo opakované odeslání, když přeověření neprošlo (zákazník mezitím napsal).
  *   Důvod v návrhu musí sedět na důvod stažení. Řemeslník řekl „pošli i tak“, proto se
- *   pokus označí `confirmed_at` (okamžik odpovědi, {@see self::confirmedAt()}): stáří ho znovu
+ *   pokus označí `confirmed_at` (okamžik odpovědi, {@see self::confirmedSince()}): stáří ho znovu
  *   nezastaví a přeověření počítá jen to, co přišlo po souhlasu (#685).
  *
  * Nový pokus má vlastní referenci u poskytovatele a okno na vrácení jako první zařazení
@@ -114,7 +114,7 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         // Jedno čtení hodin databáze (#756 A5): okno nového pokusu i hranice souhlasu z téhož okamžiku.
         $now = app(RoomTimeline::class)->clock();
 
-        return self::confirmedAttempt($context, $message, $now, $reason === null ? $message->confirmed_at : $this->confirmedAt($now), $this->waitsForWindow);
+        return self::confirmedAttempt($context, $message, $now, $reason === null ? $message->confirmed_at : self::confirmedSince($this->proposalId, $now), $this->waitsForWindow);
     }
 
     /**
@@ -176,14 +176,14 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
     }
 
     /**
-     * Okamžik souhlasu: dřívější z odpovědi řemeslníka a teď (`$now`). Obojí je na hodinách databáze
+     * Okamžik souhlasu kartou `$proposalId`: dřívější z odpovědi řemeslníka a teď (`$now`). Obojí je na hodinách databáze
      * jako `created_at` zpráv (#756 A5). Provedení může přijít o minuty později (worker stojí) a co
      * zákazník mezitím napsal, musí zprávu zastavit; dřívější hranice nejvýš přidá otázku, nikdy
-     * nepustí zprávu bez kontroly.
+     * nepustí zprávu bez kontroly. Jedna definice pro „Poslat znovu?“ i puštění připomínky platby (#1522).
      */
-    private function confirmedAt(CarbonImmutable $now): CarbonImmutable
+    public static function confirmedSince(string $proposalId, CarbonImmutable $now): CarbonImmutable
     {
-        $answeredAt = app(Proposals::class)->answeredAt($this->proposalId);
+        $answeredAt = app(Proposals::class)->answeredAt($proposalId);
 
         return $answeredAt !== null && $answeredAt->lt($now) ? $answeredAt : $now;
     }

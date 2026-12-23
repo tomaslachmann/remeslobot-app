@@ -9,7 +9,7 @@ use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ExplainsChoice;
-use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\ProposalWording;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
@@ -25,7 +25,7 @@ use Carbon\CarbonImmutable;
  * `settled_cards` zakázky není). Složka firmy ne: porada připomínky jednotlivých zákazníků neřeší.
  *
  * TODO(#746): eval, že po „Zatím nepřipomínat“ Bára znovu nepřipomene a po „Nezaplatil, připomeň“ bez čekající
- * připomínky ji připraví.
+ * připomínky připraví další.
  *
  * @phpstan-import-type Observation from ObservationSource
  */
@@ -33,7 +33,7 @@ final readonly class AnsweredPaymentQuestions implements ObservationSource
 {
     public const string NAME = 'answered_payment_questions';
 
-    public function __construct(private SettledCards $cards, private ProposalTypes $types, private CustomerPaymentQuestions $questions) {}
+    public function __construct(private SettledCards $cards, private ProposalWording $wording, private CustomerPaymentQuestions $questions) {}
 
     public function name(): string
     {
@@ -50,13 +50,12 @@ final readonly class AnsweredPaymentQuestions implements ObservationSource
             ->orderByDesc('settled_at')->orderByDesc('id');
 
         return array_values($this->cards->decided($answered, $limit)->reverse()->map(function (Proposal $note) use ($since, $timezone): array {
-            $type = $this->types->find($note->type);
             /** @var Observation $row `at` a `ref` vždy, slova a volba jen vyplněné */
             $row = array_filter([
                 'at' => IsoTimeRange::instantIn($note->settled_at ?? $since, $timezone),
                 'ref' => SettledCards::ref($note),
                 ...Dossier::shortened('answer', self::hisWords($note->answer ?? [])),
-                'choice' => $type instanceof ExplainsChoice ? $type->choiceMeaning($note->payload, $note->answer ?? []) : null,
+                'choice' => $this->wording->choice($note),
             ], fn (mixed $value) => $value !== null);
 
             return $row;

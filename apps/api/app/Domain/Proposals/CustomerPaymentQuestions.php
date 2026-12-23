@@ -15,7 +15,7 @@ interface CustomerPaymentQuestions
     /** Téma předání, kterým Bára otázku na platbu zakládá; je to i téma rozhodnutí karty. */
     public const string TOPIC = 'payment';
 
-    /** Pole obsahu otázky, které k tématu přidá modul tématu: kdy to zákazník řekl a jeho jediná nezaplacená faktura. */
+    /** Pole obsahu otázky, které k tématu přidá modul tématu: jediná nezaplacená faktura zákazníka, nebo `null`. */
     public const string FIELD = 'payment';
 
     /** Čeká u zákazníka z místnosti `$roomId` (i ve sloučených) otázka na platbu na odpověď řemeslníka? */
@@ -31,4 +31,11 @@ interface CustomerPaymentQuestions
      * @return Builder<Proposal>
      */
     public function answeredIn(string $roomId): Builder;
+
+    /**
+     * Čekající otázky na platbu, které se ptají na fakturu `$documentId` (nesou ji jako jedinou nezaplacenou).
+     *
+     * @return Builder<Proposal>
+     */
+    public function waitingOn(string $documentId): Builder;
 }

@@ -11,6 +11,7 @@ use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ExplainsChoice;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentenceWhen;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
@@ -38,10 +39,11 @@ use App\Support\Registry\Named;
  *   jsou prostě tyhle volby.
  * - `payment`: nepovinné volby platby (#1522), které přidá modul tématu, když se zákazník ozval k úhradě nezaplacené
  *   faktury ({@see PaymentChoices}): „Zaplatil“, „Nezaplatil, připomeň“, „Zatím nepřipomínat“. Zákazníkovi se nepředávají.
+ *   Karta s nimi se větou vyřizuje jako ťuknutím ({@see AnsweredBySentenceWhen}), ne zavřením předání v rozhovoru.
  *
  * Tah je v `proposals.turn_id`.
  */
-final readonly class HandoffContent extends QuestionContentModule implements AnswerWakesThinking, ExplainsChoice
+final readonly class HandoffContent extends QuestionContentModule implements AnsweredBySentenceWhen, AnswerWakesThinking, ExplainsChoice
 {
     public const string NAME = 'handoff';
 
@@ -220,9 +222,21 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
         return PaymentChoices::wakesThinking($payload, $answer);
     }
 
-    public function choiceMeaning(array $payload, array $answer): ?string
+    public function choiceMeaning(array $payload, array $answer, ?array $done): ?string
     {
-        return PaymentChoices::meaning($payload, $answer);
+        return PaymentChoices::meaning($payload, $answer, $done);
+    }
+
+    /** Kartu s volbami platby vyřídí věta jako ťuknutí: volbu vybere Bára podle jeho slov (#1522, „nebo věta“). */
+    public function answeredBySentence(array $payload): bool
+    {
+        return PaymentChoices::options($payload) !== [];
+    }
+
+    /** Znění pro model u odpovědi větou: co znamenají volby platby; jiné předání znění nemá. */
+    public function relayedQuestion(array $payload): ?string
+    {
+        return PaymentChoices::question($payload);
     }
 
     /**
@@ -261,10 +275,13 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
         return array_key_exists('topic_kind', $payload);
     }
 
-    /** Bára pozná odpověď v rozhovoru a předání sama zavře (zakladatel 7. 11. 2026, #616). */
-    public function closesInConversation(): bool
+    /**
+     * Bára pozná odpověď v rozhovoru a předání sama zavře (zakladatel 7. 11. 2026, #616). Karta s volbami se místo
+     * toho vyřizuje jako ťuknutím ({@see self::answeredBySentence()}): zavření by volbu neprovedlo.
+     */
+    public function closesInConversation(array $payload): bool
     {
-        return true;
+        return ! $this->answeredBySentence($payload);
     }
 
     /**

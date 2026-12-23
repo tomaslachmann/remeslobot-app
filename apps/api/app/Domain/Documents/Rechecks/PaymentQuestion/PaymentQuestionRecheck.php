@@ -2,7 +2,7 @@
 
 namespace App\Domain\Documents\Rechecks\PaymentQuestion;
 
-use App\Domain\Documents\Actions\ReleaseInvoiceReminder;
+use App\Domain\Documents\Actions\SettleInvoiceReminder;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Rooms\Outbound\Rechecks\ExplainsStop;
@@ -14,10 +14,11 @@ use LogicException;
  * Připomínka platby faktury čeká na odeslání (tiché hodiny, okno na vrácení) a zákazník se mezitím ozval k platbě
  * (#1522, příběh 105): u řemeslníka je otázka na platbu ({@see CustomerPaymentQuestions}). Dokud neodpoví, zákazníkovi
  * se platba nepřipomíná, ani když připomínku schválil dřív. Zařazená připomínka neodejde ani po odpovědi, kterou
- * připomenutí nechtěl („Zaplatil“, „Zatím nepřipomínat“, vlastní slova; zakladatel 22. 12.: po „ano, zaplatil“ se
- * zahodí, i když platba zapsaná není). Po „Nezaplatil, připomeň“ ji pustí {@see ReleaseInvoiceReminder}: souhlas
- * (`confirmed_at`) je pozdější než otázka, a tak ji tohle přeověření už nedrží. Připomínku pozná podle klíče zprávy
- * ({@see ReminderMessageKey}); ostatních zpráv se to netýká.
+ * připomenutí nechtěl („Zaplatil“, „Zatím nepřipomínat“, vlastní slova; zakladatel 23. 12. 2026: „Ano, neodejde ve
+ * všech třech případech“): odpověď na kartě ji stáhne hned s důvodem tohoto přeověření ({@see SettleInvoiceReminder}),
+ * tady ji zastaví jen otázka, která takový příkaz nemá (otázka vlastním textem). Po „Nezaplatil, připomeň“ ji táž akce
+ * pustí: souhlas (`confirmed_at`) je pozdější než otázka, a tak ji tohle přeověření už nedrží. Připomínku pozná podle
+ * klíče zprávy ({@see ReminderMessageKey}); ostatních zpráv se to netýká.
  *
  * U potvrzené zprávy (`confirmed_at`) se vyřízená otázka počítá jen po souhlasu ({@see Recheck}). Výjimka je čekající
  * otázka: ta drží, i když vznikla před souhlasem.

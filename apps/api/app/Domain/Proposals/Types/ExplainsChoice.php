@@ -16,6 +16,7 @@ interface ExplainsChoice
      *
      * @param  array<string, mixed>  $payload  uložený obsah
      * @param  array<string, mixed>  $answer  uložená odpověď
+     * @param  array<string, mixed>|null  $done  data výsledku příkazu, kterým se odpověď provedla; `null`, když příkaz neměla nebo výsledek ještě není
      */
-    public function choiceMeaning(array $payload, array $answer): ?string;
+    public function choiceMeaning(array $payload, array $answer, ?array $done): ?string;
 }

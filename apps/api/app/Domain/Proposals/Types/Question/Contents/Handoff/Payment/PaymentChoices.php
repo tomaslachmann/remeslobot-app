@@ -4,8 +4,9 @@ namespace App\Domain\Proposals\Types\Question\Contents\Handoff\Payment;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
-use App\Domain\Proposals\Commands\ReleaseInvoiceReminder\ReleaseInvoiceReminderCommand;
+use App\Domain\Proposals\Commands\SettleInvoiceReminder\SettleInvoiceReminderCommand;
 use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
@@ -14,22 +15,24 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 /**
  * Volby karty „zákazník se ozval k platbě“ (#1522; zakladatel 22. 12. 2026: „Ano, jedna karta o platbě“): pole
  * `payment` v obsahu předání, které k tématu platby přidá modul tématu. Karta se podle tématu nevětví
- * ({@see HandoffContent}): když pole nese, nabídne tyhle tři volby, stejně jako u slevy volby s částkou.
+ * ({@see HandoffContent}): když pole nese, nabídne tyhle tři volby, stejně jako u slevy volby s částkou. Volbu dá
+ * řemeslník ťuknutím, nebo větou v rozhovoru, kterou Bára zapíše jako ťuknutí (`answer_card`; schválené znění
+ * „(nebo věta)“).
  *
- * - `said_at`: kdy to zákazník řekl (ISO 8601); tím dnem se zapíše úhrada.
- * - `invoice`: jediná nezaplacená faktura zákazníka ve chvíli otázky (doklad, číslo, kolik zbývá, měna). Chybí, když
+ * - `invoice`: jediná nezaplacená faktura zákazníka ve chvíli otázky (doklad, číslo, kolik zbývá, měna). `null`, když
  *   má nezaplacených víc nebo žádnou: kód nehádá, které se platba týká.
  *
- * Co volba udělá (zakladatel 22. 12. 2026: „Ano, zapsat úhradu“, „Odejde schválená“):
- * - „Zaplatil“ s fakturou zapíše úhradu částky, kterou karta ukázala ({@see RecordPaymentCommand}; karta je souhlas).
- *   Když se zbytek mezitím změnil, zápis odmítne akce a řemeslník se to dozví. Bez faktury se nezapíše nic.
- * - „Nezaplatil, připomeň“ pustí připomínku, kterou už dřív schválil a která neodešla ({@see ReleaseInvoiceReminderCommand}).
- * - „Zatím nepřipomínat“ nedělá nic; čekající připomínku zastaví přeověření před odesláním jako po každé odpovědi.
+ * Co odpověď udělá (zakladatel 22. 12. 2026: „Ano, zapsat úhradu“, „Odejde schválená“; 23. 12. 2026: „Ano, neodejde ve
+ * všech třech případech“, „Den, kdy ťuknete“, „Připravit další připomínku na kartu“):
+ * - „Zaplatil“ s fakturou zapíše úhradu částky, kterou karta ukázala, dnem odpovědi ({@see RecordPaymentCommand}; karta
+ *   je souhlas). Když zbytek mezitím klesl, zápis odmítne akce a řemeslník se to dozví; když vzrostl (storno platby),
+ *   zapíše se částka z karty jako částečná úhrada.
+ * - „Nezaplatil, připomeň“ s fakturou pustí připomínku, kterou už dřív schválil a která neodešla; když žádná taková
+ *   není (první už odešla, nebo v ní přestala platit částka), Bára hned připraví další ke schválení
+ *   ({@see SettleInvoiceReminderCommand}).
+ * - Každá jiná odpověď („Zatím nepřipomínat“, vlastní slova, volba na kartě bez faktury) čekající připomínku stáhne
+ *   hned, ať o ní Bára netvrdí, že odejde (týž příkaz bez faktury). Po „Zaplatil“ s fakturou ji zastaví zapsaná úhrada.
  * Volby se poznají podle textu, který jim dal kód, ne podle jazyka; vlastní slova řemeslníka kód nečte.
- *
- * TODO(#1522): volbu jde dát jen ťuknutím. Věta řemeslníka („jo zaplatil“) předání zavře přes `close_handoff` jako jeho
- * vlastní slova (zakladatel 8. 11. 2026 k #616), takže úhradu nezapíše ani připomínku nepustí; živě 22. 12. 2026 se Bára
- * po větě ptala znovu (0/2). Jestli má věta u otázky na platbu vybrat volbu, je rozhodnutí zakladatele.
  */
 final class PaymentChoices
 {
@@ -49,9 +52,18 @@ final class PaymentChoices
 
     private const string PAID_UNRECORDED = 'Řemeslník potvrdil, že zákazník zaplatil. Úhrada se nezapsala, protože u otázky nebyla jedna určitá faktura: zeptej se řemeslníka, ke které platba patří. Připomínka platby, která čekala na odeslání, neodejde a další neposílej.';
 
-    private const string REMIND_MEANING = 'Řemeslník řekl, že zákazník nezaplatil a máš mu platbu připomenout. Připomínka, kterou už dřív schválil a která neodešla, se tím znovu zařadila a odejde sama. Další k ní nepřipravuj a řemeslníka se na ni znovu neptej.';
+    private const string REMIND_SAID = 'Řemeslník řekl, že zákazník nezaplatil a máš mu platbu připomenout.';
+
+    private const string REMIND_RELEASED = self::REMIND_SAID.' Připomínka, kterou už dřív schválil a která neodešla, se tím pustila a odejde sama. Další k ní nepřipravuj a řemeslníka se na ni znovu neptej.';
+
+    private const string REMIND_WANTED = self::REMIND_SAID.' Žádná připomínka, kterou už schválil, na odeslání nečekala, takže zatím nic neodešlo. Je potřeba připravit další připomínku a dát mu ji ke schválení; jestli zákazník zaplatil, se ho znovu neptej.';
+
+    private const string REMIND_UNKNOWN = self::REMIND_SAID.' Připomínka, která čekala na odeslání, neodejde, protože u otázky nebyla jedna určitá faktura. Připrav připomínku k faktuře, které se to týká; když to nepoznáš, zeptej se řemeslníka, ke které.';
 
     private const string HOLD_MEANING = 'Řemeslník nechce zákazníkovi platbu zatím připomínat. Připomínka, která čekala na odeslání, neodejde. Novou nepřipravuj, dokud se nestane něco nového: uplyne termín, který zákazník slíbil, nebo si o ni řemeslník řekne.';
+
+    /** Na co se karta ptá a co znamenají volby, jak to model dostane u odpovědi větou. TODO(#746): text bez evalu. */
+    private const string QUESTION = 'Zákazník se ozval k platbě%s. Zaplatil: řemeslník potvrzuje, že zákazník zaplatil%s. Nezaplatil, připomeň: nezaplatil a má se mu platba připomenout. Zatím nepřipomínat: nezaplatil, ale připomínat se mu to zatím nemá. Když řemeslník řekne něco jiného (třeba že zaplatil jen část, nebo že mu zavolá sám), jsou to jeho vlastní slova; připomínka, která čekala na odeslání, pak neodejde.';
 
     /**
      * Tvar pole `payment`.
@@ -60,7 +72,7 @@ final class PaymentChoices
      */
     public static function shape(): array
     {
-        return PayloadSchema::object(['said_at' => PayloadSchema::DATE_TIME], ['invoice' => self::invoice()]);
+        return PayloadSchema::object(['invoice' => [...self::invoice(), 'type' => ['object', 'null']]]);
     }
 
     /** @return array{type: 'object', properties: array<string, mixed>, required: list<string>, additionalProperties: false} */
@@ -88,8 +100,7 @@ final class PaymentChoices
         }
         $payment = PayloadFields::object($payload, self::FIELD, $code);
         PayloadSchema::only($payment, self::shape(), $code);
-        PayloadFields::text($payment, 'said_at', $code);
-        if (! array_key_exists('invoice', $payment)) {
+        if ($payment['invoice'] === null) {
             return;
         }
         $invoice = PayloadFields::object($payment, 'invoice', $code);
@@ -124,7 +135,24 @@ final class PaymentChoices
     }
 
     /**
-     * Příkaz volby, nebo `null`, když volba nic neprovádí.
+     * Znění otázky pro model u odpovědi větou, nebo `null` u karty bez voleb platby.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah předání
+     */
+    public static function question(array $payload): ?string
+    {
+        if (self::options($payload) === []) {
+            return null;
+        }
+        $invoice = self::invoiceOf($payload);
+
+        return $invoice === null
+            ? sprintf(self::QUESTION, '', '; úhrada se tím nezapíše, protože u otázky není jedna určitá faktura')
+            : sprintf(self::QUESTION, " faktury {$invoice['number']}, zbývá ".SpokenAmount::of($invoice['outstanding'], $invoice['currency']), ' a úhrada celého zbytku se tím zapíše');
+    }
+
+    /**
+     * Příkaz odpovědi, nebo `null` u karty bez voleb platby. Úhradu zapíše dnem odpovědi (`told_at` bez hodnoty).
      *
      * @param  array<string, mixed>  $payload  ověřený obsah předání
      * @param  array<string, mixed>  $answer
@@ -140,20 +168,19 @@ final class PaymentChoices
             return new CommandCall(RecordPaymentCommand::NAME, [
                 'document_id' => $invoice['document_id'],
                 'amount' => $invoice['outstanding'],
-                'told_at' => self::fieldOf($payload)['said_at'],
+                'told_at' => null,
                 // Zpráva zákazníka, na kterou otázka vznikla: tatáž zpráva a doklad zapíšou úhradu jednou.
                 'message_id' => $payload['last_input_id'],
             ]);
         }
 
-        return $option === self::REMIND ? new CommandCall(ReleaseInvoiceReminderCommand::NAME, ['document_id' => $invoice['document_id'] ?? null]) : null;
+        return new CommandCall(SettleInvoiceReminderCommand::NAME, ['document_id' => $option === self::REMIND ? $invoice['document_id'] ?? null : null]);
     }
 
     /**
      * Potřebuje Bára po odpovědi `$answer` nad zákazníkem přemýšlet? Ne, když volba všechno vyřídila sama: úhrada se
-     * zapsala, schválená připomínka se pustila, nebo se nemá dít nic. Živá zkouška 22. 12. 2026: myšlení po puštěné
-     * připomínce se řemeslníka ptalo znovu. Ano po „Zaplatil“ bez faktury (zeptá se, ke které platba patří) a po
-     * vlastních slovech. Volba, která se neprovedla, jde řemeslníkovi do rozhovoru jako každá neprovedená karta.
+     * zapsala, schválená připomínka se pustila (není-li co pustit, probudí ji příkaz sám), nebo se nemá dít nic. Ano po
+     * volbě na kartě bez faktury (zeptá se, ke které faktuře to patří) a po vlastních slovech.
      *
      * @param  array<string, mixed>  $payload
      * @param  array<string, mixed>  $answer
@@ -165,7 +192,7 @@ final class PaymentChoices
         }
         $option = $answer['option'] ?? null;
 
-        return $option === null || ($option === self::PAID && self::invoiceOf($payload) === null);
+        return $option === null || ($option !== self::HOLD && self::invoiceOf($payload) === null);
     }
 
     /**
@@ -173,16 +200,22 @@ final class PaymentChoices
      *
      * @param  array<string, mixed>  $payload
      * @param  array<string, mixed>  $answer
+     * @param  array<string, mixed>|null  $done  výsledek příkazu odpovědi; `null`, dokud není znám
      */
-    public static function meaning(array $payload, array $answer): ?string
+    public static function meaning(array $payload, array $answer, ?array $done): ?string
     {
         if (self::options($payload) === []) {
             return null;
         }
+        $invoice = self::invoiceOf($payload);
 
         return match ($answer['option'] ?? null) {
-            self::PAID => self::invoiceOf($payload) === null ? self::PAID_UNRECORDED : self::PAID_RECORDED,
-            self::REMIND => self::REMIND_MEANING,
+            self::PAID => $invoice === null ? self::PAID_UNRECORDED : self::PAID_RECORDED,
+            self::REMIND => match (true) {
+                $invoice === null => self::REMIND_UNKNOWN,
+                $done === null => self::REMIND_SAID,
+                default => ($done[SettleInvoiceReminderCommand::RELEASED] ?? false) === true ? self::REMIND_RELEASED : self::REMIND_WANTED,
+            },
             self::HOLD => self::HOLD_MEANING,
             default => null,
         };
@@ -194,16 +227,16 @@ final class PaymentChoices
      */
     private static function invoiceOf(array $payload): ?array
     {
-        return self::fieldOf($payload)['invoice'] ?? null;
+        return self::fieldOf($payload)['invoice'];
     }
 
     /**
      * @param  array<string, mixed>  $payload  ověřený obsah předání s polem `payment`
-     * @return array{said_at: string, invoice?: array{document_id: string, number: string, outstanding: int, currency: string}}
+     * @return array{invoice: array{document_id: string, number: string, outstanding: int, currency: string}|null}
      */
     private static function fieldOf(array $payload): array
     {
-        /** @var array{said_at: string, invoice?: array{document_id: string, number: string, outstanding: int, currency: string}} validate() hlídá tvar */
+        /** @var array{invoice: array{document_id: string, number: string, outstanding: int, currency: string}|null} validate() hlídá tvar */
         return $payload[self::FIELD];
     }
 }

@@ -91,6 +91,8 @@ final readonly class CardOutcomes
                 'appointments' => ScheduleSlots::forModel(array_map(fn (array $part) => $this->spoken($part, $timezone), $appointments[$proposal->id])),
                 // Z čeho kód znění karty složil (#1717 B1'): u nahrazené karty jediné místo, kde stará čísla jsou.
                 'facts' => $this->wording->facts($proposal),
+                // Co volbou rozhodl a co se tím stalo (#1522): jeho věta volbu jen vybrala, co se provedlo, ví kód.
+                'choice' => $this->wording->choice($proposal),
                 'replaces' => $replaced[$proposal->id] ?? null,
                 ...$this->withdrawals->factsOf($proposal),
             ], fn (mixed $value) => $value !== null && $value !== []);

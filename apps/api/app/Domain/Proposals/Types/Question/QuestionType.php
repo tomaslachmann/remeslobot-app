@@ -86,7 +86,7 @@ final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakes
     }
 
     /**
-     * Říká obsah otázky značkou {@see AnsweredBySentence}; obsah, který registr nezná, větou nevyřídí (fail-closed). Možnosti,
+     * Říká obsah otázky značkou {@see AnsweredBySentence}, nebo podle obsahu karty ({@see AnsweredBySentenceWhen}); obsah, který registr nezná, větou nevyřídí (fail-closed). Možnosti,
      * které obsah značkou {@see CardOnlyAnswers} vyhradí ťuknutí na kartě, mezi odpověďmi větou nejsou.
      *
      * @throws Rejection
@@ -94,7 +94,7 @@ final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakes
     public function sentenceAnswers(Proposal $proposal): ?AnswerOptions
     {
         $content = $this->contents->tryOf($proposal->payload);
-        if (! $content instanceof AnsweredBySentence) {
+        if (! $content instanceof AnsweredBySentence && ! ($content instanceof AnsweredBySentenceWhen && $content->answeredBySentence($proposal->payload))) {
             return null;
         }
         $cardOnly = $content instanceof CardOnlyAnswers ? $content->cardOnlyOptions($proposal->payload) : [];
@@ -239,11 +239,11 @@ final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakes
     }
 
     /** Říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, volbu nevykládají. */
-    public function choiceMeaning(array $payload, array $answer): ?string
+    public function choiceMeaning(array $payload, array $answer, ?array $done): ?string
     {
         $content = $this->contents->tryOf($payload);
 
-        return $content instanceof ExplainsChoice ? $content->choiceMeaning($payload, $answer) : null;
+        return $content instanceof ExplainsChoice ? $content->choiceMeaning($payload, $answer, $done) : null;
     }
 
     /** Co se stane, říká obsah; neznámý obsah se zavře jako každá jiná otázka. */

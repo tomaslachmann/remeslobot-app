@@ -3,6 +3,7 @@
 namespace App\Domain\Proposals\Types;
 
 use App\Domain\Proposals\Proposal;
+use App\Domain\Steps\Steps;
 
 /**
  * Znění karty pro model, jak ho Bára napsala (#1158, review #1177 S1-2): jediné místo pro výtah výsledku karty
@@ -16,7 +17,19 @@ use App\Domain\Proposals\Proposal;
  */
 final readonly class ProposalWording
 {
-    public function __construct(private ProposalTypes $types) {}
+    public function __construct(private ProposalTypes $types, private Steps $steps) {}
+
+    /**
+     * Co řemeslník volbou na kartě rozhodl a co se tím stalo, jako fakt pro Báru ({@see ExplainsChoice}, #1522): jedno
+     * místo pro složku i pro výsledek karty v rozhovoru. Co se stalo, říká výsledek příkazu odpovědi z deníku. `null`
+     * u karty, která volbu nevykládá, a u jeho vlastních slov. Čte ve firmě karty z kontextu volajícího.
+     */
+    public function choice(Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof ExplainsChoice ? $type->choiceMeaning($proposal->payload, $proposal->answer ?? [], $this->steps->commandData($proposal->company_id, $proposal->id)) : null;
+    }
 
     public function of(Proposal $proposal): ?string
     {

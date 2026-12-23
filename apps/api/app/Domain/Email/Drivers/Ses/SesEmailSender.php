@@ -107,7 +107,7 @@ final readonly class SesEmailSender implements EmailDriver
         if (($message->attachments === [] && $message->images === []) || $result->status !== OutboundStatus::Failed) {
             return $result;
         }
-        Log::warning('SES odmítl e-mail s přílohou, odchází znovu bez ní.', ['reference' => $message->reference, 'reason' => $result->reason]);
+        Log::warning('SES odmítl e-mail s přílohou nebo obrázkem, odchází znovu jen jako text.', ['reference' => $message->reference, 'reason' => $result->reason]);
 
         return $this->attempt($message->plain());
     }

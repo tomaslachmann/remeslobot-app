@@ -36,7 +36,8 @@ final readonly class EmailMessage
 
     /**
      * Tělo zprávy s obrázky: tentýž text (řádky zůstávají řádky) a pod ním každý obrázek s popisem; `null`, když zpráva
-     * obrázek nemá a odchází jen jako text. Text je escapovaný, nic z něj se nevykládá jako značky.
+     * obrázek nemá a odchází jen jako text. Text je escapovaný, nic z něj se nevykládá jako značky; jen adresa
+     * (`http`, `https`) je odkaz, protože v těle HTML ji klient sám odkazem udělat nemusí ({@see self::linked()}).
      */
     public function html(): ?string
     {
@@ -48,7 +49,22 @@ final readonly class EmailMessage
             $this->images,
         );
 
-        return '<p>'.nl2br(e($this->text), false).'</p>'.implode('', $images);
+        return '<p>'.nl2br(self::linked($this->text), false).'</p>'.implode('', $images);
+    }
+
+    /**
+     * Escapovaný text, ve kterém je každá adresa odkazem na sebe. Adresa je strukturovaný identifikátor: text se dělí
+     * jen na mezerách a koncích řádků a kus je adresa, když ho tak pozná {@see Str::isUrl()}; jazyk se tu nečte.
+     * Adresa slepená s interpunkcí (tečka hned za ní) odkazem není a zůstane textem.
+     */
+    private static function linked(string $text): string
+    {
+        $parts = preg_split('/(\s+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text];
+
+        return implode('', array_map(
+            fn (string $part): string => Str::isUrl($part, ['http', 'https']) ? '<a href="'.e($part).'">'.e($part).'</a>' : e($part),
+            $parts,
+        ));
     }
 
     /** Zpráva bez příloh a obrázků: co odejde, když poskytovatel zprávu s nimi odmítne. */

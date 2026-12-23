@@ -198,7 +198,7 @@ it('SES odmítne e-mail s přílohou (4xx): táž zpráva odejde jednou znovu be
         ->and($requests[0]['body']['Content']['Simple'])->toHaveKey('Attachments')
         ->and($requests[1]['body']['Content']['Simple'])->not->toHaveKey('Attachments')
         ->and($requests[1]['body']['Content']['Simple']['Body']['Text']['Data'])->toBe('Text s odkazem')
-        ->and(implode("\n", $logged->getArrayCopy()))->toContain('odchází znovu bez ní');
+        ->and(implode("\n", $logged->getArrayCopy()))->toContain('odchází znovu jen jako text');
 });
 
 it('e-mail s přílohou, výsledek se neví (5xx, 429): znovu se nic neposílá', function (int $status) {

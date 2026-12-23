@@ -23,6 +23,7 @@ use App\Domain\Rooms\Outbound\TemplateImages\TemplateImage;
 use App\Domain\Rooms\Outbound\TemplateImages\TemplateImages;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use chillerlan\QRCode\QRCode;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Str;
 use Tests\Support\CleanDatabase;
@@ -49,7 +50,7 @@ use Tests\Support\People;
  * | doklad jiné firmy, cizí klíč, koncept | modul obrázek nedá |
  * | dobropis | modul nemá, bez obrázku |
  * | čtení obrázku vyhodí výjimku | e-mail odejde jen s textem, výjimka je nahlášená |
- * | tělo s obrázkem | text escapovaný, řádky zůstávají, obrázek odkazem `cid:` s popisem; bez obrázku tělo HTML není |
+ * | tělo s obrázkem | text escapovaný, řádky zůstávají, adresa portálu je odkaz, obrázek odkazem `cid:` s popisem; bez obrázku tělo HTML není |
  */
 
 uses(CleanDatabase::class);
@@ -105,6 +106,8 @@ it('faktura převodem e-mailem: text s odkazem beze změny a v těle QR téže �
 
     $emails = invoiceQrEmails();
     $png = invoiceQrExpected($this->company, $invoice);
+    $code = (string) CompanyContext::run($this->company->id, fn () => DocumentQr::of($invoice));
+    $url = Str::afterLast($emails[0]->text, ' ');
 
     expect($emails)->toHaveCount(1)
         ->and($emails[0]->to)->toBe('jana.novakova@example.cz')
@@ -118,7 +121,12 @@ it('faktura převodem e-mailem: text s odkazem beze změny a v těle QR téže �
         ->alt->toBe('QR platba')
         ->and($emails[0]->images[0]->content)->toBe($png)
         ->and(str_starts_with($png, "\x89PNG\r\n\x1a\n"))->toBeTrue()
-        ->and($emails[0]->html())->toContain('<img src="cid:invoice_issued" alt="QR platba"', 'Posílám vám fakturu na 15 130 Kč');
+        // Obrázek přečtený zpět jako QR nese přesně platební kód dokladu: hlídá i kreslení, ne jen shodu s `QrImage`.
+        ->and((string) (new QRCode)->readFromBlob($emails[0]->images[0]->content))->toBe($code)
+        ->and($code)->toContain('AM:15130.00', 'X-VS:2026000001')
+        ->and($emails[0]->html())->toContain('<img src="cid:invoice_issued" alt="QR platba"', 'Posílám vám fakturu na 15 130 Kč')
+        ->and($url)->toContain('/p/')
+        ->and($emails[0]->html())->toContain('najdete tady: <a href="'.$url.'">'.$url.'</a></p>');
 });
 
 it('faktura převodem SMS: SMS s odkazem, QR zůstává v portálu a e-mail neodejde', function () {
@@ -208,9 +216,9 @@ it('čtení obrázku vyhodí výjimku: e-mail odejde jen s textem a výjimka je 
 
 it('tělo s obrázkem: text escapovaný a po řádcích, obrázek odkazem cid s popisem; bez obrázku tělo HTML není', function () {
     $image = new EmailImage('qr', 'QR platba.png', 'png', 'QR "platba" <tady>');
-    $with = new EmailMessage(null, 'a@example.cz', 'b@example.cz', 'Faktura', "Dobrý den,\n<b>faktura</b> & odkaz", 'ref', [], [$image]);
+    $with = new EmailMessage(null, 'a@example.cz', 'b@example.cz', 'Faktura', "Dobrý den,\n<b>faktura</b> & odkaz: https://remeslobot.cz/p/a_b?x=1&y=2 a ftp://x.cz", 'ref', [], [$image]);
 
-    expect($with->html())->toBe('<p>Dobrý den,<br>'."\n".'&lt;b&gt;faktura&lt;/b&gt; &amp; odkaz</p><p><img src="cid:qr" alt="QR &quot;platba&quot; &lt;tady&gt;" width="220"></p>')
+    expect($with->html())->toBe('<p>Dobrý den,<br>'."\n".'&lt;b&gt;faktura&lt;/b&gt; &amp; odkaz: <a href="https://remeslobot.cz/p/a_b?x=1&amp;y=2">https://remeslobot.cz/p/a_b?x=1&amp;y=2</a> a ftp://x.cz</p><p><img src="cid:qr" alt="QR &quot;platba&quot; &lt;tady&gt;" width="220"></p>')
         ->and($with->plain())->images->toBe([])->attachments->toBe([])->text->toBe($with->text)->reference->toBe('ref')
         ->and($with->plain()->html())->toBeNull();
 });

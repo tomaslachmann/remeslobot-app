@@ -134,8 +134,9 @@ final class InvocationInput
             $which[] = 'outcome = any(cast(? as text[])) and not jsonb_exists_any(result, cast(? as text[]))';
             array_push($ids, '{'.implode(',', self::rejected()).'}', '{'.implode(',', array_keys($byResult)).'}');
         }
-        // Jen pole, která výsledek má: odmítnutý pokus je nemá a jeho výsledek se nemění.
-        $kept = "result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb)";
+        // Jen pole, která výsledek má: odmítnutý pokus je nemá a jeho výsledek se nemění. Prázdný výsledek je v databázi
+        // pole `[]`, ne objekt, a sloučení by do něj přidalo prvek.
+        $kept = "case when jsonb_typeof(result) = 'object' then result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb) else result end";
 
         // Už redigované záznamy nechá být: další výmaz jim nepřepisuje `updated_at`.
         DB::update(

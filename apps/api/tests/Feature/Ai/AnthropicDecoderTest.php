@@ -272,7 +272,7 @@ it('useknuté přemýšlení bez podpisu nevrátí', function () {
 });
 
 it('blok neznámého typu nezahodí odpověď: vrátí ho beze změny a v dalším kole ho tak pošle zpátky', function () {
-    $unknown = ['type' => 'novy_blok', 'id' => 'nb_1', 'obsah' => ['klic' => 'hodnota']];
+    $unknown = ['type' => 'new_block', 'id' => 'nb_1', 'content' => ['key' => 'value']];
 
     [$reply, $sent] = decodeAndSendBack(stoppedEvents('end_turn', [
         ['type' => 'content_block_start', 'index' => 0, 'content_block' => $unknown],
@@ -289,7 +289,7 @@ it('blok neznámého typu nezahodí odpověď: vrátí ho beze změny a v dalš�
 it('neznámý blok s deltami drží surový: vstup z delt i prázdné objekty pošle v dalším kole beze změny', function () {
     $withInput = '{"type":"server_tool_use","id":"srv_1","name":"lookup","input":{"query":"baterie","filters":{},"items":[]}}';
     $empty = '{"type":"server_tool_use","id":"srv_2","name":"lookup","input":{}}';
-    $withText = '{"type":"novy_blok","text":"skryte"}';
+    $withText = '{"type":"new_block","text":"hidden"}';
     $stream = stoppedEvents('end_turn', [
         ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'server_tool_use', 'id' => 'srv_1', 'name' => 'lookup', 'input' => (object) []]],
         ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{"query": "baterie", ']],
@@ -299,8 +299,8 @@ it('neznámý blok s deltami drží surový: vstup z delt i prázdné objekty po
         ['type' => 'content_block_delta', 'index' => 1, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '']],
         ['type' => 'content_block_stop', 'index' => 1],
         // Textová delta do jiného než textového bloku patří bloku, volajícímu se nestreamuje.
-        ['type' => 'content_block_start', 'index' => 2, 'content_block' => ['type' => 'novy_blok', 'text' => '']],
-        ['type' => 'content_block_delta', 'index' => 2, 'delta' => ['type' => 'text_delta', 'text' => 'skryte']],
+        ['type' => 'content_block_start', 'index' => 2, 'content_block' => ['type' => 'new_block', 'text' => '']],
+        ['type' => 'content_block_delta', 'index' => 2, 'delta' => ['type' => 'text_delta', 'text' => 'hidden']],
         ['type' => 'content_block_stop', 'index' => 2],
         ...textBlockEvents(3, 'Hotovo'),
     ]);

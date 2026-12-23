@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
+use App\Domain\Company\CompanyRoles;
 use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\FilterSchema;
@@ -22,7 +23,6 @@ use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
-use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
 use App\Domain\People\PersonSearch;
 use App\Support\Time\IsoTimeRange;
@@ -37,7 +37,7 @@ use WeakMap;
 /**
  * Druh záznamu `jobs` (#862): zakázky. Hledá se v názvu, v adrese místa a ve jménu zákazníka
  * (#906); filtruje se podle zákazníka, stavu, toho, jestli je zakázka rozdělaná nebo hotová (#912),
- * a období vzniku. Řádek i čtení nesou zákazníka pro avatar, větu stavu, průběh a ztlumení (#949)
+ * a období vzniku ({@see JobListFilters}). Řádek i čtení nesou zákazníka pro avatar, větu stavu, průběh a ztlumení (#949)
  * z téhož kódu, aby řádek výpisu a hlavička detailu ukázaly totéž.
  *
  * TODO(#596): člen bez role vlastníka zatím hledá a čte zakázky jako vlastník; omezení na
@@ -64,8 +64,6 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     /** Hotová: všechny ostatní, i ztracené a zrušené (zakladatel 10. 11. 2026: „Pod Hotové“). */
     public const string CLOSED = 'closed';
 
-    private const string STATUS = 'status';
-
     /**
      * Fakta zakázek, které vrátil dotaz ze {@see source()}, načtená naráz pro celou stránku.
      *
@@ -73,9 +71,17 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
      */
     private WeakMap $facts;
 
-    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy, private JobSentences $sentences, private AgreementsRecordKind $agreements)
+    /**
+     * Peníze stránky, ze které zakázka přišla; jen když se čte za vlastníka (finance).
+     *
+     * @var WeakMap<Job, JobPageMoney>
+     */
+    private WeakMap $money;
+
+    public function __construct(private PastVisits $visits, private JobStatusPolicy $policy, private JobSentences $sentences, private AgreementsRecordKind $agreements, private JobListFilters $filtering)
     {
         $this->facts = new WeakMap;
+        $this->money = new WeakMap;
     }
 
     public function name(): string
@@ -90,27 +96,24 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 
     public function filters(): FilterSchema
     {
-        // Výčet stavů v popisu filtru je z téže politiky jako filtr sám, ať se popis pro Báru nerozejde s chováním.
-        $open = $this->openStatuses();
-        $closed = array_values(array_diff(array_column(JobStatus::cases(), 'value'), $open));
-
-        return new FilterSchema([
-            FilterSchema::PERSON => FilterSchema::reference('Zákazník zakázky.'),
-            self::STATUS => FilterSchema::oneOf(array_column(JobStatus::cases(), 'value'), 'Kde práce je: enquiry poptávka, quoted nabídnuto, agreed domluveno, in_progress probíhá, completed dokončeno, lost ztraceno, cancelled zrušeno.'),
-            self::STATE => FilterSchema::oneOf([self::OPEN, self::CLOSED], 'Rozdělané, nebo hotové: open ještě běží ('.implode(', ', $open).'), closed je uzavřená ('.implode(', ', $closed).').'),
-            ...FilterSchema::period('Vznik zakázky'),
-        ]);
+        return $this->filtering->schema();
     }
 
     public function source(Actor $actor): Builder
     {
-        // Fakta pro větu stavu dostanou naráz všechny zakázky, které dotaz vrátí, ne každý řádek zvlášť.
-        return Job::query()->with('customer.identifiers')->afterQuery(function (Collection $result): void {
+        $owner = CompanyRoles::ownerActs($actor);
+
+        // Fakta pro větu stavu (a peníze, až je aplikace bude chtít) dostanou naráz všechny zakázky, které dotaz vrátí, ne každý řádek zvlášť.
+        return Job::query()->with('customer.identifiers')->afterQuery(function (Collection $result) use ($actor, $owner): void {
             /** @var list<Job> $jobs */
             $jobs = array_values($result->all());
             $facts = JobFacts::load($jobs);
+            $money = $owner ? new JobPageMoney($actor, array_map(fn (Job $job) => $job->id, $jobs)) : null;
             foreach ($jobs as $job) {
                 $this->facts[$job] = $facts[$job->id];
+                if ($money !== null) {
+                    $this->money[$job] = $money;
+                }
             }
         });
     }
@@ -118,7 +121,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
     {
         $timezone = Company::current()->timezone;
-        $found = $this->filtered($text->apply($records, ['title', 'job_site_address'], ['customer' => PersonSearch::COLUMNS]), $query, $timezone)->orderByDesc('created_at')->orderByDesc('id');
+        $found = $this->filtering->apply($text->apply($records, ['title', 'job_site_address'], ['customer' => PersonSearch::COLUMNS]), $query, $timezone)->orderByDesc('created_at')->orderByDesc('id');
 
         return $query->top($found, fn (Job $job) => $this->row($job, $timezone));
     }
@@ -127,7 +130,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     {
         $timezone = Company::current()->timezone;
 
-        return $query->page($this->filtered($records, $query, $timezone), fn (Job $job) => $this->row($job, $timezone));
+        return $query->page($this->filtering->apply($records, $query, $timezone), fn (Job $job) => $this->row($job, $timezone));
     }
 
     public function read(Builder $records, RecordAddress $address, Actor $actor): ?array
@@ -192,46 +195,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 
     public function nothingToExcludeBecause(): string
     {
-        return 'Zakázka nenese finance (ty filtrují druhy dokladů a plateb) ani omezení zpracování; do rolí (#596) ji člen vidí jako vlastník.';
-    }
-
-    /**
-     * @param  Builder<Job>  $records
-     * @return Builder<Job>
-     */
-    private function filtered(Builder $records, RecordQuery $query, Timezone $timezone): Builder
-    {
-        [$from, $until] = $query->period($timezone);
-
-        if (($person = $query->personId()) !== null) {
-            $records->where('customer_person_id', $person);
-        }
-        if ($query->filter(self::STATUS) !== null) {
-            $records->where('status', $query->filter(self::STATUS));
-        }
-        if ($query->filter(self::STATE) !== null) {
-            $open = $this->openStatuses();
-            $query->filter(self::STATE) === self::OPEN ? $records->whereIn('status', $open) : $records->whereNotIn('status', $open);
-            Job::withoutCreatedByMistake($records);
-        }
-        if ($from !== null) {
-            $records->where('created_at', '>=', $from);
-        }
-        if ($until !== null) {
-            $records->where('created_at', '<', $until);
-        }
-
-        return $records;
-    }
-
-    /**
-     * Hodnoty stavů rozdělané zakázky; jediné místo, odkud je bere filtr i jeho popis.
-     *
-     * @return list<string>
-     */
-    private function openStatuses(): array
-    {
-        return array_column($this->policy->openStatuses(), 'value');
+        return 'Peníze v řádku zakázky dostane jen vlastník a jen aplikace, doklady a platby filtrují jejich druhy; omezení zpracování u zakázky není a do rolí (#596) ji člen vidí jako vlastník.';
     }
 
     /**
@@ -252,6 +216,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             job: [
                 'customer' => ['address' => $customer['address'], ...AppOnly::each(array_diff_key($customer, ['address' => true]))],
                 ...$this->glance($job, $timezone),
+                // Nabídka ve výpisu (#1526): stejná definice jako v detailu; Bára ji z řádku nedostává.
+                'money' => isset($this->money[$job]) ? $this->money[$job]->of($job->id) : new AppOnly(null),
             ],
         );
     }

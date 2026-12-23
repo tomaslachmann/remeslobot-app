@@ -61,10 +61,13 @@ final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject,
         return '';
     }
 
-    /** Zakázka se nepřiřazuje ani nevrací jako místnost (#692), takže tah nad ní nic nepředběhne (#1158). */
+    /**
+     * Zakázka se nepřiřazuje ani nevrací jako místnost (#692, #1158); tah nad ní předběhne jen výmaz jejího zákazníka
+     * (#298): deník maže až job po výmazu a běžící tah do té doby nesmí založit kartu ani rozhodnutí.
+     */
     public function overtaken(AssistantTurn $turn): bool
     {
-        return false;
+        return JobCustomer::erased($turn->subjectId);
     }
 
     public function proposalSubject(): string

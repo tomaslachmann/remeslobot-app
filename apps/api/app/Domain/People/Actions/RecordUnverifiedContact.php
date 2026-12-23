@@ -119,7 +119,8 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         $previousName = $person->display_name;
         $named = NameForms::storable($name) && ($previousName === null || ($known && $this->correctsName && $previousName !== $name));
         if ($named) {
-            $person->display_name = $name;
+            // Nové jméno ruší i potvrzené oslovení (#56), stejně jako tvary.
+            $person->rename($name);
             $person->short_name = $person->initial = $person->name_forms = null;
             $changed = true;
             $context->record(PersonNamed::class, $person->id);

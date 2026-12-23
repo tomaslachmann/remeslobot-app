@@ -15,7 +15,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Povinná volba „Pan / Paní“ na obrazovce registrace: nevybraná, vybraná a přepínatelná ťuknutím. */
-export const Stavy: Story = { render: () => <States /> };
+export const AllStates: Story = { name: 'Stavy', render: () => <States /> };
 
 function States() {
   const [gender, setGender] = useState<RegistrationGender | null>(null);

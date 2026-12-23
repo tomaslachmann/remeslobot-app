@@ -90,7 +90,7 @@ function signCardSpoken(string $local): string
  */
 function signCardTurn(mixed $test, string $tool, array $input, ?bool &$error = null): FakeModel
 {
-    $call = fn () => Reply::withToolCall($tool, ['said' => 'zeptej se jí', 'claims' => TradesmanTurns::saidClaims($test->scene), ...$input], id: 'call_card');
+    $call = fn () => Reply::withToolCall($tool, ['said' => 'zeptej se jí', ...$input], id: 'call_card');
     $model = TradesmanTurns::ask($test->scene, 'Zařiď to a zeptej se jí.', [$call, ReplyTurns::checkPasses(), Reply::withText('Máš to na kartě.')]);
     [[, $error]] = ReplyTurns::results($model);
     Turns::drainEvents();

@@ -14,7 +14,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Zaškrtnuté, nezaškrtnuté a vypnuté; spodní jde přepnout ťuknutím. */
-export const Stavy: Story = { render: () => <States /> };
+export const AllStates: Story = { name: 'Stavy', render: () => <States /> };
 
 function States() {
   const [checked, setChecked] = useState(false);

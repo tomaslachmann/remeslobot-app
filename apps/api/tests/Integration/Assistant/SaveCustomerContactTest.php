@@ -10,7 +10,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\People\Actions\CreatePerson;
-use App\Domain\People\Actions\RecordPersonNameForms;
+use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
@@ -282,7 +282,8 @@ it('7: text s pokynem je jen hodnota, nic jiného se neprovede', function () {
 it('známý zákazník ze svého čísla: e-mail se přidá a platí hned, jméno opraví jen výslovně a řemeslník ví, co bylo předtím', function () {
     $a = Companies::create('Hájek instalatérství');
     $jana = People::create($a, 'Jana Novákova', '+420777123456');
-    People::run($a, new RecordPersonNameForms($jana, ['short_name' => 'Novákova', 'initial' => 'N', 'genitive' => 'Novákovy', 'dative' => 'Novákově', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou']));
+    // I potvrzené oslovení patřilo starému jménu a oprava ho zruší (#56).
+    People::run($a, new NamePerson($jana, null, ['short_name' => 'Novákova', 'initial' => 'N', 'genitive' => 'Novákovy', 'dative' => 'Novákově', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou'], 'paní Novákova'));
     $room = (string) Rooms::sms($a, '+420777123456', 'Dobrý den, pište mi na jana@example.cz, a jsem Nováková, ne Novákova.')->roomId;
 
     $model = contactTurn($a, $room, ['name' => 'Jana Nováková', 'email' => 'Jana@Example.cz', 'corrects_name' => true]);
@@ -290,7 +291,9 @@ it('známý zákazník ze svého čísla: e-mail se přidá a platí hned, jmén
 
     expect(contactResult($model))->toBe(SaveCustomerContactTool::OWN_SAVED)
         ->and($person->display_name)->toBe('Jana Nováková')
-        ->and([$person->short_name, $person->initial, $person->name_forms])->toBe([null, null, null])
+        ->and([$person->short_name, $person->initial, $person->name_forms, $person->vocative])->toBe([null, null, null, null])
+        // V kontextu tahu zákazníka Bára potvrzené oslovení vidí jako fakt (review #2262 S4).
+        ->and($model->prompts()[0]->system)->toMatch('/"vocative": "paní Novákova"/u')
         ->and(People::load($a, $jana)['identifiers'])->toBe(['email:jana@example.cz', 'phone:+420777123456'])
         ->and($person->unverified_contacts)->toBeNull()
         ->and(contactNotices($a))->toBe(['Zákazník sám uvedl kontakt, který platí hned a zprávy, které mu posíláme sami, půjdou přednostně na něj: jana@example.cz. Zákazník opravil své jméno z Jana Novákova na Jana Nováková.']);
@@ -439,7 +442,7 @@ it('v kontextu je fakt contact (jaké kontakty má, bez hodnot), ne samotný kon
     Turns::run($a, $room);
     $after = $model->prompts()[0]->system;
 
-    expect($before)->toMatch('/"recorded": \[\],\s*"unverified": \[\]/')
+    expect($before)->toMatch('/"recorded": \[\],\s*"unverified": \[\]/')->not->toContain('"vocative"')
         ->and($after)->toMatch('/"recorded": \[\],\s*"unverified": \[\s*"phone"\s*\]/')->not->toContain('+420777123456');
 });
 

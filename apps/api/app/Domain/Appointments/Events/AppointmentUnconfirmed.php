@@ -2,13 +2,14 @@
 
 namespace App\Domain\Appointments\Events;
 
+use App\Domain\Appointments\Consumers\UnconfirmedAppointments;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
 /**
- * Zákazník termín do lhůty nepotvrdil. Termín se sám neuvolní a zůstává držený; řemeslník
- * dostane otázku „Uvolnit, nebo ještě počkat?“ (rozhodnutí zakladatele 6 v #27).
+ * Zákazník termín do lhůty nepotvrdil. Podle dohody ho Bára uvolní a dá řemeslníkovi vědět, nebo se ho zeptá
+ * „Uvolnit, nebo ještě počkat?“ a termín do té doby zůstává držený ({@see UnconfirmedAppointments}).
  */
 final class AppointmentUnconfirmed implements Cueing, LinksAggregates
 {

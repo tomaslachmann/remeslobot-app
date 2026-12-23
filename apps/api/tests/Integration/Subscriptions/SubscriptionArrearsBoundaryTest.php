@@ -1,9 +1,11 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Subscriptions\Arrears\Notices\Capped\CappedNotice;
 use App\Domain\Subscriptions\Actions\RecordArrearsNotice;
 use App\Domain\Subscriptions\Actions\RecordFailedPayment;
 use App\Domain\Subscriptions\Actions\RestrictUnpaid;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
@@ -12,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\CompanySpends;
 use Tests\Support\Subscriptions;
 
 /*
@@ -26,6 +29,14 @@ beforeEach(function () {
     $this->subscriptionId = Subscriptions::start($this->company)->data['subscription_id'];
     $this->owner = Companies::user();
     Companies::addMember($this->company, $this->owner);
+});
+
+it('věta o stropu po platbě platí jen nad tvrdým stropem útraty', function () {
+    $sentence = fn () => CompanyContext::run($this->company->id, fn () => app(CappedNotice::class)->sentence(Companies::find($this->company->id), null));
+    expect($sentence())->toBeNull();
+
+    CompanySpends::spentToday($this->company, 300);
+    expect($sentence())->not->toBeNull();
 });
 
 it('neprošlou platbu ani převod nezapíše řemeslník', function () {

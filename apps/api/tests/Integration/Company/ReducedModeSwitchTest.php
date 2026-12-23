@@ -114,15 +114,18 @@ it('důvody platí naráz a režim skončí, až nezbude žádný; důvod za uka
         ->and(array_column(switchEvents($this->company), 'reason'))->toBe(['trial_end', 'payment_failed', 'trial_end', 'payment_failed', null]);
 });
 
-it('zaplacení důvodu za ukazovaným udělá ze zkušební firmy platící, až skončí i ukazovaný', function () {
+it('zaplacení udělá ze zkušební firmy platící, až skončí i druhý důvod, v kterémkoli pořadí', function (string $first, string $second) {
     Subscriptions::payments();
-    CompanyActions::run($this->company, SwitchReducedMode::enter(PaymentFailedReason::NAME));
-    CompanyActions::run($this->company, SwitchReducedMode::enter(AccountDeletionReason::NAME));
+    CompanyActions::run($this->company, SwitchReducedMode::enter($first));
+    CompanyActions::run($this->company, SwitchReducedMode::enter($second));
     CompanyActions::run($this->company, SwitchReducedMode::leave(PaymentFailedReason::NAME, to: CompanyMode::Active));
     CompanyActions::run($this->company, SwitchReducedMode::leave(AccountDeletionReason::NAME));
 
     expect(reducedState($this->company))->toBe([CompanyMode::Active, null, null, null]);
-});
+})->with([
+    'platba za ukazovaným' => [PaymentFailedReason::NAME, AccountDeletionReason::NAME],
+    'platba ukazovaná' => [AccountDeletionReason::NAME, PaymentFailedReason::NAME],
+]);
 
 it('tvrdý strop se vedle jiného důvodu nedrží', function () {
     Subscriptions::payments();

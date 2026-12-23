@@ -316,7 +316,7 @@ it('platba v ochranné lhůtě firmu z úsporného režimu nepustí, obnovení �
 
     ($this->signIn)();
     ($this->restore)('approve');
-    // Zaplaceno, takže mezi platící, i když firma do režimu šla ze zkušebního období.
+    // Zaplaceno, takže mezi platící.
     expect(($this->mode)())->toBe([CompanyMode::Active, null]);
 });
 

@@ -25,6 +25,7 @@ use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\CompanySpends;
 use Tests\Support\Subscriptions;
 
 /*
@@ -104,6 +105,15 @@ it('přijatá platba otevře firmě předplacené období od okamžiku platby', 
             'aggregate_id' => $this->subscriptionId,
             'payload' => ['gateway' => 'fake', 'billing_period' => 'month', 'amount' => 60_379, 'currency' => 'CZK', 'period_start' => '2027-03-01', 'period_end' => '2027-04-01', 'version' => 2],
         ]]);
+});
+
+it('běžná platba firmy nad tvrdým stropem útraty do rozhovoru nic nenapíše', function () {
+    Companies::addMember($this->company, Companies::user());
+    CompanySpends::spentToday($this->company, 300);
+
+    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId))->assertNoContent();
+
+    expect(DB::connection(Connections::OWNER)->table('conversation_entries')->where('company_id', $this->company->id)->count())->toBe(0);
 });
 
 it('opakovaný webhook nic nezmění', function () {

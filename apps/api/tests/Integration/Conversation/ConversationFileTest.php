@@ -32,6 +32,7 @@ use Tests\Support\Companies;
 use Tests\Support\Conversations;
 use Tests\Support\Files\FailingObjectStore;
 use Tests\Support\Files\FileFixtures;
+use Tests\Support\Files\OfficeFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 
 /*
@@ -122,6 +123,7 @@ it('nepovolený obsah, chybějící soubor a příliš dlouhá věta záznam nep
 })->with([
     'text místo obrázku' => ['tohle není fotka', null, FileRejected::INVALID_CONTENT],
     'povolený soubor, ale ne obrázek (ISDOC)' => ['<?xml version="1.0"?><Invoice xmlns="http://isdoc.cz/namespace/2013" version="6.0.2"/>', null, FileRejected::TYPE_NOT_ACCEPTED],
+    'Word do rozhovoru nejde' => [fn () => OfficeFixtures::docx(), null, FileRejected::TYPE_NOT_ACCEPTED],
     'bez souboru' => [null, 'Účtenka.', 'file'],
     'věta delší než zpráva' => [FileFixtures::png(), str_repeat('a', 10001), 'text'],
 ]);

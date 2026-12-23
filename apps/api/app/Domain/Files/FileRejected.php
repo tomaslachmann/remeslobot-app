@@ -23,6 +23,16 @@ final class FileRejected extends Rejection
     /** Povolený formát, ale jiný typ média, než volající bere (třeba video do rozhovoru, #504). */
     public const string TYPE_NOT_ACCEPTED = 'file_type_not_accepted';
 
+    /**
+     * Word nebo Excel s makry. Důvod jako stabilní fakt, který Bára řekne vlastními slovy.
+     *
+     * TODO(#2283): po #2272 předat důvody odmítnutých příloh e-mailu do podkladů tahu vedle jejich počtů.
+     */
+    public const string HAS_MACROS = 'file_has_macros';
+
+    /** Starý binární formát Office (.doc, .xls) nebo Office zamčený heslem; obojí má stejný obal a obsah nejde prověřit. */
+    public const string LEGACY_FORMAT = 'file_legacy_format';
+
     public const string INFECTED = 'file_infected';
 
     public const string DELETION_PENDING = 'file_deletion_pending';

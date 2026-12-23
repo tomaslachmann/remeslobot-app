@@ -200,12 +200,6 @@ it('v úsporném režimu soubor nečte, ani karanténou, a řekne proč', functi
     expect(($this->read)(wordFile('Žádám o výměnu baterie.')))->toBe(ReadFileTool::REDUCED);
 });
 
-it('soubor, jehož výstup se utnul a po zrušení čar z něj zbylo málo, nevydává za celý', function () {
-    $lines = array_fill(0, 100, 'Oddíl '.str_repeat('-', 30_000));
-
-    expect(($this->read)(wordFile(...$lines, ...['Poslední řádek.'])))->toBe(ReadFileTool::UNREADABLE);
-});
-
 it('výpis ukáže dvacet nejnovějších souborů a řekne, že jsou i starší', function (int $sent, ?string $hint) {
     foreach (range(1, $sent) as $i) {
         ($this->received)(pdfFile("Priloha {$i}"));

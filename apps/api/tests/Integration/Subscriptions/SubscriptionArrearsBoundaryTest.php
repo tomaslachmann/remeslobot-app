@@ -1,10 +1,10 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Subscriptions\Arrears\Notices\Capped\CappedNotice;
 use App\Domain\Subscriptions\Actions\RecordArrearsNotice;
 use App\Domain\Subscriptions\Actions\RecordFailedPayment;
 use App\Domain\Subscriptions\Actions\RestrictUnpaid;
+use App\Domain\Subscriptions\Arrears\Notices\Capped\CappedNotice;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Console\Scheduling\Event;

@@ -8,6 +8,9 @@ use App\Domain\Assistant\PersonErasure\TurnLogErasureStep;
  * Subjekt tahu ({@see TurnSubject}), jehož věci patří člověku: místnost zákazníka, jeho zakázka. Výmaz člověka
  * ({@see TurnLogErasureStep}, #298) podle toho najde tahy, které maže; subjekt bez této schopnosti (rozhovor řemeslníka,
  * firma) člověku nepatří a jeho tahy zůstávají.
+ *
+ * TODO(#296): stejné pravidlo má `SubjectsOfPersons` kroku návrhů (#2268); až bude na main, krok se zeptá přes něj
+ * a tahle schopnost zanikne.
  */
 interface PersonSubjects
 {

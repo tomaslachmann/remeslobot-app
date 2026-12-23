@@ -114,6 +114,11 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
             return new TurnInputs([], null);
         }
 
+        // Místnost vymazaného (#298): výmaz smazal i tahy, tedy kurzor; bez téhle stráže by se tah spustil od první zprávy.
+        if ($this->closedWithoutOpenDocuments($room->id)) {
+            return new TurnInputs([], null);
+        }
+
         $origin = $room->id;
         $room = RoomRedirect::resolve($room->id);
         $runningOrigin = $resume && $room->id !== $origin ? $origin : null;

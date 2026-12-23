@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -14,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -31,8 +34,10 @@ use Tests\Support\Proposals;
  * |---|---|
  * | tahy a kroky nad místností a zakázkou člověka, i tah, který ještě běží | smazané |
  * | tahy nad místností člověka, který se do něj sloučil | smazané |
+ * | job tahu nad místností vymazaného, který doběhne po výmazu | nezaloží tah ani volání modelu |
  * | paměť nástrojů firmy (i z rozhovoru řemeslníka) | smazaná |
  * | `model_calls` firmy (tah zákazníka, tah řemeslníka, který zákazníka jmenuje) | smazané ihned, ne až po retenci |
+ * | `model_calls`, ze kterých čte cizí tah, který právě běží | zůstanou do retence, tah doběhne |
  * | tahy rozhovoru řemeslníka a jiného zákazníka | zůstanou jako kostra bez obsahu |
  * | agregát útraty `company_spend_days` | beze změny |
  * | deník a `model_calls` jiné firmy | beze změny |
@@ -135,6 +140,48 @@ it('smaže i tah, který nad místností člověka ještě běží, a tahy míst
     expect(logRows('assistant_turns', $company))->toBe([])
         ->and(logRows('assistant_turn_steps', $company))->toBe([])
         ->and(logRows('model_calls', $company))->toBe([]);
+});
+
+it('po výmazu se tah nad místností vymazaného znovu nespustí: job nezaloží tah ani volání modelu nad starými zprávami', function () {
+    $scene = $this->scene;
+    $company = $scene->company->id;
+    ToolMemories::customerSays($scene->company, ERASED_PHONE, 'Tady Horáková z Lipové 12, kape mi kohout.');
+    eraseLogged($scene);
+    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($scene->company, $this->room);
+    Turns::drainEvents();
+
+    expect(logRows('assistant_turns', $company))->toBe([])
+        ->and(logRows('model_calls', $company))->toBe([])
+        ->and(logRows('assistant_tool_records', $company))->toBe([])
+        ->and($model->prompts())->toBe([]);
+});
+
+it('nechá záznamy volání, ze kterých čte cizí tah, který právě běží: tah jiného zákazníka výmazem nepřijde o podklady', function () {
+    $scene = $this->scene;
+    $company = $scene->company->id;
+    $other = $scene->otherCustomer('731000333');
+    $otherRoom = (string) CompanyContext::run($company, fn () => Room::query()->where('person_id', $other->customerId)->value('id'));
+    ToolMemories::customerSays($scene->company, ERASED_PHONE, 'Tady Horáková z Lipové 12, kape mi kohout.');
+    ToolMemories::customerSays($scene->company, '731000333', 'Dobrý den, kdy přijedete?');
+    Turns::repairInserts();
+    $owner = DB::connection(Connections::OWNER);
+    $finished = (string) $owner->table('assistant_turns')->where('subject_id', $otherRoom)->value('id');
+    $step = (array) $owner->table('assistant_turn_steps')->where('turn_id', $finished)->whereNotNull('model_call_id')->orderBy('seq')->first();
+    $running = (string) Str::uuid7();
+    $owner->table('assistant_turns')->where('id', $finished)->delete();
+    $owner->table('assistant_turns')->insert([
+        'id' => $running, 'company_id' => $company, 'mode' => AssistantMode::Customer->value, 'subject_type' => RoomTurnSubject::NAME, 'subject_id' => $otherRoom,
+        'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'running',
+    ]);
+    $owner->table('assistant_turn_steps')->insert(['id' => (string) Str::uuid7(), 'turn_id' => $running] + $step);
+
+    eraseLogged($scene);
+
+    expect(array_column(logRows('assistant_turns', $company), 'id'))->toBe([$running])
+        ->and(array_column(logRows('model_calls', $company), 'id'))->toBe([$step['model_call_id']])
+        ->and(logMentions('model_calls', $company))->toBe(0);
 });
 
 it('opakovaný výmaz už nic nemaže: deník, který vznikl po něm, zůstane', function () {

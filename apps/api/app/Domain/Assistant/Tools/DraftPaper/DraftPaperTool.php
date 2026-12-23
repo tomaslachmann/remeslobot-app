@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\DraftPaper;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Outcome;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\SchemaBudget;
 use App\Domain\Ai\Tool;
@@ -28,6 +29,7 @@ use App\Domain\Papers\Content\PaperContent;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
 use App\Support\Tenancy\CompanyContext;
+use LogicException;
 
 /**
  * Dokument z věty řemeslníka `draft_paper(paper_id, job_id, name, person_id, title, blocks, signers)` (#2286, story #2282,
@@ -37,14 +39,12 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Text píše model jako bloky; kód mu nerozumí a neskládá ho (ADR 0041), druhy bloků a jejich sloty jdou do popisu
  * z registru {@see PaperBlockTypes}. Úprava posílá seznam bloků celý, ale blok, který se nemění, jen jako `id`: jeho
- * obsah opíše kód ({@see blocks()}), takže zbytek zůstane doslova; vynechané bloky vyjmenuje {@see DroppedBlocks}. Výsledek je týž záznam, jaký dává
+ * obsah opíše kód ({@see blocks()}); vynechané bloky vyjmenuje {@see DroppedBlocks}. Výsledek je týž záznam, jaký dává
  * `get_record` (`papers/…`), proto po úpravě stačí další volání bez čtení.
+ * Schéma není strict: strict nástroje režimu hlídá {@see SchemaBudget}, vstup ověří akce ({@see PaperContent::checked()}).
  *
- * Schéma není strict: strict nástroje režimu řemeslníka hlídá rozpočet schémat ({@see SchemaBudget}), vstup ověří akce
- * ({@see PaperContent::checked()}). Jen režim řemeslníka, zákazník dokument nezakládá.
- *
- * TODO(#2286): PDF a pohled v mobilu; do té doby nástroj říká, že soubor z dokumentu neudělá.
- * TODO(#2286): kdyby šel dokument upravit i v mobilu, verzi musí poslat Bára; dnes ji čte kód až při volání. TODO(#2288): odeslání.
+ * TODO(#2286): PDF a pohled v mobilu; kdyby v něm šel dokument i upravit, verzi musí poslat Bára, dnes ji čte kód až
+ * při volání. TODO(#2288): odeslání.
  */
 final readonly class DraftPaperTool implements TurnTool
 {
@@ -217,7 +217,7 @@ final readonly class DraftPaperTool implements TurnTool
     private function outcome(Result $result, bool $created, ToolRun $run): ToolOutcome
     {
         if ($result->outcome === Outcome::Conflict) {
-            return ToolOutcome::fromAction($result, $created ? sprintf(self::NOT_DRAFTED, (string) $result->reason) : self::CONFLICT);
+            return ToolOutcome::fromAction($result, self::CONFLICT); // jen úprava, založení verzi nečeká
         }
         if (! $result->ok()) {
             $photos = is_array($result->data['photo_file_ids'] ?? null) ? array_filter($result->data['photo_file_ids'], is_string(...)) : [];
@@ -238,14 +238,16 @@ final readonly class DraftPaperTool implements TurnTool
     private function described(string $paperId, string $text, ToolRun $run, ?string $invocationId = null): ToolOutcome
     {
         $address = new RecordAddress(Papers::RECORD_KIND, $paperId);
-        $record = $this->records->readForModel($address->toString(), $run->actor());
-        if ($record === null) {
-            return new ToolOutcome($text, actionInvocationId: $invocationId);
+        try {
+            $record = $this->records->readForModel($address->toString(), $run->actor());
+            $owner = $record['job'] ?? $record['customer'] ?? null;
+            $touched = is_string($owner) ? [$address, RecordAddress::parse($owner)] : [$address];
+        } catch (Rejection $rejection) {
+            throw new LogicException('Uložený dokument nejde přečíst jako záznam.', previous: $rejection);
         }
-        $owner = $record['job'] ?? $record['customer'] ?? null;
+        $body = $record === null ? '' : SourcedResult::of(self::NAME, $record)->text."\n\n";
 
-        return (new ToolOutcome(SourcedResult::of(self::NAME, $record)->text."\n\n".$text, actionInvocationId: $invocationId))
-            ->touching($address, ...(is_string($owner) ? [RecordAddress::parse($owner)] : []));
+        return (new ToolOutcome($body.$text, actionInvocationId: $invocationId))->touching(...$touched);
     }
 
     /** Nezahozený dokument z `paper_id` ve firmě tahu, nebo `null`. */

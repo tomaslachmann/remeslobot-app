@@ -194,7 +194,7 @@ it('„udělej to jako u Nováka“: Bára si dřívější dokument přečte a 
     $model = TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi záruční list jako u Nováka.', [
         Reply::withToolCall(GetRecordTool::NAME, ['address' => "papers/{$paper->id}"], id: 'call_read'),
         function (Prompt $prompt): Reply {
-            $read = paperBody(ReplyTurns::lastResult($prompt));
+            $read = paperBody(ReplyTurns::lastResult($prompt))['record'];
 
             return Reply::withToolCall(DraftPaperTool::NAME, [...PAPER_CALL, 'name' => 'Petr Dvořák', 'title' => $read['title'], 'blocks' => array_map(fn (array $block) => ['type' => $block['type'], 'slots' => $block['slots']], $read['blocks'])], id: 'call_write');
         },

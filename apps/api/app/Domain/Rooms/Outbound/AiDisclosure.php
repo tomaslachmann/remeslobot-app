@@ -4,6 +4,7 @@ namespace App\Domain\Rooms\Outbound;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\People\Names\NameCase;
+use App\Domain\People\Person;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\RoomMessage;
@@ -21,6 +22,18 @@ final class AiDisclosure
 {
     /** Pozdrav zákazníkovi; představení ho nese a zpráva bez představení, která zahajuje téma, ho dostane při převzetí. */
     public const string GREETING = 'Dobrý den';
+
+    /**
+     * Pozdrav, který převzetí lepí před text šablony ({@see Actions\ClaimMessage}): s potvrzeným oslovením příjemce
+     * zprávy („Dobrý den, pane Nováku“, `persons.vocative`, #56), bez něj neutrální. Oslovení je uložený údaj, který
+     * řekl nebo potvrdil řemeslník; kód ho ze jména neskládá (ADR 0041).
+     */
+    public static function greeting(RoomMessage $message): string
+    {
+        $vocative = Person::vocativeOf(self::recipient($message->room_id, $message->reply_to_id));
+
+        return $vocative === null ? self::GREETING : self::GREETING.", {$vocative}";
+    }
 
     /**
      * Představení parťáka; s `$company` i firmou, za kterou píše („pana Hájka z firmy …“), pro člověka, který ještě

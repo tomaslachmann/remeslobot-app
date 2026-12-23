@@ -5,7 +5,7 @@ namespace App\Domain\People\Events;
 use App\Domain\Events\EventType;
 
 /**
- * Model doplnil krátké jméno, iniciálu a tvary jména. V payloadu nejsou (ADR 0040).
+ * Model doplnil krátké jméno, iniciálu a tvary jména, nebo řemeslník potvrdil oslovení (#56). V payloadu nejsou (ADR 0040).
  */
 final class PersonNameFormsRecorded implements EventType
 {

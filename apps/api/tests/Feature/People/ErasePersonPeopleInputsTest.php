@@ -29,7 +29,7 @@ use Tests\Support\PersonalData;
  *
  * | Záznam příkazu | Po výmazu člověka |
  * |---|---|
- * | jméno, tvary jména, kontakty, fakturační údaje ve vstupu, i u sloučeného a u odmítnutého pokusu | pole `null` |
+ * | jméno, tvary jména, oslovení, kontakty, fakturační údaje ve vstupu, i u sloučeného a u odmítnutého pokusu | pole `null` |
  * | výsledek pojmenování (`before`, `after`) a kontaktu od zákazníka (`previous_name`, `added`) | pole `null` |
  * | pokus zapsat jeho číslo jinému člověku (`identifier_taken`) | pole `null` |
  * | odmítnuté založení, ze kterého nikdo nevznikl | pole `null`, i když patřilo někomu jinému |
@@ -67,7 +67,7 @@ function namedByEveryCommand(Company $company, string $surname, string $phone, s
     foreach ([
         fn () => new RecordUnverifiedContact($id, "Jana {$surname}", ['email' => $email], $sender),
         fn () => new RecordPersonNameForms($id, surnameForms($surname)),
-        fn () => new NamePerson($id, "Jana {$surname}", surnameForms($surname)),
+        fn () => new NamePerson($id, "Jana {$surname}", surnameForms($surname), "paní {$surname}"),
         fn () => new RecordUnverifiedContact($id, "Johana {$surname}", [], $sender, true),
         fn () => new AddPersonIdentifier($id, 'email', "druhy.{$email}"),
         fn () => new RemovePersonIdentifier($id, 'email', "druhy.{$email}"),

@@ -37,7 +37,7 @@ final readonly class RecordBusyTimeTool implements TurnTool
     public const string NAME = 'record_busy_time';
 
     private const string DESCRIPTION = 'Zapíše čas, který řemeslník řekl jako obsazený (např. „v pátek mám doktora“), aby ho Bára zákazníkům nenabízela. '
-        .'Jeden den na jedno volání: den, a buď celý den, nebo čas od–do (HH:MM v pásmu firmy). Víc dní zapiš více voláními. '
+        .'Jeden den na jedno volání: den, a buď celý den, nebo čas od–do (HH:MM v pásmu firmy). Víc dní zapiš více voláními najednou v téže odpovědi, ať zákazník nedostane dvě zprávy o přesunu. '
         .'Důvod (doktor, rodina) nikam nepatří a nikdo ho neuvidí, ptát se na něj nemusíš. Když věta neřekne den nebo čas od–do a ne celý den, nejdřív se zeptej jen na to. '
         .'Dlouhá nepřítomnost (dovolená, nemoc) není obsazeno. '.CollidingMoves::GUIDE.' '
         .'Po zápisu řekni, co jsi zapsala.';
@@ -58,6 +58,7 @@ final readonly class RecordBusyTimeTool implements TurnTool
             'all_day' => ['type' => 'boolean', 'description' => 'True, když je řemeslník obsazený celý den. Pak jsou from_time a to_time null.'],
             'from_time' => ['type' => ['string', 'null'], 'description' => 'Začátek HH:MM v pásmu firmy, jen když all_day je false.'],
             'to_time' => ['type' => ['string', 'null'], 'description' => 'Konec HH:MM v pásmu firmy po začátku (24:00 je konec dne), jen když all_day je false.'],
+            CollidingMoves::DECIDED => ['type' => 'boolean', 'description' => CollidingMoves::DECIDED_DESCRIPTION],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 

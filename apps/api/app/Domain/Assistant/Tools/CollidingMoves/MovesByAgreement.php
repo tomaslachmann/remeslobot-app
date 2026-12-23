@@ -9,6 +9,8 @@ use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\Proposal;
+use App\Support\Tenancy\CompanyContext;
+use Closure;
 
 /**
  * Kartu přesunů z {@see CollidingMoves} vyřídí dohoda o termínech stejně jako přesun jednoho termínu (#1611; zakladatel
@@ -24,12 +26,26 @@ final readonly class MovesByAgreement
 
     public function __construct(private CardByAgreement $agreement) {}
 
-    /** Obnovený tah: o kartě už tohle volání nechalo rozhodnout dohodu, znovu se nic nenavrhuje; jinak `null`. */
-    public function resumed(ToolRun $run, ToolOutcome $recorded): ?ToolOutcome
+    /**
+     * Obnovený tah: o kartě už tohle volání nechalo rozhodnout dohodu, znovu se nic nenavrhuje; jinak `null`.
+     *
+     * @param  (Closure(list<string>): string)|null  $left  věta o termínech bez návrhu podle ID termínů na kartě
+     */
+    public function resumed(ToolRun $run, ToolOutcome $recorded, ?Closure $left = null): ?ToolOutcome
     {
         $decided = $this->agreement->resumed($run);
+        if ($decided === null) {
+            return null;
+        }
+        $card = CompanyContext::run($run->turn->companyId, fn (): ?Proposal => Proposal::query()->find($decided->proposalId));
 
-        return $decided === null ? null : self::told($recorded, $decided);
+        return self::told($recorded, $decided, $left === null ? '' : $left(array_keys(WaitingMoves::moves(WaitingMoves::itemsOf($card === null ? [] : [$card])))));
+    }
+
+    /** Rozhodne o kartě až další zápis téže odpovědi? */
+    public function held(ToolRun $run): bool
+    {
+        return array_intersect(self::CALENDAR_TOOLS, $run->laterTools) !== [];
     }
 
     /**
@@ -38,7 +54,7 @@ final readonly class MovesByAgreement
      */
     public function decided(ToolRun $run, ToolOutcome $recorded, string $card, string $left = ''): ?ToolOutcome
     {
-        $decided = array_intersect(self::CALENDAR_TOOLS, $run->laterTools) === [] ? $this->agreement->decided($run, $card, $recorded->actionInvocationId) : null;
+        $decided = $this->held($run) ? null : $this->agreement->decided($run, $card, $recorded->actionInvocationId);
 
         return $decided === null ? null : self::told($recorded, $decided, $left);
     }
@@ -58,6 +74,6 @@ final readonly class MovesByAgreement
 
     private static function told(ToolOutcome $recorded, ToolOutcome $decided, string $left = ''): ToolOutcome
     {
-        return new ToolOutcome("{$recorded->text} Přesun termínů z toho času: {$decided->text}{$left}", actionInvocationId: $recorded->actionInvocationId, proposalId: $decided->proposalId);
+        return new ToolOutcome("{$recorded->text} Navržený přesun termínů: {$decided->text}{$left}", actionInvocationId: $recorded->actionInvocationId, proposalId: $decided->proposalId);
     }
 }

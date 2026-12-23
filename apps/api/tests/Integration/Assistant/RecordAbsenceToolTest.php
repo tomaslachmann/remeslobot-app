@@ -138,7 +138,7 @@ it('domluvený termín v dnech nepřítomnosti nepřesune ani nezruší a nástr
     $model = ($this->say)([]);
 
     [$text] = ReplyTurns::results($model)[0];
-    expect($text)->toContain('už jsou tyto termíny (nic jsem nepřesunula ani nezrušila)')
+    expect($text)->toContain('už jsou tyto termíny:')
         ->toContain($inside)->toContain('2026-11-12T09:30:00+01:00')
         ->not->toContain($outside)
         ->and(($this->rows)())->toHaveCount(1)

@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\CollidingMoves;
+
+use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\Approval\PendingApprovals;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\IsoTimeRange;
+use App\Support\Time\TimeRange;
+use Carbon\CarbonImmutable;
+
+/**
+ * Čekající karty přesunů v rozhovoru řemeslníka (#1611) a termíny na nich: další zápis je převezme, zrušený svoje vezme zpět
+ * ({@see CollidingMoves}).
+ *
+ * @phpstan-import-type Move from CollidingMoves
+ */
+final readonly class WaitingMoves
+{
+    public function __construct(private Proposals $proposals) {}
+
+    /** @return list<Proposal> čekající karty přesunů v rozhovoru řemeslníka, od nejstarší */
+    public function of(ToolRun $run): array
+    {
+        return CompanyContext::run($run->turn->companyId, fn (): array => array_values(
+            PendingApprovals::ofCommand(app(TurnSubjects::class)->proposalSubjectOf($run->turn), MoveAppointmentsCommand::NAME, [])->all(),
+        ));
+    }
+
+    /** @param  array<Proposal>  $cards */
+    public function withdraw(ToolRun $run, array $cards): void
+    {
+        foreach ($cards as $card) {
+            $this->proposals->withdraw($run->actor(), $card->id, "{$run->idempotencyKey}:replaces:{$card->id}");
+        }
+    }
+
+    /**
+     * @param  list<Proposal>  $cards
+     * @return list<array<string, mixed>>
+     */
+    public static function itemsOf(array $cards): array
+    {
+        /** @var list<array<string, mixed>> */
+        return array_merge(...array_map(fn (Proposal $card): array => (array) data_get($card->payload, 'command.input.items'), $cards));
+    }
+
+    /**
+     * Termíny z položek čekající karty ({@see MoveAppointmentsCommand::item()}) pro nový výpočet časů.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return array<string, Move>
+     */
+    public static function moves(array $items): array
+    {
+        $moves = [];
+        foreach ($items as $item) {
+            /** @var array{customer: string|null, job: string, entry_id: string, after: string, propose: array{appointment_id: string, previous_parts: non-empty-list<array{starts_at: string}>}} $item */
+            $id = $item['propose']['appointment_id'];
+            $moves[$id] = [
+                'appointment_id' => $id, 'customer' => $item['customer'], 'job' => $item['job'], 'entry_id' => $item['entry_id'],
+                'start' => CarbonImmutable::parse($item['propose']['previous_parts'][0]['starts_at']), 'after' => CarbonImmutable::parse($item['after']),
+            ];
+        }
+
+        return $moves;
+    }
+
+    /** Zasahuje některá z částí `$parts` (z obsahu karty) do času `$range`? */
+    public static function within(mixed $parts, TimeRange $range): bool
+    {
+        return array_any(IsoTimeRange::listFromFields($parts) ?? [], fn (TimeRange $part): bool => $part->start < $range->end && $part->end > $range->start);
+    }
+}

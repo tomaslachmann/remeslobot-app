@@ -168,7 +168,7 @@ it('domluvený termín v tom čase nepřesune ani nezruší a nástroj ho vrát�
     $model = ($this->say)([]);
 
     [$text] = ReplyTurns::results($model)[0];
-    expect($text)->toContain('už jsou tyto termíny (nic jsem nepřesunula ani nezrušila)')
+    expect($text)->toContain('už jsou tyto termíny:')
         ->toContain($appointment)
         ->toContain('2026-11-13T09:30:00+01:00')
         ->and(($this->rows)())->toHaveCount(1)

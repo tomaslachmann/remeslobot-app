@@ -52,6 +52,7 @@ final readonly class RecordAbsenceTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
             'first_day' => ['type' => 'string', 'description' => 'První den nepřítomnosti, RRRR-MM-DD.'],
             'return_date' => ['type' => 'string', 'description' => 'První den, kdy je řemeslník zpátky (den po posledním dni pryč), RRRR-MM-DD.'],
+            CollidingMoves::DECIDED => ['type' => 'boolean', 'description' => CollidingMoves::DECIDED_DESCRIPTION],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 

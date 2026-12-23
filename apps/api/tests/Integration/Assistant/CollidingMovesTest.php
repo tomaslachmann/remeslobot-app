@@ -148,7 +148,7 @@ it('dva termíny: jedna karta se dvěma návrhy po návratu, každý jiný den; 
         // Znění zprávy i připojenou větu o lhůtě karta říká předem.
         ->toContain('Napíšu: „Domluvený termín 11. listopadu potřebujeme přesunout. Nově by to šlo v pondělí 16. listopadu v 8:00. Hodí se vám to?“')->toContain(OfferedTimeText::DEADLINE_NOTE)
         ->and(app(MoveAppointmentsCommand::class)->messageText($cards[0]->payload['command']['input']))->toContain('v pondělí 16. listopadu v 8:00')->toContain('ve středu 18. listopadu v 8:00')
-        ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo')
+        ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo')->toContain('ať se rozhodne')
         ->and($this->scene->load($first)->state)->toBe(AppointmentState::Agreed)
         ->and(($this->movedTo)($first))->toBeNull()
         ->and(($this->outbound)())->toHaveCount($before);
@@ -287,7 +287,7 @@ it('zrušená nepřítomnost stáhne čekající návrh přesunů', function () 
     $result = ($this->cancelEntry)((string) CompanyContext::run($this->scene->company->id, fn () => DB::table('absences')->value('id')));
 
     expect(($this->cards)()[0]->status)->toBe(ProposalStatus::Withdrawn)
-        ->and($result)->toContain('Návrh přesunout termíny z toho času už neplatí');
+        ->and($result)->toContain('Návrh přesunout termíny zrušeného záznamu už neplatí')->not->toContain('běží nabídka');
 });
 
 it('obsazený čas v jednom dni navrhne napřed týž den po konci a po schválení se termín přesune tam', function () {

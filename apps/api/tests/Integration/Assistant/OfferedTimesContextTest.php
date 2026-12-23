@@ -100,7 +100,13 @@ it('čas, který na zákazníka místnosti nečeká, v místnosti není a klíč
     'žádný termín' => [fn () => null],
     'nabídka jiného zákazníka' => [fn (Appointments $scene) => timeAwaitingCustomer($scene->otherCustomer())],
     'zákazník ho už potvrdil' => [fn (Appointments $scene) => Appointments::ok($scene->confirm($scene->customer(), timeAwaitingCustomer($scene)))],
-    'zákazník ho zrušil' => [fn (Appointments $scene) => Appointments::ok($scene->cancel($scene->customer(), timeAwaitingCustomer($scene)))],
+    'zákazník ho odmítl' => [fn (Appointments $scene) => Appointments::ok($scene->decline($scene->customer(), timeAwaitingCustomer($scene)))],
+    'řemeslník nabídku stáhl' => [fn (Appointments $scene) => Appointments::ok($scene->release($scene->tradesman(), timeAwaitingCustomer($scene)))],
+    'zákazník domluvený termín zrušil' => [function (Appointments $scene) {
+        $id = timeAwaitingCustomer($scene);
+        Appointments::ok($scene->confirm($scene->customer(), $id));
+        Appointments::ok($scene->cancel($scene->customer(), $id));
+    }],
     'podržení čeká na řemeslníka' => [fn (Appointments $scene) => $scene->held($scene->customer(), Appointments::slot('2026-11-12 09:00'))],
     'zakázka čeká na kontrolu řemeslníka (#738)' => [function (Appointments $scene, string $room) {
         timeAwaitingCustomer($scene);

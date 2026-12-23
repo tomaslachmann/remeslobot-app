@@ -13,14 +13,15 @@ use LogicException;
  * Šablony zpráv zákazníkovi bez modelu (návrh §2.2, #215): registr modulů {@see MessageTemplate}
  * pod {@see RoomsServiceProvider::TEMPLATES} a jediná cesta, jak z šablony udělat obsah odchozí
  * zprávy. Text nese jen pevná slova šablony a hodnoty z tvrzení; oznámení AI a pozdrav přidá
- * převzetí k odeslání ({@see AiDisclosure}), stejně jako každé zprávě parťáka. Model se nevolá
- * a kontrola tvrzení neproběhne, protože v textu není nic, co by napsal model.
+ * převzetí k odeslání ({@see AiDisclosure}), stejně jako každé zprávě parťáka. Pozdrav nese potvrzené
+ * oslovení zákazníka (`persons.vocative`, #56: řekl nebo potvrdil ho řemeslník), bez něj je neutrální
+ * ({@see AiDisclosure::greeting()}). Model se nevolá a kontrola tvrzení neproběhne, protože v textu
+ * není nic, co by napsal model.
  *
  * Podle šablony se nevětví: nová šablona je nový modul a registrace.
  *
- * TODO(#56): oslovení zákazníka. Potvrzené oslovení (`persons.vocative`: navrhne agent, potvrdí
- * řemeslník) ani jednorázový převod tónu se schválením ještě nejsou; do té doby je pozdrav
- * neutrální ({@see AiDisclosure::GREETING}).
+ * TODO(#56): tón šablon (tykání) jako data firmy a jednorázový převod tónu se schválením ještě nejsou;
+ * šablony vykají.
  *
  * @extends NamedRegistry<MessageTemplate>
  */

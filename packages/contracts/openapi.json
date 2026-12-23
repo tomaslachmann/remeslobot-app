@@ -3873,6 +3873,78 @@
                 }
             }
         },
+        "/companies/{company}/drawer/steps/silence": {
+            "get": {
+                "operationId": "companies.drawer.steps.silence",
+                "description": "\u010c\u00edst je mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\nB\u00e1ra p\u0159em\u00fd\u0161l\u00ed i sama od sebe a v\u011bt\u0161inou ml\u010d\u00ed. Ka\u017ed\u00fd den, kdy aspo\u0148 jednou zva\u017eovala, je jeden \u0159\u00e1dek: kolikr\u00e1t\nzva\u017eovala (`considered`) a kolikr\u00e1t z toho ml\u010dela nebo si v\u011bc odlo\u017eila (`silent`); rozbal\u00ed se na jednotliv\u00e1\nrozhodnut\u00ed `silent` a `revisit` s t\u00edm, nad k\u00fdm zva\u017eovala, d\u016fvodem ze st\u00e1l\u00e9ho v\u00fd\u010dtu, pozn\u00e1mkou a \u010dasem, kdy se\npod\u00edv\u00e1 znovu. Den bez zva\u017eov\u00e1n\u00ed tu nen\u00ed. Kdy\u017e zva\u017eov\u00e1n\u00ed skon\u010dilo krokem, je ten krok ve v\u00fdpisu den\u00edku a nese\n`thinking`. Ml\u010den\u00ed nem\u00e1 m\u00edsto v rozhovoru, tak\u017ee ho na rozd\u00edl od krok\u016f vid\u00ed ka\u017ed\u00fd \u010dlen stejn\u011b. Dal\u0161\u00ed str\u00e1nku\nna\u010dte `cursor` z `next_cursor` (den, p\u0159ed kter\u00fdm se pokra\u010duje); `null` znamen\u00e1 posledn\u00ed str\u00e1nku.",
+                "summary": "Dny, kdy B\u00e1ra zva\u017eovala, po str\u00e1nk\u00e1ch, od nejnov\u011bj\u0161\u00edho: ml\u010den\u00ed slo\u017een\u00e9 za den",
+                "tags": [
+                    "DrawerSteps"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`DrawerSilentDaysResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DrawerSilentDaysResource"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/drawer/steps/{step}/undo": {
             "post": {
                 "operationId": "companies.drawer.steps.undo",
@@ -11049,6 +11121,195 @@
                 ],
                 "title": "DrawerSectionResource"
             },
+            "DrawerSilentDaysResource": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "description": "Dny firmy se zva\u017eov\u00e1n\u00edm od nejnov\u011bj\u0161\u00edho. `date` je den, kdy B\u00e1ra rozhodla (jako `today` \u0161upl\u00edku),\n`considered` kolikr\u00e1t ten den zva\u017eovala (po\u010det rozhodnut\u00ed mysl\u00edc\u00edch tah\u016f) a `silent` kolikr\u00e1t z toho\nml\u010dela nebo si v\u011bc odlo\u017eila. `decisions` jsou pr\u00e1v\u011b tahle rozhodnut\u00ed (`silent` a `revisit`) od nejnov\u011bj\u0161\u00edho.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "date": {
+                                    "type": "string"
+                                },
+                                "considered": {
+                                    "type": "integer"
+                                },
+                                "silent": {
+                                    "type": "integer"
+                                },
+                                "decisions": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/DrawerSilentDecisionResource"
+                                    }
+                                }
+                            },
+                            "required": [
+                                "date",
+                                "considered",
+                                "silent",
+                                "decisions"
+                            ]
+                        }
+                    },
+                    "next_cursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Den, p\u0159ed kter\u00fdm v\u00fdpis pokra\u010duje (`cursor` dal\u0161\u00ed str\u00e1nky); `null` = posledn\u00ed str\u00e1nka."
+                    }
+                },
+                "required": [
+                    "items",
+                    "next_cursor"
+                ],
+                "title": "DrawerSilentDaysResource"
+            },
+            "DrawerSilentDecisionResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "description": "Kdy rozhodla (ISO 8601 v p\u00e1smu firmy, jako `at` kroku)."
+                    },
+                    "kind": {
+                        "type": "string",
+                        "description": "`silent` (ml\u010d\u00ed) nebo `revisit` (pod\u00edv\u00e1 se znovu)."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "D\u016fvod ze st\u00e1l\u00e9ho v\u00fd\u010dtu (`nothing_new`, `already_handled`, `waiting_for_customer`, `waiting_for_tradesman`, `outside_hours`, `agreement_forbids`, `no_decision`, `other`)."
+                    },
+                    "note": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "revisit_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "U `revisit` okam\u017eik, kdy se B\u00e1ra pod\u00edv\u00e1 znovu (ISO 8601 v p\u00e1smu firmy); jinak `null`."
+                    },
+                    "subject_type": {
+                        "type": "string",
+                        "description": "Nad \u010d\u00edm zva\u017eovala: `room` (\u010dlov\u011bk), `job` (zak\u00e1zka) nebo `company` (porada nad firmou)."
+                    },
+                    "subject_id": {
+                        "type": "string"
+                    },
+                    "room_id": {
+                        "type": "string",
+                        "description": "Aktu\u00e1ln\u00ed m\u00edstnost z\u00e1kazn\u00edka, kter\u00e9ho se zva\u017eov\u00e1n\u00ed t\u00fdkalo; chyb\u00ed u firmy a u subjektu bez z\u00e1kazn\u00edka."
+                    },
+                    "customer": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "short_name": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "initial": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "name_forms": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "genitive": {
+                                        "type": "string"
+                                    },
+                                    "dative": {
+                                        "type": "string"
+                                    },
+                                    "accusative": {
+                                        "type": "string"
+                                    },
+                                    "instrumental": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "genitive",
+                                    "dative",
+                                    "accusative",
+                                    "instrumental"
+                                ]
+                            },
+                            "identifier": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            },
+                            "contact_refused": {
+                                "type": "boolean"
+                            },
+                            "unverified_contacts": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "type": {
+                                            "type": "string"
+                                        },
+                                        "value": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "type",
+                                        "value"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name",
+                            "short_name",
+                            "initial",
+                            "name_forms",
+                            "identifier"
+                        ]
+                    }
+                },
+                "required": [
+                    "id",
+                    "at",
+                    "kind",
+                    "reason",
+                    "note",
+                    "revisit_at",
+                    "subject_type",
+                    "subject_id"
+                ],
+                "title": "DrawerSilentDecisionResource"
+            },
             "DrawerStepPageResource": {
                 "type": "object",
                 "properties": {
@@ -11313,6 +11574,100 @@
                             "initial",
                             "name_forms",
                             "identifier"
+                        ]
+                    },
+                    "thinking": {
+                        "type": "object",
+                        "description": "Pro\u010d se B\u00e1ra ozvala (#197), u kroku z my\u0161len\u00ed, tedy z tahu, kdy p\u0159em\u00fd\u0161lela sama od sebe; chyb\u00ed u kroku\nz rozhovoru. `cues` jsou podn\u011bty, kter\u00e9 ji k zamy\u0161len\u00ed p\u0159ivedly, od nejstar\u0161\u00edho: `kind` (`event`,\n`timer`, `revisit`, `clock`), `due_at` kdy na podn\u011bt p\u0159i\u0161la \u0159ada (ISO 8601 v p\u00e1smu firmy) a `event` typ ud\u00e1losti,\nze kter\u00e9 podn\u011bt vznikl (`null` u podn\u011btu bez ud\u00e1losti). `agreement` je dohoda, podle kter\u00e9 krok vznikl\n(`id` verze, `rule_id` dohody v Dohod\u00e1ch a jej\u00ed v\u011bta); `null`, kdy\u017e se o \u017e\u00e1dnou neop\u0159ela. `decision`\nje, jak my\u0161len\u00ed skon\u010dilo: `kind` (`acted`, `revisit`, `silent`), `reason` ze st\u00e1l\u00e9ho v\u00fd\u010dtu, `note`\na u `revisit` kdy se pod\u00edv\u00e1 znovu; `null`, dokud tah rozhodnut\u00ed nezapsal.",
+                        "properties": {
+                            "cues": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "kind": {
+                                            "type": "string"
+                                        },
+                                        "due_at": {
+                                            "type": "string"
+                                        },
+                                        "event": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "kind",
+                                        "due_at",
+                                        "event"
+                                    ]
+                                }
+                            },
+                            "agreement": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "id": {
+                                        "type": "string"
+                                    },
+                                    "rule_id": {
+                                        "type": "string"
+                                    },
+                                    "sentence": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "id",
+                                    "rule_id",
+                                    "sentence"
+                                ]
+                            },
+                            "decision": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "at": {
+                                        "type": "string"
+                                    },
+                                    "kind": {
+                                        "type": "string"
+                                    },
+                                    "reason": {
+                                        "type": "string"
+                                    },
+                                    "note": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    },
+                                    "revisit_at": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "at",
+                                    "kind",
+                                    "reason",
+                                    "note",
+                                    "revisit_at"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "cues",
+                            "agreement",
+                            "decision"
                         ]
                     },
                     "message": {

@@ -163,7 +163,7 @@ it('když nejde ani do fronty, je alarm jediná kopie čísel: celý kontext a �
     Exceptions::fake();
     $alarms = CompanySpends::captureAlarms();
     $this->freezeTime();
-    config(['queue.connections.'.RecoverCompanySpend::QUEUE_CONNECTION.'.table' => 'neexistujici_fronta']);
+    config(['queue.connections.'.RecoverCompanySpend::QUEUE_CONNECTION.'.table' => 'missing_queue']);
 
     callWithFailingTransaction($a);
 

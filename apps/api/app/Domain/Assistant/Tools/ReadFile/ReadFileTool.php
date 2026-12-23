@@ -79,8 +79,6 @@ final readonly class ReadFileTool implements Free, TurnTool
 
     public const string TRUNCATED = 'Soubor je delší: tady je jen jeho začátek, zbytek nečteš a jinak se k němu nedostaneš. Řekni řemeslníkovi, že je to jen začátek, a o zbytku ani o součtech za celý soubor nic netvrď.';
 
-    public function __construct(private Files $files) {}
-
     public function name(): string
     {
         return self::NAME;
@@ -116,7 +114,7 @@ final readonly class ReadFileTool implements Free, TurnTool
         // Nepovinný údaj posílá model i jako prázdný text nebo „null“: to je vynechaný údaj, ne chybné ID.
         $input = array_filter($call->input, fn (mixed $value): bool => is_string($value) && ! in_array(trim($value), ['', 'null'], true));
         if (isset($input['file_id'])) {
-            return $this->read(strtolower(trim($input['file_id'])), $run);
+            return self::read(strtolower(trim($input['file_id'])), $run);
         }
         if (! isset($input['name']) && ! isset($input['person_id'])) {
             return ToolOutcome::error(self::NO_TARGET);
@@ -143,7 +141,8 @@ final readonly class ReadFileTool implements Free, TurnTool
             ->touching(...PersonTargets::addresses($people));
     }
 
-    private function read(string $fileId, ToolRun $run): ToolOutcome
+    /** Služby se berou až tady: katalog nástrojů vzniká při startu a drží je celý běh workeru ({@see TurnTool}). */
+    private static function read(string $fileId, ToolRun $run): ToolOutcome
     {
         $hidden = match (CompanyContext::run($run->turn->companyId, fn (): ?ScanStatus => StoredFiles::scanStatusOf($fileId))) {
             null => self::MISSING,
@@ -156,7 +155,7 @@ final readonly class ReadFileTool implements Free, TurnTool
             return ToolOutcome::error($hidden);
         }
         try {
-            $file = $this->files->text($run->actor(), $fileId);
+            $file = app(Files::class)->text($run->actor(), $fileId);
         } catch (ModelNotFoundException) {
             return ToolOutcome::error(self::MISSING);
         }

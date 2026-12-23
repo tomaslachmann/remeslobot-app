@@ -29,6 +29,13 @@ it('jméno vedoucí ven z archivu, vyhrazené nebo podruhé odmítne', function 
         ->and(fn () => $archive->addStream($name, FileFixtures::stream('x')))->toThrow(LogicException::class);
 })->with(['../ven.txt', 'a/../../ven.txt', '/etc/passwd', 'a//b', './a', '', 'a\\b', 'C:/a', "a\0b", 'documents/1.isdoc', 'Documents/1.ISDOC', 'missing.txt', 'Empty.txt']);
 
+it('jméno, které se liší jen složením diakritiky, je totéž jméno', function () {
+    $archive = $this->store->begin($this->company, $this->export);
+    $archive->addText('files/Střecha.txt', 'x');
+
+    expect(fn () => $archive->addText((string) Normalizer::normalize('files/Střecha.txt', Normalizer::FORM_D), 'x'))->toThrow(LogicException::class, 'podruhé');
+});
+
 it('výčet chybějícího má jméno, které dal druh exportu, a část ho použít nesmí', function () {
     $archive = $this->store->begin($this->company, $this->export, 'co-chybi.txt');
     expect(fn () => $archive->addText('Co-chybi.txt', 'x'))->toThrow(LogicException::class);

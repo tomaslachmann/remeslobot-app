@@ -57,6 +57,20 @@ final class RecordsFile
     }
 
     /**
+     * Připojí záznamy, které část složila sama (výčet souborů, #1622).
+     *
+     * @param  list<array<string, mixed>>  $records
+     */
+    public function addRecords(array $records): self
+    {
+        $this->sources[] = function () use ($records): Generator {
+            yield array_map(self::encode(...), $records);
+        };
+
+        return $this;
+    }
+
+    /**
      * Text souboru po dávkách, k zápisu do archivu bez skládání v paměti.
      *
      * @return Generator<int, string>

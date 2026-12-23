@@ -62,7 +62,7 @@ uses(CleanDatabase::class);
  * | vymazaný člověk | kostra, nic z vymazaného v žádném souboru |
  */
 
-const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'costs.json', 'jobs.json', 'memories.json', 'messages.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json', 'rooms.json'];
+const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'costs.json', 'files.json', 'jobs.json', 'memories.json', 'messages.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json', 'rooms.json'];
 
 beforeEach(function () {
     $this->travelTo('2027-03-01 09:00:00');

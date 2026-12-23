@@ -1,6 +1,6 @@
 # Export dat firmy: záznamy jako JSON
 
-Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, nabídky, platby a zprávy #1622, story #72). Archiv, doklady a oznámení popisuje CONTEXT (Export) a ADR 0040. Každý soubor zapisuje jeden modul v `apps/api/app/Domain/Exports/Parts/<Část>`, společný zápis je `RecordsFile`.
+Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, nabídky, platby, zprávy a soubory #1622, story #72). Archiv, doklady a oznámení popisuje CONTEXT (Export) a ADR 0040. Každý soubor zapisuje jeden modul v `apps/api/app/Domain/Exports/Parts/<Část>`, společný zápis je `RecordsFile`.
 
 ## Pravidla tvaru
 
@@ -28,6 +28,14 @@ Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, nabídky, platb
 | `payments.json` | platby, i stornované (`reversed_at`) | `address`, `source` (`manual`, `bank`), `amount`, `currency`, `paid_on`, `documents[]` (`document` jako adresa `invoices/…`, `number` = tištěné číslo, pod kterým je doklad ve složce `documents/`, `amount`), `member` (kdo platbu zapsal), `told_at`, `reversed_at`, `reversed_by_member`, `created_at` |
 | `rooms.json` | místnosti: jeden rozhovor firmy s jedním člověkem; `person` je `null` u skrytého čísla | `address` (`rooms/…`), `person`, `created_at` |
 | `messages.json` | zprávy v místnostech, i nedoručené a stažené před odesláním (`status`) | `address` (`inbound_messages/…` příchozí, `outbound_messages/…` odchozí), `room`, `job`, `direction`, `channel`, `written_by` (`customer`, `assistant`, `tradesman`), `person` (kdo psal, i kontaktní osoba), `member` (člen, který zprávu napsal sám), `subject` (předmět e-mailu), `body`, `file_ids[]`, `reply_to`, `status` (příchozí `null`), `delivered_at`, `read_at`, `created_at` |
+| `files.json` | každý soubor, který do firmy nahrál člověk (fotky, účtenky, přílohy), i ten, který v archivu není | `file_id` (vede na něj `file_id` nákladu a `file_ids` zprávy), `path` (cesta v archivu; `null`, když v něm není), `not_exported` (proč: `pending` ještě neprošel kontrolou virů, `infected` zavirovaný, `unverifiable` nešel ověřit, `unreadable` obsah chybí nebo je poškozený; jinak `null`), `type` (MIME), `size` v bajtech, `job`, `created_at` |
+
+## Soubory mimo JSON
+
+- `documents/`: PDF a ISDOC vystavených dokladů podle tištěného čísla.
+- `quotes/<ID nabídky>-<číslo verze>.pdf`: PDF odeslaných verzí nabídek, ID a číslo jako v `quotes.json`.
+- `files/<zakázka>/<den nahrání>-<ID souboru>.<přípona>`: nahrané soubory. Složka zakázky je její název (NFC, bez znaků, které ve jménu složky být nesmí, nejvýš 60 znaků) a posledních 8 znaků jejího ID; soubor bez zakázky je v `files/no-job/`. Účtenka patří do zakázky svého nákladu. Jméno souboru od odesílatele se neuchovává. Fotka, kterou systém po nahrání převedl na JPEG, je v archivu jako JPEG, původní obsah už firma nemá.
+- Co se nedostalo do archivu, vyjmenuje i `missing.txt` slovy.
 
 ## Co v souborech není
 
@@ -37,6 +45,6 @@ Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, nabídky, platb
 - **Paměť o řemeslníkovi ve firmě s víc členy:** slyší ji jen on sám (rozhodnutí z 10. 11. 2026) a archiv si stáhne kterýkoli člen. Ve firmě s jediným aktivním členem v exportu je, a jen ta o něm: paměť o tom, kdo už aktivním členem není, archiv nenese, i když ji databáze drží. Rozhoduje stav při skládání: archiv složený, dokud byl člen sám, si do konce jeho platnosti (24 hodin) stáhne i kolega přidaný mezitím.
 - **Starší znění paměti**, které nahradila oprava: jen kostra bez textu, stejně jako zapomenutá paměť. Text vyprázdní už dotaz (`HeldMemories::forExport()`).
 - **Záznamy, které export zatím nemá:** zápisník, předávací protokoly a údaje samotné firmy (přidá je další díl #1622). „Odnes si všechno“ tedy zatím nejsou všechna data firmy.
-- PDF nabídek (#1622, se soubory).
-- Soubory (#1622): `file_id` a `file_ids` jsou zatím jen ID.
+- **Soubory vymazaného člověka:** nahrané k jeho zakázce, k němu, v jeho zprávách a v odpovědích na ně, ani PDF jeho nabídek. Výmaz je z databáze a úložiště zatím nemaže (#1569), proto je vynechá sama část, i z `files.json`. Účtenka nákladu u jeho zakázky zůstává jako podklad pro účetní.
+- PDF předávacích protokolů (#1622, s protokoly).
 - Rozhovor řemeslníka s Bárou v aplikaci.

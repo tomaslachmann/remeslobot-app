@@ -169,14 +169,14 @@ it('odmítne druh, který šuplík nemá, filtr, který druh nemá, i kurzor z j
     'cizí kurzor' => [['kind' => 'jobs', 'cursor' => 'abc.def'], 'invalid_record_cursor'],
 ]);
 
-it('faktury vidí jen vlastník: členovi je výpis odmítnutí records_owner_only, ne prázdná stránka (#52 B2)', function () {
+it('finance vidí jen vlastník: členovi je výpis odmítnutí records_owner_only s větou pro člověka, ne pokyn pro model (#52 B2)', function (string $kind) {
     $memberToken = SignIns::newUser($this);
     Companies::addMember($this->firm, (new User)->forceFill(['id' => (string) app(AccessTokens::class)->userId($memberToken)]), 'member');
 
-    drawerRecords($this, ['kind' => 'invoices'])->assertOk()->assertJsonPath('count', 0);
-    expect(drawerRecords($this, ['kind' => 'invoices'], $memberToken)->assertUnprocessable()->json('code'))->toBe('records_owner_only')
+    drawerRecords($this, ['kind' => $kind])->assertOk()->assertJsonPath('count', 0);
+    expect(drawerRecords($this, ['kind' => $kind], $memberToken)->assertUnprocessable()->json())->toBe(['code' => 'records_owner_only', 'message' => 'Tohle vidí jen vlastník firmy.'])
         ->and(drawerRecords($this, ['kind' => 'jobs'], $memberToken)->assertOk()->json('count'))->toBe(0);
-});
+})->with(['invoices', 'quotes', 'costs', 'payments', 'credit_notes', 'documents']);
 
 it('druh bez stavu má v řádku stav prázdný', function () {
     $people = drawerRecords($this, ['kind' => 'people'])->assertOk();

@@ -36,7 +36,8 @@ function TypingBar({ kind, initial = '', disabled }: { kind: AskBarKindName; ini
 }
 
 /** Návrh „Vstup a hlavička“ (Lišta · klid), „Hledání přes Báru“ a 12a „Píšeš“. Do lišt jde psát. */
-export const Klid: Story = {
+export const Idle: Story = {
+  name: 'Klid',
   render: () => (
     <StoryPage>
       <StorySection title="Lišta · klid (rozhovor)" layout="column">
@@ -60,7 +61,8 @@ export const Klid: Story = {
  * Návrh „Hlas · nahrávání“: 1 Poslouchám, 2 Hlasitost, 3 Drž a mluv, 4 Rozumím. U Rozumím
  * je lišta zase v klidu; bublina s přepisem je z #425.
  */
-export const Hlas: Story = {
+export const Voice: Story = {
+  name: 'Hlas',
   render: () => (
     <StoryPage>
       <VoiceCard caption="1 · Poslouchám">

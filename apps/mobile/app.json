@@ -34,13 +34,13 @@
       [
         "expo-calendar",
         {
-          "calendarPermission": "Přístup ke kalendáři slouží k tomu, aby ti Bára nedomlouvala termíny přes jiné schůzky: potřebuje vědět, kdy máš obsazeno. Názvy, místa ani popisy událostí k tomu nepotřebuje.",
+          "calendarPermission": "Přístup ke kalendáři slouží k tomu, aby se ti nedomlouvaly termíny přes jiné schůzky: aplikace potřebuje vědět, kdy máš obsazeno. Názvy, místa ani popisy událostí k tomu nepotřebuje.",
           "remindersPermission": false
         }
       ],
       [
         "expo-contacts",
-        { "contactsPermission": "Přístup ke kontaktům slouží k tomu, aby Bára poznala, když ti píše nebo volá někdo z tvých kontaktů. Jména ani čísla kontaktů si neukládá, jen jejich otisky." }
+        { "contactsPermission": "Přístup ke kontaktům slouží k tomu, aby aplikace poznala, když ti píše nebo volá někdo z tvých kontaktů. Jména ani čísla kontaktů si neukládá, jen jejich otisky." }
       ]
     ]
   }

@@ -55,7 +55,10 @@ final readonly class LearningOffer
 
     public const string ASK_SCOPES = 'Nic se nenavrhlo: ve scopes nabídni, pro koho to může platit, každý rozsah nejvýš jednou. Vybere řemeslník na kartě.';
 
-    /** Vynucenou dohodu z věty (#260 b3) z pozorování nenabízí: karta `learning` parametry nenese (review #1431 S2). */
+    /**
+     * Vynucenou dohodu z věty (#260 b3) kartou `learning` nenabízí, karta parametry nenese (review #1431 S2). Druh
+     * doložitelný schválenými návrhy jde kartou dohody ({@see ApprovalProof}, #264) a sem se nedostane.
+     */
     public const string FROM_SENTENCE_ONLY = 'Nic se nenavrhlo: dohodu %s z toho, čeho sis všimla, nenabízíš, jen z řemeslníkovy věty v rozhovoru. '
         .'Když na to přijde řeč, zeptej se ho.';
 
@@ -171,7 +174,7 @@ final readonly class LearningOffer
      *
      * @return list<string>
      */
-    private static function addresses(mixed $evidence): array
+    public static function addresses(mixed $evidence): array
     {
         $texts = array_map(fn (mixed $address) => strtolower(trim(self::text($address))), is_array($evidence) ? $evidence : []);
 

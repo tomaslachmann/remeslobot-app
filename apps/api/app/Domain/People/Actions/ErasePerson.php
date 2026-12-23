@@ -37,7 +37,7 @@ use Carbon\CarbonImmutable;
  *
  * Zámky: identifikátory, člověk `FOR UPDATE` (čeká i na souběžné vložení, které na něj odkazuje cizím klíčem), pak
  * sloučení do něj v pořadí podle ID; pak zámky kroků, které musí jít před ostatními
- * ({@see LocksBeforeErasure}: místnosti); zbylé zámky berou kroky samy. Zápis, který na člověka čekal, se odmítne
+ * ({@see LocksBeforeErasure}); zbylé zámky berou kroky samy. Zápis, který na člověka čekal, se odmítne
  * kódem `person_erased` ({@see UnmergedPerson}). Opakovaný výmaz nic nezmění (`erased: false`).
  *
  * Provede ho řemeslník (kartou #1568) nebo systém; parťák ho jen navrhne a zákazník nikdy. Odmítnutí:
@@ -49,7 +49,8 @@ use Carbon\CarbonImmutable;
  * ID vymazaného i sloučených zapíše do {@see ErasureLedger}, aby šel výmaz zopakovat po obnově ze zálohy
  * ({@see RepeatErasures}).
  *
- * TODO(#296): krok návrhů (díl C). Do té doby ji volá jen opakování po obnově ze zálohy.
+ * Návrhy člověka stáhne a vyprázdní krok návrhů (`ProposalsErasureStep`, díl C). Akci zatím volá jen opakování po
+ * obnově ze zálohy: kartu výmazu přidá #1568.
  */
 final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {

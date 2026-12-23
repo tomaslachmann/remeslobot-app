@@ -7,6 +7,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Ceiling\ConcernsJob;
 use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
@@ -25,11 +26,11 @@ use App\Domain\Quotes\Quote;
  * `SendQuote`), odesláním důvod zmizí. Důvod je text zákazníka, proto jde do sloupce nabídky, ne do události.
  * Třída rizika jako u přijetí: zákazník přes odkaz akci provede rovnou, co smí, hlídá akce sama.
  *
- * TODO(#296): výmaz člověka rediguje i důvod odmítnutí, a to na obou místech: `quotes.decline_reason`
- * a vstup téhle akce v `action_invocations`. Důvod čte detail šuplíku jako `decline_customer_words` a složka
+ * Výmaz člověka důvod z vstupu téhle akce rediguje (`QuotesErasureStep`, #1570). TODO(#1569): zbývá sloupec
+ * `quotes.decline_reason`. Důvod čte detail šuplíku jako `decline_customer_words` a složka
  * myšlení u odmítnutí jako `customer_words` (#1542), v obou jako slova zákazníka.
  */
-final readonly class DeclineQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, WithoutArea
+final readonly class DeclineQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, PersonalInput, WithoutArea
 {
     /** Nejdelší důvod ve znacích; stejnou mez drží CHECK `quotes_decline_reason_check`. */
     public const int REASON_LIMIT = 1000;
@@ -42,6 +43,11 @@ final readonly class DeclineQuote implements ConcernsCustomer, ConcernsJob, Conf
         public ?string $reason = null,
         public ?int $expectedVersion = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['reason'];
+    }
 
     public function jobId(): string
     {

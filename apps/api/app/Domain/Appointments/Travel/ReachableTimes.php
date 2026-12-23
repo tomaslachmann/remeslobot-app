@@ -42,6 +42,7 @@ final readonly class ReachableTimes
      * časům nehledala místa všech termínů dvou týdnů.
      *
      * @param  string|null  $placeId  ověřené místo, kam se jede; `null` = časy jsou jen podle kalendáře
+     * @param  positive-int  $count
      * @param  int|null  $fallbackMinutes  délka času, když ji neurčuje druh (práce); bez ní práce žádný čas nemá
      * @return list<TimeRange>
      */

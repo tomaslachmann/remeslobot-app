@@ -67,7 +67,7 @@ final readonly class ReplyClaims implements ApprovedClaims
         // Druh smí číst i data firmy mimo scénář (#624), proto běží v kontextu firmy tahu.
         return CompanyContext::run($turn->companyId, function () use ($call, $turn, $roomId, $channel): array {
             [$script, $resolved] = $this->resolved(
-                $this->script->forClaims($turn->companyId, RoomCustomer::of($roomId), $channel ?? TurnChannel::of($turn), $turn->startedAt),
+                $this->script->for($turn->companyId, RoomCustomer::of($roomId), $channel ?? TurnChannel::of($turn), $turn->startedAt),
                 self::internalClaims($call, $this->kinds),
             );
 

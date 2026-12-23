@@ -23,11 +23,6 @@ final class ScriptClock
                 return $this->script->for($companyId, $personId, $channel, $this->at);
             }
 
-            public function forClaims(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
-            {
-                return $this->script->forClaims($companyId, $personId, $channel, $this->at);
-            }
-
             public function forApproval(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
             {
                 return $this->script->forApproval($companyId, $personId, $channel, $now);

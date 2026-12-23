@@ -17,6 +17,8 @@ use App\Domain\Units\Unit;
 use App\Domain\Users\AccessTokens;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -37,8 +39,15 @@ use Tests\Support\Users\SignIns;
  * |---|---|
  * | nic, nebo jen koncept nabídky a faktury | nabídka `null`, zaplaceno 0 |
  * | odeslaná nabídka 7 000 Kč a nad ní neodeslaná úprava | 700 000, `sent` |
- * | po odeslání druhé nabídky (vícepráce) 1 234,56 Kč | druhá nabídka |
- * | druhá nabídka stažená nebo odmítnutá | pořád druhá, `withdrawn` / `declined` |
+ * | po odeslání druhé nabídky (vícepráce) 1 234,56 Kč, žádná přijatá | druhá nabídka |
+ * | druhá nabídka stažená nebo odmítnutá, žádná přijatá | pořád druhá, `withdrawn` / `declined` |
+ * | jedna přijatá 7 000 Kč | 700 000, `accepted` |
+ * | přijatá 7 000 Kč a přijatá vícepráce 1 234,56 Kč | součet 823 456, `accepted`, adresa vícepráce |
+ * | přijatá 7 000 Kč a vícepráce jen odeslaná | 700 000, `accepted`, adresa přijaté |
+ * | přijatá 7 000 Kč a vícepráce odmítnutá nebo stažená | 700 000, `accepted`, adresa přijaté |
+ * | přijatá nabídka po datu platnosti | pořád `accepted` |
+ * | přijatá nabídka má dvě odeslané verze, 7 000 Kč a 8 000 Kč | 800 000, jednou |
+ * | některá z přijatých nemá částku | částka `null`, `accepted` |
  * | poslední den platnosti 5. 12., 22:30 UTC / 23:30 UTC | `sent` / `lapsed` (v Praze už 6. 12.) |
  * | dvě faktury: na jednu 1 000 Kč a 500,50 Kč, na druhou celá 1 200 Kč, stornovaná 300 Kč | zaplaceno 270 050 |
  * | dobropis k zaplacené faktuře | zaplaceno se nemění |
@@ -111,6 +120,73 @@ it('naposledy založená nabídka se ukáže i stažená nebo odmítnutá, star�
 
     Quotes::setState($this->firm, $second, Quote::DECLINED);
     expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$second}", 'payable_hellers' => 123456, 'state' => 'declined']);
+});
+
+it('jedna přijatá nabídka: její částka a stav accepted, i po datu platnosti', function () {
+    $first = ($this->quote)(700000);
+    Quotes::setState($this->firm, $first, Quote::ACCEPTED);
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$first}", 'payable_hellers' => 700000, 'state' => 'accepted']);
+
+    $this->travelTo('2026-12-20 09:00:00');
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$first}", 'payable_hellers' => 700000, 'state' => 'accepted']);
+});
+
+it('přijatá nabídka a přijatá vícepráce: součet obou, stav accepted', function () {
+    $first = ($this->quote)(700000);
+    $this->travelTo('2026-11-11 09:00:00');
+    $second = ($this->quote)(123456);
+    Quotes::setState($this->firm, $first, Quote::ACCEPTED);
+    Quotes::setState($this->firm, $second, Quote::ACCEPTED);
+
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$second}", 'payable_hellers' => 823456, 'state' => 'accepted']);
+});
+
+it('přijatá nabídka a vícepráce jen odeslaná, odmítnutá nebo stažená: zůstává přijatá částka, vícepráce se nepočítá', function (?string $state) {
+    $first = ($this->quote)(700000);
+    Quotes::setState($this->firm, $first, Quote::ACCEPTED);
+    $this->travelTo('2026-11-11 09:00:00');
+    $second = ($this->quote)(123456);
+    if ($state !== null) {
+        Quotes::setState($this->firm, $second, $state);
+    }
+
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$first}", 'payable_hellers' => 700000, 'state' => 'accepted']);
+})->with([
+    'vícepráce odeslaná' => [null],
+    'vícepráce odmítnutá' => [Quote::DECLINED],
+    'vícepráce stažená' => [Quote::WITHDRAWN],
+]);
+
+it('přijatá nabídka se dvěma odeslanými verzemi se počítá jednou, částkou verze, kterou zákazník přijal', function () {
+    $first = ($this->quote)(700000);
+    expect(CompanyActions::run($this->firm, new EditQuote($first, 2, ($this->content)(800000)))->ok())->toBeTrue()
+        ->and(Quotes::run($this->firm, SendQuote::direct($first, 3))->ok())->toBeTrue();
+    Quotes::setState($this->firm, $first, Quote::ACCEPTED);
+
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$first}", 'payable_hellers' => 800000, 'state' => 'accepted']);
+});
+
+it('koncept další nabídky součet přijatých nemění', function () {
+    $first = ($this->quote)(700000);
+    Quotes::setState($this->firm, $first, Quote::ACCEPTED);
+    CompanyActions::run($this->firm, new CreateQuote($this->job, ($this->content)(900000)));
+
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$first}", 'payable_hellers' => 700000, 'state' => 'accepted']);
+});
+
+it('když některá z přijatých nabídek částku nemá, součet se neukáže neúplný', function () {
+    $first = ($this->quote)(700000);
+    $this->travelTo('2026-11-11 09:00:00');
+    $second = ($this->quote)(123456);
+    Quotes::setState($this->firm, $first, Quote::ACCEPTED);
+    Quotes::setState($this->firm, $second, Quote::ACCEPTED);
+    // Odeslaná verze je neměnná a akce ji bez částky nevydá; test ji o částku připraví mimo spouště.
+    DB::connection(Connections::OWNER)->transaction(function ($owner) use ($first) {
+        $owner->statement('set local session_replication_role = replica');
+        $owner->statement("update quote_revisions set totals = totals - 'payable' where quote_id = ?", [$first]);
+    });
+
+    expect(($this->money)()['quote'])->toBe(['address' => "quotes/{$second}", 'payable_hellers' => null, 'state' => 'accepted']);
 });
 
 it('platnost nabídky končí dnem firmy, ne dnem UTC', function () {

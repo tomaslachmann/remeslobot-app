@@ -4,8 +4,8 @@ namespace App\Domain\Assistant\Tools\DraftHandoverProtocol;
 
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
-use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
+use App\Domain\Quotes\SentQuotes;
 
 /**
  * Podklady k popisu předané práce (#1578, story #55 UC-8): zápis zakázky ({@see EnquiryBrief}), položky přijatých
@@ -28,9 +28,7 @@ final class HandoverSources
     public static function of(string $jobId): ?array
     {
         $brief = EnquiryBrief::ofJob($jobId)?->forModel();
-        $revisions = Quote::query()->where('job_id', $jobId)->where('state', Quote::ACCEPTED)
-            ->orderBy('accepted_at')->orderBy('id')->pluck('accepted_revision_id')->all();
-        $revisions = array_values(array_filter($revisions, is_string(...)));
+        $revisions = array_values(array_map(fn (QuoteRevision $revision) => $revision->id, SentQuotes::acceptedOfJob($jobId)));
         $lines = [];
         $byRevision = $revisions === [] ? [] : QuoteRevision::linesOf($revisions);
         foreach ($revisions as $revision) {

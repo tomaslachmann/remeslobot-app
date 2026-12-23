@@ -30,7 +30,6 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Contacts\ContactQuestions;
-use Tests\Support\Contacts\ContactsGrant;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Memories;
 
@@ -190,7 +189,7 @@ it('u kontaktů Bára ví jen o změně přístupu včetně prvního importu; b�
     };
 
     // Povolení přístupu je vlastní záznam, tady jde jen o záznamy synchronizace.
-    ContactsGrant::give($this->company, $this->scene->workerId);
+    ContactQuestions::grantAccess($this->company, $this->scene->workerId);
     Turns::drainEvents();
     $before = ($this->recorded)();
 
@@ -211,7 +210,7 @@ it('u kontaktů Bára ví jen o změně přístupu včetně prvního importu; b�
 it('soukromé označení a odpověď na otázku z aplikace Bára ví bez člověka a čísla; odpověď jejím nástrojem záznam nemá', function () {
     $company = $this->scene->company;
     $worker = $this->scene->workerId;
-    ContactsGrant::give($company->id, $worker);
+    ContactQuestions::grantAccess($company->id, $worker);
     ($this->send)('PUT', 'contacts', ['access' => 'all', 'added' => [], 'removed' => [], 'version' => 0])->assertOk();
     $first = ContactQuestions::customer($company, '+420602555444', [$worker]);
     $second = ContactQuestions::customer($company, '+420602555445', [$worker]);

@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Contacts;
 
+use App\Domain\AccessGrants\Actions\GrantAccess;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
@@ -22,12 +23,19 @@ use Tests\Support\Companies;
 /** Otázky členů u soukromých kontaktů (#236) v testech sloučení lidí. Volající nastaví `contacts.master_secret`. */
 final class ContactQuestions
 {
+    /** Přístup ke kontaktům, který člen povolil: bez něj server synchronizaci nepřijme (#1636). */
+    public static function grantAccess(string $company, string $user): void
+    {
+        $result = app(Actions::class)->run(Actor::tradesman($company, $user), new GrantAccess('contacts'));
+        expect($result->ok())->toBeTrue($result->reason ?? '');
+    }
+
     /** Člen firmy se synchronizací kontaktů. */
     public static function member(Company $company): string
     {
         $user = Companies::user();
         Companies::addMember($company, $user);
-        ContactsGrant::give($company->id, $user->id);
+        self::grantAccess($company->id, $user->id);
         UserContext::run($user->id, fn () => app(Actions::class)->run(Actor::tradesman($company->id, $user->id), new SyncContacts('all', [], [], 0)));
 
         return $user->id;

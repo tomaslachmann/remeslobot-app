@@ -130,7 +130,8 @@ it('odebrání během synchronizace: dávka s verzí přečtenou před odebrán�
     $this->withToken($token)->deleteJson($access, [], IdempotencyKey::header())->assertOk();
 
     $this->withToken($token)->putJson($url, $batch($read), IdempotencyKey::header())->assertConflict();
-    expect(CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => DB::table('contact_hashes')->count())))->toBe(0);
+    expect(CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => DB::table('contact_hashes')->count())))->toBe(0)
+        ->and(CompanyContext::run($company, fn () => DB::table('action_invocations')->where('command_type', SyncContacts::class)->pluck('input')->toJson()))->not->toContain(str_repeat('a', 64));
 })->with(['první synchronizace' => false, 'další synchronizace' => true]);
 
 it('odebrání přístupu ke kontaktům z Účtu smaže jen otisky z telefonu, ruční označení soukromého čísla zůstane a dál působí', function () {

@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
-use Tests\Support\Contacts\ContactsGrant;
+use Tests\Support\Contacts\ContactQuestions;
 use Tests\Support\Http\IdempotencyKey;
 
 beforeEach(function () {
@@ -30,7 +30,7 @@ function contactHashes(string $company, string $user): array
 
 function syncContacts(string $company, string $user, array $added, int $version = 0, string $access = 'all'): void
 {
-    ContactsGrant::give($company, $user);
+    ContactQuestions::grantAccess($company, $user);
     UserContext::run($user, fn () => app(Actions::class)->run(Actor::tradesman($company, $user), new SyncContacts($access, $added, [], $version)));
 }
 
@@ -55,7 +55,7 @@ it('vrátí jen vlastní stabilní klíč, oddělený podle uživatele i firmy, 
 
 it('synchronizuje rozdíly přes kontrakt, opakování neopakuje zápis a zastaralou dávku odmítne', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
-    ContactsGrant::give($company, $user->id);
+    ContactQuestions::grantAccess($company, $user->id);
     $url = "/api/companies/{$company}/contacts";
     $this->withToken($token)->getJson($url)->assertExactJson(['access' => 'none', 'version' => 0, 'phone_region' => 'CZ']);
     $first = str_repeat('a', 64);
@@ -71,7 +71,7 @@ it('synchronizuje rozdíly přes kontrakt, opakování neopakuje zápis a zastar
 
 it('odebrání přístupu smaže hashe i všechny starší dávky a starý klíč dávku neobnoví', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
-    ContactsGrant::give($company, $user->id);
+    ContactQuestions::grantAccess($company, $user->id);
     $url = "/api/companies/{$company}/contacts";
     $hash = str_repeat('a', 64);
     $headers = IdempotencyKey::header();
@@ -181,7 +181,7 @@ it('stejný hash v added i removed dávku odmítne bez zápisu', function () {
 
 it('ve vstupech nechá jen poslední úspěšnou dávku a tu jde dál zopakovat se stejným klíčem', function () {
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
-    ContactsGrant::give($company, $user->id);
+    ContactQuestions::grantAccess($company, $user->id);
     $url = "/api/companies/{$company}/contacts";
     $first = str_repeat('a', 64);
     $second = str_repeat('b', 64);

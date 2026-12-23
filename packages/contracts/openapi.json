@@ -8041,6 +8041,7 @@
                     "set_tradesman_salutation",
                     "sign_out_device",
                     "delete_account",
+                    "erase_person",
                     "restore_account",
                     "decline_access",
                     "grant_access",

@@ -148,11 +148,22 @@ final class Proposal extends Model
 
     /**
      * Obsah vyprázdnil výmaz člověka (#296). Taková karta už nic nespouští: exekutor ji neprovede, zákazníkovi po ní
-     * nikdo nepíše, odpověď se nepředává a v rozhovoru řemeslníka po ní nevznikne tah. Jedna definice pro všechny,
+     * nikdo nepíše, odpověď se nepředává a v rozhovoru řemeslníka po ní nevznikne tah
+     * (výjimka {@see self::erasedByOwnCommand()}). Jedna definice pro všechny,
      * kdo na vyřízení nebo odpověď karty navazují.
      */
     public function erased(): bool
     {
         return $this->erased_at !== null;
+    }
+
+    /**
+     * Vyprázdnila se karta příkazem, který sama spustila (schválený výmaz, #1568)? Pozná se podle pořadí: exekutor ji
+     * vyřídil jako schválenou až po vyprázdnění. Schválenou kartu, kterou vyprázdnil cizí výmaz před provedením, vyřídí
+     * jako neprovedenou, a dřív provedená má vyřízení před vyprázdněním.
+     */
+    public function erasedByOwnCommand(): bool
+    {
+        return $this->erased_at !== null && $this->outcome === SettlementOutcome::Approved && $this->settled_at !== null && $this->settled_at >= $this->erased_at;
     }
 }

@@ -14,7 +14,7 @@ interface ErasedWithPerson extends FileSubject
 {
     /**
      * Omezí dotaz nad `files` na soubory, které patří lidem `$personIds`. Volá se až po krocích, které smažou jejich
-     * zprávy a zahodí nepodepsané protokoly.
+     * zprávy a nepodepsané dokumenty a zahodí nepodepsané protokoly.
      *
      * @param  non-empty-list<string>  $personIds  člověk a všichni, kteří se do něj sloučili
      */

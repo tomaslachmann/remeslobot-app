@@ -14,6 +14,7 @@ use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Actions\RecordPaperRender;
 use App\Domain\Papers\Files\Retention\PaperPdfRetention;
+use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\Papers\Pdf\RenderPaperPdf;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
@@ -49,7 +50,7 @@ use Tests\Support\People;
  * | pokusy došly | log a jedna událost na verzi, řemeslníkovi se nic nehlásí |
  * | render zapíše | jen systém a jen soubor tohoto dokumentu se sedícím otiskem |
  * | dokument během renderu smazal výmaz člověka | zápis i uložení PDF se odmítne |
- * | řádek renderu | nejde změnit; u zamčeného dokumentu ani smazat; s verzí zmizí a soubor pak jde smazat |
+ * | řádek renderu | nejde změnit; u zamčeného dokumentu ani smazat; s dokumentem zmizí a soubor pak jde smazat |
  * | cizí firma | 404, řádek nevidí |
  */
 
@@ -255,7 +256,7 @@ it('dokument, který během renderu smazal výmaz člověka, PDF nedostane a sel
         ->and($this->fake->rendered)->toBe([])->and(($this->state)()['events'])->toBe([]);
 });
 
-it('řádek renderu nejde změnit; s verzí zmizí a soubor pak jde smazat, u zamčeného dokumentu nezmizí nic', function () {
+it('řádek renderu nejde změnit; s dokumentem zmizí a soubor pak jde smazat, u zamčeného dokumentu nezmizí nic', function () {
     $id = ($this->create)();
     ($this->render)($id);
     $file = ($this->state)()['renders'][0]['file_id'];
@@ -272,7 +273,10 @@ it('řádek renderu nejde změnit; s verzí zmizí a soubor pak jde smazat, u za
         ->and(($this->state)()['renders'])->toHaveCount(2);
 
     ($this->sql)('delete from paper_versions where paper_id = ?', [$id]);
-    expect(($this->state)()['renders'])->toHaveCount(1)->and($mayDelete())->toBeTrue();
+    // Výmaz smaže i dokument sám; soubor bez něj už nemá zakázku ani zákazníka a smazat jde.
+    ($this->sql)('delete from papers where id = ?', [$id]);
+    $owner = CompanyContext::run($this->company->id, fn () => [(new PaperSubject)->jobId($id), (new PaperSubject)->customerId($id)]);
+    expect(($this->state)()['renders'])->toHaveCount(1)->and($mayDelete())->toBeTrue()->and($owner)->toBe([null, null]);
     app(Files::class)->delete($this->system, $file);
     expect(array_column(($this->state)()['pdfs'], 'subject_id'))->toBe([$locked]);
 });

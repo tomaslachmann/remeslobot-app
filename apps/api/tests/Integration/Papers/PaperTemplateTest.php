@@ -3,6 +3,7 @@
 use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
 use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
+use App\Domain\Papers\Content\PaperContent;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Tests\Support\Pdf\Poppler;
@@ -65,6 +66,20 @@ it('dlouhá tabulka jde přes strany s opakovaným záhlavím a nic z ní nezmiz
     expect(Poppler::pages($pdf))->toBeGreaterThan(1)
         ->and(substr_count($text, 'MATERIÁL'))->toBe(Poppler::pages($pdf))
         ->and($text)->toContain('Položka 1 ', 'Položka 60 ', 'Položka 120 ')->not->toContain('PODPIS');
+});
+
+it('největší povolený dokument se stihne vykreslit v limitu renderu', function () {
+    $paragraph = trim(str_repeat('Na práci je záruka 24 měsíců od předání díla. ', 217));
+    $row = array_fill(0, 12, 'Dlažba matná 60 × 60');
+    $blocks = [
+        ['type' => 'table', 'slots' => ['columns' => array_fill(0, 12, 'Sloupec'), 'rows' => array_fill(0, 500, $row)]],
+        ...array_fill(0, 8, ['type' => 'paragraph', 'slots' => ['text' => $paragraph]]),
+    ];
+    // Mez délky ({@see PaperContent::MAX_LENGTH}) skoro celá, tabulka na maximu řádků i sloupců.
+    expect(500 * 12 * mb_strlen($row[0]) + 8 * mb_strlen($paragraph))->toBeGreaterThan(PaperContent::MAX_LENGTH * 0.95)->toBeLessThanOrEqual(PaperContent::MAX_LENGTH);
+
+    // Limit `documents.pdf.typst.timeout` hlídá sám renderer.
+    expect(Poppler::pages(app(TypstRenderer::class)->render(paperSource($blocks))))->toBeGreaterThan(20);
 });
 
 it('text delší než sloupec nepřeteče přes okraj stránky', function () {

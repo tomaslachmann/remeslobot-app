@@ -11,7 +11,8 @@ use Illuminate\Contracts\Database\Query\Builder;
 
 /**
  * Dokument jako vlastník souboru (#2286, vzor `DocumentSubject` z #1452): PDF patří dokumentu, ne zakázce, protože dokument
- * může patřit přímo člověku a ten se může sloučit s jiným. K dokumentu, který smazal výmaz člověka, se soubor už neuloží.
+ * může patřit přímo člověku a ten se může sloučit s jiným. K dokumentu, který smazal výmaz člověka, se soubor už neuloží
+ * ({@see self::exists()}); zakázku ani zákazníka takový dokument nemá (`null`), aby jeho PDF šlo smazat.
  */
 final class PaperSubject implements FileSubject
 {
@@ -29,7 +30,7 @@ final class PaperSubject implements FileSubject
 
     public function jobId(string $id): ?string
     {
-        return AggregateLookup::find(Paper::class, $id)->job_id;
+        return Paper::query()->find($id)?->job_id;
     }
 
     public function idsOfJob(string $jobId): Builder
@@ -37,9 +38,12 @@ final class PaperSubject implements FileSubject
         return Paper::query()->where('job_id', $jobId)->select('id');
     }
 
-    public function customerId(string $id): string
+    public function customerId(string $id): ?string
     {
-        $paper = AggregateLookup::find(Paper::class, $id);
+        $paper = Paper::query()->find($id);
+        if (! $paper instanceof Paper) {
+            return null;
+        }
 
         return $paper->job_id === null ? PersonCustomer::of((string) $paper->person_id) : JobCustomer::of($paper->job_id);
     }

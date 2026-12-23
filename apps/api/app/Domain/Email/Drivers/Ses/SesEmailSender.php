@@ -4,6 +4,7 @@ namespace App\Domain\Email\Drivers\Ses;
 
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\EmailAttachment;
+use App\Domain\Email\EmailImage;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Email\Ses\Status\SesEvent;
 use App\Domain\Email\Ses\Status\SesStatusReceipts;
@@ -37,7 +38,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * s konfigurační sadou `email.ses.configuration_set` a štítky {@see SesEvent::tags()}. Přílohy (#2036) jdou v jednoduché
  * zprávě (`Simple.Attachments`, SESv2 je od `async-aws/ses` 1.17 umí): MIME skládá SES, ne my. Příloha nesmí odeslání
  * zablokovat: když SES zprávu s přílohou odmítne (4xx kromě 429, nic neodešlo), táž zpráva odejde jednou znovu bez
- * přílohy, jen s odkazem v textu, a do logu jde varování. Výsledek se neví (5xx, 429, síť) se nemění: znovu se nic neposílá. Konfigurační sada publikuje
+ * přílohy, jen s odkazem v textu, a do logu jde varování. Obrázek v těle (#1595, platební QR) jde stejnou cestou jako
+ * vložená příloha (`INLINE` s `ContentId`), na kterou odkazuje tělo HTML vedle textu; odmítnutá zpráva s obrázkem odejde
+ * znovu jen jako text. Výsledek se neví (5xx, 429, síť) se nemění: znovu se nic neposílá. Konfigurační sada publikuje
  * události (doručeno, vrácení, stížnost) do tématu SNS, které páruje webhook událostí SES ({@see SesStatusReceipts}).
  *
  * Výsledek: odpověď s `MessageId` je přijato; výpadek spojení (i během těla odpovědi), časový strop, nečitelná odpověď, 429 a 5xx se neví (nikdy nové odeslání,
@@ -101,12 +104,12 @@ final readonly class SesEmailSender implements EmailDriver
     public function send(EmailMessage $message): DispatchResult
     {
         $result = $this->attempt($message);
-        if ($message->attachments === [] || $result->status !== OutboundStatus::Failed) {
+        if (($message->attachments === [] && $message->images === []) || $result->status !== OutboundStatus::Failed) {
             return $result;
         }
         Log::warning('SES odmítl e-mail s přílohou, odchází znovu bez ní.', ['reference' => $message->reference, 'reason' => $result->reason]);
 
-        return $this->attempt(new EmailMessage($message->companyId, $message->from, $message->to, $message->subject, $message->text, $message->reference));
+        return $this->attempt($message->plain());
     }
 
     /** Jedno odeslání `$message` do SES. */
@@ -177,14 +180,20 @@ final readonly class SesEmailSender implements EmailDriver
 
     private function request(EmailMessage $message): SendEmailRequest
     {
+        $html = $message->html();
+        $files = [...array_map(self::attachment(...), $message->attachments), ...array_map(self::image(...), $message->images)];
+
         return new SendEmailRequest([
             'FromEmailAddress' => $message->from,
             'Destination' => new Destination(['ToAddresses' => [$message->to]]),
             'Content' => new EmailContent(['Simple' => new Message([
                 'Subject' => new Content(['Data' => $message->subject, 'Charset' => 'UTF-8']),
-                'Body' => new Body(['Text' => new Content(['Data' => $message->text, 'Charset' => 'UTF-8'])]),
-                // Bez přílohy pole vůbec není: požadavek je stejný jako před #2036.
-                'Attachments' => $message->attachments === [] ? null : array_map(self::attachment(...), $message->attachments),
+                // Bez obrázku jen text, bez přílohy pole `Attachments` vůbec není: požadavek je stejný jako před #2036 a #1595.
+                'Body' => new Body([
+                    'Text' => new Content(['Data' => $message->text, 'Charset' => 'UTF-8']),
+                    'Html' => $html === null ? null : new Content(['Data' => $html, 'Charset' => 'UTF-8']),
+                ]),
+                'Attachments' => $files === [] ? null : $files,
             ])]),
             'ConfigurationSetName' => self::setting('configuration_set'),
             // Systémový e-mail bez firmy (#210) štítky nemá: není k čemu událost spárovat.
@@ -207,6 +216,18 @@ final readonly class SesEmailSender implements EmailDriver
             'FileName' => $attachment->fileName,
             'ContentType' => $attachment->contentType,
             'ContentDisposition' => AttachmentContentDisposition::ATTACHMENT,
+            'ContentTransferEncoding' => AttachmentContentTransferEncoding::BASE64,
+        ]);
+    }
+
+    private static function image(EmailImage $image): Attachment
+    {
+        return new Attachment([
+            'RawContent' => $image->content,
+            'FileName' => $image->fileName,
+            'ContentType' => EmailImage::CONTENT_TYPE,
+            'ContentDisposition' => AttachmentContentDisposition::INLINE,
+            'ContentId' => $image->contentId,
             'ContentTransferEncoding' => AttachmentContentTransferEncoding::BASE64,
         ]);
     }

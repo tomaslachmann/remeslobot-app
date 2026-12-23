@@ -8,12 +8,16 @@ use Illuminate\Support\Str;
 
 /**
  * Odchozí e-mail, jak ho dostane ovladač ({@see Drivers\EmailDriver}): z adresy parťáka na adresu člověka, předmět,
- * text zprávy, reference pokusu, podle které se páruje událost poskytovatele (#1594), a přílohy (#2036).
+ * text zprávy, reference pokusu, podle které se páruje událost poskytovatele (#1594), přílohy (#2036) a obrázky v těle
+ * (#1595). Text je vždy celá zpráva; tělo s obrázky ({@see self::html()}) je navíc, pro klienta, který je ukáže.
  *
  * TODO(#242): vlákno (Message-ID příchozího e-mailu, Reply-To).
  */
 final readonly class EmailMessage
 {
+    /** Šířka obrázku v těle v bodech: QR se dá vyfotit z monitoru a vejde se na telefon. */
+    private const int IMAGE_WIDTH = 220;
+
     public function __construct(
         /** Firma, které zpráva patří; `null` u systémového e-mailu ({@see self::system()}). */
         public ?string $companyId,
@@ -26,7 +30,32 @@ final readonly class EmailMessage
         public string $reference,
         /** @var list<EmailAttachment> přílohy (PDF nabídky, #2036); bez přílohy prázdné */
         public array $attachments = [],
+        /** @var list<EmailImage> obrázky v těle (platební QR faktury, #1595); bez obrázku prázdné */
+        public array $images = [],
     ) {}
+
+    /**
+     * Tělo zprávy s obrázky: tentýž text (řádky zůstávají řádky) a pod ním každý obrázek s popisem; `null`, když zpráva
+     * obrázek nemá a odchází jen jako text. Text je escapovaný, nic z něj se nevykládá jako značky.
+     */
+    public function html(): ?string
+    {
+        if ($this->images === []) {
+            return null;
+        }
+        $images = array_map(
+            fn (EmailImage $image): string => '<p><img src="cid:'.e($image->contentId).'" alt="'.e($image->alt).'" width="'.self::IMAGE_WIDTH.'"></p>',
+            $this->images,
+        );
+
+        return '<p>'.nl2br(e($this->text), false).'</p>'.implode('', $images);
+    }
+
+    /** Zpráva bez příloh a obrázků: co odejde, když poskytovatel zprávu s nimi odmítne. */
+    public function plain(): self
+    {
+        return new self($this->companyId, $this->from, $this->to, $this->subject, $this->text, $this->reference);
+    }
 
     /**
      * E-mail Remeslobota samotného, ne firmy (kód při registraci, #210): odesílatel je z `email.system_from`

@@ -23,7 +23,6 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\QuietHours;
-use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
@@ -235,7 +234,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
                 return [self::EXPIRED, ResendQuestion::NAME];
             }
         }
-        // Schválená šablona odejde, i když zákazník mezitím napsal ({@see CustomerWroteRecheck}), ale její fakta musí platit dál:
+        // Schválená šablona odejde, i když zákazník mezitím napsal (přeověření `customer_wrote`), ale její fakta musí platit dál:
         // potvrzení zrušeného termínu ani připomínka zaplacené faktury ráno neodejde.
         if (! $origin->rechecked() && ! $message->approvedTemplate()) {
             return null;

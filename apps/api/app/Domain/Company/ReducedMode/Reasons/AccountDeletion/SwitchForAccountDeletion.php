@@ -18,7 +18,10 @@ use RuntimeException;
  * V ochranné lhůtě Bára zprávy zákazníků dál přijímá a potvrzuje, ale nic nového nedomlouvá (orchestrátor v #323): to
  * je úsporný režim. Firma do něj jde, když mají účet ke smazání všichni, kdo v ní jsou, a vrátí se, jakmile některý
  * účet obnoví; firma, ve které je ještě někdo další, běží dál. Rozhoduje stav účtů v okamžiku zpracování a přepínač
- * bez změny nic nezapíše, takže opakování nevadí.
+ * bez změny nic nezapíše, takže opakování nevadí. Stav se po přepnutí ověří znovu: obnovení, které padlo mezi čtení
+ * a přepnutí, by jinak firmu nechalo v úsporném režimu bez cesty ven.
+ *
+ * TODO(#582): až půjde pozvat kolegu, přepočítat i při přijetí pozvání (`MemberAccepted`).
  */
 final readonly class SwitchForAccountDeletion implements ShouldQueue
 {
@@ -28,11 +31,14 @@ final readonly class SwitchForAccountDeletion implements ShouldQueue
     {
         foreach (UserContext::run($event->userId, fn () => OwnMemberships::active()) as $membership) {
             $companyId = $membership['company_id'];
-            $switch = $this->abandoned($companyId) ? SwitchReducedMode::enter(AccountDeletionReason::NAME) : SwitchReducedMode::leave(AccountDeletionReason::NAME);
-            $result = $this->actions->run(Actor::system($companyId), $switch);
-            if (! $result->ok()) {
-                throw new RuntimeException("Úsporný režim kvůli smazání účtu nejde přepnout: {$result->reason}");
-            }
+            do {
+                $abandoned = $this->abandoned($companyId);
+                $switch = $abandoned ? SwitchReducedMode::enter(AccountDeletionReason::NAME) : SwitchReducedMode::leave(AccountDeletionReason::NAME);
+                $result = $this->actions->run(Actor::system($companyId), $switch);
+                if (! $result->ok()) {
+                    throw new RuntimeException("Úsporný režim kvůli smazání účtu nejde přepnout: {$result->reason}");
+                }
+            } while ($this->abandoned($companyId) !== $abandoned);
         }
     }
 

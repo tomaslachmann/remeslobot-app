@@ -6,20 +6,32 @@ use App\Domain\Company\CompanyMode;
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
+use App\Domain\Exports\Actions\FinishExport;
+use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\BuildExport;
+use App\Domain\Exports\CompanyExport;
 use App\Domain\Proposals\Commands\AccountDeletion\RaiseCardAfterExport;
 use App\Domain\Proposals\ProposalSignature;
+use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\RegisterSigningKey;
 use App\Domain\Users\Deletion\AccountDeletion;
+use App\Domain\Users\Deletion\AccountDeletionChanged;
+use App\Domain\Users\Deletion\EmailAccountDeletion;
+use App\Domain\Users\Devices\OwnDevices;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\AppProcess;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Proposals;
 use Tests\Support\Signatures\DeviceKey;
@@ -38,6 +50,8 @@ use Tests\Support\Users\SignIns;
  * | souhlas s obnovením | účet i firma jako dřív, další přihlášení nic nenabídne |
  * | odmítnuté obnovení | účet zůstává ke smazání, další přihlášení kartu nabídne znovu |
  * | přihlášení po lhůtě | karta obnovení nevznikne |
+ * | e-mail poskytovatel nepřijal, nebo se neví | úloha se zopakuje |
+ * | přihlášení souběžné se žádostí | odhlásí se s ostatními, nebo počká a nabídne obnovení |
  * | ve firmě je ještě někdo další | firma běží dál; když požádá i on, úsporný režim, a když jeden obnoví, zase běží |
  */
 
@@ -93,6 +107,17 @@ it('„Smazat účet“ v Účtu otevře tutéž kartu jako Bára, opakovaně je
     $this->withToken($this->token)->getJson('/api/me')->assertOk()->assertJsonPath('erase_at', null);
 });
 
+it('kartu z jiného dne nahradí v Účtu karta s dnešním datem', function () {
+    ($this->open)()->assertOk();
+    $this->travel(2)->days();
+
+    $second = ($this->open)()->assertOk()->json('proposal_id');
+    Turns::drainEvents();
+
+    expect(array_column(($this->cards)('delete_account'), 'outcome'))->toBe(['withdrawn', null])
+        ->and(($this->cards)('delete_account')[1]['id'])->toBe($second);
+});
+
 it('s daty ke stažení karta počká na export', function () {
     Queue::fake([BuildExport::class, RaiseCardAfterExport::class]);
 
@@ -100,6 +125,21 @@ it('s daty ke stažení karta počká na export', function () {
 
     expect(($this->cards)('delete_account'))->toBe([]);
     Queue::assertPushed(RaiseCardAfterExport::class, 1);
+});
+
+it('dva lidé z firmy čekají na tentýž export: kartu dostane každý', function () {
+    Queue::fake([BuildExport::class]);
+    $other = Companies::user();
+    Companies::addMember($this->company, $other);
+    app(Actions::class)->run(Actor::tradesman($this->company->id, $this->userId), new StartExport);
+    $exportId = CompanyContext::run($this->company->id, fn () => CompanyExport::newest()->id);
+    CompanyActions::run($this->company, new FinishExport($exportId, CarbonImmutable::now()->addDay()));
+
+    foreach ([$this->userId, $other->id] as $userId) {
+        app()->call([new RaiseCardAfterExport($this->company->id, $userId, $exportId), 'handle']);
+    }
+
+    expect(($this->cards)('delete_account'))->toHaveCount(2);
 });
 
 it('cizí firma je 404 a bez volby exportu nic nevznikne', function () {
@@ -128,6 +168,81 @@ it('uživatel bez e-mailu: žádost projde a e-mail se neposílá', function () 
 
     expect(($this->emails)())->toBe([])
         ->and(AccountDeletion::of($this->userId))->not->toBeNull();
+});
+
+it('e-mail, který poskytovatel nepřijal nebo o něm neví, se zkusí znovu', function (DispatchResult $result) {
+    ($this->delete)();
+    app()->instance(EmailDriver::class, new readonly class($result) implements EmailDriver
+    {
+        public function __construct(private DispatchResult $result) {}
+
+        public function name(): string
+        {
+            return 'stub';
+        }
+
+        public function send(EmailMessage $message): DispatchResult
+        {
+            return $this->result;
+        }
+
+        public function delivers(): bool
+        {
+            return true;
+        }
+
+        public function senderAddress(string $companyId): ?string
+        {
+            return null;
+        }
+    });
+
+    expect(fn () => app(EmailAccountDeletion::class)->handle(new AccountDeletionChanged($this->userId)))->toThrow(RuntimeException::class);
+})->with(['odmítnutý' => [fn () => DispatchResult::failed('provider_sending_paused')], 'neví se' => [fn () => DispatchResult::unknown()]]);
+
+it('přihlášení souběžné se žádostí na ni počká a nabídne obnovení', function () {
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    $owner->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [TransactionLock::key(OwnDevices::LOCK, $this->userId)]);
+    $signIn = AppProcess::start(<<<'PHP'
+        DB::statement("set application_name = 'sign-in'");
+        App\Support\Tenancy\UserContext::run($argv[1], fn () => app(App\Domain\Users\AccessTokens::class)->issue($argv[1], new App\Domain\Users\DeviceInfo($argv[2], 'ios')));
+        PHP, [$this->userId, SignIns::device()['id']]);
+    AppProcess::waitUntilBlocked('sign-in', 1, [$signIn]);
+    $owner->table('account_deletions')->insert(['user_id' => $this->userId, 'requested_at' => now(), 'erase_at' => now()->addYears(5)]);
+    $owner->commit();
+    $signIn->wait();
+
+    expect(AppProcess::output($signIn))->toBe('')
+        ->and(($this->cards)('restore_account'))->toHaveCount(1);
+});
+
+it('žádost drží přihlášení uživatele dřív, než přečte jeho zařízení', function () {
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = in_array(TransactionLock::key(OwnDevices::LOCK, $this->userId), $query->bindings, true) ? 'lock'
+            : (str_contains($query->sql, 'as last_used_at') ? 'devices' : null);
+    });
+
+    ($this->delete)();
+
+    expect(array_values(array_filter($queries)))->toBe(['lock', 'devices']);
+});
+
+it('obnovení mezi čtením účtů a přepnutím firmu v úsporném režimu nenechá', function () {
+    [$before] = ($this->mode)();
+    $restored = false;
+    DB::listen(function (QueryExecuted $query) use (&$restored): void {
+        if (! $restored && str_starts_with($query->sql, 'update "companies"')) {
+            $restored = true;
+            DB::connection(Connections::OWNER)->table('account_deletions')->where('user_id', $this->userId)->delete();
+        }
+    });
+
+    ($this->delete)();
+
+    expect($restored)->toBeTrue()
+        ->and(($this->mode)())->toBe([$before, null]);
 });
 
 it('přihlášení v lhůtě nabídne obnovení a po souhlasu je všechno jako dřív, bez dalšího e-mailu', function () {
@@ -176,7 +291,7 @@ it('firma, ve které je ještě někdo další, běží dál; úsporný režim a
     expect(($this->mode)())->toBe([$before, null]);
 
     // Kolega požádá svou kartou v rozhovoru.
-    $card = Proposals::raise($this->company, 'approval', ['command' => ['type' => 'delete_account', 'input' => []]], $other->id, requiresSignature: true, subjectType: 'conversation');
+    $card = Proposals::raise($this->company, 'approval', ['command' => ['type' => 'delete_account', 'input' => ['erase_on' => '2027-01-22']]], $other->id, requiresSignature: true, subjectType: 'conversation');
     Proposals::approveSigned($this->company, $other->id, Proposals::id($card));
     Turns::drainEvents();
     expect(($this->mode)())->toBe([CompanyMode::Reduced, 'account_deletion']);

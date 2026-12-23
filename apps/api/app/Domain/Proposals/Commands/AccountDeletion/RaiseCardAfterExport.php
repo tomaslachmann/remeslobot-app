@@ -12,8 +12,8 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Karta „Smazat účet?“, která čeká na export dat (#323): založí se, až jdou data stáhnout. Export, který se nepodařil,
- * kartu nezaloží; řemeslník o něm dostane stávající oznámení a o smazání si řekne znovu. Klíč karty je z exportu, takže
- * víc čekání na tentýž export dá jednu kartu.
+ * kartu nezaloží; řemeslník o něm dostane stávající oznámení a o smazání si řekne znovu. Klíč karty je z exportu
+ * a uživatele: víc čekání na tentýž export dá každému jednu kartu.
  */
 final class RaiseCardAfterExport implements ShouldQueue
 {
@@ -45,7 +45,7 @@ final class RaiseCardAfterExport implements ShouldQueue
         }
         // Mezitím mohl účet smazat kartou z jiné firmy.
         if ($export?->downloadable() === true && AccountDeletion::of($this->userId) === null) {
-            $cards->raise($this->companyId, $this->userId, "account-deletion:export:{$this->exportId}");
+            $cards->raise($this->companyId, $this->userId, "account-deletion:export:{$this->exportId}:{$this->userId}");
         }
     }
 }

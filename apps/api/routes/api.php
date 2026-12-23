@@ -216,10 +216,10 @@ Route::middleware('user')->group(function () {
         // Předávací protokol (#1951): čtení pro obrazovku podpisu; podpis je níž mimo transakci.
         Route::get('/companies/{company}/handover-protocols/{protocol}', [HandoverProtocolController::class, 'show'])->whereUuid(['company', 'protocol'])
             ->name('companies.handover-protocols.show');
-        // Odnes si všechno (#71): spuštění exportu, jeho stav a archiv podle podepsaného odkazu.
         // Řádek „Smazat účet“ v Účtu (#323): otevře tutéž kartu jako Bára.
         Route::post('/companies/{company}/account-deletion', AccountDeletionController::class)->whereUuid('company')
             ->middleware('idempotent')->name('companies.account-deletion');
+        // Odnes si všechno (#71): spuštění exportu, jeho stav a archiv podle podepsaného odkazu.
         Route::post('/companies/{company}/exports', [ExportController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.exports.start');
         Route::get('/companies/{company}/exports', [ExportController::class, 'latest'])->whereUuid('company')->name('companies.exports.latest');

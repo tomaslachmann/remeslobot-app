@@ -10,12 +10,15 @@ use App\Support\Tenancy\UserContext;
 use App\Support\Time\SpokenTime;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 /**
  * Oznámení s datem smazání účtu (#323) e-mailem na adresu z registrace: po žádosti je uživatel odhlášený ze všech
  * zařízení, takže push ani rozhovor ho nezastihnou. Kdo e-mail nemá (přihlášení přes Apple a Google), datum uvidí na
  * kartě „Obnovit účet“ po přihlášení. Obnovený účet e-mail nedostane, ani když úloha běží až po obnovení.
+ *
+ * Je to jediné oznámení s datem, proto se úloha opakuje, dokud poskytovatel e-mail nepřijme; i když se výsledek neví:
+ * dvakrát totéž oznámení nevadí, žádné ano.
  */
 final readonly class EmailAccountDeletion implements ShouldQueue
 {
@@ -37,8 +40,9 @@ final readonly class EmailAccountDeletion implements ShouldQueue
             return;
         }
         $day = SpokenTime::date($companies[0]->timezone->localDate($deletion->eraseAt));
-        if ($this->driver->send(EmailMessage::system($email, self::SUBJECT, sprintf(self::TEXT, $day)))->status === OutboundStatus::Failed) {
-            Log::warning('E-mail o smazání účtu neodešel.', ['user_id' => $event->userId]);
+        $result = $this->driver->send(EmailMessage::system($email, self::SUBJECT, sprintf(self::TEXT, $day)));
+        if ($result->status !== OutboundStatus::Sent) {
+            throw new RuntimeException("E-mail o smazání účtu uživatele {$event->userId} neodešel: ".($result->reason ?? $result->status->value));
         }
     }
 }

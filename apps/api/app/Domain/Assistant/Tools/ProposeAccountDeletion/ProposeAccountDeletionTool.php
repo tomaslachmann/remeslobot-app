@@ -38,8 +38,9 @@ final readonly class ProposeAccountDeletionTool implements TurnTool
 
     /** TODO(#746): změna textu pro model bez evalu; TODO(#1638): případ v eval sadě. */
     private const string DESCRIPTION = 'Navrhne řemeslníkovi smazat jeho účet, když o to sám požádá. '
-        .'Než ho zavoláš, řekni mu, co smazání znamená: odhlásí se ze všech zařízení, 30 dní může účet obnovit přihlášením, zákazníkům v té době jen potvrdíš příjem zpráv a nic nového nedomluvíš, a pak se smaže všechno včetně faktur. '
+        .'Než ho zavoláš, řekni mu, co smazání znamená: odhlásí se ze všech zařízení, 30 dní může účet obnovit tím, že se přihlásí a obnovení potvrdí, zákazníkům v té době jen potvrdíš příjem zpráv a nic nového nedomluvíš, a pak se smaže všechno včetně faktur. '
         .'Zároveň mu nabídni stáhnout si předtím všechna data a počkej, co odpoví; nepřemlouvej ho. '
+        .'Faktury musí řemeslník podle zákona uchovávat sám 10 let, i když účet smaže; důležité je to hlavně tehdy, když si data stáhnout nechce. '
         .'Když je jeho účet už ke smazání, zeptá se místo toho, jestli ho obnovit. '
         .'Účet se začne mazat až po jeho souhlasu. '.CardAnswerHints::IN_PHONE_SIGNED;
 

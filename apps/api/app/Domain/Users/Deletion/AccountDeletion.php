@@ -36,6 +36,12 @@ final readonly class AccountDeletion
         return is_string($eraseAt) ? new self(CarbonImmutable::parse($eraseAt)) : null;
     }
 
+    /** Konec lhůty žádosti podané v okamžiku `$requestedAt`. */
+    public static function endOf(CarbonImmutable $requestedAt): CarbonImmutable
+    {
+        return $requestedAt->addDays(self::GRACE_DAYS);
+    }
+
     /** Jde účet ještě obnovit? */
     public function restorable(): bool
     {

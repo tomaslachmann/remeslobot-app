@@ -36,8 +36,10 @@ final readonly class RequestAccountDeletion implements RequiresSignature, UserAc
     public function handle(ActionContext $context): array
     {
         $userId = (string) $context->actor->id;
+        // Souběžné přihlášení se buď zapíše dřív a tady se odhlásí, nebo počká a nabídne obnovení.
+        OwnDevices::lock($userId);
         $now = CarbonImmutable::now()->startOfSecond();
-        $eraseAt = $now->addDays(AccountDeletion::GRACE_DAYS);
+        $eraseAt = AccountDeletion::endOf($now);
         if (DB::table('account_deletions')->insertOrIgnore(['user_id' => $userId, 'requested_at' => $now, 'erase_at' => $eraseAt]) === 0) {
             throw self::pending();
         }

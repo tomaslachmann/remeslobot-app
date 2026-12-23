@@ -1,9 +1,12 @@
 <?php
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ProposeAccountDeletion\ProposeAccountDeletionTool;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Exports\Actions\FinishExport;
+use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Proposals\Commands\AccountDeletion\RaiseCardAfterExport;
@@ -40,6 +43,9 @@ use Tests\Support\Signatures\DeviceKey;
  * | karta odmítnutá, souhlas bez podpisu nebo s cizím podpisem | nic se nezmění |
  * | data chce a export ještě není | export se spustí, karta vznikne, až jdou data stáhnout |
  * | data nechce, ale export už běží | karta na něj taky počká |
+ * | karta čeká a řemeslník si o data řekne dodatečně | karta se stáhne a po exportu přijde nová |
+ * | karta čeká a export se spustí ze Šuplíku | souhlas účet nesmaže a karta přijde po exportu znovu |
+ * | karta čeká z jiného dne | nahradí ji karta s dnešním datem |
  * | export se nepodařil | karta nevznikne |
  * | data chce a hotový export ještě jde stáhnout | nový se nespustí, karta vznikne hned |
  * | totéž podruhé | druhá karta nevznikne |
@@ -48,8 +54,8 @@ use Tests\Support\Signatures\DeviceKey;
 
 uses(CleanDatabase::class);
 
-const DELETE_ACCOUNT_TEXT = 'Smazat účet? Hned tě odhlásím ze všech zařízení a za 30 dní se smaže všechno: zakázky, zákazníci, zprávy, nabídky i faktury. '
-    .'Do té doby účet obnovíš tím, že se přihlásíš. Firma, ve které je ještě někdo další, zůstane a smaže se jen tvůj přístup.';
+const DELETE_ACCOUNT_TEXT = 'Smazat účet? Hned tě odhlásím ze všech zařízení a nejdřív 22. ledna se smaže všechno: zakázky, zákazníci, zprávy, nabídky i faktury. '
+    .'Do té doby účet obnovíš tím, že se přihlásíš a potvrdíš obnovení. Firma, ve které je ještě někdo další, zůstane a smaže se jen tvůj přístup.';
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-23 10:00', 'Europe/Prague'));
@@ -158,6 +164,41 @@ it('data nechce, ale export firmy už běží: karta počká na něj', function 
         ->and(($this->cards)())->toBe([]);
 });
 
+it('data chce až dodatečně: čekající karta se stáhne, nejde podepsat a po exportu přijde jedna nová', function () {
+    Queue::fake([BuildExport::class, RaiseCardAfterExport::class]);
+    ($this->propose)();
+
+    expect(($this->propose)(true)[0])->toBe(ProposeAccountDeletionTool::WAITS_FOR_EXPORT);
+    ($this->answer)($this->phone);
+
+    expect(AccountDeletion::of($this->scene->workerId))->toBeNull()
+        ->and(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value]);
+
+    CompanyActions::run($this->scene->company, new FinishExport(array_key_first(($this->exports)()), CarbonImmutable::now()->addDay()));
+    ($this->look)();
+    ($this->answer)($this->phone);
+
+    expect(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value, SettlementOutcome::Approved->value])
+        ->and(AccountDeletion::of($this->scene->workerId))->not->toBeNull();
+});
+
+it('export spuštěný ze Šuplíku při čekající kartě: souhlas účet nesmaže a karta přijde po exportu znovu', function () {
+    Queue::fake([BuildExport::class, RaiseCardAfterExport::class]);
+    ($this->propose)();
+    app(Actions::class)->run(Actor::tradesman($this->scene->company->id, $this->scene->workerId), new StartExport);
+
+    ($this->answer)($this->phone);
+
+    expect(($this->cards)()[0]['outcome'])->toBe(SettlementOutcome::Failed->value)
+        ->and(AccountDeletion::of($this->scene->workerId))->toBeNull()
+        ->and(($this->devices)())->toBe(2);
+
+    CompanyActions::run($this->scene->company, new FinishExport(array_key_first(($this->exports)()), CarbonImmutable::now()->addDay()));
+    ($this->look)();
+
+    expect(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Failed->value, null]);
+});
+
 it('export se nepodařil: karta nevznikne a dál se nečeká', function () {
     Queue::fake([BuildExport::class, RaiseCardAfterExport::class]);
     ($this->propose)(true);
@@ -188,6 +229,17 @@ it('totéž podruhé kartu nezdvojí', function () {
     ($this->propose)();
 
     expect(($this->cards)())->toHaveCount(1);
+});
+
+it('kartu z jiného dne nahradí karta s dnešním datem', function () {
+    ($this->propose)();
+    $this->travel(2)->days();
+
+    ($this->propose)();
+    Turns::drainEvents();
+
+    expect(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value, null])
+        ->and(($this->cards)()[1]['payload']['text'])->toContain('nejdřív 24. ledna se smaže všechno');
 });
 
 it('účet už ke smazání je: karta obnovení bez podpisu a po souhlasu je všechno jako dřív; po lhůtě nic', function () {

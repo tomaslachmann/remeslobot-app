@@ -23,6 +23,7 @@ use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\ScriptClock;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Jobs;
@@ -38,6 +39,8 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     Turns::registerTestModules();
+    // Test počítá dotazy nástroje na mapy a trasy; scénář tahu má vlastní.
+    ScriptClock::withoutSlots();
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
 });
 

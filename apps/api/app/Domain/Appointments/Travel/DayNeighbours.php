@@ -10,6 +10,7 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\Job;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
+use Illuminate\Support\Str;
 
 /**
  * Ke každému volnému oknu najde termíny člena téhož místního dne, mezi kterými okno leží: poslední,
@@ -33,7 +34,7 @@ final readonly class DayNeighbours
     public static function ownOffers(?string $personId): array
     {
         /** @var list<string> */
-        return $personId === null ? [] : Appointment::query()->where('state', AppointmentState::AwaitingCustomer->value)
+        return $personId === null || ! Str::isUuid($personId) ? [] : Appointment::query()->where('state', AppointmentState::AwaitingCustomer->value)
             ->whereIn('job_id', Job::query()->where('customer_person_id', $personId)->select('id'))->pluck('id')->all();
     }
 

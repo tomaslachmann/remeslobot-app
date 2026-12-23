@@ -22,7 +22,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\Guides\CheckFactsGuide;
  * v zakázané oblasti nepustí špatné ani neúplné označení.
  *
  * Zpráva z rozhovoru s řemeslníkem (`write_customer` v jeho tahu, #1997 díl 2c) má navíc podklad `tradesman_said`: jeho
- * zprávy z tohoto tahu, na které odkázala (`TradesmanSaid`), a podklad `recipient`: komu zpráva jde. Slova dokládají totéž co jeho odpověď
+ * zprávy z tohoto rozhovoru, které dodá server (`TradesmanSaid`, #2064 D2), a podklad `recipient`: komu zpráva jde. Slova dokládají totéž co jeho odpověď
  * na kartu (pravidlo jednou, odstavec odkazuje na odstavec o `tradesman_words`), ale jen pro toho, o kom mluvil
  * (review #2061 S1).
  *

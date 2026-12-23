@@ -8,10 +8,10 @@ use App\Domain\Email\Inbound\AssistantAddresses;
 use App\Domain\People\Identifiers\PreferredIdentifier;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Channels\DispatchResult;
-use App\Domain\Rooms\Channels\Email\Thread\EmailThread;
 use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
+use App\Domain\Rooms\EmailThreads\EmailThread;
 use App\Support\Tenancy\CompanyContext;
 
 /**

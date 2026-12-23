@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Rooms\Channels\Email\Thread;
+namespace App\Domain\Rooms\EmailThreads;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;

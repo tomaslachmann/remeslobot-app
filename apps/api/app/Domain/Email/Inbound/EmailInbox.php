@@ -6,8 +6,8 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Inbound\Attachments\InboundAttachments;
-use App\Domain\Rooms\Channels\Email\Thread\RecordEmailThread;
 use App\Domain\Rooms\Deliveries\InboundDelivery;
+use App\Domain\Rooms\EmailThreads\RecordEmailThread;
 use App\Domain\Rooms\Inbox;
 use Illuminate\Support\Facades\Log;
 

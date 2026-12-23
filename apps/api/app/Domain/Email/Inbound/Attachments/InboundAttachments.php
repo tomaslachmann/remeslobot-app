@@ -7,7 +7,6 @@ use App\Domain\Email\Inbound\InboundEmail;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\StoredFiles;
-use App\Domain\Files\Subjects\Message\MessageSubject;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -29,7 +28,10 @@ final readonly class InboundAttachments
     /** Nejvíc příloh z jednoho e-mailu; další se vynechají. */
     public const int MAX_PER_EMAIL = 10;
 
-    public function __construct(private Files $files, private MessageSubject $subject) {}
+    /** Soubor patří zprávě zákazníka (typ subjektu souborů). */
+    private const string SUBJECT = 'message';
+
+    public function __construct(private Files $files) {}
 
     /**
      * Uloží přílohy e-mailu ke zprávě `$messageId` firmy `$companyId`.
@@ -51,7 +53,7 @@ final readonly class InboundAttachments
         foreach (array_slice($email->attachments, 0, self::MAX_PER_EMAIL) as $content) {
             $stream = self::stream($content);
             try {
-                $fileId = $this->files->storeIncoming($actor, $stream, $this->subject->name(), $messageId, InboundAttachmentRetention::NAME);
+                $fileId = $this->files->storeIncoming($actor, $stream, self::SUBJECT, $messageId, InboundAttachmentRetention::NAME);
                 $this->files->attach($actor, $messageId, $fileId);
             } catch (FileRejected $rejection) {
                 $complete = $complete && $rejection->reasonCode !== FileRejected::MAINTENANCE;

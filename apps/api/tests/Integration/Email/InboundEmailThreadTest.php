@@ -12,7 +12,7 @@ use App\Domain\Email\Inbound\Providers\Fake\FakeInboundEmail;
 use App\Domain\Files\Files;
 use App\Domain\Files\ScanStatus;
 use App\Domain\Rooms\Channels\Email\EmailTransport;
-use App\Domain\Rooms\Channels\Email\Thread\EmailThread;
+use App\Domain\Rooms\EmailThreads\EmailThread;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;

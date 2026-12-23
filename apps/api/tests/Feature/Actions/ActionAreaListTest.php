@@ -6,6 +6,7 @@ use App\Domain\Appointments\Actions\AcceptOfferedTime;
 use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Actions\ProposeAppointmentTime;
+use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\RecordManualPayment;
@@ -43,6 +44,8 @@ function approvedActionAreas(): array
         HoldAppointment::class => 'appointments',
         // Přesun termínu z pokynu řemeslníka: zakladatel 8. 12. 2026 „Vše do termínů (Doporučeno)“ (#1601).
         ProposeAppointmentTime::class => 'appointments',
+        // Uvolnění termínu, který zákazník do lhůty nepotvrdil: zakladatel 23. 12. 2026 „Bára sama podle dohody (Doporučeno)“ (#231).
+        ReleaseAppointment::class => 'appointments',
         // Vystavení faktury: #1613 „vystavení dokladu → peníze“, #1617; povolí ho jen podepsaná dohoda.
         IssueDocument::class => 'money',
     ];

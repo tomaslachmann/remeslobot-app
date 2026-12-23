@@ -31,6 +31,8 @@ enum FallbackReason: string
     case UnrecoverableRecord = 'unrecoverable_record';
     /** Job tahu vyčerpal pokusy (selhání modelu, opakovaná výjimka). */
     case RetriesExhausted = 'retries_exhausted';
+    /** Model neodpovídal déle, než tah čeká (#83): zákazník nedostane nic, řemeslník předání. */
+    case ModelUnavailable = 'model_unavailable';
     /** Tah převzal job víckrát, než je strop (pád workeru znovu a znovu). */
     case ResumeLimit = 'resume_limit';
     /** Vstupy tahu už nejsou (výmaz, smazaná místnost). */
@@ -50,4 +52,13 @@ enum FallbackReason: string
     case OverReducedMode = 'over_reduced_mode';
     /** Píše kontaktní osoba v místnosti zákazníka (#137): bez modelu, dostane šablonu předání a řemeslník předání s její zprávou. */
     case ContactPerson = 'contact_person';
+
+    /**
+     * Důvod zálohy tahu, kterému job vyčerpal pokusy: po výpadku modelu ten, který zákazníkovi nic neposílá (#83).
+     * Jediné místo té volby pro všechny úklidy tahu.
+     */
+    public static function afterFailure(bool $modelUnavailable): self
+    {
+        return $modelUnavailable ? self::ModelUnavailable : self::RetriesExhausted;
+    }
 }

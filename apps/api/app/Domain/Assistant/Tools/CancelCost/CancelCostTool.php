@@ -41,7 +41,7 @@ final readonly class CancelCostTool implements TurnTool
         .'Zrušený náklad se přestane počítat do součtů a vypisovat, z evidence nezmizí a doklad u něj zůstane. '
         .'cost_id je id nákladu z list_records nebo search_records nad druhem costs, nebo z výsledku record_cost či read_receipt. '
         .'Zrušený náklad se ve výpisu ani hledání neukazuje, takže jeho cost_id často nemáš. Když řemeslník chce vrátit zrušený náklad a cost_id nemáš, nehádej a náklad znovu nezapisuj (po vrácení původního by platil dvakrát): '
-        .'řekni mu, že ho vrátí v šuplíku v Co udělala Bára tlačítkem Vrátit u zrušení toho nákladu. '
+        .'řekni mu, že ho vrátí v šuplíku v deníku tvých kroků tlačítkem Vrátit u zrušení toho nákladu. '
         .'Na výslovný pokyn zruš rovnou a znovu se neptej, jestli opravdu; zeptej se, jen když není jasné, který náklad myslí (sedí na víc nákladů). '
         .'Po volání řekni, co jsi zrušila nebo obnovila.';
 
@@ -63,7 +63,7 @@ final readonly class CancelCostTool implements TurnTool
      * neposílá. Trvalá cesta zpět je krok zrušení v deníku (#1549, „Vrátit“ v Co udělala Bára); Bára na něj odkáže
      * a náklad znovu nezapisuje, jinak by po obnovení z deníku platil dvakrát (tichá duplicita v součtech).
      */
-    public const string RESTORE_NOT_FOUND = 'Takový zrušený náklad tu není, nic se nezměnilo. Řekni řemeslníkovi, že zrušený náklad vrátí v šuplíku v Co udělala Bára tlačítkem Vrátit u zrušení toho nákladu, a náklad znovu nezapisuj.';
+    public const string RESTORE_NOT_FOUND = 'Takový zrušený náklad tu není, nic se nezměnilo. Řekni řemeslníkovi, že zrušený náklad vrátí v šuplíku v deníku tvých kroků tlačítkem Vrátit u zrušení toho nákladu, a náklad znovu nezapisuj.';
 
     public function __construct(private Actions $actions, private Receipts $receipts) {}
 

@@ -10,7 +10,7 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Platí pro firmu úsporný režim (CONTEXT: Úsporný režim, návrh §1.6)? Ano, když je v něm s jakýmkoli důvodem
- * (`hard_cap`, `trial_end`, `payment_failed`; zakladatel 17. 11. 2026: „U všech tří (Recommended)“), nebo když má
+ * (modul v `ReducedModeReasons`; zakladatel 17. 11. 2026 o prvních třech: „U všech tří (Recommended)“, orchestrátor v #323 o smazání účtu), nebo když má
  * útratu nad tvrdým stropem, kterou přepínač ještě nepřevedl do úsporného režimu ({@see SpendingCap}, `Hard`).
  * Neznámá útrata (chybí kurz) je `Soft`, úsporný režim tedy neplatí (rozhodnutí manažera v review #1129).
  *

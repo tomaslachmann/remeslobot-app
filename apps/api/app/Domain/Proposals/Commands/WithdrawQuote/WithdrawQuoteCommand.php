@@ -37,7 +37,7 @@ final readonly class WithdrawQuoteCommand implements ComposesText, LabelsKind, R
     public const array FIELDS = ['quote_id', 'expected_version'];
 
     /** Text karty: částka odeslané verze (když o ní jde říct pravdu) a zákazník. */
-    private const string TEXT = 'Stáhnout nabídku%s (%s)? Zákazník ji pak už nepřijme a sama mu o tom nic nepošlu.';
+    private const string TEXT = 'Stáhnout nabídku%s (%s)? Zákazník ji pak už nepřijme a žádnou zprávu o tom ode mě nedostane.';
 
     /** Věta souhlasu. */
     private const string OUTCOME = 'Nabídka%s (%s) je stažená, zákazník ji už nepřijme.';

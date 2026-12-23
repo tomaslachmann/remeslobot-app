@@ -112,6 +112,7 @@ export const drawerTexts = {
       search: { label: 'Zpět na hledání', title: 'Hledání' },
       money: { label: 'Zpět na peníze', title: 'Peníze' },
       job: { label: 'Zpět na zakázku', title: 'Zakázka' },
+      conversation: { label: 'Zpět do rozhovoru', title: 'Rozhovor' },
     },
   },
   search: {

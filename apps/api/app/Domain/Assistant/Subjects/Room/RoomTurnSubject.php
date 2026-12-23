@@ -9,6 +9,7 @@ use App\Domain\Assistant\Context\MemoryBriefs;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
+use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\CueSubjectState;
@@ -214,7 +215,7 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
 
     /**
      * Předběhlo tah vrácení přiřazení z této místnosti? Psal pak nad cizími zprávami, i když byly jen
-     * v historii a jeho vstupy zůstaly. Předběhla ho i reakce, kterou zákazník dostal, zatímco tah čekal na model
+     * v historii a jeho vstupy zůstaly. Předběhla ho i zpráva, kterou zákazníkovi napsal řemeslník sám, zatímco tah čekal na model
      * ({@see answeredWhileWaiting()}).
      */
     public function overtaken(AssistantTurn $turn): bool
@@ -223,15 +224,17 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
     }
 
     /**
-     * Tah čekal na model, který neodpovídal (#83), a zákazník mezitím odpověď dostal ({@see RoomResponses::answeredAfter()}:
-     * napsal mu řemeslník sám, nebo odpověď odešla ještě před výpadkem). Čekání trvá až hodiny, takže po obnově by
-     * Bára odpovídala na vyřízenou věc, třeba jinak než řemeslník. Rozhoduje stav a původ zpráv, ne jejich text.
+     * Tah nad zprávou zákazníka čekal na model, který neodpovídal (#83), a řemeslník zákazníkovi mezitím napsal sám
+     * ({@see RoomResponses::tradesmanWroteAfter()}): po obnově by Bára odpovídala na vyřízenou věc, třeba jinak než on.
+     * Navazující tah sem nepatří: nese odpověď řemeslníka z karty, která odejít musí, a jeho vstup je starší zpráva.
+     * Odpověď parťáka na jinou zprávu tah nepředbíhá. Rozhoduje stav a původ zpráv, ne jejich text.
      */
     private function answeredWhileWaiting(AssistantTurn $turn): bool
     {
         return $turn->lastInputId !== null
+            && $turn->trigger !== TurnFollowUps::TRIGGER
             && app(TurnJournal::class)->outages($turn) > 0
-            && app(RoomResponses::class)->answeredAfter($turn->subjectId, $turn->lastInputId);
+            && app(RoomResponses::class)->tradesmanWroteAfter($turn->subjectId, $turn->lastInputId);
     }
 
     public function proposalSubject(): string

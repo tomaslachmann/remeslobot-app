@@ -4,15 +4,23 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
+use App\Domain\Assistant\Internal\TurnFollowUps;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnState;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Outage\ModelOutage;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +32,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Outbound;
 use Tests\Support\Rooms;
@@ -261,4 +270,66 @@ it('řemeslník zákazníkovi napsal sám, zatímco tah čekal na model: po obno
         ->and(array_column($own, 'body'))->toBe(['Přijedu zítra v osm.'])
         ->and(ReplyTurns::checkCalls($model))->toBe([])
         ->and(Turns::handoffs($a))->toBe([]);
+});
+
+it('navazující tah po kartě se za předběhnutý nepokládá: nese odpověď řemeslníka, která odejít musí', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $input = Rooms::sms($a, OUTAGE_PHONE, 'Kolik stojí výměna baterie?');
+    $room = (string) $input->roomId;
+    expect(app(TradesmanMessages::class)->write(Outbound::tradesman($a), $room, 'Ozvu se odpoledne.', null, 'test:own')->ok())->toBeTrue();
+    $overtaken = fn (AssistantTurn $turn): bool => CompanyContext::run($a->id, fn () => app(TurnSubjects::class)->get('room')->overtaken($turn));
+
+    $followUp = app(TurnFollowUps::class)->start($a->id, AssistantMode::Customer, 'room', $room, null, $input->messageId, 'test', (string) Str::uuid7());
+    app(TurnJournal::class)->outage($followUp);
+    expect($overtaken($followUp))->toBeFalse();
+    app(TurnJournal::class)->finish($followUp, TurnState::Done);
+
+    // Běžný tah nad toutéž zprávou po výpadku předběhnutý je: řemeslník už zákazníkovi napsal sám.
+    FakeModel::swap([modelDown()]);
+    $failure = failedTurn(fn () => Turns::run($a, $room));
+    $turn = collect(Turns::all($a))->firstWhere('id', $failure->turnId);
+    expect($turn->trigger)->toBe('message')
+        ->and($overtaken(new AssistantTurn($turn->id, $a->id, AssistantMode::Customer, 'room', $room, null, $input->messageId, 'test', now()->toImmutable())))->toBeTrue();
+});
+
+it('odpověď parťáka tah nepředbíhá, jen zpráva, kterou napsal řemeslník sám', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $input = Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.');
+    $room = (string) $input->roomId;
+    FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    Turns::run($a, $room);
+    $wrote = fn (): bool => CompanyContext::run($a->id, fn () => app(RoomResponses::class)->tradesmanWroteAfter($room, $input->messageId));
+
+    // Odpověď parťáka (stejný původ má i odpověď schválená z karty) po zprávě odešla, řemeslník ale nepsal.
+    expect(Turns::outbound($a, $room))->toHaveCount(1)
+        ->and($wrote())->toBeFalse();
+
+    app(TradesmanMessages::class)->write(Outbound::tradesman($a), $room, 'Přijedu zítra v osm.', null, 'test:own');
+
+    expect($wrote())->toBeTrue();
+});
+
+it('tah Hlídače na výpadku nečeká a místnost nedrží: zákazník, který mezitím napíše, dostane odpověď', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $a = Companies::create('Hájek podlahy');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+    FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    Turns::run($a, $room);
+    CompanyActions::run($a, new RecordCue('room', $room, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), '2026-11-09'));
+    FakeModel::swap([modelDown()]);
+    $failure = failedTurn(fn () => Turns::run($a, $room, AssistantMode::Watcher));
+
+    app()->call([outageRecovery($a, 'room', $room, AssistantMode::Watcher, $failure), 'handle']);
+    $watcher = collect(Turns::all($a))->firstWhere('id', $failure->turnId);
+
+    expect($watcher)->state->toBe('failed')->error->toBe('model_unavailable')
+        ->and(outageNotices($a))->toBe([])
+        ->and(Turns::handoffs($a))->toBe([]);
+
+    Rooms::sms($a, OUTAGE_PHONE, 'V koupelně.');
+    FakeModel::swap([ReplyTurns::call('Přijedeme zítra.'), ReplyTurns::checkPasses()]);
+    Turns::run($a, $room);
+
+    expect(Turns::outbound($a, $room))->toHaveCount(2)
+        ->and(Turns::outbound($a, $room)[1]['body'])->toEndWith('Přijedeme zítra.');
 });

@@ -47,19 +47,26 @@ final readonly class ModelOutage
      * a zavolá `$retry` (pošle job dalšího kola). Strop převzetí tah neukončí: pokusy, které skončily výpadkem, se do
      * něj nepočítají ({@see TurnJournal::outage()}).
      *
+     * Vrátí `false`, když tah čekat nemá: nikomu nic nedluží ({@see TurnMode::answered()}: myšlení Hlídače, tah po
+     * odeslané odpovědi). Čekající tah drží subjekt, takže by hodiny blokoval zprávy zákazníka v téže místnosti a
+     * řemeslník by se o tom nedozvěděl; volající ho ukončí zálohou a subjekt uvolní. Podněty ho vzbudí znovu.
+     *
      * @param  Closure(): void  $retry
      */
-    public function postpone(string $companyId, string $subjectType, string $subjectId, string $turnId, int $attempt, Closure $retry): void
+    public function postpone(string $companyId, string $subjectType, string $subjectId, string $turnId, int $attempt, Closure $retry): bool
     {
         $turn = $this->turns->same($companyId, $subjectType, $subjectId, $turnId, $attempt);
 
         if ($turn === null) {
-            return;
+            return true;
         }
-        if (! $this->modes->of($turn->mode)->answered($turn)) {
-            $this->tell($turn);
+        if ($this->modes->of($turn->mode)->answered($turn)) {
+            return false;
         }
+        $this->tell($turn);
         $retry();
+
+        return true;
     }
 
     private function tell(AssistantTurn $turn): void

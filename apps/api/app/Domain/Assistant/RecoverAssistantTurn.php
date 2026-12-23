@@ -69,9 +69,10 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
     {
         $next = $this->round + 1;
 
-        if ($this->turnId !== null && $this->modelUnavailable && $next < self::ROUNDS) {
-            app(ModelOutage::class)->postpone($this->companyId, $this->subjectType, $this->subjectId, $this->turnId, (int) $this->attempt, fn () => $this->rerun($next, self::delayAfter($next), $this->untilInputId));
+        $postponed = $this->turnId !== null && $this->modelUnavailable && $next < self::ROUNDS
+            && app(ModelOutage::class)->postpone($this->companyId, $this->subjectType, $this->subjectId, $this->turnId, (int) $this->attempt, fn () => $this->rerun($next, self::delayAfter($next), $this->untilInputId));
 
+        if ($postponed) {
             return;
         }
         if ($this->turnId !== null) {

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\ToolMemory;
 
+use App\Domain\Assistant\PersonErasure\TurnLogErasureStep;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -18,7 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * Kopie osobních údajů bez vazby na člověka, proto se maže plošně za firmu ({@see ToolMemoryErasure}) pod retenční
  * rolí (aplikace mazat nesmí): při „zapomeň“ (`forget_memory`, #1663) a při výmazu kohokoli ve firmě.
- * TODO(#296): výmaz člověka zavolá {@see ToolMemoryErasure::company()}.
+ * Výmaz člověka volá {@see ToolMemoryErasure::company()} krokem {@see TurnLogErasureStep} (#298).
  *
  * @property string $id
  * @property string $company_id

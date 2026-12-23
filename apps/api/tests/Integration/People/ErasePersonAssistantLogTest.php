@@ -1,0 +1,151 @@
+<?php
+
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\People\Actions\ErasePerson;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Room;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use App\Support\Time\DatabaseClock;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ToolMemories;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\People;
+use Tests\Support\Proposals;
+
+/*
+ * Výmaz člověka a deník parťáka (#298, díl 1; tabulku schválil zakladatel 5. 11. 2026). Tahy běží celé se slepým fakem,
+ * dřívější tahy s pamětí nástrojů zakládá {@see ToolMemories::recordedTurn()} přímo v databázi. Tabulky se čtou pod
+ * vlastníkem schématu, mimo RLS.
+ *
+ * | Data | Po výmazu |
+ * |---|---|
+ * | tahy a kroky nad místností a zakázkou člověka, i tah, který ještě běží | smazané |
+ * | tahy nad místností člověka, který se do něj sloučil | smazané |
+ * | paměť nástrojů firmy (i z rozhovoru řemeslníka) | smazaná |
+ * | `model_calls` firmy (tah zákazníka, tah řemeslníka, který zákazníka jmenuje) | smazané ihned, ne až po retenci |
+ * | tahy rozhovoru řemeslníka a jiného zákazníka | zůstanou jako kostra bez obsahu |
+ * | agregát útraty `company_spend_days` | beze změny |
+ * | deník a `model_calls` jiné firmy | beze změny |
+ */
+uses(CleanDatabase::class);
+
+const ERASED_PHONE = '731000111';
+const ERASED_WORDS = ['Horákov', 'Lipov', ERASED_PHONE];
+
+beforeEach(function () {
+    DatabaseClock::reset();
+    Proposals::registerTestModules();
+    Turns::registerTestModules();
+    TradesmanTurns::install();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    $this->scene = Appointments::scene(phone: ERASED_PHONE);
+    $this->room = (string) CompanyContext::run($this->scene->company->id, fn () => Room::query()->where('person_id', $this->scene->customerId)->value('id'));
+});
+
+afterEach(fn () => Turns::repairInserts());
+
+/** Řádky tabulky deníku firmy pod vlastníkem schématu. */
+function logRows(string $table, string $companyId): array
+{
+    return DB::connection(Connections::OWNER)->table($table)->where('company_id', $companyId)->orderByRaw("{$table}::text")->get()->all();
+}
+
+/** V kolika řádcích tabulky deníku firmy je některé ze slov vymazaného. */
+function logMentions(string $table, string $companyId): int
+{
+    return DB::connection(Connections::OWNER)->table($table)->where('company_id', $companyId)
+        ->where(fn ($rows) => array_map(fn (string $word) => $rows->orWhereRaw("{$table}::text like ?", ["%{$word}%"]), ERASED_WORDS))->count();
+}
+
+function eraseLogged(Appointments $scene): void
+{
+    $result = CompanyActions::run($scene->company, new ErasePerson($scene->customerId), actor: $scene->tradesman());
+
+    expect($result->ok())->toBeTrue($result->reason ?? '')->and($result->data['erased'])->toBeTrue();
+}
+
+it('po výmazu nezbyde v deníku nic o člověku: tahy jeho místnosti a zakázky, paměť nástrojů a volání modelu firmy jsou pryč', function () {
+    $scene = $this->scene;
+    $company = $scene->company->id;
+    $other = $scene->otherCustomer();
+    $foreign = Appointments::scene(phone: '602999888');
+    ToolMemories::customerSays($scene->company, ERASED_PHONE, 'Tady Horáková z Lipové 12, kape mi kohout.');
+    ToolMemories::customerSays($scene->company, '602111222', 'Dobrý den, kdy přijedete?');
+    ToolMemories::say($scene, 'Zavolej zítra Horákové na Lipovou 12.');
+    ToolMemories::customerSays($foreign->company, '602999888', 'Tady Horáková z Lipové 12, jiná firma.');
+    $jobTurn = ToolMemories::recordedTurn($scene->company, AssistantMode::Watcher, JobTurnSubject::NAME, $scene->jobId, $scene->customerId, 'get_job_details', 'Horáková, Lipová 12');
+    ToolMemories::earlierTurn($scene, AssistantMode::Tradesman, 'message', null, 'list_open_jobs', 'Horáková: kohout');
+    Turns::repairInserts();
+    $spend = logRows('company_spend_days', $company);
+    $foreignLog = [logRows('assistant_turns', $foreign->company->id), logRows('assistant_turn_steps', $foreign->company->id), logRows('model_calls', $foreign->company->id)];
+    $turns = collect(logRows('assistant_turns', $company));
+    $mine = $turns->whereIn('subject_id', [$this->room, $scene->jobId])->pluck('id');
+    $kept = $turns->whereNotIn('id', $mine->all())->pluck('id');
+    expect($mine)->toHaveCount(2)->toContain($jobTurn)->and($kept)->toHaveCount(3)
+        ->and(logMentions('model_calls', $company))->toBeGreaterThan(1)
+        ->and(logMentions('assistant_tool_records', $company))->toBe(2)
+        ->and($spend)->not->toBe([]);
+
+    eraseLogged($scene);
+
+    $steps = collect(logRows('assistant_turn_steps', $company));
+    expect(array_column(logRows('assistant_turns', $company), 'id'))->toEqualCanonicalizing($kept->all())
+        ->and($steps->whereIn('turn_id', $mine->all()))->toHaveCount(0)
+        ->and($steps->whereIn('turn_id', $kept->all()))->not->toHaveCount(0)
+        ->and(logRows('model_calls', $company))->toBe([])
+        ->and(logRows('assistant_tool_records', $company))->toBe([])
+        ->and(logRows('company_spend_days', $company))->toEqual($spend)
+        ->and([logRows('assistant_turns', $foreign->company->id), logRows('assistant_turn_steps', $foreign->company->id), logRows('model_calls', $foreign->company->id)])->toEqual($foreignLog)
+        ->and($foreignLog[2])->not->toBe([]);
+    foreach (['assistant_turns', 'assistant_turn_steps', 'assistant_tool_records', 'model_calls'] as $table) {
+        expect(logMentions($table, $company))->toBe(0, $table);
+    }
+    // Jiný zákazník téže firmy o tahy nepřišel, jen o obsah volání.
+    expect($turns->whereIn('id', $kept->all())->pluck('subject_type')->all())->toContain(RoomTurnSubject::NAME);
+    expect($other->customerId)->not->toBe($scene->customerId);
+});
+
+it('smaže i tah, který nad místností člověka ještě běží, a tahy místnosti člověka, který se do něj sloučil', function () {
+    $scene = $this->scene;
+    $company = $scene->company->id;
+    $merged = $scene->otherCustomer('731000222');
+    $mergedRoom = (string) CompanyContext::run($company, fn () => Room::query()->where('person_id', $merged->customerId)->value('id'));
+    ToolMemories::customerSays($scene->company, '731000222', 'Píšu z druhého čísla.');
+    People::merge($scene->company, $merged->customerId, $scene->customerId);
+    $running = (string) Str::uuid7();
+    DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
+        'id' => $running, 'company_id' => $company, 'mode' => AssistantMode::Customer->value, 'subject_type' => RoomTurnSubject::NAME, 'subject_id' => $this->room,
+        'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'running',
+    ]);
+    expect(collect(logRows('assistant_turns', $company))->whereIn('subject_id', [$this->room, $mergedRoom]))->toHaveCount(2);
+
+    eraseLogged($scene);
+
+    expect(logRows('assistant_turns', $company))->toBe([])
+        ->and(logRows('assistant_turn_steps', $company))->toBe([])
+        ->and(logRows('model_calls', $company))->toBe([]);
+});
+
+it('opakovaný výmaz už nic nemaže: deník, který vznikl po něm, zůstane', function () {
+    $scene = $this->scene;
+    eraseLogged($scene);
+    ToolMemories::say($scene, 'Co mám zítra?');
+    $after = [logRows('assistant_turns', $scene->company->id), logRows('model_calls', $scene->company->id)];
+
+    $again = CompanyActions::run($scene->company, new ErasePerson($scene->customerId), actor: $scene->tradesman());
+
+    expect($again->data['erased'])->toBeFalse()
+        ->and($after[1])->not->toBe([])
+        ->and([logRows('assistant_turns', $scene->company->id), logRows('model_calls', $scene->company->id)])->toEqual($after);
+});

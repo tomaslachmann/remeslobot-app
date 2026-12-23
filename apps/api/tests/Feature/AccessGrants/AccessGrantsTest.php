@@ -112,8 +112,26 @@ it('odebrání přístupu ke kontaktům ho označí „odebráno“ a smaže has
         'sync' => (array) DB::table('contact_syncs')->first(['access', 'version']),
     ]));
     expect($contacts)->toBe(['hashes' => 0, 'sync' => ['access' => 'none', 'version' => 2]]);
-    $this->withToken($token)->getJson("/api/companies/{$company}/contacts")->assertExactJson(['access' => 'none', 'version' => 2]);
+    $this->withToken($token)->getJson("/api/companies/{$company}/contacts")->assertExactJson(['access' => 'none', 'version' => 2, 'phone_region' => 'CZ']);
 });
+
+it('odebrání během synchronizace: dávka s verzí přečtenou před odebráním dostane 409 a nic nenahraje, ani první', function (bool $syncedBefore) {
+    config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
+    ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $access = "/api/companies/{$company}/access-grants/contacts";
+    $url = "/api/companies/{$company}/contacts";
+    $batch = fn (int $version) => ['access' => 'all', 'added' => [str_repeat('a', 64)], 'removed' => [], 'version' => $version];
+    $this->withToken($token)->putJson("{$access}/grant", [], IdempotencyKey::header())->assertOk();
+    if ($syncedBefore) {
+        $this->withToken($token)->putJson($url, $batch(0), IdempotencyKey::header())->assertOk();
+    }
+    $read = $this->withToken($token)->getJson($url)->json('version');
+
+    $this->withToken($token)->deleteJson($access, [], IdempotencyKey::header())->assertOk();
+
+    $this->withToken($token)->putJson($url, $batch($read), IdempotencyKey::header())->assertConflict();
+    expect(CompanyContext::run($company, fn () => UserContext::run($user->id, fn () => DB::table('contact_hashes')->count())))->toBe(0);
+})->with(['první synchronizace' => false, 'další synchronizace' => true]);
 
 it('odebrání přístupu ke kontaktům z Účtu smaže jen otisky z telefonu, ruční označení soukromého čísla zůstane a dál působí', function () {
     config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
@@ -125,7 +143,7 @@ it('odebrání přístupu ke kontaktům z Účtu smaže jen otisky z telefonu, r
 
     // Zakladatel 20. 12. 2026: „Smazat jen otisky z telefonu (Doporučeno)“; zpráva z označeného čísla nezaloží rozhovor.
     expect(ManualPrivateMarks::left($company, $user->id))->toBe(['hashes' => 0, 'marks' => 1])
-        ->and(ManualPrivateMarks::screenedBy($company, $user->id, '+420602999888'))->toBe('private_contact');
+        ->and(ManualPrivateMarks::screenedBy($company, '+420602999888'))->toBe('private_contact');
 });
 
 it('odebrání kalendáře smaže obsazené časy z vnějšího kalendáře, zápis z věty řemeslníka zůstane', function () {

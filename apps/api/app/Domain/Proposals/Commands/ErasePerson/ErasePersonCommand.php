@@ -45,9 +45,12 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
 
     public const string DONE = 'Údaje jsou smazané, vystavené doklady zůstaly.';
 
-    /** TODO(#1569): až výmaz smaže i fotky a soubory, říct to tady. */
-    private const string CARD = 'Smazat údaje: %s? Zmizí jméno, kontakty, zprávy a všechno, co k tomu mám zapsané. Vystavené doklady a podepsané protokoly zůstanou. '
-        .'Budoucí termíny a nabídky zruším.%s%s Vrátit se to nedá.';
+    /**
+     * Co zmizí a co zůstane, musí sedět s kroky výmazu. Soubory a PDF nabídek řeší #1569: přijatá nabídka a soubory, které
+     * řemeslník poslal Báře sám, zůstávají (zakladatel 23. 12. 2026).
+     */
+    private const string CARD = 'Smazat údaje: %s? Zmizí jméno, kontakty, zprávy i s fotkami, poznámky a nepřijaté nabídky. '
+        .'Zůstanou vystavené doklady, přijaté nabídky, účtenky, všechno podepsané a fotky a soubory z našeho rozhovoru. Budoucí termíny zruším.%s%s Vrátit se to nedá.';
 
     private const string OPEN = ' Otevřené zakázky uzavřu: %s.';
 

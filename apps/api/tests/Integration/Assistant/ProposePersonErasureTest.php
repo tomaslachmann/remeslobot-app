@@ -57,8 +57,8 @@ use Tests\Support\Signatures\DeviceKey;
 
 uses(CleanDatabase::class);
 
-const ERASURE_CARD = 'Smazat údaje: Karel Horák, +420 602 111 222? Zmizí jméno, kontakty, zprávy a všechno, co k tomu mám zapsané. '
-    .'Vystavené doklady a podepsané protokoly zůstanou. Budoucí termíny a nabídky zruším.%s Vrátit se to nedá.';
+const ERASURE_CARD = 'Smazat údaje: Karel Horák, +420 602 111 222? Zmizí jméno, kontakty, zprávy i s fotkami, poznámky a nepřijaté nabídky. '
+    .'Zůstanou vystavené doklady, přijaté nabídky, účtenky, všechno podepsané a fotky a soubory z našeho rozhovoru. Budoucí termíny zruším.%s Vrátit se to nedá.';
 
 beforeEach(function () {
     TradesmanTurns::install();

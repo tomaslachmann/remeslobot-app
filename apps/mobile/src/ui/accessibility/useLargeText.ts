@@ -4,8 +4,9 @@ import { useWindowDimensions } from 'react-native';
 export const LARGE_TEXT_SCALE = 1.5;
 
 /**
- * Strop zvětšení písma v ovládání obrazovky (hlavičky, pilulky, odznaky, volby, pole lišty), ať nezabere
- * místo obsahu. Obsah (zprávy, věty, řádky) strop nemá a roste s písmem celý.
+ * Strop zvětšení písma v ovládání obrazovky (hlavičky, pilulky, odznaky, volby, tlačítka, proužky, psaní
+ * a pole lišty, plocha podpisu), ať nezabere místo obsahu. Platí i pro věty v nich (proužek `InfoStrip`,
+ * nápověda pod psaním, věta pod podpisem). Zprávy a řádky obsahu strop nemají a rostou s písmem celé.
  */
 export const CHROME_MAX_FONT_SCALE = 1.6;
 

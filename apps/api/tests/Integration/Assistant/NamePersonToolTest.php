@@ -82,7 +82,7 @@ it('uloží oslovení, které řekl řemeslník; bez pole ho nechá, prázdné n
     $cleared = namePersonCall($scene, ['name' => 'Jan Novák', ...$forms, 'vocative' => '']);
     $afterClear = $vocative();
     namePersonCall($scene, ['name' => 'Jan Novák', ...$forms, 'vocative' => 'pane Nováku']);
-    namePersonCall($scene, ['name' => 'Jan Novák', 'display_name' => 'Jan Dvořák', ...$forms]);
+    $rename = namePersonCall($scene, ['name' => 'Jan Novák', 'display_name' => 'Jan Dvořák', ...$forms]);
 
     $renamed = $vocative();
     namePersonCall($scene, ['name' => 'Jan Dvořák', 'display_name' => 'Jan Novák', ...$forms, 'vocative' => 'pane Nováku']);
@@ -91,6 +91,8 @@ it('uloží oslovení, které řekl řemeslník; bez pole ho nechá, prázdné n
         ->and($afterClear)->toBeNull()
         ->and($set['text'])->toStartWith('Uloženo: Jan Novák → Jan Novák (krátce Novák, oslovení „pane Nováku“).')
         ->and([$tooLong['error'], $control['error'], $cleared['error']])->toBe([true, true, false])
+        ->and($rename['text'])->toContain('S novým jménem se zrušilo potvrzené oslovení zákazníka')
+        ->and([$set['text'], $cleared['text']])->each->not->toContain('se zrušilo potvrzené oslovení')
         ->and($control['text'])->toContain('Neuloženo: Oslovení musí být krátké')
         ->and($cleared['text'])->toStartWith('Uloženo: Jan Novák (krátce Novák, oslovení „pane Nováku“) → Jan Novák (krátce Novák).');
 });

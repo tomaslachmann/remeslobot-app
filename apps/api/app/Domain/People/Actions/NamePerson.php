@@ -19,7 +19,7 @@ use App\Domain\People\Person;
  * i tvary dodal model v nástroji `name_person`, kód je jen uloží. Bez `$displayName` se mění jen
  * tvary; to jde, jen když člověk jméno už má. Oslovení (`$vocative`, #56) je údaj, který řemeslník řekl nebo potvrdil:
  * kód ho z jména neodvozuje (ADR 0041), jen ohlídá tvar a uloží; `null` ho nechá, prázdné zruší (pozdrav je pak zase
- * jen „Dobrý den“) a nové jméno bez nového oslovení ho zruší taky. Odmítnutí `person_has_no_name`, `invalid_name_forms`, `invalid_vocative`.
+ * jen „Dobrý den“) a nové jméno bez nového oslovení ho zruší taky ({@see Person::rename()}; výsledek to řekne v `vocative_dropped`). Odmítnutí `person_has_no_name`, `invalid_name_forms`, `invalid_vocative`.
  * Výsledek jmenuje starý a nový stav, aby řemeslník záměnu poznal hned. Nese osobní údaje, u člověka
  * bez jména i telefon nebo e-mail (ADR 0040).
  */
@@ -32,6 +32,7 @@ final readonly class NamePerson implements Action, CustomerNever, FreeForUser
         public string $personId,
         public ?string $displayName,
         public array $forms,
+        // TODO(#1570): vstup akce (`action_invocations.input`) nese oslovení; redakce vstupů po výmazu ho musí vyprázdnit.
         public ?string $vocative = null,
     ) {}
 
@@ -53,10 +54,9 @@ final readonly class NamePerson implements Action, CustomerNever, FreeForUser
 
         $before = self::described($person);
         $person->applyNameForms($forms);
+        $confirmed = $person->vocative;
         if ($displayName !== '' && $displayName !== $person->display_name) {
-            // Oslovení patřilo starému jménu („paní Horáková“ po svatbě neplatí): bez nového se zruší, kód ho neodvodí.
-            $person->vocative = null;
-            $person->display_name = $displayName;
+            $person->rename($displayName);
             $context->record(PersonNamed::class, $person->id);
         }
         if ($vocative !== null) {
@@ -67,7 +67,7 @@ final readonly class NamePerson implements Action, CustomerNever, FreeForUser
         AggregateVersion::advance($person, $person->version);
 
         // TODO(#296): redakce výsledku vyprázdní celé `before` a `after`, nesou jméno i identifikátor (ADR 0040).
-        return ['version' => $person->version, 'before' => $before, 'after' => self::described($person)];
+        return ['version' => $person->version, 'before' => $before, 'after' => self::described($person), 'vocative_dropped' => $confirmed !== null && $vocative === null && $person->vocative === null];
     }
 
     /** Jak se člověk jmenuje, jak se o něm mluví a jak se oslovuje; bez jména identifikátorem, jako v aplikaci. */

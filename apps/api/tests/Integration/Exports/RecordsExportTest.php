@@ -21,6 +21,7 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Memories\HeldMemories;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\PriceList\PriceListItemOrigin;
@@ -150,6 +151,7 @@ it('lidé: tři záznamy, identifikátory v E.164, neověřený kontakt a faktur
     exportSetup($this->company, new RecordUnverifiedContact($jana, null, ['phone' => '+420602111222']));
     exportSetup($this->company, SetPersonBillingDetails::withoutSignature($jana, 'Horáková interiéry', new BusinessAddress('Lipová', '12', 'Kolín', '28002', 'CZ'), '08812349', 'CZ08812349', People::load($this->company, $jana)['person']->version));
     $petr = People::create($this->company, 'Petr Malý', '777000222');
+    exportSetup($this->company, new NamePerson($petr, null, ['short_name' => 'Malý', 'initial' => 'M', 'genitive' => 'Malého', 'dative' => 'Malému', 'accusative' => 'Malého', 'instrumental' => 'Malým'], 'pane Malý'));
     $unnamed = People::create($this->company, null, '777000333');
     $duplicate = People::create($this->company, 'Petr M.', '777000444');
     People::merge($this->company, $duplicate, $petr);
@@ -164,6 +166,7 @@ it('lidé: tři záznamy, identifikátory v E.164, neověřený kontakt a faktur
         'short_name' => null,
         'initial' => null,
         'name_forms' => null,
+        'vocative' => null,
         'roles' => ['customer'],
         'identifiers' => [['type' => 'phone', 'value' => '+420777000111', 'verified' => $people[0]['identifiers'][0]['verified']]],
         'unverified_contacts' => [['type' => 'phone', 'value' => '+420602111222']],
@@ -173,7 +176,7 @@ it('lidé: tři záznamy, identifikátory v E.164, neověřený kontakt a faktur
         'contact_refused' => false,
         'created_at' => '2027-03-01T10:00:00+01:00',
         'erased_at' => null,
-    ])->and($people[1]['address'])->toBe("people/{$petr}")->and($people[1]['previous_addresses'])->toBe(["people/{$duplicate}"])
+    ])->and($people[1]['address'])->toBe("people/{$petr}")->and($people[1]['previous_addresses'])->toBe(["people/{$duplicate}"])->and($people[1]['vocative'])->toBe('pane Malý')
         ->and(array_column($people[1]['identifiers'], 'value'))->toEqualCanonicalizing(['+420777000222', '+420777000444'])
         ->and($people[2]['address'])->toBe("people/{$unnamed}")->and($people[2]['name'])->toBeNull()->and($people[2]['billing'])->toBeNull();
 });

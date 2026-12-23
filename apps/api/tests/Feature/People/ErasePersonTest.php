@@ -228,7 +228,7 @@ it('databáze osobní údaj vymazanému člověku nepustí, ani mimo stráž', f
     expect(fn () => CompanyActions::run($a, new RunStatement("update persons set {$assignment} where id = ?", [$id])))
         ->toThrow(QueryException::class, 'persons_erased_empty_check');
 })->with([
-    "display_name = 'Jana'", "unverified_contacts = '{\"email\": \"jana@example.cz\"}'", "billing_name = 'Horáková'", "billing_street = 'Lipová'",
+    "display_name = 'Jana'", "vocative = 'paní Jano'", "unverified_contacts = '{\"email\": \"jana@example.cz\"}'", "billing_name = 'Horáková'", "billing_street = 'Lipová'",
     "billing_building_number = '12'", "billing_city = 'Kolín'", "billing_postal_code = '28002'", "billing_country = 'CZ'", "ico = '08812349'", "dic = 'CZ08812349'",
 ]);
 

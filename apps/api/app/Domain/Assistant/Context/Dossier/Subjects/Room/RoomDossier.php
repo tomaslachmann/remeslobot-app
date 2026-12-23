@@ -47,7 +47,7 @@ final readonly class RoomDossier implements DossierSubject
                     'name' => $person->display_name,
                     // Oslovení, které řemeslník řekl nebo potvrdil (#56): Bára jím zákazníka osloví, sama ho ze jména
                     // neskládá. Dokud potvrzené není, klíč chybí.
-                    ...($person->vocative === null ? [] : ['vocative' => $person->vocative]),
+                    ...$person->confirmedVocative(),
                     'roles' => array_map(fn ($role) => $role->value, $target->roles),
                     'groups' => array_map(fn ($group) => $group->value, $target->groups),
                     'reply_mode' => $person->reply_mode->value,

@@ -172,6 +172,27 @@ final class Person extends Model
     }
 
     /**
+     * Nové jméno člověka. Potvrzené oslovení patřilo starému jménu („paní Horáková“ po svatbě neplatí) a kód nové
+     * neodvodí (ADR 0041), proto se zruší; kdo jméno mění a oslovení zná, zapíše ho potom. Jediné místo toho pravidla (#56).
+     */
+    public function rename(string $displayName): void
+    {
+        $this->display_name = $displayName;
+        $this->vocative = null;
+    }
+
+    /**
+     * Potvrzené oslovení jako fakt pro Báru (složka, kontext tahu, záznam člověka): klíč `vocative`, dokud ho řemeslník
+     * nepotvrdil, chybí. Bára jím zákazníka osloví i ve vlastním textu, sama ho ze jména neskládá.
+     *
+     * @return array{vocative?: string}
+     */
+    public function confirmedVocative(): array
+    {
+        return $this->vocative === null ? [] : ['vocative' => $this->vocative];
+    }
+
+    /**
      * Potvrzené oslovení člověka `$personId` pro pozdrav zprávy (#56), nebo `null`: nemá ho, nebo zpráva nemá příjemce.
      * Z kontextu firmy.
      */

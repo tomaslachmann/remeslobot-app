@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\NamePerson;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\CheckedReply;
@@ -15,6 +16,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
  * Pozdrav lepený kódem podle obsahu zprávy, ne podle původu (#2033): před šablonu ho převzetí (`ClaimMessage`) přidá,
@@ -36,6 +38,7 @@ use Tests\Support\Proposals;
  * | bez potvrzeného oslovení | „Dobrý den.“ |
  * | s potvrzeným oslovením | „Dobrý den, pane Nováku.“ |
  * | oslovení zrušené (prázdné) | zase „Dobrý den.“ |
+ * | kontaktní osoba místo zákazníka | její oslovení, ne zákazníkovo; bez něj „Dobrý den.“ |
  * | text od modelu | beze změny, kód nelepí nic |
  * | představení (oznámení AI) | beze změny, bez oslovení |
  */
@@ -135,4 +138,25 @@ it('představení při prvním kontaktu oslovení nenese ani u šablony', functi
 
     expect(Outbound::message($company, $message->id))->ai_disclosure->toBeTrue()
         ->body->toBe('Dobrý den, jsem Bára, AI asistentka řemeslníka. '.REMINDER_TEXT);
+});
+
+it('šablona kontaktní osobě nese její oslovení, ne oslovení zákazníka místnosti', function () {
+    [$company, $customer] = greetingIntroduced();
+    expect(People::run($company, new NamePerson($customer['person'], null, GREETING_FORMS, 'pane Nováku'))->ok())->toBeTrue();
+    $contact = Rooms::receive($company, new IncomingMessage('sms', 'telnyx', (string) Str::uuid7(), 'Tady manželka, kdy přijedete?', senderAddress: '+420731000222', roomPersonId: $customer['person']));
+    $body = function (string $at) use ($company, $customer, $contact): string {
+        $message = Outbound::queued($company, app(CustomerOutbox::class)->send(Actor::assistant($company->id), $customer['room'], Outbound::rendered((new ReminderTemplate)->name()), InitiatedBy::Assistant, 'test:'.Str::uuid7(), (string) $contact->messageId));
+        Outbound::dispatch($at);
+
+        return Outbound::message($company, $message->id)->body;
+    };
+    // Kontaktní osobě ještě nic neodešlo: první zprávu jí začne představení, pozdrav se lepí až před další.
+    $body('2026-11-03 10:04');
+
+    $without = $body('2026-11-03 10:06');
+    $forms = ['short_name' => 'Nováková', 'initial' => 'N', 'genitive' => 'Novákové', 'dative' => 'Novákové', 'accusative' => 'Novákovou', 'instrumental' => 'Novákovou'];
+    expect(People::run($company, new NamePerson((string) $contact->senderPersonId, 'Marie Nováková', $forms, 'paní Nováková'))->ok())->toBeTrue();
+
+    expect($without)->toBe('Dobrý den. '.REMINDER_TEXT)
+        ->and($body('2026-11-03 10:08'))->toBe('Dobrý den, paní Nováková. '.REMINDER_TEXT);
 });

@@ -43,6 +43,9 @@ final readonly class NamePersonTool implements TurnTool
     private const string VOCATIVE = 'Jen když řemeslník řekl nebo potvrdil, jak zákazníka oslovit ve zprávách: celé oslovení v 5. pádě přesně podle něj (pane Nováku, paní Horáková, Jano). '
         .'Kód ho dá do pozdravu zpráv ze šablon („Dobrý den, pane Nováku.“). Sám ho ze jména neskládej: když ho řemeslník neřekl, pole vynech a zůstane, jak je (s novým jménem se staré oslovení zruší). Prázdný text oslovení zruší.';
 
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string VOCATIVE_DROPPED = ' S novým jménem se zrušilo potvrzené oslovení zákazníka, pozdrav zpráv je zase jen „Dobrý den“. Řekni to řemeslníkovi; platí-li staré oslovení dál nebo řekne nové, pošli ho ve vocative.';
+
     /** Co dál, přímo u kandidátů: tady se model rozhoduje, jestli zapíše, nebo se zeptá. */
     private const string AFTER_CANDIDATES = 'Nic se neuložilo. Sedí-li řemeslníkova věta na jediného kandidáta, i jen příjmením, hned pošli name_person znovu s jeho person_id a novým celým jménem. Řekl to řemeslník sám, potvrzení nepotřebuješ, neptej se ho. '
         .'Když je kandidátů víc nebo věta nesedí (jiné křestní jméno, jiný rod), zeptej se řemeslníka, koho myslí.';
@@ -128,6 +131,9 @@ final readonly class NamePersonTool implements TurnTool
         $before = $result->data['before'] ?? null;
         $after = $result->data['after'] ?? null;
 
-        return ToolOutcome::fromAction($result, 'Uloženo: '.(is_string($before) ? $before : '').' → '.(is_string($after) ? $after : '').'. Sedí krátké jméno a tvary na nové jméno? Když ne, hned je oprav dalším voláním s novým jménem v name, neptej se.');
+        // Nové jméno potvrzené oslovení zrušilo: Bára to musí vědět, výsledek to jinak říká jen chybějící závorkou.
+        $dropped = ($result->data['vocative_dropped'] ?? false) === true ? self::VOCATIVE_DROPPED : '';
+
+        return ToolOutcome::fromAction($result, 'Uloženo: '.(is_string($before) ? $before : '').' → '.(is_string($after) ? $after : '').'. Sedí krátké jméno a tvary na nové jméno? Když ne, hned je oprav dalším voláním s novým jménem v name, neptej se.'.$dropped);
     }
 }

@@ -221,7 +221,7 @@ it('Nezaplatil, připomeň, když schválená připomínka nečeká: nic neodejd
         ->and($confirmed())->toBe($before)
         ->and(CompanyContext::run($this->company->id, fn () => app(RelayedAnswers::class)->toCustomer(Proposal::query()->findOrFail($question))))->toBeFalse()
         ->and(paymentCardWanted($this))->toBe(1)
-        ->and(InvoiceReminders::answers($this->company, CueSubject::ROOM, $this->room)[0]['choice'])->toContain('Je potřeba připravit další připomínku');
+        ->and(InvoiceReminders::answers($this->company, CueSubject::ROOM, $this->room)[0]['choice'])->toContain('Připrav teď další připomínku šablonou');
 })->with([
     'žádná připomínka' => [fn (object $test) => null, []],
     'připomínka už odešla' => [function (object $test) {

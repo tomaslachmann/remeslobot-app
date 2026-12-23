@@ -7,6 +7,7 @@ import type { AskBarInput } from '@/ui/bar/askBarProps';
 import { askBarKinds } from '@/ui/bar/kinds/askBarKinds';
 import type { AskFieldLook } from './askFieldLooks';
 import { hasText } from './hasText';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'disabled'> & { look: AskFieldLook };
 
@@ -16,7 +17,7 @@ type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'di
  * jako v `TextField`, ne Žárem (rozhodnutí manažera k #426 podle Q9).
  */
 export function AskField({ kind, text, onChangeText, onSend, disabled = false, look }: Props) {
-  const { Leading, paddingStart } = askBarKinds[kind];
+  const { Leading, paddingStart, placeholderMaxScale } = askBarKinds[kind];
   const placeholder = askBarKinds[kind].placeholder(useAssistant());
   const send = () => hasText(text) && onSend();
 
@@ -24,6 +25,7 @@ export function AskField({ kind, text, onChangeText, onSend, disabled = false, l
     <View style={[styles.field, frameStyle(look, { start: paddingStart, end: look.paddingEnd })]}>
       <Leading />
       <TextInput
+        maxFontSizeMultiplier={hasText(text) ? CHROME_MAX_FONT_SCALE : placeholderMaxScale}
         accessibilityLabel={placeholder}
         accessibilityState={{ disabled }}
         editable={!disabled}

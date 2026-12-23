@@ -185,6 +185,37 @@ it('SES odmítne e-mail s obrázkem (4xx): táž zpráva odejde jednou znovu jen
         ->and($requests[1]['body']['Content']['Simple']['Body'])->toBe(['Text' => ['Data' => 'Text s odkazem', 'Charset' => 'UTF-8']]);
 });
 
+it('odpověď do vlákna (#242): Reply-To a hlavičky vlákna jdou v požadavku; e-mail bez nich je nemá', function () {
+    $requests = new ArrayObject;
+    sesSenderConfigure(sesSenderHttp([new JsonMockResponse(['MessageId' => '0107019abc-ses']), new JsonMockResponse(['MessageId' => '0107019abd-ses'])], $requests));
+    $headers = ['In-Reply-To' => '<a1@posta.example>', 'References' => '<r1@posta.example> <a1@posta.example>'];
+
+    app(SesEmailSender::class)->send(new EmailMessage((string) Str::uuid7(), SES_SENDER_FROM, SES_SENDER_TO, 'Re: Kapající baterie', 'Text', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:2', replyTo: 'hajek@posta.example', headers: $headers));
+    app(SesEmailSender::class)->send(new EmailMessage((string) Str::uuid7(), SES_SENDER_FROM, SES_SENDER_TO, 'Nová zpráva', 'Text', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:3'));
+
+    expect($requests[0]['body']['ReplyToAddresses'])->toBe(['hajek@posta.example'])
+        ->and($requests[0]['body']['Content']['Simple']['Headers'])->toBe([
+            ['Name' => 'In-Reply-To', 'Value' => '<a1@posta.example>'],
+            ['Name' => 'References', 'Value' => '<r1@posta.example> <a1@posta.example>'],
+        ])
+        ->and($requests[1]['body'])->not->toHaveKey('ReplyToAddresses')
+        ->and($requests[1]['body']['Content']['Simple'])->not->toHaveKey('Headers');
+});
+
+it('SES odmítne e-mail s hlavičkami vlákna (4xx): táž zpráva odejde jednou znovu bez nich, Reply-To zůstane', function () {
+    $requests = new ArrayObject;
+    sesSenderConfigure(sesSenderHttp([sesSenderError(400, 'BadRequestException'), new JsonMockResponse(['MessageId' => '0107019abc-ses'])], $requests));
+
+    $result = app(SesEmailSender::class)->send(new EmailMessage((string) Str::uuid7(), SES_SENDER_FROM, SES_SENDER_TO, 'Re: Kapající baterie', 'Text', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:2', replyTo: 'hajek@posta.example', headers: ['In-Reply-To' => '<a1@posta.example>']));
+
+    expect($result)->status->toBe(OutboundStatus::Sent)
+        ->and($requests)->toHaveCount(2)
+        ->and($requests[0]['body']['Content']['Simple'])->toHaveKey('Headers')
+        ->and($requests[1]['body']['Content']['Simple'])->not->toHaveKey('Headers')
+        ->and($requests[1]['body']['ReplyToAddresses'])->toBe(['hajek@posta.example'])
+        ->and($requests[1]['body']['Content']['Simple']['Subject']['Data'])->toBe('Re: Kapající baterie');
+});
+
 it('SES odmítne e-mail s přílohou (4xx): táž zpráva odejde jednou znovu bez přílohy, v logu varování', function () {
     $requests = new ArrayObject;
     sesSenderConfigure(sesSenderHttp([sesSenderError(400, 'BadRequestException'), new JsonMockResponse(['MessageId' => '0107019abc-ses'])], $requests));

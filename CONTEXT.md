@@ -524,7 +524,7 @@ Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje o zaokrouhlen�
 _Kód_: PaymentMethod (`cash`, `cashless`)
 
 **QR platba**:
-Platební údaje vystaveného dokladu v QR kódu formátu SPD 1.0 (ČBA): účet dodavatele, částka k úhradě, splatnost, variabilní symbol a číslo dokladu jako zpráva. Vzniká jednou funkcí pro PDF i zprávu s fakturou. Hotovostní doklad ji nedostane, ani dobropis (záporná částka) (rozhodnutí zakladatele 22. 11. 2026, #271).
+Platební údaje vystaveného dokladu v QR kódu formátu SPD 1.0 (ČBA): účet dodavatele, částka k úhradě, splatnost, variabilní symbol a číslo dokladu jako zpráva. Vzniká na jednom místě pro PDF, portál, zprávu s fakturou i připomínku platby. Doklad, jeho PDF, portál a zpráva s fakturou ji nesou vždy na celou částku k úhradě; e-mail s připomínkou platby ji nese na částku, která zbývá zaplatit, se stejným variabilním symbolem (rozhodnutí zakladatele 23. 12. 2026, #1523). Hotovostní doklad ji nedostane, ani dobropis (záporná částka) (rozhodnutí zakladatele 22. 11. 2026, #271).
 _Kód_: DocumentQr, Spayd
 
 **Splatnost**:

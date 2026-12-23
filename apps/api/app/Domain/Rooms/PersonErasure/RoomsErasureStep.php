@@ -3,11 +3,14 @@
 namespace App\Domain\Rooms\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\InvocationInput;
+use App\Domain\Files\MessageAttachments;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Actions\ReceiveMessage;
+use App\Domain\Rooms\EmailThreads\RecordInboundEmail;
 use App\Domain\Rooms\Internal\RoomRecords;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\StatusChange;
@@ -28,10 +31,17 @@ use Illuminate\Database\Eloquent\Builder;
  *   ({@see RoomTimeline}) a místnost živého zákazníka by po něm další zprávu nedostala.
  *
  * Zámky místností jdou hned po lidech, před zámky ostatních kroků ({@see LocksBeforeErasure}). Příjem ({@see ReceiveMessage})
- * a zařazení (`QueueMessage`), které na výmaz čekaly, se odmítnou kódem `person_erased`.
+ * a zařazení (`QueueMessage`), které na výmaz čekaly, se odmítnou kódem `person_erased`, stejně jako vlákno, soubor
+ * a příloha ke zprávě, které výmaz vzal obsah nebo ji smazal ({@see UnerasedMessage}).
  *
- * TODO(#1569): soubory a nahrávky zpráv v úložišti. Přílohy dnes nic nezapisuje; zprávu s přílohou by databáze smazat
- * nedovolila a výmaz by se celý vrátil, takže díl souborů musí vazbu a ID souborů vypořádat před smazáním zprávy.
+ * Přílohy se od zpráv odeberou před jejich smazáním ({@see MessageAttachments}); zprávu s přílohou by databáze smazat
+ * nedovolila. Předmět a vlákno příchozího e-mailu zmizí ze zprávy i ze vstupu příkazu, který je zapsal
+ * ({@see RecordInboundEmail}, #1570).
+ *
+ * TODO(#1569): soubory a nahrávky zpráv v úložišti. Soubor po odebrání přílohy zůstává se subjektem „zpráva“, i u zprávy,
+ * která po výmazu zůstala bez obsahu v místnosti jiného zákazníka (tam se dál počítá k zakázce, `StoredFiles::jobImageCount()`).
+ * Díl souborů smaže soubor se subjektem „zpráva“, který už u té zprávy není přiložený (událost `attachment.removed`), nebo
+ * k ní přiložit nešel; hledat jen smazané zprávy nestačí.
  */
 final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
 {
@@ -56,12 +66,20 @@ final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
         $own = self::ownRooms($personIds)->pluck('id')->all();
+        $messages = array_map(fn (RoomMessage $message): string => $message->id, [
+            ...array_values(RoomMessage::query()->whereIn('room_id', $own)->get(['id'])->all()),
+            ...array_values(self::exchanged($personIds)->get(['id'])->all()),
+        ]);
+        MessageAttachments::detachAll($context, $messages);
+        InvocationInput::redact($context, RecordInboundEmail::class, ['messageId' => $messages]);
         RoomMessage::query()->whereIn('room_id', $own)->delete();
         Room::query()->whereIn('id', $own)->whereNotNull('conversation_key')->update(['conversation_key' => null]);
 
         self::exchanged($personIds)->update([
             'body' => self::ERASED_BODY,
             'subject' => null,
+            'email_message_id' => null,
+            'email_references' => null,
             'quarantine' => null,
             'claims' => null,
             'excluded_from_turn' => true,

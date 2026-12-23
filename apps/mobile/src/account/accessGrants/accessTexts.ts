@@ -7,6 +7,8 @@ export const accessTexts = {
   title: 'Přístupy',
   loading: 'Načítám přístupy',
   turnOnImpossible: 'V téhle verzi aplikace přístup zapnout nejde.',
+  /** Po vypnutí (#1636, UC-4): aplikace povolení systému sama nezruší. */
+  alsoInPhoneSettings: 'Povolení jde vypnout i v nastavení telefonu.',
   turnedOn: (title: string) => `${title}: přístup zapnutý.`,
   turnedOff: (title: string) => `${title}: přístup vypnutý.`,
 

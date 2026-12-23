@@ -116,6 +116,9 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SwitchReducedMode' => $always,
         // Kontakty (#236): osobní data člena, bez dopadu ven; zákazník nikdy.
         'App\Domain\Contacts\Actions\ErasePersonContacts' => $people,
+        // Zpráva zadržená z čísla v kontaktech člena (#238): čeká na jeho odpověď a po ní zmizí.
+        'App\Domain\Contacts\Actions\ForgetHeldMessages' => $people,
+        'App\Domain\Contacts\Actions\HoldContactMessage' => $people,
         // Označení otázky tahem, ve kterém zazněla (#1571): jako odpověď na ni.
         'App\Domain\Contacts\Actions\RaiseContactQuestions' => $people,
         'App\Domain\Contacts\Actions\ResolveContactConflict' => $people,
@@ -343,6 +346,8 @@ function approvedActionClasses(): array
         // Výsledek karantény příchozí zprávy z jobu (#1758); zapisuje jen systém.
         'App\Domain\Rooms\Actions\SettleQuarantine' => $free,
         'App\Domain\Rooms\Actions\UnassignRoom' => ['always_confirm', 'customer_never'],
+        // Vlákno, předmět a přílohy příchozího e-mailu u zprávy (#242): zapisuje jen příjem e-mailu, nic neposílá.
+        'App\Domain\Rooms\EmailThreads\RecordInboundEmail' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\ClaimMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\QueueMessage' => $untilGranted,
         'App\Domain\Rooms\Outbound\Actions\RecordDispatch' => $untilGranted,

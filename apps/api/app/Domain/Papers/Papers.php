@@ -15,6 +15,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  */
 final class Papers
 {
+    /** Druh záznamu šuplíku, pod kterým jde dokument číst; adresa je `papers/{id}`. */
+    public const string RECORD_KIND = 'papers';
+
     /**
      * Dokument podle ID, i zahozený (stav říká řádek).
      *
@@ -34,26 +37,37 @@ final class Papers
      */
     public static function ofJob(string $jobId): Collection
     {
-        return self::kept()->where('job_id', AggregateLookup::find(Job::class, $jobId)->id)->get();
+        return self::kept()->where('job_id', AggregateLookup::find(Job::class, $jobId)->id)->orderByDesc('id')->get();
     }
 
     /**
-     * Nezahozené dokumenty člověka od nejnovějšího: přímo jeho i u zakázek, kde je zákazníkem. ID sloučeného vede na
-     * výsledného.
+     * Nezahozené dokumenty člověka od nejnovějšího ({@see self::belongingTo()}).
      *
      * @return Collection<int, Paper>
      */
     public static function ofPerson(string $personId): Collection
     {
-        $current = PersonMerge::currentId($personId);
-
-        return self::kept()->where(fn (Builder $papers) => $papers->where('person_id', $current)
-            ->orWhereIn('job_id', Job::query()->where('customer_person_id', $current)->select('id')))->get();
+        return self::belongingTo(self::kept(), $personId)->orderByDesc('id')->get();
     }
 
-    /** @return Builder<Paper> */
-    private static function kept(): Builder
+    /**
+     * Zúží dokumenty na ty, které patří člověku: přímo jeho i u zakázek, kde je zákazníkem. ID sloučeného vede na
+     * výsledného.
+     *
+     * @param  Builder<Paper>  $papers
+     * @return Builder<Paper>
+     */
+    public static function belongingTo(Builder $papers, string $personId): Builder
     {
-        return Paper::query()->whereNull('discarded_at')->orderByDesc('id');
+        $current = PersonMerge::currentId($personId);
+
+        return $papers->where(fn (Builder $owned) => $owned->where('person_id', $current)
+            ->orWhereIn('job_id', Job::query()->where('customer_person_id', $current)->select('id')));
+    }
+
+    /** @return Builder<Paper> nezahozené dokumenty bez řazení */
+    public static function kept(): Builder
+    {
+        return Paper::query()->whereNull('discarded_at');
     }
 }

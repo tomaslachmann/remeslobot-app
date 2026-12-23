@@ -3,6 +3,7 @@
 namespace App\Domain\Appointments\Booking;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Appointments\Actions\ExtendAppointmentHold;
 use App\Domain\Calendar\CalendarSettings;
 use App\Domain\Company\Company;
 use App\Support\Time\HolidayCalendar;
@@ -15,7 +16,8 @@ use Carbon\CarbonImmutable;
 /**
  * Lhůta na potvrzení času z kalendáře, jediná definice (zakladatel 3. 12. 2026: „nadefinovat spravne
  * jednou misto lepit vyjimky“). Čtou ji podržení, návrh jiného času i přesun ({@see OfferedTimes}),
- * výpisy volných časů a jiné časy ({@see AlternativeSlots}).
+ * výpisy volných časů a jiné časy ({@see AlternativeSlots}) a prodloužení „Ještě počkat“ ({@see ExtendAppointmentHold},
+ * zakladatel 23. 12. 2026 výběrem: „Ano, stejná definice (Doporučeno)“).
  *
  * - Běžná lhůta je 12:00 dalšího pracovního dne firmy (rozhodnutí zakladatele 1 a 6 v #27). Pracovní den
  *   je den, kdy má firma podle nastavení kalendáře pracovní dobu a není svátek (pátek večer → pondělí 12:00).

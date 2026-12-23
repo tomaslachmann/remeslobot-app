@@ -12,7 +12,9 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Documents\Rendering\StoreRenderedPdf;
 use App\Domain\Files\Subjects\Job\JobSubject;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Quotes\Events\QuotePdfRendered;
+use App\Domain\Quotes\Pdf\QuoteRenders;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +49,9 @@ final readonly class RecordQuoteRender implements Action, ConcernsNoCustomer, Co
             throw new Rejection(self::NOT_SENT, 'PDF má jen odeslaná verze nabídky.');
         }
         $quote = LockedAggregate::find(Quote::class, $revision->quote_id);
+        if (QuoteRenders::erased($revision)) {
+            throw new Rejection(UnmergedPerson::ERASED, 'Údaje zákazníka jsou vymazané, PDF jeho nabídky se neuloží.');
+        }
         StoreRenderedPdf::assertStored($this->fileId, $this->sha256, (new JobSubject)->name(), $quote->job_id, 'Soubor PDF nepatří zakázce nabídky nebo nesedí jeho otisk.');
         $renderId = (string) Str::uuid7();
         $inserted = DB::table('quote_renders')->insertOrIgnore([

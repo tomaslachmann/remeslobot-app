@@ -1,5 +1,5 @@
 // Data tištěného dokumentu s textem jen ze znaků, které písma z repa mají. PDF/A-3b znak bez tvaru v písmu nepovolí,
-// takže by jediná fajfka, emotikona nebo jméno v azbuce zastavily celé PDF. Technická úprava znaků (Unicode), ne práce
+// takže by jediná fajfka nebo emotikona zastavila celé PDF. Technická úprava znaků (Unicode), ne práce
 // s jazykem.
 //
 // Které znaky písma mají, neví šablona, ale písma sama: rozsahy z nich při každém renderu přečte `FontCoverage`
@@ -21,13 +21,18 @@
   (regex("\r\n?|[\u{2028}\u{2029}]"), "\n"),
 )
 
+// Písmena písem, která bez samostatných znamének nebo spojování nejsou úplná (dévanágarí a další). `invisible` znaménka maže,
+// takže by z jména tiše zbylo jiné slovo; otazník je poznat. Celá písmena má po složení do NFC jen latinka, azbuka a řečtina.
+// Rozhoduje se podle písma znaku, ne podle toho, co umí soubor písma, proto platí i pro písma přidaná později.
+#let incomplete = regex("[\\p{L}&&[^\\p{Latin}\\p{Cyrillic}\\p{Greek}\\p{Common}]]")
+
 // Neviditelné znaky, samostatná diakritika (po složení do NFC) a odstíny emotikon.
 #let invisible = regex("[\\p{Cf}\\p{M}\u{1F3FB}-\u{1F3FF}]|[\\p{Cc}&&[^\n]]")
 
 // Hodnota z `data.json` i s vnořenými poli; znak, který vytisknout nejde, nahradí viditelný otazník.
 #let printable(value) = if type(value) == str {
   let text = lookalikes.fold(value.normalize(), (text, pair) => text.replace(..pair))
-  text.replace(invisible, "").replace(uncovered, "?")
+  text.replace(incomplete, "?").replace(invisible, "").replace(uncovered, "?")
 } else if type(value) == array {
   value.map(printable)
 } else if type(value) == dictionary {

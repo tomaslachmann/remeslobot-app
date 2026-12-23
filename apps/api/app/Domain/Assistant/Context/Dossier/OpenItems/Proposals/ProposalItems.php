@@ -11,10 +11,12 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\CarriesCustomerWords;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\ProposalWording;
+use App\Support\Tenancy\UserContext;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
 
@@ -39,7 +41,7 @@ final readonly class ProposalItems implements OpenItemSource
 {
     public const string NAME = 'waiting_for_tradesman';
 
-    public function __construct(private PendingProposals $pending, private ProposalTypes $types, private ProposalWording $wording, private TopicCards $topics, private TurnOrigins $origins) {}
+    public function __construct(private PendingProposals $pending, private ProposalTypes $types, private ProposalWording $wording, private TopicCards $topics, private TurnOrigins $origins, private ProposalSubjects $subjects) {}
 
     public function name(): string
     {
@@ -52,7 +54,9 @@ final readonly class ProposalItems implements OpenItemSource
         if ($subject === null) {
             return [];
         }
-        $pending = array_merge(...array_map(fn (string $type) => $this->pending->ofMerged($subject, $type), $this->types->names()));
+        $read = fn (): array => array_merge(...array_map(fn (string $type) => $this->pending->ofMerged($subject, $type), $this->types->names()));
+        // Karty z rozhovoru vidí jen jeho vlastník: porada nad firmou píše jemu, čte je proto za něj (#238).
+        $pending = in_array($subject->type, $this->subjects->ownedBySubjectUser(), true) ? UserContext::run($subject->id, $read) : $read();
         usort($pending, fn (Proposal $a, Proposal $b) => [$a->created_at, $a->id] <=> [$b->created_at, $b->id]);
         $timezone = Company::current()->timezone;
 

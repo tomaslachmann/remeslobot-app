@@ -40,7 +40,7 @@ final readonly class ContactsErasureStep implements ErasureStep
         // Zadržené zprávy z jeho čísel a karty, které se na ně ptají: odpověď by vymazaného založila znovu (#238).
         $question = app(PhoneContactQuestion::class);
         foreach (Contacts::numbersToErase($person, $personIds) as $number) {
-            Contacts::held()->where('phone', $number)->delete();
+            Contacts::heldAt($number)->delete();
             $question->withdraw($number);
         }
     }

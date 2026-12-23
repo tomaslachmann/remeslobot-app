@@ -35,7 +35,7 @@ final readonly class ForgetHeldMessages implements Action, CustomerNever, Forget
             // Označení verzi synchronizace neposouvá: otisky z telefonu se nemění a telefon tuhle odpověď sám nečte.
             UserContext::run($userId, fn () => Contacts::markPrivate(Contacts::memberId(), app(ContactKeys::class)->hash($userId, $this->phone)));
         }
-        $deleted = Contacts::held()->where('phone', $this->phone)->delete();
+        $deleted = Contacts::heldAt($this->phone)->delete();
         InvocationInput::clear($context, $context->invocationId, self::class);
 
         return ['deleted' => $deleted];

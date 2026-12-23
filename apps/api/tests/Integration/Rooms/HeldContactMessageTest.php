@@ -311,9 +311,6 @@ it('chyba databáze při zadržení zprávy neprozradí její text ani číslo',
 
 it('porada nad firmou má kartu mezi věcmi, které čekají na řemeslníka, bez textu zprávy', function () {
     ($this->sms)('Teče mi bojler.');
-    // Porada mluví s vlastníkem firmy.
-    DB::connection(Connections::OWNER)->table('memberships')->where('user_id', $this->owner)->update(['role' => 'owner']);
-
     $dossier = Dossiers::of($this->company, CueSubject::COMPANY, $this->company->id);
 
     expect(json_encode($dossier['open_items']['waiting_for_tradesman'], JSON_UNESCAPED_UNICODE))->toContain('Z čísla +420 602 111 222 mi přišla zpráva.')

@@ -104,6 +104,12 @@ final class Contacts
         return DB::table('contact_held_messages')->where('company_id', CompanyContext::active())->orderBy('id');
     }
 
+    /** Zprávy zadržené z čísla `$number` (E.164), od nejstarší. */
+    public static function heldAt(string $number): Builder
+    {
+        return self::held()->where('phone', $number);
+    }
+
     /**
      * Zprávy zadržené z téhož čísla jako zpráva `$heldId`, od nejstarší; prázdné, když už zadržená není.
      *

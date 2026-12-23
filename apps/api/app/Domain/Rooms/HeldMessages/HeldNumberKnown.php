@@ -38,13 +38,13 @@ final readonly class HeldNumberKnown implements Consumer
             return;
         }
         // Jiný identifikátor než číslo (e-mail) žádná karta ani zadržená zpráva nemá.
-        $phone = PersonIdentifier::query()->find($event->payload['identifier_id'] ?? null)?->value_normalized;
-        if ($phone === null) {
+        $phone = PersonIdentifier::query()->whereKey($event->payload['identifier_id'] ?? null)->value('value_normalized');
+        if (! is_string($phone)) {
             return;
         }
         Contacts::lock();
         $this->question->withdraw($phone);
-        $heldId = Contacts::held()->where('phone', $phone)->value('id');
+        $heldId = Contacts::heldAt($phone)->value('id');
         if (is_string($heldId)) {
             dispatch(new DeliverHeldMessages($event->companyId, $heldId));
         }

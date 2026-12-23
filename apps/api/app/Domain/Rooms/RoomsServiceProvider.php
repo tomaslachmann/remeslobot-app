@@ -84,6 +84,7 @@ use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
 use App\Domain\Rooms\Outbound\Windows\Weekends\WeekendWindow;
+use App\Domain\Rooms\PersonErasure\RoomsErasureStep;
 use App\Domain\Rooms\PersonMerge\RoomsMergeStep;
 use App\Domain\Rooms\Screening\PrivateContact\PrivateContactScreen;
 use App\Domain\Rooms\Screening\SenderScreen;
@@ -155,6 +156,7 @@ final class RoomsServiceProvider extends ServiceProvider
     {
         $this->app->tag([StorefrontChannel::class, SmsChannel::class, EmailChannel::class, PhoneChannel::class, ShareChannel::class, PortalChannel::class], self::CHANNELS);
         $this->app->tag([RoomsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
+        $this->app->tag([RoomsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
 
         // Channels má vlastní konstruktor (křížová kontrola s druhy identifikátorů).
         $this->app->singleton(Channels::class, fn (Application $app) => new Channels($app->tagged(self::CHANNELS), $app->make(IdentifierTypes::class)));

@@ -20,7 +20,8 @@ use App\Domain\Proposals\Subjects\SubjectsOfPersons;
  *
  * Maže se v transakci výmazu, takže odmítnutý výmaz nic nesmaže. Podněty mění každý jen pod zámkem firmy
  * ({@see CueGuards::lockCompany()}), v různém pořadí řádků; krok ho bere taky, jinak by se s nimi zamkl navzájem.
- * Sloučené podněty maže dřív než ty, do kterých se sloučily (cizí klíč `merged_into`).
+ * Podnět sloučený do jiného podnětu téhož subjektu zmizí s ním: cizí klíč `merged_into` se kontroluje až na konci
+ * příkazu, takže stačí jeden `DELETE`.
  */
 final readonly class ThinkingErasureStep implements ErasureStep, LocksBeforeErasure
 {
@@ -44,9 +45,7 @@ final readonly class ThinkingErasureStep implements ErasureStep, LocksBeforeEras
             }
             $ids = $subject->idsOfPersons($personIds);
             AssistantDecision::query()->where('subject_type', $subject->name())->whereIn('subject_id', $ids)->delete();
-            $cues = AssistantCue::query()->where('subject_type', $subject->name())->whereIn('subject_id', $ids);
-            (clone $cues)->whereNotNull('merged_into')->delete();
-            $cues->delete();
+            AssistantCue::query()->where('subject_type', $subject->name())->whereIn('subject_id', $ids)->delete();
         }
     }
 }

@@ -22,7 +22,8 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
  * v kontextu.
  *
  * Vstup nese tytéž osobní údaje jako nepodepsaný zápis, proto taky {@see PersonalInput}; zpráva souhlasu nese
- * otisk karty s těmi údaji.
+ * otisk karty s těmi údaji. Platí to pro každý příkaz ze schválené karty: důkazem souhlasu je návrh, který si otisk
+ * a podpis po výmazu nechá, vstup příkazu je jen jejich kopie.
  */
 final readonly class SetSignedPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, PersonalInput, RequiresSignature, WithoutArea
 {

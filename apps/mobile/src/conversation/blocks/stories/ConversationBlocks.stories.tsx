@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
+import { openProtocolLabel } from '@/handover/handoverTexts';
+import { Button } from '@/ui/controls/button/Button';
 import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { BlockView } from '@/conversation/blocks/conversationBlocks';
 import { blockSamples, sampleToday } from './blockSamples';
@@ -6,8 +8,11 @@ import { blockSamples, sampleToday } from './blockSamples';
 /** Ve Storybooku odkaz do šuplíku nikam nevede. */
 const noop = () => undefined;
 
+/** Odkaz pod kartou protokolu, který v aplikaci skládá obrazovka rozhovoru. */
+const protocolLink = () => <Button variant="link" label={openProtocolLabel(false)} onPress={noop} />;
+
 /** Co bloky potřebují od rozhovoru. */
-const context = { today: sampleToday, openSection: noop, openPerson: noop, sendText: () => Promise.resolve(true), busy: false };
+const context = { today: sampleToday, openSection: noop, openPerson: noop, protocolLink, sendText: () => Promise.resolve(true), busy: false };
 
 const meta = { title: 'Rozhovor/Bloky kalendáře a návštěv', component: BlockView, args: { block: blockSamples.day, ...context } } satisfies Meta<typeof BlockView>;
 

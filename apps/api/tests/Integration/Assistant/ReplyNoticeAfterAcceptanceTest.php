@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
+use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals as ProposalsPort;
@@ -29,6 +30,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
@@ -49,6 +51,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | stažení s kartou, „Poslat i tak?“ a pak `failed` | šablona předání | „odpověděla jsem“, karta a jedno „nedošla“ |
  * | první oznámení Bára stáhla, pak `failed` | nic | žádné „nedošla“ |
  * | tah spadl po zařazení, odpověď mezitím `failed`, obnova | nic | „odpověděla jsem“ z obnovy a hned „nedošla“ |
+ * | odpověď člověku, kterého řemeslník mezitím nechal vymazat (#1569) | nic | jen „odpověděla jsem“, žádné „nedošla“ |
  * | řemeslník odpověď sám vrátí | nic | jen „odpověděla jsem“, žádné „nedošla“ |
  * | stažení bez povolení (žádné „odpověděla jsem“) | šablona předání | karta, žádné „nedošla“ |
  *
@@ -164,6 +167,20 @@ it('odchozí zprávy odpověď odmítnou: žádné „odpověděla jsem“, zák
         ->and(Turns::outbound($this->company, $this->room))->toHaveCount(1)
         ->and(replyNoticeTexts($this->company))->toBe([])
         ->and(Turns::handoffs($this->company))->toHaveCount(1);
+});
+
+it('odpověď staženou výmazem kontaktní osoby řemeslníkovi neoznámí', function () {
+    replyNoticeTurn($this);
+    // Na zprávu, na kterou odpověď navazuje, psala kontaktní osoba, ne zákazník místnosti.
+    $contact = People::create($this->company, 'Jana Horáková', '+420777000111', roles: []);
+    DB::connection(Connections::OWNER)->table('room_messages')->where('room_id', $this->room)->where('direction', 'inbound')->update(['author_person_id' => $contact]);
+    $reply = replyNoticeMessage($this->company)->id;
+
+    expect(CompanyActions::run($this->company, new ErasePerson($contact))->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    expect(Outbound::message($this->company, $reply)->status)->toBe(OutboundStatus::Withdrawn)
+        ->and(replyNoticeTexts($this->company))->toBe([REPLY_NOTICE_TOLD]);
 });
 
 it('stažení „mluvím jen já“ po zařazení: řemeslník má kartu s odpovědí, „nedošla“ nedostane', function () {

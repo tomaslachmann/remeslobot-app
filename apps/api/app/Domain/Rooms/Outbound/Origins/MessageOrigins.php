@@ -54,6 +54,16 @@ final class MessageOrigins extends NamedRegistry
     }
 
     /**
+     * Původy zpráv, které jsou textem řemeslníka ({@see MessageOrigin::writtenByTradesman()}).
+     *
+     * @return list<string>
+     */
+    public function tradesmanWritten(): array
+    {
+        return $this->namesWhere(fn (MessageOrigin $origin) => $origin->writtenByTradesman());
+    }
+
+    /**
      * @param  callable(MessageOrigin): bool  $filter
      * @return list<string>
      */

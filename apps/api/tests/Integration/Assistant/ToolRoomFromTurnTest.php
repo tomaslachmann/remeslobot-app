@@ -52,7 +52,7 @@ const TOOL_ARGUMENTS = [
     // Zákazníka a místnost dává tah; začátek jen vybere domluvený termín zákazníka místnosti, `job_id` jeho zakázku (#1605).
     'cancel_agreed_time' => ['job_id', 'starts_at'],
     // Jen režim řemeslníka (#1602): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.
-    'cancel_appointment' => ['appointment_id', 'claims', 'said', 'text'],
+    'cancel_appointment' => ['appointment_id', 'said', 'text'],
     'cancel_calendar_entry' => ['entry_id'],
     // Jen režim řemeslníka (#1544): náklad ověří kód ve firmě tahu (RLS), místnost ani zákazníka neurčuje.
     'cancel_cost' => ['cost_id', 'restore'],
@@ -136,11 +136,13 @@ const TOOL_ARGUMENTS = [
     // Rozhovor i porada (#1634): přístup patří členovi; v rozhovoru je to řemeslník tahu, v poradě `user_id` aktivního člena
     // firmy tahu ze složky (cizího odmítne akce). Žádný zákazník ani místnost; karta jde do rozhovoru toho člena.
     'offer_access' => ['access', 'text', 'user_id'],
-    'offer_appointment' => ['claims', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
+    'offer_appointment' => ['job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
     // Čtecí nabídka čtyř dvojic jméno a hlas (#1649): bez argumentů.
     'offer_assistant_pairs' => [],
     // Jen režim řemeslníka (#1992): člověka určí volání, místnost jeho zapsaný kontakt, ne model.
     'open_person_room' => ['name', 'person_id'],
+    // Jen režim řemeslníka (#323): účet řemeslníka tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'propose_account_deletion' => ['with_export'],
     // Jen režim řemeslníka (#1651): krátké jméno, iniciála a pády jména řemeslníka; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
     'propose_account_name_forms' => ['accusative', 'dative', 'genitive', 'initial', 'instrumental', 'short_name'],
     // Jen režim řemeslníka (#1557, #1558): účet firmy tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
@@ -152,7 +154,7 @@ const TOOL_ARGUMENTS = [
     // Jen Hlídač (#352): termíny srážky jsou ID agregátů ve firmě tahu, žádné ID místnosti; karta jde na subjekt tahu.
     'propose_collision_resolution' => ['appointment_id', 'other_appointment_id', 'other_time', 'other_time.ends_at', 'other_time.starts_at', 'reason'],
     // Jen režim řemeslníka (#1474): údaje vlastní firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
-    'propose_company_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'dic', 'name', 'register_ico', 'registry_entry', 'vat_payer'],
+    'propose_company_details' => ['address', 'address.building_number', 'address.city', 'address.country', 'address.postal_code', 'address.street', 'dic', 'ico', 'name', 'register_ico', 'registry_entry', 'vat_payer'],
     // Jen režim řemeslníka (#54): zakázku ověří kód ve firmě tahu, fakturu hledá jen mezi doklady té zakázky, bez ní mezi
     // doklady zákazníka z `person_id` (#1904); osoba je zákazník dokladů; karta jde do rozhovoru tahu a vystaví až
     // řemeslník po schválení s podpisem.
@@ -217,7 +219,7 @@ const TOOL_ARGUMENTS = [
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['channel', 'claims', 'text', 'waiting_reply_stands'],
     // Jen režim řemeslníka (#1601): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.
-    'reschedule_appointment' => ['appointment_id', 'claims', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
+    'reschedule_appointment' => ['appointment_id', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said', 'text'],
     // Jen režim řemeslníka (#1512): doklad ověří kód ve firmě tahu, osoba je zákazník dokladu, kanál jen z registru; místnost žádná.
     'resend_document' => ['channel', 'document_id'],
     // Jen Hlídač (#199): `message_id` najde kód jen v místnosti tahu a jen nad čekajícím úsudkem; zákazníka dává místnost.
@@ -275,7 +277,7 @@ const TOOL_ARGUMENTS = [
     // Jen Hlídač (#1281): vlastní text bez tvrzení; místnost a zákazník jsou ze složky subjektu tahu. Oblast (#260) jen
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka. Odkaz na
     // dohodu (#1219) jako u šablony.
-    'write_customer' => ['agreement_id', 'channel', 'name', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'topic', 'tradesman_message_ids'],
+    'write_customer' => ['agreement_id', 'channel', 'name', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'topic'],
 ];
 
 /**

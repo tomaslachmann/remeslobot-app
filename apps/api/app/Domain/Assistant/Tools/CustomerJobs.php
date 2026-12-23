@@ -87,6 +87,19 @@ final readonly class CustomerJobs
         return $job === null || $this->underReview([$job])->contains($job->id) ? null : $job;
     }
 
+    /**
+     * Kam se k zákazníkovi může jet: ověřená místa realizace jeho otevřených zakázek. `null` = místo se neví: zakázka ho
+     * nemá, nebo jich zákazník nemá právě jednu, takže není jasné, ke které se na termín ptá (jako `list_free_slots`).
+     *
+     * @return non-empty-list<string|null>
+     */
+    public function placeIds(string $personId): array
+    {
+        $places = array_map(fn (Job $job): ?string => $job->site()?->placeId, $this->openJobs($personId));
+
+        return count($places) === 1 ? $places : [null, ...$places];
+    }
+
     /** @return array{id: string, title: string, status: string, has_address: bool} */
     public static function facts(Job $job): array
     {

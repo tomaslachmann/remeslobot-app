@@ -27,11 +27,12 @@ use Illuminate\Database\Eloquent\Collection;
  *
  * Zpráv jsou tisíce, proto oba soubory jdou na disk po dávkách ({@see RecordsFile::chunks()}).
  *
- * Výmaz člověka (#296) zprávy z databáze zatím nemaže, proto je vynechá tahle část: všechno z jeho místnosti, co psal
- * jinam, co se týká jeho zakázky, a odpovědi na to.
- * TODO(#1569): až zprávy a místnosti smaže krok výmazu, {@see self::withoutErased()} i podmínka u místností odsud
- * zmizí. Výmaz má taky zahodit hotové a rozdělané archivy firmy, jinak v nich jeho texty zůstanou až do konce
- * platnosti (24 hodin). Zprávu vymazaného v místnosti bez člověka (skryté číslo) odsud poznat nejde, ke člověku ji nic neváže.
+ * Výmaz člověka (#296) smaže zprávy z jeho místnosti a v cizí místnosti nahradí text jeho zpráv a odpovědí na ně
+ * (krok `rooms`). Tahle část je vynechá úplně, i zprávy k jeho zakázce v místnosti někoho jiného, které výmaz nemění.
+ * TODO(#1569): až bude rozhodnuto o zprávách k jeho zakázce (`job_id` dnes nic nezapisuje) a pravidlo bude jedno v kroku
+ * výmazu, {@see self::withoutErased()} i podmínka u místností odsud zmizí. Výmaz má taky zahodit hotové a rozdělané
+ * archivy firmy, jinak v nich jeho texty zůstanou až do konce platnosti (24 hodin). Zprávu vymazaného v místnosti bez
+ * člověka (skryté číslo) odsud poznat nejde, ke člověku ji nic neváže.
  */
 final readonly class MessagesPart implements ExportPart
 {

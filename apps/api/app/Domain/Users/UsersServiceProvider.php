@@ -12,6 +12,8 @@ use App\Domain\Users\Consents\Consents;
 use App\Domain\Users\Consents\Terms\TermsConsent;
 use App\Domain\Users\Console\PruneSignInRecordsCommand;
 use App\Domain\Users\Console\RecordLegalTextsCommand;
+use App\Domain\Users\Deletion\AccountDeletionChanged;
+use App\Domain\Users\Deletion\EmailAccountDeletion;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\PrivacyNotice\PrivacyNotice;
 use App\Domain\Users\LegalDocuments\PublishedTexts;
@@ -22,6 +24,7 @@ use App\Domain\Users\Methods\Google\GoogleMethod;
 use App\Domain\Users\Methods\Phone\PhoneMethod;
 use App\Domain\Users\Methods\SignInMethods;
 use App\Domain\Users\Signatures\DeviceSignatures;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 /** Modul uživatelů: přihlášení, tokeny, zařízení, souhlasy (#13), právní dokumenty (#176), rod účtu (#992) a pády jména účtu (#1060). */
@@ -62,6 +65,7 @@ final class UsersServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Event::listen(AccountDeletionChanged::class, EmailAccountDeletion::class);
         if ($this->app->runningInConsole()) {
             $this->commands([PruneSignInRecordsCommand::class]);
         }

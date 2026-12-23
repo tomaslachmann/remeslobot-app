@@ -17,8 +17,8 @@ use LogicException;
  * Sloučení člověka `from_person_id` do `into_person_id` (#1110), zapisuje ho jen {@see MergePersons}.
  * Starý záznam zůstane a čtení přes jeho ID vede na výsledný záznam ({@see self::currentId()}).
  *
- * TODO(#1570): redakce vstupů po výmazu člověka použije i jeho stará ID ({@see self::mergedInto()}): `action_invocations.input.personId`
- * (`NamePerson`, `RecordPersonNameForms`) a ostatní záznamy nesou ID, které člověk měl v době zápisu.
+ * Redakce vstupů po výmazu člověka (#1570) proto bere i jeho stará ID ({@see self::mergedInto()}): záznamy příkazů
+ * (`NamePerson`, `RecordPersonNameForms` a další) nesou ID, které člověk měl v době zápisu.
  *
  * Čtecí cesty sloučené lidi vynechají ({@see self::withoutMerged()}: hledání podle jména, výpis pro přiřazení místnosti,
  * kandidáti návrhu přiřazení, diktování, Šuplík) nebo přesměrují ({@see self::currentId()}: ID z výsledku nástroje

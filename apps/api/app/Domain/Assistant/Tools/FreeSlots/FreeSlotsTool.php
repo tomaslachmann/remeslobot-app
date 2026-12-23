@@ -30,6 +30,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\HomeBase\HomeBase;
 use App\Domain\Company\Membership;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\LocalDate;
@@ -82,6 +83,9 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         TravelDestination::NO_ADDRESS => 'zakázka zákazníka nemá adresu, kde se bude pracovat.',
         TravelDestination::UNVERIFIED_ADDRESS => 'adresu zakázky se nepodařilo ověřit na mapě.',
     ];
+
+    /** Fakt k oknům zkráceným o cestu na minuty (zakladatel 22. 12. 2026: pracovní doba je včetně cesty). */
+    public const string EVEN_TIMES = 'Okna jsou kvůli cestě na minuty přesně. Zákazníkovi neříkej celé okno ani čas typu 8:35, nabídni mu kulaté časy uvnitř okna, třeba 8:45 nebo 9:00.';
 
     private const string JOB_ID_SCHEMA = '{"type":["string","null"],"description":"Otevřená zakázka zákazníka, ke které se na termín ptá (z open_jobs v kontextu nebo z list_open_jobs). Nutné, jen když jich má víc: podle její adresy se počítá dojezd."}';
 
@@ -162,7 +166,8 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             'minutes' => $free->minutes,
             'travel' => self::travel($travelled->coverage, $destination->reason),
             'home_travel' => HomeTravelFact::of($travelled->home),
-            'windows' => array_map(fn (TravelledWindow $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes)->id, ...IsoTimeRange::toFieldsIn($window->during, $timezone), ...self::drive($window)], $travelled->windows),
+            ...(self::uneven($travelled->windows) ? ['times_hint' => self::EVEN_TIMES] : []),
+            'windows' => array_map(fn (TravelledWindow $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes, WindowLegs::around($legs, $window->during)?->basis($destination->placeId, $home))->id, ...IsoTimeRange::toFieldsIn($window->during, $timezone), ...self::drive($window)], $travelled->windows),
         ]);
     }
 
@@ -203,6 +208,17 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         };
     }
 
+    /**
+     * Začíná nebo končí některé okno zkrácené o cestu mimo celou čtvrthodinu?
+     *
+     * @param  list<TravelledWindow>  $windows
+     */
+    private static function uneven(array $windows): bool
+    {
+        return array_any($windows, fn (TravelledWindow $window): bool => array_filter($window->drive) !== []
+            && ($window->during->start->getTimestamp() % 900 !== 0 || $window->during->end->getTimestamp() % 900 !== 0));
+    }
+
     /** @return array<string, int|null> minuty dojezdu u okna pod jmény, která zná věta `travel` */
     private static function drive(TravelledWindow $window): array
     {
@@ -238,6 +254,6 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             return ToolOutcome::error(self::CALENDAR_UNKNOWN);
         }
 
-        return [$company, $worker, $free, app(DayNeighbours::class)->of($worker, $free->windows, $timezone, $except), Membership::activeFor($worker)?->homeBase()];
+        return [$company, $worker, $free, app(DayNeighbours::class)->of($worker, $free->windows, $timezone, DayNeighbours::ownOffers(RoomCustomer::of($run->turn->subjectId))), Membership::activeFor($worker)?->homeBase()];
     }
 }

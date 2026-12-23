@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -25,7 +26,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * Třída rizika podle rozhodnutí zakladatele 25. 11. 2026 v #1574 (stav se mění rovnou, s krokem v deníku, který jde
  * vrátit, bez karty): volná za uživatele. Zákazník stav nemění (hranice #1574), proto i `CustomerNever`.
  */
-final readonly class OverrideJobStatus implements ConcernsCustomer, CustomerNever, ExpectsVersion, FreeForUser
+final readonly class OverrideJobStatus implements ConcernsCustomer, CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {
     public function __construct(
         public string $jobId,
@@ -34,6 +35,11 @@ final readonly class OverrideJobStatus implements ConcernsCustomer, CustomerNeve
         public ?CloseReason $closeReason = null,
         public ?string $closeNote = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['closeNote'];
+    }
 
     public function customerId(): string
     {

@@ -26,7 +26,7 @@ use Carbon\CarbonImmutable;
  * Řádek nese jméno události, kdo ji způsobil (`by`, druh aktéra), důvod z payloadu, je-li, a u změny, která je zprávou pro
  * řemeslníka, i větu „kdo a na kdy“ ({@see ChangeNotices}; o té mu řekne myšlení, #231): krok řemeslníka
  * větu o zákazníkovi nedostane. Změna, o které řemeslník už dostal oznámení od kódu, protože její podnět stráž zahodila
- * nebo sloučila ({@see SkippedChangeNotice}), nese `tradesman_notified` (review #1344 L2). Domluva, kterou řemeslník zapsal
+ * nebo sloučila ({@see SkippedChangeNotice}), nebo protože ji Bára udělala sama podle dohody a hned mu to řekla (uvolnění nepotvrzeného termínu, #231), nese `tradesman_notified` (review #1344 L2). Domluva, kterou řemeslník zapsal
  * mimo aplikaci, nese `agreed_outside_app` ({@see AgreedOutsideApp}, #1598): zákazník termín zná. Kód text nečte, jen vybírá pole. Událost, nad kterou se Bára nezamýšlí (typ pro ni nemá
  * subjekt podnětu, třeba uvolnění po vráceném přiřazení), ve složce není: o té nemá komu nic říct (review #1329 L3).
  * Složka firmy ho nemá: termíny firmy jsou v její části termínů.
@@ -63,7 +63,7 @@ final readonly class AppointmentChanges implements ObservationSource
             },
         ));
         $texts = $this->notices->textsOf($events);
-        $notified = $this->skipped->notified(array_values(array_filter($events, fn (StoredEvent $event) => isset($texts[$event->id]))));
+        $notified = $this->skipped->notified($events);
 
         return array_map(function (StoredEvent $event) use ($timezone, $texts, $notified): array {
             $reason = $event->payload['reason'] ?? null;

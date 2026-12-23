@@ -32,7 +32,8 @@ use LogicException;
  * druhý termín karty, takže návrh nezmění termín jiného zákazníka mimo schválení. Karta přestane platit, když se
  * kterýkoli z obou termínů změní (stáhne ji `StaleQuestions` podle `appointment_id`/`version`
  * a `other_appointment_id`/`other_version`). Řemeslník smí odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí
- * ({@see AnsweredBySentence}, #1809).
+ * ({@see AnsweredBySentence}, #1809). Ptá se i s povolením oblasti termínů
+ * ({@see CommandCall::$askedDespiteAgreement}).
  */
 final readonly class CollisionResolutionContent extends QuestionContentModule implements AnsweredBySentence
 {
@@ -208,6 +209,6 @@ final readonly class CollisionResolutionContent extends QuestionContentModule im
         $command = PayloadFields::object($payload, 'command', $code);
         PayloadSchema::only($command, self::call([], []), $code);
 
-        return new CommandCall(PayloadFields::text($command, 'type', $code), PayloadFields::object($command, 'input', $code));
+        return new CommandCall(PayloadFields::text($command, 'type', $code), PayloadFields::object($command, 'input', $code), askedDespiteAgreement: true);
     }
 }

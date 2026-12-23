@@ -28,7 +28,9 @@ use Tests\Support\Proposals;
  * | registr IČO nevede | karta „IČO: nic → …“ s podpisem; bez podpisu se nic nezapíše, s podpisem je IČO u firmy |
  * | registr IČO později povede | denní běh nabídne převzetí údajů |
  * | registr IČO vede, subjekt zanikl, registr neodpovídá, IČO nemá platný tvar | karta nevznikne a model ví proč |
- * | firma z registru mění IČO na nové | věta o zápisu z registru se nepřenese, vlastní text řemeslníka zůstane |
+ * | firma z registru (i s ručně opraveným sídlem) mění IČO na nové | karta ukáže, že DIČ a plátcovství původního subjektu končí; co Bára pošle, platí |
+ * | ručně řečená firma opravuje IČO | DIČ a plátcovství zůstanou |
+ * | věta o zápisu a nové IČO | věta o zápisu z registru se nepřenese, vlastní text řemeslníka zůstane |
  */
 
 uses(CleanDatabase::class);
@@ -98,4 +100,17 @@ it('s novým IČO se věta o zápisu z registru nepřenese, vlastní text řemes
 })->with([
     'z registru' => ['register', 'Změnit údaje firmy? Mění se IČO: 11111119 → 08812349; zápis v rejstříku: Zapsán u ÚMČ Praha 6. → nic.'],
     'vlastní text' => ['manual', 'Změnit údaje firmy? Mění se IČO: 11111119 → 08812349.'],
+]);
+
+it('s novým IČO firmy z registru karta ukáže, co se s DIČ a plátcovstvím stane', function (array $company, array $sent, string $expected) {
+    ($this->seedCompany)(['ico' => Businesses::LHOTA, 'dic' => 'CZ7801011234', 'vat_payer' => true, 'details_confirmed_at' => now(), ...$company]);
+
+    ($this->propose)(['ico' => Businesses::PRAGUE, ...$sent]);
+
+    expect(($this->cards)()[0]['text'])->toBe('Změnit údaje firmy? Mění se IČO: 11111119 → 08812349'.$expected);
+})->with([
+    'údaje z registru' => [['details_source' => 'register'], [], '; DIČ: CZ7801011234 → nic; plátcovství DPH: plátce → neplátce.'],
+    'z registru s ručně opraveným údajem' => [['details_source' => 'manual', 'legal_form' => '101'], [], '; DIČ: CZ7801011234 → nic; plátcovství DPH: plátce → neplátce.'],
+    'řemeslník řekl nové DIČ a že je plátce' => [['details_source' => 'register'], ['dic' => 'CZ7801011235', 'vat_payer' => true], '; DIČ: CZ7801011234 → CZ7801011235.'],
+    'ručně řečená firma' => [['details_source' => 'manual'], [], '.'],
 ]);

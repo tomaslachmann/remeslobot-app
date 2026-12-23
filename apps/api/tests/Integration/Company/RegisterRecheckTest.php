@@ -247,6 +247,22 @@ it('když registr neodpovídá, běh skončí bez chyby a další běh kartu zal
     expect(($this->cards)())->toHaveCount(1)->and(($this->cards)($second))->toHaveCount(1);
 });
 
+it('firma, na kterou se registr neptal, výpadky za sebou nepřeruší', function () {
+    foreach ([Businesses::LHOTA, Businesses::LHOTA, Businesses::PRAGUE, Businesses::LHOTA, Businesses::LHOTA, Businesses::LHOTA, Businesses::LHOTA] as $number => $ico) {
+        $company = Companies::create("Novák instalace {$number}");
+        ($this->told)($ico, $company, Proposals::tradesman($company));
+    }
+    // Pražská firma má kartu, takže další běh se na ni neptá.
+    Businesses::fake()->add(Businesses::prague());
+    ($this->recheck)();
+    Businesses::fake()->unavailable();
+    $this->lookups = 0;
+
+    ($this->recheck)();
+
+    expect($this->lookups)->toBe(5);
+});
+
 it('jedno IČO, na které registr odpovídá nečekaně, nezablokuje firmy za ním a mezi dotazy je prodleva', function () {
     ($this->told)();
     $second = Companies::create('Novák instalace');

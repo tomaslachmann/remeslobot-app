@@ -38,7 +38,8 @@ final readonly class RegisterRecheck
     public function __construct(private RegisterSearch $register, private Proposals $proposals) {}
 
     /**
-     * Zeptá se registru na IČO firmy a nabídne převzetí. `true`, když karta vznikla nebo k témuž stavu firmy už vznikla.
+     * Zeptá se registru na IČO firmy a nabídne převzetí. `true`, když registr odpověděl (i že IČO nevede); `false`, když se ho
+     * neptala, protože firma nečeká nebo nabídku už má.
      *
      * @throws RegisterRejected registr neodpovídá ({@see RegisterRejected::UNAVAILABLE}); jestli dávka pokračuje, rozhodne volající
      */
@@ -54,18 +55,19 @@ final readonly class RegisterRecheck
         try {
             $business = $this->register->registered($ico);
         } catch (RegisterRejected $rejected) {
-            return $rejected->reasonCode === RegisterRejected::UNAVAILABLE ? throw $rejected : false;
+            return $rejected->reasonCode === RegisterRejected::UNAVAILABLE ? throw $rejected : true;
         } catch (InvalidIco) {
             return false;
         }
 
         $payload = ['command' => ['type' => SetCompanyDetailsFromRegisterCommand::NAME, 'input' => SetCompanyDetailsFromRegisterCommand::input($version, $business)]];
         try {
-            return $this->proposals->raise(Actor::assistantFor($companyId, $owner), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $owner, $payload, $key))->ok();
+            $this->proposals->raise(Actor::assistantFor($companyId, $owner), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $owner, $payload, $key));
         } catch (IdempotencyKeyConflict) {
             // Nabídka k tomuto stavu firmy už vznikla nad jinými údaji (registr se mezitím změnil).
-            return true;
         }
+
+        return true;
     }
 
     /**

@@ -42,8 +42,8 @@ final class RecheckRegisterCommand extends Command
             foreach ($companies as $row) {
                 $after = $row->company_id;
                 try {
-                    $recheck->offer($after);
-                    $outages = 0;
+                    // Výpadky za sebou přeruší jen skutečná odpověď registru, ne firma, na kterou se neptal.
+                    $outages = $recheck->offer($after) ? 0 : $outages;
                 } catch (RegisterRejected) {
                     if (++$outages === self::MAX_OUTAGES) {
                         $this->warn('Registr neodpovídá, zbytek firem počká na další běh.');

@@ -215,8 +215,11 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
             throw new Rejection('address_incomplete', 'Sídlo pošli celé, chybí: '.implode(', ', $missing).'.');
         }
         $ico = is_string($call->input['ico'] ?? null) ? Ico::parse($call->input['ico'])->value : $company->ico;
-        // Věta o zápisu z registru patří původnímu subjektu, k jinému IČO nepřejde.
-        $registryEntry = $ico !== $company->ico && $company->registry_entry_source === DetailsSource::Register ? null : $company->registry_entry;
+        // Údaje z registru patří původnímu subjektu, k jinému IČO nepřejdou: co Bára nepošle, karta ukáže jako smazané
+        // (review #2267 S1). Ruční oprava jednoho údaje popis subjektu z registru nechává, proto nestačí zdroj údajů.
+        $newSubject = $ico !== $company->ico;
+        $leavesRegistered = $newSubject && ($company->details_source === DetailsSource::Register || $company->legal_form !== null || $company->legal_form_name !== null);
+        $registryEntry = $newSubject && $company->registry_entry_source === DetailsSource::Register ? null : $company->registry_entry;
 
         return SetCompanyDetailsCommand::input(
             $company->version,
@@ -225,8 +228,8 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
                 ? new BusinessAddress($part('street'), $part('building_number'), $part('city'), $part('postal_code'), $part('country'))
                 : new BusinessAddress($company->address_street, $company->address_building_number, $company->address_city, $company->address_postal_code, $company->address_country),
             $ico,
-            $sent('dic', $company->dic),
-            is_bool($call->input['vat_payer'] ?? null) ? $call->input['vat_payer'] : $company->vat_payer,
+            $sent('dic', $leavesRegistered ? null : $company->dic),
+            is_bool($call->input['vat_payer'] ?? null) ? $call->input['vat_payer'] : ! $leavesRegistered && $company->vat_payer,
             $sent('registry_entry', $registryEntry),
         );
     }

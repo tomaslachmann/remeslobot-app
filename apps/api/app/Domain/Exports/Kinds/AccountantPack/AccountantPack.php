@@ -8,6 +8,7 @@ use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKind;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackClaim;
+use App\Domain\Exports\Messages\PackGaps;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
@@ -18,7 +19,7 @@ use LogicException;
  * Balík pro účetní za měsíc (CONTEXT: Balík pro účetní, #301): vystavené doklady s PDF a ISDOC a jejich tabulka
  * ({@see PackDocumentsPart}), tabulka nákladů s fotkami účtenek ({@see PackCostsPart}). Měsíc bez dokladů i nákladů
  * balík nemá, budoucí měsíc také ne; za běžící měsíc vznikne a oznámení, karta poslání i e-mail řeknou, že úplný není
- * ({@see self::beforeMonthEnd()}). Co v balíku chybí, říká {@see PackGaps}.
+ * ({@see PackClaim::$beforeMonthEnd}). Co v balíku chybí, říká {@see PackGaps}.
  */
 final readonly class AccountantPack implements ExportKind
 {
@@ -68,7 +69,7 @@ final readonly class AccountantPack implements ExportKind
     public function readyText(CompanyExport $export): string
     {
         $month = self::monthOf($export);
-        $early = CompanyContext::run($export->company_id, fn (): bool => self::beforeMonthEnd($export));
+        $early = CompanyContext::run($export->company_id, fn (): bool => PackClaim::of($export)->beforeMonthEnd);
 
         return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Stáhnout si ho můžeš 24 hodin.'
             .($early ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
@@ -78,18 +79,6 @@ final readonly class AccountantPack implements ExportKind
     public function failedText(CompanyExport $export): string
     {
         return 'Balík pro účetní za '.PackClaim::spoken(self::monthOf($export)).' se nepodařilo připravit. Zkus to prosím znovu.';
-    }
-
-    /** Vznikl balík dřív, než jeho měsíc skončil (den v pásmu firmy), takže nemusí nést celý měsíc? Volá se ve firmě exportu. */
-    public static function beforeMonthEnd(CompanyExport $export): bool
-    {
-        return Company::current()->timezone->localDate($export->created_at)->compare(self::next(self::monthOf($export))) < 0;
-    }
-
-    /** Balík ze {@see self::beforeMonthEnd()}, jehož měsíc už skončil: neposílá se, sestaví se nový. Volá se ve firmě exportu. */
-    public static function outdated(CompanyExport $export): bool
-    {
-        return self::beforeMonthEnd($export) && Company::current()->today()->compare(self::next(self::monthOf($export))) >= 0;
     }
 
     /** První den měsíce po měsíci `$month`. */

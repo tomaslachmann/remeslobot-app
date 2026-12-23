@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Exports\CompanyExport;
+use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
@@ -218,8 +219,8 @@ it('balík za běžící měsíc to řekne a po konci měsíce se místo „už 
     ($this->agree)('do_and_tell');
     $november = ['month' => '2026-11'];
 
-    expect(($this->say)($november))->toBe([CardByAgreement::REPORTED.' '.SendAccountantPackCommand::BEFORE_MONTH_END, false])
-        ->and(($this->cards)()[0]->payload['text'])->toEndWith(' dní. '.SendAccountantPackCommand::BEFORE_MONTH_END)
+    expect(($this->say)($november))->toBe([CardByAgreement::REPORTED.' '.PackClaim::BEFORE_MONTH_END, false])
+        ->and(($this->cards)()[0]->payload['text'])->toEndWith(' dní. '.PackClaim::BEFORE_MONTH_END)
         ->and(($this->emails)())->toHaveCount(1);
 
     $this->day = '2026-12-01';

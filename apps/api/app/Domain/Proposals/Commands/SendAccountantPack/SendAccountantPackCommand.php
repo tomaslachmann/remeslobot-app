@@ -81,9 +81,6 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
 
     private const string TEXT = 'Poslat balík pro účetní za %s na %s (%s)? Odkaz v e-mailu bude platit %d dní.';
 
-    /** Balík vznikl před koncem svého měsíce; platí i po něm. */
-    public const string BEFORE_MONTH_END = 'Balík vznikl před koncem měsíce, je v něm jen to, co bylo do té doby zapsané.';
-
     private const string INCOMPLETE = ' Něco v balíku chybí, seznam je v něm přiložený.';
 
     public function __construct(
@@ -121,7 +118,7 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
         $pack = PackClaim::of($export);
 
         return sprintf(self::TEXT, $pack->spokenMonth(), $address, $person->display_name ?? 'bez jména', PackLink::VALID_DAYS)
-            .($pack->beforeMonthEnd ? ' '.self::BEFORE_MONTH_END : '')
+            .($pack->beforeMonthEnd ? ' '.PackClaim::BEFORE_MONTH_END : '')
             .($pack->incomplete ? self::INCOMPLETE : '');
     }
 

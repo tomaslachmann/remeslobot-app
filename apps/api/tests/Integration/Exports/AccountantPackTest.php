@@ -15,7 +15,7 @@ use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\Exports\Kinds\AccountantPack\CsvFile;
-use App\Domain\Exports\Kinds\AccountantPack\PackGaps;
+use App\Domain\Exports\Messages\PackGaps;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\People\Actions\ErasePerson;

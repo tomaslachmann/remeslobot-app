@@ -1,11 +1,13 @@
 <?php
 
-namespace App\Domain\Exports\Kinds\AccountantPack;
+namespace App\Domain\Exports\Messages;
 
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\Text\CostText;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
 use App\Domain\Exports\CompanyExport;
+use App\Domain\Exports\Kinds\AccountantPack\PackCostsPart;
+use App\Domain\Exports\Kinds\AccountantPack\PackItems;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;

@@ -22,10 +22,9 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
-use App\Domain\Exports\Kinds\AccountantPack\PackGaps;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackClaim;
+use App\Domain\Exports\Messages\PackGaps;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
@@ -47,7 +46,7 @@ use InvalidArgumentException;
  *
  * Účetní je člověk s rolí účetní; je-li jich víc, vybere řemeslník. Balík, který už odešel, se znovu nepošle; na výslovné
  * přání (`rebuild`) se sestaví nový. Balík z doby před koncem měsíce, který už skončil, úplný není: místo něj se sestaví nový,
- * i když už odešel ({@see AccountantPack::outdated()}). Co v balíku chybí, nese výsledek jako fakt ({@see PackGaps}).
+ * i když už odešel ({@see PackClaim::outdated()}). Co v balíku chybí, nese výsledek jako fakt ({@see PackGaps}).
  * Jen v režimu řemeslník.
  */
 final readonly class SendAccountantPackTool implements TurnTool
@@ -187,7 +186,7 @@ final readonly class SendAccountantPackTool implements TurnTool
             $gaps = PackGaps::of($pack);
 
             return [
-                ...($outcome->waitingCardId === null && AccountantPack::beforeMonthEnd($pack) ? [SendAccountantPackCommand::BEFORE_MONTH_END] : []),
+                ...($outcome->waitingCardId === null && PackClaim::of($pack)->beforeMonthEnd ? [PackClaim::BEFORE_MONTH_END] : []),
                 ...($gaps === [] ? [] : [sprintf(self::GAPS, implode('; ', $gaps))]),
             ];
         });
@@ -211,7 +210,7 @@ final readonly class SendAccountantPackTool implements TurnTool
         $email = $command->addressOf($accountant);
         $pack = CompanyExport::newest(ExportKinds::ACCOUNTANT, (string) $month->firstOfMonth());
         $rebuild = ($call->input['rebuild'] ?? false) === true;
-        $outdated = $pack !== null && AccountantPack::outdated($pack);
+        $outdated = $pack !== null && PackClaim::outdated($pack);
         if ($pack !== null && ! $rebuild && ! $outdated) {
             SharePack::assertNotSent($pack->id);
         }

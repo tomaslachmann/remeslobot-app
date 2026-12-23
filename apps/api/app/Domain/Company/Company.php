@@ -48,6 +48,7 @@ use LogicException;
  * @property string|null $mode_reason důvod úsporného režimu ({@see ReducedModeReason}), jen v něm
  * @property CompanyMode|null $previous_mode stav před úsporným režimem, do kterého se firma vrátí
  * @property CarbonImmutable|null $mode_reason_at od kdy důvod úsporného režimu platí
+ * @property array<string, string>|null $held_mode_reasons další platné důvody úsporného režimu a od kdy (#320)
  * @property int $version
  */
 final class Company extends Model
@@ -119,6 +120,7 @@ final class Company extends Model
             'mode' => CompanyMode::class,
             'previous_mode' => CompanyMode::class,
             'mode_reason_at' => 'immutable_datetime',
+            'held_mode_reasons' => 'array',
             'details_source' => DetailsSource::class,
             'registry_entry_source' => DetailsSource::class,
             'details_confirmed_at' => 'immutable_datetime',

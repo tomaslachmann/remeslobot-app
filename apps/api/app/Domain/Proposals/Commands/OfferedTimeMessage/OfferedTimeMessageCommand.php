@@ -9,6 +9,7 @@ use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\TradesmanMessage\TradesmanMessageStep;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Time\IsoTimeRange;
+use Carbon\CarbonImmutable;
 
 /**
  * Zpráva zákazníkovi s nabídnutým časem (#1599, cesta „zeptej se ho“): druhý krok řetězu karty `offer_appointment`,
@@ -19,6 +20,10 @@ use App\Support\Time\IsoTimeRange;
  * ({@see OfferedTimeMessages}) najde termín zakázky čekající na zákazníka s tímto začátkem a složí text z jeho
  * tvrzení; jen když vyjde přesně text z karty, zpráva odejde, jinak krok vrátí `claims_changed` jako odpověď,
  * jejíž tvrzení přestala platit. Port se bere z kontejneru až tady: sahá na scoped služby.
+ *
+ * Za schválený text připojí kód větu, dokdy termín potvrdit (#231; zakladatel 23. 12. 2026: „Větu se lhůtou doplní systém
+ * při odeslání (Doporučeno)“): lhůta vzniká až podržením, na kartě proto ještě není a karta ji jen ohlásí. Zpráva, která
+ * v noci čeká na ráno, nese větu, jen když lhůta ráno ještě poběží.
  */
 final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
 {
@@ -52,6 +57,17 @@ final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
         if (IsoTimeRange::instant($input['starts_at']) === null) {
             throw new Rejection(self::CODE, 'Začátek nabídnutého času potřebuje ISO 8601 s posunem.');
         }
+    }
+
+    protected function outgoingText(ApprovedCommand $command): string
+    {
+        /** @var array{job_id: string, starts_at: string, draft: string, text: string} $input ověřený vstup */
+        $input = $command->input;
+        $startsAt = IsoTimeRange::instant($input['starts_at']);
+        $deadline = $startsAt === null ? null
+            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::followUpMorning($command->companyId) ?? CarbonImmutable::now());
+
+        return $deadline === null ? $input['text'] : "{$input['text']}\n{$deadline}";
     }
 
     protected function refusal(ApprovedCommand $command): ?string

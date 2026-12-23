@@ -8,8 +8,6 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\TradesmanMessage\TradesmanMessageStep;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rooms\Outbound\ApprovedReply;
-use App\Domain\Rooms\Outbound\Morning\MorningSend;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
 
@@ -66,9 +64,8 @@ final readonly class OfferedTimeMessageCommand extends TradesmanMessageStep
         /** @var array{job_id: string, starts_at: string, draft: string, text: string} $input ověřený vstup */
         $input = $command->input;
         $startsAt = IsoTimeRange::instant($input['starts_at']);
-        $sentAt = app(MorningSend::class)->forCompany($command->companyId, ApprovedReply::WINDOW) ?? CarbonImmutable::now();
         $deadline = $startsAt === null ? null
-            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, $sentAt);
+            : app(OfferedTimeMessages::class)->deadlineSentence($command->companyId, $input['job_id'], $startsAt, CustomerReplyCommand::followUpMorning($command->companyId) ?? CarbonImmutable::now());
 
         return $deadline === null ? $input['text'] : "{$input['text']}\n{$deadline}";
     }

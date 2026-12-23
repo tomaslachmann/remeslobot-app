@@ -104,7 +104,7 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
             $command->payloadHash,
             $command->subject,
             self::reply(['text' => $this->outgoingText($command)]),
-            [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpWaits($command->companyId)],
+            [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpMorning($command->companyId) !== null],
             $command->idempotencyKey,
             $command->signature,
         ));

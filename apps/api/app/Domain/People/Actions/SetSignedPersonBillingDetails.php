@@ -6,7 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
-use App\Domain\Actions\ForgettableInput;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
@@ -21,15 +21,21 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
  * kartu (jako `ConfirmSignedCompanyDetails`). Zápis je týž jako {@see SetPersonBillingDetails}, ověřený podpis mu jde
  * v kontextu.
  *
- * Vstup nese tytéž osobní údaje jako nepodepsaný zápis, proto taky {@see ForgettableInput} (TODO(#296)).
+ * Vstup nese tytéž osobní údaje jako nepodepsaný zápis, proto taky {@see PersonalInput}; zpráva souhlasu nese
+ * otisk karty s těmi údaji.
  */
-final readonly class SetSignedPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, ForgettableInput, RequiresSignature, WithoutArea
+final readonly class SetSignedPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, PersonalInput, RequiresSignature, WithoutArea
 {
     public int $expectedVersion;
 
     private function __construct(public SetPersonBillingDetails $change, public string $approvedMessage)
     {
         $this->expectedVersion = $change->expectedVersion;
+    }
+
+    public static function personalInput(): array
+    {
+        return ['change', 'approvedMessage'];
     }
 
     /** Údaje ověřil modul příkazu, zprávu souhlasu dá schválená karta; zvenku ji předat nejde. */

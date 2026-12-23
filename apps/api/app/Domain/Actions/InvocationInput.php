@@ -100,17 +100,22 @@ final class InvocationInput
      * Redakce při výmazu člověka (#1570): ve vstupech záznamů typu `$type` u vlastníka běžící akce nahradí pole
      * {@see PersonalInput::personalInput()} hodnotou `null`. Ostatní pole, výsledek i důvod zůstávají. Záznam se pozná
      * podle ID věci, které nese: ve vstupu (`$byInput`, vlastnost akce => ID) nebo ve výsledku (`$byResult`, klíč
-     * výsledku => ID); stačí jedna shoda. Platí pro každý výsledek příkazu, i odmítnutý a rozpracovaný pokus. ID se
+     * výsledku => ID); stačí jedna shoda. Pole uvnitř vložené akce se píše s tečkou (`change.personId`). Platí pro každý výsledek příkazu, i odmítnutý a rozpracovaný pokus. ID se
      * porovnávají malými písmeny (ID od modelu, jako v {@see InvocationHistory}).
      *
      * Opakování původního příkazu se stejným klíčem pak skončí `IdempotencyKeyConflict` (vstup už nesedí), jako
      * u {@see self::clear()}.
      *
+     * `$result` jmenuje pole výsledku, která nesou tytéž údaje (jméno před změnou); nahradí se taky `null`, chybějící se
+     * nepřidá. `$unlinked` přidá odmítnuté pokusy, jejichž výsledek nemá žádný z klíčů `$byResult`: nic neprovedly
+     * a nejde z nich poznat, čí údaje nesou, stejně jako u {@see self::clear()}.
+     *
      * @param  class-string<PersonalInput>  $type
      * @param  array<string, list<string>>  $byInput
      * @param  array<string, list<string>>  $byResult
+     * @param  list<string>  $result
      */
-    public static function redact(ActionContext $context, string $type, array $byInput, array $byResult = []): void
+    public static function redact(ActionContext $context, string $type, array $byInput, array $byResult = [], array $result = [], bool $unlinked = false): void
     {
         $owner = Owner::of($context->actor);
         $redacted = Jsonb::encode(array_fill_keys($type::personalInput(), null));
@@ -120,16 +125,22 @@ final class InvocationInput
         $ids = [];
         foreach (['input' => $byInput, 'result' => $byResult] as $column => $references) {
             foreach ($references as $key => $things) {
-                $which[] = "lower({$column}->>cast(? as text)) = any(cast(? as text[]))";
-                array_push($ids, $key, '{'.implode(',', array_map(strtolower(...), $things)).'}');
+                $which[] = "lower({$column}#>>cast(? as text[])) = any(cast(? as text[]))";
+                array_push($ids, '{'.str_replace('.', ',', $key).'}', '{'.implode(',', array_map(strtolower(...), $things)).'}');
             }
         }
+        if ($unlinked) {
+            $which[] = 'outcome = any(cast(? as text[])) and not jsonb_exists_any(result, cast(? as text[]))';
+            array_push($ids, '{'.implode(',', self::rejected()).'}', '{'.implode(',', array_keys($byResult)).'}');
+        }
+        // Jen pole, která výsledek má: odmítnutý pokus je nemá a jeho výsledek se nemění.
+        $kept = "result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb)";
 
         // Už redigované záznamy nechá být: další výmaz jim nepřepisuje `updated_at`.
         DB::update(
-            "update {$owner->invocationTable} set input = input || cast(? as jsonb), updated_at = ?
+            "update {$owner->invocationTable} set input = input || cast(? as jsonb), result = {$kept}, updated_at = ?
                 where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).')',
-            [$redacted, now(), $owner->id, $type, $redacted, ...$ids],
+            [$redacted, '{'.implode(',', $result).'}', now(), $owner->id, $type, $redacted, ...$ids],
         );
     }
 

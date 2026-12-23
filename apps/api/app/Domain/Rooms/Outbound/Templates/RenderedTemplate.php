@@ -7,6 +7,7 @@ use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\OutboundContent;
+use App\Domain\Rooms\Outbound\TemplateWordings\TemplateWordings;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -45,7 +46,8 @@ final readonly class RenderedTemplate implements OutboundContent
      */
     public function text(AssistantPersona $persona): string
     {
-        return $this->template->text($this->claims, $persona);
+        // Šablona se zněním schváleným firmou (#56) ho použije místo výchozího; hodnoty jsou v obou z tvrzení.
+        return app(TemplateWordings::class)->text($this->template, $this->claims, $persona);
     }
 
     public function allowedWhenSilent(): bool

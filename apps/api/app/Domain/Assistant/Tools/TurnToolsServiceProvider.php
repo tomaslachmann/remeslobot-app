@@ -80,6 +80,7 @@ use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\ProposeRuleTemplates\ProposeRuleTemplatesTool;
 use App\Domain\Assistant\Tools\ProposeTradeAndRegion\ProposeTradeAndRegionTool;
 use App\Domain\Assistant\Tools\ProposeTradesmanAddress\ProposeTradesmanAddressTool;
+use App\Domain\Assistant\Tools\ProposeTemplateWording\ProposeTemplateWordingTool;
 use App\Domain\Assistant\Tools\ProposeTradesmanSalutation\ProposeTradesmanSalutationTool;
 use App\Domain\Assistant\Tools\ProposeWorkingHours\ProposeWorkingHoursTool;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
@@ -251,6 +252,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeAccountNameFormsTool::class,
             DevicesTool::class,
             ProposeDeviceSignOutTool::class,
+            ProposeTemplateWordingTool::class,
             ProposeTradesmanSalutationTool::class,
             ProposeRuleTemplatesTool::class,
             OfferAccessTool::class,

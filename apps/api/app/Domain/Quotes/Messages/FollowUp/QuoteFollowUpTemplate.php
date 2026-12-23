@@ -75,14 +75,23 @@ final readonly class QuoteFollowUpTemplate extends MessageTemplate
         return 'připomenutí nabídky';
     }
 
-    public function text(TemplateClaims $claims, AssistantPersona $persona): string
+    /** Znění smí firma nahradit vlastním (tykání, #56); pozdrav a oznámení AI přidá až převzetí k odeslání (#720). */
+    public function pattern(): string
+    {
+        return 'Připomínám {quote}{validity}. Když k ní máte otázky, napište mi. Najdete ji tady a můžete ji tam rovnou přijmout: {link}';
+    }
+
+    /** `validity` je celá vedlejší věta i s čárkou („, která platí do 5. ledna“), u nabídky bez platnosti prázdná. */
+    public function slots(TemplateClaims $claims, AssistantPersona $persona): array
     {
         $claim = $claims->get(QuoteMessageClaim::class);
         $until = $claim->spokenUntil();
-        $until = $until === null ? '' : ", která platí do {$until}";
-        $url = PortalMessageLink::PLACEHOLDER;
 
-        // Pozdrav a oznámení AI přidá až převzetí k odeslání (#720).
-        return "Připomínám {$claim->spokenQuote()}{$until}. Když k ní máte otázky, napište mi. Najdete ji tady a můžete ji tam rovnou přijmout: {$url}";
+        return ['quote' => $claim->spokenQuote(), 'validity' => $until === null ? '' : ", která platí do {$until}", 'link' => PortalMessageLink::PLACEHOLDER];
+    }
+
+    public function text(TemplateClaims $claims, AssistantPersona $persona): string
+    {
+        return self::fill($this->pattern(), $this->slots($claims, $persona));
     }
 }

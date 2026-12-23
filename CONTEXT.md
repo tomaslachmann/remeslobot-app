@@ -893,6 +893,11 @@ Pevně daná zpráva zákazníkovi: potvrzení, urgence, upomínka, předání (
 _Kód_: MessageTemplate (modul šablony, `area()`: oblast, `null` = neutrální), TemplateArea (oblast samostatnosti šablony), MessageTemplates (registr, `render(template_id, tvrzení)`), RenderedTemplate (šablona vykreslená s tvrzeními, obsah odchozí zprávy), TemplateClaim (tvrzení pro šablonu: typovaná hodnota ze záznamu)
 _Avoid_: šablona (bez přívlastku je to šablona oboru)
 
+**Znění šablony**:
+Text šablony zprávy v tónu firmy (tykání, „připomínka“ místo „upomínka“). Parťák šablonu do tónu řemeslníka převede jednou, řemeslník vidí celé znění na kartě a schválí ho; od té chvíle je to údaj firmy a kód do něj za běhu jen dosazuje hodnoty z tvrzení na zástupná místa, model do něj nezasahuje. Kód tón nečte, hlídá jen, že znění nese stejná zástupná místa jako výchozí. Firma bez schváleného znění má výchozí znění šablony.
+_Kód_: TemplateWording (schválené znění firmy), TemplateWordings (skládá text ze znění a hodnot), `MessageTemplate::pattern()` (výchozí znění se zástupnými místy)
+_Avoid_: tón jako přepínač nebo seznam možností
+
 **Předání**:
 Parťák řekne zákazníkovi, že věc vyřeší řemeslník sám, a řemeslníkovi ji pošle jako otázku: kdo co chtěl, co se mělo stát a proč to parťák nedokončil.
 _Kód_: Handoff

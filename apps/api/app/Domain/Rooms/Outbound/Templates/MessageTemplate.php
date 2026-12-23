@@ -7,6 +7,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Links\MessageLink;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Rooms\Outbound\TemplateWordings\TemplateWordings;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\Named;
@@ -45,6 +46,37 @@ abstract readonly class MessageTemplate implements Named
 
     /** Text zprávy bez oznámení AI a bez pozdravu: obojí přidá až převzetí k odeslání (ADR 0033, #720). */
     abstract public function text(TemplateClaims $claims, AssistantPersona $persona): string;
+
+    /**
+     * Výchozí znění se zástupnými místy `{jméno}`, když šablona připouští znění schválené firmou (tón, #56;
+     * {@see TemplateWordings}); `null` = text je jen z kódu. Šablona se vzorem skládá i svůj {@see text()} z něj
+     * ({@see fill()}), ať výchozí a schválené znění dosazují tytéž hodnoty.
+     */
+    public function pattern(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Hodnoty zástupných míst vzoru z tvrzení, klíč je jméno místa bez závorek. Hodnota je hotový kus textu od kódu
+     * (částka, datum, i celá vedlejší věta, která někdy chybí); znění firmy ji jen obklopí slovy.
+     *
+     * @return array<string, string>
+     */
+    public function slots(TemplateClaims $claims, AssistantPersona $persona): array
+    {
+        return [];
+    }
+
+    /**
+     * Znění `$wording` s dosazenými hodnotami zástupných míst.
+     *
+     * @param  array<string, string>  $slots
+     */
+    final public static function fill(string $wording, array $slots): string
+    {
+        return strtr($wording, array_combine(array_map(fn (string $name): string => '{'.$name.'}', array_keys($slots)), array_values($slots)));
+    }
 
     /**
      * Oblast samostatnosti slibující šablony ({@see TemplateArea}), `null` = neutrální šablona (CONTEXT: Šablona zprávy;

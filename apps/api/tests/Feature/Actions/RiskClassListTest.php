@@ -354,6 +354,8 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\RefuseOutbound' => $free,
         'App\Domain\Rooms\Outbound\Settings\SetInitiationWindow' => $always,
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
+        // Znění šablony zprávy (#56): nastavení firmy po souhlasu řemeslníka, zákazník ho nezmění nikdy.
+        'App\Domain\Rooms\Outbound\TemplateWordings\SetTemplateWording' => $settings,
         'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
         // Povolení peněz s podpisem (#1617): změna vlastních pravidel parťáka vždy na potvrzení, podpis přidá druhou třídu.

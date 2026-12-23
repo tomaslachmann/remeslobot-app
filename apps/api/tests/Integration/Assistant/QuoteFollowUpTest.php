@@ -46,6 +46,7 @@ use App\Domain\Quotes\Rechecks\StillAwaiting\QuoteStillAwaitingRecheck;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
+use App\Domain\Rooms\Outbound\TemplateWordings\SetTemplateWording;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Units\Unit;
@@ -218,6 +219,18 @@ it('čekající nabídka: Bára připomene částku, platnost a týž odkaz; zpr
         ->and($sent->status)->toBe(OutboundStatus::Sent)
         ->and($sent->body)->toEndWith(FOLLOW_UP_TEXT)
         ->and([$queued->claims, (new QuoteFollowUpSubject)->of($queued)])->toBe([null, 'Připomenutí nabídky'])
+        ->and(array_filter($model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose !== Prompt::PURPOSE_TURN))->toBe([]);
+});
+
+it('firma schválila vlastní znění (tykání): připomenutí odejde v něm, s týmiž hodnotami z tvrzení a bez modelu (#56)', function () {
+    $informal = 'Připomínám {quote}{validity}. Když k ní máš otázky, napiš mi. Najdeš ji tady a můžeš ji tam rovnou přijmout: {link}';
+    expect(CompanyActions::run($this->company, new SetTemplateWording(QuoteFollowUpTemplate::NAME, $informal))->ok())->toBeTrue();
+    $quote = followUpQuote($this->company, $this->job, $this->novak);
+
+    $model = followUpThought($this->company, $this->job, $quote);
+    [$queued] = followUps($this->company, $this->room);
+
+    expect($queued->body)->toEndWith('Připomínám nabídku na 7 000 Kč, která platí do 5. prosince. Když k ní máš otázky, napiš mi. Najdeš ji tady a můžeš ji tam rovnou přijmout: [odkaz do portálu]')
         ->and(array_filter($model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose !== Prompt::PURPOSE_TURN))->toBe([]);
 });
 

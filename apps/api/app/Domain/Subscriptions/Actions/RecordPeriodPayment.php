@@ -14,6 +14,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
+use App\Domain\Subscriptions\Arrears\Arrears;
 use App\Domain\Subscriptions\Arrears\ArrearsNotices;
 use App\Domain\Subscriptions\Events\PeriodPaid;
 use App\Domain\Subscriptions\Gateways\PaymentGateway;
@@ -30,7 +31,7 @@ use Carbon\CarbonImmutable;
  * TODO(#321): doplatek nad minuty v ceně tuhle kontrolu rozšíří. Minuty nemění: jsou měsíční i při roční platbě a jejich měsíc vede
  * `minutes_month_start`.
  *
- * Platba novější než neprošlá platba ukončí její lhůty a firmu, kterou kvůli ní převedl do úsporného režimu
+ * Platba novější než neprošlá platba ukončí její lhůty, starší jen když prodlouží zaplacené období; firmu, kterou kvůli ní převedl do úsporného režimu
  * {@see RestrictUnpaid}, vrátí mezi platící (#320). Jiný stav firmy nemění: zkušební firma zůstane zkušební a tvrdý strop útraty platí dál.
  * TODO(#316): totéž pro firmu v úsporném režimu po konci zkušebního období.
  *
@@ -78,15 +79,14 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
         $start = ($runningUntil ?? $paidAt)->setTimezone($timezone->name);
         $end = $period->endsAt($start);
 
-        // Starší platba, jejíž webhook přišel až po neprošlé platbě, za ni nezaplatila.
-        $settled = $subscription->payment_failed_at?->greaterThan($paidAt) !== true;
         AggregateVersion::advance($subscription, $subscription->version);
-        $subscription->update([
+        $subscription->fill([
             'paid_period_start' => $runningUntil === null ? $start : $subscription->paid_period_start,
             'paid_period_end' => $end,
             'last_paid_at' => $paidAt->max($subscription->last_paid_at ?? $paidAt),
-            ...($settled ? ['payment_failed_at' => null, 'unpaid_since' => null] : []),
         ]);
+        $cleared = $this->clearArrears($subscription, $paidAt);
+        $subscription->save();
         $context->record(PeriodPaid::class, $subscription->id, [
             'gateway' => $this->gateway,
             'billing_period' => $period->name(),
@@ -97,8 +97,29 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
             'version' => $subscription->version,
         ]);
 
-        $restored = $settled && SwitchReducedMode::leave(ArrearsNotices::REASON, to: CompanyMode::Active)->handle($context)['switched'] === true;
+        $restored = $cleared && SwitchReducedMode::leave(ArrearsNotices::REASON, to: CompanyMode::Active)->handle($context)['switched'] === true;
 
         return ['restored' => $restored, 'version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
+    }
+
+    /**
+     * Ukončí běžící lhůty, když pro ně po platbě není důvod. Platba starší než neprošlá platba, jejíž webhook přišel až
+     * po ní, za ni nezaplatila: jen když prodloužila zaplacené období, začne nezaplacení znovu až po jeho konci.
+     */
+    private function clearArrears(Subscription $subscription, CarbonImmutable $paidAt): bool
+    {
+        $unpaid = $subscription->unpaid_since;
+        if ($unpaid === null || $subscription->payment_failed_at?->greaterThan($paidAt) !== true) {
+            $subscription->fill(['payment_failed_at' => null, 'unpaid_since' => null, 'arrears_notified_at' => null]);
+
+            return true;
+        }
+        $since = Arrears::unpaidSince($subscription, $unpaid);
+        if ($since->equalTo($unpaid)) {
+            return false;
+        }
+        $subscription->fill(['unpaid_since' => $since, 'arrears_notified_at' => null]);
+
+        return true;
     }
 }

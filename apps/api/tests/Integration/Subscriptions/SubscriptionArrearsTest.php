@@ -6,10 +6,13 @@ use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
+use App\Domain\Subscriptions\Actions\RecordArrearsNotice;
 use App\Domain\Subscriptions\Actions\RecordFailedPayment;
 use App\Domain\Subscriptions\Actions\RestrictUnpaid;
+use App\Domain\Subscriptions\Arrears\Notices\ArrearsNoticeKinds;
 use App\Domain\Subscriptions\Gateways\Fake\FakeGateway;
 use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
+use App\Domain\Subscriptions\Periods\Year\YearlyBilling;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event;
@@ -27,21 +30,24 @@ use Tests\Support\Outbound;
 use Tests\Support\Subscriptions;
 
 /*
- * Neprošlá platba předplatného (#320, šev 1): podepsaný webhook fake poskytovatele začne lhůty 14 + 14 dní (zakladatel
- * 5. 11. 2026), hodinový příkaz řemeslníka upozorní a po lhůtách firmu převede do úsporného režimu, přijatá platba ji vrátí.
+ * Neprošlá platba předplatného (#320, šev 1): podepsaný webhook fake poskytovatele a upozornění začnou lhůty 7 + 7 dní
+ * (zakladatel 23. 12. 2026: „Kratší: 7 + 7 dní“), hodinový příkaz řemeslníka upozorní a po lhůtách firmu převede do úsporného režimu, přijatá platba ji vrátí.
  */
 
 uses(CleanDatabase::class);
 
-const ARREARS_FAILED = 'Platba předplatného neprošla. Zaplať předplatné prosím do 15. března. Když platba nepřijde, od 29. března budu zákazníkům jen potvrzovat příjem zpráv a předávat ti je. Domluvené termíny platí dál.';
+const ARREARS_FAILED = 'Platba předplatného neprošla. Zaplať předplatné prosím do 8. března. Když platba nepřijde, od 15. března budu zákazníkům jen potvrzovat příjem zpráv a předávat ti je. Domluvené termíny platí dál.';
 
-const ARREARS_FAILED_FORMAL = 'Platba předplatného neprošla. Zaplaťte předplatné prosím do 15. března. Když platba nepřijde, od 29. března budu zákazníkům jen potvrzovat příjem zpráv a předávat vám je. Domluvené termíny platí dál.';
+const ARREARS_FAILED_FORMAL = 'Platba předplatného neprošla. Zaplaťte předplatné prosím do 8. března. Když platba nepřijde, od 15. března budu zákazníkům jen potvrzovat příjem zpráv a předávat vám je. Domluvené termíny platí dál.';
 
-const ARREARS_OVERDUE = 'Předplatné pořád není zaplacené, i když mělo být do 15. března. Když platba nepřijde, od 29. března budu zákazníkům jen potvrzovat příjem zpráv a předávat ti je. Domluvené termíny platí dál.';
+const ARREARS_OVERDUE = 'Předplatné pořád není zaplacené, i když mělo být do 8. března. Když platba nepřijde, od 15. března budu zákazníkům jen potvrzovat příjem zpráv a předávat ti je. Domluvené termíny platí dál.';
 
 const ARREARS_RESTRICTED = 'Předplatné není zaplacené, takže zákazníkům teď jen potvrdím příjem zpráv a předám ti je. Domluvené termíny platí dál. Jakmile platba přijde, pojedu zase naplno.';
 
 const ARREARS_RESTORED = 'Platba předplatného přišla, díky. Zákazníkům zase odpovídám naplno.';
+
+/** Rok předplatného s DPH v haléřích. */
+const ARREARS_YEAR = 603_790;
 
 beforeEach(function () {
     Subscriptions::payments();
@@ -104,6 +110,14 @@ function arrearsRun(string $local): void
     test()->artisan('subscriptions:unpaid')->assertSuccessful();
 }
 
+/** Neprošlá platba 1. 3., upozornění do hodiny a po lhůtách 15. 3. v 10:00 úsporný režim. */
+function arrearsRestricted(): void
+{
+    arrearsFail('2027-03-01 09:00');
+    arrearsRun('2027-03-01 10:00');
+    arrearsRun('2027-03-15 10:00');
+}
+
 /** @return array{CompanyMode, string|null} */
 function arrearsMode(?Company $company = null): array
 {
@@ -133,22 +147,24 @@ it('neprošlá platba začne lhůty, stav firmy nezmění a každý člen dostan
         ->and(arrearsTexts())->toBe([ARREARS_FAILED])
         ->and(arrearsTexts($colleague->id))->toBe([ARREARS_FAILED_FORMAL])
         ->and(array_column(CompanyActions::events($this->company, 'subscription.payment_failed'), 'payload'))
-        ->toEqual([['gateway' => 'fake', 'due_on' => '2027-03-15', 'restricted_from' => '2027-03-29', 'version' => 2]]);
+        ->toEqual([['gateway' => 'fake', 'unpaid_since' => '2027-03-01', 'version' => 2]])
+        ->and(array_column(CompanyActions::events($this->company, 'subscription.arrears_notified'), 'payload'))
+        ->toEqual([['due_on' => '2027-03-08', 'restricted_from' => '2027-03-15', 'version' => 3]]);
 });
 
-it('po splatnosti přijde druhé upozornění a 14 dní po ní úsporný režim, vždy ve dnech firmy a jen jednou', function () {
+it('po splatnosti přijde druhé upozornění a 7 dní po ní úsporný režim, vždy ve dnech firmy a jen jednou', function () {
     arrearsFail('2027-03-01 09:00');
     arrearsRun('2027-03-01 10:00');
-    arrearsRun('2027-03-15 23:59');
+    arrearsRun('2027-03-08 23:59');
     expect(arrearsTexts())->toBe([ARREARS_FAILED]);
 
-    arrearsRun('2027-03-16 00:00');
-    arrearsRun('2027-03-28 23:59');
+    arrearsRun('2027-03-09 00:00');
+    arrearsRun('2027-03-14 23:59');
     expect(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_OVERDUE])
         ->and(arrearsMode())->toBe([CompanyMode::Active, null]);
 
-    arrearsRun('2027-03-29 00:00');
-    arrearsRun('2027-03-29 01:00');
+    arrearsRun('2027-03-15 00:00');
+    arrearsRun('2027-03-15 01:00');
     expect(arrearsMode())->toBe([CompanyMode::Reduced, 'payment_failed'])
         ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_OVERDUE, ARREARS_RESTRICTED])
         ->and(CompanyActions::events($this->company, 'company.reduced_mode_switched'))->toHaveCount(1);
@@ -173,15 +189,15 @@ it('opožděný webhook o neprošlé platbě čas po upozornění nezkrátí', f
     arrearsRun('2027-04-20 10:00');
 
     expect(arrearsMode())->toBe([CompanyMode::Active, null])
-        ->and(arrearsTexts()[0])->toContain('do 4. května', 'od 18. května');
+        ->and(arrearsTexts()[0])->toContain('do 27. dubna', 'od 4. května');
 });
 
 it('platba před koncem lhůt je ukončí a do úsporného režimu firma nepřejde', function () {
     arrearsFail('2027-03-01 09:00');
     arrearsRun('2027-03-01 10:00');
-    arrearsAt('2027-03-10 12:00');
-    arrearsPay('2027-03-10 12:00');
-    arrearsRun('2027-03-29 10:00');
+    arrearsAt('2027-03-05 12:00');
+    arrearsPay('2027-03-05 12:00');
+    arrearsRun('2027-03-15 10:00');
 
     expect(Subscriptions::of($this->company))->unpaid_since->toBeNull()->payment_failed_at->toBeNull()
         ->and(arrearsMode())->toBe([CompanyMode::Active, null])
@@ -190,28 +206,27 @@ it('platba před koncem lhůt je ukončí a do úsporného režimu firma nepřej
 
 it('po zaplacení se firma vrátí mezi platící, i ze zkušebního období, a opakovaný webhook nic nezdvojí', function (string $before) {
     DB::connection(Connections::OWNER)->table('companies')->where('id', $this->company->id)->update(['mode' => $before]);
-    arrearsFail('2027-03-01 09:00');
-    arrearsRun('2027-03-29 10:00');
+    arrearsRestricted();
     arrearsAt('2027-04-02 12:00');
     arrearsPay('2027-04-02 12:00');
     arrearsPay('2027-04-02 12:00');
     arrearsRun('2027-04-02 13:00');
 
     expect(arrearsMode())->toBe([CompanyMode::Active, null])
-        ->and(arrearsTexts())->toBe([ARREARS_RESTRICTED, ARREARS_RESTORED])
+        ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_RESTRICTED, ARREARS_RESTORED])
         ->and(array_column(array_column(CompanyActions::events($this->company, 'company.reduced_mode_switched'), 'payload'), 'mode'))->toBe(['reduced', 'active']);
 })->with(['active', 'trial']);
 
 it('další neprošlá platba po zaplacení začne nové lhůty', function () {
-    arrearsFail('2027-03-01 09:00');
-    arrearsRun('2027-03-29 10:00');
-    arrearsPay('2027-03-29 11:00');
+    arrearsRestricted();
+    arrearsPay('2027-03-15 11:00');
     arrearsAt('2027-04-29 12:00');
     arrearsFail('2027-04-29 11:30', 'pay_2');
-    arrearsRun('2027-05-26 10:00');
+    arrearsRun('2027-04-29 13:00');
+    arrearsRun('2027-05-12 10:00');
     expect(arrearsMode()[0])->toBe(CompanyMode::Active);
 
-    arrearsRun('2027-05-27 10:00');
+    arrearsRun('2027-05-13 10:00');
     expect(arrearsMode())->toBe([CompanyMode::Reduced, 'payment_failed']);
 });
 
@@ -224,11 +239,80 @@ it('hlášení o pokusu z doby před poslední platbou nic nezmění', function 
     expect(Subscriptions::of($this->company)->unpaid_since)->toBeNull();
 });
 
-it('platba starší než neprošlá platba, doručená až po ní, lhůty neukončí', function () {
+it('platba starší než neprošlá platba, která zaplacené období neprodlouží, lhůty nechá běžet', function () {
     arrearsFail('2027-03-01 09:00');
-    arrearsPay('2027-02-01 09:00', 'pay_0');
+    arrearsRun('2027-03-01 10:00');
+    arrearsPay('2027-01-20 09:00', 'pay_0');
+    arrearsRun('2027-03-15 10:00');
 
-    expect(Subscriptions::of($this->company)->unpaid_since)->not->toBeNull();
+    expect(arrearsMode())->toBe([CompanyMode::Reduced, 'payment_failed']);
+});
+
+it('zaplacený rok platí v kterémkoli pořadí webhooků: lhůty začnou až po jeho konci', function (bool $paidFirst) {
+    $year = arrearsBody(FakeGateway::PAID, '2027-03-01 09:00', 'pay_year', ['billing_period' => YearlyBilling::NAME, 'amount' => ARREARS_YEAR]);
+    arrearsAt('2027-03-01 09:10');
+    if ($paidFirst) {
+        arrearsPost($year);
+    }
+    arrearsFail('2027-03-01 09:05');
+    arrearsRun('2027-03-01 10:00');
+    if (! $paidFirst) {
+        arrearsPost($year);
+    }
+    arrearsRun('2027-03-29 10:00');
+
+    $subscription = Subscriptions::of($this->company);
+    expect(arrearsMode())->toBe([CompanyMode::Active, null])
+        ->and($subscription->unpaid_since->equalTo($subscription->paid_period_end))->toBeTrue()
+        ->and($subscription->arrears_notified_at)->toBeNull();
+
+    arrearsRun('2028-03-01 10:00');
+    expect(implode(' ', arrearsTexts()))->toContain('do 8. března', 'od 15. března')
+        ->and(arrearsMode()[0])->toBe(CompanyMode::Active);
+})->with(['platba první' => true, 'neprošlá platba první' => false]);
+
+it('zaplacený rok doručený až v úsporném režimu firmu vrátí', function () {
+    arrearsRestricted();
+    arrearsPost(arrearsBody(FakeGateway::PAID, '2027-03-01 08:00', 'pay_year', ['billing_period' => YearlyBilling::NAME, 'amount' => ARREARS_YEAR]));
+    arrearsRun('2027-03-15 11:00');
+
+    expect(arrearsMode())->toBe([CompanyMode::Active, null])
+        ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_RESTRICTED, ARREARS_RESTORED]);
+});
+
+it('bez upozornění úsporný režim nezačne: po výpadku příkazu nejdřív upozorní a lhůty běží od něj', function () {
+    arrearsFail('2027-03-01 09:00');
+    arrearsAt('2027-04-20 10:00');
+    expect(CompanyActions::run($this->company, new RestrictUnpaid($this->subscriptionId))->data['switched'])->toBeFalse();
+
+    arrearsRun('2027-04-20 10:00');
+    arrearsRun('2027-05-03 23:59');
+    expect(arrearsMode())->toBe([CompanyMode::Active, null])
+        ->and(arrearsTexts()[0])->toContain('do 27. dubna', 'od 4. května');
+
+    arrearsRun('2027-05-04 00:00');
+    expect(arrearsMode())->toBe([CompanyMode::Reduced, 'payment_failed']);
+});
+
+it('upozornění, které nikdo nedostal, lhůty nespustí a další běh ho zopakuje', function () {
+    arrearsFail('2027-03-01 09:00');
+    arrearsAt('2027-03-01 10:00');
+    app()->instance(ArrearsNoticeKinds::class, new ArrearsNoticeKinds([]));
+    test()->artisan('subscriptions:unpaid')->assertFailed();
+    expect(Subscriptions::of($this->company)->arrears_notified_at)->toBeNull();
+    app()->forgetInstance(ArrearsNoticeKinds::class);
+
+    arrearsRun('2027-03-20 10:00');
+    expect(arrearsMode())->toBe([CompanyMode::Active, null])
+        ->and(arrearsTexts())->toHaveCount(1)
+        ->and(arrearsTexts()[0])->toContain('do 27. března', 'od 3. dubna');
+});
+
+it('firmu bez aktivního člena nikdo neupozorní, a proto do úsporného režimu nepřejde', function () {
+    DB::connection(Connections::OWNER)->table('memberships')->where('company_id', $this->company->id)->delete();
+    arrearsRestricted();
+
+    expect(arrearsMode())->toBe([CompanyMode::Active, null]);
 });
 
 it('lhůty začnou až po konci toho, co má firma zaplacené nebo zdarma', function (string $column) {
@@ -239,13 +323,14 @@ it('lhůty začnou až po konci toho, co má firma zaplacené nebo zdarma', func
     expect(arrearsTexts())->toBe([]);
 
     arrearsRun('2027-03-20 10:00');
-    expect(arrearsTexts()[0])->toContain('do 3. dubna', 'od 17. dubna');
+    expect(arrearsTexts()[0])->toContain('do 27. března', 'od 3. dubna');
 })->with(['paid_period_end', 'trial_ends_at']);
 
 it('převod po platbě zapsané těsně předtím nic nezmění', function () {
     arrearsFail('2027-03-01 09:00');
-    arrearsAt('2027-03-29 10:00');
-    arrearsPay('2027-03-29 09:59');
+    arrearsRun('2027-03-01 10:00');
+    arrearsAt('2027-03-15 10:00');
+    arrearsPay('2027-03-15 09:59');
 
     expect(CompanyActions::run($this->company, new RestrictUnpaid($this->subscriptionId))->data['switched'])->toBeFalse()
         ->and(arrearsMode()[0])->toBe(CompanyMode::Active);
@@ -253,7 +338,8 @@ it('převod po platbě zapsané těsně předtím nic nezmění', function () {
 
 it('převod před koncem lhůt nic nezmění', function () {
     arrearsFail('2027-03-01 09:00');
-    arrearsAt('2027-03-28 23:00');
+    arrearsRun('2027-03-01 10:00');
+    arrearsAt('2027-03-14 23:00');
 
     expect(CompanyActions::run($this->company, new RestrictUnpaid($this->subscriptionId))->data['switched'])->toBeFalse();
 });
@@ -261,7 +347,7 @@ it('převod před koncem lhůt nic nezmění', function () {
 it('souběh platby s převodem do úsporného režimu nechá firmu platící', function () {
     // Procesy mají skutečný čas: lhůty posunuté tak, aby v něm už uplynuly.
     test()->travelBack();
-    DB::connection(Connections::OWNER)->table('subscriptions')->where('id', $this->subscriptionId)->update(['payment_failed_at' => now()->subDays(60), 'unpaid_since' => now()->subDays(60)]);
+    DB::connection(Connections::OWNER)->table('subscriptions')->where('id', $this->subscriptionId)->update(['payment_failed_at' => now()->subDays(60), 'unpaid_since' => now()->subDays(60), 'arrears_notified_at' => now()->subDays(60)]);
     $body = arrearsBody(FakeGateway::PAID, now()->toIso8601String());
     $boot = "Illuminate\\Support\\Facades\\DB::statement(\"set application_name = 'arrears_test'\"); config(['subscriptions.payments_enabled' => true, 'subscriptions.monthly_price' => 49900, 'subscriptions.fake_gateway_secret' => \$argv[1]]);";
     $pay = $boot.<<<'PHP'
@@ -295,18 +381,17 @@ it('souběh platby s převodem do úsporného režimu nechá firmu platící', f
 });
 
 it('ruční návrat provozovatelem příkaz nezruší a pozdější platba na něj naváže', function () {
-    arrearsFail('2027-03-01 09:00');
-    arrearsRun('2027-03-29 10:00');
+    arrearsRestricted();
     $leave = SwitchReducedMode::leave(PaymentFailedReason::NAME);
     expect(CompanyActions::run($this->company, $leave)->data['switched'])->toBeTrue();
 
-    arrearsRun('2027-03-29 11:00');
+    arrearsRun('2027-03-15 11:00');
     expect(arrearsMode())->toBe([CompanyMode::Active, null]);
 
-    arrearsPay('2027-03-29 11:00');
+    arrearsPay('2027-03-15 11:00');
     expect(CompanyActions::run($this->company, $leave)->data['switched'])->toBeFalse()
         ->and(arrearsMode())->toBe([CompanyMode::Active, null])
-        ->and(arrearsTexts())->toBe([ARREARS_RESTRICTED]);
+        ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_RESTRICTED]);
 });
 
 it('platba nezruší tvrdý strop útraty', function () {
@@ -320,22 +405,26 @@ it('platba nezruší tvrdý strop útraty', function () {
 });
 
 it('firmě nad tvrdým stropem útraty Bára po platbě neslíbí, že jede naplno', function () {
-    arrearsFail('2027-03-01 09:00');
-    arrearsRun('2027-03-29 10:00');
+    arrearsRestricted();
     CompanySpends::spentToday($this->company, 300);
-    arrearsPay('2027-03-29 10:00');
+    arrearsPay('2027-03-15 10:00');
 
     expect(arrearsMode())->toBe([CompanyMode::Active, null])
-        ->and(arrearsTexts())->toBe([ARREARS_RESTRICTED]);
+        ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_RESTRICTED]);
 });
 
 it('s vypnutými platbami příkaz neupozorní ani firmu nepřevede', function () {
     arrearsFail('2027-03-01 09:00');
     Subscriptions::payments(false);
     arrearsRun('2027-03-29 10:00');
-
     expect(arrearsMode())->toBe([CompanyMode::Active, null])
         ->and(arrearsTexts())->toBe([]);
+
+    // Po zapnutí nejdřív upozornění, ne rovnou úsporný režim.
+    Subscriptions::payments();
+    arrearsRun('2027-03-29 11:00');
+    expect(arrearsMode())->toBe([CompanyMode::Active, null])
+        ->and(arrearsTexts()[0])->toContain('do 5. dubna', 'od 12. dubna');
 });
 
 it('zpráva zákazníkovi zařazená před úsporným režimem z neprošlé platby odejde', function () {
@@ -357,8 +446,7 @@ it('neprošlá platba jedné firmy se druhé netýká', function () {
 
     arrearsPost(arrearsBody(FakeGateway::FAILED, '2027-03-01 09:00', overrides: ['subscription_id' => $otherSubscriptionId]));
     Log::shouldHaveReceived('critical')->once();
-    arrearsFail('2027-03-01 09:00');
-    arrearsRun('2027-03-29 10:00');
+    arrearsRestricted();
 
     expect(arrearsMode())->toBe([CompanyMode::Reduced, 'payment_failed'])
         ->and(arrearsMode($other))->toBe([CompanyMode::Active, null])
@@ -383,6 +471,7 @@ it('neprošlou platbu ani převod nezapíše řemeslník', function () {
     $actor = Actor::tradesman($this->company->id, $this->owner->id);
 
     expect(CompanyActions::run($this->company, new RecordFailedPayment($this->subscriptionId, 'fake', '2027-03-01T09:00:00+01:00'), actor: $actor)->rejectionCode(''))->toBe('system_required')
+        ->and(CompanyActions::run($this->company, new RecordArrearsNotice($this->subscriptionId), actor: $actor)->rejectionCode(''))->toBe('system_required')
         ->and(CompanyActions::run($this->company, new RestrictUnpaid($this->subscriptionId), actor: $actor)->rejectionCode(''))->toBe('system_required');
 });
 

@@ -83,8 +83,8 @@ _Kód_: paid period (`paid_period_start`, `paid_period_end`)
 _Avoid_: období platby (to je délka, ne zaplacený úsek)
 
 **Nezaplacené předplatné**:
-Platba předplatného neprošla a firmě běží lhůty: 14 dní splatnost a dalších 14 dní do úsporného režimu. Začínají nejdřív, když skončí, co má firma zaplacené nebo zdarma. Bára řekne řemeslníkovi předem, co se kdy stane; přijatá platba lhůty ukončí.
-_Kód_: Arrears (`payment_failed_at`, `unpaid_since`), PaymentFailed, RestrictUnpaid
+Platba předplatného neprošla a skončilo, co měla firma zaplacené nebo zdarma. Bára řekne řemeslníkovi, co se kdy stane, a od toho upozornění běží lhůty: 7 dní splatnost a dalších 7 dní do úsporného režimu. Přijatá platba lhůty ukončí.
+_Kód_: Arrears (`payment_failed_at`, `unpaid_since`, `arrears_notified_at`), PaymentFailed, RestrictUnpaid
 _Avoid_: dluh, faktura po splatnosti (to je zákazníkova faktura)
 
 **Poskytovatel plateb**:

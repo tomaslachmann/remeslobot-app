@@ -7,11 +7,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Neprošlá platba předplatného (#320): kdy neprošla (`payment_failed_at`), od kdy běží lhůty
- * (`unpaid_since`) a kdy byla poslední přijatá platba (`last_paid_at`), podle které se pozná opožděné
- * hlášení o neprošlé platbě.
+ * Neprošlá platba předplatného (#320): kdy neprošla (`payment_failed_at`), od kdy kvůli ní není zaplaceno
+ * (`unpaid_since`), kdy firma dostala první upozornění, od kterého běží lhůty (`arrears_notified_at`), a kdy byla
+ * poslední přijatá platba (`last_paid_at`), podle které se pozná opožděné hlášení o neprošlé platbě.
  *
- * Plánovač hledá firmy s běžícími lhůtami napříč firmami, proto úzká funkce `security definer`, která
+ * Plánovač hledá firmy s nezaplaceným předplatným napříč firmami, proto úzká funkce `security definer`, která
  * vrací jen ID firem; zbytek čte příkaz v kontextu firmy.
  */
 return new class extends Migration
@@ -22,8 +22,10 @@ return new class extends Migration
             $table->timestampTz('last_paid_at')->nullable();
             $table->timestampTz('payment_failed_at')->nullable();
             $table->timestampTz('unpaid_since')->nullable();
+            $table->timestampTz('arrears_notified_at')->nullable();
         });
         DB::statement('alter table subscriptions add constraint subscriptions_unpaid_check check ((payment_failed_at is null) = (unpaid_since is null))');
+        DB::statement('alter table subscriptions add constraint subscriptions_arrears_notified_check check (arrears_notified_at is null or (unpaid_since is not null and arrears_notified_at >= unpaid_since))');
 
         DB::statement(<<<'SQL'
             create function unpaid_companies(since_until timestamptz, after_id uuid, max_rows integer)
@@ -45,7 +47,8 @@ return new class extends Migration
     public function down(): void
     {
         DB::statement('drop function unpaid_companies(timestamptz, uuid, integer)');
+        DB::statement('alter table subscriptions drop constraint subscriptions_arrears_notified_check');
         DB::statement('alter table subscriptions drop constraint subscriptions_unpaid_check');
-        Schema::table('subscriptions', fn (Blueprint $table) => $table->dropColumn(['last_paid_at', 'payment_failed_at', 'unpaid_since']));
+        Schema::table('subscriptions', fn (Blueprint $table) => $table->dropColumn(['last_paid_at', 'payment_failed_at', 'unpaid_since', 'arrears_notified_at']));
     }
 };

@@ -4,7 +4,14 @@ namespace App\Domain\Subscriptions;
 
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Subscriptions\Actions\StartSubscription;
+use App\Domain\Subscriptions\Arrears\Notices\ArrearsNotice;
+use App\Domain\Subscriptions\Arrears\Notices\ArrearsNoticeKinds;
+use App\Domain\Subscriptions\Arrears\Notices\Failed\FailedNotice;
+use App\Domain\Subscriptions\Arrears\Notices\Overdue\OverdueNotice;
+use App\Domain\Subscriptions\Arrears\Notices\Restored\RestoredNotice;
+use App\Domain\Subscriptions\Arrears\Notices\Restricted\RestrictedNotice;
 use App\Domain\Subscriptions\Arrears\UnpaidSubscriptionsCommand;
+use App\Domain\Subscriptions\Events\ArrearsNotified;
 use App\Domain\Subscriptions\Events\BillingPeriodChosen;
 use App\Domain\Subscriptions\Events\PaymentFailed;
 use App\Domain\Subscriptions\Events\PeriodPaid;
@@ -37,6 +44,9 @@ final class SubscriptionsServiceProvider extends ServiceProvider
 
     public const string BILLING_PERIODS = 'subscriptions.billing_periods';
 
+    /** Věty o nezaplaceném předplatném ({@see ArrearsNotice}). */
+    public const string ARREARS_NOTICES = 'subscriptions.arrears_notices';
+
     /** Tarif a období platby nové firmy ({@see StartSubscription::forNewCompany()}): jediný tarif, měsíční platba. */
     public const string DEFAULT_PLAN = AssistantPlan::NAME;
 
@@ -61,7 +71,10 @@ final class SubscriptionsServiceProvider extends ServiceProvider
         BillingPeriods::bind($this->app, self::BILLING_PERIODS);
         $this->app->bind(PricePointDraw::class, BalancedPricePointDraw::class);
 
-        $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class, PeriodPaid::class, PaymentFailed::class], EventsServiceProvider::TYPES);
+        $this->app->tag([FailedNotice::class, OverdueNotice::class, RestrictedNotice::class, RestoredNotice::class], self::ARREARS_NOTICES);
+        ArrearsNoticeKinds::bind($this->app, self::ARREARS_NOTICES);
+
+        $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class, PeriodPaid::class, PaymentFailed::class, ArrearsNotified::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

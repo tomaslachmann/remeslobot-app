@@ -18,9 +18,9 @@ use Throwable;
 
 /**
  * Každou hodinu projde firmy s neprošlou platbou předplatného (#320): po uplynutí lhůt ({@see Arrears}) firmu
- * převede do úsporného režimu a řekne jí, co platí ({@see ArrearsNotices}). S vypnutými platbami nedělá nic.
+ * převede do úsporného režimu a řekne jí, co platí ({@see ArrearsNotices}); lhůty běží až od upozornění. S vypnutými platbami nedělá nic.
  *
- * Převod má klíč jednoho nezaplacení, proběhne tedy jednou: když provozovatel firmu z úsporného režimu ručně
+ * Převod má klíč jedněch lhůt, proběhne tedy jednou: když provozovatel firmu z úsporného režimu ručně
  * pustí bez platby, další běh ji tam nevrátí. Selhání jedné firmy nahlásí a pokračuje další.
  */
 final class UnpaidSubscriptionsCommand extends Command
@@ -65,7 +65,7 @@ final class UnpaidSubscriptionsCommand extends Command
             $subscription = Subscription::query()->sole();
             $arrears = Arrears::of($subscription, $company->timezone);
 
-            return $arrears?->restricted($company->today()) === true ? [$subscription->id, $arrears->key($subscription->id)] : null;
+            return $arrears?->restricted($company->today()) === true ? [$subscription->id, $arrears->key()] : null;
         });
         if ($due === null) {
             return;

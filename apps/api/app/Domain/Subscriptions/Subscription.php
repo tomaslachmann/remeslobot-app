@@ -29,7 +29,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property CarbonImmutable|null $paid_period_end konec předplaceného období (vylučující)
  * @property CarbonImmutable|null $last_paid_at okamžik poslední přijaté platby
  * @property CarbonImmutable|null $payment_failed_at kdy platba neprošla; `null`, když žádná nečeká na zaplacení (#320)
- * @property CarbonImmutable|null $unpaid_since od kdy kvůli ní běží lhůty ({@see Arrears\Arrears})
+ * @property CarbonImmutable|null $unpaid_since od kdy kvůli ní není zaplaceno ({@see Arrears\Arrears::unpaidSince()})
+ * @property CarbonImmutable|null $arrears_notified_at první upozornění, od kterého běží lhůty ({@see Arrears\Arrears})
  * @property int $version
  */
 final class Subscription extends Model
@@ -55,6 +56,7 @@ final class Subscription extends Model
             'last_paid_at' => 'immutable_datetime',
             'payment_failed_at' => 'immutable_datetime',
             'unpaid_since' => 'immutable_datetime',
+            'arrears_notified_at' => 'immutable_datetime',
             'version' => 'integer',
         ];
     }

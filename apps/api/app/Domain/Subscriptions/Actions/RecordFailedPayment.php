@@ -16,15 +16,11 @@ use App\Domain\Subscriptions\Arrears\Arrears;
 use App\Domain\Subscriptions\Events\PaymentFailed;
 use App\Domain\Subscriptions\Subscription;
 use Carbon\CarbonImmutable;
-use LogicException;
 
 /**
- * Platba předplatného neprošla (#320): firmě začnou lhůty ({@see Arrears}). Stav firmy se nemění, do úsporného
- * režimu ji po upozornění převede až {@see RestrictUnpaid}.
- *
- * Lhůty běží nejdřív ode dneška (ne od okamžiku pokusu, ať opožděný webhook nezkrátí čas po upozornění)
- * a nikdy dřív, než skončí, co má firma zaplacené nebo zdarma. Další neúspěšný pokus lhůty neposune
- * a hlášení o pokusu z doby před poslední přijatou platbou nic nezmění.
+ * Platba předplatného neprošla (#320): zapíše, od kdy je předplatné nezaplacené ({@see Arrears::unpaidSince()}).
+ * Lhůty spustí až upozornění ({@see RecordArrearsNotice}) a do úsporného režimu firmu po nich převede
+ * {@see RestrictUnpaid}; stav firmy se tu nemění. Další neúspěšný pokus nic neposune a hlášení o pokusu z doby před poslední přijatou platbou nic nezmění.
  *
  * Je to fakt od poskytovatele jako {@see RecordPeriodPayment}: zapisuje ho jen systém z ověřeného webhooku.
  */
@@ -51,14 +47,12 @@ final readonly class RecordFailedPayment implements Action, AlwaysConfirm, Conce
             return ['recorded' => false, 'version' => $subscription->version];
         }
 
-        $since = $now->max($subscription->paid_period_end ?? $now)->max($subscription->trial_ends_at ?? $now);
+        $since = Arrears::unpaidSince($subscription, $now);
         AggregateVersion::advance($subscription, $subscription->version);
         $subscription->update(['payment_failed_at' => $failedAt, 'unpaid_since' => $since]);
-        $arrears = Arrears::of($subscription, Company::current()->timezone) ?? throw new LogicException('Neprošlá platba bez začátku lhůt.');
         $context->record(PaymentFailed::class, $subscription->id, [
             'gateway' => $this->gateway,
-            'due_on' => (string) $arrears->dueOn,
-            'restricted_from' => (string) $arrears->restrictedFrom,
+            'unpaid_since' => (string) Company::current()->timezone->localDate($since),
             'version' => $subscription->version,
         ]);
 

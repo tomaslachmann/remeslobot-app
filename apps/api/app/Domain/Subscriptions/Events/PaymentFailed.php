@@ -6,8 +6,8 @@ use App\Domain\Events\EventType;
 use App\Domain\Events\Schema\Field;
 
 /**
- * Platba předplatného neprošla a firmě začínají lhůty (#320): poskytovatel, den, do kterého má zaplatit, a den, od
- * kterého jinak přejde do úsporného režimu. Bez osobních a platebních údajů (ADR 0040).
+ * Platba předplatného neprošla (#320): poskytovatel a den, od kterého firma nemá zaplaceno. Lhůty začnou až
+ * upozorněním ({@see ArrearsNotified}). Bez osobních a platebních údajů (ADR 0040).
  */
 final class PaymentFailed implements EventType
 {
@@ -30,8 +30,7 @@ final class PaymentFailed implements EventType
     {
         return [
             'gateway' => Field::code(),
-            'due_on' => Field::date(),
-            'restricted_from' => Field::date(),
+            'unpaid_since' => Field::date(),
             'version' => Field::integer(),
         ];
     }

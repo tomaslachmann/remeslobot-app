@@ -33,9 +33,8 @@ use Closure;
  * u prvního výpadku geocodingu a po `routing.travel_lookup_budget` sekundách se na další místo,
  * ani na výchozí, už neptá, aby volání nedrželo rozhovor.
  *
- * TODO(#143): dojezdy zatím nebere podržení termínu, `AlternativeSlots::surveys()` ani jiné časy
- * po srážce, a `stillFree()` u tvrzení `free_window` ověřuje čas jen proti kalendáři: okno vydané
- * před změnou sousedního termínu tak projde se starým dojezdem.
+ * Volná okna zkracuje `list_free_slots` přímo; konkrétní časy (scénář, podržení, jiné časy) bere {@see ReachableTimes}.
+ * TODO(#143), díl 2: řešení srážky, `suggest_other_time`, `alternative_slots`, omluva se dvěma časy a portál zákazníka.
  */
 final readonly class WindowTravel
 {

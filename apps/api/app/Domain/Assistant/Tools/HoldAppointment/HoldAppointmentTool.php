@@ -10,11 +10,11 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Appointments\Appointment;
-use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Appointments\Booking\OfferedTimes;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Parties\Parties;
+use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
@@ -71,7 +71,7 @@ use LogicException;
  * Obnovené volání, které poptávku už založilo, ji dostane ze sdíleného místa zpět, ne jako otevřenou zakázku.
  *
  * Srážky a čas, který podržet nejde: nástroj vrátí modelu fakta s volnými časy, které podržet jde
- * ({@see AlternativeSlots}) a model je zákazníkovi nabídne; žádná nová pravidla (#345).
+ * i s cestou řemeslníka ({@see ReachableTimes}, #143), a model je zákazníkovi nabídne; žádná nová pravidla (#345).
  *
  * Termín, který podržení rovnou domluvilo, zákazníkovi řekne Bára tvrzením `accepted_time` bez karty (#1790), jiný
  * domluvený termín tvrzením `appointment` (#628); dokud čeká na
@@ -87,6 +87,9 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
 
     /** Událost u řemeslníka pro kontrolu odpovědi (#745): termín čeká, domluvený dokládá tvrzení `appointment`. */
     public const string REACHED = 'appointment_awaiting_tradesman';
+
+    /** Proč se nepodrží volný čas, do kterého se nevejde cesta; odkud řemeslník jede, zákazník neví. */
+    public const string NO_TRAVEL = 'V kalendáři je volno, ale řemeslník by v ten čas nestihl cestu k zákazníkovi nebo od něj. Zákazníkovi řekni jen, že ten čas nevychází.';
 
     /** Odmítnutí času, ke kterým model dostane volné časy, které nabídnout jde. */
     private const array TIME_REFUSALS = ['before_hold_deadline', 'time_not_free', 'time_taken', 'invalid_length', 'invalid_times'];
@@ -166,6 +169,11 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
             return ToolOutcome::error($scene);
         }
         $jobId = $scene->enquiry->jobId;
+        // Obsazený čas odmítne akce a řekne proč. Nová poptávka místo realizace ještě nemá, cesta se u ní neověřuje.
+        if ($jobId !== null && $this->timeRefusal($run, $scene, $request) === null
+            && ! app(ReachableTimes::class)->fits($run->turn->companyId, $scene->workerUserId, $request->kind, $request->parts, $jobId)) {
+            return $this->refused($run, self::NO_TRAVEL, 'time_not_free', $scene, $request);
+        }
         if ($jobId === null) {
             // Poptávku, kterou volání už založilo, kontrola před ní neopakuje (B1).
             $enquiry = $scene->enquiry->opened ?? $this->openEnquiry($run, $scene, $request);
@@ -191,16 +199,25 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
         if ($request->title === null) {
             return ToolOutcome::error(HoldRequest::NO_TITLE);
         }
-        try {
-            CompanyContext::run($run->turn->companyId, function () use ($run, $scene, $request): void {
-                app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $scene->workerUserId, $request->kind, $request->parts);
-            });
-        } catch (Rejection $rejection) {
+        $rejection = $this->timeRefusal($run, $scene, $request);
+        if ($rejection !== null) {
             return $this->refused($run, $rejection->getMessage(), $rejection->reasonCode, $scene, $request);
         }
         $enquiry = $scene->enquiry->open($run, $request->title, $this->enquiryKey($run->idempotencyKey));
 
         return $enquiry->ok() ? $enquiry : ToolOutcome::fromAction($enquiry, "Poptávku nešlo založit, nic se nepodrželo: {$enquiry->reason}");
+    }
+
+    /** Proč akce podržení čas odmítne (kalendář, lhůta), nebo `null`. */
+    private function timeRefusal(ToolRun $run, HoldScene $scene, HoldRequest $request): ?Rejection
+    {
+        try {
+            CompanyContext::run($run->turn->companyId, fn () => app(OfferedTimes::class)->check(app(Parties::class)->of($run->actor()), $scene->workerUserId, $request->kind, $request->parts));
+
+            return null;
+        } catch (Rejection $rejection) {
+            return $rejection;
+        }
     }
 
     /**
@@ -233,11 +250,8 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
 
     private function refused(ToolRun $run, string $reason, string $code, HoldScene $scene, HoldRequest $request, ?Result $hold = null, ?string $enquiryJobId = null): ToolOutcome
     {
-        [$slots, $timezone, $picked] = CompanyContext::run($run->turn->companyId, fn () => [
-            in_array($code, self::TIME_REFUSALS, true) ? app(AlternativeSlots::class)->of($scene->workerUserId, $request->kind, $request->parts[0]) : [],
-            Company::current()->timezone,
-            self::pickedJob($request, $scene->enquiry->jobId, $enquiryJobId),
-        ]);
+        $slots = in_array($code, self::TIME_REFUSALS, true) ? app(ReachableTimes::class)->insteadOf($run->turn->companyId, $scene->workerUserId, $request->kind, $request->parts[0], $scene->enquiry->jobId ?? $enquiryJobId) : [];
+        [$timezone, $picked] = CompanyContext::run($run->turn->companyId, fn () => [Company::current()->timezone, self::pickedJob($request, $scene->enquiry->jobId, $enquiryJobId)]);
 
         return new ToolOutcome(HoldTexts::refused($reason, $slots, $timezone, $enquiryJobId, $picked), true, $hold?->invocationId);
     }
@@ -253,18 +267,19 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
     {
         $kept = HoldTexts::collidesWith($hold);
         $collision = $kept === null ? null : CollisionResolutionContent::NAME;
-        [$slots, $notice, $timezone, $picked, $jobId] = CompanyContext::run($run->turn->companyId, function () use ($hold, $kept, $request, $enquiryJobId, $run): array {
+        [$workerUserId, $notice, $timezone, $picked, $jobId] = CompanyContext::run($run->turn->companyId, function () use ($hold, $request, $enquiryJobId, $run): array {
             $timezone = Company::current()->timezone;
             $appointment = Appointment::query()->whereKey($hold->data['appointment_id'] ?? null)->firstOrFail();
 
             return [
-                $kept === null ? [] : app(AlternativeSlots::class)->for($appointment),
+                $appointment->worker_user_id,
                 HoldTexts::notice($hold, $request->parts[0]->start, $timezone, $enquiryJobId, app(AssistantPersonas::class)->of($run->turn->companyId), self::customerHasContact($appointment->job_id)),
                 $timezone,
                 self::pickedJob($request, $appointment->job_id, $enquiryJobId),
                 $appointment->job_id,
             ];
         });
+        $slots = $kept === null ? [] : app(ReachableTimes::class)->insteadOf($run->turn->companyId, $workerUserId, $request->kind, $request->parts[0], $jobId);
         $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $picked);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {

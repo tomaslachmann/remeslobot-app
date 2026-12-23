@@ -83,6 +83,9 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
         TravelDestination::UNVERIFIED_ADDRESS => 'adresu zakázky se nepodařilo ověřit na mapě.',
     ];
 
+    /** Fakt k oknům zkráceným o cestu na minuty (zakladatel 22. 12. 2026: pracovní doba je včetně cesty). */
+    public const string EVEN_TIMES = 'Okna jsou kvůli cestě na minuty přesně. Zákazníkovi neříkej celé okno ani čas typu 8:35, nabídni mu kulaté časy uvnitř okna, třeba 8:45 nebo 9:00.';
+
     private const string JOB_ID_SCHEMA = '{"type":["string","null"],"description":"Otevřená zakázka zákazníka, ke které se na termín ptá (z open_jobs v kontextu nebo z list_open_jobs). Nutné, jen když jich má víc: podle její adresy se počítá dojezd."}';
 
     private const string DESCRIPTION = 'Podíváš se řemeslníkovi do kalendáře, kdy má ve dnech od–do volno (nejvýš 31 dní a nejvýš rok dopředu). Vezmi období, na které se zákazník ptá; když žádné neřekne, dnešek a šest dalších dní. '
@@ -162,7 +165,8 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             'minutes' => $free->minutes,
             'travel' => self::travel($travelled->coverage, $destination->reason),
             'home_travel' => HomeTravelFact::of($travelled->home),
-            'windows' => array_map(fn (TravelledWindow $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes)->id, ...IsoTimeRange::toFieldsIn($window->during, $timezone), ...self::drive($window)], $travelled->windows),
+            ...(self::uneven($travelled->windows) ? ['times_hint' => self::EVEN_TIMES] : []),
+            'windows' => array_map(fn (TravelledWindow $window) => ['id' => new FreeWindow($company->id, $worker, $kind, $window->during, $free->minutes, WindowLegs::around($legs, $window->during)?->basis($destination->placeId, $home))->id, ...IsoTimeRange::toFieldsIn($window->during, $timezone), ...self::drive($window)], $travelled->windows),
         ]);
     }
 
@@ -201,6 +205,17 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             TravelCoverage::Incomplete => 'Okna počítají s dojezdem od termínu před oknem a k termínu po něm jen tam, kde šel zjistit: kde je u okna drive_from_previous_minutes nebo drive_to_next_minutes null, dojezd neznáš a okno je na té straně jen podle kalendáře. Čísla jsou minuty jízdy bez provozu mezi sousedním termínem a zákazníkem, rezervu k nim nikdo nepřidal.',
             TravelCoverage::NoDestination => "Okna s dojezdem od ostatních termínů toho dne nepočítají. {$unknown}",
         };
+    }
+
+    /**
+     * Začíná nebo končí některé okno zkrácené o cestu mimo celou čtvrthodinu?
+     *
+     * @param  list<TravelledWindow>  $windows
+     */
+    private static function uneven(array $windows): bool
+    {
+        return array_any($windows, fn (TravelledWindow $window): bool => array_filter($window->drive) !== []
+            && ($window->during->start->getTimestamp() % 900 !== 0 || $window->during->end->getTimestamp() % 900 !== 0));
     }
 
     /** @return array<string, int|null> minuty dojezdu u okna pod jmény, která zná věta `travel` */

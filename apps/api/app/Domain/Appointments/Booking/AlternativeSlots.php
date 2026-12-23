@@ -7,6 +7,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\OccupyingAppointments;
 use App\Domain\Appointments\Calendar\StoredAppointments;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
+use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\Availability;
 use App\Domain\Calendar\CalendarNotConfigured;
@@ -26,9 +27,9 @@ use Carbon\CarbonImmutable;
  * není. Délka je délka zaměření, u práce délka první části. Výběr časů (první místo v okně, nejvýš
  * jeden za den, dva týdny) je moje rozhodnutí (implementace).
  *
- * TODO(#143): vybírat podle vzdálenosti od domu a od ostatních zakázek toho dne (dojezdy), ne jen
- * první volné místo v okně; zakladatel: „i podle vzdálenosti od domu/ostatbivh zakazek atd, proste
- * idealni asistent“.
+ * Cestu řemeslníka k zákazníkovi počítá nad okny `Appointments\Travel` (volá síť, tady se jen čte kalendář).
+ * TODO(#143), díl 2: {@see self::for()}, {@see self::instead()} a {@see self::of()} cestu zatím neznají; převést na
+ * {@see ReachableTimes::first()} u omluvy se dvěma časy, `alternative_slots` a portálu zákazníka.
  *
  * Jiné časy jsou jen návrh v otázce: když je spočítat nejde (člen už není aktivní, kalendář
  * není nastavený nebo nemá napojené zdroje), otázka je nemá. Konzument kvůli nim neselže.
@@ -89,34 +90,28 @@ final readonly class AlternativeSlots
         }
         $minutes = $this->kinds->of($kind)->offeredMinutes($snapshot) ?? (int) $first->start->diffInMinutes($first->end);
 
-        return $this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $horizon), $horizon->start, $minutes, $count);
+        return self::firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $horizon), $minutes, $count);
     }
 
     /**
-     * Volná zaměření člena pro scénář, se stejnou mezí a stejnými zdroji jako při výběru jiného
-     * času. Dva termíny jako ve vizi (vize-v4: „nabídne dva termíny jen z kalendáře“). Když
-     * spočítat nejdou (viz výše), je výsledek prázdný a bez dne návratu.
-     *
-     * @return array{list<TimeRange>, LocalDate|null} časy a den návratu, když je člen právě pryč
+     * Volná okna člena na dva týdny dopředu, ze kterých se vybírají první časy s cestou ({@see ReachableTimes::first()});
+     * stejná okna jako {@see self::windows()}, `null` = spočítat nejdou.
      */
-    public function surveys(string $workerUserId, CarbonImmutable $now, int $count = 2): array
+    public function upcoming(string $workerUserId, AppointmentKind $kind, CarbonImmutable $now): ?OfferableWindows
     {
         $horizon = $this->horizon($workerUserId, $now);
-        if ($horizon === null) {
-            return [[], null];
-        }
+
+        return $horizon === null ? null : $this->windows($workerUserId, $kind, $horizon, $now);
+    }
+
+    /** Den návratu, když je člen právě pryč; `null`, když není nebo to z kalendáře nejde říct (viz výše). */
+    public function returnDate(string $workerUserId, CarbonImmutable $now): ?LocalDate
+    {
+        $horizon = $this->horizon($workerUserId, $now);
         // Snímek musí vidět i nepřítomnost, která skončí před nejdřívějším začátkem.
-        $snapshot = $this->calendar->snapshot($workerUserId, new TimeRange($now, $horizon->end));
-        if ($snapshot instanceof CalendarNotConfigured) {
-            return [[], null];
-        }
+        $snapshot = $horizon === null ? null : $this->calendar->snapshot($workerUserId, new TimeRange($now, $horizon->end));
 
-        $minutes = $this->kinds->of(AppointmentKind::Survey)->offeredMinutes($snapshot);
-
-        return [
-            $minutes === null ? [] : $this->firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $horizon), $horizon->start, $minutes, $count),
-            $snapshot->returnDate($snapshot->timezone->localDate($now)),
-        ];
+        return $snapshot === null || $snapshot instanceof CalendarNotConfigured ? null : $snapshot->returnDate($snapshot->timezone->localDate($now));
     }
 
     /**
@@ -208,16 +203,18 @@ final readonly class AlternativeSlots
     }
 
     /**
-     * @param  list<TimeRange>  $windows
+     * První volné místo v okně, nejvýš jedno za den.
+     *
+     * @param  list<TimeRange>  $windows  okna od nejdřívějšího začátku, v pořadí
      * @return list<TimeRange>
      */
-    private function firstPerDay(Timezone $timezone, array $windows, CarbonImmutable $from, int $minutes, int $count): array
+    public static function firstPerDay(Timezone $timezone, array $windows, int $minutes, int $count): array
     {
         $slots = [];
         $days = [];
 
         foreach ($windows as $window) {
-            $start = max($window->start, $from);
+            $start = $window->start;
             $end = $start->addMinutes($minutes);
             $day = (string) $timezone->localDate($start);
             if ($end > $window->end || isset($days[$day])) {

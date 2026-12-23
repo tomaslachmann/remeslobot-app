@@ -25,6 +25,16 @@ final class CompanyDetailsApi
     }
 
     /**
+     * Dá firmě IČO a plátcovství DPH, jaké by měla po podepsané kartě; trasy API je samy nezmění (#1498).
+     * Verzi firmy nemění.
+     */
+    public static function identified(string $company, ?string $ico, bool $vatPayer): void
+    {
+        CompanyContext::run($company, fn () => DB::table('companies')->where('id', $company)
+            ->update(['ico' => $ico, 'vat_payer' => $vatPayer, 'dic' => $vatPayer ? 'CZ7801011234' : null]));
+    }
+
+    /**
      * Hledání v registru tak, jak ho posílá mobil i seznámení: POST s JSON tělem.
      *
      * @param  array<string, mixed>  $body

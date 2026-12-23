@@ -254,7 +254,8 @@ export interface paths {
         get?: never;
         /**
          * Výslovně označí vlastní kontakt jako soukromý, nebo označení zruší.
-         *     HMAC má stejný klíč jako synchronizace; číslo z kontaktů, u kterého firma nikoho nevede, je soukromé i bez označení
+         *     HMAC má stejný klíč jako synchronizace; číslo z kontaktů, u kterého firma nikoho nevede, je soukromé i bez označení.
+         *     Zrušení označení takové číslo pracovním neudělá: u další zprávy z něj se parťák zeptá, jestli je to zákazník
          * @description Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
          *     `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
          */

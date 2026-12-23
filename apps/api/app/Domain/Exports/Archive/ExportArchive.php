@@ -53,14 +53,23 @@ final class ExportArchive
         }
     }
 
-    /** Textový obsah (ISDOC, JSON); v archivu je komprimovaný. */
-    public function addText(string $name, string $contents): void
+    /**
+     * Textový obsah (ISDOC, JSON); v archivu je komprimovaný. Velký soubor předá část po kusech, každý jde hned na disk.
+     * Když výroba kusů selže, soubor v archivu není.
+     *
+     * @param  string|iterable<string>  $contents
+     */
+    public function addText(string $name, string|iterable $contents): void
     {
-        $staged = $this->reserve($name);
-        if (file_put_contents($staged, $contents) !== strlen($contents)) {
-            throw new RuntimeException('Soubor exportu nejde zapsat na disk.');
-        }
-        $this->add($name, $staged, ZipArchive::CM_DEFLATE);
+        $this->stage($name, ZipArchive::CM_DEFLATE, function (mixed $target) use ($contents): bool {
+            foreach (is_string($contents) ? [$contents] : $contents as $chunk) {
+                if (fwrite($target, $chunk) !== strlen($chunk)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
     }
 
     /**
@@ -70,16 +79,7 @@ final class ExportArchive
      */
     public function addStream(string $name, mixed $contents): void
     {
-        $staged = $this->reserve($name);
-        $target = fopen($staged, 'xb') ?: throw new RuntimeException('Soubor exportu nejde založit.');
-        try {
-            if (stream_copy_to_stream($contents, $target) === false || ! fflush($target)) {
-                throw new RuntimeException('Soubor exportu nejde zapsat na disk.');
-            }
-        } finally {
-            fclose($target);
-        }
-        $this->add($name, $staged, ZipArchive::CM_STORE);
+        $this->stage($name, ZipArchive::CM_STORE, fn (mixed $target): bool => stream_copy_to_stream($contents, $target) !== false);
     }
 
     /** Věc, která v exportu měla být a není: jméno v archivu (nebo název části) a důvod pro řemeslníka. */
@@ -173,8 +173,22 @@ final class ExportArchive
         return $this->directory.'/'.count($this->names).'.part';
     }
 
-    private function add(string $name, string $staged, int $method): void
+    /**
+     * Zapíše obsah do pracovního souboru na disku a přidá ho do archivu.
+     *
+     * @param  Closure(resource): bool  $write  zapíše obsah; `false` = nejde to
+     */
+    private function stage(string $name, int $method, Closure $write): void
     {
+        $staged = $this->reserve($name);
+        $target = fopen($staged, 'xb') ?: throw new RuntimeException('Soubor exportu nejde založit.');
+        try {
+            if (! $write($target) || ! fflush($target)) {
+                throw new RuntimeException('Soubor exportu nejde zapsat na disk.');
+            }
+        } finally {
+            fclose($target);
+        }
         if (! $this->zip->addFile($staged, $name) || ! $this->zip->setCompressionName($name, $method)) {
             throw new RuntimeException('Soubor exportu nejde přidat do archivu.');
         }

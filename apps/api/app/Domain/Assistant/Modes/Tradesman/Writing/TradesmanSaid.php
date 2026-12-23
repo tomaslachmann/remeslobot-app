@@ -37,8 +37,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *   a smí předat, kontrola dostane; vlastní strop počtu ani stáří tu není;
  * - co z každého: {@see TradesmanSaidClaim::said()} (jeho slova, i ťuknutá odpověď na kartu, a kdy to napsal s kalendářem
  *   dnů, {@see TradesmanWords::week()}). Text Báry je u nich jen jako otázka, na kterou odpovídal; jeho tvrzení to není;
- * - koho se týkal dřívější záznam ({@see self::CUSTOMER}): zákazník místnosti, ze které to napsal, nebo karty, na kterou
- *   odpovídal, a jestli je to příjemce zprávy. Cena řečená dřív v místnosti Dvořáka tak nepodepře zprávu Novákové (review #2254 S1);
+ * - koho se týkal ({@see self::CUSTOMER}): zákazník místnosti, ze které to napsal, nebo karty, na kterou odpovídal, a jestli
+ *   je to příjemce zprávy. Cena řečená v místnosti Dvořáka tak nepodepře zprávu Novákové (review #2254 S1);
  * - jestli je z tohoto tahu ({@see self::CURRENT}).
  *
  * První podklad je příjemce zprávy ({@see ClaimCheck::RECIPIENT}: jméno a identifikátory zákazníka, jak je o něm Bára dostává z nástrojů,
@@ -52,11 +52,8 @@ final readonly class TradesmanSaid
 
     /**
      * Pole podkladu: kterého zákazníka se jeho slova týkala podle místa, kde je řekl (`name`, když ho jde pojmenovat),
-     * a jestli je to příjemce zprávy (`is_recipient`). Chybí u slov z jeho rozhovoru bez místnosti a karty zákazníka a u vstupů
-     * tohoto tahu ({@see self::CURRENT}): komu psát, z nich vybrala Bára, a příjemce označeného jinak než jménem („napiš jeho
-     * ženě“ z místnosti Dvořáka) by fakt o místnosti falešně zastavil (review #2254 kolo 2 S1, přehrání na Haiku 23. 12. 2026:
-     * s faktem prošlo 2 z 6, bez něj 6 z 6 jako na mainu). Když v dřívějších slovech řemeslník někoho sám označí, platí jeho
-     * označení; to čte kontrola, ne kód.
+     * a jestli je to příjemce zprávy (`is_recipient`). Chybí u slov z jeho rozhovoru bez místnosti a karty zákazníka. Když
+     * v nich řemeslník někoho sám označí, platí jeho označení; to čte kontrola, ne kód (review #2254 kolo 2 S1).
      */
     public const string CUSTOMER = 'customer';
 
@@ -77,9 +74,8 @@ final readonly class TradesmanSaid
             foreach ($this->supports($entries) as [$entry, $support, $card]) {
                 // Zákazník se v okně opakuje: jednou na kartu a místnost, ne dotazy pro každou zprávu zvlášť (review #2254 L2).
                 $room = $this->rooms->of($entry);
-                $isCurrent = in_array($entry->id, $current, true);
-                $customer = $isCurrent ? [] : ($customers[($card->id ?? '').'|'.($room ?? '')] ??= $this->customer($card, $room, $personId));
-                $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$customer, self::CURRENT => $isCurrent]];
+                $customer = $customers[($card->id ?? '').'|'.($room ?? '')] ??= $this->customer($card, $room, $personId);
+                $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$customer, self::CURRENT => in_array($entry->id, $current, true)]];
             }
 
             return [...self::recipient($personId), ...$said];

@@ -58,7 +58,7 @@ use Tests\Support\Users\NamedMembers;
  * | „napiš jí, že přijdu zítra v osm“ | kontrola dostane jeho slova, čas i příjemce, kdo je řemeslník a kdo zákazník (`role`), zpráva odejde |
  * | „Přijdu k ní zítra v osm.“ a v dalším tahu „Jo, napiš jí to.“ | kontrola dostane obě od nejstarší, dřívější s `current` false, zpráva odejde |
  * | dlouhý rozhovor | kontrola dostane jeho slova z téhož okna, které má Bára v historii tahu (žádný vlastní strop počtu) |
- * | cenu řekl dřív v místnosti Dvořáka, zpráva jde Novákové (review #2254 S1) | u jeho dřívějších slov je, čí místnost to byla a že to příjemce není (`customer`); u pokynu tohoto tahu fakt není, i když ho píše z místnosti Dvořáka |
+ * | cenu řekl v místnosti Dvořáka, zpráva jde Novákové (review #2254 S1) | u jeho slov je, čí místnost to byla a že to příjemce není (`customer`) |
  * | odpověděl na kartu z místnosti bez člověka (skryté číslo; kolo 2 L1) | u jeho slov je zákazník bez jména, který příjemce není |
  * | odpověděl ťuknutím na kartu z místnosti a pak „Napiš jí to.“ (S2) | odpověď je v opoře, i když tah nespustila, s otázkou karty a zákazníkem místnosti |
  * | Bára řekla částku, on „Díky.“ (S4) | text Báry je jen otázka u jeho „Díky.“, mezi jeho slovy není |
@@ -246,10 +246,9 @@ it('slova z místnosti zákazníka nesou, koho se týkala a jestli je to příje
     TradesmanTurns::ask($this->scene, 'Řekni mu, že to bude 5 000.', [Reply::withText('Dobře.')], $dvorak);
     TradesmanTurns::ask($this->scene, 'A sem přijdu zítra v osm.', [Reply::withText('Dobře.')], $this->room);
 
-    // Pokyn tohoto tahu píše z místnosti Dvořáka: fakt o místnosti u něj není, komu psát, z něj vybrala Bára (kolo 2 S1).
     $model = TradesmanTurns::ask($this->scene, 'Napiš Novákové, kolik to bude.', [
         wcsWrite('Dobrý den, paní Nováková, bude to 5 000 Kč.'), ReplyTurns::checkFinds('5 000 Kč'), Reply::withText('Cenu pro paní Novákovou jsi neřekl.'),
-    ], $dvorak);
+    ]);
     $customers = array_map(fn (array $fact): array => [$fact['content']['said'], $fact['content'][TradesmanSaid::CUSTOMER] ?? null], wcsSaid(wcsFacts($model)[0]));
 
     expect($customers)->toBe([
@@ -257,7 +256,7 @@ it('slova z místnosti zákazníka nesou, koho se týkala a jestli je to příje
         ['A sem přijdu zítra v osm.', ['name' => 'Jana Nováková', 'is_recipient' => true]],
         ['Napiš Novákové, kolik to bude.', null],
     ])
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Taková slova s is_recipient false příjemci nic nedokládají.')->toContain('nikoho nejmenoval ani jinak neoznačil a content.customer má is_recipient false')->toContain('U zprávy s current true content.customer není')
+        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Taková slova s is_recipient false příjemci nic nedokládají.')->toContain('nikoho nejmenoval ani jinak neoznačil a content.customer má is_recipient false')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 

@@ -110,6 +110,23 @@ it('otázka na víkendové připomínky je věta a dvě odpovědi, bez karty a m
   expect(onChoose.mock.calls[0]?.[1].label).toBe('Platí i pro ně.');
 });
 
+it('zpráva z čísla v kontaktech: věta s číslem, co se s ní stane, a dvě rovnocenné odpovědi bez vlastních slov', async () => {
+  const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();
+  const contact: OpenProposal = { ...question({ kind: 'phone_contact', phone: '+420602111222' }, ['customer', 'private']), free_text_field: null };
+
+  const card = await showCard(contact, { onChoose });
+
+  expect(textsOf(card)).toEqual([
+    'Z čísla +420 602 111 222 mi přišla zpráva. Máš ho v kontaktech, ale mezi zákazníky ho neznám. Je to zákazník?',
+    'Zprávu zatím nikdo nečetl ani na ni neodpověděl. Když je to zákazník, založím s ním rozhovor i s tou zprávou. Soukromou zprávu smažu a další z toho čísla už nepřijmu.',
+    'Je to zákazník',
+    'Je to soukromé',
+  ]);
+  expect(faceOf(contact)?.approval).toBeUndefined();
+  await tap(buttonNamed(card, 'Je to soukromé'));
+  expect(onChoose.mock.calls[0]?.[1].answer).toEqual({ option: 'private' });
+});
+
 it('řešení srážky od Báry: věta ze serveru a důvod, pod nimi Souhlasím a Nesouhlasím', async () => {
   const sentence = 'Čas ve středu 11. listopadu od 9:00 do 10:00 dostane Nováková. Druhý zákazník (Dvořák) o něj přijde. Nováková byla první.';
   const onChoose = vi.fn<(proposal: OpenProposal, choice: ProposalChoice) => void>();

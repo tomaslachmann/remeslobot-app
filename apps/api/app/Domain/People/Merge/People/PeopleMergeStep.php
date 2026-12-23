@@ -64,7 +64,8 @@ final readonly class PeopleMergeStep implements MergeStep
         if ($into->display_name !== null || $from->display_name === null) {
             return;
         }
-        $into->fill(['display_name' => $from->display_name, ...$from->nameShapes()]);
+        // S jménem i potvrzené oslovení (#56); má-li výsledný člověk jméno vlastní, platí jeho a oslovení sloučeného se nepřebírá.
+        $into->fill(['display_name' => $from->display_name, ...$from->nameShapes(), 'vocative' => $from->vocative]);
         $context->record(PersonNamed::class, $into->id);
     }
 

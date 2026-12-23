@@ -4,7 +4,10 @@ use App\Domain\Actions\Actor;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Support\Tenancy\Connections;
@@ -27,7 +30,10 @@ use Tests\Support\Rooms;
  * |---|---|
  * | čekající karta v jeho místnosti, u jeho zakázky | stažená; věta, možnosti i vstup příkazu bez textu |
  * | karta v rozhovoru řemeslníka, jejíž obsah nese jeho ID nebo ID jeho zakázky | stejně |
- * | karta zodpovězená a vyřízená dřív | stav i výsledek zůstanou; věta a slova odpovědi zmizí |
+ * | karta zodpovězená a vyřízená dřív | stav i výsledek zůstanou; věta a slova odpovědi zmizí, i ze vstupu příkazu odpovědi |
+ * | rozhodnutí v odpovědi (`approve`) | zůstane |
+ * | podepsaná karta | text zmizí; otisk obsahu, rozhodnutí a podpis zůstanou, podpis jde dál ověřit |
+ * | důvod stažení dřív stažené karty | bez textu |
  * | karta schválená, kterou exekutor ještě neprovedl | neprovede se, výsledek „neprovedeno“, exekutor běží dál |
  * | oznámení o připomínce záznamu Zápisníku jeho zakázky | bez textu, ať záznam smazal krok Zápisníku dřív, nebo později |
  * | karta nad termínem jeho zakázky | stažená, bez textu |
@@ -69,6 +75,9 @@ it('čekající karty v místnosti a u zakázky vymazaného se stáhnou a přijd
     $kept = ($this->card)('question', ['kind' => 'text', 'text' => 'Kdy můžeš k Sousedovi?', 'options' => ['zítra']], $this->neighbourRoom);
     $foreignRoom = Proposals::room($this->other, '+420777000111');
     $foreign = Proposals::id(Proposals::raise($this->other, 'notice', ['text' => 'Termín potvrzen: Jana Horáková.'], $foreignRoom));
+    $withdrawn = ($this->card)('notice', ['text' => 'Horáková chce slevu.'], $this->room);
+    expect(app(DomainProposals::class)->withdraw(Actor::assistant($this->company->id), $withdrawn, 'withdraw-before-erasure')->ok())->toBeTrue();
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $withdrawn)->update(['withdrawal' => json_encode(['reason' => 'price_basis_changed', 'facts' => ['item' => 'Koupelna Horáková', 'count' => 2]])]);
     $before = [($this->load)($kept), Proposals::load($this->other, $foreign)->toArray(), ($this->load)($question)['payload_hash']];
 
     ($this->erase)();
@@ -82,7 +91,9 @@ it('čekající karty v místnosti a u zakázky vymazaného se stáhnou a přijd
         ->and(($this->load)($enquiry))->toMatchArray(['status' => ProposalStatus::Withdrawn, 'payload' => ['text' => '', 'job_id' => $this->job]])
         ->and(($this->load)($kept))->toEqual($before[0])
         ->and(Proposals::load($this->other, $foreign)->toArray())->toBe($before[1])
-        ->and(People::events($this->company, 'proposal.withdrawn'))->toHaveCount(2);
+        // Dřív stažená karta se nestahuje znovu; text ztratí i její důvod stažení, čísla zůstanou.
+        ->and(Proposals::load($this->company, $withdrawn)->only(['payload', 'withdrawal']))->toEqual(['payload' => ['text' => ''], 'withdrawal' => ['reason' => '', 'facts' => ['item' => '', 'count' => 2]]])
+        ->and(People::events($this->company, 'proposal.withdrawn'))->toHaveCount(3);
 
     // Vstup příkazu, který kartu založil, text nenese a jeho výsledek má otisk vyprázdněného obsahu.
     $inputs = ($this->inputs)();
@@ -92,7 +103,7 @@ it('čekající karty v místnosti a u zakázky vymazaného se stáhnou a přijd
 
     // Exekutor stažené karty jen zapíše do deníku a vyřídí; vyprázdněný obsah ho nezastaví.
     ($this->execute)();
-    expect(array_column(array_column(People::events($this->company, 'proposal.settled'), 'payload'), 'outcome'))->toBe(['withdrawn', 'withdrawn'])
+    expect(array_column(array_column(People::events($this->company, 'proposal.settled'), 'payload'), 'outcome'))->toBe(['withdrawn', 'withdrawn', 'withdrawn'])
         ->and(($this->load)($kept)['status'])->toBe(ProposalStatus::Pending);
 });
 
@@ -119,7 +130,11 @@ it('karta v rozhovoru řemeslníka, jejíž obsah nese ID vymazaného nebo jeho 
 it('vyřízená karta si nechá stav i výsledek a přijde o větu i o slova odpovědi', function () {
     Exceptions::fake();
     $answered = ($this->card)('question', ['kind' => 'text', 'text' => 'Kdy můžeš k Horákové?', 'options' => ['zítra', 'v pátek']], $this->room);
-    expect(Proposals::answer($this->company, $this->tradesman, $answered, ['text' => 'Horákové napiš, že v pátek.'])->ok())->toBeTrue();
+    $chosen = ($this->card)('question', ['kind' => 'text', 'text' => 'A v kolik?', 'options' => ['ráno', 'odpoledne']], $this->room);
+    $elsewhere = ($this->card)('question', ['kind' => 'text', 'text' => 'Kdy můžeš k Sousedovi?', 'options' => ['zítra']], $this->neighbourRoom);
+    foreach ([[$answered, ['text' => 'Horákové napiš, že v pátek.']], [$chosen, ['option' => 'ráno']], [$elsewhere, ['text' => 'Sousedovi napiš, že zítra.']]] as [$card, $answer]) {
+        expect(Proposals::answer($this->company, $this->tradesman, $card, $answer)->ok())->toBeTrue();
+    }
     ($this->execute)();
     expect(($this->load)($answered))->toMatchArray(['status' => ProposalStatus::Answered, 'outcome' => SettlementOutcome::Answered, 'answer' => ['text' => 'Horákové napiš, že v pátek.']]);
 
@@ -129,7 +144,14 @@ it('vyřízená karta si nechá stav i výsledek a přijde o větu i o slova odp
     expect(($this->load)($answered))->toMatchArray([
         'status' => ProposalStatus::Answered, 'outcome' => SettlementOutcome::Answered,
         'payload' => ['kind' => 'text', 'text' => '', 'options' => ['', '']], 'answer' => ['text' => ''],
-    ])->and(People::events($this->company, 'proposal.withdrawn'))->toBe([]);
+    ])
+        // Možnost otázky napsal parťák, je to text: v odpovědi po ní nezůstane nic.
+        ->and(($this->load)($chosen)['answer'])->toBe(['option' => ''])
+        ->and(People::events($this->company, 'proposal.withdrawn'))->toBe([]);
+
+    // Slova řemeslníka nezůstanou ani ve vstupu příkazu odpovědi; odpověď na kartu jiného zákazníka zůstává.
+    $answers = DB::connection(Connections::OWNER)->table('action_invocations')->where('command_type', AnswerProposal::class)->pluck('input')->map(fn (string $input) => json_decode($input, true))->all();
+    expect($answers)->toEqualCanonicalizing([[], [], ['proposalId' => $elsewhere, 'answer' => ['text' => 'Sousedovi napiš, že zítra.']]]);
 });
 
 it('schválenou kartu, kterou exekutor ještě neprovedl, po výmazu neprovede a vyřídí jako neprovedenou', function () {
@@ -147,7 +169,7 @@ it('schválenou kartu, kterou exekutor ještě neprovedl, po výmazu neprovede a
     expect(array_map(fn (array $run) => $run['command']->proposalId, TestCommand::$executed))->toBe([$elsewhere])
         ->and(($this->load)($approved))->toMatchArray([
             'status' => ProposalStatus::Answered, 'outcome' => SettlementOutcome::Failed,
-            'payload' => ['text' => '', 'command' => ['type' => 'test_command', 'input' => []]], 'answer' => ['decision' => ''],
+            'payload' => ['text' => '', 'command' => ['type' => 'test_command', 'input' => []]], 'answer' => ['decision' => 'approve'],
         ])
         ->and(($this->load)($elsewhere)['outcome'])->toBe(SettlementOutcome::Approved);
 });
@@ -182,4 +204,22 @@ it('karty nad termínem zakázky vymazaného se stáhnou; datum, ID a druh v obs
 
     expect(($this->load)($notice))->toMatchArray(['status' => ProposalStatus::Withdrawn, 'payload' => ['text' => '']])
         ->and(($this->load)($question))->toMatchArray(['status' => ProposalStatus::Withdrawn, 'payload' => $time]);
+});
+
+it('podepsaná karta přijde o text, ale otisk obsahu, rozhodnutí i podpis jí zůstanou', function () {
+    $signed = Proposals::approval($this->company, $this->room, requiresSignature: true, text: 'Poslat Horákové odpověď?');
+    $before = Proposals::load($this->company, $signed);
+    expect(Proposals::approveSigned($this->company, $this->tradesman, $signed)->ok())->toBeTrue();
+    $signature = Proposals::load($this->company, $signed)->signature;
+
+    ($this->erase)();
+
+    $after = Proposals::load($this->company, $signed);
+    expect($after->payload)->toBe(['text' => '', 'command' => ['type' => 'test_command', 'input' => []]])
+        ->and($after->payload_hash)->toBe($before->payload_hash)
+        ->and($after->answer)->toBe(['decision' => 'approve'])
+        ->and($after->signature)->toBe($signature)->not->toBeNull()
+        // Podepsaná zpráva se skládá z otisku a rozhodnutí: obojí zůstalo, takže ji jde složit znovu stejnou.
+        ->and(ProposalSignature::message($this->company->id, $signed, $after->payload_hash, $after->answer))->toBe(ProposalSignature::message($this->company->id, $signed, $before->payload_hash, ['decision' => 'approve']))
+        ->and(($this->inputs)()[$signed][1])->toBe($before->payload_hash);
 });

@@ -86,7 +86,8 @@ final readonly class CustomerLeftWaiting implements Consumer
             return;
         }
         $proposal = Proposal::query()->find($event->aggregateId);
-        $room = $proposal !== null && $this->leftWaiting($proposal) ? $this->followUps->room($proposal) : null;
+        // Kartu vymazaného člověka (#296) stáhl nebo zavřel výmaz: zákazníkovi se nepíše a řemeslník ho oslovit nemá.
+        $room = $proposal !== null && $proposal->erased_at === null && $this->leftWaiting($proposal) ? $this->followUps->room($proposal) : null;
 
         if ($proposal === null || $room === null || $this->handedOver($proposal, $room)) {
             return;

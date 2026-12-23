@@ -20,10 +20,8 @@ use App\Domain\People\Person;
  * Zápis záznamu k zakázce drží jejího zákazníka zamčeného ({@see AddNotebookEntry}, {@see JobCustomer::shareForText()}),
  * takže během výmazu žádný nepřibude. Zakázky krok nezamyká: stačí zámek člověka, který výmaz drží.
  *
- * TODO(#1570): odeslaná připomínka záznamu zůstává jako oznámení řemeslníkovi (`notice` nad subjektem `notebook_entry`,
- * {@see SendReminders}) s textem záznamu a po smazání záznamu vede jen na jeho ID. Vazbu na zakázku dál drží záznam
- * příkazu {@see AddNotebookEntry} (`jobId` ve vstupu, `entry_id` ve výsledku; zakázku záznamu nic nemění): redakce
- * vstupů z něj ID záznamů zjistí a text oznámení i svého vstupu vyčistí.
+ * Odeslanou připomínku záznamu (`notice` nad subjektem `notebook_entry`, {@see SendReminders}) s textem záznamu vyprázdní
+ * krok návrhů, i když záznam smazal tento krok dřív (`NotebookEntrySubject::idsOfPersons()`).
  */
 final readonly class NotebookErasureStep implements ErasureStep
 {

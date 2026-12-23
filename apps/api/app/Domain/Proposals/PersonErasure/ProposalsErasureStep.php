@@ -6,12 +6,21 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Events\EventLog;
 use App\Domain\People\Erasure\ErasureStep;
+use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
+use App\Domain\Proposals\Actions\AnswerCardBySentence;
+use App\Domain\Proposals\Actions\AnswerInConversation;
+use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\RequestSignature;
+use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalRaised;
+use App\Domain\Proposals\Events\ProposalSignatureRequested;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Internal\PayloadHash;
+use App\Domain\Proposals\PersonErasure\References\CardReference;
+use App\Domain\Proposals\PersonErasure\References\CardReferences;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
@@ -21,31 +30,44 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Krok výmazu člověka pro návrhy (#296 díl C, texty karet z #1570, ADR 0040): karta nese jméno, kontakt nebo slova
- * člověka ve větě, ve vstupu odloženého příkazu i v odpovědi řemeslníka a tytéž údaje drží vstup příkazu, který ji
- * založil ({@see RaiseProposal}).
+ * člověka ve větě, ve vstupu odloženého příkazu i v odpovědi řemeslníka a tytéž údaje drží vstupy příkazů, které ji
+ * založily a zodpověděly.
  *
  * Návrh patří člověku, když stojí nad jeho subjektem (místnost, zakázka, termín, záznam Zápisníku; řekne modul subjektu,
- * {@see SubjectsOfPersons}), nebo když jeho obsah nese ID člověka či některého z těch subjektů: tak krok najde i kartu
- * v rozhovoru řemeslníka (sloučení lidí, fakturační údaje, přiřazení místnosti). Podle druhu ani subjektu se nevětví.
- * Kartu, která člověka jen jmenuje ve větě a ID nenese, nenajde: text kód nečte (ADR 0041).
+ * {@see SubjectsOfPersons}), nebo když jeho obsah nese ID člověka, některého z těch subjektů či jiné jeho věci (nabídka,
+ * doklad, platba; {@see CardReference}): tak krok najde i kartu v rozhovoru řemeslníka (sloučení lidí, platba faktury,
+ * poslání nabídky). Podle druhu ani subjektu se nevětví. Kartu, která člověka jen jmenuje ve větě a ID nenese, nenajde:
+ * text kód nečte (ADR 0041).
  *
  * Co s návrhem udělá:
  * - otevřený stáhne ({@see Decisions::withdrawErased()}), takže na něj už nejde odpovědět a nic se podle něj neprovede;
- * - obsah a odpověď vyprázdní ({@see ErasedContent}), přepočítá otisk obsahu, smaže klíč skupiny (otisk věty) a žádost
- *   o podpis (slova řemeslníka) a označí návrh `erased_at`;
+ * - obsah, odpověď i důvod stažení vyprázdní ({@see ErasedContent}), smaže klíč skupiny (otisk věty) a žádost o podpis
+ *   (slova řemeslníka) a označí návrh `erased_at`;
+ * - otisk obsahu přepočítá, jen ne u karty s podpisem: podpis zařízení je nad původním otiskem a rozhodnutím, a aby šel
+ *   dál ověřit, obojí zůstane (rozhodnutí orchestrátora 23. 12. 2026);
  * - schválený, který exekutor ještě neprovedl, podle značky neprovede a vyřídí jako neprovedený
  *   ({@see ProposalExecutor}): vyprázdněný obsah už neříká co;
- * - vyprázdní vstup příkazu, který návrh založil, a otisk v jeho výsledku ({@see InvocationInput::clearRecord()}).
+ * - vyprázdní vstup příkazu, který návrh založil, a otisk v jeho výsledku, a vstupy odpovědí a žádostí o podpis, které
+ *   nesou slova řemeslníka ({@see InvocationInput::clearRecord()}). Podepsaná odpověď (`AnswerSignedProposal`) nese jen
+ *   rozhodnutí a otisk, její vstup zůstává.
  *
- * Zámky: návrhy `FOR UPDATE` v pořadí podle ID, až po zámku člověka. Exekutor zamyká ve stejném pořadí (příkaz zamkne
- * člověka, návrh až vyřízení). Návrh se subjektem nezamyká, takže karta založená souběžně s výmazem kroku unikne.
+ * Zámky: návrhy `FOR UPDATE` v pořadí podle ID, po zámku člověka a po zámcích, které si kroky berou předem
+ * ({@see LocksBeforeErasure}: paměti, dohody). Kdo drží paměť nebo dohodu a pak sahá na návrh (zapomenutí poznámky,
+ * schválené ukončení dohody), jde tedy stejným směrem. Návrh se subjektem nezamyká, takže karta založená souběžně
+ * s výmazem kroku unikne.
  */
 final readonly class ProposalsErasureStep implements ErasureStep
 {
     /** Obsah nese některé z ID jako hodnotu, v jakékoli hloubce. */
     private const string MENTIONS = "exists (select 1 from jsonb_path_query(proposals.payload, '$.**') as leaf where jsonb_typeof(leaf) = 'string' and lower(leaf #>> '{}') = any (?::text[]))";
 
-    public function __construct(private ProposalSubjects $subjects, private ErasedContent $content, private EventLog $events) {}
+    /** Události, které po sobě nechá příkaz se slovy řemeslníka k návrhu: odpověď a žádost o podpis. */
+    private const array SPOKEN = [ProposalAnswered::class, ProposalSignatureRequested::class];
+
+    /** Příkazy, jejichž vstup ta slova nese; žádost o podpis zapisuje i odpověď větou. */
+    private const array SPEAKERS = [AnswerProposal::class, AnswerInConversation::class, AnswerCardBySentence::class, RequestSignature::class];
+
+    public function __construct(private ProposalSubjects $subjects, private CardReferences $references, private ErasedContent $content, private EventLog $events) {}
 
     public function name(): string
     {
@@ -60,7 +82,8 @@ final readonly class ProposalsErasureStep implements ErasureStep
                 $owned[$subject->name()] = $subject->idsOfPersons($personIds);
             }
         }
-        $mentioned = '{'.implode(',', array_map(strtolower(...), [...$personIds, ...array_merge([], ...array_values($owned))])).'}';
+        $referenced = array_map(fn (CardReference $reference): array => $reference->idsOfPersons($personIds), $this->references->all());
+        $mentioned = '{'.implode(',', array_map(strtolower(...), array_merge($personIds, ...array_values($owned), ...$referenced))).'}';
         $proposals = Proposal::query()->whereNull('erased_at')
             ->where(function (Builder $theirs) use ($owned, $mentioned): void {
                 $theirs->whereRaw(self::MENTIONS, [$mentioned]);
@@ -70,17 +93,19 @@ final readonly class ProposalsErasureStep implements ErasureStep
             })
             ->orderBy('id')->lockForUpdate()->get();
 
-        $raised = $this->events->latestOf(ProposalRaised::class, array_values($proposals->map(fn (Proposal $proposal): string => $proposal->id)->all()));
+        $raised = $this->events->latestOf(ProposalRaised::class, array_values($proposals->modelKeys()));
         foreach ($proposals as $proposal) {
             if (in_array($proposal->status, ProposalStatus::open(), true)) {
                 Decisions::withdrawErased($context, $proposal);
             }
-            $payload = $this->content->of($proposal, $proposal->payload);
-            $hash = PayloadHash::of($payload);
+            $payload = $this->content->payload($proposal);
+            // Podpis zařízení je nad původním otiskem: s novým by už ověřit nešel.
+            $hash = $proposal->signature === null ? PayloadHash::of($payload) : $proposal->payload_hash;
             Proposal::query()->whereKey($proposal->id)->update([
                 'payload' => json_encode((object) $payload, JSON_THROW_ON_ERROR),
                 'payload_hash' => $hash,
-                'answer' => $proposal->answer === null ? null : json_encode((object) $this->content->of($proposal, $proposal->answer), JSON_THROW_ON_ERROR),
+                'answer' => self::json($this->content->answer($proposal)),
+                'withdrawal' => self::json($this->content->withdrawal($proposal)),
                 'signature_request' => null,
                 'group_key' => null,
                 'erased_at' => now(),
@@ -91,6 +116,19 @@ final readonly class ProposalsErasureStep implements ErasureStep
             if (isset($raised[$proposal->id])) {
                 InvocationInput::clearRecord($context, $raised[$proposal->id]->causationId, RaiseProposal::class, ['payload_hash' => $hash]);
             }
+            foreach (self::SPOKEN as $event) {
+                foreach ($this->events->matching($event, aggregateId: $proposal->id) as $spoken) {
+                    foreach (self::SPEAKERS as $command) {
+                        InvocationInput::clearRecord($context, $spoken->causationId, $command);
+                    }
+                }
+            }
         }
+    }
+
+    /** @param  array<string, mixed>|null  $content */
+    private static function json(?array $content): ?string
+    {
+        return $content === null ? null : json_encode((object) $content, JSON_THROW_ON_ERROR);
     }
 }

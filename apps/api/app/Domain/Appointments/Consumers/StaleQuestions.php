@@ -67,8 +67,9 @@ final readonly class StaleQuestions implements Consumer
         } else {
             return;
         }
+        // V pořadí podle ID jako výmaz člověka: dva, kdo stahují víc karet naráz, na sebe nečekají křížem.
         /** @var list<string> $pending */
-        $pending = $query->pluck('id')->all();
+        $pending = $query->orderBy('id')->pluck('id')->all();
 
         foreach ($pending as $proposalId) {
             $this->proposals->withdraw(Actor::assistant($event->companyId), $proposalId, "appointment:{$id}:withdraw:{$proposalId}:{$event->id}");

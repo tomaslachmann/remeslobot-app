@@ -28,9 +28,8 @@ use Carbon\CarbonImmutable;
  * jeden za den, dva týdny) je moje rozhodnutí (implementace).
  *
  * Cestu řemeslníka k zákazníkovi počítá nad okny `Appointments\Travel` (volá síť, tady se jen čte kalendář).
- * TODO(#143), díl 2: {@see self::surveys()}, {@see self::for()}, {@see self::instead()} a {@see self::of()} cestu zatím
- * neznají; převést na {@see ReachableTimes} u scénáře, omluvy se dvěma časy, `alternative_slots` a portálu. Scénář se
- * skládá v transakci tahu, časy se pro něj musí spočítat před ní.
+ * TODO(#143): {@see self::for()}, {@see self::instead()} a {@see self::of()} cestu zatím neznají; převést na
+ * {@see ReachableTimes} u omluvy se dvěma časy, `alternative_slots` a portálu zákazníka.
  *
  * Jiné časy jsou jen návrh v otázce: když je spočítat nejde (člen už není aktivní, kalendář
  * není nastavený nebo nemá napojené zdroje), otázka je nemá. Konzument kvůli nim neselže.
@@ -105,31 +104,14 @@ final readonly class AlternativeSlots
         return $horizon === null ? null : $this->windows($workerUserId, $kind, $horizon, $now);
     }
 
-    /**
-     * Volná zaměření člena pro scénář, se stejnou mezí a stejnými zdroji jako při výběru jiného
-     * času. Dva termíny jako ve vizi (vize-v4: „nabídne dva termíny jen z kalendáře“). Když
-     * spočítat nejdou (viz výše), je výsledek prázdný a bez dne návratu.
-     *
-     * @return array{list<TimeRange>, LocalDate|null} časy a den návratu, když je člen právě pryč
-     */
-    public function surveys(string $workerUserId, CarbonImmutable $now, int $count = 2): array
+    /** Den návratu, když je člen právě pryč; `null`, když není nebo to z kalendáře nejde říct (viz výše). */
+    public function returnDate(string $workerUserId, CarbonImmutable $now): ?LocalDate
     {
         $horizon = $this->horizon($workerUserId, $now);
-        if ($horizon === null) {
-            return [[], null];
-        }
         // Snímek musí vidět i nepřítomnost, která skončí před nejdřívějším začátkem.
-        $snapshot = $this->calendar->snapshot($workerUserId, new TimeRange($now, $horizon->end));
-        if ($snapshot instanceof CalendarNotConfigured) {
-            return [[], null];
-        }
+        $snapshot = $horizon === null ? null : $this->calendar->snapshot($workerUserId, new TimeRange($now, $horizon->end));
 
-        $minutes = $this->kinds->of(AppointmentKind::Survey)->offeredMinutes($snapshot);
-
-        return [
-            $minutes === null ? [] : self::firstPerDay($snapshot->timezone, $this->availability->slots($snapshot, $horizon), $minutes, $count),
-            $snapshot->returnDate($snapshot->timezone->localDate($now)),
-        ];
+        return $snapshot === null || $snapshot instanceof CalendarNotConfigured ? null : $snapshot->returnDate($snapshot->timezone->localDate($now));
     }
 
     /**

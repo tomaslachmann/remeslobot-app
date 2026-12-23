@@ -16,6 +16,7 @@ use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
 use App\Domain\Assistant\Modes\Customer\ForcedAnswer\ForcedAnswer;
 use App\Domain\Assistant\Modes\Customer\ToolMemory\CustomerToolMemory;
 use App\Domain\Assistant\Modes\ModeContext;
+use App\Domain\Assistant\Modes\PreparesContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnScope;
 use App\Domain\Assistant\Replies\HandoffTemplate;
@@ -51,7 +52,7 @@ use Closure;
  *
  * Výsledky nástrojů si Bára pamatuje do dalších tahů téhož rozhovoru s týmž zákazníkem ({@see CustomerToolMemory}, #1662).
  */
-final readonly class CustomerMode implements RemembersToolResults
+final readonly class CustomerMode implements PreparesContext, RemembersToolResults
 {
     public function __construct(
         private CustomerDelivery $delivery,
@@ -144,9 +145,14 @@ final readonly class CustomerMode implements RemembersToolResults
     }
 
     /** Kontext režimu skládá {@see CustomerContext}; bere se z kontejneru až tady, registr režimů je singleton. */
+    public function prepareContext(AssistantTurn $turn, TurnInputs $inputs): Closure
+    {
+        return app(CustomerContext::class)->prepare($turn, $inputs);
+    }
+
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext
     {
-        return app(CustomerContext::class)->of($turn, $inputs);
+        return $this->prepareContext($turn, $inputs)();
     }
 
     /**

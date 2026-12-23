@@ -35,7 +35,7 @@ export function JobDocuments({ documents, onOpen }: { documents: JobDocumentsSta
         <DocumentRows companyId={documents.companyId} key={index === 0 ? 'quotes' : 'invoices'} records={records as RecordsState} onOpen={onOpen} />
       ))}
       {bothFailed ? (
-        <ReadStatus loaded failure={documents.quotes.failure} loading={documents.quotes.loading || documents.invoices.loading} retry={() => (documents.quotes.retry(), documents.invoices.retry())} loadingLabel={drawerTexts.documents.loading} />
+        <ReadStatus loaded failure={documents.quotes.failure} loading={documents.quotes.loading || documents.invoices.loading} retry={() => (documents.quotes.retry(), documents.invoices.retry())} retryable={documents.quotes.retryable !== false || documents.invoices.retryable !== false} loadingLabel={drawerTexts.documents.loading} />
       ) : null}
     </>
   );

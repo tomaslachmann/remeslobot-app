@@ -14,6 +14,9 @@ use RuntimeException;
  * zákazníkům, tyká Frantovi“, #364); text, který může dostat i zákazník, je neosobní.
  * Po „vykej mi“ (#1646) vyká jen parťák: systémové texty tykají dál a oslovení člena je nemění
  * (rozhodnutí orchestrátora 25. 11. 2026).
+ *
+ * Má-li odmítnutí v `reason` pokyn pro model (nástroj ho čte, aby věděl, co říct), dá vedle něj i `$personReason`:
+ * to je věta, kterou místo `reason` dostane aplikace ({@see forPerson()}).
  */
 class Rejection extends RuntimeException
 {
@@ -25,7 +28,14 @@ class Rejection extends RuntimeException
         public readonly string $reasonCode,
         string $reason,
         public readonly array $data = [],
+        private readonly ?string $personReason = null,
     ) {
         parent::__construct($reason);
+    }
+
+    /** Text pro člověka: co jde v odpovědi API do aplikace. */
+    public function forPerson(): string
+    {
+        return $this->personReason ?? $this->getMessage();
     }
 }

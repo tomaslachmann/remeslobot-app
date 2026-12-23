@@ -13,6 +13,8 @@ use App\Domain\Email\Inbound\InboundEmail;
 use App\Domain\Email\Inbound\Providers\Fake\FakeInboundEmail;
 use App\Domain\Files\Files;
 use App\Domain\Files\ScanStatus;
+use App\Domain\Files\StoredFiles;
+use App\Domain\People\Person;
 use App\Domain\Rooms\Channels\Email\EmailTransport;
 use App\Domain\Rooms\EmailThreads\EmailThread;
 use App\Domain\Rooms\Inbox;
@@ -44,6 +46,7 @@ use Tests\Support\Outbound;
  * | e-mail jen s fotkou | zpráva „[E-mail bez textu, jen s přílohou.]“ s přílohou |
  * | příloha po příjmu | čeká na kontrolu virů, nikdo ji nepřečte; čistá jde číst, zavirovaná nikdy |
  * | příloha od neověřeného odesílatele | stejná cesta: zpráva v místnosti bez člověka, soubor čeká na kontrolu |
+ * | čistá příloha ve výpisu souborů člověka (`read_file`) | u odesílatele ano, neověřeného odesílatele nemá nikdo |
  * | nepovolený typ přílohy | vynechá se, zpráva zůstane, v logu jen kód; tah dostane fakt s počty a kódem důvodu |
  * | dvě stejné přílohy | jedna příloha; fakt „stejný obsah“, ne odmítnutí |
  * | přílohy čekají na konec údržby | fakt „ještě se zpracovává“, po opakování „uloženo“ |
@@ -210,6 +213,21 @@ it('příloha od neověřeného odesílatele jde stejnou cestou: místnost bez �
         ->and(threadReadable(($this->member)($this->company), $attachment['file']))->toBeNull();
 });
 
+it('čistou přílohu e-mailu najde Bára mezi soubory odesílatele, přílohu neověřeného odesílatele u nikoho', function () {
+    threadEmail($this, [$this->company], ['attachments' => threadPhotos('koupelna')])->assertNoContent();
+    threadEmail($this, [$this->company], ['sender_authenticated' => false, 'attachments' => threadPhotos('cizí')])->assertNoContent();
+    $attachments = threadAttachments($this->company);
+    foreach ($attachments as $attachment) {
+        app(Files::class)->recordScan(Actor::system($this->company->id), $attachment['file'], ScanStatus::Clean);
+    }
+
+    // Stejný dotaz, ze kterého čte nástroj `read_file` (#2298).
+    $received = CompanyContext::run($this->company->id, fn () => Person::query()->pluck('id')->mapWithKeys(fn (string $id) => [$id => array_map(fn (array $file) => [$file['file_id'], $file['state']], StoredFiles::receivedFrom($id, 10))])->all());
+
+    expect($attachments)->toHaveCount(2)
+        ->and($received)->toBe([threadMessages($this->company)[0]->author_person_id => [[$attachments[0]['file'], 'clean']]]);
+});
+
 it('nepovolený typ přílohy se vynechá, zpráva i ostatní přílohy zůstanou a v logu je jen kód', function () {
     $attachments = [base64_encode('MZ spustitelný soubor'), ...threadPhotos('první', 'druhá'), 'není base64 !!!'];
 
@@ -321,6 +339,8 @@ it('Message-ID v jiném tvaru se nezapíše a do hlaviček odpovědi nejde nic',
     'bez závorek' => ['a1@posta.example'],
     'ne-ASCII' => ['<žluťoučký@posta.example>'],
     'podstrčená hlavička' => ["<a1@posta.example>\r\nBcc: nekdo@example.cz"],
+    'podstrčená hlavička uvnitř závorek' => ["<a1@posta.example\r\nBcc: nekdo@example.cz>"],
+    'mezera uvnitř závorek' => ['<a1 b1@posta.example>'],
     'chybí' => [''],
 ]);
 

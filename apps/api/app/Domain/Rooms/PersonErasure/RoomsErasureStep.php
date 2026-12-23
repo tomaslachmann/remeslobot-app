@@ -31,14 +31,17 @@ use Illuminate\Database\Eloquent\Builder;
  *   ({@see RoomTimeline}) a místnost živého zákazníka by po něm další zprávu nedostala.
  *
  * Zámky místností jdou hned po lidech, před zámky ostatních kroků ({@see LocksBeforeErasure}). Příjem ({@see ReceiveMessage})
- * a zařazení (`QueueMessage`), které na výmaz čekaly, se odmítnou kódem `person_erased`.
+ * a zařazení (`QueueMessage`), které na výmaz čekaly, se odmítnou kódem `person_erased`, stejně jako vlákno, soubor
+ * a příloha ke zprávě, které výmaz vzal obsah nebo ji smazal ({@see UnerasedMessage}).
  *
  * Přílohy se od zpráv odeberou před jejich smazáním ({@see MessageAttachments}); zprávu s přílohou by databáze smazat
  * nedovolila. Předmět a vlákno příchozího e-mailu zmizí ze zprávy i ze vstupu příkazu, který je zapsal
  * ({@see RecordInboundEmail}, #1570).
  *
- * TODO(#1569): soubory a nahrávky zpráv v úložišti. Soubor po odebrání přílohy zůstává a jeho subjekt nese ID smazané
- * zprávy; díl souborů ho podle toho najde a smaže.
+ * TODO(#1569): soubory a nahrávky zpráv v úložišti. Soubor po odebrání přílohy zůstává se subjektem „zpráva“, i u zprávy,
+ * která po výmazu zůstala bez obsahu v místnosti jiného zákazníka (tam se dál počítá k zakázce, `StoredFiles::jobImageCount()`).
+ * Díl souborů smaže soubor se subjektem „zpráva“, který už u té zprávy není přiložený (událost `attachment.removed`), nebo
+ * k ní přiložit nešel; hledat jen smazané zprávy nestačí.
  */
 final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
 {

@@ -3,10 +3,13 @@
 namespace App\Domain\Actions;
 
 use App\Domain\Actions\Internal\Owner;
+use App\Domain\People\Merge\UnmergedPerson;
+use App\Support\Database\Jsonb;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
+use stdClass;
 
 /**
  * Vstup záznamu příkazu, který se má skutečně zapomenout (#284, zakladatel 9. 11. 2026: „Paměť
@@ -91,6 +94,94 @@ final class InvocationInput
                 [json_encode($result, JSON_THROW_ON_ERROR), now(), $invocationId, $owner->id, $type],
             );
         }
+    }
+
+    /**
+     * Redakce při výmazu člověka (#1570): ve vstupech záznamů typu `$type` u vlastníka běžící akce nahradí pole
+     * {@see PersonalInput::personalInput()} hodnotou `null`. Ostatní pole, výsledek i důvod zůstávají. Záznam se pozná
+     * podle ID věci, které nese: ve vstupu (`$byInput`, vlastnost akce => ID) nebo ve výsledku (`$byResult`, klíč
+     * výsledku => ID); stačí jedna shoda. Pole uvnitř vložené akce se píše s tečkou (`change.personId`). Platí pro každý
+     * výsledek příkazu, i odmítnutý a rozpracovaný pokus. ID se porovnávají malými písmeny (ID od modelu, jako
+     * v {@see InvocationHistory}).
+     *
+     * Opakování původního příkazu se stejným klíčem pak skončí `IdempotencyKeyConflict` (vstup už nesedí), jako
+     * u {@see self::clear()}.
+     *
+     * `$result` jmenuje pole výsledku, která nesou tytéž údaje (jméno před změnou); nahradí se taky `null`, chybějící se
+     * nepřidá. `$unlinked` přidá odmítnuté pokusy, jejichž výsledek nemá žádný z klíčů `$byResult`: nic neprovedly
+     * a nejde z nich poznat, čí údaje nesou, stejně jako u {@see self::clear()}.
+     *
+     * @param  class-string<PersonalInput>  $type
+     * @param  array<string, list<string>>  $byInput
+     * @param  array<string, list<string>>  $byResult
+     * @param  list<string>  $result
+     */
+    public static function redact(ActionContext $context, string $type, array $byInput, array $byResult = [], array $result = [], bool $unlinked = false): void
+    {
+        $owner = Owner::of($context->actor);
+        $redacted = Jsonb::encode(array_fill_keys($type::personalInput(), null));
+
+        // Bez jediného odkazu se nerediguje nic.
+        $which = ['false'];
+        $ids = [];
+        foreach (['input' => $byInput, 'result' => $byResult] as $column => $references) {
+            foreach ($references as $key => $things) {
+                $which[] = "lower({$column}#>>cast(? as text[])) = any(cast(? as text[]))";
+                array_push($ids, '{'.str_replace('.', ',', $key).'}', '{'.implode(',', array_map(strtolower(...), $things)).'}');
+            }
+        }
+        if ($unlinked) {
+            $which[] = 'outcome = any(cast(? as text[])) and not jsonb_exists_any(result, cast(? as text[]))';
+            array_push($ids, '{'.implode(',', self::rejected()).'}', '{'.implode(',', array_keys($byResult)).'}');
+        }
+        // Jen pole, která výsledek má: odmítnutý pokus je nemá a jeho výsledek se nemění. Prázdný výsledek je v databázi
+        // pole `[]`, ne objekt, a sloučení by do něj přidalo prvek.
+        $kept = "case when jsonb_typeof(result) = 'object' then result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb) else result end";
+
+        // Už redigované záznamy nechá být: další výmaz jim nepřepisuje `updated_at`.
+        DB::update(
+            "update {$owner->invocationTable} set input = input || cast(? as jsonb), result = {$kept}, updated_at = ?
+                where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).')',
+            [$redacted, '{'.implode(',', $result).'}', now(), $owner->id, $type, $redacted, ...$ids],
+        );
+    }
+
+    /** Uloží u právě odmítnutého záznamu `$id` vstup podle {@see self::afterRejection()}; volá jen záznam příkazů. */
+    public static function forgetRejected(Actor $actor, string $id, mixed $code): void
+    {
+        $owner = Owner::of($actor);
+        $row = $code !== UnmergedPerson::ERASED ? null : DB::table($owner->invocationTable)
+            ->where($owner->column, $owner->id)->where('id', $id)->where('outcome', Outcome::Rejected->value)->first(['command_type', 'input']);
+        if ($row instanceof stdClass && is_string($row->command_type) && is_string($row->input)) {
+            DB::table($owner->invocationTable)->where($owner->column, $owner->id)->where('id', $id)
+                ->update(['input' => self::afterRejection($row->command_type, $row->input, $code)]);
+        }
+    }
+
+    /**
+     * Vstup, jaký smí v záznamu zůstat po odmítnutí s kódem `$code` (#1570). Zápis k vymazanému člověku skončí
+     * {@see UnmergedPerson::ERASED} a jeho text by v záznamu zůstal napořád: výmaz už proběhl a opakovaný nic nedělá.
+     * Proto se redigují pole {@see PersonalInput} a vstup se značkou {@see ForgettableInput} nebo
+     * {@see ForgettableRecordInput} se vyprázdní celý. Jiný kód i akce bez značky vstup nemění.
+     */
+    public static function afterRejection(string $type, string $input, mixed $code): string
+    {
+        if ($code !== UnmergedPerson::ERASED) {
+            return $input;
+        }
+        if (is_a($type, ForgettableInput::class, true) || is_a($type, ForgettableRecordInput::class, true)) {
+            return '{}';
+        }
+        if (! is_a($type, PersonalInput::class, true)) {
+            return $input;
+        }
+        /** @var stdClass $kept Objekt, ne pole: prázdný objekt uvnitř vstupu zůstane objektem. */
+        $kept = json_decode($input, flags: JSON_THROW_ON_ERROR);
+        foreach ($type::personalInput() as $field) {
+            $kept->{$field} = null;
+        }
+
+        return Jsonb::encode($kept);
     }
 
     /**

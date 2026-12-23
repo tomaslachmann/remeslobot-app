@@ -4,9 +4,11 @@ namespace App\Domain\Users;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Proposals\Commands\AccountDeletion\OfferAccountRestore;
 use App\Domain\Users\Actions\IssueAccessToken;
 use App\Domain\Users\Actions\SignOutDevice;
 use App\Domain\Users\Actions\TouchAccessToken;
+use App\Domain\Users\Deletion\AccountDeletion;
 use App\Domain\Users\Devices\AnnounceNewDevice;
 use App\Domain\Users\SignIn\SignInRejected;
 use App\Support\Random\RandomToken;
@@ -44,6 +46,11 @@ final readonly class AccessTokens
         }
         if (($result->data['announce'] ?? false) === true) {
             dispatch(new AnnounceNewDevice($userId, $device->id, $tokenId, $device->platform->value))->afterCommit();
+        }
+
+        // Přihlášení v ochranné lhůtě nabídne obnovení účtu (#323).
+        if (AccountDeletion::of($userId)?->restorable() === true) {
+            OfferAccountRestore::dispatch($userId, $tokenId)->afterCommit();
         }
 
         return $token;

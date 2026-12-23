@@ -16,6 +16,11 @@ _Avoid_: tenant, organizace, účet, workspace
 _Kód_: User
 _Avoid_: účet, login
 
+**Ochranná lhůta**:
+30 dní od žádosti uživatele o smazání účtu, po které se účet smaže; do té doby ho přihlášením a potvrzením obnoví. Žádost potvrzuje podpisem a hned ho odhlásí ze všech zařízení. Firma, ve které mají účet ke smazání všichni, je v úsporném režimu a po lhůtě se smaže celá; firma, ve které je ještě někdo další, běží dál a uživatel z ní po lhůtě zmizí.
+_Kód_: AccountDeletion (`account_deletions`), RequestAccountDeletion, RestoreAccount
+_Avoid_: deaktivace, pozastavení účtu, zrušení firmy
+
 **Členství**:
 Vztah uživatele k firmě s jednou rolí: vlastník, nebo člen. Pozvánka čeká na přijetí pozvaným; teprve přijaté členství umožňuje přístup.
 _Kód_: Membership
@@ -82,6 +87,11 @@ Od kdy do kdy má firma předplatné zaplacené. Otevře ho přijatá platba; da
 _Kód_: paid period (`paid_period_start`, `paid_period_end`)
 _Avoid_: období platby (to je délka, ne zaplacený úsek)
 
+**Nezaplacené předplatné**:
+Platba předplatného neprošla a skončilo, co měla firma zaplacené nebo zdarma. Bára řekne řemeslníkovi, co se kdy stane, a od toho upozornění běží lhůty: 7 dní splatnost a dalších 7 dní do úsporného režimu. Přijatá platba lhůty ukončí.
+_Kód_: Arrears (`payment_failed_at`, `unpaid_since`, `arrears_notified_at`), PaymentFailed, RestrictUnpaid
+_Avoid_: dluh, faktura po splatnosti (to je zákazníkova faktura)
+
 **Poskytovatel plateb**:
 Služba, přes kterou firma předplatné platí. Systém ho zná jen přes port plateb; do rozhodnutí o skutečném poskytovateli je jediný fake pro testy a vývoj.
 _Kód_: PaymentGateway
@@ -92,8 +102,8 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po konci zkušebního období a neprošlé platbě jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
-_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`), SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící); po konci zkušebního období jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`, `account_deletion`) a dalšími platnými důvody v `held_mode_reasons`, SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
 _Avoid_: jen pro čtení, zablokováno
 
 **Časové pásmo firmy**:
@@ -207,7 +217,7 @@ _Kód_: `person_merges`, MergePersons, MergeStep
 _Avoid_: spojení kontaktů, deduplikace
 
 **Výmaz člověka**:
-Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde a k jeho zakázce nejde zapsat název, adresa, zápis poptávky, poznámka k uzavření ani ke kontaktní osobě, paměť, dohoda, záznam Zápisníku, popis nákladu ani nový předávací protokol. Jeho otevřené zakázky výmaz uzavře (před domluvou ztracená, po ní zrušená), budoucí termíny zruší, čekající uvolní a odeslané nabídky odmítne; nikdo se to zprávou nedozví a Bára se nad ním dál nezamýšlí. U jeho zakázek výmaz smaže záznamy Zápisníku, popisy nákladů (náklad s částkou zůstane) a nepodepsaný předávací protokol; podepsaný protokol zůstane jako doklad. Odkazy do portálu, které dostal, a odkazy na jeho zakázky přestanou platit. Důvod odmítnutí nabídky výmaz zatím nemaže ani nehlídá. Když se ozve znovu, je to nový člověk.
+Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde a k jeho zakázce nejde zapsat název, adresa, zápis poptávky, poznámka k uzavření ani ke kontaktní osobě, paměť, dohoda, záznam Zápisníku, popis nákladu ani nový předávací protokol. Jeho otevřené zakázky výmaz uzavře (před domluvou ztracená, po ní zrušená), budoucí termíny zruší, čekající uvolní a odeslané nabídky odmítne; nikdo se to zprávou nedozví a Bára se nad ním dál nezamýšlí. U jeho zakázek výmaz smaže záznamy Zápisníku, popisy nákladů (náklad s částkou zůstane) a nepodepsaný předávací protokol; podepsaný protokol zůstane jako doklad. Z jeho místnosti a z místností, které do ní vedou, zmizí všechny zprávy a čekající neodejdou; v místnosti jiného zákazníka, kam psal jako kontaktní osoba, zůstane místo jeho zpráv a odpovědí na ně jen věta, že text je smazaný. Odkazy do portálu, které dostal, a odkazy na jeho zakázky přestanou platit. Důvod odmítnutí nabídky výmaz zatím nemaže ani nehlídá. Když se ozve znovu, je to nový člověk.
 _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
 
@@ -310,7 +320,7 @@ _Kód_: JobSource
 _Kód_: JobAssignment
 
 **Termín**:
-Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín, který řemeslník se zákazníkem domluvil mimo aplikaci (po telefonu, osobně), zapíše on, nebo parťák na jeho pokyn, rovnou jako domluvený a zákazník potvrzení nedostane. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; termín čekající na zákazníka se sám neuvolní, zákazník dostane jednu připomínku a po lhůtě se parťák zeptá řemeslníka, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (nejpozději do začátku termínu); pak se termín uvolní sám a řemeslník dostane oznámení. Termín čekající na zákazníka se začátkem vždy uvolní a řemeslník dostane oznámení. O každé změně termínu, kterou neudělal řemeslník ani parťák (krok zákazníka, uvolnění po lhůtě), dostane řemeslník oznámení: dá mu ho myšlení parťáka; kód ho založí jen za podnět, který stráž zahodí (úsporný režim) nebo sloučí do porady (tvrdý strop útraty, denní strop tahů), #231.
+Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín, který řemeslník se zákazníkem domluvil mimo aplikaci (po telefonu, osobně), zapíše on, nebo parťák na jeho pokyn, rovnou jako domluvený a zákazník potvrzení nedostane. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; u termínu čekajícího na zákazníka dostane zákazník jednu připomínku a po lhůtě rozhodne dohoda o termínech: buď ho parťák uvolní a dá řemeslníkovi vědět, nebo se ho zeptá, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (nejpozději do začátku termínu); pak se termín uvolní sám a řemeslník dostane oznámení. Termín čekající na zákazníka se začátkem vždy uvolní a řemeslník dostane oznámení. O každé změně termínu, kterou neudělal řemeslník ani parťák (krok zákazníka, uvolnění po lhůtě), dostane řemeslník oznámení: dá mu ho myšlení parťáka; kód ho založí jen za podnět, který stráž zahodí (úsporný režim) nebo sloučí do porady (tvrdý strop útraty, denní strop tahů), #231.
 _Kód_: Appointment
 _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
 

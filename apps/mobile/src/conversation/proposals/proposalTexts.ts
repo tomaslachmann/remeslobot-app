@@ -239,6 +239,8 @@ export const proposalTexts = {
     discountOf: (percent: string) => `Zákazník chce slevu ${percent}. Dáš mu ji?`,
     complaint: 'Zákazník si stěžuje. Tady potřebuju tebe.',
     workDate: 'Zákazník řeší termín práce. Tady potřebuju tebe.',
+    payment: 'Zákazník se ozval k platbě. Zaplatil?',
+    paymentOf: (number: string, amount: string) => `Zákazník se ozval k platbě faktury ${number}, zbývá ${amount}. Zaplatil?`,
     customerWithoutReply: 'Na tohle ode mě zákazník zatím odpověď nemá.',
   },
   appointmentUnconfirmed: {

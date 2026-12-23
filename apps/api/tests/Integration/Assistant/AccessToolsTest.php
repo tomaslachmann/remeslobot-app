@@ -89,7 +89,7 @@ it('nabídka kalendáře: stav nabídnuto a karta Teď ne v rozhovoru řemeslní
         ->and(($this->state)())->toBe('offered')
         ->and($card['subject'])->toBe([ConversationSubject::NAME, $this->worker])
         ->and($card['payload'])->toEqual(['kind' => 'access_offer', 'access' => 'calendar', 'text' => 'Termíny pak domluvím jen do volna.',
-            'sees' => 'Bára uvidí jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidí.']);
+            'sees' => 'Uvidím jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidím.']);
 });
 
 it('„Teď ne“ zapíše odmítnutí na 14 dní a další nabídka téhož přístupu kartu nedá', function () {
@@ -147,7 +147,7 @@ it('„kalendář ti už nedám“: Bára přístup vypne hned, bez karty, s kro
     $step = CompanyContext::run($this->company->id, fn () => DB::table('assistant_steps')->where('kind', 'did')->sole());
 
     expect($error)->toBeFalse()
-        ->and($said)->toStartWith(sprintf(RevokeAccessTool::REVOKED, 'ke kalendáři', ' a to, co jsi z něj měla, je smazané'))
+        ->and($said)->toStartWith(sprintf(RevokeAccessTool::REVOKED, 'ke kalendáři', ' a co z něj bylo načtené, je smazané'))
         ->and(($this->state)())->toBe('revoked')
         ->and(($this->cards)('approval'))->toBe([])
         ->and($said)->toContain('znovu zapnout v Účtu v oddílu Přístupy')

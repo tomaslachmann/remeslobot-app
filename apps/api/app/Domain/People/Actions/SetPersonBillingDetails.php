@@ -6,7 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
-use App\Domain\Actions\ForgettableInput;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
@@ -33,10 +33,10 @@ use App\Domain\People\PersonCustomer;
  * příprava testovacích dat ({@see self::withoutSignature()}).
  *
  * Bára ji navrhuje nástrojem `propose_billing_details` (#48 krok 4b) kartou s příkazem `set_person_billing_details`.
- * Vstup příkazu (`action_invocations.input`) nese název, adresu, IČO a DIČ, proto akce nese {@see ForgettableInput}.
- * TODO(#296): výmaz člověka ho vyprázdní přes `InvocationInput` (modul výmazu zatím není).
+ * Vstup příkazu (`action_invocations.input`) nese název, adresu, IČO a DIČ, proto akce nese {@see PersonalInput} a výmaz člověka je
+ * rediguje (`PeopleErasureStep`, #1570).
  */
-final readonly class SetPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, ForgettableInput, WithoutArea
+final readonly class SetPersonBillingDetails implements ConcernsCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, PersonalInput, WithoutArea
 {
     /**
      * `$unsigned` nastavuje jen {@see self::withoutSignature()}: výjimka ze stráže podpisu je vidět na místě, kde vzniká,
@@ -51,6 +51,11 @@ final readonly class SetPersonBillingDetails implements ConcernsCustomer, Confir
         public int $expectedVersion,
         public bool $unsigned = false,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['name', 'address', 'ico', 'dic'];
+    }
 
     /** Zápis bez podpisu pro přípravu testovacích dat; aplikace ho nevolá. */
     public static function withoutSignature(string $personId, ?string $name, ?BusinessAddress $address, ?string $ico, ?string $dic, int $expectedVersion): self

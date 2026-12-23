@@ -100,6 +100,7 @@ it('oddíl Firma posílá s účtem i se změnou za Tomášem', async () => {
 it('oddíl Nastavení se mění přes Tomáše', async () => {
   const all = shownAndHeard(await open(<SettingsSection companyId={COMPANY} />, tomas));
 
+  expect(all).toContain('Tomáš, mužský hlas, Jméno a hlas');
   expect(all).toContain('Změnit nastavení přes Tomáše');
   expect(namingBara(all)).toEqual([]);
 });

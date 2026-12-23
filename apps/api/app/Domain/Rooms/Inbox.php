@@ -4,6 +4,7 @@ namespace App\Domain\Rooms;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\PersonLookup;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Quarantine\Extraction;
@@ -78,11 +79,23 @@ final readonly class Inbox
     ) {}
 
     /**
+     * Zpráva, která čekala na výmaz svého odesílatele (#1569), se odmítne až při zápisu. Odesílatele poznaného podle adresy
+     * příjem pozná jednou znovu: adresa už nikomu nepatří, takže zprávu dostane nový člověk a neztratí se.
+     *
      * @param  Actor|null  $actor  kdo zprávu do místnosti vkládá; výchozí systém firmy (webhook poskytovatele)
      */
     public function receive(string $companyId, IncomingMessage $message, ?Actor $actor = null): ReceivedMessage
     {
         OutsideTransaction::assert('Inbox::receive');
+        $received = $this->store($companyId, $message, $actor);
+
+        return $received->rejected === UnmergedPerson::ERASED && $message->senderPersonId === null
+            ? $this->store($companyId, $message, $actor)
+            : $received;
+    }
+
+    private function store(string $companyId, IncomingMessage $message, ?Actor $actor): ReceivedMessage
+    {
         $company = Actor::system($companyId);
         $actor ??= $company;
 

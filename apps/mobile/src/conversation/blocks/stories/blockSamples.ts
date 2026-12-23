@@ -132,4 +132,5 @@ export const blockSamples = {
       ],
     },
   },
+  handoverProtocol: { type: 'handover_protocol', slots: { protocol_id: '0192f0c1-7a3e-7000-8000-000000000021', job: 'Pokládka · koupelna' } },
 } as const satisfies Record<string, ConversationBlock>;

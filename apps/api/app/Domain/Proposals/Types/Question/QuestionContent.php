@@ -114,8 +114,10 @@ interface QuestionContent extends Named
      * Smí otázku s tímto obsahem Bára sama zavřít podle odpovědi řemeslníka v rozhovoru (#616)?
      * Výchozí `false`: všechno ostatní zůstává na tlačítkách, kde řemeslník vidí, co potvrzuje
      * (zakladatel 8. 11. 2026: „Jen předání (Recommended)“).
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah
      */
-    public function closesInConversation(): bool;
+    public function closesInConversation(array $payload): bool;
 
     /**
      * Termíny, na které obsah odkazuje, v pořadí podle obsahu; prázdné = žádný. Výchozí prázdné.

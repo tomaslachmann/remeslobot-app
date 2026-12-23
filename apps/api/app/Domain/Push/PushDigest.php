@@ -2,6 +2,7 @@
 
 namespace App\Domain\Push;
 
+use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Types\InformsOnly;
 use App\Domain\Proposals\Types\ProposalTypes;
@@ -28,10 +29,8 @@ final readonly class PushDigest
 
     private const string UNKNOWN_CUSTOMER = 'Neznámý zákazník';
 
-    private const string ASSISTANT = 'Bára';
-
-    /** Nadpis souhrnu, v kterém nic nečeká, jen Bára dává vědět (#1822). */
-    private const string INFORMED = 'Bára ti dává vědět';
+    /** Nadpis souhrnu, v kterém nic nečeká, jen parťák dává vědět (#1822); doplní se jméno parťáka firmy (#457). */
+    private const string INFORMED = '%s ti dává vědět';
 
     /** Stropy délky (znaky): obálka push je nejvýš 4 KB (APNs i FCM), i když věty a seznamy jsou neomezené. */
     private const int TITLE_MAX = 80;
@@ -44,7 +43,7 @@ final readonly class PushDigest
 
     private const int NAMES = 3;
 
-    public function __construct(private PushCategories $categories, private PushedProposals $pushed, private ProposalTypes $types) {}
+    public function __construct(private PushCategories $categories, private PushedProposals $pushed, private ProposalTypes $types, private AssistantPersonas $personas) {}
 
     /**
      * @param  list<OpenProposal>  $waiting  čekající návrhy viditelné příjemci, od nejstaršího
@@ -63,11 +62,11 @@ final readonly class PushDigest
             }
         }
 
-        return count($groups) === 1 ? $this->ofCustomer(array_values($groups)[0], array_key_first($groups)) : $this->ofCustomers(array_values($groups), $companyId);
+        return count($groups) === 1 ? $this->ofCustomer(array_values($groups)[0], array_key_first($groups), $companyId) : $this->ofCustomers(array_values($groups), $companyId);
     }
 
     /** @param  non-empty-list<OpenProposal>  $items */
-    private function ofCustomer(array $items, string $key): PushMessage
+    private function ofCustomer(array $items, string $key, string $companyId): PushMessage
     {
         $first = $items[0];
         $data = array_filter(['customer_id' => $first->customer?->id, 'room_id' => $first->roomId]);
@@ -76,7 +75,7 @@ final readonly class PushDigest
 
             $actions = array_map(fn (array $action) => ['id' => $action['id'], 'title' => self::clip($action['title'], self::ACTION_MAX)], $category->actions($first));
 
-            return new PushMessage(self::title($first), self::clip($category->text($first), self::BODY_MAX), $key, $first->proposal->type, $actions, [
+            return new PushMessage($this->title($first, $companyId), self::clip($category->text($first), self::BODY_MAX), $key, $first->proposal->type, $actions, [
                 ...$data,
                 'proposal_id' => $first->proposal->id,
                 'requires_signature' => $first->proposal->requires_signature ? '1' : '0',
@@ -84,17 +83,17 @@ final readonly class PushDigest
         }
         $lines = array_map(fn (OpenProposal $open) => self::clip($this->categories->get($open->proposal->type)->text($open), self::LINE_MAX), array_slice($items, 0, self::LINES));
 
-        return new PushMessage(self::title($first), self::clip(implode("\n", [...$this->countLine($items), ...$lines]), self::BODY_MAX), $key, 'proposals', [], $data);
+        return new PushMessage($this->title($first, $companyId), self::clip(implode("\n", [...$this->countLine($items), ...$lines]), self::BODY_MAX), $key, 'proposals', [], $data);
     }
 
     /** @param  list<list<OpenProposal>>  $groups */
     private function ofCustomers(array $groups, string $companyId): PushMessage
     {
         $waiting = array_sum(array_map(fn (array $items) => $this->waitingIn($items), $groups));
-        $names = array_map(fn (array $items) => self::clip(self::title($items[0]), self::TITLE_MAX).' ('.count($items).')', array_slice($groups, 0, self::NAMES));
+        $names = array_map(fn (array $items) => self::clip($this->title($items[0], $companyId), self::TITLE_MAX).' ('.count($items).')', array_slice($groups, 0, self::NAMES));
         $more = count($groups) - self::NAMES;
 
-        return new PushMessage($waiting > 0 ? self::count($waiting) : self::INFORMED, self::clip(implode(', ', $names).($more > 0 ? " a další ({$more})" : ''), self::BODY_MAX), 'digest:'.$companyId, 'proposals');
+        return new PushMessage($waiting > 0 ? self::count($waiting) : sprintf(self::INFORMED, $this->assistantName($companyId)), self::clip(implode(', ', $names).($more > 0 ? " a další ({$more})" : ''), self::BODY_MAX), 'digest:'.$companyId, 'proposals');
     }
 
     private static function customerKey(OpenProposal $open): string
@@ -104,9 +103,14 @@ final readonly class PushDigest
     }
 
     /** Jméno zákazníka; místnost bez člověka je skryté číslo, věc bez místnosti nemá zákazníka vůbec. */
-    private static function title(OpenProposal $open): string
+    private function title(OpenProposal $open, string $companyId): string
     {
-        return self::clip($open->customer->display_name ?? $open->customer->short_name ?? ($open->roomId !== null ? self::UNKNOWN_CUSTOMER : self::ASSISTANT), self::TITLE_MAX);
+        return self::clip($open->customer->display_name ?? $open->customer->short_name ?? ($open->roomId !== null ? self::UNKNOWN_CUSTOMER : $this->assistantName($companyId)), self::TITLE_MAX);
+    }
+
+    private function assistantName(string $companyId): string
+    {
+        return $this->personas->of($companyId)->name;
     }
 
     /** Zkrátí text na `$max` znaků (s výpustkou), aby se zpráva vešla do obálky push. */

@@ -12,8 +12,8 @@ import { useAccountSettings, type SettingsRead } from './useAccountSettings';
 import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /**
- * Oddíl Nastavení v Účtu (#1062): oslovení, tvary jména, pracovní doba, obor, region a výchozí místo, jen ke
- * čtení. „Změnit“ otevře rozhovor s Bárou stejnou cestou jako v oddílu Firma; jen jednou, druhé ťuknutí už nic
+ * Oddíl Nastavení v Účtu (#1062): jméno a hlas parťáka, oslovení, tvary jména, pracovní doba, obor, region a
+ * výchozí místo, jen ke čtení. „Změnit“ otevře rozhovor s Bárou stejnou cestou jako v oddílu Firma; jen jednou, druhé ťuknutí už nic
  * neudělá. Žádný formulář, nastavení se mění větou (zakladatel 25. 11. 2026).
  */
 export function SettingsSection({ companyId }: { companyId: string }) {
@@ -42,7 +42,7 @@ export function SettingsView({ read: { settings, nameForms, loading, failure, re
       {settings === null ? null : (
         <>
           <RowGroup>
-            {settingsRows(settings, nameForms).map(({ key, label, value }) => (
+            {settingsRows(settings, nameForms, assistant).map(({ key, label, value }) => (
               <ListRow key={key} title={value} subtitle={label} />
             ))}
           </RowGroup>

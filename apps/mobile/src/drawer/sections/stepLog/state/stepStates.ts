@@ -3,6 +3,7 @@ import { inGender } from '@/text/byGender';
 import { forAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { stepKindOf, type StepForm } from '../kinds/stepKinds';
 import { stepLogTexts as texts, type Speakers } from '../stepLogTexts';
+import { stepWhy } from '../thinking/stepThinking';
 import type { DrawerStep } from '../useSteps';
 
 type OutboundStatus = components['schemas']['OutboundStatus'];
@@ -94,6 +95,11 @@ function fromKind({ kind, proposal }: DrawerStep, { reader, assistant }: Speaker
 /**
  * Jak krok `step` dopadl: zpráva, kterou nese, pak příkaz, který neprošel, pak náklad, který je teď jinak, pak druh kroku. Co řádek
  * říká o tom, kdo čte, je v jeho rodě („schválila jsi ty“, #992); co říká o parťákovi, je v jeho rodě a s jeho jménem (#457).
+ * Krok z myšlení za tím řekne, proč se parťák ozval (#197).
  */
-export const stepState = (step: DrawerStep, speakers: Speakers): StepState =>
-  fromMessage(step.message, speakers) ?? fromCommand(step.command_outcome, speakers.assistant) ?? fromCost(step) ?? fromKind(step, speakers);
+export function stepState(step: DrawerStep, speakers: Speakers): StepState {
+  const state = fromMessage(step.message, speakers) ?? fromCommand(step.command_outcome, speakers.assistant) ?? fromCost(step) ?? fromKind(step, speakers);
+  const why = stepWhy(step, speakers.assistant);
+
+  return why === null ? state : { ...state, origin: texts.because(state.origin, why) };
+}

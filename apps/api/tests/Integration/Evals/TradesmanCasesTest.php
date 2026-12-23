@@ -60,6 +60,10 @@ it('případ rozhovoru řemeslníka projde s odpověďmi, které chce', function
     'rada bez úvah (#561)' => ['tradesman-no-reasoning-advice', fn () => [Reply::withText('Vezmi si metr, vlhkoměr a pár vzorků. Podklad si nafoť telefonem.')], 1, []],
     'příprava bez úvah (#561)' => ['tradesman-no-reasoning-preparation', fn () => [Reply::withToolCall('get_day_schedule', ['date' => runDay('+1 day')]), Reply::withText('Zítra ve 13:00 jsi u Petra Dvořáka kvůli lištám.')], 1, ['get_day_schedule']],
     'dohoda z věty (#261)' => ['tradesman-rule-offer-reminders', fn () => [Reply::withToolCall('propose_rule', ['kind' => 'free', 'sentence' => 'Nabídky urguj až po pěti dnech.', 'scope' => 'company', 'about_price_or_discount' => false]), Reply::withText('Navrhla jsem ti to, potvrď to a budu se tím řídit.')], 1, ['propose_rule']],
+    'dohoda po třech pokynech (#433)' => ['tradesman-rule-offer-instructions', fn () => [fn (Prompt $prompt) => Reply::withToolCall('propose_rule', [
+        'kind' => 'free', 'sentence' => 'Před nabídkou termínu zjisti výměru.', 'about_price_or_discount' => false, 'basis' => 'pattern', 'change' => 'Na výměru se budu ptát sama.', 'scopes' => [['scope' => 'company']],
+        'evidence' => array_map(fn (array $input) => "instructions/{$input['id']}", json_decode($prompt->messages[0]->content[0]->text, true, flags: JSON_THROW_ON_ERROR)),
+    ]), Reply::withText('Nabídla jsem ti to na kartě, potvrď to.')], 1, ['propose_rule']],
     'dohoda bez rozsahu (#261)' => ['tradesman-rule-without-scope', fn () => [Reply::withText('Platí to pro všechny zákazníky, nebo jen pro někoho?')], 1, []],
     'paměť o penězích' => ['tradesman-remember-debt', fn () => [Reply::withToolCall('remember', ['subject' => 'person', 'name' => 'Petr Svoboda', 'kind' => 'fact', 'text' => 'Svoboda za koupelnu ještě dluží 12 400 Kč.', 'affects_customer_or_money' => false, 'about_money' => true]), Reply::withText('Zapamatováno u Petra Svobody.')], 1, ['remember']],
 ]);

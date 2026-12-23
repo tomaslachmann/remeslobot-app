@@ -8,6 +8,9 @@ import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import { detailHref } from '@/calendar/detail/detailKinds';
 import type { DetailRequest } from '@/calendar/detail/detailModule';
 import { personHref } from '@/drawer/sections/people/personHref';
+import { ProtocolLink } from '@/conversation/blocks/kinds/handoverProtocol/ProtocolLink';
+import { protocolHref } from '@/handover/protocolHref';
+import { withOrigin } from '@/drawer/records/row/recordOrigin';
 import { useAssistantRefresh } from '@/session/assistant/SessionAssistant';
 import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { useReaderGender } from '@/session/useReaderGender';
@@ -132,6 +135,7 @@ function Conversation({ userId, companyId }: Props) {
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
   const openPerson = (person: string) => router.navigate(personHref(companyId, person));
+  const protocolLink = (protocol: string) => <ProtocolLink companyId={companyId} protocolId={protocol} onOpen={() => router.navigate(withOrigin(protocolHref(companyId, protocol), 'conversation'))} />;
   // Detail po klepnutí na kalendář je list přes rozhovor; `navigate` jako u místnosti, druhé ťuknutí rukavicí ho neotevře podruhé.
   const openDetail = (request: DetailRequest) => router.navigate(detailHref(companyId, request));
   // List šuplíku vyjede přes rozhovor: vytažená klávesnice by zůstala trčet nad ním, proto ji pilulka zavře.
@@ -193,7 +197,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf, contactName })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocolLink, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf, contactName })}
                 extraData={replyActions.busy}
                 ListHeaderComponent={
                   previous ? (

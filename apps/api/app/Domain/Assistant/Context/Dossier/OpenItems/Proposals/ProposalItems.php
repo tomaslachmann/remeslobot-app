@@ -32,7 +32,9 @@ use Carbon\CarbonImmutable;
  * znění zvlášť jako `message_if_approved` ({@see CarriesMessageText}, #1978), zkrácené jako ostatní texty složky
  * ({@see Dossier::shortened()}): věta nad kartou ho neopakuje, a Bára přesto ví, co zákazníkovi po souhlasu odejde.
  *
- * Každá karta nese zakázku (`job_id`: zakázka jejího termínu, u zakázky jako subjektu ta zakázka) a téma
+ * Složka zakázky ukáže i otázku na platbu, která čeká u místnosti jejího zákazníka ({@see TopicCards::ofCustomer()}, #1522).
+ *
+ * Každá karta nese zakázku (`job_id`: zakázka jejího termínu, u karty nad zakázkou ta zakázka) a téma
  * rozhodnutí (`topic`, {@see TopicCards::topicOf()}), pokud je má (#1200): Hlídač tak pozná, že na tu věc už
  * karta čeká, a neptá se na ni znovu. Kód jen vybírá pole, o čem karta je, nečte z jejího znění.
  *
@@ -63,12 +65,12 @@ final readonly class ProposalItems implements OpenItemSource
         if ($subject === null) {
             return [];
         }
-        $pending = $this->pendingCards($subject, $focus['company_wide'] ?? false);
+        $pending = array_merge($this->topics->ofCustomer($subject), $this->pendingCards($subject, $focus['company_wide'] ?? false));
         usort($pending, fn (Proposal $a, Proposal $b) => [$a->created_at, $a->id] <=> [$b->created_at, $b->id]);
         $timezone = Company::current()->timezone;
 
         $shown = array_slice($pending, 0, $limit);
-        $jobs = $this->jobsOf($shown, $focus['job_id']);
+        $jobs = $this->jobsOf($shown, $subject->type, $focus['job_id']);
         $yours = $this->origins->thinkingAmong(array_values(array_filter(array_map(fn (Proposal $proposal) => $proposal->turn_id, $shown))));
 
         $items = array_map(fn (Proposal $proposal) => [
@@ -120,15 +122,17 @@ final readonly class ProposalItems implements OpenItemSource
     }
 
     /**
-     * Zakázka karet jedním dotazem: zakázka prvního termínu, na který karta odkazuje, jinak zakázka subjektu.
+     * Zakázka karet jedním dotazem: zakázka prvního termínu, na který karta odkazuje, jinak zakázka subjektu; karta
+     * z místnosti zákazníka ve složce zakázky (`$subjectType` je jiný) k té zakázce patřit nemusí, takže ji nenese.
      *
      * @param  list<Proposal>  $proposals
      * @return array<string, string|null> podle ID karty
      */
-    private function jobsOf(array $proposals, ?string $subjectJob): array
+    private function jobsOf(array $proposals, string $subjectType, ?string $subjectJob): array
     {
-        $first = [];
+        $first = $own = [];
         foreach ($proposals as $proposal) {
+            $own[$proposal->id] = $proposal->subject_type === $subjectType ? $subjectJob : null;
             try {
                 $first[$proposal->id] = ($this->types->find($proposal->type)?->appointmentIds($proposal) ?? [])[0] ?? null;
             } catch (Rejection) {
@@ -140,6 +144,11 @@ final readonly class ProposalItems implements OpenItemSource
         /** @var array<string, string> $jobOf */
         $jobOf = $ids === [] ? [] : Appointment::query()->whereIn('id', $ids)->pluck('job_id', 'id')->all();
 
-        return array_map(fn (?string $appointment) => $appointment === null ? $subjectJob : ($jobOf[strtolower($appointment)] ?? $subjectJob), $first);
+        $jobs = [];
+        foreach ($first as $id => $appointment) {
+            $jobs[$id] = $appointment === null ? $own[$id] : ($jobOf[strtolower($appointment)] ?? $own[$id]);
+        }
+
+        return $jobs;
     }
 }

@@ -39,7 +39,7 @@ use LogicException;
  *   `ask = resend`): e-mail starší 24 h (rozhodnutí zakladatele 3. 11. 2026: „24 hodin, pak
  *   otázka“), nebo opakované odeslání, když přeověření neprošlo (zákazník mezitím napsal).
  *   Důvod v návrhu musí sedět na důvod stažení. Řemeslník řekl „pošli i tak“, proto se
- *   pokus označí `confirmed_at` (okamžik odpovědi, {@see self::confirmedAt()}): stáří ho znovu
+ *   pokus označí `confirmed_at` (okamžik odpovědi, {@see self::confirmedSince()}): stáří ho znovu
  *   nezastaví a přeověření počítá jen to, co přišlo po souhlasu (#685).
  *
  * Nový pokus má vlastní referenci u poskytovatele a okno na vrácení jako první zařazení
@@ -73,12 +73,16 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
 
     /**
      * Jde zprávu po souhlasu poslat znovu? `$reason` musí sedět na důvod stažení. Zpráva, jejíž vstup se
-     * vrácením přiřazení odstěhoval do jiné místnosti, znovu nejde (rozhodnutí zakladatele 8. 11. 2026, #692).
+     * vrácením přiřazení odstěhoval do jiné místnosti, znovu nejde (rozhodnutí zakladatele 8. 11. 2026, #692),
+     * stejně jako odpověď člověku, jehož údaje se mezitím vymazaly (#1569).
      */
     public static function resendable(RoomMessage $message, ?string $reason): bool
     {
-        if ($message->reply_to_id !== null && ! RoomMessage::query()->whereKey($message->reply_to_id)->where('room_id', $message->room_id)->exists()) {
-            return false;
+        if ($message->reply_to_id !== null) {
+            $input = RoomMessage::query()->whereKey($message->reply_to_id)->where('room_id', $message->room_id)->first();
+            if ($input === null || $input->author?->erased_at !== null) {
+                return false;
+            }
         }
 
         return match ($message->status) {
@@ -113,13 +117,30 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
         }
         // Jedno čtení hodin databáze (#756 A5): okno nového pokusu i hranice souhlasu z téhož okamžiku.
         $now = app(RoomTimeline::class)->clock();
+
+        return self::confirmedAttempt($context, $message, $now, $reason === null ? $message->confirmed_at : self::confirmedSince($this->proposalId, $now), $this->waitsForWindow);
+    }
+
+    /**
+     * Nový pokus zprávy zamčené volajícím po souhlasu řemeslníka: okno na vrácení jako první zařazení ({@see UndoWindow},
+     * #752), tiché hodiny a otázka na širší okno jako zařazení ({@see QueueMessage}). Sdílí ho „Poslat znovu?“ a puštění
+     * připomínky platby po odpovědi řemeslníka (#1522). Volající drží sdílený zámek nastavení ({@see OutboundSettingsLock}).
+     *
+     * @param  CarbonImmutable|null  $confirmedAt  od kdy souhlas platí: přeověření počítá jen to, co přišlo potom (#685)
+     * @param  bool  $waitsForWindow  nový pokus počká na okno zpráv firmy („Ráno v …“)
+     * @return array<string, mixed>
+     *
+     * @throws Rejection
+     */
+    public static function confirmedAttempt(ActionContext $context, RoomMessage $message, CarbonImmutable $now, ?CarbonImmutable $confirmedAt, bool $waitsForWindow = false): array
+    {
         $company = Company::current();
         $window = app(MessageWindows::class)->get((string) $message->send_window);
         // Zprávu, kterou tiché hodiny drží (zpráva Báry), podrží už nový pokus stejně jako zařazení ({@see QueueMessage}),
         // ne až převzetí po okně na vrácení: věta souhlasu („čeká a odejde …“) pak platí hned (review #1865 L4).
-        $held = $this->waitsForWindow || app(MessageOrigins::class)->of($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."))->heldByQuietHours();
+        $held = $waitsForWindow || app(MessageOrigins::class)->of($message->initiated_by ?? throw new LogicException("Zpráva {$message->id} nemá původ."))->heldByQuietHours();
         $heldUntil = $held ? app(QuietHours::class)->heldUntil($company, $now, $window->of($company), $message->valid_until) : null;
-        $queued = self::newAttempt($context, $message, app(UndoWindow::class)->endsAt($message->channel, $now), $heldUntil, $reason === null ? $message->confirmed_at : $this->confirmedAt($now));
+        $queued = self::newAttempt($context, $message, app(UndoWindow::class)->endsAt($message->channel, $now), $heldUntil, $confirmedAt);
         if ($heldUntil !== null) {
             app(WindowQuestion::class)->askIfHeld($context, $company, $window, $message, $now);
         }
@@ -159,14 +180,14 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
     }
 
     /**
-     * Okamžik souhlasu: dřívější z odpovědi řemeslníka a teď (`$now`). Obojí je na hodinách databáze
+     * Okamžik souhlasu kartou `$proposalId`: dřívější z odpovědi řemeslníka a teď (`$now`). Obojí je na hodinách databáze
      * jako `created_at` zpráv (#756 A5). Provedení může přijít o minuty později (worker stojí) a co
      * zákazník mezitím napsal, musí zprávu zastavit; dřívější hranice nejvýš přidá otázku, nikdy
-     * nepustí zprávu bez kontroly.
+     * nepustí zprávu bez kontroly. Jedna definice pro „Poslat znovu?“ i puštění připomínky platby (#1522).
      */
-    private function confirmedAt(CarbonImmutable $now): CarbonImmutable
+    public static function confirmedSince(string $proposalId, CarbonImmutable $now): CarbonImmutable
     {
-        $answeredAt = app(Proposals::class)->answeredAt($this->proposalId);
+        $answeredAt = app(Proposals::class)->answeredAt($proposalId);
 
         return $answeredAt !== null && $answeredAt->lt($now) ? $answeredAt : $now;
     }

@@ -48,6 +48,7 @@ final class RulesServiceProvider extends ServiceProvider
 
         RuleKinds::bind($this->app, self::KINDS);
         $this->app->bind(AreaPermissions::class, AutonomyRules::class);
+        $this->app->bind(AreaGrants::class, AutonomyRules::class);
         ScopeTypes::bind($this->app, self::SCOPES);
 
         $this->app->tag([RuleAgreed::class, RuleEnded::class], EventsServiceProvider::TYPES);

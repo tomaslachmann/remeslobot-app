@@ -72,7 +72,7 @@ function attemptsCancelled(mixed $test): void
 it('odmítnutí cesty pokus ze společného stropu nespotřebují: po třech u dvou zákazníků platné zrušení u třetího kartu založí', function (string $tool, Closure $input, Closure $prepare, array $refusals) {
     $prepare($this);
     Turns::drainEvents();
-    $call = fn (string $name, string $id, array $in) => fn () => Reply::withToolCall($name, ['said' => 'napiš jim to', 'claims' => TradesmanTurns::saidClaims($this->first), ...$in], id: $id);
+    $call = fn (string $name, string $id, array $in) => fn () => Reply::withToolCall($name, ['said' => 'napiš jim to', ...$in], id: $id);
     $model = TradesmanTurns::ask($this->first, 'Zařiď to a napiš jim to.', [
         $call($tool, 'call_1', $input($this->first, $this->ids[0])),
         $call($tool, 'call_2', $input($this->second, $this->ids[1])),

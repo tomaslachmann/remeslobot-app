@@ -188,10 +188,10 @@ final class Actions
         }
 
         try {
-            return $this->attempt($actor, $action, $invocation, $signature, $createsOwner);
+            return InvocationInput::forgetRefused($actor, $action, $this->attempt($actor, $action, $invocation, $signature, $createsOwner));
         } catch (ModelNotFoundException $e) {
             // Zákazník akce pod stropem i agregát v akci: cizí ID je odmítnutí jako ostatní (#756 A7).
-            return new RejectedMissingAggregate($this->finish($actor, $invocation, Outcome::Rejected, ['code' => MissingAggregate::CODE], MissingAggregate::REASON, $createsOwner), $e);
+            return new RejectedMissingAggregate(InvocationInput::forgetRefused($actor, $action, $this->finish($actor, $invocation, Outcome::Rejected, ['code' => MissingAggregate::CODE], MissingAggregate::REASON, $createsOwner)), $e);
         }
     }
 

@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\ConflictException;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -33,7 +34,7 @@ use InvalidArgumentException;
  * V rozhovoru s řemeslníkem ho parťák zapíše rovnou. Zápis nic neposílá ven.
  * Při čtení účtenky platí stávající ochrana #504.
  */
-final readonly class RecordCost implements Action, CustomerNever, FreeForUser
+final readonly class RecordCost implements Action, CustomerNever, FreeForUser, PersonalInput
 {
     /** Údaje, na které se Bára může doptat; stejné kódy vrací čtení účtenky. */
     public const array CLARIFIABLE = ['supplier', 'purchased_on', 'total', 'currency', 'job'];
@@ -60,6 +61,11 @@ final readonly class RecordCost implements Action, CustomerNever, FreeForUser
         public array $unclear,
         public ?string $description = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['description'];
+    }
 
     /**
      * @throws Rejection

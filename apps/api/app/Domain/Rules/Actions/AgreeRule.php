@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Rules\Internal\RuleDraft;
@@ -35,7 +36,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Parťák ji navrhuje nástrojem `propose_rule` a po souhlasu ji provede odložený příkaz `agree_rule`.
  * Dohodu, která chce podpis zařízení (povolení peněz, #1617), zapíše jen {@see AgreeSignedRule}; sama skončí `signature_required`.
  */
-final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustomer
+final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustomer, PersonalInput
 {
     /**
      * @param  string  $canonicalSentence  věta, kterou řemeslník potvrdil; druh, který ji skládá sám z parametrů
@@ -54,6 +55,11 @@ final readonly class AgreeRule implements Action, AlwaysConfirm, ConcernsCustome
         public ?string $supersedes = null,
         public ?array $ends = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['canonicalSentence', 'params'];
+    }
 
     /** Neznámý typ rozsahu žádného zákazníka nemá; odmítne ho až {@see handle()}. */
     public function customerId(): ?string

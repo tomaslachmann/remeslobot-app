@@ -256,7 +256,7 @@ it('s povolením oblasti peníze Bára platbu zapíše sama a řekne zbytek; dvo
         ->and(paymentCards($this->scene))->toBe([])
         ->and(scenePayments($this->scene))->toHaveCount(1)
         // Řemeslník má o zápisu jednu zprávu, ne dvě (review #1438 kolo 2 S1).
-        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', NoticeType::NAME)->whereRaw("payload->>'text' like 'Zapsala jsem%'")->count()))->toBe(1);
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', NoticeType::NAME)->whereRaw("payload->>'text' like 'Platba % je zapsaná bez ptaní%'")->count()))->toBe(1);
 });
 
 it('s povolením celá platba „Novák zaplatil“: zapíše se, doklad je uhrazený a řemeslník dostane zprávu z výsledku (živý běh #1438)', function () {
@@ -271,7 +271,7 @@ it('s povolením celá platba „Novák zaplatil“: zapíše se, doklad je uhra
         ->and(scenePayments($this->scene))->toHaveCount(1)
         ->and(sceneDocumentState($this->scene, $document))->toBe(BillingState::Paid)
         ->and(array_values(array_filter($notices, fn (string $text) => str_starts_with($text, 'Platba 2 375 Kč od Jan Novák'))))->toHaveCount(1)
-        ->and(implode(' ', $notices))->toContain("k dokladu {$number}. Doklad je uhrazený.");
+        ->and(implode(' ', $notices))->toContain("k dokladu {$number} je zapsaná bez ptaní (oblast peníze je povolená). Doklad je uhrazený.");
 });
 
 it('karta z dřívější zprávy čeká a řemeslník povolí oblast peníze: zápis se zastaví a Bára se zeptá; s another_instalment zapíše (review #1438 S2)', function () {

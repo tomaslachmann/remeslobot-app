@@ -252,7 +252,7 @@ it.each([
 
 it('platba s jednou nezaplacenou fakturou říká číslo a zbytek, volby ze serveru jsou tlačítka (#1522)', async () => {
   const invoice = { document_id: 'd-1', number: '2026000015', outstanding: 1240000, currency: 'CZK' };
-  const proposal = handoff(undefined, null, { topic_kind: 'payment', payment: { said_at: '2026-12-22T09:00:00+00:00', invoice } });
+  const proposal = handoff(undefined, null, { topic_kind: 'payment', payment: { invoice } });
   const choices = ['Zaplatil', 'Nezaplatil, připomeň', 'Zatím nepřipomínat'];
   const card = await showCard({ ...proposal, answer_options: choices.map((option) => ({ option })) });
 
@@ -261,7 +261,7 @@ it('platba s jednou nezaplacenou fakturou říká číslo a zbytek, volby ze ser
 });
 
 it('platba bez faktury na kartě má větu bez čísla a částky', async () => {
-  const card = await about({ topic_kind: 'payment', payment: { said_at: '2026-12-22T09:00:00+00:00' } });
+  const card = await about({ topic_kind: 'payment', payment: { invoice: null } });
 
   expect(textsOf(card)).toEqual(['Zákazník se ozval k platbě. Zaplatil?']);
 });

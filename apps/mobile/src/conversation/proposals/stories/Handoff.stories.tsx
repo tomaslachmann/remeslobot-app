@@ -53,12 +53,11 @@ const noTopic = handoff('p-handoff-no-topic', thanks);
 /** Zákazník se ozval k platbě (#1522): volby posílá server a jsou stejné s fakturou na kartě i bez ní. */
 const paymentChoices = ['Zaplatil', 'Nezaplatil, připomeň', 'Zatím nepřipomínat'].map((option) => ({ option }));
 const paid = { customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Dobrý den, tu fakturu jsem platila minulý týden převodem.', truncated: false, ...received };
-const saidAt = '2026-12-22T09:00:00+00:00';
 const paymentInvoice: ProposalOf<'question'> = {
-  ...handoff('p-handoff-payment', paid, { topic_kind: 'payment', payment: { said_at: saidAt, invoice: { document_id: 'd-1', number: '2026000015', outstanding: 1240000, currency: 'CZK' } } }),
+  ...handoff('p-handoff-payment', paid, { topic_kind: 'payment', payment: { invoice: { document_id: 'd-1', number: '2026000015', outstanding: 1240000, currency: 'CZK' } } }),
   answer_options: paymentChoices,
 };
-const paymentPlain: ProposalOf<'question'> = { ...handoff('p-handoff-payment-plain', paid, { topic_kind: 'payment', payment: { said_at: saidAt } }), answer_options: paymentChoices };
+const paymentPlain: ProposalOf<'question'> = { ...handoff('p-handoff-payment-plain', paid, { topic_kind: 'payment', payment: { invoice: null } }), answer_options: paymentChoices };
 
 const withoutReply = { customer_notified: false };
 const withoutReplyPlain = handoff('p-handoff-without-reply', undefined, withoutReply);

@@ -117,17 +117,20 @@ it('Zaplatil s fakturou na kartě zapíše úhradu zbytku dnem odpovědi a zařa
     $message = paymentCardQueued($this);
     Outbound::at('2026-11-23 21:45');
     $question = InvoiceReminders::question($this->company, $this->room, $this->invoice);
-    // Zákazník to napsal v pondělí večer, řemeslník ťukne ve středu ráno: platí den ťuknutí.
-    Outbound::at('2026-11-25 07:30');
-
-    paymentCardAnswered($this, $question, ['option' => PaymentChoices::PAID]);
+    // Zákazník to napsal v pondělí večer, řemeslník ťukne v úterý těsně před půlnocí a zápis proběhne až ve středu:
+    // platí den ťuknutí, ne den zprávy ani den provedení.
+    Outbound::at('2026-11-24 23:50');
+    InvoiceReminders::consume();
+    expect(Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::PAID])->ok())->toBeTrue();
+    Outbound::at('2026-11-25 00:10');
+    InvoiceReminders::consume();
     Outbound::dispatch('2026-11-25 09:00');
     $payment = CompanyContext::run($this->company->id, fn () => DB::table('payments')->first());
 
     expect(Proposals::load($this->company, $question)->outcome)->toBe(SettlementOutcome::Answered)
         ->and(InvoiceReminders::outstanding($this->company, $this->invoice))->toBe(0)
         ->and($payment?->amount)->toBe(InvoiceReminders::PAYABLE)
-        ->and($payment?->paid_on)->toBe('2026-11-25')
+        ->and($payment?->paid_on)->toBe('2026-11-24')
         ->and(Outbound::message($this->company, $message)->status)->toBe(OutboundStatus::Withdrawn)
         // Volba všechno vyřídila sama: myšlení se nebudí a zákazníkovi se nic nepředává.
         ->and(Proposals::settledCue($this->company, $question))->toBeNull()
@@ -300,6 +303,11 @@ it('další připomínka jde, jen když první už odešla a žádná nečeká',
         ->and($next[0]->body)->not->toContain('upomín')
         // Ani první připomínka podruhé nejde a odkáže na další.
         ->and(ReplyTurns::results(InvoiceReminders::thought($this->company, $this->job, $this->invoice))[0][0])->toContain(sprintf(InvoiceReminderOffer::ALREADY_SENT, $this->invoice));
+
+    // Před odesláním se přeověří proti své šabloně, ne proti první: text pořád platí, takže odejde.
+    Outbound::dispatch('2026-11-25 09:30');
+
+    expect(Outbound::message($this->company, $next[0]->id)->status)->toBe(OutboundStatus::Sent);
 })->with([
     'žádná neodešla' => [fn (object $test) => Outbound::at('2026-11-24 09:00'), InvoiceNextReminderOffer::NONE_SENT],
     'první čeká na odeslání' => [fn (object $test) => paymentCardQueued($test), InvoiceNextReminderOffer::ONE_WAITS],

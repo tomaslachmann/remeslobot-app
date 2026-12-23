@@ -45,8 +45,10 @@ final readonly class WindowTravel
      * @param  int|null  $minutes  délka času, který se do okna musí vejít; `null` = délku druh neurčuje
      * @param  string|null  $destinationPlaceId  ověřené místo, kam se jede (místo realizace zákazníka)
      * @param  HomeBase|null  $home  výchozí místo člena, kterému okna patří; `null` = ještě ho neřekl
+     * @param  float|null  $lookupUntil  dokdy se smí hledat polohy míst, když jeden dotaz počítá okna po částech
+     *                                   ({@see self::lookupUntil()}); `null` = rozpočet platí jen pro tohle volání
      */
-    public function shorten(string $companyId, array $legs, ?int $minutes, ?string $destinationPlaceId, ?HomeBase $home): TravelledWindows
+    public function shorten(string $companyId, array $legs, ?int $minutes, ?string $destinationPlaceId, ?HomeBase $home, ?float $lookupUntil = null): TravelledWindows
     {
         OutsideTransaction::assert('WindowTravel::shorten', 'volá síť (geocoding, trasy), nesmí běžet v otevřené transakci');
         if ($legs === []) {
@@ -73,6 +75,7 @@ final readonly class WindowTravel
             self::placeIds(array_map(fn (WindowLegs $leg) => $leg->before, $legs)),
             self::placeIds(array_map(fn (WindowLegs $leg) => $leg->after, $legs)),
             $noHome === null ? $home : null,
+            $lookupUntil ?? self::lookupUntil(),
         );
 
         $unknown = [];
@@ -103,6 +106,14 @@ final readonly class WindowTravel
         );
     }
 
+    /** Dokdy se smí hledat polohy míst, když dotaz začíná teď (`routing.travel_lookup_budget`). */
+    public static function lookupUntil(): float
+    {
+        $budget = config('routing.travel_lookup_budget');
+
+        return microtime(true) + (is_numeric($budget) ? (float) $budget : 0.0);
+    }
+
     /**
      * Minuty jízdy mezi místem sousedního termínu a cílem: s `true` od místa k cíli, s `false`
      * od cíle k místu. Bez sousedního termínu je tím místem výchozí místo člena. `null` = dojezd neznáme.
@@ -112,9 +123,9 @@ final readonly class WindowTravel
      * @param  HomeBase|null  $home  výchozí místo s polohou, když se z něj nebo do něj jede
      * @return Closure(TravelNeighbour|null, bool): (int|null)
      */
-    private function drive(string $companyId, string $destinationPlaceId, array $before, array $after, ?HomeBase $home): Closure
+    private function drive(string $companyId, string $destinationPlaceId, array $before, array $after, ?HomeBase $home, float $lookupUntil): Closure
     {
-        [$points, $homePoint] = $this->points($companyId, [$destinationPlaceId, ...$before, ...$after], $home);
+        [$points, $homePoint] = $this->points($companyId, [$destinationPlaceId, ...$before, ...$after], $home, $lookupUntil);
         $destination = $points[$destinationPlaceId] ?? null;
         $from = array_values(array_filter($before, fn (string $placeId) => isset($points[$placeId])));
         $to = array_values(array_filter($after, fn (string $placeId) => isset($points[$placeId])));
@@ -151,14 +162,12 @@ final readonly class WindowTravel
      * @param  non-empty-list<string>  $placeIds
      * @return array{array<string, GeoPoint>, GeoPoint|null}
      */
-    private function points(string $companyId, array $placeIds, ?HomeBase $home): array
+    private function points(string $companyId, array $placeIds, ?HomeBase $home, float $lookupUntil): array
     {
-        $budget = config('routing.travel_lookup_budget');
-        $deadline = microtime(true) + (is_numeric($budget) ? (float) $budget : 0.0);
         $points = [];
         $homePoint = null;
         foreach (array_values(array_unique($placeIds)) as $order => $placeId) {
-            if ($order > 0 && microtime(true) >= $deadline) {
+            if ($order > 0 && microtime(true) >= $lookupUntil) {
                 break;
             }
             $location = CompanyContext::actingFor($companyId, fn () => $this->geocoding->location($placeId));
@@ -168,7 +177,7 @@ final readonly class WindowTravel
             if ($location->point !== null) {
                 $points[$placeId] = $location->point;
             }
-            if ($order === 0 && $location->point !== null && $home !== null && ($home->placeId === null || microtime(true) < $deadline)) {
+            if ($order === 0 && $location->point !== null && $home !== null && ($home->placeId === null || microtime(true) < $lookupUntil)) {
                 $homePoint = $this->homeBases->location($companyId, $home);
             }
         }

@@ -278,7 +278,7 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
                 $appointment->job_id,
             ];
         });
-        $slots = $kept === null ? [] : app(ReachableTimes::class)->insteadOf($run->turn->companyId, $workerUserId, $request->kind, $request->parts[0], $jobId);
+        $slots = $kept === null ? [] : app(ReachableTimes::class)->insteadOf($run->turn->companyId, $workerUserId, $request->kind, $request->parts[0], $jobId, (string) $hold->data['appointment_id']);
         $text = HoldTexts::held($hold, $enquiryJobId, $slots, $timezone, $picked);
         $awaiting = $hold->data['state'] === AppointmentState::AwaitingTradesman->value;
         if (! $awaiting || $collision !== null) {

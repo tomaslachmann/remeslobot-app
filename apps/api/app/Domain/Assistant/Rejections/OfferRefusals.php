@@ -146,7 +146,7 @@ final readonly class OfferRefusals
         }
 
         return self::cards(self::since())->get()
-            ->first(fn (Proposal $card): bool => array_intersect($addresses, (array) ($card->payload['evidence'] ?? [])) !== []);
+            ->first(fn (Proposal $card): bool => array_intersect($addresses, array_filter((array) ($card->payload['evidence'] ?? []), is_string(...))) !== []);
     }
 
     private static function text(mixed $value): string

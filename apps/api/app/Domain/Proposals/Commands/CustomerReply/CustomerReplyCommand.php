@@ -264,9 +264,10 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
     /** „Příště se neptat“ říká obsah odpovědi (#488). */
     public function offeredAutonomy(array $input): ?array
     {
+        /** @var array{reply: array<string, mixed>} $input ověřený vstup */
         $content = self::content($input);
 
-        return $content instanceof OffersAutonomy && is_array($input['reply'] ?? null) ? $content->offeredAutonomy($input['reply']) : null;
+        return $content instanceof OffersAutonomy ? $content->offeredAutonomy($input['reply']) : null;
     }
 
     /** Napsaný text odpovědi (`message_if_approved`, #1990); odpověď šablonou ani poškozený vstup text nemají. */

@@ -39,13 +39,17 @@ final readonly class CardAllowances
 
     /**
      * Odpovědi karty `$proposal` zákazníka `$personId` rozšířené o volby s povolením, za ostatními. Dohody téhož zákazníka
-     * se v jednom běhu {@see ScopedMemo} čtou jednou pro všechny jeho karty.
+     * se v jednom běhu {@see ScopedMemo} čtou jednou pro všechny jeho karty. Karta, kterou druh nevyřídí, volbu nemá.
      */
     public function extend(Proposal $proposal, AnswerOptions $options, ?string $personId): AnswerOptions
     {
         $allowing = [];
         foreach ($options->choices as $choice) {
-            $autonomy = $this->autonomy($proposal, $choice);
+            try {
+                $autonomy = $this->autonomy($proposal, $choice);
+            } catch (Rejection) {
+                $autonomy = null;
+            }
             if ($autonomy === null) {
                 continue;
             }

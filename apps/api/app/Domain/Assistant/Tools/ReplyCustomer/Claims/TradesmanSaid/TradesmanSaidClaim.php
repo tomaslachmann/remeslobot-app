@@ -22,8 +22,8 @@ use Illuminate\Support\Str;
  * Báře řekl v rozhovoru. Opora je jeho záznam rozhovoru: text a u odpovědi na otázku Báry i znění té otázky, na kartě
  * i v její poslední zprávě ({@see AnsweredQuestion}), aby „Ano“ něco znamenalo, a kdy to napsal (`at` s kalendářem dnů od
  * toho dne, {@see TradesmanWords::week()}), aby kontrola převod „zítra“ na den posoudila bez počítání (#2064). Kontrolní
- * volání pak porovná zprávu s tímhle diktátem, ne se scénářem (nástroje termínů na jeho pokyn). Zpráva z rozhovoru
- * (`TradesmanSaid`) má čas v tvaru bez kalendáře a `at` si přepíše.
+ * volání pak porovná zprávu s tímhle diktátem, ne se scénářem (nástroje termínů na jeho pokyn). Tutéž oporu
+ * bere i zpráva z rozhovoru (`TradesmanSaid`, `write_customer`): jedna kontrola, jeden tvar `at`.
  *
  * Opora je jen záznam, který napsal řemeslník (druh záznamu s autorem řemeslník, ne odpověď Báry ani blok), nebo
  * výsledek karty od systému, kterou na kartě vyřídil on sám, s jeho odpovědí ({@see CardAnswers::answers()}, `said_on_card`),

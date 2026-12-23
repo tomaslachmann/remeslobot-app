@@ -121,7 +121,7 @@ it('kontrola odpovědi dostane, za koho Bára mluví, ve všech pádech', functi
 
     expect(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'])->toContain([
         'kind' => ClaimCheck::SPEAKS_FOR,
-        'content' => ['name' => 'pan Hájek', 'genitive' => 'pana Hájka', 'dative' => 'panu Hájkovi', 'accusative' => 'pana Hájka', 'instrumental' => 'panem Hájkem'],
+        'content' => ['role' => 'řemeslník', 'name' => 'pan Hájek', 'genitive' => 'pana Hájka', 'dative' => 'panu Hájkovi', 'accusative' => 'pana Hájka', 'instrumental' => 'panem Hájkem'],
     ]);
 });
 

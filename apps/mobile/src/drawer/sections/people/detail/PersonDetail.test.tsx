@@ -81,6 +81,7 @@ const floor: Job = {
   room_id: 'r-5',
   work_balance: null,
   money: null,
+  handover_protocol: null,
 };
 
 const memories = (items: RecordRow[]): RecordPage => ({ items, count: items.length, next_cursor: null });

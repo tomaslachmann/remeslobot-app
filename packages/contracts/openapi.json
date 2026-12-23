@@ -3369,7 +3369,7 @@
         "/companies/{company}/drawer/records/jobs/{job}": {
             "get": {
                 "operationId": "companies.drawer.records.jobs.show",
-                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`status` je stav zak\u00e1zky, `close_reason` a `close_note` d\u016fvod u ztracen\u00e9 nebo zru\u0161en\u00e9.\n`sentence`, `progress`, `quoted_at` a `muted` jsou do hlavi\u010dky, stejn\u00e9 jako v \u0159\u00e1dku v\u00fdpisu\n(v\u011bta, pr\u016fb\u011bh a `quoted_at` jsou `null` a `muted` je `false` u uzav\u0159en\u00e9 zak\u00e1zky). `customer` a `contacts` nesou adresy z\u00e1znam\u016f lid\u00ed, `visits` nejv\u00fd\u0161 dvacet\nnejnov\u011bj\u0161\u00edch n\u00e1v\u0161t\u011bv toho, kdo \u010dte (`visits_count` je po\u010det v\u0161ech). `room_id` je m\u00edstnost z\u00e1kazn\u00edka,\nkam vede \u201eDo m\u00edstnosti\u201c; `null`, dokud z\u00e1kazn\u00edk nenapsal. `work_balance` (jen vlastn\u00edk, jinak `null`) je vyfakturov\u00e1no,\nn\u00e1klady a \u201ezb\u00fdv\u00e1 na pr\u00e1ci\u201c v hal\u00e9\u0159\u00edch CZK (`remaining_hellers` z\u00e1porn\u00e9, kdy\u017e n\u00e1klady p\u0159evy\u0161uj\u00ed vyfakturovan\u00e9),\n`basis` je z\u00e1klad (`without_vat` u pl\u00e1tce DPH, `with_vat` u nepl\u00e1tce), `nothing_invoiced` p\u0159\u00edznak, \u017ee nic nevyfakturov\u00e1no,\n`complete` a `gaps` ne\u00fapln\u00e9 podklady, `other_currencies` n\u00e1klady v jin\u00fdch m\u011bn\u00e1ch zvl\u00e1\u0161\u0165. P\u0159ehled je pro \u0159emesln\u00edka, ne pro dan\u011b.\n`money` (jen vlastn\u00edk, jinak `null`) je naposledy zalo\u017een\u00e1 z odeslan\u00fdch nab\u00eddek a kolik je na faktur\u00e1ch zak\u00e1zky zaplaceno, v hal\u00e9\u0159\u00edch s DPH.\nZak\u00e1zka jin\u00e9 firmy je 404.",
+                "description": "\u010c\u00edst ji mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`status` je stav zak\u00e1zky, `close_reason` a `close_note` d\u016fvod u ztracen\u00e9 nebo zru\u0161en\u00e9.\n`sentence`, `progress`, `quoted_at` a `muted` jsou do hlavi\u010dky, stejn\u00e9 jako v \u0159\u00e1dku v\u00fdpisu\n(v\u011bta, pr\u016fb\u011bh a `quoted_at` jsou `null` a `muted` je `false` u uzav\u0159en\u00e9 zak\u00e1zky). `customer` a `contacts` nesou adresy z\u00e1znam\u016f lid\u00ed, `visits` nejv\u00fd\u0161 dvacet\nnejnov\u011bj\u0161\u00edch n\u00e1v\u0161t\u011bv toho, kdo \u010dte (`visits_count` je po\u010det v\u0161ech). `room_id` je m\u00edstnost z\u00e1kazn\u00edka,\nkam vede \u201eDo m\u00edstnosti\u201c; `null`, dokud z\u00e1kazn\u00edk nenapsal. `work_balance` (jen vlastn\u00edk, jinak `null`) je vyfakturov\u00e1no,\nn\u00e1klady a \u201ezb\u00fdv\u00e1 na pr\u00e1ci\u201c v hal\u00e9\u0159\u00edch CZK (`remaining_hellers` z\u00e1porn\u00e9, kdy\u017e n\u00e1klady p\u0159evy\u0161uj\u00ed vyfakturovan\u00e9),\n`basis` je z\u00e1klad (`without_vat` u pl\u00e1tce DPH, `with_vat` u nepl\u00e1tce), `nothing_invoiced` p\u0159\u00edznak, \u017ee nic nevyfakturov\u00e1no,\n`complete` a `gaps` ne\u00fapln\u00e9 podklady, `other_currencies` n\u00e1klady v jin\u00fdch m\u011bn\u00e1ch zvl\u00e1\u0161\u0165. P\u0159ehled je pro \u0159emesln\u00edka, ne pro dan\u011b.\n`money` (jen vlastn\u00edk, jinak `null`) je naposledy zalo\u017een\u00e1 z odeslan\u00fdch nab\u00eddek a kolik je na faktur\u00e1ch zak\u00e1zky zaplaceno, v hal\u00e9\u0159\u00edch s DPH.\n`handover_protocol` je p\u0159ed\u00e1vac\u00ed protokol k podpisu, jinak naposledy podepsan\u00fd; `null`, kdy\u017e zak\u00e1zka \u017e\u00e1dn\u00fd nem\u00e1.\nZak\u00e1zka jin\u00e9 firmy je 404.",
                 "summary": "Cel\u00e1 zak\u00e1zka: stav, v\u011bta stavu, pr\u016fb\u011bh, z\u00e1kazn\u00edk, kontakty, n\u00e1v\u0161t\u011bvy a m\u00edstnost z\u00e1kazn\u00edka",
                 "tags": [
                     "DrawerRecords"
@@ -9702,6 +9702,25 @@
                             "quote",
                             "paid_hellers"
                         ]
+                    },
+                    "handover_protocol": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "P\u0159ed\u00e1vac\u00ed protokol zak\u00e1zky (#280): nepodepsan\u00fd, jinak naposledy podepsan\u00fd; `null`, kdy\u017e zak\u00e1zka \u017e\u00e1dn\u00fd nem\u00e1.",
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "signed": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "signed"
+                        ]
                     }
                 },
                 "required": [
@@ -9722,7 +9741,8 @@
                     "visits",
                     "room_id",
                     "work_balance",
-                    "money"
+                    "money",
+                    "handover_protocol"
                 ],
                 "title": "DrawerJobResource"
             },

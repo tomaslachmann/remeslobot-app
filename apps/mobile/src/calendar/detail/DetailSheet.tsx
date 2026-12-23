@@ -9,6 +9,7 @@ import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import type { DetailAction } from '@/ui/headers/detail/DetailHeader';
 import { Icon } from '@/ui/icon/Icon';
+import { forAssistant, useAssistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { SheetSurface } from '@/ui/sheet/SheetSurface';
 import { Badge } from '@/ui/status/badge/Badge';
 import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
@@ -16,8 +17,11 @@ import { InfoStrip } from '@/ui/status/strip/InfoStrip';
 import { colors, spacing, typography, widgetSizes } from '@/ui/theme';
 import { calendarDetailTexts } from './calendarDetailTexts';
 
-/** Řádek detailu: ikona nebo avatar vlevo, hlavní text a pod ním popisek; čtečka čte `spoken`, když se napsaný nedá přečíst. */
-export type DetailLine = { readonly key: string; readonly leading?: ReactNode; readonly title: string; readonly subtitle?: string; readonly spoken?: string };
+/**
+ * Řádek detailu: ikona nebo avatar vlevo, hlavní text a pod ním popisek; čtečka čte `spoken`, když se napsaný nedá přečíst.
+ * Text o parťákovi („Navrhla Bára“) nese jeho jméno a rod z API (#457).
+ */
+export type DetailLine = { readonly key: string; readonly leading?: ReactNode; readonly title: string | ByAssistant; readonly subtitle?: string; readonly spoken?: string };
 
 /** Kdy to je: text pro oko a stejné slovy pro čtečku („út 3. 11. · 9:00–10:00“, „úterý 3. listopadu od 9:00 do 10:00“). */
 export type DetailWhen = { readonly text: string; readonly spoken: string };
@@ -31,8 +35,8 @@ export type DetailNotice = { readonly kind: 'warning' | 'info'; readonly message
 /**
  * Co detail ukáže, ať je to termín, nebo volné okno (návrh 7f): nadpis, štítek stavu, kdy to je, řádky s ikonou,
  * jedno nebo dvě tlačítka a pod čarou věta, co se dá říct Báře. Tlačítko, které termín nemá čím splnit (bez
- * adresy nebo čísla), v `actions` prostě chybí. Rozhodnutí (`decisions`) stojí nad nimi a pod ním věta, jak
- * dopadlo (`notice`).
+ * adresy nebo čísla), v `actions` prostě chybí. Rozhodnutí (`decisions`) stojí nad nimi a pod nimi věty, jak
+ * dopadla (`notices`): každý úkon má svou, jedna druhou neschová.
  */
 export type DetailContent = {
   readonly title: string;
@@ -40,9 +44,12 @@ export type DetailContent = {
   readonly when: readonly DetailWhen[];
   readonly lines: readonly DetailLine[];
   readonly decisions?: readonly DetailDecision[];
-  readonly notice?: DetailNotice | null;
+  /** Rozhodnutí pod sebou na celou šířku: delší popisky by se vedle sebe lámaly na dva řádky. */
+  readonly stackedDecisions?: boolean;
+  readonly notices?: readonly DetailNotice[];
   readonly actions: readonly DetailAction[];
-  readonly say: string | null;
+  /** Věta o parťákovi nese jeho jméno ve tvaru z API (#457). */
+  readonly say: string | ByAssistant | null;
 };
 
 type Props = {
@@ -55,9 +62,10 @@ type Props = {
   onClose: () => void;
 };
 
-/** Tlačítka vedle sebe, při velkém písmu pod sebou; bez tlačítek nic. */
-function ButtonRow({ buttons }: { buttons: readonly (DetailAction & { readonly variant?: ButtonVariantName })[] }) {
-  const large = useLargeText();
+/** Tlačítka vedle sebe; při velkém písmu nebo na přání obsahu (`stacked`) pod sebou na celou šířku; bez tlačítek nic. */
+function ButtonRow({ buttons, stacked = false }: { buttons: readonly (DetailAction & { readonly variant?: ButtonVariantName })[]; stacked?: boolean }) {
+  const largeText = useLargeText();
+  const large = largeText || stacked;
 
   return buttons.length === 0 ? null : (
     <View style={[styles.actions, large && styles.actionsStacked]}>
@@ -76,6 +84,8 @@ function ButtonRow({ buttons }: { buttons: readonly (DetailAction & { readonly v
  * pod sebe a texty se lámou po slovech.
  */
 export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
+  const assistant = useAssistant();
+
   return (
     <SheetSurface title={content?.title ?? fallbackTitle} onClose={onClose}>
       <ReadStatus loaded={content !== null} loading={read.loading} failure={read.failure} retry={read.retry} retryable={read.retryable ?? true} loadingLabel={calendarDetailTexts.loading} />
@@ -92,19 +102,21 @@ export function DetailSheet({ fallbackTitle, read, content, onClose }: Props) {
           {content.lines.length === 0 ? null : (
             <RowGroup>
               {content.lines.map(({ key, leading, title, subtitle, spoken }) => (
-                <ListRow key={key} {...(leading === undefined ? {} : { leading })} title={title} {...(subtitle === undefined ? {} : { subtitle })} {...(spoken === undefined ? {} : { spoken })} />
+                <ListRow key={key} {...(leading === undefined ? {} : { leading })} title={forAssistant(title, assistant)} {...(subtitle === undefined ? {} : { subtitle })} {...(spoken === undefined ? {} : { spoken })} />
               ))}
             </RowGroup>
           )}
-          <ButtonRow buttons={content.decisions ?? []} />
-          {content.notice ? <InfoStrip kind={content.notice.kind} message={content.notice.message} /> : null}
+          <ButtonRow buttons={content.decisions ?? []} stacked={content.stackedDecisions ?? false} />
+          {(content.notices ?? []).map(({ kind, message }) => (
+            <InfoStrip key={`${kind}:${message}`} kind={kind} message={message} />
+          ))}
           <ButtonRow buttons={content.actions} />
           {content.say === null ? null : (
             <View style={styles.say}>
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <Icon name="microphone" size={widgetSizes.headerIconSize} tint={colors.text.gray} />
               </View>
-              <Text style={styles.sayText}>{content.say}</Text>
+              <Text style={styles.sayText}>{forAssistant(content.say, assistant)}</Text>
             </View>
           )}
         </>

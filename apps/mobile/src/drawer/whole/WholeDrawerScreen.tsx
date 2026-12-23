@@ -2,9 +2,11 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { accountTexts } from '@/account/accountTexts';
+import { roomTexts } from '@/room/roomTexts';
 import { Button } from '@/ui/controls/button/Button';
 import { DrawerTile } from '@/ui/drawer/drawerTile/DrawerTile';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
+import { forAssistant, useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { useLeaveOnce } from '@/ui/screen/useLeaveOnce';
 import { spacing } from '@/ui/theme';
 import { drawerTexts } from '../drawerTexts';
@@ -66,6 +68,7 @@ type ViewProps = {
  */
 export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpenAccount, exportAll }: ViewProps) {
   const { drawer } = state;
+  const assistant = useAssistant();
   const known = (drawer?.sections ?? []).flatMap(({ name, count, figures = {} }) => {
     const section = drawerSection(name);
 
@@ -75,13 +78,13 @@ export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpen
 
   return (
     <DrawerPage bar={<DrawerSearchBar question={question} />}>
-      <PageHeader title={drawerTexts.title} lead={drawerTexts.lead} back={{ label: drawerTexts.back, onPress: onBack }} />
+      <PageHeader title={drawerTexts.title} lead={drawerTexts.lead} back={{ label: roomTexts.back(assistant), onPress: onBack }} />
       <DrawerStatus state={state} />
       {drawer ? (
         <View style={styles.grid}>
           {known.map(({ name, icon, title, count, attention }) => (
             <View key={name} style={styles.cell}>
-              <DrawerTile icon={icon} title={title} {...(count === undefined ? {} : { count })} attention={attention} onPress={onOpenSection && (() => onOpenSection(name))} />
+              <DrawerTile icon={icon} title={forAssistant(title, assistant)} {...(count === undefined ? {} : { count })} attention={attention} onPress={onOpenSection && (() => onOpenSection(name))} />
             </View>
           ))}
           {Array.from({ length: spare }, (_, index) => (

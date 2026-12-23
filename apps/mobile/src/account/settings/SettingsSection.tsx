@@ -9,6 +9,7 @@ import { colors, spacing, typography } from '@/ui/theme';
 import { settingsRows } from './settingsRows';
 import { settingsTexts as texts } from './settingsTexts';
 import { useAccountSettings, type SettingsRead } from './useAccountSettings';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /**
  * Oddíl Nastavení v Účtu (#1062): oslovení, tvary jména, pracovní doba, obor, region a výchozí místo, jen ke
@@ -30,6 +31,8 @@ type ViewProps = {
 
 /** Oddíl nad daty odkudkoli (Účet, Storybook): stav čtení, údaje a „Změnit“. */
 export function SettingsView({ read: { settings, nameForms, loading, failure, retry }, onChange }: ViewProps) {
+  const assistant = useAssistant();
+
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -44,7 +47,7 @@ export function SettingsView({ read: { settings, nameForms, loading, failure, re
             ))}
           </RowGroup>
           <View style={styles.action}>
-            <Button label={texts.change} accessibilityLabel={texts.changeSpoken} variant="outline" size="S" onPress={onChange} />
+            <Button label={texts.change} accessibilityLabel={texts.changeSpoken(assistant)} variant="outline" size="S" onPress={onChange} />
           </View>
         </>
       )}

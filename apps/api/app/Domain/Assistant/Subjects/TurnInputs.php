@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Subjects;
 
+use Closure;
 use LogicException;
 
 /**
@@ -17,11 +18,13 @@ final readonly class TurnInputs
      * @param  list<TurnInput>  $items
      * @param  string|null  $personId  čí je subjekt (místnost člověka); `null` u místnosti bez člověka
      * @param  bool  $historyToEnd  historie sahá až do konce subjektu: vstup není zpráva subjektu (#731)
+     * @param  (Closure(): array<string, mixed>)|null  $forModel  co k poslednímu vstupu dostane jen model tahu ({@see envelopeJson()})
      */
     public function __construct(
         public array $items,
         public ?string $personId,
         public bool $historyToEnd = false,
+        private ?Closure $forModel = null,
     ) {}
 
     public function isEmpty(): bool
@@ -47,7 +50,8 @@ final readonly class TurnInputs
 
     /**
      * Obaly vstupů pro model s časy v pásmu firmy ({@see TurnClock::timezone()}, #663): jediné místo,
-     * odkud obal vstupu jde modelu. Čte ve firmě z `CompanyContext` volajícího.
+     * odkud se obal vstupu bere. Berou ho i věta o změnách a kontrola odpovědi, proto bez `$forModel`. Čte ve firmě
+     * z `CompanyContext` volajícího.
      *
      * @return list<InputEnvelope|CueEnvelope>
      */
@@ -62,10 +66,17 @@ final readonly class TurnInputs
     }
 
     /**
-     * Obal vstupů pro model (vrstva 6) jako JSON.
+     * Obal vstupů pro model tahu (vrstva 6) jako JSON; poslední vstup nese před svými poli i to, co subjekt dává jen
+     * modelu tahu (`$forModel`): pole obalu to nepřepíše, obal ho přepíše.
      */
     public function envelopeJson(): string
     {
-        return json_encode($this->envelopes(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $envelopes = $this->envelopes();
+        $last = array_pop($envelopes);
+        if ($last !== null) {
+            $envelopes[] = [...($this->forModel === null ? [] : ($this->forModel)()), ...$last];
+        }
+
+        return json_encode($envelopes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }

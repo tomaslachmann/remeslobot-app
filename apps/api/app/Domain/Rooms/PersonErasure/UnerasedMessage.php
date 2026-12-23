@@ -48,7 +48,11 @@ final class UnerasedMessage
         return self::guarded($messageId, fn (): RoomMessage => AggregateLookup::shared(RoomMessage::class, $messageId));
     }
 
-    /** @param Closure(): RoomMessage $lock */
+    /**
+     * @param  Closure(): RoomMessage  $lock
+     *
+     * @throws Rejection
+     */
     private static function guarded(string $messageId, Closure $lock): RoomMessage
     {
         try {

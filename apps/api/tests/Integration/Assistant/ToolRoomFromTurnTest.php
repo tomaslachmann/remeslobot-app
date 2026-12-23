@@ -126,7 +126,7 @@ const TOOL_ARGUMENTS = [
     // Jako `cancel_agreed_time` (#1605); `parts` je nový čas z kalendáře, místnost ani zákazníka neurčuje.
     'move_agreed_time' => ['job_id', 'parts', 'parts.ends_at', 'parts.starts_at', 'starts_at'],
     // Člověka (`name`, `person_id`) určuje řemeslník svou větou; zbytek je jméno a tvary (#458).
-    'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name'],
+    'name_person' => ['accusative', 'dative', 'display_name', 'genitive', 'initial', 'instrumental', 'name', 'person_id', 'short_name', 'vocative'],
     // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.
     // Jen režim řemeslníka (#299): zakázku ověří kód ve firmě tahu (RLS), záznam `entry_id` čte akce ve firmě tahu; zákazníka ani místnost neurčuje.
     // Připomínka (#300) je čas a opakování záznamu, žádný člověk ani místnost.

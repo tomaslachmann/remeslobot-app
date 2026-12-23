@@ -40,7 +40,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | „Moje IČO je 08812349.“, firma bez IČO, i s povolenou oblastí | karta „Převzít údaje firmy z registru?“ se starým → novým a s podpisem; nic se nezapíše |
  * | karta schválená s podpisem | údaje z registru celé (i právní forma a činnosti), zdroj `register`, zápis `ConfirmSignedCompanyDetails` |
  * | karta schválená bez podpisu | `signature_required`, nic se nezapíše |
- * | registr subjekt nevede | karta nevznikne, Bára má ověřit IČO, nová živnost jde ručně |
+ * | registr subjekt nevede | karta nevznikne, Bára má ověřit IČO, nová živnost jde ručně i s IČO (`NewTradeIcoTest`) |
  * | subjekt zanikl | karta nevznikne, Bára to řekne řemeslníkovi |
  * | registr neodpovídá | karta nevznikne, Bára může navrhnout údaje ručně bez `register_ico` |
  * | firma už IČO má a registr vrátí jiné | karta s podpisem, „IČO: staré → nové“ |
@@ -148,10 +148,10 @@ it('registr firmu nevede, zanikla nebo neodpovídá: karta nevznikne a Bára ví
     expect([$result, $error])->toBe(['Nic se nenavrhlo: '.$hint, true])
         ->and(($this->card)())->toBeNull();
 })->with([
-    'nevede' => [fn () => Businesses::fake(), 'Registr firmu s tímhle IČO nevede. Ověř IČO u řemeslníka; je-li to nová živnost, navrhni jméno, sídlo a DIČ, jak je řekne, bez register_ico. Řekni mu na rovinu, že IČO se doplní, až ho registr povede, a do té doby faktura bez IČO neprojde.'],
+    'nevede' => [fn () => Businesses::fake(), 'Registr firmu s tímhle IČO nevede. Ověř IČO u řemeslníka; je-li to nová živnost, navrhni IČO v ico a jméno, sídlo a DIČ, jak je řekne, bez register_ico. Řekni mu na rovinu, že zápis IČO potvrdí v telefonu (Face ID nebo kód telefonu) a bez něj faktura neprojde. Zapsané IČO se pak 90 dní jednou denně hledá v registru, a až ho registr povede, dostane nabídku údaje převzít.'],
     'zanikla' => [fn () => Businesses::fake()->add(new RegisteredBusiness(Businesses::prague()->ico, 'Jan Zkušební', null, false, null, null, null, '2024-06-30')),
         'Firma s tímhle IČO v registru zanikla, převzít ji nejde. Řekni to řemeslníkovi a zeptej se, jestli nemá jiné IČO.'],
-    'neodpovídá' => [fn () => Businesses::fake()->unavailable(), 'Registr teď neodpovídá. Řekni to řemeslníkovi; jméno, sídlo a DIČ můžeš navrhnout, jak je řekne, bez register_ico, IČO až z registru později.'],
+    'neodpovídá' => [fn () => Businesses::fake()->unavailable(), 'Registr teď neodpovídá. Řekni to řemeslníkovi; jméno, sídlo a DIČ můžeš navrhnout, jak je řekne, bez register_ico a bez ico. Samo se IČO nedoplní: navrhneš ho, až ti o něm řemeslník řekne znovu a registr odpoví.'],
 ]);
 
 it('firma, která IČO má, s jiným IČO z registru: karta ukáže staré → nové a chce podpis', function () {

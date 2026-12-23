@@ -14,6 +14,7 @@ use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\TurnOrigins;
 use App\Domain\Proposals\Types\AnswerCuesThinkingType;
+use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\WithdrawnBy;
 
@@ -28,6 +29,8 @@ use App\Domain\Proposals\WithdrawnBy;
  *   bod 2): navazující tah zákazníka ji předá, ale učit se nesmí, a tak se nad místností zamyslí Hlídač, jestli
  *   z ní nenabídne zapamatování. Je to tatáž odpověď, kterou složka ukáže jako postřeh (#1216). Myšlení počká, než
  *   navazující tah skončí; to hlídá stráž podnětů `follow_up_pending` v modulu Hlídače, ne tahle událost.
+ * - odpověď, o které to řekne sama karta ({@see AnswerWakesThinking}, #1522): otázka, jestli zákazník zaplatil, držela
+ *   připomínku platby, po odpovědi se Bára nad zákazníkem zamyslí znovu. Odpověď najde ve složce.
  * Odpověď na jinou otázku z rozhovoru se zákazníkem nebo s řemeslníkem už navazující tah budí sama, podnět by byl
  * druhé volání modelu. Stažený jen tehdy, když ho stáhl člověk (zakladatel
  * 8. 11. 2026 v PR #675): když parťák sám stáhne nebo nahradí svou otázku (`SupersedeProposal`,
@@ -99,14 +102,14 @@ final class ProposalSettled implements Cueing
 
     /**
      * Potřebuje myšlení odpověď na tuhle kartu? Čeká na ni (druh odpovědí budí a kartu založil myslící tah, #1178),
-     * nebo je to odpověď na předanou otázku od zákazníka (#1218).
+     * řekne to karta sama ({@see AnswerWakesThinking}, #1522), nebo je to odpověď na předanou otázku od zákazníka (#1218).
      */
     private function answerCues(Proposal $proposal): bool
     {
-        $awaited = app(ProposalTypes::class)->find($proposal->type) instanceof AnswerCuesThinkingType
-            && $proposal->turn_id !== null
-            && app(TurnOrigins::class)->fromThinking($proposal->turn_id);
+        $type = app(ProposalTypes::class)->find($proposal->type);
+        $awaited = $type instanceof AnswerCuesThinkingType && $proposal->turn_id !== null && app(TurnOrigins::class)->fromThinking($proposal->turn_id);
+        $wakes = $type instanceof AnswerWakesThinking && $type->answerWakesThinking($proposal->payload, $proposal->answer ?? []);
 
-        return $awaited || app(RelayedAnswers::class)->toCustomer($proposal);
+        return $awaited || $wakes || app(RelayedAnswers::class)->toCustomer($proposal);
     }
 }

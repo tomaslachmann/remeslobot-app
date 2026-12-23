@@ -16,6 +16,8 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Conversation\Blocks\Block;
+use App\Domain\Conversation\Blocks\HandoverProtocol\HandoverProtocolBlock;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
@@ -36,7 +38,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Dělá rovnou, bez karty: protokol nic neposílá a jde upravit (akce jsou volné za uživatele, zákazník nikdy; výchozí
  * dohodu proto nemá, stejně jako `draft_quote`). Podepíše ho jen zákazník prstem na telefonu řemeslníka (#1951, #280);
- * Bára protokol nepodepíše ani nepošle. TODO(#280): odkaz na obrazovku podpisu do výsledku, až obrazovka bude.
+ * Bára protokol nepodepíše ani nepošle. Výsledek s protokolem nese blok {@see HandoverProtocolBlock}, ze kterého
+ * řemeslník obrazovku podpisu otevře ťuknutím.
  * Fotky jsou `file_id` z rozhovoru; TODO(#940): fotky zakázky, až je detail zakázky ponese.
  *
  * Schéma není strict: strict nástroje režimu řemeslníka hlídá rozpočet schémat ({@see SchemaBudget}), vstup ověří kód
@@ -173,7 +176,7 @@ final readonly class DraftHandoverProtocolTool implements TurnTool
             return CompanyContext::run($company, fn () => $this->outcome($result, true));
         }
         if ($work === null && $reservations === null && $photos === null) {
-            return CompanyContext::run($company, fn () => self::described($protocol, self::NOTHING));
+            return CompanyContext::run($company, fn () => new ToolOutcome(self::described($protocol, self::NOTHING), block: self::block($protocol)));
         }
         $edit = new EditHandoverProtocol($protocol->id, $protocol->version, $work, $reservations, $photos);
         $result = $this->actions->run($run->actor(), $edit, $run->idempotencyKey);
@@ -199,7 +202,11 @@ final readonly class DraftHandoverProtocolTool implements TurnTool
             ($result->data['unchanged'] ?? false) === true => self::UNCHANGED,
             default => self::EDITED,
         };
-        $outcome = ToolOutcome::fromAction($result, $protocol === null ? $text : self::described($protocol, $text, $signed)->text);
+        $outcome = new ToolOutcome(
+            $protocol === null ? $text : self::described($protocol, $text, $signed),
+            actionInvocationId: $result->invocationId,
+            block: $protocol === null ? null : self::block($protocol),
+        );
 
         return is_string($job) ? $outcome->touching(new RecordAddress(JobsRecordKind::NAME, $job)) : $outcome;
     }
@@ -209,7 +216,7 @@ final readonly class DraftHandoverProtocolTool implements TurnTool
      *
      * @param  array{protocol_id: string, signed_at: string}|null  $signed
      */
-    private static function described(HandoverProtocol $protocol, string $text, ?array $signed = null): ToolOutcome
+    private static function described(HandoverProtocol $protocol, string $text, ?array $signed = null): string
     {
         $listed = SourcedResult::of(self::NAME, [
             'protocol_id' => $protocol->id,
@@ -221,7 +228,16 @@ final readonly class DraftHandoverProtocolTool implements TurnTool
             ...($signed === null ? [] : ['signed_protocol' => $signed]),
         ]);
 
-        return new ToolOutcome($listed->text."\n\n".$text);
+        return $listed->text."\n\n".$text;
+    }
+
+    /** Karta protokolu v rozhovoru, odkud řemeslník otevře podpis. */
+    private static function block(HandoverProtocol $protocol): Block
+    {
+        return new Block(HandoverProtocolBlock::NAME, [
+            'protocol_id' => $protocol->id,
+            'job' => Job::query()->findOrFail($protocol->job_id)->title,
+        ]);
     }
 
     /**

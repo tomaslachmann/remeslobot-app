@@ -47,10 +47,10 @@ function activeCompany(Company $company): void
     DB::connection(Connections::OWNER)->table('companies')->where('id', $company->id)->update(['mode' => CompanyMode::Active->value]);
 }
 
-it('registr má právě tři důvody a sám se vrací jen tvrdý strop', function () {
+it('registr má právě čtyři důvody a sám se vrací jen tvrdý strop', function () {
     $reasons = app(ReducedModeReasons::class);
 
-    expect($reasons->names())->toEqualCanonicalizing(['trial_end', 'hard_cap', 'payment_failed'])
+    expect($reasons->names())->toEqualCanonicalizing(['trial_end', 'hard_cap', 'payment_failed', 'account_deletion'])
         ->and($reasons->fromSpending())->toBe(['hard_cap']);
 });
 

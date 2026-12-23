@@ -318,3 +318,14 @@ it('deník vrátí druh přístupu jen u vypnutí přístupu', function () {
     expect($rows[$id])->toMatchArray(['change' => 'access_revoked', 'access' => 'calendar'])
         ->and($rows[$other])->not->toHaveKey('access');
 });
+
+it('krok ukáže, co řemeslník s potvrzením karty povolil (#488)', function () {
+    $allowed = drawerStep($this, StepKind::Did, result: ['outcome' => 'ok', 'reason' => null, 'allowed' => ['area' => 'appointments', 'for' => 'customer']]);
+    $plain = drawerStep($this, StepKind::Did, result: ['outcome' => 'ok', 'reason' => null]);
+
+    $log = drawerSteps($this)->assertOk();
+    ApiContract::matches($log, 'GET', '/companies/{company}/drawer/steps');
+    $rows = collect($log->json('items'))->keyBy('id');
+    expect($rows[$allowed]['allowed'])->toBe(['area' => 'appointments', 'for' => 'customer'])
+        ->and($rows[$plain])->not->toHaveKey('allowed');
+});

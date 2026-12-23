@@ -7,6 +7,7 @@ use App\Domain\Appointments\AppointmentsServiceProvider;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\TemplateOffersServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
+use App\Domain\Assistant\PersonErasure\AssistantErasureServiceProvider;
 use App\Domain\Assistant\Tools\ProposeRule\Learning\EvidenceServiceProvider;
 use App\Domain\Assistant\Tools\TurnToolOperationsServiceProvider;
 use App\Domain\Assistant\Tools\TurnToolRegistriesServiceProvider;
@@ -31,6 +32,7 @@ use App\Domain\HandoverProtocols\HandoverProtocolsServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
 use App\Domain\Notebook\NotebookServiceProvider;
+use App\Domain\Papers\PapersServiceProvider;
 use App\Domain\People\PeopleServiceProvider;
 use App\Domain\PriceList\PriceListServiceProvider;
 use App\Domain\Proposals\ProposalsServiceProvider;
@@ -60,6 +62,7 @@ return [
     CompanyServiceProvider::class,
     SubscriptionsServiceProvider::class,
     CalendarServiceProvider::class,
+    PapersServiceProvider::class,
     PeopleServiceProvider::class,
     ContactsServiceProvider::class,
     AccessGrantsServiceProvider::class,
@@ -80,6 +83,7 @@ return [
     MemoriesServiceProvider::class,
     NotebookServiceProvider::class,
     AssistantServiceProvider::class,
+    AssistantErasureServiceProvider::class,
     TurnToolsServiceProvider::class,
     TurnToolOperationsServiceProvider::class,
     TurnToolRegistriesServiceProvider::class,

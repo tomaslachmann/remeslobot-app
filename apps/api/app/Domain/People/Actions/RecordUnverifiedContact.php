@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Events\PersonNamed;
@@ -50,7 +51,7 @@ use App\Domain\People\PersonLookup;
  * doplní znovu. Kontakt, který má jiný člověk, i jemu zůstane neověřený a nepřipojí se. Identifikátor, který tomuto
  * člověku nepatří (návštěvník výlohy, kontaktní osoba), z něj známého neudělá: platí #804 výše.
  */
-final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer, Free
+final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer, Free, PersonalInput
 {
     /**
      * @param  array<string, string>  $contacts  hodnota podle druhu identifikátoru (`phone`, `email`)
@@ -64,6 +65,11 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         public ?string $senderIdentifierId = null,
         public bool $correctsName = false,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['name', 'contacts'];
+    }
 
     public function customerId(): string
     {
@@ -119,7 +125,8 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
         $previousName = $person->display_name;
         $named = NameForms::storable($name) && ($previousName === null || ($known && $this->correctsName && $previousName !== $name));
         if ($named) {
-            $person->display_name = $name;
+            // Nové jméno ruší i potvrzené oslovení (#56), stejně jako tvary.
+            $person->rename($name);
             $person->short_name = $person->initial = $person->name_forms = null;
             $changed = true;
             $context->record(PersonNamed::class, $person->id);
@@ -129,7 +136,7 @@ final readonly class RecordUnverifiedContact implements Action, ConcernsCustomer
             AggregateVersion::advance($person, $person->version);
         }
 
-        // TODO(#296): vstup příkazu nese jméno a kontakt zákazníka; výmaz člověka je musí smazat i tady.
+        // Výmaz člověka vyprázdní i `previous_name` a `added` (`PeopleErasureStep`).
         return [
             'changed' => $changed, 'named' => $named, 'previous_name' => $named ? $previousName : null, 'known' => $known,
             'added' => $added, 'matched_person_ids' => array_values(array_unique($matched)),

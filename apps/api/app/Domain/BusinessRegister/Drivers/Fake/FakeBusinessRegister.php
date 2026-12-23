@@ -24,6 +24,9 @@ final class FakeBusinessRegister implements BusinessRegisterDriver
     private bool $down = false;
 
     /** @var list<string> */
+    private array $broken = [];
+
+    /** @var list<string> */
     private array $queries = [];
 
     /** @var (Closure(): void)|null */
@@ -40,7 +43,7 @@ final class FakeBusinessRegister implements BusinessRegisterDriver
         $business = $this->byIco[$ico->value] ?? null;
 
         return match (true) {
-            $this->down => Lookup::unavailable(),
+            $this->down || in_array($ico->value, $this->broken, true) => Lookup::unavailable(),
             $business === null => Lookup::notFound(),
             default => Lookup::of([$business], 1),
         };
@@ -84,6 +87,12 @@ final class FakeBusinessRegister implements BusinessRegisterDriver
     public function unavailable(bool $down = true): void
     {
         $this->down = $down;
+    }
+
+    /** Jen na tohle IČO registr odpoví nečekaně, což je pro volajícího totéž co výpadek; ostatní vede dál. */
+    public function brokenFor(string $ico): void
+    {
+        $this->broken[] = $ico;
     }
 
     /** Zavolá se při každém dotazu do registru (test tak ověří, v jakém stavu volající čeká na síť). */

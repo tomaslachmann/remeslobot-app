@@ -10,6 +10,7 @@ use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -36,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $replaces_appointment_id
  * @property int $version
  * @property CarbonImmutable $created_at
+ * @property CarbonInterface $updated_at
  */
 final class Appointment extends Model
 {
@@ -102,6 +104,18 @@ final class Appointment extends Model
     public static function ofJob(string $jobId): Builder
     {
         return self::query()->where('job_id', $jobId)->orderBy('created_at')->orderBy('id');
+    }
+
+    /**
+     * Platí na zakázce jiný termín téhož druhu, který vznikl až po konci tohohle? Zákazník už si místo uvolněného termínu
+     * vybral jiný čas, takže nabídka náhradních časů by mu nic neřekla (#231).
+     */
+    public function hasNewerTime(): bool
+    {
+        $live = array_filter(AppointmentState::cases(), fn (AppointmentState $state): bool => $state->occupiesTime());
+
+        return self::ofJob($this->job_id)->where('kind', $this->kind)->where('created_at', '>=', $this->updated_at)
+            ->whereIn('state', array_column($live, 'value'))->exists();
     }
 
     /**

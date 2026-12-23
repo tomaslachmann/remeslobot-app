@@ -139,17 +139,16 @@ final readonly class Dossier
             return [];
         }
 
-        return array_map(function (RoomMessage $message) use ($timezone): array {
+        return HistoryEnvelope::all($this->timeline->since($focus['room_id'], $focus['job_id'], $since, self::PER_PART), $timezone, also: function (RoomMessage $message): array {
             return [
-                ...HistoryEnvelope::of($message, $timezone),
                 ...self::shortened('body', $message->body),
                 // Příchozí zpráva stav nemá; odchozí nese i vrácení (`undone`) a stažení (`withdrawn`), u zprávy, kterou zastavil zákaz
                 // zákazníka, i proč jako fakt ({@see StopFacts}, #2064), ať to Bára ví, i když se pravidlo mezitím zrušilo.
                 'status' => $message->status?->value,
-                ...(StopFacts::why($message->status_reason) === null ? [] : ['why_not_sent' => StopFacts::why($message->status_reason)]),
+                ...(($why = StopFacts::why($message->status_reason)) === null ? [] : ['why_not_sent' => $why]),
                 'initiated_by' => $message->initiated_by?->value,
             ];
-        }, $this->timeline->since($focus['room_id'], $focus['job_id'], $since, self::PER_PART));
+        });
     }
 
     /**

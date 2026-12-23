@@ -14,10 +14,12 @@ use App\Domain\Documents\Events\PaymentReversed;
 use App\Domain\Documents\Files\Retention\DocumentRetention;
 use App\Domain\Documents\Files\Subject\DocumentSubject;
 use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
+use App\Domain\Documents\Messages\Issued\InvoiceIssuedQr;
 use App\Domain\Documents\Messages\Issued\InvoiceIssuedTemplate;
 use App\Domain\Documents\Messages\Issued\Subject\CreditNoteIssuedSubject;
 use App\Domain\Documents\Messages\Issued\Subject\InvoiceIssuedSubject;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
+use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\Subject\InvoiceReminderSubject;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
@@ -25,6 +27,7 @@ use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
 use App\Domain\Documents\PersonMerge\DocumentsMergeStep;
 use App\Domain\Documents\Rechecks\InvoiceStillOpen\InvoiceStillOpenRecheck;
+use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
 use App\Domain\Documents\Rendering\RenderIssuedDocuments;
 use App\Domain\Documents\Story\DocumentStory;
 use App\Domain\Documents\Story\Sources\CreditNoteSource;
@@ -55,6 +58,9 @@ final class DocumentsServiceProvider extends ServiceProvider
     /** Typy dokladu ({@see DocumentType}) se registrují pod tímto tagem. */
     public const string TYPES = 'documents.types';
 
+    /** Předmět e-mailu další připomínky platby: týž modul jako u první, pod jménem její šablony. */
+    private const string NEXT_REMINDER_SUBJECT = 'documents.next_reminder_subject';
+
     /** Adaptéry renderu PDF ({@see PdfRenderer}) se registrují pod tímto tagem. */
     public const string PDF_RENDERERS = 'documents.pdf_renderers';
 
@@ -74,11 +80,14 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([DocumentRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         // Zpráva zákazníkovi s fakturou (#277) a s dobropisem (#1447) po vystavení jsou moduly registru šablon odchozích zpráv.
         $this->app->tag([InvoiceIssuedTemplate::class, CreditNoteIssuedTemplate::class], RoomsServiceProvider::TEMPLATES);
-        // Připomínka platby faktury (#53) a její přeověření před odesláním: zaplacené se nepřipomíná.
-        $this->app->tag([InvoiceReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
-        $this->app->tag([InvoiceStillOpenRecheck::class], RoomsServiceProvider::RECHECKS);
+        // Připomínka platby faktury (#53), další po ní (#1522) a jejich přeověření před odesláním: zaplacené se nepřipomíná a otázka řemeslníkovi, jestli zákazník zaplatil, má přednost (#1522).
+        $this->app->tag([InvoiceReminderTemplate::class, InvoiceNextReminderTemplate::class], RoomsServiceProvider::TEMPLATES);
+        $this->app->tag([InvoiceStillOpenRecheck::class, PaymentQuestionRecheck::class], RoomsServiceProvider::RECHECKS);
         // Jejich věcný předmět e-mailu: druh dokladu, číslo a zakázka (#2007), u připomínky číslo faktury (#53).
-        $this->app->tag([InvoiceIssuedSubject::class, CreditNoteIssuedSubject::class, InvoiceReminderSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
+        $this->app->bind(self::NEXT_REMINDER_SUBJECT, fn () => new InvoiceReminderSubject(InvoiceNextReminderTemplate::NAME));
+        $this->app->tag([InvoiceIssuedSubject::class, CreditNoteIssuedSubject::class, InvoiceReminderSubject::class, self::NEXT_REMINDER_SUBJECT], RoomsServiceProvider::TEMPLATE_SUBJECTS);
+        // Platební QR faktury v těle e-mailu s ní (#1595).
+        $this->app->tag([InvoiceIssuedQr::class], RoomsServiceProvider::TEMPLATE_IMAGES);
         // Doklady bez zakázky přejdou při sloučení lidí na výsledného člověka (koncepty #1885, vystavené #1882).
         $this->app->tag([DocumentsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
 

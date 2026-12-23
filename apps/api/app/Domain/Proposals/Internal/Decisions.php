@@ -6,7 +6,9 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
@@ -29,6 +31,9 @@ use LogicException;
 final class Decisions
 {
     /**
+     * Odpověď z karty. S volbou „příště se neptat“ ({@see Answer::ALLOW}, #488) se v téže transakci zapíše i povolení jako
+     * dohoda; volba je sama potvrzením. Nejde-li povolení dát, nezapíše se nic, ani odpověď.
+     *
      * @param  array<string, mixed>  $answer
      * @return array<string, mixed>
      *
@@ -38,7 +43,9 @@ final class Decisions
     {
         self::actor($context, ActorKind::Tradesman, 'answer_by_tradesman', 'Na návrh odpovídá jen řemeslník.');
 
-        return self::decideAnswer($context, $proposalId, $answer, $signedHash, $signature);
+        $allow = array_key_exists(Answer::ALLOW, $answer) ? PayloadFields::object($answer, Answer::ALLOW, 'invalid_answer') : null;
+
+        return self::decideAnswer($context, $proposalId, array_diff_key($answer, [Answer::ALLOW => true]), $signedHash, $signature, allow: $allow);
     }
 
     /**
@@ -107,11 +114,12 @@ final class Decisions
     /**
      * @param  array<string, mixed>  $answer
      * @param  array<string, mixed>  $beside  co se uloží vedle odpovědi; přes druh návrhu nejde, klient to poslat nemůže
+     * @param  array<string, mixed>|null  $allow  volba „příště se neptat“, jak přišla
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    private static function decideAnswer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature, array $beside = [], bool $signatureReplaced = false): array
+    private static function decideAnswer(ActionContext $context, string $proposalId, array $answer, ?string $signedHash, ?string $signature, array $beside = [], bool $signatureReplaced = false, ?array $allow = null): array
     {
         $proposal = self::load($context, $proposalId);
         if ($proposal->status === ProposalStatus::Withdrawn) {
@@ -133,6 +141,12 @@ final class Decisions
             throw new LogicException("Podepsaný souhlas s návrhem {$proposal->id} nemá zařízení, které podpis ověřilo.");
         }
 
+        // Rozhodnutou kartu odmítne až podmíněný zápis (`already_decided`), ne chybějící povolení.
+        $allowance = $allow !== null && in_array($proposal->status, ProposalStatus::open(), true) ? app(CardAllowances::class)->chosen($context, $proposal, $accepted->value, $allow) : null;
+        if ($allowance !== null) {
+            $beside[Answer::ALLOW] = $allowance['allowed'];
+        }
+
         $now = self::clock();
         self::decide($proposal, ProposalStatus::open(), ProposalStatus::Answered, $now, [
             'answer' => json_encode((object) [...$accepted->value, ...$beside], JSON_THROW_ON_ERROR),
@@ -144,6 +158,7 @@ final class Decisions
             'answered_by_key_fingerprint' => $context->signedBy?->keyFingerprint,
         ]);
         $context->record(ProposalAnswered::class, $proposal->id, ['answered_by' => $context->actor->id]);
+        ($allowance['rule'] ?? null)?->handle($context);
 
         return ['proposal_id' => $proposal->id, 'status' => ProposalStatus::Answered->value];
     }
@@ -160,11 +175,33 @@ final class Decisions
     {
         self::actor($context, $by, 'withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.');
         $proposal = self::load($context, $proposalId);
-        $now = self::clock();
-        self::decide($proposal, is_array($from) ? $from : [$from], ProposalStatus::Withdrawn, $now, ['withdrawn_at' => $now]);
-        $context->record(ProposalWithdrawn::class, $proposal->id);
+        self::withdrawn($context, $proposal, is_array($from) ? $from : [$from]);
 
         return ['proposal_id' => $proposal->id, 'status' => ProposalStatus::Withdrawn->value];
+    }
+
+    /**
+     * Stáhne otevřený návrh člověka, kterého výmaz právě maže (#296): bez kontroly aktéra a viditelnosti, protože výmaz
+     * běží za řemeslníka i za systém a stahuje i karty v rozhovoru kolegy. Stejný podmíněný zápis a událost jako
+     * {@see self::withdraw()}; důvod stažení nenese.
+     *
+     * @throws Rejection návrh mezitím někdo rozhodl
+     */
+    public static function withdrawErased(ActionContext $context, Proposal $proposal): void
+    {
+        self::withdrawn($context, $proposal, ProposalStatus::open());
+    }
+
+    /**
+     * @param  list<ProposalStatus>  $from
+     *
+     * @throws Rejection
+     */
+    private static function withdrawn(ActionContext $context, Proposal $proposal, array $from): void
+    {
+        $now = self::clock();
+        self::decide($proposal, $from, ProposalStatus::Withdrawn, $now, ['withdrawn_at' => $now]);
+        $context->record(ProposalWithdrawn::class, $proposal->id);
     }
 
     /** @throws Rejection */

@@ -2,6 +2,7 @@
 
 use App\Domain\Users\Methods\SignInMethods;
 use App\Http\Controllers\AccessGrants\AccessGrantController;
+use App\Http\Controllers\Account\AccountDeletionController;
 use App\Http\Controllers\Auth\EmailCodeController;
 use App\Http\Controllers\Auth\NonceController;
 use App\Http\Controllers\Auth\PhoneCodeController;
@@ -142,6 +143,7 @@ Route::middleware('user')->group(function () {
             ->name('companies.drawer.days.show');
         // Přihrádka Co udělala Bára (#291): deník kroků parťáka.
         Route::get('/companies/{company}/drawer/steps', [DrawerStepsController::class, 'index'])->whereUuid('company')->name('companies.drawer.steps.index');
+        Route::get('/companies/{company}/drawer/steps/silence', [DrawerStepsController::class, 'silence'])->whereUuid('company')->name('companies.drawer.steps.silence');
         // Vrácení kroku deníku (#1549): kroky nákladů; zpráva zákazníkovi se vrací v místnosti.
         Route::post('/companies/{company}/drawer/steps/{step}/undo', [DrawerStepsController::class, 'undo'])->whereUuid(['company', 'step'])
             ->middleware('idempotent')->name('companies.drawer.steps.undo');
@@ -215,6 +217,9 @@ Route::middleware('user')->group(function () {
         // Předávací protokol (#1951): čtení pro obrazovku podpisu; podpis je níž mimo transakci.
         Route::get('/companies/{company}/handover-protocols/{protocol}', [HandoverProtocolController::class, 'show'])->whereUuid(['company', 'protocol'])
             ->name('companies.handover-protocols.show');
+        // Řádek „Smazat účet“ v Účtu (#323): otevře tutéž kartu jako Bára.
+        Route::post('/companies/{company}/account-deletion', AccountDeletionController::class)->whereUuid('company')
+            ->middleware('idempotent')->name('companies.account-deletion');
         // Odnes si všechno (#71): spuštění exportu, jeho stav a archiv podle podepsaného odkazu.
         Route::post('/companies/{company}/exports', [ExportController::class, 'start'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.exports.start');

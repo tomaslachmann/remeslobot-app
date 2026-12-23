@@ -122,14 +122,13 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Zámky ve stejném pořadí jako zařazení: nastavení (sdílený, okno se čte pod ním), místnost, řádek.
         $snapshot = AggregateLookup::find(RoomMessage::class, $this->messageId);
         OutboundSettingsLock::shared($context);
-        $room = AggregateLookup::find(Room::class, $snapshot->origin_room_id ?? $snapshot->room_id);
-        RoomRecords::lock($context, $room);
+        $from = $snapshot->origin_room_id ?? $snapshot->room_id;
+        $lockedRoomId = RoomRecords::lockPath($context, AggregateLookup::find(Room::class, $from))->id;
         // Přesun mohl změnit místnost zprávy, zatímco jsme čekali na zámek jejího původu, a sloučení lidí (#1112) ji mohlo
         // přesunout dál, zatímco jsme čekali na zámek té další: po každém zámku se místnost zprávy načte znovu (#1113).
-        $lockedRoomId = $room->id;
-        while (($currentRoomId = AggregateLookup::find(RoomMessage::class, $this->messageId)->room_id) !== $lockedRoomId) {
-            RoomRecords::lock($context, AggregateLookup::find(Room::class, $currentRoomId));
-            $lockedRoomId = $currentRoomId;
+        while (! in_array($currentRoomId = AggregateLookup::find(RoomMessage::class, $this->messageId)->room_id, [$from, $lockedRoomId], true)) {
+            $from = $currentRoomId;
+            $lockedRoomId = RoomRecords::lockPath($context, AggregateLookup::find(Room::class, $from))->id;
         }
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
         // Hodiny databáze jako při zařazení (#756 A5): zralost, tiché hodiny, stáří i den stropu z jednoho okamžiku.
@@ -173,7 +172,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         }
         // Režim zapnutý po zařazení (#1175, rozhodnutí 1 v #182): až po tichých hodinách a přeověření, takže zpráva, kterou
         // by přeověření tiše zahodilo, se kartou pro řemeslníka nestane. Co dál, rozhodne otázka téhož jména.
-        $silent = CustomerStop::silent($message->room_id, $message->allowed_when_silent);
+        $silent = CustomerStop::silencing($message);
         if ($silent !== null) {
             return $this->withdraw($context, $message, $silent->reason, $silent->ask, $today);
         }
@@ -190,11 +189,11 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         $disclose = AiDisclosure::opens($message);
         // Zpráva, kterou Bára zahajuje sama, má jeden pozdrav (#720): v představení, nebo tady. Text vzniká
         // při zařazení a o představení se rozhoduje až teď. Opakovaný pokus už pozdrav nese (`dispatched_room_id`).
-        // Lepí se jen před text z kódu: o tom rozhoduje obsah, který šablonu nese v řádku (`template`, {@see MessageTemplate::text()}
+        // S potvrzeným oslovením příjemce (#56), jinak neutrální. Lepí se jen před text z kódu: o tom rozhoduje obsah, který šablonu nese v řádku (`template`, {@see MessageTemplate::text()}
         // je bez pozdravu). Text od modelu (`write_customer`, schválený text karty) pozdraví sám, jako `reply_customer` (#2033).
         $greet = ! $disclose && $origin->greets() && $message->template !== null && $message->dispatched_room_id === null;
         // Za koho Bára mluví, stejně jako v textu zprávy (#1061); člověku, který nenapsal, i firma (#1591).
-        $opening = $disclose ? app(FirstContact::class)->disclosure($message).' ' : ($greet ? AiDisclosure::GREETING.'. ' : '');
+        $opening = $disclose ? app(FirstContact::class)->disclosure($message).' ' : ($greet ? AiDisclosure::greeting($message).'. ' : '');
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
             'local_date' => $today,
             'limit_waiver' => null,

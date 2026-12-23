@@ -35,7 +35,7 @@ const received = { channel: 'sms', received_at: receivedAt() };
 const STAMP = 'SMS dnes 11:02';
 
 /** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostane šablonu předání. */
-type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified'>>;
+type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified' | 'payment'>>;
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle (jinak pole chybí, není `null`). Bez místnosti a tématu, pokud test neřekne jinak. */
 const handoff = (message?: CustomerMessage, room: string | null = null, topic: Topic = {}): OpenProposal => ({
@@ -267,6 +267,22 @@ it.each([
   const card = await about({ topic_kind });
 
   expect(textsOf(card)).toEqual([sentence]);
+});
+
+it('platba s jednou nezaplacenou fakturou říká číslo a zbytek, volby ze serveru jsou tlačítka (#1522)', async () => {
+  const invoice = { document_id: 'd-1', number: '2026000015', outstanding: 1240000, currency: 'CZK' };
+  const proposal = handoff(undefined, null, { topic_kind: 'payment', payment: { invoice } });
+  const choices = ['Zaplatil', 'Nezaplatil, připomeň', 'Zatím nepřipomínat'];
+  const card = await showCard({ ...proposal, answer_options: choices.map((option) => ({ option })) });
+
+  expect(textsOf(card)).toContain('Zákazník se ozval k platbě faktury 2026000015, zbývá 12\u00a0400\u00a0Kč. Zaplatil?');
+  choices.forEach((choice) => expect(buttonNamed(card, choice)).toBeTruthy());
+});
+
+it('platba bez faktury na kartě má větu bez čísla a částky', async () => {
+  const card = await about({ topic_kind: 'payment', payment: { invoice: null } });
+
+  expect(textsOf(card)).toEqual(['Zákazník se ozval k platbě. Zaplatil?']);
 });
 
 it('výše slevy patří jen ke slevě: u stížnosti se číslo neukáže', async () => {

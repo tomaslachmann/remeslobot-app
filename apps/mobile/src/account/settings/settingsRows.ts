@@ -1,4 +1,5 @@
 import { clockFromTime } from '@/time/calendar/calendarDates';
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { weekdaysFromMonday } from '@/time/weekdays';
 import { settingsTexts as texts } from './settingsTexts';
 import type { AccountSettings, NameForms } from './useAccountSettings';
@@ -28,15 +29,16 @@ export function weekLine(days: readonly Day[]): string | null {
 }
 
 /**
- * Údaje nastavení v pořadí z ticketu: oslovení, tvary jména, pracovní doba, obor, region, výchozí místo.
+ * Údaje nastavení v pořadí z ticketu: jméno a hlas parťáka, oslovení, tvary jména, pracovní doba, obor, region,
+ * výchozí místo.
  * Údaj, který člověk zatím neřekl, řádek má a říká „Zatím neřečeno“. Oslovení, které aplikace nezná
  * (novější server), a tvary jména, které se nenačetly (`nameForms` je `undefined`), řádek nemají.
- * TODO(#457): jméno a hlas parťáka (API je zatím neposílá).
  */
-export function settingsRows(settings: AccountSettings, nameForms: NameForms | null | undefined): SettingsRow[] {
+export function settingsRows(settings: AccountSettings, nameForms: NameForms | null | undefined, assistant: Assistant): SettingsRow[] {
   const cases = nameForms?.name_forms ?? null;
   const forms = cases === null ? null : [cases.genitive, cases.dative, cases.accusative, cases.instrumental].join(', ');
   const rows: [string, string, string | null | undefined][] = [
+    ['assistant', texts.fields.assistant, `${assistant.name}, ${texts.voice(assistant)}`],
     ['address', texts.fields.address, Object.hasOwn(texts.addresses, settings.address) ? texts.addresses[settings.address] : undefined],
     ['salutation', texts.fields.salutation, settings.salutation],
     ['nameForms', texts.fields.nameForms, nameForms === undefined ? undefined : forms],

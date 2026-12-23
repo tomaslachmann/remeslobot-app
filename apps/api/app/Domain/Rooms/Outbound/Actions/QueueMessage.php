@@ -101,12 +101,13 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // která by držela místnost a teprve pak čekala na člověka, by se sloučením (drží člověka, čeká na místnost)
         // skončila deadlockem. Sloučeného zákazníka zpráva neodmítne, vede za ním na výsledného.
         $customer = RoomCustomer::of($room->id);
-        $locked = $customer === null ? null : UnmergedPerson::shareCurrent($customer)->id;
-        RoomRecords::lock($context, $room);
-        $room->refresh();
-        $room = RoomRecords::lockCurrent($context, $room);
+        $person = $customer === null ? null : UnmergedPerson::shareCurrent($customer);
+        if ($person !== null) {
+            UnmergedPerson::refuseErased($person);
+        }
+        $room = RoomRecords::lockPath($context, $room);
         // Přiřazení místnosti bez člověka mezi čtením zákazníka a zámkem: člověk by se zamykal až po místnosti.
-        if ($room->person_id !== $locked) {
+        if ($room->person_id !== $person?->id) {
             throw new Rejection(RefuseOutbound::ROOM_ASSIGNED, 'Místnost mezitím dostala člověka, odpověď neodejde.');
         }
 
@@ -117,8 +118,13 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         }
 
         // Po vrácení přiřazení už vstup nemusí patřit místnosti, kterou před zámkem vybral outbox.
-        if ($this->replyToId !== null && app(RoomTimeline::class)->replyInput($room->id, $this->replyToId) === null) {
+        $input = $this->replyToId === null ? null : app(RoomTimeline::class)->replyInput($room->id, $this->replyToId);
+        if ($this->replyToId !== null && $input === null) {
             throw new Rejection(RefuseOutbound::INPUT_GONE, 'Zpráva od zákazníka, na kterou to navazovalo, už tu není.');
+        }
+        // Kontaktní osoba, které odpověď patří, mohla být mezitím vymazaná (#1569); výmaz drží zámek téhle místnosti.
+        if ($input?->author !== null) {
+            UnmergedPerson::refuseErased($input->author);
         }
 
         $origin = app(MessageOrigins::class)->of($this->initiatedBy);
@@ -127,7 +133,7 @@ final readonly class QueueMessage implements Action, ConcernsCustomer, ConfirmUn
         // TODO(#137): zpráva z myšlení nad zakázkou nenese `job_id` (zařazení ho neukládá), takže zákaz na zakázce uzavřený
         // po zařazení ji při převzetí nezastaví; převzetí ho čte ze zprávy ({@see ClaimMessage}). Zákaz platný už při
         // zařazení zastaví pojistka myšlení, která zakázku zná z ohniska tahu (#260 b2).
-        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic);
+        $stop = CustomerStop::queued($room->id, $origin, $this->heldAsAssistant, $this->allowedWhenSilent, $this->template, $this->topic, $this->replyToId);
         if ($stop !== null) {
             throw new Rejection($stop->reason, $stop->text);
         }

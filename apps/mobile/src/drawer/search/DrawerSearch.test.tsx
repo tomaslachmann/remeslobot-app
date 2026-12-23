@@ -57,6 +57,7 @@ const glance = (rest: Partial<NonNullable<RecordRow['job']>> = {}): RecordRow['j
   progress: { day: 2, days: 3, next_at: '2026-11-11T07:30:00+01:00' },
   quoted_at: null,
   muted: false,
+  money: null,
   ...rest,
 });
 const terrace = { ...record('jobs/3', 'Terasa', 'Novák, Řevnice', 'in_progress'), job: glance() };

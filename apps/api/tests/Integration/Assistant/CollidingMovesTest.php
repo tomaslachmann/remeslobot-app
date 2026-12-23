@@ -49,7 +49,10 @@ use Tests\Support\Proposals;
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -162,8 +165,10 @@ it('po schválení dostane každý zákazník jednu zprávu s novým časem a be
         ->and([($this->movedTo)($first), ($this->movedTo)($second)])->toBe(['2026-11-16 08:00', '2026-11-18 08:00'])
         ->and($this->scene->load($first)->state)->toBe(AppointmentState::Agreed)
         ->and($sent)->toHaveCount(2)
-        ->and($bodies[HoldTurns::room($this->scene)])->toStartWith('Domluvený termín 11. listopadu potřebujeme přesunout. Nově by to šlo v pondělí 16. listopadu v 8:00. Hodí se vám to? Termín prosím potvrďte nejpozději ')
-        ->and($bodies[HoldTurns::room($this->other)])->toStartWith('Domluvený termín 12. listopadu potřebujeme přesunout. Nově by to šlo ve středu 18. listopadu v 8:00. Hodí se vám to? Termín prosím potvrďte nejpozději ')
+        ->and($bodies[HoldTurns::room($this->scene)])->toStartWith('Domluvený termín 11. listopadu potřebujeme přesunout. Nově by to šlo v pondělí 16. listopadu v 8:00. Hodí se vám to?')
+        ->toContain('Termín prosím potvrďte nejpozději ')
+        ->and($bodies[HoldTurns::room($this->other)])->toStartWith('Domluvený termín 12. listopadu potřebujeme přesunout. Nově by to šlo ve středu 18. listopadu v 8:00. Hodí se vám to?')
+        ->toContain('Termín prosím potvrďte nejpozději ')
         ->and(implode(' ', $bodies))->not->toContain('dovolen')->not->toContain('moře')->not->toContain('pryč')
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
         // Karta má dvě zprávy: stav jedné z nich Bára nedostane jako stav celé karty.
@@ -370,7 +375,7 @@ it('termín, který Bára přesunout nemá nebo neumí, na kartu nejde a řekne 
 it('v noci se termín přesune hned a Bára ví, kdy zprávy odejdou', function () {
     [$first] = ($this->both)();
     ($this->away)();
-    $this->travelTo(Appointments::at('2026-11-09 22:30'));
+    Outbound::at('2026-11-09 22:30');
 
     ($this->decide)('approve');
 

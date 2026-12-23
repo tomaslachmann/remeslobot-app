@@ -10,6 +10,8 @@ export type OpenChapterProps = {
   title: string;
   /** Stav zakázky slovem („Rozdělaná“). */
   badge: BadgeKindName;
+  /** Co je dobré vědět hned pod názvem, jednou řádkou (peníze zakázky). */
+  note?: string | undefined;
   /** Kroky od nejstaršího: hotové s datem, čekající s důvodem. */
   steps: readonly ChapterStep[];
 };
@@ -18,7 +20,7 @@ export type OpenChapterProps = {
  * Otevřená kapitola (návrh „Kapitola (zakázka)“): karta s názvem, stavem a průběhem po
  * krocích. Název je pro čtečku nadpis, každý krok čte jako celek.
  */
-export function OpenChapter({ title, badge, steps }: OpenChapterProps) {
+export function OpenChapter({ title, badge, note, steps }: OpenChapterProps) {
   return (
     <ChapterSteps steps={steps}>
       <View style={styles.header}>
@@ -27,6 +29,7 @@ export function OpenChapter({ title, badge, steps }: OpenChapterProps) {
         </Text>
         <Badge kind={badge} />
       </View>
+      {note === undefined ? null : <Text style={styles.note}>{note}</Text>}
     </ChapterSteps>
   );
 }
@@ -34,4 +37,5 @@ export function OpenChapter({ title, badge, steps }: OpenChapterProps) {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.s },
   title: { ...typography.cardTitle, flexShrink: 1, color: colors.text.ink },
+  note: { ...typography.footnote, color: colors.text.gray },
 });

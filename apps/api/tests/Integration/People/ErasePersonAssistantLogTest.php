@@ -42,7 +42,7 @@ use Tests\Support\Rooms;
  * | Data | Po výmazu |
  * |---|---|
  * | tahy a kroky nad místností a zakázkou člověka, i tah, který ještě běží | smazané |
- * | tahy nad místností člověka, který se do něj sloučil | smazané |
+ * | tahy nad místností člověka, který se do něj sloučil | smazané, i bez přesměrování místnosti |
  * | job tahu nad místností vymazaného, který doběhne po výmazu | nezaloží tah ani volání modelu |
  * | paměť nástrojů firmy (i z rozhovoru řemeslníka) | smazaná |
  * | `model_calls` firmy (tah zákazníka, tah řemeslníka, který zákazníka jmenuje) | smazané ihned, ne až po retenci |
@@ -165,6 +165,22 @@ it('smaže i tah, který nad místností člověka ještě běží, tahy místno
     expect(logRows('assistant_turns', $company))->toBe([])
         ->and(logRows('assistant_turn_steps', $company))->toBe([])
         ->and(logRows('model_calls', $company))->toBe([]);
+});
+
+it('tahy místnosti sloučeného člověka smaže i bez přesměrování místnosti: subjekty hledá podle všech ID člověka', function () {
+    $scene = $this->scene;
+    $company = $scene->company->id;
+    $merged = $scene->otherCustomer('731000222');
+    $mergedRoom = (string) CompanyContext::run($company, fn () => Room::query()->where('person_id', $merged->customerId)->value('id'));
+    ToolMemories::customerSays($scene->company, '731000222', 'Píšu z druhého čísla.');
+    People::merge($scene->company, $merged->customerId, $scene->customerId);
+    // Sloučení místnost vždy přesměruje; bez přesměrování k ní vede jen ID sloučeného člověka.
+    DB::connection(Connections::OWNER)->table('rooms')->where('id', $mergedRoom)->update(['assigned_room_id' => null, 'assigned_at' => null]);
+    expect(array_column(logRows('assistant_turns', $company), 'subject_id'))->toBe([$mergedRoom]);
+
+    eraseLogged($scene);
+
+    expect(logRows('assistant_turns', $company))->toBe([]);
 });
 
 it('po výmazu se tah nad místností vymazaného znovu nespustí: job nezaloží tah ani volání modelu nad starými zprávami', function () {

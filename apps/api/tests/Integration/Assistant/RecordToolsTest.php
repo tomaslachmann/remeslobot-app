@@ -249,7 +249,7 @@ it('faktury vidí jen vlastník: člen a Hlídač dostanou důvod, ne „nic nen
     $body = RecordTools::body($everywhere->text);
 
     expect($listed->isError)->toBeTrue()->and($listed->text)->toContain($owner)
-        ->and($read->isError)->toBeTrue()->and($read->text)->toContain($owner)
+        ->and($read->isError)->toBeTrue()->and($read->text)->toContain($owner)->toContain('Řekni řemeslníkovi')
         ->and($only->isError)->toBeFalse()->and(RecordTools::body($only->text)['skipped']['invoices'] ?? '')->toContain($owner)
         ->and($everywhere->isError)->toBeFalse()
         ->and($body['skipped']['invoices'] ?? '')->toContain($owner)

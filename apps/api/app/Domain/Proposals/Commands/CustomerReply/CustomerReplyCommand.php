@@ -143,11 +143,11 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         return false;
     }
 
-    /** Vstup, na který odpověď odpovídá, je v obsahu návrhu od jeho vzniku, takže ho mají i starší návrhy a kryje ho otisk. */
+    /** Vstup odpovědi z rozhovoru (`reply`); u zprávy, kterou zahajujeme, určuje vstup jen příjemce (kontaktní osoba, #137), odpovědí není. */
     public function customerInputId(array $input): ?string
     {
         /** @var string|null validate() hlídá UUID */
-        return $input['reply_to_input_id'] ?? null;
+        return ($input['initiated_by'] ?? null) === InitiatedBy::Reply->value ? $input['reply_to_input_id'] ?? null : null;
     }
 
     public function actor(ApprovedCommand $command): Actor
@@ -219,12 +219,12 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
     }
 
     /**
-     * Počká odpověď, kterou karta pošle jako následek svého úkonu bez volby „Ráno v …“ (krok řetězu), v noci na ráno
-     * ({@see MorningSend::holdsFollowUp()})? Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     * Ráno, na které v noci počká odpověď, kterou karta pošle jako následek svého úkonu bez volby „Ráno v …“ (krok řetězu,
+     * {@see MorningSend::holdsFollowUp()}); `null` = odejde hned. Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
      */
-    public static function followUpWaits(string $companyId): bool
+    public static function followUpMorning(string $companyId): ?CarbonImmutable
     {
-        return app(MorningSend::class)->holdsFollowUp($companyId, ApprovedReply::WINDOW);
+        return app(MorningSend::class)->forCompany($companyId, ApprovedReply::WINDOW);
     }
 
     public function ensureMorningPossible(array $input, Proposal $proposal): void

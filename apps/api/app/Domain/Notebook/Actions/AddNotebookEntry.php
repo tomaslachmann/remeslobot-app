@@ -5,6 +5,7 @@ namespace App\Domain\Notebook\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ConflictException;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -36,7 +37,7 @@ use Illuminate\Support\Str;
  * Připomínka (#300) je vlastnost záznamu, ne zvláštní druh: čas `remindAt` (okamžik v budoucnu, předal ho model v ISO 8601)
  * a volitelné opakování (četnost, krok, den v měsíci). V čas upozornění pošle plánovač ({@see FireNotebookReminder}).
  */
-final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForUser
+final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForUser, PersonalInput
 {
     public const string ADDED = 'added';
 
@@ -64,6 +65,11 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
         public int $repeatEvery = 1,
         public ?int $repeatDay = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['list', 'text'];
+    }
 
     /**
      * @throws Rejection i `person_erased` u zakázky vymazaného zákazníka

@@ -197,7 +197,7 @@ final class RecordKinds extends NamedRegistry
     public function refusal(string $kind, Actor $actor): ?Rejection
     {
         return $this->find($kind) instanceof OwnerOnly && ! CompanyRoles::ownerActs($actor)
-            ? new Rejection('records_owner_only', "Záznamy druhu {$kind} vidí jen vlastník firmy, nic se nenačetlo. Řekni řemeslníkovi, že tohle vidí jen vlastník; neříkej, že nic není.", ['kind' => $kind])
+            ? new Rejection('records_owner_only', "Záznamy druhu {$kind} vidí jen vlastník firmy, nic se nenačetlo. Řekni řemeslníkovi, že tohle vidí jen vlastník; neříkej, že nic není.", ['kind' => $kind], personReason: 'Tohle vidí jen vlastník firmy.')
             : null;
     }
 

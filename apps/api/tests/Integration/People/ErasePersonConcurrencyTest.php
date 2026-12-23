@@ -2,8 +2,11 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Quotes\Actions\DeclineQuote;
+use App\Domain\Quotes\CustomerAnswer\CustomerAnswer;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
@@ -19,6 +22,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Quotes;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
@@ -34,7 +38,8 @@ use Tests\Support\Rules;
  * | adresa, název nebo dohoda zakázky během výmazu zákazníka | počká a skončí `person_erased` |
  * | adresa, dohoda nebo paměť zakázky, která mezitím přešla na vymazaného | konflikt, nic se nezapíše |
  * | nový termín zakázky během výmazu zákazníka | počká a skončí `job_closed` |
- * | oprava popisu nákladu u zakázky během výmazu zákazníka | počká bez zámku nákladu (žádný deadlock) a skončí konfliktem verze, popis se nevrátí |
+ * | oprava popisu nákladu u zakázky během výmazu zákazníka | počká bez zámku nákladu (žádný deadlock) a skončí `person_erased`, popis se nevrátí ani nezůstane ve vstupu příkazu |
+ * | odmítnutí nabídky, které neprojde a zákazníka samo nezamyká, během výmazu | počká a důvod se do vstupu příkazu neuloží |
  * | přesun termínu, který vznikne, zatímco výmaz čeká na původní termín | výmaz ho uvidí a uvolní |
  * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
  * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
@@ -59,6 +64,7 @@ const ERASURE_SCRIPT = <<<'PHP'
         'job_hold' => new App\Domain\Appointments\Actions\HoldAppointment($argv[4], '0190a000-0000-7000-8000-000000000001', App\Domain\Calendar\AppointmentKind::Survey, [new App\Support\Time\TimeRange(new DateTimeImmutable('2027-03-01 09:00'), new DateTimeImmutable('2027-03-01 10:00'))]),
         'job_visit' => new App\Domain\Appointments\Actions\RecordAgreedAppointment($argv[4], App\Domain\Calendar\AppointmentKind::Survey, [new App\Support\Time\TimeRange(new DateTimeImmutable('2027-03-01 09:00'), new DateTimeImmutable('2027-03-01 10:00'))]),
         'cost_text' => new App\Domain\Costs\Actions\CorrectCost($argv[4], 1, description: 'cesta k Horákové, druhá'),
+        'quote_decline' => new App\Domain\Quotes\Actions\DeclineQuote($argv[4], '0190a000-0000-7000-8000-000000000002', 'Horáková na to nemá.'),
         'job_memory' => new App\Domain\Memories\Actions\RememberMemory('job', $argv[4], 'fact', 'Klíče pod rohožkou.', 'said'),
     };
     $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[5]), $action);
@@ -102,6 +108,12 @@ function erasureRace(string $companyId, string $personId, array $actions, Closur
 
         return json_decode($process->getOutput(), true);
     }, $processes);
+}
+
+/** @return array<string, mixed> vstup jediného příkazu typu `$type`, jak zůstal v záznamu */
+function storedInput(string $type): array
+{
+    return json_decode(DB::connection(Connections::OWNER)->table('action_invocations')->where('command_type', $type)->sole()->input, true);
 }
 
 it('dva souběžné výmazy téhož člověka skončí bez chyby, vymaže jen jeden', function () {
@@ -304,7 +316,24 @@ it('oprava popisu nákladu souběžná s výmazem zákazníka počká před zám
         $owner->table('persons')->where('id', $id)->update(['display_name' => null, 'erased_at' => now()]);
     }, $cost, fn ($owner) => $owner->update('update costs set description = null, version = version + 1 where id = ?', [$cost]), (string) $owner->id);
 
-    // Výmaz náklad změnil, takže oprava s verzí, kterou volající viděl, skončí konfliktem; s novou verzí by ji odmítl `person_erased`.
-    expect(array_column($results, 'outcome'))->toBe(['conflict'])
+    // Výmaz náklad změnil i ve verzi. Konflikt verze by popis nechal ve vstupu příkazu, proto rozhodne napřed vymazaný zákazník.
+    expect(array_column($results, 'code'))->toBe(['person_erased'])
+        ->and(storedInput(CorrectCost::class)['description'])->toBeNull()
         ->and((array) DB::connection(Connections::OWNER)->table('costs')->where('id', $cost)->first(['description', 'version']))->toBe(['description' => null, 'version' => 2]);
+});
+
+it('odmítnutí nabídky, které neprojde a zákazníka samo nezamyká, na souběžný výmaz počká a důvod neuloží', function () {
+    [$company] = Companies::two();
+    $quote = Quotes::create($company, '+420777000111');
+    $id = Jobs::load($company, Quotes::load($company, $quote)->job_id)->customer_person_id;
+
+    // Řemeslník za zákazníka neodpovídá, akce skončí dřív, než na zákazníka sáhne. Zamkne ho až jádro příkazů, než
+    // rozhodne, jestli text smí v záznamu zůstat: bez zámku by výmaz ještě neviděl.
+    $results = erasureRace($company->id, $id, ['quote_decline'], function ($owner) use ($id): void {
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        $owner->table('persons')->where('id', $id)->update(['display_name' => null, 'erased_at' => now()]);
+    }, $quote);
+
+    expect(array_column($results, 'code'))->toBe([CustomerAnswer::CUSTOMER_ONLY])
+        ->and(storedInput(DeclineQuote::class)['reason'])->toBeNull();
 });

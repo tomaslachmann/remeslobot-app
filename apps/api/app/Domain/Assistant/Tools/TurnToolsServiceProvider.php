@@ -38,6 +38,7 @@ use App\Domain\Assistant\Tools\Devices\DevicesTool;
 use App\Domain\Assistant\Tools\DiscardDraft\DiscardDraftTool;
 use App\Domain\Assistant\Tools\DocumentsWithoutJob\DocumentsWithoutJobTool;
 use App\Domain\Assistant\Tools\DraftHandoverProtocol\DraftHandoverProtocolTool;
+use App\Domain\Assistant\Tools\DraftPaper\DraftPaperTool;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\EditPriceListItem\EditPriceListItemTool;
 use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
@@ -238,6 +239,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             WithdrawQuoteTool::class,
             SendQuoteAcceptanceLinkTool::class,
             DraftHandoverProtocolTool::class,
+            DraftPaperTool::class,
             SearchRecordsTool::class,
             ListRecordsTool::class,
             GetRecordTool::class,

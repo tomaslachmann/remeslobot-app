@@ -134,6 +134,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Odpověď řemeslníka na otázku „soukromý i zákazník“ zapíše `answer_contact_question` (#1571), jen v režimu řemeslník; zákazník o kontaktech řemeslníka neví.
  * Stav zakázky z věty řemeslníka změní `change_job_status` (#1574), jen v režimu řemeslník; zákazník stav nemění.
  * Předávací protokol z věty řemeslníka připraví a upraví `draft_handover_protocol` (#1578), jen v režimu řemeslník.
+ * Dokument (záruční list, smlouva, dopis) z věty řemeslníka napíše a upraví `draft_paper` (#2286), jen v režimu řemeslník; zákazník dokument nezakládá.
  * Ukončení dohody bez náhrady navrhuje `end_rule` (#1616), jen v režimu řemeslník; zákazník operaci nemá.
  * Dvojice jméno a hlas nabídne `offer_assistant_pairs` a zapíše `choose_assistant_pair` (#1649), jen v režimu řemeslník; zákazník nic nevybírá.
  */
@@ -157,6 +158,7 @@ const MODE_TOOLS = [
         'create_job',
         'discard_draft',
         'draft_handover_protocol',
+        'draft_paper',
         'draft_quote',
         'edit_price_list_item',
         'end_rule',

@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Approvals\ApprovalStreaks;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\InvoiceCard\IssueByAgreement;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
@@ -23,6 +24,8 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
+use App\Domain\Rules\Kinds\RuleKinds;
+use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\InsertRow;
@@ -413,3 +416,27 @@ it('„Novákovi faktury vystavuj sama“: karta řekne, co se povolí, a po pod
         ->and(($this->invoices)())->toBe([Document::ISSUED])
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
 });
+
+it('důkaz pro nabídku samostatnosti (#264) je jen faktura, kterou řemeslník potvrdil sám a beze změny', function (Closure $issued, int $proves) {
+    $issued($this);
+    $streak = fn (string $scope, string $id): int => CompanyContext::run($this->company->id,
+        fn () => count(app(ApprovalStreaks::class)->of(app(RuleKinds::class)->get(AutonomyKind::NAME), 'money', app(ScopeTypes::class)->get($scope), $id)));
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and([$streak('person', $this->novak), $streak('company', $this->company->id), $streak('person', $this->scene->customerId)])->toBe([$proves, $proves, 0]);
+})->with([
+    'potvrdil ji sám' => [function (mixed $test): void {
+        invoiceByAgreementTurn($test);
+        ($test->confirm)(($test->card)());
+    }, 1],
+    'vystavila ji dohoda' => [function (mixed $test): void {
+        ($test->agree)('company', null);
+        invoiceByAgreementTurn($test);
+    }, 0],
+    'před potvrzením ji opravil' => [function (mixed $test): void {
+        invoiceByAgreementTurn($test);
+        $draft = CompanyContext::run($test->company->id, fn () => Document::query()->sole());
+        invoiceByAgreementTurn($test, 'Práce je za 15 000.', invoiceByAgreementCall($test, ['invoice_id' => $draft->id, 'version' => $draft->version, 'job_id' => null, 'said' => 'Práce je za 15 000', 'lines' => [invoiceByAgreementLine('Práce', 15000)]], 'call_fixed'));
+        ($test->confirm)(CompanyContext::run($test->company->id, fn () => Proposal::query()->where('payload->command->type', IssueInvoiceCommand::NAME)->where('status', ProposalStatus::Pending)->sole()));
+    }, 0],
+]);

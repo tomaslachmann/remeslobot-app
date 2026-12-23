@@ -44,7 +44,7 @@ it('vstup strict nástroje mimo schéma je porušení s cestou a důvodem', func
         ->and($violations[0])->toContain($violation);
 })->with([
     'chybí povinné pole' => [['text' => 'Dobrý den.'], 'price_item_id'],
-    'pole navíc' => [['text' => 'Dobrý den.', 'price_item_id' => null, 'sleva' => 10], 'sleva'],
+    'pole navíc' => [['text' => 'Dobrý den.', 'price_item_id' => null, 'discount' => 10], 'discount'],
     'špatný typ' => [['text' => 1, 'price_item_id' => null], '/text'],
 ]);
 
@@ -74,7 +74,7 @@ it('rozbité schéma odmítne už při sestavení nástroje i schématu odpověd
     expect(fn () => new Tool('reply_customer', 'Odpoví zákazníkovi.', $schema))->toThrow(InvalidArgumentException::class, $error)
         ->and(fn () => new OutputSchema('summary', $schema))->toThrow(InvalidArgumentException::class, $error);
 })->with([
-    '$ref na neexistující definici' => ['{"type":"object","properties":{"a":{"$ref":"#/$defs/chybi"}}}', 'v `/properties/a`'],
+    '$ref na neexistující definici' => ['{"type":"object","properties":{"a":{"$ref":"#/$defs/missing"}}}', 'v `/properties/a`'],
     'špatný regex v pattern' => ['{"type":"object","properties":{"a":{"type":"string","pattern":"(["}}}', 'pattern value must be a valid regex'],
     'neznámý typ' => ['{"type":"object","properties":{"a":{"type":"strin"}}}', 'invalid json type: strin'],
     'chyba hluboko v $defs' => ['{"type":"object","$defs":{"x":{"items":{"required":"a"}}}}', 'v `/$defs/x/items`'],
@@ -83,10 +83,10 @@ it('rozbité schéma odmítne už při sestavení nástroje i schématu odpověd
 it('platný $ref do $defs i kořene při sestavení projde', function () {
     $schema = '{"type":"object","properties":{"a":{"$ref":"#/$defs/a"},"b":{"type":"array","items":{"$ref":"#"}}},"$defs":{"a":{"type":"string"}}}';
 
-    expect(new Tool('strom', 'Rekurzivní.', $schema))->toBeInstanceOf(Tool::class);
+    expect(new Tool('tree', 'Rekurzivní.', $schema))->toBeInstanceOf(Tool::class);
 });
 
 it('veřejný validátor rozbité schéma odmítne jako InvalidArgumentException, ne výjimkou knihovny', function () {
-    expect(fn () => SchemaValidator::violations('{"type":"object","properties":{"a":{"$ref":"#/$defs/chybi"}}}', '{"a":1}'))
+    expect(fn () => SchemaValidator::violations('{"type":"object","properties":{"a":{"$ref":"#/$defs/missing"}}}', '{"a":1}'))
         ->toThrow(InvalidArgumentException::class, 'Schéma je neplatné');
 });

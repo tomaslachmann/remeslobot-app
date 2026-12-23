@@ -2,6 +2,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AccountDeletionStrip } from '@/account/deletion/AccountDeletionStrip';
 import { OpenDocumentPdf } from '@/documents/pdf/OpenDocumentPdf';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import { detailHref } from '@/calendar/detail/detailKinds';
@@ -171,6 +172,7 @@ function Conversation({ userId, companyId }: Props) {
               />
             </View>
           ) : null}
+          <AccountDeletionStrip companyId={companyId} focused={focused} onCard={(id) => cardLinks.has(id) && cardLinks.open(id)} />
           {pages === null ? (
             <View style={styles.center}>
               {loading ? (

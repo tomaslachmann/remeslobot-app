@@ -53,6 +53,7 @@ export const accountTexts = {
     hard_cap: (assistant) => `Útrata za AI dosáhla tvrdého stropu. ${customersAcknowledged(assistant)} Začátkem dalšího měsíce se to samo vrátí.`,
     trial_end: (assistant) => `Skončilo zkušební období. ${customersAcknowledged(assistant)}`,
     payment_failed: (assistant) => `Neprošla platba předplatného. ${customersAcknowledged(assistant)}`,
+    account_deletion: (assistant) => `Účet je ke smazání. ${customersAcknowledged(assistant)}`,
   } as Readonly<Record<string, ByAssistant>>,
   reducedUnknown: customersAcknowledged,
 

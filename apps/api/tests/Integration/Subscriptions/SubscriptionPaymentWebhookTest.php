@@ -95,7 +95,7 @@ it('přijatá platba otevře firmě předplacené období od okamžiku platby', 
         ->and($subscription->paid_period_start->equalTo(paymentMoment('2027-03-01 09:00')))->toBeTrue()
         ->and($subscription->paid_period_end->equalTo(paymentMoment('2027-04-01 09:00')))->toBeTrue()
         ->and($subscription->version)->toBe(2)
-        // Minuty jsou měsíční a platba je nemění; stav firmy po zaplacení řeší #320.
+        // Minuty jsou měsíční a platba je nemění; zkušební firma zůstane zkušební i po zaplacení.
         ->and($subscription->minutes_used_month)->toBe($before->minutes_used_month)
         ->and($subscription->minutes_month_start->equalTo($before->minutes_month_start))->toBeTrue()
         ->and(Companies::find($this->company->id)->mode)->toBe(CompanyMode::Trial)
@@ -354,7 +354,7 @@ it('s vypnutými platbami ani pro neznámého poskytovatele adresa neexistuje', 
 it('jinou událost poskytovatele potvrdí a nic nezmění', function () {
     Log::spy();
 
-    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId, overrides: ['type' => 'payment.failed']))->assertNoContent();
+    postPaymentWebhook(paidPeriodEvent($this->company, $this->subscriptionId, overrides: ['type' => 'payment.refunded']))->assertNoContent();
 
     Log::shouldNotHaveReceived('critical');
     expect(Subscriptions::of($this->company)->paid_period_end)->toBeNull()

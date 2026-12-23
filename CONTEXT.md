@@ -82,6 +82,11 @@ Od kdy do kdy má firma předplatné zaplacené. Otevře ho přijatá platba; da
 _Kód_: paid period (`paid_period_start`, `paid_period_end`)
 _Avoid_: období platby (to je délka, ne zaplacený úsek)
 
+**Nezaplacené předplatné**:
+Platba předplatného neprošla a firmě běží lhůty: 14 dní splatnost a dalších 14 dní do úsporného režimu. Začínají nejdřív, když skončí, co má firma zaplacené nebo zdarma. Bára řekne řemeslníkovi předem, co se kdy stane; přijatá platba lhůty ukončí.
+_Kód_: Arrears (`payment_failed_at`, `unpaid_since`), PaymentFailed, RestrictUnpaid
+_Avoid_: dluh, faktura po splatnosti (to je zákazníkova faktura)
+
 **Poskytovatel plateb**:
 Služba, přes kterou firma předplatné platí. Systém ho zná jen přes port plateb; do rozhodnutí o skutečném poskytovateli je jediný fake pro testy a vývoj.
 _Kód_: PaymentGateway
@@ -92,7 +97,7 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po konci zkušebního období a neprošlé platbě jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po neprošlé platbě ji vrátí přijatá platba mezi platící; po konci zkušebního období jen přepínač. Tvrdý strop jiný důvod nepřepíše.
 _Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`), SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
 _Avoid_: jen pro čtení, zablokováno
 

@@ -11,7 +11,10 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
+use App\Domain\Company\CompanyMode;
+use App\Domain\Subscriptions\Arrears\ArrearsNotices;
 use App\Domain\Subscriptions\Events\PeriodPaid;
 use App\Domain\Subscriptions\Gateways\PaymentGateway;
 use App\Domain\Subscriptions\Payments\PaymentSettings;
@@ -25,8 +28,11 @@ use Carbon\CarbonImmutable;
  * které ještě běží, a jeho začátek nechá; jinak období začíná okamžikem platby, i když webhook přišel
  * pozdě. Délku určí zaplacené období platby. Částka musí být přesně cena období s DPH ke dni platby.
  * TODO(#321): doplatek nad minuty v ceně tuhle kontrolu rozšíří. Minuty nemění: jsou měsíční i při roční platbě a jejich měsíc vede
- * `minutes_month_start`. Stav firmy (`companies.mode`) taky ne: návrat z úsporného režimu po
- * zaplacení je #320.
+ * `minutes_month_start`.
+ *
+ * Platba novější než neprošlá platba ukončí její lhůty a firmu, kterou kvůli ní převedl do úsporného režimu
+ * {@see RestrictUnpaid}, vrátí mezi platící (#320). Jiný stav firmy nemění: zkušební firma zůstane zkušební a tvrdý strop útraty platí dál.
+ * TODO(#316): totéž pro firmu v úsporném režimu po konci zkušebního období.
  *
  * Je to fakt od poskytovatele, ne vůle z rozhovoru: zapisuje ho jen systém z webhooku s ověřeným
  * podpisem ({@see PaymentGateway}). Tutéž platbu doručenou znovu zastaví
@@ -72,8 +78,15 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
         $start = ($runningUntil ?? $paidAt)->setTimezone($timezone->name);
         $end = $period->endsAt($start);
 
+        // Starší platba, jejíž webhook přišel až po neprošlé platbě, za ni nezaplatila.
+        $settled = $subscription->payment_failed_at?->greaterThan($paidAt) !== true;
         AggregateVersion::advance($subscription, $subscription->version);
-        $subscription->update(['paid_period_start' => $runningUntil === null ? $start : $subscription->paid_period_start, 'paid_period_end' => $end]);
+        $subscription->update([
+            'paid_period_start' => $runningUntil === null ? $start : $subscription->paid_period_start,
+            'paid_period_end' => $end,
+            'last_paid_at' => $paidAt->max($subscription->last_paid_at ?? $paidAt),
+            ...($settled ? ['payment_failed_at' => null, 'unpaid_since' => null] : []),
+        ]);
         $context->record(PeriodPaid::class, $subscription->id, [
             'gateway' => $this->gateway,
             'billing_period' => $period->name(),
@@ -84,6 +97,8 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
             'version' => $subscription->version,
         ]);
 
-        return ['version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
+        $restored = $settled && SwitchReducedMode::leave(ArrearsNotices::REASON, to: CompanyMode::Active)->handle($context)['switched'] === true;
+
+        return ['restored' => $restored, 'version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
     }
 }

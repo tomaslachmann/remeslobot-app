@@ -34,7 +34,7 @@ use LogicException;
  * nevystavuje. {@see AlwaysConfirm} je nejpřísnější dostupná třída rizika; nástroj nebo endpoint nad
  * přepínačem nevznikne bez rozhodnutí zakladatele, protože výstup by obešel strop nebo platbu.
  *
- * Výstup vrátí uložený stav, jen když firma je v úsporném režimu s daným důvodem (a když je dán
+ * Výstup vrátí uložený stav (po zaplacení místo něj rovnou platící firmu, #320), jen když firma je v úsporném režimu s daným důvodem (a když je dán
  * okamžik, s důvodem platným od něj): mezitím změněný důvod výstup nechá být. Akce bez změny nic
  * nezapíše a vrátí `switched: false`.
  */
@@ -45,6 +45,7 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         public bool $entering,
         public ?string $reasonSince = null,
         public ?string $month = null,
+        public ?string $to = null,
     ) {}
 
     /**
@@ -56,10 +57,13 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         return new self($reason, true, month: $month === null ? null : (string) $month);
     }
 
-    /** @param  CarbonImmutable|null  $since  od kdy důvod platí (`companies.mode_reason_at`); `null` = kdykoli */
-    public static function leave(string $reason, ?CarbonImmutable $since = null): self
+    /**
+     * @param  CarbonImmutable|null  $since  od kdy důvod platí (`companies.mode_reason_at`); `null` = kdykoli
+     * @param  CompanyMode|null  $to  stav po výstupu; `null` = uložený stav před úsporným režimem
+     */
+    public static function leave(string $reason, ?CarbonImmutable $since = null, ?CompanyMode $to = null): self
     {
-        return new self($reason, false, $since?->toIso8601ZuluString('microsecond'));
+        return new self($reason, false, $since?->toIso8601ZuluString('microsecond'), to: $to?->value);
     }
 
     /** @throws Rejection neznámý důvod */
@@ -111,9 +115,9 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
             || ($since !== null && $company->mode_reason_at?->equalTo($since) !== true)) {
             return false;
         }
-        // TODO(#316): výstup z `trial_end` vrátí `trial`, ne `active`; cílový stav po zaplacení přidá #316.
-        // TODO(#320): totéž pro výstup z `payment_failed` po zaplacení.
-        $company->mode = $company->previous_mode ?? throw new LogicException('Úsporný režim bez uloženého stavu před ním (CHECK companies_mode_reason_check).');
+        // TODO(#316): výstup z `trial_end` po zaplacení má dostat cílový stav `active` jako výstup z `payment_failed`.
+        $before = $company->previous_mode ?? throw new LogicException('Úsporný režim bez uloženého stavu před ním (CHECK companies_mode_reason_check).');
+        $company->mode = $this->to === null ? $before : CompanyMode::from($this->to);
         $company->mode_reason = null;
         $company->previous_mode = null;
         $company->mode_reason_at = null;

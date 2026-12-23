@@ -325,7 +325,10 @@ function waitLonger(Appointments $scene, string $id): void
     Outbound::dispatch('2026-11-10 12:01');
     Appointments::timers();
     Appointments::timers();
+    // Otázku dostane jen řemeslník s „zeptej se“ u termínů; s povolenou oblastí by Bára termín uvolnila sama (#231).
+    GrantedAreas::$granted = false;
     app(EventConsumers::class)->run();
+    GrantedAreas::$granted = true;
     Outbound::at('2026-11-10 13:00');
     Appointments::ok($scene->extend($scene->tradesman(), $id));
 }

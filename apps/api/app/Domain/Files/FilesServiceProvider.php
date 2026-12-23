@@ -13,6 +13,9 @@ use App\Domain\Files\Content\Formats\Audio\Mp3;
 use App\Domain\Files\Content\Formats\Audio\OggOpus;
 use App\Domain\Files\Content\Formats\Audio\Wav;
 use App\Domain\Files\Content\Formats\Document\Isdoc;
+use App\Domain\Files\Content\Formats\Document\Office\Docx;
+use App\Domain\Files\Content\Formats\Document\Office\LegacyOffice;
+use App\Domain\Files\Content\Formats\Document\Office\Xlsx;
 use App\Domain\Files\Content\Formats\Document\Pdf;
 use App\Domain\Files\Content\Formats\Image\Heic;
 use App\Domain\Files\Content\Formats\Image\Jpeg;
@@ -79,7 +82,7 @@ final class FilesServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([M4a::class, Jpeg::class, Png::class, Heic::class, Webp::class, Pdf::class, Isdoc::class, Mp3::class, OggOpus::class, Aac::class, Wav::class, Mp4::class, Mov::class], self::FORMATS);
+        $this->app->tag([M4a::class, Jpeg::class, Png::class, Heic::class, Webp::class, Pdf::class, Isdoc::class, Docx::class, Xlsx::class, LegacyOffice::class, Mp3::class, OggOpus::class, Aac::class, Wav::class, Mp4::class, Mov::class], self::FORMATS);
         ContentFormats::bind($this->app, self::FORMATS);
         $this->app->tag([FileStored::class, FileScanned::class, FileDeleted::class, AttachmentAdded::class, AttachmentRemoved::class, FileConversionFailed::class], EventsServiceProvider::TYPES);
         $this->app->tag([CompanySubject::class, PersonSubject::class, JobSubject::class, MessageSubject::class], self::SUBJECTS);

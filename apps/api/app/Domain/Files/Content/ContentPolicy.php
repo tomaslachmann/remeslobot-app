@@ -16,6 +16,9 @@ final class ContentPolicy
     private const array LIMITS = [
         'jpeg' => self::IMAGE_LIMIT, 'png' => self::IMAGE_LIMIT, 'heic' => self::IMAGE_LIMIT,
         'webp' => self::IMAGE_LIMIT, 'pdf' => 20_000_000, 'isdoc' => 5_000_000,
+        'docx' => 20_000_000, 'xlsx' => 10_000_000,
+        // Nepřijímá se: jen se pozná, aby odmítnutí neslo důvod.
+        'legacy_office' => 20_000_000,
         'mpeg_four_audio' => 100_000_000, 'aac' => 100_000_000, 'mpeg_audio' => 100_000_000,
         'ogg_opus' => 100_000_000, 'wav' => 100_000_000,
         'mpeg_four_video' => 200_000_000, 'mov' => 200_000_000,
@@ -63,20 +66,17 @@ final class ContentPolicy
                 throw new FileRejected(FileRejected::INVALID_CONTENT, 'Soubor je prázdný nebo nečitelný.');
             }
             $magic = (new finfo(FILEINFO_MIME_TYPE))->buffer($header);
-            $format = null;
-            foreach ($this->formats->all() as $candidate) {
-                if ($candidate->detect($header, is_string($magic) ? $magic : null)) {
-                    $format = $candidate;
-                    break;
+            $candidates = array_filter($this->formats->all(), fn (ContentFormat $format): bool => $format->detect($header, is_string($magic) ? $magic : null));
+            if ($candidates === []) {
+                throw self::notAllowed();
+            }
+            if ($mediaType !== null) {
+                $candidates = array_filter($candidates, fn (ContentFormat $format): bool => str_starts_with($format->mime(), $mediaType.'/'));
+                if ($candidates === []) {
+                    throw new FileRejected(FileRejected::TYPE_NOT_ACCEPTED, 'Sem jde poslat jen '.self::MEDIA_TYPE_NAMES[$mediaType].'.');
                 }
             }
-            if ($format === null) {
-                throw new FileRejected(FileRejected::INVALID_CONTENT, 'Typ souboru není povolený.');
-            }
-            if ($mediaType !== null && ! str_starts_with($format->mime(), $mediaType.'/')) {
-                throw new FileRejected(FileRejected::TYPE_NOT_ACCEPTED, 'Sem jde poslat jen '.self::MEDIA_TYPE_NAMES[$mediaType].'.');
-            }
-            $limit = self::LIMITS[$format->name()] ?? throw new LogicException('Chybí limit registrovaného formátu.');
+            $limit = max(array_map(self::limit(...), $candidates));
             $hash = hash_init('sha256');
             $size = 0;
             do {
@@ -93,6 +93,10 @@ final class ContentPolicy
                     throw new RuntimeException('Soubor nelze přečíst.');
                 }
             } while ($header !== '');
+            $format = self::recognized($candidates, $output);
+            if ($size > self::limit($format)) {
+                throw FileRejected::tooLarge();
+            }
             rewind($output);
             $format->validate($output);
             rewind($output);
@@ -102,5 +106,35 @@ final class ContentPolicy
             fclose($output);
             throw $e;
         }
+    }
+
+    /**
+     * První z možných formátů, který obsah opravdu pozná.
+     *
+     * @param  array<array-key, ContentFormat>  $candidates
+     * @param  resource  $stream
+     *
+     * @throws FileRejected
+     */
+    private static function recognized(array $candidates, mixed $stream): ContentFormat
+    {
+        foreach ($candidates as $candidate) {
+            rewind($stream);
+            if ($candidate->recognizes($stream)) {
+                return $candidate;
+            }
+        }
+
+        throw self::notAllowed();
+    }
+
+    private static function limit(ContentFormat $format): int
+    {
+        return self::LIMITS[$format->name()] ?? throw new LogicException('Chybí limit registrovaného formátu.');
+    }
+
+    private static function notAllowed(): FileRejected
+    {
+        return new FileRejected(FileRejected::INVALID_CONTENT, 'Typ souboru není povolený.');
     }
 }

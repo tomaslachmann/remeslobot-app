@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Consumers\UnconfirmedAppointments;
 use App\Domain\Appointments\Events\AppointmentUnconfirmed;
 use App\Domain\Appointments\Internal\AppointmentRecords;
 use App\Domain\Appointments\Internal\AppointmentStates;
@@ -17,9 +18,10 @@ use App\Domain\Appointments\Timers\Timer;
 use Carbon\CarbonImmutable;
 
 /**
- * Zákazník nepotvrdil do lhůty: termín zůstane držený a řemeslník dostane otázku „Uvolnit, nebo
- * ještě počkat?“ (rozhodnutí zakladatele 6). Otázku založí konzument události `appointment.unconfirmed` s verzí termínu, aby stará odpověď nezměnila novější čas.
- * Termín, který už začal, se místo otázky uvolní; jinak se uvolní začátkem, pokud ho do té doby
+ * Zákazník nepotvrdil do lhůty: časovač zapíše událost `appointment.unconfirmed` s verzí termínu. Jestli ho Bára uvolní,
+ * nebo se řemeslníka zeptá „Uvolnit, nebo ještě počkat?“, rozhodne podle dohody konzument té události
+ * ({@see UnconfirmedAppointments}, zakladatel 23. 12. 2026).
+ * Termín, který už začal, se uvolní rovnou; jinak se uvolní začátkem, pokud ho do té doby
  * nikdo nepotvrdí ani neprodlouží ({@see ReleaseUnconfirmed}).
  */
 final readonly class EscalateUnconfirmed implements Timer

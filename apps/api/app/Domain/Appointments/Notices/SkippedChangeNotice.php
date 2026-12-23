@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Notices;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ConsumerActions;
+use App\Domain\Appointments\Consumers\UnconfirmedAppointments;
 use App\Domain\Events\CoversSkippedCue;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -54,7 +55,8 @@ final readonly class SkippedChangeNotice implements CoversSkippedCue
         return $notified;
     }
 
-    private static function key(StoredEvent $event): string
+    /** Klíč oznámení o změně z události `$event`; oznámení, které kód zakládá sám, ho nese taky ({@see UnconfirmedAppointments}). */
+    public static function key(StoredEvent $event): string
     {
         return "appointment:{$event->aggregateId}:notice:{$event->id}";
     }

@@ -52,6 +52,7 @@ final class UnerasedMessage
      * @param  Closure(): RoomMessage  $lock
      *
      * @throws Rejection
+     * @throws ModelNotFoundException
      */
     private static function guarded(string $messageId, Closure $lock): RoomMessage
     {

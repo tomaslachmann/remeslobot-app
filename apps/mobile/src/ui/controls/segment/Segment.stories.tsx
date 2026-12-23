@@ -19,7 +19,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** „Hlasem / Textem“ jako v návrhu, tři volby a segment, který jde přepnout ťuknutím. */
-export const Stavy: Story = { render: () => <States /> };
+export const AllStates: Story = { name: 'Stavy', render: () => <States /> };
 
 function States() {
   const [mode, setMode] = useState<(typeof modes)[number]['value']>('voice');

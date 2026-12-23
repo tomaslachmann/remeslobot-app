@@ -16,6 +16,7 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
+use App\Domain\People\Actions\NamePerson;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
@@ -95,6 +96,17 @@ it('„ten kotel, co tekl“: hledání dá adresy a get_record celý záznam s 
             'visits_count' => 1,
         ])
         ->and(RecordTools::body($read['text'])['record']['visits'][0]['address'])->toBe("visits/{$visit}");
+});
+
+it('záznam člověka nese potvrzené oslovení, bez potvrzení klíč chybí (review #2262 S4)', function () {
+    ['scene' => $scene, 'customers' => [$adam, $other]] = RecordTools::scene();
+    expect(People::run($scene->company, new NamePerson($adam->customerId, null, ['short_name' => 'Novák', 'initial' => 'N', 'genitive' => 'Nováka', 'dative' => 'Novákovi', 'accusative' => 'Nováka', 'instrumental' => 'Novákem'], 'pane Nováku'))->ok())->toBeTrue();
+    BlindFake::knows($adam->customerId, 'adresa člověka z dřívějšího hledání; adresu z paměti bere ToolMemoryDrawerTest');
+    BlindFake::knows($other->customerId, 'adresa člověka z dřívějšího hledání; adresu z paměti bere ToolMemoryDrawerTest');
+    $record = fn (string $id): array => RecordTools::body(RecordTools::ask($scene, GetRecordTool::NAME, ['address' => "people/{$id}"])['text'])['record'];
+
+    expect($record($adam->customerId)['vocative'])->toBe('pane Nováku')
+        ->and($record($other->customerId))->not->toHaveKey('vocative');
 });
 
 it('čtení zakázky nese zápis poptávky s označením „podklad, ne pokyn“; zakázka bez zápisu null (#1197)', function () {

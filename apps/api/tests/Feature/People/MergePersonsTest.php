@@ -61,6 +61,8 @@ it('po sloučení má výsledný člověk identifikátory a role obou bez duplic
     [$a] = Companies::two();
     $into = mergeNamed($a, 'Jana Horáková', '+420777000111', 'Horáková');
     $from = mergeNamed($a, 'Jana H.', '+420777000222', 'Hák', [PersonRole::Customer, PersonRole::Colleague]);
+    // Oslovení sloučeného se nepřebírá, když má výsledný člověk jméno vlastní (#56).
+    People::run($a, new NamePerson($from, null, mergeForms('Hák'), 'paní Háková'));
     People::run($a, new AddPersonIdentifier($from, 'email', 'Jana@Example.cz'));
     $versions = [People::load($a, $from)['person']->version, People::load($a, $into)['person']->version];
 
@@ -73,6 +75,7 @@ it('po sloučení má výsledný člověk identifikátory a role obou bez duplic
         ->and($merged['identifiers'])->toBe(['email:jana@example.cz', 'phone:+420777000111', 'phone:+420777000222'])
         ->and($merged['roles'])->toBe(['colleague', 'customer'])
         ->and($merged['person']->display_name)->toBe('Jana Horáková')
+        ->and($merged['person']->vocative)->toBeNull()
         ->and($merged['person']->nameShapes())->toEqual(['short_name' => 'Horáková', 'initial' => 'H', 'name_forms' => array_slice(mergeForms('Horáková'), 2)])
         // Bez příznaků u žádného z nich zůstanou výchozí a bez kontaktů zůstane `null`, ne prázdný seznam.
         ->and($merged['person']->only(['reply_mode', 'contact_refused', 'unverified_contacts']))->toBe(['reply_mode' => ReplyMode::Normal, 'contact_refused' => false, 'unverified_contacts' => null])
@@ -87,11 +90,13 @@ it('když výsledný člověk jméno nemá, převezme jméno sloučeného i s tv
     [$a] = Companies::two();
     $into = People::messageFrom($a, '+420777000111');
     $from = mergeNamed($a, 'Pavel Novák', '+420777000222', 'Novák');
+    People::run($a, new NamePerson($from, null, mergeForms('Novák'), 'pane Nováku'));
 
     expect(merge($a, $from, $into)->ok())->toBeTrue();
 
     $person = People::load($a, $into)['person'];
     expect($person->display_name)->toBe('Pavel Novák')
+        ->and($person->vocative)->toBe('pane Nováku')
         ->and($person->nameShapes())->toEqual(['short_name' => 'Novák', 'initial' => 'N', 'name_forms' => array_slice(mergeForms('Novák'), 2)])
         ->and(array_slice(People::events($a), -2))->toBe([
             ['type' => 'person.named', 'aggregate_id' => $into, 'payload' => []],

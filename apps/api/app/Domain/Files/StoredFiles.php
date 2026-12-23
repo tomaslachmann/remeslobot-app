@@ -64,6 +64,26 @@ final class StoredFiles
         return app(FileSubjectTypes::class)->find($file->subject_type)?->jobId($file->subject_id);
     }
 
+    /**
+     * Soubory přiložené ke zprávám `$messageIds`, v pořadí přiložení a jedním dotazem; zpráva bez příloh chybí. Říká
+     * jen, že příloha je, ne že jde číst (kontrola virů).
+     *
+     * @param  list<string>  $messageIds
+     * @return array<string, list<string>> ID souborů podle ID zprávy
+     */
+    public static function attachedTo(array $messageIds): array
+    {
+        CompanyContext::active();
+        $attached = [];
+        foreach (DB::table('attachments')->whereIn('message_id', $messageIds)->orderBy('created_at')->orderBy('id')->get(['message_id', 'file_id']) as $row) {
+            if (is_string($row->message_id) && is_string($row->file_id)) {
+                $attached[$row->message_id][] = $row->file_id;
+            }
+        }
+
+        return $attached;
+    }
+
     /** Třída uchování souboru firmy (kdo za soubor odpovídá, {@see Retention\RetentionClass}); `null` = firma ho nemá. */
     public static function retentionClassOf(string $fileId): ?string
     {

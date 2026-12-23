@@ -14,7 +14,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Zapnutý a vypnutý jako v návrhu, vypnutý prvek a skupina, která jde přepínat ťuknutím. */
-export const Stavy: Story = { render: () => <States /> };
+export const AllStates: Story = { name: 'Stavy', render: () => <States /> };
 
 function States() {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(['Faktury a nabídky']));

@@ -6,7 +6,7 @@ use App\Domain\Drawer\Records\RecordQuery;
 use App\Support\Time\LocalDate;
 use Illuminate\Foundation\Http\FormRequest;
 
-/** Výpis dnů přihrádky Dny: kurzor další stránky (den, před kterým se pokračuje) a počet dnů na stránku. */
+/** Výpis dnů (přihrádka Dny, mlčení složené za den v deníku): kurzor další stránky (den, před kterým se pokračuje) a počet dnů na stránku. */
 final class DrawerDaysRequest extends FormRequest
 {
     /** @return array<string, mixed> */

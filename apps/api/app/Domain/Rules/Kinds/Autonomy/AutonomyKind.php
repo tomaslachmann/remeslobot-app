@@ -10,7 +10,7 @@ use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\HoldsBackAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
-use App\Domain\Rules\Kinds\ParamsFromSentence;
+use App\Domain\Rules\Kinds\ProvenByApprovals;
 use App\Domain\Rules\Kinds\ProvidesDefaults;
 use App\Domain\Rules\Kinds\RequiresSignedConsent;
 use App\Domain\Rules\Scopes\Company\CompanyScopeType;
@@ -36,7 +36,7 @@ use LogicException;
  * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i neutrální šablonou (#56): při `alone`
  * oznámení nedostane, jinak ano (`OwnTextAgreement::tells()` v asistentovi).
  */
-final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, ParamsFromSentence, ProvidesDefaults, RequiresSignedConsent
+final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
 {
     public const string NAME = 'autonomy';
 
@@ -181,6 +181,21 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     public function unproposable(array $params, ScopeType $scope): ?string
     {
         return null;
+    }
+
+    /**
+     * Návrhy schválené za sebou doloží jen „udělej a dej vědět“ v jedné oblasti (#264; zakladatel: „Po oblastech, Bára
+     * si řekne s důkazem“, 23. 12. 2026: „Jen „udělej a dej vědět“ (Doporučeno)“): „sama bez oznámení“ si nastaví jen
+     * řemeslník, „ve všem“ ani návrat na „zeptej se“ se schváleními doložit nedá.
+     */
+    public function approvedArea(array $params): ?string
+    {
+        return self::levelOf($params) === self::DO_AND_TELL ? AreaAgreements::topicOf($params) : null;
+    }
+
+    public function provable(): string
+    {
+        return 'úroveň '.self::DO_AND_TELL.' („udělej a dej vědět“) v jedné oblasti (area); úroveň '.self::ALONE.', všechny oblasti naráz ani '.self::ASK.' ne';
     }
 
     /**

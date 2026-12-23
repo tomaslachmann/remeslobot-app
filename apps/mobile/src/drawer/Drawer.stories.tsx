@@ -81,31 +81,31 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** 10a: poslední tři dny s věcmi, dnešek tmavý. */
-export const Vstup: Story = { name: 'Vstup · poslední dny', render: () => <Entry state={loaded} /> };
+export const EntryRecentDays: Story = { name: 'Vstup · poslední dny', render: () => <Entry state={loaded} /> };
 
-export const VstupBezDnu: Story = { name: 'Vstup · bez dnů', render: () => <Entry state={noDays} /> };
+export const EntryNoDays: Story = { name: 'Vstup · bez dnů', render: () => <Entry state={noDays} /> };
 
-export const VstupNacita: Story = { name: 'Vstup · načítá se', render: () => <Entry state={loading} /> };
+export const EntryLoading: Story = { name: 'Vstup · načítá se', render: () => <Entry state={loading} /> };
 
-export const VstupBezSignalu: Story = { name: 'Vstup · první čtení spadlo', render: () => <Entry state={failed} /> };
+export const EntryLoadFailed: Story = { name: 'Vstup · první čtení spadlo', render: () => <Entry state={failed} /> };
 
 /** Bez signálu nad načtenými dny na iOS: lišta aplikace je pod ztmavením, řekne to list. */
-export const VstupOffline: Story = { name: 'Vstup · nejsi online', render: () => <Entry state={loaded} offline /> };
+export const EntryOffline: Story = { name: 'Vstup · nejsi online', render: () => <Entry state={loaded} offline /> };
 
 /** 12a: otázka ze vstupu je na cestě, lišta říká, kde Bára hledá. */
-export const VstupHleda: Story = { name: 'Vstup · Bára hledá', render: () => <Entry state={loaded} question={asking} /> };
+export const EntrySearching: Story = { name: 'Vstup · Bára hledá', render: () => <Entry state={loaded} question={asking} /> };
 
 /** 10b: devět přihrádek v pořadí ze serveru. */
-export const Cely: Story = { name: 'Celý šuplík' };
+export const Full: Story = { name: 'Celý šuplík' };
 
 /** Jiný počet než devět: dlaždice drží šířku třetiny řádku. */
-export const CelySedm: Story = { name: 'Celý šuplík · sedm přihrádek', args: { state: { ...loaded, drawer: { ...drawer, sections: drawer.sections.slice(0, 7) } } } };
+export const FullSevenSections: Story = { name: 'Celý šuplík · sedm přihrádek', args: { state: { ...loaded, drawer: { ...drawer, sections: drawer.sections.slice(0, 7) } } } };
 
-export const CelyHleda: Story = { name: 'Celý šuplík · Bára hledá', args: { question: asking } };
+export const FullSearching: Story = { name: 'Celý šuplík · Bára hledá', args: { question: asking } };
 
-export const CelyNacita: Story = { name: 'Celý šuplík · načítá se', args: { state: loading } };
+export const FullLoading: Story = { name: 'Celý šuplík · načítá se', args: { state: loading } };
 
-export const CelyBezSignalu: Story = { name: 'Celý šuplík · první čtení spadlo', args: { state: failed } };
+export const FullLoadFailed: Story = { name: 'Celý šuplík · první čtení spadlo', args: { state: failed } };
 
 const styles = StyleSheet.create({
   under: { flex: 1, alignItems: 'center', justifyContent: 'center' },

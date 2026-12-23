@@ -56,8 +56,8 @@ const horakova: Person = {
   created_at: '2024-03-12T10:00:00+01:00',
   jobs_count: 2,
   jobs: [
-    { address: `jobs/${FLOOR}`, title: 'Podlaha 2026', status: 'quoted', state: 'open', job_site_address: 'Na Ořechovce 14' },
-    { address: `jobs/${BATH}`, title: 'Koupelna 2024', status: 'completed', state: 'closed', job_site_address: 'Na Ořechovce 14' },
+    { address: `jobs/${FLOOR}`, title: 'Podlaha 2026', status: 'quoted', state: 'open', job_site_address: 'Na Ořechovce 14', money: null },
+    { address: `jobs/${BATH}`, title: 'Koupelna 2024', status: 'completed', state: 'closed', job_site_address: 'Na Ořechovce 14', money: null },
   ],
   room_id: 'r-5',
 };
@@ -287,4 +287,21 @@ it('u paměti, kterou Báře někdo z firmy řekl, je jméno kolegy, u vlastní 
   const shown = await open(serving(horakova, memories([mine, fromPavel])));
 
   expect(spoken(shown).slice(-2)).toEqual(['Tyká si s tebou. řekl jsi 3. 11. · už neplatí', 'Zvonit dvakrát, mají psa. řekl Pavel 12. 3. 2024']);
+});
+
+it('kapitoly nesou nabídku a zaplaceno ze serveru: u rozdělané pod názvem, u hotové za místem', async () => {
+  const money = (payable_hellers: number, state: string, paid_hellers: number): Person['jobs'][number]['money'] => ({ currency: 'CZK', quote: { address: 'quotes/1', payable_hellers, state }, paid_hellers });
+  const [open_, done] = horakova.jobs;
+  const shown = await open(serving({ ...horakova, jobs: [{ ...open_!, money: money(1_254_600, 'sent', 0) }, { ...done!, money: money(2_230_000, 'accepted', 2_230_000) }] }));
+
+  expect(textsOf(shown.screen)).toContain('nabídka 12\u00a0546\u00a0Kč, odeslána · zaplaceno 0\u00a0Kč');
+  expect(spoken(shown)).toContain('Koupelna 2024, Na Ořechovce 14 · nabídka 22\u00a0300\u00a0Kč, přijata · zaplaceno 22\u00a0300\u00a0Kč, Dokončeno');
+});
+
+it('zakázka bez nabídky a bez plateb peníze v kapitole nemá', async () => {
+  const jobs = horakova.jobs.map((job) => ({ ...job, money: { currency: 'CZK', quote: null, paid_hellers: 0 } }));
+  const shown = await open(serving({ ...horakova, jobs }));
+
+  expect(textsOf(shown.screen).join(' ')).not.toMatch(/nabídka|zaplaceno/);
+  expect(spoken(shown)).toContain('Koupelna 2024, Na Ořechovce 14, Dokončeno');
 });

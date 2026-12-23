@@ -6,6 +6,7 @@ import { Progress } from '@/ui/status/progress/Progress';
 import { colors, minimumTouchTarget, opacity, radii, shadows, spacing, typography } from '@/ui/theme';
 import type { RecordCardProps } from '../../../records/kinds/recordKind';
 import { recordId } from '../../../records/recordSource';
+import { quoteLine } from '../detail/money/jobMoneyLine';
 import { jobBadge } from '../sentence/jobBadge';
 import { mutedNote, progressNote } from './jobNotes';
 
@@ -24,7 +25,9 @@ import { mutedNote, progressNote } from './jobNotes';
  * řádkem a dneškem se nekreslí znovu; `onOpen` proto musí být stálé (`useOpenRecord`).
  *
  * TODO(#292): výměra v podtitulu („· 31 m²“), až zakázka ponese zaměření.
- * TODO(#1526): cena nabídky v podtitulu („· nabídka 12 546 Kč“), až zakázka ponese peníze.
+ *
+ * Podtitul nese i nabídku se slovem stavu („· nabídka 12 546 Kč, přijata“), stejnou jako detail zakázky (#1526); peníze
+ * posílá server jen vlastníkovi.
  */
 export const JobCard = memo(function JobCard({ row, today, onOpen }: RecordCardProps) {
   const { job } = row;
@@ -33,7 +36,9 @@ export const JobCard = memo(function JobCard({ row, today, onOpen }: RecordCardP
   const note = muted ? mutedNote(job?.quoted_at ?? null, today) : null;
   const progress = job?.progress ?? null;
   const progressWords = progress === null ? null : progressNote(progress, today);
-  const label = [row.title, row.subtitle, note?.join(', '), badge?.text, progressWords?.join(', ')].filter((part) => part != null).join(', ');
+  const money = job?.money ?? null;
+  const subtitle = [row.subtitle, money === null ? undefined : quoteLine(money)].filter((part) => part != null).join(' · ');
+  const label = [row.title, subtitle || null, note?.join(', '), badge?.text, progressWords?.join(', ')].filter((part) => part != null).join(', ');
 
   return (
     <Pressable accessible accessibilityRole="button" accessibilityLabel={label} onPress={() => onOpen(row)} style={[styles.card, muted ? styles.muted : styles.raised]}>
@@ -45,7 +50,7 @@ export const JobCard = memo(function JobCard({ row, today, onOpen }: RecordCardP
         )}
         <View style={styles.texts}>
           <Text style={styles.title}>{row.title}</Text>
-          {row.subtitle === null ? null : <Text style={styles.subtitle}>{row.subtitle}</Text>}
+          {subtitle === '' ? null : <Text style={styles.subtitle}>{subtitle}</Text>}
           {note === null ? null : <Text style={styles.subtitle}>{note.join(' · ')}</Text>}
         </View>
         {badge === undefined ? null : (

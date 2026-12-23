@@ -992,7 +992,8 @@ export interface paths {
          *     `null`, dokud je nedodal. `identifier` je identifikátor, kterým se člověk ukazuje; `jobs` nese
          *     nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
          *     `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
-         *     „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404. Přes ID sloučeného člověka
+         *     „Do místnosti“; `null`, dokud nenapsal. `money` u zakázky (jen vlastník, jinak `null`) je nabídka a zaplaceno
+         *     jako v detailu zakázky. Člověk jiné firmy je 404. Přes ID sloučeného člověka
          *     přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho. `contact_refused` je zákaz
          *     kontaktu (zákazník nechce zprávy od Báry) a `billing` jsou fakturační údaje (název, adresa po částech,
          *     IČO, DIČ); `null`, když člověk žádné nemá.
@@ -2749,9 +2750,10 @@ export interface components {
                 }[];
             } | null;
             /**
-             * @description Nabídka a zaplaceno do hlavičky (#293) v haléřích s DPH; jen vlastník, jinak `null`. `quote` je naposledy
-             *     založená z odeslaných nabídek zakázky (částka poslední odeslané verze, `null` bez částky; `state` jak ji vidí zákazník:
-             *     `sent`, `accepted`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`), `null`, dokud žádná neodešla.
+             * @description Nabídka a zaplaceno do hlavičky (#293) v haléřích s DPH; jen vlastník, jinak `null`. `quote` je součet přijatých
+             *     nabídek zakázky (`state` `accepted`), jinak naposledy založená z odeslaných (částka poslední odeslané verze;
+             *     `state` jak ji vidí zákazník: `sent`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`); `payable_hellers`
+             *     je `null` bez částky, `quote` je `null`, dokud žádná neodešla.
              *     `paid_hellers` jsou platné platby na všechny vystavené faktury zakázky, bez stornovaných.
              */
             money: {
@@ -2892,6 +2894,15 @@ export interface components {
                 /** @enum {string} */
                 state: "open" | "closed";
                 job_site_address: string | null;
+                money: {
+                    currency: string;
+                    quote: {
+                        address: string;
+                        payable_hellers: number | null;
+                        state: string;
+                    } | null;
+                    paid_hellers: number;
+                } | null;
             }[];
             room_id: string | null;
         };
@@ -2965,7 +2976,8 @@ export interface components {
              *     zakázky. `quoted_at` je, kdy zakázce odešla nabídka, na kterou čeká zákazník (u zakázky
              *     bez nabídky ve stavu nabídnuto kdy do něj přešla; `null`, když na zákazníka nic nečeká, i u
              *     uzavřené zakázky),
-             *     `muted` je nabídka, na kterou zákazník 14 dní nenapsal: řádek je ztlumený.
+             *     `muted` je nabídka, na kterou zákazník 14 dní nenapsal: řádek je ztlumený. `money` (jen vlastník, jinak
+             *     `null`) je nabídka a zaplaceno v haléřích s DPH, stejné jako v detailu zakázky.
              */
             job: {
                 customer: {
@@ -2989,6 +3001,15 @@ export interface components {
                 } | null;
                 quoted_at: string | null;
                 muted: boolean;
+                money: {
+                    currency: string;
+                    quote: {
+                        address: string;
+                        payable_hellers: number | null;
+                        state: string;
+                    } | null;
+                    paid_hellers: number;
+                } | null;
             } | null;
             /**
              * @description Jen u paměti, ostatní druhy pole nemají. `author` je, kdo z firmy to Báře řekl

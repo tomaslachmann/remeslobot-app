@@ -37,7 +37,7 @@ const svoboda = customer(11, 'Svoboda', 'Svobodu');
 const horakova = customer(12, 'Horáková', 'Horákovou');
 const kucerova = customer(13, 'Kučerová', 'Kučerovou');
 const dvorak = customer(14, 'Dvořák', 'Dvořáka');
-const glance = (person: Customer, rest: Partial<Glance> = {}): Glance => ({ customer: person, sentence: null, progress: null, quoted_at: null, muted: false, ...rest });
+const glance = (person: Customer, rest: Partial<Glance> = {}): Glance => ({ customer: person, sentence: null, progress: null, quoted_at: null, muted: false, money: null, ...rest });
 
 const job = (id: number, title: string, status: string, subtitle: string | null = null, data: Glance | null = null): RecordRow => ({ address: `jobs/${id}`, kind: 'jobs', title, subtitle, date: null, status, initial: null, origin: null, job: data });
 

@@ -1,4 +1,4 @@
-import type { BadgeKindName } from '@/ui/status/badge/badgeKinds';
+import { badgeKinds, type BadgeKindName } from '@/ui/status/badge/badgeKinds';
 
 /** Odznak stavu nabídky podle `state` ze serveru; stav, který aplikace nezná (novější server), odznak nemá. */
 const badges: Readonly<Record<string, BadgeKindName>> = {
@@ -18,3 +18,10 @@ const badges: Readonly<Record<string, BadgeKindName>> = {
  * i dlaždici „Nabídka“ v detailu zakázky.
  */
 export const quoteBadge = (state: string | null, lapsed: boolean): BadgeKindName | undefined => (state === 'sent' && lapsed ? 'quoteExpired' : state === null ? undefined : badges[state]);
+
+/** Slovo stavu nabídky zakázky podle odznaku z dokladů; stav, který aplikace nezná (novější server), slovo nemá. */
+export function quoteStateWord(state: string): string | undefined {
+  const badge = quoteBadge(state, false);
+
+  return badge === undefined ? undefined : badgeKinds[badge].label;
+}

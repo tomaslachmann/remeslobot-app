@@ -68,7 +68,7 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 
     private const string DESCRIPTION = 'Přesune termín na jiný čas a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho přesuneš („přesuň Nováka na čtvrtek na deset“). Vznikne karta se zprávou; až ji řemeslník schválí, nebo ji hned schválí dohoda o termínech, nový čas čeká, až ho zákazník potvrdí, a zpráva odejde. Původní termín platí, dokud zákazník nový nepotvrdí. Když řekne, že přesun má se zákazníkem už domluvený, tohle nevolej a zapiš ho přes '.RecordAgreedRescheduleTool::NAME.'. '
         .'Termín najdi přes get_day_schedule, get_week_schedule nebo get_record a pošli jeho appointment_id; když jeho slovům sedí víc termínů, nevolej to a zeptej se, který myslí. parts nového času pošli stejně jako u record_agreed_appointment. '
-        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu nový čas hodí. '.CustomerVoice::NO_OPENING.' Místo nového dne a hodiny dej do textu {time:1}, kód tam doplní čas i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Nic, co neřekl, nepřidávej. Zpráva se porovná s tím, co ti v tomhle rozhovoru řekl. '
+        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu nový čas hodí. '.CustomerVoice::NO_OPENING.' Místo nového dne a hodiny dej do textu {time:1}, kód tam doplní čas i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. '.OfferAppointmentTool::NO_DEADLINE.' Nic, co neřekl, nepřidávej. Zpráva se porovná s tím, co ti v tomhle rozhovoru řekl. '
         .'Když je nový čas obsazený, řekni mu s čím a podle get_free_time mu nabídni volno.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať termín přesuneš, doslova z jeho zprávy, jak ji napsal. Nic nepřidávej.';
@@ -81,8 +81,8 @@ final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
 
     /** Věta karty podle stavu termínu: komu, původní čas a nový čas; znění zprávy ukáže karta. */
     public const array CARD = [
-        'agreed' => 'Komu: %1$s. Domluvený termín %2$s platí, dokud zákazník nový nepotvrdí. Nabídnu termín %3$s. Můžu to poslat?',
-        'awaiting_customer' => 'Komu: %1$s. Nabídku termínu %2$s změním na termín %3$s. Můžu to poslat?',
+        'agreed' => 'Komu: %1$s. Domluvený termín %2$s platí, dokud zákazník nový nepotvrdí. Nabídnu termín %3$s. '.OfferedTimeText::DEADLINE_NOTE.' Můžu to poslat?',
+        'awaiting_customer' => 'Komu: %1$s. Nabídku termínu %2$s změním na termín %3$s. '.OfferedTimeText::DEADLINE_NOTE.' Můžu to poslat?',
     ];
 
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */

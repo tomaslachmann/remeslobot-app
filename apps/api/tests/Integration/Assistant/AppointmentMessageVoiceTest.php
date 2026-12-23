@@ -71,6 +71,9 @@ beforeEach(function () {
     BlindFake::knows($this->scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
 });
 
+/** Věta se lhůtou, kterou kód připojí za text nabídky a přesunu (#231). */
+const VOICE_DEADLINE = "\nTermín prosím potvrďte nejpozději v úterý 10. listopadu ve 12:00.";
+
 const VOICE_OFFER = 'Pan Hájek by mohl přijet na zaměření {time:1}. Hodilo by se vám to?';
 
 const VOICE_CANCEL = 'Pan Hájek {time:1} bohužel nestihne, termín ruším.';
@@ -183,12 +186,12 @@ it('nabídka termínu člověku, který nikdy nepsal: bez podpisu, odejde předs
         ->and(signCardStepText($card, 'draft'))->toBe(VOICE_OFFER)
         ->and(signCardChecked($model))->toBe([VOICE_OFFER])
         ->and($opening)->toContain('Hájek podlahy')
-        ->and($sent->body)->toBe("{$opening} {$text}")->not->toContain(VOICE_SIGN_OFF)
+        ->and($sent->body)->toBe("{$opening} {$text}".VOICE_DEADLINE)->not->toContain(VOICE_SIGN_OFF)
         ->and($sent->ai_disclosure)->toBeTrue()
-        ->and(array_column(Outbound::sms(), 'text', 'phone')['+420777555444'] ?? null)->toBe("{$opening} {$text}");
+        ->and(array_column(Outbound::sms(), 'text', 'phone')['+420777555444'] ?? null)->toBe("{$opening} {$text}".VOICE_DEADLINE);
 });
 
-it('přesun i zrušení termínu člověku, který nikdy nepsal: bez podpisu, s představením Báry', function (string $tool, array $input, string $local, string $sentence) {
+it('přesun i zrušení termínu člověku, který nikdy nepsal: bez podpisu, s představením Báry', function (string $tool, array $input, string $local, string $sentence, string $deadline) {
     $agreed = signCardAgreed($this);
     signCardTurn($this, $tool, ['appointment_id' => $agreed, ...$input], $error);
     $text = sprintf($sentence, signCardSpoken($local));
@@ -197,11 +200,11 @@ it('přesun i zrušení termínu člověku, který nikdy nepsal: bez podpisu, s 
 
     expect($error)->toBeFalse()
         ->and(signCardStepText($card, 'text'))->toBe($text)
-        ->and($sent->body)->toBe(voiceOpening($this).' '.$text)
+        ->and($sent->body)->toBe(voiceOpening($this).' '.$text.$deadline)
         ->and($sent->ai_disclosure)->toBeTrue();
 })->with([
-    'přesun' => [RescheduleAppointmentTool::NAME, ['parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám {time:1}?'], '2026-11-12 10:00', 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám %s?'],
-    'zrušení' => [CancelAppointmentTool::NAME, ['text' => VOICE_CANCEL], '2026-11-11 09:00', 'Pan Hájek %s bohužel nestihne, termín ruším.'],
+    'přesun' => [RescheduleAppointmentTool::NAME, ['parts' => [['date' => '2026-11-12', 'from_time' => '10:00', 'to_time' => null]], 'text' => 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám {time:1}?'], '2026-11-12 10:00', 'Pan Hájek potřebuje termín přesunout. Hodilo by se vám %s?', VOICE_DEADLINE],
+    'zrušení' => [CancelAppointmentTool::NAME, ['text' => VOICE_CANCEL], '2026-11-11 09:00', 'Pan Hájek %s bohužel nestihne, termín ruším.', ''],
 ]);
 
 it('člověk, který už psal: představení Báry bez firmy, bez podpisu', function () {
@@ -213,7 +216,7 @@ it('člověk, který už psal: představení Báry bez firmy, bez podpisu', func
 
     expect($error)->toBeFalse()
         ->and(voiceOpening($this))->not->toContain('Hájek podlahy')
-        ->and($sent->body)->toBe(voiceOpening($this).' '.$text);
+        ->and($sent->body)->toBe(voiceOpening($this).' '.$text.VOICE_DEADLINE);
 });
 
 it('druhá zpráva o termínu: první odešla s představením, druhá bez něj', function () {

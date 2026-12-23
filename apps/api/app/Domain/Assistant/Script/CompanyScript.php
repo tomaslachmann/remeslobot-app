@@ -4,8 +4,12 @@ namespace App\Domain\Assistant\Script;
 
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
+use App\Domain\Appointments\Travel\DayNeighbours;
+use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Worker\TurnWorker;
+use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Company\Principal\Principal;
@@ -30,6 +34,8 @@ final readonly class CompanyScript implements Script
 {
     public function __construct(
         private AlternativeSlots $calendar,
+        private ReachableTimes $times,
+        private CustomerJobs $jobs,
         private CustomerPersonas $personas,
         private MessageTemplates $templates,
         private Channels $channels,
@@ -37,27 +43,46 @@ final readonly class CompanyScript implements Script
 
     public function for(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
     {
-        return $this->content($companyId, $personId, $channel, $now, null);
+        [$worker, $placeIds, $own] = CompanyContext::run($companyId, function () use ($personId): array {
+            $worker = self::worker($personId);
+
+            return [$worker, $worker === null ? [null] : $this->jobs->placeIds((string) $personId), DayNeighbours::ownOffers($personId)];
+        });
+        // Dva termíny jako ve vizi (vize-v4), z kalendáře a s cestou řemeslníka (#143). Volá síť, proto mimo transakci.
+        $slots = $worker === null ? [] : $this->times->first($companyId, $worker, AppointmentKind::Survey, $placeIds[0], $now, except: $own);
+
+        return $this->content($companyId, $personId, $worker, $channel, $now, $slots, null);
     }
 
     public function forApproval(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
     {
-        return $this->content($companyId, $personId, $channel, $now, fn (string $id): ?ScriptSlot => CompanyContext::run($companyId, fn () => $this->earlierOffer($id, $personId, $now)));
+        return $this->forClaims($companyId, $personId, $channel, $now);
     }
 
-    /** @param  (Closure(string): ?ScriptSlot)|null  $earlierOffer */
-    private function content(string $companyId, ?string $personId, string $channel, CarbonImmutable $now, ?Closure $earlierOffer): ScriptContent
+    public function forClaims(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
     {
-        return CompanyContext::run($companyId, function () use ($personId, $channel, $now, $earlierOffer): ScriptContent {
+        $worker = CompanyContext::run($companyId, fn (): ?string => self::worker($personId));
+
+        return $this->content($companyId, $personId, $worker, $channel, $now, [], fn (string $id): ?ScriptSlot => CompanyContext::run($companyId, fn () => $this->earlierOffer($id, $personId, $now)));
+    }
+
+    /**
+     * @param  string|null  $worker  kdo k člověku pojede; `null` = nejasný člověk nebo řemeslník: ani volné časy, ani den návratu
+     * @param  list<TimeRange>  $slots  volné časy zaměření řemeslníka `$worker`
+     * @param  (Closure(string): ?ScriptSlot)|null  $earlierOffer
+     */
+    private function content(string $companyId, ?string $personId, ?string $worker, string $channel, CarbonImmutable $now, array $slots, ?Closure $earlierOffer): ScriptContent
+    {
+        return CompanyContext::run($companyId, function () use ($personId, $worker, $channel, $now, $slots, $earlierOffer): ScriptContent {
             $company = Company::current();
-            [$slots, $return] = $this->availability($company, $personId, $now);
+            $return = $worker === null ? null : $this->calendar->returnDate($worker, $now);
             // Za koho Bára se zákazníkem mluví (#1061); neznámého volby, šablony a fráze nazvou jako dosud.
             $persona = $this->personas->of($company->id);
 
             return new ScriptContent(
                 quickChoices: $this->quickChoices($channel, $persona->principal()),
                 prices: $this->confirmedPrices($company),
-                slots: $slots,
+                slots: $worker === null ? [] : array_map(fn (TimeRange $slot) => new ScriptSlot($company->id, $worker, $slot, $company->timezone), $slots),
                 topics: $this->topics($company, $return, $persona->principal()),
                 // Šablony scénáře vybírá kód, jako dnes (zakladatel 21. 11. 2026 v #227: „Vybírá kód, jako dnes
                 // (Recommended)“): seznam je pevný, z registru šablon se neodvozuje.
@@ -122,23 +147,11 @@ final readonly class CompanyScript implements Script
     }
 
     /**
-     * Volné časy zaměření a den návratu; nejasný člověk nebo řemeslník žádné nedává. Volná okna
-     * za období, na které se zákazník ptá, i pro práci, čte Bára nástrojem `list_free_slots` (#435).
-     *
-     * @return array{list<ScriptSlot>, LocalDate|null}
+     * Čas, který Bára už nabídla: platí, dokud je volný a jde ho ještě podržet ({@see AlternativeSlots::stillFree()}).
+     * TODO(#143): ověřuje se jen kalendář, cesta ne. Čas proto projde, i když zákazník řekl adresu až v tomhle tahu (scénář
+     * vznikl bez ní) nebo se od nabídky změnil sousední termín; zachytí to až podržení a zákazník dostane jiný čas. Řešení:
+     * otisk cesty v `id` času a ověření přes `ReachableTimes::stillReachable()` jako u `free_window`, s radou v `SlotClaim`.
      */
-    private function availability(Company $company, ?string $personId, CarbonImmutable $now): array
-    {
-        $worker = self::worker($personId);
-        if ($worker === null) {
-            return [[], null];
-        }
-        [$slots, $return] = $this->calendar->surveys($worker, $now);
-
-        return [array_map(fn (TimeRange $slot) => new ScriptSlot($company->id, $worker, $slot, $company->timezone), $slots), $return];
-    }
-
-    /** Čas, který Bára už nabídla: platí, dokud je volný a jde ho ještě podržet ({@see AlternativeSlots::stillFree()}). */
     private function earlierOffer(string $id, ?string $personId, CarbonImmutable $now): ?ScriptSlot
     {
         $worker = self::worker($personId);

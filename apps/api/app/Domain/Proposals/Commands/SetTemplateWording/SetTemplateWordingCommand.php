@@ -61,8 +61,9 @@ final readonly class SetTemplateWordingCommand implements ComposesText, LabelsKi
     public function validate(array $input, SubjectRef $subject): void
     {
         [$template, $text] = $this->parsed($input);
-        $approved = $this->wordings->approved($template);
-        if ($text === ($approved ?? '') || ($approved === null && $text === $this->templates->get($template)->pattern())) {
+        $found = $this->templates->get($template);
+        $approved = $this->wordings->approved($found);
+        if ($text === ($approved ?? '') || ($approved === null && $text === $found->pattern())) {
             throw new Rejection('unchanged', 'Tohle znění už zákazníkům chodí, není co měnit.');
         }
     }

@@ -18,8 +18,8 @@ use App\Support\Tenancy\CompanyContext;
  * která znění firmy připouští, dává vzor se zástupnými místy ({@see MessageTemplate::pattern()}); firma ho smí nahradit
  * vlastním, které model převedl jednou a řemeslník schválil. Za běhu se do znění jen dosazují hodnoty: model do něj
  * nezasahuje a kód ho nečte jako jazyk (ADR 0041). Hlídá se jen stavba: stejná zástupná místa ve stejném pořadí, každé
- * jednou. Že znění mimo zástupná místa nenese pevnou částku, datum nebo adresu, kód nepozná: za slova znění ručí
- * souhlas řemeslníka, který ho viděl celé. Čte ve firmě z `CompanyContext::run()` volajícího.
+ * jednou, a mimo ně žádná číslice, takže pevná částka, datum ani sleva číslem neprojde. Číslo nebo slib slovy kód
+ * nepozná: za slova znění ručí souhlas řemeslníka, který ho viděl celé. Čte ve firmě z `CompanyContext::run()` volajícího.
  */
 final readonly class TemplateWordings
 {
@@ -40,20 +40,23 @@ final readonly class TemplateWordings
             return $template->text($claims, $persona);
         }
 
-        $approved = $this->approved($template->name());
+        $approved = $this->approved($template);
         $wording = $approved === null || $this->tones->personal($recipientId) !== null ? $pattern : $approved;
 
         return MessageTemplate::fill($wording, $template->slots($claims, $persona));
     }
 
-    /** Znění šablony `$template`, které firma schválila, nebo `null` (platí výchozí). */
-    public function approved(string $template): ?string
+    /**
+     * Znění šablony `$template`, které firma schválila, nebo `null` (platí výchozí). Schválené znění, jehož zástupná místa
+     * po změně výchozího vzoru už nesedí, neplatí: zákazník by dostal holé `{jméno}`, nebo by mu údaj chyběl.
+     */
+    public function approved(MessageTemplate $template): ?string
     {
         // Mimo kontext firmy by čtení tiše vrátilo výchozí znění (fail-closed): radši chyba než jiný text, než řemeslník schválil.
         CompanyContext::active();
-        $text = TemplateWording::query()->where('template', $template)->value('text');
+        $text = TemplateWording::query()->where('template', $template->name())->value('text');
 
-        return is_string($text) ? $text : null;
+        return is_string($text) && self::slots($text) === self::slots((string) $template->pattern()) ? $text : null;
     }
 
     /** Znění `$wording` šablony s ukázkovými hodnotami: tak ho vidí řemeslník na kartě, bez zástupných míst. */
@@ -64,8 +67,8 @@ final readonly class TemplateWordings
 
     /**
      * Jde `$text` uložit jako znění šablony `$template`? Jediná kontrola pro kartu i akci: šablona existuje a znění
-     * firmy připouští, text je v mezích, nese přesně zástupná místa výchozího vzoru ve stejném pořadí a text odkazu
-     * jen jako zástupné místo (doslovný by odeslání nesložilo). Prázdný text je návrat k výchozímu.
+     * firmy připouští, text je v mezích, nese přesně zástupná místa výchozího vzoru ve stejném pořadí, žádnou číslici
+     * (karta říká, že údaje jsou jen příklad) a text odkazu jen jako zástupné místo (doslovný by odeslání nesložilo). Prázdný text je návrat k výchozímu.
      *
      * @throws Rejection `unknown_template`, `wording_not_supported`, `invalid_wording`
      */
@@ -81,6 +84,9 @@ final readonly class TemplateWordings
         }
         if (self::slots($text) !== self::slots($pattern)) {
             throw new Rejection('invalid_wording', 'Znění musí nést stejná zástupná místa jako výchozí, každé jednou a ve stejném pořadí: '.implode(' ', self::slots($pattern)).'.');
+        }
+        if (preg_match('/\p{N}/u', $text) !== 0) {
+            throw new Rejection('invalid_wording', 'Ve znění nesmí být číslice: částky a data doplňuje kód za zástupná místa.');
         }
         if (array_any($this->links->all(), fn (MessageLink $link): bool => str_contains($text, $link->placeholder()))) {
             throw new Rejection('invalid_wording', 'Odkaz do znění nepiš slovy, nech za něj jen zástupné místo ve složených závorkách.');

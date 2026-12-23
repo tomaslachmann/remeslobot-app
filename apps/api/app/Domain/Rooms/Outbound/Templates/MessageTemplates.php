@@ -23,7 +23,8 @@ use LogicException;
  * Podle šablony se nevětví: nová šablona je nový modul a registrace.
  *
  * TODO(#56): znění firmy zatím připouští jen připomenutí nabídky; ostatní šablony mají text jen z kódu a vykají.
- * Připomínka faktury k tomu potřebuje příjemce i v přeověření (`InvoiceStillOpenRecheck` skládá text znovu a porovnává ho).
+ * Další šablona k tomu potřebuje příjemce všude, kde se text skládá mimo odeslání: v přeověření faktury
+ * (`InvoiceStillOpenRecheck`), v kartě šablony (`TemplateDraft::compose()`) a v náhledu zprávy s odkazem (`PortalMessageText::of()`).
  *
  * @extends NamedRegistry<MessageTemplate>
  */

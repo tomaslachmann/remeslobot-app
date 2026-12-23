@@ -909,7 +909,7 @@ _Kód_: MessageTemplate (modul šablony, `area()`: oblast, `null` = neutrální)
 _Avoid_: šablona (bez přívlastku je to šablona oboru)
 
 **Znění šablony**:
-Text šablony zprávy v tónu firmy (tykání, „připomínka“ místo „upomínka“). Tón sám je dohoda řemeslníka (druh `tone`), podle které parťák zákazníkům píše; znění šablony je její převod pro zprávy, které chodí bez modelu. Parťák šablonu převede jednou, řemeslník vidí celé znění na kartě jako ukázku zprávy a schválí ho; od té chvíle je to údaj firmy a kód do něj za běhu jen dosazuje hodnoty z tvrzení na zástupná místa, model do něj nezasahuje. Kód tón nečte, hlídá jen, že znění nese stejná zástupná místa jako výchozí; za slova znění ručí souhlas řemeslníka. Firma bez schváleného znění má výchozí znění šablony; výchozí dostane i člověk s vlastní dohodou o tónu („Panu Novákovi vykám“).
+Text šablony zprávy v tónu firmy (tykání, „připomínka“ místo „upomínka“). Tón sám je dohoda řemeslníka (druh `tone`), podle které parťák zákazníkům píše; znění šablony je její převod pro zprávy, které chodí bez modelu. Parťák šablonu převede jednou, řemeslník vidí celé znění na kartě jako ukázku zprávy a schválí ho; od té chvíle je to údaj firmy a kód do něj za běhu jen dosazuje hodnoty z tvrzení na zástupná místa, model do něj nezasahuje. Kód tón nečte, hlídá jen, že znění nese stejná zástupná místa jako výchozí a mimo ně žádnou číslici; za slova znění ručí souhlas řemeslníka. Firma bez schváleného znění má výchozí znění šablony; výchozí dostane i člověk s vlastní dohodou o tónu („Panu Novákovi vykám“).
 _Kód_: TemplateWording (schválené znění firmy), TemplateWordings (skládá text ze znění a hodnot), `MessageTemplate::pattern()` (výchozí znění se zástupnými místy)
 _Avoid_: tón jako přepínač nebo seznam možností
 

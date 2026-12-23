@@ -2,9 +2,13 @@
 
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Tools\ProposeTemplateWording\ProposeTemplateWordingTool;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Proposals\Commands\SetTemplateWording\SetTemplateWordingCommand;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Domain\Rooms\Outbound\TemplateWordings\SetTemplateWording;
 use App\Domain\Rooms\Outbound\TemplateWordings\TemplateWordings;
 use App\Support\Tenancy\CompanyContext;
@@ -29,9 +33,10 @@ use Tests\Support\Proposals;
  * | znění se stejnými zástupnými místy | karta s celým zněním; uloží se až po souhlasu; událost bez textu |
  * | karta odmítnutá | znění se neuloží |
  * | prázdné znění | karta „vrátit k původnímu“; po souhlasu řádek zmizí |
- * | chybí, přebývá nebo je přehozené zástupné místo; osamělá závorka; řídicí znak; přes 600 znaků; odkaz slovy | karta nevznikne a model ví proč |
+ * | chybí, přebývá nebo je přehozené zástupné místo; osamělá závorka; řídicí znak; přes 600 znaků; číslice; odkaz slovy | karta nevznikne a model ví proč |
  * | znění, které už chodí (i prázdné bez schváleného) | karta nevznikne; čekající s jiným zněním se stáhne |
  * | šablona bez vlastního znění, neznámá šablona | karta nevznikne |
+ * | výchozí vzor má po změně kódu jiná zástupná místa | schválené znění neplatí, chodí výchozí |
  * | znění jedné firmy | druhá firma ho nevidí a má výchozí |
  */
 
@@ -51,7 +56,7 @@ beforeEach(function () {
     };
     $this->cards = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [SetTemplateWordingCommand::NAME])->orderBy('created_at', 'desc')->get()
         ->map(fn (object $card) => ['id' => $card->id, 'outcome' => $card->outcome, 'payload' => json_decode($card->payload, true)])->all());
-    $this->stored = fn (): ?string => CompanyContext::run($this->scene->company->id, fn () => app(TemplateWordings::class)->approved(QuoteFollowUpTemplate::NAME));
+    $this->stored = fn (): ?string => CompanyContext::run($this->scene->company->id, fn () => app(TemplateWordings::class)->approved(new QuoteFollowUpTemplate));
     $this->answer = function (string $decision): void {
         $card = collect(($this->cards)())->firstWhere('outcome', null) ?? throw new LogicException('Chybí čekající karta.');
         Proposals::answer($this->scene->company, $this->scene->workerId, $card['id'], ['decision' => $decision]);
@@ -64,6 +69,7 @@ afterEach(fn () => Turns::repairInserts());
 
 it('„zákazníkům tykám“: výpis s výchozím zněním, karta s celým zněním, po souhlasu platí a výpis ho nese', function () {
     $default = (new QuoteFollowUpTemplate)->pattern();
+    $samples = ['quote' => 'nabídku na 12 500 Kč', 'validity' => ', která platí do 31. března', 'link' => '[odkaz do portálu]'];
     $before = ($this->listed)();
     $tone = json_decode(($this->call)([])[0], true)['tone'];
 
@@ -72,14 +78,14 @@ it('„zákazníkům tykám“: výpis s výchozím zněním, karta s celým zn�
     $pending = ($this->stored)();
     ($this->answer)('approve');
 
-    expect($before)->toBe([['template_id' => QuoteFollowUpTemplate::NAME, 'about' => 'připomenutí nabídky', 'default' => $default]])
+    expect($before)->toBe([['template_id' => QuoteFollowUpTemplate::NAME, 'about' => 'připomenutí nabídky', 'default' => $default, 'samples' => $samples]])
         ->and($error)->toBeFalse()
         ->and($card['payload']['text'])->toBe('Psát zákazníkům připomenutí nabídky takhle? „Připomínám nabídku na 12 500 Kč, která platí do 31. března. Když k ní máš otázky, napiš mi. Najdeš ji tady a můžeš ji tam rovnou přijmout: [odkaz do portálu]“ Údaje v ukázce jsou jen příklad, zpráva ponese skutečné.')
         ->and($tone)->toContain('Zákazníkovi vykáš.')
         ->and($card['payload']['command'])->toEqual(['type' => SetTemplateWordingCommand::NAME, 'input' => ['template' => QuoteFollowUpTemplate::NAME, 'text' => WORDING_INFORMAL]])
         ->and($pending)->toBeNull()
         ->and(($this->stored)())->toBe(WORDING_INFORMAL)
-        ->and(($this->listed)())->toBe([['template_id' => QuoteFollowUpTemplate::NAME, 'about' => 'připomenutí nabídky', 'default' => $default, 'approved' => WORDING_INFORMAL]])
+        ->and(($this->listed)())->toBe([['template_id' => QuoteFollowUpTemplate::NAME, 'about' => 'připomenutí nabídky', 'default' => $default, 'samples' => $samples, 'approved' => WORDING_INFORMAL]])
         ->and(array_column(CompanyActions::events($this->scene->company, 'template_wording.changed'), 'payload'))->toEqual([['template' => QuoteFollowUpTemplate::NAME, 'approved' => true]]);
 });
 
@@ -124,6 +130,8 @@ it('znění s jinou stavbou kartu nezaloží a akce ho odmítne', function (stri
     'osamělá závorka' => [WORDING_INFORMAL.' }'],
     'řídicí znak' => [WORDING_INFORMAL."\x07"],
     'o znak přes strop' => [WORDING_INFORMAL.str_repeat('a', 601 - mb_strlen(WORDING_INFORMAL))],
+    'pevná částka' => [WORDING_INFORMAL.' Teď o 500 Kč levněji.'],
+    'pevné datum' => [WORDING_INFORMAL.' Sleva platí do 5. ledna.'],
     'odkaz slovy' => [WORDING_INFORMAL.' Je to [odkaz do portálu].'],
 ]);
 
@@ -159,10 +167,45 @@ it('šablona bez vlastního znění a neznámá šablona kartu nezaloží', func
         ->and($direct->data['code'] ?? null)->toBe($code);
 })->with(['bez znění firmy' => ['handoff', 'wording_not_supported'], 'neznámá' => ['no_such_template', 'unknown_template']]);
 
+it('schválené znění, jehož zástupná místa po změně výchozího vzoru nesedí, neplatí a chodí výchozí', function () {
+    expect(CompanyActions::run($this->scene->company, new SetTemplateWording(QuoteFollowUpTemplate::NAME, WORDING_INFORMAL))->ok())->toBeTrue();
+    $changed = new readonly class extends MessageTemplate
+    {
+        public function name(): string
+        {
+            return QuoteFollowUpTemplate::NAME;
+        }
+
+        public function area(): ?string
+        {
+            return null;
+        }
+
+        public function pattern(): string
+        {
+            return 'Připomínám {offer}.';
+        }
+
+        public function slots(TemplateClaims $claims, AssistantPersona $persona): array
+        {
+            return ['offer' => 'nabídku'];
+        }
+
+        public function text(TemplateClaims $claims, AssistantPersona $persona): string
+        {
+            return self::fill($this->pattern(), $this->slots($claims, $persona));
+        }
+    };
+    $company = $this->scene->company->id;
+
+    expect(CompanyContext::run($company, fn (): string => app(TemplateWordings::class)->text($changed, new TemplateClaims, app(CustomerPersonas::class)->of($company))))->toBe('Připomínám nabídku.')
+        ->and(($this->stored)())->toBe(WORDING_INFORMAL);
+});
+
 it('znění jedné firmy druhá nevidí a má výchozí', function () {
     $other = Companies::create('Jiná firma');
     expect(CompanyActions::run($this->scene->company, new SetTemplateWording(QuoteFollowUpTemplate::NAME, WORDING_INFORMAL))->ok())->toBeTrue();
 
-    expect(CompanyContext::run($other->id, fn () => [app(TemplateWordings::class)->approved(QuoteFollowUpTemplate::NAME), DB::table('template_wordings')->count()]))->toBe([null, 0])
+    expect(CompanyContext::run($other->id, fn () => [app(TemplateWordings::class)->approved(new QuoteFollowUpTemplate), DB::table('template_wordings')->count()]))->toBe([null, 0])
         ->and(($this->stored)())->toBe(WORDING_INFORMAL);
 });

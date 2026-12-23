@@ -115,18 +115,19 @@ final readonly class ProposeTemplateWordingTool implements TurnTool
     }
 
     /**
-     * Šablony se zněním, které firma smí změnit: výchozí znění, a když firma schválila vlastní, i to.
+     * Šablony se zněním, které firma smí změnit: výchozí znění, ukázkové hodnoty zástupných míst
+     * (ať model ví, jaký kus věty za ně přijde), a když firma schválila vlastní znění, i to.
      *
-     * @return list<array{template_id: string, about: string, default: string, approved?: string}>
+     * @return list<array{template_id: string, about: string, default: string, samples: array<string, string>, approved?: string}>
      */
     private function listed(): array
     {
         $offered = array_filter($this->templates->all(), fn (MessageTemplate $template): bool => $template->pattern() !== null);
 
         return array_values(array_map(function (MessageTemplate $template): array {
-            $approved = $this->wordings->approved($template->name());
+            $approved = $this->wordings->approved($template);
 
-            return ['template_id' => $template->name(), 'about' => $template->noticeLabel(), 'default' => (string) $template->pattern(), ...($approved === null ? [] : ['approved' => $approved])];
+            return ['template_id' => $template->name(), 'about' => $template->noticeLabel(), 'default' => (string) $template->pattern(), 'samples' => $template->samples(), ...($approved === null ? [] : ['approved' => $approved])];
         }, $offered));
     }
 }

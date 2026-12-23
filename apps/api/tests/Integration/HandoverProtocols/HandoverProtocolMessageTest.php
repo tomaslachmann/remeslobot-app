@@ -178,7 +178,7 @@ it('dohoda „nikdy nezahajuj“ ani režim „mluvím jen já“ protokol nepus
     expect([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company), ($this->outcome)($id)?->code])->toBe([[], 0, $code])
         ->and(($this->notices)())->toBe([['job', $this->job, $notice]]);
 })->with([
-    'dohoda „nikdy nezahajuj“' => [fn () => ($this->neverInitiate)(), ClaimMessage::AGREEMENT_FORBIDS, 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody mu sama nepíšu.'],
+    'dohoda „nikdy nezahajuj“' => [fn () => ($this->neverInitiate)(), ClaimMessage::AGREEMENT_FORBIDS, 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody mu z vlastní iniciativy nepíšu.'],
     'mluvím jen já' => [fn () => expect(CompanyActions::run($this->company, new SetReplyMode($this->customer, ReplyMode::Silent), actor: $this->tradesman)->ok())->toBeTrue(), ClaimMessage::SILENT_MODE, 'Podepsaný předávací protokol zákazníkovi neodešel: je v režimu „mluvím jen já“.'],
 ]);
 
@@ -192,7 +192,7 @@ it('podpis v noci a do rána dohoda „nikdy nezahajuj“: zpráva se ráno stá
     $this->artisan('events:work', ['--once' => true])->assertSuccessful();
 
     expect(array_map(fn ($message) => [$message->status, $message->status_reason], InvoiceMessages::sent($this->company)))->toBe([[OutboundStatus::Withdrawn, ClaimMessage::AGREEMENT_FORBIDS]])
-        ->and(($this->notices)())->toBe([['job', $this->job, 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody mu sama nepíšu.']]);
+        ->and(($this->notices)())->toBe([['job', $this->job, 'Podepsaný předávací protokol zákazníkovi neodešel: podle dohody mu z vlastní iniciativy nepíšu.']]);
 });
 
 it('podpis v noci a do rána „mluvím jen já“: stažení se řemeslníka zeptá samo, zvláštní zpráva o protokolu nevznikne', function () {

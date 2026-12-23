@@ -32,25 +32,12 @@ use App\Domain\Company\Events\CompanyDetailsConfirmed;
  *
  * Změnu IČO nebo plátcovství DPH (i nic → IČO) pustí jen s podpisem zařízení, který `Actions::run` ověřil
  * ({@see ConfirmSignedCompanyDetails}, zakladatel 25. 11. 2026: „Podpis jen DPH a IČO (Doporučeno)“), jinak odmítne
- * `signature_required`. Platí pro kartu i parťáka mimo kartu. Výjimkou jsou zatím trasy API řemeslníka
- * ({@see self::fromApi()}, TODO(#1498)).
+ * `signature_required`. Platí pro kartu, parťáka mimo kartu i přímé trasy API (zakladatel 23. 12. 2026: „API ji
+ * odmítne“), takže tudy IČO ani plátcovství DPH nezmění nikdo.
  */
 final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, ExpectsVersion, WithoutArea
 {
-    /**
-     * `$unsignedApi` nastavuje jen {@see self::fromApi()}: výjimka ze stráže podpisu je vidět na místě, kde vzniká,
-     * ne podle tvaru aktéra (review #1803 L1). Je ve vstupu, takže ji zapíše i log volání.
-     */
-    public function __construct(public CompanyDetails $details, public int $expectedVersion, public bool $unsignedApi = false) {}
-
-    /**
-     * Zápis z tras API řemeslníka (`PUT /companies/{company}/details` a `…/from-register`), které zatím mění IČO
-     * a plátcovství DPH bez podpisu. TODO(#1498): trasy podpis zatím neumí; seznámení přes ně dnes bere firmu z registru.
-     */
-    public static function fromApi(CompanyDetails $details, int $expectedVersion): self
-    {
-        return new self($details, $expectedVersion, true);
-    }
+    public function __construct(public CompanyDetails $details, public int $expectedVersion) {}
 
     /**
      * Část vstupu příkazu, kterou určuje požadavek na údaje z registru: IČO, zdroj a očekávaná
@@ -111,7 +98,7 @@ final readonly class ConfirmCompanyDetails implements ConcernsNoCustomer, Confir
      */
     private function requireSignatureForIdentity(ActionContext $context, Company $company): void
     {
-        if ($this->details->changesIdentityOf($company) && $context->signature === null && ! $this->unsignedApi) {
+        if ($this->details->changesIdentityOf($company) && $context->signature === null) {
             throw new Rejection('signature_required', 'Změnu IČO a plátcovství DPH musíš potvrdit Face ID nebo kódem telefonu.');
         }
     }

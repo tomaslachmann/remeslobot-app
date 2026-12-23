@@ -58,6 +58,7 @@ it('čte nastavení a tvary jména a ukáže všechno, co o sobě řemeslník ř
   expect(server.requests.filter(({ path }) => [SETTINGS_PATH, FORMS_PATH].includes(path)).map(({ method, path }) => `${method} ${path}`).sort()).toEqual([`GET ${SETTINGS_PATH}`, `GET ${FORMS_PATH}`]);
   expect(labels(screen)).toEqual(
     expect.arrayContaining([
+      'Bára, ženský hlas, Jméno a hlas',
       'Tykání, Oslovení',
       'pane Hájku, Oslovení v rozhovoru',
       'Hájka, Hájkovi, Hájka, Hájkem, Tvary jména (2., 3., 4. a 7. pád)',

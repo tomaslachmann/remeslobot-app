@@ -135,6 +135,23 @@ final class TurnJournal
         return is_int($attempts) ? $attempts : 0;
     }
 
+    /** Převzetí běžícího tahu skončilo výpadkem modelu (#83): do stropů převzetí se nepočítá ({@see outages()}). */
+    public function outage(AssistantTurn $turn): void
+    {
+        $this->write($turn->companyId, fn () => DB::connection(Connections::LOG)->update(
+            'update assistant_turns set outage_attempts = outage_attempts + 1, updated_at = now() where id = ? and state = ?',
+            [$turn->id, TurnState::Running->value],
+        ));
+    }
+
+    /** Kolik převzetí tahu skončilo výpadkem modelu. */
+    public function outages(AssistantTurn $turn): int
+    {
+        $outages = CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->value('outage_attempts'));
+
+        return is_int($outages) ? $outages : 0;
+    }
+
     /** Kolikrát tah zatím vzal job. */
     public function attempts(AssistantTurn $turn): int
     {

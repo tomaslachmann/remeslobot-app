@@ -298,6 +298,9 @@ erDiagram
   documents ||--o{ dunning_notices : ""
   jobs ||--o{ costs : ""
   jobs ||--o| handover_protocols : ""
+  jobs |o--o{ papers : ""
+  persons |o--o{ papers : ""
+  papers ||--|{ paper_versions : ""
 ```
 
 | Tabulka | Klíčové sloupce | Invarianty |
@@ -318,6 +321,8 @@ erDiagram
 | `dunning_notices` [A] | `document_id`, `stage` (1–3), `state` (`proposed`, `queued`, `sent`, `cancelled`), `message_id`, `paid_check` (`asked`, `confirmed_unpaid`) | bez banky: před každou upomínkou otázka „zaplatil?“ |
 | `costs` | `job_id` (null = režie), `file_id` (UNIQUE s firmou, fotka účtenky), `origin` (`receipt_photo`, `spoken`), `supplier`, `description`, `purchased_on date`, `total bigint`, `currency`, `vat_amount`, `unclear_fields jsonb`, `needs_clarification` (generovaný), `cancelled_at`, `version` | náklad firmy a účtenka (dříve plánovaná `receipts`, `treatment` zrušen): účtenka není doklad řemeslníka; CHECKy původu, částek (`1…2^53 − 1`, DPH nejvýš částka) a měny, účtenka z fotky má vždy soubor; zrušení je stav (`cancelled_at`), mazání zakáže trigger `require_action_for_delete`; `version` posouvá výslovně každá akce nad nákladem (ADR 0038), `CorrectCost` ji hlídá; jistou zakázku, částku, datum či popis opravuje `CorrectCost`, nejasné doplňuje `ClarifyCost` |
 | `handover_protocols` [A] | `job_id`, `work_summary`, `reservations`, `signature_file_id`, `signed_at`, `pdf_file_id` | podpis = zakázka dokončená |
+| `papers` [A] | `job_id` nebo `person_id`, `title`, `version`, `locked_at`, `signed_at`, `discarded_at` | dokument (#2285), ne doklad: právě jedna vazba (CHECK `papers_owner_check`); zahodit jde jen nezamčený; zamčený (první podpis, #2289) trigger `protect_paper` nedovolí změnit ani smazat, jen doplnit `signed_at`. K vymazanému člověku se nezaloží ani neupraví (`PaperOwner`). Sloupec druhu přijde až s protokolem (#2290); výmaz a sloučení lidí je #2297 |
+| `paper_versions` | `paper_id`, `number`, `title`, `content jsonb`, `parties jsonb`, `signers jsonb`, `content_sha256`, `invocation_id` | UNIQUE `(company_id, paper_id, number)`; `content` jsou bloky `{id, type, slots}` (druhy v `PaperBlockTypes`), `id` bloku drží napříč verzemi; `parties` je snímek firmy a zákazníka při zápisu; otisk je nad názvem, bloky, stranami a `signers`; trigger `protect_paper_version` zakáže UPDATE vždy, INSERT a DELETE u zamčeného dokumentu a INSERT u zahozeného; autora nese příkaz `invocation_id` |
 
 Jednotky ceníku, nabídky a dokladů jsou pevný výčet `Unit` (#123): m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl a role. Kód jednotky nepřevádí; počítá se jen v jednotce položky; neznámou řečenou jednotku parťák vyjasní otázkou. Nákupní seznam v Zápisníku má vlastní volnou jednotku.
 

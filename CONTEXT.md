@@ -385,6 +385,11 @@ Záznam o předání hotové práce podepsaný zákazníkem. Podpisem je zakázk
 _Kód_: HandoverProtocol
 _Avoid_: předávák, akceptace, předání (to je věc předaná řemeslníkovi)
 
+**Dokument**:
+Písemnost, kterou Bára připraví za firmu pro zákazníka: smlouva, záruční list, dopis, soupis v tabulce. Patří k zakázce, nebo bez ní přímo k člověku. Obsah jsou bloky (nadpis, odstavec, seznam, tabulka, fotky) bez vazby na výstupní formát a každá úprava je nová verze, starší zůstanou. Rozepsaný dokument jde upravit a zahodit; po prvním podpisu se už nemění. Částky v něm jsou slova, ne účetní údaj. Faktura, dobropis ani nabídka dokument nejsou, předávací protokol zatím taky ne (#2290).
+_Kód_: Paper, PaperVersion
+_Avoid_: doklad (to je Document), soubor, šablona
+
 ## Nabídky a ceník
 
 **Nabídka**:
@@ -431,7 +436,7 @@ _Avoid_: bm, běžný metr
 **Doklad**:
 Souhrnný pojem pro faktury, zálohové faktury, daňové doklady k platbě a dobropisy, které řemeslník vystavuje zákazníkům.
 _Kód_: Document
-_Avoid_: dokument (soubor)
+_Avoid_: dokument (to je písemnost, Paper)
 
 **Koncept**:
 Rozpracovaný doklad nebo nabídka, ještě nevystavený a bez čísla. Položky faktury před vystavením žijí jen v konceptu: každá úprava přepíše celý seznam položek a posune verzi konceptu, historie je verze a událost v logu a vystavuje se z nich (zakladatel 25. 11. 2026: položky faktury jdou upravit verzováním).

@@ -243,6 +243,10 @@ function approvedActionClasses(): array
         'App\Domain\Notebook\Actions\ChangeNotebookEntryState' => $people,
         // Připomínka Zápisníku v čas (#300): jen posune čas záznamu po upozornění; spouští ji plánovač jako systém, nic nejde ven.
         'App\Domain\Notebook\Actions\FireNotebookReminder' => $free,
+        // Dokument (#2285): založení, úprava a zahození rozepsaného bez dopadu ven, jako předávací protokol; zákazník nikdy.
+        'App\Domain\Papers\Actions\CreatePaper' => $people,
+        'App\Domain\Papers\Actions\DiscardPaper' => $people,
+        'App\Domain\Papers\Actions\EditPaper' => $people,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

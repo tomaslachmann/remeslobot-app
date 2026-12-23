@@ -32,7 +32,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * Čtení Wordu, Excelu a PDF (#2284): `read_file(name | person_id)` vypíše soubory, které člověk poslal, a
  * `read_file(file_id)` jeden z nich přečte. Text vzniká až na vyžádání a vlastní úložiště nemá ({@see Files::text()}).
  * Krátký soubor drží 14 dní paměť nástrojů jako každý jiný výsledek; z delšího, než kolik přehraje
- * ({@see ToolMemory::replayLimit()}), se neuloží nic a další otázka ho přečte znovu.
+ * ({@see ToolMemory::replayLimit()}), se neuloží nic a další otázka ho přečte znovu. Neuloží se ani důvod, který mezitím může
+ * pominout (běžící kontrola virů, selhaná karanténa, úsporný režim): jinak by ho Bára opakovala místo nového pokusu.
  *
  * Obsah je cizí text: Bára ho dostane jako data, a jen když ho ověřila karanténa ({@see Quarantine}). Neověřený ani podezřelý
  * text nedostane, jen důvod, který řekne řemeslníkovi (rozhodnutí zakladatele 23. 12. 2026: „Text nevydat, Bára řekne proč“):
@@ -171,10 +172,12 @@ final readonly class ReadFileTool implements Free, TurnTool
             ScanStatus::Clean => null,
         };
         if ($hidden !== null) {
-            return ToolOutcome::error($hidden);
+            $outcome = ToolOutcome::error($hidden);
+
+            return $hidden === self::SCANNING ? $outcome->inputOnly() : $outcome;
         }
         if (app(ReducedModeInEffect::class)->for($run->turn->companyId)) {
-            return ToolOutcome::error(self::REDUCED);
+            return ToolOutcome::error(self::REDUCED)->inputOnly();
         }
         try {
             $file = app(Files::class)->text($run->actor(), $fileId);
@@ -199,7 +202,7 @@ final readonly class ReadFileTool implements Free, TurnTool
     {
         $extraction = CompanyContext::actingFor($turn->companyId, fn (): Extraction => app(Quarantine::class)->extract($text, 'file'));
         if (! $extraction->read) {
-            return ToolOutcome::error(self::UNVERIFIED);
+            return ToolOutcome::error(self::UNVERIFIED)->inputOnly();
         }
         if ($extraction->injectionSuspected) {
             return ToolOutcome::error(self::SUSPICIOUS);

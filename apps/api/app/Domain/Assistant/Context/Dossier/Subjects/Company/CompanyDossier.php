@@ -52,7 +52,7 @@ final readonly class CompanyDossier implements DossierSubject
             'person_id' => null,
             'job_id' => null,
             'room_id' => null,
-            // Čekající karty a jejich vyřízení jsou v rozhovoru vlastníka, kterému porada píše.
+            // Vyřízené karty a kroky jsou z rozhovoru vlastníka, kterému porada píše; čekající karty porada čte ze všech rozhovorů.
             'proposal_subject' => $owner === null ? null : new SubjectRef(ConversationSubject::NAME, $owner),
             'memory' => [],
             'rule_target' => new RuleTarget,

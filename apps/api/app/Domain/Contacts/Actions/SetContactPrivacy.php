@@ -9,16 +9,16 @@ use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Contacts\Classification\ContactClassifier;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
 use App\Domain\Contacts\Events\ContactsChanged;
 use App\Domain\People\Person;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
- * Výslovné potvrzení člena, nikdy automatický důsledek přítomnosti v kontaktech. Zrušení označení
- * smaže i čekající otázku k člověku, který už žádné označené číslo nemá.
+ * Výslovné označení člena, platí i po vypnutí přístupu ke kontaktům. Zrušení označení smaže i čekající otázku k člověku,
+ * který už žádné označené číslo nemá; u čísla, které je pořád v kontaktech a nemá ve firmě člověka, se
+ * Bára u další zprávy zeptá, jestli je to zákazník ({@see ContactClassifier}, #238).
  */
 final readonly class SetContactPrivacy implements Action, CustomerNever, ForgettableInput, FreeForUser
 {
@@ -39,10 +39,7 @@ final readonly class SetContactPrivacy implements Action, CustomerNever, Forgett
             throw new Rejection('contacts_access_required', 'Přístup ke kontaktům není povolený.');
         }
         if ($this->private) {
-            $changed = DB::table('contact_privacy')->insertOrIgnore([
-                'id' => (string) Str::uuid7(), 'company_id' => $context->companyId(),
-                'user_id' => $userId, 'hmac' => $this->hmac,
-            ]) > 0;
+            $changed = Contacts::markPrivate($userId, $this->hmac);
         } else {
             $changed = Contacts::privacy($userId)->where('hmac', $this->hmac)->delete() > 0;
             $this->dropStaleQuestions($userId);

@@ -11,7 +11,12 @@ import { ChannelPicker } from './channel/ChannelPicker';
 import { channelHint } from './channel/writableChannels';
 import type { ComposerState } from './useRoomComposer';
 
-type Props = { room: Room; composer: ComposerState };
+type Props = {
+  room: Room;
+  composer: ComposerState;
+  /** Otevřeno k psaní („Napíšu sám“ z karty, #184): pole má hned kurzor a klávesnici. */
+  writing?: boolean;
+};
 
 const texts = roomTexts.composer;
 const look = askFieldLooks.typing;
@@ -19,9 +24,10 @@ const look = askFieldLooks.typing;
 /**
  * Psaní zákazníkovi pod historií (17b „Píšu sám“): pole, čip kanálu, šipka Odeslat a věta, kudy
  * a jak zpráva odejde. Když není kudy psát, řekne proč a pole neukáže (rozhodnutí manažera k #180).
- * TODO(#184): nad polem přepínač Píšu sám / Diktuju Báře (#181) a „mluvím jen já“ (#182).
+ * Po „Napíšu sám“ z karty v rozhovoru má pole hned kurzor (`writing`).
+ * TODO(#184): nad polem přepínač Píšu sám / Diktuju Báře (#181, čeká na #282).
  */
-export function RoomComposer({ room, composer }: Props) {
+export function RoomComposer({ room, composer, writing = false }: Props) {
   const { text, signOff, offered, channel, sending, canSend, failure, changeText, chooseChannel, send } = composer;
 
   return (
@@ -45,6 +51,7 @@ export function RoomComposer({ room, composer }: Props) {
                 <TextInput
                   accessibilityLabel={texts.placeholder}
                   multiline
+                  autoFocus={writing}
                   textAlignVertical="top"
                   placeholder={texts.placeholder}
                   {...placeholderColorProps(look.placeholder)}

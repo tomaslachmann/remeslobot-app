@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
@@ -13,6 +14,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
@@ -55,7 +57,7 @@ final readonly class TradesmanStops
     /** Čím je zákazník v tahu obsloužený ({@see handedTo()}): zpráva čeká na souhlas řemeslníka. */
     public const string HANDED_CARD = 'card';
 
-    public function __construct(private MessageOrigins $origins, private InitiatedLimit $limit, private TurnJournal $journal) {}
+    public function __construct(private MessageOrigins $origins, private InitiatedLimit $limit, private TurnJournal $journal, private ContactThread $thread) {}
 
     /**
      * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room`: kód, nebo `null`. Vlastní text drží zákaz na
@@ -97,24 +99,26 @@ final readonly class TradesmanStops
     }
 
     /**
-     * Čím je zákazník místnosti `$room` v tahu už obsloužený z jiného volání `write_customer`: odchozí zprávy přijaly
+     * Čím je příjemce `$personId` v místnosti `$room` (zákazník, nebo jeho kontaktní osoba, #137) v tahu už obsloužený z jiného volání `write_customer`: odchozí zprávy přijaly
      * zprávu ({@see self::HANDED_MESSAGE}), nebo vznikla karta se zprávou do ní, která čeká na souhlas
      * ({@see self::HANDED_CARD}, #2072); jinak `null`. Karta se zněním z jiného nástroje (`draft_customer_message`) se
      * nepočítá.
      */
-    public function handedTo(ToolRun $run, string $room): ?string
+    public function handedTo(ToolRun $run, string $room, ?string $personId): ?string
     {
         $earlier = $this->earlierKeys($run);
         if ($earlier === []) {
             return null;
         }
         $rooms = RoomRedirect::merged($room);
-        if (RoomMessage::query()->whereIn('room_id', $rooms)->whereIn('idempotency_key', $earlier)->where('direction', MessageDirection::Outbound)->exists()) {
+        $sent = RoomMessage::query()->whereIn('room_id', $rooms)->whereIn('idempotency_key', $earlier)->where('direction', MessageDirection::Outbound)->get()
+            ->contains(fn (RoomMessage $message): bool => $this->thread->goesTo($room, $message->reply_to_id, $personId));
+        if ($sent) {
             return self::HANDED_MESSAGE;
         }
 
-        return Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', $rooms)->whereIn('idempotency_key', $earlier)->exists()
-            ? self::HANDED_CARD : null;
+        return Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', $rooms)->whereIn('idempotency_key', $earlier)->get()
+            ->contains(fn (Proposal $card): bool => $this->thread->goesTo($room, WaitingOwnText::replyTo($card), $personId)) ? self::HANDED_CARD : null;
     }
 
     /** @return list<string> klíče ostatních volání `write_customer` tohoto tahu */

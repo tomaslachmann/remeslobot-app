@@ -34,6 +34,8 @@ use Illuminate\Support\Facades\Log;
  *
  * Tahle třída rozhoduje, jestli a kde tah vznikne; co tah dostane, je ve zdroji tahu (`Sources/FollowUp`).
  * Čte ve firmě z `CompanyContext::run()` volajícího, kromě metod s firmou v parametru.
+ *
+ * @phpstan-type Blocked array{text: string, always: bool, written: list<RoomMessage>}
  */
 final readonly class CustomerFollowUp
 {
@@ -48,8 +50,14 @@ final readonly class CustomerFollowUp
 
     public const string NO_INPUT = 'Tohle se ale zákazník nedozví: nemám zprávu zákazníka, na kterou bych mohla odpovědět. Řekni to řemeslníkovi po pravdě a ať se zákazníkovi ozve sám.';
 
-    /** Kdo to je, přidá `CloseHandoffTool`. TODO(#746): text pro model bez evalu. */
-    public const string CONTACT_PERSON = 'Samo se ale nic nepošle: zprávu k téhle věci napsala kontaktní osoba, ne zákazník. Má-li se odpověď dozvědět, napiš jí ji teď přes write_customer s jejím person_id a s id jeho zprávy v tradesman_message_ids. Co a komu jsi napsala, řekni řemeslníkovi až podle výsledku.';
+    /** Kdo to je, přidá `CloseHandoffTool`. TODO(#746): text pro model bez evalu, stejně jako dva další. */
+    public const string CONTACT_PERSON = 'Nikomu se ale nic samo nepošle: k téhle věci psala kontaktní osoba, ne zákazník.';
+
+    /** Psali oba: odpověď jednomu by dotaz druhého zahodila, takže se samo neposílá nic. */
+    public const string BOTH_WROTE = 'Nikomu se ale nic samo nepošle: k téhle věci psal zákazník i kontaktní osoba, každý svou zprávu, a odpověď čekají oba.';
+
+    /** Tichý zákazník a psala i kontaktní osoba: režim platí i pro ni (#137). */
+    public const string SILENT_CONTACT = 'Nikdo se to ale nedozví: u tohohle zákazníka má řemeslník nastavené, že s ním mluví jen on sám, a platí to i pro kontaktní osobu, která k téhle věci psala. Řekni mu to po pravdě a že to necháváš na něm.';
 
     public function __construct(
         private TurnJournal $journal,
@@ -117,36 +125,50 @@ final readonly class CustomerFollowUp
     /** Proč navazující tah nevznikne (věta pro Báru, aby to řemeslníkovi řekla po pravdě); `null` = vznikne. */
     public function obstacle(Proposal $proposal, AssistantMode $mode): ?string
     {
-        $room = $this->room($proposal);
-
-        if ($room === null) {
-            return self::NOT_A_CUSTOMER;
-        }
-        if (RoomCustomer::of($room) === null) {
-            return self::NO_PERSON;
-        }
-        if (! RoomCustomer::reachable($room)) {
-            return self::SILENT;
-        }
-
-        if ($this->input($room, $proposal, $mode) === null) {
-            return self::NO_INPUT;
-        }
-
-        return $this->contactAuthor($proposal) === null ? null : self::CONTACT_PERSON;
+        return $this->blocked($proposal, $mode)['text'] ?? null;
     }
 
     /**
-     * Kontaktní osoba, která napsala zprávu, na kterou by navazující tah odpovídal; `null`, když ji napsal člověk místnosti
-     * nebo autora nemá. Navazující tah jí neodpoví, má rozsah zákazníka (`ContactPersonSkip`, #137): řemeslníkova slova
-     * jí Bára napíše z rozhovoru s ním nástrojem `write_customer`.
+     * Překážka navazujícího tahu, nebo `null`, když vznikne: `text` pro Báru, `always` (řekne se, i když řemeslník nic posílat
+     * nechce) a `written`, zprávy k věci, když mezi nimi je zpráva kontaktní osoby: komu pak odpověď patří, kód neurčí.
+     * Navazující tah má rozsah zákazníka a kontaktní osobě neodpoví (`ContactPersonSkip`, #137), ani když psala jen jednu
+     * zprávu dávky; řemeslníkova slova jí i jemu Bára napíše z rozhovoru s ním nástrojem `write_customer`.
+     *
+     * @return Blocked|null
      */
-    public function contactAuthor(Proposal $proposal): ?Person
+    public function blocked(Proposal $proposal, AssistantMode $mode): ?array
     {
-        $message = $this->customerMessage($proposal);
-        $author = $message?->author_person_id;
+        $room = $this->room($proposal);
 
-        return $message === null || $author === null || $author === RoomCustomer::of($message->room_id) ? null : Person::query()->with('identifiers')->find($author);
+        if ($room === null) {
+            return ['text' => self::NOT_A_CUSTOMER, 'always' => true, 'written' => []];
+        }
+        $customer = RoomCustomer::of($room);
+        if ($customer === null) {
+            return ['text' => self::NO_PERSON, 'always' => false, 'written' => []];
+        }
+        $written = $this->written($room, $proposal, $mode);
+        $contacts = array_filter($written, fn (RoomMessage $message): bool => ! in_array($message->author_person_id, [null, $customer], true));
+        if (! RoomCustomer::reachable($room)) {
+            return ['text' => $contacts === [] ? self::SILENT : self::SILENT_CONTACT, 'always' => false, 'written' => []];
+        }
+        if ($this->input($room, $proposal, $mode) === null) {
+            return ['text' => self::NO_INPUT, 'always' => false, 'written' => []];
+        }
+
+        return $contacts === [] ? null : ['text' => count($contacts) === count($written) ? self::CONTACT_PERSON : self::BOTH_WROTE, 'always' => false, 'written' => $written];
+    }
+
+    /**
+     * Zprávy místnosti `$roomId`, kvůli kterým návrh vznikl: celá dávka tahu, ne jen poslední, na kterou odkazuje.
+     *
+     * @return list<RoomMessage>
+     */
+    private function written(string $roomId, Proposal $proposal, AssistantMode $mode): array
+    {
+        $inputs = $this->inputs($proposal);
+
+        return $inputs === null ? [] : $this->timeline->inbound(RoomRedirect::resolve($roomId)->id, $this->modes->of($mode)->sources(), $inputs['after'], $inputs['last']);
     }
 
     /** Místnost, ve které je zákazník návrhu právě teď; `null` = návrh zmizel, nebo žádného zákazníka nemá. */

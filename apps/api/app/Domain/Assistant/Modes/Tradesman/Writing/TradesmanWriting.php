@@ -16,16 +16,22 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Jobs\Job;
+use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableRoom;
+use App\Domain\Rooms\RoomCustomer;
+use Illuminate\Database\Eloquent\Builder;
 use LogicException;
 
 /**
  * Bára píše zákazníkovi z rozhovoru s řemeslníkem (#1997): doptání nebo vzkaz na jeho pokyn svými slovy, pod dohodou
  * o zprávách (zakladatel 13. 12. 2026: „ano? to je clekem core feunkionalita báry proč by to neměla umět ?“). Příjemce
  * je z databáze jako u karty se zněním ({@see CustomerRecipient}: `room_id`, `person_id`, číslo nebo celé jméno); kdo
- * ještě nenapsal, dostane místnost na zapsaný kontakt ({@see ReachableRoom::open()}).
+ * ještě nenapsal, dostane místnost na zapsaný kontakt ({@see ReachableRoom::open()}). Kontaktní osobě, která píše do
+ * místnosti zákazníka, jde zpráva v ní ({@see ContactThread}, #137) a platí pro ni i zákazy zákazníka.
  *
  * Původ podle pokynu (zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“): pokyn je odkaz, ne tvrzení
  * modelu (návrh #2064 díl 2). Odkazuje-li `tradesman_message_ids` na jeho zprávu z tohoto tahu ({@see TradesmanSaid::instructs()}),
@@ -77,6 +83,12 @@ final readonly class TradesmanWriting implements CustomerWriting
     public const string REFUSED = CustomerBans::REFUSED;
 
     public const string NEVER = CustomerBans::NEVER;
+
+    /**
+     * Kontaktní osoba zákazníka v režimu „mluvím jen já“ (#137, zakladatel 22. 12. 2026: „Platí i pro kontaktní osobu, vynutit
+     * kódem (Doporučeno)“).
+     */
+    public const string SILENT_CONTACT = 'Tohle je kontaktní osoba zákazníka, se kterým mluví jen řemeslník: nastavil u něj „mluvím jen já“ a platí to i pro ni. Nic neodešlo. Řekni mu, že to necháváš na něm: napsat jí může sám.';
 
     public const string ALREADY = 'Tomuhle zákazníkovi jsi v tomhle tahu už napsala, druhá zpráva neodejde. Co chceš doplnit, řekni řemeslníkovi.';
 
@@ -159,11 +171,12 @@ final readonly class TradesmanWriting implements CustomerWriting
                 ? ToolOutcome::error(self::ROOM_NOBODY)
                 : PersonTargets::unresolved(WriteCustomerTool::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
         }
+        // Vlastní místnost má i kontaktní osoba: drží její zákazy ({@see refusal()}), i když zpráva patří k zákazníkovi.
         $room = app(ReachableRoom::class)->open($run->actor(), $person->id, $run->idempotencyKey);
 
         return $room === null
             ? (new ToolOutcome(self::UNREACHABLE))->touching(...PersonTargets::addresses([$person]))
-            : ['room_id' => $room, 'person_id' => $person->id, 'job_id' => null];
+            : ['room_id' => app(ContactThread::class)->roomFor($person->id) ?? $room, 'person_id' => $person->id, 'job_id' => null];
     }
 
     public function noChannel(): string
@@ -172,19 +185,34 @@ final readonly class TradesmanWriting implements CustomerWriting
     }
 
     /**
-     * Druhá zpráva témuž zákazníkovi v tahu (i karta), „mluvím jen já“, zákaz kontaktu a „nikdy nezahajuj“. Představení
+     * Druhá zpráva témuž příjemci v tahu (i karta), „mluvím jen já“, zákaz kontaktu a „nikdy nezahajuj“, u kontaktní osoby
+     * zákazníka jeho „mluvím jen já“ a zákazy její i místnosti, kam zpráva jde. Představení
      * hlídá nástroj pro všechny režimy stejně (`OpeningCheck`) a platí pro odeslání i kartu. Tiché hodiny, strop a dohoda
      * zprávu neodmítnou, jen ji pošlou ke schválení ({@see needsApproval()}).
      */
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
         $room = $target['room_id'];
-        $handed = $this->stops->handedTo($run, $room);
+        $person = $target['person_id'];
+        $handed = $this->stops->handedTo($run, $room, $person);
         if ($handed !== null) {
             return self::HANDED[$handed] ?? throw new LogicException("Kód obsloužení {$handed} nemá text pro tah řemeslníka.");
         }
 
-        return $this->bans->of($room, $target['job_id'])['text'] ?? null;
+        if ($person !== null && self::silentCustomer($person)) {
+            return self::SILENT_CONTACT;
+        }
+        $own = $person === null ? null : RoomCustomer::roomIdOfPerson($person);
+
+        return $this->bans->of($room, $target['job_id'])['text'] ?? ($own === null || $own === $room ? null : $this->bans->of($own, null)['text'] ?? null);
+    }
+
+    /** Je `$personId` kontaktní osobou na některé zakázce zákazníka v režimu „mluvím jen já“? I když ještě nenapsala. */
+    private static function silentCustomer(string $personId): bool
+    {
+        return Job::query()->where('customer_person_id', '<>', $personId)
+            ->whereHas('contacts', fn (Builder $contacts) => $contacts->where('person_id', $personId))
+            ->whereHas('customer', fn (Builder $customer) => $customer->where('reply_mode', ReplyMode::Silent))->exists();
     }
 
     /** Tah řemeslníka větu o představení v kontextu nemá: dostane ji od nástroje. */
@@ -196,7 +224,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     /**
      * Ke schválení jde zpráva, kterou chce řemeslník nejdřív vidět ({@see self::SHOW_FIRST}), zpráva z vlastní iniciativy mimo okno zpráv nebo nad denním stropem ({@see TradesmanStops::ownInitiative()})
      * a každá zpráva, kterou dohoda o zprávách (nebo přísnější dohoda tématu) sama nedovolí ({@see OwnTextAgreement::refusal()}).
-     * Pravidla jsou z kontejneru až při volání jako výš.
+     * U kontaktní osoby platí i dohoda se zákazníkem, v jehož místnosti jí píše (#137). Pravidla jsou z kontejneru až při volání jako výš.
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
     {
@@ -204,7 +232,7 @@ final readonly class TradesmanWriting implements CustomerWriting
 
         return ($call->input[self::SHOW_FIRST] ?? false) === true
             || ($this->origin($call, $run) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room)) !== null
-            || app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic) !== null;
+            || array_any(array_unique([$target['person_id'], RoomCustomer::of($room)]), fn (?string $person): bool => app(OwnTextAgreement::class)->refusal($run, $room, $person, $topic) !== null);
     }
 
     /**
@@ -240,8 +268,8 @@ final readonly class TradesmanWriting implements CustomerWriting
     }
 
     /**
-     * Komu zpráva opravdu jde, nese výsledek jako fakt z místnosti, ne z jeho věty (živá zkouška #2142: S3). TODO(#2064 D2): příjemce z trasy
-     * zprávy jako u karty ({@see CustomerCard::ownText()}); dnes je to vždy člověk místnosti, jiného autora v ní žádný kanál nezapíše.
+     * Komu zpráva opravdu jde, nese výsledek jako fakt z místnosti, ne z jeho věty (živá zkouška #2142: S3): příjemce volání,
+     * stejný jako příjemce trasy ({@see ContactThread::inputOf()}).
      */
     public function queued(ToolRun $run, ?string $personId): string
     {

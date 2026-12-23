@@ -20,6 +20,7 @@ use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\CustomerTurnWindow;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
@@ -82,29 +83,33 @@ final readonly class CheckFacts
      * jen ho předá. Místnost, která zmizela, zprávy nemá.
      *
      * Místnost dává volající (#1281: odpověď v rozhovoru píše do místnosti subjektu tahu, text z myšlení do místnosti
-     * zákazníka ze složky).
+     * zákazníka ze složky). S `$contactPersonId` jen zprávy téhle kontaktní osoby: text pro ni nesmí nést, co v místnosti
+     * napsal zákazník (#137).
      *
      * @return list<Envelope>
      */
-    public function customerSaidIn(AssistantTurn $turn, string $roomId): array
+    public function customerSaidIn(AssistantTurn $turn, string $roomId, ?string $contactPersonId = null): array
     {
-        return $this->saidIn($turn, $roomId, fn (RoomMessage $message): bool => $message->author_kind === AuthorKind::Customer, HistoryEnvelope::of(...));
+        return $this->saidIn($turn, $roomId, fn (RoomMessage $message): bool => $message->author_kind === AuthorKind::Customer
+            && ($contactPersonId === null || $message->author_person_id === $contactPersonId), HistoryEnvelope::of(...));
     }
 
     /**
      * Co parťák zákazníkovi dřív poslal (#84): jeho odchozí zprávy ze stejného okna jako {@see customerSaidIn()},
      * které odešly nebo možná odešly ({@see RoomMessage::mayHaveLeft()}; opravit jde jen takovou, zakladatel 14. 11. 2026).
      * Kontrola z nich pozná, že text mění dřív sdělený údaj, i když se za opravu nevydává; nic nedokládají. Obal
-     * historie s `id`, ať kontrola vidí, na kterou zprávu tvrzení `corrects_message` míří. Kód text nečte.
+     * historie s `id`, ať kontrola vidí, na kterou zprávu tvrzení `corrects_message` míří. Kód text nečte. S `$contactPersonId`
+     * jen zprávy, které dostala tahle kontaktní osoba ({@see Addressee::recipient()}, #137).
      *
      * @return list<array<string, mixed>>
      */
-    public function assistantSaidIn(AssistantTurn $turn, string $roomId): array
+    public function assistantSaidIn(AssistantTurn $turn, string $roomId, ?string $contactPersonId = null): array
     {
         return $this->saidIn(
             $turn,
             $roomId,
-            fn (RoomMessage $message): bool => $message->direction === MessageDirection::Outbound && $message->author_kind === AuthorKind::Assistant && $message->mayHaveLeft(),
+            fn (RoomMessage $message): bool => $message->direction === MessageDirection::Outbound && $message->author_kind === AuthorKind::Assistant && $message->mayHaveLeft()
+                && ($contactPersonId === null || Addressee::recipient($message->company_id, $message->room_id, $message->reply_to_id)->personId === $contactPersonId),
             fn (RoomMessage $message, Timezone $timezone): array => ['id' => $message->id, ...HistoryEnvelope::of($message, $timezone)],
         );
     }

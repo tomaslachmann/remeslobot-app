@@ -3,6 +3,8 @@
 namespace Tests\Support\Files;
 
 use App\Domain\Files\FilesServiceProvider;
+use App\Domain\Files\Internal\Storage\ObjectMissing;
+use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Files\Retention\RetentionClasses;
 use RuntimeException;
 use Tests\Support\Files\Retention\TestRetention;
@@ -45,6 +47,18 @@ final class FileFixtures
             return $bytes !== false ? $bytes : throw new RuntimeException('Stream nelze číst.');
         } finally {
             fclose($stream);
+        }
+    }
+
+    /** Leží obsah s klíčem `$key` v úložišti? */
+    public static function stored(string $key): bool
+    {
+        try {
+            fclose(app(ObjectStore::class)->get($key));
+
+            return true;
+        } catch (ObjectMissing) {
+            return false;
         }
     }
 }

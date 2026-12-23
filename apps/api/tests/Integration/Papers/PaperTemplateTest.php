@@ -4,8 +4,6 @@ use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
 use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
 use App\Domain\Papers\Content\PaperContent;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
 use Tests\Support\Pdf\Poppler;
 
 /*
@@ -108,27 +106,30 @@ it('znak, který písmo dokumentu nemá, tisk neshodí: zaškrtávátko má podo
     expect(Poppler::flat(Poppler::text($pdf)))->toContain('Záruka ?', 'Hotovo √ a ? dál', '□ zbývá', 'Dlažba', '√ STAV', '000-1');
 });
 
-it('znak v záhlaví tabulky, jehož velkou podobu písmo nemá, zůstane malý a PDF vznikne', function () {
+it('znak mikro v záhlaví tabulky zůstane malý, i když písmo jeho velkou podobu má, a znak bez velké podoby PDF nezastaví', function () {
     $pdf = app(TypstRenderer::class)->render(paperSource([
-        ['type' => 'table', 'slots' => ['columns' => ["Tloušťka \u{B5}m", 'Obvod π'], 'rows' => [['120', '3,14']]]],
+        ['type' => 'table', 'slots' => ['columns' => ["Tloušťka \u{B5}m", "Fólie \u{3BC}m", 'Značka ɤ'], 'rows' => [['120', '200', '1']]]],
     ]));
 
-    expect(Poppler::flat(Poppler::text($pdf)))->toContain("TLOUŠŤKA \u{B5}M", 'OBVOD π');
+    // Velké řecké mí vypadá jako M, z mikrometrů by v PDF byly „MM“. Znak ɤ písma mají, jeho velkou podobu ne.
+    expect(Poppler::flat(Poppler::text($pdf)))->toContain("TLOUŠŤKA \u{B5}M", "FÓLIE \u{B5}M", 'ZNAČKA ɤ');
 });
 
-it('každý znak, který šablona pustí do tisku, písma opravdu mají', function () {
-    preg_match_all('/\\\\u\{([0-9A-F]+)\}(?:-\\\\u\{([0-9A-F]+)\})?/', Str::between(File::get(resource_path('typst/document/parts/printable.typ')), '#let covered = (', "\n)"), $ranges, PREG_SET_ORDER);
-    $characters = [];
-    foreach ($ranges as $range) {
-        $characters = [...$characters, ...array_map(mb_chr(...), range((int) hexdec($range[1]), (int) hexdec($range[2] ?? $range[1])))];
-    }
-    $text = implode(' ', $characters);
-
+it('dokument s azbukou se vytiskne čitelně ve všech textových blocích, u stran i v místě na podpis', function () {
+    $name = 'Наталія Ґалаґан-Їжакевич';
     $pdf = app(TypstRenderer::class)->render(paperSource([
-        ['type' => 'heading', 'slots' => ['text' => $text, 'level' => 1]],
-        ['type' => 'paragraph', 'slots' => ['text' => $text]],
-        ['type' => 'table', 'slots' => ['columns' => [$text], 'rows' => [[$text]]]],
+        ['type' => 'heading', 'slots' => ['text' => 'Гарантія на плитку', 'level' => 1]],
+        ['type' => 'paragraph', 'slots' => ['text' => 'Укладання плитки у ванній, п’ять днів']],
+        ['type' => 'list', 'slots' => ['items' => ['шви та ґрунт'], 'ordered' => false]],
+        ['type' => 'table', 'slots' => ['columns' => ['Матеріал'], 'rows' => [['Клей їдкий']]]],
+    ], [
+        'title' => 'Гарантійний лист',
+        'customer' => ['name' => $name, 'street' => 'Dlouhá 12', 'city' => '110 00 Praha', 'country' => null, 'ico' => null, 'dic' => null],
+        'signatures' => [['caption' => 'Podpis zákazníka', 'name' => $name]],
     ]));
 
-    expect(count($characters))->toBeGreaterThan(600)->and(Poppler::text($pdf))->toContain('ř', '€', '√');
+    $text = Poppler::flat(Poppler::text($pdf));
+    expect($text)->toContain('Гарантійний лист', 'Гарантія на плитку', 'Укладання плитки у ванній, п’ять днів', 'шви та ґрунт', 'МАТЕРІАЛ', 'Клей їдкий')
+        ->not->toContain('?')
+        ->and(substr_count($text, $name))->toBe(2);
 });

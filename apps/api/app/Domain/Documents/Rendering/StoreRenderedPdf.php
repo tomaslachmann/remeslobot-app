@@ -10,6 +10,8 @@ use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\Scanning\MaintenanceWindow;
+use App\Domain\People\Merge\UnmergedPerson;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
@@ -19,6 +21,7 @@ use Illuminate\Support\Facades\DB;
  * stejné PDF (render je deterministický) Files vrátí jako tentýž soubor a akce s klíčem cíle druhý řádek nezapíše.
  * Jen když se mezi pokusy změní verze šablony a dva pokusy běží souběžně, zůstane soubor druhého pokusu bez řádku
  * renderu (platí první zápis); je to soubor předmětu s jeho třídou uchování, nic na něj neodkazuje.
+ * Když člověka, kterého se PDF týká, během renderu vymazali (`person_erased`), PDF se zahodí a job tiše skončí.
  * V nočním okně údržby kontroly virů vrátí, za kolik sekund to zkusit znovu; job se tím vrátí do fronty.
  */
 final readonly class StoreRenderedPdf
@@ -48,6 +51,9 @@ final readonly class StoreRenderedPdf
             rewind($stream);
             $fileId = $this->files->storeTrusted($system, $stream, $subjectType, $subjectId, $retention);
         } catch (FileRejected $rejected) {
+            if ($rejected->reasonCode === UnmergedPerson::ERASED) {
+                return null;
+            }
             if ($rejected->reasonCode !== FileRejected::MAINTENANCE) {
                 throw $rejected;
             }
@@ -59,11 +65,29 @@ final readonly class StoreRenderedPdf
         }
         $record = $target->recordRender($fileId, hash('sha256', $pdf), $source->templateVersion(), $this->renderer->version());
         $result = $this->actions->run($system, $record, $target->recordKey());
+        if ($result->rejectionCode('') === UnmergedPerson::ERASED) {
+            $this->discard($system, $fileId);
+
+            return null;
+        }
         if (! $result->ok()) {
             throw new Rejection($result->rejectionCode('render_record_failed'), $result->reason ?? 'Render PDF nejde zapsat.');
         }
 
         return null;
+    }
+
+    /**
+     * Výmaz člověka proběhl během renderu (#1569): PDF s jeho údaji nesmí v úložišti zůstat. Smazat ho mohl už sám výmaz.
+     *
+     * @throws FileRejected
+     */
+    private function discard(Actor $system, string $fileId): void
+    {
+        try {
+            $this->files->delete($system, $fileId);
+        } catch (ModelNotFoundException) {
+        }
     }
 
     /**

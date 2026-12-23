@@ -27,6 +27,7 @@ use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Exports\ExportsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
+use App\Domain\Files\PersonErasure\FilesErasureServiceProvider;
 use App\Domain\Geocoding\GeocodingServiceProvider;
 use App\Domain\HandoverProtocols\HandoverProtocolsServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
@@ -78,6 +79,7 @@ return [
     StepsServiceProvider::class,
     ConversationServiceProvider::class,
     CostsServiceProvider::class,
+    FilesErasureServiceProvider::class,
     ProposalsServiceProvider::class,
     RulesServiceProvider::class,
     MemoriesServiceProvider::class,

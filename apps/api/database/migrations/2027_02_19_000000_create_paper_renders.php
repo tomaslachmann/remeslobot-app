@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Tenancy\CompanyTable;
+use App\Support\Tenancy\Roles;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -52,9 +53,10 @@ return new class extends Migration
                 return OLD;
             end
             $$;
-            create trigger paper_render_immutable before update or delete on paper_renders
-                for each row execute function protect_paper_render();
             SQL);
+        // Výmaz účtu (`erase_account`, #1627) smaže i podepsané dokumenty, retenční roli proto trigger pustí.
+        DB::unprepared("create trigger paper_render_immutable before update or delete on paper_renders
+            for each row when (session_user <> '".Roles::RETENTION."') execute function protect_paper_render()");
     }
 
     public function down(): void

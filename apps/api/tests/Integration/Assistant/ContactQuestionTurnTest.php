@@ -49,6 +49,7 @@ afterEach(fn () => Turns::repairInserts());
 
 function syncContactsOf(Company $company, string $user): void
 {
+    ContactQuestions::grantAccess($company->id, $user);
     UserContext::run($user, fn () => app(Actions::class)->run(Actor::tradesman($company->id, $user), new SyncContacts('all', [], [], 0)));
 }
 

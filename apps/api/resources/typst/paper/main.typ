@@ -6,9 +6,7 @@
 #import "parts/page.typ": document-page
 #import "parts/head.typ": document-head
 #import "parts/parties.typ": parties, party
-#import "parts/printable.typ": printable
-
-#let data = printable(json("data.json"))
+#import "parts/printable.typ": data
 
 #show: document-page.with(title: data.title, author: data.company.name, running: as-written(data.title))
 

@@ -5,6 +5,7 @@ namespace App\Domain\Papers\PersonErasure;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Files\Retention\PaperPdfRetention;
@@ -24,8 +25,9 @@ use Illuminate\Database\Eloquent\Builder;
  * dokumentu psaná ještě pro vymazaného, smaže se dokument celý (zakladatel 23. 12. 2026: „Smazat celý dokument
  * (Doporučeno)“); upravený až po přesunu zůstane bez verzí se snímkem vymazaného.
  *
- * Název a bloky zmizí i ze vstupů příkazů všech dotčených dokumentů, i zamčených a i odmítnutých pokusů (#1570); z textu
- * nejde poznat, komu patřil. Úpravu už smazaného dokumentu uloží bez textu {@see InvocationInput::afterRefusal()}.
+ * Název a bloky zmizí i ze vstupů příkazů jeho dokumentů, i zamčených a i odmítnutých pokusů (#1570). U dokumentu, který
+ * zůstal zakázce jiného zákazníka, jen ze vstupů z doby, kdy zakázka byla vymazaného ({@see JobTenures}). Úpravu
+ * už smazaného dokumentu uloží bez textu {@see InvocationInput::afterRefusal()}.
  *
  * Zámky: člověk → zakázka → dokument, stejně jako u zápisu ({@see PaperOwner}), takže souběžná úprava počká a odmítne se.
  *
@@ -34,6 +36,8 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class PapersErasureStep implements ErasureStep
 {
+    public function __construct(private JobTenures $tenures) {}
+
     public function name(): string
     {
         return 'papers';
@@ -46,20 +50,28 @@ final readonly class PapersErasureStep implements ErasureStep
             ->where(fn (Builder $paper) => $paper->whereIn('person_id', $personIds)->orWhereIn('job_id', $jobIds)
                 ->orWhereIn('id', self::snapshotsOf($personIds)->select('paper_id')))
             ->orderBy('id')->lockForUpdate()->get();
+        // Dokumenty vymazaného a ty, které se s ním smažou: jejich vstupy se redigují bez ohledu na období.
+        $theirs = [];
         foreach ($papers as $paper) {
-            if ($paper->locked_at !== null) {
-                continue;
-            }
             $own = in_array($paper->person_id, $personIds, true) || in_array($paper->job_id, $jobIds, true);
-            if ($own || ! self::keepWithoutSnapshots($paper, $personIds)) {
+            $erased = $paper->locked_at === null && ($own || ! self::keepWithoutSnapshots($paper, $personIds));
+            if ($erased) {
                 PaperVersion::query()->where('paper_id', $paper->id)->delete();
                 $paper->delete();
             }
+            if ($own || $erased) {
+                $theirs[] = $paper->id;
+            }
         }
 
-        $paperIds = array_values($papers->map(fn (Paper $paper): string => $paper->id)->all());
-        InvocationInput::redact($context, CreatePaper::class, ['jobId' => $jobIds, 'personId' => $personIds], ['paper_id' => $paperIds]);
-        InvocationInput::redact($context, EditPaper::class, ['paperId' => $paperIds]);
+        InvocationInput::redact($context, CreatePaper::class, ['personId' => $personIds], ['paper_id' => $theirs]);
+        InvocationInput::redact($context, EditPaper::class, ['paperId' => $theirs]);
+        foreach ($this->tenures->ofPersons($personIds) as $tenure) {
+            /** @var list<string> $paperIds */
+            $paperIds = Paper::query()->whereIn('job_id', $tenure->jobIds)->orderBy('id')->pluck('id')->all();
+            InvocationInput::redact($context, CreatePaper::class, ['jobId' => $tenure->jobIds], during: $tenure->period);
+            InvocationInput::redact($context, EditPaper::class, ['paperId' => $paperIds], during: $tenure->period);
+        }
     }
 
     /**

@@ -3,15 +3,17 @@
 namespace App\Domain\Files\Subjects\Message;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Files\Subjects\FileSubject;
+use App\Domain\Files\Subjects\ErasedWithPerson;
+use App\Domain\Rooms\PersonErasure\ExchangedMessages;
 use App\Domain\Rooms\PersonErasure\UnerasedMessage;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder as FilesQuery;
 
 /** Soubor ke zprávě. Nový soubor ke zprávě vymazaného člověka se odmítne (`person_erased`, {@see UnerasedMessage}). */
-final class MessageSubject implements FileSubject
+final class MessageSubject implements ErasedWithPerson
 {
     public function name(): string
     {
@@ -43,5 +45,17 @@ final class MessageSubject implements FileSubject
     public function customerId(string $id): ?string
     {
         return RoomCustomer::ofMessage($id);
+    }
+
+    /** Zprávy z místnosti člověka v tu chvíli už neexistují; jiný důvod, proč zpráva chybí, není, zprávy maže jen výmaz. */
+    public function whereErased(FilesQuery $files, array $personIds): void
+    {
+        $files->whereIn('subject_id', ExchangedMessages::of($personIds)->select('id'))
+            ->orWhereNotExists(RoomMessage::query()->whereColumn('room_messages.id', 'files.subject_id')->select('id')->toBase());
+    }
+
+    public function keptByRetention(): bool
+    {
+        return false;
     }
 }

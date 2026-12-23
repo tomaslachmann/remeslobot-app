@@ -103,6 +103,9 @@ final readonly class TurnAnswer
             return TurnFinish::fallBack(FallbackReason::TurnBudget);
         }
         $forced = $this->ask($turn, $prompt, $tool);
+        if ($forced instanceof TurnFinish) {
+            return $forced;
+        }
 
         return $forced === null ? $finish : $this->resume($turn, $mode, $inputs, ...$forced);
     }
@@ -135,10 +138,12 @@ final readonly class TurnAnswer
 
     /**
      * Vynucené volání modelu nad `$prompt` se schématem nástroje `$tool`. `null` = model selhal; selhání se neopakuje.
+     * Když model neodpovídá (výpadek, #83), tah skončí zálohou, která zákazníkovi nic neposílá.
+     * TODO(#83): na výpadek i tady počkat; obnovený tah dnes vynucenou odpověď po selhání neopakuje ({@see tried()}).
      *
-     * @return array{Prompt, Reply, int}|null vynucený prompt, odpověď a pořadí jejího kroku
+     * @return array{Prompt, Reply, int}|TurnFinish|null vynucený prompt, odpověď a pořadí jejího kroku
      */
-    private function ask(AssistantTurn $turn, Prompt $prompt, AnswerSchemaTool $tool): ?array
+    private function ask(AssistantTurn $turn, Prompt $prompt, AnswerSchemaTool $tool): array|TurnFinish|null
     {
         $forced = $prompt->answering($this->tools->answerSchema($tool));
 
@@ -147,7 +152,7 @@ final readonly class TurnAnswer
         } catch (ModelFailed $failure) {
             Log::warning('Vynucená odpověď tahu selhala, tah skončí zálohou.', ['turn_id' => $turn->id, 'reason' => $failure->getMessage()]);
 
-            return null;
+            return $failure->unavailable ? TurnFinish::fallBack(FallbackReason::ModelUnavailable) : null;
         }
     }
 

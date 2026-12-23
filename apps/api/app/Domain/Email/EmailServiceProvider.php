@@ -10,6 +10,7 @@ use App\Domain\Email\Inbound\Attachments\InboundAttachmentRetention;
 use App\Domain\Email\Inbound\Providers\Fake\FakeInboundEmail;
 use App\Domain\Email\Inbound\Providers\InboundEmailProvider;
 use App\Domain\Email\Inbound\Providers\InboundEmailProviders;
+use App\Domain\Files\FilesServiceProvider;
 use AsyncAws\Ses\SesClient;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Config;

@@ -6,7 +6,6 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
-use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
@@ -15,8 +14,6 @@ use App\Domain\Files\Subjects\Job\JobSubject;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Quotes\Events\QuotePdfRendered;
 use App\Domain\Quotes\Pdf\QuoteRenders;
-use App\Domain\Quotes\Quote;
-use App\Domain\Quotes\QuoteRevision;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -44,13 +41,12 @@ final readonly class RecordQuoteRender implements Action, ConcernsNoCustomer, Co
         if ($context->actor->kind !== ActorKind::System) {
             throw new Rejection('system_required', 'PDF nabídky zapisuje jen systém po vyrenderování.');
         }
-        $revision = QuoteRevision::query()->findOrFail($this->revisionId);
+        [$quote, $revision] = QuoteRenders::lock($this->revisionId) ?? throw self::erased();
         if ($revision->sent_at === null) {
             throw new Rejection(self::NOT_SENT, 'PDF má jen odeslaná verze nabídky.');
         }
-        $quote = LockedAggregate::find(Quote::class, $revision->quote_id);
         if (QuoteRenders::erased($revision)) {
-            throw new Rejection(UnmergedPerson::ERASED, 'Údaje zákazníka jsou vymazané, PDF jeho nabídky se neuloží.');
+            throw self::erased();
         }
         StoreRenderedPdf::assertStored($this->fileId, $this->sha256, (new JobSubject)->name(), $quote->job_id, 'Soubor PDF nepatří zakázce nabídky nebo nesedí jeho otisk.');
         $renderId = (string) Str::uuid7();
@@ -70,5 +66,11 @@ final readonly class RecordQuoteRender implements Action, ConcernsNoCustomer, Co
         $render = DB::table('quote_renders')->where('revision_id', $revision->id)->first(['id', 'file_id']);
 
         return ['quote_id' => $quote->id, 'revision_id' => $revision->id, 'render_id' => $render?->id, 'file_id' => $render?->file_id];
+    }
+
+    /** Výmaz zákazníka nabídku smazal, nebo z přijaté nechal jen PDF přijaté verze. */
+    private static function erased(): Rejection
+    {
+        return new Rejection(UnmergedPerson::ERASED, 'Údaje zákazníka jsou vymazané, PDF jeho nabídky se neuloží.');
     }
 }

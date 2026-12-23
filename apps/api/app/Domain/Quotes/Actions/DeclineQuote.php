@@ -26,8 +26,8 @@ use App\Domain\Quotes\Quote;
  * `SendQuote`), odesláním důvod zmizí. Důvod je text zákazníka, proto jde do sloupce nabídky, ne do události.
  * Třída rizika jako u přijetí: zákazník přes odkaz akci provede rovnou, co smí, hlídá akce sama.
  *
- * Výmaz člověka důvod z vstupu téhle akce rediguje (`QuotesErasureStep`, #1570). TODO(#1569): zbývá sloupec
- * `quotes.decline_reason`. Důvod čte detail šuplíku jako `decline_customer_words` a složka
+ * Výmaz člověka důvod z vstupu téhle akce rediguje (`QuotesErasureStep`, #1570) a odmítnutou nabídku smaže
+ * i se sloupcem `quotes.decline_reason` (#1569). Důvod čte detail šuplíku jako `decline_customer_words` a složka
  * myšlení u odmítnutí jako `customer_words` (#1542), v obou jako slova zákazníka.
  */
 final readonly class DeclineQuote implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, PersonalInput, WithoutArea

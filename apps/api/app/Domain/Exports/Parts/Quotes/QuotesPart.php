@@ -7,11 +7,9 @@ use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Domain\Exports\Parts\QuotePdfs\QuotePdfsPart;
 use App\Domain\Exports\Parts\RecordsFile;
-use App\Domain\Jobs\Job;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Support\Time\Timezone;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -19,11 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
  * neodešel, a neodeslaná úprava nad odeslanou verzí (`sent_at` je `null`). Částky jsou ze snímku verze, nic se
  * nepočítá znovu. PDF odeslaných verzí přidává {@see QuotePdfsPart}.
  *
- * Důvod odmítnutí jsou slova zákazníka a výmaz člověka (#296) je z databáze zatím nemaže, proto ho u nabídky zakázky
- * vymazaného zákazníka nevydá už tahle část.
- * TODO(#1569): až důvod odmítnutí smaže krok výmazu, podmínka `$customerErased` i dotaz na vymazané zákazníky odsud
- * zmizí. Názvy položek nabídky jsou volný text a mohou nést jméno; výmaz je zatím nemění a export je vydává tak, jak
- * jsou v databázi. Jestli je výmaz u konceptu a odmítnuté nabídky smaže, rozhodne #1569, a to ve výmazu, ne tady.
+ * Nabídky vymazaného zákazníka tu nejsou, protože je výmaz smazal i s důvodem odmítnutí; zůstává jen přijatá (#1569).
  */
 final readonly class QuotesPart implements ExportPart
 {
@@ -52,14 +46,12 @@ final readonly class QuotesPart implements ExportPart
         $archive->addText('quotes.json', (new RecordsFile($system))->add(
             fn () => Quote::query(),
             function (Collection $quotes, Timezone $timezone): array {
-                // Verze, položky i vymazaní zákazníci se čtou jednou na dávku, ne dotazem na nabídku.
+                // Verze i položky se čtou jednou na dávku, ne dotazem na nabídku.
                 $all = QuoteRevision::query()->whereIn('quote_id', $quotes->modelKeys())->orderBy('revision_no')->get();
                 $revisions = $all->groupBy('quote_id');
                 $lines = QuoteRevision::linesOf(array_values($all->map(fn (QuoteRevision $revision) => $revision->id)->all()));
-                $erased = Job::query()->whereIn('id', $quotes->pluck('job_id')->unique()->values()->all())
-                    ->whereHas('customer', fn (Builder $customer) => $customer->whereNotNull('erased_at'))->pluck('id')->flip();
 
-                return array_values($quotes->map(fn (Quote $quote) => self::record($quote, $revisions->get($quote->id)?->all() ?? [], $lines, $erased->has($quote->job_id), $timezone))->all());
+                return array_values($quotes->map(fn (Quote $quote) => self::record($quote, $revisions->get($quote->id)?->all() ?? [], $lines, $timezone))->all());
             },
         )->json());
     }
@@ -69,7 +61,7 @@ final readonly class QuotesPart implements ExportPart
      * @param  array<string, list<array<string, mixed>>>  $lines  položky podle ID verze
      * @return array<string, mixed>
      */
-    private static function record(Quote $quote, array $revisions, array $lines, bool $customerErased, Timezone $timezone): array
+    private static function record(Quote $quote, array $revisions, array $lines, Timezone $timezone): array
     {
         $accepted = array_find($revisions, fn (QuoteRevision $revision) => $revision->id === $quote->accepted_revision_id);
 
@@ -79,7 +71,7 @@ final readonly class QuotesPart implements ExportPart
             'state' => $quote->state,
             'accepted_revision_no' => $accepted?->revision_no,
             'accepted_at' => RecordsFile::instant($quote->accepted_at, $timezone),
-            'decline_reason' => $customerErased ? null : $quote->decline_reason,
+            'decline_reason' => $quote->decline_reason,
             'revisions' => array_values(array_map(fn (QuoteRevision $revision) => self::revision($revision, $lines[$revision->id] ?? [], $timezone), $revisions)),
             'created_at' => RecordsFile::instant($quote->created_at, $timezone),
         ];

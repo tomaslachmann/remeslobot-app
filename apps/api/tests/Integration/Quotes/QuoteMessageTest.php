@@ -288,7 +288,7 @@ it('podpis v noci a pak ztracená zakázka: nabídka je odmítnutá a zpráva č
         ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(DeclineQuotesOfLostJob::MESSAGE_WITHDRAWN);
 });
 
-it('podpis v noci a pak výmaz zákazníka: nabídka je odmítnutá a zpráva čekající na ráno zmizí', function () {
+it('podpis v noci a pak výmaz zákazníka: nabídka i zpráva čekající na ráno zmizí', function () {
     Outbound::at('2026-11-23 22:30');
     ($this->approve)(($this->card)());
     expect(InvoiceMessages::sent($this->company))->toHaveCount(1);
@@ -298,6 +298,6 @@ it('podpis v noci a pak výmaz zákazníka: nabídka je odmítnutá a zpráva č
     app(EventConsumers::class)->run();
     Outbound::dispatch('2026-11-24 08:00');
 
-    expect(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::DECLINED)
+    expect(CompanyActions::count($this->company, 'quotes'))->toBe(0)
         ->and(InvoiceMessages::sent($this->company))->toBe([]);
 });

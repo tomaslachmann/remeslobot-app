@@ -27,3 +27,11 @@ it('soubory se mažou až po krocích, které smažou zprávy a zahodí nepodeps
     expect($files)->toBeInt()->toBeGreaterThan((int) array_search('rooms', $names, true))
         ->toBeGreaterThan((int) array_search('handover_protocols', $names, true));
 });
+
+it('nabídky zmizí dřív než soubory s jejich PDF a dřív, než krok návrhů hledá jejich karty (#1569)', function () {
+    $names = array_map(fn (ErasureStep $step): string => $step->name(), app(ErasureSteps::class)->all());
+    $quotes = array_search('quotes', $names, true);
+
+    expect($quotes)->toBeInt()->toBeLessThan((int) array_search('files', $names, true))
+        ->toBeLessThan((int) array_search('proposals', $names, true));
+});

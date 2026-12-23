@@ -17,6 +17,7 @@ use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quotes\Actions\DeclineQuote;
+use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Support\Tenancy\CompanyContext;
@@ -167,6 +168,9 @@ it('příkaz, který u vymazaného neprojde dřív, než výmaz pozná, se ulož
     $job = Quotes::load($a, $quote)->job_id;
     $customer = Jobs::load($a, $job)->customer_person_id;
     $revision = Quotes::revision($a, $quote)->id;
+    // Přijatou nabídku výmaz nechá, příkaz k ní tedy dál najde, čeho se týká.
+    expect(Quotes::run($a, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    Quotes::setState($a, $quote, 'accepted');
     // Zákazník měl portál otevřený, když řemeslník jeho údaje vymazal.
     $links = app(PortalLinks::class);
     $token = $links->issue($owner, $job, $customer);

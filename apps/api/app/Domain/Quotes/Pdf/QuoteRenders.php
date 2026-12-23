@@ -2,10 +2,13 @@
 
 namespace App\Domain\Quotes\Pdf;
 
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\PersonErasure\QuotesErasureStep;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,6 +36,23 @@ final class QuoteRenders
         $revisions = QuoteRevision::query()->whereIn('quote_id', $quotes->modelKeys())
             ->whereNotIn('id', $quotes->pluck('accepted_revision_id')->filter()->all())->select('id');
         DB::table('quote_renders')->whereIn('revision_id', $revisions)->delete();
+    }
+
+    /**
+     * Nabídka pod zámkem a její verze; `null`, když je mezitím smazal výmaz zákazníka (odeslaná verze jinak nezmizí).
+     * Vzor `PaperRenders::lock()`.
+     *
+     * @return array{Quote, QuoteRevision}|null
+     */
+    public static function lock(string $revisionId): ?array
+    {
+        try {
+            $quote = LockedAggregate::find(Quote::class, AggregateLookup::find(QuoteRevision::class, $revisionId)->quote_id);
+
+            return [$quote, QuoteRevision::query()->findOrFail($revisionId)];
+        } catch (ModelNotFoundException) {
+            return null;
+        }
     }
 
     /** Smazal výmaz zákazníka PDF téhle verze, takže už vzniknout nesmí? */

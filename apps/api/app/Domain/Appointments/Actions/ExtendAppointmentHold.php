@@ -3,13 +3,11 @@
 namespace App\Domain\Appointments\Actions;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
-use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\Booking\AppointmentTimes;
 use App\Domain\Appointments\Booking\HoldDeadline;
@@ -69,8 +67,7 @@ final readonly class ExtendAppointmentHold implements ConcernsCustomer, ConfirmU
             throw new Rejection('extension_not_allowed', $appointment->escalated_at === null ? self::NOT_ASKED : self::ALREADY_EXTENDED);
         }
         $times = AppointmentTimes::of($appointment->parts(), Company::current()->timezone);
-        $original = $appointment->replaces_appointment_id === null ? null : AggregateLookup::find(Appointment::class, $appointment->replaces_appointment_id);
-        $deadline = $times->expiry(app(HoldDeadline::class)->confirmBy($times, $now), $original?->startsAt());
+        $deadline = $times->expiry(app(HoldDeadline::class)->confirmBy($times, $now), $appointment->originalStartsAt());
         if ($deadline <= $now) {
             throw new Rejection('extension_not_allowed', $appointment->startsAt() <= $now ? self::STARTED : self::ORIGINAL_STARTED);
         }

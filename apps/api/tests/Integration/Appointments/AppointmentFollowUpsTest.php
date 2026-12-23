@@ -2,7 +2,7 @@
 
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
-use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\ProposalStatus;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Proposals;
@@ -113,27 +113,47 @@ it('řemeslník odpoví „ještě počkat“: lhůta se jednou prodlouží, pak
         ->and($scene->changeTexts())->toBe([[$id, 'Zákazník termín nepotvrdil, uvolnil se.']]);
 });
 
-it('přesun, kterému lhůtu ukončí začátek původního termínu: otázka přijde, „Ještě počkat“ se odmítne a přesun dál čeká', function () {
+it('přesun, kterému lhůtu ukončí začátek původního termínu: uvolní se bez otázky a věta řekne, že platí původní', function () {
     $scene = Appointments::scene();
     $original = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
     // Úterý 14:00: běžná lhůta přesunu je středa 12:00, rozhodne začátek původního termínu, středa 9:00.
     $this->travelTo(Appointments::at('2026-11-10 14:00'));
     $moved = Appointments::id(Appointments::ok($scene->propose($scene->tradesman(), $original, Appointments::slot('2026-11-13 09:00'))));
+    $this->travelTo(Appointments::at('2026-11-11 08:59'));
+    Appointments::timers();
+    expect($scene->load($moved)->state)->toBe(AppointmentState::AwaitingCustomer);
+
     $this->travelTo(Appointments::at('2026-11-11 09:00'));
     Appointments::timers();
     Appointments::timers();
     runAppointmentConsumers();
-    $questions = $scene->proposals('question');
-    expect($questions)->toHaveCount(1)
-        ->and($questions[0]->payload)->toMatchArray(['kind' => 'appointment_unconfirmed', 'appointment_id' => $moved]);
-
-    Proposals::answer($scene->company, $scene->workerId, $questions[0]->id, ['option' => 'wait']);
     runAppointmentConsumers();
 
-    expect(Proposals::load($scene->company, $questions[0]->id)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and($scene->load($moved)->state)->toBe(AppointmentState::AwaitingCustomer)
-        ->and($scene->load($moved)->hold_extended_at)->toBeNull()
-        ->and($scene->load($original)->state)->toBe(AppointmentState::Agreed);
+    expect($scene->load($moved)->state)->toBe(AppointmentState::Released)
+        ->and($scene->load($moved)->end_reason?->value)->toBe('unconfirmed')
+        ->and($scene->load($original)->state)->toBe(AppointmentState::Agreed)
+        ->and($scene->proposals('question'))->toBe([])
+        ->and(array_slice($scene->changeTexts(), -1))->toBe([[$moved, 'Zákazník nový čas nepotvrdil, tak se uvolnil. Platí původní termín.']]);
+});
+
+it('otázka k přesunu bez odpovědi: začátkem původního termínu se přesun uvolní a otázka stáhne', function () {
+    $scene = Appointments::scene();
+    $original = $scene->agreed(Appointments::slot('2026-11-10 14:00'));
+    $moved = Appointments::id(Appointments::ok($scene->propose($scene->tradesman(), $original, Appointments::slot('2026-11-13 09:00'))));
+    $this->travelTo(Appointments::at('2026-11-10 12:00'));
+    Appointments::timers();
+    Appointments::timers();
+    runAppointmentConsumers();
+    $question = $scene->proposals('question')[0]->id;
+
+    $this->travelTo(Appointments::at('2026-11-10 14:00'));
+    Appointments::timers();
+    runAppointmentConsumers();
+    runAppointmentConsumers();
+
+    expect($scene->load($moved)->end_reason?->value)->toBe('unconfirmed')
+        ->and($scene->load($original)->state)->toBe(AppointmentState::Agreed)
+        ->and(Proposals::load($scene->company, $question)->status)->toBe(ProposalStatus::Withdrawn);
 });
 
 it('zákazník přes odkaz zruší domluvený termín: složka má větu pro řemeslníka, kód oznámení nezaloží', function () {

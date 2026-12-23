@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
  * (`unconfirmed`) a řemeslník dostane oznámení (dá mu ho myšlení, kód jen za podnět, který stráž zahodí
  * nebo sloučí do porady, #231). Kdy (zakladatel 3. 11. 2026, bod 7, a k review #185, kolo 2):
  * - po prodloužené lhůtě („Ještě počkat“), kterou počítá stejná definice jako u nabídky;
- * - jinak začátkem termínu, ať řemeslník neodpověděl, nebo odpoví pozdě.
+ * - jinak začátkem termínu, u přesunu nejpozději začátkem původního ({@see Appointment::awaitsAtMostUntil()}), ať řemeslník neodpověděl, nebo odpoví pozdě.
  * Druhá otázka nepřijde. Naplánuje ho uplynutí lhůty ({@see EscalateUnconfirmed}) a prodloužení.
  */
 final readonly class ReleaseUnconfirmed implements Timer
@@ -38,7 +38,7 @@ final readonly class ReleaseUnconfirmed implements Timer
     {
         return $appointment->hold_extended_at !== null && $appointment->hold_expires_at !== null
             ? $appointment->hold_expires_at
-            : $appointment->startsAt();
+            : $appointment->awaitsAtMostUntil();
     }
 
     /** @throws Rejection */

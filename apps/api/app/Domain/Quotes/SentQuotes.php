@@ -98,15 +98,30 @@ final class SentQuotes
      */
     public static function factsOfJob(string $jobId, LocalDate $today): array
     {
-        /** @var list<object{id: string, number: int, state: string, valid_until: string|null}> $rows */
-        $rows = self::withSentRevision($jobId)->toBase()
-            ->get(['quotes.id', 'sent.revision_no as number', 'quotes.state', 'sent.valid_until'])->all();
+        return self::factsOfJobs([$jobId], $today)[$jobId] ?? [];
+    }
 
-        return array_map(fn (object $row) => [
-            'id' => $row->id,
-            'number' => $row->number,
-            'state' => QuoteRevision::customerState($row->state, $row->valid_until === null ? null : LocalDate::fromString($row->valid_until), $today),
-        ], $rows);
+    /**
+     * {@see self::factsOfJob()} pro víc zakázek jedním dotazem, od nejstarší nabídky; zakázka bez odeslané nabídky chybí.
+     *
+     * @param  list<string>  $jobIds
+     * @return array<string, non-empty-list<array{id: string, number: int, state: string}>> podle ID zakázky
+     */
+    private static function factsOfJobs(array $jobIds, LocalDate $today): array
+    {
+        /** @var list<object{id: string, job_id: string, number: int, state: string, valid_until: string|null}> $rows */
+        $rows = self::sentRevisionOf(Quote::query()->whereIn('job_id', $jobIds))->toBase()
+            ->get(['quotes.id', 'quotes.job_id', 'sent.revision_no as number', 'quotes.state', 'sent.valid_until'])->all();
+        $facts = [];
+        foreach ($rows as $row) {
+            $facts[$row->job_id][] = [
+                'id' => $row->id,
+                'number' => $row->number,
+                'state' => QuoteRevision::customerState($row->state, $row->valid_until === null ? null : LocalDate::fromString($row->valid_until), $today),
+            ];
+        }
+
+        return $facts;
     }
 
     /**
@@ -117,12 +132,29 @@ final class SentQuotes
      */
     public static function acceptedOfJob(string $jobId): array
     {
-        /** @var array<string, string> $accepted */
-        $accepted = Quote::query()->where('job_id', $jobId)->where('state', Quote::ACCEPTED)->whereNotNull('accepted_revision_id')
-            ->orderBy('created_at')->orderBy('id')->pluck('accepted_revision_id', 'id')->all();
-        $revisions = $accepted === [] ? [] : QuoteRevision::query()->findMany(array_values($accepted))->keyBy('id')->all();
+        return self::acceptedOfJobs([$jobId])[$jobId] ?? [];
+    }
 
-        return array_filter(array_map(fn (string $revision) => $revisions[$revision] ?? null, $accepted));
+    /**
+     * {@see self::acceptedOfJob()} pro víc zakázek naráz (nabídky jedním dotazem, verze druhým).
+     *
+     * @param  list<string>  $jobIds
+     * @return array<string, array<string, QuoteRevision>> podle ID zakázky a nabídky
+     */
+    public static function acceptedOfJobs(array $jobIds): array
+    {
+        $quotes = Quote::query()->whereIn('job_id', $jobIds)->where('state', Quote::ACCEPTED)->whereNotNull('accepted_revision_id')
+            ->orderBy('created_at')->orderBy('id')->get(['id', 'job_id', 'accepted_revision_id']);
+        $revisions = $quotes->isEmpty() ? [] : QuoteRevision::query()->findMany($quotes->pluck('accepted_revision_id')->all())->keyBy('id')->all();
+        $accepted = [];
+        foreach ($quotes as $quote) {
+            $revision = $revisions[(string) $quote->accepted_revision_id] ?? null;
+            if ($revision !== null) {
+                $accepted[(string) $quote->job_id][$quote->id] = $revision;
+            }
+        }
+
+        return $accepted;
     }
 
     /**
@@ -133,13 +165,24 @@ final class SentQuotes
      */
     public static function newestOfJob(string $jobId, LocalDate $today): ?array
     {
-        $facts = self::factsOfJob($jobId, $today);
-        if ($facts === []) {
-            return null;
-        }
-        $newest = $facts[array_key_last($facts)];
+        return self::newestOfJobs([$jobId], $today)[$jobId] ?? null;
+    }
 
-        return ['state' => $newest['state'], 'revision' => self::latest($newest['id']) ?? throw new LogicException("Odeslaná nabídka {$newest['id']} nemá odeslanou verzi.")];
+    /**
+     * {@see self::newestOfJob()} pro víc zakázek naráz; zakázka bez odeslané nabídky ve výsledku není.
+     *
+     * @param  list<string>  $jobIds
+     * @return array<string, array{state: string, revision: QuoteRevision}> podle ID zakázky
+     */
+    public static function newestOfJobs(array $jobIds, LocalDate $today): array
+    {
+        $newest = array_map(fn (array $facts) => $facts[array_key_last($facts)], self::factsOfJobs($jobIds, $today));
+        $revisions = self::latestOf(array_column($newest, 'id'));
+
+        return array_map(fn (array $quote) => [
+            'state' => $quote['state'],
+            'revision' => $revisions[$quote['id']] ?? throw new LogicException("Odeslaná nabídka {$quote['id']} nemá odeslanou verzi."),
+        ], $newest);
     }
 
     /**

@@ -35,10 +35,10 @@ use Illuminate\Support\Collection;
 final readonly class CommandCards
 {
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string REPLACED = 'Starší kartu pro totéž jsem nahradila touto, withdraw_proposal už nevolej.';
+    public const string REPLACED = 'Starší kartu pro totéž nahradila tahle, withdraw_proposal už nevolej.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string DECIDED_MEANWHILE = 'Starší kartu pro totéž řemeslník mezitím vyřídil, novou jsem nezaložila. Ověř si, co teď platí, a navrhni znovu.';
+    public const string DECIDED_MEANWHILE = 'Starší kartu pro totéž řemeslník mezitím vyřídil, nová nevznikla. Ověř si, co teď platí, a navrhni znovu.';
 
     public function __construct(private Actions $actions, private Proposals $proposals) {}
 

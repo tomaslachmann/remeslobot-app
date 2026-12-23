@@ -16,7 +16,10 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Contacts\ContactQuestions;
 use Tests\Support\Jobs;
+use Tests\Support\Memories;
 use Tests\Support\People;
+use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
@@ -35,6 +38,7 @@ use Tests\Support\Rules;
  * | přesun termínu, který vznikne, zatímco výmaz čeká na původní termín | výmaz ho uvidí a uvolní |
  * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
  * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
+ * | zapomenutí paměti nebo ukončení dohody drží řádek a sahá na návrh člověka | výmaz na ně čeká bez zámku návrhu (žádný deadlock) |
  */
 
 uses(CleanDatabase::class);
@@ -197,6 +201,28 @@ it('výmaz počká na rozběhnuté ukončení dohody a dohodu smaže, konec zap�
         ->and($owner->table('rules')->where('id', $version->rule_id)->count())->toBe(0)
         ->and($owner->table('domain_events')->where('type', 'rule.ended')->count())->toBe(0);
 });
+
+it('výmaz nedrží návrhy člověka, dokud čeká na jeho paměť nebo dohodu: kdo je drží, na návrh dosáhne', function (string $table) {
+    [$company] = Companies::two();
+    $room = Proposals::room($company, '+420777000111');
+    $id = (string) Rooms::room($company, $room)->person_id;
+    $card = Proposals::question($company, $room);
+    $held = [
+        'memories' => fn (): string => Memories::id(Memories::remember($company, 'Má ráda kávu.', 'person', $id)),
+        'rules' => fn (): string => Rules::version($company, Rules::id(Rules::agree($company, 'tone', 'person', $id, 'Paní Horákové vykej.')))->rule_id,
+    ][$table]();
+
+    // Zapomenutí poznámky drží paměť a pak sahá na návrh, ze kterého vznikla; schválené ukončení dohody drží dohodu
+    // a pak se vyřizuje jeho návrh. Výmaz proto bere paměti a dohody před návrhy: obráceně by to byl deadlock, tady
+    // z něj `lock_timeout` dělá jistou chybu.
+    $results = erasureRace($company->id, $id, ['erase'], fn ($owner) => $owner->select("select id from {$table} where id = ? for update", [$held]), whileWaiting: function ($owner) use ($card): void {
+        $owner->statement("set local lock_timeout = '500ms'");
+        $owner->select('select id from proposals where id = ? for update', [$card]);
+    });
+
+    expect($results)->toBe([['outcome' => 'ok', 'code' => null, 'erased' => true]])
+        ->and(Proposals::load($company, $card)->erased_at)->not->toBeNull();
+})->with(['memories', 'rules']);
 
 it('adresa, název a dohoda zakázky souběžné s výmazem zákazníka počkají a odmítnou se', function () {
     [$company] = Companies::two();

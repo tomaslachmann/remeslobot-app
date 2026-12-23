@@ -1,5 +1,9 @@
 <?php
 
+use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\People\Person;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposal;
@@ -36,7 +40,17 @@ function envelopeBytes(PushMessage $message): int
     return strlen((string) json_encode(['title' => $message->title, 'body' => $message->body, 'actions' => $message->actions, 'data' => $message->data, 'key' => $message->collapseKey], JSON_UNESCAPED_UNICODE));
 }
 
-beforeEach(fn () => $this->since = CarbonImmutable::now()->subMinute());
+beforeEach(function () {
+    $this->since = CarbonImmutable::now()->subMinute();
+    // Parťák s jiným jménem než výchozím (#457); bez databáze, proto ne z firmy.
+    app()->instance(AssistantPersonas::class, new class implements AssistantPersonas
+    {
+        public function of(string $companyId): AssistantPersona
+        {
+            return new AssistantPersona('Tomáš', AssistantGender::Male, TradesmanAddress::Informal);
+        }
+    });
+});
 
 it('věc bez zákazníka a bez místnosti má vlastní klíč a neslučuje se s jinou', function () {
     $digest = app(PushDigest::class);
@@ -47,9 +61,9 @@ it('věc bez zákazníka a bez místnosti má vlastní klíč a neslučuje se s 
     $single = $digest->build([$one], $this->since, 'firma');
 
     expect($both->collapseKey)->toBe('digest:firma')
-        ->and($both->title)->toBe('Bára ti dává vědět')
+        ->and($both->title)->toBe('Tomáš ti dává vědět')
         ->and($single->collapseKey)->toBe('proposal:'.$one->proposal->id)
-        ->and($single->title)->toBe('Bára')
+        ->and($single->title)->toBe('Tomáš')
         ->and($digest->build([$two], $this->since, 'firma')->collapseKey)->not->toBe($single->collapseKey);
 });
 
@@ -74,7 +88,7 @@ it('několik desítek zákazníků je oznámení se třemi jmény a počtem dal�
     $message = app(PushDigest::class)->build($items, $this->since, 'firma');
 
     // Oznámení nečekají na rozhodnutí (#1822): nepočítají se do „Čeká na tebe“.
-    expect($message->title)->toBe('Bára ti dává vědět')
+    expect($message->title)->toBe('Tomáš ti dává vědět')
         ->and($message->body)->toBe('Zákazník číslo 1 (1), Zákazník číslo 2 (1), Zákazník číslo 3 (1) a další (37)')
         ->and(envelopeBytes($message))->toBeLessThan(1000);
 });

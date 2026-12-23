@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
+import type { RecordOrigin } from '@/drawer/records/row/recordOrigin';
 import { useJob } from '@/drawer/sections/jobs/detail/useJob';
 import { HandoverProtocolScreen } from '@/handover/HandoverProtocolScreen';
 import { handoverTexts as texts } from '@/handover/handoverTexts';
@@ -47,9 +48,9 @@ function JobBelow() {
 
 /**
  * Otevře protokol nad serverem, který drží jeho stav: čtení vrací, co na serveru je (`initial`, po podpisu
- * podepsaný), podpis odpovídá podle `sign`. Jinou odpověď na čtení dá `read`.
+ * podepsaný), podpis odpovídá podle `sign`. Jinou odpověď na čtení dá `read`; `origin` říká, odkud se protokol otevřel.
  */
-export async function open(sign: (request: Recorded) => SignReply | Promise<SignReply> = () => 'signed', initial: HandoverProtocol = draft, read?: () => Awaited<Reply>) {
+export async function open(sign: (request: Recorded) => SignReply | Promise<SignReply> = () => 'signed', initial: HandoverProtocol = draft, read?: () => Awaited<Reply>, origin?: RecordOrigin) {
   let stored = initial;
   const fake = fakeServices(async (request) => {
     if (request.path === JOB_PATH) return { status: 200, body: {} };
@@ -64,7 +65,7 @@ export async function open(sign: (request: Recorded) => SignReply | Promise<Sign
   const screen = await renderNative(
     <QueryClientProvider client={createQueryClient()}>
       <JobBelow />
-      <HandoverProtocolScreen companyId={COMPANY} protocolId={PROTOCOL} />
+      <HandoverProtocolScreen companyId={COMPANY} protocolId={PROTOCOL} origin={origin} />
     </QueryClientProvider>,
   );
   await settle();

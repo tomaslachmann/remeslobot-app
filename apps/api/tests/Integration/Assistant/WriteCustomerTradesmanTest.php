@@ -57,16 +57,15 @@ use Tests\Support\Rules;
 /*
  * `write_customer` v tahu řemeslníka (#1997 díl 2b) přes šev tahu se slepým falešným modelem. Zakladatel 13. 12. 2026:
  * „proc se bara SAMA nedoptala v sms na email ?“, „ano? to je clekem core feunkionalita báry proč by to neměla umět ?“;
- * 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“. Pokyn je odkaz na jeho zprávu tohoto tahu v `tradesman_message_ids`
- * (návrh #2064 díl 2), zákaz kontaktu
+ * 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“. Model odkaz na pokyn neposílá (#2064 D2),
+ * zákaz kontaktu
  * a „nikdy nezahajuj“ platí vždy (rozhodl orchestrátor 16. 12. 2026 po review #2051). Dohody jsou skutečné výchozí
  * dohody nové firmy (`Rules::messagesDefault`), žádné `GrantedAreas`.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | s odkazem na jeho zprávu tohoto tahu ve 21:00, zákazník má dnes 3 zahájené zprávy | zpráva s původem `tradesman` odejde hned; tah pokračuje odpovědí řemeslníkovi, oznámení nevznikne |
- * | bez odkazu ve 21:00 / nad denním stropem, dohoda „zeptej se“ / žádná, zákaz kontaktu / „nikdy nezahajuj“ | karta z téhož znění, nebo nic (`WriteCustomerApprovalTest`, #2072) |
- * | bez odkazu v okně zpráv pod stropem | zpráva s původem `assistant` odejde |
+ * | na jeho slova v okně zpráv, zákazník má dnes 3 zahájené zprávy | zpráva s původem `tradesman` odejde hned; tah pokračuje odpovědí řemeslníkovi, oznámení nevznikne |
+ * | ve 21:00, tah bez jeho slov nad denním stropem, dohoda „zeptej se“ / žádná, zákaz kontaktu / „nikdy nezahajuj“ | karta z téhož znění, nebo nic (`WriteCustomerApprovalTest`, #2072) |
  * | zákazník, který ještě nedostal nic | první volání dostane větu o představení (`OpeningBrief`), po přepsání jediný pozdrav |
  * | „mluvím jen já“ | odmítnuto (`SILENT`), nic neodejde |
  * | druhá zpráva témuž zákazníkovi v tahu, i ve stejné odpovědi modelu | odmítnuta (`ALREADY`), tah nekončí; jinému zákazníkovi odejde |
@@ -80,7 +79,7 @@ use Tests\Support\Rules;
  * | obnovený tah po zařazení | `SENT`, tah nekončí, druhá zpráva nevznikne |
  * | představení, pak nález kontroly | odmítnutí cesty pokus nespotřebuje, po nálezu zbývá ještě jeden pokus |
  * | dva noví zákazníci v jednom tahu | každý po představení dostane svou zprávu |
- * | Hlídač s `person_id` jiného člověka a odkazem na zprávu řemeslníka | argument cíle ani pokyn nebere, píše zákazníkovi subjektu tahu s původem `assistant` |
+ * | Hlídač s `person_id` jiného člověka, řemeslník Báře právě psal | argument cíle ani pokyn nebere, píše zákazníkovi subjektu tahu s původem `assistant` |
  */
 
 uses(CleanDatabase::class);
@@ -115,8 +114,7 @@ function wctNovakova(Appointments $scene, string $name = 'Jana Nováková', stri
 }
 
 /**
- * Volání `write_customer` Nováková jménem, na pokyn řemeslníka (odkaz na jeho poslední zprávu, která je až v čase volání);
- * `$input` přepíše nebo doplní argumenty.
+ * Volání `write_customer` Nováková jménem; `$input` přepíše nebo doplní argumenty.
  *
  * @param  array<string, mixed>  $input
  * @return Closure(Prompt): Reply
@@ -126,12 +124,10 @@ function wctWrite(string $id = 'call_write', array $input = []): Closure
     return fn (Prompt $prompt): Reply => Reply::withToolCall(WriteCustomerTool::NAME, wctInput($input), id: $id);
 }
 
-/** Argumenty volání s odkazem na poslední zprávu řemeslníka scény testu. @param array<string, mixed> $input @return array<string, mixed> */
+/** Argumenty volání, `null` argument odebere. @param array<string, mixed> $input @return array<string, mixed> */
 function wctInput(array $input = []): array
 {
-    $said = TradesmanTurns::lastSaid(test()->scene);
-
-    return array_filter([...['name' => 'Jana Nováková', 'text' => WCT_TEXT, 'topic' => 'messages', TradesmanWriting::MESSAGE_IDS => $said === '' ? null : [$said]], ...$input], fn (mixed $value) => $value !== null);
+    return array_filter(['name' => 'Jana Nováková', 'text' => WCT_TEXT, 'topic' => 'messages', ...$input], fn (mixed $value) => $value !== null);
 }
 
 /** Řemeslník napíše pokyn a model odpoví `$replies`; vrátí model. @param list<Reply|Closure(Prompt): Reply> $replies */
@@ -178,18 +174,18 @@ function wctMine(Appointments $scene, string $room, InitiatedBy $origin): array
     return array_values(array_filter(Outbound::outgoing($scene->company, $room), fn (RoomMessage $message) => $message->initiated_by === $origin && $message->template === null));
 }
 
-it('na pokyn ve 21:00 nad denním stropem: zpráva odejde hned s původem řemeslníka, tah pokračuje odpovědí řemeslníkovi', function () {
+it('na jeho slova v okně zpráv nad denním stropem: zpráva odejde hned s původem řemeslníka, tah pokračuje odpovědí řemeslníkovi', function () {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
     foreach (range(1, 2) as $ignored) {
         Outbound::send($this->scene->company, $novakova['room'], new ReminderTemplate, InitiatedBy::Assistant);
     }
     Outbound::dispatch('2026-11-09 10:10');
-    Outbound::at('2026-11-09 21:00');
+    Outbound::at('2026-11-09 11:00');
 
     $model = wctAsk($this->scene, [wctWrite(), ReplyTurns::checkPasses(), Reply::withText(WCT_ANSWER)]);
     $mine = wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman);
-    Outbound::dispatch('2026-11-09 21:05');
+    Outbound::dispatch('2026-11-09 11:05');
 
     expect(ReplyTurns::results($model))->toBe([[wctSent(), false]])
         ->and($mine)->toHaveCount(1)
@@ -197,20 +193,6 @@ it('na pokyn ve 21:00 nad denním stropem: zpráva odejde hned s původem řemes
         ->and(Outbound::message($this->scene->company, $mine[0]->id))->status->toBe(OutboundStatus::Sent)->body->toBe(WCT_TEXT)
         ->and(wctAnswer($this->scene))->toBe(WCT_ANSWER)
         ->and(Outbound::proposals($this->scene->company))->toBe([]);
-});
-
-it('bez pokynu v okně zpráv pod stropem: doptání odejde s původem asistenta', function () {
-    Rules::messagesDefault($this->scene->company);
-    $novakova = wctNovakova($this->scene);
-
-    $model = wctAsk($this->scene, [wctWrite(input: [TradesmanWriting::MESSAGE_IDS => null]), ReplyTurns::checkPasses(), Reply::withText(WCT_ANSWER)]);
-    $mine = wctMine($this->scene, $novakova['room'], InitiatedBy::Assistant);
-    expect($mine)->toHaveCount(1);
-    Outbound::dispatch('2026-11-09 10:20');
-
-    expect(ReplyTurns::results($model))->toBe([[wctSent(), false]])
-        ->and(Outbound::message($this->scene->company, $mine[0]->id))->status->toBe(OutboundStatus::Sent)
-        ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([]);
 });
 
 it('zákazník, který ještě nic nedostal: Bára dostane větu o představení a zákazník jediný pozdrav', function () {
@@ -448,7 +430,7 @@ it('obnovený tah po zařazení: výsledek SENT, tah nekončí a druhá zpráva 
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toHaveCount(1);
 });
 
-it('Hlídač argumenty cíle ani pokyn nebere: s person_id jiného člověka a odkazem na zprávu řemeslníka píše zákazníkovi subjektu z vlastní iniciativy', function () {
+it('Hlídač argumenty cíle ani pokyn nebere: s person_id jiného člověka po zprávě řemeslníka píše zákazníkovi subjektu z vlastní iniciativy', function () {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
     $dvorak = People::create($this->scene->company, 'Petr Dvořák', '+420602555666');
@@ -457,9 +439,7 @@ it('Hlídač argumenty cíle ani pokyn nebere: s person_id jiného člověka a o
     CompanyActions::run($company, new RecordCue('room', $novakova['room'], CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
     // Řemeslník Báře psal; Hlídač jeho zprávu jako pokyn nebere.
     Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Ozvi se Novákové.']);
-    $said = TradesmanTurns::lastSaid($this->scene);
-    BlindFake::knows($said, 'zpráva řemeslníka z přípravy testu; test hlídá, že ji Hlídač jako pokyn nebere');
-    FakeModel::swap([Reply::withToolCall(WriteCustomerTool::NAME, ['text' => WCT_TEXT, 'topic' => 'messages', 'person_id' => $dvorak, TradesmanWriting::MESSAGE_IDS => [$said]], id: 'call_write'), ReplyTurns::checkPasses()]);
+    FakeModel::swap([Reply::withToolCall(WriteCustomerTool::NAME, ['text' => WCT_TEXT, 'topic' => 'messages', 'person_id' => $dvorak], id: 'call_write'), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $novakova['room'], AssistantMode::Watcher);
 

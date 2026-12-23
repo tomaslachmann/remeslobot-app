@@ -11,6 +11,9 @@ return [
     // Nejvýš tolik shod vrátí hledání jménem; víc ťukacích možností seznámení nenabídne.
     'search_limit' => (int) env('BUSINESS_REGISTER_SEARCH_LIMIT', 10),
 
+    // Nová živnost (#209): tolik dní od potvrzení ručně řečených údajů s IČO se firma denně znovu hledá v registru.
+    'recheck_days' => (int) env('BUSINESS_REGISTER_RECHECK_DAYS', 90),
+
     'ares' => [
         'base_url' => env('ARES_BASE_URL', 'https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/'),
         // Sekundy. Hledání běží v požadavku řemeslníka, takže pomalý registr má rychle uvolnit

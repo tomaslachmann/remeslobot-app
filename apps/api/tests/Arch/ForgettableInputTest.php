@@ -18,6 +18,13 @@ use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\EditPaper;
+use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\People\Actions\CreatePerson;
+use App\Domain\People\Actions\NamePerson;
+use App\Domain\People\Actions\RecordPersonNameForms;
+use App\Domain\People\Actions\RecordUnverifiedContact;
+use App\Domain\People\Actions\RemovePersonIdentifier;
+use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
@@ -35,7 +42,7 @@ use Tests\Support\Arch\ActionTypes;
  * a v review, stejně jako modul, který vyprázdnění volá.
  */
 test('vstup příkazu jde vyprázdnit jen u schváleného seznamu akcí', function () {
-    $approved = [RememberMemory::class, SyncContacts::class, SetContactPrivacy::class, ResolveContactConflict::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class];
+    $approved = [RememberMemory::class, SyncContacts::class, SetContactPrivacy::class, ResolveContactConflict::class];
     $forgettable = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, ForgettableInput::class, true)));
 
     expect($forgettable)->toEqualCanonicalizing($approved);
@@ -52,7 +59,11 @@ test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného sezna
 
 // Užší redakce při výmazu člověka (#1570): akce sama jmenuje pole s osobními údaji, ostatní pole vstupu zůstávají.
 test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', function () {
-    $approved = [AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class, CreatePaper::class, EditPaper::class];
+    $approved = [
+        AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class,
+        AddPersonIdentifier::class, CreatePerson::class, NamePerson::class, RecordPersonNameForms::class, RecordUnverifiedContact::class, RemovePersonIdentifier::class,
+        ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class, CreatePaper::class, EditPaper::class,
+    ];
     $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
 
     expect($personal)->toEqualCanonicalizing($approved);
@@ -62,9 +73,9 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
     }
 });
 
-arch('vstup příkazu vyprazdňuje jen záznam příkazů a modul paměti, kontaktů, zakázek a krok výmazu návrhů')
+arch('vstup příkazu vyprazdňuje jen záznam příkazů a modul paměti, kontaktů, zakázek a lidí a krok výmazu návrhů')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\Proposals\PersonErasure', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Proposals\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
@@ -91,7 +102,7 @@ const TEXT_WITHOUT_PERSON = [
         // Důvod skládá kód ze stálých vět a názvu kanálu.
         'Rooms\Outbound\RefuseOutbound' => ['code', 'reason'],
         'Rules\AgreeRule' => ['kind', 'scopeType', 'origin'], 'Steps\RecordStep' => ['deferredCommand'],
-        'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
+        'Subscriptions\RecordFailedPayment' => ['gateway'], 'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
     ],
     'otisk, klíč, odkaz na záznam nebo verze programu' => [
         'Assistant\Modes\Watcher\Cues\RecordCue' => ['sourceRef'], 'Conversation\KeepChangeSentence' => ['fingerprint'],
@@ -116,7 +127,7 @@ const TEXT_WITHOUT_PERSON = [
         'Demo\Calendar\RecordDemoCalendar' => ['busyFrom', 'busyTo', 'absenceFirstDay', 'absenceReturnDate'],
         'Documents\RecordManualPayment' => ['toldAt'], 'Rooms\Outbound\RequeueJudgedMessage' => ['seenAt'],
         'Rooms\Outbound\Settings\SetInitiationWindow' => ['week'],
-        'Subscriptions\RecordPeriodPayment' => ['paidAt'],
+        'Subscriptions\RecordFailedPayment' => ['failedAt'], 'Subscriptions\RecordPeriodPayment' => ['paidAt'],
     ],
     'údaj firmy, jejího člena, dodavatele nebo ceníku, ne zákazníka' => [
         'Company\AddBankAccount' => ['accountNumber', 'approvedMessage'], 'Company\AddMember' => ['role'], 'Company\ChooseAssistantPair' => ['pair'],
@@ -124,7 +135,7 @@ const TEXT_WITHOUT_PERSON = [
         'Company\CreateCompany' => ['slug', 'name', 'phoneRegion'], 'Company\RemoveBankAccount' => ['approvedMessage'], 'Company\RenameCompany' => ['name'],
         'Company\SetDefaultBankAccount' => ['approvedMessage'], 'Company\SetHomeBase' => ['homeBase'], 'Company\SetPhoneRegion' => ['region'],
         'Company\SetPriceBasis' => ['priceBasis', 'approvedMessage'], 'Company\SetTradeAndRegion' => ['trade', 'region'],
-        'Company\SetTradesmanSalutation' => ['salutation'], 'Company\SwitchReducedMode' => ['reason', 'reasonSince', 'month'],
+        'Company\SetTradesmanSalutation' => ['salutation'], 'Company\SwitchReducedMode' => ['reason', 'reasonSince', 'month', 'to'],
         'Costs\ClarifyCost' => ['supplier'], 'Costs\RecordCost' => ['supplier'], 'Costs\RecordReceiptLines' => ['lines'],
         'PriceList\AddPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\ChangePriceListItemPrice' => ['approvedMessage'],
         'PriceList\ConfirmPriceListItem' => ['vatCode', 'approvedMessage'], 'PriceList\ConfirmPriceListItems' => ['items', 'approvedMessage'],
@@ -152,9 +163,6 @@ const TEXT_TO_REDACT = [
     'HandoverProtocols\DraftHandoverProtocol' => ['content'], 'HandoverProtocols\EditHandoverProtocol' => ['work', 'reservations'],
     'HandoverProtocols\SignHandoverProtocol' => ['reservations'],
     'Notebook\AddNotebookEntry' => ['list', 'text'],
-    'People\AddPersonIdentifier' => ['value'], 'People\CreatePerson' => ['displayName', 'identifiers', 'forms'], 'People\NamePerson' => ['displayName', 'forms', 'vocative'],
-    'People\RecordPersonNameForms' => ['forms'], 'People\RecordUnverifiedContact' => ['name', 'contacts'], 'People\RemovePersonIdentifier' => ['value'],
-    'People\ResolveSender' => ['value'],
     'PriceList\RecordPricePhoto' => ['reading'],
     'Proposals\AnswerSignedProposal' => ['answer'], 'Proposals\ReplaceEditedCard' => ['withdrawal', 'replacement'],
     'Proposals\SupersedeProposal' => ['replacement'], 'Proposals\WithdrawProposal' => ['withdrawal'],

@@ -30,8 +30,9 @@ use Illuminate\Support\Str;
  * uživatel, jemuž rozhovor patří. Vstupy jsou záznamy, které napsal řemeslník (podle autora druhu
  * záznamu, ne podle jména druhu), a výsledky karet od systému, které tah spouštějí ({@see SystemInput}, #1820), v pořadí `seq`; tah jich najednou vezme nejvýš
  * {@see self::INPUT_LIMIT} nejstarších nezodpovězených (na začátku i při každém dobrání za běhu).
- * Kanály místnosti (`$sources`) se rozhovoru netýkají. Zprávy řemeslníka ve vstupech i v historii nesou `id`, aby
- * se o ně mohla opřít zpráva zákazníkovi z jeho diktátu (tvrzení `tradesman_said`, #181).
+ * Kanály místnosti (`$sources`) se rozhovoru netýkají. Zprávy řemeslníka ve vstupech i v historii nesou `id`;
+ * oporu zprávy zákazníkovi z jeho slov už z něj model neskládá, dodává ji server z téhož okna ({@see self::seenUntil()}, #2064 D2).
+ * TODO(#2064): krok 2 rozhodne, jestli `id` u jeho zpráv model ještě potřebuje.
  *
  * Čte v `UserContext` vlastníka rozhovoru (RLS `company_user_owner`) a ve firmě z
  * `CompanyContext::run()` volajícího.
@@ -80,11 +81,7 @@ final readonly class ConversationTurnSubject implements TurnSubject
 
         return UserContext::run($subjectId, function () use ($subjectId, $afterId, $untilId, $resume): TurnInputs {
             $tradesman = $this->kinds->writtenBy(EntryAuthor::Tradesman);
-            $query = ConversationEntry::query()->where(fn (Builder $inputs) => $inputs->whereIn('kind', $tradesman)->orWhere(
-                fn (Builder $system) => $system->whereIn('kind', $this->kinds->systemInputs())->whereJsonContains('body', [SystemInput::STARTS_TURN => true]),
-            ))->orderBy('seq');
-            $this->bound($query, '>', $afterId);
-            $this->bound($query, '<=', $untilId);
+            $query = $this->taken($afterId, $untilId);
 
             // Rozsah založeného tahu (`$resume`) se čte celý: za běhu mohl dávku přerůst (#844) a oříznutí by ubralo nejnovější vstup.
             if (! $resume) {
@@ -169,6 +166,27 @@ final readonly class ConversationTurnSubject implements TurnSubject
     }
 
     /**
+     * Co z rozhovoru tah zná, od nejstaršího: okno historie, které dostal před svým prvním vstupem ({@see slice()}),
+     * a všechny záznamy od prvního vstupu po poslední, který vzal (po `$afterId` do `$untilId` včetně), i ty, které vstupem
+     * nejsou (výsledek karty, který tah nespouští). Jediný výřez pro tah i pro oporu zprávy zákazníkovi z jeho slov
+     * (`TradesmanSaid`, #2064 D2), ať kontrola nedostane jiné okno než Bára. Tah bez vstupu nic. Čte v rozhovoru
+     * uživatele z kontextu volajícího.
+     *
+     * @return list<ConversationEntry>
+     */
+    public function seenUntil(?string $afterId, ?string $untilId): array
+    {
+        $first = $untilId === null ? null : $this->taken($afterId, $untilId)->value('seq');
+        if (! is_int($first)) {
+            return [];
+        }
+        $since = ConversationEntry::query()->where('user_id', UserContext::active())->where('seq', '>=', $first)->orderBy('seq');
+        $this->bound($since, '<=', $untilId);
+
+        return [...$this->slice($first)[1]->entries, ...array_values($since->get()->all())];
+    }
+
+    /**
      * Shrnutí a záznamy po něm, bez něj poslední záznamy. Doslova má Bára vždy aspoň okno
      * {@see self::HISTORY_LIMIT}, i když se kryje s poznámkami: čísla a časy v poznámkách nejsou.
      * Shrnutí, které sahá za první vstup tahu (tah se obnovil pozdě), se nepoužije: mluvilo by
@@ -230,6 +248,22 @@ final readonly class ConversationTurnSubject implements TurnSubject
     public function proposalSubject(): string
     {
         return ConversationSubject::NAME;
+    }
+
+    /**
+     * Vstupy rozhovoru po `$afterId` do `$untilId` (včetně) v pořadí `seq`: co napsal řemeslník a výsledky karet, které tah spouštějí.
+     *
+     * @return Builder<ConversationEntry>
+     */
+    private function taken(?string $afterId, ?string $untilId): Builder
+    {
+        $query = ConversationEntry::query()->where(fn (Builder $inputs) => $inputs->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Tradesman))->orWhere(
+            fn (Builder $system) => $system->whereIn('kind', $this->kinds->systemInputs())->whereJsonContains('body', [SystemInput::STARTS_TURN => true]),
+        ))->orderBy('seq');
+        $this->bound($query, '>', $afterId);
+        $this->bound($query, '<=', $untilId);
+
+        return $query;
     }
 
     /** @param  Builder<ConversationEntry>  $query */

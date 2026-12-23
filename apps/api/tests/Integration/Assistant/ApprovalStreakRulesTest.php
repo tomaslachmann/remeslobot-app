@@ -24,6 +24,7 @@ use Tests\Support\Rules;
  * | 60 karet jiné oblasti (schválených jím i dohodou) po pěti fakturách | řada faktur zůstane: strop je v oblasti zvlášť a karty schválené dohodou do něj nepatří |
  * | stažená karta, její náhrada a pět dalších schválení | řada 5: opravená je jen náhrada, ne karty po ní |
  * | dohoda jen pro jednoho zákazníka nastavená a zrušená | jeho starší schválení se přeskočí, řadu firmy neutne; zamítnutí ji utne dál |
+ * | pět schválení o jednom zákazníkovi / rozdělených mezi dva | řada firmy i jeho vlastní / jen řada firmy |
  */
 
 uses(CleanDatabase::class);
@@ -50,6 +51,16 @@ it('strop šedesáti rozhodnutí je v každé oblasti zvlášť a karty schvále
     }
     expect(($this->streaks)())->toEqualCanonicalizing($expected);
 })->with(['termíny schválila dohoda' => [true, [['money', 'company', 5]]], 'termíny schválil sám' => [false, [['money', 'company', 5], ['appointments', 'company', 60]]]]);
+
+it('řada pro jednoho zákazníka se počítá zvlášť: pět schválení rozdělených mezi dva dá jen řadu firmy', function (int $first, array $expected) {
+    $company = $this->scene->company;
+    AreaStepCards::decided($company, $this->scene->workerId, $this->room, 'money', array_fill(0, $first, 'approve'), $this->scene->customerId);
+    if ($first < 5) {
+        AreaStepCards::decided($company, $this->scene->workerId, $this->room, 'money', array_fill(0, 5 - $first, 'approve'), $this->scene->otherCustomer()->customerId);
+    }
+
+    expect(($this->streaks)())->toEqualCanonicalizing($expected);
+})->with(['všech pět o jednom' => [5, [['money', 'company', 5], ['money', 'person', 5]]], 'tři a dvě' => [3, [['money', 'company', 5]]]]);
 
 it('po opravě návrhu není „beze změny“ jen karta, která staženou nahradila, ne karty po ní', function () {
     $company = $this->scene->company;

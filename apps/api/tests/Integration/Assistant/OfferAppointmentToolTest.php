@@ -86,7 +86,7 @@ function askedTurn(mixed $test, array $input = [], bool|Reply $checked = true, s
     $call = fn () => Reply::withToolCall(OfferAppointmentTool::NAME, [
         'said' => 'zeptej se jí', 'job_id' => $test->scene->jobId, 'kind' => 'survey',
         'parts' => [['date' => '2026-11-11', 'from_time' => '09:00', 'to_time' => null]],
-        'text' => OFFER_DRAFT, 'claims' => TradesmanTurns::saidClaims($test->scene), ...$input,
+        'text' => OFFER_DRAFT, ...$input,
     ], id: 'call_offer');
     $check = $checked === true ? ReplyTurns::checkPasses() : $checked;
     $model = TradesmanTurns::ask($test->scene, $text, [$call, ...($check instanceof Reply ? [$check] : []), Reply::withText('Máš to na kartě.')]);

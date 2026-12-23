@@ -5,6 +5,7 @@ namespace App\Domain\People\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -23,7 +24,7 @@ use App\Domain\People\Person;
  * Výsledek jmenuje starý a nový stav, aby řemeslník záměnu poznal hned. Nese osobní údaje, u člověka
  * bez jména i telefon nebo e-mail (ADR 0040).
  */
-final readonly class NamePerson implements Action, CustomerNever, FreeForUser
+final readonly class NamePerson implements Action, CustomerNever, FreeForUser, PersonalInput
 {
     /**
      * @param  array<array-key, mixed>  $forms  {@see NameForms::toArray()}; tvar ověří akce
@@ -32,9 +33,13 @@ final readonly class NamePerson implements Action, CustomerNever, FreeForUser
         public string $personId,
         public ?string $displayName,
         public array $forms,
-        // TODO(#1570): vstup akce (`action_invocations.input`) nese oslovení; redakce vstupů po výmazu ho musí vyprázdnit.
         public ?string $vocative = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['displayName', 'forms', 'vocative'];
+    }
 
     /**
      * @throws Rejection
@@ -66,7 +71,7 @@ final readonly class NamePerson implements Action, CustomerNever, FreeForUser
         $context->record(PersonNameFormsRecorded::class, $person->id);
         AggregateVersion::advance($person, $person->version);
 
-        // TODO(#296): redakce výsledku vyprázdní celé `before` a `after`, nesou jméno i identifikátor (ADR 0040).
+        // Výmaz člověka vyprázdní i `before` a `after` ve výsledku (`PeopleErasureStep`).
         return ['version' => $person->version, 'before' => $before, 'after' => self::described($person), 'vocative_dropped' => $confirmed !== null && $vocative === null && $person->vocative === null];
     }
 

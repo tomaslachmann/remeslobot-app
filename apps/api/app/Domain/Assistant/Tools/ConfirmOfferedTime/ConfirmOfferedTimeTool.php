@@ -51,6 +51,7 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
     public const string NAME = 'confirm_offered_time';
 
     private const string DESCRIPTION = 'Zavolej, když zákazník jasně řekl ano času, který teď čeká na zákazníka: času, který mu nabídl řemeslník (třeba čas, který jsi mu nabídla po potvrzení řemeslníka), nebo času, který jsi mu sama nabídla, když ti to dohoda o termínech dovoluje. '
+        .'Časy, které teď čekají na zákazníka, máš v místnosti v `offered_times`; jako starts_at dej starts_at první části toho, ke kterému řekl ano. '
         .'Termín za zákazníka potvrdíš, je pak domluvený a řemeslník dostane zprávu. '
         .'Když zákazník váhá, ptá se, chce jiný čas, nebo souhlas není jasný, nevolej ho. Podržení, které čeká na řemeslníka, tím nepotvrdíš.';
 

@@ -85,7 +85,7 @@ function cancelledTime(): string
 function cancelTurn(mixed $test, string $id, array $input = [], bool $checked = true, string $text = 'Nováka ve středu zruš, nestihnu to.'): array
 {
     $call = fn () => Reply::withToolCall(CancelAppointmentTool::NAME, [
-        'said' => 'zruš', 'appointment_id' => $id, 'text' => CANCEL_DRAFT, 'claims' => TradesmanTurns::saidClaims($test->scene), ...$input,
+        'said' => 'zruš', 'appointment_id' => $id, 'text' => CANCEL_DRAFT, ...$input,
     ], id: 'call_cancel');
     $model = TradesmanTurns::ask($test->scene, $text, [$call, ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Hotovo.')]);
     [[$result, $error]] = ReplyTurns::results($model);

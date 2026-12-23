@@ -23,7 +23,7 @@ type Story = StoryObj<typeof meta>;
  * s tlačítky Apple a Google je v příběhu „Přihlášení / Uvítání“ (`signIn/welcome`), vrstva
  * `ui` přihlášení nezná.
  */
-export const Uvitani: Story = {
+export const Welcome: Story = {
   name: 'Uvítání',
   args: { heading: 'display' },
   render: (args) => (
@@ -40,7 +40,8 @@ export const Uvitani: Story = {
 };
 
 /** Krok registrace (14a) s chybou pod obsahem. */
-export const Krok: Story = {
+export const Step: Story = {
+  name: 'Krok',
   args: {
     heading: 'step',
     title: 'Zadej kód z SMS',
@@ -51,4 +52,4 @@ export const Krok: Story = {
 };
 
 /** Čekání na data ze serveru. */
-export const Nacitani: Story = { name: 'Načítání', render: () => <Loading /> };
+export const LoadingState: Story = { name: 'Načítání', render: () => <Loading /> };

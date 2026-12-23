@@ -142,6 +142,7 @@ Route::middleware('user')->group(function () {
             ->name('companies.drawer.days.show');
         // Přihrádka Co udělala Bára (#291): deník kroků parťáka.
         Route::get('/companies/{company}/drawer/steps', [DrawerStepsController::class, 'index'])->whereUuid('company')->name('companies.drawer.steps.index');
+        Route::get('/companies/{company}/drawer/steps/silence', [DrawerStepsController::class, 'silence'])->whereUuid('company')->name('companies.drawer.steps.silence');
         // Vrácení kroku deníku (#1549): kroky nákladů; zpráva zákazníkovi se vrací v místnosti.
         Route::post('/companies/{company}/drawer/steps/{step}/undo', [DrawerStepsController::class, 'undo'])->whereUuid(['company', 'step'])
             ->middleware('idempotent')->name('companies.drawer.steps.undo');

@@ -10,7 +10,7 @@ return [
     'kinds' => [
         'notifications' => [
             'to' => 'k oznámením',
-            'sees' => 'Tak ti pošlu upozornění do telefonu. Z telefonu nic nevidím.',
+            'sees' => 'Budu ti posílat upozornění do telefonu. Z telefonu nic nevidím.',
         ],
         'calendar' => [
             'to' => 'ke kalendáři',

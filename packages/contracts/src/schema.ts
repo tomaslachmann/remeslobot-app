@@ -963,7 +963,8 @@ export interface paths {
          *     náklady a „zbývá na práci“ v haléřích CZK (`remaining_hellers` záporné, když náklady převyšují vyfakturované),
          *     `basis` je základ (`without_vat` u plátce DPH, `with_vat` u neplátce), `nothing_invoiced` příznak, že nic nevyfakturováno,
          *     `complete` a `gaps` neúplné podklady, `other_currencies` náklady v jiných měnách zvlášť. Přehled je pro řemeslníka, ne pro daně.
-         *     `money` (jen vlastník, jinak `null`) je naposledy založená z odeslaných nabídek a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH.
+         *     `money` (jen vlastník, jinak `null`) je nabídka a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH. Nabídka je součet přijatých
+         *     nabídek zakázky se stavem `accepted` (`address` vede na naposledy založenou z nich); když žádná přijatá není, naposledy založená z odeslaných.
          *     `handover_protocol` je předávací protokol k podpisu, jinak naposledy podepsaný; `null`, když zakázka žádný nemá.
          *     Zakázka jiné firmy je 404.
          */

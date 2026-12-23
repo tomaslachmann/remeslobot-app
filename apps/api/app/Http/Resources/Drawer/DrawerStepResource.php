@@ -8,6 +8,7 @@ use App\Domain\Costs\Text\CostText;
 use App\Domain\Drawer\Sections\StepLog\StepLogEntry;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rules\AreaGrants;
 use App\Domain\Steps\StepChange;
 use App\Domain\Steps\StepKind;
 use App\Http\Resources\Rooms\RoomResource;
@@ -165,11 +166,13 @@ final class DrawerStepResource extends JsonResource
     /**
      * Uložené povolení kroku, jen když je celé.
      *
-     * @return array{area: string, for: string}|null
+     * @return array{area: string, for: 'customer'|'everyone'}|null
      */
     private function allowed(mixed $stored): ?array
     {
-        return is_array($stored) && is_string($stored['area'] ?? null) && is_string($stored['for'] ?? null) ? ['area' => $stored['area'], 'for' => $stored['for']] : null;
+        [$area, $for] = is_array($stored) ? [$stored['area'] ?? null, $stored['for'] ?? null] : [null, null];
+
+        return is_string($area) && ($for === AreaGrants::CUSTOMER || $for === AreaGrants::EVERYONE) ? ['area' => $area, 'for' => $for] : null;
     }
 
     /**

@@ -10,8 +10,6 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
-use App\Domain\Proposals\Types\Question\AskedDespiteAgreement;
-use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
 use App\Support\Memo\ScopedMemo;
@@ -25,7 +23,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Volbu má jen odpověď, po které karta provede příkaz s oblastí. Oblast a zákazníka říká {@see CardConcern}: povolení
  * dostane zákazník, na kterého míří úkon, ne místnost karty. Volbu nemá karta, jejíž úkony míří na víc zákazníků nebo na
- * jiného, než u kterého čeká, ani otázka, na kterou se Bára ptá i s dohodou ({@see AskedDespiteAgreement}). Pro koho
+ * jiného, než u kterého čeká, ani otázka, na kterou se Bára ptá i s dohodou (srážka). Pro koho
  * povolit jde, říkají dohody ({@see AreaGrants}). Karta, která chce podpis zařízení, volbu nemá nikdy (zakladatel
  * 5. 11. 2026: „Peníze jen v nastavení (Recommended)“). Volby jsou jen ve výpisu pro aplikaci, Bára je nevidí a za uživatele je poslat nemůže.
  */
@@ -35,7 +33,7 @@ final readonly class CardAllowances
 
     private const string FOR = 'for';
 
-    public function __construct(private QuestionContents $contents, private AreaGrants $grants, private ProposalSubjects $subjects) {}
+    public function __construct(private AreaGrants $grants, private ProposalSubjects $subjects) {}
 
     /**
      * Odpovědi karty `$proposal`, která čeká u zákazníka `$personId`, rozšířené o volby s povolením, za ostatními. Dohody
@@ -103,7 +101,7 @@ final readonly class CardAllowances
      */
     private function target(Proposal $proposal, array $answer, ?string $ofCard): ?array
     {
-        if ($proposal->requires_signature || $this->contents->tryOf($proposal->payload) instanceof AskedDespiteAgreement) {
+        if ($proposal->requires_signature) {
             return null;
         }
         try {

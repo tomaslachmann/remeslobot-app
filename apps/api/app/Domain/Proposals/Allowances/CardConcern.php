@@ -28,7 +28,8 @@ final readonly class CardConcern
     private function __construct(public string $area, public ?string $topic, private array $actions) {}
 
     /**
-     * Oblast karty po odpovědi `$answer`; `null`, když po ní karta příkaz s jedinou oblastí neprovede.
+     * Oblast karty po odpovědi `$answer`; `null`, když po ní karta příkaz s jedinou oblastí neprovede, nebo se na ni Bára
+     * ptá i s dohodou ({@see CommandCall::$askedDespiteAgreement}).
      *
      * @param  array<string, mixed>  $answer  přijatá odpověď ve tvaru, jak by se uložila
      *
@@ -37,6 +38,9 @@ final readonly class CardConcern
     public static function of(Proposal $proposal, array $answer): ?self
     {
         [$command, $call] = self::settled($proposal, $answer);
+        if ($call?->askedDespiteAgreement === true) {
+            return null;
+        }
         if ($command instanceof OffersAutonomy && $call !== null) {
             $offered = $command->offeredAutonomy($call->input);
 

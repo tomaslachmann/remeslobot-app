@@ -52,6 +52,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
+use Tests\Support\Proposals\FixedTurnOrigins;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
@@ -430,6 +431,7 @@ it('dvě karty potvrzené zároveň s týmž povolením projdou obě a dohoda je
 
 it('v noci jde povolení dát i s volbou „Ráno v …“', function () {
     Outbound::at('2026-11-09 23:00');
+    FixedTurnOrigins::allow(InitiatedBy::Tradesman);
     $card = allowMessageCard($this);
     $morning = ['decision' => 'approve', 'morning' => true, 'allow' => ['area' => 'messages', 'for' => 'customer']];
     expect(allowOffered($this, $card))->toHaveCount(4)->toContain($morning);

@@ -30,6 +30,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Contacts\ContactQuestions;
+use Tests\Support\Contacts\ContactsGrant;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Memories;
 
@@ -188,23 +189,29 @@ it('u kontaktů Bára ví jen o změně přístupu včetně prvního importu; b�
         $version = ($this->send)('PUT', 'contacts', ['access' => $access, 'added' => $added, 'removed' => $removed, 'version' => $version, 'reset' => $reset])->assertOk()->json('version');
     };
 
+    // Povolení přístupu je vlastní záznam, tady jde jen o záznamy synchronizace.
+    ContactsGrant::give($this->company, $this->scene->workerId);
+    Turns::drainEvents();
+    $before = ($this->recorded)();
+
     $sync('none', []);
     $sync('all', $hashes);
     $sync('all', [hash('sha256', 'd')]);
     $sync('all', [], [$hashes[0]]);
     $sync('all', $hashes, reset: true);
     ($this->send)('PUT', 'contacts', ['access' => 'none', 'added' => [], 'removed' => [], 'version' => 0])->assertConflict();
-    expect(($this->recorded)())->toBe(1);
+    expect(($this->recorded)())->toBe($before + 1);
 
     $sync('limited', [$hashes[1]]);
     $sync('none', []);
 
-    expect(($this->told)())->toBe(array_map(fn (string $access) => ['action' => 'contacts_access_changed', 'access' => $access], ['all', 'limited', 'none']));
+    expect(array_slice(($this->told)(), $before))->toBe(array_map(fn (string $access) => ['action' => 'contacts_access_changed', 'access' => $access], ['all', 'limited', 'none']));
 });
 
 it('soukromé označení a odpověď na otázku z aplikace Bára ví bez člověka a čísla; odpověď jejím nástrojem záznam nemá', function () {
     $company = $this->scene->company;
     $worker = $this->scene->workerId;
+    ContactsGrant::give($company->id, $worker);
     ($this->send)('PUT', 'contacts', ['access' => 'all', 'added' => [], 'removed' => [], 'version' => 0])->assertOk();
     $first = ContactQuestions::customer($company, '+420602555444', [$worker]);
     $second = ContactQuestions::customer($company, '+420602555445', [$worker]);
@@ -227,7 +234,7 @@ it('soukromé označení a odpověď na otázku z aplikace Bára ví bez člově
     ($this->send)('PUT', "contacts/questions/{$first}", ['use_for_work' => false])->assertOk();
     ($this->send)('PUT', "contacts/questions/{$first}", ['use_for_work' => true])->assertUnprocessable();
 
-    // První záznamy jsou synchronizace a dvě označení čísel z přípravy (běží za řemeslníka jako z aplikace).
+    // První záznamy jsou povolení přístupu, synchronizace a dvě označení čísel z přípravy (běží za řemeslníka jako z aplikace).
     expect(array_slice(($this->told)(), $before))->toBe([
         ['action' => 'contact_privacy_changed', 'private' => true],
         ['action' => 'contact_privacy_changed', 'private' => false],

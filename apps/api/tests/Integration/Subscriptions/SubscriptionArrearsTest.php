@@ -230,6 +230,14 @@ it('další neprošlá platba po zaplacení začne nové lhůty', function () {
     expect(arrearsMode())->toBe([CompanyMode::Reduced, 'payment_failed']);
 });
 
+it('neprošlá platba s okamžikem z budoucnosti jde zrušit platbou, která přijde před ním', function () {
+    arrearsFail('2027-03-01 09:30');
+    arrearsAt('2027-03-01 09:10');
+    arrearsPay('2027-03-01 09:10');
+
+    expect(Subscriptions::of($this->company)->unpaid_since)->toBeNull();
+});
+
 it('hlášení o pokusu z doby před poslední platbou nic nezmění', function () {
     arrearsAt('2027-03-01 12:00');
     arrearsPay('2027-03-01 11:00');

@@ -108,6 +108,14 @@ it('znak, který písmo dokumentu nemá, tisk neshodí: zaškrtávátko má podo
     expect(Poppler::flat(Poppler::text($pdf)))->toContain('Záruka ?', 'Hotovo √ a ? dál', '□ zbývá', 'Dlažba', '√ STAV', '000-1');
 });
 
+it('znak v záhlaví tabulky, jehož velkou podobu písmo nemá, zůstane malý a PDF vznikne', function () {
+    $pdf = app(TypstRenderer::class)->render(paperSource([
+        ['type' => 'table', 'slots' => ['columns' => ["Tloušťka \u{B5}m", 'Obvod π'], 'rows' => [['120', '3,14']]]],
+    ]));
+
+    expect(Poppler::flat(Poppler::text($pdf)))->toContain("TLOUŠŤKA \u{B5}M", 'OBVOD π');
+});
+
 it('každý znak, který šablona pustí do tisku, písma opravdu mají', function () {
     preg_match_all('/\\\\u\{([0-9A-F]+)\}(?:-\\\\u\{([0-9A-F]+)\})?/', Str::between(File::get(resource_path('typst/document/parts/printable.typ')), '#let covered = (', "\n)"), $ranges, PREG_SET_ORDER);
     $characters = [];
@@ -119,6 +127,7 @@ it('každý znak, který šablona pustí do tisku, písma opravdu mají', functi
     $pdf = app(TypstRenderer::class)->render(paperSource([
         ['type' => 'heading', 'slots' => ['text' => $text, 'level' => 1]],
         ['type' => 'paragraph', 'slots' => ['text' => $text]],
+        ['type' => 'table', 'slots' => ['columns' => [$text], 'rows' => [[$text]]]],
     ]));
 
     expect(count($characters))->toBeGreaterThan(600)->and(Poppler::text($pdf))->toContain('ř', '€', '√');

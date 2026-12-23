@@ -143,6 +143,8 @@ final readonly class PeopleRecordKind implements NothingToExclude, RecordKind
             'address' => (new RecordAddress(self::NAME, $person->id))->toString(),
             'name' => $person->display_name,
             ...$person->nameShapes(),
+            // Potvrzené oslovení (#56), ať Bára ví, jak zákazníkovi píše; bez potvrzení klíč chybí. Aplikace ho nečte.
+            ...$person->confirmedVocative(),
             'identifier' => $person->shownIdentifier(),
             'kind' => $person->kind->value,
             'roles' => array_values($person->roles->map(fn (RoleAssignment $role) => $role->role->value)->all()),

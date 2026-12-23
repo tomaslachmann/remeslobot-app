@@ -100,7 +100,7 @@ function offerConfirmed(mixed $test, RunFollowUpTurn $job, ?array $parts = null,
 {
     $timezone = Timezone::fromName(Appointments::TIMEZONE);
     $fields = array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $parts ?? [Appointments::slot('2026-11-12 09:00')]);
-    FollowUpTurns::run($job, [Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => $fields], id: 'call_time'), ReplyTurns::call('Jiný čas vám ověřuji.'), ReplyTurns::checkPasses()]);
+    FollowUpTurns::run($job, [Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => $fields, 'chosen_by' => SuggestOtherTimeTool::BY_ASSISTANT], id: 'call_time'), ReplyTurns::call('Jiný čas vám ověřuji.'), ReplyTurns::checkPasses()]);
     Turns::drainEvents();
     CardAnswers::answer($test->scene, offerCards($test, 'appointment_time')[0]->id, $answer);
 

@@ -85,7 +85,7 @@ function suggestion(TimeRange|array $slot, string $id = 'call_time'): Reply
 {
     $timezone = Timezone::fromName(Appointments::TIMEZONE);
 
-    return Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), is_array($slot) ? $slot : [$slot])], id: $id);
+    return Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), is_array($slot) ? $slot : [$slot]), 'chosen_by' => SuggestOtherTimeTool::BY_ASSISTANT], id: $id);
 }
 
 /**

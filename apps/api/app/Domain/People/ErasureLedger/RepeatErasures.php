@@ -21,6 +21,22 @@ final readonly class RepeatErasures
     public function __construct(private Actions $actions, private ErasureLedgerCopy $copy) {}
 
     /**
+     * ID lidí, kteří podle kopie ledgeru mají být vymazaní, ale databáze je má zase celé: obnovila se ze zálohy
+     * a výmazy ještě nikdo nezopakoval. Jen čte.
+     *
+     * @return list<string>
+     */
+    public function waiting(): array
+    {
+        $waiting = [];
+        foreach ($this->copy->entries() as ['companyId' => $companyId, 'personId' => $personId]) {
+            $waiting[] = CompanyContext::run($companyId, fn (): ?string => self::unerased($personId));
+        }
+
+        return array_values(array_unique(array_filter($waiting)));
+    }
+
+    /**
      * Selhání u jednoho člověka se nahlásí (jen ID) a ostatní se vymažou. Chybějící kopie ledgeru skončí výjimkou.
      *
      * @return array{repeated: int, failed: int}

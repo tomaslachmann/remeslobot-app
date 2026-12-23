@@ -17,6 +17,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
@@ -37,6 +38,7 @@ use Tests\Support\PersonalData;
  * | výmaz | řádek ledgeru na vymazaného i každého sloučeného, jen ID a čas; odmítnutý výmaz žádný |
  * | obnova ze zálohy starší než výmaz | `erasures:repeat` výmaz zopakuje se všemi kroky domén, i u sloučeného |
  * | vystavený doklad vymazaného | po zopakování beze změny |
+ * | po obnově nikdo opakování nepustil | `erasures:copy` skončí chybou a jednou za hodinu to ohlásí, jen s ID; nic nemaže |
  * | jiný člověk, jiná firma | beze změny |
  * | druhé spuštění, člověk ani firma v záloze nejsou | nic se nestane, úspěch |
  * | výmaz jednoho selže | nahlásí se jen ID, ostatní se vymažou, příkaz skončí chybou |
@@ -132,6 +134,25 @@ it('po obnově ze zálohy se výmaz zopakuje se všemi kroky, i u toho, kdo se s
     expect(People::events($this->company, ''))->toBe($events);
 });
 
+it('zapomenuté opakování po obnově ohlásí kopírování, nic nesmaže a po opakování mlčí', function () {
+    $person = People::create($this->company, 'Jana Horáková', '+420777000111');
+    People::create($this->company, 'Petr Soused', '+420777000222');
+    DatabaseBackup::take();
+    ($this->erase)($person);
+    $this->artisan('erasures:copy')->assertSuccessful();
+    DatabaseBackup::restore();
+    Log::spy();
+
+    foreach (range(1, 2) as $minute) {
+        $this->artisan('erasures:copy')->expectsOutputToContain('Pusť erasures:repeat.')->assertFailed();
+    }
+
+    Log::shouldHaveReceived('critical')->once()->withArgs(fn (string $message, array $context) => $context === ['person_ids' => [$person]] && PersonalData::found($message, ['Jana Horáková', '+420777000111']) === []);
+    expect(($this->name)($person))->toBe('Jana Horáková');
+    $this->artisan('erasures:repeat')->assertSuccessful();
+    $this->artisan('erasures:copy')->assertSuccessful();
+});
+
 it('kdo byl sloučený už v záloze, vymaže se s výsledným jednou', function () {
     $merged = People::create($this->company, 'J. Horáková', '+420777000222');
     $person = People::create($this->company, 'Jana Horáková', '+420777000111');
@@ -155,6 +176,8 @@ it('člověka ani firmu, které záloha nezná, přeskočí', function () {
     DatabaseBackup::restore();
 
     $this->artisan('erasures:repeat')->expectsOutputToContain('Zopakované výmazy: 0, selhalo: 0.')->assertSuccessful();
+    // Přeskočený člověk není zapomenuté opakování.
+    $this->artisan('erasures:copy')->assertSuccessful();
 });
 
 it('selhání u jednoho člověka se nahlásí bez osobních údajů a ostatní se vymažou', function () {

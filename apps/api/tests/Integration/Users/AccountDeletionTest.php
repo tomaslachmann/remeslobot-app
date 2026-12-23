@@ -2,9 +2,7 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\CompanyMode;
-use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
@@ -15,9 +13,6 @@ use App\Domain\Exports\CompanyExport;
 use App\Domain\Proposals\Commands\AccountDeletion\RaiseCardAfterExport;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Rooms\Channels\DispatchResult;
-use App\Domain\Subscriptions\Actions\RecordPeriodPayment;
-use App\Domain\Subscriptions\Gateways\Fake\FakeGateway;
-use App\Domain\Subscriptions\Periods\Month\MonthlyBilling;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\RegisterSigningKey;
 use App\Domain\Users\Deletion\AccountDeletion;
@@ -41,7 +36,6 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Http\IdempotencyKey;
 use Tests\Support\Proposals;
 use Tests\Support\Signatures\DeviceKey;
-use Tests\Support\Subscriptions;
 use Tests\Support\Users\SignIns;
 
 /*
@@ -96,14 +90,6 @@ beforeEach(function () {
         Turns::drainEvents();
     };
     $this->mode = fn (): array => [Companies::find($this->company->id)->mode, Companies::find($this->company->id)->mode_reason];
-    // Neprošlá platba po lhůtách (#320) a přijatá platba měsíce; vrátí, jestli platba firmu pustila z úsporného režimu.
-    $this->unpaid = function (): void {
-        Subscriptions::payments();
-        CompanyActions::run($this->company, SwitchReducedMode::enter(PaymentFailedReason::NAME));
-    };
-    $this->pay = fn (): bool => CompanyActions::run($this->company, new RecordPeriodPayment(
-        Subscriptions::of($this->company)->id, FakeGateway::NAME, MonthlyBilling::NAME, 60_379, 'CZK', now()->toIso8601String(),
-    ))->data['restored'];
     $this->emails = function (): array {
         $driver = app(EmailDriver::class);
         assert($driver instanceof FakeEmailSender);
@@ -293,31 +279,6 @@ it('přihlášení v lhůtě nabídne obnovení a po souhlasu je všechno jako d
         ->and(($this->mode)())->toBe([$before, null])
         ->and(($this->cards)('restore_account'))->toHaveCount(1)
         ->and(($this->emails)())->toHaveCount(1);
-});
-
-it('nezaplacená firma po obnovení účtu nejede naplno, pustí ji až platba', function () {
-    ($this->unpaid)();
-    ($this->delete)();
-    expect(($this->mode)())->toBe([CompanyMode::Reduced, 'account_deletion']);
-
-    ($this->signIn)();
-    ($this->restore)('approve');
-    expect(($this->mode)())->toBe([CompanyMode::Reduced, 'payment_failed'])
-        ->and(($this->pay)())->toBeTrue()
-        ->and(($this->mode)())->toBe([CompanyMode::Active, null]);
-});
-
-it('platba v ochranné lhůtě firmu z úsporného režimu nepustí, obnovení účtu pak ano', function () {
-    ($this->delete)();
-    ($this->unpaid)();
-    expect(($this->mode)())->toBe([CompanyMode::Reduced, 'payment_failed'])
-        ->and(($this->pay)())->toBeFalse()
-        ->and(($this->mode)())->toBe([CompanyMode::Reduced, 'account_deletion']);
-
-    ($this->signIn)();
-    ($this->restore)('approve');
-    // Zaplaceno, takže mezi platící.
-    expect(($this->mode)())->toBe([CompanyMode::Active, null]);
 });
 
 it('odmítnuté obnovení nechá účet ke smazání a další přihlášení kartu nabídne znovu', function () {

@@ -23,8 +23,9 @@ final readonly class CheckedReply implements OutboundContent
      * @param  string|null  $topic  oblast zahajovaného textu, kterou označila Bára (dohoda „nikdy nezahajuj“, #260)
      * @param  string|null  $via  kanál na přání zákazníka (#1593), jen z nabídky kanálů; `null` = výchozí pravidlo kanálu
      * @param  MessageLinkRef|null  $link  odkaz, jehož zástupné místo text nese právě jednou (#1965)
+     * @param  string|null  $replyTo  zpráva kontaktní osoby, které zahajovaný text patří místo člověka místnosti (#137, `ContactThread`)
      */
-    public function __construct(private string $text, public array $claims = [], private bool $answering = true, private ?string $topic = null, public ?string $via = null, private ?MessageLinkRef $link = null) {}
+    public function __construct(private string $text, public array $claims = [], private bool $answering = true, private ?string $topic = null, public ?string $via = null, private ?MessageLinkRef $link = null, public ?string $replyTo = null) {}
 
     /**
      * Totéž jako zpráva, kterou parťák zahajuje sám (#1281): není odpovědí tahu v rozhovoru, takže po hovoru jde psaně
@@ -32,7 +33,7 @@ final readonly class CheckedReply implements OutboundContent
      */
     public function initiated(): self
     {
-        return new self($this->text, $this->claims, false, $this->topic, $this->via, $this->link);
+        return new self($this->text, $this->claims, false, $this->topic, $this->via, $this->link, $this->replyTo);
     }
 
     /** Zástupné místo odkazu jen s odkazem a právě jednou ({@see MessageLinks::checked()}), jinak `unrenderable_reply`. */

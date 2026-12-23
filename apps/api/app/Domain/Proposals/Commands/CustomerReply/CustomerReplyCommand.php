@@ -143,11 +143,11 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         return false;
     }
 
-    /** Vstup, na který odpověď odpovídá, je v obsahu návrhu od jeho vzniku, takže ho mají i starší návrhy a kryje ho otisk. */
+    /** Vstup odpovědi z rozhovoru (`reply`); u zprávy, kterou zahajujeme, určuje vstup jen příjemce (kontaktní osoba, #137), odpovědí není. */
     public function customerInputId(array $input): ?string
     {
         /** @var string|null validate() hlídá UUID */
-        return $input['reply_to_input_id'] ?? null;
+        return ($input['initiated_by'] ?? null) === InitiatedBy::Reply->value ? $input['reply_to_input_id'] ?? null : null;
     }
 
     public function actor(ApprovedCommand $command): Actor

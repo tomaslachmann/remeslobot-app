@@ -11,13 +11,18 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
+use App\Domain\Rooms\RoomCustomer;
 
 /**
- * Vlastní zpráva Báry, která v místnosti zákazníka čeká na ano řemeslníka z dřívějšího tahu, zastaví každou další (#2064,
+ * Vlastní zpráva Báry, která příjemci čeká na ano řemeslníka z dřívějšího tahu, zastaví každou další témuž příjemci (#2064,
  * review #2172 kolo 3 S1): po „ukaž mi to nejdřív“ a pak „radši v devět“ by jinak nová zpráva odešla hned a stará s osmou
  * by zůstala ke schválení. Platí bez ohledu na dohodu, režim i cestu: ptá se jí nový text ({@see WriteCustomerTool}) i nedoručená
  * zpráva jiným kanálem ({@see UndeliveredResend}), obě přes {@see refusal()}. Druhé volání v témž tahu hlídá modul psaní.
+ *
+ * Zákazník a jeho kontaktní osoba v téže místnosti (#137) jsou dva příjemci: čekající zpráva jednoho druhého nezastaví.
  *
  * Model dostane fakt: co čeká, na co a id, kterým to vyřídí (jeho odpověď, nebo stažení); potom další zpráva projde.
  */
@@ -25,6 +30,8 @@ final readonly class WaitingOwnText
 {
     /** `%1$s` je znění čekající zprávy, `%2$s` na co čeká ({@see WaitingStepNote::sentence()}), `%3$s` id. TODO(#746): bez evalu. */
     public const string WAITS = 'Nic neodešlo. Tomuhle zákazníkovi už je připravená zpráva „%1$s“ a ta ještě neodešla. %2$s Dokud se nevyřídí, další zpráva mu neodejde. %3$s';
+
+    public function __construct(private ContactThread $thread) {}
 
     /**
      * Proč zpráva příjemci `$target` neodejde ani se nepřipraví: pojistky a dohoda modulu psaní `$writing`, pak čekající
@@ -34,14 +41,25 @@ final readonly class WaitingOwnText
      */
     public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
-        return $writing->refusal($call, $run, $target, $topic) ?? $this->waiting($target['room_id']);
+        return $writing->refusal($call, $run, $target, $topic) ?? $this->waiting($target['room_id'], $target['person_id']);
     }
 
-    /** Fakt o nejstarší čekající vlastní zprávě v místnosti `$room` (i v místnostech s ní sloučených), nebo `null`. */
-    private function waiting(string $room): ?string
+    /** Zpráva, na kterou text karty `$card` odpovídá a která určuje příjemce ({@see ContactThread}); `null` = člověk místnosti. */
+    public static function replyTo(Proposal $card): ?string
     {
-        $card = RoomSubject::openIn($room)->where('payload->command->type', CustomerReplyCommand::NAME)
-            ->where('payload->command->input->content', OwnTextReply::NAME)->orderBy('created_at')->orderBy('id')->first();
+        $input = data_get($card->payload, 'command.input.reply_to_input_id');
+
+        return is_string($input) ? $input : null;
+    }
+
+    /**
+     * Fakt o nejstarší čekající vlastní zprávě příjemci `$personId` v místnosti `$room` (i v místnostech s ní sloučených),
+     * u kontaktní osoby i v její vlastní, nebo `null`.
+     */
+    private function waiting(string $room, ?string $personId): ?string
+    {
+        $own = $this->thread->contact($room, $personId) === null ? null : RoomCustomer::roomIdOfPerson((string) $personId);
+        $card = $this->oldest($room, $personId) ?? ($own === null ? null : $this->oldest($own, $personId));
         if ($card === null) {
             return null;
         }
@@ -49,5 +67,13 @@ final readonly class WaitingOwnText
         $payload = $card->payload;
 
         return sprintf(self::WAITS, $payload['command']['input']['reply']['text'], WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
+    }
+
+    /** Nejstarší čekající vlastní zpráva příjemci `$personId` v místnosti `$room`. */
+    private function oldest(string $room, ?string $personId): ?Proposal
+    {
+        return RoomSubject::openIn($room)->where('payload->command->type', CustomerReplyCommand::NAME)
+            ->where('payload->command->input->content', OwnTextReply::NAME)->orderBy('created_at')->orderBy('id')->get()
+            ->first(fn (Proposal $card): bool => $this->thread->goesTo($room, self::replyTo($card), $personId));
     }
 }

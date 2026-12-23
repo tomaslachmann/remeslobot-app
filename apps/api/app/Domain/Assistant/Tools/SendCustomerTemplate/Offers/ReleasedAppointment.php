@@ -51,6 +51,8 @@ final readonly class ReleasedAppointment
 
     public const string NOT_UNCONFIRMED = 'Termín %s není budoucí termín tohoto zákazníka, který se uvolnil sám, protože ho zákazník do lhůty nepotvrdil; nic neodešlo.';
 
+    public const string NEWER_TIME = 'Místo uvolněného termínu %s už zákazník má jiný čas; nic neodešlo.';
+
     public const string ALREADY = 'Zprávu k uvolněnému termínu %s už zákazník má; nic neodešlo.';
 
     /** Proč termín skončil, když se za něj zákazníkovi omlouvá. */
@@ -118,6 +120,9 @@ final readonly class ReleasedAppointment
         $appointment = $this->appointments->find($id, $focus);
         if ($appointment === null || $appointment->state !== AppointmentState::Released || $appointment->replaces_appointment_id !== null || ! $why($appointment)) {
             return sprintf($refusal, $id);
+        }
+        if ($appointment->hasNewerTime()) {
+            return sprintf(self::NEWER_TIME, $id);
         }
         // Bez místnosti zákazníka nástroj nabídku nevolá (`NO_CUSTOMER` dřív).
         $room = $focus['room_id'];

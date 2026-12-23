@@ -84,14 +84,14 @@ final readonly class PortalAppointment
     }
 
     /**
-     * Uplynula lhůta na potvrzení? U živého termínu podle lhůty teď („Ještě počkat“ ji prodlouží), u skončeného podle toho,
-     * jestli po ní zákazníkovo potvrzení chybělo (`escalated_at`): lhůta sama by po čase uplynula i dřív uvolněnému.
+     * Chybělo do lhůty potvrzení zákazníka? U živého termínu podle lhůty teď („Ještě počkat“ ji prodlouží), u uvolněného podle
+     * `escalated_at`: lhůta sama by po čase uplynula i dřív uvolněnému. Termín, který zákazník po lhůtě odmítl, sem nepatří.
      */
     private static function unconfirmed(Appointment $appointment): bool
     {
         return $appointment->state->occupiesTime()
             ? $appointment->hold_expires_at !== null && $appointment->hold_expires_at <= CarbonImmutable::now()
-            : $appointment->escalated_at !== null;
+            : $appointment->end_reason === EndReason::Released && $appointment->escalated_at !== null;
     }
 
     private static function key(): string

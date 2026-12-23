@@ -56,6 +56,8 @@ use Tests\Support\Rules;
  * | řemeslník nepotvrdil podržení zákazníka | omluva | odmítnutá |
  * | nepotvrzený přesun, původní termín platí | | odmítnutá |
  * | „mluvím jen já“, zákaz zpráv o termínech | | odmítnutá |
+ * | zákazník termín po lhůtě odmítl | dosavadní text | |
+ * | zákazník si mezitím vybral jiný čas | | čekající se stáhne, nová se odmítne |
  * | kalendář dva časy nemá | | odmítnutá s radou |
  */
 uses(CleanDatabase::class);
@@ -182,6 +184,7 @@ it('portál se omluví za termín, který skončil jinak než chybějícím potv
 })->with([
     'řemeslník svou nabídku před lhůtou uvolnil' => [fn (Appointments $scene) => Appointments::ok($scene->release($scene->tradesman(), offeredFriday($scene)))],
     'řemeslník nepotvrdil podržení zákazníka' => [fn (Appointments $scene) => $scene->held($scene->customer(), Appointments::slot('2026-11-13 08:00'))],
+    'zákazník termín po lhůtě odmítl' => [fn (Appointments $scene) => Appointments::ok($scene->decline($scene->customer(), askedAfterDeadline($scene)))],
 ]);
 
 it('po uvolnění Bára zákazníkovi jednou napíše a nabídne dva jiné časy z kalendáře', function (Closure $release, string $at, string $offer) {
@@ -274,4 +277,19 @@ it('když dva jiné časy v kalendáři nejsou, zpráva neodejde a Bára dostane
 
     expect(unconfirmedMessage($scene, $id))->toContain(sprintf(UnconfirmedTwoSlotsOffer::NO_SLOTS, $id))
         ->and(unconfirmedMessages($scene))->toBe([]);
+});
+
+it('zákazník si mezitím vybral jiný čas: čekající zpráva se stáhne a další nevznikne', function () {
+    $scene = Appointments::scene();
+    $id = releasedByAgreement($scene);
+    // Večer zpráva čeká na okno a zákazník si v portálu vybere čas, který mu nenabízí: nabízené zůstávají volné.
+    Outbound::at('2026-11-10 21:30');
+    unconfirmedMessage($scene, $id);
+    [$waiting] = unconfirmedMessages($scene);
+    $scene->held($scene->customer(), Appointments::slot('2026-11-18 10:00'));
+    Outbound::dispatch('2026-11-11 09:00');
+
+    expect(Outbound::message($scene->company, $waiting->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('offered_slots_taken')
+        ->and(unconfirmedMessage($scene, $id))->toContain(sprintf(ReleasedAppointment::NEWER_TIME, $id))
+        ->and(unconfirmedMessages($scene))->toHaveCount(1);
 });

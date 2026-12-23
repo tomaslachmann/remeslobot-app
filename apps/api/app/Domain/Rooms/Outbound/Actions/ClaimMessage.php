@@ -106,6 +106,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
      */
     public const string AGREEMENT_FORBIDS = 'agreement_forbids';
 
+    /**
+     * Řemeslník chce odpověď zákazníkovi nejdřív vidět (dohoda uzavřená po zařazení, #1446): důvod stažení i jméno otázky,
+     * která z odpovědi udělá kartu ({@see CustomerStop::unshown()}).
+     */
+    public const string REPLY_SHOWN_FIRST = 'reply_shown_first';
+
     /** Jiná zpráva parťáka kanálu se odesílá a o oznámení AI se rozhodne až po ní: zpráva zůstane ve frontě. */
     public const string AWAITS_DISCLOSURE = 'awaits_disclosure';
 
@@ -172,9 +178,10 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         }
         // Režim zapnutý po zařazení (#1175, rozhodnutí 1 v #182): až po tichých hodinách a přeověření, takže zpráva, kterou
         // by přeověření tiše zahodilo, se kartou pro řemeslníka nestane. Co dál, rozhodne otázka téhož jména.
-        $silent = CustomerStop::silencing($message);
-        if ($silent !== null) {
-            return $this->withdraw($context, $message, $silent->reason, $silent->ask, $today);
+        // Dohoda „odpovědi mi napřed ukaž“ uzavřená po zařazení (#1446) stejně.
+        $shown = CustomerStop::silencing($message) ?? CustomerStop::unshown($message, $origin);
+        if ($shown !== null) {
+            return $this->withdraw($context, $message, $shown->reason, $shown->ask, $today);
         }
         // Souhlas řemeslníka promíjí strop se jménem uloženým v `limit_waiver`, jen pro tento pokus (#665, #1128).
         foreach (app(OutboundLimits::class)->all() as $limit) {

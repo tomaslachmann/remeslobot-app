@@ -15,6 +15,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
+use App\Domain\Rules\ReplyAgreements;
 use App\Domain\Rules\RuleTarget;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -53,7 +54,7 @@ final readonly class CustomerStop
         /** Modul otázky řemeslníkovi, kterou stažení zakládá, nebo `null`. */
         public ?string $ask,
         public string $text,
-        /** Kanonická věta dohody „nikdy nezahajuj“, která zprávu zastavila, nebo `null`. */
+        /** Kanonická věta dohody, která zprávu zastavila, nebo `null`. */
         public ?string $sentence = null,
         /** Čí zákaz to je: člověk místnosti, nebo někdo z `$also`; `null` u místnosti bez člověka. */
         public ?string $personId = null,
@@ -146,6 +147,26 @@ final readonly class CustomerStop
     public static function silencing(RoomMessage $message): ?self
     {
         return self::silent($message->room_id, $message->allowed_when_silent, app(StopPeople::class)->ofMessage($message));
+    }
+
+    /**
+     * Dohoda „odpovědi mi napřed ukaž“ (#1446) uzavřená, když odpověď už čekala ve frontě s původem `$origin`. Drží jen volnou
+     * odpověď Báry: šablonu, zprávu, kterou zahajuje sama, ani text, který řemeslník viděl na kartě (`allowed_when_silent`)
+     * nebo potvrdil („Poslat i tak“), ne. Rozhoduje zákazník místnosti, stejně jako v bráně tahu, která odpověď posílá na
+     * kartu před zařazením.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function unshown(RoomMessage $message, MessageOrigin $origin): ?self
+    {
+        if (! $origin->answersCustomer() || $message->template !== null || $message->held_as_assistant || $message->allowed_when_silent || $message->confirmed_at !== null) {
+            return null;
+        }
+        $customer = RoomCustomer::person($message->room_id);
+        $rule = app(ReplyAgreements::class)->shownFirst($customer);
+
+        return $rule === null ? null
+            : new self(ClaimMessage::REPLY_SHOWN_FIRST, ClaimMessage::REPLY_SHOWN_FIRST, "Odpověď chce řemeslník nejdřív vidět: {$rule->sentence}", $rule->sentence, $customer?->id);
     }
 
     /**

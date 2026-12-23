@@ -55,7 +55,7 @@ final readonly class CustomerRepliesKind implements ChangesNothing, DefaultsInCo
             throw new Rejection('invalid_rule_params', 'Dohoda o odpovědích zákazníkům potřebuje jen `show_first` (ano/ne).');
         }
 
-        return $params;
+        return [self::SHOW_FIRST => $params[self::SHOW_FIRST]];
     }
 
     /** TODO(#746): změna textu pro model bez evalu. */

@@ -65,7 +65,7 @@ beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake();
     GrantedAreas::install(false);
-    Turns::startAt(Outbound::at('2026-11-09 10:00'));
+    Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
     $this->company = $this->scene->company;
     $this->room = HoldTurns::room($this->scene);
@@ -141,10 +141,11 @@ it('kartu schválí věta řemeslníka: zákazník dostane text z karty a dohoda
     Turns::drainEvents();
     $card = shownCards($this)[0]->id;
 
-    SentenceAnswers::turn($this, $this->scene, 'Jo, pošli mu to.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Jo, pošli mu to', 'answer' => ['decision' => 'approve']], id: 'call_answer'));
+    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, pošli mu to.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Jo, pošli mu to', 'answer' => ['decision' => 'approve']], id: 'call_answer'));
     Outbound::dispatch('2026-11-09 10:05');
 
-    expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Approved)
+    expect($results)->toBe([[sprintf(AnswerCardTool::SETTLED, AnswerCardTool::answerLabel(['decision' => 'approve']), 'customer_reply'), false]])
+        ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(array_column(shownOutbound($this), 1))->toBe([null, null])
         ->and(shownOutbound($this)[1][0])->toEndWith(SHOWN_REPLY)
         ->and(shownCards($this))->toHaveCount(1);

@@ -406,6 +406,100 @@
                 }
             }
         },
+        "/companies/{company}/account-deletion": {
+            "post": {
+                "operationId": "companies.account-deletion",
+                "description": "`proposal_id` je karta \u201eSmazat \u00fa\u010det?\u201c (souhlas s podpisem), u \u00fa\u010dtu, kter\u00fd u\u017e ke smaz\u00e1n\u00ed je, karta \u201eObnovit\n\u00fa\u010det?\u201c (bez podpisu); kdy\u017e takov\u00e1 karta u\u017e \u010dek\u00e1, vr\u00e1t\u00ed se ta. `null` znamen\u00e1, \u017ee se nap\u0159ed p\u0159ipravuj\u00ed data ke sta\u017een\u00ed\na karta p\u0159ijde do rozhovoru, a\u017e budou hotov\u00e1: s `with_export`, nebo kdy\u017e export firmy u\u017e b\u011b\u017e\u00ed. Po lh\u016ft\u011b je odpov\u011b\u010f\n`account_restore_too_late`.",
+                "summary": "Otev\u0159e v rozhovoru kartu o smaz\u00e1n\u00ed \u00fa\u010dtu, stejnou jako od B\u00e1ry; nic nema\u017ee",
+                "tags": [
+                    "AccountDeletion"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "with_export": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "with_export"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "proposal_id": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "proposal_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/account": {
             "get": {
                 "operationId": "companies.account",
@@ -4845,7 +4939,7 @@
         "/me": {
             "get": {
                 "operationId": "me",
-                "description": "`gender` je rod \u00fa\u010dtu, podle kter\u00e9ho aplikace mluv\u00ed o tom, kdo \u010dte (\u201eschv\u00e1lila jsi\u201c, #992);\n`null`, dokud ho \u00fa\u010det nem\u00e1.",
+                "description": "`gender` je rod \u00fa\u010dtu, podle kter\u00e9ho aplikace mluv\u00ed o tom, kdo \u010dte (\u201eschv\u00e1lila jsi\u201c, #992);\n`null`, dokud ho \u00fa\u010det nem\u00e1.\n\n`erase_at` je u \u00fa\u010dtu ke smaz\u00e1n\u00ed (#323) konec lh\u016fty, do kdy jde obnovit; jinak `null`. \u00da\u010det obnov\u00ed karta v rozhovoru\n(`POST /companies/{company}/account-deletion` ji otev\u0159e znovu).",
                 "summary": "P\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel, co mu chyb\u00ed (`phone`) a jeho firmy s rol\u00ed",
                 "tags": [
                     "Me"
@@ -4877,6 +4971,12 @@
                                                 }
                                             ]
                                         },
+                                        "erase_at": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
                                         "missing": {
                                             "type": "array",
                                             "items": {
@@ -4894,6 +4994,7 @@
                                         "id",
                                         "name",
                                         "gender",
+                                        "erase_at",
                                         "missing",
                                         "companies"
                                     ]
@@ -7938,6 +8039,8 @@
                     "correct_account_name_forms",
                     "set_tradesman_salutation",
                     "sign_out_device",
+                    "delete_account",
+                    "restore_account",
                     "decline_access",
                     "grant_access",
                     "send_quote",

@@ -15,11 +15,13 @@ final readonly class CheckedTextScope
      * @param  bool  $sends  text odejde hned a nesmí slibovat víc, než pustila brána; jinak jde na kartu
      * @param  string|null  $channel  kanál, pro který se čte scénář tvrzení; `null` = kanál vstupu tahu
      * @param  list<array{kind: string, content: array<string, mixed>}>  $facts  podklady kontroly z volání, ověřené kódem
+     * @param  string|null  $contactPersonId  kontaktní osoba, které text v místnosti zákazníka patří (#137): kontrola pak vidí jen zprávy s ní
      */
     public function __construct(
         public string $roomId,
         public bool $sends,
         public ?string $channel = null,
         public array $facts = [],
+        public ?string $contactPersonId = null,
     ) {}
 }

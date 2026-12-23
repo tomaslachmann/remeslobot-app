@@ -20,6 +20,7 @@ use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\CustomerTurnWindow;
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
@@ -82,31 +83,46 @@ final readonly class CheckFacts
      * jen ho předá. Místnost, která zmizela, zprávy nemá.
      *
      * Místnost dává volající (#1281: odpověď v rozhovoru píše do místnosti subjektu tahu, text z myšlení do místnosti
-     * zákazníka ze složky).
+     * zákazníka ze složky). S `$contactPersonId` jen zprávy téhle kontaktní osoby: text pro ni nesmí nést, co v místnosti
+     * napsal zákazník (#137).
      *
      * @return list<Envelope>
      */
-    public function customerSaidIn(AssistantTurn $turn, string $roomId): array
+    public function customerSaidIn(AssistantTurn $turn, string $roomId, ?string $contactPersonId = null): array
     {
-        return $this->saidIn($turn, $roomId, fn (RoomMessage $message): bool => $message->author_kind === AuthorKind::Customer, HistoryEnvelope::of(...));
+        return $this->saidIn($turn, $roomId, fn (RoomMessage $message): bool => $message->author_kind === AuthorKind::Customer
+            && ($contactPersonId === null || $message->author_person_id === $contactPersonId), HistoryEnvelope::of(...));
     }
 
     /**
      * Co parťák zákazníkovi dřív poslal (#84): jeho odchozí zprávy ze stejného okna jako {@see customerSaidIn()},
      * které odešly nebo možná odešly ({@see RoomMessage::mayHaveLeft()}; opravit jde jen takovou, zakladatel 14. 11. 2026).
      * Kontrola z nich pozná, že text mění dřív sdělený údaj, i když se za opravu nevydává; nic nedokládají. Obal
-     * historie s `id`, ať kontrola vidí, na kterou zprávu tvrzení `corrects_message` míří. Kód text nečte.
+     * historie s `id`, ať kontrola vidí, na kterou zprávu tvrzení `corrects_message` míří. Kód text nečte. S `$contactPersonId`
+     * jen zprávy, které dostala tahle kontaktní osoba, bez ní jen zprávy člověku místnosti ({@see Addressee::besideRoom()}, #137).
      *
      * @return list<array<string, mixed>>
      */
-    public function assistantSaidIn(AssistantTurn $turn, string $roomId): array
+    public function assistantSaidIn(AssistantTurn $turn, string $roomId, ?string $contactPersonId = null): array
     {
         return $this->saidIn(
             $turn,
             $roomId,
             fn (RoomMessage $message): bool => $message->direction === MessageDirection::Outbound && $message->author_kind === AuthorKind::Assistant && $message->mayHaveLeft(),
             fn (RoomMessage $message, Timezone $timezone): array => ['id' => $message->id, ...HistoryEnvelope::of($message, $timezone)],
+            fn (array $messages): array => self::sentTo($messages, $contactPersonId),
         );
+    }
+
+    /**
+     * @param  array<int, RoomMessage>  $messages
+     * @return array<int, RoomMessage> zprávy kontaktní osobě `$contactPersonId`, bez ní člověku místnosti
+     */
+    private static function sentTo(array $messages, ?string $contactPersonId): array
+    {
+        $beside = Addressee::besideRoom(array_values($messages));
+
+        return array_filter($messages, fn (RoomMessage $message): bool => ($beside[$message->id] ?? null)?->id === $contactPersonId);
     }
 
     /**
@@ -117,13 +133,15 @@ final readonly class CheckFacts
      *
      * @param  Closure(RoomMessage): bool  $keep
      * @param  Closure(RoomMessage, Timezone): T  $envelope
+     * @param  null|Closure(array<int, RoomMessage>): array<int, RoomMessage>  $narrow  zúžení vybraných zpráv naráz
      * @return list<T>
      */
-    private function saidIn(AssistantTurn $turn, string $roomId, Closure $keep, Closure $envelope): array
+    private function saidIn(AssistantTurn $turn, string $roomId, Closure $keep, Closure $envelope, ?Closure $narrow = null): array
     {
-        return CompanyContext::run($turn->companyId, function () use ($turn, $roomId, $keep, $envelope): array {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $roomId, $keep, $envelope, $narrow): array {
             $room = RoomRedirect::find($roomId);
             $kept = array_filter($room === null ? [] : $this->seen($room->id, $turn->lastInputId), $keep);
+            $kept = $narrow === null ? $kept : $narrow($kept);
             $timezone = TurnClock::timezone();
 
             return array_values(array_map(fn (RoomMessage $message) => $envelope($message, $timezone), $kept));

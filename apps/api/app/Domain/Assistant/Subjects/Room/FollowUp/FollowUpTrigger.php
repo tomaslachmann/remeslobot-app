@@ -85,7 +85,7 @@ final readonly class FollowUpTrigger implements Consumer
         if ($obstacle === null) {
             $this->followUp($event, $room, $proposal);
         } else {
-            $this->unrelayed->tell($event->companyId, $proposal, $room, $obstacle);
+            $this->unrelayed->tell($event->companyId, $proposal, $room, $obstacle, $this->followUps->writerNames($proposal, AssistantMode::Customer));
         }
     }
 

@@ -12,9 +12,11 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\People\Person;
 use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
-use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\Undelivered\UndeliveredMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
@@ -31,7 +33,7 @@ use Carbon\CarbonImmutable;
  *
  * Kód hlídá, co je operace: zpráva je mezi nedoručenými místnosti příjemce ({@see UndeliveredMessages::since()}, stejná
  * definice jako složka), psala ji Bára (`author_kind`), nenese odkaz (adresu z odkazu text nemá), kanál je jiný než ten,
- * kterým šla, a jde jím teď napsat ({@see ChannelWish}), a tatáž zpráva jinudy ještě nešla
+ * kterým šla, příjemce volání je ten, komu zpráva šla (v místnosti zákazníka jsou i zprávy jeho kontaktní osobě, #137), a jde jím teď napsat ({@see ChannelWish}), a tatáž zpráva jinudy ještě nešla
  * ({@see UndeliveredMessages::resent()}). Co smí Bára sama, říká dál modul psaní: pojistky a zákaz kontaktu
  * ({@see CustomerWriting::refusal()}), čekající zpráva ({@see WaitingOwnText}), dohoda o zprávách podle tématu zprávy a souhlas řemeslníka
  * ({@see CustomerWriting::needsApproval()}). Všechna odmítnutí mají druh {@see AttemptFailure::Refusal}.
@@ -54,7 +56,10 @@ final readonly class UndeliveredResend
 
     public const string OTHER_CHANNEL = 'Zprávu, která nedošla, pošleš znovu jen kanálem z reachable_channels, kterým ještě nešla (channel), nic neodešlo.';
 
-    public function __construct(private UndeliveredMessages $undelivered, private FirstContact $firstContact, private ChannelWish $wish) {}
+    /** `%s` je jméno a person_id toho, komu zpráva šla. TODO(#746): bez evalu. */
+    public const string OTHER_RECIPIENT = 'Tahle zpráva šla někomu jinému, než komu teď píšeš, nic neodešlo. Šla: %s.';
+
+    public function __construct(private UndeliveredMessages $undelivered, private FirstContact $firstContact, private ChannelWish $wish, private ContactThread $thread) {}
 
     /** Žádá volání znovu poslat nedoručenou zprávu? */
     public static function requested(ToolCall $call): bool
@@ -80,6 +85,10 @@ final readonly class UndeliveredResend
             if ($message === null) {
                 return $refusal(self::NOT_UNDELIVERED);
             }
+            // Zákazník a jeho kontaktní osoba mají zprávy v téže místnosti (#137): znění pro jednoho druhému nepatří.
+            if (! $this->thread->goesTo($target['room_id'], $message->reply_to_id, $target['person_id'])) {
+                return $refusal($this->otherRecipient($message));
+            }
             $text = $this->firstContact->withoutDisclosure($message);
             if ($message->author_kind !== AuthorKind::Assistant || $message->link_kind !== null || $this->undelivered->resent($message, RoomRedirect::merged($target['room_id']), $text)) {
                 return $refusal(self::NOT_RESENDABLE);
@@ -89,7 +98,7 @@ final readonly class UndeliveredResend
                 return $refusal(self::OTHER_CHANNEL);
             }
             $topic = $message->topic ?? $topic;
-            $stop = $this->wish->refusal($call, app(PersonContact::class)->ofRoom($target['room_id']), WriteCustomerTool::OTHER_CHANNEL)
+            $stop = $this->wish->refusal($call, $this->thread->offer($target['room_id'], $target['person_id']), WriteCustomerTool::OTHER_CHANNEL)
                 ?? app(WaitingOwnText::class)->refusal($writing, $call, $run, $target, $topic);
             if ($stop !== null) {
                 return $refusal($stop);
@@ -97,6 +106,15 @@ final readonly class UndeliveredResend
 
             return ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic)];
         });
+    }
+
+    /** Komu zpráva `$message` šla ({@see self::OTHER_RECIPIENT}). */
+    private function otherRecipient(RoomMessage $message): string
+    {
+        $personId = Addressee::recipient($message->company_id, $message->room_id, $message->reply_to_id)->personId;
+        $person = $personId === null ? null : Person::query()->with('identifiers')->find($personId);
+
+        return sprintf(self::OTHER_RECIPIENT, $person === null ? 'neznámý člověk' : ($person->shownName() ?? 'jméno neznám').", person_id: {$person->id}");
     }
 
     /** Nedoručená zpráva z volání v místnosti `$roomId` a místnostech do ní přiřazených, podle téže definice jako složka. */

@@ -25,20 +25,24 @@ final readonly class CustomerMessage
         public CarbonImmutable $receivedAt,
         /** Co ze zprávy vzala karanténa (#105); `null` u kanálu bez karantény. */
         public ?Extraction $quarantine = null,
+        /** @var array{name?: string, person_id: string}|null Kdo zprávu napsal, když to nebyl člověk místnosti (kontaktní osoba, #137) */
+        public ?array $writtenBy = null,
     ) {}
 
     /**
      * Kdo a co chtěl jako data pro model se zdrojem (kanál), stejně jako historie místnosti: text
      * zákazníka je nedůvěryhodný obsah, do modelu jde jen takhle (čekající i vyřízené karty, #644, #805).
-     * Zpráva z karantény nese její příznak (přečtená, podezření), bez údajů z textu (#105).
+     * Zpráva z karantény nese její příznak (přečtená, podezření), bez údajů z textu (#105). Zpráva kontaktní osoby nese
+     * i `written_by`, ať Bára ví, komu patří odpověď (#137).
      *
-     * @return array{source: string, customer?: string, text: string, truncated?: true, quarantine?: array{status: string, injection_suspected?: bool}}
+     * @return array{source: string, customer?: string, written_by?: array{name?: string, person_id: string}, text: string, truncated?: true, quarantine?: array{status: string, injection_suspected?: bool}}
      */
     public function forModel(): array
     {
         return [
             'source' => $this->channel,
             ...($this->customer === null ? [] : ['customer' => $this->customer]),
+            ...($this->writtenBy === null ? [] : ['written_by' => $this->writtenBy]),
             'text' => $this->text,
             ...($this->truncated ? ['truncated' => true] : []),
             ...($this->quarantine === null ? [] : ['quarantine' => $this->quarantine->flags()]),

@@ -35,6 +35,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Rooms\Outbound\CheckedReply;
+use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
@@ -215,13 +216,15 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      */
     private function handOver(ToolCall $call, ToolRun $run, CustomerWriting $writing, array $message): ToolOutcome
     {
-        $room = $message['target']['room_id'];
+        ['room_id' => $room, 'person_id' => $person] = $message['target'];
+        // Kontaktní osobě v místnosti zákazníka (#137) zpráva odpovídá na její vstup, ten určí příjemce.
+        $replyTo = CompanyContext::run($run->turn->companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $person));
 
         return $message['approval']
-            ? app(CustomerCard::class)->ownText($call, $run, $room, $message['target']['person_id'], $message['text'], $message['topic'])
+            ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'])
             : new ToolOutcome(
-                $writing->queued($run, $message['target']['person_id']),
-                reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call)),
+                $writing->queued($run, $person),
+                reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),
                 endsTurn: $writing->endsTurn(),
                 pendingNotice: $writing->notice($call, $run, $message['topic']),
                 replyRoom: $room,
@@ -252,12 +255,13 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($found instanceof ToolOutcome) {
                 return $found->failedAs(AttemptFailure::Refusal);
             }
-            $unreachable = $this->wish->refusal($call, app(PersonContact::class)->ofRoom($found['room_id']), self::OTHER_CHANNEL);
+            $thread = app(ContactThread::class);
+            $unreachable = $this->wish->refusal($call, $thread->offer($found['room_id'], $found['person_id']), self::OTHER_CHANNEL);
             if ($unreachable !== null) {
                 return ToolOutcome::error($unreachable)->failedAs(AttemptFailure::Refusal);
             }
-            $channel = ChannelWish::of($call) ?? app(InitiatedChannel::class)->of($found['room_id']);
-            $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], ChannelWish::of($call), $writing);
+            $channel = ChannelWish::of($call) ?? $thread->channel($found['room_id'], $found['person_id']);
+            $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], $found['person_id'], ChannelWish::of($call), $writing);
 
             if ($refusal !== null) {
                 return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
@@ -265,7 +269,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             $target = $found;
             $approval = $writing->needsApproval($call, $run, $found, $this->topic($call));
 
-            return new CheckedTextScope($found['room_id'], true, $channel, $writing->facts($call, $run, $found));
+            return new CheckedTextScope($found['room_id'], true, $channel, $writing->facts($call, $run, $found), $thread->contact($found['room_id'], $found['person_id']));
         });
         if (! $scope instanceof CheckedTextScope) {
             return $scope;

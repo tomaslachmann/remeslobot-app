@@ -39,7 +39,7 @@ Schedule::command('holidays:check-coverage')->daily();
 
 // Nová živnost se znovu dohledá v registru a nabídne převzetí údajů kartou (#209); jednou denně stačí, registr
 // nový subjekt zapisuje v řádu dnů. Čas je mimo špičku a mimo celou hodinu.
-Schedule::command('companies:recheck-register')->dailyAt('03:40')->onOneServer()->withoutOverlapping(30);
+Schedule::command('companies:recheck-register')->dailyAt('03:40')->onOneServer()->withoutOverlapping(10);
 
 // Připomenutí otázek a nabídky zrušení schválení bez odpovědi (datový model §9.3).
 Schedule::command('proposals:follow-up')->everyMinute()->withoutOverlapping(5);

@@ -85,7 +85,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
 
 arch('vstup příkazu vyprazdňuje jen záznam příkazů, paměť, kontakty a kroky výmazu člověka')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rooms\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Papers\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rooms\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
@@ -152,7 +152,7 @@ const TEXT_WITHOUT_PERSON = [
         'PriceList\AddPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\ChangePriceListItemPrice' => ['approvedMessage'],
         'PriceList\ConfirmPriceListItem' => ['vatCode', 'approvedMessage'], 'PriceList\ConfirmPriceListItems' => ['items', 'approvedMessage'],
         'PriceList\CorrectPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\EditConfirmedPriceListItem' => ['name', 'unit', 'vatCode', 'approvedMessage'],
-        'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rules\AdoptRuleTemplates' => ['trade'],
+        'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rules\AdoptRuleTemplates' => ['trade'], 'Subscriptions\SetOverageCap' => ['approvedMessage'],
         'Subscriptions\ChooseBillingPeriod' => ['billingPeriod'], 'Subscriptions\StartSubscription' => ['plan', 'billingPeriod'],
         // Smyšlený zákazník ukázky.
         'Rooms\RecordDemoRoom' => ['body'],

@@ -43,8 +43,8 @@ final readonly class LearningOffer
     /** TODO(#746): texty pro model bez evalu. */
     public const string ASKED = 'Karta s nabídkou čeká na řemeslníka. Dokud nevybere, pro koho to platí, nic se nezapamatovalo.';
 
-    public const string UNKNOWN_EVIDENCE = 'Nic se nenavrhlo: o záznam %s z evidence se opřít nejde, ve firmě není nebo na kartu ještě nikdo neodpověděl. '
-        .'Pošli adresy vyřízených karet tak, jak byly u řádků, nebo instructions/<id> zpráv, které ti napsal on.';
+    public const string UNKNOWN_EVIDENCE = 'Nic se nenavrhlo: o záznam %s z evidence se opřít nejde. proposals/… musí být karta firmy, na kterou už někdo odpověděl, '
+        .'instructions/… zpráva, kterou ti v tomhle rozhovoru napsal nebo na kartě ťukl řemeslník sám. Adresy pošli tak, jak byly u řádků a u zpráv.';
 
     public const string TOO_FEW = 'Nic se nenavrhlo: nabídka %s potřebuje aspoň %d různé záznamy v evidence, máš %d. '
         .'Když jich víc nemáš, nenabízej to.';

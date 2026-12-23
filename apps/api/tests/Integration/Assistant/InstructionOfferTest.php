@@ -33,6 +33,8 @@ use Tests\Support\Rules;
  * | řemeslník dá „Ne“ | nic nevznikne; o tytéž zprávy se měsíc opřít nedá, ani se čtvrtou; tři nové projdou; po měsíci projdou i staré |
  * | méně než tři zprávy, i s `basis` answer nebo s kartou k nim | chyba, nic |
  * | zpráva Báry, kolegy, cizí firmy, neexistující | chyba, nic |
+ * | mezi pokyny jeho ťuknutá odpověď na kartě | počítá se |
+ * | tři karty a tři pokyny | projde; dvě karty a jeden pokyn ne |
  * | samostatnost s pokyny jako důkazem | chyba, nic (doloží ji jen schválené karty, #264) |
  *
  * Že model pozná „totéž stejně“, měří eval (TODO(#746)).
@@ -95,6 +97,13 @@ function instructionOffer(Appointments $scene, ?Closure $evidence = null, array 
     Turns::drainEvents();
 
     return [explode("\n\nV tomto tahu", $text)[0], $error];
+}
+
+/** @return list<string> adresy zpráv, které řemeslník napsal (ne ťuknutí) */
+function instructionWritten(Appointments $scene): array
+{
+    return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => DB::table('conversation_entries')->where('user_id', $scene->workerId)->where('kind', 'text_user')->pluck('id')
+        ->map(fn (string $id) => "instructions/{$id}")->all()));
 }
 
 /** @return list<object{id: string, status: string, payload: string}> */
@@ -205,3 +214,40 @@ it('samostatnost pokyny nedoloží', function () {
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->count()))->toBe(0)
         ->and(Rules::count($this->scene->company))->toBe(0);
 });
+
+it('ťuknutá odpověď na kartě je taky jeho pokyn', function () {
+    instructions($this->scene, 2);
+    $card = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => 'Mám účtenku zapsat k zakázce?', 'options' => ['Ano', 'Ne']], $this->scene->workerId, subjectType: 'conversation'));
+    Turns::drainEvents();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => 'Ano']);
+    Turns::drainEvents();
+    $tapped = 'instructions/'.TradesmanTurns::lastOutcome($this->scene);
+
+    // Dva napsané pokyny z historie a ťuknutí; bez něj by byly jen dva.
+    $result = instructionOffer($this->scene, fn (array $refs) => [...array_slice(array_values(array_diff($refs, [$tapped])), 0, 2), ...array_intersect($refs, [$tapped])]);
+
+    expect($result)->toBe([LearningOffer::ASKED, false])
+        ->and(json_decode(instructionCards($this->scene)[0]->payload, true)['evidence'])->toContain($tapped);
+});
+
+it('smíšený důkaz: pokynů musí být tři, i když karet je dost', function (int $cards, int $messages, bool $passes) {
+    instructions($this->scene, 2);
+    $answered = array_map(function () {
+        $card = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => 'Zapsat účtenku?'], $this->scene->workerId, subjectType: 'conversation'));
+        Turns::drainEvents();
+        Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['text' => 'Ano, k zakázce.']);
+        Turns::drainEvents();
+        BlindFake::knows($card, 'vyřízená karta z přípravy testu; test hlídá počty, ne odkud adresu Bára má');
+
+        return "proposals/{$card}";
+    }, range(1, $cards));
+
+    // Z promptu jen adresy tří pokynů z tohoto testu, ne ťuknutí z karet.
+    $written = fn (array $refs) => array_slice(array_values(array_intersect($refs, instructionWritten($this->scene))), -$messages);
+    $result = instructionOffer($this->scene, fn (array $refs) => [...$answered, ...$written($refs)]);
+
+    expect($result)->toBe($passes ? [LearningOffer::ASKED, false] : [sprintf(LearningOffer::TOO_FEW, 'instructions', 3, $messages), true]);
+})->with([
+    'tři a tři' => [3, 3, true],
+    'dvě karty a jeden pokyn' => [2, 1, false],
+]);

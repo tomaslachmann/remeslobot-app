@@ -46,6 +46,8 @@ uses(CleanDatabase::class);
  * | zpráva, kterou řemeslník vrátil | v exportu není |
  * | zpráva s odkazem do portálu | zástupné místo, ne adresa |
  * | vymazaný člověk | jeho místnost, jeho zprávy jinde, zprávy k jeho zakázce ani odpovědi na ně v exportu nejsou |
+ * | člověk sloučený do vymazaného | jeho zprávy taky ne |
+ * | vymazaný ve víc dávkách | chybí v každé, i odpověď v jiné dávce než zpráva; dotazů je na dávku pořád stejně |
  * | cizí firma | nic |
  * | víc zpráv, než se vejde do dávky | všechny jednou; první dávka je na disku dřív, než se čte druhá |
  */
@@ -88,6 +90,25 @@ function tradesmanWrites(Company $company, string $room, string $text): string
 function rewriteMessage(string $id, array $values): void
 {
     expect(DB::connection(Connections::OWNER)->table('room_messages')->where('id', $id)->update($values))->toBe(1);
+}
+
+/**
+ * `$count` kopií příchozí zprávy `$id` s texty „`$text` 1“, „`$text` 2“…, v pořadí vzniku.
+ *
+ * @param  array<string, mixed>  $values  sloupce, kterými se kopie liší
+ */
+function copyMessage(Company $company, string $id, int $count, string $text, array $values = []): void
+{
+    $row = CompanyContext::run($company->id, fn () => RoomMessage::query()->findOrFail($id))->getRawOriginal();
+    $rows = [];
+    foreach (range(1, $count) as $number) {
+        $copy = (string) Str::uuid7();
+        $rows[] = [...$row, ...$values, 'id' => $copy, 'provider_message_id' => $copy, 'body' => "{$text} {$number}"];
+    }
+    DB::connection(Connections::OWNER)->transaction(function ($owner) use ($rows): void {
+        $owner->statement('set local session_replication_role = replica');
+        $owner->table('room_messages')->insert($rows);
+    });
 }
 
 it('SMS zákazníka s přílohou a odpověď řemeslníka: celý tvar místnosti i obou zpráv', function () {
@@ -202,6 +223,10 @@ it('vymazaný člověk: jeho místnost, zprávy jinde, zprávy k jeho zakázce a
     // Místnost vymazané i se zprávou, kterou řemeslník poslal sám od sebe, ne jako odpověď.
     $own = (string) Rooms::sms($this->company, '+420777000111', 'Horáková: kape mi baterie.')->roomId;
     rewriteMessage(tradesmanWrites($this->company, $own, 'Paní Horáková, přijedu.'), ['reply_to_id' => null, 'job_id' => null]);
+    // Člověk, který se do ní sloučil, s vlastní dřívější místností.
+    $duplicate = People::create($this->company, 'J. Horáková', '777000999');
+    Rooms::sms($this->company, '+420777000999', 'Horáková z druhého čísla.');
+    People::merge($this->company, $duplicate, $erased);
     // Místnost druhého zákazníka: jeho zpráva, zpráva vymazané jako kontaktní osoby s odpovědí a zpráva k její zakázce s odpovědí.
     $room = (string) Rooms::sms($this->company, '+420777000222', 'Malý: kolik stojí podlaha?')->roomId;
     $contact = Rooms::sms($this->company, '+420777000111', 'Tady Horáková za Malého.', roomPersonId: $kept);
@@ -213,7 +238,7 @@ it('vymazaný člověk: jeho místnost, zprávy jinde, zprávy k jeho zakázce a
     $toJob = tradesmanWrites($this->company, $room, 'Zavolám Horákové.');
     rewriteMessage($toJob, ['reply_to_id' => $aboutJob, 'job_id' => null]);
     $before = exportedMessages($this->company);
-    expect($before['rooms'])->toHaveCount(2)->and($before['messages'])->toHaveCount(7);
+    expect($before['rooms'])->toHaveCount(2)->and($before['messages'])->toHaveCount(8);
 
     expect(CompanyActions::run($this->company, new ErasePerson($erased), actor: Rules::tradesman($this->company))->ok())->toBeTrue();
 
@@ -232,16 +257,7 @@ it('cizí firma: její místnosti ani zprávy v exportu nejsou', function () {
 
 it('víc zpráv, než je dávka: všechny jednou v pořadí, přílohy dotazem na dávku a první dávka leží na disku dřív, než se čte druhá', function () {
     $received = Rooms::sms($this->company, '+420777000111', 'Zpráva 0');
-    $row = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->findOrFail($received->messageId))->getRawOriginal();
-    $rows = [];
-    foreach (range(1, RecordsFile::CHUNK) as $number) {
-        $id = (string) Str::uuid7();
-        $rows[] = [...$row, 'id' => $id, 'provider_message_id' => $id, 'body' => "Zpráva {$number}"];
-    }
-    DB::connection(Connections::OWNER)->transaction(function ($owner) use ($rows): void {
-        $owner->statement('set local session_replication_role = replica');
-        $owner->table('room_messages')->insert($rows);
-    });
+    copyMessage($this->company, (string) $received->messageId, RecordsFile::CHUNK, 'Zpráva');
     $written = [];
     DB::listen(function (QueryExecuted $query) use (&$written): void {
         if (str_contains($query->sql, 'from "attachments"')) {
@@ -254,4 +270,28 @@ it('víc zpráv, než je dávka: všechny jednou v pořadí, přílohy dotazem n
 
     expect(array_column($messages, 'body'))->toBe(array_map(fn (int $number) => "Zpráva {$number}", range(0, RecordsFile::CHUNK)))
         ->and($written)->toHaveCount(2)->and($written[0])->toBe(0)->and($written[1])->toBeGreaterThan(RecordsFile::CHUNK * 100);
+});
+
+it('vymazaný ve víc dávkách: jeho zprávy chybí v každé, i odpověď v jiné dávce, a dotazů je na dávku stejně', function () {
+    $erased = People::create($this->company, 'Jana Horáková', '777000111');
+    $kept = People::create($this->company, 'Petr Malý', '777000222');
+    $room = (string) Rooms::sms($this->company, '+420777000222', 'První.')->roomId;
+    // Zpráva vymazané jako kontaktní osoby v první dávce, její kopie vyplní zbytek první, celou druhou a začátek třetí.
+    $contact = (string) Rooms::sms($this->company, '+420777000111', 'Horáková 0', roomPersonId: $kept)->messageId;
+    copyMessage($this->company, $contact, RecordsFile::CHUNK * 2, 'Horáková');
+    rewriteMessage(tradesmanWrites($this->company, $room, 'Horákové odpovídám.'), ['reply_to_id' => $contact]);
+    rewriteMessage(tradesmanWrites($this->company, $room, 'Poslední.'), ['reply_to_id' => null]);
+    expect(CompanyActions::run($this->company, new ErasePerson($erased), actor: Rules::tradesman($this->company))->ok())->toBeTrue();
+    $queries = [];
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        $queries[] = $query->sql;
+    });
+
+    $messages = exportedMessages($this->company)['messages'];
+
+    // Tři dávky: stránka a zprávy, na které se odpovídá; žádný dotaz přes všechny zprávy firmy.
+    $reads = array_filter($queries, fn (string $sql) => str_contains($sql, 'from "room_messages"'));
+    expect(array_column($messages, 'body'))->toBe(['První.', 'Poslední.'])
+        ->and(count($reads))->toBeLessThanOrEqual(6)
+        ->and(array_filter($reads, fn (string $sql) => substr_count($sql, '"room_messages"') > 0 && ! str_contains($sql, 'limit') && ! str_contains($sql, '"id" in (')))->toBe([]);
 });

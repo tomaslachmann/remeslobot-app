@@ -21,8 +21,8 @@ use Illuminate\Database\Eloquent\Collection;
 /**
  * Rozhovory firmy se zákazníky (#1622): místnosti `rooms.json` a zprávy v nich `messages.json`. Zpráva tu je jako
  * v historii místnosti v aplikaci, i nedoručená a stažená se svým stavem; zpráva, kterou řemeslník vrátil dřív, než
- * odešla, ne ({@see OutboundStatus::retracted()}). Text je uložený text: místo odkazu do portálu má zástupné místo,
- * adresu s tokenem export nerozvíjí ({@see MessageLinks}). Co ze zprávy vzala karanténa a tvrzení Báry, jsou vnitřní
+ * odešla, ne ({@see OutboundStatus::retracted()}). Text je uložený text: odchozí zpráva má místo odkazu do portálu
+ * zástupné místo, adresu s tokenem export nerozvíjí ({@see MessageLinks}). Co ze zprávy vzala karanténa a tvrzení Báry, jsou vnitřní
  * záznamy a v archivu nejsou.
  *
  * Zpráv jsou tisíce, proto oba soubory jdou na disk po dávkách ({@see RecordsFile::chunks()}).
@@ -30,7 +30,8 @@ use Illuminate\Database\Eloquent\Collection;
  * Výmaz člověka (#296) zprávy z databáze zatím nemaže, proto je vynechá tahle část: všechno z jeho místnosti, co psal
  * jinam, co se týká jeho zakázky, a odpovědi na to.
  * TODO(#1569): až zprávy a místnosti smaže krok výmazu, {@see self::withoutErased()} i podmínka u místností odsud
- * zmizí. Zprávu vymazaného v místnosti bez člověka (skryté číslo) odsud poznat nejde, ke člověku ji nic neváže.
+ * zmizí. Výmaz má taky zahodit hotové a rozdělané archivy firmy, jinak v nich jeho texty zůstanou až do konce
+ * platnosti (24 hodin). Zprávu vymazaného v místnosti bez člověka (skryté číslo) odsud poznat nejde, ke člověku ji nic neváže.
  */
 final readonly class MessagesPart implements ExportPart
 {
@@ -40,6 +41,12 @@ final readonly class MessagesPart implements ExportPart
     private const string PEOPLE = 'people';
 
     private const string JOBS = 'jobs';
+
+    /** Sloupce, které export čte; údaje karantény ani tvrzení Báry se nenačítají. */
+    private const array COLUMNS = [
+        'id', 'room_id', 'job_id', 'direction', 'channel', 'author_kind', 'author_person_id', 'author_user_id', 'subject', 'body',
+        'reply_to_id', 'status', 'delivered_at', 'read_at', 'created_at',
+    ];
 
     public function name(): string
     {
@@ -65,9 +72,10 @@ final readonly class MessagesPart implements ExportPart
         )->chunks());
 
         $archive->addText('messages.json', (new RecordsFile($system))->add(
-            fn () => self::withoutErased(RoomMessage::query())
+            fn () => RoomMessage::query()->select(self::COLUMNS)
                 ->where(fn (Builder $message) => $message->whereNull('status')->orWhereNotIn('status', OutboundStatus::retracted())),
-            function (Collection $messages, Timezone $timezone): array {
+            function (Collection $page, Timezone $timezone): array {
+                $messages = self::withoutErased($page);
                 $files = StoredFiles::attachedTo(array_values($messages->map(fn (RoomMessage $message) => $message->id)->all()));
                 $members = TradesmanProfile::accountNames(array_values(array_unique(array_filter($messages->map(fn (RoomMessage $message) => $message->author_user_id)->all(), is_string(...)))));
 
@@ -106,21 +114,33 @@ final readonly class MessagesPart implements ExportPart
     }
 
     /**
-     * Zprávy bez těch, které patří vymazanému člověku, a bez odpovědí na ně. Sloučené lidi řešit nemusí: sloučení
+     * Zprávy dávky bez těch, které patří vymazanému člověku, a bez odpovědí na ně. Ptá se jen na místnosti, autory
+     * a zakázky dávky, takže čas roste s počtem zpráv, ne s jeho druhou mocninou. Sloučené lidi řešit nemusí: sloučení
      * přepíše autora i místnost na výsledného člověka.
      *
-     * @param  Builder<RoomMessage>  $messages
-     * @return Builder<RoomMessage>
+     * @param  Collection<int, RoomMessage>  $messages
+     * @return Collection<int, RoomMessage>
      */
-    private static function withoutErased(Builder $messages): Builder
+    private static function withoutErased(Collection $messages): Collection
     {
-        $erased = fn (): Builder => RoomMessage::query()->select('id')->where(fn (Builder $message) => $message
-            ->whereIn('room_id', Room::query()->whereIn('person_id', self::erasedPeople())->select('id'))
-            ->orWhereIn('author_person_id', self::erasedPeople())
-            ->orWhereIn('job_id', Job::query()->whereIn('customer_person_id', self::erasedPeople())->select('id')));
+        $inputs = RoomMessage::query()->whereIn('id', self::ids($messages, 'reply_to_id'))->get(['id', 'room_id', 'job_id', 'author_person_id'])->keyBy('id');
+        $all = $messages->concat($inputs);
+        $rooms = Room::query()->whereIn('id', self::ids($all, 'room_id'))->whereIn('person_id', self::erasedPeople())->pluck('id')->flip();
+        $authors = self::erasedPeople()->whereIn('id', self::ids($all, 'author_person_id'))->pluck('id')->flip();
+        $jobs = Job::query()->whereIn('id', self::ids($all, 'job_id'))->whereIn('customer_person_id', self::erasedPeople())->pluck('id')->flip();
+        $erased = fn (?RoomMessage $message): bool => $message !== null
+            && ($rooms->has($message->room_id) || $authors->has((string) $message->author_person_id) || $jobs->has((string) $message->job_id));
 
-        return $messages->whereNotIn('id', $erased())
-            ->where(fn (Builder $message) => $message->whereNull('reply_to_id')->orWhereNotIn('reply_to_id', $erased()));
+        return $messages->reject(fn (RoomMessage $message) => $erased($message) || $erased($inputs->get((string) $message->reply_to_id)));
+    }
+
+    /**
+     * @param  Collection<int, RoomMessage>  $messages
+     * @return list<string>
+     */
+    private static function ids(Collection $messages, string $column): array
+    {
+        return array_values(array_unique(array_filter($messages->pluck($column)->all(), is_string(...))));
     }
 
     /** @return Builder<Person> ID vymazaných lidí firmy */

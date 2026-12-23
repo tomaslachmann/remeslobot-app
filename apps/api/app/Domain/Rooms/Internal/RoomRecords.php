@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Internal;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Rooms\MoveMessages;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomRedirect;
 use App\Support\Database\TransactionLock;
@@ -11,6 +12,10 @@ use App\Support\Database\TransactionLock;
  * Zakládání místností v akcích modulu (příchozí zpráva, později odchozí #36 a místnost
  * v aplikaci #43). Místnost není samostatný agregát: vzniká s první zprávou. Zámek do konce
  * transakce řadí souběžné zprávy téhož člověka nebo rozhovoru, takže vznikne jedna místnost.
+ *
+ * Pořadí zámků více místností: přesměrovaná místnost jde vždy před tou, do které vede. Kdo jde za přesměrováním,
+ * zamyká {@see self::lockPath()}; kdo potřebuje víc místností najednou, {@see self::lockMany()}, která totéž pořadí drží
+ * a místnosti, které na sebe nevedou, řadí podle klíče.
  */
 final class RoomRecords
 {
@@ -52,6 +57,18 @@ final class RoomRecords
     }
 
     /**
+     * Zamkne místnost `$room`, načte ji znovu a jde za jejím přesměrováním ({@see self::lockCurrent()}); vrátí
+     * místnost, do které teď vede. Pořadí od původní k současné drží i {@see self::lockMany()}.
+     */
+    public static function lockPath(ActionContext $context, Room $room): Room
+    {
+        self::lock($context, $room);
+        $room->refresh();
+
+        return self::lockCurrent($context, $room);
+    }
+
+    /**
      * Místnost, do které `$room` (zamčená a načtená volajícím) teď vede, pod zámkem. Cíl přesměrování se po zámku
      * načte znovu a jde se dál, dokud nevede nikam: zatímco akce čekala na zámek cíle, mohlo ho sloučení lidí
      * přesměrovat dál (#1112). Bez přesměrování vrátí `$room`. Převzetí zprávy jde stejně za místností zprávy
@@ -73,12 +90,21 @@ final class RoomRecords
         self::lockMany($context, [$first, $second]);
     }
 
-    /** @param list<Room> $rooms */
+    /**
+     * Zámky více místností: napřed přesměrované, pak ty, do kterých vedou (stejně jako {@see self::lockPath()}), v obou
+     * skupinách podle klíče. Přesměrování má jeden krok ({@see MoveMessages::redirect()}).
+     *
+     * @param  list<Room>  $rooms
+     */
     public static function lockMany(ActionContext $context, array $rooms): void
     {
-        $keys = array_map(fn (Room $room) => self::key($context, $room), $rooms);
-        sort($keys, SORT_STRING);
-        foreach (array_unique($keys) as $key) {
+        $order = [];
+        foreach ($rooms as $room) {
+            $order[self::key($context, $room)] = $room->assigned_room_id === null ? 1 : 0;
+        }
+        ksort($order, SORT_STRING);
+        asort($order);
+        foreach (array_keys($order) as $key) {
             TransactionLock::acquire(self::LOCK_SCOPE, $key);
         }
     }

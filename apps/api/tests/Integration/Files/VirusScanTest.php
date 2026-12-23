@@ -19,6 +19,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Files\FailingObjectStore;
 use Tests\Support\Files\FileFixtures;
+use Tests\Support\Files\OfficeFixtures;
 use Tests\Support\People;
 
 uses(CleanDatabase::class);
@@ -97,6 +98,19 @@ it('stejný zavirovaný obsah k jinému subjektu dostane vlastní upozornění',
 
     expect($second)->not->toBe($first)
         ->and(array_keys(scanState($this->company->id)['notices']))->toEqualCanonicalizing([$first, $second]);
+});
+
+it('Word jde stejnou karanténou: čitelný je až po čisté kontrole virů', function () {
+    Queue::fake([ScanFileObject::class]);
+    $word = OfficeFixtures::docx();
+    $file = app(Files::class)->storeIncoming(Actor::system($this->company->id), FileFixtures::stream($word), 'person', $this->person, 'communication');
+    $scan = pushedScan();
+    expect(readable($this->reader, $file))->toBeFalse();
+
+    app()->call([$scan, 'handle']);
+
+    expect(readable($this->reader, $file))->toBeTrue()
+        ->and(storedContent($this->company->id))->toBe($word);
 });
 
 it('obsah, který skener neprohlédne celý, se jen skryje jako neověřitelný, bez technického názvu', function () {

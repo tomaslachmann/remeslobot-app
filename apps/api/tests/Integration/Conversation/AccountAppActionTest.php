@@ -200,6 +200,8 @@ it('odmítnutý požadavek ani odebrání nástrojem Báry další záznam nezal
 });
 
 it('údaje firmy uložené v aplikaci Bára dostane jako úkon bez jména a IČO', function () {
+    // IČO firma dostane jen podepsanou kartou, přes API ho jen opakuje (#1498).
+    CompanyDetailsApi::identified($this->company->id, '27082440', false);
     $version = CompanyDetailsApi::version($this, $this->token, $this->company->id);
     accountRequest($this, 'PUT', 'details', ['name' => 'Jan Hájek', 'ico' => '27082440', 'vat_payer' => false, 'registry_entry' => null, 'version' => $version])->assertOk();
 

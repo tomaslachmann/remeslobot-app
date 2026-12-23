@@ -42,7 +42,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | karta z IČO: firma IČO má a mění ho | karta s podpisem |
  * | parťák mimo kartu (i s povolenou oblastí) nebo nepodepsaný příkaz za řemeslníka mění či odebírá IČO nebo mění DPH | `signature_required`, nic se nezapíše |
  * | totéž volání za řemeslníka bez stropu (konzole, job), ne z trasy API | `signature_required` |
- * | trasa API řemeslníka (`ConfirmCompanyDetails::fromApi`) mění IČO | projde jako dnes, TODO(#1498) |
+ * | karta s jiným nebo žádným IČO po údajích z registru | právní forma a činnosti z registru zmizí |
+ * | trasy API (`PUT …/details`, `…/from-register`) | `signature_required`, viz `CompanyDetailsTest` |
  */
 
 uses(CleanDatabase::class);
@@ -167,20 +168,20 @@ it('mimo podepsanou kartu IČO ani plátcovství DPH nezmění parťák ani nepo
     }],
     'parťák bez stropu' => [fn (string $company, string $user) => Actor::assistantFor($company, $user)],
     'příkaz za řemeslníka bez podpisu' => [fn (string $company, string $user) => Actor::tradesman($company, $user)->under(VerdictCeiling::explicit())],
-    // Výjimku pro trasy API nese akce (`fromApi`), ne tvar aktéra (review #1803 L1).
-    'řemeslník bez stropu mimo trasu API' => [fn (string $company, string $user) => Actor::tradesman($company, $user)],
+    'řemeslník bez stropu' => [fn (string $company, string $user) => Actor::tradesman($company, $user)],
 ])->with([
     'jiné IČO' => [['ico' => '27074358']],
     'odebrání IČO (mutace #1803)' => [['ico' => null]],
     'plátce DPH' => [['vat_payer' => true, 'dic' => 'CZ7801011234']],
 ]);
 
-it('trasa API řemeslníka mění IČO zatím bez podpisu jako dnes (TODO(#1498))', function () {
-    $company = ($this->company)();
-    $details = CompanyDetails::told('Jan Hájek', Ico::parse('27074358'), null, false, null, null);
+it('karta s jiným nebo žádným IČO zahodí popis subjektu z registru', function (?string $ico) {
+    ($this->seedCompany)(['legal_form' => '101', 'legal_form_name' => 'OSVČ', 'economic_activities' => json_encode([['code' => '43330', 'name' => 'Podlahy']])]);
 
-    $result = app(Actions::class)->run(Actor::tradesman($this->scene->company->id, $this->scene->workerId), ConfirmCompanyDetails::fromApi($details, $company->version), 'api');
+    ($this->raiseWith)($ico);
+    $result = ($this->approve)(true);
+    $company = ($this->company)();
 
     expect($result->ok())->toBeTrue()
-        ->and(($this->company)()->ico)->toBe('27074358');
-});
+        ->and([$company->ico, $company->legal_form, $company->legal_form_name, $company->economic_activities])->toBe([$ico, null, null, null]);
+})->with(['bez IČO' => [null], 'jiné IČO' => ['27074358']]);

@@ -41,12 +41,10 @@ final readonly class UnassignRoom implements Action, AlwaysConfirm, ConcernsCust
 
         $source = AggregateLookup::find(Room::class, $this->roomId);
         OutboundSettingsLock::shared($context);
-        RoomRecords::lock($context, $source);
-        $source->refresh();
+        // Cíl mohlo sloučení lidí přesměrovat dál, zatímco se čekalo na jeho zámek (#1112).
+        $target = RoomRecords::lockPath($context, $source);
         ReturnedMessages::requireAssigned($source);
 
-        // Cíl mohlo sloučení lidí přesměrovat dál, zatímco se čekalo na jeho zámek (#1112).
-        $target = RoomRecords::lockCurrent($context, $source);
         $messages = ReturnedMessages::of($source, $target, lock: true);
         $reopened = $this->withdraw($context, $messages);
         // Vstupy, které mohl vzít tah nad cílem: přesunutá historie se do tahů nepočítá (#692).

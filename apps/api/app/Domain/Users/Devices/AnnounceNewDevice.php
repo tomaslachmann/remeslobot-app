@@ -25,7 +25,12 @@ use RuntimeException;
  * a jednou za přihlášení push na ostatní zařízení přes port {@see PushDevices}; nové zařízení push nedostane.
  * Text nese platformu zařízení z přihlášení a její název z `lang/cs/devices.php`. Běží z fronty po commitu přihlášení. Klíč
  * idempotence je přihlášení (token), takže opakování jobu druhé oznámení nezaloží a push se stejným
- * `collapseKey` nese stejný obsah. E-mail až s e-mailovým kanálem: TODO(#244).
+ * `collapseKey` nese stejný obsah.
+ *
+ * Jednou za přihlášení odejde i e-mail na adresu účtu ({@see NewDeviceEmail}, #244). E-mail sloučit nejde, proto
+ * odchází jen z běhu, který aspoň jedno oznámení opravdu založil: opakování jobu, ve kterém jsou všechna oznámení už
+ * založená, druhý e-mail nepošle. Job, který spadne mezi založením oznámení a e-mailem, ho tedy nepošle vůbec; raději
+ * žádný než dva.
  */
 final class AnnounceNewDevice implements ShouldQueue
 {
@@ -34,10 +39,11 @@ final class AnnounceNewDevice implements ShouldQueue
     /** @param  string  $platform  platforma nového zařízení, jak ji poslalo přihlášení */
     public function __construct(public string $userId, public string $deviceId, public string $tokenId, public string $platform) {}
 
-    public function handle(Proposals $proposals, PushCategories $categories, PushDevices $devices): void
+    public function handle(Proposals $proposals, PushCategories $categories, PushDevices $devices, NewDeviceEmail $email): void
     {
         $text = $this->text();
         $first = null;
+        $raised = false;
         foreach (UserContext::run($this->userId, fn () => OwnMemberships::active()) as $membership) {
             $companyId = $membership['company_id'];
             $result = $proposals->raise(Actor::system($companyId), new RaiseProposal(
@@ -47,7 +53,11 @@ final class AnnounceNewDevice implements ShouldQueue
             if (! $result->ok() || ! is_string($proposalId)) {
                 throw new RuntimeException("Oznámení o novém zařízení nejde založit: {$result->reason}");
             }
+            $raised = $raised || ! $result->replayed;
             $first ??= $this->open($proposals, $companyId, $proposalId);
+        }
+        if ($raised) {
+            $email->send($this->userId, OwnDevices::platformName($this->platform));
         }
         if ($first !== null) {
             $category = $categories->get(NoticeType::NAME);

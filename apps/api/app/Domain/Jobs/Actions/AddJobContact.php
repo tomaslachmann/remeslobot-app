@@ -5,6 +5,7 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Jobs\Internal\JobRecords;
@@ -19,13 +20,18 @@ use App\Domain\People\Merge\UnmergedPerson;
  * bez vazby (složený cizí klíč to drží i v databázi), sloučený odmítnutí `person_merged`.
  * Poznámka k zakázce vymazaného zákazníka se odmítne (`person_erased`), připojit osobu bez poznámky jde.
  */
-final readonly class AddJobContact implements Action, ConcernsCustomer, FreeForUser
+final readonly class AddJobContact implements Action, ConcernsCustomer, FreeForUser, PersonalInput
 {
     public function __construct(
         public string $jobId,
         public string $personId,
         public ?string $note = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['note'];
+    }
 
     public function customerId(): string
     {

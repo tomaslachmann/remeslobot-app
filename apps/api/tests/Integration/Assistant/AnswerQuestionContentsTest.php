@@ -93,7 +93,7 @@ function contentsRaise(mixed $test, string $kind): array
             'evidence' => ['proposals/0193a0f2-0000-7000-8000-000000000001']], $test->scene->workerId, 'conversation'),
         'collision_resolution' => $raise(Proposals::collisionResolution($held('2026-11-11 09:00'), $held('2026-11-11 10:00')), $test->room),
         'appointment_unconfirmed' => (function () use ($test, $held, $raise): array {
-            // Nepotvrzený termín čeká na zákazníka: řemeslník mu nabídl jiný čas (`TradesmanQuestions`).
+            // Nepotvrzený termín čeká na zákazníka: řemeslník mu nabídl jiný čas (`UnconfirmedAppointments`).
             $id = $held('2026-11-11 09:00');
             $test->scene->propose($test->scene->tradesman(), $id, Appointments::slot('2026-11-12 09:00'));
 
@@ -195,7 +195,7 @@ it('model má u všech pěti obsahů v open_proposals otázku s významem možno
         'learning' => ['answer_question' => 'Příště zákazníkům řeknu, že maluješ jen po svých podlahách. Mám si to pamatovat pro příště?', 'answer_choices' => [['option' => 'company'], ['option' => 'discard']], 'answer_own_words' => true],
         'collision_resolution' => ['answer_question' => 'Čas dostane Nováková. Byla první.', 'answer_choices' => [['option' => 'accept'], ['option' => 'decline']], 'answer_own_words' => true],
         'appointment_unconfirmed' => ['answer_question' => 'Zákazník termín nepotvrdil. Uvolnit (release), nebo ještě počkat (wait)? Uvolnit: termín se uvolní. Ještě počkat: termín zůstane podržený a lhůta se jednou prodlouží; když zákazník ani pak nepotvrdí, termín se uvolní sám.', 'answer_choices' => [['option' => 'release'], ['option' => 'wait']], 'answer_own_words' => true],
-        'initiated_limit' => ['answer_question' => 'Strop zpráv zákazníkovi (3 za den) byl 2026-11-09 plný, další jsem neposlala. Poslat ji i tak? Poslat i tak (send_anyway): stažená zpráva zákazníkovi odejde. Neposílat (do_not_send): neodejde.', 'answer_choices' => [['option' => 'send_anyway'], ['option' => 'do_not_send']], 'answer_own_words' => true],
+        'initiated_limit' => ['answer_question' => 'Strop zpráv zákazníkovi (3 za den) byl 2026-11-09 plný, další zpráva neodešla. Poslat ji i tak? Poslat i tak (send_anyway): stažená zpráva zákazníkovi odejde. Neposílat (do_not_send): neodejde.', 'answer_choices' => [['option' => 'send_anyway'], ['option' => 'do_not_send']], 'answer_own_words' => true],
         'weekend_reminders' => ['answer_question' => 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů? Připomínky dovolím (allow): připomínky termínů zákazníkům smí chodit i o víkendu. Platí i pro ně (keep): zákaz víkendu platí i pro připomínky termínů, o víkendu nechodí.', 'answer_choices' => [['option' => 'allow'], ['option' => 'keep']], 'answer_own_words' => true],
     ]);
 });
@@ -217,7 +217,7 @@ const CONTENTS_SAMPLES = [
     'question:learning' => ['kind' => 'learning', 'change' => 'Příště řeknu, že maluješ.', 'rule_kind' => 'free', 'sentence' => 'Malujeme.', 'scopes' => [['scope_type' => 'company', 'label' => 'celá firma']], 'evidence' => ['proposals/x']],
     'question:weekend_reminders' => ['kind' => 'weekend_reminders'],
     'question:access_offer' => ['kind' => 'access_offer', 'access' => 'calendar', 'text' => 'Termíny pak domluvím jen do volna.',
-        'sees' => 'Bára uvidí jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidí.'],
+        'sees' => 'Uvidím jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidím.'],
     'approval' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
 ];
 

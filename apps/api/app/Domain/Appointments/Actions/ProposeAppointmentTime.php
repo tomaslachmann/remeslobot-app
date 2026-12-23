@@ -48,7 +48,7 @@ use App\Support\Time\TimeRange;
  *
  * Patří do oblasti termínů ({@see InAppointmentsArea}; zakladatel 8. 12. 2026 k úkonům termínů z pokynu řemeslníka
  * včetně přesunu: „Vše do termínů (Doporučeno)“): s platnou dohodou kartu přesunu z jeho věty (`reschedule_appointment`,
- * #1601) hned schválí dohoda. Ostatní karty s tímto úkonem („Jiný čas“, řešení srážky) dohoda nevyřizuje, čekají na něj.
+ * #1601) i kartu přesunů kvůli jeho nepřítomnosti (#1611) hned schválí dohoda. Ostatní karty s tímto úkonem („Jiný čas“, řešení srážky) dohoda nevyřizuje, čekají na něj.
  */
 final readonly class ProposeAppointmentTime implements ConcernsCustomer, ConcernsJob, ConfirmUntilGranted, ExpectsVersion, InAppointmentsArea
 {

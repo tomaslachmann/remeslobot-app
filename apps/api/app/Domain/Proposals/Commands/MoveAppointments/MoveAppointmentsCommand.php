@@ -42,10 +42,11 @@ use Carbon\CarbonImmutable;
  * zpráva bez času tak nezůstanou. Když neprojde žádná, karta skončí „neprovedeno“ s důvodem. Kdo dostal nový čas a kdo ne,
  * se Bára dozví z výsledku ({@see self::outcomeNote()}).
  *
- * Kartu schvaluje vždy řemeslník, dohoda o termínech ne (proto není {@see GrantedByAgreement}): přesun navrhla Bára sama,
- * řemeslník řekl jen, že bude pryč.
+ * Kdo kartu schválí, řídí dohoda o termínech jako u přesunu jednoho termínu (zakladatel 23. 12. 2026: „Řídí dohoda
+ * o termínech (Doporučeno)“): musí povolit přesun každého termínu na kartě pro jeho zákazníka ({@see GrantedByAgreement}),
+ * jinak celá karta čeká na řemeslníka.
  */
-final readonly class MoveAppointmentsCommand implements CarriesMessageText, ReportsOutcome
+final readonly class MoveAppointmentsCommand implements CarriesMessageText, GrantedByAgreement, ReportsOutcome
 {
     public const string NAME = 'move_appointments';
 
@@ -146,6 +147,15 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Repo
     public function actor(ApprovedCommand $command): Actor
     {
         return Actor::tradesman($command->companyId, $command->approvedBy);
+    }
+
+    /** Přesuny všech termínů karty; zprávu k nim nese tentýž souhlas jako u karty jednoho termínu. */
+    public function grantedActions(array $input): array
+    {
+        /** @var list<array{propose: array<string, mixed>}> $items ověřený vstup */
+        $items = $input['items'];
+
+        return array_merge(...array_map(fn (array $item): array => $this->propose->grantedActions($item[self::PROPOSE]), $items));
     }
 
     public function execute(Actor $actor, ApprovedCommand $command): Result

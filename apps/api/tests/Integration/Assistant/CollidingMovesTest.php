@@ -41,7 +41,8 @@ use Tests\Support\Proposals;
 
 /*
  * Termíny, do kterých padne zapsaná nepřítomnost nebo obsazený čas (#1611, UC-3): zápis platí hned a jedna karta navrhne
- * každému termínu první volný čas po návratu. Nic se nepřesune ani neodejde bez schválení; po něm dostane každý zákazník
+ * každému termínu první volný čas po návratu. Firma scény dohodu o termínech nemá, takže se nic nepřesune ani neodejde bez
+ * schválení (s dohodou viz `CollidingMovesByAgreementTest`); po něm dostane každý zákazník
  * jednu zprávu bez důvodu a termín, který se mezitím změnil, se přeskočí. Scéna: Po–Pá 8–16, zaměření na hodinu; „teď“ je
  * pondělí 9. 11. 2026 10:00, Novák má termín ve středu 11. 11. v 9:00 a druhý zákazník ve čtvrtek 12. 11. v 10:00.
  * Nepřítomnost 11.–13. 11.: volno je od pondělí 16. 11., úterý 17. 11. je svátek.

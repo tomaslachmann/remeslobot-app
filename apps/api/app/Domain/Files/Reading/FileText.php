@@ -11,6 +11,11 @@ final readonly class FileText
     /** Nejvíc znaků jednoho souboru, zhruba patnáct stran textu. */
     public const int MAX_CHARS = 30_000;
 
+    private const string TEMPORARY_PREFIX = 'read-file-';
+
+    /** Po kolika sekundách je dočasná kopie zbytek po ukončeném workeru; čtení samo trvá nejvýš půl minuty. */
+    private const int LEFTOVER_SECONDS = 3600;
+
     /** @param  string|null  $text  prázdný = soubor text nemá (sken); `null` = soubor nejde přečíst */
     private function __construct(public string $mime, public ?string $text, public bool $truncated) {}
 
@@ -21,7 +26,8 @@ final readonly class FileText
      */
     public static function read(FileReader $reader, string $mime, mixed $contents): self
     {
-        $path = tempnam(sys_get_temp_dir(), 'read-');
+        self::removeLeftovers();
+        $path = tempnam(sys_get_temp_dir(), self::TEMPORARY_PREFIX);
         if ($path === false) {
             throw new RuntimeException('Dočasný soubor pro čtení nejde založit.');
         }
@@ -36,7 +42,21 @@ final readonly class FileText
         }
     }
 
-    /** Zkrátí na celé řádky, ať v tabulce nezůstane půlka částky. Řídicí znaky by nešly uložit (NUL v databázi). */
+    /** Smaže cizí soubory, které po sobě nechal worker ukončený uprostřed čtení (časový limit fronty): `finally` u něj neproběhne. */
+    private static function removeLeftovers(): void
+    {
+        foreach (glob(sys_get_temp_dir().'/'.self::TEMPORARY_PREFIX.'*') ?: [] as $path) {
+            // Jiný worker mohl tentýž zbytek smazat mezitím.
+            if ((@filemtime($path) ?: time()) < time() - self::LEFTOVER_SECONDS) {
+                @unlink($path);
+            }
+        }
+    }
+
+    /**
+     * Zkrátí na celé řádky, ať v tabulce nezůstane půlka částky; uvnitř řádku jen tehdy, když by jinak zmizela většina
+     * textu (krátký nadpis a za ním jeden dlouhý odstavec). Řídicí znaky by nešly uložit (NUL v databázi).
+     */
     private static function of(string $mime, ?string $raw): self
     {
         if ($raw === null) {
@@ -49,6 +69,6 @@ final readonly class FileText
         }
         $lastLine = strrpos($shown, "\n");
 
-        return new self($mime, $lastLine === false ? $shown : substr($shown, 0, $lastLine), true);
+        return new self($mime, $lastLine === false || $lastLine < strlen($shown) / 2 ? $shown : substr($shown, 0, $lastLine), true);
     }
 }

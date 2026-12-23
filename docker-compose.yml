@@ -10,8 +10,8 @@ x-app: &app
   build:
     context: ./apps/api
     args:
-      DOCKERFILE_SHA256: f7ec487366d5
-  image: remeslobot-api:f7ec487366d5
+      DOCKERFILE_SHA256: 6f6a5d58100f
+  image: remeslobot-api:6f6a5d58100f
   working_dir: /app
   volumes:
     - ./apps/api:/app

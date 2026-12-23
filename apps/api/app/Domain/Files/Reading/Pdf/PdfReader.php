@@ -20,6 +20,6 @@ final class PdfReader implements FileReader
 
     public function read(string $path): ?string
     {
-        return ReaderProcess::output(['pdftotext', '-layout', '-enc', 'UTF-8', $path, '-']);
+        return ReaderProcess::output(['pdftotext', '-q', '-layout', '-enc', 'UTF-8', $path, '-']);
     }
 }

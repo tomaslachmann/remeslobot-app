@@ -34,7 +34,7 @@ RUN case "$TARGETARCH" in \
  && rm -rf /tmp/typst.tar.xz "/tmp/typst-$target" \
  && typst --version | grep -qx "typst $TYPST_VERSION.*"
 
-# Pandoc čte Báře Word (#2284, závislost schválil zakladatel 23. 12. 2026): statická binárka z GitHub Releases ověřená
+# Pandoc čte Báře Word a Excel (#2284, závislost schválil zakladatel 23. 12. 2026): statická binárka z GitHub Releases ověřená
 # součtem z release, verze 3.14 z 12. 11. 2026. Verzi a součty čte odsud i CI, jako u Typstu.
 ARG PANDOC_VERSION=3.14
 ARG PANDOC_SHA256_AMD64=c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8

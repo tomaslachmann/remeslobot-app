@@ -15,8 +15,11 @@ final class ReaderProcess
     /** Nejdelší čtení jednoho souboru (s): po dobu čtení čeká tah řemeslníka. */
     private const int TIMEOUT = 30;
 
-    /** Adresní prostor procesu; halda pandocu má vlastní, nižší mez. */
-    private const int MEMORY_BYTES = 4 * 1024 * 1024 * 1024;
+    /** Nejvíc paměti jednoho čtení: u pandocu halda, u ostatních nástrojů adresní prostor. */
+    private const int MEMORY_BYTES = 1024 * 1024 * 1024;
+
+    /** Adresní prostor pandocu: běhové prostředí Haskellu si ho rezervuje víc, než kolik paměti smí použít. */
+    private const int PANDOC_ADDRESS_SPACE = 4 * self::MEMORY_BYTES;
 
     /** Víc výstupu se nečte a nástroj se zastaví: do textu pro model se vejde zlomek ({@see FileText::MAX_CHARS}). */
     private const int OUTPUT_BYTES = 2 * 1024 * 1024;
@@ -31,7 +34,10 @@ final class ReaderProcess
      */
     public static function pandoc(string $format, string $path): ?string
     {
-        $text = self::output(['pandoc', '+RTS', '-M1G', '-RTS', '--sandbox', '--from', $format, '--to', 'gfm', '--wrap=none', $path]);
+        $text = self::output(
+            ['pandoc', '+RTS', '-M'.self::MEMORY_BYTES, '-RTS', '--quiet', '--sandbox', '--from', $format, '--to', 'gfm', '--wrap=none', $path],
+            self::PANDOC_ADDRESS_SPACE,
+        );
 
         return $text === null ? null : preg_replace(['/(?<=\S) {2,}/', '/-{4,}/'], [' ', '---'], $text);
     }
@@ -40,13 +46,15 @@ final class ReaderProcess
      * Výstup nástroje; `null`, když soubor nepřečetl nebo se nevešel do mezí.
      *
      * @param  list<string>  $command
+     * @param  int  $addressSpace  mez adresního prostoru v bajtech
+     * @param  float  $timeout  nejdelší běh v sekundách
      */
-    public static function output(array $command): ?string
+    public static function output(array $command, int $addressSpace = self::MEMORY_BYTES, float $timeout = self::TIMEOUT): ?string
     {
         $process = new Process([
             'env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'LANG=C.UTF-8', 'HOME=/nonexistent',
-            'prlimit', '--as='.self::MEMORY_BYTES, '--', ...$command,
-        ], timeout: self::TIMEOUT);
+            'prlimit', '--as='.$addressSpace, '--', ...$command,
+        ], timeout: $timeout);
         $output = '';
         try {
             $process->start();

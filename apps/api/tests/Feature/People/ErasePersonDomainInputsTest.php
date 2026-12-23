@@ -127,6 +127,10 @@ it('volná slova o vymazaném i sloučeném zmizí ze vstupů příkazů dohod, 
         ->and(array_diff_key($after, $theirOwn))->toBe(array_diff_key($before, $theirOwn))
         ->and(domainInvocations($b))->toBe($theirs)
         ->and(array_unique(array_column($redacted, 'type')))->toHaveCount(count(DOMAIN_INPUT_COMMANDS));
+    // Zpráva souhlasu jméno nést nemusí, takže ji kontrola jména výš neuhlídá.
+    $consents = fn (array $invocations) => array_column(array_column(array_filter($invocations, fn (array $invocation) => $invocation['type'] === AgreeSignedRule::class), 'input'), 'approvedMessage');
+    expect($consents($theirOwn))->toHaveCount(2)->not->toContain(null)
+        ->and($consents($redacted))->toBe([null, null]);
     foreach ($redacted as $id => $invocation) {
         $personal = array_flip($invocation['type']::personalInput());
         // Zbytek vstupu, výsledek i důvod zůstávají jako auditní stopa.

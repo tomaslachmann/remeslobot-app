@@ -21,4 +21,16 @@ final class CheckConstraints
 
         return $values[1];
     }
+
+    /**
+     * Hodnoty pole JSON v definici CHECKu (`signers <@ '["a", "b"]'::jsonb` => `['a', 'b']`); ostatní řetězce vynechá.
+     *
+     * @return list<mixed>
+     */
+    public static function jsonValues(string $constraint): array
+    {
+        $lists = array_filter(array_map(fn (string $value): mixed => json_decode($value, true), self::values($constraint)), is_array(...));
+
+        return array_merge(...array_map(array_values(...), array_values($lists)));
+    }
 }

@@ -44,7 +44,8 @@ use Tests\Support\Subscriptions;
  * | jiná částka, když karta čeká | nová karta nahradí čekající |
  * | táž částka podruhé | druhá karta nevznikne |
  * | strop, který už platí | karta nevznikne; čekající karta se stáhne |
- * | nula, záporná částka, zlomek haléře | karta nevznikne, Bára dostane proč |
+ * | nula | karta nevznikne, Bára dostane, že strop musí být kladná částka |
+ * | záporná částka, zlomek haléře | karta nevznikne, Bára dostane společnou radu, jak částku poslat |
  * | předplatné se mezi kartou a souhlasem změnilo | karta neprojde, strop beze změny |
  * | firma bez předplatného | karta nevznikne |
  * | zákazník | nástroj nemá (`ToolCatalogTest`) |

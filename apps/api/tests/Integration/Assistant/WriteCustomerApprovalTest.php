@@ -67,7 +67,6 @@ use Tests\Support\Rules;
  * |---|---|
  * | dohoda o zprávách „zeptej se“ / firma bez dohody | jedno volání, kontrola proběhne jednou, karta s týmž zněním (`own_text`, původ `tradesman`), `PENDING` s příjemcem a větou jádra o čekajícím kroku s id karty, nic neodešlo, tah pokračuje |
  * | dohoda „zeptej se“ + `channel: email` (zákazník má i e-mail) | karta nese kanál v příkazu i ve větě („…, e-mailem“), po schválení zpráva odejde e-mailem, autor Bára (#1592, review #2077 S2) |
- * | ve 21:00, i na jeho pokyn (dočasná pojistka #2064 D2) | karta z téhož znění, nic neodešlo |
  * | tah bez jeho slov (po neprovedené kartě) ve 21:00 / nad denním stropem | karta z téhož znění, nic neodešlo |
  * | tah bez jeho slov v okně zpráv a pod denním stropem | odejde hned s původem `assistant` |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ (i s dohodou „zeptej se“) | odmítnuto bez kontroly, karta nevznikne, text bez druhého nástroje |
@@ -236,7 +235,7 @@ it('dohoda „zeptej se“ a kanál z volání: karta nese kanál, po schválen�
         ->body->toEndWith($text);
 });
 
-it('mimo okno zpráv jde ke schválení i zpráva na jeho pokyn, tah bez jeho slov i nad denním stropem: karta z téhož znění, nic neodejde', function (string $at, int $more, bool $speaks) {
+it('tah bez jeho slov mimo okno zpráv nebo nad denním stropem: karta z téhož znění, nic neodejde', function (string $at, int $more) {
     Rules::messagesDefault($this->scene->company);
     $novakova = wcaNovakova($this->scene);
     foreach (range(1, $more) as $ignored) {
@@ -244,18 +243,16 @@ it('mimo okno zpráv jde ke schválení i zpráva na jeho pokyn, tah bez jeho sl
     }
     Outbound::dispatch('2026-11-09 10:10');
     Outbound::at($at);
-    $replies = [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)];
 
-    $model = $speaks ? wcaAsk($this->scene, $replies) : wcaAfterFailedCard($this->scene, $replies);
+    $model = wcaAfterFailedCard($this->scene, [wcaWrite(), ReplyTurns::checkPasses(), Reply::withText(WCA_ANSWER)]);
 
     expect(ReplyTurns::results($model))->toBe([[CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcaChecks($model))->toBe(1)
         ->and(array_filter(wcaCards($this->scene), fn (Proposal $card) => ($card->payload['command']['input']['reply']['text'] ?? null) === WCA_TEXT))->toHaveCount(1)
         ->and(wcaSent($this->scene))->toBe([]);
 })->with([
-    'na pokyn ve 21:00' => ['2026-11-09 21:00', 1, true],
-    'bez jeho slov ve 21:00' => ['2026-11-09 21:00', 1, false],
-    'bez jeho slov nad denním stropem' => ['2026-11-09 11:00', 2, false],
+    've 21:00' => ['2026-11-09 21:00', 1],
+    'nad denním stropem' => ['2026-11-09 11:00', 2],
 ]);
 
 it('tah bez jeho slov v okně zpráv a pod denním stropem: zpráva odejde hned s původem asistenta (review #2254 kolo 2 L5)', function () {

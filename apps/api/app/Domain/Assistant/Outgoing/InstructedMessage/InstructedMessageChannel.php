@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Outgoing\InstructedMessage;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Outgoing\AsksCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
 use App\Domain\Assistant\Outgoing\Malformed;
@@ -15,8 +16,11 @@ use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
  * zahajované zprávy a stejné pokusy jako u Hlídače ({@see WatcherMessageChannel}, skládá se z něj), jen cesta po neúspěchu
  * je otázka řemeslníkovi, protože s ním Bára právě mluví (druhý nástroj zprávy není, #2064). Tah chybou nekončí. Zálohu kanál nemá.
  * Slova řemeslníka z okna rozhovoru, které dostal tah, dává kontrole do podkladů server (`tradesman_said`, #1997 díl 2c, #2064 D2).
+ *
+ * Navíc se kontroly ptá, jestli zprávu chtěl řemeslník ({@see self::INSTRUCTED}, #2064 D2, zakladatel 21. 12. 2026:
+ * „jo jdi doporucenou cestou“): z jeho slov to pozná ona, ne kód (ADR 0041), a model, který zprávu píše, nic netvrdí.
  */
-final readonly class InstructedMessageChannel implements OutgoingChannel
+final readonly class InstructedMessageChannel implements AsksCheck, OutgoingChannel
 {
     public const string NAME = 'instructed_message';
 
@@ -25,6 +29,12 @@ final readonly class InstructedMessageChannel implements OutgoingChannel
 
     /** TODO(#746): nový text pro model bez evalu. */
     public const string NO_ATTEMPTS = 'Pokusy na vlastní zprávu zákazníkovi došly, nic neodešlo. Řekni řemeslníkovi, že to neodešlo a proč.';
+
+    /** Otázka pro kontrolu: řekl řemeslník, ať tomuhle zákazníkovi napíše? `false` = vlastní iniciativa Báry. */
+    public const string INSTRUCTED = 'instructed';
+
+    /** Popis {@see self::INSTRUCTED}. Nejistota je `false`: vlastní iniciativu drží okno zpráv a strop. TODO(#746): nový text pro model bez evalu. */
+    public const string INSTRUCTED_DESCRIPTION = 'true = řemeslník parťákovi v tradesman_said řekl, ať tomuhle zákazníkovi (recipient) napíše, ozve se mu, na něco se ho zeptá nebo mu něco vyřídí, a tahle zpráva to dělá. Pokyn musí být ve zprávě s current true: buď ho v ní řekl („napiš jí, že přijdu zítra v osm“), nebo jí odpověděl na content.question tak, že zpráva má odejít („Ano“ na „Mám jí napsat, že přijdete?“). Zprávy s current false samy pokyn nejsou, mohl už být splněný; jen z nich poznáš, co „napiš jí to“ znamená. Komu pokyn patří, posuď stejně jako u příjemce. false = takový pokyn tam není: řemeslník jen něco oznámil, na něco se zeptal nebo poděkoval a parťák se zákazníkovi ozývá sám od sebe, nebo pokyn patřil někomu jinému. Když to nejde poznat, dej false. Na posouzení míst v checked tahle odpověď nic nemění.';
 
     /** Společný základ s Hlídačem: kontrola, počítání pokusů, podklady; jiné jsou jen texty po neúspěchu. */
     public function __construct(private WatcherMessageChannel $base) {}
@@ -76,6 +86,11 @@ final readonly class InstructedMessageChannel implements OutgoingChannel
     public function evidence(AssistantTurn $turn, Draft $draft): array
     {
         return $this->base->evidence($turn, $draft);
+    }
+
+    public function questions(): array
+    {
+        return [self::INSTRUCTED => self::INSTRUCTED_DESCRIPTION];
     }
 
     public function fallback(AssistantTurn $turn, Draft $draft): null

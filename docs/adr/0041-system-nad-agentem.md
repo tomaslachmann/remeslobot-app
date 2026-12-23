@@ -174,6 +174,7 @@ Nový druh tvrzení nevznikl kvůli stropu gramatiky strict schémat. S jednou v
 - Model jen napíše zprávu. Kód ji podle dohody o zprávách buď odešle, nebo z téhož znění udělá kartu; kartu udělá i na výslovné přání znění napřed vidět (`show_first`) a u vlastní iniciativy mimo okno zpráv nebo nad denním stropem.
 - Zpráva je vždy Bářina (její slova a představení), i schválená na kartě a i zpráva z nástrojů termínů.
 - Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“: nic neodejde ani nevznikne karta. Zákaz zastaví i schválenou zprávu čekající ve frontě (#2161).
-- Pokyn řemeslníka je odkaz na jeho zprávu z tahu (`tradesman_message_ids`), ne tvrzení modelu.
+- Jestli zprávu chtěl řemeslník, pozná z jeho slov tatáž kontrola, která v ní hledá údaje bez opory (pole `instructed` v jejím výstupu); model, který zprávu píše, o pokynu nic neposílá. Pokyn odejde hned i mimo okno zpráv a nepočítá se do stropu; vlastní iniciativu, nejistotu i tah bez jeho slov drží okno zpráv a strop. Zakladatel 21. 12. 2026, doslova: „jo jdi doporucenou cestou“.
 - Jeho slova kontroluje jedna kontrola (`initiated_message_check`) pro zprávu i nástroje termínů (#2168).
-- Zatím neuděláno (#2064): oporu dodá server bez id od modelu a tím začnou platit i jeho dřívější zprávy (rozhodnutí 17. 12.), a čas ve `write_customer` se povede jako údaj, který vypíše kód.
+- Oporu z jeho slov dodá kontrole server z okna rozhovoru, které dostal tah, i dřívější zprávy (rozhodnutí 17. 12.); model žádná id neposílá (#2254).
+- Zatím neuděláno (#2064): čas ve `write_customer` se povede jako údaj, který vypíše kód.

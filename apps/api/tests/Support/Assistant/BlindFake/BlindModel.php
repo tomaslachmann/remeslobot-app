@@ -7,8 +7,10 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use Closure;
 
 /**
@@ -16,6 +18,10 @@ use Closure;
  * volání nástroje. Id ve vstupu (UUID, kurzor, `window_id`, `place_id`) musí být v promptu, který fake dostal;
  * skutečný model nic jiného vidět nemůže. Nález jen zapíše do {@see BlindFake}; test spadne na konci,
  * i když tah chybu spolkne.
+ *
+ * Kontrola zprávy z rozhovoru s řemeslníkem se ptá i na to, jestli o ni řekl on ({@see InstructedMessageChannel::INSTRUCTED},
+ * #2064 D2). Test, kterého se to netýká, připraví jen nálezy a fake za něj doplní „ano“; kdo zkouší vlastní iniciativu,
+ * napíše odpověď sám.
  */
 final readonly class BlindModel implements Model
 {
@@ -23,7 +29,7 @@ final readonly class BlindModel implements Model
 
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
-        $reply = $this->inner->reply($prompt, $onEvent);
+        $reply = self::instructed($prompt, $this->inner->reply($prompt, $onEvent));
 
         foreach ($reply->content as $block) {
             if ($block instanceof ToolCall) {
@@ -32,6 +38,17 @@ final readonly class BlindModel implements Model
         }
 
         return $reply;
+    }
+
+    private static function instructed(Prompt $prompt, Reply $reply): Reply
+    {
+        $schema = $prompt->outputSchema === null ? [] : json_decode($prompt->outputSchema->schema, true, flags: JSON_THROW_ON_ERROR);
+        $answer = json_decode($reply->text(), true);
+        if (! isset($schema['properties'][InstructedMessageChannel::INSTRUCTED]) || ! is_array($answer) || array_key_exists(InstructedMessageChannel::INSTRUCTED, $answer)) {
+            return $reply;
+        }
+
+        return new Reply([new Text(json_encode([...$answer, InstructedMessageChannel::INSTRUCTED => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))], $reply->stopReason, $reply->usage, $reply->callId);
     }
 
     public function assertSupports(Thinking $thinking, ?Effort $effort = null): void

@@ -111,7 +111,7 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /** Hlídač kartu se zněním nezakládá: když dohoda říká „zeptej se“, zeptá se řemeslníka (`ask_for_decision`, {@see refusal()}). */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic, ?array $answers = null): bool
     {
         return false;
     }
@@ -123,7 +123,7 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /** Zpráva z myšlení je vždy z vlastní iniciativy: drží ji strop a tiché hodiny. */
-    public function origin(ToolCall $call, ToolRun $run): InitiatedBy
+    public function origin(ToolCall $call, ToolRun $run, ?array $answers = null): InitiatedBy
     {
         return InitiatedBy::Assistant;
     }

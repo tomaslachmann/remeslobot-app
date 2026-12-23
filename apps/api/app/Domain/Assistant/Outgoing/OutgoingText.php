@@ -101,7 +101,7 @@ final readonly class OutgoingText
 
     /**
      * Návrh nad stropem brány je nález bez kontroly. Jinak kontrola, když ji kanál pro návrh chce; slova nálezu dává
-     * kanál ({@see OutgoingChannel::finding()}).
+     * kanál ({@see OutgoingChannel::finding()}). Na co se kanál ptá navíc ({@see AsksCheck}), odpoví totéž volání.
      */
     private function checked(OutgoingChannel $channel, AssistantTurn $turn, Draft $draft): Verdict
     {
@@ -109,12 +109,14 @@ final readonly class OutgoingText
             // Bez návrhu: text nad stropem brány má zástupná místa nedoplněná a do zálohy kanálu nesmí.
             return $this->failed($channel, $turn, AttemptFailure::Finding, new Malformed(self::rewrite($channel->unsent()), "{$channel->unsent()}."));
         }
-        $findings = $channel->checks($turn, $draft) ? $this->check->findings($turn->companyId, $channel->checkKind(), $channel->evidence($turn, $draft)) : [];
-        if ($findings === []) {
+        if (! $channel->checks($turn, $draft)) {
             return Verdict::pass($draft);
         }
+        $verdict = $this->check->verdict($turn->companyId, $channel->checkKind(), $channel->evidence($turn, $draft), $channel instanceof AsksCheck ? $channel->questions() : []);
 
-        return $this->failed($channel, $turn, AttemptFailure::Finding, $channel->finding(implode('; ', $findings)), $draft);
+        return $verdict->findings === []
+            ? Verdict::pass($draft, $verdict->answers)
+            : $this->failed($channel, $turn, AttemptFailure::Finding, $channel->finding(implode('; ', $verdict->findings)), $draft);
     }
 
     /**

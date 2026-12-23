@@ -10,6 +10,8 @@ import { useRoomAssignment } from './assignment/useRoomAssignment';
 import { useRoomComposer } from './composer/useRoomComposer';
 import { useRoomHistoryOf } from './history/useRoomHistory';
 import type { Room, RoomMessage, RoomSource } from './history/roomSource';
+import type { ReplyModeSource } from './replyMode/replyModeSource';
+import { useRoomReplyMode } from './replyMode/useRoomReplyMode';
 import { RoomView } from './RoomView';
 
 /**
@@ -118,7 +120,28 @@ const waiting: readonly RoomMessage[] = [...messages, { id: 'q1', author_kind: '
 
 const newKey = () => `story-key-${Date.now()}-${Math.random()}`;
 
-type Props = { source: RoomSource; jobId: string | null };
+/** Místnost a přepnutí „Mluvím jen já“ nad jedním režimem v paměti: po přepnutí ho nese i nově načtená místnost (#184). */
+function withMode(start: NonNullable<Room['reply_mode']>): { source: RoomSource; changeMode: ReplyModeSource } {
+  let mode = start;
+  const shown = (): Room => ({ ...room, reply_mode: mode });
+
+  return {
+    source: { ...memory(messages), room: async () => shown() },
+    changeMode: async (next) => {
+      mode = next;
+
+      return shown();
+    },
+  };
+}
+
+/** Přepnutí režimu bez signálu: chyba nad přepínačem, režim zůstane. */
+const modeOffline: ReplyModeSource = async () => Promise.reject(networkFailure);
+
+/** `changeMode`: přepnutí „Mluvím jen já“; bez něj ho příběh přepne jen v odpovědi. */
+type Props = { source: RoomSource; jobId: string | null; changeMode?: ReplyModeSource };
+
+const answersMode: ReplyModeSource = async (mode) => ({ ...room, reply_mode: mode });
 
 const nothingSent = async (roomId: string) => ({ room_id: roomId, target_room_id: room.id, moved_count: 2, sent_messages: [], possibly_sent_messages: [], withdrawn_messages: [] });
 
@@ -127,15 +150,16 @@ const unassignSource: UnassignSource = { preview: nothingSent, unassign: nothing
 
 const storyRoom = ['story-room'];
 
-function RoomWithHistory({ source, jobId }: Props) {
+function RoomWithHistory({ source, jobId, changeMode = answersMode }: Props) {
   const { state, history } = useRoomHistoryOf(source, storyRoom, jobId);
   const [now] = useState(() => new Date());
   const composer = useRoomComposer(history, state.room, newKey);
   const [assignmentSource] = useState(() => memoryAssignment());
   const assignment = useRoomAssignment(assignmentSource, newKey, history.refreshRoom);
   const unassign = useRoomUnassign(unassignSource, newKey, history.refreshRoom);
+  const replyMode = useRoomReplyMode(state.room, changeMode, newKey, history.refreshRoom);
 
-  return <RoomView state={state} composer={composer} assignment={assignment} unassign={unassign} now={now} onBack={() => undefined} onNarrow={history.narrow} onOlder={() => undefined} onRetry={history.retry} openRoom={() => () => undefined} />;
+  return <RoomView state={state} composer={composer} assignment={assignment} unassign={unassign} replyMode={replyMode} now={now} onBack={() => undefined} onNarrow={history.narrow} onOlder={() => undefined} onRetry={history.retry} openRoom={() => () => undefined} />;
 }
 
 /** Každý příběh má vlastní cache, ať si příběhy historii nepůjčují. */
@@ -213,3 +237,12 @@ export const VratitNeznamy: Story = { name: 'Vrátit · nový pokus po neznámé
 
 /** Bez signálu (27d): historie nepřišla, proužek a „Zkusit znovu“. */
 export const BezSignalu: Story = { name: 'Bez signálu', args: { source: offline } };
+
+/** „Mluvím jen já“ (30d, #184): zapnutý přepínač s větou pod ním; ťuknutím jde vypnout a zase zapnout. */
+export const MluvimJenJa: Story = { name: 'Mluvím jen já · zapnuto', args: withMode('silent') };
+
+/** Vypnutý přepínač; ťuknutí ho zapne a ukáže větu. */
+export const MluvimJenJaVypnuto: Story = { name: 'Mluvím jen já · vypnuto', args: withMode('normal') };
+
+/** Přepnutí bez signálu: věta chyby nad přepínačem, režim zůstane. */
+export const MluvimJenJaBezSignalu: Story = { name: 'Mluvím jen já · bez signálu', args: { changeMode: modeOffline } };

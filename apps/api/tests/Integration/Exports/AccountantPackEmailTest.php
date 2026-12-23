@@ -4,15 +4,12 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
-use App\Domain\Costs\Actions\RecordCost;
-use App\Domain\Costs\CostOrigin;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
-use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\BuildExport;
-use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\Exports\Kinds\CompanyData\CompanyDataExport;
 use App\Domain\People\Actions\AddPersonIdentifier;
+use App\Domain\People\Actions\RemovePersonIdentifier;
 use App\Domain\People\Actions\RemovePersonRole;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\People\Roles\PersonRole;
@@ -21,9 +18,12 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipt;
+use App\Domain\Rooms\Outbound\Receipts\DeliveryReceipts;
+use App\Domain\Rooms\Outbound\Receipts\ReceiptOutcome;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -34,6 +34,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\InvoiceMessages;
+use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -46,8 +47,10 @@ use Tests\Support\Proposals;
  * |---|---|
  * | souhlas na kartě | jeden e-mail účetní s odkazem; balík z něj jde stáhnout bez přihlášení |
  * | balík, ve kterém něco chybí | karta i e-mail to řeknou |
+ * | nad odeslaným balíkem nová karta, i pro jinou účetní | karta nevznikne, důvod má kód |
+ * | adresa účetní se mezi kartou a souhlasem změní | nic neodejde, odkaz nevznikne |
  * | druhá karta na týž balík, nebo exekutor po pádu znovu | druhý e-mail neodejde, věta souhlasu to řekne |
- * | první e-mail řemeslník vrátil | nová karta pošle znovu |
+ * | první e-mail řemeslník vrátil, nebo ho poštovní server odmítl | nová karta pošle znovu |
  * | účetní bez e-mailu, bez role, s „nepište mi“ | karta nevznikne, důvod má kód |
  * | export všech dat, prošlý balík, balík cizí firmy | karta nevznikne |
  * | balík vyprší mezi kartou a souhlasem | nic neodejde, odkaz nevznikne |
@@ -63,8 +66,8 @@ beforeEach(function () {
     Queue::fake([BuildExport::class]);
     Outbound::at('2026-11-03 10:00');
     $this->company = Companies::create('Hájek podlahy');
-    $this->accountant = packEmailAccountant($this->company);
-    $this->export = packEmailExport($this->company);
+    $this->accountant = AccountantPacks::accountant($this->company);
+    $this->export = AccountantPacks::ready($this->company);
 });
 
 afterEach(function () {
@@ -72,38 +75,17 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-function packEmailAccountant(Company $company, string $address = 'jana@ucto.cz'): string
-{
-    $person = People::create($company, 'Jana Účetní', '+420602555111', [PersonRole::Accountant]);
-    expect(People::run($company, new AddPersonIdentifier($person, 'email', $address))->ok())->toBeTrue();
-
-    return $person;
-}
-
-/** Hotový export firmy za říjen 2026 s jedním nákladem; bez `$month` export všech dat. */
-function packEmailExport(Company $company, ?string $month = '2026-10-01', string $kind = AccountantPack::NAME): string
-{
-    $owner = Actor::tradesman($company->id, Proposals::tradesman($company));
-    app(Actions::class)->run($owner, new RecordCost(CostOrigin::Spoken, null, null, null, '2026-10-12', 20005, 'CZK', null, [], 'Parkovné'));
-    $started = app(Actions::class)->run($owner, new StartExport($kind, $month === null ? null : LocalDate::fromString($month)));
-    expect($started->ok())->toBeTrue((string) $started->reason);
-    $export = (string) $started->data['export_id'];
-    app()->call([new BuildExport($company->id, $export), 'handle']);
-
-    return $export;
-}
-
 /** Karta „Poslat balík pro účetní?“ nad balíkem, jak ji založí nástroj. */
-function packEmailRaise(Company $company, string $export, string $person): Result
+function packEmailRaise(Company $company, string $export, string $person, string $email = 'jana@ucto.cz'): Result
 {
     return Proposals::raise($company, ApprovalType::NAME, [
-        'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $export, 'person_id' => $person]],
+        'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $export, 'person_id' => $person, 'email' => $email]],
     ], $export, subjectType: ExportSubject::NAME);
 }
 
-function packEmailApprove(Company $company, string $export, string $person): string
+function packEmailApprove(Company $company, string $export, string $person, string $email = 'jana@ucto.cz'): string
 {
-    $raised = packEmailRaise($company, $export, $person);
+    $raised = packEmailRaise($company, $export, $person, $email);
     expect($raised->ok())->toBeTrue((string) $raised->reason);
     $proposal = Proposals::id($raised);
     CreditNotes::approveCard($company, $proposal, null);
@@ -171,17 +153,54 @@ it('balík, ve kterém něco chybí: karta i e-mail to řeknou', function () {
 });
 
 it('druhá karta ani opakované zpracování nepošle týž balík podruhé', function () {
+    // Obě další karty vznikly, než první e-mail odešel: jedna se schválí, dokud čeká ve frontě, druhá až po odeslání.
+    $waiting = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
+    $sent = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
     packEmailApprove($this->company, $this->export, $this->accountant);
     InvoiceMessages::reexecute($this->company);
-    $waiting = packEmailApprove($this->company, $this->export, $this->accountant);
+    CreditNotes::approveCard($this->company, $waiting, null);
     Outbound::dispatch('2026-11-03 10:05');
-    $sent = packEmailApprove($this->company, $this->export, $this->accountant);
+    CreditNotes::approveCard($this->company, $sent, null);
     Outbound::dispatch('2026-11-03 10:10');
 
     expect(app(FakeEmailSender::class)->sent())->toHaveCount(1)
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1)
         ->and([packEmailSpoken($this->company, $waiting), packEmailSpoken($this->company, $sent)])
         ->toBe(array_fill(0, 2, 'Schváleno, je to hotové. Tenhle balík už účetní odešel dřív, podruhé ho neposílám.'));
+});
+
+it('balík, který už odešel, další kartu nemá, ani pro jinou účetní', function () {
+    packEmailApprove($this->company, $this->export, $this->accountant);
+    $second = AccountantPacks::accountant($this->company, 'eva@ucto.cz', 'Eva Druhá', '+420602555444');
+    $raised = [packEmailRaise($this->company, $this->export, $this->accountant), packEmailRaise($this->company, $this->export, $second, 'eva@ucto.cz')];
+
+    expect(array_map(fn (Result $result) => [$result->ok(), $result->data['code'] ?? null], $raised))->toBe(array_fill(0, 2, [false, 'pack_already_sent']));
+});
+
+it('účetní změní e-mail mezi kartou a souhlasem: na adresu, kterou karta neříkala, nic neodejde', function () {
+    $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
+    expect(People::run($this->company, new RemovePersonIdentifier($this->accountant, 'email', 'jana@ucto.cz'))->ok())->toBeTrue()
+        ->and(People::run($this->company, new AddPersonIdentifier($this->accountant, 'email', 'nova@ucto.cz'))->ok())->toBeTrue();
+    CreditNotes::approveCard($this->company, $card, null);
+
+    expect(InvoiceMessages::sent($this->company))->toBe([])
+        ->and(packEmailRow($this->company, $this->export)->link_token_hash)->toBeNull()
+        ->and(packEmailSpoken($this->company, $card))->toBe('Schváleno, ale nešlo to: E-mail účetní se mezitím změnil, tak podklady neodešly.')
+        ->and(packEmailRaise($this->company, $this->export, $this->accountant)->data['code'] ?? null)->toBe('accountant_address_changed');
+});
+
+it('e-mail se vrátí jako nedoručený: nová karta pošle balík znovu', function () {
+    packEmailApprove($this->company, $this->export, $this->accountant);
+    Outbound::dispatch('2026-11-03 10:05');
+    [$first] = InvoiceMessages::sent($this->company);
+    $receipt = new DeliveryReceipt('email', Addressee::reference($first->id, $first->attempt), OutboundStatus::Failed, 'ses', (string) Str::uuid7(), 'email_bounced');
+    expect(app(DeliveryReceipts::class)->record($this->company->id, $receipt))->toBe(ReceiptOutcome::Matched);
+
+    packEmailApprove($this->company, $this->export, $this->accountant);
+    Outbound::dispatch('2026-11-03 10:10');
+
+    expect(app(FakeEmailSender::class)->sent())->toHaveCount(2)
+        ->and(array_map(fn ($message) => $message->status, InvoiceMessages::sent($this->company)))->toBe([OutboundStatus::Failed, OutboundStatus::Sent]);
 });
 
 it('e-mail, který řemeslník vrátil, novému odeslání nebrání', function () {
@@ -218,7 +237,7 @@ it('komu balík poslat nejde, tomu karta nevznikne a důvod má kód', function 
 ]);
 
 it('jen hotový platný balík pro účetní: export všech dat ani prošlý balík kartu nemá', function () {
-    $everything = packEmailRaise($this->company, packEmailExport($this->company, null, CompanyDataExport::NAME), $this->accountant);
+    $everything = packEmailRaise($this->company, AccountantPacks::ready($this->company, null, CompanyDataExport::NAME), $this->accountant);
     Outbound::at('2026-11-04 10:01');
     $expired = packEmailRaise($this->company, $this->export, $this->accountant);
 
@@ -285,10 +304,10 @@ it('odkaz platí 14 dní a přežije úklid exportů, potom je 410; neznámý to
 
 it('odkaz dá jen balík své firmy a cizí balík firma poslat nejde', function () {
     $other = Companies::create('Novák střechy');
-    $foreign = packEmailExport($other);
-    $person = packEmailAccountant($other, 'eva@ucto.cz');
+    $foreign = AccountantPacks::ready($other);
+    $person = AccountantPacks::accountant($other, 'eva@ucto.cz');
     packEmailApprove($this->company, $this->export, $this->accountant);
-    packEmailApprove($other, $foreign, $person);
+    packEmailApprove($other, $foreign, $person, 'eva@ucto.cz');
     Outbound::dispatch('2026-11-03 10:05');
     $served = [];
     foreach (app(FakeEmailSender::class)->sent() as $email) {
@@ -298,6 +317,6 @@ it('odkaz dá jen balík své firmy a cizí balík firma poslat nejde', function
 
     expect($served)->toEqualCanonicalizing(['jana@ucto.cz' => [$this->company->id, $this->export], 'eva@ucto.cz' => [$other->id, $foreign]])
         ->and(Proposals::raise($this->company, ApprovalType::NAME, [
-            'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $foreign, 'person_id' => $this->accountant]],
+            'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $foreign, 'person_id' => $this->accountant, 'email' => 'jana@ucto.cz']],
         ], $this->export, subjectType: ExportSubject::NAME)->data['code'] ?? null)->toBe('invalid_payload');
 });

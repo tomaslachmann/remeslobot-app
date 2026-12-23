@@ -9,8 +9,10 @@ use App\Domain\Appointments\Actions\ProposeAppointmentTime;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Files\Internal\Actions\DeleteFile;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
+use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
@@ -45,6 +47,8 @@ function approvedActionAreas(): array
         ProposeAppointmentTime::class => 'appointments',
         // Vystavení faktury: #1613 „vystavení dokladu → peníze“, #1617; povolí ho jen podepsaná dohoda.
         IssueDocument::class => 'money',
+        // Podklady pro účetní (#1626): vlastní oblast bez výchozí dohody, zakladatel 25. 11. 2026 „Pokaždé se zeptá (Doporučeno)“ (#72).
+        SharePack::class => 'accountant_pack',
     ];
 }
 
@@ -77,6 +81,7 @@ test('typ bez deklarace nebo výslovně bez oblasti oblast nemá, ani akce s pen
     'šablona o penězích' => MoneyArea::class,
     'šablona o částce a splatnosti faktury' => InvoiceFactsArea::class,
     'šablona zpráv' => MessagesArea::class,
+    'šablona podkladů pro účetní' => AccountantPackArea::class,
 ]);
 
 test('klíče oblastí akcí jsou jména oblastí šablon (jeden seznam)', function () {

@@ -237,6 +237,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#48): IČO nebo jméno firmy jde do registru firem, s firmou tahu ani místností nesouvisí.
     'search_business_register' => ['ico', 'name'],
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
+    // Jen režim řemeslníka (#1626): účetní ověří kód mezi lidmi s rolí účetní ve firmě tahu; zákazníka ani místnost neurčuje.
+    'send_accountant_pack' => ['month', 'person_id', 'rebuild'],
     // Jen Hlídač (#227): šablona a ID záznamů k tvrzením; místnost a zákazník jsou ze složky subjektu tahu. Odkaz na dohodu
     // (#1219) ověří kód proti dohodám, které Bára k subjektu karty dostává ve složce; místnost neurčuje.
     'send_customer_template' => ['agreement_id', 'claims', 'claims.id', 'claims.kind', 'template_id'],

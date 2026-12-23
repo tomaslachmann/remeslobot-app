@@ -59,6 +59,8 @@ Vlastní text jde stejnou cestou jako odpověď v rozhovoru (ADR 0041): text pí
 
 **Dodatek 17. 12. 2026 (#635): položky faktury patří do oblasti `invoice_facts`.** Zakladatel 17. 12. 2026 k tomu, že se položky faktury k zákazníkovi nedostanou žádnou cestou, doslova: „Doplnit položky do tohoto PR (Doporučeno)“ („Kontrolované sdělení o faktuře umí říct i položky (název, množství, cena doplní kód).“). Položky říká tvrzení `invoice_lines` ve stejné oblasti a třídě rizika jako `invoice`. Orchestrátor rozhodl (review PR #2099, potvrdí zakladatel při sloučení), že dohoda, která položky pouští, je musí říkat: věta druhé výchozí dohody je od té doby „Ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama a dej vědět.“ Citát výše zůstává jako záznam rozhodnutí z 11. 12.
 
+**Dodatek 23. 12. 2026 (#1626): podklady pro účetní mají vlastní oblast `accountant_pack`, bez výchozí dohody.** Poslání měsíčního balíku účetní e-mailem je úkon, který řemeslník může dohodou povolit („Ve věcech o podkladech pro účetní jednej sama a dej vědět.“) i zakázat. Do oblasti zpráv (`messages`) nepatří: tu má nová firma povolenou a balík by odešel bez ptaní, zatímco zakladatel 25. 11. 2026 (#72) rozhodl „Pokaždé se zeptá (Doporučeno)“. Dohoda se čte pro účetní, které balík jde; zakáže-li jí dohoda sama psát, karta čeká na řemeslníka.
+
 ## Considered Options
 
 - Katalog pravidel jako data firmy (ADR 0032): zamítnuto zakladatelem, „místo 1000 % pravidel“ má asistent vyhodnocovat sám; pravidlo, které nejde říct větou mimo katalog, je formulář navíc.

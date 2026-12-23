@@ -16,9 +16,11 @@ use App\Domain\Exports\Messages\PackSentTemplate;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
+use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\InitiatedBy;
@@ -28,26 +30,35 @@ use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\Outbound\Route\MessageRoutes;
+use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
+use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
  * Karta „Poslat balík pro účetní?“ (#1626, UC-3 story #72): souhlas pošle člověku s rolí účetní e-mail s odkazem na
- * hotový balík ({@see PackLink}). Vstup je balík a člověk (`export_id`, `person_id`). Karta bez hotového balíku, pro
- * člověka bez role účetní nebo bez e-mailu, na který jde psát, nevznikne a důvod dostane Bára, aby se doptala.
+ * hotový balík ({@see PackLink}). Vstup je balík, člověk a adresa z karty (`export_id`, `person_id`, `email`). Karta bez hotového balíku, pro
+ * člověka bez role účetní nebo bez e-mailu, na který jde psát, ani nad balíkem, který už odešel, nevznikne a důvod dostane
+ * Bára, aby se doptala.
  *
  * Bez podpisu: nemění částku ani doklad. Text karty říká adresu, na kterou e-mail půjde; vybírá ji totéž pravidlo jako
- * odeslání ({@see MessageRoutes}). Zpráva jde stejnou cestou jako ostatní zprávy na pokyn řemeslníka
+ * odeslání ({@see MessageRoutes}). Změní-li se do souhlasu, e-mail neodejde: řemeslník souhlasil s jinou adresou. Zpráva jde stejnou cestou jako ostatní zprávy na pokyn řemeslníka
  * ({@see CustomerOutbox}, původ `tradesman`) a odejde hned.
  *
  * Tentýž balík odejde jednou, i po druhé kartě: hlídá to {@see SharePack} pod zámkem exportu. Znovu jde poslat, jen když
- * předchozí zpráva nedošla. Kdo kartu nabídne: TODO(#1625).
+ * předchozí zpráva nedošla.
+ *
+ * Kartu smí místo řemeslníka schválit dohoda o podkladech pro účetní ({@see GrantedByAgreement}); výchozí není, takže se Bára
+ * zeptá. Zakáže-li dohoda účetní sama psát, karta počká na řemeslníka, stejně jako faktura (zakladatel 22. 12. 2026:
+ * „Počkat na mě (Doporučeno)“).
  */
-final readonly class SendAccountantPackCommand implements ComposesText, LabelsKind, ReportsOutcome
+final readonly class SendAccountantPackCommand implements ComposesText, GrantedByAgreement, LabelsKind, ReportsOutcome
 {
     public const string NAME = 'send_accountant_pack';
 
@@ -59,6 +70,9 @@ final readonly class SendAccountantPackCommand implements ComposesText, LabelsKi
 
     /** Kód odmítnutí: účetní si nepřeje, abychom psali. */
     public const string REFUSED = 'accountant_refused';
+
+    /** Kód odmítnutí: účetní má jinou adresu, než kterou říká karta. */
+    public const string ADDRESS_CHANGED = 'accountant_address_changed';
 
     /** Balík chodí jen e-mailem. */
     private const string CHANNEL = 'email';
@@ -78,6 +92,7 @@ final readonly class SendAccountantPackCommand implements ComposesText, LabelsKi
         private PersonContact $contact,
         private MessageTemplates $templates,
         private CustomerOutbox $outbox,
+        private NeverInitiateRules $bans,
     ) {}
 
     public function name(): string
@@ -94,7 +109,8 @@ final readonly class SendAccountantPackCommand implements ComposesText, LabelsKi
     public function text(array $input): ?string
     {
         try {
-            [$export, $person, $address] = $this->checked($input);
+            [$export, $person] = $this->checked($input);
+            $address = PayloadFields::text($input, 'email', self::CODE);
         } catch (Rejection) {
             return null;
         }
@@ -112,7 +128,8 @@ final readonly class SendAccountantPackCommand implements ComposesText, LabelsKi
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        $this->checked($input);
+        [$export] = $this->checked($input);
+        SharePack::assertNotSent($export->id);
     }
 
     public function requiresSignature(): bool
@@ -123,6 +140,14 @@ final readonly class SendAccountantPackCommand implements ComposesText, LabelsKi
     public function actor(ApprovedCommand $command): Actor
     {
         return Actor::tradesman($command->companyId, $command->approvedBy);
+    }
+
+    public function grantedActions(array $input): array
+    {
+        $share = new SharePack(Arr::string($input, 'export_id'), Arr::string($input, 'person_id'));
+        $target = RuleTarget::forCustomer(Person::query()->with('roles')->find($share->customerId()));
+
+        return $this->bans->forbidding($target, AccountantPackArea::NAME) === null ? [$share] : [];
     }
 
     /**
@@ -153,13 +178,15 @@ final readonly class SendAccountantPackCommand implements ComposesText, LabelsKi
     /** @throws Rejection e-mail nejde zařadit, nebo archiv mezitím zmizel; uložený bod se vrátí */
     private function send(Actor $actor, ApprovedCommand $command): Result
     {
-        $shared = $this->actions->run($actor, new SharePack(PayloadFields::text($command->input, 'export_id', self::CODE)), $command->idempotencyKey);
+        $shared = $this->actions->run($actor, new SharePack(PayloadFields::text($command->input, 'export_id', self::CODE), PayloadFields::text($command->input, 'person_id', self::CODE)), $command->idempotencyKey);
         if (! $shared->ok() || $shared->data['shared'] !== true) {
             return $shared;
         }
         [$export, $person] = $this->checked($command->input);
         $room = $this->contact->room($actor, $person->id, $command->idempotencyKey) ?? throw self::noEmail();
         $content = $this->templates->renderLinked(PackSentTemplate::NAME, new MessageLinkRef(PackLink::NAME, $export->id), PackClaim::of($export));
+        // Souhlasila-li dohoda, drží e-mail zákazy jako zprávu, kterou parťák zahajuje sám, i když přijdou až po zařazení.
+        $content = Answer::byAgreement($command->answer) ? $content->initiated() : $content;
         $sent = $this->outbox->send($actor, $room, $content, InitiatedBy::Tradesman, "{$command->idempotencyKey}:message", via: self::CHANNEL, reachableOnly: true);
         if (! $sent->ok()) {
             throw new Rejection($sent->rejectionCode('send_failed'), $sent->reason ?? 'E-mail účetní se nepodařilo odeslat.');
@@ -172,20 +199,13 @@ final readonly class SendAccountantPackCommand implements ComposesText, LabelsKi
     }
 
     /**
-     * Balík, účetní a adresa, na kterou e-mail teď půjde; stejná kontrola pro vznik karty, její text i odeslání. Čte ve
-     * firmě z kontextu volajícího.
+     * Adresa, na kterou teď e-mail účetní `$person` půjde; stejná kontrola pro nástroj, který kartu skládá, kartu i odeslání.
+     * Čte ve firmě z kontextu volajícího.
      *
-     * @param  array<string, mixed>  $input
-     * @return array{CompanyExport, Person, string}
-     *
-     * @throws Rejection
+     * @throws Rejection člověk není účetní, nepřeje si zprávy, nebo mu e-mailem psát nejde
      */
-    private function checked(array $input): array
+    public function addressOf(Person $person): string
     {
-        PayloadFields::only($input, ['export_id', 'person_id'], [], self::CODE);
-        $export = CompanyExport::query()->find((string) PayloadFields::id($input, 'export_id', self::CODE)) ?? throw new Rejection(self::CODE, 'Balík pro účetní neexistuje.');
-        $person = Person::query()->with('roles')->find((string) PayloadFields::id($input, 'person_id', self::CODE)) ?? throw new Rejection(self::CODE, 'Člověk neexistuje.');
-        SharePack::assertAvailable($export);
         if (! PackLink::accountant($person)) {
             throw new Rejection(self::NOT_ACCOUNTANT, 'Balík jde poslat jen člověku, který je zapsaný jako účetní.');
         }
@@ -193,7 +213,29 @@ final readonly class SendAccountantPackCommand implements ComposesText, LabelsKi
             throw new Rejection(self::REFUSED, 'Účetní si nepřeje dostávat zprávy.');
         }
 
-        return [$export, $person, $this->address($export->company_id, $person->id) ?? throw self::noEmail()];
+        return $this->address($person->company_id, $person->id) ?? throw self::noEmail();
+    }
+
+    /**
+     * Balík a účetní z karty, když balík jde stáhnout a e-mail půjde na adresu, kterou karta říká; stejná kontrola pro vznik
+     * karty, její text i odeslání. Čte ve firmě z kontextu volajícího.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array{CompanyExport, Person}
+     *
+     * @throws Rejection
+     */
+    private function checked(array $input): array
+    {
+        PayloadFields::only($input, ['export_id', 'person_id', 'email'], [], self::CODE);
+        $export = CompanyExport::query()->find((string) PayloadFields::id($input, 'export_id', self::CODE)) ?? throw new Rejection(self::CODE, 'Balík pro účetní neexistuje.');
+        $person = Person::query()->with('roles')->find((string) PayloadFields::id($input, 'person_id', self::CODE)) ?? throw new Rejection(self::CODE, 'Člověk neexistuje.');
+        SharePack::assertAvailable($export);
+        if ($this->addressOf($person) !== PayloadFields::text($input, 'email', self::CODE)) {
+            throw new Rejection(self::ADDRESS_CHANGED, 'E-mail účetní se mezitím změnil, tak podklady neodešly.');
+        }
+
+        return [$export, $person];
     }
 
     /** Adresa, na kterou odeslání e-mail pošle; `null`, když teď není kam. */

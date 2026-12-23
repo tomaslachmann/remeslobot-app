@@ -4,12 +4,14 @@ namespace App\Domain\Exports\Messages;
 
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\People\Names\NameCase;
+use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
 /**
- * E-mail účetní s odkazem na měsíční balík (#1626). Text nese jen zástupné místo odkazu ({@see PackLink}). Odejde jen na
- * souhlas řemeslníka s kartou, proto smí i do „mluvím jen já“. Text schvaluje zakladatel před sloučením.
+ * E-mail účetní s odkazem na měsíční balík (#1626). Text nese jen zástupné místo odkazu ({@see PackLink}). Odejde na
+ * souhlas s kartou; do „mluvím jen já“ smí, jen když souhlasil řemeslník sám, ne dohoda. Text schvaluje zakladatel před sloučením.
  */
 final readonly class PackSentTemplate extends MessageTemplate
 {
@@ -34,6 +36,16 @@ final readonly class PackSentTemplate extends MessageTemplate
     public function area(): ?string
     {
         return null;
+    }
+
+    /**
+     * Podklady pro účetní: téma pro dohodu „nikdy nezahajuj“ (#260).
+     *
+     * @return class-string<TemplateArea>
+     */
+    public function topic(): string
+    {
+        return AccountantPackArea::class;
     }
 
     public function allowedWhenSilent(): bool

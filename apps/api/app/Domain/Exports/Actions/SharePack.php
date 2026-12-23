@@ -4,15 +4,16 @@ namespace App\Domain\Exports\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
-use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackLink;
+use App\Domain\People\PersonCustomer;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\InAccountantPackArea;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -22,21 +23,30 @@ use Illuminate\Support\Facades\DB;
  * exportu na dobu platnosti odkazu, takže odkaz i balík končí spolu. Balík, který už e-mailem odešel nebo odchází, nechá
  * být (`shared` = false); zámek exportu drží souběžné souhlasy za sebou. Zpráva, která nedošla, novému odeslání nebrání.
  *
- * Bez oblasti samostatnosti: zakladatel 25. 11. 2026 (#72) „Pokaždé se zeptá (Doporučeno)“, takže vždy karta.
+ * Patří do oblasti podkladů pro účetní ({@see InAccountantPackArea}): výchozí dohodu nemá, takže se Bára zeptá (zakladatel
+ * 25. 11. 2026, #72: „Pokaždé se zeptá (Doporučeno)“), a řemeslník to může dohodou povolit i zakázat. Dohoda platí pro
+ * účetní, které balík jde, proto ji akce deklaruje.
  */
-final readonly class SharePack implements Action, ConcernsNoCustomer, ConfirmUntilGranted, CustomerNever, WithoutArea
+final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntilGranted, CustomerNever, InAccountantPackArea
 {
     public const string UNAVAILABLE = 'pack_unavailable';
 
-    public function __construct(public string $exportId) {}
+    /** Kód odmítnutí: balík už účetní odešel nebo odchází. */
+    public const string ALREADY_SENT = 'pack_already_sent';
+
+    /** @param  string  $personId  účetní, které balík jde */
+    public function __construct(public string $exportId, public string $personId) {}
+
+    public function customerId(): string
+    {
+        return PersonCustomer::of($this->personId);
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         $export = LockedAggregate::find(CompanyExport::class, $this->exportId);
-        $sent = RoomMessage::query()->where('link_kind', PackLink::NAME)->where('link_ref', $export->id)
-            ->whereNotIn('status', array_map(fn (OutboundStatus $status): string => $status->value, OutboundStatus::dropped()))->exists();
-        if ($sent) {
+        if (self::sent($export->id)) {
             return ['export_id' => $export->id, 'shared' => false];
         }
         self::assertAvailable($export);
@@ -55,6 +65,21 @@ final readonly class SharePack implements Action, ConcernsNoCustomer, ConfirmUnt
     {
         if (! PackLink::available($export)) {
             throw self::unavailable();
+        }
+    }
+
+    /** Odešel balík už e-mailem, nebo odchází? Zpráva, která nedošla nebo ji řemeslník vrátil, se nepočítá. */
+    private static function sent(string $exportId): bool
+    {
+        return RoomMessage::query()->where('link_kind', PackLink::NAME)->where('link_ref', $exportId)
+            ->whereNotIn('status', array_map(fn (OutboundStatus $status): string => $status->value, OutboundStatus::dropped()))->exists();
+    }
+
+    /** @throws Rejection balík už odešel: karta, která by po souhlasu nic neposlala, nemá vzniknout */
+    public static function assertNotSent(string $exportId): void
+    {
+        if (self::sent($exportId)) {
+            throw new Rejection(self::ALREADY_SENT, 'Tyhle podklady už účetní odešly.');
         }
     }
 

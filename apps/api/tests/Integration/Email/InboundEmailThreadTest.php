@@ -2,6 +2,8 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Company\Company;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
@@ -18,6 +20,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\Timezone;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
@@ -41,15 +44,18 @@ use Tests\Support\Outbound;
  * | e-mail jen s fotkou | zpráva „[E-mail bez textu, jen s přílohou.]“ s přílohou |
  * | příloha po příjmu | čeká na kontrolu virů, nikdo ji nepřečte; čistá jde číst, zavirovaná nikdy |
  * | příloha od neověřeného odesílatele | stejná cesta: zpráva v místnosti bez člověka, soubor čeká na kontrolu |
- * | nepovolený typ přílohy | vynechá se, zpráva zůstane, v logu jen kód |
+ * | nepovolený typ přílohy | vynechá se, zpráva zůstane, v logu jen kód; tah dostane fakt „poslal 3, přijaly se 2“ |
  * | víc než 10 příloh | prvních 10, v logu varování |
  * | opakovaný webhook | žádná druhá příloha, soubor ani záznam příkazu |
+ * | opakované doručení zprávy, které část příloh chybí | chybějící se doplní, uložené se znovu neukládají |
+ * | pád mezi uložením zprávy a zápisem vlákna | opakované doručení vlákno doplní |
+ * | dlouhé vlákno | `References` nejvýš 900 znaků: první zpráva vlákna a poslední |
  * | noční údržba kontroly virů | zpráva se uloží, webhook 503; opakování přílohu doplní |
  * | e-mail na adresu firmy A | soubor a příloha jen ve firmě A, člen firmy B ho nepřečte |
  * | odpověď na e-mail zákazníka | `In-Reply-To`, `References`, předmět „Re: {jeho předmět}“, `Reply-To` adresa parťáka |
  * | zákazník psal „RE: …“ | druhé „Re:“ se nepřidá |
  * | e-mail bez předmětu | vlákno ano, předmět bez modelu jako dosud |
- * | `Message-ID` v jiném tvaru než `<…>` | vlákno se nezapíše, do hlaviček odpovědi nejde nic |
+ * | `Message-ID` v jiném tvaru než `<…>` nebo s ne-ASCII znaky | vlákno se nezapíše, do hlaviček odpovědi nejde nic; předmět se uloží, odpověď „Re:“ nedostane |
  * | zpráva, která na e-mail neodpovídá | bez hlaviček vlákna, s `Reply-To` |
  * | příjem e-mailu v prostředí neběží | bez `Reply-To` |
  * | vlákno zprávy jiné firmy | nenajde se |
@@ -307,10 +313,11 @@ it('Message-ID v jiném tvaru se nezapíše a do hlaviček odpovědi nejde nic',
 
     [$email] = threadReply($this->company, $input);
 
-    expect($input)->email_message_id->toBeNull()->email_references->toBeNull()->subject->toBeNull()
+    expect($input)->email_message_id->toBeNull()->email_references->toBeNull()->subject->toBe('Kapající baterie')
         ->and($email)->headers->toBe([])->subject->toBe('Hájek podlahy');
 })->with([
     'bez závorek' => ['a1@posta.example'],
+    'ne-ASCII' => ['<žluťoučký@posta.example>'],
     'podstrčená hlavička' => ["<a1@posta.example>\r\nBcc: nekdo@example.cz"],
     'chybí' => [''],
 ]);
@@ -337,4 +344,65 @@ it('vlákno zprávy jiné firmy se nenajde', function () {
 
     expect(EmailThread::of($this->company->id, $reply->id)?->headers())->toBe(['In-Reply-To' => '<a1@posta.example>', 'References' => '<a1@posta.example>'])
         ->and(EmailThread::of($this->other->id, $reply->id))->toBeNull();
+});
+
+it('opakované doručení doplní přílohy, které zprávě chybí, a uložené znovu neukládá', function () {
+    threadEmail($this, [$this->company], ['message_id' => 'm-1', 'attachments' => threadPhotos('první')])->assertNoContent();
+    $first = threadAttachments($this->company);
+    $writes = threadWrites($this->company);
+
+    threadEmail($this, [$this->company], ['message_id' => 'm-1', 'attachments' => threadPhotos('první', 'druhá', 'třetí')])->assertNoContent();
+    $after = threadAttachments($this->company);
+    $complete = threadWrites($this->company);
+    threadEmail($this, [$this->company], ['message_id' => 'm-1', 'attachments' => threadPhotos('první', 'druhá', 'třetí')])->assertNoContent();
+
+    expect($after)->toHaveCount(3)
+        ->and($after[0])->toBe($first[0])
+        ->and($complete)->toMatchArray(['room_messages' => 1, 'files' => 3, 'file_objects' => 3, 'attachments' => 3])
+        ->and($complete['action_invocations'])->toBeGreaterThan($writes['action_invocations'])
+        ->and(threadWrites($this->company))->toBe($complete);
+});
+
+it('zápis vlákna ztracený pádem po uložení zprávy doplní opakované doručení', function () {
+    $email = ['message_id' => 'm-1', 'headers' => ['Message-ID' => '<a1@posta.example>']];
+    threadEmail($this, [$this->company], $email)->assertNoContent();
+    DB::connection('pgsql_owner')->table('room_messages')->update(['email_message_id' => null, 'email_attachments' => null, 'subject' => null]);
+
+    threadEmail($this, [$this->company], $email)->assertNoContent();
+
+    expect(threadMessages($this->company))->toHaveCount(1)
+        ->and(threadMessages($this->company)[0])->email_message_id->toBe('<a1@posta.example>')->email_attachments->toBe(0)->subject->toBe('Kapající baterie');
+});
+
+it('dlouhé vlákno: References se zkrátí na první zprávu vlákna a poslední, nejvýš 900 znaků', function () {
+    $ids = array_map(fn (int $i) => '<'.str_pad((string) $i, 50, 'x', STR_PAD_LEFT).'@posta.example>', range(1, 30));
+    threadEmail($this, [$this->company], ['headers' => ['Message-ID' => '<a1@posta.example>', 'References' => implode(' ', $ids)]])->assertNoContent();
+    [$input] = threadMessages($this->company);
+
+    [$email] = threadReply($this->company, $input);
+    $references = explode(' ', $email->headers['References']);
+
+    expect(explode(' ', $input->email_references))->toBe(array_slice($ids, -20))
+        ->and(strlen($email->headers['References']))->toBeLessThanOrEqual(EmailThread::MAX_REFERENCES_LENGTH)
+        ->and($references[0])->toBe($ids[10])
+        ->and(array_slice($references, 1))->toBe([...array_slice($ids, -(count($references) - 2)), '<a1@posta.example>'])
+        ->and(count($references))->toBeGreaterThan(10)
+        ->and($email->headers['In-Reply-To'])->toBe('<a1@posta.example>');
+});
+
+it('tah dostane jako fakt, kolik příloh zákazník poslal a kolik se přijalo; zpráva bez příloh fakt nemá', function () {
+    threadEmail($this, [$this->company], ['attachments' => [base64_encode('MZ spustitelný soubor'), ...threadPhotos('první', 'druhá')]])->assertNoContent();
+    threadEmail($this, [$this->company], ['text' => 'A ještě jedna věc.'])->assertNoContent();
+    $messages = threadMessages($this->company);
+    array_map(fn (object $message) => app(Inbox::class)->screen($this->company->id, $message->id), $messages);
+
+    $envelopes = CompanyContext::run($this->company->id, fn () => array_map(
+        fn (TurnInput $input) => array_intersect_key($input->envelope(Timezone::fromName('Europe/Prague')), ['attachments' => true, 'source' => true]),
+        app(RoomTurnSubject::class)->inputs($messages[0]->room_id, ['email'], null)->items,
+    ));
+
+    expect($envelopes)->toBe([
+        ['attachments' => ['sent' => 3, 'accepted' => 2], 'source' => 'email'],
+        ['source' => 'email'],
+    ]);
 });

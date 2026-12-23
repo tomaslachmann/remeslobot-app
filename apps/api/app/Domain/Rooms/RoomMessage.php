@@ -57,6 +57,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $subject předmět, se kterým odchozí zpráva odešla e-mailem (#2006), nebo předmět příchozího e-mailu zákazníka (#242); jiné kanály ho nemají
  * @property string|null $email_message_id hlavička `Message-ID` příchozího e-mailu (#242); odpověď ji nese v `In-Reply-To`
  * @property string|null $email_references hlavička `References` příchozího e-mailu: starší zprávy vlákna oddělené mezerou
+ * @property int|null $email_attachments kolik příloh příchozí e-mail nesl (#242); `null` u zprávy, která e-mailem nepřišla
  * @property string|null $link_kind druh odkazu šablony (`MessageLink`, #277); text nese jen jeho zástupné místo
  * @property string|null $link_ref záznam odkazu, ze kterého modul druhu složí adresu (ID odkazu do portálu)
  * @property list<array<string, mixed>>|null $claims tvrzení odpovědi parťáka, jak prošla kontrolou (#793), nebo tvrzení šablony, která je chce v řádku (`MessageTemplate::recorded()`, #231); jiné zprávy je nemají

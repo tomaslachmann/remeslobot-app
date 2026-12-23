@@ -7,8 +7,10 @@ use App\Domain\Actions\Actor;
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Inbound\Attachments\InboundAttachments;
 use App\Domain\Rooms\Deliveries\InboundDelivery;
-use App\Domain\Rooms\EmailThreads\RecordEmailThread;
+use App\Domain\Rooms\EmailThreads\RecordInboundEmail;
 use App\Domain\Rooms\Inbox;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -19,10 +21,10 @@ use Illuminate\Support\Facades\Log;
  * zprávu a adresu: opakovaný webhook jde do firmy, která zprávu dostala poprvé. Druhou zprávu pak zastaví unikát
  * `(company_id, provider, provider_message_id)` v `Inbox` (ADR 0038). Do logu nejdou adresy, předmět ani text.
  *
- * Po uložení zprávy se u ní zapíše vlákno e-mailu ({@see RecordEmailThread}), ať odpověď přijde do téhož vlákna, a její
- * přílohy ({@see InboundAttachments}); e-mail jen s přílohou je zpráva {@see InboundEmail::ATTACHMENT_ONLY}. Přílohy,
- * které zprávě po prvním doručení chybí (spadlo, údržba úložiště), opakované doručení doplní; vlákno se zapisuje jen
- * poprvé.
+ * Po uložení zprávy se u ní zapíše vlákno e-mailu a počet jeho příloh ({@see RecordInboundEmail}), ať odpověď přijde do téhož vlákna, a její
+ * přílohy ({@see InboundAttachments}); e-mail jen s přílohou je zpráva {@see InboundEmail::ATTACHMENT_ONLY}. Co zprávě po
+ * prvním doručení chybí (spadlo, údržba úložiště), opakované doručení doplní: zápis vlákna i jednotlivé přílohy. Co už
+ * zapsané je, opakování nepíše znovu.
  */
 final readonly class EmailInbox
 {
@@ -71,6 +73,12 @@ final readonly class EmailInbox
         return $complete;
     }
 
+    /** Má zpráva zapsané, co e-mail nesl? Opakované doručení pak nic nepíše; zápis ztracený pádem doplní. */
+    private function recorded(string $companyId, string $messageId): bool
+    {
+        return CompanyContext::run($companyId, fn (): bool => RoomMessage::query()->whereKey($messageId)->whereNotNull('email_attachments')->exists());
+    }
+
     /** @return list<string> firmy, kterým e-mail patří, každá jednou */
     private function companies(InboundEmail $email): array
     {
@@ -104,9 +112,13 @@ final readonly class EmailInbox
         if ($received->messageId === null) {
             return true;
         }
-        // Opakované doručení už vlákno má; znovu by jen přibyl záznam příkazu s předmětem zákazníka.
-        if ($email->internetMessageId !== null && ! $received->duplicate) {
-            $this->actions->run(Actor::system($companyId), new RecordEmailThread($received->messageId, $email->internetMessageId, $email->references, $email->subject));
+        if (! $this->recorded($companyId, $received->messageId)) {
+            $recorded = $this->actions->run(Actor::system($companyId), new RecordInboundEmail(
+                $received->messageId, $email->internetMessageId, $email->references, $email->subject, count($email->attachments),
+            ));
+            if (! $recorded->ok()) {
+                Log::error('Vlákno a přílohy příchozího e-mailu se u zprávy nezapsaly.', [...$trace, 'code' => $recorded->rejectionCode($recorded->outcome->value)]);
+            }
         }
 
         return $email->attachments === [] || $this->attachments->store($companyId, $received->messageId, $email, $trace);

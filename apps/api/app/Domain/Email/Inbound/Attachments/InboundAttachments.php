@@ -6,8 +6,9 @@ use App\Domain\Actions\Actor;
 use App\Domain\Email\Inbound\InboundEmail;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
-use App\Domain\Files\StoredFiles;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\Query\JoinClause;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
@@ -17,8 +18,8 @@ use RuntimeException;
  * co tvrdí odesílatel) a čekají na kontrolu virů; dokud není soubor čistý, nikdo ho nepřečte a mezi soubory zakázky
  * není. Jinou cestou, třeba rovnou k zakázce nebo člověku, se příloha od cizího odesílatele neuloží.
  *
- * Opakované doručení téhož e-mailu nic nezdvojí: zpráva, která přílohy má, se přeskočí, a stejný obsah u téže zprávy je
- * vždy týž soubor a táž příloha. Příloha,
+ * Opakované doručení téhož e-mailu nic nezdvojí a doplní, co chybí: obsah, který zpráva už má, se přeskočí, ostatní
+ * přílohy se uloží; stejný obsah u téže zprávy je vždy týž soubor a táž příloha. Příloha,
  * kterou úložiště odmítne (nepovolený typ, příliš velká), se vynechá a zpráva zůstane; do logu jde jen kód důvodu.
  * Jen během noční údržby kontroly virů má poskytovatel doručení zopakovat: zpráva už v místnosti je a opakování
  * přílohy doplní.
@@ -41,16 +42,17 @@ final readonly class InboundAttachments
      */
     public function store(string $companyId, string $messageId, InboundEmail $email, array $trace): bool
     {
-        // Opakované doručení zprávy, která přílohy už má, nic nedělá: ani další záznamy příkazů.
-        if (CompanyContext::run($companyId, fn (): bool => StoredFiles::attachedTo([$messageId]) !== [])) {
-            return true;
-        }
+        $present = CompanyContext::run($companyId, fn (): array => self::present($messageId));
         if (count($email->attachments) > self::MAX_PER_EMAIL) {
             Log::warning('Příchozí e-mail má víc příloh, než se přijímá; další se vynechaly.', [...$trace, 'attachments' => count($email->attachments)]);
         }
         $actor = Actor::system($companyId);
         $complete = true;
         foreach (array_slice($email->attachments, 0, self::MAX_PER_EMAIL) as $content) {
+            // Obsah, který zpráva už má, opakované doručení neukládá znovu: ani další záznamy příkazů.
+            if (in_array(hash('sha256', $content), $present, true)) {
+                continue;
+            }
             $stream = self::stream($content);
             try {
                 $fileId = $this->files->storeIncoming($actor, $stream, self::SUBJECT, $messageId, InboundAttachmentRetention::NAME);
@@ -64,6 +66,21 @@ final readonly class InboundAttachments
         }
 
         return $complete;
+    }
+
+    /**
+     * Otisky obsahů, které zpráva už má přiložené: uloženého obsahu i originálu, ze kterého vznikl převodem (#1961).
+     *
+     * @return list<string>
+     */
+    private static function present(string $messageId): array
+    {
+        $rows = DB::table('attachments')
+            ->join('files', fn (JoinClause $join) => $join->on('files.id', '=', 'attachments.file_id')->on('files.company_id', '=', 'attachments.company_id'))
+            ->join('file_objects', fn (JoinClause $join) => $join->on('file_objects.id', '=', 'files.object_id')->on('file_objects.company_id', '=', 'files.company_id'))
+            ->where('attachments.message_id', $messageId)->get(['file_objects.sha256', 'files.original_sha256']);
+
+        return array_values(array_filter([...$rows->pluck('sha256')->all(), ...$rows->pluck('original_sha256')->all()], is_string(...)));
     }
 
     /** @return resource */

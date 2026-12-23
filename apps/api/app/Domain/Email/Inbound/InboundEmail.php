@@ -31,8 +31,8 @@ final readonly class InboundEmail
     /** Nejvíc identifikátorů v `References`; z delšího řetězu zůstanou poslední. */
     private const int MAX_REFERENCES = 20;
 
-    /** Tvar identifikátoru zprávy `<…>` bez mezer a lomených závorek uvnitř (RFC 5322, §3.6.4). */
-    private const string MESSAGE_ID_SHAPE = '/^<[^\s<>]{1,250}>$/';
+    /** Tvar identifikátoru zprávy `<…>`: uvnitř jen tisknutelné ASCII bez mezer a lomených závorek (RFC 5322, §3.6.4). */
+    private const string MESSAGE_ID_SHAPE = '/^<[\x21-\x3B\x3D\x3F-\x7E]{1,250}>$/';
 
     /** ID zprávy u poskytovatele; delší než {@see self::MAX_MESSAGE_ID} zastoupí jeho otisk. */
     public string $messageId;

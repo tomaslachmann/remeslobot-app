@@ -14,6 +14,12 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class EmailThread
 {
+    /**
+     * Nejvíc znaků hodnoty `References`: SES bere hodnotu hlavičky do 995 znaků. Delší řetěz se krátí podle
+     * RFC 5322 (§3.6.4): zůstane první zpráva vlákna a co nejvíc posledních.
+     */
+    public const int MAX_REFERENCES_LENGTH = 900;
+
     /** Předpona předmětu odpovědi (RFC 5322, §3.6.5). */
     private const string REPLY_PREFIX = 'Re: ';
 
@@ -40,7 +46,13 @@ final readonly class EmailThread
      */
     public function headers(): array
     {
-        return ['In-Reply-To' => $this->messageId, 'References' => trim($this->references.' '.$this->messageId)];
+        $ids = [...explode(' ', (string) $this->references), $this->messageId];
+        $ids = array_values(array_filter($ids, fn (string $id): bool => $id !== ''));
+        while (count($ids) > 2 && strlen(implode(' ', $ids)) > self::MAX_REFERENCES_LENGTH) {
+            array_splice($ids, 1, 1);
+        }
+
+        return ['In-Reply-To' => $this->messageId, 'References' => count($ids) === 2 && strlen(implode(' ', $ids)) > self::MAX_REFERENCES_LENGTH ? $this->messageId : implode(' ', $ids)];
     }
 
     /** Předmět odpovědi „Re: {předmět zákazníka}“; `null`, když zákazník předmět nenapsal. Druhé „Re:“ se nepřidává. */

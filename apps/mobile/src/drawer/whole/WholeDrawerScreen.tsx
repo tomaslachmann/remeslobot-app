@@ -108,7 +108,7 @@ export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpen
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s },
   // Tři sloupce jako v návrhu: základ pod třetinou, ať se s mezerami vejdou právě tři, a růst je
-  // dorovná na stejnou šířku. Při velkém písmu dlaždice roste do výšky.
+  // dorovná na stejnou šířku. Při velkém písmu místo toho platí `row`.
   cell: { flexBasis: '30%', flexGrow: 1 },
   row: { flexBasis: '100%' },
   account: { alignItems: 'center' },

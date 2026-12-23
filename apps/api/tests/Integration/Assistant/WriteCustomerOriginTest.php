@@ -29,6 +29,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
@@ -140,8 +141,8 @@ it('vlastní iniciativa v okně zpráv a pod stropem odejde hned, ale jako Bář
 });
 
 it('zákazník, kterému šablona slíbila odpověď, na ni po vlastní iniciativě Báry čeká dál, po zprávě na pokyn ne (review #2254 kolo 2 S2)', function (bool $instructed) {
-    FakeModel::swap([]);
-    Turns::run($this->scene->company, $this->room);
+    $input = Rooms::sms($this->scene->company, '+420777555444', 'Kolik to bude stát?')->messageId;
+    expect(Outbound::send($this->scene->company, $this->room, new HandoffTemplate, InitiatedBy::Handoff, $input)->ok())->toBeTrue();
     Outbound::dispatch('2026-11-09 10:20');
     $awaits = fn (): bool => CompanyContext::run($this->scene->company->id, fn () => app(RoomResponses::class)->awaitsAnswerAfter($this->room, HandoffTemplate::NAME, null));
     expect($awaits())->toBeTrue();

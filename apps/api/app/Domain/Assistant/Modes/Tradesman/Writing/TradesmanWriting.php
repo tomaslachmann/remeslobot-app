@@ -196,7 +196,8 @@ final readonly class TradesmanWriting implements CustomerWriting
      * z vlastní iniciativy mimo okno zpráv nebo nad denním stropem ({@see TradesmanStops::ownInitiative()}, {@see origin()})
      * a každá zpráva, kterou dohoda o zprávách (nebo přísnější dohoda tématu) sama nedovolí ({@see OwnTextAgreement::refusal()}).
      * U kontaktní osoby platí i dohoda se zákazníkem, v jehož místnosti jí píše (#137). Pravidla jsou z kontejneru až při volání jako výš.
-     * Tatáž zpráva znovu (`resend`) kontrolou nejde, takže pokyn nikdo neposoudil: mimo okno zpráv jde ke schválení vždy.
+     * TODO(#2064): tatáž zpráva znovu (`resend`) kontrolou nejde, takže pokyn od vlastní iniciativy nikdo nerozliší: mimo okno
+     * zpráv jde ke schválení vždy, v okně s jeho slovy v tahu odejde jako na jeho pokyn i nad stropem.
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic, ?array $answers = null): bool
     {

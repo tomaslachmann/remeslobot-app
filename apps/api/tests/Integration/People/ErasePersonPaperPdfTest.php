@@ -36,7 +36,7 @@ use Tests\Support\People;
  * | uložené k jeho dokumentu, vykreslení ještě nemá | smazané i z úložiště |
  * | podepsaného dokumentu, i právě ukládané | zůstane |
  * | dokumentu jiného zákazníka, i právě ukládané | zůstane a jde zapsat |
- * | dokumentu zakázky, která změnila zákazníka: verze pro vymazaného | smazané i z úložiště |
+ * | dokumentu zakázky, která změnila zákazníka: verze pro vymazaného, i vykreslená až po změně | smazané i z úložiště |
  * | téhož dokumentu: verze pro jiného zákazníka před ním i po něm, i právě ukládané | zůstane |
  * | dokument té zakázky, který výmaz smazal celý | smazané i z úložiště |
  * | výmaz proběhl během ukládání PDF | nezůstane záznam, soubor ani obsah |
@@ -145,6 +145,19 @@ it('u zakázky, která změnila zákazníka, zmizí jen PDF z doby vymazaného',
     ($this->expectKept)([...$before, $after, $storing]);
 
     expect(($this->record)($id, 4, $storing, 'po něm')->ok())->toBeTrue();
+});
+
+it('PDF verze pro vymazaného zmizí, i když se vykreslilo až po přesunu zakázky, a PDF nového zákazníka zůstane', function () {
+    $job = Jobs::create($this->company, $this->erased);
+    $id = ($this->create)($job, null, 'Pro Horákovou');
+    ($this->move)($job, $this->neighbour);
+    ($this->render)($id);
+    ($this->edit)($id, 1, 'Pro souseda');
+    $theirs = ($this->render)($id, 2);
+    ($this->edit)($id, 2, 'Pro souseda podruhé');
+    $storing = ($this->storing)($id, 'souseda');
+
+    ($this->expectKept)([$theirs, $storing]);
 });
 
 it('dokument přepsané zakázky, který výmaz smazal celý, nenechá ani PDF vykreslené až po přepsání', function () {

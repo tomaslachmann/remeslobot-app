@@ -3,9 +3,11 @@
 namespace App\Domain\Papers\Files\Subject;
 
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Events\EventLog;
 use App\Domain\Files\Subjects\ErasedWithPerson;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\PersonErasure\JobTenures;
+use App\Domain\Papers\Events\PaperPdfRendered;
 use App\Domain\Papers\Files\Retention\PaperPdfRetention;
 use App\Domain\Papers\Paper;
 use App\Domain\People\PersonCustomer;
@@ -53,18 +55,39 @@ final class PaperSubject implements ErasedWithPerson
 
     /**
      * Volá se po kroku dokumentů: dokument, který už neexistuje, smazal výmaz, jiný důvod není. Nezamčenému dokumentu
-     * zakázky, která změnila zákazníka, mohl krok smazat jen některé verze, proto jen PDF z doby, kdy zakázka byla
-     * vymazaného ({@see JobTenures::strictlyOfPersons()}). PDF jiného zákazníka, které se právě ukládá a vykreslení ještě
-     * nemá, tak zůstane.
+     * zakázky, která změnila zákazníka, mohl krok smazat jen některé verze. Z jeho PDF patří vymazanému:
+     *
+     * - zapsané ({@see PaperPdfRendered}), i když se vykreslilo až po změně zákazníka: řádek vykreslení zmizí jen se
+     *   smazanou verzí, PDF s řádkem nechá {@see self::keptByRetention()};
+     * - nezapsané jen z doby, kdy zakázka byla jeho ({@see JobTenures::strictlyOfPersons()}). PDF jiného zákazníka, které
+     *   se právě ukládá, tak zůstane.
      */
     public function whereErased(FilesQuery $files, array $personIds): void
     {
         $files->whereNotExists(Paper::query()->whereColumn('papers.id', 'files.subject_id')->select('id')->toBase());
         foreach (app(JobTenures::class)->strictlyOfPersons($personIds) as $tenure) {
-            $files->orWhere(fn (FilesQuery $theirs) => $theirs
-                ->whereIn('subject_id', Paper::query()->whereIn('job_id', $tenure->jobIds)->whereNull('locked_at')->select('id'))
-                ->whereRaw(...$tenure->period->condition()));
+            $papers = Paper::query()->whereIn('job_id', $tenure->jobIds)->whereNull('locked_at');
+            $files->orWhereIn('id', self::recordedPdfs(array_values($papers->get()->map(fn (Paper $paper): string => $paper->id)->all())))
+                ->orWhere(fn (FilesQuery $theirs) => $theirs->whereIn('subject_id', $papers->select('id'))->whereRaw(...$tenure->period->condition()));
         }
+    }
+
+    /**
+     * Soubory všech PDF, která kdy dokumenty dostaly, i těch, jejichž verze už není.
+     *
+     * @param  list<string>  $paperIds
+     * @return list<string>
+     */
+    private static function recordedPdfs(array $paperIds): array
+    {
+        $fileIds = [];
+        foreach ($paperIds as $paperId) {
+            foreach (app(EventLog::class)->matching(PaperPdfRendered::class, aggregateId: $paperId) as $rendered) {
+                $fileIds[] = $rendered->payload['file_id'];
+            }
+        }
+
+        return array_values(array_filter($fileIds, is_string(...)));
     }
 
     /** PDF verze, která zůstala (podepsaný dokument, verze pro jiného zákazníka), drží {@see PaperPdfRetention}. */

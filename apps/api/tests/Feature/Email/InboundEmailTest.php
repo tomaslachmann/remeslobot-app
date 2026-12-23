@@ -282,7 +282,7 @@ it('e-mail bez předmětu i textu se nepřijme, webhook dostane 204 a zůstane p
     postInboundEmail($this, inboundEmail([assistantAddress($this->company)], ['subject' => ' ', 'text' => "\n"]))->assertNoContent();
 
     expect(inboundEmailWrites($this->company))->toBe($before)
-        ->and(inboundEmailWarnings($this))->toBe(['Příchozí e-mail bez předmětu i textu se nepřijímá.']);
+        ->and(inboundEmailWarnings($this))->toBe(['Příchozí e-mail bez předmětu, textu i přílohy se nepřijímá.']);
 });
 
 it('dlouhé ID zprávy a mezera kolem ID nevadí: opakování nic nepřidá', function (string $id, string $repeated) {

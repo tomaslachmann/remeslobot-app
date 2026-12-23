@@ -3,6 +3,8 @@
 namespace App\Domain\Exports\Kinds\AccountantPack;
 
 use App\Domain\Exports\CompanyExport;
+use App\Domain\Exports\Messages\PackClaim;
+use App\Domain\Exports\Messages\PackGaps;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -52,12 +54,12 @@ final class PackItems
     /** Měsíc, za který je záznam se dnem `$day` v balíku za `$month` doplněk; záznam toho měsíce doplněk není. */
     public static function supplementFor(LocalDate $day, LocalDate $month): ?string
     {
-        return $day->compare($month) < 0 ? AccountantPack::spoken($day) : null;
+        return $day->compare($month) < 0 ? PackClaim::spoken($day) : null;
     }
 
     /** @param  list<string>  $missing  co ze záznamu v balíku chybí */
     public static function note(array $missing): string
     {
-        return $missing === [] ? '' : 'chybí '.implode(', ', $missing);
+        return PackGaps::note($missing);
     }
 }

@@ -83,7 +83,6 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
         return self::NAME;
     }
 
-    /** Místnosti člověka a místnosti bez člověka, které mu řemeslník přiřadil (jejich zprávy jsou jeho). */
     public function existsInCompany(string $subjectId): bool
     {
         return Str::isUuid($subjectId) && Room::query()->whereKey($subjectId)->exists();
@@ -224,11 +223,12 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
     /**
      * Předběhlo tah vrácení přiřazení z této místnosti? Psal pak nad cizími zprávami, i když byly jen
      * v historii a jeho vstupy zůstaly. Předběhla ho i zpráva, kterou zákazníkovi napsal řemeslník sám, zatímco tah čekal na model
-     * ({@see answeredWhileWaiting()}).
+     * ({@see answeredWhileWaiting()}). A předběhl ho výmaz člověka místnosti (#298): deník maže až job po výmazu, do té
+     * doby by běžící tah mohl založit kartu nebo předání, které už žádný krok výmazu nesmaže.
      */
     public function overtaken(AssistantTurn $turn): bool
     {
-        return ReturnedAssignment::overtook($turn->subjectId, $turn->id) || $this->answeredWhileWaiting($turn);
+        return ReturnedAssignment::overtook($turn->subjectId, $turn->id) || $this->answeredWhileWaiting($turn) || $this->closedWithoutOpenDocuments($turn->subjectId);
     }
 
     /**

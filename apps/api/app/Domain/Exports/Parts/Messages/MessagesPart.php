@@ -12,7 +12,6 @@ use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\PersonErasure\RoomsErasureStep;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Time\Timezone;
@@ -29,10 +28,11 @@ use Illuminate\Database\Eloquent\Collection;
  * Zpráv jsou tisíce, proto oba soubory jdou na disk po dávkách ({@see RecordsFile::chunks()}).
  *
  * Výmaz člověka (#296) smaže zprávy z jeho místnosti a v cizí místnosti nahradí text jeho zpráv a odpovědí na ně
- * ({@see RoomsErasureStep}). Tahle část je vynechá úplně, i zprávy k jeho zakázce v místnosti někoho jiného, které výmaz nemění.
+ * (krok `rooms`). Tahle část je vynechá úplně, i zprávy k jeho zakázce v místnosti někoho jiného, které výmaz nemění.
  * TODO(#1569): až bude rozhodnuto o zprávách k jeho zakázce (`job_id` dnes nic nezapisuje) a pravidlo bude jedno v kroku
- * výmazu, {@see self::withoutErased()} i podmínka u místností odsud zmizí. Výmaz má taky zahodit hotové a rozdělané archivy firmy, jinak v nich jeho texty zůstanou až do konce
- * platnosti (24 hodin). Zprávu vymazaného v místnosti bez člověka (skryté číslo) odsud poznat nejde, ke člověku ji nic neváže.
+ * výmazu, {@see self::withoutErased()} i podmínka u místností odsud zmizí. Výmaz má taky zahodit hotové a rozdělané
+ * archivy firmy, jinak v nich jeho texty zůstanou až do konce platnosti (24 hodin). Zprávu vymazaného v místnosti bez
+ * člověka (skryté číslo) odsud poznat nejde, ke člověku ji nic neváže.
  */
 final readonly class MessagesPart implements ExportPart
 {

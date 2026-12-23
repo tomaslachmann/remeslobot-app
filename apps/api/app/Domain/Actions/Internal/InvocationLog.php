@@ -60,7 +60,7 @@ final class InvocationLog
 
             // Klíč nejde použít pro jiný příkaz, ani po odmítnutí.
             if (($rejected = self::lastRejected($actor, $idempotencyKey)) !== null) {
-                self::assertSameCommand($rejected, $actor, $action, InvocationInput::afterRejection($action::class, $input, self::resume($rejected)->data['code'] ?? null));
+                self::assertSameCommand($rejected, $actor, $action, $input);
             }
         }
 
@@ -119,8 +119,6 @@ final class InvocationLog
         }
         /** @var array<string, mixed> $stored */
         $stored = json_decode($row->result, true, flags: JSON_THROW_ON_ERROR);
-
-        InvocationInput::forgetRejected($actor, $id, $stored['code'] ?? null);
 
         // Stejný tvar dat jako při pozdějším přehrání z databáze.
         return new Result($outcome, $id, $stored, $reason);
@@ -226,10 +224,10 @@ final class InvocationLog
 
     private static function assertSameCommand(stdClass $row, Actor $actor, Action $action, string $input): void
     {
-        $sameCommand = self::sameTypeAndActor($row, $action::class, $actor)
-            && DB::scalar('select ?::jsonb = ?::jsonb', [$row->input, $input]) === true;
-
-        if (! $sameCommand) {
+        // Neprovedený příkaz k vymazanému má uložený vstup bez textu ({@see InvocationInput::forgetRefused()}).
+        $refused = ! in_array($row->outcome, [Outcome::Ok->value, Outcome::Pending->value], true);
+        $kept = $refused ? InvocationInput::afterRefusal($action, $input, self::resume($row)->data['code'] ?? null) : $input;
+        if (! self::sameTypeAndActor($row, $action::class, $actor) || DB::scalar('select ?::jsonb in (?::jsonb, ?::jsonb)', [$row->input, $input, $kept]) !== true) {
             throw new IdempotencyKeyConflict('Idempotenční klíč už patří jinému příkazu.');
         }
     }

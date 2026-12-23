@@ -3,12 +3,16 @@
 use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
+use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Actions\SetPersonBillingDetails;
+use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quotes\Actions\DeclineQuote;
@@ -32,7 +36,9 @@ use Tests\Support\Quotes;
  * | podepsaná dohoda (`AgreeSignedRule`): vložená dohoda a zpráva souhlasu | pole `null` |
  * | důvod odmítnutí nabídky u jeho zakázky | pole `null` |
  * | popis nákladu u jeho zakázky a jeho oprava, i nákladu, který k zakázce přešel později | pole `null` |
+ * | popis a jeho oprava u nákladu, který od jeho zakázky mezitím přešel jinam | pole `null` |
  * | seznam a text záznamu Zápisníku u jeho zakázky | pole `null` |
+ * | nový příkaz k vymazanému, který neprojde dřív, než výmaz pozná (chybí podpis, cizí aktér, starší verze) | uloží se bez textu, opakování se stejným klíčem dopadne stejně |
  * | dohoda firmy, náklad a záznam bez zakázky, jiný zákazník, jiná firma | beze změny |
  */
 
@@ -56,6 +62,12 @@ function domainInputsOwner(Company $company): Actor
     return Actor::tradesman($company->id, (string) $member->id);
 }
 
+/** Schválená karta, ke které příkaz nedostane platný podpis. */
+function approvedByOwner(Company $company, Actor $owner): ApprovedCommand
+{
+    return new ApprovedCommand($company->id, (string) $owner->id, (string) Str::uuid7(), hash('sha256', 'karta'), new SubjectRef('room', (string) Str::uuid7()), [], ['decision' => 'approve'], 'klic');
+}
+
 /** Každý příkaz s volnými slovy o zákazníkovi `$name`, k němu nebo k jeho zakázce s nabídkou; vrátí ID zakázky. */
 function wordsAboutCustomer(Company $company, Actor $owner, string $name, string $phone): string
 {
@@ -76,7 +88,7 @@ function wordsAboutCustomer(Company $company, Actor $owner, string $name, string
         expect($result->ok())->toBeTrue($action::class.': '.($result->reason ?? ''));
     }
     // Neprovedené pokusy nesou text taky: neznámý druh dohody, dohoda bez podpisu a odmítnutí nabídky mimo portál.
-    $approved = new ApprovedCommand($company->id, (string) $owner->id, (string) Str::uuid7(), hash('sha256', 'karta'), new SubjectRef('room', (string) Str::uuid7()), [], ['decision' => 'approve'], 'klic');
+    $approved = approvedByOwner($company, $owner);
     expect($run($rule('person', $customer, 'nesmysl'))->outcome)->toBe(Outcome::Rejected)
         ->and($run(AgreeSignedRule::fromApproved($approved, $rule('job', $job)))->outcome)->toBe(Outcome::RejectedSignature)
         ->and($run(new DeclineQuote($quote, Quotes::revision($company, $quote)->id, "{$name} na to nemá."))->outcome)->toBe(Outcome::Rejected);
@@ -119,4 +131,62 @@ it('volná slova o vymazaném i sloučeném zmizí ze vstupů příkazů dohod, 
             ->and([...$invocation, 'input' => array_diff_key($invocation['input'], $personal)])
             ->toBe([...$before[$id], 'input' => array_diff_key($before[$id]['input'], $personal)]);
     }
+});
+
+it('popis nákladu, který od zakázky vymazaného přešel jinam, zmizí ze vstupů taky', function () {
+    [$a] = Companies::two();
+    $owner = domainInputsOwner($a);
+    $erased = People::create($a, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($a, $erased);
+    $otherJob = Jobs::create($a, People::create($a, 'Petr Malý', '+420777000333'));
+    $run = fn (Action $action) => CompanyActions::run($a, $action, actor: $owner);
+    $cost = fn (?string $jobId, string $text) => CompanyActions::string($run(new RecordCost(CostOrigin::Spoken, null, $jobId, null, null, 50000, 'CZK', null, [], description: $text))->data['cost_id'] ?? null, 'Akce nevrátila ID nákladu.');
+    $moved = $cost(null, 'cesta k Horákové');
+    $cost($otherJob, 'beton pro Malého');
+    foreach ([new CorrectCost($moved, 1, jobId: $job), new CorrectCost($moved, 2, description: 'dlažba Horákové'), new CorrectCost($moved, 3, jobId: $otherJob)] as $action) {
+        $result = $run($action);
+        expect($result->ok())->toBeTrue($result->reason ?? '');
+    }
+
+    expect($run(new ErasePerson($erased))->ok())->toBeTrue()
+        ->and(array_values(array_map(fn (array $invocation) => $invocation['input']['description'], domainInvocations($a))))->toBe([null, 'beton pro Malého', null, null, null]);
+});
+
+it('příkaz, který u vymazaného neprojde dřív, než výmaz pozná, se uloží bez textu a opakování dopadne stejně', function () {
+    [$a] = Companies::two();
+    $owner = domainInputsOwner($a);
+    $quote = Quotes::create($a, '+420777000111');
+    $job = Quotes::load($a, $quote)->job_id;
+    $customer = Jobs::load($a, $job)->customer_person_id;
+    $revision = Quotes::revision($a, $quote)->id;
+    // Zákazník měl portál otevřený, když řemeslník jeho údaje vymazal.
+    $links = app(PortalLinks::class);
+    $token = $links->issue($owner, $job, $customer);
+    $link = CompanyContext::run($a->id, fn () => $links->actor($links->open($token) ?? throw new LogicException('Odkaz neplatí.')));
+    $approved = approvedByOwner($a, $owner);
+    $attempts = [
+        [AgreeSignedRule::fromApproved($approved, new AgreeRule('free', 'person', $customer, 'Horákové vykej.', 'sentence')), $owner, Outcome::RejectedSignature],
+        [SetSignedPersonBillingDetails::fromApproved($approved, SetPersonBillingDetails::withoutSignature($customer, 'Horáková interiéry', new BusinessAddress('Lipová', '12', 'Kolín', '28002', 'CZ'), null, 'CZ7801011234', 1)), $owner, Outcome::RejectedSignature],
+        [new DeclineQuote($quote, $revision, 'Horáková na to nemá.'), $owner, Outcome::Rejected],
+        [new DeclineQuote($quote, $revision, 'Horáková na to nemá.', 99), $link, Outcome::Conflict],
+    ];
+    $inputs = fn () => CompanyContext::run($a->id, fn () => DB::table('action_invocations')->whereIn('command_type', [AgreeSignedRule::class, SetSignedPersonBillingDetails::class, DeclineQuote::class])->orderBy('id')->pluck('input')->all());
+    $try = function (string $key) use ($a, $attempts): void {
+        foreach ($attempts as $i => [$action, $actor, $outcome]) {
+            expect(CompanyActions::run($a, $action, "{$key}:{$i}", $actor)->outcome)->toBe($outcome, $action::class);
+        }
+    };
+
+    // Dokud výmaz neproběhl, neprovedený příkaz si vstup nechá.
+    $try('pred');
+    expect(array_filter($inputs(), fn (string $input) => ! str_contains(json_encode(json_decode($input), JSON_UNESCAPED_UNICODE), 'Horákov')))->toBe([]);
+
+    expect(CompanyActions::run($a, new ErasePerson($customer), actor: $owner)->ok())->toBeTrue();
+    $try('po');
+    $try('po');
+    // Příkaz z doby před výmazem má vstup redigovaný výmazem a opakování ho pozná.
+    $try('pred');
+
+    expect(json_encode(array_map(fn (string $input) => json_decode($input), $inputs()), JSON_UNESCAPED_UNICODE))->not->toContain('Horákov')->not->toContain('Lipová')
+        ->and($inputs())->toHaveCount(14);
 });

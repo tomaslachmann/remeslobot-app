@@ -189,6 +189,7 @@ function carriesText(ReflectionProperty $property): bool
  * Nová akce nebo nové textové pole tenhle test shodí, dokud se nerozhodne, jestli nese osobní údaj (#1570, review
  * #2266: `OpenEnquiry` chyběla, protože seznam nositelů hlídá jen akce, které značku už mají). Akce uživatele mění jen
  * jeho vlastní účet, výmaz zákazníka se jich netýká; {@see ForgettableInput} se vyprazdňuje celá.
+ * Hlídá jen vstupy. Výsledek s osobním údajem jmenuje krok výmazu své domény (`PeopleErasureStep`), schéma ho nepozná.
  */
 test('každé textové pole vstupu akce se při výmazu rediguje, nebo je zapsané, proč ne', function () {
     $unmarked = [];

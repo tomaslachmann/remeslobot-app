@@ -2,10 +2,15 @@
 
 namespace App\Domain\Actions;
 
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Internal\InvocationLog;
 use App\Domain\Actions\Internal\Owner;
 use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\People\Person;
+use App\Domain\People\PersonCustomer;
 use App\Support\Database\Jsonb;
 use Closure;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -138,7 +143,8 @@ final class InvocationInput
         // pole `[]`, ne objekt, a sloučení by do něj přidalo prvek.
         $kept = "case when jsonb_typeof(result) = 'object' then result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb) else result end";
 
-        // Už redigované záznamy nechá být: další výmaz jim nepřepisuje `updated_at`.
+        // Už redigované záznamy nechá být: další výmaz jim nepřepisuje `updated_at`. Výsledek provedeného příkazu se rediguje
+        // vždy zároveň se vstupem; sám redigovaný vstup má jen neprovedený příkaz a ten ve výsledku údaje nenese.
         DB::update(
             "update {$owner->invocationTable} set input = input || cast(? as jsonb), result = {$kept}, updated_at = ?
                 where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).')',
@@ -146,42 +152,69 @@ final class InvocationInput
         );
     }
 
-    /** Uloží u právě odmítnutého záznamu `$id` vstup podle {@see self::afterRejection()}; volá jen záznam příkazů. */
-    public static function forgetRejected(Actor $actor, string $id, mixed $code): void
+    /**
+     * Uloží u právě neprovedeného příkazu vstup podle {@see self::afterRefusal()} a výsledek vrátí; volá jen `Actions::run`.
+     * Zákazníka akce tu zamkne sdíleně: souběžný výmaz počká a příkaz najde, nebo se čeká na něj a text se neuloží.
+     */
+    public static function forgetRefused(Actor $actor, Action $action, Result $result): Result
     {
-        $owner = Owner::of($actor);
-        $row = $code !== UnmergedPerson::ERASED ? null : DB::table($owner->invocationTable)
-            ->where($owner->column, $owner->id)->where('id', $id)->where('outcome', Outcome::Rejected->value)->first(['command_type', 'input']);
-        if ($row instanceof stdClass && is_string($row->command_type) && is_string($row->input)) {
-            DB::table($owner->invocationTable)->where($owner->column, $owner->id)->where('id', $id)
-                ->update(['input' => self::afterRejection($row->command_type, $row->input, $code)]);
+        if ($result->ok()) {
+            return $result;
         }
+        $input = InvocationLog::input($action);
+        $kept = self::afterRefusal($action, $input, $result->data['code'] ?? null, lock: true);
+        if ($kept !== $input) {
+            $owner = Owner::of($actor);
+            DB::table($owner->invocationTable)->where($owner->column, $owner->id)->where('id', $result->invocationId)->update(['input' => $kept]);
+        }
+
+        return $result;
     }
 
     /**
-     * Vstup, jaký smí v záznamu zůstat po odmítnutí s kódem `$code` (#1570). Zápis k vymazanému člověku skončí
-     * {@see UnmergedPerson::ERASED} a jeho text by v záznamu zůstal napořád: výmaz už proběhl a opakovaný nic nedělá.
-     * Proto se redigují pole {@see PersonalInput} a vstup se značkou {@see ForgettableInput} nebo
-     * {@see ForgettableRecordInput} se vyprázdní celý. Jiný kód i akce bez značky vstup nemění.
+     * Vstup, jaký smí v záznamu zůstat, když příkaz neprošel (#1570). U vymazaného člověka by jeho text v záznamu zůstal
+     * napořád: výmaz už proběhl a opakovaný nic nedělá. Po odmítnutí {@see UnmergedPerson::ERASED} se proto redigují pole
+     * {@see PersonalInput} a vstup se značkou {@see ForgettableInput} nebo {@see ForgettableRecordInput} se vyprázdní celý.
+     * Příkaz může skončit i dřív, než výmaz pozná (chybí podpis, pevná hranice, neplatná hodnota, nabídka už uzavřená):
+     * pole {@see PersonalInput} se proto redigují vždy, když je zákazník akce ({@see ConcernsCustomer}) vymazaný.
+     * Jinak se vstup nemění.
      */
-    public static function afterRejection(string $type, string $input, mixed $code): string
+    public static function afterRefusal(Action $action, string $input, mixed $code, bool $lock = false): string
     {
-        if ($code !== UnmergedPerson::ERASED) {
-            return $input;
-        }
-        if (is_a($type, ForgettableInput::class, true) || is_a($type, ForgettableRecordInput::class, true)) {
+        $refusedErased = $code === UnmergedPerson::ERASED;
+        if ($refusedErased && ($action instanceof ForgettableInput || $action instanceof ForgettableRecordInput)) {
             return '{}';
         }
-        if (! is_a($type, PersonalInput::class, true)) {
+        if (! $action instanceof PersonalInput || ! ($refusedErased || self::customerErased($action, $lock))) {
             return $input;
         }
         /** @var stdClass $kept Objekt, ne pole: prázdný objekt uvnitř vstupu zůstane objektem. */
         $kept = json_decode($input, flags: JSON_THROW_ON_ERROR);
-        foreach ($type::personalInput() as $field) {
+        foreach ($action::personalInput() as $field) {
             $kept->{$field} = null;
         }
 
         return Jsonb::encode($kept);
+    }
+
+    /** Je zákazník akce vymazaný? Akce bez zákazníka a s cizím nebo neexistujícím agregátem ne. */
+    private static function customerErased(Action $action, bool $lock): bool
+    {
+        if (! $action instanceof ConcernsCustomer) {
+            return false;
+        }
+        try {
+            $customerId = $action->customerId();
+            $customer = match (true) {
+                $customerId === null => null,
+                $lock => UnmergedPerson::shareCurrent($customerId),
+                default => AggregateLookup::find(Person::class, PersonCustomer::of($customerId)),
+            };
+        } catch (ModelNotFoundException|Rejection) {
+            return false;
+        }
+
+        return $customer?->erased_at !== null;
     }
 
     /**

@@ -7848,7 +7848,7 @@
                     "end_rule",
                     "merge_persons",
                     "record_payment",
-                    "release_invoice_reminder",
+                    "settle_invoice_reminder",
                     "set_person_billing_details",
                     "set_company_details",
                     "set_company_from_register",
@@ -12908,12 +12908,11 @@
                                             "payment": {
                                                 "type": "object",
                                                 "properties": {
-                                                    "said_at": {
-                                                        "type": "string",
-                                                        "format": "date-time"
-                                                    },
                                                     "invoice": {
-                                                        "type": "object",
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
                                                         "properties": {
                                                             "document_id": {
                                                                 "type": "string",
@@ -12940,7 +12939,7 @@
                                                     }
                                                 },
                                                 "required": [
-                                                    "said_at"
+                                                    "invoice"
                                                 ],
                                                 "additionalProperties": false
                                             },

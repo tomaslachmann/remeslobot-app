@@ -7,6 +7,7 @@ use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\OutboundContent;
+use App\Domain\Rooms\Outbound\TemplateWordings\TemplateWordings;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -43,9 +44,10 @@ final readonly class RenderedTemplate implements OutboundContent
      *
      * @throws LogicException modul šablony čte tvrzení, které nevyžaduje (chyba modulu, ne odmítnutí)
      */
-    public function text(AssistantPersona $persona): string
+    public function text(AssistantPersona $persona, ?string $recipientId = null): string
     {
-        return $this->template->text($this->claims, $persona);
+        // Znění schválené firmou, nebo výchozí (#56); hodnoty jsou v obou z tvrzení.
+        return app(TemplateWordings::class)->text($this->template, $this->claims, $persona, $recipientId);
     }
 
     public function allowedWhenSilent(): bool

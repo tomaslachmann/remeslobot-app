@@ -198,6 +198,7 @@ const MODE_TOOLS = [
         'propose_person_merge',
         'propose_rule',
         'propose_rule_templates',
+        'propose_template_wording',
         'propose_trade_and_region',
         'propose_tradesman_address',
         'propose_tradesman_salutation',

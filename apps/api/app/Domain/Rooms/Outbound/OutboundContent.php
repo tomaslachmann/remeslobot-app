@@ -19,11 +19,12 @@ use Carbon\CarbonImmutable;
 interface OutboundContent
 {
     /**
-     * Text zprávy bez oznámení AI.
+     * Text zprávy bez oznámení AI. `$recipientId` je člověk, kterému zpráva jde (`null` = neznámý, třeba skryté číslo):
+     * záleží na něm jen znění šablony (#56), ostatní obsahy text nemění.
      *
      * @throws Rejection `unrenderable_reply`, když obsah nejde složit
      */
-    public function text(AssistantPersona $persona): string;
+    public function text(AssistantPersona $persona, ?string $recipientId = null): string;
 
     /**
      * Smí zpráva odejít zákazníkovi v režimu „mluvím jen já“ (návrh §1.3)? Jen šablona

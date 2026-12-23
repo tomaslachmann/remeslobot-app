@@ -34,6 +34,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
@@ -108,7 +109,9 @@ function allowHeld(mixed $test, Appointments $scene, string $slot = '2026-11-11 
 {
     $cards = fn (): array => CompanyContext::run($test->companyId, fn () => Proposal::query()->where('type', 'question')->pluck('id')->all());
     $before = $cards();
-    HoldTurns::turn($scene, HoldTurns::input(Appointments::slot($slot), $scene->jobId));
+    // Tah se spustí jen nad novou zprávou; výstup předchozího tahu se zapomene, aby nezastoupil tah, který neproběhl.
+    RecordingDecision::forget();
+    expect(HoldTurns::turn($scene, HoldTurns::input(Appointments::slot($slot), $scene->jobId))->isError)->toBeFalse();
 
     return array_values(array_diff($cards(), $before))[0] ?? null;
 }
@@ -170,10 +173,13 @@ it('termín potvrzený s povolením pro zákazníka: příště ho Bára u něj 
 
     $this->travel(1)->minutes();
     $again = new Appointments($this->scene->company, $this->scene->workerId, $this->scene->customerId, Jobs::create($this->scene->company, $this->scene->customerId));
+    Rooms::sms($this->scene->company, '777123456', 'Dobrý den, prosím ještě o zaměření chodby.');
     $other = $this->scene->otherCustomer();
 
-    expect(allowHeld($this, $again, '2026-11-12 09:00'))->toBeNull()
-        ->and(allowHeld($this, $other, '2026-11-13 09:00'))->not->toBeNull()
+    expect(allowHeld($this, $again, '2026-11-12 09:00'))->toBeNull();
+    // Termíny se řadí podle vzniku.
+    $this->travel(1)->minutes();
+    expect(allowHeld($this, $other, '2026-11-13 09:00'))->not->toBeNull()
         ->and(array_map(fn ($appointment) => $appointment->state, HoldTurns::appointments($this->scene)))->toBe([AppointmentState::Agreed, AppointmentState::Agreed, AppointmentState::AwaitingTradesman]);
 });
 

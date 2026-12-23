@@ -9,7 +9,11 @@ use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Actions\SetSignedPersonBillingDetails;
+use App\Domain\Proposals\Actions\AnswerCardBySentence;
+use App\Domain\Proposals\Actions\AnswerInConversation;
+use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\RequestSignature;
 use Tests\Support\Arch\ActionTypes;
 
 /*
@@ -26,12 +30,14 @@ test('vstup příkazu jde vyprázdnit jen u schváleného seznamu akcí', functi
 
 // Užší značka: jen vstup jednoho záznamu, ostatní záznamy téhož typu zůstávají (#907).
 test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného seznamu akcí', function () {
-    $approved = [RaiseProposal::class];
+    // Odpovědi na kartu nesou slova řemeslníka o zákazníkovi; vyprázdní je výmaz člověka (#296 díl C).
+    $approved = [RaiseProposal::class, AnswerProposal::class, AnswerInConversation::class, AnswerCardBySentence::class, RequestSignature::class];
     $forgettable = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, ForgettableRecordInput::class, true)));
 
     expect($forgettable)->toEqualCanonicalizing($approved);
 });
 
-arch('vstup příkazu vyprazdňuje jen modul paměti')
+// Krok výmazu návrhů (#296 díl C) vyprazdňuje vstup `RaiseProposal` karet vymazaného člověka.
+arch('vstup příkazu vyprazdňuje jen modul paměti, kontaktů a krok výmazu návrhů')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Memories', 'App\Domain\Contacts', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Proposals\PersonErasure', 'Tests']);

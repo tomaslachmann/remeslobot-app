@@ -44,7 +44,7 @@ final readonly class ApprovedReply implements OutboundContent
         public bool $releasedByTradesman = false,
     ) {}
 
-    public function text(AssistantPersona $persona): string
+    public function text(AssistantPersona $persona, ?string $recipientId = null): string
     {
         $text = $this->reply['text'] ?? null;
 

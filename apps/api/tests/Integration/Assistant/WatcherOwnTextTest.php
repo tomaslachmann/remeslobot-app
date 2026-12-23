@@ -16,6 +16,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\WatcherDelivery;
+use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Starts\Cue\CueStart;
@@ -24,7 +25,6 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
@@ -75,7 +75,7 @@ use Tests\Support\Rules;
  * | čtvrtá zahájená zpráva dne | zpráva se stáhne (`initiated_limit`), řemeslník dostane otázku |
  * | zpráva ve 20:00 | čeká ve frontě na okno firmy; oznámení řemeslníkovi říká, že odejde s oknem zpráv (přes den, že napsala) |
  * | zákaz kontaktu | odmítnuto bez kontroly (`REFUSED`), tah pokračuje |
- * | u zákazníka platí dohoda o zprávách „zeptej se“ (vedle výchozí pro firmu) | odmítnuto bez kontroly (`ASK_FIRST`), tah pokračuje, zákazníkovi nic (#2023) |
+ * | u zákazníka platí dohoda o zprávách „zeptej se“ (vedle výchozí pro firmu) | dohoda zákazníka vyhrává: karta se zněním, zákazníkovi nic (#2023, #1281 A4) |
  * | zákaz kontaktu zapsaný až mezi kontrolou a předáním | odchozí zprávy text odmítnou (`NOT_SENT`), tah pokračuje |
  * | obnovený tah přehraje volání, které kontrola zamítla | kontrola se neplatí podruhé, model dostane výzvu k přepsání |
  * | subjekt bez zákazníka (firma) | odmítnuto bez kontroly (`NO_CUSTOMER`) |
@@ -360,17 +360,16 @@ it('tah spadne po zařazení zprávy a obnoví se: zákazník dostane jednu zpr�
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
 });
 
-it('dohoda o zprávách „zeptej se“ u zákazníka vedle výchozí: vlastní text odmítnutý bez kontroly a zákazník nic nedostane (#2023)', function () {
+it('dohoda o zprávách „zeptej se“ u zákazníka vedle výchozí: vlastní text čeká na souhlas a zákazník nic nedostane (#2023)', function () {
     Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->customer['person'], Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
 
-    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::silent()]);
+    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses(), Reply::withText('Čeká to na něj.')]);
 
-    expect(ReplyTurns::results($model)[0][0])->toBe(OwnTextAgreement::ASK_FIRST)
-        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(ownTextChecks($model))->toBe([])
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(WatcherWriting::PENDING)
+        ->and(ownTextChecks($model))->toHaveCount(1)
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([])
-        ->and(Outbound::proposals($this->company))->toBe([])
-        ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Silent]);
+        ->and(array_map(fn ($card) => $card->type, Outbound::proposals($this->company)))->toBe(['approval'])
+        ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);
 });
 
 it('zákaz kontaktu zapsaný až mezi kontrolou a předáním: odchozí zprávy text odmítnou a tah pokračuje', function () {

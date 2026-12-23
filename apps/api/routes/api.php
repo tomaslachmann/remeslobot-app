@@ -42,6 +42,7 @@ use App\Http\Controllers\Me\NameFormsController;
 use App\Http\Controllers\MeController;
 use App\Http\Controllers\Memories\MemoryController;
 use App\Http\Controllers\MyIdentityController;
+use App\Http\Controllers\Papers\PaperPdfController;
 use App\Http\Controllers\Proposals\CardLinesController;
 use App\Http\Controllers\Proposals\ProposalController;
 use App\Http\Controllers\Quotes\QuotePdfController;
@@ -208,6 +209,8 @@ Route::middleware('user')->group(function () {
         // PDF podepsaného předávacího protokolu (#1952): uložený soubor z renderu po podpisu.
         Route::get('/companies/{company}/handover-protocols/{protocol}/pdf', HandoverProtocolPdfController::class)->whereUuid(['company', 'protocol'])
             ->name('companies.handover-protocols.pdf');
+        Route::get('/companies/{company}/papers/{paper}/pdf', PaperPdfController::class)->whereUuid(['company', 'paper'])
+            ->name('companies.papers.pdf');
         // Příběh vystaveného dokladu (#1511): vystaveno, odesláno, otevřeno, zaplaceno, dobropis.
         Route::get('/companies/{company}/documents/{document}/story', DocumentStoryController::class)->whereUuid(['company', 'document'])
             ->name('companies.documents.story');

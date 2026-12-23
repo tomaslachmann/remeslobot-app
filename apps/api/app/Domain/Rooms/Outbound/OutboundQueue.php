@@ -8,8 +8,10 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Support\Json\JsonObjects;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Modul odchozích zpráv (#36) za portem {@see OutboundMessages}: složí text obsahu, zařadí
@@ -24,7 +26,11 @@ final readonly class OutboundQueue implements OutboundMessages
     public function send(Actor $actor, OutboundMessage $message, string $idempotencyKey): Result
     {
         try {
-            $body = $message->content->text($message->persona);
+            // Ve firmě zprávy a pro jejího příjemce: šablona čte znění schválené firmou a dohodu o tónu s tím člověkem (#56).
+            $body = CompanyContext::run($message->companyId, fn (): string => $message->content->text(
+                $message->persona,
+                Addressee::recipient($message->companyId, $message->roomId, $message->replyToId)->personId,
+            ));
         } catch (Rejection $rejection) {
             return $this->actions->run($actor, RefuseOutbound::content($message->roomId, null, $rejection), RefuseOutbound::key($idempotencyKey));
         }

@@ -254,6 +254,9 @@ function approvedActionClasses(): array
         'App\Domain\Papers\Actions\CreatePaper' => $people,
         'App\Domain\Papers\Actions\DiscardPaper' => $people,
         'App\Domain\Papers\Actions\EditPaper' => $people,
+        // Záznam renderu PDF dokumentu a jeho selhání (#2286, vzor nabídky #2008): zapisuje jen systém (`system_required`).
+        'App\Domain\Papers\Actions\RecordPaperRender' => $untilGranted,
+        'App\Domain\Papers\Actions\RecordPaperRenderFailure' => $untilGranted,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,
@@ -367,6 +370,8 @@ function approvedActionClasses(): array
         'App\Domain\Rooms\Outbound\RefuseOutbound' => $free,
         'App\Domain\Rooms\Outbound\Settings\SetInitiationWindow' => $always,
         'App\Domain\Rooms\Outbound\Settings\SetWeekendReminders' => $always,
+        // Znění šablony zprávy (#56): nastavení firmy po souhlasu řemeslníka, zákazník ho nezmění nikdy.
+        'App\Domain\Rooms\Outbound\TemplateWordings\SetTemplateWording' => $settings,
         'App\Domain\Rules\Actions\AdoptRuleTemplates' => $always,
         'App\Domain\Rules\Actions\AgreeRule' => $always,
         // Povolení peněz s podpisem (#1617): změna vlastních pravidel parťáka vždy na potvrzení, podpis přidá druhou třídu.

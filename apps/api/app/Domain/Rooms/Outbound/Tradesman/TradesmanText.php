@@ -22,7 +22,7 @@ final readonly class TradesmanText implements OutboundContent
     public function __construct(public string $text, private ?string $authorUserId = null) {}
 
     /** Text beze změny; persona parťáka se ho netýká. */
-    public function text(AssistantPersona $persona): string
+    public function text(AssistantPersona $persona, ?string $recipientId = null): string
     {
         return $this->text;
     }

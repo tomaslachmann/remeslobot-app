@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\Templates;
 use App\Domain\Rooms\Outbound\AiDisclosure;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
+use App\Domain\Rooms\Outbound\TemplateWordings\TemplateWordings;
 use App\Domain\Rooms\RoomsServiceProvider;
 use App\Support\Registry\NamedRegistry;
 use LogicException;
@@ -15,13 +16,15 @@ use LogicException;
  * zprávy. Text nese jen pevná slova šablony a hodnoty z tvrzení; oznámení AI a pozdrav přidá
  * převzetí k odeslání ({@see AiDisclosure}), stejně jako každé zprávě parťáka. Pozdrav nese potvrzené
  * oslovení zákazníka (`persons.vocative`, #56: řekl nebo potvrdil ho řemeslník), bez něj je neutrální
- * ({@see AiDisclosure::greeting()}). Model se nevolá a kontrola tvrzení neproběhne, protože v textu
- * není nic, co by napsal model.
+ * ({@see AiDisclosure::greeting()}). Při odeslání se model nevolá a kontrola tvrzení neproběhne: text je z kódu,
+ * nebo ze znění, které firma schválila jednou ({@see TemplateWordings}, #56: převedl ho model, řemeslník ho viděl
+ * celé a potvrdil) a do kterého kód jen dosazuje hodnoty z tvrzení.
  *
  * Podle šablony se nevětví: nová šablona je nový modul a registrace.
  *
- * TODO(#56): tón šablon (tykání) jako data firmy a jednorázový převod tónu se schválením ještě nejsou;
- * šablony vykají.
+ * TODO(#56): znění firmy zatím připouští jen připomenutí nabídky; ostatní šablony mají text jen z kódu a vykají.
+ * Další šablona k tomu potřebuje příjemce všude, kde se text skládá mimo odeslání: v přeověření faktury
+ * (`InvoiceStillOpenRecheck`), v kartě šablony (`TemplateDraft::compose()`) a v náhledu zprávy s odkazem (`PortalMessageText::of()`).
  *
  * @extends NamedRegistry<MessageTemplate>
  */

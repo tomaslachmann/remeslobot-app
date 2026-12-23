@@ -5,8 +5,10 @@ namespace App\Domain\Proposals\Commands\CustomerReply\Contents\Template;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
@@ -23,14 +25,16 @@ final readonly class TemplateReply implements ReplyContent
     public const string NAME = 'template';
 
     /**
-     * Odložený příkaz karty se zprávou ze šablony: jediné místo, kde se skládá, ať kartu založí tah, nebo kód. Původ je
-     * vždy `assistant`, vstup zákazníka zpráva nemá (nikomu neodpovídá, zahajuje).
+     * Odložený příkaz karty se zprávou ze šablony: jediné místo, kde se skládá, ať kartu založí tah, nebo kód. Schválená
+     * odejde hned jako zpráva z rozhovoru (`tradesman`, zakladatel 23. 12. 2026: „Odejde hned jako z rozhovoru
+     * (Doporučeno)“), ať ji založil tah, nebo kód ({@see ReplyRoute::origin()}, {@see self::composedByCode()}).
+     * Vstup zákazníka zpráva nemá (nikomu neodpovídá, zahajuje).
      *
      * @param  array<string, string>  $ids
      */
     public static function command(string $text, string $template, array $ids): CommandCall
     {
-        return CustomerReplyCommand::call(InitiatedBy::Assistant, ['text' => $text, 'template' => $template, 'ids' => $ids], null, self::NAME);
+        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, 'template' => $template, 'ids' => $ids], null, self::NAME);
     }
 
     public function name(): string
@@ -55,15 +59,23 @@ final readonly class TemplateReply implements ReplyContent
         return app(ApprovedTemplates::class)->refusal($command->companyId, $command->proposalId, $reply);
     }
 
-    /** Klíč a platnost zprávy skládá port stejně jako provedení (klíč s ID termínu, lhůta šablony). */
+    /**
+     * Klíč a platnost zprávy skládá port stejně jako provedení (klíč s ID termínu, lhůta šablony). Zahajuje ji Bára:
+     * pravidla zákazníka ji drží až do odeslání jako vlastní text ({@see OwnTextReply::delivery()}).
+     */
     public function delivery(ApprovedCommand $command, array $reply): array
     {
-        return app(ApprovedTemplates::class)->delivery($command->companyId, $command->proposalId, $command->idempotencyKey, $reply);
+        return [...app(ApprovedTemplates::class)->delivery($command->companyId, $command->proposalId, $command->idempotencyKey, $reply), 'held_as_assistant' => true];
     }
 
-    /** Šablona z myšlení je zpráva parťáka; čí je, říká původ jako u napsané odpovědi. */
+    /** Šablona je vždy zpráva parťáka, i když ji řemeslník schválil. */
     public function writtenByTradesman(MessageOrigin $origin): bool
     {
-        return $origin->writtenByTradesman();
+        return false;
+    }
+
+    public function composedByCode(): bool
+    {
+        return true;
     }
 }

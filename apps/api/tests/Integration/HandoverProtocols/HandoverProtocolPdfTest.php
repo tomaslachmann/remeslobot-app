@@ -45,6 +45,7 @@ use Tests\Support\People;
  * |---|---|
  * | zákazník protokol podepíše | konzument pošle render do fronty, PDF vznikne a člen firmy ho stáhne přes API |
  * | protokol je podepsaný | vznikne PDF se stranami jako u dokladu, prací, výhradami, fotkami a podpisem; soubor zakázky, řádek renderu, událost bez obsahu |
+ * | fotka protokolu se maže | databáze to odmítne, v PDF tedy nemůže chybět |
  * | nahraná fotka z iPhonu (HEIC) | PDF ji vloží převedenou na JPEG (#1961), skutečný Typst ji vykreslí |
  * | nahraná fotka ještě čeká na převod | render selže k opakování |
  * | převod se do 15 minut od kontroly virů nespustil (ztracený job) | render nečeká, HEIC vynechá s poznámkou |
@@ -233,6 +234,14 @@ it('fotka, kterou PDF vložit neumí (HEIC, jiný typ souboru), PDF vynechá s v
     ]])
         ->and(array_keys($this->fake->rendered[0]->attachments))->toBe(['photo-01.png', 'signature.png'])
         ->and(($this->state)()['renders'])->toHaveCount(1);
+});
+
+it('fotku protokolu nejde smazat, takže v PDF nemůže chybět', function () {
+    $photo = ($this->file)(FileFixtures::png('a'));
+    ($this->sign)(($this->protocol)([$photo]), FileFixtures::png('podpis'));
+
+    expect(fn () => CompanyActions::run($this->company, new RunStatement('delete from files where id = ?', [$photo])))
+        ->toThrow(QueryException::class, 'handover_protocol_photos');
 });
 
 it('nahraná fotka z iPhonu (HEIC) se vloží převedená na JPEG a Typst ji vykreslí; fotka čekající na převod render odloží, nejvýš 15 minut', function () {

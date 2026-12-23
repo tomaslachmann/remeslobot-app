@@ -189,6 +189,8 @@ const TOOL_ARGUMENTS = [
     'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.area', 'params.evening', 'params.forbids', 'params.level', 'params.morning', 'params.show_first', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
     // Jen režim řemeslníka (#305): obor je klíč šablony dohod, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_rule_templates' => ['trade'],
+    // Jen režim řemeslníka (#56): šablona zprávy a její znění pro firmu; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
+    'propose_template_wording' => ['template_id', 'text'],
     // Jen režim řemeslníka (#307): obor a region firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_trade_and_region' => ['region', 'trade'],
     // Jen režim řemeslníka (#1646): tykání, nebo vykání; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.

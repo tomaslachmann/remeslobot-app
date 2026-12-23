@@ -53,4 +53,9 @@ final readonly class WrittenReply implements ReplyContent
     {
         return $origin->writtenByTradesman();
     }
+
+    public function composedByCode(): bool
+    {
+        return false;
+    }
 }

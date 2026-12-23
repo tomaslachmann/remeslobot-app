@@ -64,6 +64,9 @@ beforeEach(function () {
 
 afterEach(fn () => Outbound::resetClock());
 
+/** Text první zprávy zákazníkovi (s představením) až po odkaz do portálu; stejný e-mailem i SMS. */
+const INVOICE_QR_TEXT = 'Dobrý den, jsem Bára, AI asistentka řemeslníka z firmy Hájek podlahy. Posílám vám fakturu na 15 130 Kč se splatností 19. listopadu, variabilní symbol 2026000001. Fakturu, PDF i QR platbu najdete tady: ';
+
 /**
  * Vystavená faktura s golden obsahem `CreditNotes::INVOICE` (15 130 Kč převodem) u zakázky `$job`; `$input` obsah přepíše.
  *
@@ -105,8 +108,8 @@ it('faktura převodem e-mailem: text s odkazem beze změny a v těle QR téže �
 
     expect($emails)->toHaveCount(1)
         ->and($emails[0]->to)->toBe('jana.novakova@example.cz')
-        ->and($emails[0]->text)->toStartWith('Posílám vám fakturu na 15 130 Kč se splatností 19. listopadu')
-        ->and($emails[0]->text)->toContain('Fakturu, PDF i QR platbu najdete tady: ', '/p/')
+        ->and($emails[0]->text)->toStartWith(INVOICE_QR_TEXT)
+        ->and($emails[0]->text)->toContain('/p/')
         ->and($emails[0]->attachments)->toBe([])
         ->and($emails[0]->images)->toHaveCount(1)
         ->and($emails[0]->images[0])->toBeInstanceOf(EmailImage::class)
@@ -124,7 +127,7 @@ it('faktura převodem SMS: SMS s odkazem, QR zůstává v portálu a e-mail neod
 
     expect(invoiceQrEmails())->toBe([])
         ->and(Outbound::sms())->toHaveCount(1)
-        ->and(Outbound::sms()[0]['text'])->toStartWith('Posílám vám fakturu na 15 130 Kč se splatností 19. listopadu');
+        ->and(Outbound::sms()[0]['text'])->toStartWith(INVOICE_QR_TEXT);
 });
 
 it('hotovostní faktura e-mailem: bez QR, jen text', function () {

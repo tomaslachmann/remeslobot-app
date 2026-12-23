@@ -263,6 +263,8 @@ it('odpověď ťuknutím na kartu z místnosti, která tah nespustila, je v opo�
         : TradesmanTurns::ask($this->scene, 'Mrkni na Novákovou.', [Reply::withText('Mrknu.')]);
     $question = 'Kolik bude oprava u paní Novákové?';
     $card = Proposals::id(Proposals::raise($this->scene->company, 'question', ['kind' => 'text', 'text' => $question, 'options' => ['9 500 Kč', '12 000 Kč']], $this->room));
+    // Karta z místnosti bez tahu v rozhovoru (založil ji kód): výsledek dostane ten, kdo ji vyřídil, a tah nespustí (#802).
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $card)->update(['turn_id' => null]);
     $drain();
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => '9 500 Kč']);
     $drain();
@@ -275,11 +277,12 @@ it('odpověď ťuknutím na kartu z místnosti, která tah nespustila, je v opo�
 
     // Výsledek karty z místnosti tah nespouští (`starts_turn` nemá): vstupem tahu není, a proto má `current` false.
     expect($outcomes)->toHaveCount(1)
-        ->and(array_map(fn (array $content): array => array_diff_key($content, ['at' => true]), $said))->toBe([
+        ->and(array_map(fn (array $content): array => array_diff_key($content, ['at' => true, 'question' => true]), $said))->toBe([
             ['said' => 'Mrkni na Novákovou.', TradesmanSaid::CURRENT => $sameTurn],
-            ['said' => '9 500 Kč', 'question' => $question, TradesmanSaid::CUSTOMER => ['name' => 'Jana Nováková', 'is_recipient' => true], TradesmanSaid::CURRENT => false],
-            ['said' => 'Napiš jí to.', ...($sameTurn ? [] : ['question' => 'Mrknu.']), TradesmanSaid::CURRENT => true],
+            ['said' => '9 500 Kč', TradesmanSaid::CUSTOMER => ['name' => 'Jana Nováková', 'is_recipient' => true], TradesmanSaid::CURRENT => false],
+            ['said' => 'Napiš jí to.', TradesmanSaid::CURRENT => true],
         ])
+        ->and($said[1]['question'])->toBe($question)
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1);
 })->with(['po dřívějším tahu' => [false], 'mezi vstupy téhož tahu' => [true]]);
 
@@ -297,7 +300,7 @@ it('částka od Báry a jeho „Díky.“: text Báry je u jeho slov jen jako ot
         ['said' => 'Díky.', 'question' => 'U Novákové to vychází na 12 000 Kč.'],
         ['said' => 'Napiš jí cenu.', 'question' => 'Není zač.'],
     ])
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Text v content.question napsal parťák, ne řemeslník: sám nic nedokládá.')
+        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Text v content.question napsal parťák, ne řemeslník, a sám nic nedokládá.')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 

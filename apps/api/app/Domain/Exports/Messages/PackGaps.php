@@ -73,7 +73,7 @@ final class PackGaps
     private static function named(string $type, string $id): string
     {
         return $type === DocumentSubject::NAME
-            ? 'doklad '.(ExportArchive::attempt(fn (): string => IssuedPayment::numberOf(Document::query()->findOrFail($id))) ?? $id)
+            ? 'doklad '.(ExportArchive::attempt(fn (): ?string => IssuedPayment::numberOf(Document::query()->findOrFail($id))) ?? $id)
             : 'náklad '.self::cost($id);
     }
 

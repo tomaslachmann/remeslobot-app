@@ -11,6 +11,7 @@ use App\Domain\Jobs\Job;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\EraseSignedPerson;
 use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ErasesOwnCard;
@@ -84,7 +85,7 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
         try {
             [$personId, $open, $unbilled] = self::fields($input);
 
-            return sprintf(self::CARD, UnmergedPerson::find($personId)->cardLabel(), self::listed(self::OPEN, $open), self::listed(self::UNBILLED, $unbilled));
+            return sprintf(self::CARD, self::person($personId)->cardLabel(), self::listed(self::OPEN, $open), self::listed(self::UNBILLED, $unbilled));
         } catch (Rejection|ModelNotFoundException) {
             return null;
         }
@@ -94,7 +95,7 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
     {
         [$personId] = self::fields($input);
         try {
-            UnmergedPerson::find($personId);
+            self::person($personId);
         } catch (ModelNotFoundException) {
             // Člověk jiné firmy pod RLS neexistuje.
             throw new Rejection('invalid_payload', 'Člověk ve firmě není.');
@@ -127,17 +128,23 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
         return self::DONE;
     }
 
+    /** @throws Rejection|ModelNotFoundException člověk je sloučený nebo vymazaný, nebo ve firmě není */
+    private static function person(string $personId): Person
+    {
+        return UnmergedPerson::find($personId);
+    }
+
     /**
      * ID člověka, když pro něj pořád platí, co karta řekla.
      *
      * @param  array<string, mixed>  $input
      *
-     * @throws Rejection člověk je mezitím sloučený nebo vymazaný, nebo se změnily jeho zakázky
+     * @throws Rejection|ModelNotFoundException člověk je mezitím sloučený nebo vymazaný, nebo se změnily jeho zakázky
      */
     private function unchanged(array $input): string
     {
         [$personId, $open, $unbilled] = self::fields($input);
-        UnmergedPerson::find($personId);
+        self::person($personId);
         if ($this->jobs->open($personId) !== $open || $this->jobs->unbilled($personId) !== $unbilled) {
             throw new Rejection(self::CHANGED, self::CHANGED_TEXT);
         }

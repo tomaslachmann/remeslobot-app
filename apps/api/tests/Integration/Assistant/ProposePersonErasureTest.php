@@ -19,6 +19,7 @@ use App\Domain\Proposals\ProposalSignature;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -142,6 +143,8 @@ it('celá cesta: věta, karta, podpis, výmaz a odpověď; jméno nezbyde v kart
     $invoice = InvoiceReminders::issued($this->company, $job, PaymentMethod::Cash);
     ($this->propose)();
 
+    // Tah s výsledkem pustí test sám, ne úloha uvnitř konzumentů.
+    Queue::fake();
     ($this->sign)();
     $model = FakeModel::swap([Reply::withText('Smazáno, doklady zůstaly.')]);
     $ran = TradesmanTurns::run($this->scene);
@@ -173,7 +176,7 @@ it('odmítnutá karta, souhlas bez podpisu ani s podpisem cizího zařízení ni
         expect(Proposals::answer($this->company, $this->scene->workerId, $card, ['decision' => 'decline'])->ok())->toBeTrue();
     }],
     'bez podpisu' => [function (string $card) {
-        expect(Proposals::answer($this->company, $this->scene->workerId, $card, ['decision' => 'approve'])->reason)->toBe('signature_required');
+        expect(Proposals::answer($this->company, $this->scene->workerId, $card, ['decision' => 'approve'])->rejectionCode(''))->toBe('signature_required');
     }],
     'cizí podpis' => [function (string $card) {
         $hash = Proposals::load($this->company, $card)->payload_hash;

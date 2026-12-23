@@ -8,6 +8,7 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
+use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 
 /**
@@ -18,7 +19,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
  *
  * Zpráva souhlasu ve vstupu nese jen ID, rozhodnutí a otisk karty, stejně jako návrh, kterému po výmazu zůstanou.
  */
-final readonly class EraseSignedPerson implements AlwaysConfirm, ConcernsCustomer, CustomerNever, RequiresSignature
+final readonly class EraseSignedPerson implements AlwaysConfirm, ConcernsCustomer, CustomerNever, RequiresSignature, WithoutArea
 {
     private function __construct(public ErasePerson $erasure, public string $approvedMessage) {}
 

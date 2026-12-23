@@ -6,7 +6,6 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\ErasesOwnCard;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
-use App\Domain\Proposals\Types\Approval\ApprovalCall;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 
@@ -134,8 +133,9 @@ final readonly class CardConversation
     /** Vyprázdnil kartu výmaz, který sama úspěšně provedla ({@see ErasesOwnCard})? Jméno příkazu v obsahu po výmazu zůstává. */
     private function erasedByOwnCommand(Proposal $proposal): bool
     {
-        return $proposal->outcome === SettlementOutcome::Approved
-            && (ApprovalCall::stored($proposal->payload, $this->commands)[0] ?? null) instanceof ErasesOwnCard;
+        $command = data_get($proposal->payload, 'command.type');
+
+        return $proposal->outcome === SettlementOutcome::Approved && is_string($command) && $this->commands->find($command) instanceof ErasesOwnCard;
     }
 
     /**

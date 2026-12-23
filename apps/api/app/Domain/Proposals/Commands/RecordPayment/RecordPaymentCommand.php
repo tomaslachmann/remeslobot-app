@@ -19,13 +19,15 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Návrh „Zapsat platbu“ (#52 část B): řemeslník řekl, že dostal zaplaceno, a Bára bez povolení oblasti peníze
  * platbu jen navrhne. Po souhlasu ji zapíše {@see RecordManualPayment} za řemeslníka, který souhlasil. Vstup je
- * doklad, částka (`null` = celý zbytek), okamžik zprávy, ve které to řekl, a její ID.
+ * doklad, částka (`null` = celý zbytek), okamžik zprávy, ve které to řekl, a její ID. U karty o platbě (#1522) je
+ * okamžik `null`: úhrada se zapíše dnem, kdy na kartu odpověděl (zakladatel 23. 12. 2026: „Den, kdy ťuknete“).
  *
  * Klíč akce není klíč návrhu, ale {@see self::key()} ze zprávy, dokladu a částky: dvě karty z téže zprávy (model
  * zavolal nástroj dvakrát, tah se obnovil) zapíšou platbu jednou. Táž částka z jiné zprávy je nová platba.
@@ -86,7 +88,9 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
     public function validate(array $input, SubjectRef $subject): void
     {
         PayloadFields::only($input, ['document_id', 'amount', 'told_at', 'message_id'], [], 'invalid_payload');
-        PayloadFields::text($input, 'told_at', 'invalid_payload');
+        if ($input['told_at'] !== null) {
+            PayloadFields::text($input, 'told_at', 'invalid_payload');
+        }
         PayloadFields::id($input, 'message_id', 'invalid_payload');
         try {
             self::payable($input);
@@ -107,10 +111,12 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
 
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        /** @var array{document_id: string, amount: int|null, told_at: string, message_id: string} $input */
+        /** @var array{document_id: string, amount: int|null, told_at: string|null, message_id: string} $input */
         $input = $command->input;
+        // Návrhy z kontejneru až tady: registr příkazů je jejich závislost, v konstruktoru by vznikl kruh.
+        $toldAt = $input['told_at'] ?? app(Proposals::class)->answeredAt($command->proposalId)?->utc()->toAtomString();
 
-        return $this->actions->run($actor, new RecordManualPayment($input['document_id'], $input['amount'], $input['told_at']), self::key($input));
+        return $this->actions->run($actor, new RecordManualPayment($input['document_id'], $input['amount'], $toldAt), self::key($input));
     }
 
     /**

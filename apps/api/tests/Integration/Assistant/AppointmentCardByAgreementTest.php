@@ -155,7 +155,7 @@ function byAgreementProof(Appointments $scene): int
 function byAgreementTurn(Appointments $scene, string $action): FakeModel
 {
     [$text, $tool, $input] = byAgreementCall($scene, $action);
-    $call = fn () => Reply::withToolCall($tool, [...$input, 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_by_agreement');
+    $call = fn () => Reply::withToolCall($tool, $input, id: 'call_by_agreement');
     $model = TradesmanTurns::ask($scene, $text, [$call, ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
     Turns::drainEvents();
 
@@ -317,7 +317,7 @@ it('obnovený tah se stejným klíčem: druhou odpověď dohodou nezapíše a je
     $scene = byAgreementScene();
     [$text, $tool, $input] = byAgreementCall($scene, 'offer');
     Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => $text]);
-    $model = FakeModel::swap([Reply::withToolCall($tool, [...$input, 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_by_agreement'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_by_agreement'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
     expect(fn () => TradesmanTurns::run($scene))->toThrow(TurnFailed::class);

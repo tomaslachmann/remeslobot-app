@@ -2,7 +2,7 @@ import { proposalPerson } from '@/conversation/proposals/customer/proposalPerson
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import type { QuestionContent, QuestionPayloadOf } from '@/conversation/proposals/kinds/question/questionProposal';
 import { customerMessageCard } from '@/conversation/proposals/customer/message/customerMessageCard';
-import { percentOf } from '@/text/figures';
+import { amountOf, percentOf } from '@/text/figures';
 
 type HandoffPayload = QuestionPayloadOf<'handoff'>;
 
@@ -15,6 +15,8 @@ const topicSentences: { readonly [Topic in NonNullable<HandoffPayload['topic_kin
   discount: ({ requested_discount_bp: basisPoints = null }) => (basisPoints === null ? texts.discount : texts.discountOf(percentOf(basisPoints))),
   complaint: () => texts.complaint,
   work_date: () => texts.workDate,
+  // Faktura je na kartě, jen když má zákazník právě jednu nezaplacenou (#1522); jinak věta bez čísla a částky.
+  payment: ({ payment }) => (payment?.invoice ? texts.paymentOf(payment.invoice.number, amountOf(payment.invoice.outstanding, payment.invoice.currency)) : texts.payment),
   other: () => texts.sentence,
 };
 
@@ -29,7 +31,7 @@ const sentenceOf: SentenceOf = (payload) => {
  * Předání: parťák tah nedokončil a řemeslník to musí vzít na sebe. Věta říká, o co jde (poslední
  * zpráva v kartě to říct nemusí, třeba „díky“). Server posílá odkazy a kód důvodu; odpovídá se vlastními
  * slovy. U slevy z odeslané nabídky server pošle i možnosti s částkou, které složil („Po slevě 10 %: 6 300 Kč“,
- * „Bez slevy: 7 000 Kč“, #64): karta je ukáže tak, jak přišly, a ťuknutí je odpověď. Pod větou karta, kdo a co chtěl (#645), když
+ * „Bez slevy: 7 000 Kč“, #64) a u platby volby „Zaplatil“, „Nezaplatil, připomeň“ a „Zatím nepřipomínat“ (#1522): karta je ukáže tak, jak přišly, a ťuknutí je odpověď. Pod větou karta, kdo a co chtěl (#645), když
  * ji výpis nese (`customer_message`); bez ní jen věta. Celou zkrácenou zprávu najde v místnosti, kam
  * vede „Otevřít místnost“ pod kartou (`ProposalCard`); `customer_message` chodí jen u návrhu z místnosti.
  * Když zákazník k předané věci nedostane šablonu předání (`customer_notified: false`), věta navíc pod

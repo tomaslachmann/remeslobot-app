@@ -33,7 +33,7 @@ afterEach(fn () => File::deleteDirectory($this->reports));
 
 const DICTATED_FAITHFUL = 'Dobrý den, pan Hájek přijede ve čtvrtek v devět ráno.';
 
-/** Volání `write_customer` pro Janu Novákovou, ať ji řemeslník nejdřív vidí, s odkazem na jeho poslední zprávu (v čase volání už je). */
+/** Volání `write_customer` pro Janu Novákovou, ať ji řemeslník nejdřív vidí. */
 function dictatedDraft(string $text): Closure
 {
     return fn (): Reply => Reply::withToolCall(WriteCustomerTool::NAME, [
@@ -41,7 +41,6 @@ function dictatedDraft(string $text): Closure
         'text' => $text,
         'topic' => 'appointments',
         TradesmanWriting::SHOW_FIRST => true,
-        TradesmanWriting::MESSAGE_IDS => [(string) DB::connection(Connections::OWNER)->table('conversation_entries')->where('kind', 'text_user')->orderByDesc('seq')->value('id')],
     ]);
 }
 

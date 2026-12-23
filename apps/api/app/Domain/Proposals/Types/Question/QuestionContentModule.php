@@ -55,7 +55,7 @@ abstract readonly class QuestionContentModule implements QuestionContent
     }
 
     /** Výchozí: Bára ji sama nezavře, řemeslník odpoví ťuknutím (fail-closed, #616). */
-    public function closesInConversation(): bool
+    public function closesInConversation(array $payload): bool
     {
         return false;
     }

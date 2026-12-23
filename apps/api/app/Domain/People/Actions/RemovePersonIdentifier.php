@@ -5,6 +5,7 @@ namespace App\Domain\People\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -28,7 +29,7 @@ use App\Domain\Rooms\Outbound\QueuedForPerson;
  * Odmítnutí `identifier_awaited`: na člověka čeká odchozí zpráva kanálu tohoto druhu a jiný identifikátor
  * téhož druhu nemá, zpráva by neměla kam odejít. Poslední kontakt bez čekající zprávy odebrat jde.
  */
-final readonly class RemovePersonIdentifier implements Action, CustomerNever, FreeForUser
+final readonly class RemovePersonIdentifier implements Action, CustomerNever, FreeForUser, PersonalInput
 {
     public const string AWAITED = 'identifier_awaited';
 
@@ -37,6 +38,11 @@ final readonly class RemovePersonIdentifier implements Action, CustomerNever, Fr
         public string $type,
         public string $value,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['value'];
+    }
 
     /**
      * @throws InvalidIdentifier

@@ -14,7 +14,7 @@ use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
  * Vlastní zpráva zákazníkovi z rozhovoru s řemeslníkem (`write_customer` v tahu řemeslníka, #1997): stejná kontrola
  * zahajované zprávy a stejné pokusy jako u Hlídače ({@see WatcherMessageChannel}, skládá se z něj), jen cesta po neúspěchu
  * je otázka řemeslníkovi, protože s ním Bára právě mluví (druhý nástroj zprávy není, #2064). Tah chybou nekončí. Zálohu kanál nemá.
- * Slova řemeslníka z tohoto tahu, na která zpráva odkáže, jsou v podkladech kontroly (`tradesman_said`, #1997 díl 2c).
+ * Slova řemeslníka z okna rozhovoru, které dostal tah, dává kontrole do podkladů server (`tradesman_said`, #1997 díl 2c, #2064 D2).
  */
 final readonly class InstructedMessageChannel implements OutgoingChannel
 {

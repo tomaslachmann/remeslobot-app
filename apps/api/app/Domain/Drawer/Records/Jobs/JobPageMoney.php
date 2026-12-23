@@ -4,7 +4,7 @@ namespace App\Domain\Drawer\Records\Jobs;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
-use App\Domain\Drawer\Records\Deferred;
+use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Jobs\Finances\JobMoney;
 use LogicException;
 
@@ -24,9 +24,9 @@ final class JobPageMoney
     public function __construct(private readonly Actor $actor, private readonly array $jobIds) {}
 
     /** Peníze zakázky `$jobId` ze stránky, jak je nese řádek ({@see JobMoney::toArray()}). */
-    public function of(string $jobId): Deferred
+    public function of(string $jobId): AppOnly
     {
-        return new Deferred(fn (): array => $this->all()[$jobId]->toArray());
+        return AppOnly::later(fn (): array => $this->all()[$jobId]->toArray());
     }
 
     /** @return array<string, JobMoney> */

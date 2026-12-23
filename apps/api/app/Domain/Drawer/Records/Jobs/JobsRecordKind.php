@@ -217,7 +217,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 'customer' => ['address' => $customer['address'], ...AppOnly::each(array_diff_key($customer, ['address' => true]))],
                 ...$this->glance($job, $timezone),
                 // Nabídka ve výpisu (#1526): stejná definice jako v detailu; Bára ji z řádku nedostává.
-                'money' => new AppOnly(isset($this->money[$job]) ? $this->money[$job]->of($job->id) : null),
+                'money' => isset($this->money[$job]) ? $this->money[$job]->of($job->id) : new AppOnly(null),
             ],
         );
     }

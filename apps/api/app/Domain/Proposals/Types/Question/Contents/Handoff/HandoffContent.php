@@ -7,8 +7,12 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Proposals\Commands\DiscountQuote\DiscountQuoteCommand;
+use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\ExplainsChoice;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\Question\AnsweredBySentenceWhen;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Registry\Named;
@@ -33,10 +37,13 @@ use App\Support\Registry\Named;
  *   v setinách procenta (0 = bez slevy), částka k zaplacení po ní v haléřích, měna a jak je to s daní
  *   (`tax_note`: „s DPH“, „bez DPH“, nebo prázdná, když daň není). Karta se podle tématu nevětví, možnosti
  *   jsou prostě tyhle volby.
+ * - `payment`: nepovinné volby platby (#1522), které přidá modul tématu, když se zákazník ozval k úhradě nezaplacené
+ *   faktury ({@see PaymentChoices}): „Zaplatil“, „Nezaplatil, připomeň“, „Zatím nepřipomínat“. Zákazníkovi se nepředávají.
+ *   Karta s nimi se větou vyřizuje jako ťuknutím ({@see AnsweredBySentenceWhen}), ne zavřením předání v rozhovoru.
  *
  * Tah je v `proposals.turn_id`.
  */
-final readonly class HandoffContent extends QuestionContentModule
+final readonly class HandoffContent extends QuestionContentModule implements AnsweredBySentenceWhen, AnswerWakesThinking, ExplainsChoice
 {
     public const string NAME = 'handoff';
 
@@ -68,6 +75,7 @@ final readonly class HandoffContent extends QuestionContentModule
             'quote_id' => PayloadSchema::NULLABLE_ID,
             'quote_revision_id' => PayloadSchema::NULLABLE_ID,
             self::DISCOUNT_OPTIONS => PayloadSchema::listOf(self::discountOption()),
+            PaymentChoices::FIELD => PaymentChoices::shape(),
             'done_writes' => PayloadSchema::listOf(PayloadSchema::TEXT),
             'waiting_cards' => PayloadSchema::listOf(PayloadSchema::ID),
         ]);
@@ -155,6 +163,7 @@ final readonly class HandoffContent extends QuestionContentModule
                 }
             }
         }
+        PaymentChoices::validate($payload, $code);
         if (! self::validDiscount($payload['requested_discount_bp'] ?? null)) {
             throw new Rejection($code, 'Sleva je celé číslo v setinách procenta od 1 do 10000, nebo null.');
         }
@@ -178,9 +187,18 @@ final readonly class HandoffContent extends QuestionContentModule
     /**
      * Volby s částkou slovy, jak je řemeslník uvidí a jak je Bára uslyší jako jeho odpověď: „Po slevě 10 %:
      * 6 300 Kč s DPH“, „Bez slevy: 7 000 Kč“. Poznámka k dani jde s částkou, aby ji Bára zákazníkovi neubrala.
-     * Bez voleb jen vlastní slova.
+     * Volby platby ({@see PaymentChoices}) jdou za nimi. Bez voleb jen vlastní slova.
      */
     public function options(array $payload): array
+    {
+        return [...$this->discountLabels($payload), ...PaymentChoices::options($payload)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    private function discountLabels(array $payload): array
     {
         /** @var list<array{discount_bp: int, payable: int, currency: string, tax_note: string}> $options validate() hlídá tvar */
         $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
@@ -192,11 +210,33 @@ final readonly class HandoffContent extends QuestionContentModule
     /**
      * Vybraná volba je odpověď, kterou chce zákazník slyšet: Bára mu ji předá sama, stejně jako tlačítko u otázky
      * z `ask_tradesman` (#810), a slevu pošle přes kartu (`relayed_discount`). Vlastní slova u předání zůstávají
-     * na rozhovoru s řemeslníkem (#616).
+     * na rozhovoru s řemeslníkem (#616). Volba platby je rozhodnutí pro Báru, zákazníkovi se nepředává (#1522).
      */
     public function relaysAnswer(array $answer): bool
     {
-        return is_string($answer['option'] ?? null);
+        return is_string($answer['option'] ?? null) && ! PaymentChoices::chosen($answer);
+    }
+
+    public function answerWakesThinking(array $payload, array $answer): bool
+    {
+        return PaymentChoices::wakesThinking($payload, $answer);
+    }
+
+    public function choiceMeaning(array $payload, array $answer, ?array $done): ?string
+    {
+        return PaymentChoices::meaning($payload, $answer, $done);
+    }
+
+    /** Kartu s volbami platby vyřídí věta jako ťuknutí: volbu vybere Bára podle jeho slov (#1522, „nebo věta“). */
+    public function answeredBySentence(array $payload): bool
+    {
+        return PaymentChoices::options($payload) !== [];
+    }
+
+    /** Znění pro model u odpovědi větou: co znamenají volby platby; jiné předání znění nemá. */
+    public function relayedQuestion(array $payload): ?string
+    {
+        return PaymentChoices::question($payload);
     }
 
     /**
@@ -204,17 +244,18 @@ final readonly class HandoffContent extends QuestionContentModule
      * zakladatel 25. 11. 2026: „Nová verze a karta (Doporučeno)“). Volba se pozná podle textu, který jí dal kód
      * ({@see self::options()}), ne podle jazyka. Bez slevy, vlastní slova nebo předání bez verze nabídky příkaz nemá:
      * nabídka se nemění. Karta s příkazem předá odpověď zákazníkovi až po provedení příkazu (`CustomerFollowUp::relaysNow()`).
+     * Volba platby má příkaz svůj ({@see PaymentChoices::command()}).
      */
     public function command(array $payload, array $answer): ?CommandCall
     {
-        $index = array_search($answer['option'] ?? null, $this->options($payload), true);
+        $index = array_search($answer['option'] ?? null, $this->discountLabels($payload), true);
         /** @var list<array{discount_bp: int, payable: int, currency: string, tax_note: string}> $options validate() hlídá tvar */
         $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
         $option = is_int($index) ? $options[$index] : null;
         $quote = $payload['quote_id'] ?? null;
         $revision = $payload['quote_revision_id'] ?? null;
         if ($option === null || $option['discount_bp'] === 0 || ! is_string($quote) || ! is_string($revision)) {
-            return null;
+            return PaymentChoices::command($payload, $answer);
         }
 
         return new CommandCall(DiscountQuoteCommand::NAME, ['quote_id' => $quote, 'quote_revision_id' => $revision, 'discount_bp' => $option['discount_bp'], 'payable' => $option['payable']]);
@@ -234,10 +275,13 @@ final readonly class HandoffContent extends QuestionContentModule
         return array_key_exists('topic_kind', $payload);
     }
 
-    /** Bára pozná odpověď v rozhovoru a předání sama zavře (zakladatel 7. 11. 2026, #616). */
-    public function closesInConversation(): bool
+    /**
+     * Bára pozná odpověď v rozhovoru a předání sama zavře (zakladatel 7. 11. 2026, #616). Karta s volbami se místo
+     * toho vyřizuje jako ťuknutím ({@see self::answeredBySentence()}): zavření by volbu neprovedlo.
+     */
+    public function closesInConversation(array $payload): bool
     {
-        return true;
+        return ! $this->answeredBySentence($payload);
     }
 
     /**

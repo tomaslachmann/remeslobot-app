@@ -8021,6 +8021,7 @@
                     "end_rule",
                     "merge_persons",
                     "record_payment",
+                    "settle_invoice_reminder",
                     "set_person_billing_details",
                     "set_company_details",
                     "set_company_from_register",
@@ -13280,6 +13281,7 @@
                                                     "discount",
                                                     "complaint",
                                                     "work_date",
+                                                    "payment",
                                                     "other"
                                                 ]
                                             }
@@ -13433,6 +13435,7 @@
                                                     "discount",
                                                     "complaint",
                                                     "work_date",
+                                                    "payment",
                                                     "other"
                                                 ]
                                             },
@@ -13486,6 +13489,44 @@
                                                     ],
                                                     "additionalProperties": false
                                                 }
+                                            },
+                                            "payment": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "invoice": {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "document_id": {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            "number": {
+                                                                "type": "string"
+                                                            },
+                                                            "outstanding": {
+                                                                "type": "integer",
+                                                                "minimum": 1
+                                                            },
+                                                            "currency": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "document_id",
+                                                            "number",
+                                                            "outstanding",
+                                                            "currency"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
+                                                },
+                                                "required": [
+                                                    "invoice"
+                                                ],
+                                                "additionalProperties": false
                                             },
                                             "done_writes": {
                                                 "type": "array",

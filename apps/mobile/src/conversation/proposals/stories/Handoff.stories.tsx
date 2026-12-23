@@ -5,7 +5,7 @@ import type { QuestionPayloadOf } from '@/conversation/proposals/kinds/question/
 import type { CustomerMessage, ProposalOf } from '@/conversation/proposals/proposalModule';
 
 /** Téma a požadovaná sleva (server je posílá, jen když Bára předala tvrzením, #629) a jestli zákazník dostane šablonu předání. */
-type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified' | 'done_writes' | 'waiting_cards'>>;
+type Topic = Partial<Pick<QuestionPayloadOf<'handoff'>, 'topic_kind' | 'requested_discount_bp' | 'customer_notified' | 'done_writes' | 'waiting_cards' | 'payment'>>;
 
 /** Předání z výpisu; `customer_message` jen když ho server pošle. */
 const handoff = (id: string, message?: CustomerMessage, topic: Topic = {}): ProposalOf<'question'> => ({
@@ -49,6 +49,15 @@ const complaint = handoff('p-handoff-complaint', thanks, { topic_kind: 'complain
 const workDate = handoff('p-handoff-work-date', thanks, { topic_kind: 'work_date' });
 const otherTopic = handoff('p-handoff-other', thanks, { topic_kind: 'other' });
 const noTopic = handoff('p-handoff-no-topic', thanks);
+
+/** Zákazník se ozval k platbě (#1522): volby posílá server a jsou stejné s fakturou na kartě i bez ní. */
+const paymentChoices = ['Zaplatil', 'Nezaplatil, připomeň', 'Zatím nepřipomínat'].map((option) => ({ option }));
+const paid = { customer: 'Jana Horáková', customer_short: 'Horáková', text: 'Dobrý den, tu fakturu jsem platila minulý týden převodem.', truncated: false, ...received };
+const paymentInvoice: ProposalOf<'question'> = {
+  ...handoff('p-handoff-payment', paid, { topic_kind: 'payment', payment: { invoice: { document_id: 'd-1', number: '2026000015', outstanding: 1240000, currency: 'CZK' } } }),
+  answer_options: paymentChoices,
+};
+const paymentPlain: ProposalOf<'question'> = { ...handoff('p-handoff-payment-plain', paid, { topic_kind: 'payment', payment: { invoice: null } }), answer_options: paymentChoices };
 
 const withoutReply = { customer_notified: false };
 const withoutReplyPlain = handoff('p-handoff-without-reply', undefined, withoutReply);
@@ -133,6 +142,12 @@ export const Topics: Story = {
       </StorySection>
       <StorySection title="Termín práce" layout="column">
         <Shown proposal={workDate} />
+      </StorySection>
+      <StorySection title="Platba · jedna nezaplacená faktura" layout="column">
+        <Shown proposal={paymentInvoice} />
+      </StorySection>
+      <StorySection title="Platba · bez faktury na kartě" layout="column">
+        <Shown proposal={paymentPlain} />
       </StorySection>
       <StorySection title="Něco jiného · obecná věta" layout="column">
         <Shown proposal={otherTopic} />

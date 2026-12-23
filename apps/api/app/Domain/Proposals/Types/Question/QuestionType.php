@@ -10,11 +10,13 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerCuesThinkingType;
 use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\CarriesCustomerWords;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\ConfirmsOfferedTime;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\DecisionCardType;
+use App\Domain\Proposals\Types\ExplainsChoice;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Proposals\Types\RoomReturn;
@@ -29,9 +31,9 @@ use App\Domain\Proposals\Types\SupersedableType;
  * odpoví vlastními slovy (`{"text": …}`); odpověď dostane parťák v dalším tahu a kód jí
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
- * ({@see AnswerCuesThinkingType}, #1178).
+ * ({@see AnswerCuesThinkingType}, #1178); odpověď na jinou jen tehdy, když to řekne její obsah ({@see AnswerWakesThinking}, #1522).
  */
-final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, RelayedAnswerType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakesThinking, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, ExplainsChoice, RelayedAnswerType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -84,7 +86,7 @@ final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCust
     }
 
     /**
-     * Říká obsah otázky značkou {@see AnsweredBySentence}; obsah, který registr nezná, větou nevyřídí (fail-closed). Možnosti,
+     * Říká obsah otázky značkou {@see AnsweredBySentence}, nebo podle obsahu karty ({@see AnsweredBySentenceWhen}); obsah, který registr nezná, větou nevyřídí (fail-closed). Možnosti,
      * které obsah značkou {@see CardOnlyAnswers} vyhradí ťuknutí na kartě, mezi odpověďmi větou nejsou.
      *
      * @throws Rejection
@@ -92,7 +94,7 @@ final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCust
     public function sentenceAnswers(Proposal $proposal): ?AnswerOptions
     {
         $content = $this->contents->tryOf($proposal->payload);
-        if (! $content instanceof AnsweredBySentence) {
+        if (! $content instanceof AnsweredBySentence && ! ($content instanceof AnsweredBySentenceWhen && $content->answeredBySentence($proposal->payload))) {
             return null;
         }
         $cardOnly = $content instanceof CardOnlyAnswers ? $content->cardOnlyOptions($proposal->payload) : [];
@@ -226,6 +228,22 @@ final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCust
         $content = $this->contents->tryOf($payload);
 
         return $content instanceof CarriesCustomerWords ? $content->customerWords($payload) : null;
+    }
+
+    /** Říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, odpovědí myšlení nebudí. */
+    public function answerWakesThinking(array $payload, array $answer): bool
+    {
+        $content = $this->contents->tryOf($payload);
+
+        return $content instanceof AnswerWakesThinking && $content->answerWakesThinking($payload, $answer);
+    }
+
+    /** Říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, volbu nevykládají. */
+    public function choiceMeaning(array $payload, array $answer, ?array $done): ?string
+    {
+        $content = $this->contents->tryOf($payload);
+
+        return $content instanceof ExplainsChoice ? $content->choiceMeaning($payload, $answer, $done) : null;
     }
 
     /** Co se stane, říká obsah; neznámý obsah se zavře jako každá jiná otázka. */

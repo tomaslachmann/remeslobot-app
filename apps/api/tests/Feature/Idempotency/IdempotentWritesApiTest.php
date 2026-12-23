@@ -45,6 +45,9 @@ beforeEach(function () {
 function keyedWrite(mixed $test, string $endpoint): array
 {
     $company = "/api/companies/{$test->company}";
+    if ($endpoint === 'details/from-register') {
+        CompanyDetailsApi::identified($test->company, Businesses::PRAGUE, true);
+    }
 
     return match ($endpoint) {
         'details' => ['method' => 'PUT', 'path' => '/companies/{company}/details', 'uri' => "{$company}/details",

@@ -187,9 +187,10 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
             // Fakta o tomto člověku a jeho zakázkách, která řemeslník řekl nebo potvrdil (#903).
             'memory' => $this->briefs->ofCustomer($turn->companyId, $this->memory->standingOfCustomer($turn)),
             // Zpráva nese id, ať Bára umí odkázat na svou zprávu, kterou zákazníkovi opravuje (tvrzení `corrects_message`, #84).
-            'history' => array_map(
-                fn (RoomMessage $message) => ['id' => $message->id, ...HistoryEnvelope::of($message, $timezone)],
+            'history' => HistoryEnvelope::all(
                 $this->timeline->before(RoomRedirect::resolve($turn->subjectId)->id, $inputs->historyBefore(), self::HISTORY_LIMIT),
+                $timezone,
+                ids: true,
             ),
         ];
 

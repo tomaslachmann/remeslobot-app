@@ -26,6 +26,12 @@ final class InboundRoutes extends NamedRegistry
         return count($people) === 1 ? $people[0] : null;
     }
 
+    /** @return list<string> zákazníci, za které `$personId` píše, ze všech modulů ({@see InboundRoute::customersOf()}) */
+    public function customersOf(string $personId): array
+    {
+        return array_values(array_unique(array_merge(...array_values(array_map(fn (InboundRoute $route) => $route->customersOf($personId), $this->all())))));
+    }
+
     protected function kind(): string
     {
         return 'Směrování příchozí zprávy';

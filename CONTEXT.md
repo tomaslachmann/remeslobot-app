@@ -236,7 +236,7 @@ _Kód_: GeocodedPlace
 _Avoid_: ověřená lokace, geopoint
 
 **Kontaktní osoba**:
-Člověk, se kterým řemeslník u konkrétní zakázky jedná, pokud to není sám zákazník (např. člen výboru SVJ). Patří k zakázce a odkaz do portálu dostává on.
+Člověk, se kterým řemeslník u konkrétní zakázky jedná, pokud to není sám zákazník (např. člen výboru SVJ). Patří k zakázce a odkaz do portálu dostává on. Zákazy zákazníka („nepište mi“, „nikdy nezahajuj“, „mluvím jen já“) platí pro celou jeho věc, takže podle nich parťák nepíše ani jí.
 _Kód_: JobContact
 _Avoid_: kontakt zákazníka, zástupce
 

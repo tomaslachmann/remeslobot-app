@@ -9,6 +9,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\Stops\StopPeople;
 
 /**
  * Vlastní text Báry ke schválení (`write_customer` v tahu řemeslníka, když dohoda říká „zeptej se“, #2072): `text` je
@@ -24,7 +25,8 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
  * `tradesman` je kvůli tichým hodinám a stropu nedrží, proto je drží obsah: při schválení {@see refusal()} a ve frontě
  * až do odeslání zpráva zahajovaná Bárou ({@see delivery()}, `held_as_assistant`; zakladatel 17. 12. 2026 k #2064:
  * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
- * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}).
+ * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}). U zprávy kontaktní osobě drží její zákazy i zákazy
+ * zákazníka, za kterého píše ({@see StopPeople}, #137).
  */
 final readonly class OwnTextReply implements ReplyContent
 {
@@ -54,6 +56,7 @@ final readonly class OwnTextReply implements ReplyContent
             app(MessageOrigins::class)->of(InitiatedBy::Assistant),
             allowedWhenSilent: false,
             topic: CustomerStop::agreementTopic(null, $topic),
+            also: app(StopPeople::class)->ofText($command->subject->id, $replyTo),
         )?->text;
     }
 

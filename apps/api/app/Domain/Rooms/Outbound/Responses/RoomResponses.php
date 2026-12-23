@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms\Outbound\Responses;
 
 use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
@@ -29,21 +30,22 @@ final readonly class RoomResponses
         $inputs = RoomMessage::query()->select('id')->whereIn('room_id', $rooms)->where('direction', MessageDirection::Inbound)
             ->whereRaw('(created_at, id) >= (select created_at, id from room_messages where id = ?)', [$inputId]);
 
-        return RoomMessage::kept()->whereIn('room_id', $rooms)->whereNotIn('initiated_by', $this->origins->limited())
+        return Addressee::sameRecipient(RoomMessage::kept(), $roomId, $inputId)->whereIn('room_id', $rooms)->whereNotIn('initiated_by', $this->origins->limited())
             ->whereIn('reply_to_id', $inputs)->exists();
     }
 
     /**
      * Čeká zákazník od poslední zprávy se šablonou `$template` pořád na odpověď? Má ji a po ní mu nepřišla zpráva,
      * která zprávy zákazníka kryje ({@see MessageOrigins::answering()}: odpověď, i schválená z karty, nebo zpráva
-     * řemeslníka). Šablona předání ani „ověřím a ozvu se“ odpovědí nejsou (#529).
+     * řemeslníka). Šablona předání ani „ověřím a ozvu se“ odpovědí nejsou (#529). Ptá se za autora vstupu `$inputId` (`null` =
+     * člověk místnosti): co v téže místnosti dostal zákazník, není odpověď jeho kontaktní osobě ani naopak (#137).
      */
-    public function awaitsAnswerAfter(string $roomId, string $template): bool
+    public function awaitsAnswerAfter(string $roomId, string $template, ?string $inputId): bool
     {
         $rooms = RoomRedirect::merged($roomId);
-        $last = RoomMessage::keptTemplate($template)->whereIn('room_id', $rooms)->orderByDesc('created_at')->orderByDesc('id')->value('id');
+        $last = Addressee::sameRecipient(RoomMessage::keptTemplate($template), $roomId, $inputId)->whereIn('room_id', $rooms)->orderByDesc('created_at')->orderByDesc('id')->value('id');
 
-        return is_string($last) && RoomMessage::kept()->whereIn('room_id', $rooms)->whereIn('initiated_by', $this->origins->answering())
+        return is_string($last) && Addressee::sameRecipient(RoomMessage::kept(), $roomId, $inputId)->whereIn('room_id', $rooms)->whereIn('initiated_by', $this->origins->answering())
             ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$last])
             ->doesntExist();
     }

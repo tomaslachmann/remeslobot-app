@@ -27,12 +27,19 @@ final readonly class JobContactRoute implements InboundRoute
         if (RoleAssignment::query()->where('person_id', $authorPersonId)->where('role', PersonRole::Customer)->exists()) {
             return null;
         }
-        $customers = Job::query()
-            ->whereHas('contacts', fn (Builder $contacts) => $contacts->where('person_id', $authorPersonId))
-            ->distinct()
-            ->limit(2)
-            ->get(['customer_person_id']);
+        $customers = $this->customersOf($authorPersonId);
 
-        return $customers->count() === 1 ? $customers->first()?->customer_person_id : null;
+        return count($customers) === 1 ? $customers[0] : null;
+    }
+
+    public function customersOf(string $personId): array
+    {
+        return Job::query()
+            ->whereHas('contacts', fn (Builder $contacts) => $contacts->where('person_id', $personId))
+            ->distinct()
+            ->get(['customer_person_id'])
+            ->map(fn (Job $job): string => $job->customer_person_id)
+            ->values()
+            ->all();
     }
 }

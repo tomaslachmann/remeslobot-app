@@ -95,6 +95,11 @@ function routingModule(string $name, ?string $personId): InboundRoute
         {
             return $this->personId;
         }
+
+        public function customersOf(string $personId): array
+        {
+            return [];
+        }
     };
 }
 

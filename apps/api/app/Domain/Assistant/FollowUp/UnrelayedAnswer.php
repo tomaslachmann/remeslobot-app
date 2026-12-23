@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\FollowUp;
 
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Proposals\Proposal;
@@ -23,6 +24,9 @@ final readonly class UnrelayedAnswer
         CustomerFollowUp::SILENT => ['máš nastavené, že tomuhle zákazníkovi píšeš jen ty. Napiš nebo zavolej, ať to ví.', 'máte nastavené, že tomuhle zákazníkovi píšete jen vy. Napište nebo zavolejte, ať to ví.'],
         CustomerFollowUp::NO_PERSON => ['nevím, kdo v téhle místnosti je, takže mu nemám jak napsat. Jestli na něj máš kontakt, ozvi se mu.', 'nevím, kdo v téhle místnosti je, takže mu nemám jak napsat. Jestli na něj máte kontakt, ozvěte se mu.'],
         CustomerFollowUp::NO_INPUT => ['zpráva, na kterou mám odpovědět, už tu není. Napiš nebo zavolej, ať to ví.', 'zpráva, na kterou mám odpovědět, už tu není. Napište nebo zavolejte, ať to ví.'],
+        CustomerFollowUp::SILENT_CONTACT => ['máš nastavené, že s tímhle zákazníkem mluvíš jen ty, a platí to i pro lidi, kteří píšou za něj. Napiš nebo zavolej, ať to ví.', 'máte nastavené, že s tímhle zákazníkem mluvíte jen vy, a platí to i pro lidi, kteří píšou za něj. Napište nebo zavolejte, ať to ví.'],
+        CustomerFollowUp::CONTACT_PERSON => ['když za zákazníka píše někdo jiný, sama od sebe mu tvoji odpověď nepošlu. Řekni mi v rozhovoru, ať mu to napíšu, nebo zavolej.', 'když za zákazníka píše někdo jiný, sama od sebe mu vaši odpověď nepošlu. Řekněte mi v rozhovoru, ať mu to napíšu, nebo zavolejte.'],
+        CustomerFollowUp::BOTH_WROTE => ['psali mi k tomu každý zvlášť a nevím, komu z nich odpověď patří. Řekni mi v rozhovoru, co mám komu napsat, nebo zavolej.', 'psali mi k tomu každý zvlášť a nevím, komu z nich odpověď patří. Řekněte mi v rozhovoru, co mám komu napsat, nebo zavolejte.'],
     ];
 
     /** Překážka, kterou věty výše neznají: řemeslník se dozví aspoň, že to neodešlo. */
@@ -38,7 +42,8 @@ final readonly class UnrelayedAnswer
 
     private function text(Proposal $proposal, string $obstacle, TradesmanAddress $address): string
     {
-        $who = $this->followUps->customerName($proposal) ?? 'Zákazník';
+        // Komu odpověď neodešla: kdo k věci psal, i kontaktní osoba (#137); jinak zákazník.
+        $who = implode(' ani ', $this->followUps->writerNames($proposal, AssistantMode::Customer)) ?: ($this->followUps->customerName($proposal) ?? 'Zákazník');
 
         return $address->pick(...self::ANSWER)." odpověď „{$proposal->answerWords()}“ se mi nepodařilo předat. {$who} se to ode mě nedozví: ".$address->pick(...(self::WHY[$obstacle] ?? self::UNKNOWN));
     }

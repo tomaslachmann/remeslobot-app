@@ -122,6 +122,25 @@ final readonly class CustomerFollowUp
         return $personId === null ? null : Person::query()->find($personId)?->display_name;
     }
 
+    /**
+     * Jména těch, kdo k návrhu psali, když mezi nimi je kontaktní osoba (#137), zákazník první; jinak prázdné.
+     *
+     * @return list<string>
+     */
+    public function writerNames(Proposal $proposal, AssistantMode $mode): array
+    {
+        $room = $this->room($proposal);
+        $customer = $room === null ? null : RoomCustomer::of($room);
+        $authors = $room === null ? [] : array_unique(array_map(fn (RoomMessage $message): ?string => $message->author_person_id ?? $customer, $this->written($room, $proposal, $mode)));
+        $contacts = array_values(array_diff(array_filter($authors), [$customer]));
+        if ($contacts === []) {
+            return [];
+        }
+        $names = Person::query()->with('identifiers')->whereIn('id', $contacts)->orderBy('id')->get()->map(fn (Person $person): string => $person->shownName() ?? 'kontaktní osoba')->values()->all();
+
+        return in_array($customer, $authors, true) ? [$this->customerName($proposal) ?? 'Zákazník', ...$names] : $names;
+    }
+
     /** Proč navazující tah nevznikne (věta pro Báru, aby to řemeslníkovi řekla po pravdě); `null` = vznikne. */
     public function obstacle(Proposal $proposal, AssistantMode $mode): ?string
     {

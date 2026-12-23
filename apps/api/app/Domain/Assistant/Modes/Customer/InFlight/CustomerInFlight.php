@@ -57,9 +57,9 @@ final readonly class CustomerInFlight
         $at = array_search($first, array_map(fn (RoomMessage $message): string => $message->id, $messages), true);
         $timezone = TurnClock::timezone();
 
-        return array_values(array_map(
-            fn (RoomMessage $message): array => HistoryEnvelope::of($message, $timezone),
-            array_filter($at === false ? $messages : array_slice($messages, $at + 1), fn (RoomMessage $message): bool => $message->direction === MessageDirection::Outbound),
-        ));
+        return HistoryEnvelope::all(
+            array_values(array_filter($at === false ? $messages : array_slice($messages, $at + 1), fn (RoomMessage $message): bool => $message->direction === MessageDirection::Outbound)),
+            $timezone,
+        );
     }
 }

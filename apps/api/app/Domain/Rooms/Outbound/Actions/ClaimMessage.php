@@ -173,7 +173,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         }
         // Režim zapnutý po zařazení (#1175, rozhodnutí 1 v #182): až po tichých hodinách a přeověření, takže zpráva, kterou
         // by přeověření tiše zahodilo, se kartou pro řemeslníka nestane. Co dál, rozhodne otázka téhož jména.
-        $silent = CustomerStop::silent($message->room_id, $message->allowed_when_silent);
+        $silent = CustomerStop::silencing($message);
         if ($silent !== null) {
             return $this->withdraw($context, $message, $silent->reason, $silent->ask, $today);
         }

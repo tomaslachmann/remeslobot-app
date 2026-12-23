@@ -16,14 +16,11 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
-use App\Domain\Jobs\Job;
-use App\Domain\People\ReplyMode;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\RoomCustomer;
-use Illuminate\Database\Eloquent\Builder;
 use LogicException;
 
 /**
@@ -84,11 +81,7 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     public const string NEVER = CustomerBans::NEVER;
 
-    /**
-     * Kontaktní osoba zákazníka v režimu „mluvím jen já“ (#137, zakladatel 22. 12. 2026: „Platí i pro kontaktní osobu, vynutit
-     * kódem (Doporučeno)“).
-     */
-    public const string SILENT_CONTACT = 'Tohle je kontaktní osoba zákazníka, se kterým mluví jen řemeslník: nastavil u něj „mluvím jen já“ a platí to i pro ni. Nic neodešlo. Řekni mu, že to necháváš na něm: napsat jí může sám.';
+    public const string SILENT_CONTACT = CustomerBans::SILENT_CONTACT;
 
     public const string ALREADY = 'Tomuhle zákazníkovi jsi v tomhle tahu už napsala, druhá zpráva neodejde. Co chceš doplnit, řekni řemeslníkovi.';
 
@@ -171,7 +164,6 @@ final readonly class TradesmanWriting implements CustomerWriting
                 ? ToolOutcome::error(self::ROOM_NOBODY)
                 : PersonTargets::unresolved(WriteCustomerTool::NAME, $candidates, self::AFTER_CANDIDATES)->touching(...PersonTargets::addresses($candidates));
         }
-        // Vlastní místnost má i kontaktní osoba: drží její zákazy ({@see refusal()}), i když zpráva patří k zákazníkovi.
         $room = app(ReachableRoom::class)->open($run->actor(), $person->id, $run->idempotencyKey);
 
         return $room === null
@@ -186,7 +178,7 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     /**
      * Druhá zpráva témuž příjemci v tahu (i karta), „mluvím jen já“, zákaz kontaktu a „nikdy nezahajuj“, u kontaktní osoby
-     * zákazníka jeho „mluvím jen já“ a zákazy její i místnosti, kam zpráva jde. Představení
+     * i zákazy zákazníka, za kterého píše ({@see CustomerBans::ofText()}). Představení
      * hlídá nástroj pro všechny režimy stejně (`OpeningCheck`) a platí pro odeslání i kartu. Tiché hodiny, strop a dohoda
      * zprávu neodmítnou, jen ji pošlou ke schválení ({@see needsApproval()}).
      */
@@ -199,20 +191,7 @@ final readonly class TradesmanWriting implements CustomerWriting
             return self::HANDED[$handed] ?? throw new LogicException("Kód obsloužení {$handed} nemá text pro tah řemeslníka.");
         }
 
-        if ($person !== null && self::silentCustomer($person)) {
-            return self::SILENT_CONTACT;
-        }
-        $own = $person === null ? null : RoomCustomer::roomIdOfPerson($person);
-
-        return $this->bans->of($room, $target['job_id'])['text'] ?? ($own === null || $own === $room ? null : $this->bans->of($own, null)['text'] ?? null);
-    }
-
-    /** Je `$personId` kontaktní osobou na některé zakázce zákazníka v režimu „mluvím jen já“? I když ještě nenapsala. */
-    private static function silentCustomer(string $personId): bool
-    {
-        return Job::query()->where('customer_person_id', '<>', $personId)
-            ->whereHas('contacts', fn (Builder $contacts) => $contacts->where('person_id', $personId))
-            ->whereHas('customer', fn (Builder $customer) => $customer->where('reply_mode', ReplyMode::Silent))->exists();
+        return $this->bans->ofText($room, $person, $target['job_id']);
     }
 
     /** Tah řemeslníka větu o představení v kontextu nemá: dostane ji od nástroje. */

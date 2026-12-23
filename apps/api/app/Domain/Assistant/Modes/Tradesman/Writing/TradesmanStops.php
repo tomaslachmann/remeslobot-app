@@ -13,13 +13,13 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
-use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Settings\InitiationWindow;
+use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
@@ -39,12 +39,6 @@ use App\Domain\Rooms\RoomTimeline;
  */
 final readonly class TradesmanStops
 {
-    /** Kód odmítnutí: zákazník nechce, aby mu Bára sama psala. */
-    public const string REFUSED = 'refused';
-
-    /** Kód odmítnutí: dohoda „nikdy nezahajuj“. */
-    public const string NEVER = 'never';
-
     /** Kód odmítnutí: zpráva z vlastní iniciativy mimo okno zpráv. */
     public const string QUIET = 'quiet';
 
@@ -60,23 +54,20 @@ final readonly class TradesmanStops
     public function __construct(private MessageOrigins $origins, private InitiatedLimit $limit, private TurnJournal $journal, private ContactThread $thread) {}
 
     /**
-     * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room`: kód, nebo `null`. Vlastní text drží zákaz na
+     * Zákaz kontaktu nebo „nikdy nezahajuj“ u zákazníka místnosti `$room` a u lidí v `$also` ({@see StopPeople}), nebo `null`. Vlastní text drží zákaz na
      * jakékoli téma ({@see CustomerStop::agreementTopic()}); se zakázkou `$jobId` i zákaz na jejím rozsahu (#260 b2).
      * TODO(#137): jako pojistka myšlení ({@see TemplateGuards::initiating()}) drží zákaz se zakázkou i bez ní, dokud se
      * zařazení ptá bez zakázky.
+     *
+     * @param  list<string>  $also
      */
-    public function forbidden(string $room, ?string $jobId): ?string
+    public function forbidden(string $room, ?string $jobId, array $also = []): ?CustomerStop
     {
         $assistant = $this->origins->of(InitiatedBy::Assistant);
-        $stop = CustomerStop::refusal($room, $assistant)
-            ?? CustomerStop::agreement($room, $assistant, null, $jobId)
-            ?? ($jobId === null ? null : CustomerStop::agreement($room, $assistant, null));
 
-        return match ($stop?->reason) {
-            null => null,
-            ClaimMessage::CONTACT_REFUSED => self::REFUSED,
-            default => self::NEVER,
-        };
+        return CustomerStop::refusal($room, $assistant, $also)
+            ?? CustomerStop::agreement($room, $assistant, null, $jobId, $also)
+            ?? ($jobId === null ? null : CustomerStop::agreement($room, $assistant, null, also: $also));
     }
 
     /** Tiché hodiny nebo denní strop pro zprávu z vlastní iniciativy do místnosti `$room`: kód, nebo `null`. */

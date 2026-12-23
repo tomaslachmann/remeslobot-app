@@ -375,6 +375,7 @@ const glance = (rest: Partial<Glance> = {}): Glance => ({
   progress: null,
   quoted_at: null,
   muted: false,
+  money: null,
   ...rest,
 });
 const glanced = (row: RecordRow, rest: Partial<Glance> = {}): RecordRow => ({ ...row, job: glance(rest) });

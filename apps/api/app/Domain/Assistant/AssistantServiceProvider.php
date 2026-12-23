@@ -23,6 +23,7 @@ use App\Domain\Assistant\Decisions\Reject\RejectDecision;
 use App\Domain\Assistant\Fallbacks\ContactPerson\ContactPersonFallback;
 use App\Domain\Assistant\Fallbacks\DailyTurnCap\DailyTurnCapFallback;
 use App\Domain\Assistant\Fallbacks\InputsGone\InputsGoneFallback;
+use App\Domain\Assistant\Fallbacks\ModelUnavailable\ModelUnavailableFallback;
 use App\Domain\Assistant\Fallbacks\NoCustomerReply\NoCustomerReplyFallback;
 use App\Domain\Assistant\Fallbacks\NoDecision\NoDecisionFallback;
 use App\Domain\Assistant\Fallbacks\NotStarted\NotStartedFallback;
@@ -251,7 +252,7 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, NoDecisionFallback::class, UnrecoverableRecordFallback::class, RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
-            DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class, OverReducedModeFallback::class, TurnBudgetFallback::class, UnfinishedReplyFallback::class, ContactPersonFallback::class,
+            DailyTurnCapFallback::class, OverDailyTurnCapFallback::class, ReducedModeFallback::class, OverReducedModeFallback::class, TurnBudgetFallback::class, UnfinishedReplyFallback::class, ContactPersonFallback::class, ModelUnavailableFallback::class,
         ], self::FALLBACKS);
         // Úsporný režim první: posílá zákazníkovi nejvýš jedno potvrzení za den, denní strop by nad ním přidal šablonu předání.
         $this->app->tag([ReducedModeSkip::class, DailyTurnCap::class, ContactPersonSkip::class], self::SKIPS);

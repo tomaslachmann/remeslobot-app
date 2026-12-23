@@ -94,4 +94,4 @@ export const tomasAssistant = {
 };
 
 /** Pásmo firmy v testech je pásmo, ve kterém běží test, ať místní časy fixtur sedí; jiné pásmo než telefon hlídá `companyTimeZone.test.tsx`. */
-export const me = { id: 'user-1', name: 'František Hájek', gender: null, missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, assistant }] };
+export const me = { id: 'user-1', name: 'František Hájek', gender: null, erase_at: null, missing: [] as string[], companies: [{ id: 'company-1', name: 'Hájek', role: 'owner' as const, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, assistant }] };

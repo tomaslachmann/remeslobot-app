@@ -7,6 +7,7 @@ import { colors, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { recordId } from '../../../records/recordSource';
+import { paidLine, quoteLine } from '../../jobs/detail/money/jobMoneyLine';
 import { useJob, type Job } from '../../jobs/detail/useJob';
 import { visitSteps } from '../../jobs/detail/visitSteps';
 import { jobStatusWord } from '../../jobs/status/jobStatusWord';
@@ -37,7 +38,8 @@ type Props = {
  * řádek pod nimi. Člověk bez zakázek kapitoly nemá.
  *
  * Hotová kapitola nese slovo stavu jako řádek přihrádky Zakázky (rozhodnutí zakladatele 10. 11.
- * 2026: „Teď slovo stavu“); shrnutí s cenou a „Zaplaceno“ z návrhu čeká na peníze (TODO(#1526)).
+ * 2026: „Teď slovo stavu“). Peníze zakázky (#1526) jsou stejné jako v detailu zakázky: u hotové v podtitulku za místem,
+ * u rozdělané pod názvem karty; posílá je server jen vlastníkovi.
  */
 export function PersonChapters({ companyId, person, year, onOpenJobRoom, OpenChapter }: Props) {
   const open = person.jobs.filter(({ state }) => state === 'open');
@@ -87,14 +89,20 @@ export function OpenChapterCard({ job, visits, year, onOpenRoom }: OpenChapterPr
   const jobId = recordId(job.address);
   const steps = visitSteps({ visits }, year, onOpenRoom === undefined ? undefined : () => onOpenRoom(jobId));
 
-  return <Chapter state="open" title={job.title} badge="inProgress" steps={steps} />;
+  return <Chapter state="open" title={job.title} badge="inProgress" note={moneyWords(job) || undefined} steps={steps} />;
 }
 
-/** Hotová zakázka sbalená na řádek: název, místo a slovo stavu; stav, který aplikace nezná, slovo nemá. */
+/** Nabídka a zaplaceno kapitoly v jedné řádce; prázdné, když je server neposlal nebo není co říct. */
+function moneyWords({ money }: PersonJob): string {
+  return (money === null ? [] : [quoteLine(money), paidLine(money)]).filter((part) => part !== undefined).join(' · ');
+}
+
+/** Hotová zakázka sbalená na řádek: název, místo s penězi a slovo stavu; stav, který aplikace nezná, slovo nemá. */
 function ClosedJobChapter({ job }: { job: PersonJob }) {
   const word = jobStatusWord(job.status);
+  const subtitle = [job.job_site_address, moneyWords(job)].filter(Boolean).join(' · ');
 
-  return <ListRow title={job.title} {...(job.job_site_address === null ? {} : { subtitle: job.job_site_address })} {...(word === undefined ? {} : { trailing: { kind: 'value', text: word } })} />;
+  return <ListRow title={job.title} {...(subtitle === '' ? {} : { subtitle })} {...(word === undefined ? {} : { trailing: { kind: 'value', text: word } })} />;
 }
 
 const styles = StyleSheet.create({

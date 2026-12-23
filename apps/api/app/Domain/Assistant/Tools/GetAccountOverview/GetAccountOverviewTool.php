@@ -42,7 +42,7 @@ final readonly class GetAccountOverviewTool implements Free, SumsMoney
         .'reduced_mode true znamená úsporný režim, který platí i pro obsluhu zákazníků; jen tehdy ho smíš říct. extras_paused true znamená, že Bára teď nedělá některé věci navíc, protože je útrata nad měkkým stropem nebo ji nezná. '
         .'Když je spent null, neříkej, že je strop překročený, a úsporný režim nezmiňuj, pokud reduced_mode není true: řekni, že některé věci navíc teď nedělá, protože útratu nezná. '
         .'mode je stav firmy: trial je zkušební období, active běží, reduced je úsporný režim. Na otázku, proč Bára šetří, řekni stav a důvod z mode_reason: '
-        .'trial_end je konec zkušebního období, hard_cap tvrdý strop útraty za model, payment_failed neprošlá platba; bez mode_reason ho nevymýšlej. '
+        .'trial_end je konec zkušebního období, hard_cap tvrdý strop útraty za model, payment_failed neprošlá platba, account_deletion účet ke smazání; bez mode_reason ho nevymýšlej. '
         .'Když payments_enabled je false, platby v aplikaci se zatím neplatí a o ceně předplatného nemluv. Nástroj nic nemění, strop doplatku ani tarif jím nezměníš.';
 
     public const string NOT_LOADED = 'Účet se nenačetl, řekni řemeslníkovi, že ho teď nevidíš, a žádné číslo nehádej.';

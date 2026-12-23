@@ -22,6 +22,7 @@ beforeEach(function () {
 
 it('na ARES čeká hledání i převzetí mimo transakci a kontext firmy v databázi', function () {
     $this->register->answer('Jan Zkušební', Businesses::prague());
+    CompanyDetailsApi::identified($this->company, Businesses::PRAGUE, true);
     $baseline = DB::transactionLevel();
     $seen = [];
     $this->register->onLookup(function () use (&$seen) {
@@ -48,6 +49,7 @@ it('zaniklý subjekt jde ve výsledcích vidět, převzít ho nejde a ručně to
     $rejected->assertStatus(422)->assertJsonPath('code', 'business_ceased');
     ApiContract::matches($rejected, 'PUT', '/companies/{company}/details/from-register');
     expect(CompanyDetailsApi::events($this->company))->toBe([]);
+    CompanyDetailsApi::identified($this->company, Businesses::LHOTA, false);
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", ['name' => 'Jan Zkušební', 'ico' => Businesses::LHOTA, 'vat_payer' => false, 'registry_entry' => null, 'version' => 1], IdempotencyKey::header())
         ->assertOk()->assertJsonPath('source', 'manual');
 });
@@ -58,6 +60,8 @@ it('dlouhé obchodní jméno a adresa z registru se uloží celé, ne chybou 500
     $this->register->add(new RegisteredBusiness(
         Ico::parse(Businesses::PRAGUE), $name, null, false, new BusinessAddress($street, '1/2', 'Praha 6', '16200', 'CZ'), LegalForm::parse('121'), null, null,
     ));
+
+    CompanyDetailsApi::identified($this->company, Businesses::PRAGUE, false);
 
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details/from-register", ['ico' => Businesses::PRAGUE, 'version' => 1], IdempotencyKey::header())
         ->assertOk()->assertJsonPath('name', $name)->assertJsonPath('address.street', $street);
@@ -74,6 +78,7 @@ it('plátce DPH bez DIČ z registru (skupina DPH bez DIČ skupiny) převzít nej
     $rejected->assertStatus(422)->assertJsonPath('code', 'vat_id_required');
     ApiContract::matches($rejected, 'PUT', '/companies/{company}/details/from-register');
     expect(CompanyDetailsApi::events($this->company))->toBe([]);
+    CompanyDetailsApi::identified($this->company, Businesses::PRAGUE, true);
     $this->withToken($this->token)->putJson("/api/companies/{$this->company}/details", [
         'name' => 'Jan Zkušební', 'ico' => Businesses::PRAGUE, 'dic' => 'CZ699000001', 'vat_payer' => true, 'registry_entry' => null, 'version' => 1,
     ], IdempotencyKey::header())->assertOk()->assertJsonPath('dic', 'CZ699000001');

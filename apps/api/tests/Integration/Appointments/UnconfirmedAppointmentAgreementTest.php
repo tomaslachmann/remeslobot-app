@@ -41,6 +41,7 @@ use Tests\Support\Rules;
  * | výchozí dohody, zákazník „mluvím jen já“ | držený, otázka |
  * | výchozí dohody, přesun domluveného termínu | přesun uvolněný, původní domluvený, oznámení to řekne |
  * | výchozí dohody, zákazník potvrdí, než konzument doběhne | domluvený, nic |
+ * | výchozí dohody, řemeslník lhůtu prodlouží, než konzument doběhne | držený, nic (událost patří staré verzi termínu) |
  * | „jednej sama“ | uvolněný, jedno oznámení (jako „dej vědět“) |
  * | mužský asistent | oznámení „uvolnil“ |
  * | dohodu odvolají mezi rozhodnutím a uvolněním | držený, otázka |
@@ -200,6 +201,18 @@ it('zákazník potvrdí dřív, než konzument doběhne: termín platí a nic ne
     unconfirmedConsumers();
 
     expect($scene->load($id)->state)->toBe(AppointmentState::Agreed)
+        ->and($scene->proposals('question'))->toBe([])
+        ->and(unconfirmedNotices($scene))->toBe([]);
+});
+
+it('řemeslník lhůtu prodlouží, než konzument doběhne: Bára termín neuvolní a na nic se neptá', function () {
+    $scene = unconfirmedDefaultsScene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    unconfirmedDeadlinePassed();
+    Appointments::ok($scene->extend($scene->tradesman(), $id));
+    unconfirmedConsumers();
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and($scene->proposals('question'))->toBe([])
         ->and(unconfirmedNotices($scene))->toBe([]);
 });

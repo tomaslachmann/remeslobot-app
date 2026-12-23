@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\Placeholders;
 
+use App\Domain\Assistant\Outgoing\TextPlace;
 use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
 use IntlChar;
@@ -207,7 +208,7 @@ final readonly class ClaimText
     /** Vzor místa bez koncového oddělovače, ať jde rozšířit ({@see rendered()}). */
     private function placeholder(): string
     {
-        return '/\{'.preg_quote($this->key, '/').':([1-9]\d*)\}';
+        return '/'.TextPlace::shape(preg_quote($this->key, '/'));
     }
 
     /** Věta porušení ze slov nástroje; porušení, které nástroj slovy nemá, řekne slovy odpovědi zákazníkovi. */

@@ -29,4 +29,4 @@ function WaitingBody({ agreements, onChange }: AgreementsPartProps) {
   );
 }
 
-export const waitingPart: AgreementsPart = { title: texts.title, shown: (agreements) => waitingOf(agreements).some((proposal) => faceOf(proposal)?.sentence !== undefined), Body: WaitingBody };
+export const waitingPart: AgreementsPart = { name: 'waiting', title: texts.title, shown: (agreements) => waitingOf(agreements).some((proposal) => faceOf(proposal)?.sentence !== undefined), Body: WaitingBody };

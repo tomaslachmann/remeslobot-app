@@ -11,6 +11,7 @@ import { createQueryClient } from '@/query/createQueryClient';
 import type { Me } from '@/session/Session';
 import { SessionAssistant } from '@/session/assistant/SessionAssistant';
 import { useMeRefresh } from '@/session/useMeRefresh';
+import { shownAndHeard } from '@/testSupport/assistantName';
 import { entry, page, settle } from '@/testSupport/conversationScreen';
 import { me, tomasAssistant as tomas } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
@@ -74,8 +75,6 @@ async function open(first: ReturnType<typeof withAssistant>, { entries = [greeti
 }
 
 const labelled = (screen: TestInstance) => screen.queryAll((node) => typeof node.props.accessibilityLabel === 'string');
-/** Všechno, co je na obrazovce napsané a co má popisek pro čtečku. */
-const shownAndHeard = (screen: TestInstance) => [...textsOf(screen), ...labelled(screen).map((node) => String(node.props.accessibilityLabel))];
 const hintOf = (screen: TestInstance, label: string) => labelled(screen).find((node) => node.props.accessibilityLabel === label)?.props.accessibilityHint;
 
 it('firma s parťákem Tomáš má v rozhovoru jeho jméno a slovesa v mužském rodě, „Bára“ ani ženský rod nikde (#457)', async () => {

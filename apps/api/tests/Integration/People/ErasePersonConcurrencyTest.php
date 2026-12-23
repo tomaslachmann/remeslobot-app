@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\CostOrigin;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
@@ -10,6 +13,7 @@ use Tests\Support\Appointments;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Contacts\ContactQuestions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
@@ -27,6 +31,7 @@ use Tests\Support\Rules;
  * | adresa, název nebo dohoda zakázky během výmazu zákazníka | počká a skončí `person_erased` |
  * | adresa, dohoda nebo paměť zakázky, která mezitím přešla na vymazaného | konflikt, nic se nezapíše |
  * | nový termín zakázky během výmazu zákazníka | počká a skončí `job_closed` |
+ * | oprava popisu nákladu u zakázky během výmazu zákazníka | počká bez zámku nákladu (žádný deadlock) a skončí konfliktem verze, popis se nevrátí |
  * | přesun termínu, který vznikne, zatímco výmaz čeká na původní termín | výmaz ho uvidí a uvolní |
  * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
  * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
@@ -34,7 +39,7 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-/** Akce `$argv[2]` nad člověkem `$argv[3]` za řemeslníka. */
+/** Akce `$argv[2]` nad člověkem `$argv[3]` za řemeslníka `$argv[5]`. */
 const ERASURE_SCRIPT = <<<'PHP'
     Illuminate\Support\Facades\DB::statement("set application_name = 'person_erasure_test'");
     $id = $argv[3];
@@ -49,9 +54,10 @@ const ERASURE_SCRIPT = <<<'PHP'
         'job_title' => new App\Domain\Jobs\Actions\RenameJob($argv[4], 'Koupelna Horáková', 1),
         'job_hold' => new App\Domain\Appointments\Actions\HoldAppointment($argv[4], '0190a000-0000-7000-8000-000000000001', App\Domain\Calendar\AppointmentKind::Survey, [new App\Support\Time\TimeRange(new DateTimeImmutable('2027-03-01 09:00'), new DateTimeImmutable('2027-03-01 10:00'))]),
         'job_visit' => new App\Domain\Appointments\Actions\RecordAgreedAppointment($argv[4], App\Domain\Calendar\AppointmentKind::Survey, [new App\Support\Time\TimeRange(new DateTimeImmutable('2027-03-01 09:00'), new DateTimeImmutable('2027-03-01 10:00'))]),
+        'cost_text' => new App\Domain\Costs\Actions\CorrectCost($argv[4], 1, description: 'cesta k Horákové, druhá'),
         'job_memory' => new App\Domain\Memories\Actions\RememberMemory('job', $argv[4], 'fact', 'Klíče pod rohožkou.', 'said'),
     };
-    $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], '0190a000-0000-7000-8000-000000000001'), $action);
+    $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[5]), $action);
     echo json_encode(['outcome' => $result->outcome->value, 'code' => $result->data['code'] ?? null, 'erased' => $result->data['erased'] ?? null]);
     PHP;
 
@@ -60,9 +66,10 @@ const ERASURE_SCRIPT = <<<'PHP'
  *
  * @param  list<string>  $actions
  * @param  Closure|null  $whileWaiting  co držitel udělá, až na něj akce čekají
+ * @param  string  $userId  řemeslník, za kterého akce běží (vlastník firmy tam, kde ho akce vyžaduje)
  * @return list<array{outcome: string, code: string|null, erased: bool|null}>
  */
-function erasureRace(string $companyId, string $personId, array $actions, Closure $hold, string $jobId = '', ?Closure $whileWaiting = null): array
+function erasureRace(string $companyId, string $personId, array $actions, Closure $hold, string $jobId = '', ?Closure $whileWaiting = null, string $userId = '0190a000-0000-7000-8000-000000000001'): array
 {
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
@@ -70,7 +77,7 @@ function erasureRace(string $companyId, string $personId, array $actions, Closur
     try {
         $hold($owner);
         foreach ($actions as $action) {
-            $processes[] = AppProcess::start(ERASURE_SCRIPT, [$companyId, $action, $personId, $jobId]);
+            $processes[] = AppProcess::start(ERASURE_SCRIPT, [$companyId, $action, $personId, $jobId, $userId]);
         }
         // 30 s místo výchozích 10: každý proces zavádí celou aplikaci a pod zátěží startuje pomalu. Není to
         // uváznutí (to by Postgres po `deadlock_timeout` shodil chybou), delší lhůta ho neschová.
@@ -255,4 +262,23 @@ it('přesun, který vznikl, zatímco výmaz čekal na původní termín, výmaz 
     expect(array_column($results, 'outcome'))->toBe(['ok'])
         ->and($scene->load($original)->state)->toBe(AppointmentState::Cancelled)
         ->and($scene->load($reschedule)->state)->toBe(AppointmentState::Released);
+});
+
+it('oprava popisu nákladu souběžná s výmazem zákazníka počká před zámkem nákladu a popis nevrátí', function () {
+    [$company] = Companies::two();
+    Companies::addMember($company, $owner = Companies::user());
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($company, $id, 'Koupelna');
+    $cost = CompanyActions::string(CompanyActions::run($company, new RecordCost(CostOrigin::Spoken, null, $job, null, null, 50000, 'CZK', null, [], description: 'cesta k Horákové'), actor: Actor::tradesman($company->id, (string) $owner->id))->data['cost_id'] ?? null, 'náklad nevznikl');
+
+    // Výmaz drží člověka a až pak sahá na náklad (`CostsErasureStep`). Oprava, která by náklad zamkla dřív než
+    // zákazníka, by tu s výmazem uvázla a Postgres by jednu stranu shodil.
+    $results = erasureRace($company->id, $id, ['cost_text'], function ($owner) use ($id): void {
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        $owner->table('persons')->where('id', $id)->update(['display_name' => null, 'erased_at' => now()]);
+    }, $cost, fn ($owner) => $owner->update('update costs set description = null, version = version + 1 where id = ?', [$cost]), (string) $owner->id);
+
+    // Výmaz náklad změnil, takže oprava s verzí, kterou volající viděl, skončí konfliktem; s novou verzí by ji odmítl `person_erased`.
+    expect(array_column($results, 'outcome'))->toBe(['conflict'])
+        ->and((array) DB::connection(Connections::OWNER)->table('costs')->where('id', $cost)->first(['description', 'version']))->toBe(['description' => null, 'version' => 2]);
 });

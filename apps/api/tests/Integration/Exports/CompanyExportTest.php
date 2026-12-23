@@ -154,6 +154,8 @@ it('druhý požadavek během běhu vrátí stejný export a úloha je jedna; po 
 
     expect($second->json('id'))->toBe($first->json('id'));
     Queue::assertPushed(BuildExport::class, 1);
+    // Vlastní fronta (#1622): export nečeká ve frontě `default` se zprávami zákazníkům a push.
+    Queue::assertPushedOn('exports', BuildExport::class);
 
     ($this->build)($first->json('id'));
     expect(($this->start)()->assertOk()->json('id'))->not->toBe($first->json('id'));

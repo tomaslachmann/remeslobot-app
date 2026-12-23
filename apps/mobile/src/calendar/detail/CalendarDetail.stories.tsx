@@ -9,11 +9,12 @@ import type { AppointmentDecision } from './kinds/appointment/decisions/appointm
 import { confirmDecision } from './kinds/appointment/decisions/confirm/confirmDecision';
 import { otherTimeDecision } from './kinds/appointment/decisions/otherTime/otherTimeDecision';
 import { windowContent, type WindowData } from './kinds/window/windowContent';
+import { defaultAssistant, forAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /**
  * Detail po klepnutí na kalendář v rozhovoru (#606, návrh 7f) nad daty v paměti: list přes rozhovor s kolečkem,
- * štítkem stavu, řádky, „Potvrdit termín“ (#607), „Jiný čas“ (#608), „Navigovat“, „Zavolat“ a u volného okna „Nech mi volno“ (#610). Tlačítka bez adresy nebo čísla chybí,
- * „Nabídni“ přijde s #609. Při největším písmu jdou tlačítka pod sebe.
+ * štítkem stavu, řádky, „Potvrdit termín“ (#607), „Jiný čas“ (#608), „Navigovat“, „Zavolat“ a u volného okna „Nabídni zákazníkovi“ (#609) a „Nech mi volno“ (#610). Tlačítka bez adresy nebo čísla chybí.
+ * Při největším písmu jdou tlačítka pod sebe.
  */
 const noop = () => undefined;
 
@@ -27,7 +28,7 @@ const free: WindowData = {
 
 /** „Potvrdit termín“ a „Jiný čas“ ve společném stavu `state` (bez signálu); `busy` je to, které pracuje, druhé je zatím neaktivní. */
 const decide = (state: Partial<DetailDecision> = {}, busy: AppointmentDecision | null = null): DetailDecision[] =>
-  [confirmDecision, otherTimeDecision].map((decision) => ({ ...decision, onPress: noop, disabled: busy !== null && decision !== busy, ...state, busy: decision === busy }));
+  [confirmDecision, otherTimeDecision].map((decision) => ({ ...decision, hint: forAssistant(decision.hint, defaultAssistant), onPress: noop, disabled: busy !== null && decision !== busy, ...state, busy: decision === busy }));
 
 const warning = (message: string): DetailNotice => ({ kind: 'warning', message });
 
@@ -57,7 +58,7 @@ export const ConfirmOffline: Story = { name: 'Bez signálu: rozhodnutí neaktivn
 export const ConfirmFailed: Story = { name: 'Rozhodnutí neprošlo', args: { content: appointmentContent(waiting, decide(), warning(networkFailure.message)) } };
 export const ConfirmRejected: Story = { name: 'Žádost mezitím vyřízená nebo stažená, termín čeká dál', args: { content: appointmentContent(waiting, [], warning(confirmDecision.rejected)) } };
 export const ConfirmLate: Story = { name: 'Potvrzení odešlo, termín se zatím nezměnil', args: { content: appointmentContent(waiting, [], warning(confirmDecision.unseen)) } };
-export const HandedOver: Story = { name: '„Jiný čas“ předaný Báře', args: { content: appointmentContent(waiting, [], { kind: 'info', message: otherTimeDecision.handedOver ?? '' }) } };
+export const HandedOver: Story = { name: '„Jiný čas“ předaný Báře', args: { content: appointmentContent(waiting, [], { kind: 'info', message: forAssistant(otherTimeDecision.handedOver ?? '', defaultAssistant) }) } };
 export const OtherTimeUnseen: Story = { name: '„Jiný čas“ možná odešel, jisté to není', args: { content: appointmentContent(waiting, [], warning(otherTimeDecision.unseen)) } };
 export const WaitingWithoutCard: Story = { name: 'Návrh čeká na tebe bez karty: bez rozhodnutí', args: { content: appointmentContent(waiting) } };
 export const WaitingForCustomer: Story = { name: 'Návrh čeká na zákazníka', args: { content: appointmentContent({ ...agreed, state: 'awaiting_customer', proposed_by: 'assistant' }) } };
@@ -78,12 +79,15 @@ export const Visit: Story = {
   },
 };
 const leaveFree: DetailDecision = { label: calendarDetailTexts.leaveFree.label, icon: 'lock', variant: 'outline', onPress: noop };
-const freeContent = windowContent(free, [leaveFree]);
+const offer: DetailDecision = { label: calendarDetailTexts.offer.label, icon: 'chatText', variant: 'primary', onPress: noop };
+const freeContent = windowContent(free, [offer, leaveFree]);
 
 export const FreeWindow: Story = { name: 'Volné okno', args: { content: freeContent, fallbackTitle: 'Volno' } };
-export const LeavingFree: Story = { name: '„Nech mi volno“ se zapisuje', args: { content: { ...freeContent, decisions: [{ ...leaveFree, busy: true, disabled: true }] }, fallbackTitle: 'Volno' } };
-export const LeftFree: Story = { name: '„Nech mi volno“ zapsáno', args: { content: windowContent({ ...free, available: false, offered_to_customers: false }, [], { kind: 'info', message: calendarDetailTexts.leaveFree.done }), fallbackTitle: 'Volno' } };
-export const LeaveFreeFailed: Story = { name: '„Nech mi volno“ neprošlo', args: { content: { ...freeContent, notice: warning(networkFailure.message) }, fallbackTitle: 'Volno' } };
+export const Offering: Story = { name: '„Nabídni zákazníkovi“ se odesílá', args: { content: { ...freeContent, decisions: [{ ...offer, busy: true, disabled: true }, leaveFree] }, fallbackTitle: 'Volno' } };
+export const Offered: Story = { name: '„Nabídni zákazníkovi“ předáno Báře', args: { content: windowContent(free, [leaveFree], [{ kind: 'info', message: calendarDetailTexts.offer.handedOver(defaultAssistant) }]), fallbackTitle: 'Volno' } };
+export const LeavingFree: Story = { name: '„Nech mi volno“ se zapisuje', args: { content: { ...freeContent, decisions: [offer, { ...leaveFree, busy: true, disabled: true }] }, fallbackTitle: 'Volno' } };
+export const LeftFree: Story = { name: '„Nech mi volno“ zapsáno', args: { content: windowContent({ ...free, available: false, offered_to_customers: false }, [], [{ kind: 'info', message: calendarDetailTexts.leaveFree.done }]), fallbackTitle: 'Volno' } };
+export const LeaveFreeFailed: Story = { name: '„Nech mi volno“ neprošlo', args: { content: { ...freeContent, notices: [warning(networkFailure.message)] }, fallbackTitle: 'Volno' } };
 export const TakenWindow: Story = { name: 'Okno, které už není celé volné', args: { content: windowContent({ ...free, available: false }), fallbackTitle: 'Volno' } };
 export const Loading: Story = { name: 'Načítá se', args: { content: null, loading: true } };
 export const Failed: Story = { name: 'Chyba načtení s „Zkusit znovu“', args: { content: null, failure: networkFailure.message } };

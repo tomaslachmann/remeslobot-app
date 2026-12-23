@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\Outgoing\Dictated;
 
 /**
  * Odkud je čas, který do zprávy na pokyn řemeslníka doplnil kód (#2064, #1597): hodnota jde kontrole jako data
- * ({@see FilledTime::evidence()}) a co znamená, říká pokyn kontroly (`DictatedMessageCheck`). Kód se podle ní nevětví.
+ * ({@see FilledTime::evidence()}) a co znamená, říká odstavec kontroly `CheckFactsGuide::TIMES`. Kód se podle ní nevětví.
  */
 enum TimeOrigin: string
 {

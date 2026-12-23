@@ -37,7 +37,8 @@ use Illuminate\Database\Eloquent\Builder;
  * Tytéž texty zmizí i ze vstupů příkazů, které je zapsaly (#1570): pole, která příkaz sám označil ({@see PersonalInput}),
  * se nahradí `null`, i u odmítnutých pokusů; ID, stavy a výsledek zůstanou. Příkaz se k zakázce pozná podle `jobId`
  * ve vstupu, založení zakázky podle `job_id` ve výsledku a odmítnuté založení podle zákazníka ve vstupu. Poznámka ke
- * kontaktní osobě se rediguje i tam, kde je vymazaný jen kontaktní osobou.
+ * kontaktní osobě se rediguje i tam, kde je vymazaný jen kontaktní osobou. U zakázky, která mezitím přešla na jiného
+ * zákazníka, zmizí vstupy z doby, kdy byla vymazaného ({@see JobTenures}); zakázka sama se nemění.
  *
  * Zápis textu a adresy k zakázce drží zákazníka zamčeného ({@see JobCustomer::lockForText()}), takže se během výmazu
  * nevrátí. Zakázky se zamykají až po člověku, v pořadí podle ID.
@@ -61,7 +62,7 @@ final readonly class JobsErasureStep implements ErasureStep
      */
     private const array CREATING_COMMANDS = [CreateJob::class, OpenEnquiry::class];
 
-    public function __construct(private JobStatusPolicy $policy) {}
+    public function __construct(private JobStatusPolicy $policy, private JobTenures $tenures) {}
 
     public function name(): string
     {
@@ -95,13 +96,16 @@ final readonly class JobsErasureStep implements ErasureStep
             ->whereNotNull('note')
             ->update(['note' => null]);
 
-        /** @var list<string> $jobIds */
-        $jobIds = $jobs->modelKeys();
-        foreach (self::JOB_COMMANDS as $command) {
-            InvocationInput::redact($context, $command, ['jobId' => $jobIds]);
+        foreach ($this->tenures->ofPersons($personIds) as $tenure) {
+            foreach (self::JOB_COMMANDS as $command) {
+                InvocationInput::redact($context, $command, ['jobId' => $tenure->jobIds], during: $tenure->period);
+            }
+            foreach (self::CREATING_COMMANDS as $command) {
+                InvocationInput::redact($context, $command, [], ['job_id' => $tenure->jobIds], during: $tenure->period);
+            }
         }
         foreach (self::CREATING_COMMANDS as $command) {
-            InvocationInput::redact($context, $command, ['customerPersonId' => $personIds], ['job_id' => $jobIds]);
+            InvocationInput::redact($context, $command, ['customerPersonId' => $personIds]);
         }
         InvocationInput::redact($context, AddJobContact::class, ['personId' => $personIds]);
     }

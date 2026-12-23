@@ -368,6 +368,8 @@ export interface paths {
          *     `none` smaže všechny hashe a historické vstupy synchronizace tohoto člena.
          *     Přechod all -> limited vyprázdní starý seznam; added musí obsahovat celý sdílený výběr.
          *     Při 409 načti stav a pošli celý aktuální seznam s reset=true a novým klíčem idempotence
+         * @description Bez povoleného přístupu ke kontaktům (`access-grants/contacts` není `granted`) vrátí `all` i `limited` 422
+         *     `contacts_access_required` a z dávky nezůstane nic: znovu ji neposílej, dokud člen přístup nepovolí. `none` projde vždy.
          */
         put: operations["contacts.sync"];
         post?: never;

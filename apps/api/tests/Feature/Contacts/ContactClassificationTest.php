@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\Companies;
+use Tests\Support\Contacts\ContactQuestions;
 use Tests\Support\Http\IdempotencyKey;
 
 beforeEach(function () {
@@ -51,6 +52,7 @@ function classifiedHash(string $company, string $user, string $number = '+420777
 
 function classifiedSync(string $company, string $user, string $access = 'all', array $hashes = []): void
 {
+    ContactQuestions::grantAccess($company, $user);
     UserContext::run($user, fn () => app(Actions::class)->run(Actor::tradesman($company, $user), new SyncContacts($access, $hashes, [], 0)));
 }
 

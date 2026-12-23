@@ -116,14 +116,15 @@ final class InvocationInput
      *
      * `$result` jmenuje pole výsledku, která nesou tytéž údaje (jméno před změnou); nahradí se taky `null`, chybějící se
      * nepřidá. `$unlinked` přidá odmítnuté pokusy, jejichž výsledek nemá žádný z klíčů `$byResult`: nic neprovedly
-     * a nejde z nich poznat, čí údaje nesou, stejně jako u {@see self::clear()}.
+     * a nejde z nich poznat, čí údaje nesou, stejně jako u {@see self::clear()}. `$during` redakci omezí na záznamy
+     * z období, kdy věc člověku patřila.
      *
      * @param  class-string<PersonalInput>  $type
      * @param  array<string, list<string>>  $byInput
      * @param  array<string, list<string>>  $byResult
      * @param  list<string>  $result
      */
-    public static function redact(ActionContext $context, string $type, array $byInput, array $byResult = [], array $result = [], bool $unlinked = false): void
+    public static function redact(ActionContext $context, string $type, array $byInput, array $byResult = [], array $result = [], bool $unlinked = false, InvocationPeriod $during = new InvocationPeriod): void
     {
         $owner = Owner::of($context->actor);
         $redacted = Jsonb::encode(array_fill_keys($type::personalInput(), null));
@@ -141,6 +142,13 @@ final class InvocationInput
             $which[] = 'outcome = any(cast(? as text[])) and not jsonb_exists_any(result, cast(? as text[]))';
             array_push($ids, '{'.implode(',', self::rejected()).'}', '{'.implode(',', array_keys($byResult)).'}');
         }
+        $within = '';
+        foreach (['>' => $during->after, '<' => $during->until] as $side => $bound) {
+            if ($bound !== null) {
+                $within .= " and id {$side} cast(? as uuid)";
+                $ids[] = $bound;
+            }
+        }
         // Jen pole, která výsledek má: odmítnutý pokus je nemá a jeho výsledek se nemění. Prázdný výsledek je v databázi
         // pole `[]`, ne objekt, a sloučení by do něj přidalo prvek.
         $kept = "case when jsonb_typeof(result) = 'object' then result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb) else result end";
@@ -149,7 +157,7 @@ final class InvocationInput
         // vždy zároveň se vstupem; sám redigovaný vstup má jen neprovedený příkaz a ten ve výsledku údaje nenese.
         DB::update(
             "update {$owner->invocationTable} set input = input || cast(? as jsonb), result = {$kept}, updated_at = ?
-                where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).')',
+                where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).')'.$within,
             [$redacted, '{'.implode(',', $result).'}', now(), $owner->id, $type, $redacted, ...$ids],
         );
     }
@@ -181,9 +189,13 @@ final class InvocationInput
      * pole {@see PersonalInput} se proto redigují vždy, když je zákazník akce ({@see ConcernsCustomer}) vymazaný.
      * Rediguje se i příkaz, u kterého zákazníka zjistit nejde: jeho věc ve firmě není, takže ji mohl smazat výmaz
      * (dokument, #2297), a příkaz bez zákazníka, který skončil {@see MissingAggregate}. Jinak se vstup nemění.
+     * Akce se značkou {@see ForgetsRefusedInput} vstup po neúspěchu nenechá nikdy, ať skončila jakkoli (#1636).
      */
     public static function afterRefusal(Action $action, string $input, mixed $code, bool $lock = false): string
     {
+        if ($action instanceof ForgetsRefusedInput) {
+            return '{}';
+        }
         $refusedErased = $code === UnmergedPerson::ERASED;
         if ($refusedErased && ($action instanceof ForgettableInput || $action instanceof ForgettableRecordInput)) {
             return '{}';

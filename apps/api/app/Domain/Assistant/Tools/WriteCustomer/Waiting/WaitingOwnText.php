@@ -12,6 +12,7 @@ use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
@@ -53,7 +54,7 @@ final readonly class WaitingOwnText
      */
     public function declined(RoomMessage $message, string $roomId, string $text): bool
     {
-        return self::ownTexts(RoomSubject::in($roomId))->where('payload->command->input->reply->text', $text)
+        return self::ownTexts($roomId)->where('payload->command->input->reply->text', $text)
             ->where('outcome', SettlementOutcome::Declined)->where('created_at', '>=', $message->created_at)->exists();
     }
 
@@ -85,18 +86,17 @@ final readonly class WaitingOwnText
     /** Nejstarší čekající vlastní zpráva příjemci `$personId` v místnosti `$room`. */
     private function oldest(string $room, ?string $personId): ?Proposal
     {
-        return self::ownTexts(RoomSubject::openIn($room))->orderBy('created_at')->orderBy('id')->get()
+        return self::ownTexts($room)->whereIn('status', ProposalStatus::open())->orderBy('created_at')->orderBy('id')->get()
             ->first(fn (Proposal $card): bool => $this->thread->goesTo($room, self::replyTo($card), $personId));
     }
 
     /**
-     * Z návrhů `$cards` jen karty s vlastním textem Báry.
+     * Karty s vlastním textem Báry v místnosti `$room` (i sloučených), čekající i vyřízené.
      *
-     * @param  Builder<Proposal>  $cards
      * @return Builder<Proposal>
      */
-    private static function ownTexts(Builder $cards): Builder
+    private static function ownTexts(string $room): Builder
     {
-        return $cards->where('payload->command->type', CustomerReplyCommand::NAME)->where('payload->command->input->content', OwnTextReply::NAME);
+        return RoomSubject::in($room)->where('payload->command->type', CustomerReplyCommand::NAME)->where('payload->command->input->content', OwnTextReply::NAME);
     }
 }

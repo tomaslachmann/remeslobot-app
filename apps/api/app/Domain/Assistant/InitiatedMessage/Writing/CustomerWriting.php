@@ -68,13 +68,21 @@ interface CustomerWriting extends Named
     /**
      * Potřebuje zpráva příjemci `$target` s tématem `$topic` souhlas řemeslníka? Pak z textu, který projde kontrolou
      * tvrzení, vznikne karta se zněním místo odeslání (#2072). Čte ve firmě tahu; běží po {@see refusal()} bez důvodu
-     * a až nad textem, který kontrola pustila; s nálezem kontroly neodejde nic a karta nevznikne.
+     * a před kontrolou: zákaz zadaný během ní zprávu zastaví v odchozích zprávách a karta z ní nevznikne.
+     *
+     * @param  Target  $target
+     */
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool;
+
+    /**
+     * Drží zprávu příjemci `$target` okno zpráv nebo denní strop? Pak z ní vznikne karta jako u {@see needsApproval()}. Ptá se až po
+     * kontrole, protože záleží na původu ({@see origin()}). Čte ve firmě tahu.
      *
      * @param  Target  $target
      * @param  array<string, bool>|null  $answers  odpovědi kontroly na otázky kanálu modulu (`AsksCheck`); `null`, když text
      *                                             kontrolou nešel (tatáž zpráva znovu, `resend`)
      */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic, ?array $answers = null): bool;
+    public function held(ToolCall $call, ToolRun $run, array $target, ?array $answers): bool;
 
     /**
      * Podklady kontroly tvrzení pro zprávu příjemci `$target` navíc k podkladům tahu (`CheckFacts`): dodá je kód, model
@@ -88,7 +96,7 @@ interface CustomerWriting extends Named
     /**
      * Původ zprávy v odchozích zprávách: podle něj platí tiché hodiny, strop a zákaz kontaktu. Čte ve firmě tahu sám.
      *
-     * @param  array<string, bool>|null  $answers  jako u {@see needsApproval()}
+     * @param  array<string, bool>|null  $answers  jako u {@see held()}
      */
     public function origin(ToolCall $call, ToolRun $run, ?array $answers = null): InitiatedBy;
 

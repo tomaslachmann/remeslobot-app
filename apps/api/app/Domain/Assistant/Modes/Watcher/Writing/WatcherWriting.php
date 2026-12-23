@@ -111,7 +111,13 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /** Hlídač kartu se zněním nezakládá: když dohoda říká „zeptej se“, zeptá se řemeslníka (`ask_for_decision`, {@see refusal()}). */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic, ?array $answers = null): bool
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
+    {
+        return false;
+    }
+
+    /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */
+    public function held(ToolCall $call, ToolRun $run, array $target, ?array $answers): bool
     {
         return false;
     }

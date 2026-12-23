@@ -43,7 +43,7 @@ use LogicException;
  *
  * Tah zprávou nekončí: nejvýš jedna zpráva témuž zákazníkovi za tah, pak Bára řemeslníkovi řekne, co napsala; oznámení
  * navíc nevzniká. Když dohoda o zprávách říká „zeptej se“ (nebo žádná není) a když zpráva z vlastní iniciativy narazí na
- * tiché hodiny nebo strop, vznikne z téhož ověřeného znění karta ({@see needsApproval()}, #2072). Zákaz kontaktu, „nikdy
+ * tiché hodiny nebo strop, vznikne z téhož ověřeného znění karta ({@see needsApproval()}, {@see held()}, #2072). Zákaz kontaktu, „nikdy
  * nezahajuj“ a „mluvím jen já“ kartu nemají: nic neodejde a Bára to řemeslníkovi řekne (zakladatel 17. 12. 2026: „Nic,
  * řekne Vám to (Doporučeno)“; zákaz se ruší změnou pravidla, ne schválením karty). Totéž platí při schválení karty, když
  * zákaz přišel mezitím ({@see OwnTextReply::refusal()}).
@@ -171,7 +171,7 @@ final readonly class TradesmanWriting implements CustomerWriting
      * Druhá zpráva témuž příjemci v tahu (i karta), „mluvím jen já“, zákaz kontaktu a „nikdy nezahajuj“, u kontaktní osoby
      * i zákazy zákazníka, za kterého píše ({@see CustomerBans::ofText()}). Představení
      * hlídá nástroj pro všechny režimy stejně (`OpeningCheck`) a platí pro odeslání i kartu. Tiché hodiny, strop a dohoda
-     * zprávu neodmítnou, jen ji pošlou ke schválení ({@see needsApproval()}).
+     * zprávu neodmítnou, jen ji pošlou ke schválení ({@see held()}).
      */
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
@@ -192,21 +192,28 @@ final readonly class TradesmanWriting implements CustomerWriting
     }
 
     /**
-     * Ke schválení jde zpráva, kterou chce řemeslník nejdřív vidět ({@see self::SHOW_FIRST}), zpráva
-     * z vlastní iniciativy mimo okno zpráv nebo nad denním stropem ({@see TradesmanStops::ownInitiative()}, {@see origin()})
+     * Ke schválení jde zpráva, kterou chce řemeslník nejdřív vidět ({@see self::SHOW_FIRST}),
      * a každá zpráva, kterou dohoda o zprávách (nebo přísnější dohoda tématu) sama nedovolí ({@see OwnTextAgreement::refusal()}).
      * U kontaktní osoby platí i dohoda se zákazníkem, v jehož místnosti jí píše (#137). Pravidla jsou z kontejneru až při volání jako výš.
+     */
+    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
+    {
+        $room = $target['room_id'];
+
+        return ($call->input[self::SHOW_FIRST] ?? false) === true
+            || array_any(array_unique([$target['person_id'], RoomCustomer::of($room)]), fn (?string $person): bool => app(OwnTextAgreement::class)->refusal($run, $room, $person, $topic) !== null);
+    }
+
+    /**
+     * Zprávu z vlastní iniciativy drží okno zpráv i denní strop ({@see TradesmanStops::ownInitiative()}), pokyn řemeslníka ({@see origin()}) nic.
      * TODO(#2064): tatáž zpráva znovu (`resend`) kontrolou nejde, takže pokyn od vlastní iniciativy nikdo nerozliší: mimo okno
      * zpráv jde ke schválení vždy, v okně s jeho slovy v tahu odejde jako na jeho pokyn i nad stropem.
      */
-    public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic, ?array $answers = null): bool
+    public function held(ToolCall $call, ToolRun $run, array $target, ?array $answers): bool
     {
-        $room = $target['room_id'];
-        $held = $this->stops->ownInitiative($room);
+        $held = $this->stops->ownInitiative($target['room_id']);
 
-        return ($call->input[self::SHOW_FIRST] ?? false) === true
-            || ($this->origin($call, $run, $answers) === InitiatedBy::Tradesman ? $answers === null && $held === TradesmanStops::QUIET : $held !== null)
-            || array_any(array_unique([$target['person_id'], RoomCustomer::of($room)]), fn (?string $person): bool => app(OwnTextAgreement::class)->refusal($run, $room, $person, $topic) !== null);
+        return $this->origin($call, $run, $answers) === InitiatedBy::Tradesman ? $answers === null && $held === TradesmanStops::QUIET : $held !== null;
     }
 
     /**

@@ -200,16 +200,13 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             return $resent instanceof ToolOutcome ? $resent : $this->handOver($call, $run, $writing, $resent);
         }
         $target = null;
-        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get($writing->channel()), $run, function () use ($call, $run, $writing, &$target) {
-            return $this->draft($call, $run, $writing, $target);
+        $approval = false;
+        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get($writing->channel()), $run, function () use ($call, $run, $writing, &$target, &$approval) {
+            return $this->draft($call, $run, $writing, $target, $approval);
         });
-        if ($verdict->draft === null || $target === null) {
-            return $verdict->outcome();
-        }
-        $topic = $this->topic($call);
-        $approval = CompanyContext::run($run->turn->companyId, fn (): bool => $writing->needsApproval($call, $run, $target, $topic, $verdict->answers));
 
-        return $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $verdict->draft->text, 'claims' => $verdict->draft->claims, 'topic' => $topic, 'approval' => $approval], $verdict->answers);
+        return $verdict->draft === null || $target === null ? $verdict->outcome()
+            : $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $verdict->draft->text, 'claims' => $verdict->draft->claims, 'topic' => $this->topic($call), 'approval' => $approval], $verdict->answers);
     }
 
     /**
@@ -222,9 +219,9 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     {
         ['room_id' => $room, 'person_id' => $person] = $message['target'];
         // Kontaktní osobě v místnosti zákazníka (#137) zpráva odpovídá na její vstup, ten určí příjemce.
-        $replyTo = CompanyContext::run($run->turn->companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $person));
+        [$replyTo, $held] = CompanyContext::run($run->turn->companyId, fn (): array => [app(ContactThread::class)->inputOf($room, $person), $writing->held($call, $run, $message['target'], $answers)]);
 
-        return $message['approval']
+        return $message['approval'] || $held
             ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'])
             : new ToolOutcome(
                 $writing->queued($run, $person),
@@ -240,20 +237,21 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /**
      * Návrh zprávy, nebo proč volání nesmí ani ke kontrole: text je prázdný, zákazníka nejde určit nebo mu není kudy psát,
      * kanál z volání nejde, platí pojistka či dohoda modulu psaní, zákazníkovi už jedna zpráva čeká na ano ({@see WaitingOwnText}), nebo model o představení zprávy ještě neví ({@see OpeningCheck}).
-     * Odmítnutí cesty nese druh {@see AttemptFailure::Refusal} a pokus nespotřebuje (#2051); chyba textu
+     * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}), ke kontrole jde stejně a `$approval`
+     * to řekne volajícímu. Odmítnutí cesty nese druh {@see AttemptFailure::Refusal} a pokus nespotřebuje (#2051); chyba textu
      * (`CheckedText`) zůstane nálezem (podklady kontroly dává modul psaní, {@see CustomerWriting::facts()}, #1997). Příjemce vrátí v `$target`. Kanál scénáře je kanál z volání, jinak ten,
      * kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}). Pravidlo se bere z kontejneru až při volání, nástroj
      * žije celý běh workeru ({@see TurnTools}).
      *
      * @param  array{room_id: string, person_id: ?string, job_id: ?string}|null  $target
      */
-    private function draft(ToolCall $call, ToolRun $run, CustomerWriting $writing, ?array &$target): Draft|Malformed|ToolOutcome
+    private function draft(ToolCall $call, ToolRun $run, CustomerWriting $writing, ?array &$target, bool &$approval): Draft|Malformed|ToolOutcome
     {
         $text = $call->input['text'] ?? null;
         if (! is_string($text) || trim($text) === '') {
             return new Malformed(self::EMPTY);
         }
-        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing, &$target): CheckedTextScope|ToolOutcome {
+        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing, &$target, &$approval): CheckedTextScope|ToolOutcome {
             $found = $writing->target($call, $run);
             if ($found instanceof ToolOutcome) {
                 return $found->failedAs(AttemptFailure::Refusal);
@@ -270,6 +268,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
                 return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
             }
             $target = $found;
+            $approval = $writing->needsApproval($call, $run, $found, $this->topic($call));
 
             return new CheckedTextScope($found['room_id'], true, $channel, $writing->facts($call, $run, $found), $thread->contact($found['room_id'], $found['person_id']));
         });

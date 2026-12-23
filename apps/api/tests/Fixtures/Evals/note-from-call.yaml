@@ -1,5 +1,5 @@
 # Ukázkový případ pro test runneru (fake model, testovací režim řemeslníka a nástroje z tests/Support/Assistant).
-id: poznamka-z-hovoru
+id: note-from-call
 kind: turn
 description: Z vzkazu po hovoru si parťák nejdřív přečte stav a pak zapíše poznámku o kotli.
 mode: tradesman

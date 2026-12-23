@@ -11,6 +11,10 @@ use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\Signing\HandoverSignatureRetention;
+use App\Domain\Papers\Actions\CreatePaper;
+use App\Domain\Papers\Actions\RecordPaperRender;
+use App\Domain\Papers\Files\Retention\PaperPdfRetention;
+use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Users\AccessTokens;
 use App\Support\Tenancy\Connections;
@@ -25,6 +29,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -44,7 +49,7 @@ use Tests\Support\Users\SignIns;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | konec lhůty, jediný člen | účet i firma pryč i s vystavenými doklady, soubory a exporty; zůstane záznam s ID |
+ * | konec lhůty, jediný člen | účet i firma pryč i s vystavenými doklady, podepsanými dokumenty, soubory a exporty; zůstane záznam s ID |
  * | lhůta běží, účet obnovený | nic se nesmaže |
  * | ve firmě je ještě někdo další | nesmaže se nic, provoz dostane upozornění, ostatní účty se smažou |
  * | soubor dopsaný až po výmazu | smaže ho další běh |
@@ -98,7 +103,7 @@ beforeEach(function () {
     $this->store = fn (Company $company, string $subject, string $type, string $class, string $suffix): string => app(Files::class)->storeTrusted(
         Actor::system($company->id), FileFixtures::stream(FileFixtures::png($suffix)), $type, $subject, $class,
     );
-    // Firma s vystavenou a zaplacenou fakturou, odeslanou nabídkou, podepsaným protokolem, zprávou, souborem a exportem.
+    // Firma s vystavenou a zaplacenou fakturou, odeslanou nabídkou, podepsaným protokolem a dokumentem s PDF, zprávou, souborem a exportem.
     $this->fill = function (string $userId, Company $company): void {
         $tradesman = Actor::tradesman($company->id, $userId);
         $issued = Issuing::issue($company, [Issuing::freeRow()]);
@@ -110,6 +115,11 @@ beforeEach(function () {
         $protocol = CompanyActions::run($company, new DraftHandoverProtocol($job, new HandoverContent('Obklad koupelny.', null)), actor: $tradesman)->data['protocol_id'];
         $signature = ($this->store)($company, $job, 'job', HandoverSignatureRetention::NAME, 'podpis');
         expect(CompanyActions::run($company, new SignHandoverProtocol($protocol, 1, $signature), actor: $tradesman)->ok())->toBeTrue();
+        // Podepsaný dokument s PDF: smazat ho smí jen výmaz účtu (podpis zapíše až #2289, zámek tu nastaví SQL).
+        $paper = (string) CompanyActions::run($company, new CreatePaper($job, null, 'Záruční list', [['type' => 'paragraph', 'slots' => ['text' => 'Záruka 24 měsíců.']]], ['customer']), actor: $tradesman)->data['paper_id'];
+        $pdf = ($this->store)($company, $paper, PaperSubject::NAME, PaperPdfRetention::NAME, 'dokument');
+        expect(CompanyActions::run($company, new RecordPaperRender($paper, 1, $pdf, hash('sha256', FileFixtures::png('dokument')), str_repeat('a', 64), 'fake'), actor: Actor::system($company->id))->ok())->toBeTrue();
+        CompanyActions::run($company, new RunStatement('update papers set locked_at = now() where id = ?', [$paper]));
         Rooms::sms($company, '+420777000111');
         ($this->store)($company, $customer, 'person', 'communication', 'fotka');
         $export = (string) Str::uuid7();
@@ -129,7 +139,7 @@ it('po lhůtě smaže účet i firmu se vším včetně dokladů a souborů, zů
     ($this->fill)($this->otherId, $this->other);
     ($this->requested)($this->userId);
     $otherRows = ($this->rows)($this->otherId, $this->other);
-    expect(($this->rows)($this->userId, $this->company))->toHaveKeys(['documents.company_id', 'payments.company_id', 'quote_revisions.company_id', 'handover_protocols.company_id', 'domain_events.company_id', 'user_identities.user_id', 'user_emails.user_id'])
+    expect(($this->rows)($this->userId, $this->company))->toHaveKeys(['documents.company_id', 'payments.company_id', 'quote_revisions.company_id', 'handover_protocols.company_id', 'paper_renders.company_id', 'domain_events.company_id', 'user_identities.user_id', 'user_emails.user_id'])
         ->and(($this->folders)($this->company))->toHaveCount(2);
 
     $this->artisan('accounts:erase')->expectsOutputToContain('Smazané účty: 1, selhalo: 0.')->assertSuccessful();

@@ -23,7 +23,7 @@ final readonly class InitiatedLimitContent extends QuestionContentModule impleme
     public const string NAME = 'initiated_limit';
 
     /** Co se stalo, jako karta v aplikaci (`proposalTexts.initiatedLimit`): strop za den a den v ISO 8601. */
-    public const string SENTENCE = 'Strop zpráv zákazníkovi (%d za den) byl %s plný, další jsem neposlala.';
+    public const string SENTENCE = 'Strop zpráv zákazníkovi (%d za den) byl %s plný, další zpráva neodešla.';
 
     /** Otázka a možnosti pro model u odpovědi větou (review #1855 B1); jen u karty se staženou zprávou. */
     public const string QUESTION = 'Poslat ji i tak? Poslat i tak (send_anyway): stažená zpráva zákazníkovi odejde. Neposílat (do_not_send): neodejde.';

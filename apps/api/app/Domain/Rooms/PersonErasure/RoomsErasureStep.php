@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\PersonErasure;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Files\MessageAttachments;
+use App\Domain\Files\PersonErasure\FilesErasureStep;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Merge\UnmergedPerson;
@@ -12,7 +13,6 @@ use App\Domain\People\Person;
 use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\EmailThreads\RecordInboundEmail;
 use App\Domain\Rooms\Internal\RoomRecords;
-use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
@@ -38,10 +38,7 @@ use Illuminate\Database\Eloquent\Builder;
  * nedovolila. Předmět a vlákno příchozího e-mailu zmizí ze zprávy i ze vstupu příkazu, který je zapsal
  * ({@see RecordInboundEmail}, #1570).
  *
- * TODO(#1569): soubory a nahrávky zpráv v úložišti. Soubor po odebrání přílohy zůstává se subjektem „zpráva“, i u zprávy,
- * která po výmazu zůstala bez obsahu v místnosti jiného zákazníka (tam se dál počítá k zakázce, `StoredFiles::jobImageCount()`).
- * Díl souborů smaže soubor se subjektem „zpráva“, který už u té zprávy není přiložený (událost `attachment.removed`), nebo
- * k ní přiložit nešel; hledat jen smazané zprávy nestačí.
+ * Soubory zpráv i s obsahem maže až krok souborů ({@see FilesErasureStep}).
  */
 final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
 {
@@ -68,14 +65,14 @@ final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
         $own = self::ownRooms($personIds)->pluck('id')->all();
         $messages = array_map(fn (RoomMessage $message): string => $message->id, [
             ...array_values(RoomMessage::query()->whereIn('room_id', $own)->get(['id'])->all()),
-            ...array_values(self::exchanged($personIds)->get(['id'])->all()),
+            ...array_values(ExchangedMessages::of($personIds)->get(['id'])->all()),
         ]);
         MessageAttachments::detachAll($context, $messages);
         InvocationInput::redact($context, RecordInboundEmail::class, ['messageId' => $messages]);
         RoomMessage::query()->whereIn('room_id', $own)->delete();
         Room::query()->whereIn('id', $own)->whereNotNull('conversation_key')->update(['conversation_key' => null]);
 
-        self::exchanged($personIds)->update([
+        ExchangedMessages::of($personIds)->update([
             'body' => self::ERASED_BODY,
             'subject' => null,
             'email_message_id' => null,
@@ -85,7 +82,7 @@ final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
             'excluded_from_turn' => true,
         ]);
         // Až po přepsání textu, které řádky zamkne: „Poslat znovu“ místnost nezamyká a nový pokus, na který se tu čekalo, už stažení uvidí.
-        StatusChange::withdrawQueued($context, self::exchanged($personIds), UnmergedPerson::ERASED);
+        StatusChange::withdrawQueued($context, ExchangedMessages::of($personIds), UnmergedPerson::ERASED);
     }
 
     /**
@@ -109,18 +106,6 @@ final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
     private static function rooms(array $personIds): Builder
     {
         return Room::query()->where(fn (Builder $room) => $room->whereIn('id', self::ownRooms($personIds)->select('id'))
-            ->orWhereIn('id', self::exchanged($personIds)->select('room_id')));
-    }
-
-    /**
-     * Zprávy, které psali lidé `$personIds`, a odpovědi na ně (komu odpověď patří, říká {@see Addressee}).
-     *
-     * @param  non-empty-list<string>  $personIds
-     * @return Builder<RoomMessage>
-     */
-    private static function exchanged(array $personIds): Builder
-    {
-        return RoomMessage::query()->where(fn (Builder $message) => $message->whereIn('author_person_id', $personIds)
-            ->orWhereIn('reply_to_id', RoomMessage::query()->whereIn('author_person_id', $personIds)->select('id')));
+            ->orWhereIn('id', ExchangedMessages::of($personIds)->select('room_id')));
     }
 }

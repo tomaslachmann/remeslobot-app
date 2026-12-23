@@ -5,6 +5,7 @@ namespace App\Domain\Files;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Files\Content\ContentPolicy;
+use App\Domain\People\Merge\UnmergedPerson;
 
 /**
  * Odmítnutí souborové operace se stabilním kódem bez obsahu souboru. Soubor nahrává řemeslník
@@ -53,6 +54,12 @@ final class FileRejected extends Rejection
     public static function tooLarge(): self
     {
         return new self(self::TOO_LARGE, 'Soubor překračuje povolenou velikost.');
+    }
+
+    /** Vazbu, kterou si nahrání rezervovalo, mezitím smazal výmaz člověka (#1569), nikdo jiný to neumí; obsah uklidí jeho job. */
+    public static function erasedMeanwhile(): self
+    {
+        return new self(UnmergedPerson::ERASED, 'Údaje člověka, kterému soubor patří, se mezitím vymazaly.');
     }
 
     /** Neprovedený příkaz souborové akce; konflikt verze odmítnutí není ({@see Result::rejectionCode()}). */

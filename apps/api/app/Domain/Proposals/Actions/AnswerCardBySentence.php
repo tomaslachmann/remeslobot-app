@@ -6,7 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
-use App\Domain\Actions\ForgettableRecordInput;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Proposals\Internal\Decisions;
@@ -25,7 +25,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * {@see Decisions}, ADR 0049 zásada 7). Vedle odpovědi se uloží jeho zprávy z tahu (#830) a u vybrané odpovědi i jeho
  * slova, o která se Bára opřela (`said`). Třída `FreeForUser` (ADR 0041): řemeslník to řekl sám a akce sama nic neposílá.
  */
-final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer, ForgettableRecordInput, FreeForUser
+final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer, FreeForUser, PersonalInput
 {
     public function __construct(
         public string $proposalId,
@@ -38,6 +38,11 @@ final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer,
         /** Čeká na výsledek karty tah, který odpověď zapsal (`answer_card`, #1821)? Říká to volající. */
         public bool $awaitedInTurn = false,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['choice', 'said', 'message'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

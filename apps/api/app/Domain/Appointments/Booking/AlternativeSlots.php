@@ -29,7 +29,7 @@ use Carbon\CarbonImmutable;
  *
  * Cestu řemeslníka k zákazníkovi počítá nad okny `Appointments\Travel` (volá síť, tady se jen čte kalendář).
  * TODO(#143): {@see self::for()}, {@see self::instead()} a {@see self::of()} cestu zatím neznají; převést na
- * {@see ReachableTimes} u omluvy se dvěma časy, řešení srážky, `suggest_other_time`, `alternative_slots` a portálu.
+ * {@see ReachableTimes} u omluvy se dvěma časy, řešení srážky, `alternative_slots` a portálu.
  *
  * Jiné časy jsou jen návrh v otázce: když je spočítat nejde (člen už není aktivní, kalendář
  * není nastavený nebo nemá napojené zdroje), otázka je nemá. Konzument kvůli nim neselže.

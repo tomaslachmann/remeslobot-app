@@ -6,15 +6,10 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
 use App\Domain\Appointments\Reminders\ReminderTemplate as AppointmentReminder;
 use App\Domain\Appointments\Templates\AppointmentTime;
-use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Company\Company;
 use App\Domain\People\Actions\SetReplyMode;
 use App\Domain\People\ReplyMode;
-use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\Channels\Email\EmailTransport;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\InitiatedBy;
@@ -68,11 +63,6 @@ final class Outbound
         app()->bind(EmailTransport::class, fn () => new TestTransport('email'));
         app()->tag([PaidRecheck::class], RoomsServiceProvider::RECHECKS);
         app()->tag([ReminderTemplate::class, VisitTemplate::class], RoomsServiceProvider::TEMPLATES);
-        // Registry, které drží odeslání kanálů z konstruktoru, se postaví znovu: příjem zprávy je sestaví už sám (filtr
-        // odesílatelů `private_contact` umí založit kartu, #238), takže test s místností založenou dřív by jel na skutečném.
-        foreach ([ProposalTypes::class, DeferredCommands::class, TurnModes::class, TurnSubjects::class, TurnTools::class] as $registry) {
-            app()->forgetInstance($registry);
-        }
         TestTransport::reset();
         PaidRecheck::$paid = [];
     }

@@ -39,6 +39,9 @@ final readonly class PackCostsPart implements ExportPart
 
     private const string WITHOUT_RECEIPT = 'bez dokladu';
 
+    /** Co nákladu chybí, když jeho datum nákupu není jasné. */
+    public const string DATE = 'datum';
+
     private const string PHOTO_MISSING = 'Fotka se ještě kontroluje, nebo ji nejde přečíst.';
 
     /** @param  LocalDate  $month  první den měsíce balíku */
@@ -80,7 +83,7 @@ final readonly class PackCostsPart implements ExportPart
             $supplementFor = PackItems::supplementFor($day, $this->month);
             $folder = $supplementFor === null ? self::FOLDER : self::SUPPLEMENT_FOLDER;
             $photo = $cost->file_id === null ? null : $this->addPhoto($system, $company, $archive, $cost->file_id, sprintf('%s/%03d', $folder, ++$photos));
-            $missing = array_keys(array_filter(['datum' => $cost->purchased_on === null, 'fotka' => $cost->file_id !== null && $photo === null]));
+            $missing = array_keys(array_filter([self::DATE => $cost->purchased_on === null, 'fotka' => $cost->file_id !== null && $photo === null]));
             $rows[] = [
                 CsvFile::date($cost->purchased_on),
                 CsvFile::text($cost->supplier),

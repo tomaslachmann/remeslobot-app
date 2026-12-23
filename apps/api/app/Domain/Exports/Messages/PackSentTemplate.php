@@ -58,11 +58,12 @@ final readonly class PackSentTemplate extends MessageTemplate
         $pack = $claims->get(PackClaim::class);
 
         return sprintf(
-            'Posílám vám podklady pro účetnictví %s za %s. Stáhnete si je tady: %s Odkaz platí %d dní.%s',
+            'Posílám vám podklady pro účetnictví %s za %s. Stáhnete si je tady: %s Odkaz platí %d dní.%s%s',
             $persona->principal()->in(NameCase::Genitive),
             $pack->spokenMonth(),
             PackLink::PLACEHOLDER,
             PackLink::VALID_DAYS,
+            $pack->beforeMonthEnd ? ' Připravené jsou ještě před koncem měsíce, takže v nich nemusí být všechno.' : '',
             $pack->incomplete ? ' Něco v nich chybí, seznam najdete uvnitř.' : '',
         );
     }

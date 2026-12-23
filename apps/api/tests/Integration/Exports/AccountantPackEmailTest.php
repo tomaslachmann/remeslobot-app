@@ -320,3 +320,10 @@ it('odkaz dá jen balík své firmy a cizí balík firma poslat nejde', function
             'command' => ['type' => SendAccountantPackCommand::NAME, 'input' => ['export_id' => $foreign, 'person_id' => $this->accountant, 'email' => 'jana@ucto.cz']],
         ], $this->export, subjectType: ExportSubject::NAME)->data['code'] ?? null)->toBe('invalid_payload');
 });
+
+it('funkce pro token vrátí jen ID firmy a jen aplikaci', function () {
+    $function = DB::selectOne("select pg_get_function_result(p.oid) as result, p.prosecdef, p.proconfig::text as config from pg_proc p where proname = 'find_company_id_by_export_token'");
+
+    expect($function->result)->toBe('uuid')->and($function->prosecdef)->toBeTrue()->and($function->config)->toBe('{"search_path=pg_catalog, pg_temp"}')
+        ->and(DB::scalar("select has_function_privilege('public', 'public.find_company_id_by_export_token(text)', 'EXECUTE')"))->toBeFalse();
+});

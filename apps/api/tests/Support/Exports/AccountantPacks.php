@@ -30,16 +30,16 @@ final class AccountantPacks
         return $person;
     }
 
-    /** Náklad firmy z října 2026, ať má říjnový balík co nést. */
-    public static function cost(Company $company): void
+    /** Náklad firmy z října 2026 (nebo ze dne `$date`), ať má balík toho měsíce co nést. */
+    public static function cost(Company $company, string $date = '2026-10-02'): void
     {
-        app(Actions::class)->run(self::owner($company), new RecordCost(CostOrigin::Spoken, null, null, null, '2026-10-12', 20005, 'CZK', null, [], 'Parkovné'));
+        app(Actions::class)->run(self::owner($company), new RecordCost(CostOrigin::Spoken, null, null, null, $date, 20005, 'CZK', null, [], 'Parkovné'));
     }
 
-    /** Hotový export firmy za říjen 2026 s jedním nákladem; bez `$month` export všech dat. */
+    /** Hotový export firmy za říjen 2026 (nebo měsíc `$month`) s jedním nákladem; bez `$month` export všech dat. */
     public static function ready(Company $company, ?string $month = '2026-10-01', string $kind = AccountantPack::NAME): string
     {
-        self::cost($company);
+        self::cost($company, substr($month ?? '2026-10-01', 0, 8).'02');
         $started = app(Actions::class)->run(self::owner($company), new StartExport($kind, $month === null ? null : LocalDate::fromString($month)));
         expect($started->ok())->toBeTrue((string) $started->reason);
         $export = (string) $started->data['export_id'];

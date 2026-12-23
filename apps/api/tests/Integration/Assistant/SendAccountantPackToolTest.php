@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\People\Actions\SetContactRefusal;
@@ -12,6 +14,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\ReplyTurns;
@@ -19,6 +22,7 @@ use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Outbound;
@@ -38,6 +42,10 @@ use Tests\Support\Rules;
  * | balík ještě není | začne se připravovat, druhá prosba nezačne další; hotový jde poslat dalším voláním |
  * | už odešel | druhý neodejde, Bára ví proč; s `rebuild` se sestaví nový |
  * | `rebuild` nad čekající kartou | karta starého balíku se stáhne |
+ * | v balíku něco chybí | výsledek řekne u kterého záznamu a co, na kartě i s dohodou |
+ * | běžící měsíc | karta, výsledek i e-mail řeknou, že balík vznikl před koncem měsíce |
+ * | takový balík po konci měsíce, poslaný i neposlaný | žádné „už odešly“, sestaví se nový |
+ * | „nikdy sama nepiš“ až po odeslání podle dohody | e-mail ve frontě neodejde |
  * | účetní není, je jich víc, nemá e-mail, nepřeje si zprávy; měsíc bez dokladů, budoucí, neplatný | karta nevznikne, Bára ví, na co se zeptat |
  * | režim zákazníka | nástroj nemá (`ToolCatalogTest`) |
  */
@@ -50,9 +58,10 @@ beforeEach(function () {
     TradesmanTurns::install();
     InvoiceMessages::realOutbound();
     // Hodiny tahů i odesílání: ID z výsledku si Bára pamatuje, jen když je dřívější tah i v databázi dřív.
+    $this->day = '2026-11-03';
     $this->at = function (int $minute): void {
-        TimeTravel::to($this, sprintf('2026-11-03 10:%02d', $minute));
-        Outbound::at(sprintf('2026-11-03 10:%02d', $minute));
+        TimeTravel::to($this, sprintf('%s 10:%02d', $this->day, $minute));
+        Outbound::at(sprintf('%s 10:%02d', $this->day, $minute));
     };
     ($this->at)(0);
     $this->scene = Appointments::scene();
@@ -185,6 +194,69 @@ it('balík, který už odešel, se podruhé nepošle; na výslovné přání se 
     ($this->say)();
 
     expect(($this->emails)())->toBe(['jana@ucto.cz', 'jana@ucto.cz']);
+});
+
+it('co v balíku chybí, dostane Bára ve výsledku, když se ptá i když posílá sama', function (bool $alone) {
+    AccountantPacks::accountant($this->company);
+    $export = AccountantPacks::ready($this->company);
+    $alone && ($this->agree)('do_and_tell');
+    // Dvě věci chybí, ale zapsaná je u záznamu jen jedna: druhá je z části, která se nesložila.
+    foreach (["update company_export_items set missing = '[\"datum\", \"fotka\"]' where export_id = ?", 'update company_exports set missing = 2 where id = ?'] as $damage) {
+        CompanyActions::run($this->company, new RunStatement($damage, [$export]));
+    }
+
+    [$text, $error] = ($this->say)();
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith($alone ? CardByAgreement::REPORTED : ProposeDecision::PENDING)
+        ->and($text)->toEndWith('Co v podkladech není úplné: náklad '.SpokenAmount::of(20005, 'CZK').', Parkovné, 2. října: chybí datum, fotka; část podkladů se nepodařilo připravit, která to je, říká seznam v balíku.');
+})->with(['bez dohody' => [false], 's dohodou' => [true]]);
+
+it('balík za běžící měsíc to řekne a po konci měsíce se místo „už odešly“ sestaví nový', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company, '2026-11-01');
+    ($this->agree)('do_and_tell');
+    $november = ['month' => '2026-11'];
+
+    expect(($this->say)($november))->toBe([CardByAgreement::REPORTED.' '.SendAccountantPackCommand::BEFORE_MONTH_END, false])
+        ->and(($this->cards)()[0]->payload['text'])->toEndWith(' dní. '.SendAccountantPackCommand::BEFORE_MONTH_END)
+        ->and(($this->emails)())->toHaveCount(1);
+
+    $this->day = '2026-12-01';
+    ($this->at)($this->minute);
+    expect(($this->say)($november))->toBe([sprintf(SendAccountantPackTool::PREPARING, 'listopad 2026'), false]);
+    AccountantPacks::build($this->company, ($this->exports)()[1]->id);
+
+    expect(($this->say)($november))->toBe([CardByAgreement::REPORTED, false])
+        ->and(($this->emails)())->toHaveCount(2)
+        ->and(array_map(fn ($email) => str_contains($email->text, 'Připravené jsou ještě před koncem měsíce, takže v nich nemusí být všechno.'), app(FakeEmailSender::class)->sent()))->toBe([true, false]);
+});
+
+it('neposlaný balík z běžícího měsíce se po jeho konci nepošle: karta se stáhne a sestaví se nový', function () {
+    [$this->day, $this->minute] = ['2026-11-30', 50];
+    ($this->at)($this->minute);
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company, '2026-11-01');
+    ($this->say)(['month' => '2026-11']);
+
+    // Do konce platnosti 24 hodin ještě zbývá.
+    [$this->day, $this->minute] = ['2026-12-01', 0];
+    ($this->at)($this->minute);
+    [$text] = ($this->say)(['month' => '2026-11']);
+
+    expect($text)->toBe(sprintf(SendAccountantPackTool::PREPARING, 'listopad 2026'))
+        ->and(($this->statuses)())->toBe([ProposalStatus::Withdrawn])
+        ->and(($this->exports)())->toHaveCount(2);
+});
+
+it('„nikdy sama nepiš“ po odeslání podle dohody zastaví e-mail, který ještě čeká ve frontě', function () {
+    $accountant = AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->agree)('do_and_tell');
+    ($this->say)();
+    expect(($this->statuses)())->toBe([ProposalStatus::Answered])
+        ->and(Rules::agree($this->company, 'never_initiate', 'person', $accountant, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue()
+        ->and(($this->emails)())->toBe([]);
 });
 
 it('nové sestavení stáhne čekající kartu starého balíku', function () {

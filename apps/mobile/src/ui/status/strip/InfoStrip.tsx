@@ -3,6 +3,7 @@ import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import { Icon } from '@/ui/icon/Icon';
 import { colors, minimumTouchTarget, radii, spacing, stripSizes, textColorStyle, typography } from '@/ui/theme';
 import { stripKinds, type StripKindName } from './stripKinds';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 /** Odkaz na konci proužku (návrh 26b, „Ukončit“): text, co čtečka řekne místo něj, a jestli jde ťuknout. */
 export type StripAction = { label: string; accessibilityLabel?: string; hint?: string; disabled?: boolean; onPress: () => void };
@@ -22,7 +23,7 @@ export function InfoStrip({ kind, message, action }: Props) {
   return (
     <View style={[styles.strip, { backgroundColor: look.background }]}>
       <Icon name={look.icon} size={stripSizes.iconSize} tint={look.tint} />
-      <Text style={styles.message}>{message}</Text>
+      <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.message}>{message}</Text>
       {action ? (
         <Pressable
           accessibilityRole="button"
@@ -33,7 +34,7 @@ export function InfoStrip({ kind, message, action }: Props) {
           onPress={action.onPress}
           style={styles.action}
         >
-          <Text style={[styles.actionLabel, action.disabled && styles.actionDisabled]}>{action.label}</Text>
+          <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={[styles.actionLabel, action.disabled && styles.actionDisabled]}>{action.label}</Text>
         </Pressable>
       ) : null}
     </View>

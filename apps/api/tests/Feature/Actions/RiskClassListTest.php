@@ -116,7 +116,7 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SwitchReducedMode' => $always,
         // Kontakty (#236): osobní data člena, bez dopadu ven; zákazník nikdy.
         'App\Domain\Contacts\Actions\ErasePersonContacts' => $people,
-        // Zpráva zadržená z čísla v kontaktech telefonu a její smazání po odpovědi (#238): nic neodejde ven, zákazník nikdy.
+        // Zpráva zadržená z čísla v kontaktech člena (#238): čeká na jeho odpověď a po ní zmizí.
         'App\Domain\Contacts\Actions\ForgetHeldMessages' => $people,
         'App\Domain\Contacts\Actions\HoldContactMessage' => $people,
         // Označení otázky tahem, ve kterém zazněla (#1571): jako odpověď na ni.

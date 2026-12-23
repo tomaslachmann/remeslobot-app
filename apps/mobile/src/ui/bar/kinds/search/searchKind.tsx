@@ -20,4 +20,5 @@ export const searchKind = {
   placeholder: ({ forms }: Assistant) => `Zeptej se ${forms.genitive}, najde to za tebe`,
   Leading: OrbLeading,
   paddingStart: barSizes.orbPaddingStart,
+  placeholderMaxScale: 1,
 } as const;

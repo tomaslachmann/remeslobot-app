@@ -10,6 +10,7 @@ import { roomTexts } from '@/room/roomTexts';
 import { ChannelPicker } from './channel/ChannelPicker';
 import { channelHint } from './channel/writableChannels';
 import type { ComposerState } from './useRoomComposer';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = {
   room: Room;
@@ -37,7 +38,7 @@ export function RoomComposer({ room, composer, writing = false }: Props) {
         <>
           <InfoStrip kind="info" message={texts.unreachable(room.person?.name_forms?.dative ?? null)} />
           {/* Vrácený text se bez pole nesmí ztratit: je vidět a jde zkopírovat. */}
-          {hasText(text) ? <Text selectable style={styles.returned}>{text}</Text> : null}
+          {hasText(text) ? <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} selectable style={styles.returned}>{text}</Text> : null}
         </>
       ) : (
         <>
@@ -45,10 +46,11 @@ export function RoomComposer({ room, composer, writing = false }: Props) {
             <View style={[styles.field, frameStyle(look, fieldPadding)]}>
               <View style={styles.input}>
                 {/* Výšku dává neviditelná kopie textu, viz `inputMaxHeight`; mezera drží prázdný a poslední odřádkovaný řádek. */}
-                <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.inputText, look.font, styles.sizer]}>
+                <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.inputText, look.font, styles.sizer]}>
                   {`${text} `}
                 </Text>
                 <TextInput
+                  maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}
                   accessibilityLabel={texts.placeholder}
                   multiline
                   autoFocus={writing}
@@ -67,9 +69,9 @@ export function RoomComposer({ room, composer, writing = false }: Props) {
             <IconButton kind="send" onPress={send} disabled={!canSend} />
           </View>
           {signOff === null ? null : (
-            <Text accessible accessibilityLabel={texts.signOffLabel(signOff)} style={styles.signOff}>{signOff}</Text>
+            <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} accessible accessibilityLabel={texts.signOffLabel(signOff)} style={styles.signOff}>{signOff}</Text>
           )}
-          <Text style={styles.hint}>{channel === null ? texts.chooseHint : channelHint(channel)}</Text>
+          <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.hint}>{channel === null ? texts.chooseHint : channelHint(channel)}</Text>
         </>
       )}
     </View>

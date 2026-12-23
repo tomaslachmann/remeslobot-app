@@ -7,6 +7,8 @@ use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Support\Tenancy\UserContext;
+use Carbon\CarbonImmutable;
 
 /**
  * Jediná definice, na jakou otázku Báry řemeslníkův záznam rozhovoru odpovídá, aby „Ano.“ něco znamenalo (#2064,
@@ -18,7 +20,20 @@ use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
  */
 final readonly class AnsweredQuestion
 {
+    /** Druh záznamu, kterým Bára v rozhovoru odpovídá (i poznámka Hlídače). */
+    private const string REPLY = TextAssistantKind::NAME;
+
     public function __construct(private EntryKinds $kinds) {}
+
+    /**
+     * Poslední odpověď Báry v rozhovoru uživatele z kontextu zapsaná před `$before`; `null`, když žádná není. Podle ní se
+     * pozná, jestli po čekající kartě Bára ještě něco řekla (`CardInReach`).
+     */
+    public function lastReplyBefore(CarbonImmutable $before): ?ConversationEntry
+    {
+        return ConversationEntry::query()->where('user_id', UserContext::active())->where('kind', self::REPLY)
+            ->where('created_at', '<', $before)->orderByDesc('seq')->first();
+    }
 
     /**
      * Otázka, na kterou odpovídá jeho záznam `$entry`; `$card` je jeho odpověď na kartu z {@see CardAnswers::answers()},
@@ -37,7 +52,7 @@ final readonly class AnsweredQuestion
             return null;
         }
         $previous = ConversationEntry::query()->where('user_id', $entry->user_id)->where('seq', '<', $entry->seq)
-            ->whereIn('kind', [TextAssistantKind::NAME, ...$his])->orderByDesc('seq')->first();
+            ->whereIn('kind', [self::REPLY, ...$his])->orderByDesc('seq')->first();
         $text = $previous === null || in_array($previous->kind, $his, true) ? null : $this->kinds->stored($previous->kind)->view($previous)->text;
 
         return $text === null || trim($text) === '' ? null : $text;

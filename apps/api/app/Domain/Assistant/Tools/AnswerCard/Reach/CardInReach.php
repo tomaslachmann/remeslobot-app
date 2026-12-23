@@ -4,11 +4,10 @@ namespace App\Domain\Assistant\Tools\AnswerCard\Reach;
 
 use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
+use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Conversation\ConversationEntry;
-use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -32,6 +31,8 @@ final readonly class CardInReach
 {
     /** Karta není na řadě ({@see self::onTable()}). TODO(#746): nový text pro model bez evalu. */
     public const string NOT_ASKED = 'Nic se nezapsalo: na tuhle věc ses ho naposledy neptala a od chvíle, kdy na něj čeká, jsi mu psala o něčem jiném, takže jeho slova k ní nejde přiřadit. Když odpovídá na to, co jsi mu psala naposledy, zařiď to. Když myslí tuhle věc, řekni mu, o co v ní jde, a zeptej se ho na ni; jeho odpověď pak zapíšeš.';
+
+    public function __construct(private AnsweredQuestion $asked) {}
 
     /** Proč jeho slova z `$saidAt` ({@see HisWordsInTurn::heard()}) na kartu `$card` zapsat nejde, nebo `null`. */
     public function refusal(ToolRun $run, Proposal $card, CarbonImmutable $saidAt): ?string
@@ -65,8 +66,7 @@ final readonly class CardInReach
         $turn = $run->turn;
 
         return CompanyContext::run($turn->companyId, fn (): bool => UserContext::run(ConversationOwner::of($turn), function () use ($card, $saidAt): bool {
-            $reply = ConversationEntry::query()->where('user_id', UserContext::active())->where('kind', TextAssistantKind::NAME)
-                ->where('created_at', '<', $saidAt)->orderByDesc('seq')->first();
+            $reply = $this->asked->lastReplyBefore($saidAt);
             if ($reply === null || $card->created_at === null || $card->created_at->greaterThanOrEqualTo($reply->created_at->startOfSecond())) {
                 return true;
             }

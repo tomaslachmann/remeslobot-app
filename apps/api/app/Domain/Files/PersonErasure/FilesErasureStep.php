@@ -3,6 +3,7 @@
 namespace App\Domain\Files\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Files\FileRejected;
 use App\Domain\Files\Internal\Actions\DeleteFile;
 use App\Domain\Files\Internal\Jobs\DeleteErasedContent;
 use App\Domain\Files\Retention\RetentionClasses;
@@ -10,6 +11,7 @@ use App\Domain\Files\Subjects\ErasedWithPerson;
 use App\Domain\Files\Subjects\FileSubjectTypes;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
+use App\Support\Database\Transaction;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +42,7 @@ final readonly class FilesErasureStep implements ErasureStep
         return 'files';
     }
 
+    /** @throws FileRejected soubor přiložený ke zprávě, kterou výmaz nechává */
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
         $files = [];
@@ -77,12 +80,16 @@ final readonly class FilesErasureStep implements ErasureStep
         return $files;
     }
 
-    /** @return string|null ID obsahu, který po souboru přešel do výmazu; `null`, když obsah nebo soubor zůstává */
+    /**
+     * @return string|null ID obsahu, který po souboru přešel do výmazu; `null`, když obsah nebo soubor zůstává
+     *
+     * @throws FileRejected
+     */
     private static function remove(ActionContext $context, string $fileId): ?string
     {
         try {
             // Savepoint: soubor, který drží jiný záznam, nesmí shodit celý výmaz.
-            $removed = DB::transaction(fn (): array => DeleteFile::remove($context, $fileId));
+            $removed = Transaction::run(fn (): array => DeleteFile::remove($context, $fileId));
         } catch (QueryException $e) {
             if (! in_array($e->getCode(), self::REFERENCED, true)) {
                 throw $e;

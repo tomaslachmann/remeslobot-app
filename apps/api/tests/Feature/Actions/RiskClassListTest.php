@@ -188,6 +188,8 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\ReversePayment' => $always,
         // Úprava položek konceptu faktury (#1487): koncept bez čísla a bez dopadu ven, volný jako úprava nabídky; zákazník doklady neupravuje.
         'App\Domain\Documents\Actions\ReviseInvoiceDraft' => $people,
+        // Připomínka platby po odpovědi na otázku, jestli zákazník zaplatil (#1522): běží za řemeslníka po jeho odpovědi na kartě.
+        'App\Domain\Documents\Actions\SettleInvoiceReminder' => $untilGranted,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.

@@ -3,6 +3,7 @@
 use App\Domain\Documents\PaymentQr\QrImage;
 use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Pdf\PdfSource;
+use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Documents\Pdf\Typst\FontCoverage;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
@@ -16,6 +17,7 @@ use Tests\Support\Pdf\Poppler;
  * | Text dat | V PDF |
  * |---|---|
  * | fajfka, zaškrtávátko, křížek | podobný znak, který písmo má (√, □, ×) |
+ * | řecké mí (μm), značka průměru | znak mikro a Ø, které písmo má |
  * | emotikona, azbuka a jiný znak, který písmo nemá | otazník za každý znak |
  * | neviditelný znak, odstín emotikony, samostatná diakritika | nic, písmeno s diakritikou se složí |
  * | běžná čeština, uvozovky, pomlčka, €, m² | beze změny |
@@ -75,6 +77,31 @@ it('neviditelné znaky zmizí, diakritika se složí a zvláštní mezery, spojo
     expect(Poppler::flat(Poppler::text(printablePdf('handover', 'Jana Nováková', $text))))->toContain('Dlažba 10 000-1 kus Druhý třetí')->not->toContain('?');
 });
 
+it('řecké mí a značka průměru se tisknou stejně vypadajícím znakem', function () {
+    $text = Poppler::flat(Poppler::text(printablePdf('quote', 'Jana Nováková', "Fólie 200 \u{3BC}m, trubka \u{2300} 110")));
+
+    expect($text)->toContain("Fólie 200 \u{B5}m, trubka Ø 110")->not->toContain('?');
+});
+
+it('data čte jen společná část, žádná šablona přímo', function () {
+    $reading = array_filter(File::allFiles(resource_path('typst')), fn (SplFileInfo $file): bool => $file->getExtension() === 'typ'
+        && preg_match('/\b(json|read)\(/', (string) file_get_contents($file->getPathname())) === 1);
+
+    expect(array_values(array_unique(array_map(fn (SplFileInfo $file): string => $file->getFilename(), $reading))))->toBe(['printable.typ']);
+});
+
+it('šablona nesmí mít vlastní characters.txt, zakládá ho renderer', function () {
+    $template = sys_get_temp_dir().'/typst-characters-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($template);
+    File::put($template.'/main.typ', '');
+    File::put($template.'/characters.txt', '');
+    try {
+        expect(fn () => new PdfSource($template, [], [], new DateTimeImmutable))->toThrow(InvalidArgumentException::class, 'characters.txt');
+    } finally {
+        File::deleteDirectory($template);
+    }
+});
+
 it('náhrada je jen v tištěném textu: ISDOC a QR Platba zůstanou, jak přišly', function () {
     $isdoc = '<Invoice>Іван 🙂 ✓</Invoice>';
     $template = resource_path('typst/document');
@@ -121,3 +148,23 @@ it('tabulka znaků celého Unicode (formát 12) se čte také a znak bez tvaru s
         File::deleteDirectory($fonts);
     }
 });
+
+it('poškozené nebo chybějící písmo je RenderFailed, ne obecná chyba', function (?string $contents) {
+    $fonts = sys_get_temp_dir().'/fonts-'.bin2hex(random_bytes(4));
+    File::ensureDirectoryExists($fonts);
+    if ($contents !== null) {
+        File::put($fonts.'/broken.ttf', $contents);
+    }
+    Config::set('documents.pdf.typst.fonts', $fonts);
+    try {
+        expect(fn () => printablePdf('handover', 'Jana Nováková', 'Obklad'))->toThrow(RenderFailed::class, $contents === null ? 'nemá žádné písmo' : 'Písmo PDF');
+    } finally {
+        File::deleteDirectory($fonts);
+    }
+})->with([
+    'bez písma' => [null],
+    'prázdný soubor' => [''],
+    'useknutá tabulka znaků' => [pack('Nn4', 0x00010000, 1, 0, 0, 0).'cmap'.pack('N3', 0, 28, 4).pack('n2', 0, 1)],
+    'bez tabulky znaků' => [pack('Nn4', 0x00010000, 0, 0, 0, 0)],
+    'skupina za koncem Unicode' => [pack('Nn4', 0x00010000, 1, 0, 0, 0).'cmap'.pack('N3', 0, 28, 40).pack('n2', 0, 1).pack('n2N', 3, 10, 12).pack('n2N3', 12, 0, 28, 0, 1).pack('N3', 0x10FFF0, 0x110000, 1)],
+]);

@@ -1,0 +1,208 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\RoomMessage;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardOutcomeWaits;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteCustomerScene;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Outbound;
+use Tests\Support\Proposals;
+use Tests\Support\Rules;
+
+/*
+ * Nabídka zprávy (#2311, živá zkouška: „Ano.“ na otázku Báry jen v odpovědi kontrola jako pokyn většinou nepoznala a řemeslník
+ * souhlasil podruhé). Když se Bára ptá, jestli zprávu poslat, připraví ji (`show_first`): nabídka je čekající krok s přesným
+ * zněním (ADR 0049) a jeho „Ano.“ ji schválí větou stejnou cestou jako každou kartu (`answer_card`). Jestli zprávu chtěl,
+ * pak nikdo z textu nesoudí. Je 21:00, mimo okno zpráv, dohoda o zprávách je výchozí „sama“; kontrola o pokynu říká „ne“.
+ *
+ * | Co se stane | Výsledek |
+ * |---|---|
+ * | Bára nabídne zprávu | nic neodejde, čeká přesné znění |
+ * | „Ano.“ na nabídku | zpráva odejde hned s původem `tradesman`, kontrola se znovu nevolá |
+ * | „Ano.“ na jinou otázku, zprávu Bára připraví až v tom tahu | „Ano.“ ji neschválí, nic neodejde, čeká |
+ * | „Ano, ale napiš tam i…“ | nabídka se vezme zpět, nové znění jde znovu kontrolou; s nálezem neodejde nic |
+ * | mezi nabídkou a „Pošli jí to.“ je tah o něčem jiném | nabídka čeká dál a pošle ji až jeho ano |
+ * | otázka kontroly | před odpovědí ano/ne má její důvod |
+ */
+
+uses(CleanDatabase::class);
+
+const WOF_TEXT = 'Paní Nováková, pošlete nám prosím fotky koupelny, ať to pan Hájek může nacenit.';
+
+const WOF_MORE = 'Paní Nováková, pošlete nám prosím fotky koupelny a její rozměry, ať to pan Hájek může nacenit.';
+
+beforeEach(function () {
+    CardOutcomeWaits::install();
+    TradesmanTurns::install();
+    WriteCustomerScene::install();
+    Outbound::at('2026-11-09 21:00');
+    $this->scene = Appointments::scene();
+    Rules::messagesDefault($this->scene->company);
+    WriteCustomerScene::introduced($this->scene, 'Jana Nováková', '+420777555444');
+});
+
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
+
+/** Verdikt kontroly bez nálezu, který o pokynu říká `$instructed`. */
+function wofVerdict(bool $instructed): Reply
+{
+    return Reply::withText(json_encode(['checked' => [], InstructedMessageChannel::INSTRUCTED => $instructed], JSON_THROW_ON_ERROR));
+}
+
+/** Tah 1: řemeslník se zeptá, co by Bára napsala, a ta zprávu nabídne; vrátí ID čekající nabídky. */
+function wofOffered(Appointments $scene): string
+{
+    TradesmanTurns::ask($scene, 'Nováková mi ještě neposlala fotky koupelny. Co bys jí napsala?', [
+        WriteCustomerScene::write($scene, ['name' => 'Jana Nováková', 'text' => WOF_TEXT, TradesmanWriting::SHOW_FIRST => true]),
+        wofVerdict(false),
+        Reply::withText('Napsala bych jí o fotky koupelny. Mám to poslat?'),
+    ]);
+    $cards = wofWaiting($scene);
+    expect($cards)->toHaveCount(1)->and(wofBodies($scene))->toBe([]);
+
+    return $cards[0];
+}
+
+/** @return list<string> ID zpráv zákazníkovi, které čekají na jeho ano */
+function wofWaiting(Appointments $scene): array
+{
+    return array_column(array_filter(WriteCustomerScene::cards($scene), fn (array $card) => $card['type'] === 'approval' && $card['status'] === ProposalStatus::Pending->value), 'id');
+}
+
+/** @return list<string> znění zpráv, které Bára zákazníkovi napsala */
+function wofBodies(Appointments $scene): array
+{
+    return array_map(fn (RoomMessage $message) => $message->body, WriteCustomerScene::sent($scene));
+}
+
+/** @return list<Prompt> volání kontroly zahajované zprávy v tahu */
+function wofChecks(FakeModel $model): array
+{
+    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
+}
+
+/** Řemeslník píše o minutu později než v `$minute` minutě po deváté večer: hodiny PHP i databáze, ať nabídku mohl vidět. */
+function wofLater(int $minute): void
+{
+    Outbound::at(sprintf('2026-11-09 21:%02d', $minute));
+}
+
+/** Volání `answer_card` se souhlasem a jeho slovy `$said`. */
+function wofYes(string $card, string $said, string $id = 'call_yes'): Reply
+{
+    return Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => $said, 'answer' => ['decision' => 'approve']], id: $id);
+}
+
+/** ID čekající zprávy z posledního výsledku nástroje v `$prompt`. */
+function wofIdIn(Prompt $prompt): string
+{
+    return Str::betweenFirst(ReplyTurns::lastResult($prompt), Str::before(ToolOutcome::CARD_ID, '%s'), Str::after(ToolOutcome::CARD_ID, '%s'));
+}
+
+it('„Ano.“ na nabídku zprávy ji pošle hned i ve 21:00 a o pokynu už nikdo nesoudí', function () {
+    $card = wofOffered($this->scene);
+
+    wofLater(1);
+    $model = TradesmanTurns::ask($this->scene, 'Ano.', [wofYes($card, 'Ano.'), Reply::withText('Odesláno.')]);
+    Turns::drainEvents();
+    $sent = WriteCustomerScene::sent($this->scene);
+    Outbound::dispatch('2026-11-09 21:05');
+
+    expect(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(wofChecks($model))->toBe([])
+        ->and($sent)->toHaveCount(1)
+        ->and($sent[0])->body->toBe(WOF_TEXT)->initiated_by->toBe(InitiatedBy::Tradesman)->held_until->toBeNull()
+        ->and(Outbound::message($this->scene->company, $sent[0]->id))->status->toBe(OutboundStatus::Sent)
+        ->and(Proposals::load($this->scene->company, $card)->status)->toBe(ProposalStatus::Answered)
+        ->and(wofWaiting($this->scene))->toBe([]);
+});
+
+it('„Ano.“ na jinou otázku neschválí zprávu, kterou Bára připravila až v tom tahu: nic neodejde', function () {
+    TradesmanTurns::ask($this->scene, 'Zítra budu u Novákové do oběda.', [Reply::withText('Mám ti zítřek do oběda zapsat jako obsazený?')]);
+
+    wofLater(1);
+    $model = TradesmanTurns::ask($this->scene, 'Ano.', [
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => WOF_TEXT]),
+        wofVerdict(false),
+        fn (Prompt $prompt): Reply => wofYes(wofIdIn($prompt), 'Ano.'),
+        Reply::withText('Zpráva paní Novákové čeká na tvé ano.'),
+    ]);
+    Turns::drainEvents();
+
+    expect(ReplyTurns::results($model)[1])->toBe([AnswerCardTool::NOT_SEEN, true])
+        ->and(wofBodies($this->scene))->toBe([])
+        ->and(wofWaiting($this->scene))->toHaveCount(1);
+});
+
+it('„Ano, ale napiš tam i…“: nabídka se vezme zpět a změněné znění jde znovu kontrolou', function (Reply $verdict, array $bodies, int $waiting) {
+    $card = wofOffered($this->scene);
+
+    wofLater(1);
+    $model = TradesmanTurns::ask($this->scene, 'Ano, ale napiš tam i, ať pošle rozměry.', [
+        Reply::withToolCall(WithdrawProposalTool::NAME, ['proposal_id' => $card], id: 'call_withdraw'),
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => WOF_MORE], 'call_more'),
+        $verdict,
+        Reply::withText('Hotovo.'),
+    ]);
+    Turns::drainEvents();
+
+    expect(wofChecks($model))->toHaveCount(1)
+        ->and(ReplyTurns::firstMessage(wofChecks($model)[0]))->toContain('její rozměry')
+        ->and(Proposals::load($this->scene->company, $card)->status)->toBe(ProposalStatus::Withdrawn)
+        ->and(wofBodies($this->scene))->toBe($bodies)
+        ->and(wofWaiting($this->scene))->toHaveCount($waiting);
+})->with([
+    'kontrola pozná pokyn: odejde nové znění' => [fn () => wofVerdict(true), [WOF_MORE], 0],
+    'kontrola pokyn nepozná: nové znění čeká na jeho ano' => [fn () => wofVerdict(false), [], 1],
+    'kontrola má nález: neodejde nic' => [fn () => ReplyTurns::checkFinds('její rozměry'), [], 0],
+]);
+
+it('nabídka po tahu o něčem jiném čeká dál a pošle ji až jeho ano', function () {
+    $card = wofOffered($this->scene);
+
+    wofLater(1);
+    TradesmanTurns::ask($this->scene, 'Zítra budu u Novákové do oběda.', [Reply::withText('Dobře.')]);
+    Turns::drainEvents();
+    $between = [wofBodies($this->scene), wofWaiting($this->scene)];
+
+    wofLater(2);
+    TradesmanTurns::ask($this->scene, 'Tu zprávu Novákové jí pošli.', [wofYes($card, 'Tu zprávu Novákové jí pošli.'), Reply::withText('Odesláno.')]);
+    Turns::drainEvents();
+
+    expect($between)->toBe([[], [$card]])
+        ->and(wofBodies($this->scene))->toBe([WOF_TEXT])
+        ->and(wofWaiting($this->scene))->toBe([]);
+});
+
+it('kontrola před odpovědí na otázku po pokynu píše její důvod', function () {
+    $model = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => WOF_TEXT]), wofVerdict(true), Reply::withText('Hotovo.'),
+    ]);
+    $schema = json_decode((string) wofChecks($model)[0]->outputSchema?->schema, true, flags: JSON_THROW_ON_ERROR);
+    $reason = InstructedMessageChannel::INSTRUCTED.ClaimCheck::REASON_SUFFIX;
+
+    expect(array_keys($schema['properties']))->toBe(['checked', $reason, InstructedMessageChannel::INSTRUCTED])
+        ->and($schema['required'])->toBe(['checked', $reason, InstructedMessageChannel::INSTRUCTED])
+        ->and($schema['properties'][$reason])->toBe(['type' => 'string', 'description' => sprintf(ClaimCheck::ANSWER_REASON, InstructedMessageChannel::INSTRUCTED)])
+        ->and(wofBodies($this->scene))->toBe([WOF_TEXT]);
+});

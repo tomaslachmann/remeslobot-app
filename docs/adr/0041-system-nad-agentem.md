@@ -175,6 +175,7 @@ Nový druh tvrzení nevznikl kvůli stropu gramatiky strict schémat. S jednou v
 - Zpráva je vždy Bářina (její slova a představení), i schválená na kartě a i zpráva z nástrojů termínů.
 - Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“: nic neodejde ani nevznikne karta. Zákaz zastaví i schválenou zprávu čekající ve frontě (#2161).
 - Jestli zprávu chtěl řemeslník, pozná z jeho slov tatáž kontrola, která v ní hledá údaje bez opory (pole `instructed` v jejím výstupu); model, který zprávu píše, o pokynu nic neposílá. Pokyn odejde hned i mimo okno zpráv a nepočítá se do stropu; vlastní iniciativu, nejistotu i tah bez jeho slov drží okno zpráv a strop. Zakladatel 21. 12. 2026, doslova: „jo jdi doporucenou cestou“.
+- Když se Bára sama ptá, jestli zprávu poslat, nebo chce řemeslník znění vidět, zprávu připraví (`show_first`): nabídka je čekající krok s přesným zněním (ADR 0049) a jeho „Ano.“ ji schválí větou jako každou kartu. O pokynu pak z textu nikdo nesoudí. Otázka jen v odpovědi Báry stav nemá; „Ano.“ na ni dál posuzuje kontrola, která před odpovědí ano/ne píše důvod (#2311).
 - Jeho slova kontroluje jedna kontrola (`initiated_message_check`) pro zprávu i nástroje termínů (#2168).
 - Oporu z jeho slov dodá kontrole server z okna rozhovoru, které dostal tah, i dřívější zprávy (rozhodnutí 17. 12.); model žádná id neposílá (#2254).
 - Zatím neuděláno (#2064): čas ve `write_customer` se povede jako údaj, který vypíše kód.

@@ -187,6 +187,6 @@ it('na pokyn se kontrola ptá jen u zprávy z rozhovoru s řemeslníkem, Hlída�
     ]);
     Turns::run($company, $this->room, AssistantMode::Watcher);
 
-    expect($tradesman)->toBe([['checked', InstructedMessageChannel::INSTRUCTED], InstructedMessageChannel::INSTRUCTED_DESCRIPTION])
+    expect($tradesman)->toBe([['checked', InstructedMessageChannel::INSTRUCTED.ClaimCheck::REASON_SUFFIX, InstructedMessageChannel::INSTRUCTED], InstructedMessageChannel::INSTRUCTED_DESCRIPTION])
         ->and(wcoSchema($model))->toBe([['checked'], null]);
 });

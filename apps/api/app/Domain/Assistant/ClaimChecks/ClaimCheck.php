@@ -105,6 +105,12 @@ final readonly class ClaimCheck
      */
     public const string SAVED_IN_TURN = 'saved_in_turn';
 
+    /** Přípona pole s důvodem odpovědi na otázku volajícího ({@see self::asked()}). */
+    public const string REASON_SUFFIX = '_reason';
+
+    /** Popis pole s důvodem; `%s` je jméno otázky. TODO(#746): nový text pro model bez evalu. */
+    public const string ANSWER_REASON = 'Krátce, z čeho v podkladech plyne odpověď na %s; napiš to dřív, než ji dáš.';
+
     /** Nález, který model nevypsal (výstup mimo schéma): text dál nesmí. */
     private const string UNSPECIFIED = 'nález bez upřesnění';
 
@@ -171,7 +177,7 @@ final readonly class ClaimCheck
     /**
      * Schéma verdiktu: posouzená místa, každé s citací, důvodem a rozhodnutím, jestli je to nález. Rozhodnutí
      * je až za důvodem: skutečný model do seznamu psal i místa, o kterých sám napsal, že nález nejsou. Za nimi otázky
-     * volajícího.
+     * volajícího, každá také s důvodem před odpovědí ({@see self::asked()}).
      *
      * @param  array<string, string>  $questions
      * @return array<string, mixed>
@@ -188,8 +194,27 @@ final readonly class ClaimCheck
                     'is_finding' => ['type' => 'boolean', 'description' => 'true = oporu nemá a text kvůli tomu nesmí dál; false = z důvodu plyne, že oporu má nebo ji nepotřebuje.'],
                 ]),
             ],
-            ...array_map(fn (string $description): array => ['type' => 'boolean', 'description' => $description], $questions),
+            ...self::asked($questions),
         ]);
+    }
+
+    /**
+     * Pole otázek volajícího: před každou odpovědí ano/ne její důvod, stejně jako u posouzených míst. Odpověď bez důvodu
+     * skutečný model nad týmž vstupem střídal (živá zkouška #2311: „Ano.“ na otázku Báry 9× z 25 ano), ač v důvodech
+     * míst souhlas řemeslníka sám popsal. Důvod kód nečte.
+     *
+     * @param  array<string, string>  $questions
+     * @return array<string, array<string, string>>
+     */
+    private static function asked(array $questions): array
+    {
+        $fields = [];
+        foreach ($questions as $name => $description) {
+            $fields[$name.self::REASON_SUFFIX] = ['type' => 'string', 'description' => sprintf(self::ANSWER_REASON, $name)];
+            $fields[$name] = ['type' => 'boolean', 'description' => $description];
+        }
+
+        return $fields;
     }
 
     /**

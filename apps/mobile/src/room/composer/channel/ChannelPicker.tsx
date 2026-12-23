@@ -9,6 +9,7 @@ import { BottomSheet } from '@/ui/sheet/BottomSheet';
 import { choiceSizes, colors, controlSizes, opacity, radii, spacing, typography } from '@/ui/theme';
 import { roomTexts } from '@/room/roomTexts';
 import type { WritableChannel } from './writableChannels';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = {
   offered: readonly WritableChannel[];
@@ -29,7 +30,7 @@ export function ChannelPicker({ offered, selected, onChoose, disabled }: Props) 
   const content = (
     <>
       {kind?.icon ? <Icon name={kind.icon} size={iconSize} tint={colors.text.ink} /> : null}
-      <Text style={styles.label}>{kind?.label ?? texts.chooseChannel}</Text>
+      <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.label}>{kind?.label ?? texts.chooseChannel}</Text>
     </>
   );
 

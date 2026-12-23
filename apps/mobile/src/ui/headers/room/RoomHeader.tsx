@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/ui/identity/avatar/Avatar';
 import { colors, spacing, typography } from '@/ui/theme';
 import { HeaderPill, type HeaderPillAction } from '@/ui/headers/pill/HeaderPill';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = {
   /** Pilulka Báry vlevo: její jméno na pilulce a kam se ťuknutím vrátíš pro čtečku. */
@@ -15,8 +16,8 @@ type Props = {
 /**
  * Hlavička místnosti se zákazníkem (17a): pilulka Báry, avatar 40 s papírovým prstencem, jméno
  * a řádka o tom, co místnost ukazuje. Stojí nad podkladem v barvě člověka, vlastní pozadí nemá.
- * Jméno čtečka ohlásí jako nadpis i s řádkou pod ním; při velkém písmu se řádka zalomí, nic se
- * neořízne.
+ * Jméno čtečka ohlásí jako nadpis i s řádkou pod ním; písmo má strop (`CHROME_MAX_FONT_SCALE`),
+ * ať hlavička nezakryje zprávy, a řádka se zalomí, nic se neořízne.
  */
 export function RoomHeader({ back, person, context }: Props) {
   return (
@@ -27,8 +28,8 @@ export function RoomHeader({ back, person, context }: Props) {
         <Avatar kind="person" personId={person.personId} name={person.name} initials={person.initial} size="small" ring="paper" />
       </View>
       <View accessible accessibilityRole="header" accessibilityLabel={`${person.name}, ${context}`} style={styles.names}>
-        <Text style={styles.name}>{person.name}</Text>
-        <Text style={styles.context}>{context}</Text>
+        <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.name}>{person.name}</Text>
+        <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.context}>{context}</Text>
       </View>
     </View>
   );

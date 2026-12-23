@@ -3,6 +3,7 @@ import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { Orb } from '@/ui/identity/orb/Orb';
 import { orbStates, type OrbState } from '@/ui/identity/orb/orbStates';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = {
   state: OrbState;
@@ -26,9 +27,9 @@ export function BaraPresence({ state, restingWord }: Props) {
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Orb size="small" state={state} />
       </View>
-      <View>
-        <Text style={styles.name}>{name}</Text>
-        <Text style={styles.word}>{word}</Text>
+      <View style={styles.words}>
+        <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.name}>{name}</Text>
+        <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.word}>{word}</Text>
       </View>
     </View>
   );
@@ -36,6 +37,7 @@ export function BaraPresence({ state, restingWord }: Props) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  words: { flexShrink: 1 },
   name: { ...typography.calloutStrong, ...textColorStyle(colors.text.ink) },
   word: { ...typography.caption, ...textColorStyle(colors.text.ink) },
 });

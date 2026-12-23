@@ -31,6 +31,8 @@ enum FallbackReason: string
     case UnrecoverableRecord = 'unrecoverable_record';
     /** Job tahu vyčerpal pokusy (selhání modelu, opakovaná výjimka). */
     case RetriesExhausted = 'retries_exhausted';
+    /** Model neodpovídal déle, než tah čeká (#83): zákazník nedostane nic, řemeslník předání. */
+    case ModelUnavailable = 'model_unavailable';
     /** Tah převzal job víckrát, než je strop (pád workeru znovu a znovu). */
     case ResumeLimit = 'resume_limit';
     /** Vstupy tahu už nejsou (výmaz, smazaná místnost). */

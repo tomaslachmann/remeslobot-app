@@ -7,6 +7,7 @@ use App\Domain\Ai\Internal\ObservesUsage;
 use App\Domain\Ai\Internal\Transport\RetryOffer;
 use App\Domain\Ai\Internal\Transport\SseEvent;
 use App\Domain\Ai\Internal\Transport\Transport;
+use App\Domain\Ai\Internal\Transport\TransportFailed;
 use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
@@ -190,6 +191,8 @@ final readonly class ProviderModel implements Model, ObservesUsage
 
     private function failed(Throwable $e): ModelFailed
     {
-        return ModelFailed::because("{$this->provider}: {$e->getMessage()}", $e);
+        $reason = "{$this->provider}: {$e->getMessage()}";
+
+        return $e instanceof TransportFailed && $e->outage ? ModelFailed::unavailable($reason, $e) : ModelFailed::because($reason, $e);
     }
 }

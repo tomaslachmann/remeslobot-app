@@ -20,7 +20,8 @@ use Throwable;
  * - Vlastní timeout nemá, platí timeout fronty režimu. Bez `#[FailOnTimeout]`: tah, který
  *   timeout přerušil, další pokus obnoví od posledního kroku.
  * - Po vyčerpání pokusů ({@see failed()}) uklidí job {@see RecoverAssistantTurn} pod stejným
- *   zámkem: selhaný tah (z {@see TurnFailed}) ukončí zálohou jen tento a jen v tomtéž pokusu;
+ *   zámkem: selhaný tah (z {@see TurnFailed}) ukončí zálohou jen tento a jen v tomtéž pokusu
+ *   (tah, kterému neodpovídá model, místo toho odloží, #83);
  *   bez tahu (vypršel ve frontě) nechá běžící tah převzít, poprvé zapamatuje hranici vstupů
  *   a zkusí nový tah, podruhé předá řemeslníkovi vstupy do hranice. Řetěz selhání počítá
  *   `$round` a má strop.
@@ -86,6 +87,6 @@ final class RunAssistantTurn implements ShouldQueue, SubjectTurnJob
     {
         $turn = $exception instanceof TurnFailed ? $exception : null;
 
-        dispatch(new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turn?->turnId, $turn?->attempt, $this->round, $this->untilInputId));
+        dispatch(new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turn?->turnId, $turn?->attempt, $this->round, $this->untilInputId, $turn->modelUnavailable ?? false));
     }
 }

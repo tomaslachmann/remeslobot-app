@@ -1,0 +1,178 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\ModelFailed;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\Outage\ModelOutage;
+use App\Domain\Assistant\RecoverAssistantTurn;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\TurnFailed;
+use App\Domain\Company\Company;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\Conversations;
+use Tests\Support\Rooms;
+
+/*
+ * Model neodpovídá (#83, příběh 147): tah, kterému job vyčerpal pokusy na výpadku modelu, se neukončí zálohou, jen
+ * počká. Zákazníkovi nic neodejde, řemeslník dostane jednu větu a po obnově modelu tah doběhne. Výpadek delší než
+ * řetěz kol skončí předáním řemeslníkovi, pořád bez zprávy zákazníkovi.
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(fn () => Turns::registerTestModules());
+
+const OUTAGE_PHONE = '+420777123456';
+
+/**
+ * Oznámení řemeslníkovi ve firmě: subjekt, text, klíč.
+ *
+ * @return list<array{subject: string, text: string, key: string}>
+ */
+function outageNotices(Company $company): array
+{
+    return CompanyContext::run($company->id, fn () => DB::table('proposals')->where('type', 'notice')->orderBy('created_at')->orderBy('id')->get()
+        ->map(fn (object $p) => ['subject' => "{$p->subject_type}:{$p->subject_id}", 'text' => json_decode($p->payload, true)['text'], 'key' => $p->idempotency_key])->all());
+}
+
+/** Job tahu nad místností spadl na výjimce `$failure` a vyčerpal pokusy: vrátí úklid, který by poslal. */
+function outageRecovery(Company $company, string $subjectType, string $subjectId, AssistantMode $mode, Throwable $failure, int $round = 0): RecoverAssistantTurn
+{
+    Queue::fake();
+    (new RunAssistantTurn($company->id, $subjectType, $subjectId, $mode, $round))->failed($failure);
+
+    return Queue::pushed(RecoverAssistantTurn::class)->sole();
+}
+
+function modelDown(): Closure
+{
+    return fn () => throw ModelFailed::unavailable('Anthropic: HTTP 529: Overloaded');
+}
+
+function failedTurn(Closure $run): TurnFailed
+{
+    try {
+        $run();
+    } catch (TurnFailed $failure) {
+        return $failure;
+    }
+
+    throw new LogicException('Tah měl selhat.');
+}
+
+it('výpadek modelu v tahu zákazníka: nic mu neodejde, řemeslník dostane jednu větu a tah po obnově odpoví', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+    FakeModel::swap([modelDown()]);
+    $failure = failedTurn(fn () => Turns::run($a, $room));
+    expect($failure->modelUnavailable)->toBeTrue();
+
+    $recover = outageRecovery($a, 'room', $room, AssistantMode::Customer, $failure);
+    expect($recover)->modelUnavailable->toBeTrue()->turnId->toBe($failure->turnId)->attempt->toBe(1);
+    app()->call([$recover, 'handle']);
+    // Totéž podruhé (úklid spadl a opakuje se): pořád jedna věta.
+    app()->call([$recover, 'handle']);
+    [$turn] = Turns::all($a);
+
+    expect($turn)->state->toBe('running')->attempts->toBe(0)
+        ->and(Turns::outbound($a, $room))->toBe([])
+        ->and(Turns::handoffs($a))->toBe([])
+        ->and(outageNotices($a))->toBe([['subject' => "room:{$room}", 'text' => ModelOutage::TEXT, 'key' => "turn:{$turn->id}:outage"]]);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 1 && $job->delay === RecoverAssistantTurn::delayAfter(1));
+
+    // Model pořád neodpovídá: další kolo tah zase jen odloží a druhou větu nepřidá.
+    FakeModel::swap([modelDown()]);
+    $again = failedTurn(fn () => Turns::run($a, $room));
+    app()->call([outageRecovery($a, 'room', $room, AssistantMode::Customer, $again, round: 1), 'handle']);
+    expect(Turns::all($a)[0])->state->toBe('running')
+        ->and(outageNotices($a))->toHaveCount(1)
+        ->and(Turns::outbound($a, $room))->toBe([]);
+    Queue::assertPushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->round === 2 && $job->delay === RecoverAssistantTurn::delayAfter(2));
+
+    // Model se vrátil: tentýž tah doběhne a zákazník dostane odpověď, ne šablonu předání.
+    FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    expect(Turns::run($a, $room))->toBeFalse()
+        ->and(array_column(Turns::all($a), 'state'))->toBe(['done'])
+        ->and(Turns::outbound($a, $room))->toHaveCount(1)
+        ->and(Turns::outbound($a, $room)[0]['body'])->toEndWith('Kde to je?')
+        ->and(Turns::handoffs($a))->toBe([]);
+});
+
+it('výpadek delší než řetěz kol: tah skončí předáním řemeslníkovi a zákazník pořád nedostane nic', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+    FakeModel::swap([modelDown()]);
+    $failure = failedTurn(fn () => Turns::run($a, $room));
+
+    app()->call([outageRecovery($a, 'room', $room, AssistantMode::Customer, $failure, round: RecoverAssistantTurn::ROUNDS - 1), 'handle']);
+    [$turn] = Turns::all($a);
+
+    expect($turn)->state->toBe('failed')->error->toBe('model_unavailable')
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'model_unavailable', customerNotified: false)])
+        ->and(Turns::outbound($a, $room))->toBe([])
+        ->and(outageNotices($a))->toBe([]);
+    Queue::assertNotPushed(RunAssistantTurn::class);
+});
+
+it('jiné selhání modelu než výpadek tah neodkládá: po vyčerpání pokusů skončí zálohou jako dřív', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+    FakeModel::swap([fn () => throw ModelFailed::because('Anthropic: HTTP 401: invalid x-api-key')]);
+    $failure = failedTurn(fn () => Turns::run($a, $room));
+    expect($failure->modelUnavailable)->toBeFalse()
+        // Výpadek volání stranou uvnitř nástroje nese selhání jako předchozí příčinu.
+        ->and((new TurnFailed($failure->turnId, 1, new RuntimeException('Nástroj spadl.', previous: ModelFailed::unavailable('Anthropic: HTTP 529'))))->modelUnavailable)->toBeTrue();
+
+    app()->call([outageRecovery($a, 'room', $room, AssistantMode::Customer, $failure), 'handle']);
+    [$turn] = Turns::all($a);
+
+    expect($turn)->state->toBe('failed')->error->toBe('retries_exhausted')
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'retries_exhausted', customerNotified: true)])
+        ->and(Turns::outbound($a, $room))->toHaveCount(1)
+        ->and(outageNotices($a))->toBe([]);
+});
+
+it('odklad platí jen pro tah, který selhal, a jen v tomtéž pokusu', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+    FakeModel::swap([modelDown()]);
+    $first = failedTurn(fn () => Turns::run($a, $room));
+    FakeModel::swap([modelDown()]);
+    failedTurn(fn () => Turns::run($a, $room));
+
+    // Tah mezitím převzal další job: úklid staršího pokusu ho neodloží, nic neoznámí a nic nepošle.
+    app()->call([outageRecovery($a, 'room', $room, AssistantMode::Customer, $first), 'handle']);
+
+    expect(Turns::all($a)[0])->state->toBe('running')->attempts->toBe(2)
+        ->and(outageNotices($a))->toBe([]);
+    Queue::assertNotPushed(RunAssistantTurn::class);
+});
+
+it('výpadek modelu v rozhovoru s řemeslníkem: větu dostane do svého rozhovoru a zákazníkovi nic neodejde', function () {
+    TradesmanTurns::install();
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = Appointments::scene();
+    $scene->agreed(Appointments::slot('2026-11-10 09:00'));
+    FakeModel::swap([modelDown()]);
+    Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Napiš Novákové, že přijdu později.']);
+    $failure = failedTurn(fn () => app(AssistantTurns::class)->run($scene->company->id, ConversationTurnSubject::NAME, $scene->workerId, AssistantMode::Tradesman));
+
+    app()->call([outageRecovery($scene->company, ConversationTurnSubject::NAME, $scene->workerId, AssistantMode::Tradesman, $failure), 'handle']);
+    [$turn] = Turns::all($scene->company);
+
+    expect($turn)->state->toBe('running')
+        ->and(TradesmanTurns::outbound($scene->company))->toBe(0)
+        ->and(Turns::handoffs($scene->company))->toBe([])
+        ->and(array_column(outageNotices($scene->company), 'text'))->toBe([ModelOutage::TEXT])
+        ->and(outageNotices($scene->company)[0]['key'])->toBe("turn:{$turn->id}:outage");
+});

@@ -88,6 +88,7 @@ use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalType;
 use App\Domain\Proposals\Types\ProposalTypes;
@@ -166,6 +167,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         ReplyContents::bind($this->app, self::REPLY_CONTENTS);
         CardLineEditors::bind($this->app, CardLineEditors::TAG);
         WithdrawalReasons::bind($this->app, WithdrawalReasons::TAG);
+        $this->app->bind(TradesmanNotices::class, NoticeOnce::class);
         // Druh s neznámým navazujícím krokem je chyba registrace, ne až prvního návrhu.
         $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));
 

@@ -255,7 +255,7 @@ final readonly class AssistantTurns
     }
 
     /** Běžící tah subjektu, jen když je to `$turnId` a pořád v pokusu `$attempt`. */
-    private function same(string $companyId, string $subjectType, string $subjectId, string $turnId, int $attempt): ?AssistantTurn
+    public function same(string $companyId, string $subjectType, string $subjectId, string $turnId, int $attempt): ?AssistantTurn
     {
         $turn = $this->journal->running($companyId, $subjectType, $subjectId);
 

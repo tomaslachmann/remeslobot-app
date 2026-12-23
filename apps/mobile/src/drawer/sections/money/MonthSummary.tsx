@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { amountOf } from '@/text/figures';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
+import { AmountText } from '@/ui/text/AmountText';
 import { colors, spacing, typography } from '@/ui/theme';
 import type { DrawerMoney } from './MoneyContent';
 import { moneyTexts } from './moneyTexts';
@@ -27,7 +28,7 @@ export function MonthSummary({ month }: { month: DrawerMoney['month'] }) {
     <View style={styles.summary}>
       <View accessible accessibilityLabel={`${label}, ${money(month.invoiced)}, ${invoices}`} style={styles.head}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.total}>{money(month.invoiced)}</Text>
+        <AmountText style={styles.total}>{money(month.invoiced)}</AmountText>
         <Text style={styles.invoices}>{invoices}</Text>
       </View>
       <RowGroup>

@@ -2,6 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/ui/icon/Icon';
 import { badgeSizes, radii, textColorStyle, typography } from '@/ui/theme';
 import { badgeKinds, type BadgeKindName } from './badgeKinds';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = {
   kind: BadgeKindName;
@@ -14,7 +15,8 @@ type Props = {
 
 /**
  * Odznak stavu (návrh „Stavy a odznaky“): ikona a slovo na barevném podkladu z registru
- * `badgeKinds`. Slovo je vždy vidět; s velkým písmem odznak roste, nic se nezkracuje.
+ * `badgeKinds`. Slovo je vždy vidět; s velkým písmem odznak roste po strop
+ * `CHROME_MAX_FONT_SCALE` a zalomí se, nic se nezkracuje.
  */
 export function Badge({ kind, text }: Props) {
   const { label, icon, look } = badgeKinds[kind];
@@ -22,7 +24,7 @@ export function Badge({ kind, text }: Props) {
   return (
     <View style={[styles.badge, { backgroundColor: look.background }]}>
       {icon ? <Icon name={icon} size={badgeSizes.iconSize} tint={look.foreground} /> : null}
-      <Text style={[styles.label, textColorStyle(look.foreground)]}>{text ?? label}</Text>
+      <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={[styles.label, textColorStyle(look.foreground)]}>{text ?? label}</Text>
     </View>
   );
 }
@@ -30,6 +32,7 @@ export function Badge({ kind, text }: Props) {
 const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: badgeSizes.height,
@@ -37,5 +40,5 @@ const styles = StyleSheet.create({
     gap: badgeSizes.gap,
     borderRadius: radii.pill,
   },
-  label: typography.caption,
+  label: { ...typography.caption, flexShrink: 1 },
 });

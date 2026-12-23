@@ -3,6 +3,7 @@ import { amountOf } from '@/text/figures';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
+import { AmountText } from '@/ui/text/AmountText';
 import { colors, spacing, typography } from '@/ui/theme';
 import type { Job } from '../useJob';
 import { workBalanceTexts as texts } from './workBalanceTexts';
@@ -39,7 +40,7 @@ export function WorkBalanceTile({ balance }: { balance: WorkBalance }) {
         {texts.title}
       </Text>
       <View accessible accessibilityLabel={[texts.title, money(balance.remaining_hellers), verdict].filter(Boolean).join(', ')} style={styles.result}>
-        <Text style={styles.total}>{money(balance.remaining_hellers)}</Text>
+        <AmountText style={styles.total}>{money(balance.remaining_hellers)}</AmountText>
         {verdict === undefined ? null : <Text style={styles.note}>{verdict}</Text>}
       </View>
       <RowGroup>

@@ -7,7 +7,7 @@ import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlock
 import type { DetailRequest } from '@/calendar/detail/detailModule';
 import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
-import { isKnownProposal, ProposalCard, type CardAnchor, type CardLinks, type CardReplyAttachment } from '@/conversation/proposals/conversationProposals';
+import { isKnownProposal, ProposalCard, type CardAnchor, type CardLinks, type CardReplyAttachment, type RoomOpening } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { issuedDocumentRow, issuedDocumentsOf, type IssuedDocumentRow } from '@/conversation/proposals/issued/issuedDocuments';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
@@ -78,7 +78,7 @@ export const waitingCards = (rows: readonly ConversationRow[], stateOf: Proposal
 export type RowActions = {
   readonly onSpoken: (key: string, text: string) => void;
   readonly proposals: ProposalCards;
-  readonly openRoom: (roomId: string) => void;
+  readonly openRoom: (roomId: string, opening?: RoomOpening) => void;
   /** Přihrádka šuplíku, kam vede blok (shrnutí toho, co se Bára naučila → Dohody). */
   readonly openSection: (name: DrawerSectionName) => void;
   /** Detail člověka v šuplíku, kam vede blok (návštěvy → zákazník). */
@@ -98,6 +98,8 @@ export type RowActions = {
   readonly quickReplies: QuickReplyActions;
   /** „Otevřít PDF“ dokladu, který karta vystavila (#1508); `null`, když žádný nevystavila. */
   readonly issuedPdf: (proposalId: string) => ReactElement | null;
+  /** Jméno k číslu na kartě z kontaktů telefonu (#238). */
+  readonly contactName: (phone: string) => ReactElement;
 };
 
 /** Klíč řádku karty návrhu: podle něj řádek najde posun i odkaz z jiné karty. */
@@ -122,7 +124,7 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   block: ({ block, today, fresh }, _speaking, { openSection, openPerson, protocolLink, openDetail, quickReplies }) => (
     <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} protocolLink={protocolLink} openDetail={openDetail} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
   ),
-  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf }) => (
+  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf, contactName }) => (
     <ProposalCard
       proposal={proposal}
       state={proposals.stateOf(proposal.id)}
@@ -135,6 +137,7 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
       reply={replyAttachment(proposal)}
       cardLinks={cardLinks}
       issuedPdf={issuedPdf(proposal.id)}
+      contactName={contactName}
     />
   ),
   supersededTrace: () => <Widget kind="trace" content={{ text: proposalTexts.replaced }} />,

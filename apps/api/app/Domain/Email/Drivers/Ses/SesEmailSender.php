@@ -25,6 +25,7 @@ use AsyncAws\Ses\ValueObject\Content;
 use AsyncAws\Ses\ValueObject\Destination;
 use AsyncAws\Ses\ValueObject\EmailContent;
 use AsyncAws\Ses\ValueObject\Message;
+use AsyncAws\Ses\ValueObject\MessageHeader;
 use AsyncAws\Ses\ValueObject\MessageTag;
 use Closure;
 use Illuminate\Support\Facades\Config;
@@ -40,7 +41,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * zablokovat: když SES zprávu s přílohou odmítne (4xx kromě 429, nic neodešlo), táž zpráva odejde jednou znovu bez
  * přílohy, jen s odkazem v textu, a do logu jde varování. Obrázek v těle (#1595, platební QR) jde stejnou cestou jako
  * vložená příloha (`INLINE` s `ContentId`), na kterou odkazuje tělo HTML vedle textu; odmítnutá zpráva s obrázkem odejde
- * znovu jen jako text. Výsledek se neví (5xx, 429, síť) se nemění: znovu se nic neposílá. Konfigurační sada publikuje
+ * znovu jen jako text. Odpověď na e-mail zákazníka nese `ReplyToAddresses` a hlavičky vlákna (`Simple.Headers`, #242);
+ * zpráva odmítnutá s hlavičkami vlákna odejde znovu bez nich. Výsledek se neví (5xx, 429, síť) se nemění: znovu se nic neposílá. Konfigurační sada publikuje
  * události (doručeno, vrácení, stížnost) do tématu SNS, které páruje webhook událostí SES ({@see SesStatusReceipts}).
  *
  * Výsledek: odpověď s `MessageId` je přijato; výpadek spojení (i během těla odpovědi), časový strop, nečitelná odpověď, 429 a 5xx se neví (nikdy nové odeslání,
@@ -104,10 +106,10 @@ final readonly class SesEmailSender implements EmailDriver
     public function send(EmailMessage $message): DispatchResult
     {
         $result = $this->attempt($message);
-        if (($message->attachments === [] && $message->images === []) || $result->status !== OutboundStatus::Failed) {
+        if (! $message->hasExtras() || $result->status !== OutboundStatus::Failed) {
             return $result;
         }
-        Log::warning('SES odmítl e-mail s přílohou nebo obrázkem, odchází znovu jen jako text.', ['reference' => $message->reference, 'reason' => $result->reason]);
+        Log::warning('SES odmítl e-mail s přílohou, obrázkem nebo hlavičkami vlákna, odchází znovu jen jako text.', ['reference' => $message->reference, 'reason' => $result->reason]);
 
         return $this->attempt($message->plain());
     }
@@ -185,6 +187,8 @@ final readonly class SesEmailSender implements EmailDriver
 
         return new SendEmailRequest([
             'FromEmailAddress' => $message->from,
+            // Bez adresy pro odpověď a bez vlákna pole vůbec nejsou: požadavek je stejný jako před #242.
+            'ReplyToAddresses' => $message->replyTo === null ? null : [$message->replyTo],
             'Destination' => new Destination(['ToAddresses' => [$message->to]]),
             'Content' => new EmailContent(['Simple' => new Message([
                 'Subject' => new Content(['Data' => $message->subject, 'Charset' => 'UTF-8']),
@@ -194,6 +198,10 @@ final readonly class SesEmailSender implements EmailDriver
                     'Html' => $html === null ? null : new Content(['Data' => $html, 'Charset' => 'UTF-8']),
                 ]),
                 'Attachments' => $files === [] ? null : $files,
+                'Headers' => $message->headers === [] ? null : array_map(
+                    fn (string $name, string $value): MessageHeader => new MessageHeader(['Name' => $name, 'Value' => $value]),
+                    array_keys($message->headers), array_values($message->headers),
+                ),
             ])]),
             'ConfigurationSetName' => self::setting('configuration_set'),
             // Systémový e-mail bez firmy (#210) štítky nemá: není k čemu událost spárovat.

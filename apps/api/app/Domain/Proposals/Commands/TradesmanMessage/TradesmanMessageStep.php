@@ -60,6 +60,12 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
     /** Proč zpráva teď neodejde (text pro řemeslníka a Báru), nebo `null`. Vstup je ověřený. */
     abstract protected function refusal(ApprovedCommand $command): ?string;
 
+    /** Text, který odejde: schválený `text`. Modul k němu smí připojit jen větu z kódu, kterou karta předem ohlásila. */
+    protected function outgoingText(ApprovedCommand $command): string
+    {
+        return (string) $this->messageText($command->input);
+    }
+
     final public function validate(array $input, SubjectRef $subject): void
     {
         PayloadFields::only($input, [...$this->fields(), 'text'], [], self::CODE);
@@ -68,7 +74,7 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
         $this->reply->validate(self::reply($input), $subject);
     }
 
-    /** Schválený text zprávy (`text`), jak odejde zákazníkovi. */
+    /** Schválený text zprávy (`text`). */
     final public function messageText(array $input): ?string
     {
         return is_string($input['text'] ?? null) ? $input['text'] : null;
@@ -97,7 +103,7 @@ abstract readonly class TradesmanMessageStep implements CarriesMessageText, Chai
             $command->proposalId,
             $command->payloadHash,
             $command->subject,
-            self::reply($command->input),
+            self::reply(['text' => $this->outgoingText($command)]),
             [...$command->answer, OffersMorning::ANSWER => CustomerReplyCommand::followUpWaits($command->companyId)],
             $command->idempotencyKey,
             $command->signature,

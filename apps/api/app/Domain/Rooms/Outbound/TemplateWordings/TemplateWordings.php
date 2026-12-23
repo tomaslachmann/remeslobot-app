@@ -10,6 +10,7 @@ use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
+use App\Domain\Rules\Kinds\Tone\ToneRules;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -22,20 +23,27 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class TemplateWordings
 {
-    public function __construct(private MessageTemplates $templates, private MessageLinks $links) {}
+    public function __construct(private MessageTemplates $templates, private MessageLinks $links, private ToneRules $tones) {}
 
     /** Zpráva ze šablony je krátká; delší znění je chyba modelu, ne tón. */
     public const int MAX_LENGTH = 600;
 
-    /** Text šablony: schválené znění firmy, jinak výchozí vzor; šablona bez vzoru svůj text z kódu. */
-    public function text(MessageTemplate $template, TemplateClaims $claims, AssistantPersona $persona): string
+    /**
+     * Text šablony pro člověka `$recipientId`: schválené znění firmy, jinak výchozí vzor; šablona bez vzoru svůj text
+     * z kódu. Člověk s vlastní dohodou o tónu („Panu Novákovi vykám“) dostane výchozí vzor (zakladatel 23. 12. 2026:
+     * „Výchozí znění šablony (Doporučeno)“): znění firmy je převod jejího tónu a kód tón dohody nečte.
+     */
+    public function text(MessageTemplate $template, TemplateClaims $claims, AssistantPersona $persona, ?string $recipientId = null): string
     {
         $pattern = $template->pattern();
         if ($pattern === null) {
             return $template->text($claims, $persona);
         }
 
-        return MessageTemplate::fill($this->approved($template->name()) ?? $pattern, $template->slots($claims, $persona));
+        $approved = $this->approved($template->name());
+        $wording = $approved === null || $this->tones->personal($recipientId) !== null ? $pattern : $approved;
+
+        return MessageTemplate::fill($wording, $template->slots($claims, $persona));
     }
 
     /** Znění šablony `$template`, které firma schválila, nebo `null` (platí výchozí). */

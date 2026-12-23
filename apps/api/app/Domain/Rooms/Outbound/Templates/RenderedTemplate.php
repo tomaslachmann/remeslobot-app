@@ -44,10 +44,10 @@ final readonly class RenderedTemplate implements OutboundContent
      *
      * @throws LogicException modul šablony čte tvrzení, které nevyžaduje (chyba modulu, ne odmítnutí)
      */
-    public function text(AssistantPersona $persona): string
+    public function text(AssistantPersona $persona, ?string $recipientId = null): string
     {
-        // Šablona se zněním schváleným firmou (#56) ho použije místo výchozího; hodnoty jsou v obou z tvrzení.
-        return app(TemplateWordings::class)->text($this->template, $this->claims, $persona);
+        // Znění schválené firmou, nebo výchozí (#56); hodnoty jsou v obou z tvrzení.
+        return app(TemplateWordings::class)->text($this->template, $this->claims, $persona, $recipientId);
     }
 
     public function allowedWhenSilent(): bool

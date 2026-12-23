@@ -37,7 +37,7 @@ final readonly class CheckedReply implements OutboundContent
     }
 
     /** Zástupné místo odkazu jen s odkazem a právě jednou ({@see MessageLinks::checked()}), jinak `unrenderable_reply`. */
-    public function text(AssistantPersona $persona): string
+    public function text(AssistantPersona $persona, ?string $recipientId = null): string
     {
         return app(MessageLinks::class)->checked($this->text, $this->link);
     }

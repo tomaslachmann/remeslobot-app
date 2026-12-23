@@ -49,6 +49,7 @@ use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Domain\Rooms\Outbound\TemplateWordings\SetTemplateWording;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Defaults\DefaultAgreements;
+use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
@@ -78,6 +79,7 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | čekající nabídka, zpráva s odkazem odešla | připomenutí s částkou, platností a týmž odkazem, původ `assistant`, platí do konce 5. 12., klíč nese verzi; odejde; model jen v tahu; bez názvu zakázky i v předmětu |
+ * | firma schválila vlastní znění | připomenutí v něm; člověk s vlastní dohodou o tónu dostane výchozí |
  * | zpráva s odkazem nesla schválený název zakázky | připomenutí ho nese v textu, v řádku zprávy i v předmětu e-mailu |
  * | připomenutí v noci, ráno beze změny | podržené na ráno, ráno odejde; oznámení „připravila…, pokud se do té doby nic nezmění“ |
  * | v noci, zákazník mezitím nabídku přijme | stažené (`quote_not_awaiting`); oznámení netvrdí, že odešlo |
@@ -233,6 +235,22 @@ it('firma schválila vlastní znění (tykání): připomenutí odejde v něm, s
     expect($queued->body)->toEndWith('Připomínám nabídku na 7 000 Kč, která platí do 5. prosince. Když k ní máš otázky, napiš mi. Najdeš ji tady a můžeš ji tam rovnou přijmout: [odkaz do portálu]')
         ->and(array_filter($model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose !== Prompt::PURPOSE_TURN))->toBe([]);
 });
+
+it('firma tyká, ale člověk má vlastní dohodu o tónu: dostane výchozí znění; dohoda firmy nebo jiného člověka ho nemění (#56)', function (string $scope, bool $own, string $said) {
+    $informal = 'Připomínám {quote}{validity}. Když k ní máš otázky, napiš mi. Najdeš ji tady a můžeš ji tam rovnou přijmout: {link}';
+    expect(CompanyActions::run($this->company, new SetTemplateWording(QuoteFollowUpTemplate::NAME, $informal))->ok())->toBeTrue();
+    $person = $own ? $this->novak : People::create($this->company, 'Petr Svoboda', '+420777654321');
+    Rules::id(Rules::agree($this->company, ToneKind::NAME, $scope, $scope === 'person' ? $person : null, 'Vykám.'));
+    $quote = followUpQuote($this->company, $this->job, $this->novak);
+
+    followUpThought($this->company, $this->job, $quote);
+
+    expect(followUps($this->company, $this->room)[0]->body)->toContain($said);
+})->with([
+    'jeho dohoda' => ['person', true, FOLLOW_UP_TEXT],
+    'dohoda jiného člověka' => ['person', false, 'Když k ní máš otázky, napiš mi.'],
+    'dohoda firmy' => ['company', false, 'Když k ní máš otázky, napiš mi.'],
+]);
 
 it('zpráva o nabídce nesla schválený název zakázky: připomenutí ho nese v textu i v předmětu e-mailu', function () {
     $quote = followUpQuote($this->company, $this->job, $this->novak, message: false);

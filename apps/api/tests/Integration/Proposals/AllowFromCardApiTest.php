@@ -244,7 +244,7 @@ it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', func
     'zákazník „mluvím jen já“' => [fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId), 'messages', []],
 ]);
 
-it('karta bez zákazníka nabídne jen „u nikoho“ a povolení pro zákazníka odmítne', function () {
+it('karta bez zákazníka nabídne jen povolení pro všechny a povolení pro zákazníka odmítne', function () {
     $hidden = (string) Rooms::hiddenCall($this->scene->company, 'call-1')->roomId;
     $card = allowMessageCard($this, room: $hidden);
     expect(array_column(array_column(allowOffered($this, $card), 'allow'), 'for'))->toBe(['everyone']);

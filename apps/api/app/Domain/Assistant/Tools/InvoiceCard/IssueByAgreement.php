@@ -11,8 +11,8 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Events\DocumentDraftRevised;
 use App\Domain\Events\EventLog;
-use App\Domain\Proposals\Commands\CarriesWarnings;
 use App\Domain\Proposals\Commands\IssueInvoice\SendingAgreements;
+use App\Domain\Proposals\Commands\ReportsUnseen;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 
@@ -23,8 +23,9 @@ use Carbon\CarbonImmutable;
  * - model řekl, že se má vystavit teď ({@see self::ISSUE}); bez toho se jen připravuje;
  * - řekl to řemeslník v tomhle tahu ({@see HisWordsInTurn}) a z týchž slov se ještě nic nevystavilo;
  * - nezbývá nic, na co se ho Bára má zeptat. Upozornění karty dohodu nedrží, Bára ho řekne s výsledkem (zakladatel
- *   23. 12. 2026: „Vystaví sama a upozornění řekne (Doporučeno)“, {@see CarriesWarnings}). Čte se z uloženého konceptu, ne z toho, co změnilo tohle
- *   volání: zopakované volání tak otázku nepřeskočí. Co se od jeho slov v položkách změnilo, ještě neviděl;
+ *   23. 12. 2026: „Vystaví sama a upozornění řekne (Doporučeno)“, {@see ReportsUnseen}). Čte se z uloženého
+ *   konceptu, ne z toho, co změnilo tohle volání: zopakované volání tak otázku nepřeskočí. Co se od jeho slov
+ *   v položkách změnilo, ještě neviděl;
  * - odeslání nezakazuje dohoda „nikdy mu sama nepiš“ ({@see SendingAgreements}).
  *
  * Jestli dohoda opravdu platí a je potvrzená, rozhoduje brána, ne tahle třída.

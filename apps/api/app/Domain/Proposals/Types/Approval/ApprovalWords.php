@@ -6,16 +6,17 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\CarriesMessageText;
-use App\Domain\Proposals\Commands\CarriesWarnings;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\ReportsOutcome;
+use App\Domain\Proposals\Commands\ReportsUnseen;
 use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\WithdrawnBy;
@@ -57,17 +58,6 @@ final readonly class ApprovalWords
     }
 
     /**
-     * Upozornění karty, když je její příkaz nese ({@see CarriesWarnings}). Obsah, který dnešní tvar nepřečte, nic.
-     *
-     * @param  array{DeferredCommand, CommandCall}|null  $stored  příkaz karty a jeho volání
-     * @return list<array<array-key, mixed>>
-     */
-    public function warnings(?array $stored): array
-    {
-        return $stored !== null && $stored[0] instanceof CarriesWarnings ? $stored[0]->warnings($stored[1]->input) : [];
-    }
-
-    /**
      * Jak rozhodnutí dopadlo, jako by to napsal, bez mužského rodu: může to psát i řemeslnice. Ťuknutí
      * na zrušení je jeho rozhodnutí. Karta, o které nerozhodl (Bára si ji vzala zpět, #762, nebo se
      * zavřela sama), jeho zprávou není a tah nespustí.
@@ -105,14 +95,20 @@ final readonly class ApprovalWords
     /**
      * Fakt z výsledku provedení ({@see ReportsOutcome}, #1113): výsledek je v záznamu příkazu, na který odkazuje krok
      * „udělal“ k návrhu. Ten exekutor zapíše jen u úspěšného provedení (`Settlement::stepKind`), neprovedený příkaz
-     * má krok „zahodil“ a nic nedodá; stejně tak příkaz bez záznamu.
+     * má krok „zahodil“ a nic nedodá; stejně tak příkaz bez záznamu. Kartu, kterou vyřídila dohoda, řemeslník neviděl:
+     * za fakt přijde i to, na co ho upozorňovala ({@see ReportsUnseen}).
      */
     private function outcomeNote(Proposal $proposal, ReportsOutcome $command): ?string
     {
         $invocationId = $this->steps->log()->whereKey($this->steps->ofProposal($proposal->id))->value('action_invocation_id');
         $result = is_string($invocationId) ? $this->actions->outcomeOf(Actor::system($proposal->company_id), $invocationId) : null;
 
-        return $result === null ? null : $command->outcomeNote($result);
+        if ($result === null) {
+            return null;
+        }
+        $unseen = $command instanceof ReportsUnseen && Answer::byAgreement($proposal->answer ?? []) ? $command->unseenNote($result) : null;
+
+        return implode(' ', array_filter([$command->outcomeNote($result), $unseen], is_string(...))) ?: null;
     }
 
     /**

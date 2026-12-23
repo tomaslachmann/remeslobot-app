@@ -21,7 +21,6 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\CardPreview\SpokenCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\CarriesWarnings;
 use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
@@ -31,7 +30,7 @@ use App\Domain\Proposals\Commands\IssuesDraftInPlace;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Outcome\IssuedDocumentMessage;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
-use App\Domain\Proposals\Commands\ReportsOutcome;
+use App\Domain\Proposals\Commands\ReportsUnseen;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
@@ -68,7 +67,7 @@ use App\Support\Time\SpokenTime;
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
  * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements CarriesWarnings, ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, ReportsOutcome
+final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, ReportsUnseen
 {
     use IssuesDraftInPlace;
 
@@ -114,6 +113,12 @@ final readonly class IssueInvoiceCommand implements CarriesWarnings, ComposesFac
         OutboundStatus::Withdrawn->value => ' Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.',
     ];
 
+    /**
+     * Upozornění karty, kterou vyřídila dohoda, o už vystavené faktuře: ta se nemění, doplnění platí až pro další.
+     * TODO(#746): text pro model bez evalu.
+     */
+    public const string NO_REGISTRY_ENTRY = 'Chybí na ní údaj o zápisu v rejstříku; platí i tak, pro další faktury ho jde doplnit v údajích firmy.';
+
     private const string FAILED = ' Zákazníkovi neodešla, poslat ji nešlo.';
 
     private const string CODE = 'invalid_payload';
@@ -158,14 +163,6 @@ final readonly class IssueInvoiceCommand implements CarriesWarnings, ComposesFac
         return is_array($input['preview'] ?? null) ? SpokenCardPreview::facts(['payable' => $input['payable'] ?? null, ...$input['preview']]) : [];
     }
 
-    /** Upozornění z náhledu (`preview.warnings`, {@see InvoiceCardInput}): vystavení nebrání, ani dohodou. */
-    public function warnings(array $input): array
-    {
-        $warnings = data_get($input, 'preview.warnings');
-
-        return is_array($warnings) ? array_values(array_filter($warnings, is_array(...))) : [];
-    }
-
     /**
      * „Faktura 2026000001 (Jan Novák) je vystavená na 9 200 Kč se splatností 10. prosince. Odkaz na ni odchází
      * zákazníkovi SMS.“ Číslo, částka a splatnost z vystaveného dokladu, kanál ze zprávy zařazené při vystavení; když
@@ -174,16 +171,32 @@ final readonly class IssueInvoiceCommand implements CarriesWarnings, ComposesFac
      */
     public function outcomeNote(Result $result): ?string
     {
-        $id = $result->data['document_id'] ?? null;
-        $invoice = is_string($id) ? Document::query()->find($id) : null;
+        $invoice = self::issuedInvoice($result);
         $buyer = $invoice?->buyer_snapshot['name'] ?? null;
-        if ($invoice === null || $invoice->state !== Document::ISSUED || ! is_string($buyer)) {
+        if ($invoice === null || ! is_string($buyer)) {
             return null;
         }
         $payment = IssuedPayment::of($invoice);
         $issued = sprintf(self::OUTCOME, $payment->documentNumber, $buyer, SpokenAmount::of($payment->payable, $payment->currency), SpokenTime::date($payment->dueDate));
 
         return $issued.$this->message->note($invoice, new PortalMessageWording(self::SENT, self::UNSENT, self::FAILED, self::HELD));
+    }
+
+    /** Údaj, který na vystavené faktuře chybí (`supplier_snapshot`), ne ten, který chyběl na kartě. */
+    public function unseenNote(Result $result): ?string
+    {
+        $invoice = self::issuedInvoice($result);
+
+        return $invoice !== null && ($invoice->supplier_snapshot['registry_entry'] ?? null) === null ? self::NO_REGISTRY_ENTRY : null;
+    }
+
+    /** Faktura, kterou provedení s výsledkem `$result` vystavilo; `null`, když žádnou. */
+    private static function issuedInvoice(Result $result): ?Document
+    {
+        $id = $result->data['document_id'] ?? null;
+        $invoice = is_string($id) ? Document::query()->find($id) : null;
+
+        return $invoice?->state === Document::ISSUED ? $invoice : null;
     }
 
     public function validate(array $input, SubjectRef $subject): void

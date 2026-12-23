@@ -5,7 +5,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Approvals\ApprovalStreaks;
-use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\InvoiceCard\IssueByAgreement;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
@@ -28,7 +27,6 @@ use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Actions\RunStatement;
@@ -165,18 +163,6 @@ function invoiceByAgreementWithoutRegistryEntry(mixed $test): void
     CompanyActions::run($test->company, new RunStatement('update companies set registry_entry = null where id = ?', [$test->company->id]));
 }
 
-/**
- * Výsledek karty faktury, jak ho má Bára jako data.
- *
- * @return array<string, mixed>
- */
-function invoiceByAgreementOutcome(mixed $test): array
-{
-    $card = ($test->card)();
-
-    return UserContext::run($test->scene->workerId, fn () => CompanyContext::run($test->company->id, fn () => app(CardOutcomes::class)->of([$card->id => $card])))[$card->id];
-}
-
 /** Text výsledku nástroje faktury. */
 function invoiceByAgreementResult(FakeModel $model, int $call = 0): string
 {
@@ -268,7 +254,7 @@ it('co má napřed vidět řemeslník, dohoda nevystaví: karta čeká a telefon
     }],
 ]);
 
-it('upozornění na kartě dohodu nedrží: faktura se vystaví a pošle a výsledek tahu nese upozornění', function () {
+it('upozornění na kartě dohodu nedrží: faktura se vystaví a pošle a věta o výsledku v tomtéž tahu upozornění řekne', function () {
     invoiceByAgreementWithoutRegistryEntry($this);
     ($this->agree)('person', $this->novak);
 
@@ -279,9 +265,21 @@ it('upozornění na kartě dohodu nedrží: faktura se vystaví a pošle a výsl
         ->and(($this->invoices)())->toBe([Document::ISSUED])
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1)
         ->and(($this->card)()->signature_request)->toBeNull()
-        ->and(array_column(invoiceByAgreementOutcome($this)['warnings'] ?? [], 'code'))->toBe(['registry_entry_missing'])
-        // Upozornění dostane tentýž tah, ne až další.
-        ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('registry_entry_missing');
+        ->and(TradesmanTurns::outcomeAnswer($this->scene))->toContain('je vystavená na 12 000 Kč')->toEndWith(IssueInvoiceCommand::NO_REGISTRY_ENTRY)
+        // Dostane ji tentýž tah, ne až další.
+        ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain(IssueInvoiceCommand::NO_REGISTRY_ENTRY);
+});
+
+it('údaj o zápisu doplněný mezi kartou a vystavením: rozhoduje vystavená faktura, ne snímek karty', function () {
+    invoiceByAgreementWithoutRegistryEntry($this);
+    ($this->agree)('person', $this->novak);
+    CardOutcomeWaits::worker(fn () => CompanyActions::run($this->company, new RunStatement("update companies set registry_entry = 'Zapsáno v živnostenském rejstříku.' where id = ?", [$this->company->id])));
+
+    invoiceByAgreementTurn($this);
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(data_get(($this->card)()->payload, 'command.input.preview.warnings.0.code'))->toBe('registry_entry_missing')
+        ->and(TradesmanTurns::outcomeAnswer($this->scene))->toContain('je vystavená na 12 000 Kč')->not->toContain(IssueInvoiceCommand::NO_REGISTRY_ENTRY);
 });
 
 it('upozornění na kartě bez platné dohody: karta čeká jako dřív a po jeho potvrzení ho výsledek neopakuje', function (?string $level) {
@@ -296,7 +294,7 @@ it('upozornění na kartě bez platné dohody: karta čeká jako dřív a po jeh
     ($this->confirm)($card);
 
     expect(($this->invoices)())->toBe([Document::ISSUED])
-        ->and(invoiceByAgreementOutcome($this))->toHaveKey('answer')->not->toHaveKey('warnings');
+        ->and(TradesmanTurns::outcomeAnswer($this->scene))->toContain('je vystavená na 12 000 Kč')->not->toContain(IssueInvoiceCommand::NO_REGISTRY_ENTRY);
 })->with(['žádná dohoda' => [null], 'dohoda „zeptej se“' => [AutonomyKind::ASK]]);
 
 it('„nikdy mu sama nepiš“: faktura počká na řemeslníka a po Face ID se vystaví a pošle', function (array $ban) {

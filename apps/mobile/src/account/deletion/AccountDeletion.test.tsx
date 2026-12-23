@@ -177,6 +177,27 @@ it('v lhůtě řekne den smazání a „Obnovit účet“ otevře kartu bez expo
   expect(onCard).toHaveBeenCalledWith('p-2');
 });
 
+it('na zastaralém pruhu účtu, který už obnovený je, „Obnovit účet“ nic nepošle', async () => {
+  let user = pendingMe as unknown;
+  const { screen, server, onCard } = await strip(() => card('p-2'), () => user);
+
+  user = me;
+  await tap(buttonNamed(screen, texts.restore));
+  await settle();
+
+  expect(posted(server.requests)).toEqual([]);
+  expect(onCard).not.toHaveBeenCalled();
+  expect(textsOf(screen)).toEqual([]);
+});
+
+it('bez signálu „Obnovit účet“ nejde ťuknout', async () => {
+  const { screen } = await strip(() => card('p-2'));
+
+  await act(async () => onlineManager.setOnline(false));
+
+  expect(buttonNamed(screen, texts.restore)?.props.disabled).toBe(true);
+});
+
 it('po lhůtě pruh ukáže, proč obnovit nejde', async () => {
   const { screen, onCard } = await strip(() => ({ status: 422, body: { code: 'account_restore_too_late', message: 'Účet už obnovit nejde, lhůta skončila.' } }));
 

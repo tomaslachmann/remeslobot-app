@@ -90,5 +90,5 @@ export function AccountView({ read, lead, onBack, company, settings, access, dev
 const styles = StyleSheet.create({
   section: { gap: spacing.s, alignItems: 'flex-start' },
   heading: { ...typography.sectionTitle, color: colors.text.ink },
-  footer: { flexDirection: 'row', justifyContent: 'space-between' },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.m },
 });

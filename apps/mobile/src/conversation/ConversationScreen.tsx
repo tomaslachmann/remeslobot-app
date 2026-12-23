@@ -29,6 +29,7 @@ import { useAbsence } from './absence/useAbsence';
 import { useComposer } from './composer/useComposer';
 import { conversationTexts } from './conversationTexts';
 import { useFailuresInView } from './failures/useFailuresInView';
+import { useOpenWhenShown } from './pinned/useOpenWhenShown';
 import { PIN_INSET, usePinnedCard } from './pinned/usePinnedCard';
 import type { RoomOpening } from './proposals/conversationProposals';
 import { issuedDocumentsOf } from './proposals/issued/issuedDocuments';
@@ -147,6 +148,7 @@ function Conversation({ userId, companyId }: Props) {
     Keyboard.dismiss();
     router.navigate({ pathname: '/(app)/companies/[company]/drawer', params: { company: companyId } });
   };
+  const openCardWhenShown = useOpenWhenShown(cardLinks);
   useSentenceAnnouncement(rows, announcedCards, focused);
   // Parťák si ve svém tahu mohl změnit jméno (výběr dvojice): po tahu se načte znovu (#457).
   useAssistantRefresh(endedTurns);
@@ -177,7 +179,7 @@ function Conversation({ userId, companyId }: Props) {
               />
             </View>
           ) : null}
-          <AccountDeletionStrip companyId={companyId} focused={focused} onCard={(id) => cardLinks.has(id) && cardLinks.open(id)} />
+          <AccountDeletionStrip companyId={companyId} focused={focused} onCard={openCardWhenShown} />
           {pages === null ? (
             <View style={styles.center}>
               {loading ? (

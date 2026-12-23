@@ -5,7 +5,7 @@ namespace App\Domain\Exports\Messages;
 use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\People\Roles\RoleAssignment;
@@ -82,7 +82,7 @@ final readonly class PackLink implements MessageLink
     /** Je export hotový balík pro účetní, který jde ještě stáhnout? */
     public static function available(CompanyExport $export): bool
     {
-        return $export->kind === AccountantPack::NAME && $export->state === CompanyExport::READY && ! $export->expired();
+        return $export->kind === ExportKinds::ACCOUNTANT && $export->state === CompanyExport::READY && ! $export->expired();
     }
 
     public static function accountant(Person $person): bool

@@ -6,13 +6,12 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKind;
+use App\Domain\Exports\Kinds\ExportKinds;
+use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
-use DateTimeImmutable;
-use DateTimeZone;
-use IntlDateFormatter;
 use LogicException;
 
 /**
@@ -24,7 +23,7 @@ use LogicException;
  */
 final readonly class AccountantPack implements ExportKind
 {
-    public const string NAME = 'accountant_pack';
+    public const string NAME = ExportKinds::ACCOUNTANT;
 
     /** Kód odmítnutí: v měsíci není co balit. */
     public const string EMPTY_MONTH = 'empty_month';
@@ -46,10 +45,10 @@ final readonly class AccountantPack implements ExportKind
     {
         $first = $month?->firstOfMonth() ?? throw new LogicException('Balík pro účetní je vždy za měsíc.');
         if ($first->compare(Company::current()->today()) > 0) {
-            throw new Rejection(self::FUTURE_MONTH, 'Balík pro účetní za '.self::spoken($first).' připravit nejde, ten měsíc ještě nezačal.');
+            throw new Rejection(self::FUTURE_MONTH, 'Balík pro účetní za '.PackClaim::spoken($first).' připravit nejde, ten měsíc ještě nezačal.');
         }
         if (! PackDocumentsPart::documents($first)->exists() && ! PackCostsPart::costs($first)->exists()) {
-            throw new Rejection(self::EMPTY_MONTH, 'Za '.self::spoken($first).' nejsou žádné vystavené doklady ani náklady, balík pro účetní by byl prázdný.');
+            throw new Rejection(self::EMPTY_MONTH, 'Za '.PackClaim::spoken($first).' nejsou žádné vystavené doklady ani náklady, balík pro účetní by byl prázdný.');
         }
 
         return $first;
@@ -72,14 +71,14 @@ final readonly class AccountantPack implements ExportKind
         $month = self::monthOf($export);
         $requested = CompanyContext::run($export->company_id, fn (): LocalDate => Company::current()->timezone->localDate($export->created_at));
 
-        return 'Balík pro účetní za '.self::spoken($month).' je připravený. Stáhnout si ho můžeš 24 hodin.'
+        return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Stáhnout si ho můžeš 24 hodin.'
             .($requested->compare(self::next($month)) < 0 ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
             .($export->missing > 0 ? ' Něco se do něj nedostalo, seznam je přiložený v balíku.' : '');
     }
 
     public function failedText(CompanyExport $export): string
     {
-        return 'Balík pro účetní za '.self::spoken(self::monthOf($export)).' se nepodařilo připravit. Zkus to prosím znovu.';
+        return 'Balík pro účetní za '.PackClaim::spoken(self::monthOf($export)).' se nepodařilo připravit. Zkus to prosím znovu.';
     }
 
     /** První den měsíce po měsíci `$month`. */
@@ -91,14 +90,5 @@ final readonly class AccountantPack implements ExportKind
     private static function monthOf(CompanyExport $export): LocalDate
     {
         return LocalDate::fromString($export->month ?? throw new LogicException('Balík pro účetní nemá měsíc.'));
-    }
-
-    /** Měsíc s rokem česky („říjen 2026“). */
-    public static function spoken(LocalDate $month): string
-    {
-        $formatter = new IntlDateFormatter('cs_CZ', IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, 'LLLL yyyy');
-        $text = $formatter->format(new DateTimeImmutable((string) $month, new DateTimeZone('UTC')));
-
-        return is_string($text) ? $text : throw new LogicException('Měsíc nejde napsat česky.');
     }
 }

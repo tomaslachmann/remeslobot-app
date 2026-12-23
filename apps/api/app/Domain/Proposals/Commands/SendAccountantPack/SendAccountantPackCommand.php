@@ -33,6 +33,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Karta „Poslat balík pro účetní?“ (#1626, UC-3 story #72): souhlas pošle člověku s rolí účetní e-mail s odkazem na
@@ -130,11 +131,23 @@ final readonly class SendAccountantPackCommand implements ComposesText, LabelsKi
      */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
-        try {
-            return CompanyContext::run($command->companyId, fn (): Result => DB::transaction(fn (): Result => $this->send($actor, $command)));
-        } catch (Rejection $rejection) {
-            return Result::rejected($rejection);
-        }
+        return CompanyContext::run($command->companyId, function () use ($actor, $command): Result {
+            DB::beginTransaction();
+            try {
+                $result = $this->send($actor, $command);
+                DB::commit();
+
+                return $result;
+            } catch (Rejection $rejection) {
+                DB::rollBack();
+
+                return Result::rejected($rejection);
+            } catch (Throwable $failure) {
+                DB::rollBack();
+
+                throw $failure;
+            }
+        });
     }
 
     /** @throws Rejection e-mail nejde zařadit, nebo archiv mezitím zmizel; uložený bod se vrátí */

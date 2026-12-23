@@ -9,7 +9,6 @@ use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Domain\Exports\Parts\Messages\MessagesPart;
 use App\Domain\Exports\Parts\RecordsFile;
-use App\Domain\Files\FileCustomer;
 use App\Domain\Files\Files;
 use App\Domain\Files\ScanStatus;
 use App\Domain\Files\StoredFiles;
@@ -20,6 +19,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Generator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
 use Symfony\Component\Mime\MimeTypes;
@@ -35,8 +35,8 @@ use Symfony\Component\Mime\MimeTypes;
  *
  * PDF, která vytvořil systém, tu nejsou: doklady a nabídky mají vlastní části, předávací protokoly zatím ne (#1622).
  *
- * Soubory vymazaného člověka v exportu nejsou ({@see self::withoutErased()}). Účtenka u jeho zakázky zůstává: je to
- * podklad pro účetní a výmaz ji taky nechává.
+ * Soubory vymazaného člověka v exportu nejsou ({@see self::withoutErased()}). Účtenka nákladu zůstává, ať je u jeho
+ * zakázky, nebo přišla v jeho zprávě: je to podklad pro účetní a výmaz ji u nákladu taky nechává.
  * TODO(#1569): až soubory smaže krok výmazu, filtr odsud zmizí.
  *
  * @phpstan-type UploadedFile array{file_id: string, subject_type: string, subject_id: string, type: string, size: int, state: ScanStatus, created_at: CarbonImmutable}
@@ -78,20 +78,23 @@ final readonly class FilesPart implements ExportPart
     public function write(Actor $system, ExportArchive $archive): void
     {
         $company = $system->companyId ?? throw new LogicException('Export patří firmě.');
-        $records = [];
+        // Soubory se kopírují, jak se výčet čte, takže v paměti je z obojího nejvýš jedna stránka.
+        $archive->addText('files.json', (new RecordsFile($system))->addPages(fn (): Generator => $this->pages($system, $company, $archive))->chunks());
+    }
+
+    /** @return Generator<int, list<array<string, mixed>>> stránky záznamů `files.json`; soubory stránky už v archivu jsou */
+    private function pages(Actor $system, string $company, ExportArchive $archive): Generator
+    {
         $after = null;
         do {
             [$placed, $after] = CompanyContext::run($company, function () use ($after): array {
                 $page = StoredFiles::uploaded($after, RecordsFile::CHUNK);
 
-                return [$this->place(self::withoutErased($page), Company::current()->timezone), $page[RecordsFile::CHUNK - 1]['file_id'] ?? null];
+                return [$this->place($page, Company::current()->timezone), $page[RecordsFile::CHUNK - 1]['file_id'] ?? null];
             });
             // Obsah se kopíruje mimo transakci stránky.
-            foreach ($placed as $file) {
-                $records[] = $this->add($system, $archive, $file);
-            }
+            yield array_map(fn (array $file): array => $this->add($system, $archive, $file), $placed);
         } while ($after !== null);
-        $archive->addText('files.json', (new RecordsFile($system))->addRecords($records)->chunks());
     }
 
     /**
@@ -128,14 +131,21 @@ final readonly class FilesPart implements ExportPart
     }
 
     /**
-     * Ke každému souboru jeho zakázka a cesta v archivu.
+     * Ke každému souboru, který do exportu patří, jeho zakázka a cesta v archivu.
      *
      * @param  list<UploadedFile>  $files
      * @return list<PlacedFile>
      */
     private function place(array $files, Timezone $timezone): array
     {
+        if ($files === []) {
+            return [];
+        }
         $receipts = Cost::query()->whereIn('file_id', array_column($files, 'file_id'))->pluck('job_id', 'file_id');
+        // Účtenka zůstává, i když přišla ve zprávě vymazaného: náklad na ni v `costs.json` dál vede.
+        $kept = $this->withoutErased(array_values(array_filter($files, fn (array $file): bool => ! $receipts->has($file['file_id']))));
+        $keptIds = array_flip(array_column($kept, 'file_id'));
+        $files = array_values(array_filter($files, fn (array $file): bool => $receipts->has($file['file_id']) || isset($keptIds[$file['file_id']])));
         $jobs = [];
         foreach ($files as $file) {
             // Účtenka bez zakázky je režie: její předmět (firma) zakázku taky nemá.
@@ -157,21 +167,18 @@ final readonly class FilesPart implements ExportPart
     /**
      * Soubory bez těch, které patří vymazanému člověku: jeho zakázce, jemu samému a zprávám, které kvůli výmazu vynechává
      * i {@see MessagesPart::withoutErased()} (psal jako kontaktní osoba do místnosti někoho jiného). Předmět, který už
-     * ve firmě není, je zpráva smazaná výmazem.
+     * ve firmě není, je zpráva smazaná výmazem; neznámý druh předmětu je chyba celé části, ne tiché vynechání.
      *
      * @param  list<UploadedFile>  $files
      * @return list<UploadedFile>
      */
-    private static function withoutErased(array $files): array
+    private function withoutErased(array $files): array
     {
-        if ($files === []) {
-            return [];
-        }
         $customers = [];
         $gone = [];
         foreach ($files as $file) {
             try {
-                $customers[$file['file_id']] = FileCustomer::ofSubject($file['subject_type'], $file['subject_id']);
+                $customers[$file['file_id']] = $this->subjects->get($file['subject_type'])->customerId($file['subject_id']);
             } catch (ModelNotFoundException) {
                 $gone[$file['file_id']] = true;
             }

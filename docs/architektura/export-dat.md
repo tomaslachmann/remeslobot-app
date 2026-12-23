@@ -45,6 +45,6 @@ Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, nabídky, platb
 - **Paměť o řemeslníkovi ve firmě s víc členy:** slyší ji jen on sám (rozhodnutí z 10. 11. 2026) a archiv si stáhne kterýkoli člen. Ve firmě s jediným aktivním členem v exportu je, a jen ta o něm: paměť o tom, kdo už aktivním členem není, archiv nenese, i když ji databáze drží. Rozhoduje stav při skládání: archiv složený, dokud byl člen sám, si do konce jeho platnosti (24 hodin) stáhne i kolega přidaný mezitím.
 - **Starší znění paměti**, které nahradila oprava: jen kostra bez textu, stejně jako zapomenutá paměť. Text vyprázdní už dotaz (`HeldMemories::forExport()`).
 - **Záznamy, které export zatím nemá:** zápisník, předávací protokoly a údaje samotné firmy (přidá je další díl #1622). „Odnes si všechno“ tedy zatím nejsou všechna data firmy.
-- **Soubory vymazaného člověka:** nahrané k jeho zakázce, k němu, v jeho zprávách a v odpovědích na ně, ani PDF jeho nabídek. Výmaz je z databáze a úložiště zatím nemaže (#1569), proto je vynechá sama část, i z `files.json`. Účtenka nákladu u jeho zakázky zůstává jako podklad pro účetní.
+- **Soubory vymazaného člověka:** nahrané k jeho zakázce, k němu, v jeho zprávách a v odpovědích na ně, ani PDF jeho nabídek. Výmaz je z databáze a úložiště zatím nemaže (#1569), proto je vynechá sama část, i z `files.json`. Účtenka nákladu zůstává jako podklad pro účetní, i když je u jeho zakázky nebo přišla v jeho zprávě.
 - PDF předávacích protokolů (#1622, s protokoly).
 - Rozhovor řemeslníka s Bárou v aplikaci.

@@ -49,7 +49,10 @@ uses(CleanDatabase::class);
  * | obsah v úložišti chybí | ve výčtu, ostatní soubory v archivu jsou |
  * | název zakázky s lomítky, tečkami a rozloženou diakritikou | bezpečná složka v NFC, dvě zakázky téhož názvu mají dvě |
  * | vymazaný člověk | soubory jeho zakázky, jeho zpráv i PDF nabídek chybí, účtenka zůstává |
- * | cizí firma | nic |
+ * | účtenka ze zprávy vymazaného | zůstává, náklad na ni vede |
+ * | nedokončené nahrání | nikde |
+ * | neznámý druh předmětu | část selže, soubor nezmizí potichu |
+ * | cizí firma | nic, ani PDF nabídek |
  * | víc souborů než stránka | každý jednou |
  * | odeslaná nabídka | PDF každé odeslané verze; verze bez PDF je ve výčtu, koncept ne |
  */
@@ -213,21 +216,37 @@ it('vymazaný člověk: soubory jeho zakázky, jeho zpráv ani jeho samého v ex
     uploadedFile($this->company, 'vlastni', 'message', (string) $own->messageId);
     $staying = [uploadedFile($this->company, 'maly', 'message', (string) $keptMessage->messageId), $receipt = uploadedFile($this->company, 'uctenka')];
     receiptCost($this->company, $receipt, $job);
-    expect(fileRecords(archiveOf($this->company, FilesPart::class)))->toHaveCount(6);
+    $staying[] = $sentReceipt = uploadedFile($this->company, 'uctenka ze zpravy', 'message', (string) $own->messageId);
+    receiptCost($this->company, $sentReceipt, null);
+    expect(fileRecords(archiveOf($this->company, FilesPart::class)))->toHaveCount(7);
 
     expect(CompanyActions::run($this->company, new ErasePerson($this->customer), actor: Rules::tradesman($this->company))->ok())->toBeTrue();
 
     $entries = archiveOf($this->company, FilesPart::class);
     expect(array_keys(fileRecords($entries)))->toEqualCanonicalizing($staying)
-        ->and($entries)->toHaveCount(3)->and(implode(' ', array_keys($entries)))->not->toContain('Horákov');
+        ->and($entries)->toHaveCount(4)->and(implode(' ', array_keys($entries)))->not->toContain('Horákov');
 });
 
 it('cizí firma: její soubory v exportu nejsou', function () {
     $foreign = Companies::create('Novák instalace');
     uploadedFile($foreign, 'cizi');
+    expect(Quotes::run($foreign, SendQuote::direct(Quotes::create($foreign), 1))->ok())->toBeTrue();
 
     expect(fileRecords(archiveOf($foreign, FilesPart::class)))->toHaveCount(1)
-        ->and(archiveOf($this->company, FilesPart::class))->toBe(['files.json' => "[]\n"]);
+        ->and(archiveOf($this->company, FilesPart::class))->toBe(['files.json' => "[]\n"])
+        ->and(array_keys(archiveOf($foreign, QuotePdfsPart::class)))->toBe(['missing.txt'])
+        ->and(array_keys(archiveOf($this->company, QuotePdfsPart::class)))->toBe(['empty.txt']);
+});
+
+it('nedokončené nahrání v exportu není; soubor neznámého druhu předmětu část zastaví', function () {
+    $file = uploadedFile($this->company, 'foto');
+    $row = (array) CompanyContext::run($this->company->id, fn () => DB::table('files')->where('id', $file)->first());
+    $copy = fn (array $values) => CompanyActions::run($this->company, new InsertRow('files', [...$row, 'id' => (string) Str::uuid7(), 'subject_id' => (string) Str::uuid7(), ...$values]));
+    $copy(['announced' => false]);
+    expect(array_keys(fileRecords(archiveOf($this->company, FilesPart::class))))->toBe([$row['id']]);
+
+    $copy(['subject_type' => 'unknown']);
+    expect(fn () => archiveOf($this->company, FilesPart::class))->toThrow(LogicException::class);
 });
 
 it('víc souborů, než je stránka: každý v archivu právě jednou', function () {

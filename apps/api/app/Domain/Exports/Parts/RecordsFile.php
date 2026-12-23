@@ -57,14 +57,16 @@ final class RecordsFile
     }
 
     /**
-     * Připojí záznamy, které část složila sama (výčet souborů, #1622).
+     * Připojí záznamy, které část skládá sama po dávkách (výčet souborů, #1622); čtou se až při zápisu souboru.
      *
-     * @param  list<array<string, mixed>>  $records
+     * @param  Closure(): iterable<list<array<string, mixed>>>  $pages
      */
-    public function addRecords(array $records): self
+    public function addPages(Closure $pages): self
     {
-        $this->sources[] = function () use ($records): Generator {
-            yield array_map(self::encode(...), $records);
+        $this->sources[] = function () use ($pages): Generator {
+            foreach ($pages() as $page) {
+                yield array_map(self::encode(...), $page);
+            }
         };
 
         return $this;

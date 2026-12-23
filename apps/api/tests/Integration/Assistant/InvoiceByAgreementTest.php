@@ -5,6 +5,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Approvals\ApprovalStreaks;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\InvoiceCard\IssueByAgreement;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
@@ -27,6 +28,7 @@ use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\InsertRow;
 use Tests\Support\Actions\RunStatement;
@@ -64,7 +66,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | dohoda odvolaná mezi souhlasem a vystavením | nic se nevystaví, výsledek „nešlo to“ |
  * | karta čekala už před dohodou, Bára ji založí znovu | tutéž kartu vyřídí dohoda |
  * | „jen připrav“; Bára `intent` nepošle; pokyn v jeho zprávě není | karta čeká na podpis a telefon ho nabídne |
- * | upozornění na kartě, nerozhodnutá účtenka, nákupní cena s nejasnou DPH | karta čeká, výsledek řekne proč |
+ * | upozornění na kartě (zakladatel 23. 12. 2026: „Vystaví sama a upozornění řekne (Doporučeno)“) | faktura vystavená a poslaná, výsledek nese upozornění; bez dohody karta čeká a po jeho potvrzení ho výsledek neopakuje |
+ * | nerozhodnutá účtenka, nákupní cena s nejasnou DPH | karta čeká, výsledek řekne proč |
  * | „nikdy mu sama nepiš“ (zakladatel 22. 12. 2026: „Počkat na mě (Doporučeno)“) | karta čeká, výsledek řekne proč; po Face ID se faktura vystaví a pošle |
  * | „na zprávy se mě nejdřív zeptej“ u Nováka i pro firmu (zakladatel 22. 12. 2026: „Poslat hned (Doporučeno)“) | faktura vystavená a poslaná hned |
  * | koncept se napřed připraví a doplní v témže tahu | odejde jedna faktura se vším |
@@ -156,6 +159,24 @@ function invoiceByAgreementReceipt(mixed $test): string
     return $cost;
 }
 
+/** Firma bez zápisu v rejstříku: karta faktury nese upozornění `registry_entry_missing`. */
+function invoiceByAgreementWithoutRegistryEntry(mixed $test): void
+{
+    CompanyActions::run($test->company, new RunStatement('update companies set registry_entry = null where id = ?', [$test->company->id]));
+}
+
+/**
+ * Výsledek karty faktury, jak ho má Bára jako data.
+ *
+ * @return array<string, mixed>
+ */
+function invoiceByAgreementOutcome(mixed $test): array
+{
+    $card = ($test->card)();
+
+    return UserContext::run($test->scene->workerId, fn () => CompanyContext::run($test->company->id, fn () => app(CardOutcomes::class)->of([$card->id => $card])))[$card->id];
+}
+
 /** Text výsledku nástroje faktury. */
 function invoiceByAgreementResult(FakeModel $model, int $call = 0): string
 {
@@ -228,11 +249,6 @@ it('co má napřed vidět řemeslník, dohoda nevystaví: karta čeká a telefon
     '„jen připrav“' => [null, ['intent' => IssueByAgreement::PREPARE, 'said' => null]],
     'pokyn ve zprávě není' => [IssueByAgreement::NOT_HIS_WORDS, ['said' => 'Pošli to zákazníkovi']],
     'pokyn chybí' => [IssueByAgreement::NOT_HIS_WORDS, ['said' => null]],
-    'upozornění na kartě' => [IssueByAgreement::WARNING, [], function (mixed $test): array {
-        CompanyActions::run($test->company, new RunStatement('update companies set registry_entry = null where id = ?', [$test->company->id]));
-
-        return [];
-    }],
     'nerozhodnutá účtenka' => [IssueByAgreement::RECEIPTS_UNDECIDED, [], function (mixed $test): array {
         invoiceByAgreementReceipt($test);
 
@@ -251,6 +267,37 @@ it('co má napřed vidět řemeslník, dohoda nevystaví: karta čeká a telefon
         return [];
     }],
 ]);
+
+it('upozornění na kartě dohodu nedrží: faktura se vystaví a pošle a výsledek tahu nese upozornění', function () {
+    invoiceByAgreementWithoutRegistryEntry($this);
+    ($this->agree)('person', $this->novak);
+
+    $model = invoiceByAgreementTurn($this);
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+
+    expect(invoiceByAgreementResult($model))->toStartWith(CardByAgreement::REPORTED)
+        ->and(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1)
+        ->and(($this->card)()->signature_request)->toBeNull()
+        ->and(array_column(invoiceByAgreementOutcome($this)['warnings'] ?? [], 'code'))->toBe(['registry_entry_missing'])
+        // Upozornění dostane tentýž tah, ne až další.
+        ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('registry_entry_missing');
+});
+
+it('upozornění na kartě bez platné dohody: karta čeká jako dřív a po jeho potvrzení ho výsledek neopakuje', function (?string $level) {
+    invoiceByAgreementWithoutRegistryEntry($this);
+    $level === null ? null : ($this->agree)('person', $this->novak, $level);
+
+    invoiceByAgreementTurn($this);
+    $card = ($this->card)();
+    expect(($this->invoices)())->toBe([Document::DRAFT])
+        ->and(InvoiceMessages::sent($this->company))->toBe([])
+        ->and([$card->status, $card->signature_request === null])->toBe([ProposalStatus::Pending, false]);
+    ($this->confirm)($card);
+
+    expect(($this->invoices)())->toBe([Document::ISSUED])
+        ->and(invoiceByAgreementOutcome($this))->toHaveKey('answer')->not->toHaveKey('warnings');
+})->with(['žádná dohoda' => [null], 'dohoda „zeptej se“' => [AutonomyKind::ASK]]);
 
 it('„nikdy mu sama nepiš“: faktura počká na řemeslníka a po Face ID se vystaví a pošle', function (array $ban) {
     ($this->agree)('person', $this->novak);

@@ -21,6 +21,7 @@ use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Proposals\CardPreview\SpokenCardPreview;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CarriesWarnings;
 use App\Domain\Proposals\Commands\ComposesFacts;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ExplainsMissingAggregate;
@@ -67,7 +68,7 @@ use App\Support\Time\SpokenTime;
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
  * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, ReportsOutcome
+final readonly class IssueInvoiceCommand implements CarriesWarnings, ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, ReportsOutcome
 {
     use IssuesDraftInPlace;
 
@@ -155,6 +156,14 @@ final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissi
     public function composedFacts(array $input): array
     {
         return is_array($input['preview'] ?? null) ? SpokenCardPreview::facts(['payable' => $input['payable'] ?? null, ...$input['preview']]) : [];
+    }
+
+    /** Upozornění z náhledu (`preview.warnings`, {@see InvoiceCardInput}): vystavení nebrání, ani dohodou. */
+    public function warnings(array $input): array
+    {
+        $warnings = data_get($input, 'preview.warnings');
+
+        return is_array($warnings) ? array_values(array_filter($warnings, is_array(...))) : [];
     }
 
     /**

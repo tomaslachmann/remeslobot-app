@@ -11,6 +11,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Events\DocumentDraftRevised;
 use App\Domain\Events\EventLog;
+use App\Domain\Proposals\Commands\CarriesWarnings;
 use App\Domain\Proposals\Commands\IssueInvoice\SendingAgreements;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
@@ -21,7 +22,8 @@ use Carbon\CarbonImmutable;
  * proto platí dohromady:
  * - model řekl, že se má vystavit teď ({@see self::ISSUE}); bez toho se jen připravuje;
  * - řekl to řemeslník v tomhle tahu ({@see HisWordsInTurn}) a z týchž slov se ještě nic nevystavilo;
- * - nezbývá nic, na co se ho Bára má zeptat nebo upozornit. Čte se z uloženého konceptu, ne z toho, co změnilo tohle
+ * - nezbývá nic, na co se ho Bára má zeptat. Upozornění karty dohodu nedrží, Bára ho řekne s výsledkem (zakladatel
+ *   23. 12. 2026: „Vystaví sama a upozornění řekne (Doporučeno)“, {@see CarriesWarnings}). Čte se z uloženého konceptu, ne z toho, co změnilo tohle
  *   volání: zopakované volání tak otázku nepřeskočí. Co se od jeho slov v položkách změnilo, ještě neviděl;
  * - odeslání nezakazuje dohoda „nikdy mu sama nepiš“ ({@see SendingAgreements}).
  *
@@ -37,8 +39,6 @@ final readonly class IssueByAgreement
     public const string HELD = ' Dohodu, že faktury vystavuješ sama, máte, tahle ale čeká na jeho souhlas: %s.';
 
     public const string NOT_HIS_WORDS = 'v téhle zprávě doslova neřekl, ať ji vystavíš';
-
-    public const string WARNING = 'karta nese upozornění, které ještě neslyšel';
 
     public const string ALREADY_ISSUED = 'z těchhle jeho slov už se zákazníkovi jedna faktura vystavila';
 
@@ -88,7 +88,6 @@ final readonly class IssueByAgreement
             $draft = Document::query()->findOrFail($documentId);
 
             return match (true) {
-                data_get($card, 'preview.warnings') !== [] => self::WARNING,
                 self::issuedSince($draft, $heard['at']) => self::ALREADY_ISSUED,
                 $this->linesChangedSince($draft, $heard['at']) => self::LINES_CHANGED,
                 PurchasePricedLines::sentence(DraftLines::of($draft)) !== '' => self::PRICE_UNCLEAR,

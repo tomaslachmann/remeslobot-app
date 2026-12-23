@@ -2,7 +2,9 @@
 
 namespace App\Domain\Proposals\Types;
 
+use App\Domain\Proposals\Commands\CarriesWarnings;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 
 /**
  * Znění karty pro model, jak ho Bára napsala (#1158, review #1177 S1-2): jediné místo pro výtah výsledku karty
@@ -55,6 +57,21 @@ final readonly class ProposalWording
         $type = $this->types->find($proposal->type);
 
         return $type instanceof WordedFromData ? $type->factsFromData($proposal) ?? [] : [];
+    }
+
+    /**
+     * Upozornění karty, která se provedla podle dohody ({@see Answer::byAgreement()}): řemeslník kartu neviděl, takže mu je
+     * řekne Bára s výsledkem. U karty, kterou vyřídil sám nebo se neprovedla, nic.
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    public function unseenWarnings(Proposal $proposal): array
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof CarriesWarnings && $proposal->outcome === SettlementOutcome::Approved && Answer::byAgreement($proposal->answer ?? [])
+            ? $type->warnings($proposal->payload)
+            : [];
     }
 
     /**

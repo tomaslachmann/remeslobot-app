@@ -6,6 +6,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\CarriesMessageText;
+use App\Domain\Proposals\Commands\CarriesWarnings;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -53,6 +54,17 @@ final readonly class ApprovalWords
     public function messageText(?array $stored): ?string
     {
         return $stored !== null && $stored[0] instanceof CarriesMessageText ? $stored[0]->messageText($stored[1]->input) : null;
+    }
+
+    /**
+     * Upozornění karty, když je její příkaz nese ({@see CarriesWarnings}). Obsah, který dnešní tvar nepřečte, nic.
+     *
+     * @param  array{DeferredCommand, CommandCall}|null  $stored  příkaz karty a jeho volání
+     * @return list<array<array-key, mixed>>
+     */
+    public function warnings(?array $stored): array
+    {
+        return $stored !== null && $stored[0] instanceof CarriesWarnings ? $stored[0]->warnings($stored[1]->input) : [];
     }
 
     /**

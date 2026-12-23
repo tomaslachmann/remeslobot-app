@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Types\Approval;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\CarriesMessageText;
+use App\Domain\Proposals\Commands\CarriesWarnings;
 use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -45,7 +46,7 @@ use App\Domain\Proposals\Types\WordedFromData;
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
  * Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
  */
-final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, SupersedableType, WordedFromData
+final readonly class ApprovalType implements CarriesMessageText, CarriesWarnings, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, SupersedableType, WordedFromData
 {
     public const string NAME = 'approval';
 
@@ -244,6 +245,11 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     public function messageText(array $input): ?string
     {
         return $this->words->messageText($this->stored($input));
+    }
+
+    public function warnings(array $input): array
+    {
+        return $this->words->warnings($this->stored($input));
     }
 
     public function spokenAnswer(Proposal $proposal): ?string

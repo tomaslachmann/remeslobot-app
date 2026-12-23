@@ -3,12 +3,10 @@
 namespace App\Domain\Files\Reading;
 
 use RuntimeException;
-use Symfony\Component\Process\Exception\ProcessTimedOutException;
-use Symfony\Component\Process\Process;
 
 /**
  * Nástroj, který čte cizí (nedůvěryhodný) soubor (#2284): běží ve vlastním procesu s mezí času, paměti a délky výstupu
- * a s prázdným prostředím (`env -i`), takže nevidí klíče aplikace. Argumenty jsou pole, žádný shell.
+ * a s prázdným prostředím (`env -i`), takže nevidí klíče aplikace. Argumenty jsou pole, žádný shell; chybový výstup se zahazuje.
  */
 final class ReaderProcess
 {
@@ -51,29 +49,57 @@ final class ReaderProcess
      */
     public static function output(array $command, int $addressSpace = self::MEMORY_BYTES, float $timeout = self::TIMEOUT): ?string
     {
-        $process = new Process([
+        $process = proc_open([
             'env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'LANG=C.UTF-8', 'HOME=/nonexistent',
             'prlimit', '--as='.$addressSpace, '--', ...$command,
-        ], timeout: $timeout);
-        $output = '';
-        try {
-            $process->start();
-            foreach ($process->getIterator(Process::ITER_SKIP_ERR) as $chunk) {
-                $output .= $chunk;
-                if (strlen($output) > self::OUTPUT_BYTES) {
-                    $process->stop(0);
-
-                    return $output;
-                }
-            }
-            $process->wait();
-        } catch (ProcessTimedOutException) {
-            return null;
+        ], [['file', '/dev/null', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        if ($process === false) {
+            throw new RuntimeException('Nástroj '.$command[0].' nejde spustit.');
         }
-        if ($process->getExitCode() === self::NOT_FOUND) {
+        try {
+            $output = self::bounded($pipes[1], $deadline = microtime(true) + $timeout);
+            if ($output === null || strlen($output) > self::OUTPUT_BYTES) {
+                return $output;
+            }
+            // Výstup skončil, proces může ještě chvíli dobíhat.
+            while (($status = proc_get_status($process))['running'] && microtime(true) < $deadline) {
+                usleep(5_000);
+            }
+        } finally {
+            // Doběhlému procesu signál nic neudělá, zastavený na sebe nenechá čekat.
+            proc_terminate($process, 9);
+            fclose($pipes[1]);
+            proc_close($process);
+        }
+        if ($status['exitcode'] === self::NOT_FOUND) {
             throw new RuntimeException('Nástroj '.$command[0].' nebo prlimit v prostředí chybí.');
         }
 
-        return $process->isSuccessful() ? $output : null;
+        return ! $status['running'] && $status['exitcode'] === 0 ? $output : null;
+    }
+
+    /**
+     * Výstup do konce, nebo kousek za {@see self::OUTPUT_BYTES}; `null` po čase `$deadline`. Čte po kusech sám: Symfony
+     * Process vybírá rouru, dokud v ní něco je, takže by rychlý nástroj zaplnil paměť workeru dřív, než se mez zkontroluje.
+     *
+     * @param  resource  $pipe
+     */
+    private static function bounded(mixed $pipe, float $deadline): ?string
+    {
+        stream_set_blocking($pipe, false);
+        $output = '';
+        while (strlen($output) <= self::OUTPUT_BYTES && ! feof($pipe)) {
+            $left = $deadline - microtime(true);
+            if ($left <= 0) {
+                return null;
+            }
+            $ready = [$pipe];
+            $none = null;
+            if (stream_select($ready, $none, $none, (int) $left, (int) (fmod($left, 1) * 1_000_000)) > 0) {
+                $output .= (string) fread($pipe, 65_536);
+            }
+        }
+
+        return $output;
     }
 }

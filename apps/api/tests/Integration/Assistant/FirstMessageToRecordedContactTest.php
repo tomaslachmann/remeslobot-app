@@ -85,7 +85,7 @@ function firstSpoken(string $local): string
  */
 function firstTurn(mixed $test, string $tool, array $input, string $text, bool $checked = true): array
 {
-    $call = fn () => Reply::withToolCall($tool, ['appointment_id' => $test->agreedId, ...$input, ...($checked ? ['claims' => TradesmanTurns::saidClaims($test->scene)] : [])], id: 'call_first');
+    $call = fn () => Reply::withToolCall($tool, ['appointment_id' => $test->agreedId, ...$input], id: 'call_first');
     $model = TradesmanTurns::ask($test->scene, $text, [$call, ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Hotovo.')]);
     [[$result, $error]] = ReplyTurns::results($model);
     Turns::drainEvents();

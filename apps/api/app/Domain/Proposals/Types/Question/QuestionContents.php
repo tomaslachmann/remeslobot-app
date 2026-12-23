@@ -48,7 +48,7 @@ final class QuestionContents extends NamedRegistry
      */
     public function closesInConversation(array $payload): bool
     {
-        return $this->tryOf($payload)?->closesInConversation() === true;
+        return $this->tryOf($payload)?->closesInConversation($payload) === true;
     }
 
     protected function kind(): string

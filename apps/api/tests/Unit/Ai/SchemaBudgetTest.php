@@ -37,7 +37,7 @@ function strictTool(string $name, array $properties = ['text' => ['type' => 'str
  */
 function strictTools(int $count): array
 {
-    return array_map(fn (int $i) => strictTool("nastroj_{$i}"), range(1, $count));
+    return array_map(fn (int $i) => strictTool("tool_{$i}"), range(1, $count));
 }
 
 /**
@@ -49,7 +49,7 @@ function nullableProperties(int $count): array
 {
     $properties = [];
     foreach (range(1, $count) as $i) {
-        $properties["pole_{$i}"] = $i % 2 === 0 ? ['type' => ['string', 'null']] : ['anyOf' => [['type' => 'integer'], ['type' => 'null']]];
+        $properties["field_{$i}"] = $i % 2 === 0 ? ['type' => ['string', 'null']] : ['anyOf' => [['type' => 'integer'], ['type' => 'null']]];
     }
 
     return $properties;
@@ -68,11 +68,11 @@ it('selže nad 12 strict nástroji', function () {
 it('selže na prvním volitelném parametru, i hluboko ve schématu', function (array $properties, array $optional) {
     expect(SchemaBudget::of([strictTool('propose_invoice', $properties, $optional)])->violations())->toBe(['1 volitelných parametrů, nejvýš 0']);
 })->with([
-    'na nejvyšší úrovni' => [['text' => ['type' => 'string'], 'poznamka' => ['type' => 'string']], ['poznamka']],
-    'v položce pole' => [['radky' => ['type' => 'array', 'items' => [
+    'na nejvyšší úrovni' => [['text' => ['type' => 'string'], 'note' => ['type' => 'string']], ['note']],
+    'v položce pole' => [['lines' => ['type' => 'array', 'items' => [
         'type' => 'object',
-        'properties' => ['mnozstvi' => ['type' => 'number'], 'jednotka' => ['type' => 'string']],
-        'required' => ['mnozstvi'],
+        'properties' => ['quantity' => ['type' => 'number'], 'unit' => ['type' => 'string']],
+        'required' => ['quantity'],
         'additionalProperties' => false,
     ]]], []],
 ]);
@@ -80,13 +80,13 @@ it('selže na prvním volitelném parametru, i hluboko ve schématu', function (
 it('selže nad 10 union parametry; nullable pole i anyOf se počítají napříč strict nástroji a schématem odpovědi', function () {
     $output = new OutputSchema('delta', (string) json_encode([
         'type' => 'object',
-        'properties' => ['zmeny' => ['type' => 'array', 'items' => [
+        'properties' => ['changes' => ['type' => 'array', 'items' => [
             'type' => 'object',
-            'properties' => ['hodnota' => ['anyOf' => [['type' => 'string'], ['type' => 'number']]]],
-            'required' => ['hodnota'],
+            'properties' => ['value' => ['anyOf' => [['type' => 'string'], ['type' => 'number']]]],
+            'required' => ['value'],
             'additionalProperties' => false,
         ]]],
-        'required' => ['zmeny'],
+        'required' => ['changes'],
         'additionalProperties' => false,
     ]));
     $budget = SchemaBudget::of([strictTool('a', nullableProperties(6)), strictTool('b', nullableProperties(4))], $output);
@@ -100,7 +100,7 @@ it('strop velikosti strict schémat: podschémata a hodnoty výčtů napříč n
     $fields = function (int $count, string $description): array {
         $properties = [];
         for ($i = 1; $i <= $count; $i++) {
-            $properties["pole_{$i}"] = ['type' => 'string', 'enum' => ['a', 'b'], 'description' => $description];
+            $properties["field_{$i}"] = ['type' => 'string', 'enum' => ['a', 'b'], 'description' => $description];
         }
 
         return $properties;
@@ -116,8 +116,8 @@ it('strop velikosti strict schémat: podschémata a hodnoty výčtů napříč n
 });
 
 it('odhad velikosti počítá i typ navíc v poli; klíčová slova, která odhad nezná, strict schéma mít nesmí, nestrict ano (review #1389 L4)', function () {
-    $nullable = SchemaBudget::of([strictTool('a', ['pole' => ['type' => ['string', 'null']]])]);
-    $plain = SchemaBudget::of([strictTool('a', ['pole' => ['type' => 'string']])]);
+    $nullable = SchemaBudget::of([strictTool('a', ['field' => ['type' => ['string', 'null']]])]);
+    $plain = SchemaBudget::of([strictTool('a', ['field' => ['type' => 'string']])]);
     $keywords = fn (bool $strict) => SchemaBudget::of([strictTool('a', [
         'text' => ['type' => 'string', 'maxLength' => 10, 'format' => 'date-time'],
         'list' => ['type' => 'array', 'minItems' => 1, 'items' => ['type' => 'string', 'pattern' => '^a$']],
@@ -131,8 +131,9 @@ it('odhad velikosti počítá i typ navíc v poli; klíčová slova, která odha
 });
 
 // 86 ověřeno živě 16. 12. 2026 v PR #2041; 87 přidává druh tvrzení invoice_lines (#635), živé volání je podmínkou sloučení PR #2099.
-it('strop odpovídá zákaznickému tahu se sdílenou větví tvrzení včetně invoice_lines (#635)', function () {
-    expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(87);
+// 88 přidává téma payment ve výčtu topic_kind tvrzení handoff (#1522), živé volání je podmínkou sloučení PR #2218.
+it('strop odpovídá zákaznickému tahu se sdílenou větví tvrzení včetně invoice_lines (#635) a s tématem payment (#1522)', function () {
+    expect(SchemaBudget::MAX_SCHEMA_SIZE)->toBe(88);
 });
 
 it('nestrict nástroje do rozpočtu nepatří', function () {

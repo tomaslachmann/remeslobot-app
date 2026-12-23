@@ -2,13 +2,14 @@
 
 namespace App\Domain\Assistant\ToolMemory;
 
+use App\Domain\Assistant\PersonErasure\EraseTurnLog;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Plošné smazání paměti nástrojů firmy (CONTEXT: Paměť nástrojů, #1663, ADR 0040). Paměť je kopie textu výsledků a
  * vazbu na člověka ani na věc nemá, text se nečte (ADR 0041), proto se nemaže cíleně: po „zapomeň“ (`forget_memory`) a
- * při výmazu údajů zákazníka (TODO(#296): krok výmazu zavolá {@see company()}) se smaže celá paměť firmy a Bára si
+ * při výmazu údajů zákazníka (job {@see EraseTurnLog} po výmazu, #298) se smaže celá paměť firmy a Bára si
  * věci v dalším tahu jednou dohledá znovu. Maže se hned, ne doběhnutím retence.
  *
  * Maže retenční role ({@see Connections::RETENTION}, obchází RLS, proto firma výslovně): aplikace na tabulce DELETE

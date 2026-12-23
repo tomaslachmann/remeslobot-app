@@ -13,6 +13,9 @@ use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\ErasureSteps;
+use App\Domain\People\Erasure\LocksBeforeErasure;
+use App\Domain\People\ErasureLedger\ErasureLedger;
+use App\Domain\People\ErasureLedger\RepeatErasures;
 use App\Domain\People\Events\PersonErased;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
@@ -33,7 +36,8 @@ use Carbon\CarbonImmutable;
  * v jedné transakci, odmítnutí kroku vrátí celý výmaz.
  *
  * Zámky: identifikátory, člověk `FOR UPDATE` (čeká i na souběžné vložení, které na něj odkazuje cizím klíčem), pak
- * sloučení do něj v pořadí podle ID; vlastní zámky berou kroky až po nich. Zápis, který na člověka čekal, se odmítne
+ * sloučení do něj v pořadí podle ID; pak zámky kroků, které musí jít před ostatními
+ * ({@see LocksBeforeErasure}); zbylé zámky berou kroky samy. Zápis, který na člověka čekal, se odmítne
  * kódem `person_erased` ({@see UnmergedPerson}). Opakovaný výmaz nic nezmění (`erased: false`).
  *
  * Provede ho řemeslník (kartou #1568) nebo systém; parťák ho jen navrhne a zákazník nikdy. Odmítnutí:
@@ -42,7 +46,11 @@ use Carbon\CarbonImmutable;
  * Musí běžet mimo `UserContext` jednoho člena, jako v exekutoru schválených karet: krok kontaktů prochází všechny členy
  * firmy a na data kolegy by nedosáhl, takže by skončil výjimkou a nevymazalo by se nic.
  *
- * TODO(#296): krok návrhů (díl C). Do té doby akci nic nevolá.
+ * ID vymazaného i sloučených zapíše do {@see ErasureLedger}, aby šel výmaz zopakovat po obnově ze zálohy
+ * ({@see RepeatErasures}).
+ *
+ * Návrhy člověka stáhne a vyprázdní krok návrhů (`ProposalsErasureStep`, díl C). Akci zatím volá jen opakování po
+ * obnově ze zálohy: kartu výmazu přidá #1568.
  */
 final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {
@@ -71,7 +79,13 @@ final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCusto
         $merged = Person::query()->whereKey(PersonMerge::mergedInto($person->id))->orderBy('id')->lockForUpdate()->get()->all();
         $personIds = [$person->id, ...array_values(array_map(fn (Person $from) => $from->id, $merged))];
 
-        foreach (app(ErasureSteps::class)->all() as $step) {
+        $steps = app(ErasureSteps::class)->all();
+        foreach ($steps as $step) {
+            if ($step instanceof LocksBeforeErasure) {
+                $step->lock($context, $personIds);
+            }
+        }
+        foreach ($steps as $step) {
             $step->erase($context, $person, $personIds);
         }
 
@@ -83,6 +97,7 @@ final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCusto
             $erased->erase($now);
             AggregateVersion::advance($erased, $erased->version);
         }
+        ErasureLedger::record($person->company_id, $personIds, $now);
         $context->record(PersonErased::class, $person->id);
 
         return ['person_id' => $person->id, 'erased' => true, 'version' => $person->version];

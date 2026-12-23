@@ -3,7 +3,10 @@
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Notebook\Reminders\SendReminders;
+use App\Domain\People\ErasureLedger\ErasureLedgerCopy;
+use App\Domain\People\ErasureLedger\RepeatErasures;
 use App\Domain\Push\NextStop\SyncNextStops;
+use App\Support\Logging\ThrottledAlert;
 use App\Support\Time\DatabaseHolidayCalendar;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -32,6 +35,10 @@ Artisan::command('holidays:check-coverage', function (DatabaseHolidayCalendar $c
 })->purpose('Nahlásí, když tabulka svátků nepokrývá letošek a dva další roky');
 
 Schedule::command('holidays:check-coverage')->daily();
+
+// Nová živnost se znovu dohledá v registru a nabídne převzetí údajů kartou (#209); jednou denně stačí, registr
+// nový subjekt zapisuje v řádu dnů. Čas je mimo špičku a mimo celou hodinu.
+Schedule::command('companies:recheck-register')->dailyAt('03:40')->onOneServer()->withoutOverlapping(30);
 
 // Připomenutí otázek a nabídky zrušení schválení bez odpovědi (datový model §9.3).
 Schedule::command('proposals:follow-up')->everyMinute()->withoutOverlapping(5);
@@ -82,6 +89,32 @@ Artisan::command('exports:clean', function (ArchiveStore $store): int {
     return Command::SUCCESS;
 })->purpose('Smaže archivy exportů, kterým skončila platnost');
 Schedule::command('exports:clean')->everyFifteenMinutes()->onOneServer()->withoutOverlapping(10);
+
+// Záznamy o výmazu mimo databázi, aby výmaz přežil její obnovu ze zálohy (#297, ADR 0040).
+// Zároveň pozná, že po obnově nikdo nepustil `erasures:repeat`: skončí chybou a ohlásí to, sám nic nemaže.
+Artisan::command('erasures:copy', function (ErasureLedgerCopy $copy, RepeatErasures $erasures): int {
+    /** @var Command $this */
+    $this->info("Nově zkopírované záznamy o výmazu: {$copy->sync()}.");
+    $waiting = $erasures->waiting();
+    if ($waiting === []) {
+        return Command::SUCCESS;
+    }
+    $message = 'Databáze zase drží údaje vymazaných lidí ('.count($waiting).'). Pusť erasures:repeat.';
+    ThrottledAlert::critical('erasures-waiting-alert', 3600, $message, ['person_ids' => $waiting]);
+    $this->error($message);
+
+    return Command::FAILURE;
+})->purpose('Doplní kopii záznamů o výmazu mimo databázi');
+Schedule::command('erasures:copy')->everyMinute()->onOneServer()->withoutOverlapping(5);
+
+// Jen ručně po obnově databáze, před spuštěním workerů a plánovače (README, Obnova ze zálohy a výmazy).
+Artisan::command('erasures:repeat', function (RepeatErasures $erasures): int {
+    /** @var Command $this */
+    ['repeated' => $repeated, 'failed' => $failed] = $erasures->run();
+    $this->info("Zopakované výmazy: {$repeated}, selhalo: {$failed}.");
+
+    return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
+})->purpose('Zopakuje výmazy lidí, které obnova ze zálohy vrátila');
 
 // Retence kódů z SMS a nonce pro přihlášení (#13, ADR 0040).
 Schedule::command('sign-in:prune')->hourly()->withoutOverlapping(5);

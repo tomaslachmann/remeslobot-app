@@ -20,6 +20,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Complaint\Com
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\DiscountTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Other\OtherTopic;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Payment\PaymentTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\WorkDate\WorkDateTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
@@ -47,7 +48,7 @@ final class TurnToolRegistriesServiceProvider extends ServiceProvider
         RememberSubjects::bind($this->app, AssistantServiceProvider::REMEMBER_SUBJECTS);
         $this->app->tag([InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class, AcceptedTimeClaim::class, QuoteClaim::class, QuoteAcceptanceLinkClaim::class, InvoiceClaim::class, InvoiceLinesClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class, AgreementClaim::class, TradesmanSaidClaim::class], AssistantServiceProvider::CLAIM_KINDS);
         ClaimKinds::bind($this->app, AssistantServiceProvider::CLAIM_KINDS);
-        $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
+        $this->app->tag([DiscountTopic::class, ComplaintTopic::class, WorkDateTopic::class, PaymentTopic::class, OtherTopic::class], AssistantServiceProvider::HANDOFF_TOPICS);
         HandoffTopics::bind($this->app, AssistantServiceProvider::HANDOFF_TOPICS);
     }
 }

@@ -12,7 +12,7 @@ use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Actions\Risk\RiskPolicy;
-use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Allowances\CardConcern;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Proposal;
@@ -65,17 +65,35 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
      */
     public static function consent(Actor $actor, Proposal $proposal): ?array
     {
+        $consent = self::onConsent($proposal);
+        if ($consent === null) {
+            return null;
+        }
+        $policy = app(RiskPolicy::class);
+
+        return array_all($consent['actions'], fn (Action $action) => $policy->decideAction($actor, $action)->granted)
+            ? ['answer' => $consent['answer'], 'replaces_signature' => array_any($consent['actions'], fn (Action $action) => $action instanceof GrantReplacesSignature)]
+            : null;
+    }
+
+    /**
+     * Souhlas, který karta `$proposal` nabízí, a akce, které by po něm provedla a o kterých rozhoduje dohoda; `null`,
+     * když karta takový souhlas nemá. Čte to i řada schválení v oblasti (#264), ať „o jakou oblast na kartě jde“ má
+     * jedno pravidlo.
+     *
+     * @return array{answer: array<string, mixed>, actions: non-empty-list<Action>}|null
+     *
+     * @throws Rejection
+     */
+    public static function onConsent(Proposal $proposal): ?array
+    {
         $type = app(ProposalTypes::class)->get($proposal->type);
         foreach ($type->answerOptions($proposal)->choices as $choice) {
             $accepted = $type->answer($proposal, $choice);
             // Dohoda dává jen souhlas: závazná odpověď karty, ne jiná možnost, která k příkazu vede taky.
             $actions = $accepted->binding ? self::grantedActions($proposal, $accepted->value) : [];
             if ($actions !== []) {
-                $policy = app(RiskPolicy::class);
-
-                return array_all($actions, fn (Action $action) => $policy->decideAction($actor, $action)->granted)
-                    ? ['answer' => $choice, 'replaces_signature' => array_any($actions, fn (Action $action) => $action instanceof GrantReplacesSignature)]
-                    : null;
+                return ['answer' => $choice, 'actions' => $actions];
             }
         }
 
@@ -93,12 +111,7 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
      */
     private static function grantedActions(Proposal $proposal, array $answer): array
     {
-        $probe = clone $proposal;
-        $probe->answer = $answer;
-        $call = app(ProposalTypes::class)->get($proposal->type)->settle($probe)->command;
-        $command = $call === null ? null : app(DeferredCommands::class)->find($call->name);
-
-        return $command instanceof GrantedByAgreement ? $command->grantedActions($call->input) : [];
+        return CardConcern::grantedActions($proposal, $answer);
     }
 
     private static function notGranted(): Rejection

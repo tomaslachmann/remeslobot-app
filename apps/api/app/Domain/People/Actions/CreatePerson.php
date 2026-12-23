@@ -4,6 +4,7 @@ namespace App\Domain\People\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -23,7 +24,7 @@ use App\Domain\People\Roles\PersonRole;
  * neúplné příkaz odmítne (`invalid_name_forms`) a nevznikne nic; bez jména nemají k čemu patřit a vynechají se. Bez nich je
  * doplní job na pozadí.
  */
-final readonly class CreatePerson implements Action, CustomerNever, FreeForUser
+final readonly class CreatePerson implements Action, CustomerNever, FreeForUser, PersonalInput
 {
     /**
      * @param  list<PersonRole>  $roles
@@ -37,6 +38,11 @@ final readonly class CreatePerson implements Action, CustomerNever, FreeForUser
         public array $identifiers = [],
         public array $forms = [],
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['displayName', 'identifiers', 'forms'];
+    }
 
     /**
      * @throws InvalidIdentifier
@@ -53,7 +59,6 @@ final readonly class CreatePerson implements Action, CustomerNever, FreeForUser
             $this->identifiers,
         ));
 
-        // TODO(#296): záznam příkazu obsahuje jméno; výmaz musí vyřešit i jeho uchování.
         $person = PersonRecords::create($context, $this->kind, $displayName === '' ? null : $displayName);
 
         foreach ($this->roles as $role) {

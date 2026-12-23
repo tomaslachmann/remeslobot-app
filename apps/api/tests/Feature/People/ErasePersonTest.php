@@ -51,7 +51,7 @@ const ERASE_TRADESMAN = '0190a000-0000-7000-8000-000000000001';
 
 const ERASE_FORMS = ['short_name' => 'Horáková', 'initial' => 'H', 'genitive' => 'Horákové', 'dative' => 'Horákové', 'accusative' => 'Horákovou', 'instrumental' => 'Horákovou'];
 
-const ERASE_PERSONAL = ['Jana Horáková', 'Horákové', 'Horákovou', '+420777000111', '+420602111222', 'jana@example.cz', 'soukroma@example.cz', 'Horáková interiéry', 'Lipová', 'Kolín', '08812349', 'CZ08812349'];
+const ERASE_PERSONAL = ['Jana Horáková', 'paní Jano', 'Horákové', 'Horákovou', '+420777000111', '+420602111222', 'jana@example.cz', 'soukroma@example.cz', 'Horáková interiéry', 'Lipová', 'Kolín', '08812349', 'CZ08812349'];
 
 function erase(Company $company, string $personId, ?Actor $actor = null): Result
 {
@@ -64,7 +64,7 @@ function erasablePerson(Company $company, string $phone, string $email): string
     $id = People::create($company, 'Jana Horáková', $phone);
     $version = fn (): int => People::load($company, $id)['person']->version;
     foreach ([
-        new NamePerson($id, 'Jana Horáková', ERASE_FORMS),
+        new NamePerson($id, 'Jana Horáková', ERASE_FORMS, 'paní Jano'),
         new AddPersonIdentifier($id, 'email', $email),
         new RecordUnverifiedContact($id, null, ['phone' => '+420602111222']),
         new SetContactRefusal($id, true),
@@ -228,7 +228,7 @@ it('databáze osobní údaj vymazanému člověku nepustí, ani mimo stráž', f
     expect(fn () => CompanyActions::run($a, new RunStatement("update persons set {$assignment} where id = ?", [$id])))
         ->toThrow(QueryException::class, 'persons_erased_empty_check');
 })->with([
-    "display_name = 'Jana'", "unverified_contacts = '{\"email\": \"jana@example.cz\"}'", "billing_name = 'Horáková'", "billing_street = 'Lipová'",
+    "display_name = 'Jana'", "vocative = 'paní Jano'", "unverified_contacts = '{\"email\": \"jana@example.cz\"}'", "billing_name = 'Horáková'", "billing_street = 'Lipová'",
     "billing_building_number = '12'", "billing_city = 'Kolín'", "billing_postal_code = '28002'", "billing_country = 'CZ'", "ico = '08812349'", "dic = 'CZ08812349'",
 ]);
 

@@ -3,6 +3,7 @@
 namespace App\Domain\Documents\Messages\Reminder;
 
 use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
@@ -16,7 +17,7 @@ use App\Support\Time\SpokenTime;
  * První připomínka platby faktury zákazníkovi (#53, story #1516 UC-1 krok 4b): číslo faktury, zbývá, splatnost a VS
  * z tvrzení {@see InvoiceReminderClaim}, jinak pevný text (zakladatel 25. 11. 2026: „Schvaluji (Doporučeno)“). Slovo
  * „upomínka“ se zákazníkovi nikdy nenapíše. Kdy ji poslat, rozhoduje Bára (myšlení), kód jen skládá text. Podpis
- * nemá (review PR #509). Druhá a další připomínka je #1521.
+ * nemá (review PR #509). Další připomínka je {@see InvoiceNextReminderTemplate}.
  */
 final readonly class InvoiceReminderTemplate extends MessageTemplate
 {
@@ -55,12 +56,17 @@ final readonly class InvoiceReminderTemplate extends MessageTemplate
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
-        $invoice = $claims->get(InvoiceReminderClaim::class);
+        // Pozdrav přidá až převzetí (#720).
+        return 'Posílám jen připomínku k faktuře '.self::invoice($claims->get(InvoiceReminderClaim::class))
+            .'. Pokud už je zaplaceno, děkujeme a zprávu prosím neřešte.';
+    }
+
+    /** Údaje faktury, jak je nese každá připomínka: číslo, zbývá, splatnost a VS („2026000001 na 5 000 Kč se splatností …, VS …“). */
+    public static function invoice(InvoiceReminderClaim $invoice): string
+    {
         $due = SpokenTime::date(LocalDate::fromString($invoice->dueDate->format('Y-m-d')));
         $symbol = $invoice->variableSymbol === null ? '' : ", VS {$invoice->variableSymbol}";
 
-        // Pozdrav přidá až převzetí (#720).
-        return "Posílám jen připomínku k faktuře {$invoice->number} na ".SpokenAmount::of($invoice->outstanding)
-            ." se splatností {$due}{$symbol}. Pokud už je zaplaceno, děkujeme a zprávu prosím neřešte.";
+        return "{$invoice->number} na ".SpokenAmount::of($invoice->outstanding)." se splatností {$due}{$symbol}";
     }
 }

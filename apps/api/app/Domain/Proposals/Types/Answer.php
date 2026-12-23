@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Types;
 
+use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\CardConversation;
 
 /**
@@ -22,6 +23,12 @@ final readonly class Answer
 
     /** Pole vedle odpovědi: jeho slova, podle kterých Bára vybrala možnost (#1604). Zapisuje `Decisions::answerForUser`. */
     public const string SAID = 'said';
+
+    /**
+     * Volba „příště se neptat“ ({@see CardAllowances}, #488): v odpovědi z karty co řemeslník povoluje (`area`, `for`),
+     * v uložené totéž, když se povolení zapsalo. Přes druh návrhu nejde; čte ji `Decisions` a stopa kroku.
+     */
+    public const string ALLOW = 'allow';
 
     /**
      * @param  array<string, mixed>  $value
@@ -71,14 +78,14 @@ final readonly class Answer
 
     /**
      * Odpověď bez značek systému vedle ní ({@see self::BY_AGREEMENT}, {@see self::MESSAGE}, {@see self::SAID},
-     * {@see CardConversation::AWAITED}): to, co řemeslník opravdu odpověděl, v tvaru, v jakém ji karta nabízí.
+     * {@see self::ALLOW}, {@see CardConversation::AWAITED}): to, co řemeslník opravdu odpověděl, v tvaru, v jakém ji karta nabízí.
      *
      * @param  array<string, mixed>  $answer
      * @return array<string, mixed>
      */
     public static function given(array $answer): array
     {
-        return array_diff_key($answer, [self::BY_AGREEMENT => true, self::MESSAGE => true, self::SAID => true, CardConversation::AWAITED => true]);
+        return array_diff_key($answer, [self::BY_AGREEMENT => true, self::MESSAGE => true, self::SAID => true, self::ALLOW => true, CardConversation::AWAITED => true]);
     }
 
     /**

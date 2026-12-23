@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { handoverTexts } from '@/handover/handoverTexts';
+import { openProtocolLabel } from '@/handover/handoverTexts';
+import { protocolHref } from '@/handover/protocolHref';
 import { Button } from '@/ui/controls/button/Button';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
@@ -46,7 +47,7 @@ export function JobDetailScreen({ companyId, jobId, origin }: { companyId: strin
   const once = useLeaveOnce();
   const openDocument = useOpenRecord(companyId, once, 'job');
   const router = useRouter();
-  const openProtocol = (protocol: string) => once(() => router.navigate({ pathname: '/(app)/companies/[company]/drawer/handover-protocols/[protocol]', params: { company: companyId, protocol } }))();
+  const openProtocol = (protocol: string) => once(() => router.navigate(protocolHref(companyId, protocol)))();
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 
@@ -107,7 +108,7 @@ export function JobDetailView({ state, memories, costs, documents, onOpenDocumen
       {job === null ? null : (
         <>
           {job.money === null ? null : <JobMoneyTiles money={job.money} />}
-          {protocol === null ? null : <Button label={protocol.signed ? handoverTexts.open.signed : handoverTexts.open.unsigned} variant="secondary" onPress={() => onOpenProtocol(protocol.id)} />}
+          {protocol === null ? null : <Button label={openProtocolLabel(protocol.signed)} variant="secondary" onPress={() => onOpenProtocol(protocol.id)} />}
           <JobBody job={job} year={now.getFullYear()} costs={costs} documents={documents} onOpenDocument={onOpenDocument} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />
           <MemorySection records={memories} now={now} />
         </>

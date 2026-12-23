@@ -59,6 +59,9 @@ final readonly class TemplateGuards
 
     public const string SAME_TODAY = 'Šablonu %s dostal tenhle zákazník dnes už jednou, druhá neodejde.';
 
+    /** Zařazená zpráva ještě neodešla: Bára ji nesmí vydávat za poslanou (#1522). TODO(#746): nový text pro model bez evalu. */
+    public const string QUEUED = 'Zpráva se šablonou %s tomuhle zákazníkovi už je zařazená a čeká na odeslání: zatím neodešla. Druhá nevznikne.';
+
     public const string CARD_WAITS = 'Na zprávu se šablonou %s tomuhle zákazníkovi už u řemeslníka čeká karta; druhá nevznikne a zpráva bez ní neodejde.';
 
     /**
@@ -82,11 +85,15 @@ final readonly class TemplateGuards
             return sprintf(self::CARD_WAITS, $template);
         }
         $today = (string) Company::current()->timezone->localDate(app(RoomTimeline::class)->clock());
-        $sentToday = app(Rechecks::class)->withoutStale(RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->where('direction', MessageDirection::Outbound)
+        $same = app(Rechecks::class)->withoutStale(RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->where('direction', MessageDirection::Outbound)
             ->where('template', $template)->where('initiated_by', InitiatedBy::Assistant)
-            ->where(fn (Builder $query) => $query->where('local_date', $today)->orWhere('status', OutboundStatus::Queued)))->exists();
+            ->where(fn (Builder $query) => $query->where('local_date', $today)->orWhere('status', OutboundStatus::Queued)));
+        // Co čeká ve frontě, zákazník ještě nedostal: výsledek to říká zvlášť, ať Bára netvrdí, že zpráva odešla.
+        if ((clone $same)->where('status', OutboundStatus::Queued)->exists()) {
+            return sprintf(self::QUEUED, $template);
+        }
 
-        return $sentToday ? sprintf(self::SAME_TODAY, $template) : null;
+        return $same->exists() ? sprintf(self::SAME_TODAY, $template) : null;
     }
 
     /**

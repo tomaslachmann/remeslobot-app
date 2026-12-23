@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
+use App\Domain\Assistant\Approvals\ApprovalStreaks;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
@@ -22,6 +23,8 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
+use App\Domain\Rules\Kinds\RuleKinds;
+use App\Domain\Rules\Scopes\Company\CompanyScopeType;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -141,11 +144,18 @@ function byAgreementCall(Appointments $scene, string $action): array
     return ['Nováka ve středu zruš, nestihnu to.', CancelAppointmentTool::NAME, ['said' => 'zruš', 'appointment_id' => $id, 'text' => 'Pan Hájek {time:1} bohužel nestihne, termín ruší. Omlouvá se.']];
 }
 
+/** Kolik karet termínů doloží nabídku samostatnosti pro celou firmu (#264). */
+function byAgreementProof(Appointments $scene): int
+{
+    return CompanyContext::run($scene->company->id, fn () => count(app(ApprovalStreaks::class)
+        ->of(app(RuleKinds::class)->get(AutonomyKind::NAME), 'appointments', app(CompanyScopeType::class), $scene->company->id)));
+}
+
 /** Řemeslník dá pokyn `$action`, Bára zavolá nástroj a odpoví; vrátí model tahu. */
 function byAgreementTurn(Appointments $scene, string $action): FakeModel
 {
     [$text, $tool, $input] = byAgreementCall($scene, $action);
-    $call = fn () => Reply::withToolCall($tool, [...$input, 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_by_agreement');
+    $call = fn () => Reply::withToolCall($tool, $input, id: 'call_by_agreement');
     $model = TradesmanTurns::ask($scene, $text, [$call, ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
     Turns::drainEvents();
 
@@ -307,7 +317,7 @@ it('obnovený tah se stejným klíčem: druhou odpověď dohodou nezapíše a je
     $scene = byAgreementScene();
     [$text, $tool, $input] = byAgreementCall($scene, 'offer');
     Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => $text]);
-    $model = FakeModel::swap([Reply::withToolCall($tool, [...$input, 'claims' => TradesmanTurns::saidClaims($scene)], id: 'call_by_agreement'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
+    $model = FakeModel::swap([Reply::withToolCall($tool, $input, id: 'call_by_agreement'), ReplyTurns::checkPasses(), Reply::withText('Hotovo.')]);
     Turns::breakInserts('assistant_turn_steps', 'tool_result');
 
     expect(fn () => TradesmanTurns::run($scene))->toThrow(TurnFailed::class);
@@ -372,3 +382,16 @@ function byAgreementAnswers(Appointments $scene, string $card): int
 {
     return CompanyContext::run($scene->company->id, fn () => DB::table('domain_events')->where('aggregate_id', $card)->where('type', 'proposal.answered')->count());
 }
+
+it('důkaz pro nabídku samostatnosti (#264): kartu řetězu termínu doloží jen souhlas řemeslníka, ne dohoda', function (string $agreements, int $proves) {
+    $scene = byAgreementScene($agreements);
+    byAgreementTurn($scene, 'offer');
+    $card = byAgreementCard($scene);
+    if ($card->status === ProposalStatus::Pending) {
+        Proposals::answer($scene->company, $scene->workerId, $card->id, ['decision' => 'approve']);
+        Turns::drainEvents();
+    }
+
+    expect(byAgreementCard($scene)->status)->toBe(ProposalStatus::Answered)
+        ->and(byAgreementProof($scene))->toBe($proves);
+})->with(['schválil ji sám' => ['none', 1], 'schválila ji výchozí dohoda' => ['defaults', 0]]);

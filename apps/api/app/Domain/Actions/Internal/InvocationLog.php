@@ -5,6 +5,7 @@ namespace App\Domain\Actions\Internal;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\IdempotencyKeyConflict;
+use App\Domain\Actions\InvocationInput;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
 use App\Support\Database\Jsonb;
@@ -59,7 +60,7 @@ final class InvocationLog
 
             // Klíč nejde použít pro jiný příkaz, ani po odmítnutí.
             if (($rejected = self::lastRejected($actor, $idempotencyKey)) !== null) {
-                self::assertSameCommand($rejected, $actor, $action, $input);
+                self::assertSameCommand($rejected, $actor, $action, InvocationInput::afterRejection($action::class, $input, self::resume($rejected)->data['code'] ?? null));
             }
         }
 
@@ -118,6 +119,8 @@ final class InvocationLog
         }
         /** @var array<string, mixed> $stored */
         $stored = json_decode($row->result, true, flags: JSON_THROW_ON_ERROR);
+
+        InvocationInput::forgetRejected($actor, $id, $stored['code'] ?? null);
 
         // Stejný tvar dat jako při pozdějším přehrání z databáze.
         return new Result($outcome, $id, $stored, $reason);

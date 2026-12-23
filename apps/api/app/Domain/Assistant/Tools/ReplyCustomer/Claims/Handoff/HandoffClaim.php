@@ -10,6 +10,7 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Sources\TurnSource;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\CustomerTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
@@ -69,8 +70,10 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
             'topic_kind' => [
                 'type' => 'string',
                 'enum' => HandoffContent::TOPICS,
-                'description' => 'O co jde: discount (sleva), complaint (reklamace), work_date (termín práce, který nejde domluvit přes volné časy), other (cokoli jiného, o čem musí rozhodnout řemeslník). '
-                    .'Za {claim:n} se doplní celá část věty i s věcí a jménem řemeslníka: discount „na slevu se zeptám pana Hájka“, complaint „reklamaci předám panu Hájkovi“, work_date „na termín práce se zeptám pana Hájka“, other „na to se zeptám pana Hájka“. Věc ani jméno kolem {claim:n} nepiš, třeba „Vyjde to orientačně {claim:1}, {claim:2}.“',
+                'description' => 'O co jde: discount (sleva), complaint (reklamace), work_date (termín práce, který nejde domluvit přes volné časy), '
+                    .'payment (zákazník mluví o úhradě faktury, kterou ještě nemá zaplacenou: že už zaplatil, kdy zaplatí, že pošle jen část; jestli je to pravda a co s tím, rozhodne řemeslník, ty platbu nepotvrzuj), '
+                    .'other (cokoli jiného, o čem musí rozhodnout řemeslník). '
+                    .'Za {claim:n} se doplní celá část věty i s věcí a jménem řemeslníka: discount „na slevu se zeptám pana Hájka“, complaint „reklamaci předám panu Hájkovi“, work_date „na termín práce se zeptám pana Hájka“, payment „o platbě dám vědět panu Hájkovi“, other „na to se zeptám pana Hájka“. Věc ani jméno kolem {claim:n} nepiš, třeba „Vyjde to orientačně {claim:1}, {claim:2}.“',
             ],
             'requested_discount_bp' => [
                 'type' => ['integer', 'null'],
@@ -91,7 +94,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
         }
         $quote = $this->quotes->shownTo($claim, $script);
 
-        return ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'template_id' => $template->id, 'content' => ['topic_kind' => $claim['topic_kind'], ...($quote === null ? [] : ['quote_id' => $quote->id])]];
+        return ['kind' => ClaimCheck::TRADESMAN_QUESTION, 'template_id' => $template->id, 'content' => ['topic_kind' => $claim['topic_kind'], ...($quote === null ? [] : ['quote_id' => $quote->id])], 'customer_id' => $script->personId];
     }
 
     /**
@@ -136,19 +139,23 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
 
     /**
      * Nabídku ověřila opora ({@see support()}) nad daty firmy; z tvrzení modelu se sama nebere. Pole navíc
-     * (volby s částkou) dá modul tématu ({@see HandoffTopic::questionFields()}).
+     * (volby s částkou) dá modul tématu ({@see HandoffTopic::questionFields()}); téma, které potřebuje zákazníka
+     * ({@see CustomerTopic}), ho dostane ze scénáře tahu.
      */
     public function topic(array $claim, array $support): array
     {
         $content = is_array($support['content'] ?? null) ? $support['content'] : [];
         $discount = self::discount($claim);
         $quote = is_string($content['quote_id'] ?? null) ? $content['quote_id'] : null;
+        $topic = $this->topicOf($claim);
+        $customer = $support['customer_id'] ?? null;
 
         return [
             'topic_kind' => $claim['topic_kind'],
             'requested_discount_bp' => $discount,
             'quote_id' => $quote,
-            ...($this->topicOf($claim)?->questionFields($discount, $quote) ?? []),
+            ...($topic?->questionFields($discount, $quote) ?? []),
+            ...($topic instanceof CustomerTopic && is_string($customer) ? $topic->customerFields($customer) : []),
         ];
     }
 

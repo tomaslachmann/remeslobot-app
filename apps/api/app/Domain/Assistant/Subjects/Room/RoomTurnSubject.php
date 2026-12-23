@@ -9,6 +9,8 @@ use App\Domain\Assistant\Context\MemoryBriefs;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
+use App\Domain\Assistant\Internal\TurnFollowUps;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\CueSubjectState;
 use App\Domain\Assistant\Subjects\ExistingSubject;
@@ -19,6 +21,8 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Assistant\Tools\CustomerAppointments;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
@@ -29,6 +33,7 @@ use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Quarantine\Extraction;
 use App\Domain\Rooms\CustomerTurnWindow;
 use App\Domain\Rooms\Inbox;
+use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
@@ -70,6 +75,7 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
         private MemoryBriefs $briefs,
         private OpenJobBriefs $jobs,
         private UnheardConfirmations $confirmations,
+        private CustomerAppointments $appointments,
         private Inbox $inbox,
         private ContactFact $contact,
         private SupersedingApproval $replies,
@@ -102,6 +108,11 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
         }
 
         if (! $resume && $room->assigned_room_id !== null) {
+            return new TurnInputs([], null);
+        }
+
+        // Místnost vymazaného (#298): výmaz smazal i tahy, tedy kurzor; bez téhle stráže by se tah spustil od první zprávy.
+        if ($this->closedWithoutOpenDocuments($room->id)) {
             return new TurnInputs([], null);
         }
 
@@ -163,6 +174,7 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
         $timezone = TurnClock::timezone();
         $jobs = $this->jobs->of($inputs->personId);
         $unheard = $inputs->isEmpty() ? [] : $this->confirmations->of(RoomRedirect::resolve($turn->subjectId)->id, $timezone);
+        $offered = $inputs->isEmpty() ? [] : $this->appointments->factsInState($turn, AppointmentState::AwaitingCustomer, $timezone);
         // Volné dohody řemeslníka tu nejsou: tah zákazníka je má v kontextu režimu (`CustomerAgreements`, #1220), Hlídač ve složce.
         $room = [
             // Dnešek v pásmu firmy (#444), aby model přepočítal „příští středu“ na datum.
@@ -171,6 +183,8 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
             ...($owner === null ? [] : ['company_owner_name' => $owner]),
             'person' => $person === null ? null : [
                 'name' => $person->display_name,
+                // Oslovení, které potvrdil řemeslník (#56): Bára jím osloví i ve vlastním textu, ať sedí s pozdravem šablon.
+                ...$person->confirmedVocative(),
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),
                 // Co o něm Bára ví a kudy mu jde psát, ať se doptá jen na to, co chybí nebo nesedí (#1995); samotný kontakt v kontextu není (#804).
                 'contact' => $this->contact->of($person),
@@ -181,6 +195,8 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
             ...($jobs === [] ? [] : ['open_jobs' => $jobs]),
             // Termín, který řemeslník potvrdil a zákazník to kvůli své zprávě nedostal; Bára mu ho řekne v tahu na novou zprávu (#793).
             ...($unheard === [] ? [] : ['unheard_confirmations' => $unheard]),
+            // Nabídnuté časy, které čekají na zákazníkovo ano; přijme je `confirm_offered_time` (#1083). Bez nich klíč chybí.
+            ...($offered === [] ? [] : ['offered_times' => $offered]),
             ...($this->modes->of($turn->mode)->seesPendingQuestions()
                 ? ['pending_questions' => $this->questions->of($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId)), ...$this->waitingReply($turn)]
                 : []),
@@ -212,11 +228,27 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
 
     /**
      * Předběhlo tah vrácení přiřazení z této místnosti? Psal pak nad cizími zprávami, i když byly jen
-     * v historii a jeho vstupy zůstaly.
+     * v historii a jeho vstupy zůstaly. Předběhla ho i zpráva, kterou zákazníkovi napsal řemeslník sám, zatímco tah čekal na model
+     * ({@see answeredWhileWaiting()}). A předběhl ho výmaz člověka místnosti (#298): deník maže až job po výmazu, do té
+     * doby by běžící tah mohl založit kartu nebo předání, které už žádný krok výmazu nesmaže.
      */
     public function overtaken(AssistantTurn $turn): bool
     {
-        return ReturnedAssignment::overtook($turn->subjectId, $turn->id);
+        return ReturnedAssignment::overtook($turn->subjectId, $turn->id) || $this->answeredWhileWaiting($turn) || $this->closedWithoutOpenDocuments($turn->subjectId);
+    }
+
+    /**
+     * Tah nad zprávou zákazníka čekal na model, který neodpovídal (#83), a řemeslník zákazníkovi mezitím napsal sám
+     * ({@see RoomResponses::tradesmanWroteAfter()}): po obnově by Bára odpovídala na vyřízenou věc, třeba jinak než on.
+     * Navazující tah sem nepatří: nese odpověď řemeslníka z karty, která odejít musí, a jeho vstup je starší zpráva.
+     * Odpověď parťáka na jinou zprávu tah nepředbíhá. Rozhoduje stav a původ zpráv, ne jejich text.
+     */
+    private function answeredWhileWaiting(AssistantTurn $turn): bool
+    {
+        return $turn->lastInputId !== null
+            && $turn->trigger !== TurnFollowUps::TRIGGER
+            && app(TurnJournal::class)->outages($turn) > 0
+            && app(RoomResponses::class)->tradesmanWroteAfter($turn->subjectId, $turn->lastInputId);
     }
 
     public function proposalSubject(): string

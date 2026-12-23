@@ -54,6 +54,8 @@ export const stepLogTexts = {
   loading: 'Načítám kroky',
   moreFailed: 'Další kroky se mi teď nepovedlo načíst. Ty, co vidíš, tu zůstávají.',
   tile: steps,
+  /** Jak krok dopadl a za tím, proč se parťák ozval („navrhla · něco se změnilo“, #197). */
+  because: (origin: string, why: string) => `${origin} · ${why}`,
   /** Nadpis dne s počtem jeho kroků ve zvoleném výběru („Dnes · 11 kroků“); bez počtu jen den. */
   day: (day: string, count: number | null) => (count === null ? day : `${day} · ${steps(count)}`),
   /**

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rules\Kinds\Autonomy;
 
+use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\GrantReplacesSignature;
 use App\Domain\Actions\RequiresSignature;
@@ -10,11 +11,17 @@ use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\AreaGrants;
+use App\Domain\Rules\Internal\RuleLocks;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
+use App\Domain\Rules\Scopes\Company\CompanyScopeType;
+use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
 
@@ -29,9 +36,10 @@ use App\Support\Tenancy\CompanyContext;
  * firmě není), povolení se nedá. Změna ceníku a mazání oblast nemají, takže je povolení nepustí.
  * Akci s podpisem ({@see RequiresSignature}) povolí jen dohoda, kterou řemeslník podepsal ({@see RuleInEffect::$signed},
  * #1617), a jen když podpis nahradit smí ({@see GrantReplacesSignature}; zakladatel 5. 11. 2026, #275; review #1804 S2).
+ * Povolení z karty návrhu ({@see AreaGrants}, #488) zakládá dohody téhož druhu.
  * TODO(#194): parťák za uživatele (`Actor::assistantFor`) nesmí dostat víc, než smí uživatel sám.
  */
-final readonly class AutonomyRules implements AreaPermissions
+final readonly class AutonomyRules implements AreaGrants, AreaPermissions
 {
     public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes) {}
 
@@ -137,6 +145,55 @@ final readonly class AutonomyRules implements AreaPermissions
         }
 
         return $overview;
+    }
+
+    public function offered(string $area, ?string $personId, ?string $topic = null): array
+    {
+        $target = $personId === null ? new RuleTarget : $this->customer($personId);
+        if ($target === null || $this->areas->autonomySigned($area) || ! in_array($area, $this->types->declared(), true)) {
+            return [];
+        }
+        $layers = $this->rules->layered(AutonomyKind::NAME, $target);
+        $own = AreaAgreements::onTopic($layers, $area);
+        $held = $topic === null || $topic === $area ? null : AreaAgreements::onTopic($layers, $topic);
+        if (AutonomyKind::grants(self::levelFrom($own)) || ($held !== null && ! AutonomyKind::grants(self::levelFrom($held)))) {
+            return [];
+        }
+
+        return [
+            ...($target->personId === null ? [] : [self::CUSTOMER]),
+            // Konkrétnější „zeptej se“ by dohodu firmy u zákazníka karty přebilo a Bára by se ptala dál.
+            ...($own === null || $own->scopeType === CompanyScopeType::NAME ? [self::EVERYONE] : []),
+        ];
+    }
+
+    public function holds(string $area, string $for, ?string $personId): bool
+    {
+        $target = $for === self::CUSTOMER ? ($personId === null ? null : $this->customer($personId)) : new RuleTarget;
+
+        return $target !== null && AutonomyKind::grants(self::levelFrom(AreaAgreements::onTopic($this->rules->layered(AutonomyKind::NAME, $target), $area)));
+    }
+
+    public function lock(ActionContext $context, string $for, ?string $personId): void
+    {
+        RuleLocks::scope($context, AutonomyKind::NAME, ...self::scopeOf($for, $personId));
+    }
+
+    /** @return array{string, string} typ rozsahu a jeho ID */
+    private static function scopeOf(string $for, ?string $personId): array
+    {
+        return $for === self::CUSTOMER && $personId !== null
+            ? [PersonScopeType::NAME, PersonMerge::currentId($personId)]
+            : [CompanyScopeType::NAME, CompanyContext::active()];
+    }
+
+    public function agreement(string $area, string $for, ?string $personId, string $proposalId): AgreeRule
+    {
+        [$scopeType, $scopeId] = self::scopeOf($for, $personId);
+        $replaced = array_find($this->rules->onScope(AutonomyKind::NAME, $scopeType, $scopeId), fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) === $area);
+
+        // Větu dohody skládá druh z parametrů sám.
+        return new AgreeRule(AutonomyKind::NAME, $scopeType, $scopeId, '', RuleOrigin::Proposal->value, ['level' => AutonomyKind::DO_AND_TELL, 'area' => $area], originRef: $proposalId, supersedes: $replaced?->versionId);
     }
 
     /** Přísnější ze dvou úrovní podle pořadí {@see AutonomyKind::LEVELS} (od „zeptá se“); `null` nic nemění. */

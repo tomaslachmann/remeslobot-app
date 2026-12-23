@@ -59,6 +59,8 @@ Vlastní text jde stejnou cestou jako odpověď v rozhovoru (ADR 0041): text pí
 
 **Dodatek 17. 12. 2026 (#635): položky faktury patří do oblasti `invoice_facts`.** Zakladatel 17. 12. 2026 k tomu, že se položky faktury k zákazníkovi nedostanou žádnou cestou, doslova: „Doplnit položky do tohoto PR (Doporučeno)“ („Kontrolované sdělení o faktuře umí říct i položky (název, množství, cena doplní kód).“). Položky říká tvrzení `invoice_lines` ve stejné oblasti a třídě rizika jako `invoice`. Orchestrátor rozhodl (review PR #2099, potvrdí zakladatel při sloučení), že dohoda, která položky pouští, je musí říkat: věta druhé výchozí dohody je od té doby „Ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama a dej vědět.“ Citát výše zůstává jako záznam rozhodnutí z 11. 12.
 
+**Dodatek 23. 12. 2026 (#231): nepotvrzený termín po lhůtě řídí dohoda o termínech.** Zakladatel 23. 12. 2026 k otázce, jestli má „Uvolnit, nebo ještě počkat?“ dál posílat pevný kód, doslova: „Bára sama podle dohody (Doporučeno)“. Uvolnění termínu (`ReleaseAppointment`) proto patří do oblasti `appointments`: s dohodou, která jednat dovolí, parťák termín po lhůtě uvolní a řekne to řemeslníkovi, jinak (zeptej se, žádná dohoda, zákazník „mluvím jen já“) se ho zeptá. Nová oblast ani nová výchozí dohoda nevznikla; výchozí dohoda o termínech (#1791) uvolnění povolí (zakladatel 23. 12. 2026: „Ano, uvolní sama a dá vědět (Doporučeno)“).
+
 ## Considered Options
 
 - Katalog pravidel jako data firmy (ADR 0032): zamítnuto zakladatelem, „místo 1000 % pravidel“ má asistent vyhodnocovat sám; pravidlo, které nejde říct větou mimo katalog, je formulář navíc.
@@ -76,3 +78,13 @@ Vlastní text jde stejnou cestou jako odpověď v rozhovoru (ADR 0041): text pí
 - Konzumenti, kteří dnes posílají připomínky a zakládají otázky natvrdo (termíny, PR #185), jsou dočasní do myšlení.
 - Smyčka učení (#1207) staví na dohodách (#261) a poradě (#263) z fáze 5 a přidává registr postřehů; podrobnosti provedení jsou v ticketech fáze 6, ne tady.
 - Rizika: nedeterminismus chování (mírní dohody vynucené kódem, eval jako trend, deník s „proč“), spam a cena (stráže, strop tří zpráv, paměť rozhodnutí), testovatelnost jako trend místo zelené.
+
+## Dodatek (#264): nabídka vyšší samostatnosti s důkazem
+
+Zakladatel k samostatnosti: „Po oblastech, Bára si řekne s důkazem“; třetí cesta k povolení peněz je „si Bára řekne sama s důkazem (5 z 5 karet schválených beze změny)“. Není to zvláštní modul ani nová cesta: je to případ smyčky učení v poradě.
+
+- **Fakt, ne pravidlo.** Kód dodá do podkladů porady postřeh `approved_in_row`: oblast samostatnosti, ve které řemeslník schválil aspoň pět návrhů za sebou a žádný mezi nimi nezamítl, s počtem a odkazy na ty karty. To je jediné místo, kde kód u postřehů počítá: práh „5 z 5“ je rozhodnutí zakladatele o penězích, ne úsudek o vzoru. Jestli a kdy dohodu nabídne, rozhoduje dál model; oblast karty je oblast úkonu, který by karta po souhlasu provedla, text se nečte. Řada je jedna definice pro postřeh i pojistku nástroje (`ApprovalStreaks`): počítá jen souhlasy, které dal člen firmy sám (ne dohoda) a beze změny (ne kartu, která nahradila staženou), jen o zákaznících, které nabízený rozsah pokrývá a které v oblasti neřídí konkrétnější dohoda, a jen z doby po poslední změně dohody v oblasti; měsíc po takové změně se nenabízí (stejná lhůta jako po „Ne“). Časové okno řada nemá.
+- **Karta dohody, ne karta „Mám si to pamatovat?“.** Nabídka je `propose_rule` s druhem `autonomy`, parametry a důkazem a končí stejnou kartou dohody jako dohoda z věty řemeslníka (původ `proposal`, adresy důkazu ve vstupu příkazu). Karta naučení je otázka a podpis zařízení nést nemůže; povolení peněz ho chce vždy.
+- **Pojistka kódu.** Nabídku bez důkazu kód nepustí: důkaz musí být aspoň pět karet z řady schválené v oblasti dohody. Doložit jde jen povolení v jedné oblasti, ne „ve všem“.
+- **Odmítnutí.** Zamítnutá karta takové nabídky se pamatuje měsíc stejně jako „Ne“ na kartě naučení (jedno čtení `OfferRefusals`, postřeh `declined_offers`); cílem je druh, rozsah a oblast, takže „ne“ penězům nezastaví nabídku v termínech.
+

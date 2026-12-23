@@ -288,7 +288,7 @@ it('vrácení s cost_id, které nesedí: pravdivá věta bez slepé cesty do vý
     $cancel = ($this->direct)($unknown);
 
     expect([$missing->text, $missing->isError])->toBe([CancelCostTool::RESTORE_NOT_FOUND, true])
-        ->and($missing->text)->toContain('Co udělala Bára')->toContain('znovu nezapisuj')->not->toContain('record_cost')->not->toContain('list_records nebo search_records nad druhem costs')
+        ->and($missing->text)->toContain('v deníku tvých kroků')->toContain('znovu nezapisuj')->not->toContain('record_cost')->not->toContain('list_records nebo search_records nad druhem costs')
         ->and($nonsense->text)->toBe(CancelCostTool::RESTORE_NOT_FOUND)
         ->and($cancel->text)->toBe(CancelCostTool::NOT_FOUND)
         ->and(($this->cancelledAt)($active))->toBeNull();
@@ -298,7 +298,7 @@ it('popis nástrojů říká modelu před rozhodnutím, že zrušený náklad se
     $cancel = app(CancelCostTool::class)->definition()->description;
     $record = app(RecordCostTool::class)->definition()->description;
 
-    expect($cancel)->toContain('Co udělala Bára')->toContain('Vrátit')->toContain('znovu nezapisuj')
+    expect($cancel)->toContain('v deníku tvých kroků')->toContain('Vrátit')->toContain('znovu nezapisuj')
         ->and($record)->toContain('Dřív zrušený náklad nezapisuj znovu')->toContain('Vrátit');
 });
 

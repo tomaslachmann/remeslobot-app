@@ -27,6 +27,7 @@ use App\Domain\People\Merge\MergeStep;
 use App\Domain\People\Merge\MergeSteps;
 use App\Domain\People\Merge\People\PeopleMergeStep;
 use App\Domain\People\Names\PersonNamedTrigger;
+use App\Domain\People\PersonErasure\PeopleErasureStep;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -51,6 +52,7 @@ final class PeopleServiceProvider extends ServiceProvider
 
         $this->app->tag([PeopleMergeStep::class], self::MERGE_STEPS);
         MergeSteps::bind($this->app, self::MERGE_STEPS);
+        $this->app->tag([PeopleErasureStep::class], self::ERASURE_STEPS);
         ErasureSteps::bind($this->app, self::ERASURE_STEPS);
 
         $this->app->tag([PersonCreated::class, PersonRoleAdded::class, PersonRoleRemoved::class, PersonIdentifierAdded::class, PersonIdentifierRemoved::class, PersonIdentifierComplained::class, PersonNamed::class, PersonNameFormsRecorded::class, PersonUnverifiedContactRecorded::class, PersonReplyModeChanged::class, PersonContactRefusalChanged::class, PersonBillingDetailsChanged::class, PersonsMerged::class, PersonErased::class], EventsServiceProvider::TYPES);

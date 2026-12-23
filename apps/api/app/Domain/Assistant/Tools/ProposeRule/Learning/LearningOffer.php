@@ -24,11 +24,13 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Nabídka z pozorování (#1214, návrh #1207 §2.4): `propose_rule` s důkazem. Kód ověří, že každá adresa důkazu je
  * důkaz ve firmě, u karty vyřízená člověkem ({@see EvidenceKinds}), a spočítá různé adresy proti nejmenšímu počtu
- * podle `basis`, který řekne Bára ({@see self::MINIMUM}; text kód nečte, ADR 0041). Neplatná, cizí, neexistující
+ * podle `basis`, který řekne Bára ({@see self::MINIMUM}; text kód nečte, ADR 0041), i proti nejmenšímu počtu druhu
+ * záznamu ({@see EvidenceKinds::short()}: tři stejné pokyny, #433). Neplatná, cizí, neexistující
  * i nevyřízená adresa dopadne stejně: nic se nenavrhne a Bára dostane chybu. Každý nabídnutý rozsah projde ověřením
  * příkazu dohody jako karta z věty řemeslníka; nahradit dohodu (`supersedes`) jde jen s jedním rozsahem a karta řekne,
  * kterou dohodu nahradí (`replaces`). Nabídku s pevným cílem (druh, kterého platí na rozsahu jedna dohoda), kterou řemeslník
- * v poslední měsíc odmítl, kód zastaví ({@see OfferRefusals::refusing()}, #1215). Výsledek je otázka `learning` ({@see LearningContent}): řemeslník vybere rozsah,
+ * v poslední měsíc odmítl, kód zastaví ({@see OfferRefusals::refusing()}, #1215), a stejně nabídku opřenou o pokyn
+ * z odmítnuté nabídky ({@see OfferRefusals::refusingEvidence()}, #433). Výsledek je otázka `learning` ({@see LearningContent}): řemeslník vybere rozsah,
  * nebo „Ne“; dohoda vznikne až po jeho volbě.
  */
 final readonly class LearningOffer
@@ -41,8 +43,8 @@ final readonly class LearningOffer
     /** TODO(#746): texty pro model bez evalu. */
     public const string ASKED = 'Karta s nabídkou čeká na řemeslníka. Dokud nevybere, pro koho to platí, nic se nezapamatovalo.';
 
-    public const string UNKNOWN_EVIDENCE = 'Nic se nenavrhlo: o záznam %s z evidence se opřít nejde, ve firmě není nebo na kartu ještě nikdo neodpověděl. '
-        .'Pošli adresy vyřízených karet tak, jak byly u řádků.';
+    public const string UNKNOWN_EVIDENCE = 'Nic se nenavrhlo: o záznam %s z evidence se opřít nejde. proposals/… musí být karta firmy, na kterou už někdo odpověděl, '
+        .'instructions/… zpráva, kterou ti v tomhle rozhovoru napsal nebo na kartě ťukl řemeslník sám. Adresy pošli tak, jak byly u řádků a u zpráv.';
 
     public const string TOO_FEW = 'Nic se nenavrhlo: nabídka %s potřebuje aspoň %d různé záznamy v evidence, máš %d. '
         .'Když jich víc nemáš, nenabízej to.';
@@ -55,7 +57,10 @@ final readonly class LearningOffer
 
     public const string ASK_SCOPES = 'Nic se nenavrhlo: ve scopes nabídni, pro koho to může platit, každý rozsah nejvýš jednou. Vybere řemeslník na kartě.';
 
-    /** Vynucenou dohodu z věty (#260 b3) z pozorování nenabízí: karta `learning` parametry nenese (review #1431 S2). */
+    /**
+     * Vynucenou dohodu z věty (#260 b3) kartou `learning` nenabízí, karta parametry nenese (review #1431 S2). Druh
+     * doložitelný schválenými návrhy jde kartou dohody ({@see ApprovalProof}, #264) a sem se nedostane.
+     */
     public const string FROM_SENTENCE_ONLY = 'Nic se nenavrhlo: dohodu %s z toho, čeho sis všimla, nenabízíš, jen z řemeslníkovy věty v rozhovoru. '
         .'Když na to přijde řeč, zeptej se ho.';
 
@@ -76,6 +81,10 @@ final readonly class LearningOffer
         $evidence = self::addresses($call->input['evidence'] ?? null);
         if (count($evidence) < $minimum) {
             return ToolOutcome::error(sprintf(self::TOO_FEW, $basis, $minimum, count($evidence)));
+        }
+        $short = $this->evidence->short($evidence);
+        if ($short !== null) {
+            return ToolOutcome::error(sprintf(self::TOO_FEW, $short['kind'], $short['minimum'], $short['count']));
         }
         $change = trim(self::text($call->input['change'] ?? null));
         if ($change === '') {
@@ -110,7 +119,7 @@ final readonly class LearningOffer
      */
     private function verified(array $evidence, array $scopes, array $rule, RuleKind $kind, string $supersedes, SubjectRef $subject): array|ToolOutcome
     {
-        $unknown = array_find($evidence, fn (string $address) => ! $this->evidence->proves($address));
+        $unknown = array_find($evidence, fn (string $address) => ! $this->evidence->proves($address, $subject));
         if ($unknown !== null) {
             return ToolOutcome::error(sprintf(self::UNKNOWN_EVIDENCE, $unknown));
         }
@@ -135,7 +144,7 @@ final readonly class LearningOffer
             $offered[] = [...$where, 'label' => $described['scope']];
         }
 
-        $declined = $this->declined->refusing($rule['kind'], $offered);
+        $declined = $this->declined->refusing($rule['kind'], $offered) ?? $this->declined->refusingEvidence($this->evidence->spentByRefusal($evidence));
         if ($declined !== null) {
             return ToolOutcome::error(sprintf(self::DECLINED, SettledCards::ref($declined)));
         }
@@ -171,7 +180,7 @@ final readonly class LearningOffer
      *
      * @return list<string>
      */
-    private static function addresses(mixed $evidence): array
+    public static function addresses(mixed $evidence): array
     {
         $texts = array_map(fn (mixed $address) => strtolower(trim(self::text($address))), is_array($evidence) ? $evidence : []);
 

@@ -3,12 +3,15 @@
 namespace App\Domain\Rooms\Outbound\Stops;
 
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\Rechecks\ExplainsStop;
+use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 
 /**
  * Proč zpráva zákazníkovi neodešla, jako fakt pro Báru (#2064, živá zkouška 34): kód stažení zákazem zákazníka
  * ({@see ClaimMessage}) převedený na větu, ať ho Bára nemusí odvozovat z dnešních pravidel (zákaz se mezitím mohl zrušit).
  * Jedna definice pro rozhovor s řemeslníkem (karta a zpráva), složku Hlídače, čtení zprávy a výčet zpráv, které po
- * zákazu neodejdou ({@see StoppedQueue}). Jiné kódy (lhůta, okno zpráv, přeověření) fakt nemají a zůstávají jen kódem.
+ * zákazu neodejdou ({@see StoppedQueue}). Přeověření si větu nese samo
+ * ({@see ExplainsStop}, #1522); jiné kódy (lhůta, okno zpráv, přeověření bez věty) fakt nemají a zůstávají jen kódem.
  */
 final class StopFacts
 {
@@ -22,6 +25,12 @@ final class StopFacts
     /** Fakt ke kódu `$reason`, nebo `null` u kódu, který fakt nemá. */
     public static function why(?string $reason): ?string
     {
-        return $reason === null ? null : (self::FACTS[$reason] ?? null);
+        if ($reason === null) {
+            return null;
+        }
+        $fact = self::FACTS[$reason] ?? null;
+        $recheck = $fact === null ? app(Rechecks::class)->find($reason) : null;
+
+        return $recheck instanceof ExplainsStop ? $recheck->whyNotSent() : $fact;
     }
 }

@@ -106,3 +106,17 @@ it('job, který vypršel ve frontě, projde přes failed() a zkusí další kolo
         ->and(FollowUpTurns::queued()[0]->round)->toBe(1)
         ->and(FollowUpTurns::queued()[0]->proposalId)->toBe($this->job->proposalId);
 });
+
+it('nad kartou vymazaného člověka navazující tah nevznikne: job skončí bez tahu, modelu i předání', function () {
+    $model = FollowUpTurns::fake([]);
+    $before = FollowUpTurns::outbound($this->scene->company, $this->room);
+    DB::connection(Connections::OWNER)->table('proposals')->where('id', $this->job->proposalId)->update(['erased_at' => now()]);
+
+    FollowUpTurns::work();
+
+    expect(FollowUpTurns::turns($this->scene->company))->toBe([])
+        ->and($model->prompts())->toBe([])
+        ->and(FollowUpTurns::outbound($this->scene->company, $this->room))->toBe($before)
+        ->and(FollowUpTurns::queued())->toBe([])
+        ->and(followUpQueueCount('failed_jobs'))->toBe(0);
+});

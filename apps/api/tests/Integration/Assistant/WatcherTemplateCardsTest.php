@@ -170,7 +170,7 @@ it('po schválené kartě nese zpráva šablonu: táž šablona téhož dne z my
 
     // Šablona a vstup zákazníka u zprávy jsou to, podle čeho pojistky šablon (stejná šablona za den, už poslaná) hledají.
     expect(array_map(fn (RoomMessage $message) => [$message->initiated_by, $message->reply_to_id], $sent))->toBe([[InitiatedBy::Assistant, $lastInput]])
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, StillConfirmingTemplate::NAME))
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::QUEUED, StillConfirmingTemplate::NAME))
         ->and(CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'approval')->whereNotNull('turn_id')->count()))->toBe(1);
 });
 

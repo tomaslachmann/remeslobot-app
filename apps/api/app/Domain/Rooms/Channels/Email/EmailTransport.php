@@ -27,14 +27,15 @@ use App\Support\Tenancy\CompanyContext;
  * vzniká až tady, ať platí pro každou cestu do e-mailu, a jen když je kam poslat. Tělo je text zprávy beze změny: oznámení AI (u zprávy parťáka)
  * a podpis „jméno, firma“ (u první zprávy řemeslníka) už v textu jsou pro všechny kanály, e-mail nepřidává nic svého.
  * Zpráva řemeslníka („Píšu sám“) tak nenese nic od parťáka (#2006). Přílohu (PDF nabídky) přidá jen šablona, která ji má
- * ({@see EmailAttachments}, #2036); když PDF není, e-mail odejde jen s odkazem v textu.
+ * ({@see EmailAttachments}, #2036); když PDF není, e-mail odejde jen s odkazem v textu. Obrázek do těla (platební QR
+ * faktury) vloží stejně jen šablona, která ho má ({@see EmailImages}, #1595).
  *
  * Výsledek ovladače se převezme beze změny. Dohledání vrací „pořád se neví“: SES stav zprávy dohledat neumí, rozhodne
  * událost od poskytovatele (`SesStatusReceipts`, #1594), nebo po třech dohledáních řemeslník (#36).
  */
 final readonly class EmailTransport implements Transport
 {
-    public function __construct(private EmailDriver $driver, private EmailChannel $channel, private EmailSubject $subject, private EmailAttachments $attachments) {}
+    public function __construct(private EmailDriver $driver, private EmailChannel $channel, private EmailSubject $subject, private EmailAttachments $attachments, private EmailImages $images) {}
 
     public function name(): string
     {
@@ -48,7 +49,7 @@ final readonly class EmailTransport implements Transport
             return DispatchResult::failed($route);
         }
 
-        return $this->driver->send(new EmailMessage($message->companyId, $route[0], $route[1], $this->subject->of($message), $message->body, $message->reference, $this->attachments->of($message)));
+        return $this->driver->send(new EmailMessage($message->companyId, $route[0], $route[1], $this->subject->of($message), $message->body, $message->reference, $this->attachments->of($message), $this->images->of($message)));
     }
 
     public function lookup(OutgoingMessage $message): DispatchResult

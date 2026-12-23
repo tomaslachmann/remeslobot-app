@@ -13,6 +13,7 @@ use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\ErasureSteps;
+use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\ErasureLedger\ErasureLedger;
 use App\Domain\People\ErasureLedger\RepeatErasures;
 use App\Domain\People\Events\PersonErased;
@@ -47,7 +48,8 @@ use Carbon\CarbonImmutable;
  * ID vymazaného i sloučených zapíše do {@see ErasureLedger}, aby šel výmaz zopakovat po obnově ze zálohy
  * ({@see RepeatErasures}).
  *
- * TODO(#296): krok návrhů (díl C). Do té doby ji volá jen opakování po obnově ze zálohy.
+ * Návrhy člověka stáhne a vyprázdní krok návrhů (`ProposalsErasureStep`, díl C). Akci zatím volá jen opakování po
+ * obnově ze zálohy: kartu výmazu přidá #1568.
  */
 final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {
@@ -76,7 +78,13 @@ final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCusto
         $merged = Person::query()->whereKey(PersonMerge::mergedInto($person->id))->orderBy('id')->lockForUpdate()->get()->all();
         $personIds = [$person->id, ...array_values(array_map(fn (Person $from) => $from->id, $merged))];
 
-        foreach (app(ErasureSteps::class)->all() as $step) {
+        $steps = app(ErasureSteps::class)->all();
+        foreach ($steps as $step) {
+            if ($step instanceof LocksBeforeErasure) {
+                $step->lock($context, $personIds);
+            }
+        }
+        foreach ($steps as $step) {
             $step->erase($context, $person, $personIds);
         }
 

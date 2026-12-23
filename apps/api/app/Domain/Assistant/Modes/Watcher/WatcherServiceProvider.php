@@ -62,11 +62,13 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Guards\SubjectDailyCap\SubjectDailyC
 use App\Domain\Assistant\Modes\Watcher\Cues\InvoiceOverdue\InvoiceOverdueCues;
 use App\Domain\Assistant\Modes\Watcher\Cues\Skipped\SkippedCueCovers;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Events\DecisionRecorded;
+use App\Domain\Assistant\Modes\Watcher\Decisions\Log\StoredThinkingLog;
 use App\Domain\Assistant\Modes\Watcher\Decisions\Silence\SilenceCommand;
 use App\Domain\Assistant\Modes\Watcher\Decisions\StoredDossierDecisions;
 use App\Domain\Assistant\Modes\Watcher\Resends\UnjudgedResendNotice;
 use App\Domain\Assistant\Rejections\DisableRejectedAgreement;
 use App\Domain\Assistant\Rejections\RememberRejectedKind;
+use App\Domain\Assistant\Thinking\ThinkingLog;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\ProposeCollisionResolutionTool;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSide;
 use App\Domain\Assistant\Tools\ProposeCollisionResolution\Sides\CollisionSides;
@@ -125,6 +127,8 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->tag([CardResults::class, ApprovedInRow::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, JobBriefEdits::class, QuoteChanges::class, DeclinedOffers::class, SaidPrices::class], self::OBSERVATIONS);
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
+        // Deník: proč se Bára ozvala a neozvala (#197).
+        $this->app->bind(ThinkingLog::class, StoredThinkingLog::class);
         $this->app->bind(TurnCardCap::class, DailyCardCap::class);
         // Odkaz kroku na dohodu (#1219): jen dohoda, kterou Bára k subjektu karty dostává ve složce.
         $this->app->bind(CitedAgreements::class, DossierAgreements::class);

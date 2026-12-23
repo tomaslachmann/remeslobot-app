@@ -64,13 +64,13 @@ final readonly class EmailAttachments
      * Jméno souboru v hlavičce ze základu `$base` (bez přípony): v souborech zakázané znaky (`/ \ : * ? " < > |`) jako
      * mezera, tečky a mezery na krajích pryč (žádný skrytý soubor ani mezera před příponou), pak týž řádek a strop délky
      * jako předmět ({@see EmailSubject::line()}, nejvýš {@see EmailSubject::MAX_LENGTH} znaků, SES bere 255) a přípona
-     * {@see self::EXTENSION}.
+     * `$extension` (příloha PDF {@see self::EXTENSION}; obrázek v těle má svou, `EmailImages`).
      */
-    public static function fileName(string $base): string
+    public static function fileName(string $base, string $extension = self::EXTENSION): string
     {
         $base = trim((string) preg_replace('/[\p{Cc}\p{Cf}\s\/\\\\:*?"<>|]+/u', ' ', $base), ' .');
 
-        return ($base === '' ? self::FALLBACK_NAME : EmailSubject::line($base)).self::EXTENSION;
+        return ($base === '' ? self::FALLBACK_NAME : EmailSubject::line($base)).$extension;
     }
 
     /** @return list<EmailAttachment> */

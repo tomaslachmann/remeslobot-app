@@ -92,10 +92,11 @@ it('ukrajinské jméno a položka jsou v PDF čitelné, tučně i běžně, a PD
 })->with('printed documents');
 
 it('znak, který má jen jedno hlavní písmo, se v nadpisu ani v textu netiskne záložním', function () {
-    // Ŏ a □ má jen Plus Jakarta Sans, ǎ jen Bricolage Grotesque; Ŏ a ǎ má i Noto Sans.
-    $pdf = DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, 'Obklad ǎ Ŏ □')], ['title' => 'Faktura □ Ŏ ǎ']);
+    // ŧ, ƒ a □ má jen Plus Jakarta Sans, ‖ jen Bricolage Grotesque; ŧ, ƒ a ‖ má i Noto Sans. Písmena jako Ŏ nebo ǎ sem nepatří:
+    // chybějící složí Typst z písmene a znaménka hlavního písma, takže by pořadí písem neověřila.
+    $pdf = DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, 'Obklad ‖ ŧ □')], ['title' => 'Faktura □ ŧ ƒ']);
 
-    expect(Poppler::flat(Poppler::text($pdf)))->toContain('Obklad ǎ Ŏ □', 'Faktura □ Ŏ ǎ')
+    expect(Poppler::flat(Poppler::text($pdf)))->toContain('Obklad ‖ ŧ □', 'Faktura □ ŧ ƒ')
         ->and(Poppler::run($pdf, 'pdffonts'))->not->toContain('NotoSans');
 });
 

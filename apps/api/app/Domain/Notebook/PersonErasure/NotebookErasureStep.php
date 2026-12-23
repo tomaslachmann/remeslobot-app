@@ -10,7 +10,9 @@ use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Notebook\Reminders\SendReminders;
 use App\Domain\People\Erasure\ErasureStep;
+use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Krok výmazu člověka pro Zápisník (#1569, ADR 0040): záznamy u jeho zakázek se smažou celé, v kterémkoli stavu
@@ -24,21 +26,43 @@ use App\Domain\People\Person;
  * Seznam i text zmizí i ze vstupu příkazu {@see AddNotebookEntry} (#1570); `jobId` ve vstupu a `entry_id` ve výsledku
  * zůstanou a drží vazbu záznamu na zakázku, kterou nic nemění.
  *
- * TODO(#1570): odeslaná připomínka záznamu zůstává jako oznámení řemeslníkovi (`notice` nad subjektem `notebook_entry`,
- * {@see SendReminders}) s textem záznamu a po smazání záznamu vede jen na jeho ID; vyčistí ji krok návrhů (#2268).
+ * Odeslanou připomínku záznamu (`notice` nad subjektem `notebook_entry`, {@see SendReminders}) s textem záznamu vyprázdní
+ * krok návrhů, i když záznam smazal tento krok dřív (`NotebookEntrySubject::idsOfPersons()`).
  */
-final readonly class NotebookErasureStep implements ErasureStep
+final readonly class NotebookErasureStep implements ErasureStep, LocksBeforeErasure
 {
     public function name(): string
     {
         return 'notebook';
     }
 
+    /** Záznamy se zamykají před zámky ostatních kroků: krok běží až po kroku návrhů a návrhy se zamykají jako poslední. */
+    public function lock(ActionContext $context, array $personIds): void
+    {
+        self::entries($personIds)->orderBy('id')->lockForUpdate()->get(['id']);
+    }
+
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        /** @var list<string> $jobIds */
-        $jobIds = Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->pluck('id')->all();
-        NotebookEntry::query()->whereIn('job_id', $jobIds)->delete();
-        InvocationInput::redact($context, AddNotebookEntry::class, ['jobId' => $jobIds]);
+        self::entries($personIds)->delete();
+        InvocationInput::redact($context, AddNotebookEntry::class, ['jobId' => array_values(self::jobs($personIds)->orderBy('id')->get(['id'])->map(fn (Job $job): string => $job->id)->all())]);
+    }
+
+    /**
+     * @param  list<string>  $personIds
+     * @return Builder<NotebookEntry>
+     */
+    private static function entries(array $personIds): Builder
+    {
+        return NotebookEntry::query()->whereIn('job_id', self::jobs($personIds)->select('id'));
+    }
+
+    /**
+     * @param  list<string>  $personIds
+     * @return Builder<Job>
+     */
+    private static function jobs(array $personIds): Builder
+    {
+        return Job::query()->whereIn('customer_person_id', $personIds);
     }
 }

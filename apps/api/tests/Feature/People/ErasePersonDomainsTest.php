@@ -263,7 +263,8 @@ it('karta podle smazané dohody zůstane, jen bez odkazu na ni; odkaz na jinou d
     $rule = Rules::id(Rules::agree($a, 'tone', 'person', $person, 'Paní Horákové vykej.'));
     $company = Rules::id(Rules::agree($a, 'tone', 'company', null, 'Piš stručně.'));
     $otherRoom = Proposals::room($a, '+420777000222');
-    $cards = [$rule => Proposals::question($a, $room), $company => Proposals::question($a, $otherRoom)];
+    // Karty stojí v místnostech jiných lidí: kartu v místnosti vymazaného stáhne a vyprázdní krok návrhů (#296 díl C).
+    $cards = [$rule => Proposals::question($a, $otherRoom), $company => Proposals::question($a, Proposals::room($a, '+420777000333'))];
     foreach ($cards as $version => $card) {
         CompanyActions::run($a, new RunStatement("update proposals set rule_version_id = ?, rule_subject_type = 'person', rule_subject_id = ? where id = ?", [$version, $person, $card]));
     }

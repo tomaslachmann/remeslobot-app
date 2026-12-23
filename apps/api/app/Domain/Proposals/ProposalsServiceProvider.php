@@ -4,6 +4,7 @@ namespace App\Domain\Proposals;
 
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\CardLines\CardLineEditors;
 use App\Domain\Proposals\CardLines\Invoice\InvoiceCardLines;
 use App\Domain\Proposals\CardLines\Quote\QuoteCardLines;
@@ -78,6 +79,10 @@ use App\Domain\Proposals\FollowUps\FollowUp;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\FollowUps\Reminder\RemindOnce;
 use App\Domain\Proposals\Internal\FollowUpCommand;
+use App\Domain\Proposals\PersonErasure\ProposalsErasureStep;
+use App\Domain\Proposals\PersonErasure\References\CardReferences;
+use App\Domain\Proposals\PersonErasure\References\Documents\DocumentReference;
+use App\Domain\Proposals\PersonErasure\References\Quotes\QuoteReference;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
@@ -152,6 +157,8 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([WrittenReply::class, TemplateReply::class, OwnTextReply::class, EndedTimeNoticeReply::class], self::REPLY_CONTENTS);
 
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
+        $this->app->tag([ProposalsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
+        $this->app->tag([QuoteReference::class, DocumentReference::class], CardReferences::TAG);
 
         // Úprava položek z karty: faktura (#1490), nabídka (#1536).
         $this->app->tag([InvoiceCardLines::class, QuoteCardLines::class], CardLineEditors::TAG);
@@ -165,6 +172,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         QuestionContents::bind($this->app, self::QUESTION_CONTENTS);
         ReplyContents::bind($this->app, self::REPLY_CONTENTS);
         CardLineEditors::bind($this->app, CardLineEditors::TAG);
+        CardReferences::bind($this->app, CardReferences::TAG);
         WithdrawalReasons::bind($this->app, WithdrawalReasons::TAG);
         // Druh s neznámým navazujícím krokem je chyba registrace, ne až prvního návrhu.
         $this->app->afterResolving(ProposalTypes::class, fn (ProposalTypes $types, Application $app) => $types->assertFollowUps($app->make(FollowUps::class)));

@@ -28,7 +28,11 @@ use App\Domain\People\Actions\RemovePersonIdentifier;
 use App\Domain\People\Actions\ResolveSender;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Actions\SetSignedPersonBillingDetails;
+use App\Domain\Proposals\Actions\AnswerCardBySentence;
+use App\Domain\Proposals\Actions\AnswerInConversation;
+use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\RequestSignature;
 use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
@@ -50,7 +54,8 @@ test('vstup příkazu jde vyprázdnit jen u schváleného seznamu akcí', functi
 
 // Užší značka: jen vstup jednoho záznamu, ostatní záznamy téhož typu zůstávají (#907).
 test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného seznamu akcí', function () {
-    $approved = [RaiseProposal::class];
+    // Odpovědi na kartu nesou slova řemeslníka o zákazníkovi; vyprázdní je výmaz člověka (#296 díl C).
+    $approved = [RaiseProposal::class, AnswerProposal::class, AnswerInConversation::class, AnswerCardBySentence::class, RequestSignature::class];
     $forgettable = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, ForgettableRecordInput::class, true)));
 
     expect($forgettable)->toEqualCanonicalizing($approved);
@@ -75,7 +80,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
 
 arch('vstup příkazu vyprazdňuje jen záznam příkazů, paměť, kontakty a kroky výmazu člověka')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
@@ -161,9 +166,8 @@ const TEXT_TO_REDACT = [
     'HandoverProtocols\DraftHandoverProtocol' => ['content'], 'HandoverProtocols\EditHandoverProtocol' => ['work', 'reservations'],
     'HandoverProtocols\SignHandoverProtocol' => ['reservations'],
     'PriceList\RecordPricePhoto' => ['reading'],
-    'Proposals\AnswerCardBySentence' => ['choice', 'said', 'message'], 'Proposals\AnswerInConversation' => ['said', 'message'],
-    'Proposals\AnswerProposal' => ['answer'], 'Proposals\AnswerSignedProposal' => ['answer'], 'Proposals\ReplaceEditedCard' => ['withdrawal', 'replacement'],
-    'Proposals\RequestSignature' => ['said'], 'Proposals\SupersedeProposal' => ['replacement'], 'Proposals\WithdrawProposal' => ['withdrawal'],
+    'Proposals\AnswerSignedProposal' => ['answer'], 'Proposals\ReplaceEditedCard' => ['withdrawal', 'replacement'],
+    'Proposals\SupersedeProposal' => ['replacement'], 'Proposals\WithdrawProposal' => ['withdrawal'],
     'Quotes\CreateQuote' => ['content'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],
     'Rooms\ReceiveMessage' => ['body', 'conversationKey', 'quarantine'], 'Rooms\SettleQuarantine' => ['quarantine', 'expected'],
     'Rooms\Outbound\QueueMessage' => ['body', 'claims'], 'Rooms\Outbound\RecordSubject' => ['subject'],

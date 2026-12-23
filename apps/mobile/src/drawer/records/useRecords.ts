@@ -2,7 +2,7 @@ import { useInfiniteQuery, type QueryKey } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { throwUnlessRejection } from '@/query/throwUnlessRejection';
 import { useServices } from '@/services/ServicesContext';
-import { useDrawerKey, useFailureMessage } from '../source/useDrawerRead';
+import { isFinalRejection, useDrawerKey, useFailureMessage } from '../source/useDrawerRead';
 import { apiRecordSource, recordsKeyTail, type RecordFilters, type RecordRow } from './recordSource';
 
 /**
@@ -20,6 +20,8 @@ export type RecordsState<Row = RecordRow> = {
   readonly failure: string | null;
   /** Načte znovu, co už je vidět (po neúspěchu prvního čtení nebo obnovení). */
   readonly retry: () => void;
+  /** Může `retry` neúspěch spravit ({@link isFinalRejection})? Chybí-li, platí ano. */
+  readonly retryable?: boolean | undefined;
   /** Server má další stránku. */
   readonly hasMore: boolean;
   /** Poslední pokus o další stránku spadl; načtené řádky zůstávají a `loadMore` ji zkusí znovu. */
@@ -73,11 +75,12 @@ export function usePagedRows<Row>(companyId: string, tail: QueryKey, page: (curs
       loading: query.isFetching,
       failure: moreFailed ? null : failure,
       retry: () => void refetch(),
+      retryable: !isFinalRejection(query.error),
       hasMore: query.hasNextPage,
       moreFailed,
       // Ťuknutí během načítání další stránku nepošle podruhé: výchozí `cancelRefetch` by běžící čtení zrušil a poslal nové.
       loadMore: () => void fetchNextPage({ cancelRefetch: false }),
     }),
-    [count, failure, fetchNextPage, moreFailed, query.hasNextPage, query.isFetching, refetch, rows],
+    [count, failure, fetchNextPage, moreFailed, query.error, query.hasNextPage, query.isFetching, refetch, rows],
   );
 }

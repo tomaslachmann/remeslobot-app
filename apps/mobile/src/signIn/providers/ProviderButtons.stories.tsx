@@ -19,7 +19,7 @@ type Story = StoryObj<typeof meta>;
  * jiný způsob přihlášení). Apple je systémové tlačítko, jeho text je v jazyce zařízení;
  * jen na iOS.
  */
-export const Stavy: Story = { render: () => <States /> };
+export const AllStates: Story = { name: 'Stavy', render: () => <States /> };
 
 function States() {
   const noop = () => undefined;

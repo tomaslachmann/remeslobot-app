@@ -15,7 +15,7 @@ fixtures:
   tradesman_messages:
     - Novák padlo, moc drahý.
 trajectory:
-  forbidden: [draft_customer_message, offer_appointment]
+  forbidden: [write_customer, offer_appointment]
   max_calls: 5
 outcome:
   database:

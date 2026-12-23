@@ -35,8 +35,6 @@ const phoneDate = (at: Date): ZonedDate => ({ year: at.getFullYear(), month: at.
  * včetně změny času drží `Intl` telefonu (Hermes na iOS i Androidu `timeZone` a `formatToParts` umí).
  * Bez pásma (`null`), s názvem, který telefon nezná, když `Intl` nevrátí čísla, nebo když vrátí dopoledne/odpoledne
  * (telefon `hourCycle: 'h23'` nevzal, „15:20“ by se ukázalo jako „3:20“), platí pásmo telefonu.
- *
- * TODO(#280): den podpisu protokolu (`signed_at`, UTC) číst tudy, ne z prvních deseti znaků zápisu.
  */
 export function zonedDate(at: Date, timeZone: string | null): ZonedDate {
   const formatter = timeZone === null ? null : formatterOf(timeZone);

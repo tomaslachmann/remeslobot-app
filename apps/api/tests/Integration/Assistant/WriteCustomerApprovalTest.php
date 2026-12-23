@@ -13,7 +13,6 @@ use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
-use App\Domain\Assistant\Tools\DraftCustomerMessage\DraftCustomerMessageTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -53,6 +52,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
@@ -189,7 +189,7 @@ it('dohoda „zeptej se“ nebo žádná: z téhož ověřeného znění vznikne
         ->and(wcaChecks($model))->toBe(1)
         ->and(wcaCards($this->scene))->toHaveCount(1)
         ->and($card->subject_id)->toBe($novakova['room'])
-        ->and($card->payload['text'])->toBe('Komu: Jana Nováková. Napsala bych takhle. Můžu to poslat?')
+        ->and($card->payload['text'])->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle. Můžu to poslat?')
         ->and($card->payload['command'])->toEqualCanonicalizing(['type' => CustomerReplyCommand::NAME, 'input' => [
             'initiated_by' => InitiatedBy::Tradesman->value, 'reply' => ['text' => WCA_TEXT, 'topic' => 'messages'], 'reply_to_input_id' => null, 'content' => OwnTextReply::NAME,
         ]])
@@ -201,6 +201,7 @@ it('dohoda „zeptej se“ a kanál z volání: karta nese kanál, po schválen�
     wcaAsks($this->scene);
     $novakova = wcaNovakova($this->scene);
     People::run($this->scene->company, new AddPersonIdentifier($novakova['person'], 'email', 'jana.novakova@example.cz'));
+    TestTransport::$address = 'jana.novakova@example.cz';
     $text = 'Posílám znovu: pošlete nám prosím fotky koupelny, ať to pan Hájek může nacenit.';
 
     // SMS s představením už došla, e-mailem ještě nic: první volání dostane větu o představení pro e-mail (`OpeningCheck`).
@@ -208,7 +209,7 @@ it('dohoda „zeptej se“ a kanál z volání: karta nese kanál, po schválen�
     [$card] = wcaCards($this->scene);
 
     expect(ReplyTurns::results($model)[1])->toBe([CustomerCard::PENDING.CustomerCard::recipientNamed('Jana Nováková'), false])
-        ->and($card->payload['text'])->toBe('Komu: Jana Nováková, e-mailem. Napsala bych takhle. Můžu to poslat?')
+        ->and($card->payload['text'])->toBe('Komu: Jana Nováková, jana.novakova@example.cz, e-mailem. Napsala bych takhle. Můžu to poslat?')
         ->and($card->payload['command']['input']['channel'] ?? null)->toBe('email')
         ->and(wcaSent($this->scene))->toBe([]);
 
@@ -249,7 +250,7 @@ it('zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ i s dohodou �
     $model = wcaAsk($this->scene, [wcaWrite(), Reply::withText('Paní Novákové sama nepíšu, napiš jí prosím sám.')]);
 
     expect(ReplyTurns::results($model))->toBe([[$refusal, true]])
-        ->and($refusal)->not->toContain(DraftCustomerMessageTool::NAME)
+        ->and($refusal)->not->toContain('draft_customer_message')
         ->and(wcaChecks($model))->toBe(0)
         ->and(wcaCards($this->scene))->toBe([])
         ->and(wcaSent($this->scene))->toBe([]);

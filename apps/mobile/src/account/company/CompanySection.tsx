@@ -10,6 +10,7 @@ import { colors, spacing, typography } from '@/ui/theme';
 import { companyRows } from './companyRows';
 import { companyTexts as texts } from './companyTexts';
 import { useCompanyDetails, type CompanyRead } from './useCompanyDetails';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 /**
  * Oddíl Firma v Účtu (#1560): údaje firmy pro doklady a bankovní účty, jen ke čtení. „Změnit“ otevře
@@ -31,6 +32,8 @@ type ViewProps = {
 
 /** Oddíl nad daty odkudkoli (Účet, Storybook): stav čtení, údaje, účty (nebo prázdný stav) a „Změnit“. */
 export function CompanyView({ read: { details, loading, failure, retry }, onChange }: ViewProps) {
+  const assistant = useAssistant();
+
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>
@@ -48,7 +51,7 @@ export function CompanyView({ read: { details, loading, failure, retry }, onChan
             {texts.accountsTitle}
           </Text>
           {details.bank_accounts.length === 0 ? (
-            <EmptyState {...texts.noAccounts} />
+            <EmptyState title={texts.noAccounts.title} message={texts.noAccounts.message(assistant)} />
           ) : (
             <RowGroup>
               {details.bank_accounts.map(({ number, iban, default: isDefault }) => (
@@ -57,7 +60,7 @@ export function CompanyView({ read: { details, loading, failure, retry }, onChan
             </RowGroup>
           )}
           <View style={styles.action}>
-            <Button label={texts.change} accessibilityLabel={texts.changeSpoken} variant="outline" size="S" onPress={onChange} />
+            <Button label={texts.change} accessibilityLabel={texts.changeSpoken(assistant)} variant="outline" size="S" onPress={onChange} />
           </View>
         </>
       )}

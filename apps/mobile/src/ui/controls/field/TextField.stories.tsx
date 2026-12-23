@@ -16,7 +16,8 @@ type Story = StoryObj<typeof meta>;
  * Prázdné, aktivní (má fokus, kurzor je Žár), vyplněné s fajfkou a chyba s textem pod polem,
  * jako v návrhu „Pole“. Do každého jde psát.
  */
-export const Stavy: Story = {
+export const AllStates: Story = {
+  name: 'Stavy',
   render: (args) => (
     <StoryPage>
       <StorySection title="Prázdné / aktivní / vyplněné / chyba" layout="column">

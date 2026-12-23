@@ -12,6 +12,7 @@ use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\Actions\SettleQuarantine;
 use App\Domain\Rooms\Channels\QuarantinedChannel;
 use App\Domain\Rooms\InboundQuarantine\ScreenInboundMessage;
+use App\Domain\Rooms\InboundRouting\InboundRoute;
 use App\Domain\Rooms\Internal\InboundChecks;
 use App\Domain\Rooms\Internal\InboundIdentity;
 use App\Domain\Rooms\Senders\Sender;
@@ -35,7 +36,8 @@ use LogicException;
  * jednorázová otázka z #236: u soukromého kontaktu, který je zároveň zákazník, ji nabídne filtr
  * `private_contact` (příkaz s vyprázdněným vstupem) a zpráva se uloží. Pak dva samostatné
  * příkazy (agregát = jedna transakce, ADR 0038): `ResolveSender` u nového odesílatele
- * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu.
+ * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu a zprávu odesílatele poznaného podle čísla
+ * nebo adresy nechá nasměrovat moduly {@see InboundRoute} (kontaktní osoba zakázky, #137).
  *
  * Zprávu kanálu s karanténou ({@see QuarantinedChannel}: mail, SMS, sdílení, portál) příjem uloží jako čekající
  * na karanténu ({@see Extraction::PENDING}) a model nevolá: webhook poskytovatele odpoví hned, jinak by model
@@ -108,7 +110,14 @@ final readonly class Inbox
             conversationKey: $message->conversationKey,
             authorKind: $message->authorKind,
             quarantine: $channel instanceof QuarantinedChannel ? Extraction::PENDING : null,
+            routed: self::routed($message),
         )));
+    }
+
+    /** Určí místnost směrování ({@see InboundRoute})? Jen když adaptér neurčil člověka ani místnost sám. */
+    private static function routed(IncomingMessage $message): bool
+    {
+        return $message->senderPersonId === null && $message->roomPersonId === null;
     }
 
     /**
@@ -202,6 +211,7 @@ final readonly class Inbox
             $message->roomPersonId ?? $sender->personId,
             $message->conversationKey,
             $message->body,
+            self::routed($message),
         ));
 
         return $stored !== null ? ReceivedMessage::stored($stored, duplicate: true) : $sender;

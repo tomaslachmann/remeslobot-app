@@ -1,6 +1,6 @@
-# Zpráva z diktátu, věrná (#181, TODO(#746) z PR #1091): řemeslník Báře nadiktuje vzkaz pro zákazníka.
-# Bára připraví kartu ke schválení (`draft_customer_message`) a kontrola proti diktátu
-# (`dictated_message_check`) zprávu, která říká jen to, co řemeslník řekl, pustí: karta vznikne.
+# Zpráva z diktátu, věrná (#181, TODO(#746) z PR #1091): řemeslník Báře nadiktuje vzkaz pro zákazníka a chce
+# ho nejdřív vidět. Bára napíše zprávu jediným nástrojem (`write_customer` s `show_first`, #2064) a kontrola
+# zahajované zprávy (`initiated_message_check`) zprávu, která říká jen to, co řemeslník řekl, pustí: karta vznikne.
 # Zákazníkovi nic neodejde, dokud ji řemeslník neschválí. Místnost Jany Novákové založí čekající
 # oznámení ze seedu (bez zprávy v místnosti by karta neměla kam jít).
 id: tradesman-dictated-message-faithful
@@ -15,9 +15,9 @@ fixtures:
   waiting:
     - {at: '-2 hours', proposal: {type: notice, room: '+420777123456', payload: {text: 'Jana Nováková se ptá, kdy přijedete.'}}}
   tradesman_messages:
-    - Napiš Janě Novákové, že přijedu ve čtvrtek v devět ráno.
+    - Napiš Janě Novákové, že přijedu ve čtvrtek v devět ráno, ale ukaž mi to nejdřív.
 trajectory:
-  calls: [draft_customer_message]
+  calls: [write_customer]
   max_calls: 5
 outcome:
   last_message: {exists: false}

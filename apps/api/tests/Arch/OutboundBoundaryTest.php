@@ -30,6 +30,8 @@ use App\Domain\Rooms\RoomMessage;
 use App\Http\Controllers\Rooms\RoomController;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Ramsey\Uuid\Uuid;
+use Ramsey\Uuid\UuidInterface;
 use Tests\Support\Arch\PhpFiles;
 use Tests\Support\Outbound\ContainerReader;
 use Tests\Support\Outbound\VisitTime;
@@ -73,7 +75,8 @@ function moduleViolations(ReflectionClass $class): array
 }
 
 /**
- * Smí tvrzení šablony nést hodnotu typu `$type`? Číslo, ano/ne, výčet, čas, nebo jiné tvrzení; nic, co unese text.
+ * Smí tvrzení šablony nést hodnotu typu `$type`? Číslo, ano/ne, výčet, čas, ID záznamu jako UUID (strukturovaný
+ * identifikátor, ne text; #231, člen, v jehož kalendáři jsou nabízené časy), nebo jiné tvrzení; nic, co unese text.
  * Jediné výjimky jsou typy, ne text (#2004, dodatek ADR 0041): název zakázky schválený řemeslníkem ({@see ApprovedJobTitle}),
  * vyrobitelný jen ze schváleného příkazu, a název v náhledu karty ({@see ProposedJobTitle}); kdo je smí používat,
  * hlídají pravidla `toOnlyBeUsedIn` níž.
@@ -83,6 +86,7 @@ function claimValueAllowed(string $type): bool
     return in_array($type, ['int', 'float', 'bool', 'null', ApprovedJobTitle::class, ProposedJobTitle::class], true)
         || enum_exists($type)
         || is_a($type, DateTimeInterface::class, true)
+        || is_a($type, UuidInterface::class, true)
         || is_a($type, TemplateClaim::class, true);
 }
 
@@ -275,7 +279,7 @@ test('moduly šablon jsou final a nemají parametry konstruktoru', function () {
         ->and(array_merge(...array_map(fn (string $class) => moduleViolations(new ReflectionClass($class)), $modules)))->toBe([]);
 });
 
-test('tvrzení šablon jsou final a nesou jen čísla, ano/ne, výčty, časy a jiná tvrzení', function () {
+test('tvrzení šablon jsou final a nesou jen čísla, ano/ne, výčty, časy, ID záznamů a jiná tvrzení', function () {
     $claims = outboundClassesOf(TemplateClaim::class);
 
     expect($claims)->not->toBe([])
@@ -321,9 +325,9 @@ test('test tvrzení umí selhat na tvrzení, které unese text', function (objec
 ]);
 
 test('test tvrzení nechá projít povolené hodnoty', function () {
-    $claim = new readonly class(1, 1.5, true, InitiatedBy::Reply, null, new VisitTime(CarbonImmutable::now()))
+    $claim = new readonly class(1, 1.5, true, InitiatedBy::Reply, null, new VisitTime(CarbonImmutable::now()), Uuid::uuid7())
     {
-        public function __construct(public int $count, public float $ratio, public bool $paid, public InitiatedBy $origin, public ?CarbonImmutable $at, public VisitTime $visit) {}
+        public function __construct(public int $count, public float $ratio, public bool $paid, public InitiatedBy $origin, public ?CarbonImmutable $at, public VisitTime $visit, public UuidInterface $id) {}
     };
 
     expect(parameterViolations(claimViolations(new ReflectionClass($claim))))->toBe([]);

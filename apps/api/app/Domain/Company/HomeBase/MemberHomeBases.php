@@ -94,8 +94,7 @@ final readonly class MemberHomeBases
      * geocoding teď nevrátí. U odkazu na ověřené místo volá síť: nepatří dovnitř transakce,
      * tedy ani do `CompanyContext::run()`; místo si volající přečte předem (`Membership::homeBase()`).
      *
-     * TODO(#143): odtud vezmou dojezdy polohu, odkud člen vyjíždí (`Appointments\Travel\WindowTravel`
-     * zatím počítá jen sousední termíny dne); výchozí místa naplňuje rozhovor (`propose_home_base`, #870).
+     * Odtud berou dojezdy polohu, odkud člen vyjíždí a kam se vrací (`Appointments\Travel\WindowTravel`, #143).
      */
     public function location(string $companyId, HomeBase $homeBase): ?GeoPoint
     {

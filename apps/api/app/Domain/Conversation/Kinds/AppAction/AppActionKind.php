@@ -9,9 +9,9 @@ use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\Aside;
 use App\Domain\Conversation\Kinds\AsideGroup;
 use App\Domain\Conversation\Kinds\EntryContent;
-use App\Domain\Conversation\Kinds\EntryFacts;
 use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\NotAThing;
+use App\Domain\Conversation\Kinds\OutsideHistory;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
@@ -22,17 +22,17 @@ use Throwable;
 /**
  * Úkon řemeslníka přímo v aplikaci, mimo kartu, jako záznam od systému (ADR 0049 zásada 10, #2196): obsah je jen
  * `event_id`. Co udělal, říká při čtení typ události ({@see TellsConversation}), takže se do záznamu nic nekopíruje.
- * Bára o něm ví v dalším tahu. Vstupem tahu není a tah nespouští; za slova řemeslníka neplatí (zásada 5). Aplikace
- * ho neukazuje.
+ * Bára o něm ví v dalším tahu: ne jako o záznamu historie, ale ze seznamu úkonů vedle ní ({@see OutsideHistory}).
+ * Vstupem tahu není a tah nespouští; za slova řemeslníka neplatí (zásada 5). Aplikace ho neukazuje.
  */
-final readonly class AppActionKind implements Aside, EntryFacts, NotAThing
+final readonly class AppActionKind implements Aside, NotAThing, OutsideHistory
 {
     public const string NAME = 'app_action';
 
     /** Pole obsahu: událost, kterou úkon zapsal. */
     public const string EVENT_ID = 'event_id';
 
-    /** Klíč faktů pro model: sám říká, kdo to udělal a kde. */
+    /** Klíč faktů pro model a jméno jejich seznamu v kontextu tahu ({@see OutsideHistory}): sám říká, kdo to udělal a kde. */
     public const string FACTS = 'tradesman_in_app';
 
     /** První pole faktů: kdo to udělal, slovy. */
@@ -59,6 +59,7 @@ final readonly class AppActionKind implements Aside, EntryFacts, NotAThing
         return self::NAME;
     }
 
+    /** Kdo záznam píše: systém (spolu s Bárou pod {@see EntryAuthor::Assistant}), takže tah nespustí a jeho slova to nejsou. */
     public function author(): EntryAuthor
     {
         return EntryAuthor::Assistant;

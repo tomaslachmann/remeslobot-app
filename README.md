@@ -50,7 +50,7 @@ Docker sdílí mezi všemi checkouty a worktree dvě věci (#188):
 |---|---|---|
 | `setup` | `composer install`, klíč, `migrate --database=pgsql_owner` | jednou připraví aplikaci a skončí; ostatní služby čekají, až doběhne |
 | `api` | `artisan serve` | API na portu 8000 |
-| `worker-assistant`, `worker-watcher`, `worker-default` | `artisan workers:run {fronta}` | worker fronty `database` (tah parťáka, Hlídač, ostatní) |
+| `worker-assistant`, `worker-watcher`, `worker-default`, `worker-exports` | `artisan workers:run {fronta}` | worker fronty `database` (tah parťáka, Hlídač, ostatní, exporty) |
 | `scheduler` | `artisan schedule:work` | každou minutu `schedule:run` |
 | `events` | `artisan events:work` | konzumenti logu událostí |
 | `gateway` | `tsx src/main.ts` (vlastní image z `apps/gateway/Dockerfile`) | WebSocket aplikací na portu 8080 (simulátor), interní relé streamu rozhovoru na 8081 jen v síti compose |
@@ -58,10 +58,11 @@ Docker sdílí mezi všemi checkouty a worktree dvě věci (#188):
 - **Stream rozhovoru (#219):** API, workery, scheduler a `events` dostanou `GATEWAY_URL=http://gateway:8081` a `GATEWAY_RELAY_SECRET`, gateway totéž tajemství a `API_URL=http://api:8000/api` (ověření aplikace přes `GET /me`). Tajemství je jen v `.env` v kořeni (vzor `.env.example`, `pnpm dev` ho vygeneruje); bez něj zůstane `GATEWAY_URL` prázdná a stream je vypnutý. Změnu zdrojáků gateway načte `docker compose restart gateway`.
 
 - **Fronty, timeouty, pokusy a backoff jsou v `config/queue.php` (`workers`).** Nová fronta = nový záznam tam a nová služba `worker-{fronta}` tady; soulad hlídá test (`tests/Feature/Queue`). `workers:run` pustí `queue:work` s nastavením fronty, po hodině skončí (uvolní paměť) a Docker ho pustí znovu. Na `docker compose stop` worker rozpracovaný job dokončí; čekání (`stop_grace_period`) je aspoň `retry_after`.
+- **Exporty mají vlastní frontu `exports` (#1622).** Skládání archivu („Odnes si všechno“, balík pro účetní) trvá až minuty; ve frontě `default` by za ním čekaly zprávy zákazníkům a push. Balíky za víc měsíců jdou frontou `exports` jeden za druhým.
 - **`retry_after` je nejdelší timeout fronty + rezerva 30 s.** Teprve po něm fronta pustí job spadlého workeru znovu, takže běžící job nikdy nemá druhou kopii vedle sebe. Job s vlastním timeoutem (`#[Timeout]`, `$timeout`), který se do `retry_after` nevejde nebo je 0, shodí test.
 - **Job, který volá model (tah parťáka #29), opakuje podle `retryUntil()`**, aby po pádu workeru pokračoval od uloženého kroku. Vedle `retryUntil()` patří `#[MaxExceptions]` a backoff (z fronty nebo vlastní), jinak by selhávající volání modelu opakoval za peníze dokola až do termínu. Celkový timeout volání modelu (`ai.anthropic.timeout`) zahrnuje spojení, opakování i čtení streamu a musí být kratší než timeout fronty tahu každého režimu (test to hlídá); `read_timeout` navíc omezuje ticho mezi kusy streamu. Tah (`RunAssistantTurn`) po timeoutu neukončí `#[FailOnTimeout]`, další pokus ho obnoví od posledního kroku; pro jednu místnost běží nejvýš jeden job (`SubjectLock`, zámek vždy v databázové cache `cache.lock_store`, nezávisle na `CACHE_STORE`) a druhý počká ve frontě (`tests/Integration/Queue/WorkerRestartTest.php`, `tests/Integration/Assistant/TurnConcurrencyTest.php`). Po vyčerpání pokusů uklidí job `RecoverAssistantTurn` pod stejným zámkem: selhaný tah ukončí zálohou a řemeslník dostane předání, job vypršelý ve frontě zkusí jednou nový tah a teprve po druhém vypršení pro tytéž vstupy (hranice z prvního vypršení) je zapíše jako skončený tah `not_started` s předáním; `retryUntil` (10 minut) je tak i mez, za kterou se fronty tahů (`assistant`, `watcher`, podle `TurnMode::queue()`) po výpadku musí dočerpat, jinak vznikne vlna předání (brání se jí počet workerů); řetěz selhání má kola se zpožděním 2^kolo minut a od 8. kola se další job neposílá (log `critical` s rozsahem vstupů); tah, který job převzal víc než pětkrát, skončí stejně i bez `failed()`. Když předání nejde založit, opakuje se se zpožděním a od 8. převzetí tah skončí `handoff_failed` (stopa na tahu, log `critical`), ať se místnost neucpe.
 - **Každý naplánovaný příkaz běží za minutu jednou, i když scheduler běží ve víc replikách** (`docker compose up -d --scale scheduler=2`): `Schedule::alwaysOnOneServer()` a zámky v databázové cache (`cache.schedule_store`). Naplánovaná closure potřebuje `->name()`, jinak ji Laravel z `onOneServer` vynechá. `withoutOverlapping` jen s krátkou platností zámku (`withoutOverlapping(5)`, nejvýš 10 minut), jinak po pádu scheduleru visí 24 h. Obojí hlídá test (`tests/Integration/Scheduling`).
-- Po změně kódu se workery restartují samy jen po hodině; hned: `docker compose restart worker-assistant worker-watcher worker-default scheduler events`.
+- Po změně kódu se workery restartují samy jen po hodině; hned: `docker compose restart worker-assistant worker-watcher worker-default worker-exports scheduler events`.
 - V produkci (#119) běží tytéž příkazy pod supervisorem.
 
 ### Trasy a dojezdy (OSRM, #817)
@@ -230,6 +231,20 @@ psql "$ADMIN_URL" -v ON_ERROR_STOP=1 \
   ```
 
   Staré události se pak řadí jen podle `seq` a kurzor `('0', last_seq)` pokračuje za poslední zpracovanou. Hranice je přesná jen pro události, které se v obou pořadích řadí stejně: pár událostí souběžných transakcí těsně u kurzoru se může zpracovat znovu nebo přeskočit, proto po obnově zkontroluj konzumenty, u kterých na tom záleží.
+
+### Obnova ze zálohy a výmazy (#297, ADR 0040)
+
+Záloha databáze starší než výmaz člověka vrátí i jeho údaje. Výmaz proto zapisuje ID do tabulky `erasure_ledger` a `erasures:copy` (plánovač, každou minutu) ji kopíruje na disk souborů do `$FILE_STORAGE_ROOT/erasure-ledger/<firma>/<člověk>.json`. Jsou v ní jen ID a čas.
+
+- **Kopie mimo server:** složku `erasure-ledger` kopíruj mimo server průběžně a zvlášť, ne jen s noční zálohou souborů. Soubory se v ní jen přidávají. Výmaz, který se od poslední kopie mimo server stal, se po ztrátě celého serveru nezopakuje.
+- **Po každé obnově databáze**, dokud stojí API, workery i plánovač (jinak by Bára mohla vymazanému napsat):
+  1. Po logické obnově srovnej `tx_id` podle odstavce výš.
+  2. Když se obnovoval i disk souborů, vrať složku `erasure-ledger` z nejnovější kopie, nikdy ze stejně staré zálohy jako databázi.
+  3. Pusť `php artisan erasures:repeat`. Lidi, které záloha vrátila, vymaže znovu se vším, co výmaz maže; vystavené doklady nechá. Vypíše, kolik výmazů zopakoval a kolik selhalo.
+  4. Skončí-li chybou, aplikaci nespouštěj: ID nepovedených jsou v logu, oprav příčinu a pusť ho znovu. Už vymazané přeskočí. Chybějící složku hlásí chybou, prázdnou ne.
+  5. Ručně zkontroluj místnosti bez člověka se vzkazy ze skrytého čísla: záznam zná jen ID lidí, takže vzkaz, který řemeslník vymazanému přiřadil až po záloze, opakování nenajde.
+
+  Když krok 3 někdo zapomene, `erasures:copy` každou minutu končí chybou a jednou za hodinu zapíše do logu kritické upozornění s ID lidí, kterým se údaje vrátily. Sám nic nemaže.
 
 ## Návrhy a deník parťáka
 

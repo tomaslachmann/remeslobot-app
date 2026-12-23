@@ -245,7 +245,7 @@ it('sloučení odmítnuté kvůli dvěma dohodám nabídne ukončení; po ukonč
     endAnswer($this->scene);
 
     expect($refused->rejectionCode(''))->toBe('merge_rule_conflict')
-        ->and($refused->reason)->toBe('Oba mají vlastní dohodu stejného druhu s jiným nastavením. Uprav jednu tak, ať jsou stejné, nebo jednu z nich ukonči, a slouč znovu.')
+        ->and($refused->reason)->toBe('Oba mají vlastní dohodu stejného druhu s jiným nastavením. Sloučit je jde, až budou dohody stejné, nebo zůstane jen jedna z nich.')
         ->and(endState($this->scene, $own))->toBe('ended')
         ->and($merge()->outcome)->toBe(Outcome::Ok);
 });

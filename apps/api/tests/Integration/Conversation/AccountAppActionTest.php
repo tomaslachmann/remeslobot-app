@@ -90,20 +90,12 @@ function accountTold(mixed $test): array
 {
     Turns::drainEvents();
     $model = TradesmanTurns::ask($test->scene, 'Co je nového?', [Reply::withText('Nic.')]);
-    $told = [];
-    $walk = function (mixed $node) use (&$walk, &$told): void {
-        if (! is_array($node)) {
-            return;
-        }
-        if (isset($node[AppActionKind::FACTS])) {
-            expect($node[AppActionKind::FACTS])->toHaveKey(AppActionKind::DONE_AT)->toHaveKey(AppActionKind::DONE_BY, AppActionKind::DONE_BY_TRADESMAN);
-            $told[] = array_diff_key($node[AppActionKind::FACTS], [AppActionKind::DONE_AT => true, AppActionKind::DONE_BY => true]);
-        }
-        array_map($walk, $node);
-    };
-    $walk(TradesmanTurns::subject($model->prompts()[0]->system)['conversation']);
 
-    return $told;
+    return array_map(function (array $facts): array {
+        expect($facts)->toHaveKey(AppActionKind::DONE_AT)->toHaveKey(AppActionKind::DONE_BY, AppActionKind::DONE_BY_TRADESMAN);
+
+        return array_diff_key($facts, [AppActionKind::DONE_AT => true, AppActionKind::DONE_BY => true]);
+    }, TradesmanTurns::toldInApp($model->prompts()[0]->system));
 }
 
 /** Karta nabídky přístupu řemeslníkovi, jak ji položí nástroj Báry; `$conversation` = člen, v jehož rozhovoru je (výchozí on sám). */

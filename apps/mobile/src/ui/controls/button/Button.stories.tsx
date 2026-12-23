@@ -18,7 +18,8 @@ const sizes = Object.keys(controlSizes) as ControlSize[];
  * Všechny typy jako v návrhu „Tlačítka“: klid, stisk, „pracuju“ a vypnuté.
  * Šířka je podle obsahu.
  */
-export const Typy: Story = {
+export const Variants: Story = {
+  name: 'Typy',
   render: () => (
     <StoryPage>
       <StorySection title="Primary · klid / stisk / pracuju / vypnuté">
@@ -50,7 +51,8 @@ export const Typy: Story = {
 };
 
 /** Velikosti L 52 / M 44 / S 36 pro primary, secondary s ikonou a outline. */
-export const Velikosti: Story = {
+export const Sizes: Story = {
+  name: 'Velikosti',
   render: () => (
     <StoryPage>
       <StorySection title="Velikosti · L 52 / M 44 / S 36">
@@ -76,7 +78,7 @@ export const Velikosti: Story = {
  * Akce dole na obrazovce (uvítání 14a): tady je tlačítko přes celou šířku. Apple a Google
  * mají vlastní tlačítka podle pravidel značky (příběh „Přihlášení / Poskytovatelé“).
  */
-export const AkceObrazovky: Story = {
+export const ScreenActions: Story = {
   name: 'Akce obrazovky',
   render: () => (
     <StorySection title="Akce dole · přes celou šířku" layout="column">
@@ -88,4 +90,4 @@ export const AkceObrazovky: Story = {
 };
 
 /** Jedno tlačítko s ovládáním v panelu Storybooku. */
-export const Hriste: Story = { name: 'Hřiště', args: { variant: 'primary', size: 'L' } };
+export const Playground: Story = { name: 'Hřiště', args: { variant: 'primary', size: 'L' } };

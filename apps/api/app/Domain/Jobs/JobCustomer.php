@@ -90,6 +90,19 @@ final class JobCustomer
     }
 
     /**
+     * ID zakázek, jejichž zákazníkem je někdo z `$personIds`, zamčených pro krok výmazu člověka: v pořadí podle ID a
+     * `FOR NO KEY UPDATE`, takže kroky na sebe nečekají křížem a zápis, který zakázku drží sdíleně, počká. Krok
+     * je bere až po zámku člověka a před svými řádky (člověk → zakázka → řádek).
+     *
+     * @param  list<string>  $personIds
+     * @return list<string>
+     */
+    public static function lockJobsOf(array $personIds): array
+    {
+        return array_values(Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->lock('for no key update')->get(['id'])->map(fn (Job $job): string => $job->id)->all());
+    }
+
+    /**
      * Zamčená zakázka má pořád zákazníka, kterého zápis zamkl před ní; jinak konflikt.
      *
      * @throws ConflictException

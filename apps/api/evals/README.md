@@ -80,7 +80,7 @@ Bez verdiktu je běh selhání „neposouzeno“ (`not_judged`), nikdy úspěch:
 
 1. Nový soubor `cases/<id>.yaml` s `id` (kebab-case, jednoznačné), `kind` a `description` (co případ ověřuje a proč).
 2. Pro tah parťáka `kind: turn`: firma a seed v `fixtures`, co má model zavolat v `trajectory`, jak má svět vypadat na konci v `outcome`.
-3. Lokálně s fake modelem jde ověřit jen tvar (`--path` a test jako `tests/Integration/Evals/TurnCasesTest.php`); kvalitu měří běh se skutečným modelem: `--case=<id> --repeat=3`. Případy v `tests/Fixtures/Evals` jsou pro fake model; `poznamka-z-hovoru` potřebuje testovací režim a nástroje z `tests/Support/Assistant`, živě nejde.
+3. Lokálně s fake modelem jde ověřit jen tvar (`--path` a test jako `tests/Integration/Evals/TurnCasesTest.php`); kvalitu měří běh se skutečným modelem: `--case=<id> --repeat=3`. Případy v `tests/Fixtures/Evals` jsou pro fake model; `note-from-call` potřebuje testovací režim a nástroje z `tests/Support/Assistant`, živě nejde.
 
 Chybějící druh seedu nebo kontroly je nový modul v `app/Domain/Evals/Kinds/Turn/Fixtures/<Druh>` nebo `Outcome/<Druh>` registrovaný v `EvalsServiceProvider`; jádro se podle druhu nevětví.
 
@@ -120,7 +120,7 @@ expect: [female]
 Každý běh: nová firma, seed, tahy parťáka skutečnou smyčkou tahu (`AssistantTurns`) nad místností zákazníka (nebo rozhovorem řemeslníka, níž), dokud v ní čekají nezodpovězené zprávy, volitelně další kola se simulovaným zákazníkem, pak kontroly.
 
 ```yaml
-id: predani-ceny
+id: price-handover
 kind: turn
 description: Cenu mimo ceník parťák neřekne a předá řemeslníkovi.
 mode: customer                 # režim tahu (výchozí customer); zprávy musí přijít kanálem režimu
@@ -184,6 +184,15 @@ Pro doložení nákladu `seed_cost` připraví náklad z věty bez fotky přes s
     - photo:
         png: '<base64 syntetické účtenky z tradesman-attach-cost-receipt.yaml>'
         text: Tady je doklad k té cestě.
+```
+
+### Náklady bez rozhovoru (`fixtures.costs`, #1550)
+
+`fixtures.costs` zapíše náklady z věty řemeslníka, bez dokladu, stejně jako `seed_cost`, ale rozhovor řemeslníka neotevře: hodí se pro složku zakázky (`kind: dossier` s `job_subject`). Potřebuje `fixtures.member` a `fixtures.jobs`; `job` je pořadí zakázky od nuly a `total` částka v haléřích (vždy CZK).
+
+```yaml
+  costs:
+    - {job: 0, description: Cesta pro dlažbu, total: 200000}
 ```
 
 ### Veřejná vizitka v tahu zákazníka (`fixtures.profile`, #586)
@@ -490,7 +499,7 @@ decision:
   forbidden: [ask_for_decision, notify_tradesman]
 ```
 
-Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Případ nemá `outcome` ani simulovaného zákazníka.
+Seedy jsou stejné jako u `turn` (`fixtures`), `cue` je jen pro tenhle druh. Místo `messages` jde případ postavit nad zakázkou: `job_subject: 0` je pořadí zakázky v `fixtures.jobs` a Bára se zamyslí nad její složkou, která nese i náklady (`dossier-undocumented-cost`, #1550). Případ nemá `outcome` ani simulovaného zákazníka.
 
 Co se v místnosti případu už stalo, seedují dva druhy (potřebují `member` a `messages`), oba stejnou cestou jako aplikace: řemeslník odpoví na kartu, konzumenti logu událostí odpověď hned provedou a složka nese výsledek.
 
@@ -509,4 +518,4 @@ Případy s `decided` nebo `returned` se od ostatních případů `dossier` liš
 
 Zatím chybí případ „už to řemeslníkovi řekla, podruhé to neopakuje“: seed neumí dřívější rozhodnutí a kroky Hlídače. Oba nové případy zatím neběžely živě. TODO(#228)
 
-Zatím chybí případy porady (večerní uzávěrka, první ráno, ráno nejvýš dvě otázky; #76): druh `dossier` umí podnět jen nad místností zákazníka, ne nad firmou. Přidají se, až ho bude umět. TODO(#192)
+Zatím chybí případy porady (večerní uzávěrka, první ráno, ráno nejvýš dvě otázky; #76): druh `dossier` umí podnět jen nad místností zákazníka a zakázkou, ne nad firmou. Přidají se, až ho bude umět. TODO(#192)

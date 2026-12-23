@@ -450,8 +450,8 @@ it('vlastník vidí hned pod hlavičkou „Nabídka“ a „Zaplaceno“ ze serv
   const owner = await showing({ ...floor, money: jobMoneyOf({ paid_hellers: 270_050 }) });
   const member = await showing(floor);
 
-  expect(textsOf(owner.screen).slice(4, 11)).toEqual(['Jana Horáková · Na Ořechovce 14', 'Nabídka', `12${NBSP}546${NBSP}Kč`, 'čeká na zákazníka', 'Zaplaceno', `2${NBSP}700,50${NBSP}Kč`, 'Kroky']);
-  expect(spoken(owner).slice(0, 3)).toEqual(['Probíhá, od 29. 10.', `Nabídka, 12${NBSP}546${NBSP}Kč, čeká na zákazníka`, `Zaplaceno, 2${NBSP}700,50${NBSP}Kč`]);
+  expect(textsOf(owner.screen).slice(4, 11)).toEqual(['Jana Horáková · Na Ořechovce 14', 'Nabídka', `12${NBSP}546${NBSP}Kč`, 'Odeslána', 'Zaplaceno', `2${NBSP}700,50${NBSP}Kč`, 'Kroky']);
+  expect(spoken(owner).slice(0, 3)).toEqual(['Probíhá, od 29. 10.', `Nabídka, 12${NBSP}546${NBSP}Kč, Odeslána`, `Zaplaceno, 2${NBSP}700,50${NBSP}Kč`]);
   expect(textsOf(member.screen)).not.toContain('Zaplaceno');
   expect(textsOf(member.screen)).not.toContain('Nabídka');
 });

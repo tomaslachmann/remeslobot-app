@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { badgeKinds } from '@/ui/status/badge/badgeKinds';
 import { readableOf, renderNative, textsOf, unmountAll } from '@/testSupport/renderNative';
 import { jobMoneyOf } from './jobMoneyFixtures';
 import { JobMoneyTiles, type JobMoney } from './JobMoneyTiles';
@@ -14,8 +15,8 @@ const NBSP = '\u00a0';
  *
  * | Situace | Co je vidět |
  * |---|---|
- * | odeslaná nabídka, nic zaplaceno | „Nabídka 12 546 Kč, čeká na zákazníka“ a „Zaplaceno 0 Kč“ |
- * | přijatá, odmítnutá, stažená, po platnosti | pod částkou slovo stavu |
+ * | odeslaná nabídka, nic zaplaceno | „Nabídka 12 546 Kč, Odeslána“ a „Zaplaceno 0 Kč“ |
+ * | přijatá, odmítnutá, stažená, propadlá | pod částkou stejné slovo jako na odznaku nabídky v dokladech |
  * | stav, který aplikace nezná | částka bez slova stavu |
  * | nabídka bez částky | „bez částky“ |
  * | žádná nabídka neodešla | jen „Zaplaceno“ |
@@ -33,8 +34,8 @@ async function shown(money: JobMoney) {
 it('odeslaná nabídka a nic zaplaceno: obě dlaždice vedle sebe, čtečka přečte každou jednou větou', async () => {
   const { texts, spoken } = await shown(jobMoneyOf());
 
-  expect(texts).toEqual(['Nabídka', `12${NBSP}546${NBSP}Kč`, 'čeká na zákazníka', 'Zaplaceno', `0${NBSP}Kč`]);
-  expect(spoken).toEqual([`Nabídka, 12${NBSP}546${NBSP}Kč, čeká na zákazníka`, `Zaplaceno, 0${NBSP}Kč`]);
+  expect(texts).toEqual(['Nabídka', `12${NBSP}546${NBSP}Kč`, 'Odeslána', 'Zaplaceno', `0${NBSP}Kč`]);
+  expect(spoken).toEqual([`Nabídka, 12${NBSP}546${NBSP}Kč, Odeslána`, `Zaplaceno, 0${NBSP}Kč`]);
 });
 
 it('zaplaceno ukáže částku ze serveru i s haléři', async () => {
@@ -44,11 +45,11 @@ it('zaplaceno ukáže částku ze serveru i s haléři', async () => {
 });
 
 it.each([
-  ['accepted', 'přijatá'],
-  ['declined', 'odmítnutá'],
-  ['withdrawn', 'stažená'],
-  ['expired', 'po platnosti'],
-  ['lapsed', 'po platnosti'],
+  ['accepted', 'Přijata'],
+  ['declined', 'Odmítnuta'],
+  ['withdrawn', 'Stažena'],
+  ['expired', 'Propadla'],
+  ['lapsed', 'Propadla'],
 ])('nabídka ve stavu %s má pod částkou slovo „%s“', async (state, word) => {
   const { spoken } = await shown(jobMoneyOf({ quote: quoteIn(state) }));
 
@@ -65,7 +66,7 @@ it('stav, který aplikace nezná, ukáže částku bez slova stavu', async () =>
 it('nabídka bez částky říká „bez částky“, ne nulu', async () => {
   const { spoken } = await shown(jobMoneyOf({ quote: quoteIn('sent', null) }));
 
-  expect(spoken[0]).toBe('Nabídka, bez částky, čeká na zákazníka');
+  expect(spoken[0]).toBe('Nabídka, bez částky, Odeslána');
 });
 
 it('dokud žádná nabídka neodešla, je vidět jen „Zaplaceno“', async () => {
@@ -78,5 +79,11 @@ it('dokud žádná nabídka neodešla, je vidět jen „Zaplaceno“', async () 
 it('částky jsou v měně, kterou poslal server', async () => {
   const { spoken } = await shown(jobMoneyOf({ currency: 'EUR', paid_hellers: 12_000 }));
 
-  expect(spoken).toEqual([`Nabídka, 12${NBSP}546${NBSP}EUR, čeká na zákazníka`, `Zaplaceno, 120${NBSP}EUR`]);
+  expect(spoken).toEqual([`Nabídka, 12${NBSP}546${NBSP}EUR, Odeslána`, `Zaplaceno, 120${NBSP}EUR`]);
+});
+
+it('slovo stavu je slovo odznaku nabídky z dokladů, ne vlastní', async () => {
+  const { spoken } = await shown(jobMoneyOf({ quote: quoteIn('lapsed') }));
+
+  expect(spoken[0]).toBe(`Nabídka, 12${NBSP}546${NBSP}Kč, ${badgeKinds.quoteExpired.label}`);
 });

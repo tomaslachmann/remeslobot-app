@@ -79,6 +79,7 @@ use App\Domain\Proposals\FollowUps\FollowUp;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\FollowUps\Reminder\RemindOnce;
 use App\Domain\Proposals\Internal\FollowUpCommand;
+use App\Domain\Proposals\PhoneContact\PhoneContactQuestion;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
@@ -102,6 +103,7 @@ use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteTrace;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
+use App\Domain\Proposals\Types\Question\Contents\PhoneContact\PhoneContactCard;
 use App\Domain\Proposals\Types\Question\Contents\PhoneContact\PhoneContactContent;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 use App\Domain\Proposals\Types\Question\Contents\WeekendReminders\WeekendRemindersContent;
@@ -160,6 +162,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         // Důvody stažení karty, které Bára má v rozhovoru (#2055); stažení systémem bez člověka (#1717 A3).
         $this->app->tag([CardEditWithdrawal::class, SystemWithdrawal::class, DeviceSignedOutWithdrawal::class], WithdrawalReasons::TAG);
 
+        $this->app->bind(PhoneContactQuestion::class, PhoneContactCard::class);
         ProposalTypes::bind($this->app, self::TYPES);
         FollowUps::bind($this->app, self::FOLLOW_UPS);
         DeferredCommands::bind($this->app, self::COMMANDS);

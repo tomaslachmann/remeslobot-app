@@ -114,6 +114,7 @@ it('„Je to zákazník“ založí zákazníka a rozhovor se zprávami v pořad
 
     $outcome = ($this->answer)(['option' => 'customer']);
     $later = ($this->sms)('Ještě adresa: Dlouhá 12.');
+    drainHeld();
 
     [$person] = ($this->rows)('persons');
     $messages = CompanyContext::run($this->company->id, fn () => DB::table('room_messages')->orderBy('id')->get(['room_id', 'body', 'author_person_id', 'author_kind']));

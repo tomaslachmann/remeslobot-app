@@ -11,7 +11,7 @@ use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\PhoneContact\PhoneContactCard;
+use App\Domain\Proposals\PhoneContact\PhoneContactQuestion;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Screening\HoldsMessage;
 use App\Domain\Rooms\Screening\SenderScreen;
@@ -35,7 +35,12 @@ final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
     /** Výsledek {@see ContactClassifier::resolve()} u soukromého čísla. */
     private const string PRIVATE = 'private';
 
-    public function __construct(private ContactClassifier $contacts, private Actions $actions, private Proposals $proposals) {}
+    public function __construct(
+        private ContactClassifier $contacts,
+        private Actions $actions,
+        private Proposals $proposals,
+        private PhoneContactQuestion $question,
+    ) {}
 
     public function name(): string
     {
@@ -62,7 +67,7 @@ final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
         if (! is_string($heldId)) {
             return;
         }
-        $card = $this->proposals->raise(Actor::assistant($companyId), PhoneContactCard::raise($ask, $phone, $heldId));
+        $card = $this->proposals->raise(Actor::assistant($companyId), $this->question->card($ask, $phone, $heldId));
         if (! $card->ok() && RaiseProposal::pendingId($card) === null) {
             // Bez karty by zpráva zůstala zadržená a nikdo by o ní nevěděl: transakce se vrátí a poskytovatel ji pošle znovu.
             throw new RuntimeException("Otázku na číslo z kontaktů nejde založit: {$card->rejectionCode('')}.");

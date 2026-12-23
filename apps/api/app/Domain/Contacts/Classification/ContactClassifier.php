@@ -38,7 +38,8 @@ final class ContactClassifier extends NamedRegistry
      * a porovná jen s jeho hashi. Jednorázovou otázku nabídne přes `Actions::run` členovi, který zákazníka označil.
      *
      * `ask` je člen, kterého se má Bára zeptat, jestli je číslo zákazník: má ho jen v kontaktech telefonu, firma u něj
-     * nikoho nevede a nikdo ho neoznačil (zakladatel 23. 12. 2026). Z víc takových ten s nejstarším členstvím. `number` je číslo v E.164.
+     * nikoho nevede a nikdo ho neoznačil (zakladatel 23. 12. 2026). Z víc takových ten s nejstarším
+     * členstvím. `number` je číslo v E.164.
      *
      * Volá ho filtr odesílatelů `private_contact` (#237).
      *
@@ -116,8 +117,8 @@ final class ContactClassifier extends NamedRegistry
     /**
      * Jediná definice soukromého čísla: člen ho sám označil, nebo ho má v kontaktech telefonu a firma u něj nikoho
      * nevede (slib v Účtu, #238; zakladatel 22. 12. 2026: „Nesloučit, nejdřív opravit server (Doporučeno)“). Vede ho
-     * i s neověřeným telefonem z výlohy. Číslo člověka ze Šuplíku přítomnost v kontaktech soukromým nedělá (vize v4, 3.1); u zákazníka, kterého člen označil,
-     * rozhodne jeho odpověď na otázku.
+     * i s neověřeným telefonem z výlohy. Číslo člověka ze Šuplíku přítomnost v kontaktech soukromým nedělá (vize v4, 3.1);
+     * u zákazníka, kterého člen označil, rozhodne jeho odpověď na otázku.
      *
      * @param  array{marked: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool}  $member
      */

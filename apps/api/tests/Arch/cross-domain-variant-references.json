@@ -89,7 +89,7 @@
         "app/Domain/Assistant/Tools/CustomerCard/CustomerCard.php": {"Proposals/Commands/CustomerReply": ["used", "used"], "Proposals/Commands/CustomerReply/Contents/OwnText": ["name"], "Proposals/Subjects/Room": ["name"]},
         "app/Domain/Assistant/Tools/DaySchedule/DayScheduleTool.php": {"Conversation/Blocks/ScheduleDay": ["name"]},
         "app/Domain/Assistant/Tools/DiscardDraft/DiscardDraftTool.php": {"Proposals/Commands/IssueCreditNote": ["name"], "Proposals/Commands/IssueInvoice": ["name"]},
-        "app/Domain/Assistant/Tools/DraftCustomerMessage/Dictation/DictationRoom.php": {"Conversation/Kinds/TextUser": ["name", "name", "used"]},
+        "app/Domain/Assistant/Tools/DraftCustomerMessage/Dictation/DictationRoom.php": {"Conversation/Kinds/TextUser": ["name", "used"]},
         "app/Domain/Assistant/Tools/DraftHandoverProtocol/DraftHandoverProtocolTool.php": {"Conversation/Blocks/HandoverProtocol": ["name"], "Drawer/Records/Jobs": ["name"]},
         "app/Domain/Assistant/Tools/DraftQuote/DraftQuoteTool.php": {"Proposals/Commands/SendQuote": ["compared"], "Proposals/Commands/WithdrawQuote": ["compared"]},
         "app/Domain/Assistant/Tools/DraftQuote/QuoteJob.php": {"Drawer/Records/Quotes": ["name"]},

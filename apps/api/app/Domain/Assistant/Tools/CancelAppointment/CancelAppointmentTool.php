@@ -21,8 +21,6 @@ use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
 use App\Domain\Assistant\Tools\OwnAttemptLimit;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
@@ -44,7 +42,7 @@ use App\Support\Time\SpokenTime;
 
 /**
  * Zrušení termínu se zprávou zákazníkovi z věty řemeslníka (#1602, story #1597 UC-4): `cancel_appointment(said,
- * appointment_id, text, claims)`. Řemeslník řekne „Nováka ve středu zruš, nestihnu to“ a Bára založí kartu se zněním
+ * appointment_id, text)`. Řemeslník řekne „Nováka ve středu zruš, nestihnu to“ a Bára založí kartu se zněním
  * zprávy (zakladatel 25. 11. 2026: „Karta bez Face ID (Doporučeno)“). Po schválení řetěz termín zruší (domluvený)
  * nebo stáhne (nabídka čekající na zákazníka) a pak odešle zprávu; když zrušení selže, zpráva neodejde. S platnou dohodou
  * o termínech kartu hned schválí dohoda ({@see CardByAgreement}, #1613 část C) a provede se tentýž řetěz jako po ťuknutí.
@@ -70,7 +68,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
 
     private const string DESCRIPTION = 'Zruší termín a napíše o tom zákazníkovi, když ti řemeslník v téhle zprávě výslovně řekne, ať ho zrušíš („Nováka ve středu zruš, nestihnu to“). Domluvený termín se zruší, nabídka, která čeká na zákazníka, se stáhne. Vznikne karta se zprávou: termín se zruší a zpráva odejde, až ji schválí on, nebo hned dohoda o termínech. '
         .'Termín najdi přes get_day_schedule, get_week_schedule nebo get_record a pošli jeho appointment_id; když jeho slovům sedí víc termínů, nevolej to a zeptej se, který myslí. Když jen přemýšlí nahlas, nevolej to. '
-        .'text je tvoje zpráva zákazníkovi, krátce a slušně, nic, co neřekl, nepřidávej. '.CustomerVoice::NO_OPENING.' Místo dne a hodiny dej do textu {time:1}, kód tam doplní čas termínu i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Do claims dej jeho zprávy, o které se zpráva opírá. '
+        .'text je tvoje zpráva zákazníkovi, krátce a slušně, nic, co neřekl, nepřidávej. '.CustomerVoice::NO_OPENING.' Místo dne a hodiny dej do textu {time:1}, kód tam doplní čas termínu i s předložkou; den, datum, hodinu ani předložku před {time:1} sama nepiš. Zpráva se porovná s tím, co ti v tomhle rozhovoru řekl. '
         .'Když termín zapsal omylem a zákazník o něm nic neví, volej '.CancelMistakenAppointmentTool::NAME.'.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať termín zrušíš, doslova z jeho zprávy, jak ji napsal. Nic nepřidávej.';
@@ -119,7 +117,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
 
-    public function __construct(private Actions $actions, private Proposals $proposals, private ClaimKinds $claims, private HisWordsInTurn $words, private CardByAgreement $agreement) {}
+    public function __construct(private Actions $actions, private Proposals $proposals, private HisWordsInTurn $words, private CardByAgreement $agreement) {}
 
     public function name(): string
     {
@@ -134,16 +132,8 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
                 'said' => ['type' => 'string', 'minLength' => HisWordsInTurn::MIN_LENGTH, 'description' => self::SAID_DESCRIPTION],
                 'appointment_id' => ['type' => 'string', 'description' => 'ID termínu (z get_day_schedule, get_week_schedule nebo get_record).'],
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => 'Zpráva pro zákazníka s {time:1} místo dne a hodiny; den, datum ani hodinu jinde v textu nepiš. '.CustomerVoice::ABOUT_HIM],
-                'claims' => [
-                    'type' => 'array',
-                    'minItems' => 1,
-                    // Každé tvrzení zvětší data kontroly.
-                    'maxItems' => 10,
-                    'description' => 'O co se zpráva opírá: jeho zprávy, aspoň jedna.',
-                    'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->claims->side(tradesman: true))],
-                ],
             ],
-            'required' => ['said', 'appointment_id', 'text', 'claims'],
+            'required' => ['said', 'appointment_id', 'text'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
@@ -189,7 +179,7 @@ final readonly class CancelAppointmentTool implements OwnAttemptLimit
             return is_string($card) ? ToolOutcome::error($card)->failedAs(AttemptFailure::Refusal) : $card;
         }
         [$deferral, $message, $time] = $card;
-        $refused = $message === null || $time === null ? null : app(DictationCheck::class)->refusal($call, $run, $message, $time);
+        $refused = $message === null || $time === null ? null : app(DictationCheck::class)->refusal($run, $this->person($call, $run->turn), $message, $time);
         if ($refused !== null) {
             return $refused;
         }

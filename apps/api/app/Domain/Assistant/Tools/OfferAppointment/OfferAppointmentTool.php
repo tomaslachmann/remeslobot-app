@@ -23,8 +23,6 @@ use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\OwnAttemptLimit;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\AgreedParts;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
@@ -47,7 +45,7 @@ use App\Support\Time\TimeRange;
 
 /**
  * Termín z věty řemeslníka nabídnutý zákazníkovi (#1599, story #1597 UC-2a, cesta „zeptej se ho“):
- * `offer_appointment(said, job_id, kind, parts, text, claims)`. Řemeslník řekne „dej Novákovi středu v 9, zeptej se ho“
+ * `offer_appointment(said, job_id, kind, parts, text)`. Řemeslník řekne „dej Novákovi středu v 9, zeptej se ho“
  * a Bára založí kartu se zprávou; po jeho ťuknutí (karta bez Face ID, zakladatel 25. 11. 2026: „Karta bez Face ID
  * (Doporučeno)“) řetěz nejdřív podrží čas za řemeslníka ({@see HoldForCustomerCommand}) a pak odešle zprávu
  * ({@see OfferedTimeMessageCommand}). Selhané podržení zprávu nepošle a zpráva bez podržení neodejde, takže zákazník
@@ -71,7 +69,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         .'Volej jen tehdy, když řemeslník v téhle zprávě výslovně řekne, ať se zákazníka zeptáš nebo mu čas nabídneš. Když je to s ním už domluvené, volej record_agreed_appointment. Když z jeho slov nepoznáš, jestli je to domluvené, nebo se má zákazník zeptat, nevolej nic a zeptej se: „Máš to s ním domluvené, nebo se ho mám zeptat?“ '
         .'Zakázku najdi přes search_records nebo get_record; když člověk nebo zakázka v šuplíku nejsou, nic nezakládej a řekni mu to. '
         .'kind a parts pošli stejně jako u record_agreed_appointment (den bez času je pracovní doba toho dne, zaměření bez konce doplní nastavení, u práce bez konce se zeptej „Do kdy to mám blokovat?“). '
-        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu čas hodí. '.CustomerVoice::NO_OPENING.' Místo dne a hodiny dej do textu {time:1}, kód tam doplní celý čas i s předložkou („ve středu 25. listopadu v 9:00“). Den, datum, hodinu ani předložku před {time:1} sama nepiš, jinak by byl čas ve zprávě dvakrát; napiš třeba „Pan Hájek by mohl přijet {time:1} na zaměření. Hodilo by se vám to?“ Nic, co neřekl, nepřidávej. Do claims dej jeho zprávy, o které se zpráva opírá; před kartou se zpráva porovná s jeho slovy. '
+        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu čas hodí. '.CustomerVoice::NO_OPENING.' Místo dne a hodiny dej do textu {time:1}, kód tam doplní celý čas i s předložkou („ve středu 25. listopadu v 9:00“). Den, datum, hodinu ani předložku před {time:1} sama nepiš, jinak by byl čas ve zprávě dvakrát; napiš třeba „Pan Hájek by mohl přijet {time:1} na zaměření. Hodilo by se vám to?“ Nic, co neřekl, nepřidávej. Zpráva se před kartou porovná s tím, co ti v tomhle rozhovoru řekl. '
         .'Když výsledek řekne, že zákazníkovi nemáš kam napsat, nic nevzniklo: řekni mu to a nabídni, že termín zapíšeš jako domluvený, až se se zákazníkem domluví sám. Když je čas obsazený domluveným termínem, řekni mu s čím a podle get_free_time mu nabídni volno. Když čas drží čekající termín jiného zákazníka, řekni mu čí a zeptej se, co s ním; tomu zákazníkovi nic nepiš.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať se zákazníka zeptáš nebo mu čas nabídneš, doslova z jeho zprávy, jak ji napsal; ne jen čas. Nic nepřidávej.';
@@ -101,7 +99,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
 
-    public function __construct(private Actions $actions, private Proposals $proposals, private AppointmentKinds $kinds, private ClaimKinds $claims, private HisWordsInTurn $words, private CardByAgreement $agreement) {}
+    public function __construct(private Actions $actions, private Proposals $proposals, private AppointmentKinds $kinds, private HisWordsInTurn $words, private CardByAgreement $agreement) {}
 
     public function name(): string
     {
@@ -118,16 +116,8 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
                 'kind' => ['type' => 'string', 'enum' => $this->kinds->names(), 'description' => 'Druh termínu.'],
                 'parts' => AgreedParts::schema('Dny termínu. from_time a to_time jsou HH:MM v pásmu firmy (konec dne 24:00), null = neřekl.'),
                 'text' => ['type' => 'string', 'minLength' => 1, 'description' => self::TEXT_DESCRIPTION],
-                'claims' => [
-                    'type' => 'array',
-                    'minItems' => 1,
-                    // Každé tvrzení zvětší data kontroly.
-                    'maxItems' => 10,
-                    'description' => 'O co se zpráva opírá: jeho zprávy, aspoň jedna.',
-                    'items' => ['anyOf' => array_map(fn (ClaimKind $kind) => $kind->schema(), $this->claims->side(tradesman: true))],
-                ],
             ],
-            'required' => ['said', 'job_id', 'kind', 'parts', 'text', 'claims'],
+            'required' => ['said', 'job_id', 'kind', 'parts', 'text'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
@@ -175,7 +165,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
 
         // Kontrola proti jeho slovům až nad kartou, která může vzniknout: obsazený čas ani nedosažitelný zákazník volání modelu nestojí.
         // Z kontejneru až při volání: registr rozhodnutí brány, který kontrola čte, závisí na nástrojích.
-        return app(DictationCheck::class)->refusal($call, $run, $message, $time)
+        return app(DictationCheck::class)->refusal($run, $this->person($call, $run->turn), $message, $time)
             ?? $this->raised($run, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)));
     }
 

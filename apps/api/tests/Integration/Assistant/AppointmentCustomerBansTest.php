@@ -5,7 +5,6 @@ use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\CancelForTradesman;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
-use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
@@ -102,7 +101,7 @@ afterEach(function () {
  */
 function bansTurn(mixed $test, string $tool, array $input, bool $checked = false): array
 {
-    $call = fn () => Reply::withToolCall($tool, ['said' => 'napiš jí to', 'claims' => TradesmanTurns::saidClaims($test->scene), ...$input], id: 'call_ban');
+    $call = fn () => Reply::withToolCall($tool, ['said' => 'napiš jí to', ...$input], id: 'call_ban');
     $model = TradesmanTurns::ask($test->scene, 'Zařiď to a napiš jí to.', [$call, ...($checked ? [ReplyTurns::checkPasses()] : []), Reply::withText('Napiš jí to prosím sám.')]);
     [[$result, $error]] = ReplyTurns::results($model);
     Turns::drainEvents();
@@ -238,7 +237,7 @@ it('„ano, napiš mu“: odejde právě ta jedna Bářina zpráva a další wri
     $this->travel(1)->minutes();
     BlindFake::knows($this->scene->customerId, 'zákazník scény z přípravy testu');
     $model = TradesmanTurns::ask($this->scene, 'A napiš mu ještě, ať pošle fotky.', [
-        fn () => Reply::withToolCall(WriteCustomerTool::NAME, ['person_id' => $this->scene->customerId, 'text' => 'Pošlete nám prosím fotky.', 'topic' => 'messages', TradesmanWriting::MESSAGE_IDS => [TradesmanTurns::lastSaid($this->scene)]], id: 'call_write'),
+        fn () => Reply::withToolCall(WriteCustomerTool::NAME, ['person_id' => $this->scene->customerId, 'text' => 'Pošlete nám prosím fotky.', 'topic' => 'messages'], id: 'call_write'),
         Reply::withText('Nepíšu mu.'),
     ]);
 

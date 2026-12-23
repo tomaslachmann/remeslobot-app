@@ -25,11 +25,6 @@ use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\ErasureSteps;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
-use App\Domain\Quotes\Actions\CreateQuote;
-use App\Domain\Quotes\Actions\RecordQuoteRender;
-use App\Domain\Quotes\Actions\SendQuote;
-use App\Domain\Quotes\Files\Retention\QuotePdfRetention;
-use App\Domain\Quotes\Pdf\RenderQuotePdf;
 use App\Domain\Rooms\InitiatedBy;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -44,11 +39,11 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Files\FileFixtures;
+use Tests\Support\Files\HookedObjectStore;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
-use Tests\Support\Quotes;
 use Tests\Support\Rooms;
 
 /*
@@ -60,7 +55,7 @@ use Tests\Support\Rooms;
  * | z jeho zprávy v místnosti jiného zákazníka a z odpovědi na ni | smazaný i s obsahem; nový soubor k té zprávě se odmítne `person_erased` |
  * | soubor zakázky, který jeho třída dovolí smazat (podpis bez podepsaného protokolu) | smazaný i s obsahem |
  * | fotka ze zprávy v zahozeném konceptu protokolu | smazaná i s obsahem |
- * | podpis a fotka podepsaného protokolu, účtenka u nákladu, PDF odeslané nabídky a dokladu, soubor zakázky, který jeho třída drží | beze změny |
+ * | podpis a fotka podepsaného protokolu, účtenka u nákladu, PDF dokladu, soubor zakázky, který jeho třída drží | beze změny |
  * | jiného zákazníka (i s týmž obsahem), firmy, jiné firmy | beze změny |
  * | úložiště hned po výmazu nefunguje | obsah smaže obnova `files:recover` |
  * | soubor se právě ukládá (obsah už je v úložišti, vazba ještě ne hotová) | uložení skončí `person_erased`, nezůstane soubor ani obsah |
@@ -228,55 +223,26 @@ it('ze zakázky zmizí nepoužitý podpis a co třída dovolí, podepsaný proto
         ->and(array_map(fn (string $content) => erasureStored($this->company, $content), ['fotka', 'jiný podpis']))->toBe([false, false]);
 });
 
-it('zmizí fotka zahozeného konceptu protokolu, účtenka u nákladu a PDF nabídky a dokladu zůstanou', function () {
-    Queue::fake([ScanFileObject::class, RenderQuotePdf::class]);
+it('zmizí fotka zahozeného konceptu protokolu, účtenka u nákladu a PDF dokladu zůstanou', function () {
     $photo = fn (string $content): string => ($this->store)('message', (string) Rooms::sms($this->company, '+420777000111', $content)->messageId, $content);
     $job = Jobs::create($this->company, $this->erased);
     expect(CompanyActions::run($this->company, new DraftHandoverProtocol($job, new HandoverContent('Obklad.', null, [$photo('koncept')])))->ok())->toBeTrue();
     $receipt = $photo('účtenka');
     expect(CompanyActions::run($this->company, new RecordCost(CostOrigin::ReceiptPhoto, $receipt, $job, 'Hornbach', '2026-11-02', 50000, 'CZK', null, []))->ok())->toBeTrue();
-    $quote = (string) CompanyActions::run($this->company, new CreateQuote($job, Quotes::content()))->data['quote_id'];
-    expect(Quotes::run($this->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
-    $pdf = ($this->store)('job', $job, 'nabídka', QuotePdfRetention::NAME);
-    $sha = hash('sha256', FileFixtures::png('nabídka'));
-    expect(CompanyActions::run($this->company, new RecordQuoteRender(Quotes::revision($this->company, $quote)->id, $pdf, $sha, '1', '1'))->ok())->toBeTrue();
     $invoice = ($this->store)('document', DocumentDrafts::create($this->company, job: $job), 'doklad', DocumentRetention::NAME);
 
     $erased = ($this->erase)();
 
     expect($erased->ok())->toBeTrue($erased->reason ?? '')
-        ->and(($this->files)())->toEqualCanonicalizing([$receipt, $pdf, $invoice])
-        ->and(array_map(fn (string $content) => erasureStored($this->company, $content), ['koncept', 'účtenka', 'nabídka', 'doklad']))->toBe([false, true, true, true]);
+        ->and(($this->files)())->toEqualCanonicalizing([$receipt, $invoice])
+        ->and(array_map(fn (string $content) => erasureStored($this->company, $content), ['koncept', 'účtenka', 'doklad']))->toBe([false, true, true]);
 });
 
 it('výmaz uprostřed ukládání: uložení skončí person_erased a obsah v úložišti nezůstane', function () {
     $message = (string) Rooms::sms($this->company, '+420777000111', 'Posílám fotku.')->messageId;
-    $memory = new MemoryObjectStore;
-    app()->instance(ObjectStore::class, new class($memory, $this->erase) implements ObjectStore
-    {
-        public function __construct(private readonly ObjectStore $store, private readonly Closure $afterPut) {}
-
-        public function put(string $key, mixed $contents): void
-        {
-            $this->store->put($key, $contents);
-            expect(($this->afterPut)()->ok())->toBeTrue();
-        }
-
-        public function get(string $key): mixed
-        {
-            return $this->store->get($key);
-        }
-
-        public function delete(string $key): void
-        {
-            $this->store->delete($key);
-        }
-
-        public function cleanupTemporaryFiles(int $olderThan, int $limit = 500): int
-        {
-            return 0;
-        }
-    });
+    app()->instance(ObjectStore::class, new HookedObjectStore(function (): void {
+        expect(($this->erase)()->ok())->toBeTrue();
+    }));
     $code = null;
     try {
         ($this->store)('message', $message, 'zpráva');

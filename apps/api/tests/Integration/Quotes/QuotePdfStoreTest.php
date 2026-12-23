@@ -45,7 +45,7 @@ use Tests\Support\Quotes;
  * | render zapíše | jen systém a jen soubor zakázky nabídky se sedícím otiskem |
  * | detail nabídky v šuplíku | každá verze s hotovým PDF nese jeho ID, ostatní `null` |
  * | render selže, pokusy došly | log a jedna událost na verzi; nabídka zůstává odeslaná, nic se neoznamuje; hotový render nedostane nic |
- * | řádek renderu | nejde změnit ani smazat; cizí firma ho nevidí |
+ * | řádek renderu | nejde změnit; smazat jde, jen dokud zákazník verzi nepřijal (výmaz člověka, `ErasePersonQuotePdfTest`); cizí firma ho nevidí |
  */
 
 uses(CleanDatabase::class);
@@ -193,8 +193,9 @@ it('pokusy došly: log a jedna událost na verzi, nabídka zůstává odeslaná 
     expect(($this->state)()['events'])->toHaveCount(2)->and($after->data['job_id'])->toBeNull();
 });
 
-it('řádek renderu nejde změnit ani smazat a cizí firma ho nevidí', function () {
+it('řádek renderu nejde změnit, řádek přijaté verze ani smazat a cizí firma ho nevidí', function () {
     ($this->render)(($this->send)());
+    Quotes::setState($this->company, $this->quote, Quote::ACCEPTED);
     $other = Companies::create('Cizí');
 
     foreach (["update quote_renders set renderer_version = 'x'", 'delete from quote_renders'] as $statement) {

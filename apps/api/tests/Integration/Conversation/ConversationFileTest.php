@@ -32,8 +32,8 @@ use Tests\Support\Companies;
 use Tests\Support\Conversations;
 use Tests\Support\Files\FailingObjectStore;
 use Tests\Support\Files\FileFixtures;
-use Tests\Support\Files\OfficeFixtures;
 use Tests\Support\Files\MemoryObjectStore;
+use Tests\Support\Files\OfficeFixtures;
 
 /*
  * Soubor od řemeslníka do rozhovoru s parťákem (#504 B0) přes API pro mobil: uložení do souborů firmy,

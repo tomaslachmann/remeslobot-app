@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\RejectedMissingAggregate;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Files\FileRejected;
@@ -250,7 +251,7 @@ it('dokument, který během renderu smazal výmaz člověka, PDF nedostane a sel
     (new RenderPaperPdf($this->company->id, $id, 1))->failed(null);
 
     expect($result->rejectionCode(''))->toBe('person_erased')
-        ->and(fn () => ($this->file)('%PDF-po výmazu', 'paper', $id))->toThrow(FileRejected::class)
+        ->and(fn () => ($this->file)('%PDF-po výmazu', 'paper', $id))->toThrow(RejectedMissingAggregate::class)
         ->and($this->fake->rendered)->toBe([])->and(($this->state)()['events'])->toBe([]);
 });
 

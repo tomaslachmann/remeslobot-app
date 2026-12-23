@@ -64,15 +64,14 @@ final readonly class HandoverPdf
         }
         $company = Company::current();
         $job = Job::query()->findOrFail($protocol->job_id);
-        $located = PrintedImage::locate([...$protocol->photoFileIds(), self::SIGNATURE => $protocol->signature_file_id]);
-        $signature = $located[self::SIGNATURE];
-        unset($located[self::SIGNATURE]);
+        $located = PrintedImage::locate($protocol->photoFileIds());
+        [$signature] = PrintedImage::locate([$protocol->signature_file_id]);
         if (! $signature->embeddable()) {
             throw new RenderFailed('Podpis předávacího protokolu nejde vložit do PDF.');
         }
         $photos = [];
         $notes = [];
-        foreach (array_values($located) as $index => $photo) {
+        foreach ($located as $index => $photo) {
             if ($photo->embeddable()) {
                 $photos[$photo->attachment(sprintf('photo-%02d', $index + 1))] = $photo;
             } else {

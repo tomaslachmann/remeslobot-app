@@ -3,6 +3,8 @@
 use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
 use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Tests\Support\Pdf\Poppler;
 
 /*
@@ -81,8 +83,28 @@ it('text delší než sloupec nepřeteče přes okraj stránky', function () {
     }
 });
 
-it('znak, který písmo dokumentu nemá, tisk neshodí', function () {
-    $pdf = app(TypstRenderer::class)->render(paperSource([['type' => 'paragraph', 'slots' => ['text' => 'Hotovo ✓ a 🙂 dál']]]));
+it('znak, který písmo dokumentu nemá, tisk neshodí: zaškrtávátko má podobný znak, ostatní otazník', function () {
+    $pdf = app(TypstRenderer::class)->render(paperSource([
+        ['type' => 'paragraph', 'slots' => ['text' => "Hotovo ✓\u{FE0F} a 🙂 dál"]],
+        ['type' => 'list', 'slots' => ['items' => ['☐ zbývá', "Dlaz\u{030C}ba"], 'ordered' => false]],
+        ['type' => 'table', 'slots' => ['columns' => ['✅ stav'], 'rows' => [["10\u{202F}000\u{2011}1"]]]],
+    ], ['title' => 'Záruka 👍🏽']));
 
-    expect(Poppler::flat(Poppler::text($pdf)))->toContain('Hotovo', 'dál');
+    expect(Poppler::flat(Poppler::text($pdf)))->toContain('Záruka ?', 'Hotovo √ a ? dál', '□ zbývá', 'Dlažba', '√ STAV', '000-1');
+});
+
+it('každý znak, který šablona pustí do tisku, písma opravdu mají', function () {
+    preg_match_all('/\\\\u\{([0-9A-F]+)\}(?:-\\\\u\{([0-9A-F]+)\})?/', Str::between(File::get(resource_path('typst/document/parts/printable.typ')), '#let covered = (', "\n)"), $ranges, PREG_SET_ORDER);
+    $characters = [];
+    foreach ($ranges as $range) {
+        $characters = [...$characters, ...array_map(mb_chr(...), range((int) hexdec($range[1]), (int) hexdec($range[2] ?? $range[1])))];
+    }
+    $text = implode(' ', $characters);
+
+    $pdf = app(TypstRenderer::class)->render(paperSource([
+        ['type' => 'heading', 'slots' => ['text' => $text, 'level' => 1]],
+        ['type' => 'paragraph', 'slots' => ['text' => $text]],
+    ]));
+
+    expect(count($characters))->toBeGreaterThan(600)->and(Poppler::text($pdf))->toContain('ř', '€', '√');
 });

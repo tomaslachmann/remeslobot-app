@@ -11,6 +11,7 @@ use App\Domain\Documents\Printing\Typeset;
 use App\Domain\Files\Files;
 use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
 use App\Domain\Papers\Paper;
+use App\Domain\Papers\PaperOwner;
 use App\Domain\Papers\Papers;
 use App\Domain\Papers\PaperVersion;
 use App\Support\Tenancy\CompanyContext;
@@ -79,7 +80,9 @@ final readonly class PaperPdf
                 $photos[$name] = $photo;
             }
         }
-        $parties = array_map(PrintedParty::of(...), array_filter($version->parties, is_array(...)));
+        /** @var array{company: array<string, mixed>, customer: array<string, mixed>} $snapshot viz {@see PaperOwner::parties()} */
+        $snapshot = $version->parties;
+        $parties = ['company' => PrintedParty::of($snapshot['company']), 'customer' => PrintedParty::of($snapshot['customer'])];
         $data = [
             'title' => $version->title,
             'date' => Typeset::number($version->created_at->setTimezone(Company::current()->timezone->name)->format('j. n. Y')),

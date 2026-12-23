@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant;
 
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Outage\ModelOutage;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\MaxExceptions;
@@ -15,6 +16,9 @@ use Throwable;
  *
  * - selhal tah (`$turnId`, `$attempt` z {@see TurnFailed}): ukončí ho zálohou `retries_exhausted`
  *   s předáním, jen když pořád běží v tomtéž pokusu (nový ani převzatý tah neukončí);
+ * - selhal tah, protože model neodpovídá (`$modelUnavailable`, #83): neukončí ho, odloží ho na další kolo řetězu
+ *   ({@see ModelOutage}); zákazník nedostane nic a tah po obnově modelu doběhne. Až na stropu kol skončí zálohou
+ *   `model_unavailable`, pořád bez zprávy zákazníkovi;
  * - job selhal bez tahu (vypršel ve frontě): běží-li na subjektu tah, pošle job, který ho
  *   převezme. Jinak poprvé jen zapamatuje hranici nezodpovězených vstupů (`$untilInputId`)
  *   a zkusí jednou nový tah, bez předání (rozhodnutí manažera: krátký výpadek workerů nemá
@@ -47,6 +51,8 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
         public int $round = 0,
         /** Poslední vstup, který čekal při prvním vypršení; `null`, dokud žádný job bez tahu nevypršel. */
         public ?string $untilInputId = null,
+        /** Selhal tah `$turnId` proto, že model neodpovídá ({@see TurnFailed::$modelUnavailable})? */
+        public bool $modelUnavailable = false,
     ) {
         $this->onQueue(app(TurnModes::class)->of($mode)->queue());
     }
@@ -61,8 +67,16 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
 
     public function handle(AssistantTurns $turns): void
     {
+        $next = $this->round + 1;
+
+        $postponed = $this->turnId !== null && $this->modelUnavailable && $next < self::ROUNDS
+            && app(ModelOutage::class)->postpone($this->companyId, $this->subjectType, $this->subjectId, $this->turnId, (int) $this->attempt, fn () => $this->rerun($next, self::delayAfter($next), $this->untilInputId));
+
+        if ($postponed) {
+            return;
+        }
         if ($this->turnId !== null) {
-            if ($turns->abandon($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $this->turnId, (int) $this->attempt, FallbackReason::RetriesExhausted)) {
+            if ($turns->abandon($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $this->turnId, (int) $this->attempt, $this->reason())) {
                 $this->next();
             }
 
@@ -109,7 +123,7 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
         try {
             $locked = $this->lock()->attempt(function () use ($turnId, $attempt, &$pending): void {
                 $pending = app(AssistantTurns::class)->lastResort(
-                    $this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turnId, $attempt, FallbackReason::RetriesExhausted,
+                    $this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turnId, $attempt, $this->reason(),
                 );
             });
         } catch (Throwable $e) {
@@ -160,6 +174,12 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
     public static function delayAfter(int $round): int
     {
         return min(2 ** max($round, 0), 60) * 60;
+    }
+
+    /** Důvod zálohy selhaného tahu: model, který neodpovídal ani po všech kolech, zákazníkovi nic neposílá. */
+    private function reason(): FallbackReason
+    {
+        return FallbackReason::afterFailure($this->modelUnavailable);
     }
 
     private function lock(): SubjectLock

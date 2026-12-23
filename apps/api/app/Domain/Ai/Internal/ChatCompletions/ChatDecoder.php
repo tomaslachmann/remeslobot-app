@@ -18,6 +18,9 @@ use stdClass;
 /** Přeloží průběžné delty, volání funkcí a kumulativní usage do portu. */
 final class ChatDecoder implements Decoder
 {
+    /** Druhy chyby (`error.type`), po kterých totéž volání později projít může: výpadek, ne odmítnutý request (#83). */
+    private const array OUTAGES = ['server_error', 'rate_limit_error', 'service_unavailable'];
+
     /** @var array<int, array{id: string, name: string, arguments: list<string>, block: int, started: bool}> */
     private array $calls = [];
 
@@ -41,7 +44,9 @@ final class ChatDecoder implements Decoder
         }
         $error = JsonFields::optionalObject($data, 'error');
         if ($error !== null) {
-            throw ModelFailed::because(JsonFields::string($error, 'message'));
+            $outage = in_array(JsonFields::optionalString($error, 'type'), self::OUTAGES, true);
+
+            throw $outage ? ModelFailed::unavailable(JsonFields::string($error, 'message')) : ModelFailed::because(JsonFields::string($error, 'message'));
         }
         $choices = JsonFields::values($data, 'choices');
         foreach ($choices as $choice) {

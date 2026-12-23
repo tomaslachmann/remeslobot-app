@@ -63,10 +63,10 @@ final readonly class RoomsErasureStep implements ErasureStep, LocksBeforeErasure
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
         $own = self::ownRooms($personIds)->pluck('id')->all();
-        $messages = [
-            ...array_column(RoomMessage::query()->whereIn('room_id', $own)->get(['id'])->all(), 'id'),
-            ...array_column(self::exchanged($personIds)->get(['id'])->all(), 'id'),
-        ];
+        $messages = array_map(fn (RoomMessage $message): string => $message->id, [
+            ...array_values(RoomMessage::query()->whereIn('room_id', $own)->get(['id'])->all()),
+            ...array_values(self::exchanged($personIds)->get(['id'])->all()),
+        ]);
         MessageAttachments::detachAll($context, $messages);
         InvocationInput::redact($context, RecordInboundEmail::class, ['messageId' => $messages]);
         RoomMessage::query()->whereIn('room_id', $own)->delete();

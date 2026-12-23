@@ -36,6 +36,7 @@ final class JobSubject implements ErasedWithPerson
         return JobCustomer::of($id);
     }
 
+    /** TODO(#1569): nepoužitý podpis u zakázky přepsané na jiného zákazníka; po #2325 brát zakázky přes `JobTenures`. */
     public function whereErased(FilesQuery $files, array $personIds): void
     {
         $files->whereIn('subject_id', Job::query()->whereIn('customer_person_id', $personIds)->select('id'));

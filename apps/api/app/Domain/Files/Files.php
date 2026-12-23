@@ -87,8 +87,7 @@ final readonly class Files
         $prepared = $this->policy->prepare($contents, $mediaType);
         try {
             return SessionLock::run('file_io', $company.':'.$prepared->sha256, function () use ($actor, $subjectType, $subjectId, $retentionClass, $origin, $prepared): string {
-                $deleting = CompanyContext::run($actor->companyId ?? '', fn () => DB::table('file_objects')
-                    ->where('sha256', $prepared->sha256)->where('status', FileObjectStatus::Deleting->value)->first());
+                $deleting = CompanyContext::run($actor->companyId ?? '', fn () => DB::table('file_objects')->where('sha256', $prepared->sha256)->where('status', FileObjectStatus::Deleting->value)->first());
                 if ($deleting !== null && is_string($deleting->storage_key) && is_string($deleting->id)) {
                     $this->store->delete($deleting->storage_key);
                     if (! $this->actions->run($actor, new FinishDeletion($deleting->id))->ok()) {
@@ -99,17 +98,18 @@ final readonly class Files
                 if (! $reservation->ok()) {
                     throw FileRejected::fromResult($reservation, 'Soubor nelze rezervovat.');
                 }
-                $data = $reservation->data;
-                $key = $data['storage_key'];
-                $object = $data['object_id'];
-                $file = $data['file_id'];
+                ['storage_key' => $key, 'object_id' => $object, 'file_id' => $file, 'status' => $status] = $reservation->data;
                 if (! is_string($key) || ! is_string($object) || ! is_string($file)) {
                     throw new LogicException('Rezervace souboru nevrátila očekávaná ID.');
                 }
-                if ($data['status'] !== FileObjectStatus::Ready->value) {
+                if ($status !== FileObjectStatus::Ready->value) {
                     $this->store->put($key, $prepared->stream);
                 }
-                $finished = $this->actions->run($actor, new FinishFile($object, $file));
+                try {
+                    $finished = $this->actions->run($actor, new FinishFile($object, $file));
+                } catch (ModelNotFoundException) {
+                    throw FileRejected::erasedMeanwhile();
+                }
                 if (! $finished->ok()) {
                     throw new LogicException('Soubor nelze dokončit.');
                 }

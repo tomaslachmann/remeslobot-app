@@ -1,8 +1,10 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Context\Dossier\Observations\AnsweredPaymentQuestions\AnsweredPaymentQuestions;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
@@ -61,6 +63,8 @@ use Tests\Support\Rooms;
  * | zákazník po zařazení napíše a otázka vznikne | stažená pro otázku, ne „zákazník napsal“ |
  * | potvrzená zpráva (`confirmed_at`): otázka čeká / byla vyřízená před souhlasem | stažená bez nové otázky / odejde |
  * | čeká otázka vlastním textem s tématem `payment` (`ask_tradesman`) | drží připomínku stejně jako karta s volbami |
+ * | čeká otázka na platbu a zapsaná částečná platba probudí myšlení nad zakázkou | složka zakázky otázku ukáže (bez `job_id`) a druhá otázka `payment` nevznikne; otázka na jiné téma ano |
+ * | otázka čeká u jiného zákazníka | složka zakázky ji neukáže a otázka `payment` nad zakázkou vznikne |
  * | řemeslník zapíše úhradu faktury jinudy, zatímco otázka na ni čeká | otázka se stáhne; s částečnou úhradou čeká dál |
  * | karta připomínky čeká, přijde otázka, řemeslník kartu schválí | nic neodejde, karta skončí s důvodem |
  * | čeká otázka a faktura je zaplacená | Bára se dozví, že není co připomínat, ne o otázce |
@@ -192,6 +196,29 @@ it('otázka vlastním textem s tématem payment drží připomínku stejně jako
     expect(ReplyTurns::results($model)[0][0])->toContain(InvoiceReminderOffer::PAYMENT_QUESTION_WAITS)
         ->and(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
 });
+
+it('myšlení nad zakázkou čekající otázku na platbu z místnosti zákazníka vidí a druhou nepoloží', function (bool $sameCustomer, string $topic, int $asked) {
+    $question = InvoiceReminders::question($this->company, $sameCustomer ? $this->room : Proposals::room($this->company, '+420777999888'), $sameCustomer ? $this->invoice : null);
+    CompanyActions::run($this->company, new RecordManualPayment($this->invoice, 500000), actor: Actor::tradesman($this->company->id, $this->tradesman));
+    $waiting = Dossiers::of($this->company, CueSubject::JOB, $this->job, now()->toImmutable())['open_items']['waiting_for_tradesman'] ?? [];
+
+    $model = InvoiceReminders::thinks($this->company, $this->job, [
+        Reply::withToolCall(AskForDecisionTool::NAME, ['question' => 'Má zákazník doplatit zbytek, nebo mu to mám připomenout?', DecisionTopic::FIELD => $topic], id: 'call_ask'),
+        ReplyTurns::silent(),
+    ]);
+    $result = ReplyTurns::results($model)[0][0];
+
+    expect(array_column($waiting, 'id'))->toBe($sameCustomer ? [$question] : [])
+        ->and(array_column($waiting, 'topic'))->toBe($sameCustomer ? [DecisionTopic::PAYMENT] : [])
+        // Karta visí u zákazníka: ke které jeho zakázce patří, kód netvrdí.
+        ->and(array_column($waiting, 'job_id'))->toBe([])
+        ->and(CompanyContext::run($this->company->id, fn () => Proposal::query()->where('type', 'question')->where('subject_type', 'job')->count()))->toBe($asked)
+        ->and(str_contains($result, $question))->toBe($asked === 0);
+})->with([
+    'táž otázka' => [true, DecisionTopic::PAYMENT, 0],
+    'jiné téma' => [true, DecisionTopic::DISCOUNT, 1],
+    'otázka jiného zákazníka' => [false, DecisionTopic::PAYMENT, 1],
+]);
 
 it('úhrada zapsaná jinudy stáhne čekající otázku na tu fakturu; s částečnou úhradou otázka čeká dál', function (int $paid, ProposalStatus $status) {
     $question = InvoiceReminders::question($this->company, $this->room, $this->invoice);

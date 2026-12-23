@@ -13,6 +13,7 @@ use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
 use App\Domain\Events\CueSubject;
+use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\RelayedAnswers;
@@ -41,6 +42,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
+use Tests\Support\Rules;
 
 /*
  * Co udělá odpověď na kartě „zákazník se ozval k platbě“ (#1522; zakladatel 22. 12. 2026: „Ano, zapsat úhradu“,
@@ -58,8 +60,10 @@ use Tests\Support\Rooms;
  * | „Nezaplatil, připomeň“ a žádná schválená nečeká (není, už odešla, zastavilo ji něco jiného, patří jiné faktuře) | nic neodejde samo a kód hned založí kartu s první, nebo další připomínkou; myšlení se nebudí |
  * | táž karta schválená / zamítnutá | připomínka odejde / neodejde; fakt pro Báru je v obou případech stejný a nic nenařizuje |
  * | „Nezaplatil, připomeň“ po částečné platbě | připomínka se starou částkou se stáhne hned, karta nese nový zbytek |
- * | „Nezaplatil, připomeň“ a karta s připomínkou téže faktury už čeká | druhá nevznikne |
- * | „Nezaplatil, připomeň“ u zákazníka v režimu „mluvím jen já“ | karta nevznikne, odpověď skončí neprovedená s důvodem |
+ * | „Nezaplatil, připomeň“ a karta s připomínkou téže faktury už čeká (i v místnosti sloučené do zákazníkovy) | druhá nevznikne |
+ * | čekající karta má starou částku a změna faktury ji ještě nestáhla | vznikne karta s novým zbytkem, stará se stáhne |
+ * | „Nezaplatil, připomeň“ u zákazníka v režimu „mluvím jen já“, se zákazem kontaktu, s dohodou „nikdy nezahajuj“ (i jen na zakázce faktury) | karta nevznikne, odpověď skončí neprovedená s důvodem |
+ * | fakturu mezi odpovědí a provedením někdo zapsal jako zaplacenou | karta nevznikne, důvod říká číslo faktury, ne ID |
  * | „Zatím nepřipomínat“ a později u nové otázky „Nezaplatil, připomeň“ | odejde táž schválená připomínka |
  * | „Nezaplatil, připomeň“ bez faktury na kartě | zařazená připomínka se stáhne hned (kód nehádá fakturu), myšlení se probudí |
  * | „Zatím nepřipomínat“ nebo vlastní slova | zařazená připomínka se stáhne hned; co rozhodl, má Bára ve složce zákazníka i zakázky |
@@ -69,6 +73,10 @@ use Tests\Support\Rooms;
 
 /** Fakt pro Báru, když kód po „Nezaplatil, připomeň“ založil kartu. */
 const PAYMENT_CARD_PREPARED = 'Řemeslník ví, co zákazník k platbě napsal, a rozhodl: zákazník nezaplatil a platba se mu má připomenout. Připomínku k faktuře dostal na kartu ke schválení.';
+
+/** Proč karta s připomínkou nevznikne: dohoda „nikdy nezahajuj“ a faktura, na které už nic nezbývá. */
+const PAYMENT_CARD_FORBIDDEN = 'Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: Sama nezahajuj zprávy.';
+const PAYMENT_CARD_PAID = 'Doklad 2026000001 není vystavená faktura tohoto zákazníka, na které ještě něco zbývá zaplatit; nic neodešlo.';
 
 uses(CleanDatabase::class);
 
@@ -310,11 +318,16 @@ it('Nezaplatil, připomeň po částečné platbě: připomínka se starou čás
     expect(Proposals::load($this->company, $card->id)->status)->toBe(ProposalStatus::Withdrawn);
 });
 
-it('Nezaplatil, připomeň, když karta s připomínkou té faktury už čeká: druhá nevznikne', function () {
+it('Nezaplatil, připomeň, když karta s připomínkou té faktury už čeká: druhá nevznikne', function (bool $merged) {
     GrantedAreas::install();
     Outbound::at('2026-11-24 09:00');
     InvoiceReminders::thought($this->company, $this->job, $this->invoice);
     $question = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+    if ($merged) {
+        $other = Proposals::room($this->company, '+420777999888');
+        DB::connection(Connections::OWNER)->table('rooms')->where('id', $other)->update(['assigned_room_id' => $this->room]);
+        DB::connection(Connections::OWNER)->table('proposals')->where('id', InvoiceReminders::cards($this->company)[0]->id)->update(['subject_id' => $other]);
+    }
 
     paymentCardAnswered($this, $question, ['option' => PaymentChoices::REMIND]);
 
@@ -322,19 +335,49 @@ it('Nezaplatil, připomeň, když karta s připomínkou té faktury už čeká: 
         ->and(InvoiceReminders::cards($this->company)[0]->status)->toBe(ProposalStatus::Pending)
         ->and(paymentCardReminders($this))->toBe([])
         ->and(Proposals::load($this->company, $question)->outcome)->toBe(SettlementOutcome::Answered);
+})->with(['v místnosti zákazníka' => false, 've sloučené místnosti' => true]);
+
+it('čekající karta se starou částkou nestačí: vznikne karta s novým zbytkem a stará se stáhne', function () {
+    GrantedAreas::install();
+    Outbound::at('2026-11-24 09:00');
+    InvoiceReminders::thought($this->company, $this->job, $this->invoice);
+    $question = InvoiceReminders::question($this->company, $this->room, $this->invoice);
+    InvoiceReminders::consume();
+    // Odpověď je v logu před platbou, takže se zpracuje dřív, než změna faktury starou kartu stáhne.
+    expect(Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::REMIND])->ok())->toBeTrue()
+        ->and(CompanyActions::run($this->company, new RecordManualPayment($this->invoice, 500000), actor: Actor::tradesman($this->company->id, $this->tradesman))->ok())->toBeTrue();
+
+    InvoiceReminders::consume();
+    $cards = paymentCardReminders($this);
+
+    expect(InvoiceReminders::cards($this->company)[0]->status)->toBe(ProposalStatus::Withdrawn)
+        ->and($cards)->toHaveCount(1)
+        ->and($cards[0]->status)->toBe(ProposalStatus::Pending)
+        ->and($cards[0]->payload['command']['input']['reply']['text'])->toBe(paymentCardText(InvoiceReminderTemplate::NAME, '7 400 Kč'));
 });
 
-it('Nezaplatil, připomeň, když zákazníkovi Bára psát nesmí: karta nevznikne a řemeslník se dozví proč', function () {
-    Outbound::silent($this->company, (string) Outbound::roomPerson($this->company, $this->room));
+it('Nezaplatil, připomeň, když připomínka vzniknout nemůže: karta nevznikne a řemeslník se dozví proč', function (Closure $given, string $why) {
+    $given($this);
     $question = InvoiceReminders::question($this->company, $this->room, $this->invoice);
 
-    paymentCardAnswered($this, $question, ['option' => PaymentChoices::REMIND]);
+    InvoiceReminders::consume();
+    expect(Proposals::answer($this->company, $this->tradesman, $question, ['option' => PaymentChoices::REMIND])->ok())->toBeTrue();
+    if ($why === PAYMENT_CARD_PAID) {
+        CompanyActions::run($this->company, new RecordManualPayment($this->invoice, InvoiceReminders::PAYABLE), actor: Actor::tradesman($this->company->id, $this->tradesman));
+    }
+    InvoiceReminders::consume();
     $reason = CompanyContext::run($this->company->id, fn () => app(Steps::class)->discardedResult($question)['reason'] ?? null);
 
     expect(paymentCardReminders($this))->toBe([])
         ->and(Proposals::load($this->company, $question)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and($reason)->toBe(sprintf(RequestedInvoiceReminder::REFUSED, 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.'));
-});
+        ->and($reason)->toBe(sprintf(RequestedInvoiceReminder::REFUSED, $why));
+})->with([
+    'mluvím jen já' => [fn (object $test) => Outbound::silent($test->company, (string) Outbound::roomPerson($test->company, $test->room)), 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.'],
+    'zákaz kontaktu' => [fn (object $test) => CompanyActions::run($test->company, new SetContactRefusal((string) Outbound::roomPerson($test->company, $test->room), true)), 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.'],
+    'nikdy nezahajuj u zákazníka' => [fn (object $test) => Rules::agree($test->company, 'never_initiate', 'person', Outbound::roomPerson($test->company, $test->room), Rules::COMPOSED, ['forbids' => true]), PAYMENT_CARD_FORBIDDEN],
+    'nikdy nezahajuj u zakázky faktury' => [fn (object $test) => Rules::agree($test->company, 'never_initiate', 'job', $test->job, Rules::COMPOSED, ['forbids' => true]), PAYMENT_CARD_FORBIDDEN],
+    'faktura mezitím zaplacená' => [fn (object $test) => null, PAYMENT_CARD_PAID],
+]);
 
 it('Zatím nepřipomínat je odklad: pozdější Nezaplatil, připomeň pustí tutéž schválenou připomínku', function () {
     $message = paymentCardQueued($this);

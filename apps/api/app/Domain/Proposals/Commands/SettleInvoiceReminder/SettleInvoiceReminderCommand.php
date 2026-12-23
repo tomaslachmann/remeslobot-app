@@ -13,12 +13,12 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
-use App\Domain\Proposals\Types\Approval\PendingApprovals;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 use App\Support\Tenancy\CompanyContext;
 
@@ -87,17 +87,21 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
     /**
      * Karta s připomínkou faktury `$documentId` ke schválení (zakladatel 23. 12. 2026: „Připravit další připomínku na
      * kartu“). Připraví ji kód, ne myšlení: faktura, šablona i částka jsou dané a o odeslání rozhodne řemeslník na kartě.
-     * Karta téže faktury, která už čeká, stačí.
+     * Karta s připomínkou téže faktury, která už čeká (i ve sloučené místnosti) a jejíž text pořád platí, stačí; kartu se
+     * starou částkou stáhne změna faktury, takže vznikne nová.
      *
      * @throws Rejection když připomínka vzniknout nemůže
      */
     private function card(ApprovedCommand $command, string $documentId): void
     {
-        $waiting = CompanyContext::run($command->companyId, fn () => PendingApprovals::ofCommand($command->subject, CustomerReplyCommand::NAME, ['reply->ids->invoice' => [$documentId]]));
-        if ($waiting->isNotEmpty()) {
+        $drafts = app(InvoiceReminderDrafts::class);
+        $waiting = CompanyContext::run($command->companyId, fn (): bool => RoomSubject::openIn($command->subject->id)->where('type', ApprovalType::NAME)
+            ->where('payload->command->type', CustomerReplyCommand::NAME)->where('payload->command->input->reply->ids->invoice', strtolower($documentId))
+            ->get()->contains(fn (Proposal $card): bool => $drafts->current($card)));
+        if ($waiting) {
             return;
         }
-        $draft = app(InvoiceReminderDrafts::class)->draft($command->companyId, $command->subject->id, $documentId);
+        $draft = $drafts->draft($command->companyId, $command->subject->id, $documentId);
         // Návrhy se berou až tady: jejich typy potřebují registr příkazů, ve kterém je i tenhle.
         $raised = app(Proposals::class)->raise(Actor::assistantFor($command->companyId, $command->approvedBy), new RaiseProposal(
             ApprovalType::NAME,

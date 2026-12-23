@@ -26,7 +26,12 @@ final class PaymentQuestions implements CustomerPaymentQuestions
 {
     public function waitIn(string $roomId): bool
     {
-        return self::aboutPayment(RoomSubject::openIn($roomId))->exists();
+        return $this->waitingIn($roomId)->exists();
+    }
+
+    public function waitingIn(string $roomId): Builder
+    {
+        return self::aboutPayment(RoomSubject::openIn($roomId));
     }
 
     /** `proposals.created_at` je na celé sekundy, proto se porovnává od začátku sekundy `$since`. */

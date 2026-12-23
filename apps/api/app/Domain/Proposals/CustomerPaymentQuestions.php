@@ -21,6 +21,13 @@ interface CustomerPaymentQuestions
     /** Čeká u zákazníka z místnosti `$roomId` (i ve sloučených) otázka na platbu na odpověď řemeslníka? */
     public function waitIn(string $roomId): bool;
 
+    /**
+     * Čekající otázky na platbu zákazníka z místnosti `$roomId` (i ve sloučených). Dotaz si volající seřadí sám.
+     *
+     * @return Builder<Proposal>
+     */
+    public function waitingIn(string $roomId): Builder;
+
     /** Vznikla u zákazníka z místnosti `$roomId` otázka na platbu od okamžiku `$since`, ať ji řemeslník mezitím vyřídil jakkoli? */
     public function raisedSince(string $roomId, DateTimeInterface $since): bool;
 

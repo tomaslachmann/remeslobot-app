@@ -103,11 +103,21 @@ final class InvoiceReminders
     /** Myslící tah nad zakázkou, který pošle připomínku k dokladu `$document` šablonou `$template`; vrátí model. */
     public static function thought(Company $company, string $job, string $document, string $template = InvoiceReminderTemplate::NAME): FakeModel
     {
-        CompanyActions::run($company, new RecordCue('job', $job, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
-        $model = FakeModel::swap([
+        return self::thinks($company, $job, [
             Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => $template, 'claims' => [['kind' => 'invoice', 'id' => $document]]], id: 'call_reminder'),
             ReplyTurns::silent(),
         ]);
+    }
+
+    /**
+     * Myslící tah nad zakázkou s odpověďmi modelu `$replies`; vrátí model.
+     *
+     * @param  list<Reply>  $replies
+     */
+    public static function thinks(Company $company, string $job, array $replies): FakeModel
+    {
+        CompanyActions::run($company, new RecordCue('job', $job, CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
+        $model = FakeModel::swap($replies);
         app(AssistantTurns::class)->run($company->id, 'job', $job, AssistantMode::Watcher);
 
         return $model;

@@ -189,6 +189,8 @@ const TOOL_ARGUMENTS = [
     'propose_tradesman_salutation' => ['salutation'],
     // Jen režim řemeslníka (#1644): dny a časy pracovní doby; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
     'propose_working_hours' => ['days', 'days.day', 'days.ranges', 'days.ranges.from', 'days.ranges.to', 'scope'],
+    // Jen režim řemeslníka (#2284): soubor i člověk jsou z firmy tahu (RLS), nástroj jen čte a nikomu nepíše.
+    'read_file' => ['file_id', 'name', 'person_id'],
     // Jen režim řemeslníka (#63): soubor je z firmy tahu (RLS), místnost ani zákazníka neurčuje.
     'read_price_list' => ['file_id', 'price_basis', 'vat_code'],
     // Jen režim řemeslníka (#504): fotka je soubor firmy tahu (RLS), ne místnost ani zákazník; zakázku ověří kód ve firmě tahu.

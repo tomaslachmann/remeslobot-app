@@ -35,6 +35,10 @@ use App\Domain\Files\Events\FileStored;
 use App\Domain\Files\Internal\RecoverCommand;
 use App\Domain\Files\Internal\Storage\LocalObjectStore;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Files\Reading\Excel\ExcelReader;
+use App\Domain\Files\Reading\FileReaders;
+use App\Domain\Files\Reading\Pdf\PdfReader;
+use App\Domain\Files\Reading\Word\WordReader;
 use App\Domain\Files\Retention\RetentionClasses;
 use App\Domain\Files\Scanning\Scanners\ClamAv\ClamAvScanner;
 use App\Domain\Files\Scanning\Scanners\Fake\FakeScanner;
@@ -61,6 +65,9 @@ final class FilesServiceProvider extends ServiceProvider
 
     /** Dekodéry obrázků pro převod na JPEG (#1961) se registrují pod tímto tagem. */
     public const string IMAGE_DECODERS = 'files.image_decoders';
+
+    /** Čtečky textu z dokumentů pro model (#2284) se registrují pod tímto tagem. */
+    public const string READERS = 'files.readers';
 
     /** Adaptéry antivirové kontroly (#160) se registrují pod tímto tagem. */
     public const string SCANNERS = 'files.scanners';
@@ -104,6 +111,8 @@ final class FilesServiceProvider extends ServiceProvider
         });
         $this->app->tag([GdDecoder::class, HeifDecoder::class], self::IMAGE_DECODERS);
         ImageDecoders::bind($this->app, self::IMAGE_DECODERS);
+        $this->app->tag([WordReader::class, ExcelReader::class, PdfReader::class], self::READERS);
+        FileReaders::bind($this->app, self::READERS);
         $this->app->tag([ScanStoredFiles::class, NotifyScanResults::class, ConvertScannedImages::class], EventsServiceProvider::CONSUMERS);
 
         $this->app->singleton(ObjectStore::class, function () {

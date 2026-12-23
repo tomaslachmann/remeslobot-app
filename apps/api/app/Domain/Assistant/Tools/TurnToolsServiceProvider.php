@@ -83,6 +83,7 @@ use App\Domain\Assistant\Tools\ProposeTradesmanAddress\ProposeTradesmanAddressTo
 use App\Domain\Assistant\Tools\ProposeTradesmanSalutation\ProposeTradesmanSalutationTool;
 use App\Domain\Assistant\Tools\ProposeWorkingHours\ProposeWorkingHoursTool;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
+use App\Domain\Assistant\Tools\ReadFile\ReadFileTool;
 use App\Domain\Assistant\Tools\ReadPriceList\ReadPriceListTool;
 use App\Domain\Assistant\Tools\ReadReceipt\ReadReceiptTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
@@ -210,6 +211,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             RecordPaymentTool::class,
             RecordPaymentOnAnswerTool::class,
             ReversePaymentTool::class,
+            ReadFileTool::class,
             ReadPriceListTool::class,
             ReadReceiptTool::class,
             ClarifyCostTool::class,

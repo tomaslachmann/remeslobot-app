@@ -18,6 +18,8 @@ use App\Domain\Files\Internal\Deletion\FileDeletion;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Recovery\ObjectRecovery;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Files\Reading\FileReaders;
+use App\Domain\Files\Reading\FileText;
 use App\Domain\Files\Scanning\MaintenanceWindow;
 use App\Support\Database\SessionLock;
 use App\Support\Tenancy\CompanyContext;
@@ -37,6 +39,7 @@ final readonly class Files
         private ContentPolicy $policy,
         private FileDeletion $deletion,
         private ObjectRecovery $recovery,
+        private FileReaders $readers,
     ) {}
 
     /**
@@ -199,8 +202,8 @@ final readonly class Files
      * jiného předmětu nedostane nic, ať systémové čtení nikdy nevydá libovolný soubor firmy; který předmět smí
      * zákazník vidět, hlídá volající. Člen firmy předmět jmenovat nemusí; když ho jmenuje, platí i pro něj.
      * Jiný aktér (zákazník přes odkaz, parťák) dostane 404. Volající stream zavře.
-     * Model smí obsah zpracovat pouze přes extrakci (#105) nebo jako obrázek portu ({@see self::image()}),
-     * nikoli tímto rozhraním.
+     * Model smí obsah zpracovat pouze přes extrakci (#105) nebo jako obrázek portu ({@see self::image()})
+     * a text ({@see self::text()}), nikoli tímto rozhraním.
      *
      * @return resource
      */
@@ -236,13 +239,40 @@ final readonly class Files
      */
     public function image(Actor $actor, string $fileId): ?Image
     {
-        $company = $actor->companyId;
-        if (! $actor->actsForUser() || $actor->id === null || $company === null || ! Str::isUuid($fileId)) {
-            throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
-        }
-        $file = CompanyContext::run($company, fn (): array => $this->readable($actor->id ?? '', $fileId));
+        $file = $this->forModel($actor, $fileId);
 
         return in_array($file['mime'], Image::MEDIA_TYPES, true) ? new Image($file['mime'], $file['storage_key'], $file['sha256']) : null;
+    }
+
+    /**
+     * Text dokumentu pro model (#2284): cizí obsah, který volající předá jen jako data po karanténě (#105). Čte se až na
+     * vyžádání a nikam se neukládá. Za člena firmy, sám nebo přes parťáka.
+     *
+     * @return FileText|null `null`, když z typu souboru text číst neumíme (obrázek, zvuk)
+     */
+    public function text(Actor $actor, string $fileId): ?FileText
+    {
+        $file = $this->forModel($actor, $fileId);
+        $reader = $this->readers->for($file['mime']);
+        if ($reader === null) {
+            return null;
+        }
+        $contents = $this->store->get($file['storage_key']);
+        try {
+            return FileText::read($reader, $file['mime'], $contents);
+        } finally {
+            fclose($contents);
+        }
+    }
+
+    /** @return array{storage_key: string, mime: string, sha256: string, size: int} čitelný soubor pro model za člena firmy, jinak 404 */
+    private function forModel(Actor $actor, string $fileId): array
+    {
+        if (! $actor->actsForUser() || $actor->id === null || $actor->companyId === null || ! Str::isUuid($fileId)) {
+            throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');
+        }
+
+        return CompanyContext::run($actor->companyId, fn (): array => $this->readable($actor->id, $fileId));
     }
 
     /**

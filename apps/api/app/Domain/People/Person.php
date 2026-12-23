@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $short_name krátké jméno od modelu („Horáková“); chybí, dokud ho nikdo nedodal
  * @property string|null $initial iniciála od modelu („H“)
  * @property array{genitive: string, dative: string, accusative: string, instrumental: string}|null $name_forms pády krátkého jména od modelu
+ * @property string|null $vocative potvrzené oslovení v 5. pádě („pane Nováku“, #56): řekl nebo potvrdil ho řemeslník, kód ho neodvozuje
  * @property array<string, string>|null $unverified_contacts kontakt, který o sobě uvedl sám zákazník (#804): hodnota podle druhu identifikátoru, nikdo ji neověřil a nic na ni nechodí
  * @property ReplyMode $reply_mode
  * @property string|null $preferred_channel přání kanálu (#1996): jméno kanálu z registru, kterým chce dostávat, co mu zahajujeme; `null` = bez přání
@@ -90,7 +91,7 @@ final class Person extends Model
     }
 
     /**
-     * Vyprázdní osobní údaje a uloží kostru (#296, ADR 0040): jméno s tvary, neověřené kontakty, fakturační údaje
+     * Vyprázdní osobní údaje a uloží kostru (#296, ADR 0040): jméno s tvary a oslovením, neověřené kontakty, fakturační údaje
      * a přání kanálu. Že nic z osobních údajů nezůstane, drží i CHECK `persons_erased_empty_check`; nový sloupec s osobním
      * údajem patří sem i do něj. Identifikátory maže akce výmazu.
      */
@@ -98,7 +99,7 @@ final class Person extends Model
     {
         // Údaje prázdného člověka vyprázdní všechna fakturační pole.
         BillingDetails::of(new self)->applyTo($this);
-        $this->update(['display_name' => null, 'short_name' => null, 'initial' => null, 'name_forms' => null, 'unverified_contacts' => null, 'preferred_channel' => null, 'erased_at' => $at]);
+        $this->update(['display_name' => null, 'short_name' => null, 'initial' => null, 'name_forms' => null, 'vocative' => null, 'unverified_contacts' => null, 'preferred_channel' => null, 'erased_at' => $at]);
     }
 
     /**
@@ -168,6 +169,38 @@ final class Person extends Model
         $parts = array_filter([$this->display_name, $this->shownIdentifier()], fn (?string $part) => $part !== null);
 
         return $parts === [] ? 'člověk bez jména a kontaktu' : implode(', ', $parts);
+    }
+
+    /**
+     * Nové jméno člověka. Potvrzené oslovení patřilo starému jménu („paní Horáková“ po svatbě neplatí) a kód nové
+     * neodvodí (ADR 0041), proto se zruší; kdo jméno mění a oslovení zná, zapíše ho potom. Jediné místo toho pravidla (#56).
+     */
+    public function rename(string $displayName): void
+    {
+        $this->display_name = $displayName;
+        $this->vocative = null;
+    }
+
+    /**
+     * Potvrzené oslovení jako fakt pro Báru (složka, kontext tahu, záznam člověka): klíč `vocative`, dokud ho řemeslník
+     * nepotvrdil, chybí. Bára jím zákazníka osloví i ve vlastním textu, sama ho ze jména neskládá.
+     *
+     * @return array{vocative?: string}
+     */
+    public function confirmedVocative(): array
+    {
+        return $this->vocative === null ? [] : ['vocative' => $this->vocative];
+    }
+
+    /**
+     * Potvrzené oslovení člověka `$personId` pro pozdrav zprávy (#56), nebo `null`: nemá ho, nebo zpráva nemá příjemce.
+     * Z kontextu firmy.
+     */
+    public static function vocativeOf(?string $personId): ?string
+    {
+        $vocative = $personId === null ? null : self::query()->whereKey($personId)->value('vocative');
+
+        return is_string($vocative) ? $vocative : null;
     }
 
     /**

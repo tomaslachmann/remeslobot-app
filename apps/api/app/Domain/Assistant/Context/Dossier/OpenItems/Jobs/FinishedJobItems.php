@@ -10,7 +10,6 @@ use App\Domain\Events\EventLog;
 use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
-use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 use App\Support\Time\IsoTimeRange;
@@ -64,25 +63,19 @@ final readonly class FinishedJobItems implements OpenItemSource
     }
 
     /**
-     * Přijaté nabídky zakázky: ID, číslo poslední odeslané verze a částka k úhradě z jejího snímku ve tvaru
+     * Přijaté nabídky zakázky ({@see SentQuotes::acceptedOfJob()}): ID, číslo přijaté verze a částka k úhradě z jejího snímku ve tvaru
      * k vyslovení s větou o dani ({@see QuoteRevision::spokenPayable()}, #2059).
      *
      * @return list<array<string, mixed>>
      */
     private function acceptedQuotes(string $jobId, int $limit): array
     {
-        $ids = Quote::query()->where('job_id', $jobId)->where('state', Quote::ACCEPTED)
-            ->orderBy('created_at')->orderBy('id')->limit($limit)->pluck('id')->all();
-        $ids = array_values(array_filter($ids, is_string(...)));
-        $revisions = SentQuotes::latestOf($ids);
-
         $quotes = [];
-        foreach ($ids as $id) {
-            $revision = $revisions[$id] ?? null;
-            $payable = $revision?->spokenPayable();
+        foreach (array_slice(SentQuotes::acceptedOfJob($jobId), 0, $limit, true) as $id => $revision) {
+            $payable = $revision->spokenPayable();
             $quotes[] = [
                 'quote_id' => $id,
-                ...($revision === null ? [] : ['revision_no' => $revision->revision_no]),
+                'revision_no' => $revision->revision_no,
                 ...($payable === null ? [] : ['payable' => $payable]),
             ];
         }

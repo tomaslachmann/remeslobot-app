@@ -179,6 +179,11 @@ _Avoid_: kontakt (koliduje s kontakty v telefonu), klient, lead
 Jak se o člověku mluví: krátké jméno („Horáková“, „SVJ Lipová“), iniciála a pády krátkého jména, které texty potřebují („s Horákovou“). Dodává je model jako data, když člověk dostane jméno, a řemeslník je opraví větou; aplikace ani server nic neskloňují ani neodvozují. Dokud chybí, člověk se ukazuje svým jménem.
 _Kód_: NameForms
 
+**Oslovení zákazníka**:
+Jak parťák člověka osloví v pozdravu zprávy: celé oslovení v 5. pádě („pane Nováku“, „paní Horáková“). Je to uložený údaj u člověka, který řekl nebo potvrdil řemeslník (parťák ho smí navrhnout); kód ho ze jména neskládá. Dokud ho člověk nemá, pozdrav zprávy ze šablony je jen „Dobrý den“.
+_Kód_: persons.vocative
+_Avoid_: vokativ v textech pro uživatele; oslovení řemeslníka v rozhovoru je jiný údaj (členství)
+
 **Role**:
 V jakém vztahu je člověk k řemeslníkovi: zákazník, prodejna, kolega, účetní, nebo pomocník.
 _Kód_: PersonRole
@@ -210,6 +215,11 @@ _Avoid_: spojení kontaktů, deduplikace
 Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde a k jeho zakázce nejde zapsat název, adresa, zápis poptávky, poznámka k uzavření ani ke kontaktní osobě, paměť, dohoda, záznam Zápisníku, popis nákladu ani nový předávací protokol. Jeho otevřené zakázky výmaz uzavře (před domluvou ztracená, po ní zrušená), budoucí termíny zruší, čekající uvolní a odeslané nabídky odmítne; nikdo se to zprávou nedozví a Bára se nad ním dál nezamýšlí. U jeho zakázek výmaz smaže záznamy Zápisníku, popisy nákladů (náklad s částkou zůstane) a nepodepsaný předávací protokol; podepsaný protokol zůstane jako doklad. Odkazy do portálu, které dostal, a odkazy na jeho zakázky přestanou platit. Důvod odmítnutí nabídky výmaz zatím nemaže ani nehlídá. Když se ozve znovu, je to nový člověk.
 _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
+
+**Záznam o výmazu**:
+Trvalá stopa, že se údaje člověka vymazaly: jen ID firmy a člověka a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
+_Kód_: `erasure_ledger`, ErasureLedger, RepeatErasures
+_Avoid_: deník výmazů (deník je Bářin), log
 
 **Zákazník**:
 Člověk v roli zákazníka, tedy ten, pro koho řemeslník pracuje.
@@ -756,8 +766,8 @@ _Kód_: RuleTemplate
 _Avoid_: preset, automatizace, spouštěč
 
 **Samostatnost**:
-Kolik smí parťák sám v jedné oblasti (termíny, peníze, částka, splatnost a položky vystavené faktury, zprávy) nebo ve všech na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. Je to dohoda vynuceného druhu `autonomy` s rozsahem (firma, role, skupina, člověk), takže u jednoho člověka může platit jinak než ve firmě; konkrétnější rozsah vyhrává. Bez dohody se parťák zeptá. Nová firma dostane od prvního dne výchozí dohodu „ve věcech o termínech jednej sama a dej vědět“ pro celou firmu: každé podržení, které parťák udělá v rozhovoru se zákazníkem, je rovnou domluvené (ve výloze, SMS i e-mailu), ať čas vybral zákazník z volných časů, nebo ho parťák zvolil k neurčitému přání, i u práce a vícedenního termínu, a řemeslník dostane oznámení. Stejně dostane výchozí dohodu „ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama a dej vědět“ ve vlastní úzké oblasti, ne v penězích: na dotaz zákazníka mu parťák rovnou řekne částku, splatnost a položky jeho vystavené faktury (celou větu s nimi dosadí kód z dokladu) a řemeslník dostane oznámení. Peníze výchozí dohodu nemají; povolení peněz (i „ve všem“) platí jen podepsané zařízením řemeslníka. Dohoda „zeptej se“ v kterékoli oblasti platí i pro zprávu o ní, kterou parťák píše zákazníkovi vlastními slovy (u peněz to říká i její věta), a když skončí, rozhoduje o takové zprávě dohoda o zprávách; povolení peněz takovou zprávu nepouští. Povolené vystavení faktury zahrnuje i její odeslání: dohoda „na zprávy se mě nejdřív zeptej“ ho nedrží, „nikdy mu sama nepiš“ ano. Výchozí dohody jsou vidět v Šuplíku a mění se jako každá jiná. Změna samostatnosti jde vždy kartou; o vyšší úroveň si parťák řekne s důkazem. U zákazníka „mluvím jen já“ se parťák zeptá vždy. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a rozhodne o něm jeho třída rizika jako bez povolení. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam.
-_Kód_: AutonomyKind (druh dohody), AutonomyRules (povolení oblastí pro bránu), DefaultAgreements (výchozí dohody nové firmy), ActionArea (oblast, kterou typ úkonu deklaruje značkou), ActionAreas (registr)
+Kolik smí parťák sám v jedné oblasti (termíny, peníze, částka, splatnost a položky vystavené faktury, zprávy) nebo ve všech na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. Je to dohoda vynuceného druhu `autonomy` s rozsahem (firma, role, skupina, člověk), takže u jednoho člověka může platit jinak než ve firmě; konkrétnější rozsah vyhrává. Bez dohody se parťák zeptá. Nová firma dostane od prvního dne výchozí dohodu „ve věcech o termínech jednej sama a dej vědět“ pro celou firmu: každé podržení, které parťák udělá v rozhovoru se zákazníkem, je rovnou domluvené (ve výloze, SMS i e-mailu), ať čas vybral zákazník z volných časů, nebo ho parťák zvolil k neurčitému přání, i u práce a vícedenního termínu, a řemeslník dostane oznámení. Stejně dostane výchozí dohodu „ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama a dej vědět“ ve vlastní úzké oblasti, ne v penězích: na dotaz zákazníka mu parťák rovnou řekne částku, splatnost a položky jeho vystavené faktury (celou větu s nimi dosadí kód z dokladu) a řemeslník dostane oznámení. Peníze výchozí dohodu nemají; povolení peněz (i „ve všem“) platí jen podepsané zařízením řemeslníka. Dohoda „zeptej se“ v kterékoli oblasti platí i pro zprávu o ní, kterou parťák píše zákazníkovi vlastními slovy (u peněz to říká i její věta), a když skončí, rozhoduje o takové zprávě dohoda o zprávách; povolení peněz takovou zprávu nepouští. Povolené vystavení faktury zahrnuje i její odeslání: dohoda „na zprávy se mě nejdřív zeptej“ ho nedrží, „nikdy mu sama nepiš“ ano. Výchozí dohody jsou vidět v Šuplíku a mění se jako každá jiná. Změna samostatnosti jde vždy kartou; o vyšší úroveň si parťák řekne s důkazem: když řemeslník v oblasti schválil aspoň pět návrhů za sebou a žádný mezi nimi nezamítl, má to parťák v poradě jako postřeh a může mu nabídnout dohodu kartou dohody, která řekne, o kolik schválení se opírá (u peněz ji řemeslník podepíše zařízením). Zamítnutou nabídku měsíc neopakuje. U zákazníka „mluvím jen já“ se parťák zeptá vždy. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a rozhodne o něm jeho třída rizika jako bez povolení. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam.
+_Kód_: AutonomyKind (druh dohody), AutonomyRules (povolení oblastí pro bránu), DefaultAgreements (výchozí dohody nové firmy), ApprovalStreaks (návrhy schválené za sebou v oblasti), ApprovalProof (ověření důkazu nabídky), ActionArea (oblast, kterou typ úkonu deklaruje značkou), ActionAreas (registr)
 _Avoid_: oprávnění, režim
 
 **Pevná hranice**:
@@ -1075,7 +1085,7 @@ _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
 **Export**:
-Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, později záznamy firmy, zprávy a soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
+Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy firmy, zprávy, později soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
 _Kód_: CompanyExport, `ExportPart`
 _Avoid_: záloha, balík pro účetní (to je výběr dokladů a nákladů za měsíc), dump
 

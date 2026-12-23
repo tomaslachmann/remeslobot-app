@@ -65,7 +65,8 @@ final readonly class CustomerFollowUp
      */
     public function relaysNow(Proposal $proposal, bool $settled): bool
     {
-        return $this->relayed->toCustomer($proposal) && $this->waitsForCommand($proposal) === $settled
+        // Odpověď na kartu vymazaného člověka (#296) se nepředává: nevznikne tah ani hlášení o nepředané odpovědi.
+        return ! $proposal->erased() && $this->relayed->toCustomer($proposal) && $this->waitsForCommand($proposal) === $settled
             && (! $settled || $proposal->outcome === SettlementOutcome::Answered);
     }
 

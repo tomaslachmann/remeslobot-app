@@ -11,10 +11,10 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Paleta: Story = {};
+export const ColorPalette: Story = { name: 'Paleta' };
 
-export const Pismo: Story = { name: 'Písmo', render: () => <TypeScale /> };
+export const Typography: Story = { name: 'Písmo', render: () => <TypeScale /> };
 
-export const Velikosti: Story = { render: () => <Sizes /> };
+export const SizeScale: Story = { name: 'Velikosti', render: () => <Sizes /> };
 
-export const Kontrast: Story = { render: () => <Contrast /> };
+export const ContrastCheck: Story = { name: 'Kontrast', render: () => <Contrast /> };

@@ -47,10 +47,10 @@ function activeCompany(Company $company): void
     DB::connection(Connections::OWNER)->table('companies')->where('id', $company->id)->update(['mode' => CompanyMode::Active->value]);
 }
 
-it('registr má právě tři důvody a sám se vrací jen tvrdý strop', function () {
+it('registr má právě čtyři důvody a sám se vrací jen tvrdý strop', function () {
     $reasons = app(ReducedModeReasons::class);
 
-    expect($reasons->names())->toEqualCanonicalizing(['trial_end', 'hard_cap', 'payment_failed'])
+    expect($reasons->names())->toEqualCanonicalizing(['trial_end', 'hard_cap', 'payment_failed', 'account_deletion'])
         ->and($reasons->fromSpending())->toBe(['hard_cap']);
 });
 
@@ -91,6 +91,26 @@ it('tvrdý strop jiný důvod nepřepíše; konec zkušebního období přepíš
     expect($replaced->data['switched'])->toBeTrue()
         ->and(reducedState($this->company))->toBe([CompanyMode::Reduced, 'payment_failed', CompanyMode::Active, '2026-11-22T09:00:00+00:00'])
         ->and(array_column(switchEvents($this->company), 'reason'))->toBe(['trial_end', null, 'hard_cap', 'payment_failed']);
+});
+
+it('důvody platí naráz a režim skončí, až nezbude žádný; důvod za ukazovaným se mění bez události', function () {
+    activeCompany($this->company);
+    Subscriptions::payments();
+    CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME));
+    $this->travel(1)->days();
+    CompanyActions::run($this->company, SwitchReducedMode::enter(PaymentFailedReason::NAME));
+
+    $again = CompanyActions::run($this->company, SwitchReducedMode::enter(TrialEndReason::NAME));
+    expect($again->data)->toMatchArray(['switched' => false, 'reason' => 'payment_failed', 'version' => 3]);
+
+    $left = CompanyActions::run($this->company, SwitchReducedMode::leave(PaymentFailedReason::NAME));
+    expect($left->data)->toMatchArray(['switched' => true, 'mode' => 'reduced', 'reason' => 'trial_end'])
+        ->and(reducedState($this->company))->toBe([CompanyMode::Reduced, 'trial_end', CompanyMode::Active, '2026-11-20T09:00:00+00:00']);
+
+    CompanyActions::run($this->company, SwitchReducedMode::enter(PaymentFailedReason::NAME));
+    expect(CompanyActions::run($this->company, SwitchReducedMode::leave(TrialEndReason::NAME))->data)->toMatchArray(['switched' => false, 'reason' => 'payment_failed', 'version' => 6])
+        ->and(CompanyActions::run($this->company, SwitchReducedMode::leave(PaymentFailedReason::NAME))->data['mode'])->toBe('active')
+        ->and(array_column(switchEvents($this->company), 'reason'))->toBe(['trial_end', 'payment_failed', 'trial_end', 'payment_failed', null]);
 });
 
 it('opakovaný vstup se stejným důvodem a výstup s jiným důvodem nebo jiným okamžikem nic nezmění', function () {

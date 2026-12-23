@@ -85,7 +85,7 @@ it('„stáhni tu nabídku“ založí kartu bez podpisu nad dnešní verzí; B�
 
     expect($error)->toBeFalse()
         ->and($text)->toContain('Řemeslníka se ptáš: „Stáhnout nabídku na 7 000 Kč (Jan Novák, ')
-        ->and($text)->toContain('Zákazník ji pak už nepřijme a sama mu o tom nic nepošlu.')
+        ->and($text)->toContain('Zákazník ji pak už nepřijme a žádnou zprávu o tom ode mě nedostane.')
         ->and(($this->cards)())->toBe([[ProposalStatus::Pending, $this->quote, 2, false]])
         ->and(Quotes::load($this->scene->company, $this->quote)->state)->toBe(Quote::SENT);
 })->with([

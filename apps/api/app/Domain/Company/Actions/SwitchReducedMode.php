@@ -25,18 +25,18 @@ use LogicException;
  * Vypnuté platby brání jen vstupu z důvodů předplatného. Výslovný výstup z dřívějšího
  * úsporného režimu musí fungovat i po vypnutí plateb.
  *
- * Vstup s důvodem uloží stav před úsporným režimem (zkušební období, nebo předplatné). Firma, která
- * v něm už je, dostane nový důvod; důvod z útraty ({@see ReducedModeReason::fromSpending()}) ale
- * jiný důvod nepřepíše, jinak by se firma po konci zkušebního období začátkem měsíce sama vrátila.
- * Stav před ním zůstává ten původní.
+ * Vstup s důvodem uloží stav před úsporným režimem (zkušební období, nebo předplatné). Důvody platí naráz a režim
+ * skončí, až nezbude žádný (#320): `mode_reason` je ten, který se ukazuje (nejnověji přidaný), ostatní drží
+ * `held_mode_reasons`. Důvod z útraty ({@see ReducedModeReason::fromSpending()}) jiný důvod nepřepíše ani se vedle
+ * něj nedrží, z útraty se pozná znovu kdykoli. Stav před úsporným režimem zůstává ten původní.
  *
- * Přepíná ho jen systém (tvrdý strop #1120, předplatné #316 a #320): žádný nástroj ani endpoint ho
+ * Přepíná ho jen systém (tvrdý strop #1120, předplatné #316 a #320, smazání účtu #323): žádný nástroj ani endpoint ho
  * nevystavuje. {@see AlwaysConfirm} je nejpřísnější dostupná třída rizika; nástroj nebo endpoint nad
  * přepínačem nevznikne bez rozhodnutí zakladatele, protože výstup by obešel strop nebo platbu.
  *
- * Výstup vrátí uložený stav (po zaplacení místo něj rovnou platící firmu, #320), jen když firma je v úsporném režimu s daným důvodem (a když je dán
- * okamžik, s důvodem platným od něj): mezitím změněný důvod výstup nechá být. Akce bez změny nic
- * nezapíše a vrátí `switched: false`.
+ * Výstup odebere daný důvod, jen když ho firma má (a když je dán okamžik, s platností od něj). Poslední vrátí
+ * uložený stav; po zaplacení místo něj platící firmu, i když úsporný režim drží ještě jiný důvod (#320).
+ * `switched` říká, že se změnil stav firmy nebo ukazovaný důvod; jen pak vznikne událost.
  */
 final readonly class SwitchReducedMode implements Action, AlwaysConfirm, ConcernsNoCustomer
 {
@@ -63,7 +63,7 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
      */
     public static function leave(string $reason, ?CarbonImmutable $since = null, ?CompanyMode $to = null): self
     {
-        return new self($reason, false, $since?->toIso8601ZuluString('microsecond'), to: $to?->value);
+        return new self($reason, false, $since === null ? null : self::moment($since), to: $to?->value);
     }
 
     /** @throws Rejection neznámý důvod */
@@ -72,13 +72,20 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         $reason = app(ReducedModeReasons::class)->get($this->reason);
         $company = LockedAggregate::find(Company::class, $context->companyId());
         $now = CarbonImmutable::now();
-        $switched = $this->entering
-            ? app(SubscriptionPayments::class)->allows($reason) && $this->enterWith($company, $reason, $now)
-            : $this->leaveFrom($company);
+        $before = [$company->mode, $company->mode_reason];
+        if (! $this->entering) {
+            $this->leaveFrom($company);
+        } elseif (app(SubscriptionPayments::class)->allows($reason)) {
+            $this->enterWith($company, $reason, $now);
+        }
+        $switched = $before !== [$company->mode, $company->mode_reason];
 
-        if ($switched) {
+        // Důvod přidaný nebo odebraný za ukazovaným se uloží taky, jen o něm není událost.
+        if ($company->isDirty()) {
             AggregateVersion::advance($company, $company->version);
             $company->save();
+        }
+        if ($switched) {
             $context->record(ReducedModeSwitched::class, $company->id, [
                 'mode' => $company->mode->value,
                 'reason' => $company->mode_reason,
@@ -89,39 +96,65 @@ final readonly class SwitchReducedMode implements Action, AlwaysConfirm, Concern
         return ['switched' => $switched, 'mode' => $company->mode->value, 'reason' => $company->mode_reason, 'version' => $company->version];
     }
 
-    private function enterWith(Company $company, ReducedModeReason $reason, CarbonImmutable $now): bool
+    private function enterWith(Company $company, ReducedModeReason $reason, CarbonImmutable $now): void
     {
         // Měsíc ověřený pod zámkem firmy týmž okamžikem, který se uloží jako `mode_reason_at`: vstup za
         // minulý měsíc by návrat začátkem měsíce (`ReducedModeReturnCommand`) nechal být celý další měsíc.
         if ($this->month !== null && (string) $company->timezone->localDate($now)->firstOfMonth() !== $this->month) {
-            return false;
+            return;
         }
+        $held = $company->held_mode_reasons ?? [];
         if ($company->mode !== CompanyMode::Reduced) {
             $company->previous_mode = $company->mode;
             $company->mode = CompanyMode::Reduced;
-        } elseif ($company->mode_reason === $reason->name() || $reason->fromSpending()) {
-            return false;
+        } elseif ($company->mode_reason === $reason->name() || isset($held[$reason->name()]) || $reason->fromSpending()) {
+            return;
+        } elseif ($company->mode_reason !== null && ! app(ReducedModeReasons::class)->get($company->mode_reason)->fromSpending()) {
+            $held[$company->mode_reason] = self::moment($company->mode_reason_at ?? $now);
+            $company->held_mode_reasons = $held;
         }
         $company->mode_reason = $reason->name();
         $company->mode_reason_at = $now;
-
-        return true;
     }
 
-    private function leaveFrom(Company $company): bool
+    private function leaveFrom(Company $company): void
     {
-        $since = $this->reasonSince === null ? null : CarbonImmutable::parse($this->reasonSince);
-        if ($company->mode !== CompanyMode::Reduced || $company->mode_reason !== $this->reason
-            || ($since !== null && $company->mode_reason_at?->equalTo($since) !== true)) {
-            return false;
+        if ($company->mode !== CompanyMode::Reduced) {
+            return;
+        }
+        $held = $company->held_mode_reasons ?? [];
+        $since = $company->mode_reason === $this->reason
+            ? $company->mode_reason_at
+            : (isset($held[$this->reason]) ? CarbonImmutable::parse($held[$this->reason]) : null);
+        if ($since === null || ($this->reasonSince !== null && ! $since->equalTo(CarbonImmutable::parse($this->reasonSince)))) {
+            return;
         }
         // TODO(#316): výstup z `trial_end` po zaplacení má dostat cílový stav `active` jako výstup z `payment_failed`.
         $before = $company->previous_mode ?? throw new LogicException('Úsporný režim bez uloženého stavu před ním (CHECK companies_mode_reason_check).');
-        $company->mode = $this->to === null ? $before : CompanyMode::from($this->to);
-        $company->mode_reason = null;
-        $company->previous_mode = null;
-        $company->mode_reason_at = null;
+        $after = $this->to === null ? $before : CompanyMode::from($this->to);
 
-        return true;
+        if ($company->mode_reason !== $this->reason) {
+            unset($held[$this->reason]);
+            $company->previous_mode = $after;
+        } elseif ($held !== []) {
+            // Ukazovat se začne nejnovější ze zbylých důvodů; okamžiky jsou ve stejném tvaru, řadí se jako text.
+            arsort($held);
+            $next = array_key_first($held);
+            $company->mode_reason = $next;
+            $company->mode_reason_at = CarbonImmutable::parse($held[$next]);
+            $company->previous_mode = $after;
+            unset($held[$next]);
+        } else {
+            $company->mode = $after;
+            $company->mode_reason = null;
+            $company->previous_mode = null;
+            $company->mode_reason_at = null;
+        }
+        $company->held_mode_reasons = $held === [] ? null : $held;
+    }
+
+    private static function moment(CarbonImmutable $at): string
+    {
+        return $at->toIso8601ZuluString('microsecond');
     }
 }

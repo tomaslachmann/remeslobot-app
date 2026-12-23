@@ -20,7 +20,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Filtr zakázek v místnosti (17a), zúžený (17b) a řada, která se nevejde a posouvá se. */
-export const Stavy: Story = { render: () => <States /> };
+export const AllStates: Story = { name: 'Stavy', render: () => <States /> };
 
 function States() {
   const [job, setJob] = useState<string>('all');

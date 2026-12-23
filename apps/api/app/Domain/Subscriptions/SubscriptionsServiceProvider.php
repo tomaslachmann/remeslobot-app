@@ -14,6 +14,7 @@ use App\Domain\Subscriptions\Arrears\Notices\Restricted\RestrictedNotice;
 use App\Domain\Subscriptions\Arrears\UnpaidSubscriptionsCommand;
 use App\Domain\Subscriptions\Events\ArrearsNotified;
 use App\Domain\Subscriptions\Events\BillingPeriodChosen;
+use App\Domain\Subscriptions\Events\OverageCapChanged;
 use App\Domain\Subscriptions\Events\PaymentFailed;
 use App\Domain\Subscriptions\Events\PeriodPaid;
 use App\Domain\Subscriptions\Events\SubscriptionStarted;
@@ -75,7 +76,7 @@ final class SubscriptionsServiceProvider extends ServiceProvider
         $this->app->tag([FailedNotice::class, OverdueNotice::class, RestrictedNotice::class, RestoredNotice::class, CappedNotice::class], self::ARREARS_NOTICES);
         ArrearsNoticeKinds::bind($this->app, self::ARREARS_NOTICES);
 
-        $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class, PeriodPaid::class, PaymentFailed::class, ArrearsNotified::class], EventsServiceProvider::TYPES);
+        $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class, PeriodPaid::class, PaymentFailed::class, ArrearsNotified::class, OverageCapChanged::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

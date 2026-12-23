@@ -121,8 +121,8 @@ final readonly class CheckedText
             'reply' => $draft,
             'claims' => $supports,
             'facts' => $facts,
-            'customer_said' => $this->facts->customerSaidIn($turn, $scope->roomId),
-            'assistant_said' => $this->facts->assistantSaidIn($turn, $scope->roomId),
+            'customer_said' => $this->facts->customerSaidIn($turn, $scope->roomId, $scope->contactPersonId),
+            'assistant_said' => $this->facts->assistantSaidIn($turn, $scope->roomId, $scope->contactPersonId),
         ];
     }
 }

@@ -2,10 +2,12 @@
 
 namespace App\Domain\Rooms\Outbound;
 
+use App\Domain\People\Person;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
+use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
@@ -32,6 +34,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *   zakazuje, zákazník nedostane; kód {@see ClaimMessage::AGREEMENT_FORBIDS}, bez otázky řemeslníkovi (dohodu dal on).
  *   Převzetí ji kontroluje hned po zákazu kontaktu, ať se řemeslník na zprávu, která odejít nemůže, neptá.
  *
+ * Vedle člověka místnosti drží zprávu stejnými pravidly i lidé v `$also` ({@see StopPeople}, #137): kontaktní osoba, které
+ * zpráva v místnosti zákazníka jde, a zákazník, za kterého příjemce píše.
+ *
  * Zákaz má přednost: šablona předání, kterou režim pouští, zákazníkovi se zákazem neodejde. Místnost bez člověka
  * (skryté číslo) nastavení nemá; dohodu pro celou firmu ano.
  *
@@ -50,32 +55,38 @@ final readonly class CustomerStop
         public string $text,
         /** Kanonická věta dohody „nikdy nezahajuj“, která zprávu zastavila, nebo `null`. */
         public ?string $sentence = null,
+        /** Čí zákaz to je: člověk místnosti, nebo někdo z `$also`; `null` u místnosti bez člověka. */
+        public ?string $personId = null,
     ) {}
 
     /**
      * Všechna pravidla pro zařazení, zákaz první; `$topic` je téma zprávy ({@see self::agreement()}), nebo `null`.
      *
+     * @param  list<string>  $also  lidé vedle člověka místnosti ({@see StopPeople})
+     *
      * @throws ModelNotFoundException
      */
-    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $topic): ?self
+    public static function of(string $roomId, MessageOrigin $origin, bool $allowedWhenSilent, ?string $topic, array $also = []): ?self
     {
-        return self::refusal($roomId, $origin) ?? self::agreement($roomId, $origin, $topic) ?? self::silent($roomId, $allowedWhenSilent);
+        return self::refusal($roomId, $origin, $also) ?? self::agreement($roomId, $origin, $topic, also: $also) ?? self::silent($roomId, $allowedWhenSilent, $also);
     }
 
     /**
      * Pravidla pro zařazení zprávy se šablonou `$template` a tématem `$topic` (`QueueMessage`): jedna definice pro
      * zařazení i kartu schválení, která ukazuje, kudy zpráva půjde (#788). Dohoda rozhoduje podle tématu jen u šablony.
-     * `$origin` je původ zprávy; původ pravidel z něj a z `$heldAsAssistant` určí {@see self::rulesOrigin()}.
+     * `$origin` je původ zprávy; původ pravidel z něj a z `$heldAsAssistant` určí {@see self::rulesOrigin()}. Vstup `$replyToId`
+     * určuje příjemce, a tak i to, čí zákazy zprávu drží ({@see StopPeople::ofQueued()}).
      *
      * @throws ModelNotFoundException
      */
-    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic): ?self
+    public static function queued(string $roomId, MessageOrigin $origin, bool $heldAsAssistant, bool $allowedWhenSilent, ?string $template, ?string $topic, ?string $replyToId): ?self
     {
         $rules = self::rulesOrigin($origin, $heldAsAssistant);
+        $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, $heldAsAssistant);
 
         return self::released($heldAsAssistant, $allowedWhenSilent)
-            ? self::refusal($roomId, $rules)
-            : self::of($roomId, $rules, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)));
+            ? self::refusal($roomId, $rules, $also)
+            : self::of($roomId, $rules, $allowedWhenSilent, self::agreementTopic($template, self::storedTopic($template, $topic)), $also);
     }
 
     /**
@@ -113,18 +124,41 @@ final readonly class CustomerStop
     public static function forbidding(RoomMessage $message, MessageOrigin $origin): ?self
     {
         $rules = self::rulesOrigin($origin, $message->held_as_assistant);
+        $also = app(StopPeople::class)->ofMessage($message);
 
-        return self::refusal($message->room_id, $rules)
+        return self::refusal($message->room_id, $rules, $also)
             ?? (self::released($message->held_as_assistant, $message->allowed_when_silent) ? null
-                : self::agreement($message->room_id, $rules, self::agreementTopic($message->template, $message->topic), $message->job_id));
+                : self::agreement($message->room_id, $rules, self::agreementTopic($message->template, $message->topic), $message->job_id, $also));
     }
 
-    /** @throws ModelNotFoundException */
-    public static function refusal(string $roomId, MessageOrigin $origin): ?self
+    /**
+     * Lidé `$also` ve stejném pořadí: příjemce je první, takže dohoda pro celou firmu patří jemu, ne zákazníkovi místnosti.
+     *
+     * @param  list<string>  $also
+     * @return list<Person>
+     */
+    private static function people(array $also): array
     {
-        return $origin->stoppedByContactRefusal() && RoomCustomer::refused($roomId)
-            ? new self(ClaimMessage::CONTACT_REFUSED, null, 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.')
-            : null;
+        return $also === [] ? [] : array_values(Person::query()->whereIn('id', $also)->get()->sortBy(fn (Person $person): int|false => array_search($person->id, $also, true))->all());
+    }
+
+    /** „Mluvím jen já“ pro zprávu ve frontě, u které se ptá převzetí ({@see self::silent()}). */
+    public static function silencing(RoomMessage $message): ?self
+    {
+        return self::silent($message->room_id, $message->allowed_when_silent, app(StopPeople::class)->ofMessage($message));
+    }
+
+    /**
+     * @param  list<string>  $also
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function refusal(string $roomId, MessageOrigin $origin, array $also = []): ?self
+    {
+        $refusing = $origin->stoppedByContactRefusal() ? array_find([...$also, RoomCustomer::of($roomId)], fn (?string $id): bool => $id !== null && RoomCustomer::personRefused($id)) : null;
+
+        return $refusing === null ? null
+            : new self(ClaimMessage::CONTACT_REFUSED, null, 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.', personId: $refusing);
     }
 
     /**
@@ -138,18 +172,26 @@ final readonly class CustomerStop
      *
      * `$jobId` je zakázka, o které zpráva mluví, nebo `null`: zprávu se zakázkou drží i dohoda na rozsahu té zakázky
      * (#260 b2), zprávu bez zakázky jen dohody zákazníka. Zakázku zná pojistka myšlení z ohniska tahu a převzetí
-     * ze zprávy (`room_messages.job_id`).
+     * ze zprávy (`room_messages.job_id`). Je to zakázka zákazníka místnosti; u lidí v `$also` rozhodují jejich dohody bez ní.
+     *
+     * @param  list<string>  $also
      *
      * @throws ModelNotFoundException
      */
-    public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic, ?string $jobId = null): ?self
+    public static function agreement(string $roomId, MessageOrigin $origin, ?string $topic, ?string $jobId = null, array $also = []): ?self
     {
         if (! $origin->stoppedByAgreement()) {
             return null;
         }
-        $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer(RoomCustomer::person($roomId), $jobId), $topic);
+        $customer = RoomCustomer::person($roomId);
+        foreach ([...self::people($also), $customer] as $person) {
+            $forbidding = app(NeverInitiateRules::class)->forbidding(RuleTarget::forCustomer($person, $person === $customer ? $jobId : null), $topic);
+            if ($forbidding !== null) {
+                return new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbidding->sentence}", $forbidding->sentence, $person?->id);
+            }
+        }
 
-        return $forbidding === null ? null : new self(ClaimMessage::AGREEMENT_FORBIDS, null, "Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: {$forbidding->sentence}", $forbidding->sentence);
+        return null;
     }
 
     /**
@@ -178,11 +220,17 @@ final readonly class CustomerStop
         return $topic === null ? null : app(TemplateAreas::class)->ofClass($topic)?->name();
     }
 
-    /** @throws ModelNotFoundException */
-    public static function silent(string $roomId, bool $allowedWhenSilent): ?self
+    /**
+     * @param  list<string>  $also
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function silent(string $roomId, bool $allowedWhenSilent, array $also = []): ?self
     {
-        return ! $allowedWhenSilent && RoomCustomer::silent($roomId)
-            ? new self(ClaimMessage::SILENT_MODE, ClaimMessage::SILENT_MODE, 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.')
-            : null;
+        $people = $allowedWhenSilent ? [] : [...self::people($also), RoomCustomer::person($roomId)];
+        $silent = array_find($people, fn (?Person $person): bool => $person !== null && RoomCustomer::silentPerson($person));
+
+        return $silent === null ? null
+            : new self(ClaimMessage::SILENT_MODE, ClaimMessage::SILENT_MODE, 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.', personId: $silent->id);
     }
 }

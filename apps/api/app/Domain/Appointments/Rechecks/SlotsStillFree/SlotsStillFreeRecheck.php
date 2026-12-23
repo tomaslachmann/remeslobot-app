@@ -2,8 +2,10 @@
 
 namespace App\Domain\Appointments\Rechecks\SlotsStillFree;
 
+use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Templates\AlternativeTimes;
+use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Appointments\Templates\SlotsMember;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\RoomMessage;
@@ -12,12 +14,13 @@ use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 
 /**
- * Omluva s nabídkou dvou jiných časů (`apology_two_slots`, #231 část 4) čeká na odeslání (tiché hodiny, okno firmy)
+ * Zpráva s nabídkou dvou jiných časů (`apology_two_slots`, `unconfirmed_two_slots`, #231) čeká na odeslání (tiché hodiny, okno firmy)
  * a některý z nabízených časů mezitím obsadili: zákazník by si vybral čas, který už není, a podruhé slyšel, že nevyjde
  * (review #1349 S2). Zpráva neodejde. Časy i člena, v jehož kalendáři jsou, čte z řádku zprávy, z týchž tvrzení jako
  * text ({@see AlternativeTimes::recorded()}, {@see SlotsMember::recorded()}, review #1349 L2 a kolo 3 L1), a ptá se na
- * ně stejně jako u času, který Bára už nabídla ({@see AlternativeSlots::stillFree()}). Na klíči zprávy ani na tom, kdo
- * ji poslal, nezáleží. Zprávu, která časy nabízí, ale člena nenese nebo nese cizího či neaktivního, ověřit nejde,
+ * ně stejně jako u času, který Bára už nabídla ({@see AlternativeSlots::stillFree()}). Na tom, kdo
+ * ji poslal, nezáleží. Neodejde ani zpráva k uvolněnému termínu (podle klíče), místo kterého si zákazník mezitím vybral
+ * jiný čas ({@see Appointment::hasNewerTime()}, review #2276 L4). Zprávu, která časy nabízí, ale člena nenese nebo nese cizího či neaktivního, ověřit nejde,
  * a proto neodejde (při pochybnosti se zpráva zastaví). Stažená zpráva je podnět myšlení, které může poslat omluvu
  * s jinými časy. Zpráv bez nabízených časů se to netýká.
  *
@@ -45,6 +48,10 @@ final readonly class SlotsStillFreeRecheck implements Recheck
         $offered = $this->offered($claims);
         if ($offered === []) {
             return true;
+        }
+        $released = AppointmentMessageKey::releasedOf((string) $message->idempotency_key);
+        if ($released !== null && Appointment::query()->find($released)?->hasNewerTime() === true) {
+            return false;
         }
         $member = array_find($claims, fn (array $claim): bool => ($claim['kind'] ?? null) === SlotsMember::KIND)['user_id'] ?? null;
         $now = CarbonImmutable::now();

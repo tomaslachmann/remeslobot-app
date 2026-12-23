@@ -3,6 +3,7 @@
 namespace App\Domain\Conversation\Summaries;
 
 use App\Domain\Conversation\Actions\KeepConversationSummary;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Tenancy\BelongsToUser;
 use App\Support\Tenancy\UserContext;
@@ -41,6 +42,15 @@ final class ConversationSummary extends Model
     public static function current(): ?self
     {
         return self::query()->where('user_id', UserContext::active())->first();
+    }
+
+    /**
+     * Zámek shrnutí uživatele do konce transakce. Bere ho uložení ({@see KeepConversationSummary}) i výmaz člověka, který
+     * shrnutí maže (krok `assistant_derived_texts`): dokud žádné není, nemá se co zamknout řádkem.
+     */
+    public static function lock(string $companyId, string $userId): void
+    {
+        TransactionLock::acquire('conversation_summary', strtolower("{$companyId}:{$userId}"));
     }
 
     protected function casts(): array

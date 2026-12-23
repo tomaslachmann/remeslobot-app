@@ -6,7 +6,11 @@ use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\People\Person;
+use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
+use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\CustomerStop;
+use App\Domain\Rooms\Outbound\Stops\StopPeople;
 use LogicException;
 
 /**
@@ -31,16 +35,26 @@ final readonly class CustomerBans
 
     public const string NEVER = 'Podle dohody s řemeslníkem tomuhle zákazníkovi sama nepíšeš, nic neodešlo. Řekni mu to: zákazníkovi může napsat sám, nebo dohodu změnit.';
 
-    /** Zákaz řemeslníka „mluvím jen já“. */
-    private const array SILENT_BAN = ['text' => self::SILENT, 'releasable' => true];
+    /**
+     * Kontaktní osoba zákazníka v režimu „mluvím jen já“ (#137, zakladatel 22. 12. 2026: „Platí i pro kontaktní osobu, vynutit
+     * kódem (Doporučeno)“).
+     */
+    public const string SILENT_CONTACT = 'Tohle je kontaktní osoba zákazníka, se kterým mluví jen řemeslník: nastavil u něj „mluvím jen já“ a platí to i pro ni. Nic neodešlo. Řekni mu, že to necháváš na něm: napsat jí může sám.';
+
+    /** Za {@see self::REFUSED} a {@see self::NEVER}, když zákaz patří zákazníkovi a zpráva jeho kontaktní osobě (zakladatel 23. 12. 2026). */
+    public const string CONTACT_TOO = ' Platí to i pro jeho kontaktní osobu, které jsi teď psala.';
+
+    /** Čí zákaz to je, když zpráva šla jeho kontaktní osobě. */
+    public const string OWNER = ' Ten zákazník: %s, person_id: %s.';
 
     /**
-     * Zákaz ke každému kódu ({@see TradesmanStops::forbidden()}): text pro model a jestli ho řemeslník smí pro jednu zprávu
+     * Zákaz ke každému kódu ({@see CustomerStop::$reason}): text pro model a jestli ho řemeslník smí pro jednu zprávu
      * pustit (dal ho on), nebo ne (vyžádal si ho zákazník).
      */
     private const array BANS = [
-        TradesmanStops::REFUSED => ['text' => self::REFUSED, 'releasable' => false],
-        TradesmanStops::NEVER => ['text' => self::NEVER, 'releasable' => true],
+        ClaimMessage::CONTACT_REFUSED => ['text' => self::REFUSED, 'releasable' => false],
+        ClaimMessage::AGREEMENT_FORBIDS => ['text' => self::NEVER, 'releasable' => true],
+        ClaimMessage::SILENT_MODE => ['text' => self::SILENT, 'releasable' => true],
     ];
 
     public function __construct(private TradesmanStops $stops) {}
@@ -55,11 +69,41 @@ final readonly class CustomerBans
      */
     public function of(string $room, ?string $jobId): ?array
     {
-        $code = $this->stops->forbidden($room, $jobId);
-        if ($code !== TradesmanStops::REFUSED && CustomerStop::silent($room, allowedWhenSilent: false) !== null) {
-            return self::SILENT_BAN;
+        $stop = $this->stop($room, $jobId, []);
+
+        return $stop === null ? null : self::ban($stop);
+    }
+
+    /**
+     * Totéž pro vlastní text příjemci `$recipient` v místnosti `$room` (#137): drží ho i lidé z {@see StopPeople::ofText()},
+     * a když zákaz patří zákazníkovi a zpráva jeho kontaktní osobě, text řekne, čí je.
+     */
+    public function ofText(string $room, ?string $recipient, ?string $jobId): ?string
+    {
+        $stop = $this->stop($room, $jobId, app(StopPeople::class)->ofText($room, app(ContactThread::class)->inputOf($room, $recipient)));
+        if ($stop === null) {
+            return null;
+        }
+        $owner = $stop->personId === null || $recipient === null || $stop->personId === $recipient ? null : Person::query()->with('identifiers')->find($stop->personId);
+        if ($owner === null) {
+            return self::ban($stop)['text'];
         }
 
-        return $code === null ? null : self::BANS[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro tah řemeslníka.");
+        return ($stop->reason === ClaimMessage::SILENT_MODE ? self::SILENT_CONTACT : self::ban($stop)['text'].self::CONTACT_TOO)
+            .sprintf(self::OWNER, $owner->shownName() ?? 'beze jména', $owner->id);
+    }
+
+    /** @param  list<string>  $also */
+    private function stop(string $room, ?string $jobId, array $also): ?CustomerStop
+    {
+        $forbidden = $this->stops->forbidden($room, $jobId, $also);
+
+        return $forbidden?->reason === ClaimMessage::CONTACT_REFUSED ? $forbidden : CustomerStop::silent($room, allowedWhenSilent: false, also: $also) ?? $forbidden;
+    }
+
+    /** @return array{text: string, releasable: bool} */
+    private static function ban(CustomerStop $stop): array
+    {
+        return self::BANS[$stop->reason] ?? throw new LogicException("Kód odmítnutí {$stop->reason} nemá text pro tah řemeslníka.");
     }
 }

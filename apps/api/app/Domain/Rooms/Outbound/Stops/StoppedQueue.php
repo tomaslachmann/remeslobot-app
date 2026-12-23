@@ -15,7 +15,7 @@ use App\Support\Time\SpokenTime;
 /**
  * Které zprávy čekající ve frontě teď neodejdou, protože je zastaví zákaz zákazníka (#2064, živá zkouška 34): fakt do
  * výsledku úkonu, kterým řemeslník zákaz zadá, ať Bára hned ví, že schválená ranní zpráva neodejde, a neřekne „odejde“.
- * Rozhoduje stejná kontrola jako převzetí ({@see CustomerStop::forbidding()}, {@see CustomerStop::silent()}); zpráva se
+ * Rozhoduje stejná kontrola jako převzetí ({@see CustomerStop::forbidding()}, {@see CustomerStop::silencing()}); zpráva se
  * tím nestahuje, stáhne ji až převzetí. Ve firmě z kontextu (RLS).
  */
 final readonly class StoppedQueue
@@ -35,7 +35,7 @@ final readonly class StoppedQueue
         $queued = RoomMessage::query()->where('direction', MessageDirection::Outbound)->where('status', OutboundStatus::Queued)->orderBy('created_at')->orderBy('id')->get();
         foreach ($queued as $message) {
             $stop = $message->initiated_by === null ? null
-                : CustomerStop::forbidding($message, $this->origins->of($message->initiated_by)) ?? CustomerStop::silent($message->room_id, $message->allowed_when_silent);
+                : CustomerStop::forbidding($message, $this->origins->of($message->initiated_by)) ?? CustomerStop::silencing($message);
             if ($stop === null) {
                 continue;
             }

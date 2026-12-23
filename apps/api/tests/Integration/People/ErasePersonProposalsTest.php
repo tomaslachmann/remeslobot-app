@@ -1,19 +1,24 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardAnswers;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -34,6 +39,7 @@ use Tests\Support\Rooms;
  * | rozhodnutí v odpovědi (`approve`) | zůstane |
  * | podepsaná karta | text zmizí; otisk obsahu, rozhodnutí a podpis zůstanou, podpis jde dál ověřit |
  * | důvod stažení dřív stažené karty | bez textu |
+ * | odpověď na otázku kvůli zákazníkovi, kterou konzument ještě nepředal | nepředá se; neprovedená karta nespustí tah v rozhovoru |
  * | karta schválená, kterou exekutor ještě neprovedl | neprovede se, výsledek „neprovedeno“, exekutor běží dál |
  * | oznámení o připomínce záznamu Zápisníku jeho zakázky | bez textu, ať záznam smazal krok Zápisníku dřív, nebo později |
  * | karta nad termínem jeho zakázky | stažená, bez textu |
@@ -174,6 +180,19 @@ it('schválenou kartu, kterou exekutor ještě neprovedl, po výmazu neprovede a
         ->and(($this->load)($elsewhere)['outcome'])->toBe(SettlementOutcome::Approved);
 });
 
+it('odpověď na otázku kvůli vymazanému zákazníkovi se už nepředává', function () {
+    Turns::registerTestModules();
+    $asked = CardAnswers::ask($this->company, $this->room);
+    expect(Proposals::answer($this->company, $this->tradesman, $asked, ['option' => CardAnswers::OPTION])->ok())->toBeTrue();
+    $relays = fn (): bool => CompanyContext::run($this->company->id, fn () => app(CustomerFollowUp::class)->relaysNow(Proposals::load($this->company, $asked), false));
+    expect($relays())->toBeTrue();
+
+    // Výmaz proběhne dřív, než odpověď zpracuje konzument, který by spustil navazující tah.
+    ($this->erase)();
+
+    expect($relays())->toBeFalse();
+});
+
 it('oznámení o připomínce záznamu Zápisníku u zakázky vymazaného přijde o text i po smazání záznamu', function () {
     $entry = fn (?string $job): string => (string) CompanyActions::run($this->company, new AddNotebookEntry('Nákup', 'zavolat Horákové kvůli dřezu', null, null, $job, 'conversation'), actor: Actor::tradesman($this->company->id, $this->tradesman))->data['entry_id'];
     $reminder = ($this->card)('notice', ['text' => 'Připomínka: zavolat Horákové kvůli dřezu'], $entry($this->job), 'notebook_entry');
@@ -222,4 +241,18 @@ it('podepsaná karta přijde o text, ale otisk obsahu, rozhodnutí i podpis jí 
         // Podepsaná zpráva se skládá z otisku a rozhodnutí: obojí zůstalo, takže ji jde složit znovu stejnou.
         ->and(ProposalSignature::message($this->company->id, $signed, $after->payload_hash, $after->answer))->toBe(ProposalSignature::message($this->company->id, $signed, $before->payload_hash, ['decision' => 'approve']))
         ->and(($this->inputs)()[$signed][1])->toBe($before->payload_hash);
+});
+
+it('neprovedená karta z rozhovoru řemeslníka spouští tah, po výmazu člověka, kterého se týkala, už ne', function () {
+    $failed = ($this->card)('approval', ['text' => 'Zkusit to?', 'command' => ['type' => 'test_command', 'input' => []]], $this->tradesman, 'conversation');
+    expect(Proposals::answer($this->company, $this->tradesman, $failed, ['decision' => 'approve'])->ok())->toBeTrue();
+    // Výsledek karty zapsaný přímo: jde o to, co po něm rozhovor udělá, ne o exekutor.
+    $owner = DB::connection(Connections::OWNER);
+    $owner->table('proposals')->where('id', $failed)->update(['outcome' => 'failed', 'settled_at' => now()]);
+    $startsTurn = fn (): bool => CompanyContext::run($this->company->id, fn () => app(CardConversation::class)->startsTurn(Proposals::load($this->company, $failed)));
+    expect($startsTurn())->toBeTrue();
+
+    $owner->table('proposals')->where('id', $failed)->update(['erased_at' => now()]);
+
+    expect($startsTurn())->toBeFalse();
 });

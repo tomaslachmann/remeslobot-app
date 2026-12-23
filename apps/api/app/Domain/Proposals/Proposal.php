@@ -145,4 +145,14 @@ final class Proposal extends Model
             'version' => 'integer',
         ];
     }
+
+    /**
+     * Obsah vyprázdnil výmaz člověka (#296). Taková karta už nic nespouští: exekutor ji neprovede, zákazníkovi po ní
+     * nikdo nepíše, odpověď se nepředává a v rozhovoru řemeslníka po ní nevznikne tah. Jedna definice pro všechny,
+     * kdo na vyřízení nebo odpověď karty navazují.
+     */
+    public function erased(): bool
+    {
+        return $this->erased_at !== null;
+    }
 }

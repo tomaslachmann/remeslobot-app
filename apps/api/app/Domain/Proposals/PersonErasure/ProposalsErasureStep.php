@@ -52,7 +52,8 @@ use Illuminate\Support\Facades\DB;
  *   rozhodnutí a otisk, její vstup zůstává.
  *
  * Zámky: návrhy `FOR UPDATE` v pořadí podle ID, po zámku člověka a po zámcích, které si kroky berou předem
- * ({@see LocksBeforeErasure}: paměti, dohody). Kdo drží paměť nebo dohodu a pak sahá na návrh (zapomenutí poznámky,
+ * ({@see LocksBeforeErasure}: paměti, dohody, záznamy Zápisníku), i po krocích, které zamykají zakázky, nabídky, termíny
+ * a náklady (pořadí registrace hlídá `ErasureStepOrderTest`). Kdo drží paměť nebo dohodu a pak sahá na návrh (zapomenutí poznámky,
  * schválené ukončení dohody), jde tedy stejným směrem. Návrh se subjektem nezamyká, takže karta založená souběžně
  * s výmazem kroku unikne.
  */

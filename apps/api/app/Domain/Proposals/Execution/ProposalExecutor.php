@@ -94,7 +94,7 @@ final readonly class ProposalExecutor implements Consumer
     {
         // Obsah vyprázdnil výmaz člověka (#296): co se mělo provést, už návrh neříká. Neprovede se nic a návrh se vyřídí
         // jako neprovedený; kroky příkazu provedené dřív platí. Kartu, která výmaz sama spustila, exekutor četl dřív.
-        if ($proposal->erased_at !== null) {
+        if ($proposal->erased()) {
             $this->settle($proposal, new Settlement(SettlementOutcome::Failed));
 
             return;

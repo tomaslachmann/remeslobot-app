@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Script;
 
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
+use App\Domain\Appointments\Travel\DayNeighbours;
 use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\CustomerJobs;
@@ -42,13 +43,13 @@ final readonly class CompanyScript implements Script
 
     public function for(string $companyId, ?string $personId, string $channel, CarbonImmutable $now): ScriptContent
     {
-        [$worker, $placeIds] = CompanyContext::run($companyId, function () use ($personId): array {
+        [$worker, $placeIds, $own] = CompanyContext::run($companyId, function () use ($personId): array {
             $worker = self::worker($personId);
 
-            return [$worker, $worker === null ? [null] : $this->jobs->placeIds((string) $personId)];
+            return [$worker, $worker === null ? [null] : $this->jobs->placeIds((string) $personId), DayNeighbours::ownOffers($personId)];
         });
         // Dva termíny jako ve vizi (vize-v4: „nabídne dva termíny jen z kalendáře“). Volá síť, proto mimo transakci.
-        $slots = $worker === null ? [] : $this->times->first($companyId, $worker, AppointmentKind::Survey, $placeIds[0], $now);
+        $slots = $worker === null ? [] : $this->times->first($companyId, $worker, AppointmentKind::Survey, $placeIds[0], $now, except: $own);
 
         return $this->content($companyId, $personId, $channel, $now, $slots, null);
     }

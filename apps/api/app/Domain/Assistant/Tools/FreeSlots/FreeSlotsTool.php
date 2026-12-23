@@ -30,6 +30,7 @@ use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\HomeBase\HomeBase;
 use App\Domain\Company\Membership;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\LocalDate;
@@ -253,6 +254,6 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             return ToolOutcome::error(self::CALENDAR_UNKNOWN);
         }
 
-        return [$company, $worker, $free, app(DayNeighbours::class)->of($worker, $free->windows, $timezone, $except), Membership::activeFor($worker)?->homeBase()];
+        return [$company, $worker, $free, app(DayNeighbours::class)->of($worker, $free->windows, $timezone, DayNeighbours::ownOffers(RoomCustomer::of($run->turn->subjectId))), Membership::activeFor($worker)?->homeBase()];
     }
 }

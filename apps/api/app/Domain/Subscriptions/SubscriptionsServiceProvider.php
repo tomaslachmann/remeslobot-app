@@ -4,7 +4,17 @@ namespace App\Domain\Subscriptions;
 
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Subscriptions\Actions\StartSubscription;
+use App\Domain\Subscriptions\Arrears\Notices\ArrearsNotice;
+use App\Domain\Subscriptions\Arrears\Notices\ArrearsNoticeKinds;
+use App\Domain\Subscriptions\Arrears\Notices\Capped\CappedNotice;
+use App\Domain\Subscriptions\Arrears\Notices\Failed\FailedNotice;
+use App\Domain\Subscriptions\Arrears\Notices\Overdue\OverdueNotice;
+use App\Domain\Subscriptions\Arrears\Notices\Restored\RestoredNotice;
+use App\Domain\Subscriptions\Arrears\Notices\Restricted\RestrictedNotice;
+use App\Domain\Subscriptions\Arrears\UnpaidSubscriptionsCommand;
+use App\Domain\Subscriptions\Events\ArrearsNotified;
 use App\Domain\Subscriptions\Events\BillingPeriodChosen;
+use App\Domain\Subscriptions\Events\PaymentFailed;
 use App\Domain\Subscriptions\Events\PeriodPaid;
 use App\Domain\Subscriptions\Events\SubscriptionStarted;
 use App\Domain\Subscriptions\Gateways\Fake\FakeGateway;
@@ -21,6 +31,7 @@ use App\Domain\Subscriptions\Plans\Assistant\AssistantPlan;
 use App\Domain\Subscriptions\Plans\Plans;
 use App\Domain\Subscriptions\PricePoints\BalancedPricePointDraw;
 use App\Domain\Subscriptions\PricePoints\PricePointDraw;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 
 /** Modul předplatného (#317): tarify, období platby, poskytovatelé plateb (#319), los cenového bodu a typy událostí. */
@@ -33,6 +44,9 @@ final class SubscriptionsServiceProvider extends ServiceProvider
     public const string PLANS = 'subscriptions.plans';
 
     public const string BILLING_PERIODS = 'subscriptions.billing_periods';
+
+    /** Věty o nezaplaceném předplatném ({@see ArrearsNotice}). */
+    public const string ARREARS_NOTICES = 'subscriptions.arrears_notices';
 
     /** Tarif a období platby nové firmy ({@see StartSubscription::forNewCompany()}): jediný tarif, měsíční platba. */
     public const string DEFAULT_PLAN = AssistantPlan::NAME;
@@ -58,7 +72,10 @@ final class SubscriptionsServiceProvider extends ServiceProvider
         BillingPeriods::bind($this->app, self::BILLING_PERIODS);
         $this->app->bind(PricePointDraw::class, BalancedPricePointDraw::class);
 
-        $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class, PeriodPaid::class], EventsServiceProvider::TYPES);
+        $this->app->tag([FailedNotice::class, OverdueNotice::class, RestrictedNotice::class, RestoredNotice::class, CappedNotice::class], self::ARREARS_NOTICES);
+        ArrearsNoticeKinds::bind($this->app, self::ARREARS_NOTICES);
+
+        $this->app->tag([SubscriptionStarted::class, BillingPeriodChosen::class, PeriodPaid::class, PaymentFailed::class, ArrearsNotified::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void
@@ -66,6 +83,12 @@ final class SubscriptionsServiceProvider extends ServiceProvider
         PaymentSettings::freeIdentity();
         if (PaymentSettings::enabled()) {
             PaymentSettings::monthlyPrice();
+        }
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(UnpaidSubscriptionsCommand::class)->hourly()->onOneServer()->withoutOverlapping(10);
+        });
+        if ($this->app->runningInConsole()) {
+            $this->commands([UnpaidSubscriptionsCommand::class]);
         }
     }
 }

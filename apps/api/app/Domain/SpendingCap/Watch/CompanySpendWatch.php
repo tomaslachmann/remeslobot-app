@@ -2,14 +2,18 @@
 
 namespace App\Domain\SpendingCap\Watch;
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\Spending\ExchangeRateMissing;
 use App\Domain\Ai\Spending\MonthlySpend;
 use App\Domain\Ai\Spending\SpendWatch;
 use App\Domain\Company\Company;
+use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\ReducedMode\ReducedModeReasons;
+use App\Domain\Conversation\Actions\AppendEntry;
+use App\Domain\Conversation\Conversation;
+use App\Domain\Conversation\EntryIds;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
-use App\Domain\Conversation\MemberEntries;
 use App\Domain\SpendingCap\Thresholds\SpendThreshold;
 use App\Domain\SpendingCap\Thresholds\SpendThresholds;
 use App\Support\Tenancy\CompanyContext;
@@ -33,7 +37,7 @@ final readonly class CompanySpendWatch implements SpendWatch
     public function __construct(
         private MonthlySpend $spend,
         private SpendThresholds $thresholds,
-        private MemberEntries $entries,
+        private Conversation $conversation,
         private AssistantPersonas $personas,
         private ReducedModeReasons $reasons,
     ) {}
@@ -71,7 +75,14 @@ final readonly class CompanySpendWatch implements SpendWatch
             if (! $this->speaksFor(Company::current(), $month)) {
                 return;
             }
-            $this->entries->append("spend_notice:{$threshold->name()}:{$companyId}:{$month}", TextAssistantKind::NAME, fn () => ['text' => $text], ['spend_threshold' => $threshold->name()]);
+            foreach (Membership::activeUserIds() as $userId) {
+                $entryId = EntryIds::derived("spend_notice:{$threshold->name()}:{$companyId}:{$userId}:{$month}");
+                $this->conversation->appendFromEvent(
+                    Actor::system($companyId),
+                    new AppendEntry($entryId, $userId, TextAssistantKind::NAME, ['text' => $text]),
+                    ['spend_threshold' => $threshold->name()],
+                );
+            }
         });
     }
 

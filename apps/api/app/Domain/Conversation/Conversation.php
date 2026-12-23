@@ -66,22 +66,16 @@ final readonly class Conversation
      */
     public function appendFromEvent(Actor $actor, AppendEntry $entry, array $context): void
     {
-        $refusal = $this->refusalOf($actor, $entry);
-        if ($refusal !== null) {
-            Log::warning('Záznam nejde připsat do rozhovoru.', [...$context, 'reason' => $refusal->getMessage()]);
-        }
-    }
-
-    /** Připíše záznam do rozhovoru `$entry->userId` v jeho kontextu; vrátí odmítnutí, nebo `null`, když je zapsaný. */
-    public function refusalOf(Actor $actor, AppendEntry $entry): ?Rejection
-    {
         try {
             $result = UserContext::run($entry->userId, fn () => $this->append($actor, $entry));
+            $reason = $result->ok() ? null : $result->reason;
         } catch (Rejection $e) {
-            return $e;
+            $reason = $e->getMessage();
         }
 
-        return $result->ok() ? null : new Rejection($result->rejectionCode('entry_refused'), $result->reason ?? '');
+        if ($reason !== null) {
+            Log::warning('Záznam nejde připsat do rozhovoru.', [...$context, 'reason' => $reason]);
+        }
     }
 
     /**

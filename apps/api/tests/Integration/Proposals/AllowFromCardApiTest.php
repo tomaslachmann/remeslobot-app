@@ -67,7 +67,7 @@ use Tests\Support\Rules;
  * | karta zprávy vlastními slovy potvrzená s `everyone` | Bára příště píše sama všem |
  * | firma má v oblasti „zeptej se“ | nová dohoda ji nahradí |
  * | „zeptej se“ jen u toho zákazníka / firma už povoleno / „mluvím jen já“ / „zeptej se“ v tématu zprávy | jen `customer` / nic / nic / nic |
- * | karta s podpisem (cena), i podepsaná; odpověď „jiný čas“ nebo odmítnutí; jiná oblast; karta bez zákazníka s `customer` | odmítnuto, nezapíše se nic |
+ * | karta s podpisem (cena, vlastní zpráva), i podepsaná; odpověď „jiný čas“ nebo odmítnutí; jiná oblast; karta bez zákazníka s `customer` | odmítnuto, nezapíše se nic |
  * | stejný klíč podruhé | tentýž výsledek, dohoda jedna |
  * | karta už vyřízená | `already_decided`, dohoda žádná |
  * | vyřízená karta | krok nese, co řemeslník povolil |
@@ -304,6 +304,19 @@ it('změna ceny volbu nemá a odmítne ji i s platným podpisem', function () {
 
     allowNothingWritten($this, $card);
     expect(PriceList::load($company, $item)->unit_price)->toBe(35000);
+});
+
+it('karta vlastní zprávy s podpisem volbu nemá a odmítne ji i podepsanou, tatáž karta bez podpisu ji má', function () {
+    PriceList::acceptSignatures();
+    $company = $this->scene->company;
+    $call = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => ALLOW_TEXT, 'topic' => 'messages'], null, OwnTextReply::NAME);
+    [$signed, $plain] = array_map(fn (bool $signature) => Proposals::approval($company, HoldTurns::room($this->scene), ['type' => $call->name, 'input' => $call->input], requiresSignature: $signature), [true, false]);
+    expect(allowOffered($this, $signed))->toBe([])->and(allowOffered($this, $plain))->toHaveCount(2);
+
+    $answer = Proposals::answer($company, $this->scene->workerId, $signed, ['decision' => 'approve', 'allow' => ['area' => 'messages', 'for' => 'customer']], new DeviceSignature(Proposals::load($company, $signed)->payload_hash, PriceList::SIGNED));
+
+    expect($answer->rejectionCode(''))->toBe('allow_not_offered');
+    allowNothingWritten($this, $signed);
 });
 
 it('volbu mají jen karty termínů a vlastních zpráv; oblast peněz ji nedá nikdy', function () {

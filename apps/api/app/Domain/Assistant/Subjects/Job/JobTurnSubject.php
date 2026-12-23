@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Subjects\Job;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\CueSubjectState;
 use App\Domain\Assistant\Subjects\ExistingSubject;
-use App\Domain\Assistant\Subjects\PersonSubjects;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Jobs\Job;
@@ -19,7 +18,7 @@ use Illuminate\Support\Str;
  * z podnětů (#1093) a jeho vstupy dává zdroj podnětů, ne subjekt. Co o zakázce tah ví, nese její složka
  * (`JobDossier`); otázka i oznámení řemeslníkovi jdou nad zakázku ({@see JobSubject}, #1158).
  */
-final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject, PersonSubjects, TurnSubject
+final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject, TurnSubject
 {
     public const string NAME = 'job';
 
@@ -47,11 +46,6 @@ final readonly class JobTurnSubject implements CueSubjectState, ExistingSubject,
     }
 
     /** Zakázky, kde je člověk zákazníkem; zakázka, kde je jen kontaktní osobou, patří jinému. */
-    public function subjectIdsOf(array $personIds): array
-    {
-        return array_values(Job::query()->whereIn('customer_person_id', $personIds)->get(['id'])->map(fn (Job $job) => $job->id)->all());
-    }
-
     public function existsInCompany(string $subjectId): bool
     {
         return Str::isUuid($subjectId) && Job::query()->whereKey($subjectId)->exists();

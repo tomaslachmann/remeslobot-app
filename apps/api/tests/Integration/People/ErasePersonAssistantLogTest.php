@@ -12,6 +12,7 @@ use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\ErasureSteps;
 use App\Domain\People\Person;
+use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Room;
@@ -30,6 +31,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 
 /*
  * Výmaz člověka a deník parťáka (#298, díl 1; tabulku schválil zakladatel 5. 11. 2026). Deník maže po potvrzeném výmazu
@@ -141,19 +143,22 @@ it('po výmazu nezbyde v deníku nic o člověku: tahy jeho místnosti a zakázk
     expect($other->customerId)->not->toBe($scene->customerId);
 });
 
-it('smaže i tah, který nad místností člověka ještě běží, a tahy místnosti člověka, který se do něj sloučil', function () {
+it('smaže i tah, který nad místností člověka ještě běží, tahy místnosti sloučeného člověka i místnosti bez člověka, kterou mu řemeslník přiřadil', function () {
     $scene = $this->scene;
     $company = $scene->company->id;
     $merged = $scene->otherCustomer('731000222');
     $mergedRoom = (string) CompanyContext::run($company, fn () => Room::query()->where('person_id', $merged->customerId)->value('id'));
     ToolMemories::customerSays($scene->company, '731000222', 'Píšu z druhého čísla.');
     People::merge($scene->company, $merged->customerId, $scene->customerId);
-    $running = (string) Str::uuid7();
-    DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
-        'id' => $running, 'company_id' => $company, 'mode' => AssistantMode::Customer->value, 'subject_type' => RoomTurnSubject::NAME, 'subject_id' => $this->room,
-        'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'running',
-    ]);
-    expect(collect(logRows('assistant_turns', $company))->whereIn('subject_id', [$this->room, $mergedRoom]))->toHaveCount(2);
+    $hidden = (string) Rooms::hiddenCall($scene->company, 'call-1')->roomId;
+    foreach ([[$this->room, 'running'], [$hidden, 'done']] as [$subjectId, $state]) {
+        DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
+            'id' => (string) Str::uuid7(), 'company_id' => $company, 'mode' => AssistantMode::Customer->value, 'subject_type' => RoomTurnSubject::NAME, 'subject_id' => $subjectId,
+            'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => $state,
+        ]);
+    }
+    expect(CompanyActions::run($scene->company, new AssignRoom($hidden, $scene->customerId))->ok())->toBeTrue();
+    expect(collect(logRows('assistant_turns', $company))->whereIn('subject_id', [$this->room, $mergedRoom, $hidden]))->toHaveCount(3);
 
     eraseLogged($scene);
 

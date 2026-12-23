@@ -35,7 +35,7 @@ const MESSAGE_ERASURE_SCRIPT = <<<'PHP'
     }
     $result = app(App\Domain\Actions\Actions::class)->run($actor, match ($argv[2]) {
         'erase' => new App\Domain\People\Actions\ErasePerson($argv[3]),
-        'queue' => new App\Domain\Rooms\Outbound\Actions\QueueMessage($argv[4], 'sms', null, 'Ozveme se.', App\Domain\Rooms\InitiatedBy::Assistant, false, 'race-queue', App\Domain\Rooms\Outbound\Windows\CompanyWindow::NAME),
+        'queue' => new App\Domain\Rooms\Outbound\Actions\QueueMessage($argv[4], 'sms', null, 'Ozveme se.', App\Domain\Rooms\InitiatedBy::Assistant, false, 'race-queue', App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow::NAME),
     });
     echo json_encode(['code' => $result->data['code'] ?? null, 'erased' => $result->data['erased'] ?? null]);
     PHP;

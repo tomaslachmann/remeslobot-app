@@ -47,7 +47,7 @@ use Tests\Support\Quotes;
  * | vícedenní práce, která začala a má další den před sebou | zrušená celá |
  * | domluvený termín, jehož poslední část už začala | beze změny |
  * | čekající otázka řemeslníkovi k termínu z tahu zákazníka | stažená, zákazník se nic nedozví |
- * | odkaz na nabídku, který čeká na ráno | stažený, ráno neodejde (`QuoteMessageTest`) |
+ * | odkaz na nabídku, který čeká na ráno | smazaný se zprávami zákazníka, ráno neodejde (`QuoteMessageTest`) |
  * | odeslaná nabídka, i u zrušené zakázky | odmítnutá; koncept zůstane |
  * | zakázka, kde je jen kontaktní osobou, a její termín | beze změny |
  * | znovuotevření uzavřené zakázky a odeslání konceptu nabídky, i k dokončené | `person_erased` |
@@ -237,7 +237,8 @@ it('zákazník nedostane žádnou zprávu a řemeslník žádnou kartu ani zamy�
     }
 
     $new = CompanyContext::run($scene->company->id, fn () => AssistantCue::query()->whereNotIn('id', $cues)->where('subject_type', '!=', 'company')->get());
-    expect(erasureNoise($scene))->toBe($before)
+    // Dosavadní zprávy zákazníka výmaz smazal (#1569) a žádná nová nevznikla.
+    expect(erasureNoise($scene))->toBe([...$before, 'messages' => 0])
         ->and(appointmentEnd($scene, $work)[0])->toBe(AppointmentState::Cancelled)
         ->and(Proposals::load($scene->company, $question)->status)->toBe(ProposalStatus::Withdrawn)
         ->and($new)->not->toBeEmpty()

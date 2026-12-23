@@ -9,7 +9,6 @@ use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Actions\ReceiveMessage;
 use App\Domain\Rooms\Internal\RoomRecords;
-use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Room;
@@ -29,7 +28,7 @@ use Illuminate\Database\Eloquent\Builder;
  *   ({@see RoomTimeline}) a místnost živého zákazníka by po něm další zprávu nedostala.
  *
  * Zámky místností jdou hned po lidech, před zámky ostatních kroků ({@see LocksBeforeErasure}). Příjem ({@see ReceiveMessage})
- * a zařazení ({@see QueueMessage}), které na výmaz čekaly, se odmítnou kódem `person_erased`.
+ * a zařazení (`QueueMessage`), které na výmaz čekaly, se odmítnou kódem `person_erased`.
  *
  * TODO(#1569): soubory a nahrávky zpráv v úložišti. Přílohy dnes nic nezapisuje; zprávu s přílohou by databáze smazat
  * nedovolila a výmaz by se celý vrátil, takže díl souborů musí vazbu a ID souborů vypořádat před smazáním zprávy.

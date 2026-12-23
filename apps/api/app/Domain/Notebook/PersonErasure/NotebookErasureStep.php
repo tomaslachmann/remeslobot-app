@@ -3,6 +3,7 @@
 namespace App\Domain\Notebook\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\InvocationInput;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
@@ -21,6 +22,9 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Zápis záznamu k zakázce drží jejího zákazníka zamčeného ({@see AddNotebookEntry}, {@see JobCustomer::shareForText()}),
  * takže během výmazu žádný nepřibude. Zakázky krok nezamyká: stačí zámek člověka, který výmaz drží.
+ *
+ * Seznam i text zmizí i ze vstupu příkazu {@see AddNotebookEntry} (#1570); `jobId` ve vstupu a `entry_id` ve výsledku
+ * zůstanou a drží vazbu záznamu na zakázku, kterou nic nemění.
  *
  * Odeslanou připomínku záznamu (`notice` nad subjektem `notebook_entry`, {@see SendReminders}) s textem záznamu vyprázdní
  * krok návrhů, i když záznam smazal tento krok dřív (`NotebookEntrySubject::idsOfPersons()`).
@@ -41,6 +45,7 @@ final readonly class NotebookErasureStep implements ErasureStep, LocksBeforeEras
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
         self::entries($personIds)->delete();
+        InvocationInput::redact($context, AddNotebookEntry::class, ['jobId' => array_values(self::jobs($personIds)->orderBy('id')->get(['id'])->map(fn (Job $job): string => $job->id)->all())]);
     }
 
     /**
@@ -49,6 +54,15 @@ final readonly class NotebookErasureStep implements ErasureStep, LocksBeforeEras
      */
     private static function entries(array $personIds): Builder
     {
-        return NotebookEntry::query()->whereIn('job_id', Job::query()->whereIn('customer_person_id', $personIds)->select('id'));
+        return NotebookEntry::query()->whereIn('job_id', self::jobs($personIds)->select('id'));
+    }
+
+    /**
+     * @param  list<string>  $personIds
+     * @return Builder<Job>
+     */
+    private static function jobs(array $personIds): Builder
+    {
+        return Job::query()->whereIn('customer_person_id', $personIds);
     }
 }

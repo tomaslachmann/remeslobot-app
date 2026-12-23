@@ -87,6 +87,11 @@ Od kdy do kdy má firma předplatné zaplacené. Otevře ho přijatá platba; da
 _Kód_: paid period (`paid_period_start`, `paid_period_end`)
 _Avoid_: období platby (to je délka, ne zaplacený úsek)
 
+**Nezaplacené předplatné**:
+Platba předplatného neprošla a skončilo, co měla firma zaplacené nebo zdarma. Bára řekne řemeslníkovi, co se kdy stane, a od toho upozornění běží lhůty: 7 dní splatnost a dalších 7 dní do úsporného režimu. Přijatá platba lhůty ukončí.
+_Kód_: Arrears (`payment_failed_at`, `unpaid_since`, `arrears_notified_at`), PaymentFailed, RestrictUnpaid
+_Avoid_: dluh, faktura po splatnosti (to je zákazníkova faktura)
+
 **Poskytovatel plateb**:
 Služba, přes kterou firma předplatné platí. Systém ho zná jen přes port plateb; do rozhodnutí o skutečném poskytovateli je jediný fake pro testy a vývoj.
 _Kód_: PaymentGateway
@@ -97,8 +102,8 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu hned; po konci zkušebního období a neprošlé platbě jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
-_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`, `account_deletion`), SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Důvody mimo útratu se sčítají a režim skončí, až nezbude žádný. Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu a po přijaté platbě hned (po platbě mezi platící); po konci zkušebního období jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`, `account_deletion`) a dalšími platnými důvody v `held_mode_reasons`, SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
 _Avoid_: jen pro čtení, zablokováno
 
 **Časové pásmo firmy**:
@@ -194,7 +199,7 @@ _Kód_: PersonIdentifier
 _Avoid_: kontakt (koliduje s kontakty v telefonu)
 
 **Soukromý kontakt**:
-Číslo, které řemeslník výslovně označil jako soukromé. Přítomnost v kontaktech telefonu nestačí. Hashe patří dvojici uživatel–firma a nepárují se napříč uživateli. O čísle rozhoduje jen člen, kterému číslo patří (na které zákazník volá nebo píše); kontakty ostatních členů výsledek neovlivní. Neznámé číslo při omezeném nebo chybějícím přístupu má výsledek „nevím“. Pokud je soukromý člověk zároveň zákazník, parťák se člena jednou zeptá, zda s ním má pracovně jednat; do odpovědi je „nevím“. Odpověď platí pro člověka a všechna jeho čísla. Označení i odpověď zůstávají i po vypnutí přístupu ke kontaktům, smažou se jen otisky z telefonu. Zpráva od soukromého kontaktu se neuloží vůbec: nevznikne místnost, zpráva, člověk ani záznam.
+Číslo, které řemeslník výslovně označil jako soukromé, nebo které má v kontaktech telefonu a firma u něj nikoho nevede (22. 12. 2026, #238). Číslo člověka ze Šuplíku přítomnost v kontaktech soukromým nedělá. Hashe patří dvojici uživatel–firma a nepárují se napříč uživateli. Soukromé je číslo, které je soukromé u kteréhokoli člena firmy, protože číslo parťáka patří firmě (23. 12. 2026). Neznámé číslo při omezeném nebo chybějícím přístupu má výsledek „nevím“. Pokud je soukromý člověk zároveň zákazník, parťák se člena jednou zeptá, zda s ním má pracovně jednat; do odpovědi je „nevím“. Odpověď platí pro člověka a všechna jeho čísla. Označení i odpověď zůstávají i po vypnutí přístupu ke kontaktům, smažou se jen otisky z telefonu. Zpráva z výslovně označeného čísla se neuloží vůbec: nevznikne místnost, zpráva, člověk ani záznam. Zpráva z čísla, které je jen v kontaktech, počká mimo místnosti a parťák se bez jejího obsahu zeptá, jestli je to zákazník: po ano vznikne rozhovor i se zprávou, po ne se zpráva smaže a číslo je označené (23. 12. 2026, #238).
 _Kód_: ContactPrivacy
 
 **Neověřený kontakt**:
@@ -334,7 +339,7 @@ _Kód_: `CollisionSide`, `HeldSide`, `OfferedSide`
 _Avoid_: role termínu, typ termínu
 
 **Lhůta na potvrzení**:
-Do kdy řemeslník potvrdí termín, který na něj čeká: 12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale 18:00 den před termínem. Parťák i zákazník přes odkaz nabízejí a drží jen čas, do jehož lhůty zbývají víc než dvě hodiny rezervy, aby měl řemeslník na potvrzení čas: dnešní nikdy, zítřejší jen do 16:00, pak až pozítří; na tom, jestli ho parťák zákazníkovi už nabídl, nezáleží. Stejná mez platí i pro jiný čas, který navrhne parťák nebo zákazník při přesunu. Když se čas už nestihne ověřit, parťák to zákazníkovi řekne a nabídne jiný. Stejná mez platí i pro termín, který parťák s povolenou oblastí rovnou domluví. Dřívější čas domluví jen řemeslník.
+Do kdy druhá strana (řemeslník, nebo zákazník) potvrdí termín, který na ni čeká: 12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale 18:00 den před termínem. Parťák i zákazník přes odkaz nabízejí a drží jen čas, do jehož lhůty zbývají víc než dvě hodiny rezervy, aby měl řemeslník na potvrzení čas: dnešní nikdy, zítřejší jen do 16:00, pak až pozítří; na tom, jestli ho parťák zákazníkovi už nabídl, nezáleží. Stejná mez platí i pro jiný čas, který navrhne parťák nebo zákazník při přesunu. Když se čas už nestihne ověřit, parťák to zákazníkovi řekne a nabídne jiný. Stejná mez platí i pro termín, který parťák s povolenou oblastí rovnou domluví. Dřívější čas domluví jen řemeslník: když ho nabídne zákazníkovi a do 18:00 den před termínem už víc než dvě hodiny nezbývají, platí 12:00 dalšího pracovního dne, nejpozději začátek termínu.
 _Kód_: HoldDeadline, `appointments.hold_expires_at`
 
 **Přesun termínu**:

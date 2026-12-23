@@ -114,7 +114,7 @@ final readonly class TurnLoop
             if ($this->endsOverBudget($turn, $subject, $inputs, $mode)) {
                 return;
             }
-            $prompt = CompanyContext::run($turn->companyId, fn () => $this->context->build($turn, $subject, $inputs));
+            $prompt = $this->context->build($turn, $subject, $inputs);
             [$reply, $replySeq] = $this->ask->ask($turn, $prompt);
         } else {
             try {

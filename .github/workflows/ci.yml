@@ -213,6 +213,23 @@ jobs:
           sudo install -m 0755 "/tmp/typst-$target/typst" /usr/local/bin/typst
           typst --version | grep -qx "typst $version.*"
           command -v pdfinfo > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils; }
+      # Čtení Wordu a Excelu (#2284): pandoc jako v obrazu API, verze a součty z apps/api/Dockerfile. Image lokálního runneru ho nemá,
+      # stáhne se pokaždé.
+      - name: Pandoc
+        working-directory: .
+        run: |
+          arg() { sed -n "s/^ARG $1=//p" apps/api/Dockerfile; }
+          version=$(arg PANDOC_VERSION)
+          test -n "$version"
+          case "$(uname -m)" in
+            x86_64) arch=amd64; sum=$(arg PANDOC_SHA256_AMD64) ;;
+            aarch64) arch=arm64; sum=$(arg PANDOC_SHA256_ARM64) ;;
+            *) echo "Pandoc pro $(uname -m) tu není."; exit 1 ;;
+          esac
+          curl -fsSL --retry 3 -o /tmp/pandoc.tar.gz "https://github.com/jgm/pandoc/releases/download/$version/pandoc-$version-linux-$arch.tar.gz"
+          echo "$sum  /tmp/pandoc.tar.gz" | sha256sum -c -
+          sudo tar -xzf /tmp/pandoc.tar.gz -C /usr/local/bin --strip-components=2 --no-same-owner --wildcards '*/bin/pandoc'
+          pandoc --version | grep -qx "pandoc $version"
       # Převod HEIC na JPEG (#1961): `heif-dec` z libheif jako v obrazu API. V lokálním CI je v image runneru.
       - name: libheif (heif-dec)
         run: command -v heif-dec > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends libheif-examples libheif-plugin-libde265; }

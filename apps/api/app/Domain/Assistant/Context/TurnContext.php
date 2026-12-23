@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Modes\ModeContext;
+use App\Domain\Assistant\Modes\PreparesContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -25,6 +26,7 @@ use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
+use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
 /**
@@ -68,12 +70,20 @@ final readonly class TurnContext
         private ToolMemory $toolMemory,
     ) {}
 
-    /** Čte ve firmě tahu z `CompanyContext::run()` volajícího. */
+    /**
+     * Čte ve firmě tahu ve vlastní transakci. Volá se mimo transakci: režim, který pro kontext potřebuje síť, si ji
+     * zavolá před ní ({@see PreparesContext}).
+     */
     public function build(AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): Prompt
     {
         $mode = $this->modes->of($turn->mode);
-        $context = $mode->context($turn, $inputs);
+        $context = $mode instanceof PreparesContext ? $mode->prepareContext($turn, $inputs) : fn (): ModeContext => $mode->context($turn, $inputs);
 
+        return CompanyContext::run($turn->companyId, fn (): Prompt => $this->prompt($mode, $context(), $turn, $subject, $inputs));
+    }
+
+    private function prompt(TurnMode $mode, ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): Prompt
+    {
         return new Prompt(
             system: $this->subject($context, $turn, $subject, $inputs, $this->toolMemory->for($turn, $mode)),
             messages: [$this->inputs($inputs)],

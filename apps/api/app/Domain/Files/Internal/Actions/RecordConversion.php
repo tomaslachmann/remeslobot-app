@@ -32,6 +32,9 @@ final readonly class RecordConversion implements Action, ConcernsNoCustomer, Con
     /** @return array{released?: string} `released` = ID zrušeného dočasného souboru, je-li původní obsah ve výmazu */
     public function handle(ActionContext $context): array
     {
+        // Obsahy před soubory a podle ID, jako ostatní akce a výmaz člověka (#1569).
+        $objectIds = DB::table('files')->whereIn('id', array_filter([$this->fileId, $this->jpegFileId]))->pluck('object_id')->all();
+        DB::table('file_objects')->whereIn('id', $objectIds)->orderBy('id')->lockForUpdate()->get(['id']);
         $file = DB::table('files')->where('id', $this->fileId)->lockForUpdate()->first();
         if ($file === null) {
             throw new ModelNotFoundException('Soubor nebo související záznam nebyl nalezen.');

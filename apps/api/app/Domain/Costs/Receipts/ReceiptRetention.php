@@ -9,8 +9,8 @@ use App\Domain\Files\Retention\RetentionClass;
  * účetní“). Lhůtu určí účetní.
  *
  * TODO(#487): lhůta uchování účtenek podle účetní.
- * TODO(#296): fotka z rozhovoru zůstává po zápisu nákladu ve třídě `conversation_file`, která se taky nemaže.
- *   Až #296 začne soubory z rozhovoru mazat, musí fotku s nákladem přeřadit sem, nebo ji vynechat.
+ * Fotka z rozhovoru zůstává po zápisu nákladu ve třídě `conversation_file`; před výmazem ji drží cizí klíč nákladu
+ * (`costs.file_id`).
  */
 final class ReceiptRetention implements RetentionClass
 {

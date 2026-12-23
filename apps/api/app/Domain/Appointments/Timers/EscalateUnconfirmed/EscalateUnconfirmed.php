@@ -21,7 +21,8 @@ use Carbon\CarbonImmutable;
  * Zákazník nepotvrdil do lhůty: časovač zapíše událost `appointment.unconfirmed` s verzí termínu. Jestli ho Bára uvolní,
  * nebo se řemeslníka zeptá „Uvolnit, nebo ještě počkat?“, rozhodne podle dohody konzument té události
  * ({@see UnconfirmedAppointments}, zakladatel 23. 12. 2026).
- * Termín, který už začal, se uvolní rovnou; jinak se uvolní začátkem, pokud ho do té doby
+ * Termín, který už začal, i přesun, jehož původní termín už začal, se uvolní rovnou
+ * ({@see Appointment::awaitsAtMostUntil()}); jinak se uvolní v tu chvíli, pokud ho do té doby
  * nikdo nepotvrdí ani neprodlouží ({@see ReleaseUnconfirmed}).
  */
 final readonly class EscalateUnconfirmed implements Timer
@@ -51,7 +52,8 @@ final readonly class EscalateUnconfirmed implements Timer
         // končila jeho začátkem, nebo výpadek plánovače), se uvolní a řemeslník dostane oznámení
         // (zakladatel k review #185, kolo 2: „Uvolnit a oznámit řemeslníkovi“; oznámení dá myšlení, kód jen
         // za podnět, který stráž zahodí nebo sloučí do porady, #231). „Ještě počkat“ by tam už nic neprodloužilo (N2).
-        if ($now >= $appointment->startsAt()) {
+        // Stejně přesun, jehož původní termín začal: původní platí dál (zakladatel 23. 12. 2026).
+        if ($now >= $appointment->awaitsAtMostUntil()) {
             AppointmentStates::apply($context, $appointment, Lifecycle::transition(Command::Expire, $appointment->state, null));
 
             return;

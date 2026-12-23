@@ -10,6 +10,7 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
@@ -52,6 +53,14 @@ final readonly class JobsErasureStep implements ErasureStep
         AddJobContact::class, AdvanceJobStatus::class, KeepEnquiryBrief::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class,
     ];
 
+    /**
+     * Příkazy, které zakázku zakládají: její ID nesou až ve výsledku (`job_id`), ve vstupu jen zákazníka. Poptávka
+     * z rozhovoru volá založení uvnitř své akce, takže má záznam jen pod svým typem.
+     *
+     * @var list<class-string<PersonalInput>>
+     */
+    private const array CREATING_COMMANDS = [CreateJob::class, OpenEnquiry::class];
+
     public function __construct(private JobStatusPolicy $policy) {}
 
     public function name(): string
@@ -91,7 +100,9 @@ final readonly class JobsErasureStep implements ErasureStep
         foreach (self::JOB_COMMANDS as $command) {
             InvocationInput::redact($context, $command, ['jobId' => $jobIds]);
         }
-        InvocationInput::redact($context, CreateJob::class, ['customerPersonId' => $personIds], ['job_id' => $jobIds]);
+        foreach (self::CREATING_COMMANDS as $command) {
+            InvocationInput::redact($context, $command, ['customerPersonId' => $personIds], ['job_id' => $jobIds]);
+        }
         InvocationInput::redact($context, AddJobContact::class, ['personId' => $personIds]);
     }
 }

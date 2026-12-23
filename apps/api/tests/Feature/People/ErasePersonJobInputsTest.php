@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\IdempotencyKeyConflict;
 use App\Domain\Actions\Outcome;
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Actions\AddJobContact;
@@ -9,6 +10,7 @@ use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
@@ -16,7 +18,9 @@ use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobSite;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,6 +28,7 @@ use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Rooms;
 
 /*
  * Šev 1 (#1570, díl „vstupy akcí“, zakázky): redakce `action_invocations.input` přes `ErasePerson`.
@@ -33,13 +38,15 @@ use Tests\Support\People;
  * | název (`CreateJob`, `RenameJob`), adresa a místa (`CreateJob`, `SetJobSite`), zápis poptávky (`KeepEnquiryBrief`) | pole `null` |
  * | poznámka k uzavření (`CreateJob`, `OverrideJobStatus`, `AdvanceJobStatus`), poznámka ke kontaktu (`AddJobContact`) | pole `null` |
  * | totéž u zakázky sloučeného, u odmítnutého pokusu a s ID zakázky velkými písmeny | pole `null` |
+ * | název poptávky z rozhovoru (`OpenEnquiry`), i sloučeného, odmítnuté stropem a po přechodu k jinému zákazníkovi | pole `null` |
+ * | zápis, který přišel až po výmazu a skončil `person_erased` | uloží se už bez textu, opakování se stejným klíčem dostane totéž odmítnutí |
  * | ID, stav, důvod uzavření, strana zápisu, verze, výsledek a důvod odmítnutí | beze změny |
  * | poznámka ke kontaktu u cizí zakázky, kde je vymazaný jen kontaktní osobou | `null`, ostatní vstupy té zakázky beze změny |
  * | vstupy k zakázkám jiného zákazníka, jiná firma | beze změny |
  */
 
 const JOB_INPUT_COMMANDS = [
-    CreateJob::class, RenameJob::class, SetJobSite::class, KeepEnquiryBrief::class, OverrideJobStatus::class, AdvanceJobStatus::class, AddJobContact::class,
+    CreateJob::class, OpenEnquiry::class, RenameJob::class, SetJobSite::class, KeepEnquiryBrief::class, OverrideJobStatus::class, AdvanceJobStatus::class, AddJobContact::class,
 ];
 
 function eraseForInputs(Company $company, string $personId): void
@@ -179,4 +186,66 @@ it('založení zakázky se rediguje podle zakázky i podle zákazníka, pro kter
 
     $created = array_filter(jobInvocations($a), fn (array $invocation) => $invocation['type'] === CreateJob::class);
     expect(array_column(array_column($created, 'input'), 'title', 'customerPersonId'))->toBe([$erased => null, $other => null, $third => 'Střecha Tiché']);
+});
+
+it('název poptávky z rozhovoru se rediguje podle zakázky, zákazníka i u sloučeného a odmítnutého pokusu', function () {
+    [$a] = Companies::two();
+    $from = People::create($a, 'Jana H.', '+420777000222');
+    $into = People::create($a, 'Jana Horáková', '+420777000111');
+    $other = People::create($a, 'Petr Malý', '+420777000333');
+    $room = (string) Rooms::sms($a, '+420777000999')->roomId;
+    $open = fn (string $customer, string $title) => CompanyActions::run($a, new OpenEnquiry($customer, $title, 'sms', $room, 'seed'), actor: Actor::assistant($a->id));
+    foreach (range(1, OpenEnquiry::PER_DAY) as $i) {
+        expect($open($into, "Plot Horákové {$i}")->ok())->toBeTrue();
+    }
+    expect($open($into, 'Plot Horákové nad strop')->rejectionCode(''))->toBe(OpenEnquiry::LIMIT_REACHED)
+        ->and($open($from, 'Plot Horákové před sloučením')->ok())->toBeTrue();
+    $came = $open($other, 'Koupelna pro Horákovou');
+    expect($came->ok())->toBeTrue()
+        ->and($open($other, 'Střecha Malého')->ok())->toBeTrue();
+    $job = CompanyActions::string($came->data['job_id'] ?? null, 'Akce nevrátila ID zakázky.');
+    expect(Jobs::asTradesman($a, new ChangeJobCustomer($job, $into, Jobs::load($a, $job)->version))->ok())->toBeTrue();
+    People::merge($a, $from, $into);
+    $before = jobInvocations($a);
+
+    eraseForInputs($a, $into);
+
+    $after = array_values(jobInvocations($a));
+    expect(array_map(fn (array $invocation) => $invocation['input']['title'], $after))->toBe([null, null, null, null, null, null, 'Střecha Malého'])
+        ->and(array_values(withoutPersonalFields($after)))->toBe(array_values(withoutPersonalFields($before)));
+});
+
+it('zápis po výmazu se uloží už bez textu a opakování se stejným klíčem dostane totéž odmítnutí', function () {
+    [$a] = Companies::two();
+    $erased = People::create($a, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($a, $erased);
+    eraseForInputs($a, $erased);
+    $version = Jobs::load($a, $job)->version;
+    $rename = new RenameJob($job, 'Koupelna Horákové', $version);
+    $inputs = fn (string $type) => CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', $type)->orderBy('id')->pluck('input')
+        ->map(fn (string $input) => json_decode($input, true))->all());
+
+    foreach ([
+        $rename, $rename,
+        new SetJobSite($job, 'Lipová 12, Kolín', offeredPlaceIds: ['place-1']),
+        new RememberMemory('person', $erased, 'fact', 'Horáková platí pozdě.', 'said'),
+    ] as $action) {
+        expect(Jobs::run($a, $action, 'po-vymazu:'.$action::class, Actor::tradesman($a->id, $erased))->rejectionCode(''))->toBe(UnmergedPerson::ERASED);
+    }
+
+    $kept = ['jobId' => $job, 'title' => null, 'expectedVersion' => $version];
+    expect($inputs(RenameJob::class))->toEqual([$kept, $kept])
+        ->and($inputs(SetJobSite::class))->toEqual([['jobId' => $job, 'address' => null, 'placeId' => null, 'offeredPlaceIds' => null]])
+        ->and($inputs(RememberMemory::class))->toBe([[]])
+        // Klíč dál patří jednomu příkazu: jiná zakázka pod ním neprojde.
+        ->and(fn () => Jobs::run($a, new RenameJob((string) Str::uuid7(), 'Jiná', $version), 'po-vymazu:'.RenameJob::class, Actor::tradesman($a->id, $erased)))
+        ->toThrow(IdempotencyKeyConflict::class);
+});
+
+it('jiné odmítnutí než u vymazaného vstup nemění', function () {
+    [$a] = Companies::two();
+    $job = Jobs::create($a, People::create($a, 'Petr Malý', '+420777000333'));
+
+    expect(Jobs::asTradesman($a, new RenameJob($job, '', 1))->outcome)->toBe(Outcome::Rejected)
+        ->and(array_column(jobInvocations($a), 'input')[1])->toEqual(['jobId' => $job, 'title' => '', 'expectedVersion' => 1]);
 });

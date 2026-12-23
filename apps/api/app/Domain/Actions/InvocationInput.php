@@ -3,11 +3,13 @@
 namespace App\Domain\Actions;
 
 use App\Domain\Actions\Internal\Owner;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Support\Database\Jsonb;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
+use stdClass;
 
 /**
  * Vstup záznamu příkazu, který se má skutečně zapomenout (#284, zakladatel 9. 11. 2026: „Paměť
@@ -129,6 +131,44 @@ final class InvocationInput
                 where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).')',
             [$redacted, now(), $owner->id, $type, $redacted, ...$ids],
         );
+    }
+
+    /** Uloží u právě odmítnutého záznamu `$id` vstup podle {@see self::afterRejection()}; volá jen záznam příkazů. */
+    public static function forgetRejected(Actor $actor, string $id, mixed $code): void
+    {
+        $owner = Owner::of($actor);
+        $row = $code !== UnmergedPerson::ERASED ? null : DB::table($owner->invocationTable)
+            ->where($owner->column, $owner->id)->where('id', $id)->where('outcome', Outcome::Rejected->value)->first(['command_type', 'input']);
+        if ($row instanceof stdClass && is_string($row->command_type) && is_string($row->input)) {
+            DB::table($owner->invocationTable)->where($owner->column, $owner->id)->where('id', $id)
+                ->update(['input' => self::afterRejection($row->command_type, $row->input, $code)]);
+        }
+    }
+
+    /**
+     * Vstup, jaký smí v záznamu zůstat po odmítnutí s kódem `$code` (#1570). Zápis k vymazanému člověku skončí
+     * {@see UnmergedPerson::ERASED} a jeho text by v záznamu zůstal napořád: výmaz už proběhl a opakovaný nic nedělá.
+     * Proto se redigují pole {@see PersonalInput} a vstup se značkou {@see ForgettableInput} nebo
+     * {@see ForgettableRecordInput} se vyprázdní celý. Jiný kód i akce bez značky vstup nemění.
+     */
+    public static function afterRejection(string $type, string $input, mixed $code): string
+    {
+        if ($code !== UnmergedPerson::ERASED) {
+            return $input;
+        }
+        if (is_a($type, ForgettableInput::class, true) || is_a($type, ForgettableRecordInput::class, true)) {
+            return '{}';
+        }
+        if (! is_a($type, PersonalInput::class, true)) {
+            return $input;
+        }
+        /** @var stdClass $kept Objekt, ne pole: prázdný objekt uvnitř vstupu zůstane objektem. */
+        $kept = json_decode($input, flags: JSON_THROW_ON_ERROR);
+        foreach ($type::personalInput() as $field) {
+            $kept->{$field} = null;
+        }
+
+        return Jsonb::encode($kept);
     }
 
     /**

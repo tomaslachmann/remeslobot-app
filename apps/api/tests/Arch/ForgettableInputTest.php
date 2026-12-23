@@ -11,6 +11,7 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Actions\OpenEnquiry;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
@@ -18,6 +19,8 @@ use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Support\Time\LocalDate;
+use App\Support\Time\TimeRange;
 use Tests\Support\Arch\ActionTypes;
 
 /*
@@ -42,7 +45,7 @@ test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného sezna
 
 // Užší redakce při výmazu člověka (#1570): akce sama jmenuje pole s osobními údaji, ostatní pole vstupu zůstávají.
 test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', function () {
-    $approved = [AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class];
+    $approved = [AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class];
     $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
 
     expect($personal)->toEqualCanonicalizing($approved);
@@ -52,6 +55,140 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
     }
 });
 
-arch('vstup příkazu vyprazdňuje jen modul paměti, kontaktů a zakázek')
+arch('vstup příkazu vyprazdňuje jen záznam příkazů a modul paměti, kontaktů a zakázek')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'Tests']);
+
+/**
+ * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
+ * kontakt, adresu nebo volný text o člověku, sem nepatří, má ho jmenovat {@see PersonalInput::personalInput()}.
+ */
+const TEXT_WITHOUT_PERSON = [
+    'kód, druh, kanál nebo stav ze seznamu' => [
+        'AccessGrants\DeclineAccess' => ['kind'], 'AccessGrants\GrantAccess' => ['kind'], 'AccessGrants\OfferAccess' => ['kind'], 'AccessGrants\RevokeAccess' => ['kind'],
+        'Appointments\ProposeAppointmentTime' => ['chosenBy'], 'Appointments\RunAppointmentTimer' => ['timer'],
+        'Assistant\Modes\Watcher\Cues\RecordCue' => ['subjectType'], 'Assistant\Modes\Watcher\Cues\TakeCues' => ['subjectType'],
+        'Assistant\Modes\Watcher\Decisions\RecordDecision' => ['subjectType'],
+        'Conversation\AppendEntry' => ['kind'], 'CustomerPortal\Messages\RecordUnsentMessage' => ['code'],
+        'Costs\AttachCostReceipt' => ['receiptCurrency', 'expectedCurrency'], 'Costs\ClarifyCost' => ['currency'], 'Costs\RecordCost' => ['currency', 'unclear'],
+        'Dictation\AnswerQuestion' => ['slot'], 'Documents\CreateDocumentDraft' => ['docType'], 'Drawer\Searches\StartDrawerSearch' => ['section'],
+        'Files\Internal\ReserveFile' => ['mime', 'subjectType', 'retentionClass'],
+        'Jobs\CreateJob' => ['sourceChannel'], 'Jobs\OpenEnquiry' => ['sourceChannel'],
+        'Notebook\AddNotebookEntry' => ['origin', 'repeat'], 'Notebook\ChangeNotebookEntryState' => ['state'],
+        'People\AddPersonIdentifier' => ['type'], 'People\CreatePerson' => ['roles'], 'People\RemovePersonIdentifier' => ['type'],
+        'People\ResolveSender' => ['type'], 'People\SetPreferredChannel' => ['channel'],
+        'Rooms\ReceiveMessage' => ['channel', 'provider'], 'Rooms\RecordDemoRoom' => ['channel'],
+        'Rooms\Outbound\QueueMessage' => ['channel', 'sendWindow', 'template', 'topic', 'linkKind'], 'Rooms\Outbound\RecordDispatch' => ['provider', 'reason'],
+        'Rules\AgreeRule' => ['kind', 'scopeType', 'origin'], 'Steps\RecordStep' => ['deferredCommand'],
+    ],
+    'otisk, klíč, odkaz na záznam nebo verze programu' => [
+        'Assistant\Modes\Watcher\Cues\RecordCue' => ['sourceRef'], 'Conversation\KeepChangeSentence' => ['fingerprint'],
+        'CustomerPortal\Internal\IssuePortalLink' => ['tokenHash'], 'Documents\IssueDocument' => ['previewDigest'],
+        'Documents\RecordDocumentRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Documents\RecordDocumentRenderFailure' => ['exception'],
+        'Files\Internal\RecordScan' => ['signature'], 'Files\Internal\ReserveFile' => ['sha256'],
+        'HandoverProtocols\RecordHandoverRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'HandoverProtocols\RecordHandoverRenderFailure' => ['exception'],
+        'PriceList\RecordPricePhoto' => ['sha256'], 'Proposals\AnswerSignedProposal' => ['payloadHash'],
+        'Quotes\RecordQuoteRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Quotes\RecordQuoteRenderFailure' => ['exception'],
+        'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef'], 'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
+    ],
+    'datum nebo čas' => [
+        'Appointments\HoldAppointment' => ['during'], 'Appointments\ProposeAppointmentTime' => ['during'], 'Appointments\RecordAgreedAppointment' => ['during'],
+        'Appointments\RecordAgreedReschedule' => ['during'], 'Appointments\RescheduleForCustomer' => ['during'],
+        'Assistant\Modes\Watcher\Cues\RecordCue' => ['dueAt', 'localDate'], 'Assistant\Modes\Watcher\Decisions\RecordDecision' => ['localDate', 'revisitAt'],
+        'Calendar\SetCalendarSettings' => ['workingHours'], 'Calendar\SetMemberWorkingHours' => ['workingHours'], 'Conversation\ReserveChangeSentence' => ['attemptedOn'],
+        'Costs\ClarifyCost' => ['purchasedOn'], 'Costs\CorrectCost' => ['purchasedOn'], 'Costs\RecordCost' => ['purchasedOn'],
+        'Demo\Calendar\RecordDemoCalendar' => ['busyFrom', 'busyTo', 'absenceFirstDay', 'absenceReturnDate'],
+        'Documents\RecordManualPayment' => ['toldAt'], 'Rooms\Outbound\RequeueJudgedMessage' => ['seenAt'],
+    ],
+    'údaj firmy, jejího člena, dodavatele nebo ceníku, ne zákazníka' => [
+        'Company\AddBankAccount' => ['accountNumber', 'approvedMessage'], 'Company\AddMember' => ['role'], 'Company\ChooseAssistantPair' => ['pair'],
+        'Company\ConfirmCompanyDetails' => ['details'], 'Company\ConfirmSignedCompanyDetails' => ['details', 'approvedMessage'],
+        'Company\CreateCompany' => ['slug', 'name', 'phoneRegion'], 'Company\RemoveBankAccount' => ['approvedMessage'], 'Company\RenameCompany' => ['name'],
+        'Company\SetDefaultBankAccount' => ['approvedMessage'], 'Company\SetHomeBase' => ['homeBase'], 'Company\SetPhoneRegion' => ['region'],
+        'Company\SetPriceBasis' => ['priceBasis', 'approvedMessage'], 'Company\SetTradeAndRegion' => ['trade', 'region'],
+        'Company\SetTradesmanSalutation' => ['salutation'], 'Company\SwitchReducedMode' => ['reason', 'reasonSince', 'month'],
+        'Costs\ClarifyCost' => ['supplier'], 'Costs\RecordCost' => ['supplier'], 'Costs\RecordReceiptLines' => ['lines'],
+        'PriceList\AddPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\ChangePriceListItemPrice' => ['approvedMessage'],
+        'PriceList\ConfirmPriceListItem' => ['vatCode', 'approvedMessage'], 'PriceList\ConfirmPriceListItems' => ['items', 'approvedMessage'],
+        'PriceList\CorrectPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\EditConfirmedPriceListItem' => ['name', 'unit', 'vatCode', 'approvedMessage'],
+        'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rules\AdoptRuleTemplates' => ['trade'],
+        'Subscriptions\ChooseBillingPeriod' => ['billingPeriod'], 'Subscriptions\StartSubscription' => ['plan', 'billingPeriod'],
+        // Smyšlený zákazník ukázky.
+        'Rooms\RecordDemoRoom' => ['body'],
+    ],
+];
+
+/**
+ * TODO(#1570): pole, která osobní údaj zákazníka nést mohou a výmaz je zatím nerediguje. Seznam se jen zkracuje: nová
+ * akce sem nepatří, dostane rovnou {@see PersonalInput} a krok výmazu své domény.
+ */
+const TEXT_TO_REDACT = [
+    'Conversation\AppendEntry' => ['body'], 'Conversation\AttachEntryThinking' => ['thinking'], 'Conversation\KeepChangeSentence' => ['sentence'],
+    'Conversation\KeepConversationSummary' => ['text'],
+    'Costs\CorrectCost' => ['description'], 'Costs\RecordCost' => ['description'],
+    'Dictation\AnswerQuestion' => ['slots', 'correction', 'value'], 'Dictation\AppendSegments' => ['segments'],
+    'Dictation\FinishDictation' => ['block', 'corrections', 'questions', 'remainder'], 'Dictation\RecordWindow' => ['block', 'corrections', 'remainder'],
+    'Documents\IssueCreditNote' => ['corrections', 'reason', 'approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage', 'expectedBuyer'],
+    'Documents\ReviseInvoiceDraft' => ['lines'],
+    'Drawer\Searches\AdvanceDrawerSearch' => ['text', 'records'], 'Drawer\Searches\StartDrawerSearch' => ['question'],
+    'HandoverProtocols\DraftHandoverProtocol' => ['content'], 'HandoverProtocols\EditHandoverProtocol' => ['work', 'reservations'],
+    'HandoverProtocols\SignHandoverProtocol' => ['reservations'],
+    'Notebook\AddNotebookEntry' => ['list', 'text'],
+    'People\AddPersonIdentifier' => ['value'], 'People\CreatePerson' => ['displayName', 'identifiers', 'forms'], 'People\NamePerson' => ['displayName', 'forms'],
+    'People\RecordPersonNameForms' => ['forms'], 'People\RecordUnverifiedContact' => ['name', 'contacts'], 'People\RemovePersonIdentifier' => ['value'],
+    'People\ResolveSender' => ['value'],
+    'PriceList\RecordPricePhoto' => ['reading'],
+    'Proposals\AnswerCardBySentence' => ['choice', 'said', 'message'], 'Proposals\AnswerInConversation' => ['said', 'message'],
+    'Proposals\AnswerProposal' => ['answer'], 'Proposals\AnswerSignedProposal' => ['answer'], 'Proposals\ReplaceEditedCard' => ['withdrawal', 'replacement'],
+    'Proposals\RequestSignature' => ['said'], 'Proposals\SupersedeProposal' => ['replacement'], 'Proposals\WithdrawProposal' => ['withdrawal'],
+    'Quotes\CreateQuote' => ['content'], 'Quotes\DeclineQuote' => ['reason'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],
+    'Rooms\ReceiveMessage' => ['body', 'conversationKey', 'quarantine'], 'Rooms\SettleQuarantine' => ['quarantine', 'expected'],
+    'Rooms\Outbound\QueueMessage' => ['body', 'claims'], 'Rooms\Outbound\RecordSubject' => ['subject'],
+    'Rules\AgreeRule' => ['canonicalSentence', 'params'], 'Rules\AgreeSignedRule' => ['rule', 'approvedMessage'],
+    'Steps\RecordStep' => ['result'], 'Steps\UpdateStepResult' => ['changes'],
+];
+
+/** Může vlastnost akce nést text? Číslo, výčet, datum a ID (jméno končí na `Id` nebo `Ids`) ne, cokoli jiného ano. */
+function carriesText(ReflectionProperty $property): bool
+{
+    if (preg_match('/Ids?$/', $property->getName()) === 1) {
+        return false;
+    }
+    $type = $property->getType();
+    if (! $type instanceof ReflectionNamedType) {
+        return true;
+    }
+
+    return ! in_array($type->getName(), ['int', 'float', 'bool', LocalDate::class, TimeRange::class], true)
+        && ! is_a($type->getName(), UnitEnum::class, true) && ! is_a($type->getName(), DateTimeInterface::class, true);
+}
+
+/**
+ * Nová akce nebo nové textové pole tenhle test shodí, dokud se nerozhodne, jestli nese osobní údaj (#1570, review
+ * #2266: `OpenEnquiry` chyběla, protože seznam nositelů hlídá jen akce, které značku už mají). Akce uživatele mění jen
+ * jeho vlastní účet, výmaz zákazníka se jich netýká; {@see ForgettableInput} se vyprazdňuje celá.
+ */
+test('každé textové pole vstupu akce se při výmazu rediguje, nebo je zapsané, proč ne', function () {
+    $unmarked = [];
+    foreach (ActionTypes::company() as $type) {
+        if (is_a($type, ForgettableInput::class, true) || is_a($type, ForgettableRecordInput::class, true)) {
+            continue;
+        }
+        $marked = is_a($type, PersonalInput::class, true) ? $type::personalInput() : [];
+        foreach ((new ReflectionClass($type))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+            if (carriesText($property) && ! in_array($property->getName(), $marked, true)) {
+                $unmarked[] = str_replace(['App\Domain\\', 'Actions\\'], '', $type).'.'.$property->getName();
+            }
+        }
+    }
+    $listed = [];
+    foreach ([...array_values(TEXT_WITHOUT_PERSON), TEXT_TO_REDACT] as $actions) {
+        foreach ($actions as $action => $fields) {
+            $listed = [...$listed, ...array_map(fn (string $field) => "{$action}.{$field}", $fields)];
+        }
+    }
+
+    expect(array_values(array_diff($unmarked, $listed)))->toBe([], 'Textové pole bez rozhodnutí: označ ho v personalInput(), nebo zapiš, proč osobní údaj nenese.')
+        ->and(array_values(array_diff($listed, $unmarked)))->toBe([], 'Zastaralé řádky seznamu.')
+        ->and($listed)->toBe(array_values(array_unique($listed)));
+});

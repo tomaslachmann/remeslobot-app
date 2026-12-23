@@ -5,6 +5,7 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Company\Company;
@@ -37,7 +38,7 @@ use App\Support\Database\TransactionLock;
  * z rozhovoru jsou zakázky zákazníka se zdrojem z kanálu ({@see JobSources}), ruční zakázky řemeslníka se nepočítají.
  * Souběžná založení pro téhož zákazníka (dvě místnosti) jdou za sebou pod zámkem zákazníka.
  */
-final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
+final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free, PersonalInput
 {
     /** Kolik poptávek z rozhovoru smí jednomu zákazníkovi vzniknout za den firmy (#235). */
     public const int PER_DAY = 3;
@@ -56,6 +57,11 @@ final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free
         public string $turnRoomId,
         public string $turnId,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['title'];
+    }
 
     public function customerId(): string
     {

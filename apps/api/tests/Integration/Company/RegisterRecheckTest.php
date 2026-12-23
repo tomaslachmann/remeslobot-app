@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Sleep;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\Businesses;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -61,7 +62,9 @@ beforeEach(function () {
     $this->told = function (?string $ico = Businesses::PRAGUE, ?Company $company = null, ?string $owner = null): void {
         $company = Companies::find(($company ?? $this->company)->id);
         $details = CompanyDetails::told('Jan Zkušební', $ico === null ? null : Ico::parse($ico), null, false, new BusinessAddress('Dlouhá', '1', 'Brno', '60200', 'CZ'), null);
-        expect(CompanyActions::run($company, ConfirmCompanyDetails::fromApi($details, $company->version), actor: Actor::tradesman($company->id, $owner ?? $this->owner))->ok())->toBeTrue();
+        // IČO firmě dává jen podepsaná karta (#1498): test ho nastaví, jako by ji řemeslník potvrdil, a uloží zbytek údajů.
+        CompanyDetailsApi::identified($company->id, $ico, false);
+        expect(CompanyActions::run($company, new ConfirmCompanyDetails($details, $company->version), actor: Actor::tradesman($company->id, $owner ?? $this->owner))->ok())->toBeTrue();
     };
     $this->recheck = fn () => test()->artisan('companies:recheck-register')->assertSuccessful();
     $this->cards = fn (?Company $company = null): array => CompanyContext::run(($company ?? $this->company)->id, fn () => DB::table('proposals')
@@ -191,7 +194,9 @@ it('registru se neptá na firmu bez IČO, s údaji z registru ani po lhůtě', f
     $fromRegister = Companies::create('Novák instalace');
     $registerOwner = Proposals::tradesman($fromRegister);
     Businesses::fake()->add(Businesses::lhota(), Businesses::prague());
-    expect(CompanyActions::run($fromRegister, ConfirmCompanyDetails::fromApi(CompanyDetails::fromRegister(Businesses::lhota()), $fromRegister->version), actor: Actor::tradesman($fromRegister->id, $registerOwner))->ok())->toBeTrue();
+    $lhota = Businesses::lhota();
+    CompanyDetailsApi::identified($fromRegister->id, $lhota->ico->value, $lhota->vatPayer);
+    expect(CompanyActions::run($fromRegister, new ConfirmCompanyDetails(CompanyDetails::fromRegister($lhota), $fromRegister->version), actor: Actor::tradesman($fromRegister->id, $registerOwner))->ok())->toBeTrue();
 
     ($this->recheck)();
     expect($this->lookups)->toBe(0);

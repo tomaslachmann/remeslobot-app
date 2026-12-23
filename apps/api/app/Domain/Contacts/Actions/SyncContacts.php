@@ -10,6 +10,7 @@ use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Contacts\Access\ContactsAccessRequired;
 use App\Domain\Contacts\Access\ContactsPermission;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
@@ -62,7 +63,7 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
         }
         // Až po verzi: dávka rozběhnutá před odebráním dostane 409 a telefon si přístup přečte znovu. `none` jen maže, projde vždy.
         if ($this->access !== 'none' && ! app(ContactsPermission::class)->granted($userId)) {
-            throw Contacts::accessRequired();
+            throw ContactsAccessRequired::rejection();
         }
         $companyId = $context->companyId();
         if ($this->access === 'none') {

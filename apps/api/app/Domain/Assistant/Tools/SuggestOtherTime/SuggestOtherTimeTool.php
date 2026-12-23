@@ -46,6 +46,9 @@ use App\Support\Time\TimeRange;
  * odpovědi, ve které něco řekl vlastními slovy ({@see FollowUpAppointments::tradesmanWords()}), ne po ťuknutí na „Jiný čas“.
  * Třída nástroje je „otázka řemeslníkovi“ ({@see TradesmanQuestionTool}): volání jen položí kartu.
  *
+ * Schéma není strict: strict schémata režimu customer jsou na stropu velikosti gramatiky (`SchemaBudget::MAX_SCHEMA_SIZE`)
+ * a `chosen_by` by ho překročilo; vstup ověří brána (krok `tool_input`) a časy znovu nástroj.
+ *
  * TODO(#746): eval sada zatím neumí navazující tah; chybí v ní případ „Jiný čas“ u podržení (#1073).
  */
 final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
@@ -91,7 +94,7 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
             'chosen_by' => ['type' => 'string', 'enum' => [self::BY_TRADESMAN, self::BY_ASSISTANT], 'description' => self::CHOSEN_BY],
         ]);
 
-        return new Tool(self::NAME, self::DESCRIPTION, json_encode($schema, StrictSchema::JSON_FLAGS), strict: true);
+        return new Tool(self::NAME, self::DESCRIPTION, json_encode($schema, StrictSchema::JSON_FLAGS));
     }
 
     public function riskType(): string

@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\Question\Contents\AppointmentTime\TimeContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Routing\Drivers\Fake\FakeRouting;
@@ -244,6 +245,11 @@ it('řemeslník svůj čas přes upozornění potvrdí: termín se na něj přes
     CardAnswers::answer($scene, travelCards($scene, 'appointment_request')[0]->id, ['text' => 'Dej mu čtvrtek 8:20.']);
     FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class)->sole(), [travelSuggestion('2026-11-12 08:20', SuggestOtherTimeTool::BY_TRADESMAN), ReplyTurns::call('Jiný čas ještě ověřuji.'), ReplyTurns::checkPasses()]);
     [$card] = travelCards($scene, 'appointment_time');
+    $content = app(TimeContent::class);
+
+    // Oznámení a rozhovor s řemeslníkem upozorní, navazující tah se zákazníkem o cestě neví.
+    expect($content->plainQuestion($card->payload))->toContain('Podle výpočtu v tomhle čase nestihneš cestu k zákazníkovi nebo od něj.')
+        ->and($content->relayedQuestion($card->payload))->not->toBeNull()->not->toContain('cestu');
 
     CardAnswers::answer($scene, $card->id, ['option' => 'confirm']);
     $appointment = $scene->load($card->payload['appointment_id']);

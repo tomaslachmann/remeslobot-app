@@ -16,6 +16,11 @@ _Avoid_: tenant, organizace, účet, workspace
 _Kód_: User
 _Avoid_: účet, login
 
+**Ochranná lhůta**:
+30 dní od žádosti uživatele o smazání účtu, po které se účet smaže; do té doby ho přihlášením a potvrzením obnoví. Žádost potvrzuje podpisem a hned ho odhlásí ze všech zařízení. Firma, ve které mají účet ke smazání všichni, je v úsporném režimu a po lhůtě se smaže celá; firma, ve které je ještě někdo další, běží dál a uživatel z ní po lhůtě zmizí.
+_Kód_: AccountDeletion (`account_deletions`), RequestAccountDeletion, RestoreAccount
+_Avoid_: deaktivace, pozastavení účtu, zrušení firmy
+
 **Členství**:
 Vztah uživatele k firmě s jednou rolí: vlastník, nebo člen. Pozvánka čeká na přijetí pozvaným; teprve přijaté členství umožňuje přístup.
 _Kód_: Membership
@@ -92,8 +97,8 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po konci zkušebního období a neprošlé platbě jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
-_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`), SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu hned; po konci zkušebního období a neprošlé platbě jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`, `account_deletion`), SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
 _Avoid_: jen pro čtení, zablokováno
 
 **Časové pásmo firmy**:
@@ -173,6 +178,11 @@ _Avoid_: kontakt (koliduje s kontakty v telefonu), klient, lead
 **Tvary jména**:
 Jak se o člověku mluví: krátké jméno („Horáková“, „SVJ Lipová“), iniciála a pády krátkého jména, které texty potřebují („s Horákovou“). Dodává je model jako data, když člověk dostane jméno, a řemeslník je opraví větou; aplikace ani server nic neskloňují ani neodvozují. Dokud chybí, člověk se ukazuje svým jménem.
 _Kód_: NameForms
+
+**Oslovení zákazníka**:
+Jak parťák člověka osloví v pozdravu zprávy: celé oslovení v 5. pádě („pane Nováku“, „paní Horáková“). Je to uložený údaj u člověka, který řekl nebo potvrdil řemeslník (parťák ho smí navrhnout); kód ho ze jména neskládá. Dokud ho člověk nemá, pozdrav zprávy ze šablony je jen „Dobrý den“.
+_Kód_: persons.vocative
+_Avoid_: vokativ v textech pro uživatele; oslovení řemeslníka v rozhovoru je jiný údaj (členství)
 
 **Role**:
 V jakém vztahu je člověk k řemeslníkovi: zákazník, prodejna, kolega, účetní, nebo pomocník.
@@ -756,8 +766,8 @@ _Kód_: RuleTemplate
 _Avoid_: preset, automatizace, spouštěč
 
 **Samostatnost**:
-Kolik smí parťák sám v jedné oblasti (termíny, peníze, částka, splatnost a položky vystavené faktury, zprávy) nebo ve všech na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. Je to dohoda vynuceného druhu `autonomy` s rozsahem (firma, role, skupina, člověk), takže u jednoho člověka může platit jinak než ve firmě; konkrétnější rozsah vyhrává. Bez dohody se parťák zeptá. Nová firma dostane od prvního dne výchozí dohodu „ve věcech o termínech jednej sama a dej vědět“ pro celou firmu: každé podržení, které parťák udělá v rozhovoru se zákazníkem, je rovnou domluvené (ve výloze, SMS i e-mailu), ať čas vybral zákazník z volných časů, nebo ho parťák zvolil k neurčitému přání, i u práce a vícedenního termínu, a řemeslník dostane oznámení. Stejně dostane výchozí dohodu „ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama a dej vědět“ ve vlastní úzké oblasti, ne v penězích: na dotaz zákazníka mu parťák rovnou řekne částku, splatnost a položky jeho vystavené faktury (celou větu s nimi dosadí kód z dokladu) a řemeslník dostane oznámení. Peníze výchozí dohodu nemají; povolení peněz (i „ve všem“) platí jen podepsané zařízením řemeslníka. Dohoda „zeptej se“ v kterékoli oblasti platí i pro zprávu o ní, kterou parťák píše zákazníkovi vlastními slovy (u peněz to říká i její věta), a když skončí, rozhoduje o takové zprávě dohoda o zprávách; povolení peněz takovou zprávu nepouští. Povolené vystavení faktury zahrnuje i její odeslání: dohoda „na zprávy se mě nejdřív zeptej“ ho nedrží, „nikdy mu sama nepiš“ ano. Výchozí dohody jsou vidět v Šuplíku a mění se jako každá jiná. Změna samostatnosti jde vždy kartou; o vyšší úroveň si parťák řekne s důkazem. U zákazníka „mluvím jen já“ se parťák zeptá vždy. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a rozhodne o něm jeho třída rizika jako bez povolení. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam.
-_Kód_: AutonomyKind (druh dohody), AutonomyRules (povolení oblastí pro bránu), DefaultAgreements (výchozí dohody nové firmy), ActionArea (oblast, kterou typ úkonu deklaruje značkou), ActionAreas (registr)
+Kolik smí parťák sám v jedné oblasti (termíny, peníze, částka, splatnost a položky vystavené faktury, zprávy) nebo ve všech na jedné ze tří úrovní: zeptá se, udělá a řekne, nebo sama. Je to dohoda vynuceného druhu `autonomy` s rozsahem (firma, role, skupina, člověk), takže u jednoho člověka může platit jinak než ve firmě; konkrétnější rozsah vyhrává. Bez dohody se parťák zeptá. Nová firma dostane od prvního dne výchozí dohodu „ve věcech o termínech jednej sama a dej vědět“ pro celou firmu: každé podržení, které parťák udělá v rozhovoru se zákazníkem, je rovnou domluvené (ve výloze, SMS i e-mailu), ať čas vybral zákazník z volných časů, nebo ho parťák zvolil k neurčitému přání, i u práce a vícedenního termínu, a řemeslník dostane oznámení. Stejně dostane výchozí dohodu „ve věcech o částce, splatnosti a položkách vystavené faktury jednej sama a dej vědět“ ve vlastní úzké oblasti, ne v penězích: na dotaz zákazníka mu parťák rovnou řekne částku, splatnost a položky jeho vystavené faktury (celou větu s nimi dosadí kód z dokladu) a řemeslník dostane oznámení. Peníze výchozí dohodu nemají; povolení peněz (i „ve všem“) platí jen podepsané zařízením řemeslníka. Dohoda „zeptej se“ v kterékoli oblasti platí i pro zprávu o ní, kterou parťák píše zákazníkovi vlastními slovy (u peněz to říká i její věta), a když skončí, rozhoduje o takové zprávě dohoda o zprávách; povolení peněz takovou zprávu nepouští. Povolené vystavení faktury zahrnuje i její odeslání: dohoda „na zprávy se mě nejdřív zeptej“ ho nedrží, „nikdy mu sama nepiš“ ano. Výchozí dohody jsou vidět v Šuplíku a mění se jako každá jiná. Změna samostatnosti jde vždy kartou; o vyšší úroveň si parťák řekne s důkazem: když řemeslník v oblasti schválil aspoň pět návrhů za sebou a žádný mezi nimi nezamítl, má to parťák v poradě jako postřeh a může mu nabídnout dohodu kartou dohody, která řekne, o kolik schválení se opírá (u peněz ji řemeslník podepíše zařízením). Zamítnutou nabídku měsíc neopakuje. U zákazníka „mluvím jen já“ se parťák zeptá vždy. Do oblasti patří úkon podle svého typu, ne podle argumentů modelu; úkon, jehož typ oblast nedeklaruje, povolení oblasti nedostane a rozhodne o něm jeho třída rizika jako bez povolení. Oblasti úkonů a oblasti šablon zpráv jsou jeden seznam.
+_Kód_: AutonomyKind (druh dohody), AutonomyRules (povolení oblastí pro bránu), DefaultAgreements (výchozí dohody nové firmy), ApprovalStreaks (návrhy schválené za sebou v oblasti), ApprovalProof (ověření důkazu nabídky), ActionArea (oblast, kterou typ úkonu deklaruje značkou), ActionAreas (registr)
 _Avoid_: oprávnění, režim
 
 **Pevná hranice**:

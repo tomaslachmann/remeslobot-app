@@ -30,7 +30,7 @@ use LogicException;
  * jiný důvod nepřepíše, jinak by se firma po konci zkušebního období začátkem měsíce sama vrátila.
  * Stav před ním zůstává ten původní.
  *
- * Přepíná ho jen systém (tvrdý strop #1120, předplatné #316 a #320): žádný nástroj ani endpoint ho
+ * Přepíná ho jen systém (tvrdý strop #1120, předplatné #316 a #320, smazání účtu #323): žádný nástroj ani endpoint ho
  * nevystavuje. {@see AlwaysConfirm} je nejpřísnější dostupná třída rizika; nástroj nebo endpoint nad
  * přepínačem nevznikne bez rozhodnutí zakladatele, protože výstup by obešel strop nebo platbu.
  *

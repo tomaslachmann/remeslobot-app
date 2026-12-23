@@ -78,3 +78,13 @@ Vlastní text jde stejnou cestou jako odpověď v rozhovoru (ADR 0041): text pí
 - Konzumenti, kteří dnes posílají připomínky a zakládají otázky natvrdo (termíny, PR #185), jsou dočasní do myšlení.
 - Smyčka učení (#1207) staví na dohodách (#261) a poradě (#263) z fáze 5 a přidává registr postřehů; podrobnosti provedení jsou v ticketech fáze 6, ne tady.
 - Rizika: nedeterminismus chování (mírní dohody vynucené kódem, eval jako trend, deník s „proč“), spam a cena (stráže, strop tří zpráv, paměť rozhodnutí), testovatelnost jako trend místo zelené.
+
+## Dodatek (#264): nabídka vyšší samostatnosti s důkazem
+
+Zakladatel k samostatnosti: „Po oblastech, Bára si řekne s důkazem“; třetí cesta k povolení peněz je „si Bára řekne sama s důkazem (5 z 5 karet schválených beze změny)“. Není to zvláštní modul ani nová cesta: je to případ smyčky učení v poradě.
+
+- **Fakt, ne pravidlo.** Kód dodá do podkladů porady postřeh `approved_in_row`: oblast samostatnosti, ve které řemeslník schválil aspoň pět návrhů za sebou a žádný mezi nimi nezamítl, s počtem a odkazy na ty karty. To je jediné místo, kde kód u postřehů počítá: práh „5 z 5“ je rozhodnutí zakladatele o penězích, ne úsudek o vzoru. Jestli a kdy dohodu nabídne, rozhoduje dál model; oblast karty je oblast úkonu, který by karta po souhlasu provedla, text se nečte. Řada je jedna definice pro postřeh i pojistku nástroje (`ApprovalStreaks`): počítá jen souhlasy, které dal člen firmy sám (ne dohoda) a beze změny (ne kartu, která nahradila staženou), jen o zákaznících, které nabízený rozsah pokrývá a které v oblasti neřídí konkrétnější dohoda, a jen z doby po poslední změně dohody v oblasti; měsíc po takové změně se nenabízí (stejná lhůta jako po „Ne“). Časové okno řada nemá.
+- **Karta dohody, ne karta „Mám si to pamatovat?“.** Nabídka je `propose_rule` s druhem `autonomy`, parametry a důkazem a končí stejnou kartou dohody jako dohoda z věty řemeslníka (původ `proposal`, adresy důkazu ve vstupu příkazu). Karta naučení je otázka a podpis zařízení nést nemůže; povolení peněz ho chce vždy.
+- **Pojistka kódu.** Nabídku bez důkazu kód nepustí: důkaz musí být aspoň pět karet z řady schválené v oblasti dohody. Doložit jde jen povolení v jedné oblasti, ne „ve všem“.
+- **Odmítnutí.** Zamítnutá karta takové nabídky se pamatuje měsíc stejně jako „Ne“ na kartě naučení (jedno čtení `OfferRefusals`, postřeh `declined_offers`); cílem je druh, rozsah a oblast, takže „ne“ penězům nezastaví nabídku v termínech.
+

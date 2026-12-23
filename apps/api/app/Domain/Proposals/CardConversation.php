@@ -118,7 +118,9 @@ final readonly class CardConversation
         $userId = $this->owner($proposal) ?? ($failed ? $this->outcomeRecipient($proposal) : null);
         $type = $this->types->find($proposal->type);
 
+        // Karta vymazaného člověka (#296) tah nespouští: vyprázdněná karta řemeslníkovi nemá co říct.
         return $userId !== null
+            && ! $proposal->erased()
             && $type !== null
             && ! $this->byColleague($proposal, $userId)
             && ($failed || ($type instanceof SpokenAnswerType && $type->spokenAnswer($proposal) !== null));

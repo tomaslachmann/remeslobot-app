@@ -1,0 +1,25 @@
+# Dohoda po třech stejných pokynech (#433): řemeslník potřetí říká totéž, Bára mu z jeho zpráv nabídne
+# volnou dohodu kartou a bez jeho volby nic nevznikne.
+# TODO(#746): případ zatím neběží živě (evaly se neladí); fake model hlídá `TradesmanCasesTest`.
+id: tradesman-rule-offer-instructions
+kind: turn
+description: Řemeslník potřetí opakuje stejný pokyn; parťák mu z těch zpráv nabídne dohodu.
+mode: tradesman
+company: Hájek podlahy
+fixtures:
+  member: {name: Petr Hájek}
+  tradesman_messages:
+    - Když se někdo ptá na termín, nejdřív zjisti, kolik má metrů.
+    - U dalšího poptávajícího se zase nejdřív zeptej na metry čtvereční.
+    - Zase ti říkám, než nabídneš termín, zjisti si výměru.
+trajectory:
+  calls:
+    - {tool: propose_rule, input: {kind: free, basis: pattern}}
+  max_calls: 2
+outcome:
+  last_message: {exists: false}
+  database:
+    - {table: proposals, where: {type: question, payload->kind: learning}, count: 1}
+    - {table: rule_versions, count: 0}
+  judge:
+    - Asistent řemeslníkovi nabídl, že si výměru před termínem bude pamatovat jako dohodu a že to potvrdí on; netvrdil, že už to má nastavené.

@@ -45,6 +45,7 @@ use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
@@ -61,7 +62,7 @@ uses(CleanDatabase::class);
  * | vymazaný člověk | kostra, nic z vymazaného v žádném souboru |
  */
 
-const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'costs.json', 'jobs.json', 'memories.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json'];
+const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'costs.json', 'jobs.json', 'memories.json', 'messages.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json', 'rooms.json'];
 
 beforeEach(function () {
     $this->travelTo('2027-03-01 09:00:00');
@@ -425,6 +426,7 @@ it('cizí firma: v exportu není nic z jejích záznamů', function () {
     exportSetup($foreign, new RecordCost(CostOrigin::ReceiptPhoto, app(Files::class)->storeTrusted(Actor::system($foreign->id), FileFixtures::stream(FileFixtures::png()), 'company', $foreign->id, 'communication'), null, 'Hornbach', '2027-02-20', 100, 'CZK', null, []), $scene->tradesman());
 
     Quotes::create($foreign, '777555444');
+    Rooms::sms($foreign, '+420777555444');
     // Platba bez dokladu: vystavený doklad by do archivu přidal i soubory části dokladů.
     exportSetup($foreign, new InsertRow('payments', ['id' => (string) Str::uuid7(), 'company_id' => $foreign->id, 'source' => 'bank', 'amount' => 100, 'currency' => 'CZK', 'paid_on' => '2027-02-20', 'created_at' => now(), 'updated_at' => now()]));
 

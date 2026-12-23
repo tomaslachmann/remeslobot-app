@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Actions;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
@@ -20,7 +21,7 @@ use App\Domain\Proposals\ProposalSignature;
  * příkazu: po odmítnutí podpisu projde nový podpis se stejným klíčem (ADR 0038) a ověří se při každém
  * skutečném pokusu. Přehrání hotové odpovědi nic neprovede.
  */
-final readonly class AnswerSignedProposal implements AlwaysConfirm, ConcernsNoCustomer, RequiresSignature, WithoutArea
+final readonly class AnswerSignedProposal implements AlwaysConfirm, ConcernsNoCustomer, PersonalInput, RequiresSignature, WithoutArea
 {
     /**
      * @param  array<string, mixed>  $answer
@@ -30,6 +31,11 @@ final readonly class AnswerSignedProposal implements AlwaysConfirm, ConcernsNoCu
         public array $answer,
         public string $payloadHash,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['answer'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

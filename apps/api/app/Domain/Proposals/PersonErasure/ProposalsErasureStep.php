@@ -11,11 +11,13 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Actions\AnswerInConversation;
 use App\Domain\Proposals\Actions\AnswerProposal;
+use App\Domain\Proposals\Actions\AnswerSignedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\ReplaceEditedCard;
 use App\Domain\Proposals\Actions\RequestSignature;
-use App\Domain\Proposals\Events\ProposalAnswered;
+use App\Domain\Proposals\Actions\SupersedeProposal;
+use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Events\ProposalRaised;
-use App\Domain\Proposals\Events\ProposalSignatureRequested;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Internal\PayloadHash;
@@ -47,9 +49,11 @@ use Illuminate\Support\Facades\DB;
  *   dál ověřit, obojí zůstane (rozhodnutí orchestrátora 23. 12. 2026);
  * - schválený, který exekutor ještě neprovedl, podle značky neprovede a vyřídí jako neprovedený
  *   ({@see ProposalExecutor}): vyprázdněný obsah už neříká co;
- * - vyprázdní vstup příkazu, který návrh založil, a otisk v jeho výsledku, a vstupy odpovědí a žádostí o podpis, které
- *   nesou slova řemeslníka ({@see InvocationInput::clearRecord()}). Podepsaná odpověď (`AnswerSignedProposal`) nese jen
- *   rozhodnutí a otisk, její vstup zůstává.
+ * - vyprázdní vstup příkazu, který návrh založil, a otisk v jeho výsledku ({@see InvocationInput::clearRecord()});
+ * - ve vstupech příkazů, které návrh nahradily, stáhly, zodpověděly nebo k němu chtěly podpis, nahradí pole se slovy
+ *   hodnotou `null` ({@see InvocationInput::redact()}, #1570), i u pokusů, které neprošly a událost po nich není. Totéž
+ *   u odmítnutého založení nad subjektem člověka. Rozhodnutí a otisk podepsané karty drží návrh sám, vstup
+ *   `AnswerSignedProposal` je proto nepotřebuje.
  *
  * Zámky: návrhy `FOR UPDATE` v pořadí podle ID, po zámku člověka a po zámcích, které si kroky berou předem
  * ({@see LocksBeforeErasure}: paměti, dohody, záznamy Zápisníku), i po krocích, které zamykají zakázky, nabídky, termíny
@@ -62,11 +66,11 @@ final readonly class ProposalsErasureStep implements ErasureStep
     /** Obsah nese některé z ID jako hodnotu, v jakékoli hloubce. */
     private const string MENTIONS = "exists (select 1 from jsonb_path_query(proposals.payload, '$.**') as leaf where jsonb_typeof(leaf) = 'string' and lower(leaf #>> '{}') = any (?::text[]))";
 
-    /** Události, které po sobě nechá příkaz se slovy řemeslníka k návrhu: odpověď a žádost o podpis. */
-    private const array SPOKEN = [ProposalAnswered::class, ProposalSignatureRequested::class];
+    /** Příkazy, které nesou slova k návrhu `proposalId`: odpovědi, žádost o podpis a důvod stažení. */
+    private const array SPEAKERS = [AnswerProposal::class, AnswerSignedProposal::class, AnswerInConversation::class, AnswerCardBySentence::class, RequestSignature::class, WithdrawProposal::class];
 
-    /** Příkazy, jejichž vstup ta slova nese; žádost o podpis zapisuje i odpověď větou. */
-    private const array SPEAKERS = [AnswerProposal::class, AnswerInConversation::class, AnswerCardBySentence::class, RequestSignature::class];
+    /** Příkazy, které návrh `predecessorId` nahradily jiným a nesou jeho celý obsah. */
+    private const array REPLACERS = [SupersedeProposal::class, ReplaceEditedCard::class];
 
     public function __construct(private ProposalSubjects $subjects, private CardReferences $references, private ErasedContent $content, private EventLog $events) {}
 
@@ -113,17 +117,28 @@ final readonly class ProposalsErasureStep implements ErasureStep
                 'version' => DB::raw('version + 1'),
                 'updated_at' => now(),
             ]);
-            // Návrh z nahrazení nebo obnovení založil jiný příkaz; jeho vstup tahle značka nepokrývá (#1570).
+            // Návrh z nahrazení nebo obnovení založil jiný příkaz: nahrazení rediguje {@see self::redactInputs()}, obnovení obsah ve vstupu nemá.
             if (isset($raised[$proposal->id])) {
                 InvocationInput::clearRecord($context, $raised[$proposal->id]->causationId, RaiseProposal::class, ['payload_hash' => $hash]);
             }
-            foreach (self::SPOKEN as $event) {
-                foreach ($this->events->matching($event, aggregateId: $proposal->id) as $spoken) {
-                    foreach (self::SPEAKERS as $command) {
-                        InvocationInput::clearRecord($context, $spoken->causationId, $command);
-                    }
-                }
-            }
+        }
+        self::redactInputs($context, array_values($proposals->modelKeys()), array_merge(...array_values($owned)));
+    }
+
+    /**
+     * Slova ve vstupech příkazů k návrhům `$proposalIds` a k návrhům nad subjekty `$subjectIds`, které nevznikly.
+     *
+     * @param  list<string>  $proposalIds
+     * @param  list<string>  $subjectIds
+     */
+    private static function redactInputs(ActionContext $context, array $proposalIds, array $subjectIds): void
+    {
+        InvocationInput::redact($context, RaiseProposal::class, ['subjectId' => $subjectIds]);
+        foreach (self::REPLACERS as $command) {
+            InvocationInput::redact($context, $command, ['predecessorId' => $proposalIds, 'replacement.subjectId' => $subjectIds], ['proposal_id' => $proposalIds], ['payload_hash']);
+        }
+        foreach (self::SPEAKERS as $command) {
+            InvocationInput::redact($context, $command, ['proposalId' => $proposalIds]);
         }
     }
 

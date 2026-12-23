@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ForgettableRecordInput;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Actions\Risk\Free\Free;
@@ -53,9 +54,10 @@ use Carbon\CarbonImmutable;
  *
  * Obsah návrhu je ve vstupu příkazu. U poznámky od zákazníka jsou to slova, která jde nechat
  * zapomenout, proto akce nese {@see ForgettableRecordInput}: vyprázdnit jde jen vstup záznamu
- * té jedné poznámky, vstupy ostatních návrhů zůstávají (#907).
+ * té jedné poznámky, vstupy ostatních návrhů zůstávají (#907). Výmaz člověka navíc rediguje obsah a otisk věty
+ * odmítnutých pokusů nad jeho subjekty ({@see PersonalInput}, #1570): návrh z nich nevznikl, takže je jinak nic nenajde.
  */
-final readonly class RaiseProposal implements Action, ForgettableRecordInput, Free
+final readonly class RaiseProposal implements Action, ForgettableRecordInput, Free, PersonalInput
 {
     /** Pod klíčem skupiny už jiný návrh čeká (#226). */
     public const string ALREADY_PENDING = 'already_pending';
@@ -99,6 +101,11 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         /** Rozhodne o kartě hned dohoda (#1617)? Žádost o podpis pak založí volající, až karta zůstane čekat. */
         public bool $agreementFirst = false,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['payload', 'groupKey'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

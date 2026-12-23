@@ -2,7 +2,11 @@
 
 namespace App\Domain\Email\Inbound;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
 use App\Domain\Email\Drivers\EmailDriver;
+use App\Domain\Email\Inbound\Attachments\InboundAttachments;
+use App\Domain\Rooms\Channels\Email\Thread\RecordEmailThread;
 use App\Domain\Rooms\Deliveries\InboundDelivery;
 use App\Domain\Rooms\Inbox;
 use Illuminate\Support\Facades\Log;
@@ -14,6 +18,11 @@ use Illuminate\Support\Facades\Log;
  * E-mail na parťáky dvou firem dostane každá firma zvlášť. Firmu určí evidence doručení ({@see InboundDelivery}) pro
  * zprávu a adresu: opakovaný webhook jde do firmy, která zprávu dostala poprvé. Druhou zprávu pak zastaví unikát
  * `(company_id, provider, provider_message_id)` v `Inbox` (ADR 0038). Do logu nejdou adresy, předmět ani text.
+ *
+ * Po uložení zprávy se u ní zapíše vlákno e-mailu ({@see RecordEmailThread}), ať odpověď přijde do téhož vlákna, a její
+ * přílohy ({@see InboundAttachments}); e-mail jen s přílohou je zpráva {@see InboundEmail::ATTACHMENT_ONLY}. Přílohy,
+ * které zprávě po prvním doručení chybí (spadlo, údržba úložiště), opakované doručení doplní; vlákno se zapisuje jen
+ * poprvé.
  */
 final readonly class EmailInbox
 {
@@ -21,12 +30,14 @@ final readonly class EmailInbox
         private AssistantAddresses $addresses,
         private EmailDriver $driver,
         private Inbox $inbox,
+        private InboundAttachments $attachments,
+        private Actions $actions,
     ) {}
 
     /**
      * Přijme e-mail z ověřeného webhooku. `false` jen tehdy, když žádná adresa příjemce nepatří žádné firmě: nic se
-     * nezapsalo a poskytovatel má doručení zopakovat. Jinak `true`, i když se nic nezapsalo, protože opakování
-     * nepomůže (e-mail od parťáka, prázdný e-mail) nebo zpráva už v místnosti je.
+     * nezapsalo a poskytovatel má doručení zopakovat, nebo když přílohy čekají na konec údržby úložiště. Jinak `true`,
+     * i když se nic nezapsalo, protože opakování nepomůže (e-mail od parťáka, prázdný e-mail) nebo zpráva už v místnosti je.
      */
     public function receive(InboundEmail $email): bool
     {
@@ -39,8 +50,8 @@ final readonly class EmailInbox
         }
 
         if ($email->body === '') {
-            // TODO(#242): e-mail jen s fotkou bude zpráva s přílohou; prázdná by Báře spustila tah o ničem.
-            Log::warning('Příchozí e-mail bez předmětu i textu se nepřijímá.', $trace);
+            // Prázdná zpráva by Báře spustila tah o ničem; e-mail jen s přílohou prázdný není.
+            Log::warning('Příchozí e-mail bez předmětu, textu i přílohy se nepřijímá.', $trace);
 
             return true;
         }
@@ -52,11 +63,12 @@ final readonly class EmailInbox
             return false;
         }
 
+        $complete = true;
         foreach ($companies as $companyId) {
-            $this->deliver($companyId, $email, [...$trace, 'company_id' => $companyId]);
+            $complete = $this->deliver($companyId, $email, [...$trace, 'company_id' => $companyId]) && $complete;
         }
 
-        return true;
+        return $complete;
     }
 
     /** @return list<string> firmy, kterým e-mail patří, každá jednou */
@@ -72,19 +84,31 @@ final readonly class EmailInbox
         return array_values(array_unique(array_filter($companies, is_string(...))));
     }
 
-    /** @param  array<string, string>  $trace */
-    private function deliver(string $companyId, InboundEmail $email, array $trace): void
+    /**
+     * @param  array<string, string>  $trace
+     * @return bool `false`, když má poskytovatel doručení zopakovat kvůli přílohám
+     */
+    private function deliver(string $companyId, InboundEmail $email, array $trace): bool
     {
         // Odchozí adresa ještě není adresa firmy ({@see EmailDriver::senderAddress()}), smyčku přes ni hlídá tohle.
         if (mb_strtolower((string) $this->driver->senderAddress($companyId)) === mb_strtolower($email->from)) {
             Log::warning('Příchozí e-mail z adresy parťáka se nepřijímá.', $trace);
 
-            return;
+            return true;
         }
         $received = $this->inbox->receive($companyId, $email->toIncomingMessage());
         if ($received->rejected !== null) {
             // Opakování nepomůže a zákazníkova zpráva v místnosti není, proto `error`, ne varování.
             Log::error('Příchozí e-mail odmítnut příjmem zpráv.', [...$trace, 'code' => $received->rejected]);
         }
+        if ($received->messageId === null) {
+            return true;
+        }
+        // Opakované doručení už vlákno má; znovu by jen přibyl záznam příkazu s předmětem zákazníka.
+        if ($email->internetMessageId !== null && ! $received->duplicate) {
+            $this->actions->run(Actor::system($companyId), new RecordEmailThread($received->messageId, $email->internetMessageId, $email->references, $email->subject));
+        }
+
+        return $email->attachments === [] || $this->attachments->store($companyId, $received->messageId, $email, $trace);
     }
 }

@@ -6,6 +6,7 @@ use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\EmailDrivers;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\Drivers\Ses\SesEmailSender;
+use App\Domain\Email\Inbound\Attachments\InboundAttachmentRetention;
 use App\Domain\Email\Inbound\Providers\Fake\FakeInboundEmail;
 use App\Domain\Email\Inbound\Providers\InboundEmailProvider;
 use App\Domain\Email\Inbound\Providers\InboundEmailProviders;
@@ -38,6 +39,7 @@ final class EmailServiceProvider extends ServiceProvider
         EmailDrivers::bind($this->app, self::DRIVERS);
         $this->app->singleton(EmailDriver::class, fn (Application $app): EmailDriver => $app->make(EmailDrivers::class)->get(self::driverName()));
         $this->app->tag([FakeInboundEmail::class], self::INBOUND_PROVIDERS);
+        $this->app->tag([InboundAttachmentRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         InboundEmailProviders::bind($this->app, self::INBOUND_PROVIDERS);
         $this->app->bind(InboundEmailProvider::class, fn (Application $app): InboundEmailProvider => $app->make(InboundEmailProviders::class)->get(Config::string('email.inbound.provider')));
     }

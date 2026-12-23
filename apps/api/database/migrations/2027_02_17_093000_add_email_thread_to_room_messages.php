@@ -1,0 +1,28 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Vlákno příchozího e-mailu (#242): hlavička `Message-ID` e-mailu zákazníka a jeho `References`. Odpověď na tu zprávu
+ * je ponese v `In-Reply-To` a `References`, ať ji poštovní klient zařadí do téhož vlákna. Předmět e-mailu zákazníka jde
+ * do stávajícího sloupce `subject`. Jiné kanály a odchozí zprávy je nemají. Před pilotem nejsou data.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('room_messages', function (Blueprint $table): void {
+            $table->string('email_message_id', 255)->nullable();
+            $table->text('email_references')->nullable();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('room_messages', function (Blueprint $table): void {
+            $table->dropColumn(['email_message_id', 'email_references']);
+        });
+    }
+};

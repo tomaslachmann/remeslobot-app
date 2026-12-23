@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Channels\Email\Subject\Writer\SubjectWriter;
+use App\Domain\Rooms\Channels\Email\Thread\EmailThread;
 use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Outbound\Actions\RecordSubject;
 use App\Domain\Rooms\Outbound\TemplateSubjects\TemplateSubjects;
@@ -22,16 +23,16 @@ use Throwable;
  *
  * 1. předmět uložený u zprávy: další pokus odejde se stejným;
  * 2. šablona s vlastním předmětem ({@see TemplateSubjects}), bez modelu;
- * 3. shrnutí textu zprávy od modelu ({@see SubjectWriter}; ne v úsporném režimu), u každé zprávy znovu (zakladatel 14. 12.:
+ * 3. odpověď na e-mail zákazníka: „Re: {jeho předmět}“ ({@see EmailThread::subject()}, #242), bez modelu, ať odpověď
+ *    zůstane v jeho vlákně; věcný je tím, že ho napsal zákazník sám;
+ * 4. shrnutí textu zprávy od modelu ({@see SubjectWriter}; ne v úsporném režimu), u každé zprávy znovu (zakladatel 14. 12.:
  *    „Vždy nový věcný předmět“), i u další zprávy v téže místnosti;
- * 4. bez modelu (zakladatel 14. 12.: „Zakázka, jinak název firmy“): název jediné otevřené zakázky příjemce
+ * 5. bez modelu (zakladatel 14. 12.: „Zakázka, jinak název firmy“): název jediné otevřené zakázky příjemce
  *    ({@see CustomerJobs::open()}), jinak název firmy, jinak {@see self::FALLBACK}.
  *
  * Předmět se uloží u zprávy (`room_messages.subject`, akce {@see RecordSubject}) dřív, než e-mail odejde. Výjimka při tvorbě
  * nebo zápisu předmětu e-mail nezdrží: odejde s předmětem bez modelu. Hlavička je jeden řádek: řídicí a formátovací znaky
  * (zalomení, obrácení směru, nulová šířka) se změní na mezeru a délka má strop {@see self::MAX_LENGTH}.
- *
- * TODO(#242): odpověď na příchozí e-mail zákazníka dostane „Re: {jeho předmět}“ a vlákno (Message-ID, Reply-To).
  */
 final readonly class EmailSubject
 {
@@ -97,7 +98,9 @@ final readonly class EmailSubject
             return CompanyContext::run($message->company_id, fn (): string => $template->of($message));
         }
 
-        return $this->written($message) ?? $this->fallback($message->company_id, $personId);
+        return EmailThread::of($message->company_id, $message->id)?->subject()
+            ?? $this->written($message)
+            ?? $this->fallback($message->company_id, $personId);
     }
 
     /** Předmět od modelu z uloženého textu (odkaz jen jako zástupné místo, ne adresa s tokenem). */

@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Domain\Email\Inbound\Attachments;
+
+use App\Domain\Actions\Actor;
+use App\Domain\Email\Inbound\InboundEmail;
+use App\Domain\Files\FileRejected;
+use App\Domain\Files\Files;
+use App\Domain\Files\StoredFiles;
+use App\Domain\Files\Subjects\Message\MessageSubject;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+
+/**
+ * Přílohy příchozího e-mailu (#242) jdou jedinou cestou: jako příchozí soubor zprávy přes úložiště souborů
+ * ({@see Files::storeIncoming()}). Tím projdou výčtem povolených typů a velikostí (typ se pozná z obsahu, ne z toho,
+ * co tvrdí odesílatel) a čekají na kontrolu virů; dokud není soubor čistý, nikdo ho nepřečte a mezi soubory zakázky
+ * není. Jinou cestou, třeba rovnou k zakázce nebo člověku, se příloha od cizího odesílatele neuloží.
+ *
+ * Opakované doručení téhož e-mailu nic nezdvojí: zpráva, která přílohy má, se přeskočí, a stejný obsah u téže zprávy je
+ * vždy týž soubor a táž příloha. Příloha,
+ * kterou úložiště odmítne (nepovolený typ, příliš velká), se vynechá a zpráva zůstane; do logu jde jen kód důvodu.
+ * Jen během noční údržby kontroly virů má poskytovatel doručení zopakovat: zpráva už v místnosti je a opakování
+ * přílohy doplní.
+ */
+final readonly class InboundAttachments
+{
+    /** Nejvíc příloh z jednoho e-mailu; další se vynechají. */
+    public const int MAX_PER_EMAIL = 10;
+
+    public function __construct(private Files $files, private MessageSubject $subject) {}
+
+    /**
+     * Uloží přílohy e-mailu ke zprávě `$messageId` firmy `$companyId`.
+     *
+     * @param  array<string, string>  $trace  kontext logu bez osobních údajů
+     * @return bool `false`, když některá příloha čeká na konec údržby a poskytovatel má e-mail doručit znovu
+     */
+    public function store(string $companyId, string $messageId, InboundEmail $email, array $trace): bool
+    {
+        // Opakované doručení zprávy, která přílohy už má, nic nedělá: ani další záznamy příkazů.
+        if (CompanyContext::run($companyId, fn (): bool => StoredFiles::attachedTo([$messageId]) !== [])) {
+            return true;
+        }
+        if (count($email->attachments) > self::MAX_PER_EMAIL) {
+            Log::warning('Příchozí e-mail má víc příloh, než se přijímá; další se vynechaly.', [...$trace, 'attachments' => count($email->attachments)]);
+        }
+        $actor = Actor::system($companyId);
+        $complete = true;
+        foreach (array_slice($email->attachments, 0, self::MAX_PER_EMAIL) as $content) {
+            $stream = self::stream($content);
+            try {
+                $fileId = $this->files->storeIncoming($actor, $stream, $this->subject->name(), $messageId, InboundAttachmentRetention::NAME);
+                $this->files->attach($actor, $messageId, $fileId);
+            } catch (FileRejected $rejection) {
+                $complete = $complete && $rejection->reasonCode !== FileRejected::MAINTENANCE;
+                Log::warning('Příloha příchozího e-mailu se nepřijala.', [...$trace, 'code' => $rejection->reasonCode]);
+            } finally {
+                fclose($stream);
+            }
+        }
+
+        return $complete;
+    }
+
+    /** @return resource */
+    private static function stream(string $content): mixed
+    {
+        $stream = fopen('php://temp', 'w+b');
+        if ($stream === false) {
+            throw new RuntimeException('Dočasný stream nelze vytvořit.');
+        }
+        fwrite($stream, $content);
+        rewind($stream);
+
+        return $stream;
+    }
+}

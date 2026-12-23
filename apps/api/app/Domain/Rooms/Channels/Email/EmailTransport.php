@@ -4,9 +4,11 @@ namespace App\Domain\Rooms\Channels\Email;
 
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\EmailMessage;
+use App\Domain\Email\Inbound\AssistantAddresses;
 use App\Domain\People\Identifiers\PreferredIdentifier;
 use App\Domain\People\Person;
 use App\Domain\Rooms\Channels\DispatchResult;
+use App\Domain\Rooms\Channels\Email\Thread\EmailThread;
 use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\Channels\Transport;
@@ -30,12 +32,16 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see EmailAttachments}, #2036); když PDF není, e-mail odejde jen s odkazem v textu. Obrázek do těla (platební QR
  * faktury) vloží stejně jen šablona, která ho má ({@see EmailImages}, #1595).
  *
+ * Odpověď zákazníka má přijít zpátky do místnosti: e-mail nese adresu parťáka firmy jako `Reply-To`, když příjem
+ * e-mailu v tomto prostředí běží ({@see AssistantAddresses::replyTo()}), a odpověď na e-mail zákazníka hlavičky jeho
+ * vlákna ({@see EmailThread}, #242).
+ *
  * Výsledek ovladače se převezme beze změny. Dohledání vrací „pořád se neví“: SES stav zprávy dohledat neumí, rozhodne
  * událost od poskytovatele (`SesStatusReceipts`, #1594), nebo po třech dohledáních řemeslník (#36).
  */
 final readonly class EmailTransport implements Transport
 {
-    public function __construct(private EmailDriver $driver, private EmailChannel $channel, private EmailSubject $subject, private EmailAttachments $attachments, private EmailImages $images) {}
+    public function __construct(private EmailDriver $driver, private EmailChannel $channel, private EmailSubject $subject, private EmailAttachments $attachments, private EmailImages $images, private AssistantAddresses $addresses) {}
 
     public function name(): string
     {
@@ -49,7 +55,12 @@ final readonly class EmailTransport implements Transport
             return DispatchResult::failed($route);
         }
 
-        return $this->driver->send(new EmailMessage($message->companyId, $route[0], $route[1], $this->subject->of($message), $message->body, $message->reference, $this->attachments->of($message), $this->images->of($message)));
+        return $this->driver->send(new EmailMessage(
+            $message->companyId, $route[0], $route[1], $this->subject->of($message), $message->body, $message->reference,
+            $this->attachments->of($message), $this->images->of($message),
+            replyTo: $this->addresses->replyTo($message->companyId),
+            headers: EmailThread::of($message->companyId, $message->messageId)?->headers() ?? [],
+        ));
     }
 
     public function lookup(OutgoingMessage $message): DispatchResult

@@ -12,8 +12,10 @@ use App\Domain\Documents\Rendering\RenderDocumentPdf;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\BuildExport;
+use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\Exports\Kinds\AccountantPack\CsvFile;
+use App\Domain\Exports\Messages\PackGaps;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\People\Actions\ErasePerson;
@@ -307,6 +309,7 @@ it('neúplný doklad se zabalí s tím, co má, tabulka řekne, co chybí, a v d
     $october = ($this->pack)('2026-10-01', render: false);
     $notice = ($this->notice)();
     $recorded = packedItems($this->company, $this->export);
+    $gaps = CompanyContext::run($this->company->id, fn () => PackGaps::of(CompanyExport::query()->findOrFail($this->export)));
     $this->travelTo('2026-11-02 06:00:00');
     ($this->spoken)('2026-11-02', 'Parkovné');
     $this->travelTo('2026-12-01 06:00:00');
@@ -314,6 +317,7 @@ it('neúplný doklad se zabalí s tím, co má, tabulka řekne, co chybí, a v d
     $row = packRows($october['vydane-doklady.csv'])[0];
     expect([$row[0], $row[1], $row[9]])->toBe(['2026000001', '05.10.2026', 'chybí '.implode(', ', $missing)])
         ->and($recorded)->toBe([['document', $invoice, $missing]])
+        ->and($gaps)->toBe(['doklad 2026000001: chybí '.implode(', ', $missing)])
         ->and(array_values(array_filter(array_keys($october), fn (string $name) => str_starts_with($name, 'doklady/'))))->toBe($files)
         ->and($notice)->toContain('Něco se do něj nedostalo')
         ->and(packedDocuments(($this->pack)('2026-11-01', render: $damage === null)))->toBe([])

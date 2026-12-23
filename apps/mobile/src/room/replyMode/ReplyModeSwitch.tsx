@@ -37,11 +37,12 @@ function useKeyboardShown(): boolean {
 }
 
 /**
- * „Mluvím jen já“ v místnosti (30d, #184): přepínač přes celou šířku, který je vidět pořád, a pod zapnutým
+ * „Mluvím jen já“ v místnosti (30d, #184): přepínač přes celou šířku, ve vypnutém i zapnutém stavu, a pod zapnutým
  * věta, co to znamená (v návrhu pruh se „Zrušit“; vypnutý stav návrh nekreslí, proto jeden přepínač pro oba).
  * Během přepínání je neaktivní a čtečka řekne proč; neúspěch je věta nad ním a režim zůstává.
  * Po dobu psaní s klávesnicí se věta schová, ať při velkém písmu nevytlačí pole pro zprávu pod klávesnici (zkouška
- * v simulátoru a pokyn zakladatele 23. 12. 2026); přepínač a jeho stav jsou vidět dál.
+ * v simulátoru a pokyn zakladatele 23. 12. 2026); přepínač zůstává. Při největším písmu ho ale s klávesnicí posuvný
+ * blok nad historií (`RoomView`) odsune z dohledu a dá se k němu odrolovat.
  */
 export function ReplyModeSwitch({ replyMode }: { replyMode: ReplyModeState }) {
   const assistant = useAssistant();

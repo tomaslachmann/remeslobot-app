@@ -45,6 +45,16 @@ final readonly class FollowUpAppointments
         return $ids === [] ? [] : Appointment::query()->whereKey($ids)->where('state', AppointmentState::AwaitingCustomer->value)->pluck('id')->all();
     }
 
+    /** Podržení, které navazující tah přesouvá: karta odkazuje na jediný termín a ten pořád čeká na řemeslníka; jinak `null`. */
+    public function movedHold(AssistantTurn $turn): ?Appointment
+    {
+        $ids = $this->of($turn);
+
+        return count($ids) === 1
+            ? Appointment::query()->whereKey($ids[0])->where('state', AppointmentState::AwaitingTradesman->value)->first()
+            : null;
+    }
+
     /**
      * Termín a čas, který řemeslník na kartě tahu potvrdil tlačítkem ({@see ConfirmsOfferedTime}), když se příkaz karty
      * provedl a termín z karty teď čeká na zákazníka tahu (review #1389 S3); jinak `null`. Jestli má termín pořád

@@ -222,8 +222,8 @@ _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
 
 **Záznam o výmazu**:
-Trvalá stopa, že se údaje člověka vymazaly: jen ID firmy a člověka a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
-_Kód_: `erasure_ledger`, ErasureLedger, RepeatErasures
+Trvalá stopa, že se údaje člověka nebo celý účet s firmou vymazaly: jen ID a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
+_Kód_: `erasure_ledger`, `account_erasures`, ErasureLedger, AccountErasure, RepeatErasures
 _Avoid_: deník výmazů (deník je Bářin), log
 
 **Zákazník**:
@@ -320,7 +320,7 @@ _Kód_: JobSource
 _Kód_: JobAssignment
 
 **Termín**:
-Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín, který řemeslník se zákazníkem domluvil mimo aplikaci (po telefonu, osobně), zapíše on, nebo parťák na jeho pokyn, rovnou jako domluvený a zákazník potvrzení nedostane. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; u termínu čekajícího na zákazníka dostane zákazník jednu připomínku a po lhůtě rozhodne dohoda o termínech: buď ho parťák uvolní a dá řemeslníkovi vědět, nebo se ho zeptá, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (nejpozději do začátku termínu); pak se termín uvolní sám a řemeslník dostane oznámení. Termín čekající na zákazníka se začátkem vždy uvolní a řemeslník dostane oznámení. O každé změně termínu, kterou neudělal řemeslník ani parťák (krok zákazníka, uvolnění po lhůtě), dostane řemeslník oznámení: dá mu ho myšlení parťáka; kód ho založí jen za podnět, který stráž zahodí (úsporný režim) nebo sloučí do porady (tvrdý strop útraty, denní strop tahů), #231.
+Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín, který řemeslník se zákazníkem domluvil mimo aplikaci (po telefonu, osobně), zapíše on, nebo parťák na jeho pokyn, rovnou jako domluvený a zákazník potvrzení nedostane. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; u termínu čekajícího na zákazníka dostane zákazník jednu připomínku a po lhůtě rozhodne dohoda o termínech: buď ho parťák uvolní a dá řemeslníkovi vědět, nebo se ho zeptá, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (podle stejné definice, viz Lhůta na potvrzení); pak se termín uvolní sám a řemeslník dostane oznámení. Termín čekající na zákazníka se začátkem vždy uvolní a řemeslník dostane oznámení; nepotvrzený přesun se uvolní už začátkem původního termínu, bez otázky, a původní termín platí dál. O každé změně termínu, kterou neudělal řemeslník ani parťák (krok zákazníka, uvolnění po lhůtě), dostane řemeslník oznámení: dá mu ho myšlení parťáka; kód ho založí jen za podnět, který stráž zahodí (úsporný režim) nebo sloučí do porady (tvrdý strop útraty, denní strop tahů), #231.
 _Kód_: Appointment
 _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
 
@@ -339,7 +339,7 @@ _Kód_: `CollisionSide`, `HeldSide`, `OfferedSide`
 _Avoid_: role termínu, typ termínu
 
 **Lhůta na potvrzení**:
-Do kdy druhá strana (řemeslník, nebo zákazník) potvrdí termín, který na ni čeká: 12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale 18:00 den před termínem. Parťák i zákazník přes odkaz nabízejí a drží jen čas, do jehož lhůty zbývají víc než dvě hodiny rezervy, aby měl řemeslník na potvrzení čas: dnešní nikdy, zítřejší jen do 16:00, pak až pozítří; na tom, jestli ho parťák zákazníkovi už nabídl, nezáleží. Stejná mez platí i pro jiný čas, který navrhne parťák nebo zákazník při přesunu. Když se čas už nestihne ověřit, parťák to zákazníkovi řekne a nabídne jiný. Stejná mez platí i pro termín, který parťák s povolenou oblastí rovnou domluví. Dřívější čas domluví jen řemeslník: když ho nabídne zákazníkovi a do 18:00 den před termínem už víc než dvě hodiny nezbývají, platí 12:00 dalšího pracovního dne, nejpozději začátek termínu.
+Do kdy druhá strana (řemeslník, nebo zákazník) potvrdí termín, který na ni čeká: 12:00 dalšího pracovního dne firmy od chvíle, kdy termín začal čekat (pátek večer → pondělí 12:00, svátek se přeskočí), nejpozději ale 18:00 den před termínem. Parťák i zákazník přes odkaz nabízejí a drží jen čas, do jehož lhůty zbývají víc než dvě hodiny rezervy, aby měl řemeslník na potvrzení čas: dnešní nikdy, zítřejší jen do 16:00, pak až pozítří; na tom, jestli ho parťák zákazníkovi už nabídl, nezáleží. Stejná mez platí i pro jiný čas, který navrhne parťák nebo zákazník při přesunu. Když se čas už nestihne ověřit, parťák to zákazníkovi řekne a nabídne jiný. Stejná mez platí i pro termín, který parťák s povolenou oblastí rovnou domluví. Dřívější čas domluví jen řemeslník: když ho nabídne zákazníkovi a do 18:00 den před termínem už víc než dvě hodiny nezbývají, platí 12:00 dalšího pracovního dne, nejpozději začátek termínu. Přesun domluveného termínu má lhůtu nejpozději do začátku původního termínu. Stejně se počítá i jediné prodloužení po odpovědi „Ještě počkat“, od chvíle odpovědi.
 _Kód_: HoldDeadline, `appointments.hold_expires_at`
 
 **Přesun termínu**:
@@ -524,7 +524,7 @@ Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje o zaokrouhlen�
 _Kód_: PaymentMethod (`cash`, `cashless`)
 
 **QR platba**:
-Platební údaje vystaveného dokladu v QR kódu formátu SPD 1.0 (ČBA): účet dodavatele, částka k úhradě, splatnost, variabilní symbol a číslo dokladu jako zpráva. Vzniká jednou funkcí pro PDF i zprávu s fakturou. Hotovostní doklad ji nedostane, ani dobropis (záporná částka) (rozhodnutí zakladatele 22. 11. 2026, #271).
+Platební údaje vystaveného dokladu v QR kódu formátu SPD 1.0 (ČBA): účet dodavatele, částka k úhradě, splatnost, variabilní symbol a číslo dokladu jako zpráva. Vzniká na jednom místě pro PDF, portál, zprávu s fakturou i připomínku platby. Doklad, jeho PDF, portál a zpráva s fakturou ji nesou vždy na celou částku k úhradě; e-mail s připomínkou platby ji nese na částku, která zbývá zaplatit, se stejným variabilním symbolem (rozhodnutí zakladatele 23. 12. 2026, #1523). Hotovostní doklad ji nedostane, ani dobropis (záporná částka) (rozhodnutí zakladatele 22. 11. 2026, #271).
 _Kód_: DocumentQr, Spayd
 
 **Splatnost**:
@@ -1095,7 +1095,7 @@ _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
 **Export**:
-Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy firmy, zprávy, později soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
+Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy firmy, zprávy, PDF nabídek, nahrané soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
 _Kód_: CompanyExport, `ExportPart`
 _Avoid_: záloha, balík pro účetní (to je výběr dokladů a nákladů za měsíc), dump
 

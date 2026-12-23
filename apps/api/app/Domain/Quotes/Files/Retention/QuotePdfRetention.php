@@ -3,6 +3,7 @@
 namespace App\Domain\Quotes\Files\Retention;
 
 use App\Domain\Files\Retention\RetentionClass;
+use App\Domain\Quotes\Pdf\QuoteRenders;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -11,11 +12,9 @@ use Illuminate\Support\Facades\DB;
  * jen výmaz dat zakázky (#73, #296); jiná cesta k jeho výmazu neexistuje, takže třída sama nic nezdržuje. Odeslaná
  * verze je neměnná, ale nabídka není daňový doklad, takže se k ní neváže desetiletá lhůta dokladů.
  *
- * Soubor, na který ukazuje řádek `quote_renders`, dnes smazat nejde: řádek je neměnný a cizí klíč na soubor
- * výmaz zastaví, proto ho `Files::delete` odmítne srozumitelně jako ostatní retenční odmítnutí.
- *
- * TODO(#296): výmaz dat zakázky musí řádky `quote_renders` smazat dřív než soubor (trigger `protect_quote_render`
- * a cizí klíč), jinak PDF odeslaných nabídek zůstanou; pak tohle odmítnutí odpadne.
+ * Soubor, na který ukazuje řádek `quote_renders`, smazat nejde: drží ho cizí klíč, proto ho `Files::delete` odmítne
+ * srozumitelně jako ostatní retenční odmítnutí. Výmaz zákazníka smaže napřed řádek ({@see QuoteRenders::erase()});
+ * řádek přijaté verze zůstane a s ním i její PDF (rozhodnutí zakladatele 23. 12. 2026).
  */
 final class QuotePdfRetention implements RetentionClass
 {

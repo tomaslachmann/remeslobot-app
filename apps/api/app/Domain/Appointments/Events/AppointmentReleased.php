@@ -61,7 +61,9 @@ final class AppointmentReleased implements ChangeNotice, Cueing, LinksAggregates
         return match (EndReason::tryFrom(is_string($payload['reason'] ?? null) ? $payload['reason'] : '')) {
             EndReason::Declined => 'Zákazník nabídnutý termín odmítl.',
             EndReason::Withdrawn => 'Zákazník svou žádost o termín stáhl.',
-            EndReason::Unconfirmed => 'Zákazník termín nepotvrdil, uvolnil se.',
+            EndReason::Unconfirmed => $appointment?->reschedule === true
+                ? 'Zákazník nový čas nepotvrdil, tak se uvolnil. Platí původní termín.'
+                : 'Zákazník termín nepotvrdil, uvolnil se.',
             EndReason::Expired => $appointment?->reschedule === true
                 ? 'Žádost o přesun vypršela, platí původní termín.'
                 : 'Podržený termín se uvolnil: lhůta na potvrzení vypršela.',

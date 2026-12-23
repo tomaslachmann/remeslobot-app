@@ -82,6 +82,9 @@ const TOOL_ARGUMENTS = [
     'discard_draft' => ['document_id', 'job_id', 'name', 'person_id'],
     // Jen režim řemeslníka (#1578): zakázku z `job_id` ověří kód ve firmě tahu; osoba je její zákazník, místnost žádná, nic neodchází.
     'draft_handover_protocol' => ['job_id', 'photo_file_ids', 'reservations', 'work'],
+    // Jen režim řemeslníka (#2286): dokument z `paper_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich člověka
+    // (`name`, `person_id`) určí jistě jako `draft_quote`; osoba je zákazník dokumentu nebo zakázky, místnost žádná, nic neodchází.
+    'draft_paper' => ['blocks', 'blocks.id', 'blocks.slots', 'blocks.type', 'job_id', 'name', 'paper_id', 'person_id', 'signers', 'title'],
     // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
     // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
     'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
@@ -172,6 +175,8 @@ const TOOL_ARGUMENTS = [
     // (#1464), číslo položky jeho účtenky `lines.receipt_item` a údaj o ceně s DPH `lines.unit_price_with_vat` (#1465) čte kód
     // ve firmě tahu a nikoho neurčují.
     'propose_invoice' => ['bank_account_id', 'due_days', 'intent', 'invoice_id', 'job_id', 'lines', 'lines.cost_id', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.receipt_item', 'lines.unit', 'lines.unit_price', 'lines.unit_price_with_vat', 'lines.vat_code', 'name', 'payment_method', 'person_id', 'quote_id', 'said', 'version', 'without_job'],
+    // Jen režim řemeslníka (#1637): strop doplatku vlastní firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'propose_overage_cap' => ['overage_cap'],
     // Jen režim řemeslníka (#1113): oba lidé jsou ID nebo adresy `people/…`, které `PersonTargets::byId` čte ve firmě
     // tahu (cizí firma pod RLS nikoho neurčí, staré ID sloučeného vede na výsledného); místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a sloučí až řemeslník po schválení.
@@ -241,6 +246,8 @@ const TOOL_ARGUMENTS = [
     // Jen režim řemeslníka (#48): IČO nebo jméno firmy jde do registru firem, s firmou tahu ani místností nesouvisí.
     'search_business_register' => ['ico', 'name'],
     'search_records' => ['from', 'job_id', 'kinds', 'limit', 'person_id', 'query', 'to'],
+    // Jen režim řemeslníka (#1626): účetní ověří kód mezi lidmi s rolí účetní ve firmě tahu; zákazníka ani místnost neurčuje.
+    'send_accountant_pack' => ['month', 'person_id', 'rebuild'],
     // Jen Hlídač (#227): šablona a ID záznamů k tvrzením; místnost a zákazník jsou ze složky subjektu tahu. Odkaz na dohodu
     // (#1219) ověří kód proti dohodám, které Bára k subjektu karty dostává ve složce; místnost neurčuje.
     'send_customer_template' => ['agreement_id', 'claims', 'claims.id', 'claims.kind', 'template_id'],
@@ -301,11 +308,11 @@ function argumentPaths(array $schema, string $prefix = ''): array
 }
 
 /**
- * Nástroje dokladů bez zakázky (#1904): režim řemeslníka nebo Hlídač (zápis platby z odpovědi na kartu, #2057), místnost žádná.
- * Zákazníkem je vlastník dokladů ověřený kódem ve firmě tahu, zakázka z `job_id`, nebo bez ní člověk z `person_id`; strop dohod
- * tak platí pro zákazníka dokladu.
+ * Nástroje dokladů (#1904) a dokumentu (#2286) bez zakázky: režim řemeslníka nebo Hlídač (zápis platby z odpovědi na kartu, #2057), místnost žádná.
+ * Zákazníkem je vlastník dokladů ověřený kódem ve firmě tahu, zakázka z `job_id`, nebo bez ní člověk z `person_id`
+ * (`draft_paper` i jistě určený člověk z `name`); strop dohod tak platí pro zákazníka dokladu.
  */
-const DOCUMENT_OWNER_TOOLS = ['propose_credit_note', 'record_payment', 'record_payment_on_answer'];
+const DOCUMENT_OWNER_TOOLS = ['draft_paper', 'propose_credit_note', 'record_payment', 'record_payment_on_answer'];
 
 function roomTurn(Company $company, string $room): AssistantTurn
 {

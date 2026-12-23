@@ -39,6 +39,18 @@ final readonly class DayNeighbours
     }
 
     /**
+     * Podržení zákazníka `$personId`, která čekají na řemeslníka, každé se svým původním termínem. V tahu, kde Bára jedno
+     * z nich přesouvá, se od něj ani k němu nepojede (`list_free_slots`, `suggest_other_time`), jinak soused je.
+     *
+     * @return list<list<string>>
+     */
+    public static function ownHolds(?string $personId): array
+    {
+        return $personId === null || ! Str::isUuid($personId) ? [] : array_values(Appointment::query()->where('state', AppointmentState::AwaitingTradesman->value)
+            ->whereIn('job_id', Job::query()->where('customer_person_id', $personId)->select('id'))->get()->map(fn (Appointment $hold): array => $hold->ownTimeIds())->all());
+    }
+
+    /**
      * @param  list<TimeRange>  $windows  v pořadí začátku
      * @param  list<string>  $except  termíny, které nejsou sousedé ({@see self::ownOffers()})
      * @return list<WindowLegs> pro každé okno ve stejném pořadí

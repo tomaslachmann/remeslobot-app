@@ -2,11 +2,15 @@
 
 namespace App\Domain\Quotes\Pdf;
 
+use App\Domain\Jobs\JobCustomer;
+use App\Domain\Quotes\PersonErasure\QuotesErasureStep;
+use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteRevision;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Čtení záznamů renderu PDF odeslaných verzí nabídky (#2008; vzor `RenderedHandoverPdf::ready()`): jediné místo,
- * které zná tabulku `quote_renders` mimo zápis akcí. Volá se v kontextu firmy.
+ * Záznamy renderu PDF odeslaných verzí nabídky (#2008; vzor `RenderedHandoverPdf::ready()`): jediné místo, které zná
+ * tabulku `quote_renders` mimo zápis akcí. Volá se v kontextu firmy.
  */
 final class QuoteRenders
 {
@@ -14,5 +18,28 @@ final class QuoteRenders
     public static function exists(string $revisionId): bool
     {
         return DB::table('quote_renders')->where('revision_id', $revisionId)->exists();
+    }
+
+    /**
+     * Smaže záznamy PDF nabídek zakázek `$jobIds` pro výmaz jejich zákazníka ({@see QuotesErasureStep}); soubory pak
+     * smaže krok souborů. PDF verze, kterou zákazník přijal, zůstane jako doklad o dohodě a databáze ho smazat nedá.
+     * Nabídky zamkne, takže zápis renderu, který právě běží, doběhne a jeho PDF zmizí taky.
+     *
+     * @param  list<string>  $jobIds
+     */
+    public static function erase(array $jobIds): void
+    {
+        $quotes = Quote::query()->whereIn('job_id', $jobIds)->orderBy('id')->lock('for no key update')->get(['id', 'accepted_revision_id']);
+        $revisions = QuoteRevision::query()->whereIn('quote_id', $quotes->modelKeys())
+            ->whereNotIn('id', $quotes->pluck('accepted_revision_id')->filter()->all())->select('id');
+        DB::table('quote_renders')->whereIn('revision_id', $revisions)->delete();
+    }
+
+    /** Smazal výmaz zákazníka PDF téhle verze, takže už vzniknout nesmí? */
+    public static function erased(QuoteRevision $revision): bool
+    {
+        $quote = Quote::query()->findOrFail($revision->quote_id);
+
+        return $quote->accepted_revision_id !== $revision->id && JobCustomer::erased($quote->job_id);
     }
 }

@@ -22,6 +22,9 @@ use Symfony\Component\Process\Process;
  * systémová ani vestavěná v Typstu se nepoužijí, takže vzhled ani bajty nezávisí na stroji. Čas
  * vzniku jde z {@see PdfSource::$createdAt} (`--creation-timestamp`); bez něj by Typst vzal
  * aktuální čas a stejný doklad by dal pokaždé jiné PDF.
+ *
+ * Znaky, které písma mají, dostane šablona v `characters.txt` ({@see FontCoverage}); ostatní v textu dat nahradí
+ * `document/parts/printable.typ`, protože by kvůli nim PDF nevzniklo.
  */
 final class TypstRenderer implements PdfRenderer
 {
@@ -51,6 +54,7 @@ final class TypstRenderer implements PdfRenderer
                 throw new RenderFailed('Data PDF nejdou zapsat jako JSON.');
             }
             $this->files->put($root.'/data.json', $data);
+            $this->files->put($root.'/characters.txt', FontCoverage::characterClass(Config::string('documents.pdf.typst.fonts')));
             foreach ($source->attachments as $name => $contents) {
                 $this->files->put($root.'/attachments/'.$name, $contents);
             }

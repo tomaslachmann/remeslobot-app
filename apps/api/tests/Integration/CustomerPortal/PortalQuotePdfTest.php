@@ -170,7 +170,7 @@ it('výmaz dat zakázky: soubor třídy quote bez renderu jde smazat, soubor s r
 
     expect(CompanyContext::run($company, fn () => DB::table('files')->where('id', $file)->exists()))->toBeFalse();
 
-    // Skutečný render: řádek `quote_renders` je neměnný a drží soubor, výmaz zakázky ho bude muset řešit (TODO(#296)).
+    // Skutečný render: řádek `quote_renders` drží soubor; výmaz zákazníka smaže napřed řádek (`ErasePersonQuotePdfTest`).
     ($this->render)(($this->send)($this->quote));
     $rendered = CompanyContext::run($company, fn () => DB::table('quote_renders')->value('file_id'));
 

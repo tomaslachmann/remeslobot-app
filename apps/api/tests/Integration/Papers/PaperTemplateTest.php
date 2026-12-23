@@ -45,7 +45,7 @@ it('každý druh bloku má svou šablonu a vytiskne se v pořadí, i se stranami
     $text = Poppler::flat(Poppler::text($pdf));
     $position = 0;
     foreach (['Záruční list', 'ZHOTOVITEL', 'Rozsah záruky', 'Obklad', 'Na práci je záruka 24 měsíců.', 'Platí od předání.', '• obklad', '• spáry',
-        '1. nahlásit vadu', '2. domluvit termín', 'MATERIÁL', 'Dlažba', '12 m²', 'Lepidlo', 'Fotku č. 2', 'PODPIS ZHOTOVITELE'] as $expected) {
+        '1. nahlásit vadu', '2. domluvit termín', 'Materiál', 'Dlažba', '12 m²', 'Lepidlo', 'Fotku č. 2', 'PODPIS ZHOTOVITELE'] as $expected) {
         $found = mb_strpos($text, $expected, $position);
         expect($found)->not->toBeFalse("Chybí nebo je mimo pořadí: {$expected}");
         $position = (int) $found;
@@ -62,7 +62,7 @@ it('dlouhá tabulka jde přes strany s opakovaným záhlavím a nic z ní nezmiz
 
     $text = Poppler::flat(Poppler::text($pdf));
     expect(Poppler::pages($pdf))->toBeGreaterThan(1)
-        ->and(substr_count($text, 'MATERIÁL'))->toBe(Poppler::pages($pdf))
+        ->and(substr_count($text, 'Materiál'))->toBe(Poppler::pages($pdf))
         ->and($text)->toContain('Položka 1 ', 'Položka 60 ', 'Položka 120 ')->not->toContain('PODPIS');
 });
 

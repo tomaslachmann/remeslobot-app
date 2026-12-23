@@ -122,8 +122,7 @@ final readonly class RoomTimeline
      * Historie místnosti pro řemeslníka v aplikaci (#183): posledních `$limit` zpráv obou směrů
      * před zprávou `$beforeId` (bez ní do konce), od nejstarší; s `$jobId` jen zprávy té
      * kapitoly zakázky. Kurzor i zakázku ověří volající ({@see self::contains()}, zakázky
-     * místnosti). Na rozdíl od
-     * {@see self::before()} v ní je i nedoručená a stažená zpráva se svým stavem, ať řemeslník
+     * místnosti). Na rozdíl od {@see self::before()} v ní je i nedoručená a stažená zpráva se svým stavem, ať řemeslník
      * vidí, co k zákazníkovi nedošlo; jen zprávu, kterou sám vrátil, ne.
      *
      * @return list<RoomMessage>

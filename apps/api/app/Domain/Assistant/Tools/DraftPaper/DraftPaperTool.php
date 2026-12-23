@@ -13,7 +13,6 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobOrCustomer;
-use App\Domain\Assistant\Tools\JobPerson;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -141,11 +140,11 @@ final readonly class DraftPaperTool implements TurnTool
         return CreatePaper::class;
     }
 
-    /** Zákazník upravovaného dokumentu, jinak zákazník zakázky z `job_id`; místnost tah řemeslníka nemá. */
+    /** Zákazník upravovaného dokumentu, jinak zákazník zakázky z `job_id` nebo jistě určený člověk; místnost tah řemeslníka nemá. */
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
         return self::given($call, 'paper_id') === null
-            ? JobPerson::ofJob($call, $turn)
+            ? JobOrCustomer::customerOf($call, $turn)
             : CompanyContext::run($turn->companyId, fn (): ?string => self::paper($call)?->customer()?->id);
     }
 

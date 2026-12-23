@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Společný první krok nástrojů dokladu z věty řemeslníka (faktura `propose_invoice` #1506, nabídka `draft_quote` #1529):
@@ -36,13 +37,35 @@ final class JobOrCustomer
 
             return $jobId === null ? ToolOutcome::error($noJob) : Job::query()->findOrFail($jobId);
         }
-        $named = array_filter([$call->input['name'] ?? null, $call->input['person_id'] ?? null], fn (mixed $given) => is_string($given) && trim($given) !== '');
-        if ($named === []) {
+        if (! self::namesPerson($call)) {
             return ToolOutcome::error($noJob);
         }
         [$person, $candidates] = PersonTargets::certain($call, self::CANDIDATES);
 
         return $person ?? PersonTargets::unresolved($tool, $candidates, $afterCandidates);
+    }
+
+    /**
+     * Zákazník, kterého určí {@see of()}: zákazník zakázky z `job_id`, jinak jistý člověk; `null`, když volání neurčí
+     * nikoho. Pro {@see TurnTool::person()} nástroje, jehož akce se týká zákazníka i bez zakázky (dokument #2286): brána
+     * tak rozhodne pro téhož zákazníka, kterého pak akce ověří. Jen pro nástroje mimo režim zákazníka.
+     */
+    public static function customerOf(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        $given = $call->input['job_id'] ?? null;
+        if (is_string($given) && trim($given) !== '') {
+            return JobPerson::ofJob($call, $turn);
+        }
+
+        return self::namesPerson($call)
+            ? CompanyContext::run($turn->companyId, fn (): ?string => PersonTargets::certain($call, self::CANDIDATES)[0]?->id)
+            : null;
+    }
+
+    /** Nese volání jméno nebo `person_id`? */
+    private static function namesPerson(ToolCall $call): bool
+    {
+        return array_filter([$call->input['name'] ?? null, $call->input['person_id'] ?? null], fn (mixed $given) => is_string($given) && trim($given) !== '') !== [];
     }
 
     /**

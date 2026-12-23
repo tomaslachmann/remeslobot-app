@@ -99,7 +99,7 @@ final readonly class TradesmanStops
     /**
      * Čím je zákazník místnosti `$room` v tahu už obsloužený z jiného volání `write_customer`: odchozí zprávy přijaly
      * zprávu ({@see self::HANDED_MESSAGE}), nebo vznikla karta se zprávou do ní, která čeká na souhlas
-     * ({@see self::HANDED_CARD}, #2072); jinak `null`. Karta se zněním z jiného nástroje (`draft_customer_message`) se
+     * ({@see self::HANDED_CARD}, #2072); jinak `null`. Karta se zprávou z jiného nástroje se
      * nepočítá.
      */
     public function handedTo(ToolRun $run, string $room): ?string

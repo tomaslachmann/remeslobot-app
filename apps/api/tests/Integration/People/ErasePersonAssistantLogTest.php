@@ -1,11 +1,17 @@
 <?php
 
+use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\PersonErasure\EraseTurnLog;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Erasure\ErasureStep;
+use App\Domain\People\Erasure\ErasureSteps;
+use App\Domain\People\Person;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Room;
@@ -26,7 +32,8 @@ use Tests\Support\People;
 use Tests\Support\Proposals;
 
 /*
- * Výmaz člověka a deník parťáka (#298, díl 1; tabulku schválil zakladatel 5. 11. 2026). Tahy běží celé se slepým fakem,
+ * Výmaz člověka a deník parťáka (#298, díl 1; tabulku schválil zakladatel 5. 11. 2026). Deník maže po potvrzeném výmazu
+ * job {@see EraseTurnLog}, který zařadí konzument události `person.erased`. Tahy běží celé se slepým fakem,
  * dřívější tahy s pamětí nástrojů zakládá {@see ToolMemories::recordedTurn()} přímo v databázi. Tabulky se čtou pod
  * vlastníkem schématu, mimo RLS.
  *
@@ -41,6 +48,8 @@ use Tests\Support\Proposals;
  * | tahy rozhovoru řemeslníka a jiného zákazníka | zůstanou jako kostra bez obsahu |
  * | agregát útraty `company_spend_days` | beze změny |
  * | deník a `model_calls` jiné firmy | beze změny |
+ * | vrácený výmaz (jiný krok odmítl) | deník i kurzor místnosti zůstanou, další zpráva založí tah jen nad ní |
+ * | job mazání puštěný podruhé | tahy vzniklé po výmazu nechá |
  */
 uses(CleanDatabase::class);
 
@@ -78,6 +87,17 @@ function eraseLogged(Appointments $scene): void
     $result = CompanyActions::run($scene->company, new ErasePerson($scene->customerId), actor: $scene->tradesman());
 
     expect($result->ok())->toBeTrue($result->reason ?? '')->and($result->data['erased'])->toBeTrue();
+    eraseLogJobs();
+}
+
+/** Doběhne log událostí a pustí joby mazání deníku, které konzument zařadil. Vrátí, kolik jich bylo. */
+function eraseLogJobs(): int
+{
+    Turns::drainEvents();
+    $jobs = Queue::pushed(EraseTurnLog::class);
+    $jobs->each(fn (EraseTurnLog $job) => app()->call([$job, 'handle']));
+
+    return $jobs->count();
 }
 
 it('po výmazu nezbyde v deníku nic o člověku: tahy jeho místnosti a zakázky, paměť nástrojů a volání modelu firmy jsou pryč', function () {
@@ -182,6 +202,56 @@ it('nechá záznamy volání, ze kterých čte cizí tah, který právě běží
     expect(array_column(logRows('assistant_turns', $company), 'id'))->toBe([$running])
         ->and(array_column(logRows('model_calls', $company), 'id'))->toBe([$step['model_call_id']])
         ->and(logMentions('model_calls', $company))->toBe(0);
+});
+
+it('vrácený výmaz deník nechá: zákazník nepřijde o kurzor místnosti a další zpráva založí tah jen nad ní', function () {
+    $scene = $this->scene;
+    $company = $scene->company->id;
+    ToolMemories::customerSays($scene->company, ERASED_PHONE, 'Tady Horáková z Lipové 12, kape mi kohout.');
+    Turns::repairInserts();
+    $before = [logRows('assistant_turns', $company), logRows('assistant_turn_steps', $company), logRows('model_calls', $company), logRows('assistant_tool_records', $company)];
+    $refusing = new class implements ErasureStep
+    {
+        public function name(): string
+        {
+            return 'refusing';
+        }
+
+        public function erase(ActionContext $context, Person $person, array $personIds): void
+        {
+            throw new Rejection('erasure_refused', 'Krok výmazu odmítl.');
+        }
+    };
+    app()->instance(ErasureSteps::class, new ErasureSteps([$refusing]));
+
+    $result = CompanyActions::run($scene->company, new ErasePerson($scene->customerId), actor: $scene->tradesman());
+
+    expect($result->rejectionCode(''))->toBe('erasure_refused')
+        ->and(eraseLogJobs())->toBe(0)
+        ->and([logRows('assistant_turns', $company), logRows('assistant_turn_steps', $company), logRows('model_calls', $company), logRows('assistant_tool_records', $company)])->toEqual($before);
+
+    ToolMemories::customerSays($scene->company, ERASED_PHONE, 'A ještě: přijeďte prosím až odpoledne.');
+    $turns = collect(logRows('assistant_turns', $company))->where('subject_id', $this->room)->sortBy('id')->values();
+    expect($turns)->toHaveCount(2)
+        ->and($turns[1]->after_input_id)->toBe($turns[0]->last_input_id);
+});
+
+it('job mazání puštěný podruhé nesmaže tahy, které vznikly po výmazu', function () {
+    $scene = $this->scene;
+    $company = $scene->company->id;
+    $other = $scene->otherCustomer();
+    ToolMemories::customerSays($scene->company, ERASED_PHONE, 'Tady Horáková z Lipové 12, kape mi kohout.');
+    ToolMemories::customerSays($scene->company, '602111222', 'Dobrý den, kdy přijedete?');
+    eraseLogged($scene);
+    ToolMemories::say($scene, 'Co mám zítra?');
+    Turns::repairInserts();
+    $after = [logRows('assistant_turns', $company), logRows('assistant_turn_steps', $company)];
+
+    app()->call([new EraseTurnLog($company, $scene->customerId), 'handle']);
+
+    expect([logRows('assistant_turns', $company), logRows('assistant_turn_steps', $company)])->toEqual($after)
+        ->and($after[0])->toHaveCount(2)
+        ->and($other->customerId)->not->toBe($scene->customerId);
 });
 
 it('opakovaný výmaz už nic nemaže: deník, který vznikl po něm, zůstane', function () {

@@ -28,4 +28,12 @@ interface PaymentGateway extends Named
      *                                  odešly, takže to musí vidět člověk
      */
     public function periodPayment(string $body): ?PeriodPayment;
+
+    /**
+     * Neprošlá platba období z těla webhooku s ověřeným podpisem (#320); `null`, když webhook neprošlou
+     * platbou období není.
+     *
+     * @throws UnexpectedValueException když platba neprošla, ale z těla ji přečíst nejde
+     */
+    public function failedPayment(string $body): ?FailedPayment;
 }

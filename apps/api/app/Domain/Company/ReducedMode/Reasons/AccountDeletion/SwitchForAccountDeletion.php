@@ -21,10 +21,6 @@ use RuntimeException;
  * bez změny nic nezapíše, takže opakování nevadí. Stav se po přepnutí ověří znovu: obnovení, které padlo mezi čtení
  * a přepnutí, by jinak firmu nechalo v úsporném režimu bez cesty ven.
  *
- * TODO(#320): firma drží jediný důvod úsporného režimu. Žádost o smazání přepíše `payment_failed` a obnovení pak pustí
- * nezaplacenou firmu naplno; platba přijatá během lhůty zase firmu pustí z úsporného režimu, i když účty ke smazání zůstávají.
- * Důvody mají být množina a režim skončit, až nezbude žádný ({@see SwitchReducedMode}).
- *
  * TODO(#582): až půjde pozvat kolegu, přepočítat i při přijetí pozvání (`MemberAccepted`).
  */
 final readonly class SwitchForAccountDeletion implements ShouldQueue

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
  * UNIQUE na zdroj drží idempotenci: tatáž událost, časovač nebo „podívej se znovu“ založí jeden
  * podnět. `subject_id` je ID místnosti, zakázky nebo firmy podle druhu, proto bez cizího klíče.
  *
- * TODO(#298): výmaz a retence podnětů.
+ * Výmaz člověka maže podněty nad jeho subjekty (krok `assistant_thinking`, #298). TODO(#298): retence podnětů.
  */
 return new class extends Migration
 {

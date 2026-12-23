@@ -98,7 +98,7 @@ it('shrnutí ukládá jen systém, ne řemeslník ani parťák', function (strin
     $me = Proposals::tradesman($company);
     $actors = ['řemeslník' => Actor::tradesman($company->id, $me), 'parťák' => Actor::assistantFor($company->id, $me)];
 
-    $result = UserContext::run($me, fn () => app(Actions::class)->run($actors[$actor], new KeepConversationSummary($me, 1, 20, 'Řešili jste dlažbu.', null, null)));
+    $result = UserContext::run($me, fn () => app(Actions::class)->run($actors[$actor], new KeepConversationSummary($me, 1, 20, 'Řešili jste dlažbu.', null, null, 0)));
 
     expect($result->data['code'] ?? null)->toBe('not_system')
         ->and(ConversationSummaries::visible($company->id, $me))->toBe(0);

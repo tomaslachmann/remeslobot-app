@@ -7,6 +7,8 @@ use App\Domain\Actions\PersonalInput;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
+use App\Domain\Costs\Actions\CorrectCost;
+use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\AdvanceJobStatus;
 use App\Domain\Jobs\Actions\CreateJob;
@@ -16,6 +18,7 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\People\Actions\AddPersonIdentifier;
@@ -32,6 +35,9 @@ use App\Domain\Proposals\Actions\AnswerInConversation;
 use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\RequestSignature;
+use App\Domain\Quotes\Actions\DeclineQuote;
+use App\Domain\Rules\Actions\AgreeRule;
+use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
 use Tests\Support\Arch\ActionTypes;
@@ -63,6 +69,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
         AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class,
         AddPersonIdentifier::class, CreatePerson::class, NamePerson::class, RecordPersonNameForms::class, RecordUnverifiedContact::class, RemovePersonIdentifier::class,
         ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class, CreatePaper::class, EditPaper::class,
+        AddNotebookEntry::class, AgreeRule::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, RecordCost::class,
     ];
     $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
 
@@ -73,9 +80,9 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
     }
 });
 
-arch('vstup příkazu vyprazdňuje jen záznam příkazů a modul paměti, kontaktů, zakázek a lidí a krok výmazu návrhů')
+arch('vstup příkazu vyprazdňuje jen záznam příkazů, paměť, kontakty a kroky výmazu člověka')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Proposals\PersonErasure', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
@@ -103,7 +110,7 @@ const TEXT_WITHOUT_PERSON = [
         'Rooms\Outbound\RefuseOutbound' => ['code', 'reason'],
         'Rooms\Outbound\TemplateWordings\SetTemplateWording' => ['template'],
         'Rules\AgreeRule' => ['kind', 'scopeType', 'origin'], 'Steps\RecordStep' => ['deferredCommand'],
-        'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
+        'Subscriptions\RecordFailedPayment' => ['gateway'], 'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
     ],
     'otisk, klíč, odkaz na záznam nebo verze programu' => [
         'Assistant\Modes\Watcher\Cues\RecordCue' => ['sourceRef'], 'Conversation\KeepChangeSentence' => ['fingerprint'],
@@ -128,7 +135,7 @@ const TEXT_WITHOUT_PERSON = [
         'Demo\Calendar\RecordDemoCalendar' => ['busyFrom', 'busyTo', 'absenceFirstDay', 'absenceReturnDate'],
         'Documents\RecordManualPayment' => ['toldAt'], 'Rooms\Outbound\RequeueJudgedMessage' => ['seenAt'],
         'Rooms\Outbound\Settings\SetInitiationWindow' => ['week'],
-        'Subscriptions\RecordPeriodPayment' => ['paidAt'],
+        'Subscriptions\RecordFailedPayment' => ['failedAt'], 'Subscriptions\RecordPeriodPayment' => ['paidAt'],
     ],
     'údaj firmy, jejího člena, dodavatele nebo ceníku, ne zákazníka' => [
         'Company\AddBankAccount' => ['accountNumber', 'approvedMessage'], 'Company\AddMember' => ['role'], 'Company\ChooseAssistantPair' => ['pair'],
@@ -136,7 +143,7 @@ const TEXT_WITHOUT_PERSON = [
         'Company\CreateCompany' => ['slug', 'name', 'phoneRegion'], 'Company\RemoveBankAccount' => ['approvedMessage'], 'Company\RenameCompany' => ['name'],
         'Company\SetDefaultBankAccount' => ['approvedMessage'], 'Company\SetHomeBase' => ['homeBase'], 'Company\SetPhoneRegion' => ['region'],
         'Company\SetPriceBasis' => ['priceBasis', 'approvedMessage'], 'Company\SetTradeAndRegion' => ['trade', 'region'],
-        'Company\SetTradesmanSalutation' => ['salutation'], 'Company\SwitchReducedMode' => ['reason', 'reasonSince', 'month'],
+        'Company\SetTradesmanSalutation' => ['salutation'], 'Company\SwitchReducedMode' => ['reason', 'reasonSince', 'month', 'to'],
         'Costs\ClarifyCost' => ['supplier'], 'Costs\RecordCost' => ['supplier'], 'Costs\RecordReceiptLines' => ['lines'],
         'PriceList\AddPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\ChangePriceListItemPrice' => ['approvedMessage'],
         'PriceList\ConfirmPriceListItem' => ['vatCode', 'approvedMessage'], 'PriceList\ConfirmPriceListItems' => ['items', 'approvedMessage'],
@@ -156,7 +163,6 @@ const TEXT_WITHOUT_PERSON = [
 const TEXT_TO_REDACT = [
     'Conversation\AppendEntry' => ['body'], 'Conversation\AttachEntryThinking' => ['thinking'], 'Conversation\KeepChangeSentence' => ['sentence'],
     'Conversation\KeepConversationSummary' => ['text'],
-    'Costs\CorrectCost' => ['description'], 'Costs\RecordCost' => ['description'],
     'Dictation\AnswerQuestion' => ['slots', 'correction', 'value'], 'Dictation\AppendSegments' => ['segments'],
     'Dictation\FinishDictation' => ['block', 'corrections', 'questions', 'remainder'], 'Dictation\RecordWindow' => ['block', 'corrections', 'remainder'],
     'Documents\IssueCreditNote' => ['corrections', 'reason', 'approvedMessage'], 'Documents\IssueDocument' => ['approvedMessage', 'expectedBuyer'],
@@ -164,14 +170,12 @@ const TEXT_TO_REDACT = [
     'Drawer\Searches\AdvanceDrawerSearch' => ['text', 'records'], 'Drawer\Searches\StartDrawerSearch' => ['question'],
     'HandoverProtocols\DraftHandoverProtocol' => ['content'], 'HandoverProtocols\EditHandoverProtocol' => ['work', 'reservations'],
     'HandoverProtocols\SignHandoverProtocol' => ['reservations'],
-    'Notebook\AddNotebookEntry' => ['list', 'text'],
     'PriceList\RecordPricePhoto' => ['reading'],
     'Proposals\AnswerSignedProposal' => ['answer'], 'Proposals\ReplaceEditedCard' => ['withdrawal', 'replacement'],
     'Proposals\SupersedeProposal' => ['replacement'], 'Proposals\WithdrawProposal' => ['withdrawal'],
-    'Quotes\CreateQuote' => ['content'], 'Quotes\DeclineQuote' => ['reason'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],
+    'Quotes\CreateQuote' => ['content'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],
     'Rooms\ReceiveMessage' => ['body', 'conversationKey', 'quarantine'], 'Rooms\SettleQuarantine' => ['quarantine', 'expected'],
     'Rooms\Outbound\QueueMessage' => ['body', 'claims'], 'Rooms\Outbound\RecordSubject' => ['subject'],
-    'Rules\AgreeRule' => ['canonicalSentence', 'params'], 'Rules\AgreeSignedRule' => ['rule', 'approvedMessage'],
     'Steps\RecordStep' => ['result'], 'Steps\UpdateStepResult' => ['changes'],
 ];
 
@@ -194,6 +198,7 @@ function carriesText(ReflectionProperty $property): bool
  * Nová akce nebo nové textové pole tenhle test shodí, dokud se nerozhodne, jestli nese osobní údaj (#1570, review
  * #2266: `OpenEnquiry` chyběla, protože seznam nositelů hlídá jen akce, které značku už mají). Akce uživatele mění jen
  * jeho vlastní účet, výmaz zákazníka se jich netýká; {@see ForgettableInput} se vyprazdňuje celá.
+ * Hlídá jen vstupy. Výsledek s osobním údajem jmenuje krok výmazu své domény (`PeopleErasureStep`), schéma ho nepozná.
  */
 test('každé textové pole vstupu akce se při výmazu rediguje, nebo je zapsané, proč ne', function () {
     $unmarked = [];

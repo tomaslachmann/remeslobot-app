@@ -113,6 +113,14 @@ final readonly class ToolMemory
         return $mode instanceof RemembersToolResults ? self::windowOf($turn, $mode, $mode->toolMemory()) : null;
     }
 
+    /** Nejdelší výsledek (znaků), který paměť režimu tahu `$turn` přehraje; režim bez paměti mez nemá. */
+    public function replayLimit(AssistantTurn $turn): int
+    {
+        $mode = app(TurnModes::class)->of($turn->mode);
+
+        return $mode instanceof RemembersToolResults ? $mode->toolMemory()->resultChars : PHP_INT_MAX;
+    }
+
     private static function windowOf(AssistantTurn $turn, RemembersToolResults $mode, ToolMemoryPolicy $policy): CarbonImmutable
     {
         $aged = $turn->startedAt->subHours($policy->maxAgeHours);

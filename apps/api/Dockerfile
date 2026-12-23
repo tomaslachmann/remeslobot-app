@@ -3,7 +3,7 @@
 # (poslední krok), aby změněný Dockerfile nepřepsal image pod starým tagem ostatním worktree.
 FROM php:8.5-cli
 
-# poppler-utils (`pdfinfo`, `pdftotext`, `pdfdetach`): testy čtou vyrenderované PDF dokladu (#1448).
+# poppler-utils: `pdftotext` čte Báře text PDF (#2284), testy čtou vyrenderované PDF dokladu (#1448).
 # xz-utils: rozbalení Typstu níž.
 # Převod nahraných obrázků na JPEG pro PDF (#1961, schválil zakladatel 12. 12. 2026): `heif-dec` z libheif-examples
 # dekóduje HEIC z iPhonu, rozšíření gd (JPEG, PNG, WebP) zmenší a zakóduje výsledek. Bez doporučených balíčků
@@ -33,6 +33,22 @@ RUN case "$TARGETARCH" in \
  && install -m 0755 "/tmp/typst-$target/typst" /usr/local/bin/typst \
  && rm -rf /tmp/typst.tar.xz "/tmp/typst-$target" \
  && typst --version | grep -qx "typst $TYPST_VERSION.*"
+
+# Pandoc čte Báře Word a Excel (#2284, závislost schválil zakladatel 23. 12. 2026): statická binárka z GitHub Releases ověřená
+# součtem z release, verze 3.14 z 12. 11. 2026. Verzi a součty čte odsud i CI, jako u Typstu.
+ARG PANDOC_VERSION=3.14
+ARG PANDOC_SHA256_AMD64=c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8
+ARG PANDOC_SHA256_ARM64=c692f3d78a415741bbbac4cdbbbe26fa7edca1f43d2301b982fbf4009cc8cf7f
+RUN case "$TARGETARCH" in \
+      amd64) sum="$PANDOC_SHA256_AMD64" ;; \
+      arm64) sum="$PANDOC_SHA256_ARM64" ;; \
+      *) echo "Pandoc pro architekturu $TARGETARCH tu není."; exit 1 ;; \
+    esac \
+ && curl -fsSL -o /tmp/pandoc.tar.gz "https://github.com/jgm/pandoc/releases/download/$PANDOC_VERSION/pandoc-$PANDOC_VERSION-linux-$TARGETARCH.tar.gz" \
+ && echo "$sum  /tmp/pandoc.tar.gz" | sha256sum -c - \
+ && tar -xzf /tmp/pandoc.tar.gz -C /usr/local/bin --strip-components=2 --no-same-owner --wildcards '*/bin/pandoc' \
+ && rm /tmp/pandoc.tar.gz \
+ && pandoc --version | grep -qx "pandoc $PANDOC_VERSION"
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

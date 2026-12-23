@@ -99,6 +99,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Zápis platby `record_payment` a její storno `reverse_payment` (#52) má jen řemeslník: platby spravuje vlastník, zákazník ani Hlídač ne.
  * Kartu zápisu platby z odpovědi řemeslníka na otázku myšlení navrhne jen Hlídač `record_payment_on_answer` (#1520); zapíše ji až souhlas řemeslníka.
  * Účtenku z fotky `read_receipt` a její upřesnění `clarify_cost` (#504) má jen řemeslník: fotku do rozhovoru posílá on; zrušení a obnovení nákladu `cancel_cost` (#1544) taky.
+ * Word, Excel a PDF od zákazníka čte `read_file` (#2284), jen v režimu řemeslník; zákazník k souborům firmy nemá přístup.
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
  * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
@@ -197,6 +198,7 @@ const MODE_TOOLS = [
         'propose_tradesman_address',
         'propose_tradesman_salutation',
         'propose_working_hours',
+        'read_file',
         'read_price_list',
         'read_receipt',
         'record_absence',

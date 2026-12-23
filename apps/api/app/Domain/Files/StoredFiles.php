@@ -5,6 +5,8 @@ namespace App\Domain\Files;
 use App\Domain\Files\Conversion\ImageConverter;
 use App\Domain\Files\Subjects\FileSubject;
 use App\Domain\Files\Subjects\FileSubjectTypes;
+use App\Domain\Rooms\MessageDirection;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
@@ -82,6 +84,44 @@ final class StoredFiles
         }
 
         return $attached;
+    }
+
+    /**
+     * Soubory, které přišly ve zprávách místnosti člověka `$personId` (#2284), od nejnovějšího, i ty, které zatím nebo
+     * vůbec číst nejdou: o tom mluví `state` ({@see ScanStatus}). Jméno souboru od odesílatele se neuchovává.
+     *
+     * @return list<array{file_id: string, type: string, received_at: string, state: string}>
+     */
+    public static function receivedFrom(string $personId, int $limit): array
+    {
+        CompanyContext::active();
+        $rows = RoomMessage::query()->toBase()->join('rooms', 'rooms.id', '=', 'room_messages.room_id')
+            ->join('attachments', 'attachments.message_id', '=', 'room_messages.id')
+            ->join('files', 'files.id', '=', 'attachments.file_id')
+            ->join('file_objects', 'file_objects.id', '=', 'files.object_id')
+            ->where('rooms.person_id', $personId)->where('room_messages.direction', MessageDirection::Inbound->value)
+            ->where('files.announced', true)
+            ->orderByDesc('room_messages.created_at')->orderByDesc('files.id')->limit($limit)
+            ->get(['files.id', 'file_objects.mime', 'room_messages.created_at', 'file_objects.scan_status']);
+        $files = [];
+        foreach ($rows as $row) {
+            if (is_string($row->id) && is_string($row->mime) && is_string($row->created_at) && is_string($row->scan_status)) {
+                $files[] = ['file_id' => $row->id, 'type' => $row->mime, 'received_at' => $row->created_at, 'state' => $row->scan_status];
+            }
+        }
+
+        return $files;
+    }
+
+    /** Jak dopadla kontrola virů souboru firmy; `null` = firma ho nemá (cizí soubor RLS nevidí). */
+    public static function scanStatusOf(string $fileId): ?ScanStatus
+    {
+        CompanyContext::active();
+        $status = Str::isUuid($fileId) ? DB::table('files')
+            ->join('file_objects', fn (JoinClause $join) => $join->on('files.object_id', '=', 'file_objects.id')->on('files.company_id', '=', 'file_objects.company_id'))
+            ->where('files.id', $fileId)->where('files.announced', true)->value('file_objects.scan_status') : null;
+
+        return is_string($status) ? ScanStatus::tryFrom($status) : null;
     }
 
     /** Třída uchování souboru firmy (kdo za soubor odpovídá, {@see Retention\RetentionClass}); `null` = firma ho nemá. */

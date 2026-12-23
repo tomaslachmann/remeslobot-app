@@ -7,6 +7,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Proposals\Types\SpokenAnswerType;
+use App\Domain\Proposals\Types\WarnsTradesman;
 use App\Domain\Push\Categories\PushCategory;
 
 /**
@@ -27,7 +28,8 @@ final readonly class QuestionPush implements PushCategory
     public function text(OpenProposal $open): string
     {
         $type = $this->types->get($open->proposal->type);
-        $text = ($type instanceof SpokenAnswerType ? $type->spokenQuestion($open->proposal) : null)
+        $text = ($type instanceof WarnsTradesman ? $type->warnedQuestion($open->proposal->payload) : null)
+            ?? ($type instanceof SpokenAnswerType ? $type->spokenQuestion($open->proposal) : null)
             ?? ($type instanceof RelayedAnswerType ? $type->plainQuestion($open->proposal) : null);
 
         return $text !== null && $text !== '' ? $text : 'Čeká na tebe otázka.';

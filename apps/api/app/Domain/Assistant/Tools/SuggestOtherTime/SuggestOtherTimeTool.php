@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\SuggestOtherTime;
 
+use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\Tool;
@@ -56,9 +57,9 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
     public const string NAME = 'suggest_other_time';
 
     /** Hodnoty `chosen_by`: čas řekl řemeslník, nebo ho vybrala Bára (i podle přání zákazníka). */
-    public const string BY_TRADESMAN = 'tradesman';
+    public const string BY_TRADESMAN = ActorKind::Tradesman->value;
 
-    public const string BY_ASSISTANT = 'assistant';
+    public const string BY_ASSISTANT = ActorKind::Assistant->value;
 
     private const string CHOSEN_BY = 'Kdo ten čas vybral. tradesman: řemeslník ho v odpovědi sám řekl, i s hodinou. '
         .'assistant: vybíráš ho ty, i když podle přání zákazníka nebo když řemeslník řekl jen den či část dne.';
@@ -76,6 +77,9 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
     public const string COLLIDES = 'Ten čas se kryje s jiným čekajícím termínem řemeslníka (podržení nebo nabídka jinému zákazníkovi). Nic se nenavrhlo; vyber jiný čas.';
 
     public const string NO_TRAVEL = 'Ten čas navrhnout nejde: v kalendáři je volno, ale řemeslník by v něm nestihl cestu k zákazníkovi nebo od něj. Zákazníkovi o cestě neříkej, nanejvýš že ten čas nevychází. Nic se nenavrhlo; vyber čas z free_slots, když tu jsou, nebo jiný volný čas z list_free_slots.';
+
+    /** Rada k odmítnutí, když čas označil za svůj, ale řemeslník v odpovědi sám něco řekl. */
+    public const string SAID_BY_TRADESMAN = 'Když tenhle čas řekl sám řemeslník, zavolej nástroj znovu s chosen_by tradesman.';
 
     public const string INVALID_TIME = 'Části času potřebují začátek a konec v ISO 8601 s posunem, začátek před koncem. Nic se nenavrhlo; oprav čas a zavolej nástroj znovu.';
 
@@ -135,8 +139,9 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
 
         // Cesta volá síť, proto až po transakci firmy.
         if (! app(ReachableTimes::class)->fits($run->turn->companyId, $appointment->worker_user_id, $parts, $appointment->job_id, $appointment->ownTimeIds())) {
-            if (! $tradesmanSpoke || ($call->input['chosen_by'] ?? null) !== self::BY_TRADESMAN) {
-                return ToolOutcome::error(self::noTravel($run->turn->companyId, $appointment, $parts[0]));
+            $his = ($call->input['chosen_by'] ?? null) === self::BY_TRADESMAN;
+            if (! $tradesmanSpoke || ! $his) {
+                return ToolOutcome::error(self::noTravel($run->turn->companyId, $appointment, $parts[0], $tradesmanSpoke ? ' '.self::SAID_BY_TRADESMAN : ''));
             }
             $content['misses_travel'] = true;
         }
@@ -145,12 +150,12 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
     }
 
     /** Odmítnutí kvůli cestě s časy, které řemeslník místo přesouvaného podržení stihne. */
-    private static function noTravel(string $companyId, Appointment $appointment, TimeRange $wanted): string
+    private static function noTravel(string $companyId, Appointment $appointment, TimeRange $wanted, string $advice): string
     {
         $slots = app(ReachableTimes::class)->insteadOf($companyId, $appointment->worker_user_id, $appointment->kind, $wanted, $appointment->job_id, $appointment->id);
         $timezone = CompanyContext::run($companyId, fn () => Company::current()->timezone);
 
-        return $slots === [] ? self::NO_TRAVEL : self::NO_TRAVEL."\n".json_encode(['free_slots' => array_map(fn (TimeRange $slot): array => IsoTimeRange::toFieldsIn($slot, $timezone), $slots)], JSON_THROW_ON_ERROR);
+        return $slots === [] ? self::NO_TRAVEL.$advice : self::NO_TRAVEL.$advice."\n".json_encode(['free_slots' => array_map(fn (TimeRange $slot): array => IsoTimeRange::toFieldsIn($slot, $timezone), $slots)], JSON_THROW_ON_ERROR);
     }
 
     /**

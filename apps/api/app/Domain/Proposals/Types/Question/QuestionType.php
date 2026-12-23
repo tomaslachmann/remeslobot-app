@@ -23,6 +23,7 @@ use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Proposals\Types\SupersedableType;
+use App\Domain\Proposals\Types\WarnsTradesman;
 
 /**
  * Otázka: potřebuje odpověď. Obsah je modul v registru {@see QuestionContents} podle
@@ -33,7 +34,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
  * ({@see AnswerCuesThinkingType}, #1178); odpověď na jinou jen tehdy, když to řekne její obsah ({@see AnswerWakesThinking}, #1522).
  */
-final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakesThinking, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, ExplainsChoice, RelayedAnswerType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakesThinking, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, ExplainsChoice, RelayedAnswerType, SpokenAnswerType, SupersedableType, WarnsTradesman
 {
     public const string NAME = 'question';
 
@@ -220,6 +221,14 @@ final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakes
         $content = $this->contents->tryOf($payload);
 
         return $content instanceof ConfirmsOfferedTime ? $content->confirmedTime($payload, $answer) : null;
+    }
+
+    /** Upozornění pro řemeslníka říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, žádné. */
+    public function warnedQuestion(array $payload): ?string
+    {
+        $content = $this->contents->tryOf($payload);
+
+        return $content instanceof WarnsTradesman ? $content->warnedQuestion($payload) : null;
     }
 
     /** Slova zákazníka říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, žádná. */

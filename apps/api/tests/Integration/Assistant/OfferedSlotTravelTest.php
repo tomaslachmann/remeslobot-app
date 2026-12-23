@@ -2,6 +2,13 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use Illuminate\Support\Str;
+use App\Domain\Push\Categories\Question\QuestionPush;
+use App\Domain\Proposals\Types\AnswerOptions;
+use App\Domain\Proposals\OpenProposal;
+use App\Domain\Proposals\Actions\AnswerCardBySentence;
+use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Actions\Actions;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Script\Script;
@@ -232,6 +239,8 @@ it('čas, na který řemeslník nestihne cestu: když ho řekl sám, platí a ka
     expect($output->text)->toStartWith($result)
         // Tah píše zákazníkovi: o cestě se v něm Bára z výsledku nedozví.
         ->and($result === SuggestOtherTimeTool::ASKED && str_contains($output->text, 'cest'))->toBeFalse()
+        // Kdo mluvil vlastními slovy a model jeho čas připsal Báře, dostane radu zavolat znovu (rozhodnutí „Můj čas platí“).
+        ->and(str_contains($output->text, SuggestOtherTimeTool::SAID_BY_TRADESMAN))->toBe($result === SuggestOtherTimeTool::NO_TRAVEL && isset($answer['text']))
         ->and(array_map(fn (Proposal $card): ?bool => $card->payload['misses_travel'] ?? null, $cards))->toBe($result === SuggestOtherTimeTool::ASKED ? [$warned] : []);
 })->with([
     'řekl ho řemeslník' => [['text' => 'Dej mu čtvrtek 8:20.'], SuggestOtherTimeTool::BY_TRADESMAN, '2026-11-12 08:20', SuggestOtherTimeTool::ASKED, true],
@@ -247,8 +256,12 @@ it('řemeslník svůj čas přes upozornění potvrdí: termín se na něj přes
     [$card] = travelCards($scene, 'appointment_time');
     $content = app(TimeContent::class);
 
-    // Oznámení a rozhovor s řemeslníkem upozorní, navazující tah se zákazníkem o cestě neví.
-    expect($content->plainQuestion($card->payload))->toContain('Podle výpočtu v tomhle čase nestihneš cestu k zákazníkovi nebo od něj.')
+    $note = 'Podle výpočtu v tomhle čase nestihneš cestu k zákazníkovi nebo od něj.';
+    $push = CompanyContext::run($scene->company->id, fn () => app(QuestionPush::class)->text(new OpenProposal($card, new AnswerOptions([]), [], null, null, null)));
+
+    // Upozorní jen oznámení řemeslníkovi; znění pro kontrolu zprávy zákazníkovi, složku Hlídače i navazující tah o cestě neví.
+    expect($push)->toContain($note)->toEndWith('Potvrdíš ho, nebo napíšeš jiný?')
+        ->and($content->plainQuestion($card->payload))->not->toBeNull()->not->toContain('cestu')
         ->and($content->relayedQuestion($card->payload))->not->toBeNull()->not->toContain('cestu');
 
     CardAnswers::answer($scene, $card->id, ['option' => 'confirm']);
@@ -257,3 +270,33 @@ it('řemeslník svůj čas přes upozornění potvrdí: termín se na něj přes
     expect($appointment->state)->toBe(AppointmentState::AwaitingCustomer)
         ->and(CompanyContext::run($scene->company->id, fn () => $appointment->facts(Timezone::fromName(Appointments::TIMEZONE))['parts'][0]['starts_at']))->toBe('2026-11-12T08:20:00+01:00');
 });
+
+it('čas, který řekl větou v rozhovoru (volba propose a vedle ní jeho slova), platí taky', function () {
+    $scene = heldForTravel();
+    $said = 'Dej mu čtvrtek 8:20.';
+    $request = travelCards($scene, 'appointment_request')[0]->id;
+    Appointments::ok(app(Actions::class)->run($scene->assistantFor(), new AnswerCardBySentence($request, ['option' => 'propose'], $said, $said), (string) Str::uuid7()));
+    Turns::drainEvents();
+
+    FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class)->sole(), [travelSuggestion('2026-11-12 08:20', SuggestOtherTimeTool::BY_TRADESMAN), ReplyTurns::call('Jiný čas ještě ověřuji.'), ReplyTurns::checkPasses()]);
+
+    expect(RecordingDecision::output('call_time')->text)->toStartWith(SuggestOtherTimeTool::ASKED)
+        ->and(travelCards($scene, 'appointment_time')[0]->payload['misses_travel'] ?? null)->toBeTrue();
+});
+
+it('bez platného chosen_by karta nevznikne a model dostane porušení k opravě', function (array $chosenBy) {
+    $scene = heldForTravel();
+    CardAnswers::answer($scene, travelCards($scene, 'appointment_request')[0]->id, ['text' => 'Dej mu čtvrtek 8:30.']);
+    $start = Appointments::at('2026-11-12 08:30');
+    $parts = [['starts_at' => $start->toIso8601String(), 'ends_at' => $start->addHour()->toIso8601String()]];
+
+    $model = FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class)->sole(), [
+        Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => $parts, ...$chosenBy], id: 'call_time'),
+        ReplyTurns::call('Jiný čas ještě ověřuji.'), ReplyTurns::checkPasses(),
+    ]);
+    [[$result, $isError]] = ReplyTurns::results($model);
+
+    expect($result)->toStartWith(ToolInputStep::INVALID_INPUT)
+        ->and($isError)->toBeTrue()
+        ->and(travelCards($scene, 'appointment_time'))->toBe([]);
+})->with(['chybí' => [[]], 'neznámá hodnota' => [['chosen_by' => 'customer']]]);

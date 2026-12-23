@@ -38,6 +38,7 @@ use App\Domain\Proposals\Actions\AnswerProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Actions\RequestSignature;
 use App\Domain\Quotes\Actions\DeclineQuote;
+use App\Domain\Rooms\EmailThreads\RecordInboundEmail;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Support\Time\LocalDate;
@@ -71,7 +72,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
         AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class,
         AddPersonIdentifier::class, CreatePerson::class, NamePerson::class, RecordPersonNameForms::class, RecordUnverifiedContact::class, RemovePersonIdentifier::class,
         ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class, CreatePaper::class, EditPaper::class,
-        AddNotebookEntry::class, AgreeRule::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, RecordCost::class,
+        AddNotebookEntry::class, AgreeRule::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, RecordCost::class, RecordInboundEmail::class,
     ];
     $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
 
@@ -84,7 +85,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
 
 arch('vstup příkazu vyprazdňuje jen záznam příkazů, paměť, kontakty a kroky výmazu člověka')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Actions\Actions', 'App\Domain\Actions\Internal', 'App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Jobs', 'App\Domain\People', 'App\Domain\Costs\PersonErasure', 'App\Domain\Notebook\PersonErasure', 'App\Domain\Proposals\PersonErasure', 'App\Domain\Quotes\PersonErasure', 'App\Domain\Rooms\PersonErasure', 'App\Domain\Rules\PersonErasure', 'Tests']);
 
 /**
  * Textová pole vstupů, která po výmazu člověka smí zůstat: o zákazníkovi nic neříkají. Pole, které může nést jméno,
@@ -106,6 +107,8 @@ const TEXT_WITHOUT_PERSON = [
         'Papers\CreatePaper' => ['signers'], 'Papers\EditPaper' => ['signers'],
         'People\AddPersonIdentifier' => ['type'], 'People\CreatePerson' => ['roles'], 'People\RemovePersonIdentifier' => ['type'],
         'People\ResolveSender' => ['type'], 'People\SetPreferredChannel' => ['channel'],
+        // Kódy důvodů nepřijatých příloh a jejich počty.
+        'Rooms\EmailThreads\RecordInboundEmail' => ['outcome'],
         'Rooms\ReceiveMessage' => ['channel', 'provider'], 'Rooms\RecordDemoRoom' => ['channel'],
         'Rooms\Outbound\QueueMessage' => ['channel', 'sendWindow', 'template', 'topic', 'linkKind'], 'Rooms\Outbound\RecordDispatch' => ['provider', 'reason'],
         // Důvod skládá kód ze stálých vět a názvu kanálu.
@@ -149,7 +152,7 @@ const TEXT_WITHOUT_PERSON = [
         'PriceList\AddPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\ChangePriceListItemPrice' => ['approvedMessage'],
         'PriceList\ConfirmPriceListItem' => ['vatCode', 'approvedMessage'], 'PriceList\ConfirmPriceListItems' => ['items', 'approvedMessage'],
         'PriceList\CorrectPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\EditConfirmedPriceListItem' => ['name', 'unit', 'vatCode', 'approvedMessage'],
-        'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rules\AdoptRuleTemplates' => ['trade'],
+        'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rules\AdoptRuleTemplates' => ['trade'], 'Subscriptions\SetOverageCap' => ['approvedMessage'],
         'Subscriptions\ChooseBillingPeriod' => ['billingPeriod'], 'Subscriptions\StartSubscription' => ['plan', 'billingPeriod'],
         // Smyšlený zákazník ukázky.
         'Rooms\RecordDemoRoom' => ['body'],

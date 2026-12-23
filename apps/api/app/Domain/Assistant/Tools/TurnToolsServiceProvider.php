@@ -75,6 +75,7 @@ use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
 use App\Domain\Assistant\Tools\ProposeDeviceSignOut\ProposeDeviceSignOutTool;
 use App\Domain\Assistant\Tools\ProposeHomeBase\ProposeHomeBaseTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
+use App\Domain\Assistant\Tools\ProposeOverageCap\ProposeOverageCapTool;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
@@ -257,6 +258,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             DevicesTool::class,
             ProposeDeviceSignOutTool::class,
             ProposeAccountDeletionTool::class,
+            ProposeOverageCapTool::class,
             ProposeTradesmanSalutationTool::class,
             ProposeRuleTemplatesTool::class,
             OfferAccessTool::class,

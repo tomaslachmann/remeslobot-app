@@ -172,6 +172,8 @@ const TOOL_ARGUMENTS = [
     // (#1464), číslo položky jeho účtenky `lines.receipt_item` a údaj o ceně s DPH `lines.unit_price_with_vat` (#1465) čte kód
     // ve firmě tahu a nikoho neurčují.
     'propose_invoice' => ['bank_account_id', 'due_days', 'intent', 'invoice_id', 'job_id', 'lines', 'lines.cost_id', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.receipt_item', 'lines.unit', 'lines.unit_price', 'lines.unit_price_with_vat', 'lines.vat_code', 'name', 'payment_method', 'person_id', 'quote_id', 'said', 'version', 'without_job'],
+    // Jen režim řemeslníka (#1637): strop doplatku vlastní firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
+    'propose_overage_cap' => ['overage_cap'],
     // Jen režim řemeslníka (#1113): oba lidé jsou ID nebo adresy `people/…`, které `PersonTargets::byId` čte ve firmě
     // tahu (cizí firma pod RLS nikoho neurčí, staré ID sloučeného vede na výsledného); místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a sloučí až řemeslník po schválení.

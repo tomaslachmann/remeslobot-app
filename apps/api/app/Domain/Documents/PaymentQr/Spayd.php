@@ -4,7 +4,8 @@ namespace App\Domain\Documents\PaymentQr;
 
 /**
  * Řetězec QR platby ve formátu SPD 1.0 (specifikace ČBA, qr-platba.cz) z hotových údajů. Z vystaveného dokladu
- * ho skládá {@see DocumentQr}, jediná funkce pro PDF dokladu (#272) i zprávu s fakturou (#277).
+ * ho skládá {@see DocumentQr}, jediné místo pro PDF dokladu (#272), zprávu s fakturou (#277) i připomínku platby, která
+ * ho nese na zbytek (#1523).
  *
  * Pole jdou v pevném pořadí podle klíče (`ACC`, `AM`, `CC`, `DT`, `MSG`, `X-VS`), stejné údaje tedy dají vždy
  * stejný řetězec. Je to i pořadí kanonického tvaru pro `CRC32`, které se zatím nepřidává (je volitelné).

@@ -1,9 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { IconButton } from '@/ui/controls/iconButton/IconButton';
 import { colors, sheetSizes, spacing, typography } from '@/ui/theme';
-
-/** Nadpis listu nezvětšujeme nad tento násobek systémového písma: jméno v 90 bodech je širší než obrazovka a lámalo by se uprostřed slova. */
-const TITLE_MAX_FONT_SCALE = 1.6;
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = { title: string; onClose: () => void; titleInContent: boolean };
 
@@ -13,7 +11,7 @@ type Props = { title: string; onClose: () => void; titleInContent: boolean };
  */
 export function SheetTitle({ title }: { title: string }) {
   return (
-    <Text accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_FONT_SCALE} style={styles.title}>
+    <Text accessibilityRole="header" maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.title}>
       {title}
     </Text>
   );

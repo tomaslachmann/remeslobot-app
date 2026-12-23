@@ -118,7 +118,7 @@ function packEmailSpoken(Company $company, string $proposal): ?string
 
 function packEmailRow(Company $company, string $export): object
 {
-    return CompanyContext::run($company->id, fn () => DB::table('company_exports')->where('id', $export)->first());
+    return CompanyContext::run($company->id, fn () => DB::table('company_exports')->where('id', $export)->first()) ?? throw new LogicException('Export neexistuje.');
 }
 
 /** Cesta odkazu z posledního odeslaného e-mailu. */
@@ -129,7 +129,7 @@ function packEmailLink(): string
     $start = strpos($text, '/b/');
     expect($start)->not->toBeFalse($text);
 
-    return strtok(substr($text, (int) $start), ' ');
+    return Str::before(substr($text, (int) $start), ' ');
 }
 
 it('souhlas pošle účetní jeden e-mail a balík z odkazu jde stáhnout bez přihlášení', function () {
@@ -292,7 +292,7 @@ it('odkaz dá jen balík své firmy a cizí balík firma poslat nejde', function
     Outbound::dispatch('2026-11-03 10:05');
     $served = [];
     foreach (app(FakeEmailSender::class)->sent() as $email) {
-        $path = $this->get(strtok(substr($email->text, (int) strpos($email->text, '/b/')), ' '))->assertOk()->baseResponse->getFile()->getPathname();
+        $path = $this->get(Str::before(substr($email->text, (int) strpos($email->text, '/b/')), ' '))->assertOk()->baseResponse->getFile()->getPathname();
         $served[$email->to] = [basename(dirname($path)), basename($path, '.zip')];
     }
 

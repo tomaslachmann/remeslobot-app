@@ -91,13 +91,14 @@ final readonly class CommandCards
      *
      * @param  Closure(SubjectRef, Proposal|null): (Deferral|Rejection)  $card  odmítnutí vrací, nevyhazuje (PHPStan by ho z closure nepřičetl)
      * @param  list<string>|null  $replacing
+     * @param  array<string, list<string>>  $waitingWith  čekající karta je jen ta s těmito hodnotami vstupu (příkaz s víc cíli, třeba šablona)
      */
-    public function raiseUnlessUnchanged(ToolCall $call, ToolRun $run, string $command, Closure $card, string $failed, string $notProposed, string $withdrawn, ?array $replacing = []): ToolOutcome
+    public function raiseUnlessUnchanged(ToolCall $call, ToolRun $run, string $command, Closure $card, string $failed, string $notProposed, string $withdrawn, ?array $replacing = [], array $waitingWith = []): ToolOutcome
     {
         $withdraw = null;
-        $outcome = $this->raise($call, $run, function () use ($run, $command, $card, $notProposed, $withdrawn, &$withdraw): Deferral|ToolOutcome {
+        $outcome = $this->raise($call, $run, function () use ($run, $command, $card, $notProposed, $withdrawn, $waitingWith, &$withdraw): Deferral|ToolOutcome {
             $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
-            $waiting = self::pending($subject, $command, [])->last();
+            $waiting = self::pending($subject, $command, $waitingWith)->last();
             $deferral = $card($subject, $waiting);
             if ($deferral instanceof Rejection) {
                 if ($deferral->reasonCode === 'unchanged' && $waiting !== null) {

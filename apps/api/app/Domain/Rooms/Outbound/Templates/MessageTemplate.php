@@ -69,6 +69,17 @@ abstract readonly class MessageTemplate implements Named
     }
 
     /**
+     * Ukázkové hodnoty zástupných míst pro kartu se zněním: řemeslník vidí znění jako hotovou zprávu, ne se
+     * zástupnými místy. Klíče jako {@see slots()}.
+     *
+     * @return array<string, string>
+     */
+    public function samples(): array
+    {
+        return [];
+    }
+
+    /**
      * Znění `$wording` s dosazenými hodnotami zástupných míst.
      *
      * @param  array<string, string>  $slots

@@ -18,7 +18,7 @@ use App\Domain\Rooms\Outbound\TemplateWordings\TemplateWordings;
 
 /**
  * Karta se zněním šablony zprávy (#56): Bára převedla šablonu do tónu řemeslníka (tykání, „připomínka“) a řemeslník
- * vidí celé znění, jak bude chodit zákazníkům, se zástupnými místy hodnot. Zapíše se až po souhlasu
+ * vidí celé znění, jak bude chodit zákazníkům, s ukázkovými hodnotami místo zástupných míst. Zapíše se až po souhlasu
  * ({@see SetTemplateWording}) a platí pro celou firmu. Prázdné znění vrátí šablonu k výchozímu. Bez podpisu zařízení
  * (jako oslovení: nastavení, žádné peníze).
  */
@@ -27,6 +27,9 @@ final readonly class SetTemplateWordingCommand implements ComposesText, LabelsKi
     public const string NAME = 'set_template_wording';
 
     private const array FIELDS = ['template', 'text'];
+
+    /** Za ukázkou na kartě: řemeslník schvaluje slova, hodnoty dosadí kód z tvrzení. */
+    private const string SAMPLE_NOTE = 'Údaje v ukázce jsou jen příklad, zpráva ponese skutečné.';
 
     public function __construct(private Actions $actions, private MessageTemplates $templates, private TemplateWordings $wordings) {}
 
@@ -47,14 +50,21 @@ final readonly class SetTemplateWordingCommand implements ComposesText, LabelsKi
         } catch (Rejection) {
             return null;
         }
-        $label = $this->templates->get($template)->noticeLabel();
+        $found = $this->templates->get($template);
+        $label = $found->noticeLabel();
 
-        return $text === '' ? "Vrátit {$label} zákazníkům k původnímu znění?" : "Psát zákazníkům {$label} takhle? „{$text}“";
+        return $text === '' ? "Vrátit {$label} zákazníkům k původnímu znění?"
+            : "Psát zákazníkům {$label} takhle? „{$this->wordings->sample($found, $text)}“ ".self::SAMPLE_NOTE;
     }
 
+    /** Karta bez účinku by řemeslníka jen zdržela: znění, které už platí, se nenavrhuje. */
     public function validate(array $input, SubjectRef $subject): void
     {
-        $this->parsed($input);
+        [$template, $text] = $this->parsed($input);
+        $approved = $this->wordings->approved($template);
+        if ($text === ($approved ?? '') || ($approved === null && $text === $this->templates->get($template)->pattern())) {
+            throw new Rejection('unchanged', 'Tohle znění už zákazníkům chodí, není co měnit.');
+        }
     }
 
     public function requiresSignature(): bool
@@ -79,28 +89,22 @@ final readonly class SetTemplateWordingCommand implements ComposesText, LabelsKi
     }
 
     /**
-     * Šablona a znění ze vstupu; znění má stavbu, kterou šablona dovolí ({@see TemplateWordings::check()}).
+     * Šablona a znění ze vstupu; co znění smí nést, hlídá jen {@see TemplateWordings::check()}.
      *
      * @param  array<string, mixed>  $input
      * @return array{string, string}
      *
-     * @throws Rejection vstup nemá platný tvar
+     * @throws Rejection vstup nemá platný tvar, nebo znění neprošlo
      */
     private function parsed(array $input): array
     {
         PayloadFields::only($input, self::FIELDS, [], 'invalid_payload');
-        $template = $input['template'];
-        $text = is_string($input['text']) ? trim($input['text']) : null;
-        if (! is_string($template) || $text === null || ! in_array($template, $this->templates->names(), true)) {
-            throw new Rejection('invalid_payload', 'Taková šablona není.');
+        if (! is_string($input['template']) || ! is_string($input['text'])) {
+            throw new Rejection('invalid_payload', 'Návrh znění nemá platný tvar.');
         }
-        if ($this->templates->get($template)->pattern() === null) {
-            throw new Rejection('wording_not_supported', 'Tahle šablona vlastní znění firmy nemá.');
-        }
-        if ($text !== '') {
-            $this->wordings->check($this->templates->get($template), $text);
-        }
+        $text = trim($input['text']);
+        $this->wordings->check($input['template'], $text);
 
-        return [$template, $text];
+        return [$input['template'], $text];
     }
 }

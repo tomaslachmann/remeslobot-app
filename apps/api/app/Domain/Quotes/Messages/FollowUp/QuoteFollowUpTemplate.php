@@ -90,6 +90,11 @@ final readonly class QuoteFollowUpTemplate extends MessageTemplate
         return ['quote' => $claim->spokenQuote(), 'validity' => $until === null ? '' : ", která platí do {$until}", 'link' => PortalMessageLink::PLACEHOLDER];
     }
 
+    public function samples(): array
+    {
+        return ['quote' => 'nabídku na 12 500 Kč', 'validity' => ', která platí do 31. března', 'link' => PortalMessageLink::PLACEHOLDER];
+    }
+
     public function text(TemplateClaims $claims, AssistantPersona $persona): string
     {
         return self::fill($this->pattern(), $this->slots($claims, $persona));

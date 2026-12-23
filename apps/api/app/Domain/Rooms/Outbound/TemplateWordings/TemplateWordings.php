@@ -5,7 +5,10 @@ namespace App\Domain\Rooms\Outbound\TemplateWordings;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\People\Names\NameForms;
+use App\Domain\Rooms\Outbound\Links\MessageLink;
+use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Support\Tenancy\CompanyContext;
 
@@ -14,10 +17,13 @@ use App\Support\Tenancy\CompanyContext;
  * která znění firmy připouští, dává vzor se zástupnými místy ({@see MessageTemplate::pattern()}); firma ho smí nahradit
  * vlastním, které model převedl jednou a řemeslník schválil. Za běhu se do znění jen dosazují hodnoty: model do něj
  * nezasahuje a kód ho nečte jako jazyk (ADR 0041). Hlídá se jen stavba: stejná zástupná místa ve stejném pořadí, každé
- * jednou, takže zpráva dál nese jen hodnoty z tvrzení. Čte ve firmě z `CompanyContext::run()` volajícího.
+ * jednou. Že znění mimo zástupná místa nenese pevnou částku, datum nebo adresu, kód nepozná: za slova znění ručí
+ * souhlas řemeslníka, který ho viděl celé. Čte ve firmě z `CompanyContext::run()` volajícího.
  */
 final readonly class TemplateWordings
 {
+    public function __construct(private MessageTemplates $templates, private MessageLinks $links) {}
+
     /** Zpráva ze šablony je krátká; delší znění je chyba modelu, ne tón. */
     public const int MAX_LENGTH = 600;
 
@@ -42,21 +48,37 @@ final readonly class TemplateWordings
         return is_string($text) ? $text : null;
     }
 
-    /**
-     * Jde `$text` uložit jako znění šablony? Šablona znění firmy připouští, text je v mezích a nese přesně zástupná
-     * místa výchozího vzoru ve stejném pořadí.
-     *
-     * @throws Rejection `wording_not_supported`, `invalid_wording`
-     */
-    public function check(MessageTemplate $template, string $text): void
+    /** Znění `$wording` šablony s ukázkovými hodnotami: tak ho vidí řemeslník na kartě, bez zástupných míst. */
+    public function sample(MessageTemplate $template, string $wording): string
     {
-        $pattern = $template->pattern() ?? throw new Rejection('wording_not_supported', 'Tahle šablona vlastní znění firmy nemá.');
-        if (! NameForms::storable($text) || mb_strlen($text) > self::MAX_LENGTH) {
-            throw new Rejection('invalid_wording', 'Znění musí být krátký text bez řídicích znaků.');
+        return MessageTemplate::fill($wording, $template->samples());
+    }
+
+    /**
+     * Jde `$text` uložit jako znění šablony `$template`? Jediná kontrola pro kartu i akci: šablona existuje a znění
+     * firmy připouští, text je v mezích, nese přesně zástupná místa výchozího vzoru ve stejném pořadí a text odkazu
+     * jen jako zástupné místo (doslovný by odeslání nesložilo). Prázdný text je návrat k výchozímu.
+     *
+     * @throws Rejection `unknown_template`, `wording_not_supported`, `invalid_wording`
+     */
+    public function check(string $template, string $text): MessageTemplate
+    {
+        $found = $this->templates->find($template) ?? throw new Rejection('unknown_template', 'Taková šablona není.');
+        $pattern = $found->pattern() ?? throw new Rejection('wording_not_supported', 'Tahle šablona vlastní znění firmy nemá.');
+        if ($text === '') {
+            return $found;
+        }
+        if (mb_strlen($text) > self::MAX_LENGTH || ! NameForms::printable($text)) {
+            throw new Rejection('invalid_wording', 'Znění smí mít nejvýš '.self::MAX_LENGTH.' znaků a žádné řídicí znaky.');
         }
         if (self::slots($text) !== self::slots($pattern)) {
             throw new Rejection('invalid_wording', 'Znění musí nést stejná zástupná místa jako výchozí, každé jednou a ve stejném pořadí: '.implode(' ', self::slots($pattern)).'.');
         }
+        if (array_any($this->links->all(), fn (MessageLink $link): bool => str_contains($text, $link->placeholder()))) {
+            throw new Rejection('invalid_wording', 'Odkaz do znění nepiš slovy, nech za něj jen zástupné místo ve složených závorkách.');
+        }
+
+        return $found;
     }
 
     /**

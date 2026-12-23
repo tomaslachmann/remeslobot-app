@@ -29,7 +29,8 @@ use Tests\Support\Proposals;
  * | znění se stejnými zástupnými místy | karta s celým zněním; uloží se až po souhlasu; událost bez textu |
  * | karta odmítnutá | znění se neuloží |
  * | prázdné znění | karta „vrátit k původnímu“; po souhlasu řádek zmizí |
- * | chybí, přebývá nebo je přehozené zástupné místo; osamělá závorka; řídicí znak; přes 600 znaků | karta nevznikne a model ví proč |
+ * | chybí, přebývá nebo je přehozené zástupné místo; osamělá závorka; řídicí znak; přes 600 znaků; odkaz slovy | karta nevznikne a model ví proč |
+ * | znění, které už chodí (i prázdné bez schváleného) | karta nevznikne; čekající s jiným zněním se stáhne |
  * | šablona bez vlastního znění, neznámá šablona | karta nevznikne |
  * | znění jedné firmy | druhá firma ho nevidí a má výchozí |
  */
@@ -64,6 +65,7 @@ afterEach(fn () => Turns::repairInserts());
 it('„zákazníkům tykám“: výpis s výchozím zněním, karta s celým zněním, po souhlasu platí a výpis ho nese', function () {
     $default = (new QuoteFollowUpTemplate)->pattern();
     $before = ($this->listed)();
+    $tone = json_decode(($this->call)([])[0], true)['tone'];
 
     [, $error] = ($this->call)(['template_id' => QuoteFollowUpTemplate::NAME, 'text' => ' '.WORDING_INFORMAL.' ']);
     [$card] = ($this->cards)();
@@ -72,7 +74,8 @@ it('„zákazníkům tykám“: výpis s výchozím zněním, karta s celým zn�
 
     expect($before)->toBe([['template_id' => QuoteFollowUpTemplate::NAME, 'about' => 'připomenutí nabídky', 'default' => $default]])
         ->and($error)->toBeFalse()
-        ->and($card['payload']['text'])->toBe('Psát zákazníkům připomenutí nabídky takhle? „'.WORDING_INFORMAL.'“')
+        ->and($card['payload']['text'])->toBe('Psát zákazníkům připomenutí nabídky takhle? „Připomínám nabídku na 12 500 Kč, která platí do 31. března. Když k ní máš otázky, napiš mi. Najdeš ji tady a můžeš ji tam rovnou přijmout: [odkaz do portálu]“ Údaje v ukázce jsou jen příklad, zpráva ponese skutečné.')
+        ->and($tone)->toContain('Zákazníkovi vykáš.')
         ->and($card['payload']['command'])->toEqual(['type' => SetTemplateWordingCommand::NAME, 'input' => ['template' => QuoteFollowUpTemplate::NAME, 'text' => WORDING_INFORMAL]])
         ->and($pending)->toBeNull()
         ->and(($this->stored)())->toBe(WORDING_INFORMAL)
@@ -120,8 +123,32 @@ it('znění s jinou stavbou kartu nezaloží a akce ho odmítne', function (stri
     'cizí zástupné místo' => [WORDING_INFORMAL.' {price}'],
     'osamělá závorka' => [WORDING_INFORMAL.' }'],
     'řídicí znak' => [WORDING_INFORMAL."\x07"],
-    'přes strop' => [WORDING_INFORMAL.str_repeat('a', 600)],
+    'o znak přes strop' => [WORDING_INFORMAL.str_repeat('a', 601 - mb_strlen(WORDING_INFORMAL))],
+    'odkaz slovy' => [WORDING_INFORMAL.' Je to [odkaz do portálu].'],
 ]);
+
+it('znění delší než jméno projde až po strop 600 znaků', function (int $length) {
+    $text = WORDING_INFORMAL.str_repeat('a', $length - mb_strlen(WORDING_INFORMAL));
+
+    expect(CompanyActions::run($this->scene->company, new SetTemplateWording(QuoteFollowUpTemplate::NAME, $text))->ok())->toBeTrue()
+        ->and(($this->stored)())->toBe($text);
+})->with([121, 600]);
+
+it('znění, které už chodí, kartu nezaloží; čekající kartu s jiným zněním stáhne', function () {
+    $default = (string) (new QuoteFollowUpTemplate)->pattern();
+    [, $empty] = ($this->call)(['template_id' => QuoteFollowUpTemplate::NAME, 'text' => '']);
+    [, $same] = ($this->call)(['template_id' => QuoteFollowUpTemplate::NAME, 'text' => $default]);
+    $none = ($this->cards)();
+
+    ($this->call)(['template_id' => QuoteFollowUpTemplate::NAME, 'text' => WORDING_INFORMAL]);
+    [$said, $error] = ($this->call)(['template_id' => QuoteFollowUpTemplate::NAME, 'text' => '']);
+
+    expect([$empty, $same])->toBe([true, true])
+        ->and($none)->toBe([])
+        ->and($error)->toBeFalse()->and($said)->toStartWith('Tohle znění už zákazníkům chodí')
+        ->and(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value])
+        ->and(($this->stored)())->toBeNull();
+});
 
 it('šablona bez vlastního znění a neznámá šablona kartu nezaloží', function (string $template, string $code) {
     [$said, $error] = ($this->call)(['template_id' => $template, 'text' => 'Ozvu se ti.']);

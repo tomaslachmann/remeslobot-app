@@ -9,7 +9,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\WithoutArea;
-use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 
 /**
  * Firma schválila znění šablony zprávy (#56): text, který model převedl do tónu řemeslníka jednou, řemeslník ho viděl
@@ -23,11 +22,8 @@ final readonly class SetTemplateWording implements Action, ConcernsNoCustomer, C
     /** @throws Rejection `unknown_template`, `wording_not_supported`, `invalid_wording` */
     public function handle(ActionContext $context): array
     {
-        $templates = app(MessageTemplates::class);
-        if (! in_array($this->template, $templates->names(), true)) {
-            throw new Rejection('unknown_template', 'Taková šablona není.');
-        }
         $text = trim($this->text);
+        app(TemplateWordings::class)->check($this->template, $text);
         $wording = TemplateWording::query()->where('template', $this->template)->lockForUpdate()->first();
         if ($text === '') {
             if ($wording !== null) {
@@ -37,7 +33,6 @@ final readonly class SetTemplateWording implements Action, ConcernsNoCustomer, C
 
             return ['approved' => false];
         }
-        app(TemplateWordings::class)->check($templates->get($this->template), $text);
         if ($wording?->text === $text) {
             return ['approved' => true];
         }

@@ -7873,6 +7873,7 @@
                     "sign_out_device",
                     "decline_access",
                     "grant_access",
+                    "resolve_phone_contact",
                     "send_quote",
                     "withdraw_quote",
                     "discount_quote",
@@ -13328,6 +13329,25 @@
                                             "access",
                                             "text",
                                             "sees"
+                                        ],
+                                        "additionalProperties": false
+                                    },
+                                    {
+                                        "type": "object",
+                                        "properties": {
+                                            "kind": {
+                                                "type": "string",
+                                                "enum": [
+                                                    "phone_contact"
+                                                ]
+                                            },
+                                            "phone": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "kind",
+                                            "phone"
                                         ],
                                         "additionalProperties": false
                                     }

@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Script;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Travel\DayNeighbours;
+use App\Domain\Appointments\Travel\ReachableTime;
 use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\CustomerJobs;
@@ -21,7 +22,6 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use App\Support\Time\SpokenTime;
-use App\Support\Time\TimeRange;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Str;
@@ -68,7 +68,7 @@ final readonly class CompanyScript implements Script
 
     /**
      * @param  string|null  $worker  kdo k člověku pojede; `null` = nejasný člověk nebo řemeslník: ani volné časy, ani den návratu
-     * @param  list<TimeRange>  $slots  volné časy zaměření řemeslníka `$worker`
+     * @param  list<ReachableTime>  $slots  volné časy zaměření řemeslníka `$worker`
      * @param  (Closure(string): ?ScriptSlot)|null  $earlierOffer
      */
     private function content(string $companyId, ?string $personId, ?string $worker, string $channel, CarbonImmutable $now, array $slots, ?Closure $earlierOffer): ScriptContent
@@ -82,7 +82,7 @@ final readonly class CompanyScript implements Script
             return new ScriptContent(
                 quickChoices: $this->quickChoices($channel, $persona->principal()),
                 prices: $this->confirmedPrices($company),
-                slots: $worker === null ? [] : array_map(fn (TimeRange $slot) => new ScriptSlot($company->id, $worker, $slot, $company->timezone), $slots),
+                slots: $worker === null ? [] : array_map(fn (ReachableTime $slot) => new ScriptSlot($company->id, $worker, $slot->during, $company->timezone, $slot->basis), $slots),
                 topics: $this->topics($company, $return, $persona->principal()),
                 // Šablony scénáře vybírá kód, jako dnes (zakladatel 21. 11. 2026 v #227: „Vybírá kód, jako dnes
                 // (Recommended)“): seznam je pevný, z registru šablon se neodvozuje.
@@ -147,10 +147,9 @@ final readonly class CompanyScript implements Script
     }
 
     /**
-     * Čas, který Bára už nabídla: platí, dokud je volný a jde ho ještě podržet ({@see AlternativeSlots::stillFree()}).
-     * TODO(#143): ověřuje se jen kalendář, cesta ne. Čas proto projde, i když zákazník řekl adresu až v tomhle tahu (scénář
-     * vznikl bez ní) nebo se od nabídky změnil sousední termín; zachytí to až podržení a zákazník dostane jiný čas. Řešení:
-     * otisk cesty v `id` času a ověření přes `ReachableTimes::stillReachable()` jako u `free_window`, s radou v `SlotClaim`.
+     * Čas, který Bára už nabídla: platí, dokud je volný, jde ho ještě podržet ({@see AlternativeSlots::stillFree()}) a sedí
+     * cesta, se kterou se počítal ({@see ReachableTimes::stillReachable()}, #143). Když zákazník řekne adresu až v tomhle tahu
+     * nebo se od nabídky změní sousední termín, čas oporu nemá a Bára se podívá na volná okna znovu (`SlotClaim`).
      */
     private function earlierOffer(string $id, ?string $personId, CarbonImmutable $now): ?ScriptSlot
     {
@@ -158,7 +157,8 @@ final readonly class CompanyScript implements Script
         $company = Company::current();
         $slot = $worker === null ? null : ScriptSlot::fromId($id, $company->id, $worker, $company->timezone);
 
-        return $worker !== null && $slot !== null && $this->calendar->stillFree($worker, $slot->during, $now) ? $slot : null;
+        return $worker !== null && $slot !== null && $this->calendar->stillFree($worker, $slot->during, $now)
+            && $this->times->stillReachable($worker, AppointmentKind::Survey, $slot->during, $slot->basis, $this->jobs->placeIds((string) $personId), $personId, $now) ? $slot : null;
     }
 
     /** Kdo pojede k člověku `$personId`; nejasný člověk nebo řemeslník = `null`. */

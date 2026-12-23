@@ -14,6 +14,8 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\ErasureSteps;
 use App\Domain\People\Erasure\LocksBeforeErasure;
+use App\Domain\People\ErasureLedger\ErasureLedger;
+use App\Domain\People\ErasureLedger\RepeatErasures;
 use App\Domain\People\Events\PersonErased;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
@@ -44,7 +46,10 @@ use Carbon\CarbonImmutable;
  * Musí běžet mimo `UserContext` jednoho člena, jako v exekutoru schválených karet: krok kontaktů prochází všechny členy
  * firmy a na data kolegy by nedosáhl, takže by skončil výjimkou a nevymazalo by se nic.
  *
- * TODO(#296): krok návrhů (díl C). Do té doby akci nic nevolá.
+ * ID vymazaného i sloučených zapíše do {@see ErasureLedger}, aby šel výmaz zopakovat po obnově ze zálohy
+ * ({@see RepeatErasures}).
+ *
+ * TODO(#296): krok návrhů (díl C). Do té doby ji volá jen opakování po obnově ze zálohy.
  */
 final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {
@@ -91,6 +96,7 @@ final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCusto
             $erased->erase($now);
             AggregateVersion::advance($erased, $erased->version);
         }
+        ErasureLedger::record($person->company_id, $personIds, $now);
         $context->record(PersonErased::class, $person->id);
 
         return ['person_id' => $person->id, 'erased' => true, 'version' => $person->version];

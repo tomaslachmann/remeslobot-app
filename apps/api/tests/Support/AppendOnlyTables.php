@@ -9,5 +9,5 @@ namespace Tests\Support;
  */
 final class AppendOnlyTables
 {
-    public const array TABLES = ['domain_events'];
+    public const array TABLES = ['domain_events', 'erasure_ledger'];
 }

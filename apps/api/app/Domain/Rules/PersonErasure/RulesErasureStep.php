@@ -4,6 +4,7 @@ namespace App\Domain\Rules\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\People\Erasure\ErasureStep;
+use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
 use App\Domain\Proposals\AgreementCitations;
 use App\Domain\Rules\Events\RuleEnded;
@@ -23,13 +24,22 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  * Potvrzení i nahrazení dohody člověka drží člověka zamčeného (`PersonScopeType::scopeId()`), během výmazu žádná
  * nepřibude. Ukončení dohody člověka nezamyká, počká na zámku dohody.
  */
-final readonly class RulesErasureStep implements ErasureStep
+final readonly class RulesErasureStep implements ErasureStep, LocksBeforeErasure
 {
     public function __construct(private ScopeTypes $scopes) {}
 
     public function name(): string
     {
         return 'rules';
+    }
+
+    /**
+     * Dohody se zamykají před zámky ostatních kroků: schválená karta ukončení dohody drží dohodu a teprve pak se
+     * vyřizuje její návrh. Krok návrhů, který by své návrhy zamkl dřív, by s ní uvázl.
+     */
+    public function lock(ActionContext $context, array $personIds): void
+    {
+        Rule::query()->whereIn('id', $this->ruleIds($personIds))->orderBy('id')->lockForUpdate()->get(['id']);
     }
 
     public function erase(ActionContext $context, Person $person, array $personIds): void

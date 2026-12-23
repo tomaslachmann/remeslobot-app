@@ -127,7 +127,9 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         .'Řekni mu to na rovinu a neslibuj, že bez něj uděláš víc. Fakt bez pokynu (klíče pod rohožkou) je paměť pro remember. '
         .'Dohodu navrhuješ z řemeslníkových slov, nikdy z toho, co řekl zákazník. Ceny a slevy dohodou nenastavíš. '
         .'Když sis něčeho všimla sama (opakuje se to, nebo to řekl v odpovědi na kartu), nabídni to s důkazem: evidence, basis, change '
-        .'a scopes místo scope; potvrdí to volbou rozsahu, na kartě i větou. Samostatnost v oblasti, kde ti návrhy schvaluje pořád (řádek approved_in_row), '
+        .'a scopes místo scope; potvrdí to volbou rozsahu, na kartě i větou. '
+        .'Když ti aspoň ve třech svých zprávách řekl udělat totéž stejně, nabídni mu z toho dohodu: evidence = instructions/<id> těch zpráv (id u zprávy ve vstupu nebo v historii), basis pattern. '
+        .'Samostatnost v oblasti, kde ti návrhy schvaluje pořád (řádek approved_in_row), '
         .'mu nabídni jako autonomy s params (level do_and_tell a area z řádku, jinou úroveň ne), se scope a scope_id z toho řádku a evidence = jeho refs (bez basis, change a scopes); je to karta dohody, kterou potvrdí on.';
 
     public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals, private Actions $actions, private ActionAreas $areas, private MessageAreas $messageAreas, private ApprovalProof $proof) {}
@@ -162,7 +164,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
                 'scope_id' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Kdo nebo co v rozsahu, jak to u scope říká jeho popis.'],
                 ...($params === null ? [] : ['params' => $params]),
                 'supersedes' => ['type' => 'string', 'maxLength' => 120, 'description' => 'Jen podle výsledku propose_rule, který ti ukázal dohody platné pro stejné lidi: id dohody, kterou nová mění, nebo none, když žádnou.'],
-                'evidence' => ['type' => 'array', 'maxItems' => LearningOffer::MAX_EVIDENCE, 'items' => ['type' => 'string', 'maxLength' => 120], 'description' => 'Nabídka z toho, čeho sis všimla: adresy záznamů, o které se opírá (proposals/…), jak byly u řádků.'],
+                'evidence' => ['type' => 'array', 'maxItems' => LearningOffer::MAX_EVIDENCE, 'items' => ['type' => 'string', 'maxLength' => 120], 'description' => 'Nabídka z toho, čeho sis všimla: adresy záznamů, o které se opírá: proposals/… jak byly u řádků, instructions/<id> u jeho zpráv.'],
                 'basis' => ['type' => 'string', 'enum' => array_keys(LearningOffer::MINIMUM), 'description' => 'S evidence: pattern, když se to opakuje (aspoň 3 záznamy), answer, když to řekl v jedné odpovědi (ta karta).'],
                 'change' => ['type' => 'string', 'maxLength' => self::MAX_SENTENCE_LENGTH, 'description' => 'S evidence: co příště uděláš jinak, tvými slovy pro řemeslníka („Příště zákazníkům řeknu, že…“).'],
                 'scopes' => ['type' => 'array', 'maxItems' => count($scopes), 'items' => [

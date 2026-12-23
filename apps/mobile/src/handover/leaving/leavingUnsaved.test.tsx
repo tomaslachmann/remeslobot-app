@@ -96,3 +96,17 @@ it('uloží-li se podpis, zatímco otázka svítí, otázka zmizí a obrazovka �
   expect(asked(screen)).toBe(false);
   expect(textsOf(screen)).toContain(texts.justSigned);
 });
+
+it('z rozhovoru se s neuloženým podpisem odchod taky zeptá; po „Zůstat“ pilulka dál funguje a „Odejít“ vede zpět do rozhovoru', async () => {
+  const { screen } = await open(undefined, draft, undefined, 'conversation');
+  const toConversation = () => tap(buttonNamed(screen, 'Zpět do rozhovoru'));
+  await sign(screen);
+
+  await toConversation();
+  await tap(buttonNamed(screen, texts.unsaved.stay));
+  await toConversation();
+  expect(nativeSystem.navigations).toEqual([]);
+  await tap(buttonNamed(screen, texts.unsaved.leave));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+});

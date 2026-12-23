@@ -2,12 +2,10 @@
 
 namespace App\Domain\Appointments\Confirmations;
 
+use App\Domain\Appointments\Notices\AppointmentNoticeOnce;
 use App\Domain\Appointments\Notices\NoticedAppointment;
-use App\Domain\Appointments\Notices\NoticedAppointments;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\TradesmanAddress;
-use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
-use App\Domain\Proposals\Types\Notice\NoticeOnce;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 
 /**
@@ -29,20 +27,15 @@ final readonly class UndeliveredConfirmation
     ];
 
     public function __construct(
-        private NoticeOnce $notices,
-        private NoticedAppointments $noticed,
+        private AppointmentNoticeOnce $notices,
         private AssistantPersonas $personas,
     ) {}
 
     /** @param  bool  $dependsOnWeekend  zpráva může odejít, když řemeslník na otázku o víkendu odpoví „smí“ */
     public function tell(string $companyId, string $appointmentId, bool $dependsOnWeekend = false): void
     {
-        $this->notices->raise($companyId, AppointmentSubject::NAME, $appointmentId, "appointment:{$appointmentId}:confirmation_undelivered", function () use ($companyId, $appointmentId, $dependsOnWeekend): ?string {
-            $noticed = $this->noticed->of($appointmentId);
-
-            return $noticed === null ? null : ($noticed->customer ?? 'Zákazník')." ještě neví, že termín {$noticed->start} platí"
-                .$this->ending($noticed, $this->personas->of($companyId)->tradesmanAddress, $dependsOnWeekend);
-        });
+        $this->notices->raise($companyId, $appointmentId, "appointment:{$appointmentId}:confirmation_undelivered", fn (NoticedAppointment $noticed): string => ($noticed->customer ?? 'Zákazník')." ještě neví, že termín {$noticed->start} platí"
+            .$this->ending($noticed, $this->personas->of($companyId)->tradesmanAddress, $dependsOnWeekend));
     }
 
     /** Dokud termín nezačal, Bára mluví o tom, co bude; od začátku o tom, co se nepovedlo. */

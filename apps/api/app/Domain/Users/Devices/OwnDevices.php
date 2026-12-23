@@ -2,6 +2,7 @@
 
 namespace App\Domain\Users\Devices;
 
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
@@ -18,6 +19,18 @@ use Illuminate\Support\Facades\Lang;
  */
 final class OwnDevices
 {
+    /** Rozsah zámku {@see self::lock()}. */
+    public const string LOCK = 'user_devices';
+
+    /**
+     * Do konce transakce drží přihlášení uživatele: nové přihlášení (`IssueAccessToken`) a odhlášení všech zařízení při
+     * žádosti o smazání účtu (`RequestAccountDeletion`, #323) jdou za sebou, takže žádné přihlášení odhlášení nemine.
+     */
+    public static function lock(string $userId): void
+    {
+        TransactionLock::acquire(self::LOCK, strtolower($userId));
+    }
+
     /**
      * @return list<array{id: string, platform: string, signed_in_at: string, last_used_at: string|null, current: bool}>
      */

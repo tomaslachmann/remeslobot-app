@@ -181,6 +181,7 @@ const MODE_TOOLS = [
         'offer_appointment',
         'offer_assistant_pairs',
         'open_person_room',
+        'propose_account_deletion',
         'propose_account_name_forms',
         'propose_bank_account',
         'propose_billing_details',

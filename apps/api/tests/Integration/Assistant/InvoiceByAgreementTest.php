@@ -369,7 +369,7 @@ it('zákaz psát domluvený mezi souhlasem dohodou a odesláním: faktura platí
 
     expect(($this->invoices)())->toBe([Document::ISSUED])
         ->and(InvoiceMessages::sent($this->company))->toBe([])
-        ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('máme domluvené, že mu sama nepíšu');
+        ->and(json_encode(end($turn)->messages, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->toContain('máme domluvené, že mu z vlastní iniciativy nepíšu');
 });
 
 it('dohoda odvolaná mezi souhlasem a vystavením fakturu nevystaví', function () {

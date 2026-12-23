@@ -66,6 +66,7 @@ use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\OpenPersonRoom\OpenPersonRoomTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
+use App\Domain\Assistant\Tools\ProposeAccountDeletion\ProposeAccountDeletionTool;
 use App\Domain\Assistant\Tools\ProposeAccountNameForms\ProposeAccountNameFormsTool;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\ProposeBillingDetails\ProposeBillingDetailsTool;
@@ -253,6 +254,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ProposeAccountNameFormsTool::class,
             DevicesTool::class,
             ProposeDeviceSignOutTool::class,
+            ProposeAccountDeletionTool::class,
             ProposeTradesmanSalutationTool::class,
             ProposeRuleTemplatesTool::class,
             OfferAccessTool::class,

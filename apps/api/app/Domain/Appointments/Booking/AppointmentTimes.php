@@ -58,8 +58,9 @@ final readonly class AppointmentTimes
     /**
      * Lhůta na potvrzení termínu s tímto časem: lhůta `$deadline` ({@see HoldDeadline}), nejpozději ale
      * začátek termínu (zakladatel k review #185, otázka 6). U přesunu domluveného termínu má strop i začátkem
-     * původního termínu `$originalStart` (rozhodnutí orchestrátora k review #1920): přesun termínu, který už začal, nikdo
-     * nepotvrdí a po vypršení zůstává původní termín domluvený.
+     * původního termínu `$originalStart` (rozhodnutí orchestrátora k review #1920): na přesun
+     * termínu, který už začal, se dál nečeká, po vypršení zůstává původní termín domluvený. Je to jen strop lhůty:
+     * potvrzení po ní kód neodmítá.
      */
     public function expiry(CarbonImmutable $deadline, ?CarbonImmutable $originalStart = null): CarbonImmutable
     {

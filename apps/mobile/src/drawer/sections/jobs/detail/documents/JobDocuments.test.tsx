@@ -233,6 +233,14 @@ it('selžou oba výpisy: jedna chyba s jedním „Zkusit znovu“, které načte
   expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
 });
 
+it('člen firmy (oba výpisy `records_owner_only`): věta serveru je jednou a „Zkusit znovu“ se nenabízí', async () => {
+  const refused: Reply = { status: 422, body: { code: 'records_owner_only', message: 'Tohle vidí jen vlastník firmy.' } };
+  const shown = await open({ quotes: refused, invoices: refused });
+
+  expect(textsOf(shown.screen).filter((text) => text === 'Tohle vidí jen vlastník firmy.')).toHaveLength(1);
+  expect(buttonsNamed(shown, 'Zkusit znovu')).toHaveLength(0);
+});
+
 it('dokud se doklady čtou, oddíl ani jeho nadpis nejsou vidět (neposkočí)', async () => {
   const never = () => new Promise<Reply>(() => undefined) as unknown as Reply;
   const shown = await open({ quotes: never, invoices: never });

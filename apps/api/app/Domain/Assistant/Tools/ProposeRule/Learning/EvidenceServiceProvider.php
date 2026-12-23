@@ -6,7 +6,6 @@ use App\Domain\Assistant\Evidence\Cards\CardEvidence;
 use App\Domain\Assistant\Evidence\EvidenceKind;
 use App\Domain\Assistant\Evidence\EvidenceKinds;
 use App\Domain\Assistant\Evidence\Instructions\InstructionEvidence;
-use App\Domain\Assistant\Evidence\Instructions\InstructionEvidence;
 use Illuminate\Support\ServiceProvider;
 
 /**

@@ -5,6 +5,7 @@ namespace App\Domain\Exports\Archive;
 use App\Domain\Exports\Parts\ExportPart;
 use Closure;
 use LogicException;
+use Normalizer;
 use PDOException;
 use RuntimeException;
 use Throwable;
@@ -15,8 +16,8 @@ use ZipArchive;
  * disku a ZIP ho odtud čte až při zavření, takže velikost exportu neomezuje paměť. Zakládá ho jen {@see ArchiveStore}.
  *
  * Jméno v archivu je relativní cesta s lomítky (`documents/2026000015.pdf`). Cesta, která by při rozbalení vedla ven
- * z cílové složky, a jméno použité podruhé (i s jinou velikostí písmen, na Macu a Windows je to týž soubor) jsou chyba
- * části, ne tiché přepsání.
+ * z cílové složky, a jméno použité podruhé (i s jinou velikostí písmen nebo jinak složenou diakritikou, na Macu a Windows
+ * je to týž soubor) jsou chyba části, ne tiché přepsání.
  */
 final class ExportArchive
 {
@@ -32,7 +33,7 @@ final class ExportArchive
 
     private readonly ZipArchive $zip;
 
-    /** @var array<string, true> použitá jména malými písmeny */
+    /** @var array<string, true> použitá jména malými písmeny a v NFC */
     private array $names = [];
 
     /** @var list<string> */
@@ -159,7 +160,8 @@ final class ExportArchive
     private function reserve(string $name): string
     {
         $segments = explode('/', $name);
-        $key = mb_strtolower($name);
+        $normalized = Normalizer::normalize($name, Normalizer::FORM_C);
+        $key = mb_strtolower(is_string($normalized) ? $normalized : $name);
         if (! mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1F\x7F\\\\:]/', $name) === 1
             || in_array('', $segments, true) || in_array('.', $segments, true) || in_array('..', $segments, true)
             || in_array($key, [$this->missingFile, self::EMPTY_FILE], true)) {

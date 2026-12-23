@@ -5,6 +5,7 @@ namespace App\Domain\Papers\Actions;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\PersonalInput;
@@ -23,7 +24,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * opíše z poslední verze; poslané bloky nahradí všechny dosavadní a ponechaný blok si drží své `id`. Stejný obsah
  * a stejné strany nejsou změna a novou verzi nezaloží; po opravě údajů firmy nebo zákazníka ji založí i stejný obsah.
  */
-final readonly class EditPaper implements CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
+final readonly class EditPaper implements ConcernsCustomer, CustomerNever, ExpectsVersion, FreeForUser, PersonalInput
 {
     /** Části, které volající posílá. */
     private const array EDITABLE = ['title', 'blocks', 'signers'];
@@ -42,6 +43,13 @@ final readonly class EditPaper implements CustomerNever, ExpectsVersion, FreeFor
         public ?array $blocks = null,
         public ?array $signers = null,
     ) {}
+
+    public function customerId(): ?string
+    {
+        $paper = AggregateLookup::find(Paper::class, $this->paperId);
+
+        return PaperOwner::customerId($paper->job_id, $paper->person_id);
+    }
 
     public static function personalInput(): array
     {

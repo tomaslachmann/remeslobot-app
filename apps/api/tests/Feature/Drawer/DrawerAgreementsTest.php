@@ -63,6 +63,8 @@ it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti fakt
         ['area' => 'money', 'level' => 'ask', 'allows' => false],
         ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
         ['area' => 'messages', 'level' => 'do_and_tell', 'allows' => true],
+        // Podklady pro účetní výchozí dohodu nemají (#1626).
+        ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
     ])
         // Výchozí dohodu ukazuje přehled samostatnosti, v pravidlech se neopakuje.
         ->and($agreements->json('rules'))->toBe([])
@@ -122,10 +124,12 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']);
     $this->travelTo(now()->addMinutes(5));
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'invoice_facts']);
+    $this->travelTo(now()->addMinutes(6));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'accountant_pack']);
 
     $agreements = drawerAgreements($this)->assertOk();
 
-    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['appointments', 'invoice_facts', 'messages', 'money'])
+    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['accountant_pack', 'appointments', 'invoice_facts', 'messages', 'money'])
         ->and(array_column((array) $agreements->json('rules'), 'rule_version_id'))->toBe([$general]);
 });
 

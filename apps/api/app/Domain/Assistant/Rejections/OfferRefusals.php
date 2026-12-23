@@ -133,6 +133,22 @@ final readonly class OfferRefusals
         return count(array_diff($targets, array_keys($declined))) === 0 ? $declined[$targets[0]] : null;
     }
 
+    /**
+     * Karta s odmítnutím z poslední lhůty, která se opírala o některý z `$addresses`, nebo `null` (#433): volná dohoda
+     * cíl nemá ({@see self::targets()}), tak ji zastaví tytéž záznamy.
+     *
+     * @param  list<string>  $addresses
+     */
+    public function refusingEvidence(array $addresses): ?Proposal
+    {
+        if ($addresses === []) {
+            return null;
+        }
+
+        return self::cards(self::since())->get()
+            ->first(fn (Proposal $card): bool => array_intersect($addresses, (array) ($card->payload['evidence'] ?? [])) !== []);
+    }
+
     private static function text(mixed $value): string
     {
         return is_string($value) ? $value : '';

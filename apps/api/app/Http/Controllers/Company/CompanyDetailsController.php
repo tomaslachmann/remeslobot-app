@@ -47,6 +47,8 @@ final class CompanyDetailsController extends Controller
      * mimo transakci. Smí jen vlastník (`owner_required`, ověří se před dotazem do registru).
      * Subjekt, který registr nevede, je odmítnutí `not_in_register`, zaniklý `business_ceased`
      * a registr, který neodpovídá, `register_unavailable`: pak zbývají údaje řečené ručně.
+     * Subjekt, který by firmě změnil IČO (i nic → IČO) nebo plátcovství DPH, je `signature_required`:
+     * taková změna jde jen přes kartu s podpisem.
      * Zastaralá verze je 409. Opakování hotového požadavku se stejným `Idempotency-Key` (stejné
      * IČO a verze) se registru neptá a údaje znovu nezapíše; úspěšné vrátí aktuální údaje firmy,
      * které mezitím mohl změnit jiný telefon, a konflikt vrátí znovu 409.
@@ -79,6 +81,8 @@ final class CompanyDetailsController extends Controller
      * Potvrdí údaje firmy, které řemeslník řekl sám (nenašel se, nová živnost, registr neodpovídá).
      *
      * IČO je nepovinné a registr se na ně neptá, ověří se jen tvar a kontrolní číslice.
+     * Změna IČO (i nic → IČO, i jeho vynechání) nebo plátcovství DPH je `signature_required`: jde jen
+     * přes kartu s podpisem, ostatní údaje trasa mění.
      * Zastaralá verze je 409. Opakování se stejným `Idempotency-Key` údaje znovu nezapíše
      * a vrátí aktuální údaje firmy, které mezitím mohl změnit jiný telefon.
      *
@@ -92,7 +96,7 @@ final class CompanyDetailsController extends Controller
     /** Akce otevře vlastní transakci; firmu pro odpověď načte `run()` (vnoření téže firmy jde). */
     private function confirm(Request $request, Actions $actions, string $company, CompanyDetails $details, int $version, string $key): CompanyDetailsResource|JsonResponse
     {
-        $action = ConfirmCompanyDetails::fromApi($details, $version);
+        $action = new ConfirmCompanyDetails($details, $version);
         $result = $actions->run(self::actor($request, $company), $action, $key);
 
         return $result->ok() ? self::current($company) : ActionFailure::from($action, $result);

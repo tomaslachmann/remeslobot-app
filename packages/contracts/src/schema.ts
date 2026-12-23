@@ -1633,6 +1633,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/papers/{paper}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * PDF dokumentu (#2286): uložený soubor poslední verze
+         * @description Čte ho uživatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.
+         *     PDF se připravuje na pozadí po založení a po každé úpravě. Než je hotové, vrací 404 stejně jako zahozený dokument
+         *     nebo dokument, který ve firmě není.
+         */
+        get: operations["companies.papers.pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/people/{person}/room": {
         parameters: {
             query?: never;
@@ -7322,6 +7344,40 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "companies.papers.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                paper: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    "Transfer-Encoding": "chunked";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "companies.people.room.open": {

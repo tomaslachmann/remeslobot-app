@@ -16,7 +16,7 @@ use App\Domain\Rooms\InboundQuarantine\ScreenInboundMessage;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\ReceivedMessage;
-use App\Domain\Rooms\Screening\PrivateContact\DeliverHeldMessages;
+use App\Domain\Rooms\HeldMessages\DeliverHeldMessages;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
@@ -116,7 +116,7 @@ it('„Je to zákazník“ založí zákazníka a rozhovor se zprávami v pořad
     $later = ($this->sms)('Ještě adresa: Dlouhá 12.');
 
     [$person] = ($this->rows)('persons');
-    $messages = CompanyContext::run($this->company->id, fn () => DB::table('room_messages')->orderBy('seq')->get(['room_id', 'body', 'author_person_id', 'author_kind']));
+    $messages = CompanyContext::run($this->company->id, fn () => DB::table('room_messages')->orderBy('id')->get(['room_id', 'body', 'author_person_id', 'author_kind']));
     expect($outcome)->toBe(Outcome::Ok)
         ->and(($this->rows)('proposals')[0]->outcome)->toBe(SettlementOutcome::Answered->value)
         ->and(People::load($this->company, $person->id)['roles'])->toBe([PersonRole::Customer->value])

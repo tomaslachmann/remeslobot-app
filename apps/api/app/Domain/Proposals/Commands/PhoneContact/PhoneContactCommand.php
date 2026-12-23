@@ -14,7 +14,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rooms\Screening\PrivateContact\DeliverHeldMessages;
+use App\Domain\Rooms\HeldMessages\DeliverHeldMessages;
 
 /**
  * Odpověď na kartu „Je to zákazník?“ (#238, `phone_contact`), `{phone, customer}`. Zákazník: založí ho stejně jako příchozí

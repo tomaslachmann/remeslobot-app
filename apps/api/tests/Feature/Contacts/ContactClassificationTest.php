@@ -35,7 +35,7 @@ beforeEach(function () {
  */
 function classifyContact(string $company, string $number = '777 123 456'): array
 {
-    return array_diff_key(CompanyContext::run($company, fn () => app(ContactClassifier::class)->resolve($number)), ['ask' => null]);
+    return array_diff_key(CompanyContext::run($company, fn () => app(ContactClassifier::class)->resolve($number)), ['ask' => null, 'number' => null]);
 }
 
 /** Člen, kterého se má Bára zeptat, jestli je číslo z jeho kontaktů zákazník. */

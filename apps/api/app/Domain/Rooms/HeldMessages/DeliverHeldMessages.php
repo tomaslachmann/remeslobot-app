@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Rooms\Screening\PrivateContact;
+namespace App\Domain\Rooms\HeldMessages;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
@@ -34,11 +34,10 @@ final class DeliverHeldMessages implements ShouldQueue
 
     public function handle(Inbox $inbox, Actions $actions): void
     {
-        /** @var list<object{phone: string, channel: string, provider: string, provider_message_id: string, body: string, conversation_key: string|null}> $held */
         $held = CompanyContext::run($this->companyId, function (): array {
             $person = Person::query()->find($this->personId);
 
-            return $person === null ? [] : Contacts::held()->whereIn('phone', Contacts::numbers($person))->get()->all();
+            return $person === null ? [] : Contacts::heldFrom($person);
         });
         foreach ($held as $message) {
             $received = $inbox->receive($this->companyId, new IncomingMessage(
@@ -49,7 +48,7 @@ final class DeliverHeldMessages implements ShouldQueue
                 throw new RuntimeException("Zadrženou zprávu nejde doručit: {$received->rejected}.");
             }
         }
-        foreach (array_unique(array_column($held, 'phone')) as $phone) {
+        foreach (array_unique(array_map(fn (object $message): string => $message->phone, $held)) as $phone) {
             $actions->run(Actor::system($this->companyId), new ForgetHeldMessages($phone));
         }
     }

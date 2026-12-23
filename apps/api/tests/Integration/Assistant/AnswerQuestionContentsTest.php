@@ -218,6 +218,7 @@ const CONTENTS_SAMPLES = [
     'question:weekend_reminders' => ['kind' => 'weekend_reminders'],
     'question:access_offer' => ['kind' => 'access_offer', 'access' => 'calendar', 'text' => 'Termíny pak domluvím jen do volna.',
         'sees' => 'Bára uvidí jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidí.'],
+    'question:phone_contact' => ['kind' => 'phone_contact', 'phone' => '+420777123456'],
     'approval' => ['text' => 'Poslat Novákovi odpověď?', 'command' => ['type' => 'test_command', 'input' => []]],
 ];
 

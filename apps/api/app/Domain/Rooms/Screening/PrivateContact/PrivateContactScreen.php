@@ -7,12 +7,11 @@ use App\Domain\Actions\Actor;
 use App\Domain\Contacts\Actions\HoldContactMessage;
 use App\Domain\Contacts\Classification\ContactClassifier;
 use App\Domain\People\Identifiers\Identifier;
-use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\Types\Question\Contents\PhoneContact\PhoneContactCard;
+use App\Domain\Proposals\PhoneContact\PhoneContactCard;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Screening\HoldsMessage;
 use App\Domain\Rooms\Screening\SenderScreen;
@@ -36,7 +35,7 @@ final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
     /** Výsledek {@see ContactClassifier::resolve()} u soukromého čísla. */
     private const string PRIVATE = 'private';
 
-    public function __construct(private ContactClassifier $contacts, private IdentifierTypes $identifiers, private Actions $actions, private Proposals $proposals) {}
+    public function __construct(private ContactClassifier $contacts, private Actions $actions, private Proposals $proposals) {}
 
     public function name(): string
     {
@@ -51,8 +50,7 @@ final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
 
     public function hold(IncomingMessage $message): void
     {
-        $phone = $this->identifiers->identify(PhoneType::NAME, (string) $message->senderAddress)->value;
-        $ask = $this->resolve($phone)['ask'];
+        ['ask' => $ask, 'number' => $phone] = $this->resolve((string) $message->senderAddress);
         if ($ask === null) {
             return;
         }
@@ -71,7 +69,7 @@ final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
         }
     }
 
-    /** @return array{classification: string, questions: list<array{user_id: string, person_id: string}>, ask: string|null} */
+    /** @return array{classification: string, questions: list<array{user_id: string, person_id: string}>, ask: string|null, number: string} */
     private function resolve(string $phone): array
     {
         try {

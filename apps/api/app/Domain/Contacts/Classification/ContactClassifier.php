@@ -38,11 +38,11 @@ final class ContactClassifier extends NamedRegistry
      * a porovná jen s jeho hashi. Jednorázovou otázku nabídne přes `Actions::run` členovi, který zákazníka označil.
      *
      * `ask` je člen, kterého se má Bára zeptat, jestli je číslo zákazník: má ho jen v kontaktech telefonu, firma u něj
-     * nikoho nevede a nikdo ho neoznačil (zakladatel 23. 12. 2026). Z víc takových ten s nejstarším členstvím.
+     * nikoho nevede a nikdo ho neoznačil (zakladatel 23. 12. 2026). Z víc takových ten s nejstarším členstvím. `number` je číslo v E.164.
      *
      * Volá ho filtr odesílatelů `private_contact` (#237).
      *
-     * @return array{classification: string, questions: list<array{user_id: string, person_id: string}>, ask: string|null}
+     * @return array{classification: string, questions: list<array{user_id: string, person_id: string}>, ask: string|null, number: string}
      *
      * @throws InvalidIdentifier
      */
@@ -74,6 +74,7 @@ final class ContactClassifier extends NamedRegistry
             'classification' => $this->rule($facts)->name(),
             'questions' => $person !== null && $customer ? $this->offerQuestions($members, $person) : [],
             'ask' => $facts['private'] && ! $marked ? array_find_key($members, fn (array $member): bool => $member['in_contacts']) : null,
+            'number' => $number,
         ];
     }
 

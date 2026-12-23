@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Domain\Proposals\Types\Question\Contents\PhoneContact;
+namespace App\Domain\Proposals\PhoneContact;
 
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Question\Contents\PhoneContact\PhoneContactContent;
 use App\Domain\Proposals\Types\Question\QuestionType;
 
 /** Karta „Je to zákazník?“ ({@see PhoneContactContent}), jak ji založí příjem zprávy. */

@@ -105,6 +105,19 @@ final class Contacts
     }
 
     /**
+     * Zprávy zadržené z telefonních čísel člověka, od nejstarší.
+     *
+     * @return list<object{phone: string, channel: string, provider: string, provider_message_id: string, body: string, conversation_key: string|null}>
+     */
+    public static function heldFrom(Person $person): array
+    {
+        /** @var list<object{phone: string, channel: string, provider: string, provider_message_id: string, body: string, conversation_key: string|null}> $held */
+        $held = self::held()->whereIn('phone', self::numbers($person))->get()->all();
+
+        return $held;
+    }
+
+    /**
      * Nezodpovězené otázky člena, které Bára ještě nepoložila (#1571): označí je tah, který je dostal, a jen jednou.
      *
      * @internal

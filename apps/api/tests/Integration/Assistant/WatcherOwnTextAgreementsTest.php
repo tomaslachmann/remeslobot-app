@@ -5,10 +5,12 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Modes\Watcher\Cards\DailyCardCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\TurnFailed;
@@ -17,14 +19,18 @@ use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\ReplyTurns;
@@ -33,6 +39,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
 use Tests\Support\Rules;
 
@@ -48,13 +55,16 @@ use Tests\Support\Rules;
  * | firma s výchozími dohodami (jako po registraci) | zpráva odejde a řemeslník dostane oznámení s jejím textem |
  * | věta výchozí dohody o zprávách | „Ve věcech o zprávách zákazníkům vlastními slovy jednej sama a dej vědět.“ |
  * | dohoda o zprávách „sama“ | zpráva odejde bez oznámení |
- * | dohoda o zprávách „zeptej se“ pro celou firmu | kontrola jednou, karta s týmž zněním (`own_text`, původ `assistant`), zákazníkovi nic (#1281 A4) |
+ * | dohoda o zprávách „zeptej se“ pro celou firmu | kontrola jednou, karta s týmž zněním (`own_text`, původ `tradesman`), zákazníkovi nic (#1281 A4) |
  * | firma bez dohody o zprávách (založená před ní) | karta stejně |
  * | zpráva o termínu, termíny „zeptej se“ | karta: platí přísnější dohoda tématu |
  * | zpráva o penězích, „u peněz se nejdřív zeptej“ (zakladatel 22. 12. 2026: „Ano, a říct to slovy (Doporučeno)“) | karta |
  * | zpráva o penězích, peníze „sama“, zprávy „zeptej se“ | karta: dohoda o penězích zprávy nepouští |
  * | „zeptej se“ a kontrola najde údaj bez opory | nic neodejde, karta nevznikne |
- * | schválená karta v okně zpráv / ve 23:00 | odejde přesně to znění, autor parťák, původ `assistant` / čeká na okno zpráv |
+ * | schválená karta (zakladatel 23. 12. 2026: „Odejde hned jako z rozhovoru (Doporučeno)“) | odejde přesně to znění hned, i ve 23:00, autor parťák, původ `tradesman`; s „Ráno v …“ ráno |
+ * | schválená s „Ráno v …“ a zákazník v noci napíše | ráno odejde |
+ * | schválená po třech zahájených zprávách dne | odejde, bez „Poslat i tak?“ |
+ * | plný denní strop karet | nic neodejde, karta nevznikne, model dostane důvod |
  * | druhá zpráva v témž zamyšlení po kartě | nevznikne, kontrola se nevolá |
  * | obnovený tah po kartě | výsledek stejný, druhá karta nevznikne, kontrola neběží |
  * | zpráva o ostatním, „u peněz se nejdřív zeptej“ | odejde |
@@ -138,6 +148,19 @@ function agreedOwnTextCards(Company $company): array
     return array_map(fn ($card) => [$card->type, $card->payload['text'] ?? null], Outbound::proposals($company));
 }
 
+/** Řemeslník v čase `$at` schválí jedinou kartu se zprávou, s `$morning` volbou „Ráno v …“; vrátí zprávu, kterou zařadila. */
+function agreedOwnTextApproved(Company $company, string $room, string $at, bool $morning = false): RoomMessage
+{
+    [$card] = array_values(array_filter(Outbound::proposals($company), fn (Proposal $proposal) => $proposal->type === 'approval'));
+    Outbound::at($at);
+    Proposals::answer($company, Proposals::tradesman($company), $card->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+    Turns::drainEvents();
+    $sent = array_values(array_filter(Outbound::outgoing($company, $room), fn (RoomMessage $message) => $message->proposal_id === $card->id));
+    expect(Proposals::load($company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)->and($sent)->toHaveCount(1);
+
+    return $sent[0];
+}
+
 it('firma s výchozími dohodami jako po registraci: Hlídač napíše zákazníkovi a řemeslník dostane oznámení, co a komu napsala', function () {
     agreedOwnTextDefaults($this->company);
 
@@ -172,7 +195,7 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
         ->and([$card->subject_type, $card->subject_id])->toBe(['room', $this->customer['room']])
         ->and($card->payload['command']['type'])->toBe(CustomerReplyCommand::NAME)
         ->and($card->payload['command']['input'])->toMatchArray([
-            'initiated_by' => InitiatedBy::Assistant->value,
+            'initiated_by' => InitiatedBy::Tradesman->value,
             'content' => OwnTextReply::NAME,
             'reply' => ['text' => AGREED_OWN_TEXT, 'topic' => $topic],
         ]);
@@ -200,25 +223,58 @@ it('„zeptej se“ a údaj bez opory: nic neodejde ani se nepředloží řemesl
         ->and(agreedOwnTextCards($this->company))->toBe([]);
 });
 
-it('řemeslník zprávu schválí: zákazník dostane přesně to znění s původem assistant, v noci až s oknem zpráv', function (string $at, bool $held) {
+it('řemeslník zprávu schválí: zákazník dostane přesně to znění hned jako z rozhovoru, i v noci; s „Ráno v …“ až ráno', function (string $at, bool $morning) {
     agreedOwnTextLevel($this->company, agreedOwnTextDefaults($this->company), 'messages', 'ask');
     agreedOwnTextThought($this->company, $this->customer['room'], after: Reply::withText('Čeká to na něj.'));
-    [$card] = Outbound::proposals($this->company);
 
-    Outbound::at($at);
-    Proposals::answer($this->company, Proposals::tradesman($this->company), $card->id, ['decision' => 'approve']);
-    do {
-        $processed = app(EventConsumers::class)->run();
-    } while ($processed > 0);
-    $sent = Outbound::outgoing($this->company, $this->customer['room']);
+    $sent = agreedOwnTextApproved($this->company, $this->customer['room'], $at, $morning);
 
-    expect(Proposals::load($this->company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and($sent)->toHaveCount(1)
-        ->and($sent[0]->body)->toBe(AGREED_OWN_TEXT)
-        ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Assistant)
-        ->and($sent[0]->author_kind)->toBe(AuthorKind::Assistant)
-        ->and($sent[0]->held_until !== null)->toBe($held);
-})->with(['v okně zpráv' => ['2026-11-09 10:30', false], 've 23:00' => ['2026-11-09 23:00', true]]);
+    expect($sent->body)->toBe(AGREED_OWN_TEXT)
+        ->and($sent->initiated_by)->toBe(InitiatedBy::Tradesman)
+        ->and($sent->author_kind)->toBe(AuthorKind::Assistant)
+        ->and($sent->held_until !== null)->toBe($morning);
+})->with(['v okně zpráv' => ['2026-11-09 10:30', false], 've 23:00' => ['2026-11-09 23:00', false], 've 23:00 s „Ráno v …“' => ['2026-11-09 23:00', true]]);
+
+it('schválená ve 23:00 na ráno a zákazník ve 23:30 napíše: ráno přesto odejde', function () {
+    agreedOwnTextLevel($this->company, agreedOwnTextDefaults($this->company), 'messages', 'ask');
+    agreedOwnTextThought($this->company, $this->customer['room'], after: Reply::withText('Čeká to na něj.'));
+    $approved = agreedOwnTextApproved($this->company, $this->customer['room'], '2026-11-09 23:00', morning: true);
+
+    Outbound::at('2026-11-09 23:30');
+    Outbound::write($this->company, $this->customer, 'sms');
+    Outbound::dispatch('2026-11-10 09:00');
+
+    expect(Outbound::message($this->company, $approved->id)->status)->toBe(OutboundStatus::Sent);
+});
+
+it('schválená po třech zahájených zprávách dne: odejde a podruhé se Bára neptá', function () {
+    foreach (range(1, 3) as $ignored) {
+        Outbound::send($this->company, $this->customer['room'], new ReminderTemplate, InitiatedBy::Assistant);
+    }
+    // Převzetí po jedné: další zpráva čeká, dokud se rozhoduje o oznámení AI v první.
+    foreach (['10:02', '10:03', '10:04'] as $time) {
+        Outbound::dispatch("2026-11-09 {$time}");
+    }
+    agreedOwnTextThought($this->company, $this->customer['room'], after: Reply::withText('Čeká to na něj.'));
+    $approved = agreedOwnTextApproved($this->company, $this->customer['room'], '2026-11-09 10:10');
+
+    Outbound::dispatch('2026-11-09 10:15');
+    app(EventConsumers::class)->run();
+
+    expect(Outbound::message($this->company, $approved->id)->status)->toBe(OutboundStatus::Sent)
+        ->and(array_column(agreedOwnTextCards($this->company), 0))->toBe(['approval']);
+});
+
+it('denní strop karet je plný: zpráva neodejde, ke schválení nevznikne a Bára se dozví proč', function () {
+    Config::set('assistant.cards.company_daily', 0);
+
+    $model = agreedOwnTextThought($this->company, $this->customer['room'], after: ReplyTurns::silent());
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(CustomerCard::NOT_PENDING)->toContain(DailyCardCap::FULL)
+        ->and(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([])
+        ->and(agreedOwnTextCards($this->company))->toBe([]);
+});
 
 it('druhá zpráva v témž zamyšlení po té, která čeká na souhlas, nevznikne', function () {
     agreedOwnTextLevel($this->company, agreedOwnTextDefaults($this->company), 'messages', 'ask');

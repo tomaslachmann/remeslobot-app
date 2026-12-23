@@ -201,4 +201,10 @@ final class RoomMessage extends Model
             'version' => 'integer',
         ];
     }
+
+    /** Zpráva ze šablony, kterou Bára zahájila a řemeslník schválil na kartě (`TemplateReply`): text je z kódu, ne odpověď. */
+    public function approvedTemplate(): bool
+    {
+        return $this->proposal_id !== null && $this->template !== null;
+    }
 }

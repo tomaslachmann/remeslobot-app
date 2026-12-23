@@ -13,7 +13,12 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\People\Person;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
@@ -34,7 +39,7 @@ use Carbon\CarbonImmutable;
  * Kód hlídá, co je operace: zpráva je mezi nedoručenými místnosti příjemce ({@see UndeliveredMessages::since()}, stejná
  * definice jako složka), psala ji Bára (`author_kind`), nenese odkaz (adresu z odkazu text nemá), kanál je jiný než ten,
  * kterým šla, příjemce volání je ten, komu zpráva šla (v místnosti zákazníka jsou i zprávy jeho kontaktní osobě, #137), a jde jím teď napsat ({@see ChannelWish}), a tatáž zpráva jinudy ještě nešla
- * ({@see UndeliveredMessages::resent()}). Co smí Bára sama, říká dál modul psaní: pojistky a zákaz kontaktu
+ * ({@see UndeliveredMessages::resent()}) a řemeslník ji znovu poslat neodmítl ({@see declined()}). Co smí Bára sama, říká dál modul psaní: pojistky a zákaz kontaktu
  * ({@see CustomerWriting::refusal()}), čekající zpráva ({@see WaitingOwnText}), dohoda o zprávách podle tématu zprávy a souhlas řemeslníka
  * ({@see CustomerWriting::needsApproval()}). Všechna odmítnutí mají druh {@see AttemptFailure::Refusal}.
  *
@@ -55,6 +60,9 @@ final readonly class UndeliveredResend
     public const string NOT_RESENDABLE = 'Tuhle zprávu sama znovu neposílej (psal ji řemeslník, nese odkaz, nebo už jednou šla jinudy), nic neodešlo. Řekni řemeslníkovi, co nedošlo.';
 
     public const string OTHER_CHANNEL = 'Zprávu, která nedošla, pošleš znovu jen kanálem z reachable_channels, kterým ještě nešla (channel), nic neodešlo.';
+
+    /** TODO(#746): bez evalu. */
+    public const string DECLINED = 'Tuhle zprávu řemeslník poslat nechtěl, nic neodešlo. Znovu mu ji nepředkládej.';
 
     /** `%s` je jméno a person_id toho, komu zpráva šla. TODO(#746): bez evalu. */
     public const string OTHER_RECIPIENT = 'Tahle zpráva šla někomu jinému, než komu teď píšeš, nic neodešlo. Šla: %s.';
@@ -93,6 +101,9 @@ final readonly class UndeliveredResend
             if ($message->author_kind !== AuthorKind::Assistant || $message->link_kind !== null || $this->undelivered->resent($message, RoomRedirect::merged($target['room_id']), $text)) {
                 return $refusal(self::NOT_RESENDABLE);
             }
+            if ($writing->origin($call, $run) === InitiatedBy::Assistant && $this->declined($message, $target['room_id'], $text)) {
+                return $refusal(self::DECLINED);
+            }
             $channel = ChannelWish::of($call);
             if ($channel === null || $channel === $message->channel) {
                 return $refusal(self::OTHER_CHANNEL);
@@ -106,6 +117,17 @@ final readonly class UndeliveredResend
 
             return ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic)];
         });
+    }
+
+    /**
+     * Zamítl už řemeslník znovu poslat zprávu `$message` (karta s jejím zněním `$text` založená po ní)? Z vlastní iniciativy
+     * mu ji Bára podruhé nepředloží ani nepošle; na jeho pokyn (`tradesman`) může. Porovnává se celý text, ne jazyk.
+     */
+    private function declined(RoomMessage $message, string $roomId, string $text): bool
+    {
+        return RoomSubject::in($roomId)->where('payload->command->type', CustomerReplyCommand::NAME)
+            ->where('payload->command->input->content', OwnTextReply::NAME)->where('payload->command->input->reply->text', $text)
+            ->where('outcome', SettlementOutcome::Declined)->where('created_at', '>=', $message->created_at)->exists();
     }
 
     /** Komu zpráva `$message` šla ({@see self::OTHER_RECIPIENT}). */

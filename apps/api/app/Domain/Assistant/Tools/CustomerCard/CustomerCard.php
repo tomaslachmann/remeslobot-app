@@ -39,8 +39,8 @@ use App\Support\Tenancy\CompanyContext;
  * Vlastní text ke schválení ({@see ownText()}, návrh #2064 díl 1): když modul psaní řekne, že zpráva potřebuje souhlas
  * řemeslníka ({@see CustomerWriting::needsApproval()}), vznikne karta z textu, který už prošel kontrolou tvrzení. Druhé
  * volání modelu ani druhá kontrola není: řemeslník schvaluje přesně to znění. Zpráva je Bářina (obsah {@see OwnTextReply})
- * s původem podle režimu tahu ({@see TurnMode::proposalOrigin()}): z rozhovoru `tradesman`, po souhlasu odejde hned a v noci
- * karta nabídne „Ráno v …“; ze zamyšlení `assistant`, jako u karty se šablonou ji i po souhlasu drží tiché hodiny a strop.
+ * s původem podle režimu tahu ({@see TurnMode::proposalOrigin()}): z rozhovoru i ze zamyšlení `tradesman`, po souhlasu odejde
+ * hned a v noci karta nabídne „Ráno v …“ (zakladatel 23. 12. 2026: „Odejde hned jako z rozhovoru (Doporučeno)“).
  * Model dostane výsledek, ne mechaniku:
  * nic neodešlo, a od jádra tahu, že zpráva čeká na ano řemeslníka. Obnovený tah druhou kartu nezaloží ({@see replayedOwnText()}).
  *

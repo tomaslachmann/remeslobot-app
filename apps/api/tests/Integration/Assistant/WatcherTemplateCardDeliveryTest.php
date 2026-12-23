@@ -19,8 +19,11 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\AuthorKind;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -38,6 +41,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
@@ -49,7 +53,9 @@ use Tests\Support\Risk\GrantedAreas;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | potvrzení termínu schválené v noci, ráno je termín zrušený | zpráva s ID termínu v klíči se stáhne (`appointment_not_agreed`) |
+ * | potvrzení termínu schválené v noci s „Ráno v …“, ráno je termín zrušený | zpráva s ID termínu v klíči se stáhne (`appointment_not_agreed`) |
+ * | potvrzení schválené ve 21:00, když už dnes odešly tři zahájené zprávy | odejde hned s pozdravem, bez „Poslat i tak?“ (zakladatel 23. 12. 2026) |
+ * | schválené v noci s „Ráno v …“, zákazník mezitím napíše / řekne „nepište mi“ | ráno odejde / stáhne se (`contact_refused`) |
  * | „ozvu se do …“ schválené v noci, ráno je po lhůtě | zpráva nese lhůtu šablony a stáhne se (`past_valid_until`) |
  * | potvrzení termínu z karty odešlo, druhý den myšlení potvrzení nabídne znovu | odmítnuto (`ALREADY`), klíč termín nese |
  * | na šablonu čeká karta, další tah téhož zákazníka ji zavolá znovu | odmítnuto (`CARD_WAITS`), karta jedna |
@@ -92,11 +98,11 @@ function deliveryCards(Company $company): array
     return CompanyContext::run($company->id, fn () => Proposal::query()->whereNotNull('turn_id')->where('type', 'approval')->get()->all());
 }
 
-/** Schválí jedinou kartu z myšlení a vrátí zprávu, kterou zařadila. */
-function deliveryApproved(Appointments $scene, string $template): RoomMessage
+/** Schválí jedinou kartu z myšlení, s `$morning` volbou „Ráno v …“, a vrátí zprávu, kterou zařadila. */
+function deliveryApproved(Appointments $scene, string $template, bool $morning = false): RoomMessage
 {
     [$card] = deliveryCards($scene->company);
-    Proposals::answer($scene->company, Proposals::tradesman($scene->company), $card->id, ['decision' => 'approve']);
+    Proposals::answer($scene->company, Proposals::tradesman($scene->company), $card->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
     do {
         $processed = app(EventConsumers::class)->run();
     } while ($processed > 0);
@@ -112,7 +118,7 @@ it('potvrzení termínu ze schválené karty čeká na ráno a termín se zruš�
     $appointment = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
     deliveryThought($scene, AppointmentConfirmedTemplate::NAME, $appointment);
 
-    $queued = deliveryApproved($scene, AppointmentConfirmedTemplate::NAME);
+    $queued = deliveryApproved($scene, AppointmentConfirmedTemplate::NAME, morning: true);
     Outbound::at('2026-11-09 21:30');
     Appointments::ok($scene->cancel($scene->tradesman(), $appointment));
     Outbound::dispatch('2026-11-10 09:00');
@@ -121,6 +127,49 @@ it('potvrzení termínu ze schválené karty čeká na ráno a termín se zruš�
         ->and($queued->held_until)->not->toBeNull()
         ->and(Outbound::message($scene->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('appointment_not_agreed');
 });
+
+it('schválená šablona odejde hned jako zpráva z rozhovoru: i ve 21:00 a po třech zahájených zprávách, s pozdravem a bez druhé otázky', function () {
+    Outbound::at('2026-11-09 10:00');
+    $scene = Appointments::scene();
+    $appointment = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    foreach (range(1, 3) as $ignored) {
+        Outbound::send($scene->company, deliveryRoom($scene), new ReminderTemplate, InitiatedBy::Assistant);
+    }
+    // Převzetí po jedné: další zpráva čeká, dokud se rozhoduje o oznámení AI v první.
+    foreach (['10:05', '10:06', '10:07'] as $time) {
+        Outbound::dispatch("2026-11-09 {$time}");
+    }
+    Outbound::at('2026-11-09 21:00');
+    deliveryThought($scene, AppointmentConfirmedTemplate::NAME, $appointment);
+
+    $queued = deliveryApproved($scene, AppointmentConfirmedTemplate::NAME);
+    Outbound::dispatch('2026-11-09 21:05');
+    app(EventConsumers::class)->run();
+    $sent = Outbound::message($scene->company, $queued->id);
+
+    expect($queued->held_until)->toBeNull()
+        ->and($sent)->status->toBe(OutboundStatus::Sent)->initiated_by->toBe(InitiatedBy::Tradesman)->author_kind->toBe(AuthorKind::Assistant)
+        ->and($sent->body)->toBe('Dobrý den. '.$queued->body)
+        ->and(array_filter(Outbound::proposals($scene->company), fn (Proposal $card) => ($card->payload['kind'] ?? null) === 'initiated_limit'))->toBe([]);
+});
+
+it('schválená šablona s „Ráno v …“: zpráva zákazníka ji nezastaví, jeho zákaz kontaktu ano', function (Closure $meanwhile, OutboundStatus $status, ?string $reason) {
+    Outbound::at('2026-11-09 21:00');
+    $scene = Appointments::scene();
+    $appointment = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    deliveryThought($scene, AppointmentConfirmedTemplate::NAME, $appointment);
+
+    $queued = deliveryApproved($scene, AppointmentConfirmedTemplate::NAME, morning: true);
+    Outbound::at('2026-11-09 21:30');
+    $meanwhile($scene);
+    Outbound::dispatch('2026-11-10 09:00');
+
+    expect($queued->held_until)->not->toBeNull()
+        ->and(Outbound::message($scene->company, $queued->id))->status->toBe($status)->status_reason->toBe($reason);
+})->with([
+    'zákazník napsal' => [fn (Appointments $scene) => Outbound::write($scene->company, ['room' => deliveryRoom($scene), 'input' => '', 'person' => $scene->customerId]), OutboundStatus::Sent, null],
+    'zákaz kontaktu' => [fn (Appointments $scene) => CompanyActions::run($scene->company, new SetContactRefusal($scene->customerId, true)), OutboundStatus::Withdrawn, 'contact_refused'],
+]);
 
 it('„ozvu se do …“ ze schválené karty po lhůtě, kterou slibuje, neodejde', function () {
     Outbound::at('2026-11-09 21:00');

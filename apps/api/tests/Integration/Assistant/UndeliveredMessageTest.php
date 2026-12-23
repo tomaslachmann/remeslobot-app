@@ -80,6 +80,7 @@ use Tests\Support\Rules;
  * | Hlídač: `write_customer` s `resend` (ID ze složky) a `channel` email, dohoda „sama a dej vědět“ | tatáž zpráva e-mailem beze změny znění (text z volání se nebere), bez kontroly tvrzení, s jejím tématem; řemeslník dostane oznámení |
  * | nedoručená začínala oznámením AI | znovu se zařadí text bez něj; o oznámení v e-mailu rozhodne převzetí jednou |
  * | dohoda o zprávách „zeptej se“ | totéž znění čeká na souhlas řemeslníka s vybraným kanálem, nic neodejde (#1281 A4) |
+ * | řemeslník znovu poslat nechtěl (zamítl) | další zamyšlení ji znovu nepředloží (`DECLINED`) |
  * | zákaz kontaktu | odmítnuto, nic neodejde ani se nepředloží |
  * | druhé `resend` téže zprávy (opakování čeká), opakování nedošlo ani e-mailem | odmítnuto, tatáž zpráva jinudy nejvýš jednou |
  * | zpráva doručená, neznámá, psaná řemeslníkem, s odkazem, týmž kanálem, bez kanálu | odmítnuto s důvodem, nic neodejde |
@@ -432,8 +433,23 @@ it('dohoda „zeptej se“: nedoručená zpráva čeká beze změny znění na s
     expect(ReplyTurns::results($model)[0][0])->toStartWith(WatcherWriting::PENDING)
         ->and(undeliveredChecks($model))->toBe(0)
         ->and(undeliveredOwn($company, $customer['room']))->toBe([])
-        ->and($card->payload['command']['input'])->toMatchArray(['channel' => 'email', 'initiated_by' => InitiatedBy::Assistant->value])
+        ->and($card->payload['command']['input'])->toMatchArray(['channel' => 'email', 'initiated_by' => InitiatedBy::Tradesman->value])
         ->and($card->payload['command']['input']['reply']['text'])->toBe('Připomínám nabídku na podlahu.');
+});
+
+it('řemeslník nedoručenou zprávu znovu poslat nechtěl: další zamyšlení mu ji nepředloží', function () {
+    [$company, $customer] = undeliveredShop(level: 'ask');
+    $failed = undeliveredMessage($company, $customer['room']);
+    Outbound::at('2026-11-09 10:05');
+    undeliveredThought($company, $customer['room'], [undeliveredResend($failed), Reply::withText('Čeká to na něj.')]);
+    Proposals::answer($company, Proposals::tradesman($company), Outbound::proposals($company)[0]->id, ['decision' => 'decline']);
+    Turns::drainEvents();
+
+    $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed), ReplyTurns::silent()]);
+
+    expect(ReplyTurns::results($model)[0])->toBe([UndeliveredResend::DECLINED, true])
+        ->and(Outbound::proposals($company))->toHaveCount(1)
+        ->and(undeliveredOwn($company, $customer['room']))->toBe([]);
 });
 
 it('tatáž zpráva jinudy nejvýš jednou: druhé resend odmítne, i když opakování e-mailem nedošlo', function () {

@@ -40,7 +40,7 @@ use Carbon\CarbonImmutable;
 /**
  * Odpověď zákazníkovi ke schválení (návrh §1.4, §2.4): po souhlasu ji exekutor předá odchozí
  * zprávě do místnosti, které návrh patří, s původem `initiated_by` určeným při vzniku návrhu
- * (Hlídač `assistant`, rozhovor se zákazníkem `reply`, diktát řemeslníka `tradesman`). Původ
+ * (rozhovor se zákazníkem `reply`, řemeslník i Hlídač `tradesman`, karta od kódu `assistant`). Původ
  * je v obsahu návrhu, takže ho kryje otisk i podpis a po vzniku se změnit nedá. Odesílá
  * parťák (`Actor::assistant`), schvalující řemeslník je v datech zprávy.
  *
@@ -197,7 +197,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
 
     /**
      * Ráno jen u odpovědi, kterou tiché hodiny samy nedrží (odpověď zákazníkovi, zpráva na pokyn
-     * řemeslníka): zprávu Hlídače (`assistant`) drží i bez volby, „Poslat“ by tedy znamenalo totéž. Ani u zprávy, která
+     * řemeslníka, i z myšlení): zprávu s původem `assistant` drží i bez volby, „Poslat“ by tedy znamenalo totéž. Ani u zprávy, která
      * ráno už neplatí (`valid_until` obsahu, #2064): zrušení termínu na 7:00 by v 8:00 přišlo pozdě.
      * Původ se určí stejně jako při odeslání ({@see ReplyRoute::origin()}). Okno je okno schválené odpovědi. Výpočet
      * se bere z kontejneru až tady: sahá na svátky, scoped službu, a příkaz drží registr celý běh workeru.

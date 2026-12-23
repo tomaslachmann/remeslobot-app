@@ -16,7 +16,7 @@ use App\Domain\Rooms\Outbound\Stops\StopPeople;
  * Vlastní text Báry ke schválení (`write_customer`, když dohoda říká „zeptej se“, z rozhovoru s řemeslníkem #2072 i ze zamyšlení #1281): `text` je
  * zpráva, jak prošla kontrolou tvrzení a jak ji řemeslník na kartě viděl, nepovinné `topic` téma, které u ní Bára
  * označila. Zpráva je vždy Bářina, i na jeho pokyn (zakladatel 17. 12. 2026: „Vždy Bářina (Doporučeno)“): jde s původem
- * z karty (`tradesman`: po souhlasu hned, v noci „Ráno v …“; ze zamyšlení `assistant`: drží ji tiché hodiny a strop), ale autor je parťák, takže převzetí jí dá oznámení AI
+ * `tradesman` (po souhlasu hned, v noci „Ráno v …“; ze zamyšlení stejně, zakladatel 23. 12. 2026), ale autor je parťák, takže převzetí jí dá oznámení AI
  * a při prvním kontaktu i firmu. Tvrzení se po schválení znovu nekontrolují: kontrola proběhla před kartou a řemeslník
  * text schválil.
  *

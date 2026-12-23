@@ -23,6 +23,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\QuietHours;
+use App\Domain\Rooms\Outbound\Rechecks\CustomerWrote\CustomerWroteRecheck;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
@@ -191,7 +192,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // při zařazení a o představení se rozhoduje až teď. Opakovaný pokus už pozdrav nese (`dispatched_room_id`).
         // S potvrzeným oslovením příjemce (#56), jinak neutrální. Lepí se jen před text z kódu: o tom rozhoduje obsah, který šablonu nese v řádku (`template`, {@see MessageTemplate::text()}
         // je bez pozdravu). Text od modelu (`write_customer`, schválený text karty) pozdraví sám, jako `reply_customer` (#2033).
-        $greet = ! $disclose && $origin->greets() && $message->template !== null && $message->dispatched_room_id === null;
+        $greet = ! $disclose && ($origin->greets() || $message->approvedTemplate()) && $message->template !== null && $message->dispatched_room_id === null;
         // Za koho Bára mluví, stejně jako v textu zprávy (#1061); člověku, který nenapsal, i firma (#1591).
         $opening = $disclose ? app(FirstContact::class)->disclosure($message).' ' : ($greet ? AiDisclosure::greeting($message).'. ' : '');
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
@@ -234,7 +235,9 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
                 return [self::EXPIRED, ResendQuestion::NAME];
             }
         }
-        if (! $origin->rechecked()) {
+        // Schválená šablona odejde, i když zákazník mezitím napsal ({@see CustomerWroteRecheck}), ale její fakta musí platit dál:
+        // potvrzení zrušeného termínu ani připomínka zaplacené faktury ráno neodejde.
+        if (! $origin->rechecked() && ! $message->approvedTemplate()) {
             return null;
         }
         foreach (app(Rechecks::class)->all() as $recheck) {

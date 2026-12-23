@@ -267,7 +267,8 @@ it('řádek renderu nejde změnit; s dokumentem zmizí a soubor pak jde smazat, 
 
     expect($mayDelete())->toBeFalse()
         ->and(fn () => app(Files::class)->delete($this->system, $file))->toThrow(FileRejected::class)
-        ->and(fn () => ($this->sql)("update paper_renders set renderer_version = 'x'"))->toThrow(QueryException::class, 'paper_render_is_immutable')
+        // Jen řádek nezamčeného dokumentu: u zamčeného by změnu odmítla i druhá podmínka triggeru.
+        ->and(fn () => ($this->sql)("update paper_renders set renderer_version = 'x' where file_id = ?", [$file]))->toThrow(QueryException::class, 'paper_render_is_immutable')
         ->and(fn () => ($this->sql)('delete from paper_renders'))->toThrow(QueryException::class, 'locked_paper_render_is_immutable')
         ->and(fn () => ($this->sql)('delete from paper_versions where paper_id = ?', [$locked]))->toThrow(QueryException::class, 'locked_paper_version_is_immutable')
         ->and(($this->state)()['renders'])->toHaveCount(2);

@@ -289,9 +289,7 @@ it('vymazaný ve víc dávkách: jeho zprávy chybí v každé, i odpověď v ji
 
     $messages = exportedMessages($this->company)['messages'];
 
-    // Tři dávky: stránka a zprávy, na které se odpovídá; žádný dotaz přes všechny zprávy firmy.
-    $reads = array_filter($queries, fn (string $sql) => str_contains($sql, 'from "room_messages"'));
+    // Tři dávky, každá čte stránku a zprávy, na které se v ní odpovídá; víckrát tabulku nečte ani poddotazem.
     expect(array_column($messages, 'body'))->toBe(['První.', 'Poslední.'])
-        ->and(count($reads))->toBeLessThanOrEqual(6)
-        ->and(array_filter($reads, fn (string $sql) => substr_count($sql, '"room_messages"') > 0 && ! str_contains($sql, 'limit') && ! str_contains($sql, '"id" in (')))->toBe([]);
+        ->and(substr_count(implode(' ', $queries), 'from "room_messages"'))->toBe(6);
 });

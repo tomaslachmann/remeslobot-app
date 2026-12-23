@@ -6,6 +6,7 @@ import { spacing } from '@/ui/theme';
 import type { BlockContent, BlockContext, BlockModule, BlockSlots, BlockType, ConversationBlock } from './blockModule';
 import { assistantPairsBlock } from './kinds/assistantPairs/assistantPairsBlock';
 import { freeTimeBlock } from './kinds/freeTime/freeTimeBlock';
+import { handoverProtocolBlock } from './kinds/handoverProtocol/handoverProtocolBlock';
 import { learnedWeekBlock } from './kinds/learnedWeek/learnedWeekBlock';
 import { scheduleDayBlock } from './kinds/scheduleDay/scheduleDayBlock';
 import { scheduleMonthBlock } from './kinds/scheduleMonth/scheduleMonthBlock';
@@ -25,6 +26,7 @@ export const conversationBlocks: { readonly [Type in BlockType]: BlockModule<Typ
   visits: visitsBlock,
   learned_week: learnedWeekBlock,
   assistant_pairs: assistantPairsBlock,
+  handover_protocol: handoverProtocolBlock,
 };
 
 /** Druh, který tahle verze aplikace zná; novější server může poslat i jiný, ten se přeskočí. */

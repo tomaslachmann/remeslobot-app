@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\DraftHandoverProtocol\DraftHandoverProtocolTool;
 use App\Domain\Assistant\Tools\DraftHandoverProtocol\HandoverSources;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Conversation\Blocks\HandoverProtocol\HandoverProtocolBlock;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
@@ -22,6 +23,7 @@ use App\Domain\Jobs\Actions\KeepEnquiryBrief;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\CloseReason;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Quotes\Actions\CreateQuote;
@@ -97,6 +99,15 @@ function handoverTurn(Appointments $scene, string $said, array ...$inputs): Fake
     return TradesmanTurns::ask($scene, $said, [...$calls, Reply::withText('Hotovo.')]);
 }
 
+/** Blok rozhovoru, ze kterého řemeslník otevře podpis nepodepsaného protokolu zakázky scény. */
+function handoverBlock(Appointments $scene): array
+{
+    return CompanyContext::run($scene->company->id, fn (): array => ['type' => HandoverProtocolBlock::NAME, 'slots' => [
+        'protocol_id' => HandoverProtocol::query()->where('job_id', $scene->jobId)->whereNull('signed_at')->sole()->id,
+        'job' => Job::query()->findOrFail($scene->jobId)->title,
+    ]]);
+}
+
 /** Tělo výsledku se zdrojem na začátku textu (`{source, body}`). */
 function handoverBody(string $text): array
 {
@@ -130,7 +141,8 @@ it('„u Nováka hotovo, udělej protokol“: Bára dostane zápis a přijatou n
         ->and($draftedText)->toEndWith(DraftHandoverProtocolTool::DRAFTED)
         ->and(handoverBody($draftedText))->toMatchArray(['job_id' => $scene->jobId, 'work' => 'Obklad koupelny 20 m² a výměna baterie.', 'reservations' => null, 'photo_file_ids' => [], 'signed' => false])
         ->and(($this->protocols)())->toBe([['Obklad koupelny 20 m² a výměna baterie.', null, [], 1]])
-        ->and(TradesmanTurns::outbound($scene->company))->toBe(0);
+        ->and(TradesmanTurns::outbound($scene->company))->toBe(0)
+        ->and(TradesmanTurns::lastBlock($scene))->toEqual(handoverBlock($scene));
 });
 
 it('„výhrada: chybí lišta v předsíni“: výhrada se zapíše do rozpracovaného protokolu, práce zůstane', function () {
@@ -142,14 +154,16 @@ it('„výhrada: chybí lišta v předsíni“: výhrada se zapíše do rozpraco
     expect($error)->toBeFalse()
         ->and($text)->toEndWith(DraftHandoverProtocolTool::EDITED)
         ->and(handoverBody($text)['reservations'])->toBe('Chybí lišta v předsíni.')
-        ->and(($this->protocols)())->toBe([['Obklad koupelny.', 'Chybí lišta v předsíni.', [], 2]]);
+        ->and(($this->protocols)())->toBe([['Obklad koupelny.', 'Chybí lišta v předsíni.', [], 2]])
+        ->and(TradesmanTurns::lastBlock($this->scene))->toEqual(handoverBlock($this->scene));
 });
 
 it('zakázka bez zápisu a nabídky: Bára se zeptá, co se dělalo, a nic nevznikne', function () {
     $model = handoverTurn($this->scene, 'Udělej protokol k Novákovi.', []);
 
     expect(ReplyTurns::results($model))->toBe([[DraftHandoverProtocolTool::NO_SOURCES, true]])
-        ->and(($this->protocols)())->toBe([]);
+        ->and(($this->protocols)())->toBe([])
+        ->and(TradesmanTurns::lastBlock($this->scene))->toBeNull();
 });
 
 it('rozpracovaný protokol bez změny ukáže, jak vypadá; stejná hodnota nic nezmění', function () {
@@ -163,7 +177,8 @@ it('rozpracovaný protokol bez změny ukáže, jak vypadá; stejná hodnota nic 
         ->and(handoverBody($shown))->toMatchArray(['work' => 'Obklad koupelny.', 'reservations' => 'Chybí lišta.'])
         ->and($sameError)->toBeFalse()
         ->and($same)->toEndWith(DraftHandoverProtocolTool::UNCHANGED)
-        ->and(($this->protocols)())->toBe([['Obklad koupelny.', 'Chybí lišta.', [], 1]]);
+        ->and(($this->protocols)())->toBe([['Obklad koupelny.', 'Chybí lišta.', [], 1]])
+        ->and(TradesmanTurns::lastBlock($this->scene))->toEqual(handoverBlock($this->scene));
 });
 
 it('fotka z rozhovoru je v protokolu; fotka jiné zakázky se odmítne a protokol se nezmění', function () {

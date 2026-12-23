@@ -15,9 +15,9 @@ export type BlockSlots<Type extends BlockType> = Extract<ConversationBlock, { ty
 /**
  * Co blok potřebuje mimo svá data: dnešek firmy (`YYYY-MM-DD`), ať zvýrazní dnešní den, a jak otevřít
  * šuplík, kam blok odkazuje: přihrádku (shrnutí toho, co se Bára naučila, vede do Dohod) nebo detail
- * člověka (návštěvy vedou k zákazníkovi, #602). `sendText` pošle Báře větu jako řemeslník a řekne, jestli odešla; `busy`: věta teď odejít nesmí (odesílá se jiná, nebo je připojená karta, jinak by šla jako odpověď na ni). Obojí je z rychlých odpovědí (#1817), ťuknutí na dvojici jméno a hlas je #1650. `assistant` je parťák firmy pro texty v jeho rodě (#457), dodá ho `BlockView`. `openDetail` otevře detail termínu nebo volného okna z kalendáře (#606); bez něj řádky kalendáře nejsou tlačítka, jen se čtou (Storybook).
+ * člověka (návštěvy vedou k zákazníkovi, #602). `openProtocol` otevře předávací protokol k podpisu (#280); bez něj karta protokolu odkaz nemá. `sendText` pošle Báře větu jako řemeslník a řekne, jestli odešla; `busy`: věta teď odejít nesmí (odesílá se jiná, nebo je připojená karta, jinak by šla jako odpověď na ni). Obojí je z rychlých odpovědí (#1817), ťuknutí na dvojici jméno a hlas je #1650. `assistant` je parťák firmy pro texty v jeho rodě (#457), dodá ho `BlockView`. `openDetail` otevře detail termínu nebo volného okna z kalendáře (#606); bez něj řádky kalendáře nejsou tlačítka, jen se čtou (Storybook).
  */
-export type BlockContext = { readonly today: string; readonly openSection: (name: DrawerSectionName) => void; readonly openPerson: (personId: string) => void; readonly sendText: (text: string) => Promise<boolean>; readonly busy: boolean; readonly openDetail?: (request: DetailRequest) => void; readonly assistant: Assistant };
+export type BlockContext = { readonly today: string; readonly openSection: (name: DrawerSectionName) => void; readonly openPerson: (personId: string) => void; readonly openProtocol?: (protocolId: string) => void; readonly sendText: (text: string) => Promise<boolean>; readonly busy: boolean; readonly openDetail?: (request: DetailRequest) => void; readonly assistant: Assistant };
 
 /** Odkaz pod kartou bloku jako podtržený text (návrh 7f, „Otevřít v šuplíku“). */
 export type BlockLink = { readonly label: string; readonly onPress: () => void };

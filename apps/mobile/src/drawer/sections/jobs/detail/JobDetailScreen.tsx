@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { handoverTexts } from '@/handover/handoverTexts';
+import { protocolHref } from '@/handover/protocolHref';
 import { Button } from '@/ui/controls/button/Button';
 import { ChapterSteps } from '@/ui/drawer/chapter/open/ChapterSteps';
 import { PageHeader } from '@/ui/headers/page/PageHeader';
@@ -46,7 +47,7 @@ export function JobDetailScreen({ companyId, jobId, origin }: { companyId: strin
   const once = useLeaveOnce();
   const openDocument = useOpenRecord(companyId, once, 'job');
   const router = useRouter();
-  const openProtocol = (protocol: string) => once(() => router.navigate({ pathname: '/(app)/companies/[company]/drawer/handover-protocols/[protocol]', params: { company: companyId, protocol } }))();
+  const openProtocol = (protocol: string) => once(() => router.navigate(protocolHref(companyId, protocol)))();
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 

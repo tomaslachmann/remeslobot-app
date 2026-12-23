@@ -3,10 +3,10 @@
 namespace App\Domain\Assistant\PersonErasure;
 
 use App\Domain\Ai\Calls\ModelCallErasure;
-use App\Domain\Assistant\Subjects\PersonSubjects;
-use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\People\Merge\PersonMerge;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Subjects\SubjectsOfPersons;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -14,7 +14,8 @@ use Illuminate\Foundation\Queue\Queueable;
 /**
  * Smazání deníku parťáka po výmazu člověka (#298, díl 1; ADR 0040), zařazené konzumentem {@see ErasedPersonLog}:
  *
- * - tahy nad subjekty člověka a všech, kteří se do něj sloučili (jeho místnosti a zakázky, {@see PersonSubjects}), se
+ * - tahy nad subjekty člověka a všech, kteří se do něj sloučili (jeho místnosti a zakázky; které to jsou, říká subjekt návrhu
+ *   {@see SubjectsOfPersons}, stejná definice jako u výmazu návrhů, a druhy mají v obou registrech stejné jméno), se
  *   smažou i s kroky a pamětí nástrojů; tahy ostatních subjektů (rozhovor řemeslníka, firma) zůstanou jako kostra,
  * - záznamy volání modelu ({@see ModelCallErasure}) a paměť nástrojů ({@see ToolMemoryErasure}) se smažou za celou
  *   firmu: nesou text bez vazby na člověka, takže je podle něj najít nejde. Zůstanou jen záznamy volání, ze kterých
@@ -37,13 +38,13 @@ final class EraseTurnLog implements ShouldQueue
         $this->onQueue('assistant');
     }
 
-    public function handle(TurnSubjects $subjects, TurnLogErasure $turns, ModelCallErasure $modelCalls, ToolMemoryErasure $toolMemory): void
+    public function handle(ProposalSubjects $subjects, TurnLogErasure $turns, ModelCallErasure $modelCalls, ToolMemoryErasure $toolMemory): void
     {
         CompanyContext::run($this->companyId, function () use ($subjects, $turns): void {
             $personIds = [$this->personId, ...PersonMerge::mergedInto($this->personId)];
             foreach ($subjects->all() as $subject) {
-                if ($subject instanceof PersonSubjects) {
-                    $turns->subjects($this->companyId, $subject->name(), $subject->subjectIdsOf($personIds));
+                if ($subject instanceof SubjectsOfPersons) {
+                    $turns->subjects($this->companyId, $subject->name(), $subject->idsOfPersons($personIds));
                 }
             }
         });

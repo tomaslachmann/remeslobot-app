@@ -14,7 +14,6 @@ use App\Domain\Assistant\Subjects\CueSubjectState;
 use App\Domain\Assistant\Subjects\ExistingSubject;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Assistant\Subjects\PendingQuestions;
-use App\Domain\Assistant\Subjects\PersonSubjects;
 use App\Domain\Assistant\Subjects\PreparesModelTurn;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
@@ -44,7 +43,7 @@ use Illuminate\Support\Str;
  * nejvýš {@see self::INPUT_LIMIT} nejstarších nezodpovězených; zbytek vezme další tah, žádná
  * se nepřeskočí; přesunuté zprávy jsou jen historií cíle. Zpráva, kterou karanténa ještě nepřečetla, vstupem není.
  */
-final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject, PersonSubjects, PreparesModelTurn, TurnSubject
+final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject, PreparesModelTurn, TurnSubject
 {
     public const string NAME = 'room';
 
@@ -82,13 +81,6 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
     }
 
     /** Místnosti člověka a místnosti bez člověka, které mu řemeslník přiřadil (jejich zprávy jsou jeho). */
-    public function subjectIdsOf(array $personIds): array
-    {
-        $own = Room::query()->whereIn('person_id', $personIds)->select('id');
-
-        return array_values(Room::query()->whereIn('person_id', $personIds)->orWhereIn('assigned_room_id', $own)->get(['id'])->map(fn (Room $room) => $room->id)->all());
-    }
-
     public function existsInCompany(string $subjectId): bool
     {
         return Str::isUuid($subjectId) && Room::query()->whereKey($subjectId)->exists();

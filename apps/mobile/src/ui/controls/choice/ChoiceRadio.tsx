@@ -2,6 +2,7 @@ import { Pressable, Text, type StyleProp, type TextStyle, type ViewStyle } from 
 import { textColorStyle } from '@/ui/theme';
 import { frameStyle, type FramePadding } from '@/ui/controls/frame/frameStyle';
 import { choiceAccessibilityState, type ChoiceLook } from './choiceLooks';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = {
   label: string;
@@ -34,7 +35,7 @@ export function ChoiceRadio({ label, selected, looks, padding, style, labelStyle
       onPress={onPress}
       style={[style, frameStyle(look, padding)]}
     >
-      <Text style={[labelStyle, textColorStyle(look.label)]}>{label}</Text>
+      <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={[labelStyle, textColorStyle(look.label)]}>{label}</Text>
     </Pressable>
   );
 }

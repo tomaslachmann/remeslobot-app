@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEv
 import Svg, { Path } from 'react-native-svg';
 import { colors, radii, spacing, textColorStyle, typography } from '@/ui/theme';
 import { hasInk, strokePath, STROKE_WIDTH, type Signature, type Stroke, type StrokePoint } from './strokes';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = {
   /** Co je na ploše; drží volající, plocha jen kreslí. */
@@ -20,9 +21,6 @@ type Props = {
 };
 
 export const SIGNATURE_PAD_HEIGHT = 180;
-
-/** Větu na ploše nezvětšujeme nad tento násobek systémového písma: plocha má pevnou výšku a delší věta by se uřízla. */
-const PLACEHOLDER_MAX_FONT_SCALE = 1.6;
 
 const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
 
@@ -74,7 +72,7 @@ export function SignaturePad({ signature, onChange, disabled = false, placeholde
     >
       {strokes.length === 0 ? (
         <View pointerEvents="none">
-          <Text maxFontSizeMultiplier={PLACEHOLDER_MAX_FONT_SCALE} style={styles.placeholder}>{placeholder}</Text>
+          <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.placeholder}>{placeholder}</Text>
         </View>
       ) : null}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">

@@ -1,4 +1,4 @@
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '@/ui/controls/button/Button';
 import { FilterPills } from '@/ui/controls/filterPills/FilterPills';
@@ -26,6 +26,9 @@ import { ReplyModeSwitch } from './replyMode/ReplyModeSwitch';
 import type { ReplyModeState } from './replyMode/useRoomReplyMode';
 import { roomTexts } from './roomTexts';
 
+/** Kolik z výšky okna zůstane vždy historii, ať je vidět aspoň poslední zpráva. */
+const HISTORY_MIN_SHARE = 0.16;
+
 type Props = {
   state: RoomHistoryState;
   composer: ComposerState;
@@ -52,6 +55,8 @@ type Props = {
  * je jediný proužek se zákazem kontaktu (#1038): zákazník nechce zprávy od Báry; když jde psát, i že od řemeslníka odejde.
  * Bez signálu zůstanou poslední data, řekne to lišta (27d, ADR 0043; `useRoomHistory`); jiná chyba
  * řekne, co se stalo.
+ * Hlavička, pruhy a přepínač nad historií jsou v posuvném bloku, který se při nedostatku místa (velké písmo, klávesnice)
+ * stlačí jako první; historie si drží `HISTORY_MIN_SHARE` výšky a psaní je vždy celé.
  * Pod historií je psaní zákazníkovi (17b). Klávesnice ho nesmí zakrýt: `behavior` platí na obou
  * systémech, aplikace je na Androidu edge-to-edge a okno se pro klávesnici nezmenšuje (Expo,
  * Keyboard handling); hlavička navigace nad místností není, posun pod lištou „nejsi online“ řeší
@@ -60,6 +65,7 @@ type Props = {
 export function RoomView({ state, composer, assignment, unassign, replyMode = null, writing = false, now, onBack, onNarrow, onOlder, onRetry, openRoom }: Props) {
   const { room, jobId, messages, loading, failure } = state;
   const assistant = useAssistant();
+  const { height } = useWindowDimensions();
   const back = { label: roomTexts.back(assistant), title: assistant.name, onPress: onBack };
   const site = room ? roomSite(room, jobId) : null;
 
@@ -67,43 +73,47 @@ export function RoomView({ state, composer, assignment, unassign, replyMode = nu
     <View style={styles.screen}>
       {room ? <RoomWash personId={roomPerson(room).personId} /> : null}
       <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.fill}>
-        {room ? (
-          <RoomHeader back={back} person={roomPerson(room)} context={roomContext(room, jobId, assistant)} />
-        ) : (
-          <View style={styles.bare}>
-            <HeaderPill kind="bara" {...back} />
-          </View>
-        )}
-        <ContactRefusedNotice person={room?.person} sendable={composer.offered.length > 0} style={styles.refusal} />
-        {room ? <AssignmentPanel unassigned={room.person === null} assignment={assignment} now={now} /> : null}
-        {room ? <UnassignPanel rooms={room.assigned_rooms ?? []} unassign={unassign} now={now} openRoom={openRoom} /> : null}
-        {replyMode ? <ReplyModeSwitch replyMode={replyMode} /> : null}
-        {room && room.jobs.length > 0 ? (
-          <View style={styles.filter}>
-            <FilterPills label={roomTexts.filter} options={jobOptions(room)} value={optionOfJob(jobId)} onChange={(value) => onNarrow(jobOfOption(value))} />
-          </View>
-        ) : null}
-        {site ? (
-          <View style={styles.site}>
-            <Button label={site.label} variant="secondary" size="M" icon="navigate" accessibilityHint={mapHint} onPress={() => void openMap(site.address)} />
-          </View>
-        ) : null}
-        {failure ? (
-          <View style={styles.failure}>
-            <InfoStrip kind="warning" message={failure.message} />
-            <Button label={roomTexts.retry} variant="secondary" size="S" busy={loading} onPress={onRetry} />
-          </View>
-        ) : null}
         <ScreenKeyboardAvoidingView behavior="padding" style={styles.fill}>
-          {messages === null ? (
-            <View style={styles.center}>{loading ? <ActivityIndicator accessibilityLabel={roomTexts.loading} color={colors.text.ink} size="large" /> : null}</View>
-          ) : messages.length === 0 ? (
-            <View style={styles.empty}>
-              <EmptyState {...(jobId === null ? roomTexts.empty : roomTexts.emptyJob)} />
-            </View>
-          ) : (
-            <RoomMessages roomId={state.room?.id ?? ''} messages={messages} now={now} loadingOlder={loading} onReachTop={onOlder} undoPhases={composer.undoPhases} sending={composer.sending} sent={composer.sent} onUndo={composer.undo} />
-          )}
+          <ScrollView style={styles.top} keyboardShouldPersistTaps="handled">
+            {room ? (
+              <RoomHeader back={back} person={roomPerson(room)} context={roomContext(room, jobId, assistant)} />
+            ) : (
+              <View style={styles.bare}>
+                <HeaderPill kind="bara" {...back} />
+              </View>
+            )}
+            <ContactRefusedNotice person={room?.person} sendable={composer.offered.length > 0} style={styles.refusal} />
+            {room ? <AssignmentPanel unassigned={room.person === null} assignment={assignment} now={now} /> : null}
+            {room ? <UnassignPanel rooms={room.assigned_rooms ?? []} unassign={unassign} now={now} openRoom={openRoom} /> : null}
+            {replyMode ? <ReplyModeSwitch replyMode={replyMode} /> : null}
+            {room && room.jobs.length > 0 ? (
+              <View style={styles.filter}>
+                <FilterPills label={roomTexts.filter} options={jobOptions(room)} value={optionOfJob(jobId)} onChange={(value) => onNarrow(jobOfOption(value))} />
+              </View>
+            ) : null}
+            {site ? (
+              <View style={styles.site}>
+                <Button label={site.label} variant="secondary" size="M" icon="navigate" accessibilityHint={mapHint} onPress={() => void openMap(site.address)} />
+              </View>
+            ) : null}
+            {failure ? (
+              <View style={styles.failure}>
+                <InfoStrip kind="warning" message={failure.message} />
+                <Button label={roomTexts.retry} variant="secondary" size="S" busy={loading} onPress={onRetry} />
+              </View>
+            ) : null}
+          </ScrollView>
+          <View style={[styles.fill, { minHeight: height * HISTORY_MIN_SHARE }]}>
+            {messages === null ? (
+              <View style={styles.center}>{loading ? <ActivityIndicator accessibilityLabel={roomTexts.loading} color={colors.text.ink} size="large" /> : null}</View>
+            ) : messages.length === 0 ? (
+              <View style={styles.empty}>
+                <EmptyState {...(jobId === null ? roomTexts.empty : roomTexts.emptyJob)} />
+              </View>
+            ) : (
+              <RoomMessages roomId={state.room?.id ?? ''} messages={messages} now={now} loadingOlder={loading} onReachTop={onOlder} undoPhases={composer.undoPhases} sending={composer.sending} sent={composer.sent} onUndo={composer.undo} />
+            )}
+          </View>
           {room ? <RoomComposer room={room} composer={composer} writing={writing} /> : null}
         </ScreenKeyboardAvoidingView>
       </SafeAreaView>
@@ -114,6 +124,7 @@ export function RoomView({ state, composer, assignment, unassign, replyMode = nu
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.fill.paper },
   fill: { flex: 1 },
+  top: { flexGrow: 0 },
   bare: { alignItems: 'flex-start', paddingTop: spacing.xxs, paddingBottom: spacing.s, paddingHorizontal: spacing.l },
   refusal: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },
   filter: { paddingHorizontal: spacing.l, paddingBottom: spacing.s },

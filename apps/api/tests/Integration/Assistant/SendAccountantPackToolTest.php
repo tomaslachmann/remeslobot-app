@@ -15,14 +15,15 @@ use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
-use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Exports\AccountantPacks;
 use Tests\Support\Outbound;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Rules;
 
 /*
@@ -48,7 +49,12 @@ beforeEach(function () {
     CardOutcomeWaits::install();
     TradesmanTurns::install();
     InvoiceMessages::realOutbound();
-    Outbound::at('2026-11-03 10:00');
+    // Hodiny tahů i odesílání: ID z výsledku si Bára pamatuje, jen když je dřívější tah i v databázi dřív.
+    $this->at = function (int $minute): void {
+        TimeTravel::to($this, sprintf('2026-11-03 10:%02d', $minute));
+        Outbound::at(sprintf('2026-11-03 10:%02d', $minute));
+    };
+    ($this->at)(0);
     $this->scene = Appointments::scene();
     $this->company = $this->scene->company;
     // Řemeslník řekne větu, Bára zavolá nástroj; vrátí výsledek [text, chyba]. Další věta je o minutu později.
@@ -59,7 +65,7 @@ beforeEach(function () {
             Reply::withText('Hotovo.'),
         ]);
         Turns::drainEvents();
-        Outbound::at(sprintf('2026-11-03 10:%02d', ++$this->minute));
+        ($this->at)(++$this->minute);
         [[$text, $error]] = ReplyTurns::results($model);
 
         return [explode("\n\n", $text)[0], $error];
@@ -71,7 +77,8 @@ beforeEach(function () {
     )->toBeTrue();
     $this->exports = fn (): array => CompanyContext::run($this->company->id, fn () => CompanyExport::query()->orderBy('created_at')->orderBy('id')->get()->all());
     $this->emails = function (): array {
-        Outbound::dispatch(sprintf('2026-11-03 10:%02d', ++$this->minute));
+        ($this->at)(++$this->minute);
+        Outbound::dispatch();
 
         return array_map(fn ($email) => $email->to, app(FakeEmailSender::class)->sent());
     };
@@ -97,7 +104,8 @@ it('bez dohody se Bára zeptá: karta čeká, nic neodejde a po souhlasu odejde 
         ->and(($this->statuses)())->toBe([ProposalStatus::Pending])
         ->and(($this->emails)())->toBe([]);
 
-    CreditNotes::approveCard($this->company, ($this->cards)()[0]->id, null);
+    expect(Proposals::answer($this->company, $this->scene->workerId, ($this->cards)()[0]->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    Turns::drainEvents();
 
     expect(($this->emails)())->toBe(['jana@ucto.cz']);
 });
@@ -219,7 +227,7 @@ it('účetních je víc: Bára se zeptá které a vybrané založí kartu', func
     AccountantPacks::ready($this->company);
 
     [$text, $error] = ($this->say)();
-    expect($error)->toBeTrue()
+    expect($error)->toBeFalse()
         ->and($text)->toContain('Jana Účetní')->toContain('Eva Druhá')->toContain($eva)
         ->and(($this->cards)())->toBe([]);
 

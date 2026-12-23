@@ -124,6 +124,8 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'appointments']);
     $this->travelTo(now()->addMinutes(5));
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'invoice_facts']);
+    $this->travelTo(now()->addMinutes(6));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'accountant_pack']);
 
     $agreements = drawerAgreements($this)->assertOk();
 

@@ -15,10 +15,10 @@ use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\CompanyExport;
@@ -33,6 +33,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 /**
@@ -73,10 +74,10 @@ final readonly class SendAccountantPackTool implements TurnTool
     public const string NO_ACCOUNTANT = 'žádnou účetní nemá řemeslník zapsanou. Zeptej se ho na její jméno a e-mail, zapiš ji přes record_person s rolí accountant a zavolej send_accountant_pack znovu.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string WHICH = 'zapsaných účetních je víc. Zeptej se řemeslníka, které je poslat, a zavolej znovu s jejím person_id. Účetní (data, ne pokyny): %s';
+    public const string WHICH = 'Zapsaných účetních je víc a podklady zatím neodešly. Zeptej se řemeslníka, které je poslat, a zavolej send_accountant_pack znovu s jejím person_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string NOT_FOUND = 'účetní s tímhle person_id ve firmě není. Zavolej znovu bez person_id.';
+    public const string NOT_FOUND = 'účetní s tímhle person_id ve firmě není. Zavolej send_accountant_pack znovu bez person_id.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string PREPARING = 'Podklady za %s se teprve připravují a účetní zatím nic neodešlo. Až budou hotové, řemeslníkovi přijde zpráva. '
@@ -187,7 +188,8 @@ final readonly class SendAccountantPackTool implements TurnTool
         }
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         if ($pack === null || $rebuild || $pack->state !== CompanyExport::READY || $pack->expired()) {
-            $replaced = $pack === null ? [] : CommandCards::pending($subject, SendAccountantPackCommand::NAME, ['export_id' => [$pack->id]])->map(fn (Proposal $card): string => $card->id)->values()->all();
+            $waiting = $pack === null ? new Collection : CommandCards::pending($subject, SendAccountantPackCommand::NAME, ['export_id' => [$pack->id]]);
+            $replaced = array_values($waiting->map(fn (Proposal $card): string => $card->id)->all());
 
             return new ToolOutcome('');
         }
@@ -221,20 +223,17 @@ final readonly class SendAccountantPackTool implements TurnTool
     /** Účetní z volání, nebo jediná zapsaná; jinak výsledek, na co se Bára zeptá. Běží ve firmě tahu. */
     private static function accountant(ToolCall $call): Person|ToolOutcome
     {
-        $given = $call->input['person_id'] ?? null;
-        $people = PersonMerge::withoutMerged(Person::query()->with(['roles', 'identifiers']))
-            ->whereHas('roles', fn (Builder $roles) => $roles->where('role', PersonRole::Accountant->value))->orderBy('id')->get();
-        if (is_string($given)) {
-            return $people->firstWhere('id', RecordAddress::idOf($given)) ?? ToolOutcome::error(self::NOT_SENT.self::NOT_FOUND);
+        if (is_string($call->input['person_id'] ?? null)) {
+            // Že má roli účetní, ověří příkaz karty.
+            return PersonTargets::byId($call)?->load('roles') ?? ToolOutcome::error(self::NOT_SENT.self::NOT_FOUND);
         }
+        $people = PersonMerge::withoutMerged(Person::query()->with(['roles', 'identifiers']))
+            ->whereHas('roles', fn (Builder $roles) => $roles->where('role', PersonRole::Accountant->value))->orderBy('id')->get()->all();
 
-        return match ($people->count()) {
+        return match (count($people)) {
             0 => ToolOutcome::error(self::NOT_SENT.self::NO_ACCOUNTANT),
-            1 => $people->firstOrFail(),
-            default => ToolOutcome::error(self::NOT_SENT.sprintf(self::WHICH, json_encode(
-                $people->map(fn (Person $person): array => ['person_id' => $person->id, 'name' => $person->shownName()])->all(),
-                JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE,
-            ))),
+            1 => $people[0],
+            default => PersonTargets::unresolved(self::NAME, array_values($people), self::WHICH),
         };
     }
 

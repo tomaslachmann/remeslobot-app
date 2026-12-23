@@ -23,7 +23,7 @@ const { handoverProtocol } = blockSamples;
 const PROTOCOL = handoverProtocol.slots.protocol_id;
 const UNSIGNED = 'Podepsat předávací protokol';
 const NEUTRAL = 'Předávací protokol';
-const href = { pathname: '/(app)/companies/[company]/drawer/handover-protocols/[protocol]', params: { company: COMPANY, protocol: PROTOCOL } };
+const href = { pathname: '/(app)/companies/[company]/drawer/handover-protocols/[protocol]', params: { company: COMPANY, protocol: PROTOCOL, from: 'conversation' } };
 
 type Served = { status: number; body?: unknown } | 'network';
 

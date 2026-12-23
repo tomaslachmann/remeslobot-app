@@ -8,6 +8,7 @@ import { detailHref } from '@/calendar/detail/detailKinds';
 import type { DetailRequest } from '@/calendar/detail/detailModule';
 import { personHref } from '@/drawer/sections/people/personHref';
 import { protocolHref } from '@/handover/protocolHref';
+import { withOrigin } from '@/drawer/records/row/recordOrigin';
 import { useAssistantRefresh } from '@/session/assistant/SessionAssistant';
 import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { useReaderGender } from '@/session/useReaderGender';
@@ -131,7 +132,7 @@ function Conversation({ userId, companyId }: Props) {
   const openSection = (section: DrawerSectionName) =>
     router.navigate({ pathname: '/(app)/companies/[company]/drawer/sections/[section]', params: { company: companyId, section } });
   const openPerson = (person: string) => router.navigate(personHref(companyId, person));
-  const protocols = { companyId, open: (protocol: string) => router.navigate(protocolHref(companyId, protocol)) };
+  const protocols = { companyId, open: (protocol: string) => router.navigate(withOrigin(protocolHref(companyId, protocol), 'conversation')) };
   // Detail po klepnutí na kalendář je list přes rozhovor; `navigate` jako u místnosti, druhé ťuknutí rukavicí ho neotevře podruhé.
   const openDetail = (request: DetailRequest) => router.navigate(detailHref(companyId, request));
   // List šuplíku vyjede přes rozhovor: vytažená klávesnice by zůstala trčet nad ním, proto ji pilulka zavře.

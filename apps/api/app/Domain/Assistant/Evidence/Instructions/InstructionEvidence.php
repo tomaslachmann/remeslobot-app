@@ -36,7 +36,7 @@ final readonly class InstructionEvidence implements EvidenceKind
         return UserContext::run($subject->id, function () use ($id, $subject): bool {
             $entry = ConversationEntry::query()->whereKey($id)->where('user_id', $subject->id)->first();
 
-            return $entry !== null && (in_array($entry->kind, $this->kinds->writtenBy(EntryAuthor::Tradesman), true)
+            return $entry !== null && ($this->kinds->stored($entry->kind)->author() === EntryAuthor::Tradesman
                 || ($this->answers->answers([$entry])[$entry->id]['said_on_card'] ?? null) !== null);
         });
     }

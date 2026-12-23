@@ -28,7 +28,13 @@ final readonly class ProposalWording
     {
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof ExplainsChoice ? $type->choiceMeaning($proposal->payload, $proposal->answer ?? [], $this->steps->commandData($proposal->company_id, $proposal->id)) : null;
+        $answer = $proposal->answer ?? [];
+        // Výsledek příkazu se dohledá jen u volby, kterou karta vykládá: ostatní karty v historii deník nečtou.
+        if (! $type instanceof ExplainsChoice || $type->choiceMeaning($proposal->payload, $answer, null) === null) {
+            return null;
+        }
+
+        return $type->choiceMeaning($proposal->payload, $answer, $this->steps->commandData($proposal->company_id, $proposal->id));
     }
 
     public function of(Proposal $proposal): ?string

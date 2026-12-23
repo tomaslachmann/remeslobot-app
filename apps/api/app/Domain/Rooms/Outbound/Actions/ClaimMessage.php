@@ -49,7 +49,8 @@ use LogicException;
  *   ({@see MessageWindow::wider()}, zakladatel: „Hned při zdržení (Doporučeno)“);
  * - stáří: zpráva kanálu s omezením ({@see Channel::maxQueueHours()},
  *   e-mail 24 h) sama neodejde, stáhne se a rozhodne řemeslník („Poslat i tak?“);
- * - u zahajované zprávy přeověření ({@see Rechecks}): když už neplatí, neodešle se
+ * - u zahajované zprávy a u šablony schválené na kartě ({@see RoomMessage::approvedTemplate()}; tu nezastaví, že zákazník
+ *   mezitím napsal) přeověření ({@see Rechecks}): když už neplatí, neodešle se
  *   (`withdrawn`, rozhodnutí zakladatele 3. 11. 2026, bod 6). U opakovaného pokusu, který
  *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`), pokud by zpráva
  *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
@@ -96,7 +97,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
     /**
      * Zákazník řekl „nepište mi“ (zákaz kontaktu, #1038) a původ zprávy zákaz drží: kód odmítnutí při zařazení i důvod
      * stažení při převzetí, bez otázky řemeslníkovi. Platí pro každý původ i kanál, proto to není modul přeověření
-     * ({@see Rechecks}), který běží jen u zahajovaných zpráv.
+     * ({@see Rechecks}), který běží jen u zahajovaných zpráv a schválených šablon.
      */
     public const string CONTACT_REFUSED = 'contact_refused';
 

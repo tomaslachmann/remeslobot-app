@@ -12,6 +12,7 @@ use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\WatcherDelivery;
+use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\AppointmentConfirmed\AppointmentConfirmedOffer;
@@ -28,8 +29,11 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Responses\RoomResponses;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomTimeline;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
@@ -44,6 +48,7 @@ use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
+use Tests\Support\Rooms;
 
 /*
  * Zpráva ze schválené karty se šablonou z myšlení (#227 část 2c, review #1314) odejde se stejným klíčem a platností
@@ -56,6 +61,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | potvrzení termínu schválené v noci s „Ráno v …“, ráno je termín zrušený | zpráva s ID termínu v klíči se stáhne (`appointment_not_agreed`) |
  * | potvrzení schválené ve 21:00, když už dnes odešly tři zahájené zprávy | odejde hned s pozdravem, bez „Poslat i tak?“ (zakladatel 23. 12. 2026) |
  * | schválené v noci s „Ráno v …“, zákazník mezitím napíše / řekne „nepište mi“ | ráno odejde / stáhne se (`contact_refused`) |
+ * | zákazník má slib předání a zeptal se znovu, řemeslník schválí potvrzení termínu | otázka zůstane nezodpovězená; vyřídí ji až zpráva řemeslníka |
  * | „ozvu se do …“ schválené v noci, ráno je po lhůtě | zpráva nese lhůtu šablony a stáhne se (`past_valid_until`) |
  * | potvrzení termínu z karty odešlo, druhý den myšlení potvrzení nabídne znovu | odmítnuto (`ALREADY`), klíč termín nese |
  * | na šablonu čeká karta, další tah téhož zákazníka ji zavolá znovu | odmítnuto (`CARD_WAITS`), karta jedna |
@@ -170,6 +176,36 @@ it('schválená šablona s „Ráno v …“: zpráva zákazníka ji nezastaví,
     'zákazník napsal' => [fn (Appointments $scene) => Outbound::write($scene->company, ['room' => deliveryRoom($scene), 'input' => '', 'person' => $scene->customerId]), OutboundStatus::Sent, null],
     'zákaz kontaktu' => [fn (Appointments $scene) => CompanyActions::run($scene->company, new SetContactRefusal($scene->customerId, true)), OutboundStatus::Withdrawn, 'contact_refused'],
 ]);
+
+it('schválená šablona zákazníkovi na otázku neodpovídá: otázka čeká dál, dokud nenapíše řemeslník', function () {
+    Outbound::at('2026-11-09 10:00');
+    $scene = Appointments::scene();
+    $appointment = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $room = deliveryRoom($scene);
+    $first = (string) Rooms::sms($scene->company, '777123456', 'Kolik stojí lišta?')->messageId;
+    Outbound::send($scene->company, $room, new HandoffTemplate, InitiatedBy::Handoff, $first);
+    Outbound::dispatch('2026-11-09 10:05');
+    $question = (string) Rooms::sms($scene->company, '777123456', 'A vezmete ji s sebou?')->messageId;
+    // Co o jeho otázce říkají čtyři místa, která ji mohou zavřít.
+    $state = fn (): array => CompanyContext::run($scene->company->id, fn (): array => [
+        'responded' => app(RoomResponses::class)->respondedTo($room, $question),
+        'promise_waits' => app(RoomResponses::class)->awaitsAnswerAfter($room, HandoffTemplate::NAME, $question),
+        'tradesman_wrote' => app(RoomResponses::class)->tradesmanWroteAfter($room, $question),
+        'unanswered' => in_array($question, app(RoomTimeline::class)->assignmentSummary($room)['unanswered_ids'], true),
+    ]);
+    Outbound::at('2026-11-09 10:10');
+    deliveryThought($scene, AppointmentConfirmedTemplate::NAME, $appointment);
+    $approved = deliveryApproved($scene, AppointmentConfirmedTemplate::NAME);
+    Outbound::dispatch('2026-11-09 10:15');
+
+    expect(Outbound::message($scene->company, $approved->id))->status->toBe(OutboundStatus::Sent)->reply_to_id->toBe($question)
+        ->and($state())->toBe(['responded' => false, 'promise_waits' => true, 'tradesman_wrote' => false, 'unanswered' => true]);
+
+    expect(app(TradesmanMessages::class)->write($scene->tradesman(), $room, 'Vezmu ji s sebou.', null, 'test:own')->ok())->toBeTrue();
+    Outbound::dispatch('2026-11-09 10:20');
+
+    expect($state())->toBe(['responded' => true, 'promise_waits' => false, 'tradesman_wrote' => true, 'unanswered' => false]);
+});
 
 it('„ozvu se do …“ ze schválené karty po lhůtě, kterou slibuje, neodejde', function () {
     Outbound::at('2026-11-09 21:00');

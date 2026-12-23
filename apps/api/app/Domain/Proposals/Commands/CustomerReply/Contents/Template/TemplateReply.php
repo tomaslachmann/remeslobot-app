@@ -27,7 +27,7 @@ final readonly class TemplateReply implements ReplyContent
     /**
      * Odložený příkaz karty se zprávou ze šablony: jediné místo, kde se skládá, ať kartu založí tah, nebo kód. Schválená
      * odejde hned jako zpráva z rozhovoru (`tradesman`, zakladatel 23. 12. 2026: „Odejde hned jako z rozhovoru
-     * (Doporučeno)“), když to doloží tah karty; karta od kódu tah nemá a zůstává `assistant` ({@see ReplyRoute::origin()}).
+     * (Doporučeno)“), ať ji založil tah, nebo kód ({@see ReplyRoute::origin()}, {@see self::composedByCode()}).
      * Vstup zákazníka zpráva nemá (nikomu neodpovídá, zahajuje).
      *
      * @param  array<string, string>  $ids
@@ -72,5 +72,10 @@ final readonly class TemplateReply implements ReplyContent
     public function writtenByTradesman(MessageOrigin $origin): bool
     {
         return false;
+    }
+
+    public function composedByCode(): bool
+    {
+        return true;
     }
 }

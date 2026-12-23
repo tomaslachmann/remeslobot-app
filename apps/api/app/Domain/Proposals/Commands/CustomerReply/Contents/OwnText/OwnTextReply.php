@@ -80,4 +80,9 @@ final readonly class OwnTextReply implements OffersAutonomy, ReplyContent
     {
         return false;
     }
+
+    public function composedByCode(): bool
+    {
+        return false;
+    }
 }

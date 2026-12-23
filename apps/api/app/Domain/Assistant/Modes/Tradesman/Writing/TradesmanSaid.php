@@ -17,6 +17,7 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Rooms\InboundRouting\InboundRoutes;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -52,12 +53,12 @@ final readonly class TradesmanSaid
 
     /**
      * Pole podkladu: kterého zákazníka se jeho slova týkala podle místa, kde je řekl (`name`, když ho jde pojmenovat),
-     * a jestli je to příjemce zprávy (`is_recipient`). Chybí u slov z jeho rozhovoru bez místnosti a karty zákazníka. Když
-     * v nich řemeslník někoho sám označí, platí jeho označení; to čte kontrola, ne kód (review #2254 kolo 2 S1).
+     * a jestli je to příjemce zprávy, nebo u slov z tohoto tahu zákazník, za kterého příjemce píše (`is_recipient`, #137). Chybí u slov z jeho
+     * rozhovoru bez místnosti a karty zákazníka. Když v nich řemeslník někoho sám označí, platí jeho označení; to čte kontrola, ne kód (review #2254 kolo 2 S1).
      */
     public const string CUSTOMER = 'customer';
 
-    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects) {}
+    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes) {}
 
     /**
      * Příjemce `$personId` (když ho firma má) a slova řemeslníka z okna rozhovoru, které dostal tah, od nejstarších.
@@ -74,8 +75,9 @@ final readonly class TradesmanSaid
             foreach ($this->supports($entries) as [$entry, $support, $card]) {
                 // Zákazník se v okně opakuje: jednou na kartu a místnost, ne dotazy pro každou zprávu zvlášť (review #2254 L2).
                 $room = $this->rooms->of($entry);
-                $customer = $customers[($card->id ?? '').'|'.($room ?? '')] ??= $this->customer($card, $room, $personId);
-                $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$customer, self::CURRENT => in_array($entry->id, $current, true)]];
+                $now = in_array($entry->id, $current, true);
+                $customer = $customers[($card->id ?? '').'|'.($room ?? '').'|'.($now ? 'now' : '')] ??= $this->customer($card, $room, $personId, $now);
+                $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$customer, self::CURRENT => $now]];
             }
 
             return [...self::recipient($personId), ...$said];
@@ -123,10 +125,13 @@ final readonly class TradesmanSaid
      * jinak zákazník místnosti `$room`, ze které psal ({@see DictationRoom::of()}). Strukturované údaje, text kód nečte. Karta
      * v jeho rozhovoru zákazníka nemá a pole chybí; místnost bez člověka (skryté číslo), ať z ní psal, nebo do ní vede
      * subjekt karty ({@see ProposalSubject::roomIds()}), příjemcem není a jméno nemá (review #2254 L1).
+     * U slov z tohoto tahu (`$now`) je příjemcem i kontaktní osoba toho zákazníka ({@see InboundRoutes::customersOf()}, #137):
+     * „řekni jí, že přijedu“ z jeho místnosti dokládá zprávu jí a kdo za koho píše, ví jen firma, ne kontrola. Dřívější slova
+     * z jeho místnosti (doplatek, cena) patří jen jemu, dokud v nich řemeslník sám neoznačí ji.
      *
      * @return array<string, array{name?: string, is_recipient: bool}>
      */
-    private function customer(?Proposal $card, ?string $room, ?string $recipientId): array
+    private function customer(?Proposal $card, ?string $room, ?string $recipientId, bool $now): array
     {
         $subject = $card === null ? null : $this->subjects->find($card->subject_type);
         try {
@@ -141,7 +146,10 @@ final readonly class TradesmanSaid
         }
         $name = $customerId === null ? null : Person::query()->with('identifiers')->find($customerId)?->shownName();
 
-        return [self::CUSTOMER => [...($name === null ? [] : ['name' => $name]), 'is_recipient' => $customerId !== null && $customerId === $recipientId]];
+        $isRecipient = $customerId !== null && $recipientId !== null
+            && ($customerId === $recipientId || ($now && in_array($customerId, $this->routes->customersOf($recipientId), true)));
+
+        return [self::CUSTOMER => [...($name === null ? [] : ['name' => $name]), 'is_recipient' => $isRecipient]];
     }
 
     /**

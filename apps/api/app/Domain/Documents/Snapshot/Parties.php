@@ -26,7 +26,7 @@ final class Parties
      * takže je v otisku náhledu i v podpisu vystavení; ve snapshotu je i v pečeti dokladu.
      *
      * Údaj o zápisu v rejstříku (§ 435 OZ, #1454) je hotová věta k tisku; bez něj se doklad vystaví (`null`).
-     * Když chybí, řekne to Báře věta souhlasu s kartou vystavení (`IssueInvoiceCommand::outcomeNote()`, #1160).
+     * Když chybí, upozorní na to karta vystavení; u faktury vystavené dohodou věta souhlasu (`IssueInvoiceCommand::unseenNote()`).
      *
      * @param  array{number: string, iban: string}|null  $bankAccount
      * @return array{name: string, ico: string|null, dic: string|null, vat_payer: bool, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}, registry_entry: string|null, bank_account: array{number: string, iban: string}|null}

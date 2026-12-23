@@ -18,8 +18,6 @@ use App\Domain\Users\Actions\RegisterSigningKey;
 use App\Domain\Users\Deletion\AccountDeletion;
 use App\Domain\Users\Deletion\AccountDeletionChanged;
 use App\Domain\Users\Deletion\EmailAccountDeletion;
-use App\Domain\Users\Deletion\AccountDeletionChanged;
-use App\Domain\Users\Deletion\EmailAccountDeletion;
 use App\Domain\Users\Devices\OwnDevices;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;

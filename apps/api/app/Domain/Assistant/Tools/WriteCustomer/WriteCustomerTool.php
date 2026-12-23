@@ -247,7 +247,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         if (! is_string($text) || trim($text) === '') {
             return new Malformed(self::EMPTY);
         }
-        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing, &$target, &$approval): CheckedTextScope|Malformed|ToolOutcome {
+        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing, &$target, &$approval): CheckedTextScope|ToolOutcome {
             $found = $writing->target($call, $run);
             if ($found instanceof ToolOutcome) {
                 return $found->failedAs(AttemptFailure::Refusal);

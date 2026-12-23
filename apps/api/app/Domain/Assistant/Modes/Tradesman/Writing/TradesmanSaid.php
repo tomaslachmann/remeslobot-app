@@ -5,17 +5,23 @@ namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
-use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Subjects\TurnInput;
+use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Conversation\ConversationEntry;
-use App\Domain\Conversation\EntryAuthor;
-use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\People\Person;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Subjects\ProposalSubject;
+use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Closure;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Podklad kontroly {@see ClaimCheck::TRADESMAN_SAID}: co řemeslník Báře sám napsal v rozhovoru, ze kterého zákazníkovi píše
@@ -24,9 +30,16 @@ use Closure;
  * i dřívější zprávy téhož rozhovoru (zakladatel 17. 12. 2026: „I dřívější zprávy (Doporučeno)“): „Přijdu k ní zítra v osm.“
  * a pak „Jo, napiš jí to.“ Kód text nečte (ADR 0041), co z nich zprávu dokládá, posoudí kontrola.
  *
- * Zprávy tohoto tahu vybírá {@see HisWordsInTurn::inputs()}, dřívější tytéž druhy záznamů před tahem, a obsah každé dává
- * jediná definice opory {@see TradesmanSaidClaim::support()} (jeho slova v rozhovoru vlastníka tahu, otázka, na kterou
- * odpovídal, a čas s kalendářem dnů, {@see TradesmanWords::week()}). Jestli je zpráva z tohoto tahu, nese {@see self::CURRENT}.
+ * „Co řemeslník řekl“ má jednu definici pro všechny nástroje (review #2254 S3, S4; rozhodl orchestrátor 23. 12. 2026,
+ * zakladatel může změnit):
+ * - které záznamy: totéž okno rozhovoru, které dostal tah ({@see ConversationTurnSubject::seenUntil()}: historie před
+ *   prvním vstupem a vše po poslední vstup tahu, i odpověď na kartu, která tah nespustila). Co Bára v historii vidí
+ *   a smí předat, kontrola dostane; vlastní strop počtu ani stáří tu není;
+ * - co z každého: {@see TradesmanSaidClaim::said()} (jeho slova, i ťuknutá odpověď na kartu, a kdy to napsal s kalendářem
+ *   dnů, {@see TradesmanWords::week()}). Text Báry je u nich jen jako otázka, na kterou odpovídal; jeho tvrzení to není;
+ * - koho se týkal ({@see self::CUSTOMER}): zákazník místnosti, ze které to napsal, nebo karty, na kterou odpovídal, a jestli
+ *   je to příjemce zprávy. Cena řečená v místnosti Dvořáka tak nepodepře zprávu Novákové (review #2254 S1);
+ * - jestli je z tohoto tahu ({@see self::CURRENT}).
  *
  * První podklad je příjemce zprávy ({@see ClaimCheck::RECIPIENT}: jméno a identifikátory zákazníka, jak je o něm Bára dostává z nástrojů,
  * `Person::display_name` a {@see Person::shownIdentifiers()}): jeho slova dokládají tvrzení jen pro toho, o kom mluvil,
@@ -34,95 +47,95 @@ use Closure;
  */
 final readonly class TradesmanSaid
 {
-    /** Kolik jeho zpráv nejvýš, nejnovější napřed: každá zvětší data kontroly (dřív strop odkazů ve volání). */
-    public const int LIMIT = 10;
-
-    /** Pole podkladu: je to zpráva z tohoto tahu (`true`), nebo dřívější z téhož rozhovoru (`false`)? */
+    /** Pole podkladu: je to vstup tohoto tahu (`true`), nebo dřívější záznam téhož rozhovoru (`false`)? */
     public const string CURRENT = 'current';
 
-    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private EntryKinds $kinds) {}
+    /**
+     * Pole podkladu: kterého zákazníka se jeho slova týkala podle místa, kde je řekl (`name`, když ho jde pojmenovat),
+     * a jestli je to příjemce zprávy (`is_recipient`). Chybí u slov z jeho rozhovoru bez místnosti a karty zákazníka.
+     */
+    public const string CUSTOMER = 'customer';
+
+    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects) {}
 
     /**
-     * Příjemce `$personId` (když ho firma má) a nejvýš {@see self::LIMIT} posledních zpráv řemeslníka od nejstarší.
+     * Příjemce `$personId` (když ho firma má) a slova řemeslníka z okna rozhovoru, které dostal tah, od nejstarších.
      *
      * @return list<array{kind: string, content: array<string, mixed>}>
      */
     public function of(ToolRun $run, ?string $personId): array
     {
         return self::inConversation($run, function () use ($run, $personId): array {
-            $current = array_slice($this->current($run), -self::LIMIT);
-            $earlier = $this->earlier($run, self::LIMIT - count($current));
+            $current = $this->inputIds($run);
+            // Z kontejneru až při čtení: subjekt rozhovoru drží odpovědi na karty a ty registr návrhů (cyklus závislostí).
+            $entries = app(ConversationTurnSubject::class)->seenUntil($run->turn->afterInputId, $run->turn->lastInputId);
+            $said = [];
+            foreach ($this->supports($entries) as [$entry, $support, $card]) {
+                $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$this->customer($entry, $card, $personId), self::CURRENT => in_array($entry->id, $current, true)]];
+            }
 
-            return [...self::recipient($personId), ...self::facts($earlier, false), ...self::facts($current, true)];
+            return [...self::recipient($personId), ...$said];
         });
     }
 
     /** Napsal v tomhle tahu něco on? Tah po neprovedené kartě jeho slova nemá. */
     public function spoke(ToolRun $run): bool
     {
-        return self::inConversation($run, fn (): bool => $this->current($run) !== []);
+        return self::inConversation($run, fn (): bool => $this->supports(array_values(
+            ConversationEntry::query()->where('user_id', UserContext::active())->whereKey($this->inputIds($run))->get()->all(),
+        )) !== []);
+    }
+
+    /** @return list<string> ID vstupů, které tah vzal */
+    private function inputIds(ToolRun $run): array
+    {
+        return array_map(fn (TurnInput $input): string => $input->id, $this->words->inputs($run));
     }
 
     /**
-     * Opory z jeho zpráv tohoto tahu od nejstarší.
+     * Záznamy z `$entries`, které nesou jeho slova, s oporou ({@see TradesmanSaidClaim::said()}) a kartou, na kterou odpovídal.
      *
-     * @return list<array<string, mixed>>
+     * @param  list<ConversationEntry>  $entries
+     * @return list<array{0: ConversationEntry, 1: array<string, mixed>, 2: Proposal|null}>
      */
-    private function current(ToolRun $run): array
+    private function supports(array $entries): array
     {
-        $supports = [];
-        foreach ($this->words->inputs($run) as $input) {
-            $support = $this->support($input->id);
-            if ($support !== null) {
-                $supports[] = $support;
-            }
-        }
-
-        return $supports;
-    }
-
-    /**
-     * Opory z nejvýš `$limit` jeho posledních zpráv před tímto tahem, od nejstarší. Záznam bez jeho slov (výsledek karty,
-     * kterou nevyřídil on) se do počtu nepočítá.
-     *
-     * @return list<array<string, mixed>>
-     */
-    private function earlier(ToolRun $run, int $limit): array
-    {
-        $after = $run->turn->afterInputId;
-        if ($after === null || $limit < 1) {
-            return [];
-        }
-        $entries = ConversationEntry::query()
-            ->where('user_id', ConversationOwner::of($run->turn))
-            ->whereIn('kind', [...$this->kinds->writtenBy(EntryAuthor::Tradesman), ...$this->kinds->systemInputs()])
-            ->where('seq', '<=', ConversationEntry::query()->whereKey($after)->select('seq'))
-            ->orderByDesc('seq')->lazy(self::LIMIT);
+        $cards = app(CardAnswers::class);
+        $proposals = $cards->referenced($entries);
+        $answers = $cards->of($entries, $proposals);
         $supports = [];
         foreach ($entries as $entry) {
-            $support = $this->support($entry->id);
-            if ($support !== null && array_unshift($supports, $support) === $limit) {
-                break;
+            $support = $this->claim->said($entry, $answers[$entry->id] ?? null);
+            if ($support !== null) {
+                $supports[] = [$entry, $support, $proposals[$entry->proposal_id ?? ''] ?? null];
             }
         }
 
         return $supports;
     }
 
-    /** @return array<string, mixed>|null */
-    private function support(string $entryId): ?array
-    {
-        // Scénář zákazníka strana řemeslníka nemá, druh ho dostane prázdný.
-        return $this->claim->support(['conversation_entry_id' => $entryId], new ScriptContent([], [], [], [], []));
-    }
-
     /**
-     * @param  list<array<string, mixed>>  $supports
-     * @return list<array{kind: string, content: array<string, mixed>}>
+     * {@see self::CUSTOMER} záznamu: zákazník subjektu karty `$card`, na kterou odpovídal ({@see ProposalSubject::customerId()}),
+     * jinak zákazník místnosti, ze které psal ({@see DictationRoom::of()}). Strukturované údaje, text kód nečte. Karta
+     * v jeho rozhovoru zákazníka nemá a pole chybí; místnost bez člověka (skryté číslo) příjemcem není a jméno nemá.
+     *
+     * @return array<string, array{name?: string, is_recipient: bool}>
      */
-    private static function facts(array $supports, bool $current): array
+    private function customer(ConversationEntry $entry, ?Proposal $card, ?string $recipientId): array
     {
-        return array_map(fn (array $support): array => ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, self::CURRENT => $current]], $supports);
+        $room = $this->rooms->of($entry);
+        try {
+            $customerId = $card === null ? null : $this->subjects->find($card->subject_type)?->customerId($card->subject_id);
+            $customerId ??= $room === null ? null : RoomCustomer::of($room);
+        } catch (ModelNotFoundException) {
+            $customerId = null;
+        }
+        if ($customerId === null && $room === null) {
+            return [];
+        }
+        $name = $customerId === null ? null : Person::query()->with('identifiers')->find($customerId)?->shownName();
+
+        return [self::CUSTOMER => [...($name === null ? [] : ['name' => $name]), 'is_recipient' => $customerId !== null && $customerId === $recipientId]];
     }
 
     /**

@@ -10,7 +10,6 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Místnost diktátu proti místnosti volání (#1212): nese-li zpráva řemeslníka z tohoto tahu `room_id` místnosti, ze
@@ -30,24 +29,30 @@ final readonly class DictationRoom
             return false;
         }
         $owner = ConversationOwner::of($run->turn);
-        $rooms = CompanyContext::run($run->turn->companyId, fn (): array => UserContext::run($owner, fn (): array => $this->roomsOf(
-            TurnInputs::entries($run->turn, $owner)->where('kind', TextUserKind::NAME),
+        $rooms = CompanyContext::run($run->turn->companyId, fn (): array => UserContext::run($owner, fn (): array => self::roomsOf(
+            TurnInputs::entries($run->turn, $owner)->where('kind', TextUserKind::NAME)->pluck('body')->all(),
         )));
 
         return $rooms !== [] && ! in_array(strtolower(trim($given)), $rooms, true);
     }
 
+    /** Místnost zákazníka, ze které řemeslník záznam `$entry` napsal; `null`, když ji záznam nenese. */
+    public function of(ConversationEntry $entry): ?string
+    {
+        return self::roomsOf([$entry->body])[0] ?? null;
+    }
+
     /**
-     * Místnosti záznamů z dotazu, malými písmeny.
+     * Místnosti z obsahů záznamů, malými písmeny.
      *
-     * @param  Builder<ConversationEntry>  $entries
+     * @param  array<array-key, mixed>  $bodies
      * @return list<string>
      */
-    private function roomsOf(Builder $entries): array
+    private static function roomsOf(array $bodies): array
     {
         return array_values(array_unique(array_filter(array_map(
             fn (mixed $body): mixed => is_array($body) ? ($body[TextUserKind::ROOM] ?? null) : null,
-            $entries->pluck('body')->all(),
+            $bodies,
         ), 'is_string')));
     }
 }

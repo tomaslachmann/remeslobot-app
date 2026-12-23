@@ -116,7 +116,7 @@ final readonly class WatcherWriting implements CustomerWriting
         return false;
     }
 
-    /** Slova řemeslníka z karty dostane kontrola od zdroje tahu (`CueSource`); pole `tradesman_message_ids` Hlídač nečte. */
+    /** Slova řemeslníka z karty dostane kontrola od zdroje tahu (`CueSource`); jeho slova z rozhovoru (`TradesmanSaid`) Hlídač nedostává. */
     public function facts(ToolCall $call, ToolRun $run, array $target): array
     {
         return [];

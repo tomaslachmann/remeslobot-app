@@ -9,6 +9,7 @@ use App\Domain\Drawer\Records\Costs\CostsRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
+use App\Domain\Exports\Parts\Files\FilesPart;
 use App\Domain\Exports\Parts\RecordsFile;
 use App\Support\Time\DatabaseTime;
 use App\Support\Time\Timezone;
@@ -17,9 +18,7 @@ use Illuminate\Database\Eloquent\Collection;
 /**
  * Náklady firmy s přečtenými položkami účtenky (#1621), `costs.json`. Částky jsou celá čísla v nejmenší jednotce měny
  * nákladu (haléře, centy), nejasný údaj je prázdný a vyjmenovaný v `unclear_fields`. Zrušený náklad tu je taky, pozná se
- * podle `cancelled_at`. `file_id` je ID fotky účtenky.
- *
- * TODO(#1622): až budou v exportu soubory, `file_id` povede na soubor v archivu.
+ * podle `cancelled_at`. `file_id` je ID fotky účtenky; kde je v archivu, říká `files.json` ({@see FilesPart}).
  *
  * @phpstan-import-type StoredLine from ReceiptLines
  */

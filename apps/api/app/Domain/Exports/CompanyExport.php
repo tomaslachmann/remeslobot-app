@@ -3,8 +3,10 @@
 namespace App\Domain\Exports;
 
 use App\Domain\Exports\Actions\FinishExport;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Kinds\ExportKinds;
+use App\Domain\Exports\Messages\PackLink;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -13,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Export dat firmy (CONTEXT: Export, #71): jedna žádost o archiv druhu z {@see ExportKinds}
  * (všechna data, nebo balík pro účetní za měsíc) a jak dopadla. Patří firmě, vidí ho každý
- * její člen (každý je vlastník). Zapisují ho jen {@see StartExport} a {@see FinishExport}; model nikdo neukládá.
+ * její člen (každý je vlastník). Zapisují ho jen {@see StartExport}, {@see FinishExport} a {@see SharePack}; model nikdo neukládá.
  *
  * @property string $id
  * @property string $company_id
@@ -24,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $missing kolik věcí se do archivu nedostalo
  * @property CarbonImmutable|null $ready_at
  * @property CarbonImmutable|null $expires_at do kdy jde archiv stáhnout; jen hotový export
+ * @property string|null $link_token_hash otisk tokenu odkazu bez přihlášení ({@see PackLink}); `null`, dokud ho účetní nedostala
  * @property CarbonImmutable $created_at
  */
 final class CompanyExport extends Model

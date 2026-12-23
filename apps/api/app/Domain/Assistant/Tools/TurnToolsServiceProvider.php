@@ -113,6 +113,7 @@ use App\Domain\Assistant\Tools\SaveCustomerContact\SaveCustomerContactTool;
 use App\Domain\Assistant\Tools\SaveJobAddress\SaveJobAddressTool;
 use App\Domain\Assistant\Tools\SearchBusinessRegister\SearchBusinessRegisterTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
@@ -237,6 +238,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             DraftQuoteTool::class,
             SendQuoteTool::class,
             ResendDocumentTool::class,
+            SendAccountantPackTool::class,
             WithdrawQuoteTool::class,
             SendQuoteAcceptanceLinkTool::class,
             DraftHandoverProtocolTool::class,

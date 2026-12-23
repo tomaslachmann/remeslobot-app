@@ -6,6 +6,7 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Travel\DayNeighbours;
+use App\Domain\Appointments\Travel\ReachableTime;
 use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
@@ -128,7 +129,7 @@ final readonly class MoveOffer
         $from = max(CarbonImmutable::now(), $timezone->days($eve, $eve)->start);
         $times = app(ReachableTimes::class)->first($company, $appointment->worker_user_id, $appointment->kind, $placeId, $from, (int) $was->start->diffInMinutes($was->end), count($usedDays) + 1, array_values(array_unique($except)), $after);
 
-        return array_find($times, fn (TimeRange $time): bool => ! in_array((string) $timezone->localDate($time->start), $usedDays, true));
+        return array_find($times, fn (ReachableTime $time): bool => ! in_array((string) $timezone->localDate($time->during->start), $usedDays, true))?->during;
     }
 
     /** Text zprávy se zástupným místem nového času; den původního termínu jen, když se s novým neplete. */

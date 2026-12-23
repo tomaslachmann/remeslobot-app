@@ -6,7 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
-use App\Domain\Actions\ForgettableRecordInput;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Proposals\Events\ProposalSignatureRequested;
@@ -26,13 +26,18 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * (404 pod RLS) a uživatel ji vidí, čeká a podpis chce. Žádost při vzniku karty z jeho pokynu zapíše {@see RaiseProposal}
  * týmž zápisem ({@see self::record()}). Třída `FreeForUser` jako odpověď větou: sama nic neposílá.
  */
-final readonly class RequestSignature implements Action, ConcernsNoCustomer, ForgettableRecordInput, FreeForUser
+final readonly class RequestSignature implements Action, ConcernsNoCustomer, FreeForUser, PersonalInput
 {
     public function __construct(
         public string $proposalId,
         /** Jeho slova, kterými s kartou souhlasil, doslova z tahu; `null` u karty, kterou nechala čekat dohoda (#1617). */
         public ?string $said = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['said'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

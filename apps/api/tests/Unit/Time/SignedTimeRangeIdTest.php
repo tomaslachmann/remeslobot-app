@@ -30,6 +30,20 @@ it('id volného času ze scénáře má dál stejný tvar, jaký nesou čekajíc
         ->and(ScriptSlot::fromId($expected, SIGNED_COMPANY, SIGNED_WORKER, Timezone::fromName('Europe/Prague'))?->during)->toEqual(signedRange());
 });
 
+it('id volného času ze scénáře nese otisk cesty; upravený otisk a cizí značka se nepřečtou', function () {
+    $timezone = Timezone::fromName('Europe/Prague');
+    $read = fn (string $id): ?ScriptSlot => ScriptSlot::fromId($id, SIGNED_COMPANY, SIGNED_WORKER, $timezone);
+    $slot = new ScriptSlot(SIGNED_COMPANY, SIGNED_WORKER, signedRange(), $timezone, '0123456789abcdef');
+
+    expect($read($slot->id)?->basis)->toBe('0123456789abcdef')
+        ->and($read($slot->id)?->during)->toEqual(signedRange())
+        ->and($read($slot->id)?->id)->toBe($slot->id)
+        ->and($read(new ScriptSlot(SIGNED_COMPANY, SIGNED_WORKER, signedRange(), $timezone)->id)?->basis)->toBeNull()
+        ->and($read(str_replace('0123456789abcdef', '0123456789abcdee', $slot->id)))->toBeNull()
+        ->and($read(str_replace(':travel-0123456789abcdef', '', $slot->id)))->toBeNull()
+        ->and($read(SignedTimeRangeId::of('survey', SIGNED_COMPANY, SIGNED_WORKER, signedRange(), label: 'work-0123456789abcdef')))->toBeNull();
+});
+
 it('okno nese délku času a bez délky se vrátí bez ní', function (?int $minutes) {
     $window = new FreeWindow(SIGNED_COMPANY, SIGNED_WORKER, AppointmentKind::Survey, signedRange(), $minutes);
     $read = FreeWindow::fromId($window->id, SIGNED_COMPANY, SIGNED_WORKER);

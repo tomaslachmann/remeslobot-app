@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Proposals\CardConversation;
@@ -28,12 +29,17 @@ use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
  * Jediné místo zápisu důvodu (sdílí ho nahrazení karty upravené na kartě, {@see ReplaceEditedCard}, i nahrazení
  * otázky, {@see SupersedeProposal}).
  */
-final readonly class WithdrawProposal implements Action, Free
+final readonly class WithdrawProposal implements Action, Free, PersonalInput
 {
     /**
      * @param  array{reason: string, facts: array<string, mixed>}|null  $withdrawal  důvod bez uživatele, toho doplní aktér akce
      */
     public function __construct(public string $proposalId, public bool $anyOpen = false, public ?array $withdrawal = null) {}
+
+    public static function personalInput(): array
+    {
+        return ['withdrawal'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

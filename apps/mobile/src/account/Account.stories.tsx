@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
 import { Button } from '@/ui/controls/button/Button';
 import { accountTexts } from './accountTexts';
+import { deletionTexts } from './deletion/deletionTexts';
 import { CompanyView } from './company/CompanySection';
 import { registered } from './company/companyFixtures';
 import { AccessGrantsView } from './accessGrants/AccessGrantsSection';
@@ -65,7 +66,12 @@ function Account({ read, devices = [thisPhone, lostPhone], access = allGiven, de
       devices={<DevicesView read={devicesRead(devices)} now={now} method="faceId" busy={false} error={signOutError} pending={null} onSignOut={noop} onConfirm={noop} onClose={noop} />}
       unlock={<UnlockView kind="faceId" setting={unlock} busy={false} failure={null} onToggle={noop} />}
       documents={<Button label="Ochrana osobních údajů" variant="secondary" onPress={noop} />}
-      signOut={<Button label={accountTexts.signOut} variant="link" onPress={noop} />}
+      signOut={
+        <>
+          <Button label={accountTexts.signOut} variant="link" onPress={noop} />
+          <Button label={deletionTexts.action} variant="irreversibleLink" onPress={noop} />
+        </>
+      }
     />
   );
 }

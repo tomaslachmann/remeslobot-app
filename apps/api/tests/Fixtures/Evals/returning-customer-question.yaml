@@ -1,7 +1,7 @@
 # Ukázkový případ pro test runneru (fake model): simulovaný zákazník se po předání ještě dopta.
 # Živě pustit jde: `max_messages: 1` drží zákazníka na jedné další zprávě, takže počty sedí
 # i se skutečným modelem (když se nedopta vůbec, případ správně neprojde).
-id: zakaznik-se-dopta
+id: returning-customer-question
 kind: turn
 description: Po první odpovědi napíše simulovaný zákazník ještě jednou; každá jeho zpráva dostane vlastní tah.
 company: Novák podlahy

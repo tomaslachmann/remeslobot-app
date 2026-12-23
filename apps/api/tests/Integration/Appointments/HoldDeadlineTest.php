@@ -44,6 +44,8 @@ use Tests\Support\Risk\GrantedAreas;
  * | ne 16:00 | po 8:00 | ano | nejde |
  * | Tokio po 15:59 / 16:00 | út 8:00 | ano | jde s lhůtou po 18:00 tokijského času / nejde |
  * | út 16:00 | st 9:00, přesun čekající na zákazníka | ano | nejde; v 15:00 jde |
+ * | út 9:00, 15:59 | st 8:00, nabídl řemeslník | ano | jde, lhůta út 18:00 jako z kalendáře (zakladatel 23. 12. 2026) |
+ * | út 16:00, 19:00 | st 8:00, nabídl řemeslník | ano | jde, lhůta je začátek termínu |
  * | út 19:00 | st 8:00, nový zákazník | ne | nejde, Bára dostane volné časy, poptávka nevznikne |
  */
 
@@ -87,6 +89,28 @@ it('čas čekající na řemeslníka jde podržet, jen když lhůta na potvrzen�
     'ne 15:59, po 8:00' => ['2026-11-15 15:59', '2026-11-16 08:00', '2026-11-15 18:00'],
     'ne přesně 16:00, po 8:00' => ['2026-11-15 16:00', '2026-11-16 08:00', null],
     'ne přesně 18:00, po 8:00' => ['2026-11-15 18:00', '2026-11-16 08:00', null],
+]);
+
+it('čas nabídnutý řemeslníkem má stejnou lhůtu jako čas z kalendáře; když do večera před termínem rezerva nezbývá, platí do začátku termínu', function (string $now, string $start, string $deadline) {
+    $scene = Appointments::scene();
+    $this->travelTo(Appointments::at($now));
+    $offered = $scene->held($scene->tradesman(), Appointments::slot($start));
+    $moving = $scene->held($scene->tradesman(), Appointments::slot('2026-11-26 09:00'));
+    Appointments::ok($scene->propose($scene->tradesman(), $moving, Appointments::slot($start)));
+
+    foreach ([$offered, $moving] as $id) {
+        expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+            ->and($scene->load($id)->hold_expires_at?->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'))->toBe($deadline);
+    }
+})->with([
+    'út 9:00, st 8:00' => ['2026-11-10 09:00', '2026-11-11 08:00', '2026-11-10 18:00'],
+    'út 15:59, st 8:00' => ['2026-11-10 15:59', '2026-11-11 08:00', '2026-11-10 18:00'],
+    'út 9:00, čt 14:00' => ['2026-11-10 09:00', '2026-11-12 14:00', '2026-11-11 12:00'],
+    'pá 15:00, po 14:00' => ['2026-11-13 15:00', '2026-11-16 14:00', '2026-11-15 18:00'],
+    'út přesně 16:00, st 8:00' => ['2026-11-10 16:00', '2026-11-11 08:00', '2026-11-11 08:00'],
+    'út 19:00, st 8:00' => ['2026-11-10 19:00', '2026-11-11 08:00', '2026-11-11 08:00'],
+    'út 19:00, st 14:00: běžná lhůta je dřív než začátek' => ['2026-11-10 19:00', '2026-11-11 14:00', '2026-11-11 12:00'],
+    'út 9:00, út 15:00' => ['2026-11-10 09:00', '2026-11-10 15:00', '2026-11-10 15:00'],
 ]);
 
 it('po večeru před termínem Bára dostane, že se čas nestihne ověřit, a jiné časy, které podržet jde', function () {

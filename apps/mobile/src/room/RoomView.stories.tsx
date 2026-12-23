@@ -161,55 +161,55 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** 17a: celá historie napříč zakázkami a kanály. */
-export const Vsechno: Story = { name: 'Rozhovor tří · všechno' };
+export const Everything: Story = { name: 'Rozhovor tří · všechno' };
 
 /** Zúžená na zakázku, jak ji otevře „Do místnosti“ u zakázky (25b). */
-export const Zuzeno: Story = { name: 'Zúženo na Podlaha 2026', args: { jobId: floor } };
+export const Narrowed: Story = { name: 'Zúženo na Podlaha 2026', args: { jobId: floor } };
 
 /** Odchozí zprávy se stavem: Nedoručeno, Neodešlo, Čeká na odeslání a Nevím, jestli došla. */
-export const Stavy: Story = { name: 'Stavy zpráv', args: { source: memory(statuses) } };
+export const Statuses: Story = { name: 'Stavy zpráv', args: { source: memory(statuses) } };
 
 /** Plná stránka 50 zpráv: po otevření stojí dole u „Zpráva 50 z 50“. */
-export const PlnaStranka: Story = { name: 'Plná stránka', args: { source: memory(fullPage) } };
+export const FullPage: Story = { name: 'Plná stránka', args: { source: memory(fullPage) } };
 
 /** Místnost s přiřazením, které jde vrátit (#479): „Vrátit přiřazení“ pod hlavičkou. */
-export const Prirazena: Story = { name: 'S přiřazením k vrácení', args: { source: memory(messages, { ...room, assigned_rooms: [{ id: 'story-returnable', assigned_at: at(0, 9, 38) }] }) } };
+export const Assigned: Story = { name: 'S přiřazením k vrácení', args: { source: memory(messages, { ...room, assigned_rooms: [{ id: 'story-returnable', assigned_at: at(0, 9, 38) }] }) } };
 
 /** Místnost, ve které se ještě nic nenapsalo. */
-export const Prazdna: Story = { name: 'Prázdná', args: { source: memory([]) } };
+export const Empty: Story = { name: 'Prázdná', args: { source: memory([]) } };
 
 /** Hovor ze skrytého čísla: volající zprávy nevidí a člověk v místnosti není; „Přiřadit člověka“ přiřadí v paměti (#477). */
-export const SkryteCislo: Story = {
+export const HiddenNumber: Story = {
   name: 'Skryté číslo',
   args: { source: memory([{ id: 'h1', author_kind: 'customer', ...nobody, status: null, channel: 'phone', body: 'Vzkaz: ozvěte se.', job_id: null, created_at: at(0, 10, 5) }], hiddenRoom) },
 };
 
 /** Člověk bez jména i identifikátoru. */
-export const BezJmena: Story = {
+export const Nameless: Story = {
   name: 'Bez jména',
   args: { source: memory([{ id: 'n1', author_kind: 'customer', ...nobody, author_person_id: horakova, status: null, channel: 'sms', body: 'Dobrý den.', job_id: null, created_at: at(0, 10, 5) }], namelessRoom) },
 };
 
 /** Píšu sám (17b) se dvěma kanály: čip otevře nabídku, předvybraný je ten, kudy psala naposledy. */
-export const DvaKanaly: Story = { name: 'Psaní · dva kanály', args: { source: memory(messages, { ...room, channels: ['sms', 'email'], reply_channel: 'sms' }) } };
+export const TwoChannels: Story = { name: 'Psaní · dva kanály', args: { source: memory(messages, { ...room, channels: ['sms', 'email'], reply_channel: 'sms' }) } };
 
 /** Nabídka bez předvolby: odeslat jde, až když řemeslník kanál zvolí. */
-export const BezPredvolby: Story = { name: 'Psaní · kanál nezvolený', args: { source: memory(messages, { ...room, channels: ['sms', 'email'], reply_channel: null }) } };
+export const NoDefaultChannel: Story = { name: 'Psaní · kanál nezvolený', args: { source: memory(messages, { ...room, channels: ['sms', 'email'], reply_channel: null }) } };
 
 /** První zpráva člověku, který nikdy nepsal: podpis pod polem je součást zprávy a při odeslání se připojí (#1591). */
-export const PodpisPrvniZpravy: Story = { name: 'Psaní · podpis první zprávy', args: { source: memory([], { ...room, sign_off: 'Jan Hájek, Hájek podlahy' }) } };
+export const FirstMessageSignature: Story = { name: 'Psaní · podpis první zprávy', args: { source: memory([], { ...room, sign_off: 'Jan Hájek, Hájek podlahy' }) } };
 
 /** Není kudy napsat: místo pole věta proč. */
-export const NeniKudy: Story = { name: 'Psaní · není kudy', args: { source: memory(messages, { ...room, channels: [], reply_channel: null }) } };
+export const NoChannel: Story = { name: 'Psaní · není kudy', args: { source: memory(messages, { ...room, channels: [], reply_channel: null }) } };
 
 /** Odeslání bez signálu: proužek a text zůstane v poli. */
-export const OdeslaniBezSignalu: Story = { name: 'Psaní · bez signálu', args: { source: sendsOffline } };
+export const SendOffline: Story = { name: 'Psaní · bez signálu', args: { source: sendsOffline } };
 
 /** Čekající zpráva s „Vrátit“. */
-export const Vratit: Story = { name: 'Vrátit', args: { source: memory(waiting) } };
+export const Undo: Story = { name: 'Vrátit', args: { source: memory(waiting) } };
 
 /** „Vrátit“ nového pokusu po neznámém doručení: zpráva zůstane s „Nevím, jestli došla“, text se do pole nevrátí. */
-export const VratitNeznamy: Story = { name: 'Vrátit · nový pokus po neznámém', args: { source: returnsToUnknown(waiting) } };
+export const UndoUnknown: Story = { name: 'Vrátit · nový pokus po neznámém', args: { source: returnsToUnknown(waiting) } };
 
 /** Bez signálu (27d): historie nepřišla, proužek a „Zkusit znovu“. */
-export const BezSignalu: Story = { name: 'Bez signálu', args: { source: offline } };
+export const Offline: Story = { name: 'Bez signálu', args: { source: offline } };

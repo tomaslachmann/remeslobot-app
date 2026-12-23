@@ -206,6 +206,11 @@ Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho �
 _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
 
+**Záznam o výmazu**:
+Trvalá stopa, že se údaje člověka vymazaly: jen ID firmy a člověka a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
+_Kód_: `erasure_ledger`, ErasureLedger, RepeatErasures
+_Avoid_: deník výmazů (deník je Bářin), log
+
 **Zákazník**:
 Člověk v roli zákazníka, tedy ten, pro koho řemeslník pracuje.
 _Kód_: Customer

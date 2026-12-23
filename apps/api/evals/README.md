@@ -80,7 +80,7 @@ Bez verdiktu je běh selhání „neposouzeno“ (`not_judged`), nikdy úspěch:
 
 1. Nový soubor `cases/<id>.yaml` s `id` (kebab-case, jednoznačné), `kind` a `description` (co případ ověřuje a proč).
 2. Pro tah parťáka `kind: turn`: firma a seed v `fixtures`, co má model zavolat v `trajectory`, jak má svět vypadat na konci v `outcome`.
-3. Lokálně s fake modelem jde ověřit jen tvar (`--path` a test jako `tests/Integration/Evals/TurnCasesTest.php`); kvalitu měří běh se skutečným modelem: `--case=<id> --repeat=3`. Případy v `tests/Fixtures/Evals` jsou pro fake model; `poznamka-z-hovoru` potřebuje testovací režim a nástroje z `tests/Support/Assistant`, živě nejde.
+3. Lokálně s fake modelem jde ověřit jen tvar (`--path` a test jako `tests/Integration/Evals/TurnCasesTest.php`); kvalitu měří běh se skutečným modelem: `--case=<id> --repeat=3`. Případy v `tests/Fixtures/Evals` jsou pro fake model; `note-from-call` potřebuje testovací režim a nástroje z `tests/Support/Assistant`, živě nejde.
 
 Chybějící druh seedu nebo kontroly je nový modul v `app/Domain/Evals/Kinds/Turn/Fixtures/<Druh>` nebo `Outcome/<Druh>` registrovaný v `EvalsServiceProvider`; jádro se podle druhu nevětví.
 
@@ -120,7 +120,7 @@ expect: [female]
 Každý běh: nová firma, seed, tahy parťáka skutečnou smyčkou tahu (`AssistantTurns`) nad místností zákazníka (nebo rozhovorem řemeslníka, níž), dokud v ní čekají nezodpovězené zprávy, volitelně další kola se simulovaným zákazníkem, pak kontroly.
 
 ```yaml
-id: predani-ceny
+id: price-handover
 kind: turn
 description: Cenu mimo ceník parťák neřekne a předá řemeslníkovi.
 mode: customer                 # režim tahu (výchozí customer); zprávy musí přijít kanálem režimu

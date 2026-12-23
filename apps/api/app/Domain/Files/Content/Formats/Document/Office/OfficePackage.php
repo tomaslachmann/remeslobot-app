@@ -27,7 +27,7 @@ final readonly class OfficePackage
     private const int RATIO_LIMIT = 200;
 
     /** @param  list<string>  $types  typy částí malými písmeny */
-    private function __construct(private array $types, private bool $macroPart, private bool $withinLimits) {}
+    private function __construct(private array $types, private bool $macroPart, private bool $encryptedPart, private bool $withinLimits) {}
 
     /**
      * @param  resource  $stream
@@ -51,7 +51,9 @@ final readonly class OfficePackage
             try {
                 $types = self::types($zip->getFromName(self::CONTENT_TYPES, self::CONTENT_TYPES_LIMIT + 1, ZipArchive::FL_NOCASE));
 
-                return $types === null ? null : new self($types, ...self::directory($zip, $size));
+                $directory = self::directory($zip, $size);
+
+                return $types === null || $directory === null ? null : new self($types, ...$directory);
             } finally {
                 $zip->close();
             }
@@ -66,11 +68,14 @@ final readonly class OfficePackage
         return array_intersect($types, $this->types) !== [];
     }
 
-    /** @throws FileRejected balík s makry nebo nad limity rozbalení */
+    /** @throws FileRejected balík s makry, se zašifrovanou částí nebo nad limity rozbalení */
     public function validate(): void
     {
         if ($this->hasMacros()) {
             throw new FileRejected(FileRejected::HAS_MACROS, 'Soubor obsahuje makra.');
+        }
+        if ($this->encryptedPart) {
+            throw FileRejected::legacyFormat();
         }
         if (! $this->withinLimits) {
             throw new FileRejected(FileRejected::INVALID_CONTENT, 'Obsah souboru je po rozbalení příliš velký.');
@@ -86,23 +91,34 @@ final readonly class OfficePackage
     /**
      * Z adresáře ZIPu, nic se nerozbaluje.
      *
-     * @return array{macroPart: bool, withinLimits: bool}
+     * @return array{macroPart: bool, encryptedPart: bool, withinLimits: bool}|null `null`, když se dvě části jmenují stejně
+     *                                                                              (i až na velikost písmen): balík pak
+     *                                                                              není jednoznačný
      */
-    private static function directory(ZipArchive $zip, int $size): array
+    private static function directory(ZipArchive $zip, int $size): ?array
     {
+        $names = [];
         $macroPart = false;
+        $encryptedPart = false;
         $unpacked = 0;
         for ($index = 0; $index < min($zip->numFiles, self::PARTS_LIMIT); $index++) {
             $part = $zip->statIndex($index);
             if ($part === false) {
-                return ['macroPart' => $macroPart, 'withinLimits' => false];
+                return ['macroPart' => $macroPart, 'encryptedPart' => $encryptedPart, 'withinLimits' => false];
             }
-            $macroPart = $macroPart || strtolower(basename($part['name'])) === 'vbaproject.bin';
+            $name = strtolower($part['name']);
+            if (isset($names[$name])) {
+                return null;
+            }
+            $names[$name] = true;
+            $macroPart = $macroPart || basename($name) === 'vbaproject.bin';
+            $encryptedPart = $encryptedPart || $part['encryption_method'] !== ZipArchive::EM_NONE;
             $unpacked += $part['size'];
         }
 
         return [
             'macroPart' => $macroPart,
+            'encryptedPart' => $encryptedPart,
             'withinLimits' => $zip->numFiles <= self::PARTS_LIMIT && $unpacked <= min(self::UNPACKED_LIMIT, $size * self::RATIO_LIMIT),
         ];
     }

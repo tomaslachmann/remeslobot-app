@@ -43,6 +43,12 @@ final class FileRejected extends Rejection
 
     public const string MAINTENANCE = 'file_maintenance';
 
+    /** Starý obal Office i balík se zašifrovanou částí: obsah nejde prověřit. */
+    public static function legacyFormat(): self
+    {
+        return new self(self::LEGACY_FORMAT, 'Soubor je ve starém formátu Office nebo zamčený heslem.');
+    }
+
     /** Soubor nad limitem: obsahu ({@see ContentPolicy}) i nahrání, které odmítne už server (413). */
     public static function tooLarge(): self
     {

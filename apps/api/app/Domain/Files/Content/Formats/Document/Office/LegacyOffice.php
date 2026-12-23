@@ -34,6 +34,6 @@ final class LegacyOffice extends MagicFormat
     /** @throws FileRejected */
     public function validate(mixed $stream): void
     {
-        throw new FileRejected(FileRejected::LEGACY_FORMAT, 'Soubor je ve starém formátu Office nebo zamčený heslem.');
+        throw FileRejected::legacyFormat();
     }
 }

@@ -4,6 +4,7 @@ namespace App\Domain\Files\Content\Formats\Document\Office;
 
 use App\Domain\Files\Content\ContentFormat;
 use App\Domain\Files\FileRejected;
+use LogicException;
 
 /** Word nebo Excel: ZIP, který se podle typu hlavní části pozná až z celého obsahu ({@see OfficePackage}). */
 abstract class OfficeFormat implements ContentFormat
@@ -28,7 +29,7 @@ abstract class OfficeFormat implements ContentFormat
     /** @throws FileRejected */
     public function validate(mixed $stream): void
     {
-        $package = OfficePackage::open($stream) ?? throw new FileRejected(FileRejected::INVALID_CONTENT, 'Soubor není platný dokument Office.');
+        $package = OfficePackage::open($stream) ?? throw new LogicException('Balík Office se ověřuje až po rozpoznání.');
         $package->validate();
     }
 }

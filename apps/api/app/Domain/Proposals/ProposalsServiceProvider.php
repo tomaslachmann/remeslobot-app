@@ -55,9 +55,9 @@ use App\Domain\Proposals\Commands\SetDefaultBankAccount\SetDefaultBankAccountCom
 use App\Domain\Proposals\Commands\SetHomeBase\SetHomeBaseCommand;
 use App\Domain\Proposals\Commands\SetMemberWorkingHours\SetMemberWorkingHoursCommand;
 use App\Domain\Proposals\Commands\SetPersonBillingDetails\SetPersonBillingDetailsCommand;
+use App\Domain\Proposals\Commands\SetTemplateWording\SetTemplateWordingCommand;
 use App\Domain\Proposals\Commands\SetTradeAndRegion\SetTradeAndRegionCommand;
 use App\Domain\Proposals\Commands\SetTradesmanAddress\SetTradesmanAddressCommand;
-use App\Domain\Proposals\Commands\SetTemplateWording\SetTemplateWordingCommand;
 use App\Domain\Proposals\Commands\SetTradesmanSalutation\SetTradesmanSalutationCommand;
 use App\Domain\Proposals\Commands\SignOutDevice\DeviceSignedOutWithdrawal;
 use App\Domain\Proposals\Commands\SignOutDevice\SignOutDeviceCommand;

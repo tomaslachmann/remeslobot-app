@@ -43,7 +43,7 @@ final class ReaderProcess
         }
         $squeezed = mb_scrub((string) preg_replace(['/(?<=\S) {2,}/', '/-{4,}/'], [' ', '---'], $text), 'UTF-8');
 
-        // Useknutý výstup, ze kterého po zrušení výplně zbylo málo textu, by vypadal jako celý soubor.
+        // Useknutý výstup, ze kterého po zrušení výplně a čar zbylo málo textu, by vypadal jako celý soubor.
         return strlen($text) > self::OUTPUT_BYTES && Shortened::to($squeezed, FileText::MAX_CHARS) === $squeezed ? null : $squeezed;
     }
 

@@ -86,8 +86,8 @@ function wordFile(string ...$paragraphs): string
     ]);
 }
 
-/** Excel s viditelným a skrytým listem; `C2` je vzorec s uloženým výsledkem, `D2` datum, `E2` procenta; `$merged` přidá sloučený nadpis, `$more` další řádky. */
-function excelFile(bool $merged = false, string $more = ''): string
+/** Excel s viditelným a skrytým listem; `C2` je vzorec s uloženým výsledkem, `D2` datum, `E2` procenta; `$merged` přidá sloučený nadpis. */
+function excelFile(bool $merged = false): string
 {
     $sheet = fn (string $rows, string $after = ''): string => '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'.$rows.'</sheetData>'.$after.'</worksheet>';
     $word = fn (string $cell, string $value): string => "<c r=\"{$cell}\" t=\"inlineStr\"><is><t>{$value}</t></is></c>";
@@ -100,7 +100,7 @@ function excelFile(bool $merged = false, string $more = ''): string
         'xl/styles.xml' => '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="9" applyNumberFormat="1"/></cellXfs></styleSheet>',
         'xl/worksheets/sheet1.xml' => $sheet('<row r="1">'.$word('A1', 'Položka').$word('B1', 'Cena').$word('C1', 'Celkem').$word('D1', 'Termín').$word('E1', 'DPH').'</row>'
             .'<row r="2">'.$word('A2', 'Žlab').'<c r="B2"><v>1234.5</v></c><c r="C2"><f>B2*2</f><v>2469</v></c><c r="D2" s="1"><v>46380</v></c><c r="E2" s="2"><v>0.21</v></c></row>'
-            .($merged ? '<row r="3">'.$word('A3', 'Cena bez dopravy').'<c r="B3"/></row>' : '').$more, $merged ? '<mergeCells count="1"><mergeCell ref="A3:B3"/></mergeCells>' : ''),
+            .($merged ? '<row r="3">'.$word('A3', 'Cena bez dopravy').'<c r="B3"/></row>' : ''), $merged ? '<mergeCells count="1"><mergeCell ref="A3:B3"/></mergeCells>' : ''),
         'xl/worksheets/sheet2.xml' => $sheet('<row r="1">'.$word('A1', 'přirážka 30').'</row>'),
     ]);
 }
@@ -189,16 +189,21 @@ it('text, který karanténa neověřila nebo v něm má podezření, model nedos
 
 it('v úsporném režimu soubor nečte, ani karanténou, a řekne proč', function () {
     CompanySpends::spentToday($this->turns->scene->company, 300);
-    app()->bind(Quarantine::class, fn () => throw new LogicException('Karanténa v úsporném režimu neběží.'));
+    app()->bind(Quarantine::class, fn () => new class implements Quarantine
+    {
+        public function extract(string $text, string $source): Extraction
+        {
+            return $source === 'file' ? throw new LogicException('Soubor v úsporném režimu do karantény nejde.') : Extraction::failed();
+        }
+    });
 
     expect(($this->read)(wordFile('Žádám o výměnu baterie.')))->toBe(ReadFileTool::REDUCED);
 });
 
-it('Excel, jehož výstup se utnul kvůli výplni jedné dlouhé buňky, nevydává za celý', function () {
-    $rows = array_map(fn (int $i): string => "<row r=\"{$i}\"><c r=\"A{$i}\" t=\"inlineStr\"><is><t>Položka {$i}</t></is></c></row>", range(5, 800));
-    $long = '<row r="4"><c r="A4" t="inlineStr"><is><t>'.str_repeat('popis ', 900).'</t></is></c></row>';
+it('soubor, jehož výstup se utnul a po zrušení čar z něj zbylo málo, nevydává za celý', function () {
+    $lines = array_fill(0, 100, 'Oddíl '.str_repeat('-', 30_000));
 
-    expect(($this->read)(excelFile(more: $long.implode('', $rows))))->toBe(ReadFileTool::UNREADABLE);
+    expect(($this->read)(wordFile(...$lines, ...['Poslední řádek.'])))->toBe(ReadFileTool::UNREADABLE);
 });
 
 it('výpis ukáže dvacet nejnovějších souborů a řekne, že jsou i starší', function (int $sent, ?string $hint) {

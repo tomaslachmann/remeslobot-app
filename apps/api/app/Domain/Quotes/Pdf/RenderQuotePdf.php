@@ -76,7 +76,7 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
         return $this->companyId;
     }
 
-    /** Zdroj PDF, nebo `null`, když verze neodešla nebo už PDF má. */
+    /** Zdroj PDF, nebo `null`, když verze neodešla, už PDF má, nebo ho smazal výmaz zákazníka. */
     public function source(): ?PdfSource
     {
         return CompanyContext::run($this->companyId, function (): ?PdfSource {
@@ -85,7 +85,7 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
                 return null;
             }
 
-            return QuoteRenders::exists($revision->id) ? null : QuotePdf::source($revision);
+            return QuoteRenders::exists($revision->id) || QuoteRenders::erased($revision) ? null : QuotePdf::source($revision);
         });
     }
 

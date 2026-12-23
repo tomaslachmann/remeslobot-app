@@ -157,7 +157,7 @@ it('vyřízená karta si nechá stav i výsledek a přijde o větu i o slova odp
 
     // Slova řemeslníka nezůstanou ani ve vstupu příkazu odpovědi; odpověď na kartu jiného zákazníka zůstává.
     $answers = DB::connection(Connections::OWNER)->table('action_invocations')->where('command_type', AnswerProposal::class)->pluck('input')->map(fn (string $input) => json_decode($input, true))->all();
-    expect($answers)->toEqualCanonicalizing([[], [], ['proposalId' => $elsewhere, 'answer' => ['text' => 'Sousedovi napiš, že zítra.']]]);
+    expect($answers)->toEqualCanonicalizing([['proposalId' => $answered, 'answer' => null], ['proposalId' => $chosen, 'answer' => null], ['proposalId' => $elsewhere, 'answer' => ['text' => 'Sousedovi napiš, že zítra.']]]);
 });
 
 it('schválenou kartu, kterou exekutor ještě neprovedl, po výmazu neprovede a vyřídí jako neprovedenou', function () {

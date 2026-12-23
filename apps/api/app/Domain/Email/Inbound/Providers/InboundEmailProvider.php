@@ -17,6 +17,12 @@ use Symfony\Component\HttpFoundation\HeaderBag;
  */
 interface InboundEmailProvider extends Named
 {
+    /**
+     * Přijímá poskytovatel v tomto prostředí e-maily? Jen pak smí odchozí e-mail nést adresu parťáka jako `Reply-To`
+     * (`AssistantAddresses::replyTo()`): odpověď na adresu, kterou nikdo nepřijímá, by se zákazníkovi vrátila.
+     */
+    public function receives(): bool;
+
     /** Je webhook opravdu od poskytovatele? Bez nastaveného tajemství vždy `false`. */
     public function verified(string $body, HeaderBag $headers): bool;
 

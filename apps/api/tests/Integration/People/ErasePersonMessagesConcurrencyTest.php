@@ -1,7 +1,10 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
+use App\Domain\Email\Inbound\Attachments\InboundAttachmentRetention;
+use App\Domain\Files\Files;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\Actions\AssignRoom;
 use App\Domain\Rooms\InitiatedBy;
@@ -14,6 +17,7 @@ use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Files\FileFixtures;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
@@ -26,6 +30,7 @@ use Tests\Support\Rooms;
  * |---|---|
  * | příchozí SMS, zatímco výmaz drží odesílatele | počká a skončí u nového člověka, do místnosti vymazaného nic nepřibude |
  * | zařazení zprávy vymazanému během výmazu | počká a skončí `person_erased` |
+ * | příloha ke zprávě vymazaného během výmazu | počká a skončí `person_erased`, výmaz na ní nespadne |
  * | převzetí zprávy drží místnost (jeho, i jiného zákazníka, kam psal) | výmaz na ni počká dřív, než zamkne cokoli dalšího |
  * | převzetí nebo vrácení přiřazení drží místnost sloučeného nebo přiřazený hovor | výmaz na ni počká dřív, než zamkne místnost, do které vede |
  * | „Poslat znovu“ odpovědi vymazanému během výmazu | výmaz počká a nový pokus stáhne |
@@ -33,13 +38,18 @@ use Tests\Support\Rooms;
 
 uses(CleanDatabase::class);
 
-/** Akce `$argv[2]` nad člověkem `$argv[3]` a jeho místností `$argv[4]`. */
+/** Akce `$argv[2]` nad člověkem `$argv[3]` a jeho místností `$argv[4]`; u `attach` je to zpráva a `$argv[5]` soubor. */
 const MESSAGE_ERASURE_SCRIPT = <<<'PHP'
     Illuminate\Support\Facades\DB::statement("set application_name = 'message_erasure_test'");
     $actor = App\Domain\Actions\Actor::system($argv[1]);
     if ($argv[2] === 'receive') {
         $received = app(App\Domain\Rooms\Inbox::class)->receive($argv[1], new App\Domain\Rooms\IncomingMessage('sms', 'telnyx', 'race-1', 'Ještě jedna věc.', senderAddress: '+420777000111'));
         echo json_encode(['code' => $received->rejected, 'person' => $received->senderPersonId, 'room' => $received->roomId]);
+        return;
+    }
+    if ($argv[2] === 'attach') {
+        $attached = app(App\Domain\Actions\Actions::class)->run($actor, new App\Domain\Files\Internal\Actions\AttachFile($argv[4], $argv[5]));
+        echo json_encode(['code' => $attached->data['code'] ?? null]);
         return;
     }
     $result = app(App\Domain\Actions\Actions::class)->run($actor, match ($argv[2]) {
@@ -54,13 +64,13 @@ const MESSAGE_ERASURE_SCRIPT = <<<'PHP'
  *
  * @return array<string, mixed>
  */
-function messageErasureRace(Company $company, string $action, string $personId, string $roomId, Closure $hold, ?Closure $whileWaiting = null): array
+function messageErasureRace(Company $company, string $action, string $personId, string $roomId, Closure $hold, ?Closure $whileWaiting = null, string $fileId = ''): array
 {
     $owner = DB::connection(Connections::OWNER);
     $owner->beginTransaction();
     try {
         $hold($owner);
-        $process = AppProcess::start(MESSAGE_ERASURE_SCRIPT, [$company->id, $action, $personId, $roomId]);
+        $process = AppProcess::start(MESSAGE_ERASURE_SCRIPT, [$company->id, $action, $personId, $roomId, $fileId]);
         AppProcess::waitUntilBlocked('message_erasure_test', 1, [$process], seconds: 30);
         if ($whileWaiting !== null) {
             $whileWaiting($owner);
@@ -109,6 +119,16 @@ it('zpráva Báry, která čekala na výmaz zákazníka, se nezařadí', functio
 
     expect($result['code'])->toBe('person_erased')
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->count())->toBe(0);
+});
+
+it('příloha ke zprávě, která čekala na výmaz jejího autora, se nepřiloží', function () {
+    $message = (string) Rooms::sms($this->company, '+420777000111', 'Posílám fotku.')->messageId;
+    $file = app(Files::class)->storeIncoming(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png('souběh')), 'message', $message, InboundAttachmentRetention::NAME);
+
+    $result = messageErasureRace($this->company, 'attach', $this->person, $message, runningErasure($this->person), fileId: $file);
+
+    expect($result['code'])->toBe(UnmergedPerson::ERASED)
+        ->and(DB::connection(Connections::OWNER)->table('attachments')->count())->toBe(0);
 });
 
 it('výmaz čeká na místnost dřív, než zamkne zakázku nebo zprávu, takže se s převzetím zprávy nezamkne navzájem', function (bool $asContact) {

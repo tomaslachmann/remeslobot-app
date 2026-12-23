@@ -58,7 +58,8 @@ final readonly class ReserveFile implements Action, ConcernsCustomer, ConfirmUnt
             return $converted;
         }
         $objects = DB::table('file_objects');
-        $object = $objects->where('sha256', $this->sha256)->first();
+        // Pod zámkem: výmaz člověka maže poslední vazbu bez zámku obsahu `file_io`, nová vazba na mazaný obsah nesmí vzniknout.
+        $object = $objects->where('sha256', $this->sha256)->lockForUpdate()->first();
         if ($object !== null && $object->status === FileObjectStatus::Deleting->value) {
             // Další nahrání přerušený výmaz pod zámkem nejdřív dokončí (`Files::store`), proto „hned“.
             throw new FileRejected(FileRejected::DELETION_PENDING, 'Soubor se právě maže; nahrání půjde hned zopakovat.');

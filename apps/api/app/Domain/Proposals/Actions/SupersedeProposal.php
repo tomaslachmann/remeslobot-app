@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Proposals\Internal\Predecessors;
@@ -17,9 +18,14 @@ use App\Domain\Proposals\Types\SupersedableType;
  * vznikne místo toho nová karta bez předchůdce: nahrazení, o které nikdo nežádal (karta odpovědi zákazníkovi, #1990),
  * nesmí odpověď ztratit a obnovený příkaz pod týmž klíčem dopadne stejně.
  */
-final readonly class SupersedeProposal implements Action, Free
+final readonly class SupersedeProposal implements Action, Free, PersonalInput
 {
     public function __construct(public string $predecessorId, public RaiseProposal $replacement, public bool $raiseIfDecided = false) {}
+
+    public static function personalInput(): array
+    {
+        return ['replacement'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

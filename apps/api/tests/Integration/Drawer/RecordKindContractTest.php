@@ -12,6 +12,7 @@ use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\People\Roles\PersonRole;
 use App\Models\User;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Arr;
 use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -171,7 +172,7 @@ function drawerWalk(Appointments $scene, string $kind, bool $newestFirst, int $t
 it('registr má lidi, zakázky, návštěvy, paměť a ceník a kontrakt běží nad každým druhem', function () {
     $kinds = app(RecordKinds::class);
 
-    expect($kinds->names())->toBe([...array_keys(DRAWER_KIND_CASES), 'invoices', 'costs', 'quotes', 'credit_notes', 'payments', 'outbound_messages', 'notebook', 'agreements']) // dohody (AgreementsRecordKindTest), zápisník (NotebookRecordKindTest), faktury, náklady, nabídky, dobropisy, platby a odchozí zprávy mají vlastní testy (InvoicesRecordKindTest, CostsRecordKindTest, QuotesRecordKindTest, CreditNotesRecordKindTest, PaymentsRecordKindTest, OutboundMessagesRecordKindTest)
+    expect($kinds->names())->toBe([...array_keys(DRAWER_KIND_CASES), 'invoices', 'costs', 'quotes', 'credit_notes', 'payments', 'outbound_messages', 'notebook', 'agreements', 'papers']) // dokumenty (PapersRecordKindTest), dohody (AgreementsRecordKindTest), zápisník (NotebookRecordKindTest), faktury, náklady, nabídky, dobropisy, platby a odchozí zprávy mají vlastní testy (InvoicesRecordKindTest, CostsRecordKindTest, QuotesRecordKindTest, CreditNotesRecordKindTest, PaymentsRecordKindTest, OutboundMessagesRecordKindTest)
         ->and($kinds->get('people')->filters()->fields())->toBe(['role', 'group', 'order'])
         ->and($kinds->get('jobs')->filters()->fields())->toBe(['person_id', 'status', 'state', 'from', 'to'])
         ->and($kinds->get('visits')->filters()->fields())->toBe(['person_id', 'job_id', 'from', 'to'])
@@ -255,18 +256,17 @@ it('člen bez role vlastníka hledá lidi a zakázky jako vlastník (do #596)', 
     Companies::addMember($scene->company, $member, 'member');
     $asMember = Actor::assistantFor($scene->company->id, $member->id);
 
-    $found = drawerSearch($scene, $kind, $term, actor: $asMember);
     $listed = drawerList($scene, $kind, actor: $asMember);
-
-    expect($found->toArray())->toBe(drawerSearch($scene, $kind, $term)->toArray())
-        ->and($listed->toArray())->toBe(drawerList($scene, $kind)->toArray())
+    // Řádek pro aplikaci bez peněz zakázky: ty dostane jen vlastník (#1526, DrawerJobMoneyTest).
+    $shown = fn (RecordPage $page): array => array_map(fn (array $row) => Arr::except($row, 'job.money'), inDrawer($scene, fn () => $page->toArray()['items']));
+    expect($shown(drawerSearch($scene, $kind, $term, actor: $asMember)))->toBe($shown(drawerSearch($scene, $kind, $term)))
+        ->and($shown($listed))->toBe($shown(drawerList($scene, $kind)))
         ->and($listed->count)->toBe($total);
 
     // Návštěvy u zakázky jsou vždy jen toho, za koho se čte; člen na žádné nebyl.
     $own = ['visits' => true, 'visits_count' => true];
     foreach (drawerAddresses($listed) as $address) {
         $read = drawerRead($scene, $address, $asMember) ?? [];
-
         expect(array_diff_key($read, $own))->toBe(array_diff_key(drawerRead($scene, $address) ?? [], $own))
             ->and($read['visits'] ?? [])->toBe([])
             ->and($read['visits_count'] ?? 0)->toBe(0);
@@ -315,7 +315,7 @@ it('zakázky: hledá i podle adresy místa a jména zákazníka, filtruje zákaz
     $row = drawerSearch($scene, 'jobs', 'dejvicka')->items[0];
     $read = drawerRead($scene, $row->address->toString());
 
-    expect($row->toArray())->toMatchArray(['address' => "jobs/{$adam->jobId}", 'title' => 'Kotel Dejvice', 'subtitle' => 'Adam Novák, Dejvická 5, Praha', 'date' => '2026-10-01T10:00:00+02:00'])
+    expect(inDrawer($scene, fn () => $row->toArray()))->toMatchArray(['address' => "jobs/{$adam->jobId}", 'title' => 'Kotel Dejvice', 'subtitle' => 'Adam Novák, Dejvická 5, Praha', 'date' => '2026-10-01T10:00:00+02:00'])
         ->and(drawerAddresses(drawerList($scene, 'jobs', ['person_id' => $adam->customerId])))->toBe(["jobs/{$adam->jobId}"])
         ->and(drawerAddresses(drawerList($scene, 'jobs', ['person_id' => $adam->customerId, 'status' => $status])))->toBe(["jobs/{$adam->jobId}"])
         ->and(drawerList($scene, 'jobs', ['person_id' => $adam->customerId, 'status' => $other])->count)->toBe(0)
@@ -492,7 +492,7 @@ it('období je v pásmu firmy: zakázka i návštěva půl hodiny po místní p�
     expect(drawerAddresses(drawerList($scene, 'jobs', ['from' => '2026-10-01'])))->toBe(["jobs/{$scene->jobId}"])
         ->and(drawerAddresses(drawerList($scene, 'jobs', ['from' => '2026-10-01', 'to' => '2026-10-01'])))->toBe(["jobs/{$scene->jobId}"])
         ->and(drawerList($scene, 'jobs', ['to' => '2026-09-30'])->count)->toBe(0)
-        ->and(drawerList($scene, 'jobs')->items[0]->toArray()['date'])->toBe('2026-10-01T00:30:00+02:00')
+        ->and(inDrawer($scene, fn () => drawerList($scene, 'jobs')->items[0]->toArray()['date']))->toBe('2026-10-01T00:30:00+02:00')
         ->and(drawerAddresses(drawerList($scene, 'visits', ['from' => '2026-10-06'])))->toBe(["visits/{$visit}"])
         ->and(drawerAddresses(drawerList($scene, 'visits', ['from' => '2026-10-06', 'to' => '2026-10-06'])))->toBe(["visits/{$visit}"])
         ->and(drawerList($scene, 'visits', ['to' => '2026-10-05'])->count)->toBe(0)

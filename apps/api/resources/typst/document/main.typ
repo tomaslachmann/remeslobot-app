@@ -5,12 +5,11 @@
 #import "parts/page.typ": document-page
 #import "parts/head.typ": document-head
 #import "parts/parties.typ": parties, party
+#import "parts/printable.typ": data
 #import "parts/items.typ": items-table
 #import "billing/correction.typ": correction
 #import "billing/facts.typ": facts
 #import "billing/summary.typ": summary
-
-#let data = json("data.json")
 
 // Plátce má rekapitulaci (#1449) a v položkách cenu bez DPH, sazbu a základ (§ 29 ZDPH);
 // neplátce jen cenu a částku.

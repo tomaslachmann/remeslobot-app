@@ -42,6 +42,7 @@ use Tests\Support\Quotes;
  * | seznam a text záznamu Zápisníku u jeho zakázky | pole `null` |
  * | nový příkaz k vymazanému, který neprojde dřív, než výmaz pozná (chybí podpis, cizí aktér, starší verze) | uloží se bez textu, opakování se stejným klíčem dopadne stejně |
  * | nový příkaz k vymazanému, který skončí `not_found` | uloží se bez textu, opakování je zase 404 |
+ * | příkaz bez zákazníka k věci, která ve firmě není (`not_found`) | uloží se bez textu, opakování je zase 404 |
  * | dohoda firmy, náklad a záznam bez zakázky, jiný zákazník, jiná firma | beze změny |
  */
 
@@ -213,4 +214,24 @@ it('příkaz k zakázce vymazaného, který skončí not_found, se uloží bez t
 
     $notes = CompanyContext::run($a->id, fn () => DB::table('action_invocations')->where('command_type', AddJobContact::class)->orderBy('id')->pluck('input')->all());
     expect(array_map(fn (string $input) => json_decode($input, true)['note'], $notes))->toBe([null, null, 'švagr Horákové']);
+});
+
+it('oprava nákladu a záznam k zakázce, které ve firmě nejsou, se uloží bez textu a opakování je zase 404', function () {
+    [$a, $b] = Companies::two();
+    $owner = domainInputsOwner($a);
+    $foreignJob = Jobs::create($b, People::create($b, 'Jana Horáková', '+420777000111'));
+    $attempts = [
+        'naklad' => new CorrectCost((string) Str::uuid7(), 1, description: 'cesta k Horákové'),
+        'zapisnik' => new AddNotebookEntry('Pro Horákovou', 'lepidlo pro Horákovou', null, null, $foreignJob, 'conversation'),
+    ];
+
+    foreach ($attempts as $key => $action) {
+        foreach (['první pokus', 'opakování'] as $attempt) {
+            expect(fn () => CompanyActions::run($a, $action, $key, $owner))->toThrow(ModelNotFoundException::class);
+        }
+    }
+
+    $invocations = domainInvocations($a);
+    expect($invocations)->toHaveCount(4)
+        ->and(json_encode($invocations, JSON_UNESCAPED_UNICODE))->not->toContain('Horákov');
 });

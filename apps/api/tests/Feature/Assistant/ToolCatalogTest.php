@@ -78,6 +78,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Údaje vlastní firmy navrhne kartou `propose_company_details` (#1474), jen v režimu řemeslník.
  * Bankovní účet firmy navrhne kartou s podpisem `propose_bank_account` a přečte `list_bank_accounts` (#1557), jen v režimu řemeslník.
  * Svá zařízení přečte `list_devices` a jiné zařízení navrhne odhlásit kartou s podpisem `propose_device_sign_out` (#1633), jen v režimu řemeslník.
+ * Strop doplatku navrhne změnit kartou s podpisem `propose_overage_cap` (#1637), jen v režimu řemeslník.
  * Přístup nabídne kartou Povolit / Teď ne `offer_access` v rozhovoru i z porady (#1634); vypnutí přístupu na výslovný pokyn provede hned `revoke_access`, jen v režimu řemeslník.
  * Položku ceníku z věty řemeslníka zapíše nepotvrzenou s kartou „Uložit do ceníku?“ `add_price_list_item` (#1481), jen v režimu řemeslník.
  * Cenu potvrzené položky ceníku změní kartou s podpisem `change_price_list_item_price` (#1551) jen při myšlení Hlídače (#1224); řemeslník tentýž příkaz dostane z `edit_price_list_item` (review #2108 S2).
@@ -106,6 +107,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Kartu k odeslání nabídky založí `send_quote` (#1531) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Kartu „Poslat znovu?“ k vystavenému dokladu založí `resend_document` (#1512) jen v režimu řemeslník; zákazník se ptá přes `ask_tradesman`.
+ * Podklady pošle účetní `send_accountant_pack` (#1626) jen v režimu řemeslník; o kartě, nebo odeslání rozhoduje dohoda.
  * Kartu ke stažení odeslané nabídky založí `withdraw_quote` (#1541) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
  * Místnost člověka, kde řemeslník píše sám, otevře `open_person_room` (#1992) jen v režimu řemeslník; zákazník ani Hlídač ne.
@@ -135,6 +137,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Odpověď řemeslníka na otázku „soukromý i zákazník“ zapíše `answer_contact_question` (#1571), jen v režimu řemeslník; zákazník o kontaktech řemeslníka neví.
  * Stav zakázky z věty řemeslníka změní `change_job_status` (#1574), jen v režimu řemeslník; zákazník stav nemění.
  * Předávací protokol z věty řemeslníka připraví a upraví `draft_handover_protocol` (#1578), jen v režimu řemeslník.
+ * Dokument (záruční list, smlouva, dopis) z věty řemeslníka napíše a upraví `draft_paper` (#2286), jen v režimu řemeslník; zákazník dokument nezakládá.
  * Ukončení dohody bez náhrady navrhuje `end_rule` (#1616), jen v režimu řemeslník; zákazník operaci nemá.
  * Dvojice jméno a hlas nabídne `offer_assistant_pairs` a zapíše `choose_assistant_pair` (#1649), jen v režimu řemeslník; zákazník nic nevybírá.
  */
@@ -158,6 +161,7 @@ const MODE_TOOLS = [
         'create_job',
         'discard_draft',
         'draft_handover_protocol',
+        'draft_paper',
         'draft_quote',
         'edit_price_list_item',
         'end_rule',
@@ -191,6 +195,7 @@ const MODE_TOOLS = [
         'propose_device_sign_out',
         'propose_home_base',
         'propose_invoice',
+        'propose_overage_cap',
         'propose_person_erasure',
         'propose_person_merge',
         'propose_rule',
@@ -217,6 +222,7 @@ const MODE_TOOLS = [
         'revoke_access',
         'search_business_register',
         'search_records',
+        'send_accountant_pack',
         'send_quote',
         'update_job',
         'update_job_brief',

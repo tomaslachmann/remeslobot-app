@@ -9,6 +9,7 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\StoredEvent;
+use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
@@ -27,6 +28,7 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
@@ -167,6 +169,19 @@ it('kartu stáhl řemeslník (potvrdil nabídnuté zrušení): šablona přijde'
     expect($cancelled->ok())->toBeTrue()
         ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
         ->and(array_column(willReplies($this->company), 'body'))->toBe([WILL_REPLY]);
+});
+
+it('kartu stáhl výmaz zákazníka (#296): šablona nepřijde a řemeslník nedostane výzvu, ať vymazanému napíše', function () {
+    $card = waitingCard($this);
+    $person = (string) Rooms::room($this->company, $this->room)->person_id;
+
+    $erased = CompanyActions::run($this->company, new ErasePerson($person), actor: Actor::tradesman($this->company->id, Proposals::tradesman($this->company)));
+    Turns::drainEvents();
+
+    expect($erased->ok())->toBeTrue($erased->reason ?? '')
+        ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Withdrawn)
+        ->and(willReplies($this->company))->toBe([])
+        ->and(CardAnswers::notices($this->company))->toBe([]);
 });
 
 it('kartu stáhla Bára: šablona nepřijde, zákazník už má šablonu předání', function () {

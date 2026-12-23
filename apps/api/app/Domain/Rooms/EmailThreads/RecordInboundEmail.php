@@ -2,12 +2,13 @@
 
 namespace App\Domain\Rooms\EmailThreads;
 
-use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 
@@ -15,9 +16,10 @@ use App\Domain\Rooms\RoomMessage;
  * Co nesl příchozí e-mail vedle textu, zapsané u zprávy zákazníka (#242): vlákno (identifikátor e-mailu a starší
  * zprávy vlákna), předmět a kolik příloh poslal; po uložení příloh k tomu, jak dopadly. Zapisuje příjem e-mailu; platí
  * první zapsané, opakované doručení nic nemění. Podoba zprávy v kanálu, verze zprávy se nemění. Vlákno čte {@see EmailThread};
- * z počtu poslaných příloh a výsledku jejich uložení tah ví, co se s přílohami stalo.
+ * z počtu poslaných příloh a výsledku jejich uložení tah ví, co se s přílohami stalo. Ke zprávě vymazaného člověka se
+ * nezapíše nic (`person_erased`): výmaz ji nechá bez obsahu a předmět by se do ní vrátil.
  */
-final readonly class RecordInboundEmail implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
+final readonly class RecordInboundEmail implements ConcernsCustomer, ConfirmUntilGranted, PersonalInput, WithoutArea
 {
     /** Délka sloupce `room_messages.subject`. */
     private const int MAX_SUBJECT = 200;
@@ -37,9 +39,17 @@ final readonly class RecordInboundEmail implements Action, ConcernsCustomer, Con
         return RoomCustomer::ofMessage($this->messageId);
     }
 
+    public static function personalInput(): array
+    {
+        return ['internetMessageId', 'references', 'subject'];
+    }
+
     public function handle(ActionContext $context): array
     {
         $message = LockedAggregate::find(RoomMessage::class, $this->messageId);
+        if ($message->author !== null) {
+            UnmergedPerson::refuseErased($message->author);
+        }
         if ($message->email_attachments === null) {
             $subject = trim($this->subject);
             $message->fill([

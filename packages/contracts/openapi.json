@@ -406,6 +406,100 @@
                 }
             }
         },
+        "/companies/{company}/account-deletion": {
+            "post": {
+                "operationId": "companies.account-deletion",
+                "description": "`proposal_id` je karta \u201eSmazat \u00fa\u010det?\u201c (souhlas s podpisem), u \u00fa\u010dtu, kter\u00fd u\u017e ke smaz\u00e1n\u00ed je, karta \u201eObnovit\n\u00fa\u010det?\u201c (bez podpisu); kdy\u017e takov\u00e1 karta u\u017e \u010dek\u00e1, vr\u00e1t\u00ed se ta. `null` znamen\u00e1, \u017ee se nap\u0159ed p\u0159ipravuj\u00ed data ke sta\u017een\u00ed\na karta p\u0159ijde do rozhovoru, a\u017e budou hotov\u00e1: s `with_export`, nebo kdy\u017e export firmy u\u017e b\u011b\u017e\u00ed. Po lh\u016ft\u011b je odpov\u011b\u010f\n`account_restore_too_late`.",
+                "summary": "Otev\u0159e v rozhovoru kartu o smaz\u00e1n\u00ed \u00fa\u010dtu, stejnou jako od B\u00e1ry; nic nema\u017ee",
+                "tags": [
+                    "AccountDeletion"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "UUIDv7 z telefonu, stejn\u00fd pro ka\u017ed\u00e9 opakov\u00e1n\u00ed t\u00e9\u017ee akce. Opakovan\u00fd po\u017eadavek se stejn\u00fdm kl\u00ed\u010dem akci neprovede znovu a vr\u00e1t\u00ed p\u016fvodn\u00ed v\u00fdsledek.",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "with_export": {
+                                        "type": "boolean"
+                                    }
+                                },
+                                "required": [
+                                    "with_export"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "proposal_id": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "proposal_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Neplatn\u00fd vstup (`errors`) nebo odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "$ref": "#/components/schemas/ValidationError"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/Rejection"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    }
+                }
+            }
+        },
         "/companies/{company}/account": {
             "get": {
                 "operationId": "companies.account",
@@ -1005,7 +1099,7 @@
             },
             "put": {
                 "operationId": "companies.details.update",
-                "description": "I\u010cO je nepovinn\u00e9 a registr se na n\u011b nept\u00e1, ov\u011b\u0159\u00ed se jen tvar a kontroln\u00ed \u010d\u00edslice.\nZastaral\u00e1 verze je 409. Opakov\u00e1n\u00ed se stejn\u00fdm `Idempotency-Key` \u00fadaje znovu nezap\u00ed\u0161e\na vr\u00e1t\u00ed aktu\u00e1ln\u00ed \u00fadaje firmy, kter\u00e9 mezit\u00edm mohl zm\u011bnit jin\u00fd telefon.",
+                "description": "I\u010cO je nepovinn\u00e9 a registr se na n\u011b nept\u00e1, ov\u011b\u0159\u00ed se jen tvar a kontroln\u00ed \u010d\u00edslice.\nZm\u011bna I\u010cO (i nic \u2192 I\u010cO, i jeho vynech\u00e1n\u00ed) nebo pl\u00e1tcovstv\u00ed DPH je `signature_required`: jde jen\np\u0159es kartu s podpisem, ostatn\u00ed \u00fadaje trasa m\u011bn\u00ed.\nZastaral\u00e1 verze je 409. Opakov\u00e1n\u00ed se stejn\u00fdm `Idempotency-Key` \u00fadaje znovu nezap\u00ed\u0161e\na vr\u00e1t\u00ed aktu\u00e1ln\u00ed \u00fadaje firmy, kter\u00e9 mezit\u00edm mohl zm\u011bnit jin\u00fd telefon.",
                 "summary": "Potvrd\u00ed \u00fadaje firmy, kter\u00e9 \u0159emesln\u00edk \u0159ekl s\u00e1m (nena\u0161el se, nov\u00e1 \u017eivnost, registr neodpov\u00edd\u00e1)",
                 "tags": [
                     "CompanyDetails"
@@ -1090,7 +1184,7 @@
         "/companies/{company}/details/from-register": {
             "put": {
                 "operationId": "companies.details.from-register",
-                "description": "\u00dadaje server znovu na\u010dte z registru podle I\u010cO, z klienta je nep\u0159eb\u00edr\u00e1; na registr \u010dek\u00e1\nmimo transakci. Sm\u00ed jen vlastn\u00edk (`owner_required`, ov\u011b\u0159\u00ed se p\u0159ed dotazem do registru).\nSubjekt, kter\u00fd registr nevede, je odm\u00edtnut\u00ed `not_in_register`, zanikl\u00fd `business_ceased`\na registr, kter\u00fd neodpov\u00edd\u00e1, `register_unavailable`: pak zb\u00fdvaj\u00ed \u00fadaje \u0159e\u010den\u00e9 ru\u010dn\u011b.\nZastaral\u00e1 verze je 409. Opakov\u00e1n\u00ed hotov\u00e9ho po\u017eadavku se stejn\u00fdm `Idempotency-Key` (stejn\u00e9\nI\u010cO a verze) se registru nept\u00e1 a \u00fadaje znovu nezap\u00ed\u0161e; \u00fasp\u011b\u0161n\u00e9 vr\u00e1t\u00ed aktu\u00e1ln\u00ed \u00fadaje firmy,\nkter\u00e9 mezit\u00edm mohl zm\u011bnit jin\u00fd telefon, a konflikt vr\u00e1t\u00ed znovu 409.",
+                "description": "\u00dadaje server znovu na\u010dte z registru podle I\u010cO, z klienta je nep\u0159eb\u00edr\u00e1; na registr \u010dek\u00e1\nmimo transakci. Sm\u00ed jen vlastn\u00edk (`owner_required`, ov\u011b\u0159\u00ed se p\u0159ed dotazem do registru).\nSubjekt, kter\u00fd registr nevede, je odm\u00edtnut\u00ed `not_in_register`, zanikl\u00fd `business_ceased`\na registr, kter\u00fd neodpov\u00edd\u00e1, `register_unavailable`: pak zb\u00fdvaj\u00ed \u00fadaje \u0159e\u010den\u00e9 ru\u010dn\u011b.\nSubjekt, kter\u00fd by firm\u011b zm\u011bnil I\u010cO (i nic \u2192 I\u010cO) nebo pl\u00e1tcovstv\u00ed DPH, je `signature_required`:\ntakov\u00e1 zm\u011bna jde jen p\u0159es kartu s podpisem.\nZastaral\u00e1 verze je 409. Opakov\u00e1n\u00ed hotov\u00e9ho po\u017eadavku se stejn\u00fdm `Idempotency-Key` (stejn\u00e9\nI\u010cO a verze) se registru nept\u00e1 a \u00fadaje znovu nezap\u00ed\u0161e; \u00fasp\u011b\u0161n\u00e9 vr\u00e1t\u00ed aktu\u00e1ln\u00ed \u00fadaje firmy,\nkter\u00e9 mezit\u00edm mohl zm\u011bnit jin\u00fd telefon, a konflikt vr\u00e1t\u00ed znovu 409.",
                 "summary": "Potvrd\u00ed \u00fadaje firmy podle subjektu, kter\u00fd \u0159emesln\u00edk vybral z registru",
                 "tags": [
                     "CompanyDetails"
@@ -3425,7 +3519,7 @@
         "/companies/{company}/drawer/records/people/{person}": {
             "get": {
                 "operationId": "companies.drawer.records.people.show",
-                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho jm\u00e9na) jsou data od modelu a m\u016f\u017eou b\u00fdt\n`null`, dokud je nedodal. `identifier` je identifik\u00e1tor, kter\u00fdm se \u010dlov\u011bk ukazuje; `jobs` nese\nnejv\u00fd\u0161 dvacet nejnov\u011bj\u0161\u00edch zak\u00e1zek (`jobs_count` je po\u010det v\u0161ech) s `state`: `open` rozd\u011blan\u00e1,\n`closed` hotov\u00e1 v\u010detn\u011b ztracen\u00fdch a zru\u0161en\u00fdch. `room_id` je m\u00edstnost \u010dlov\u011bka, kam vede\n\u201eDo m\u00edstnosti\u201c; `null`, dokud nenapsal. \u010clov\u011bk jin\u00e9 firmy je 404. P\u0159es ID slou\u010den\u00e9ho \u010dlov\u011bka\np\u0159ijde v\u00fdsledn\u00fd \u010dlov\u011bk, do kter\u00e9ho se slou\u010dil; `address` je pak jeho. `contact_refused` je z\u00e1kaz\nkontaktu (z\u00e1kazn\u00edk nechce zpr\u00e1vy od B\u00e1ry) a `billing` jsou faktura\u010dn\u00ed \u00fadaje (n\u00e1zev, adresa po \u010d\u00e1stech,\nI\u010cO, DI\u010c); `null`, kdy\u017e \u010dlov\u011bk \u017e\u00e1dn\u00e9 nem\u00e1.",
+                "description": "\u010c\u00edst ho mohou v\u0161ichni aktivn\u00ed \u010dlenov\u00e9 firmy.\n\n`short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho jm\u00e9na) jsou data od modelu a m\u016f\u017eou b\u00fdt\n`null`, dokud je nedodal. `identifier` je identifik\u00e1tor, kter\u00fdm se \u010dlov\u011bk ukazuje; `jobs` nese\nnejv\u00fd\u0161 dvacet nejnov\u011bj\u0161\u00edch zak\u00e1zek (`jobs_count` je po\u010det v\u0161ech) s `state`: `open` rozd\u011blan\u00e1,\n`closed` hotov\u00e1 v\u010detn\u011b ztracen\u00fdch a zru\u0161en\u00fdch. `room_id` je m\u00edstnost \u010dlov\u011bka, kam vede\n\u201eDo m\u00edstnosti\u201c; `null`, dokud nenapsal. `money` u zak\u00e1zky (jen vlastn\u00edk, jinak `null`) je nab\u00eddka a zaplaceno\njako v detailu zak\u00e1zky. \u010clov\u011bk jin\u00e9 firmy je 404. P\u0159es ID slou\u010den\u00e9ho \u010dlov\u011bka\np\u0159ijde v\u00fdsledn\u00fd \u010dlov\u011bk, do kter\u00e9ho se slou\u010dil; `address` je pak jeho. `contact_refused` je z\u00e1kaz\nkontaktu (z\u00e1kazn\u00edk nechce zpr\u00e1vy od B\u00e1ry) a `billing` jsou faktura\u010dn\u00ed \u00fadaje (n\u00e1zev, adresa po \u010d\u00e1stech,\nI\u010cO, DI\u010c); `null`, kdy\u017e \u010dlov\u011bk \u017e\u00e1dn\u00e9 nem\u00e1.",
                 "summary": "Cel\u00fd \u010dlov\u011bk: jm\u00e9na, kontakty, zak\u00e1zky a m\u00edstnost",
                 "tags": [
                     "DrawerRecords"
@@ -4845,7 +4939,7 @@
         "/me": {
             "get": {
                 "operationId": "me",
-                "description": "`gender` je rod \u00fa\u010dtu, podle kter\u00e9ho aplikace mluv\u00ed o tom, kdo \u010dte (\u201eschv\u00e1lila jsi\u201c, #992);\n`null`, dokud ho \u00fa\u010det nem\u00e1.",
+                "description": "`gender` je rod \u00fa\u010dtu, podle kter\u00e9ho aplikace mluv\u00ed o tom, kdo \u010dte (\u201eschv\u00e1lila jsi\u201c, #992);\n`null`, dokud ho \u00fa\u010det nem\u00e1.\n\n`erase_at` je u \u00fa\u010dtu ke smaz\u00e1n\u00ed (#323) konec lh\u016fty, do kdy jde obnovit; jinak `null`. \u00da\u010det obnov\u00ed karta v rozhovoru\n(`POST /companies/{company}/account-deletion` ji otev\u0159e znovu).",
                 "summary": "P\u0159ihl\u00e1\u0161en\u00fd u\u017eivatel, co mu chyb\u00ed (`phone`) a jeho firmy s rol\u00ed",
                 "tags": [
                     "Me"
@@ -4877,6 +4971,12 @@
                                                 }
                                             ]
                                         },
+                                        "erase_at": {
+                                            "type": [
+                                                "string",
+                                                "null"
+                                            ]
+                                        },
                                         "missing": {
                                             "type": "array",
                                             "items": {
@@ -4894,6 +4994,7 @@
                                         "id",
                                         "name",
                                         "gender",
+                                        "erase_at",
                                         "missing",
                                         "companies"
                                     ]
@@ -7540,7 +7641,7 @@
                 "description": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh: jedna z voleb, kter\u00e9 n\u00e1vrh nab\u00edz\u00ed ve v\u00fdpisu (`answer_options`),\nnebo odpov\u011b\u010f vlastn\u00edmi slovy v poli `free_text_field`. Co je platn\u00e1 odpov\u011b\u010f, rozhodne druh\nn\u00e1vrhu (`invalid_answer`). Souhlas s n\u00e1vrhem, kter\u00fd vy\u017eaduje podpis, nese otisk obsahu a podpis\nza\u0159\u00edzen\u00ed; podepsanou zpr\u00e1vu popisuje `packages/contracts/signatures/proposal-answer.json`.",
                 "properties": {
                     "answer": {
-                        "description": "Odpov\u011b\u010f p\u0159esn\u011b v tvaru volby z v\u00fdpisu, t\u0159eba `{\"decision\": \"approve\"}`.",
+                        "description": "Odpov\u011b\u010f p\u0159esn\u011b v tvaru volby z v\u00fdpisu, t\u0159eba `{\"decision\": \"approve\"}`.\nVolba s `allow` (`{\"decision\": \"approve\", \"allow\": {\"area\": \"appointments\", \"for\": \"customer\"}}`) je \u201ep\u0159\u00ed\u0161t\u011b se\nneptat\u201c: kartu potvrd\u00ed a v t\u00e9\u017ee transakci zap\u00ed\u0161e dohodu, \u017ee B\u00e1ra v cel\u00e9 oblasti `area` jedn\u00e1 sama a d\u00e1 v\u011bd\u011bt,\nu z\u00e1kazn\u00edka karty (`customer`), nebo u v\u0161ech (`everyone`). Nab\u00edz\u00ed ji jen v\u00fdpis (`answer_options`); jinak je\n`allow_not_offered` a nezap\u00ed\u0161e se nic, ani odpov\u011b\u010f.",
                         "$ref": "#/components/schemas/JsonObject"
                     },
                     "payload_hash": {
@@ -7920,6 +8021,7 @@
                     "end_rule",
                     "merge_persons",
                     "record_payment",
+                    "settle_invoice_reminder",
                     "set_person_billing_details",
                     "set_company_details",
                     "set_company_from_register",
@@ -7938,6 +8040,8 @@
                     "correct_account_name_forms",
                     "set_tradesman_salutation",
                     "sign_out_device",
+                    "delete_account",
+                    "restore_account",
                     "decline_access",
                     "grant_access",
                     "send_quote",
@@ -8338,6 +8442,9 @@
                     },
                     {
                         "$ref": "#/components/schemas/AssistantPairsBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/HandoverProtocolBlock"
                     }
                 ],
                 "discriminator": {
@@ -8349,7 +8456,8 @@
                         "free_time": "#/components/schemas/FreeTimeBlock",
                         "visits": "#/components/schemas/VisitsBlock",
                         "learned_week": "#/components/schemas/LearnedWeekBlock",
-                        "assistant_pairs": "#/components/schemas/AssistantPairsBlock"
+                        "assistant_pairs": "#/components/schemas/AssistantPairsBlock",
+                        "handover_protocol": "#/components/schemas/HandoverProtocolBlock"
                     }
                 },
                 "title": "ConversationBlock"
@@ -9735,7 +9843,7 @@
                             "object",
                             "null"
                         ],
-                        "description": "Nab\u00eddka a zaplaceno do hlavi\u010dky (#293) v hal\u00e9\u0159\u00edch s DPH; jen vlastn\u00edk, jinak `null`. `quote` je naposledy\nzalo\u017een\u00e1 z odeslan\u00fdch nab\u00eddek zak\u00e1zky (\u010d\u00e1stka posledn\u00ed odeslan\u00e9 verze, `null` bez \u010d\u00e1stky; `state` jak ji vid\u00ed z\u00e1kazn\u00edk:\n`sent`, `accepted`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`), `null`, dokud \u017e\u00e1dn\u00e1 neode\u0161la.\n`paid_hellers` jsou platn\u00e9 platby na v\u0161echny vystaven\u00e9 faktury zak\u00e1zky, bez stornovan\u00fdch.",
+                        "description": "Nab\u00eddka a zaplaceno do hlavi\u010dky (#293) v hal\u00e9\u0159\u00edch s DPH; jen vlastn\u00edk, jinak `null`. `quote` je sou\u010det p\u0159ijat\u00fdch\nnab\u00eddek zak\u00e1zky (`state` `accepted`), jinak naposledy zalo\u017een\u00e1 z odeslan\u00fdch (\u010d\u00e1stka posledn\u00ed odeslan\u00e9 verze;\n`state` jak ji vid\u00ed z\u00e1kazn\u00edk: `sent`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`); `payable_hellers`\nje `null` bez \u010d\u00e1stky, `quote` je `null`, dokud \u017e\u00e1dn\u00e1 neode\u0161la.\n`paid_hellers` jsou platn\u00e9 platby na v\u0161echny vystaven\u00e9 faktury zak\u00e1zky, bez stornovan\u00fdch.",
                         "properties": {
                             "currency": {
                                 "type": "string"
@@ -10367,6 +10475,50 @@
                                         "string",
                                         "null"
                                     ]
+                                },
+                                "money": {
+                                    "type": [
+                                        "object",
+                                        "null"
+                                    ],
+                                    "properties": {
+                                        "currency": {
+                                            "type": "string"
+                                        },
+                                        "quote": {
+                                            "type": [
+                                                "object",
+                                                "null"
+                                            ],
+                                            "properties": {
+                                                "address": {
+                                                    "type": "string"
+                                                },
+                                                "payable_hellers": {
+                                                    "type": [
+                                                        "integer",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "state": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "address",
+                                                "payable_hellers",
+                                                "state"
+                                            ]
+                                        },
+                                        "paid_hellers": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "currency",
+                                        "quote",
+                                        "paid_hellers"
+                                    ]
                                 }
                             },
                             "required": [
@@ -10374,7 +10526,8 @@
                                 "title",
                                 "status",
                                 "state",
-                                "job_site_address"
+                                "job_site_address",
+                                "money"
                             ]
                         }
                     },
@@ -10657,7 +10810,7 @@
                             "object",
                             "null"
                         ],
-                        "description": "Jen u zak\u00e1zky, u ostatn\u00edch druh\u016f `null`. `customer` je z\u00e1kazn\u00edk: `address` je adresa\n\u010dlov\u011bka (st\u00e1l\u00e1 barva avataru), `short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho\njm\u00e9na, \u201e\u010cek\u00e1 na Nov\u00e1kovou\u201c je `accusative`) jsou data od modelu, bez nich `null`.\n`sentence` je v\u011bta stavu: na kom nebo na \u010dem rozd\u011blan\u00e1 zak\u00e1zka stoj\u00ed, slova k n\u00ed m\u00e1\naplikace; `null` u uzav\u0159en\u00e9 zak\u00e1zky a tam, kde \u017e\u00e1dn\u00e1 v\u011bta neplat\u00ed (aplikace uk\u00e1\u017ee\nslovo stavu). `progress` je pr\u016fb\u011bh ze v\u0161ech domluven\u00fdch term\u00edn\u016f zak\u00e1zky ve dnech firmy:\n`day` kolik\u00e1t\u00fd den u\u017e za\u010dal (0, dokud neza\u010dal \u017e\u00e1dn\u00fd), `days` z kolika, `next_at` kdy se\npokra\u010duje (`null`, kdy\u017e u\u017e nic nep\u0159ijde); `null` bez domluven\u00e9ho term\u00ednu a u uzav\u0159en\u00e9\nzak\u00e1zky. `quoted_at` je, kdy zak\u00e1zce ode\u0161la nab\u00eddka, na kterou \u010dek\u00e1 z\u00e1kazn\u00edk (u zak\u00e1zky\nbez nab\u00eddky ve stavu nab\u00eddnuto kdy do n\u011bj p\u0159e\u0161la; `null`, kdy\u017e na z\u00e1kazn\u00edka nic ne\u010dek\u00e1, i u\nuzav\u0159en\u00e9 zak\u00e1zky),\n`muted` je nab\u00eddka, na kterou z\u00e1kazn\u00edk 14 dn\u00ed nenapsal: \u0159\u00e1dek je ztlumen\u00fd.",
+                        "description": "Jen u zak\u00e1zky, u ostatn\u00edch druh\u016f `null`. `customer` je z\u00e1kazn\u00edk: `address` je adresa\n\u010dlov\u011bka (st\u00e1l\u00e1 barva avataru), `short_name`, `initial` a `name_forms` (p\u00e1dy kr\u00e1tk\u00e9ho\njm\u00e9na, \u201e\u010cek\u00e1 na Nov\u00e1kovou\u201c je `accusative`) jsou data od modelu, bez nich `null`.\n`sentence` je v\u011bta stavu: na kom nebo na \u010dem rozd\u011blan\u00e1 zak\u00e1zka stoj\u00ed, slova k n\u00ed m\u00e1\naplikace; `null` u uzav\u0159en\u00e9 zak\u00e1zky a tam, kde \u017e\u00e1dn\u00e1 v\u011bta neplat\u00ed (aplikace uk\u00e1\u017ee\nslovo stavu). `progress` je pr\u016fb\u011bh ze v\u0161ech domluven\u00fdch term\u00edn\u016f zak\u00e1zky ve dnech firmy:\n`day` kolik\u00e1t\u00fd den u\u017e za\u010dal (0, dokud neza\u010dal \u017e\u00e1dn\u00fd), `days` z kolika, `next_at` kdy se\npokra\u010duje (`null`, kdy\u017e u\u017e nic nep\u0159ijde); `null` bez domluven\u00e9ho term\u00ednu a u uzav\u0159en\u00e9\nzak\u00e1zky. `quoted_at` je, kdy zak\u00e1zce ode\u0161la nab\u00eddka, na kterou \u010dek\u00e1 z\u00e1kazn\u00edk (u zak\u00e1zky\nbez nab\u00eddky ve stavu nab\u00eddnuto kdy do n\u011bj p\u0159e\u0161la; `null`, kdy\u017e na z\u00e1kazn\u00edka nic ne\u010dek\u00e1, i u\nuzav\u0159en\u00e9 zak\u00e1zky),\n`muted` je nab\u00eddka, na kterou z\u00e1kazn\u00edk 14 dn\u00ed nenapsal: \u0159\u00e1dek je ztlumen\u00fd. `money` (jen vlastn\u00edk, jinak\n`null`) je nab\u00eddka a zaplaceno v hal\u00e9\u0159\u00edch s DPH, stejn\u00e9 jako v detailu zak\u00e1zky.",
                         "properties": {
                             "customer": {
                                 "type": "object",
@@ -10763,6 +10916,50 @@
                             },
                             "muted": {
                                 "type": "boolean"
+                            },
+                            "money": {
+                                "type": [
+                                    "object",
+                                    "null"
+                                ],
+                                "properties": {
+                                    "currency": {
+                                        "type": "string"
+                                    },
+                                    "quote": {
+                                        "type": [
+                                            "object",
+                                            "null"
+                                        ],
+                                        "properties": {
+                                            "address": {
+                                                "type": "string"
+                                            },
+                                            "payable_hellers": {
+                                                "type": [
+                                                    "integer",
+                                                    "null"
+                                                ]
+                                            },
+                                            "state": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "address",
+                                            "payable_hellers",
+                                            "state"
+                                        ]
+                                    },
+                                    "paid_hellers": {
+                                        "type": "integer"
+                                    }
+                                },
+                                "required": [
+                                    "currency",
+                                    "quote",
+                                    "paid_hellers"
+                                ]
                             }
                         },
                         "required": [
@@ -10770,7 +10967,8 @@
                             "sentence",
                             "progress",
                             "quoted_at",
-                            "muted"
+                            "muted",
+                            "money"
                         ]
                     },
                     "memory": {
@@ -11427,6 +11625,26 @@
                             "ends_at"
                         ]
                     },
+                    "allowed": {
+                        "type": "object",
+                        "description": "Co \u0159emesln\u00edk s potvrzen\u00edm karty povolil (\u201ep\u0159\u00ed\u0161t\u011b se neptat\u201c, #488): oblast samostatnosti `area` a `for`, pro koho\n(`customer` z\u00e1kazn\u00edk karty, `everyone` v\u0161ichni). Chyb\u00ed u kroku bez povolen\u00ed.",
+                        "properties": {
+                            "area": {
+                                "type": "string"
+                            },
+                            "for": {
+                                "type": "string",
+                                "enum": [
+                                    "customer",
+                                    "everyone"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "area",
+                            "for"
+                        ]
+                    },
                     "cost": {
                         "type": "object",
                         "description": "N\u00e1klad, kter\u00e9ho se krok t\u00fdk\u00e1 (`cost_recorded`, `cost_cancelled`\u2026 #1546): `id` n\u00e1kladu a `text` \u201e\u010d\u00e1stka, popis,\nzak\u00e1zka\u201c (bez zak\u00e1zky \u201ere\u017eie\u201c) pro \u0159\u00e1dek den\u00edku. \u010c\u00e1stka je ta po zm\u011bn\u011b, kterou krok zapsal; popis a zak\u00e1zka\njsou aktu\u00e1ln\u00ed. Dodavatele ani datum n\u00e1kupu nenese. `cancelled` je, jestli je n\u00e1klad te\u010f zru\u0161en\u00fd (t\u0159eba po\nvr\u00e1cen\u00ed z\u00e1pisu z den\u00edku), a\u0165 \u0159\u00e1dek \u0159ekne, jak to s n\u00edm je. Chyb\u00ed u kroku bez n\u00e1kladu.",
@@ -11931,6 +12149,39 @@
                 ],
                 "additionalProperties": false,
                 "title": "FreeTimeBlock"
+            },
+            "HandoverProtocolBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "handover_protocol"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "protocol_id": {
+                                "type": "string"
+                            },
+                            "job": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "protocol_id",
+                            "job"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "HandoverProtocolBlock"
             },
             "HandoverProtocolResource": {
                 "type": "object",
@@ -13050,6 +13301,7 @@
                                                     "discount",
                                                     "complaint",
                                                     "work_date",
+                                                    "payment",
                                                     "other"
                                                 ]
                                             }
@@ -13203,6 +13455,7 @@
                                                     "discount",
                                                     "complaint",
                                                     "work_date",
+                                                    "payment",
                                                     "other"
                                                 ]
                                             },
@@ -13256,6 +13509,44 @@
                                                     ],
                                                     "additionalProperties": false
                                                 }
+                                            },
+                                            "payment": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "invoice": {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "document_id": {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            "number": {
+                                                                "type": "string"
+                                                            },
+                                                            "outstanding": {
+                                                                "type": "integer",
+                                                                "minimum": 1
+                                                            },
+                                                            "currency": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "document_id",
+                                                            "number",
+                                                            "outstanding",
+                                                            "currency"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
+                                                },
+                                                "required": [
+                                                    "invoice"
+                                                ],
+                                                "additionalProperties": false
                                             },
                                             "done_writes": {
                                                 "type": "array",

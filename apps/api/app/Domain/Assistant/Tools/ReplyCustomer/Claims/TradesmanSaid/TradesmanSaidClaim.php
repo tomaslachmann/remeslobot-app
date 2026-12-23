@@ -9,6 +9,7 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\TurnClock;
+use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ForTradesman;
 use App\Domain\Conversation\ConversationEntry;
@@ -22,8 +23,9 @@ use Illuminate\Support\Str;
  * Báře řekl v rozhovoru. Opora je jeho záznam rozhovoru: text a u odpovědi na otázku Báry i znění té otázky, na kartě
  * i v její poslední zprávě ({@see AnsweredQuestion}), aby „Ano“ něco znamenalo, a kdy to napsal (`at` s kalendářem dnů od
  * toho dne, {@see TradesmanWords::week()}), aby kontrola převod „zítra“ na den posoudila bez počítání (#2064). Kontrolní
- * volání pak porovná zprávu s tímhle diktátem, ne se scénářem (nástroje termínů na jeho pokyn). Tutéž oporu
- * bere i zpráva z rozhovoru (`TradesmanSaid`, `write_customer`): jedna kontrola, jeden tvar `at`.
+ * volání pak porovná zprávu s tímhle diktátem, ne se scénářem. Oporu jednoho záznamu dává {@see said()} a skládá ji
+ * server (`TradesmanSaid`, `write_customer` i nástroje termínů): jedna kontrola, jeden tvar `at`. Otázka Báry je jen
+ * kontext jeho odpovědi, jeho tvrzení to není.
  *
  * Opora je jen záznam, který napsal řemeslník (druh záznamu s autorem řemeslník, ne odpověď Báry ani blok), nebo
  * výsledek karty od systému, kterou na kartě vyřídil on sám, s jeho odpovědí ({@see CardAnswers::answers()}, `said_on_card`),
@@ -51,6 +53,7 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
         return self::NAME;
     }
 
+    /** TODO(#2064): model tvrzení od D2 neposílá (oporu dodá server, {@see said()}); schéma i stranu řemeslníka v `ClaimKinds` zjednoduší krok 2. */
     public function schema(): array
     {
         return StrictSchema::object([
@@ -67,13 +70,27 @@ final readonly class TradesmanSaidClaim implements AlwaysConfirm, ClaimKind, For
             return null;
         }
         // `where user_id` je pojistka: totéž hlídá v databázi RLS `company_user_owner`, test ho proto bez vypnutí RLS neodliší.
+        $entry = ConversationEntry::query()->whereKey($id)->where('user_id', $owner)->first();
+
+        // Z kontejneru až při čtení: návrhy, které digest čte, schvalují odpovědi přes registr tvrzení (cyklus závislostí).
+        return $entry === null ? null : $this->said($entry, app(CardAnswers::class)->answers([$entry])[$entry->id] ?? null);
+    }
+
+    /**
+     * Jediná definice, co z jeho záznamu `$entry` je opora: jeho slova, otázka Báry, na kterou odpovídal, a kdy to napsal;
+     * `null`, když záznam jeho slova nenese. `$answer` je odpověď na kartu u záznamu z {@see CardAnswers::answers()}.
+     * Odpověď na kartu, která se neprovedla, jeho slova nejsou, v tahu, který ji vzal, ani později ({@see TurnInput::FROM_FAILED_DECISION},
+     * stejně jako `HisWordsInTurn::inputs()`). Volající dává jen záznamy rozhovoru vlastníka tahu.
+     *
+     * @param  array{in_reply_to: array<string, mixed>|null, from: string|null, said_on_card: string|null}|null  $answer
+     * @return array{said: string, question?: string, at: array<string, mixed>}|null
+     */
+    public function said(ConversationEntry $entry, ?array $answer): ?array
+    {
         $kinds = [...$this->entries->writtenBy(EntryAuthor::Tradesman), ...$this->entries->systemInputs()];
-        $entry = ConversationEntry::query()->whereKey($id)->where('user_id', $owner)->whereIn('kind', $kinds)->first();
-        if ($entry === null) {
+        if (! in_array($entry->kind, $kinds, true) || ($answer['from'] ?? null) === TurnInput::FROM_FAILED_DECISION) {
             return null;
         }
-        // Z kontejneru až při čtení: návrhy, které digest čte, schvalují odpovědi přes registr tvrzení (cyklus závislostí).
-        $answer = app(CardAnswers::class)->answers([$entry])[$entry->id] ?? null;
         // Výsledek karty od systému je jeho výrok jen jako jeho odpověď na kartě (`said_on_card`, ADR 0049 zásada 9, #1828).
         $said = $this->entries->stored($entry->kind)->view($entry)->text ?? $answer['said_on_card'] ?? null;
         if ($said === null || trim($said) === '') {

@@ -7,13 +7,15 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
  * Termíny zákazníka místnosti tahu, jak je vidí Bára v rozhovoru se zákazníkem: jen na jeho otevřených zakázkách
  * ({@see CustomerJobs}: zakázka ke kontrole řemeslníka, #738, tu není). Zákazníka ani místnost neurčuje argument modelu,
  * jen tah. Jediné místo, kde nástroje zákazníka hledají jeho termín podle času, ke kterému se zákazník vyjádřil
- * (přijetí nabídnutého času #1083, odvolání čekající žádosti #1210). Čte ve firmě tahu.
+ * (přijetí nabídnutého času #1083, odvolání čekající žádosti #1210), a zdroj faktu o nich v popisu místnosti: co tah
+ * vidí, to nástroj najde. Čte ve firmě tahu.
  */
 final readonly class CustomerAppointments
 {
@@ -35,6 +37,22 @@ final readonly class CustomerAppointments
             asort($starts);
 
             return $starts;
+        });
+    }
+
+    /**
+     * Fakta termínů ({@see Appointment::facts()}) zákazníka místnosti ve stavu `$state`, od nejdřívějšího.
+     *
+     * @return list<array{id: string, state: string, parts: list<array{starts_at: string, ends_at: string}>}>
+     */
+    public function factsInState(AssistantTurn $turn, AppointmentState $state, Timezone $timezone): array
+    {
+        $ids = array_keys($this->startsInState($turn, $state));
+
+        return $ids === [] ? [] : CompanyContext::run($turn->companyId, function () use ($ids, $timezone): array {
+            $found = Appointment::query()->whereIn('id', $ids)->get()->keyBy('id');
+
+            return array_values(array_filter(array_map(fn (string $id): ?array => $found->get($id)?->facts($timezone), $ids)));
         });
     }
 

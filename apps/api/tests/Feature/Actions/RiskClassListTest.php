@@ -188,6 +188,8 @@ function approvedActionClasses(): array
         'App\Domain\Documents\Actions\ReversePayment' => $always,
         // Úprava položek konceptu faktury (#1487): koncept bez čísla a bez dopadu ven, volný jako úprava nabídky; zákazník doklady neupravuje.
         'App\Domain\Documents\Actions\ReviseInvoiceDraft' => $people,
+        // Odpověď řemeslníka na otázku na platbu (#1522): souhlas je jeho odpověď na kartě, akce běží za něj.
+        'App\Domain\Documents\Actions\SettleInvoiceReminder' => $untilGranted,
         // Průběh a výsledek hledání v šuplíku (#896): zápis bez dopadu ven, strana zákazníka do šuplíku nesahá.
         'App\Domain\Drawer\Searches\Actions\AdvanceDrawerSearch' => ['customer_never', 'free'],
         // Zrušení hledání křížkem v liště (#924): zastaví tah a odpověď, ven nejde nic; strana zákazníka do šuplíku nesahá.
@@ -243,6 +245,10 @@ function approvedActionClasses(): array
         'App\Domain\Notebook\Actions\ChangeNotebookEntryState' => $people,
         // Připomínka Zápisníku v čas (#300): jen posune čas záznamu po upozornění; spouští ji plánovač jako systém, nic nejde ven.
         'App\Domain\Notebook\Actions\FireNotebookReminder' => $free,
+        // Dokument (#2285): založení, úprava a zahození rozepsaného bez dopadu ven, jako předávací protokol; zákazník nikdy.
+        'App\Domain\Papers\Actions\CreatePaper' => $people,
+        'App\Domain\Papers\Actions\DiscardPaper' => $people,
+        'App\Domain\Papers\Actions\EditPaper' => $people,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

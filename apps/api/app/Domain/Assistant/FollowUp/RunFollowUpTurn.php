@@ -86,7 +86,7 @@ final class RunFollowUpTurn implements ShouldQueue, SubjectTurnJob
         $followedUp = app(TurnFollowUps::class)->exists($this->companyId, $this->proposalId);
 
         if ($turn !== null || $followedUp) {
-            dispatch(new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turn?->turnId, $turn?->attempt, $this->round));
+            dispatch(new RecoverAssistantTurn($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $turn?->turnId, $turn?->attempt, $this->round, modelUnavailable: $turn->modelUnavailable ?? false));
         }
         if ($followedUp) {
             return;
@@ -115,13 +115,13 @@ final class RunFollowUpTurn implements ShouldQueue, SubjectTurnJob
         }
     }
 
-    /** Dokončí běžící tah; selže-li, ukončí ho zálohou. Vrátí, jestli čekají další vstupy. */
+    /** Dokončí běžící tah; selže-li, ukončí ho zálohou (na výpadku modelu tou, která zákazníkovi nic neposílá, #83). Vrátí, jestli čekají další vstupy. */
     private function finishForeign(AssistantTurns $turns): bool
     {
         try {
             return $turns->run($this->companyId, $this->subjectType, $this->subjectId, $this->mode);
         } catch (TurnFailed $failed) {
-            return $turns->abandon($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $failed->turnId, $failed->attempt, FallbackReason::RetriesExhausted);
+            return $turns->abandon($this->companyId, $this->subjectType, $this->subjectId, $this->mode, $failed->turnId, $failed->attempt, FallbackReason::afterFailure($failed->modelUnavailable));
         }
     }
 

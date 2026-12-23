@@ -3,8 +3,8 @@ import type { Href } from 'expo-router';
 /** Název parametru adresy detailu, který nese, odkud se detail otevřel. */
 export const ORIGIN_PARAM = 'from';
 
-/** Odkud se detail záznamu otevřel, když ne ze své přihrádky: z výsledku hledání, z přihrádky Peníze, nebo z detailu zakázky. */
-export const RECORD_ORIGINS = ['search', 'money', 'job'] as const;
+/** Odkud se detail záznamu otevřel, když ne ze své přihrádky: z výsledku hledání, z přihrádky Peníze, z detailu zakázky, nebo z rozhovoru (#280). */
+export const RECORD_ORIGINS = ['search', 'money', 'job', 'conversation'] as const;
 export type RecordOrigin = (typeof RECORD_ORIGINS)[number];
 
 /** Původ z parametru adresy; hodnota, kterou aplikace nezná (odkaz zvenku), původ nemá. */

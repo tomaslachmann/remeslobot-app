@@ -16,6 +16,11 @@ _Avoid_: tenant, organizace, účet, workspace
 _Kód_: User
 _Avoid_: účet, login
 
+**Ochranná lhůta**:
+30 dní od žádosti uživatele o smazání účtu, po které se účet smaže; do té doby ho přihlášením a potvrzením obnoví. Žádost potvrzuje podpisem a hned ho odhlásí ze všech zařízení. Firma, ve které mají účet ke smazání všichni, je v úsporném režimu a po lhůtě se smaže celá; firma, ve které je ještě někdo další, běží dál a uživatel z ní po lhůtě zmizí.
+_Kód_: AccountDeletion (`account_deletions`), RequestAccountDeletion, RestoreAccount
+_Avoid_: deaktivace, pozastavení účtu, zrušení firmy
+
 **Členství**:
 Vztah uživatele k firmě s jednou rolí: vlastník, nebo člen. Pozvánka čeká na přijetí pozvaným; teprve přijaté členství umožňuje přístup.
 _Kód_: Membership
@@ -92,8 +97,8 @@ Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
 
 **Úsporný režim**:
-Stav firmy po konci zkušebního období, po neprošlé platbě předplatného nebo nad tvrdým stropem útraty. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po konci zkušebního období a neprošlé platbě jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
-_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`), SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
+Stav firmy po konci zkušebního období, po neprošlé platbě předplatného, nad tvrdým stropem útraty, nebo v ochranné lhůtě účtu ke smazání. Parťák zákazníkům jen potvrzuje příjem (jednou za den) a nic sám nevyřizuje; slova řemeslníka zákazníkovi předá dál. Výloha i šuplík fungují dál, aby zákazník nezůstal bez odpovědi. Zapíná a vypíná ho jediný přepínač s důvodem a uloží stav před ním (zkušební období, nebo předplatné). Po tvrdém stropu se firma začátkem dalšího měsíce v pásmu firmy sama vrátí do uloženého stavu; po obnovení účtu hned; po konci zkušebního období a neprošlé platbě jen přepínačem. Tvrdý strop jiný důvod nepřepíše.
+_Kód_: ReducedMode, `companies.mode = reduced` s `mode_reason` (`trial_end`, `hard_cap`, `payment_failed`, `account_deletion`), SwitchReducedMode, ReducedModeInEffect (platí úsporný režim, i útrata nad tvrdým stropem), ReducedModeSkip (pojistka tahu bez modelu), ReceiptConfirmationTemplate
 _Avoid_: jen pro čtení, zablokováno
 
 **Časové pásmo firmy**:
@@ -207,7 +212,7 @@ _Kód_: `person_merges`, MergePersons, MergeStep
 _Avoid_: spojení kontaktů, deduplikace
 
 **Výmaz člověka**:
-Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde a k jeho zakázce nejde zapsat název, adresa, zápis poptávky, poznámka k uzavření ani ke kontaktní osobě, paměť, dohoda, záznam Zápisníku, popis nákladu ani nový předávací protokol. Jeho otevřené zakázky výmaz uzavře (před domluvou ztracená, po ní zrušená), budoucí termíny zruší, čekající uvolní a odeslané nabídky odmítne; nikdo se to zprávou nedozví a Bára se nad ním dál nezamýšlí. U jeho zakázek výmaz smaže záznamy Zápisníku, popisy nákladů (náklad s částkou zůstane) a nepodepsaný předávací protokol; podepsaný protokol zůstane jako doklad. Odkazy do portálu, které dostal, a odkazy na jeho zakázky přestanou platit. Důvod odmítnutí nabídky výmaz zatím nemaže ani nehlídá. Když se ozve znovu, je to nový člověk.
+Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde a k jeho zakázce nejde zapsat název, adresa, zápis poptávky, poznámka k uzavření ani ke kontaktní osobě, paměť, dohoda, záznam Zápisníku, popis nákladu ani nový předávací protokol. Jeho otevřené zakázky výmaz uzavře (před domluvou ztracená, po ní zrušená), budoucí termíny zruší, čekající uvolní a odeslané nabídky odmítne; nikdo se to zprávou nedozví a Bára se nad ním dál nezamýšlí. U jeho zakázek výmaz smaže záznamy Zápisníku, popisy nákladů (náklad s částkou zůstane) a nepodepsaný předávací protokol; podepsaný protokol zůstane jako doklad. Z jeho místnosti a z místností, které do ní vedou, zmizí všechny zprávy a čekající neodejdou; v místnosti jiného zákazníka, kam psal jako kontaktní osoba, zůstane místo jeho zpráv a odpovědí na ně jen věta, že text je smazaný. Odkazy do portálu, které dostal, a odkazy na jeho zakázky přestanou platit. Důvod odmítnutí nabídky výmaz zatím nemaže ani nehlídá. Když se ozve znovu, je to nový člověk.
 _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
 
@@ -246,7 +251,7 @@ _Kód_: GeocodedPlace
 _Avoid_: ověřená lokace, geopoint
 
 **Kontaktní osoba**:
-Člověk, se kterým řemeslník u konkrétní zakázky jedná, pokud to není sám zákazník (např. člen výboru SVJ). Patří k zakázce a odkaz do portálu dostává on.
+Člověk, se kterým řemeslník u konkrétní zakázky jedná, pokud to není sám zákazník (např. člen výboru SVJ). Patří k zakázce a odkaz do portálu dostává on. Zákazy zákazníka („nepište mi“, „nikdy nezahajuj“, „mluvím jen já“) platí pro celou jeho věc, takže podle nich parťák nepíše ani jí.
 _Kód_: JobContact
 _Avoid_: kontakt zákazníka, zástupce
 
@@ -310,7 +315,7 @@ _Kód_: JobSource
 _Kód_: JobAssignment
 
 **Termín**:
-Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín, který řemeslník se zákazníkem domluvil mimo aplikaci (po telefonu, osobně), zapíše on, nebo parťák na jeho pokyn, rovnou jako domluvený a zákazník potvrzení nedostane. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; termín čekající na zákazníka se sám neuvolní, zákazník dostane jednu připomínku a po lhůtě se parťák zeptá řemeslníka, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (nejpozději do začátku termínu); pak se termín uvolní sám a řemeslník dostane oznámení. Termín čekající na zákazníka se začátkem vždy uvolní a řemeslník dostane oznámení. O každé změně termínu, kterou neudělal řemeslník ani parťák (krok zákazníka, uvolnění po lhůtě), dostane řemeslník oznámení: dá mu ho myšlení parťáka; kód ho založí jen za podnět, který stráž zahodí (úsporný režim) nebo sloučí do porady (tvrdý strop útraty, denní strop tahů), #231.
+Čas u zákazníka k jedné zakázce. Je domluvený, až když ho potvrdí obě strany. Do té doby čeká na řemeslníka, nebo na zákazníka. Termín, který řemeslník se zákazníkem domluvil mimo aplikaci (po telefonu, osobně), zapíše on, nebo parťák na jeho pokyn, rovnou jako domluvený a zákazník potvrzení nedostane. Termín čekající na řemeslníka se po lhůtě na potvrzení uvolní; u termínu čekajícího na zákazníka dostane zákazník jednu připomínku a po lhůtě rozhodne dohoda o termínech: buď ho parťák uvolní a dá řemeslníkovi vědět, nebo se ho zeptá, jestli ho uvolnit, nebo ještě počkat. „Ještě počkat“ lhůtu jednou prodlouží (nejpozději do začátku termínu); pak se termín uvolní sám a řemeslník dostane oznámení. Termín čekající na zákazníka se začátkem vždy uvolní a řemeslník dostane oznámení. O každé změně termínu, kterou neudělal řemeslník ani parťák (krok zákazníka, uvolnění po lhůtě), dostane řemeslník oznámení: dá mu ho myšlení parťáka; kód ho založí jen za podnět, který stráž zahodí (úsporný režim) nebo sloučí do porady (tvrdý strop útraty, denní strop tahů), #231.
 _Kód_: Appointment
 _Avoid_: událost, event, schůzka, rezervace (jen název v UI pro termín, který čeká na řemeslníka)
 
@@ -385,6 +390,11 @@ Záznam o předání hotové práce podepsaný zákazníkem. Podpisem je zakázk
 _Kód_: HandoverProtocol
 _Avoid_: předávák, akceptace, předání (to je věc předaná řemeslníkovi)
 
+**Dokument**:
+Písemnost, kterou Bára připraví za firmu pro zákazníka: smlouva, záruční list, dopis, soupis v tabulce. Patří k zakázce, nebo bez ní přímo k člověku. Obsah jsou bloky (nadpis, odstavec, seznam, tabulka, fotky) bez vazby na výstupní formát a každá úprava je nová verze, starší zůstanou. Rozepsaný dokument jde upravit a zahodit; po prvním podpisu se už nemění. Částky v něm jsou slova, ne účetní údaj. Faktura, dobropis ani nabídka dokument nejsou, předávací protokol zatím taky ne (#2290).
+_Kód_: Paper, PaperVersion
+_Avoid_: doklad (to je Document), soubor, šablona
+
 ## Nabídky a ceník
 
 **Nabídka**:
@@ -431,7 +441,7 @@ _Avoid_: bm, běžný metr
 **Doklad**:
 Souhrnný pojem pro faktury, zálohové faktury, daňové doklady k platbě a dobropisy, které řemeslník vystavuje zákazníkům.
 _Kód_: Document
-_Avoid_: dokument (soubor)
+_Avoid_: dokument (to je písemnost, Paper)
 
 **Koncept**:
 Rozpracovaný doklad nebo nabídka, ještě nevystavený a bez čísla. Položky faktury před vystavením žijí jen v konceptu: každá úprava přepíše celý seznam položek a posune verzi konceptu, historie je verze a událost v logu a vystavuje se z nich (zakladatel 25. 11. 2026: položky faktury jdou upravit verzováním).
@@ -726,7 +736,7 @@ _Kód_: ChangeSentence
 _Avoid_: souhrn, notifikace
 
 **Místnost**:
-Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba jediné zakázky, zpráva je v místnosti zákazníka a autorem je ona. Kontaktní osoba víc zakázek, nebo ta, která je sama zákazník, píše do vlastní místnosti: za koho píše, kód neurčí. Do vlastní píše i kontaktní osoba v režimu „mluvím jen já“, aby pro ni platil. Z portálu píše kontaktní osoba vždy do vlastní místnosti, aby tah nad jejím dotazem neměl rozsah celého zákazníka (ADR 0047). Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Parťák se v ní přirozeně zeptá, s kým mluví, když má kudy odepsat (dnes žádný kanál místnosti bez člověka nedoručí, #244); když ze zpráv jde poznat, kdo píše, navrhne řemeslníkovi přiřazení a sám nikdy nepřiřadí (rozhodnutí zakladatele „Zeptá se, pak navrhne“, #478). Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka. Řemeslník může přiřazení vrátit: zprávy se vrátí do původní místnosti a další zprávy rozhovoru zase míří tam. Co už odešlo přiřazenému člověku, u něj zůstane a řemeslník to uvidí; zařazené odpovědi na vrácené zprávy se zastaví a neodejdou, parťák pak odpoví znovu v původní místnosti.
+Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba zakázek jediného zákazníka, zpráva je v místnosti zákazníka a autorem je ona. Tam patří i odpověď, kterou jí parťák pošle: odejde jí, a opřít se smí jen o to, co psala ona a co řekl řemeslník. Kontaktní osoba zakázek víc zákazníků, nebo ta, která je sama zákazník, píše do vlastní místnosti: za koho píše, kód neurčí. Do vlastní píše i kontaktní osoba v režimu „mluvím jen já“, aby pro ni platil. Z portálu píše kontaktní osoba vždy do vlastní místnosti, aby tah nad jejím dotazem neměl rozsah celého zákazníka (ADR 0047). Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Parťák se v ní přirozeně zeptá, s kým mluví, když má kudy odepsat (dnes žádný kanál místnosti bez člověka nedoručí, #244); když ze zpráv jde poznat, kdo píše, navrhne řemeslníkovi přiřazení a sám nikdy nepřiřadí (rozhodnutí zakladatele „Zeptá se, pak navrhne“, #478). Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka. Řemeslník může přiřazení vrátit: zprávy se vrátí do původní místnosti a další zprávy rozhovoru zase míří tam. Co už odešlo přiřazenému člověku, u něj zůstane a řemeslník to uvidí; zařazené odpovědi na vrácené zprávy se zastaví a neodejdou, parťák pak odpoví znovu v původní místnosti.
 _Kód_: Room
 _Avoid_: vlákno, chat, thread, konverzace
 
@@ -803,7 +813,7 @@ _Kód_: AssistantTurn
 _Avoid_: běh, run, konverzace
 
 **Navazující tah**:
-Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání, nebo jeho odpověď na kartě s otázkou položenou kvůli zákazníkovi, rychlým tlačítkem i vlastními slovy. Vstupem jsou ta slova, u odpovědi na kartu s otázkou, na kterou odpověděl, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá. Když odpověď na kartě něco provede (třeba přesun podržení na jiný čas), navazující tah vznikne až po úspěšném provedení; když se to nepovede, nevznikne.
+Tah pro zákazníka, který nezačal jeho zprávou, ale tím, že mu má Bára něco předat: slova řemeslníka, kterými v rozhovoru zavřel předání, nebo jeho odpověď na kartě s otázkou položenou kvůli zákazníkovi, rychlým tlačítkem i vlastními slovy. Vstupem jsou ta slova, u odpovědi na kartu s otázkou, na kterou odpověděl, v historii jsou poslední zprávy místnosti včetně toho, co zákazník dostal po své poslední zprávě; kurzor vstupů se neposouvá. Ke zprávě kontaktní osoby nevznikne, ani když vedle ní psal i zákazník: slova řemeslníka jim Bára napíše z rozhovoru s ním. Když odpověď na kartě něco provede (třeba přesun podržení na jiný čas), navazující tah vznikne až po úspěšném provedení; když se to nepovede, nevznikne.
 Tah pro řemeslníka po rozhodnutí o kartě navazujícím tahem není: rozhodnutí je jeho zpráva v rozhovoru a Bára na ni reaguje běžným tahem.
 _Kód_: CustomerFollowUp
 _Avoid_: vrácený tah, znovuotevřený tah

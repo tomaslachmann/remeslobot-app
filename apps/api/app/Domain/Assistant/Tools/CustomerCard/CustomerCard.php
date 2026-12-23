@@ -25,6 +25,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Support\Tenancy\CompanyContext;
@@ -93,7 +94,7 @@ final readonly class CustomerCard
     }
 
     /**
-     * Karta s vlastním textem Báry `$text` do místnosti `$room` zákazníka `$personId`, který prošel kontrolou tvrzení;
+     * Karta s vlastním textem Báry `$text` do místnosti `$room` příjemci `$personId`, který prošel kontrolou tvrzení;
      * `$topic` je téma, které u něj Bára označila (při schválení podle něj rozhodne dohoda „nikdy nezahajuj“, {@see OwnTextReply}).
      * Kanál z volání ({@see ChannelWish::of()}, #1592) jde do příkazu i do věty karty: text psaný s představením pro ten
      * kanál odejde jím, ne výchozím. Věta ukáže jméno i kontakt, kam zpráva odejde, obojí od příjemce trasy ({@see self::contact()}; kontaktní osoba, která
@@ -106,7 +107,9 @@ final readonly class CustomerCard
     {
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
-        $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], null, OwnTextReply::NAME, ChannelWish::of($call));
+        // Kontaktní osoba v místnosti zákazníka (#137): příjemce nese vstup, na který zpráva odpovídá, i po schválení.
+        $replyTo = CompanyContext::run($companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $personId));
+        $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], $replyTo, OwnTextReply::NAME, ChannelWish::of($call));
         [$recipientId, $recipient] = CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
             $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $run->turn->id, partOfConversation: false);
             $recipientId = $route?->recipient()->personId ?? $personId;

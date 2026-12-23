@@ -30,12 +30,13 @@ final readonly class WaitingForTradesman
      * Zákazník v místnosti `$roomId` má šablonu `$template` nebo jiný slib, že se řemeslník ozve (šablonu, která se
      * neopakuje, {@see MessageTemplate::repeatsWhileAwaitingAnswer()}), po jeho poslední zprávě mu nepřišla odpověď
      * ({@see RoomResponses::awaitsAnswerAfter()}) a řemeslník se neozval: karta mimo tah `$turnId` pořád čeká
-     * ({@see self::cardWaits()}). Slib v kterékoli podobě zákazník podruhé nedostane (#227).
+     * ({@see self::cardWaits()}). Slib v kterékoli podobě zákazník podruhé nedostane (#227). Se vstupem `$inputId` se ptá za jeho
+     * autora, který může být kontaktní osoba (#137).
      */
-    public function withholds(string $roomId, string $template, ?string $turnId): bool
+    public function withholds(string $roomId, string $template, ?string $turnId, ?string $inputId = null): bool
     {
         $promises = array_unique([$template, ...$this->promises()]);
-        $awaits = array_filter($promises, fn (string $promise): bool => $this->responses->awaitsAnswerAfter($roomId, $promise)) !== [];
+        $awaits = array_filter($promises, fn (string $promise): bool => $this->responses->awaitsAnswerAfter($roomId, $promise, $inputId)) !== [];
 
         return $awaits && $this->cardWaits($roomId, $turnId);
     }

@@ -53,8 +53,10 @@ final readonly class InitiatedDelivery
         [$content, $key] = $reply !== null
             ? [$reply->initiated(), $callKey]
             : [$this->templates->renderWith((string) $outcome->template, $outcome->templateLink, ...$outcome->templateClaims)->initiated(), $outcome->templateKey ?? TurnKey::template($callKey)];
-        $via = $reply->via ?? CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room));
-        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, via: $via, reachableOnly: $via !== null);
+        // Zpráva kontaktní osobě odpovídá na její vstup: příjemce i kanál určí on, ne člověk místnosti (#137).
+        $replyTo = $reply?->replyTo;
+        $via = $reply->via ?? ($replyTo !== null ? null : CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room)));
+        $result = $this->outbox->send($actor->under(VerdictCeiling::explicit()), $room, $content, $origin, $key, $replyTo, $via, reachableOnly: $via !== null);
 
         if ($result->ok()) {
             return $outcome;

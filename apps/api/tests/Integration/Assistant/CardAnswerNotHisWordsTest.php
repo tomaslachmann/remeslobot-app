@@ -140,7 +140,7 @@ it('po ťuknutí se věta od kódu jako jeho slova nepoužije: termín se nezru�
 
     [$result, $error] = notWordsTurn($this->scene, $tool, [
         'said' => $said, 'appointment_id' => $this->agreedId,
-        ...($tool === CancelAppointmentTool::NAME ? ['text' => 'Dobrý den, {time:1} to bohužel nestihnu.', 'claims' => TradesmanTurns::saidClaims($this->scene)] : []),
+        ...($tool === CancelAppointmentTool::NAME ? ['text' => 'Dobrý den, {time:1} to bohužel nestihnu.'] : []),
     ]);
 
     expect([$result, $error])->toBe([HisWordsInTurn::NOT_HIS_WORDS, true])

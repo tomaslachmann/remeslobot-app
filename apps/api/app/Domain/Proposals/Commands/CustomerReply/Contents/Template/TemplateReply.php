@@ -6,10 +6,14 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 
 /**
- * Zpráva ze šablony z myšlení (karta „navrhni“ u `send_customer_template`, #227): `text` je šablona vykreslená
+ * Zpráva ze šablony (karta „navrhni“ u `send_customer_template`, #227, i karta, kterou po odpovědi řemeslníka založí
+ * kód, #1522): `text` je šablona vykreslená
  * s tvrzeními, jak ji řemeslník na kartě viděl, `template` jméno šablony a `ids` ID záznamů k tvrzením podle druhu.
  * Při schválení ji port ({@see ApprovedTemplates}) ověří znovu; když tvrzení přestala platit, zpráva neodejde
  * (`claims_changed`). Port se bere z kontejneru až tady: sahá na scoped služby.
@@ -17,6 +21,17 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 final readonly class TemplateReply implements ReplyContent
 {
     public const string NAME = 'template';
+
+    /**
+     * Odložený příkaz karty se zprávou ze šablony: jediné místo, kde se skládá, ať kartu založí tah, nebo kód. Původ je
+     * vždy `assistant`, vstup zákazníka zpráva nemá (nikomu neodpovídá, zahajuje).
+     *
+     * @param  array<string, string>  $ids
+     */
+    public static function command(string $text, string $template, array $ids): CommandCall
+    {
+        return CustomerReplyCommand::call(InitiatedBy::Assistant, ['text' => $text, 'template' => $template, 'ids' => $ids], null, self::NAME);
+    }
 
     public function name(): string
     {

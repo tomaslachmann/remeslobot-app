@@ -33,15 +33,30 @@ final readonly class JobQuote
      */
     public static function of(string $jobId, LocalDate $today): ?self
     {
-        $accepted = SentQuotes::acceptedOfJob($jobId);
-        if ($accepted === []) {
-            $newest = SentQuotes::newestOfJob($jobId, $today);
+        return self::ofJobs([$jobId], $today)[$jobId] ?? null;
+    }
 
-            return $newest === null ? null : new self($newest['revision']->quote_id, self::payable($newest['revision']), $newest['state']);
+    /**
+     * {@see self::of()} pro celou stránku zakázek naráz: počet dotazů nezávisí na počtu zakázek.
+     *
+     * @param  list<string>  $jobIds
+     * @return array<string, self> podle ID zakázky; zakázka bez odeslané nabídky chybí
+     *
+     * @throws Rejection když se součet nevejde do `bigint`
+     */
+    public static function ofJobs(array $jobIds, LocalDate $today): array
+    {
+        $accepted = SentQuotes::acceptedOfJobs($jobIds);
+        $quotes = array_map(function (array $revisions): self {
+            $whole = array_values(array_filter(array_map(self::payable(...), $revisions), is_int(...)));
+
+            return new self((string) array_key_last($revisions), count($whole) === count($revisions) ? ExactAmount::sum($whole) : null, Quote::ACCEPTED);
+        }, $accepted);
+        foreach (SentQuotes::newestOfJobs(array_values(array_diff($jobIds, array_keys($accepted))), $today) as $jobId => $newest) {
+            $quotes[$jobId] = new self($newest['revision']->quote_id, self::payable($newest['revision']), $newest['state']);
         }
-        $whole = array_values(array_filter(array_map(self::payable(...), $accepted), is_int(...)));
 
-        return new self((string) array_key_last($accepted), count($whole) === count($accepted) ? ExactAmount::sum($whole) : null, Quote::ACCEPTED);
+        return $quotes;
     }
 
     private static function payable(QuoteRevision $revision): ?int

@@ -25,7 +25,7 @@ final class SignedTimeRangeId
      */
     public static function read(string $id, string $prefix, string $companyId, string $workerUserId, bool $withNumber = false, bool $withLabel = false): ?array
     {
-        $pattern = '/\A'.preg_quote($prefix, '/').':(\d{1,12}):(\d{1,12})'.($withNumber ? ':(?<number>\d{1,5})' : '').($withLabel ? ':(?<label>[a-z_]{1,32})' : '').':[0-9a-f]{64}\z/';
+        $pattern = '/\A'.preg_quote($prefix, '/').':(\d{1,12}):(\d{1,12})'.($withNumber ? ':(?<number>\d{1,5})' : '').($withLabel ? ':(?<label>[a-z_]{1,32}(?:-[0-9a-f]{1,32})?)' : '').':[0-9a-f]{64}\z/';
         if (preg_match($pattern, $id, $parts) !== 1 || (int) $parts[1] >= (int) $parts[2]) {
             return null;
         }

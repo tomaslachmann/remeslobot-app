@@ -21,7 +21,9 @@ use App\Domain\Proposals\Events\ProposalCommandStepExecuted;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Settlement;
@@ -91,6 +93,13 @@ final readonly class ProposalExecutor implements Consumer
     /** Vyřídí odpověď od kroku `$step` příkazu (u příkazu bez kroků jediného). */
     private function answered(Proposal $proposal, int $step): void
     {
+        // Obsah vyprázdnil výmaz člověka (#296): co se mělo provést, už návrh neříká. Neprovede se nic a návrh se vyřídí
+        // jako neprovedený; kroky příkazu provedené dřív platí. Kartu, která výmaz sama spustila, exekutor četl dřív.
+        if ($proposal->erased()) {
+            $this->settle($proposal, new Settlement(SettlementOutcome::Failed));
+
+            return;
+        }
         try {
             $settlement = $this->types->get($proposal->type)->settle($proposal);
         } catch (Rejection $rejection) {
@@ -125,6 +134,16 @@ final readonly class ProposalExecutor implements Consumer
     private static function outcome(ExecutedCommand $command): array
     {
         return ['outcome' => $command->result->outcome->value, 'reason' => $command->result->reason];
+    }
+
+    /**
+     * Povolení, které řemeslník dal s odpovědí („příště se neptat“, {@see Answer::ALLOW}, #488): stopa v kroku vyřízení.
+     *
+     * @return array{allowed?: mixed}
+     */
+    private static function allowed(Proposal $proposal): array
+    {
+        return isset($proposal->answer[Answer::ALLOW]) ? ['allowed' => $proposal->answer[Answer::ALLOW]] : [];
     }
 
     /**
@@ -171,7 +190,7 @@ final readonly class ProposalExecutor implements Consumer
                 $stepKind,
                 $proposal->id,
                 $settlement->command?->name,
-                $command === null ? $trace : [...self::outcome($command), ...$order],
+                $command === null ? $trace : [...self::outcome($command), ...$order, ...self::allowed($proposal)],
                 $command?->companyInvocationId(),
                 $proposal->turn_id,
             ),

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Appointments\Releases\OffersTwoSlots;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -240,10 +241,22 @@ arch('zprávu do fronty zařazuje jen modul odchozích zpráv')
  * Modul šablony ani tvrzení si nic nevezmou ani mimo konstruktor (#215): kontejner, model, fasády,
  * databázi ani záznam s textem. Hodnoty jdou do šablony jen z tvrzení, která složil volající.
  */
-test('moduly šablon a tvrzení nesahají do kontejneru, na model ani do databáze', function () {
-    $classes = [...outboundClassesOf(TemplateModule::class), ...outboundClassesOf(TemplateClaim::class)];
+/**
+ * Traity, ze kterých třídy skládají text: jejich kód platí za kód šablony (review #2276 L2).
+ *
+ * @param  list<class-string>  $classes
+ * @return list<class-string>
+ */
+function traitsOf(array $classes): array
+{
+    return array_values(array_unique(array_merge(...array_map(fn (string $class) => array_values(class_uses($class)), $classes))));
+}
 
-    expect($classes)->toContain(HandoffTemplate::class, VisitTime::class)
+test('moduly šablon a tvrzení nesahají do kontejneru, na model ani do databáze', function () {
+    $modules = [...outboundClassesOf(TemplateModule::class), ...outboundClassesOf(TemplateClaim::class)];
+    $classes = [...$modules, ...traitsOf($modules)];
+
+    expect($classes)->toContain(HandoffTemplate::class, VisitTime::class, OffersTwoSlots::class)
         ->and(templateForbidden())->toContain(RoomMessage::class)
         ->and(templateForbiddenFunctions())->toContain('app', 'resolve');
     expect($classes)->not->toUse(templateForbidden())

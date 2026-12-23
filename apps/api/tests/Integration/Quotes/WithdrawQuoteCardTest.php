@@ -81,7 +81,7 @@ it('karta nic nestáhne; souhlas nabídku stáhne, zapíše událost a zákazní
     $raised = Proposals::load($company, $proposal);
 
     expect($raised->requires_signature)->toBeFalse()
-        ->and($raised->payload['text'] ?? null)->toBe('Stáhnout nabídku na 7 000 Kč (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a sama mu o tom nic nepošlu.')
+        ->and($raised->payload['text'] ?? null)->toBe('Stáhnout nabídku na 7 000 Kč (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a žádnou zprávu o tom ode mě nedostane.')
         ->and(($this->state)())->toBe(Quote::SENT);
 
     ($this->answer)($proposal);
@@ -131,7 +131,7 @@ it('koncept s jinou částkou nad odeslanou verzí: karta řekne částku, ktero
     $proposal = Proposals::approval($this->company, $this->room, ($this->input)(['expected_version' => 3]), text: null);
 
     expect(Proposals::load($this->company, $proposal)->payload['text'] ?? null)
-        ->toBe('Stáhnout nabídku na 7 000 Kč (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a sama mu o tom nic nepošlu.');
+        ->toBe('Stáhnout nabídku na 7 000 Kč (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a žádnou zprávu o tom ode mě nedostane.');
 });
 
 it('odeslaná verze bez částky, o které jde říct pravdu: karta částku neřekne', function () {
@@ -143,7 +143,7 @@ it('odeslaná verze bez částky, o které jde říct pravdu: karta částku ne�
     $proposal = Proposals::approval($company, $this->room, ($this->input)(['quote_id' => $quote]), text: null);
 
     expect(Proposals::load($company, $proposal)->payload['text'] ?? null)
-        ->toBe('Stáhnout nabídku (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a sama mu o tom nic nepošlu.');
+        ->toBe('Stáhnout nabídku (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a žádnou zprávu o tom ode mě nedostane.');
 });
 
 it('neproveditelná karta nevznikne', function (Closure $prepare, string $code) {
@@ -194,7 +194,7 @@ it('neproveditelná karta nevznikne', function (Closure $prepare, string $code) 
 ]);
 
 it('karta s textem, který neodpovídá vstupu, nevznikne', function () {
-    $text = 'Stáhnout nabídku na 700 Kč (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a sama mu o tom nic nepošlu.';
+    $text = 'Stáhnout nabídku na 700 Kč (Jan Novák, +420 777 123 456)? Zákazník ji pak už nepřijme a žádnou zprávu o tom ode mě nedostane.';
 
     $result = Proposals::raise($this->company, 'approval', ['text' => $text, 'command' => ($this->input)()], $this->room);
 

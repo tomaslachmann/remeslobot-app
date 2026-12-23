@@ -8,6 +8,7 @@ use App\Domain\Costs\Text\CostText;
 use App\Domain\Drawer\Sections\StepLog\StepLogEntry;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rules\AreaGrants;
 use App\Domain\Steps\StepChange;
 use App\Domain\Steps\StepKind;
 use App\Http\Resources\Rooms\RoomResource;
@@ -32,7 +33,7 @@ final class DrawerStepResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, access: string|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, cost: array{id: string, text: string, cancelled: bool}|MissingValue, undoable: bool, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, thinking: array{cues: list<array{kind: string, due_at: string, event: string|null}>, agreement: array{id: string, rule_id: string, sentence: string}|null, decision: array{at: string, kind: string, reason: string, note: string|null, revisit_at: string|null}|null}|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
+    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, access: string|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, allowed: array{area: string, for: 'customer'|'everyone'}|MissingValue, cost: array{id: string, text: string, cancelled: bool}|MissingValue, undoable: bool, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, thinking: array{cues: list<array{kind: string, due_at: string, event: string|null}>, agreement: array{id: string, rule_id: string, sentence: string}|null, decision: array{at: string, kind: string, reason: string, note: string|null, revisit_at: string|null}|null}|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -95,6 +96,15 @@ final class DrawerStepResource extends JsonResource
              * @optional
              */
             'previous_period' => $this->period($previousPeriod) ?? new MissingValue,
+            /**
+             * Co řemeslník s potvrzením karty povolil („příště se neptat“, #488): oblast samostatnosti `area` a `for`, pro koho
+             * (`customer` zákazník karty, `everyone` všichni). Chybí u kroku bez povolení.
+             *
+             * @var array{area: string, for: 'customer'|'everyone'}
+             *
+             * @optional
+             */
+            'allowed' => $this->allowed($step->result['allowed'] ?? null) ?? new MissingValue,
             /**
              * Náklad, kterého se krok týká (`cost_recorded`, `cost_cancelled`… #1546): `id` nákladu a `text` „částka, popis,
              * zakázka“ (bez zakázky „režie“) pro řádek deníku. Částka je ta po změně, kterou krok zapsal; popis a zakázka
@@ -169,6 +179,18 @@ final class DrawerStepResource extends JsonResource
         $currency = $result['currency'] ?? null;
 
         return ['id' => $cost->id, 'text' => CostText::stepLine($cost, is_int($total) ? $total : null, is_string($currency) ? $currency : null), 'cancelled' => $cost->cancelled_at !== null];
+    }
+
+    /**
+     * Uložené povolení kroku, jen když je celé.
+     *
+     * @return array{area: string, for: 'customer'|'everyone'}|null
+     */
+    private function allowed(mixed $stored): ?array
+    {
+        [$area, $for] = is_array($stored) ? [$stored['area'] ?? null, $stored['for'] ?? null] : [null, null];
+
+        return is_string($area) && ($for === AreaGrants::CUSTOMER || $for === AreaGrants::EVERYONE) ? ['area' => $area, 'for' => $for] : null;
     }
 
     /**

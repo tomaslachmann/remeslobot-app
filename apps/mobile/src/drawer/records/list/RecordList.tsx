@@ -25,11 +25,11 @@ type Props<Row> = {
  * „Zkusit znovu“ načte tutéž stránku; co už je vidět, zůstává.
  */
 export function RecordList<Row = RecordRow>({ records, empty, texts, children }: Props<Row>) {
-  const { rows, loading, failure, retry, hasMore, moreFailed, loadMore } = records;
+  const { rows, loading, failure, retry, retryable, hasMore, moreFailed, loadMore } = records;
 
   return (
     <>
-      <ReadStatus loaded={rows !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
+      <ReadStatus loaded={rows !== null} loading={loading} failure={failure} retry={retry} retryable={retryable} loadingLabel={texts.loading} />
       {rows === null ? null : rows.length === 0 ? <EmptyState {...empty} /> : children(rows)}
       {moreFailed ? <InfoStrip kind="warning" message={texts.moreFailed} /> : null}
       {hasMore ? <Button label={moreFailed ? drawerTexts.retry : drawerTexts.more} variant="secondary" size="M" busy={loading} onPress={loadMore} /> : null}

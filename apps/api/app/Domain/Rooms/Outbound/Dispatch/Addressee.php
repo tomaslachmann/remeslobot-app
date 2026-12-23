@@ -2,8 +2,10 @@
 
 namespace App\Domain\Rooms\Outbound\Dispatch;
 
+use App\Domain\People\Person;
 use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Recipient;
+use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
@@ -82,6 +84,51 @@ final class Addressee
                 ->where(fn (Builder $noAuthor) => $noAuthor
                     ->whereNull('reply_to_id')
                     ->orWhereNotIn('reply_to_id', RoomMessage::query()->whereNotNull('author_person_id')->select('id')))));
+    }
+
+    /**
+     * Zúží zprávy na ty pro téhož příjemce, kterému by patřila odpověď na vstup `$replyToId` v místnosti `$roomId`
+     * (`null` = člověk místnosti): v místnosti zákazníka leží i zprávy jeho kontaktní osobě (#137). Příjemce bez člověka
+     * nezúží nic.
+     *
+     * @param  Builder<RoomMessage>  $messages
+     * @return Builder<RoomMessage>
+     */
+    public static function sameRecipient(Builder $messages, string $roomId, ?string $replyToId): Builder
+    {
+        $personId = self::recipient(CompanyContext::active(), $roomId, $replyToId)->personId;
+
+        return $personId === null ? $messages : self::addressedTo($messages, $personId);
+    }
+
+    /**
+     * Příjemci zpráv `$messages`, kteří nejsou člověkem místnosti (kontaktní osoba, #137), podle ID zprávy; ostatní zprávy
+     * chybí.
+     *
+     * @param  list<RoomMessage>  $messages
+     * @return array<string, Person>
+     */
+    public static function besideRoom(array $messages): array
+    {
+        $sent = array_values(array_filter($messages, fn (RoomMessage $message): bool => $message->direction === MessageDirection::Outbound && $message->reply_to_id !== null));
+        if ($sent === []) {
+            return [];
+        }
+        $pairs = array_map(fn (RoomMessage $message): array => [$message->room_id, $message->reply_to_id], $sent);
+        $recipients = self::recipients($sent[0]->company_id, $pairs);
+        $owners = self::recipients($sent[0]->company_id, array_map(fn (array $pair): array => [$pair[0], null], $pairs));
+        $beside = [];
+        foreach ($sent as $at => $message) {
+            if ($recipients[$at]->personId !== null && $recipients[$at]->personId !== $owners[$at]->personId && $owners[$at]->personId !== null) {
+                $beside[$message->id] = $recipients[$at]->personId;
+            }
+        }
+        if ($beside === []) {
+            return [];
+        }
+        $people = Person::query()->whereIn('id', array_values(array_unique($beside)))->get()->keyBy('id');
+
+        return array_filter(array_map(fn (string $id): ?Person => $people->get($id), $beside));
     }
 
     /**

@@ -3,18 +3,24 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\EndReason;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\Dossier\Observations\AnsweredPaymentQuestions\AnsweredPaymentQuestions;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -26,6 +32,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
@@ -275,11 +282,53 @@ it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a k
         ->and($this->scene->load($held)->state)->toBe(AppointmentState::AwaitingTradesman);
 })->with([
     'žádost o termín bez té možnosti' => ['appointment_request', null, ['option' => 'release'], AnswerCardTool::INVALID_ANSWER],
-    // Poznámka zákazníka jen ťuknutím, předání zavírá jen `close_handoff` (#616): ani nabídnutá možnost, ani jeho slova.
-    'poznámka zákazníka: možnost' => ['customer_note', ['text' => 'Má doma psa.'], ['option' => 'remember'], AnswerCardTool::NOT_BY_SENTENCE],
-    'poznámka zákazníka: jeho slova' => ['customer_note', ['text' => 'Má doma psa.'], null, AnswerCardTool::NOT_BY_SENTENCE],
+    // Předání zavírá jen `close_handoff` (#616): ani nabídnutá možnost, ani jeho slova.
     'předání: volba slevy' => ['handoff', SENTENCE_HANDOFF, ['option' => (new HandoffContent)->options(SENTENCE_HANDOFF)[0]], AnswerCardTool::NOT_BY_SENTENCE],
     'předání: jeho slova' => ['handoff', SENTENCE_HANDOFF, null, AnswerCardTool::NOT_BY_SENTENCE],
+]);
+
+it('poznámku zákazníka vyřídí jeho věta, možností i vlastními slovy (#1522)', function (?array $choice, ?string $command) {
+    // Poznámka je z tahu se zákazníkem jako ve skutečnosti: výsledek karty z místnosti jde tomu, kdo ji vyřídil.
+    $turn = Turns::finished($this->company, AssistantMode::Customer, $this->room);
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'customer_note', 'text' => 'Platím vždy hotově.', 'about_money' => true], $this->room, turnId: $turn)));
+
+    $results = SentenceAnswers::turn($this, $this->scene, 'Jo, to si pamatuj.', sentenceChoice($card, 'Jo, to si pamatuj', $choice));
+
+    expect($results[0][1])->toBeFalse()
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Answered)
+        ->and(SentenceAnswers::command($this->company, $card)[0])->toBe($command)
+        // Poznámka je jen o paměti: odpověď na ni myšlení nebudí a mezi odpověďmi o platbě ve složce není.
+        ->and(Proposals::settledCue($this->company, $card))->toBeNull()
+        ->and(Dossiers::of($this->company, CueSubject::ROOM, $this->room, now()->toImmutable())['observations'])->not->toHaveKey(AnsweredPaymentQuestions::NAME);
+})->with([
+    'zapamatovat' => [['option' => 'remember'], 'remember_customer_note'],
+    'zahodit' => [['option' => 'discard'], null],
+    'jeho slova' => [null, null],
+]);
+
+it('kartu o platbě vyřídí jeho věta jako ťuknutí, volbou i vlastními slovy; zavřít jako předání nejde (#1522)', function (?array $choice, string $said) {
+    $turn = Turns::finished($this->company, AssistantMode::Customer, $this->room);
+    $payload = ['kind' => 'handoff', ...SENTENCE_HANDOFF, 'discount_options' => [], 'topic_kind' => 'payment', 'requested_discount_bp' => null, 'quote_id' => null, 'payment' => ['invoice' => null]];
+    $card = Proposals::id(Proposals::send($this->company, Proposals::make('question', $payload, $this->room, turnId: $turn)));
+    $open = CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->sentenceQuestionOf(Proposal::query()->findOrFail($card)));
+
+    $closed = SentenceAnswers::turn($this, $this->scene, $said, Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $card, 'said' => $said, 'tell_customer' => false], id: 'call_close'));
+    expect($closed)->toBe([[CloseHandoffTool::NOT_CLOSABLE, true]])
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
+        ->and($open)->toContain('Zaplatil: řemeslník potvrzuje, že zákazník zaplatil');
+
+    $results = SentenceAnswers::turn($this, $this->scene, $said, sentenceChoice($card, $said, $choice));
+    $answered = Proposals::load($this->company, $card);
+
+    expect($results[0][1])->toBeFalse()
+        ->and($answered->status)->toBe(ProposalStatus::Answered)
+        ->and($answered->answer)->toMatchArray($choice ?? ['text' => $said])
+        ->and(SentenceAnswers::command($this->company, $card)[0])->toBe('settle_invoice_reminder')
+        // Co volbou rozhodl a co se stalo, má Bára v rozhovoru jako fakt, ne jen jeho slova.
+        ->and(CompanyContext::run($this->company->id, fn () => app(CardOutcomes::class)->of([$card => $answered])[$card]['choice'] ?? null))->{$choice === null ? 'toBeNull' : 'toStartWith'}(...($choice === null ? [] : ['Řemeslník potvrdil, že zákazník zaplatil.']));
+})->with([
+    'jo zaplatil' => [['option' => 'Zaplatil'], 'jo zaplatil'],
+    'vlastní slova' => [null, 'zavolám mu sám'],
 ]);
 
 it('slova, která v jeho zprávě nejsou, se nezapíšou', function () {

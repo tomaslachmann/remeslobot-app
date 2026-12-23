@@ -35,6 +35,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Rooms\Outbound\CheckedReply;
+use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Initiated\InitiatedChannel;
@@ -52,8 +53,8 @@ use App\Support\Tenancy\CompanyContext;
  * připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty (zakladatel 21. 11. 2026: „Odejde sama, stopa
  * v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy (zakladatel 7. 11. 2026 pro rozhovor): model dostane
  * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723). Oporou jsou i slova řemeslníka z karty, jejíž
- * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`), a v rozhovoru s řemeslníkem jeho zprávy z tohoto tahu,
- * na které zpráva odkáže (`tradesman_message_ids`, podklad `tradesman_said`, #1997 díl 2c).
+ * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`), a v rozhovoru s řemeslníkem jeho zprávy z tohoto
+ * rozhovoru, které kontrole dodá server (podklad `tradesman_said`, #2064 D2).
  *
  * Co se liší podle režimu tahu, říká modul psaní ({@see CustomerWriting} z registru {@see CustomerWritings}): komu zpráva
  * jde (Hlídač zákazníkovi ze složky subjektu, řemeslník podle `room_id`, `person_id` nebo jména), pojistky a dohoda
@@ -215,13 +216,15 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      */
     private function handOver(ToolCall $call, ToolRun $run, CustomerWriting $writing, array $message): ToolOutcome
     {
-        $room = $message['target']['room_id'];
+        ['room_id' => $room, 'person_id' => $person] = $message['target'];
+        // Kontaktní osobě v místnosti zákazníka (#137) zpráva odpovídá na její vstup, ten určí příjemce.
+        $replyTo = CompanyContext::run($run->turn->companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $person));
 
         return $message['approval']
-            ? app(CustomerCard::class)->ownText($call, $run, $room, $message['target']['person_id'], $message['text'], $message['topic'])
+            ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'])
             : new ToolOutcome(
-                $writing->queued($run, $message['target']['person_id']),
-                reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call)),
+                $writing->queued($run, $person),
+                reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),
                 endsTurn: $writing->endsTurn(),
                 pendingNotice: $writing->notice($call, $run, $message['topic']),
                 replyRoom: $room,
@@ -235,8 +238,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      * kanál z volání nejde, platí pojistka či dohoda modulu psaní, zákazníkovi už jedna zpráva čeká na ano ({@see WaitingOwnText}), nebo model o představení zprávy ještě neví ({@see OpeningCheck}).
      * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}), ke kontrole jde stejně a `$approval`
      * to řekne volajícímu. Odmítnutí cesty nese druh {@see AttemptFailure::Refusal} a pokus nespotřebuje (#2051); chyba textu
-     * (`CheckedText`) zůstane nálezem, stejně jako odkaz na oporu, kterou tah nemá (podklady kontroly z volání dává modul
-     * psaní, {@see CustomerWriting::facts()}, #1997). Příjemce vrátí v `$target`. Kanál scénáře je kanál z volání, jinak ten,
+     * (`CheckedText`) zůstane nálezem (podklady kontroly dává modul psaní, {@see CustomerWriting::facts()}, #1997). Příjemce vrátí v `$target`. Kanál scénáře je kanál z volání, jinak ten,
      * kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}). Pravidlo se bere z kontejneru až při volání, nástroj
      * žije celý běh workeru ({@see TurnTools}).
      *
@@ -248,29 +250,26 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         if (! is_string($text) || trim($text) === '') {
             return new Malformed(self::EMPTY);
         }
-        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing, &$target, &$approval): CheckedTextScope|Malformed|ToolOutcome {
+        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing, &$target, &$approval): CheckedTextScope|ToolOutcome {
             $found = $writing->target($call, $run);
             if ($found instanceof ToolOutcome) {
                 return $found->failedAs(AttemptFailure::Refusal);
             }
-            $unreachable = $this->wish->refusal($call, app(PersonContact::class)->ofRoom($found['room_id']), self::OTHER_CHANNEL);
+            $thread = app(ContactThread::class);
+            $unreachable = $this->wish->refusal($call, $thread->offer($found['room_id'], $found['person_id']), self::OTHER_CHANNEL);
             if ($unreachable !== null) {
                 return ToolOutcome::error($unreachable)->failedAs(AttemptFailure::Refusal);
             }
-            $channel = ChannelWish::of($call) ?? app(InitiatedChannel::class)->of($found['room_id']);
-            $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], ChannelWish::of($call), $writing);
+            $channel = ChannelWish::of($call) ?? $thread->channel($found['room_id'], $found['person_id']);
+            $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], $found['person_id'], ChannelWish::of($call), $writing);
 
             if ($refusal !== null) {
                 return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
             }
-            $facts = $writing->facts($call, $run, $found);
-            if (is_string($facts)) {
-                return new Malformed($facts);
-            }
             $target = $found;
             $approval = $writing->needsApproval($call, $run, $found, $this->topic($call));
 
-            return new CheckedTextScope($found['room_id'], true, $channel, $facts);
+            return new CheckedTextScope($found['room_id'], true, $channel, $writing->facts($call, $run, $found), $thread->contact($found['room_id'], $found['person_id']));
         });
         if (! $scope instanceof CheckedTextScope) {
             return $scope;

@@ -1,7 +1,7 @@
 <?php
 
 // Texty stránky termínu v portálu (#35), dotazu k nabídce a jejího přijetí (#274) a odmítnutí (#1542), vystaveného dokladu (#278), podepsaného předávacího protokolu (#1579; odkaz na PDF a „připravuje se“ sdílí s dokladem; odkaz na PDF nabídky #2009 je totéž `portal.document.pdf`, „připravuje se“ u nabídky není). Karta podle stavu termínu, skončený termín podle stavu a důvodu
-// konce (`<stav>_<důvod>`), když pro důvod vlastní text je. `:when` je čas termínu, `:deadline` jeho lhůta.
+// konce (`<stav>_<důvod>`), když pro důvod vlastní text je; termín, který zákazník do lhůty nepotvrdil, má `<stav>_unconfirmed` (čekající po lhůtě ji už nejmenuje, #231). `:when` je čas termínu, `:deadline` jeho lhůta.
 // Odmítnutí kroku podle kódu odmítnutí akce: zákazník nikdy nevidí důvod psaný pro parťáka nebo řemeslníka
 // a nedozví se nic o jiných termínech řemeslníka.
 return [
@@ -13,6 +13,10 @@ return [
         ],
         'awaiting_customer' => [
             'title' => 'Navržený termín',
+            'text' => 'Řemeslník navrhuje :when. Potvrďte ho prosím nejpozději :deadline, nebo vyberte jiný čas.',
+        ],
+        'awaiting_customer_unconfirmed' => [
+            'title' => 'Navržený termín',
             'text' => 'Řemeslník navrhuje :when. Potvrďte ho prosím, nebo vyberte jiný čas.',
         ],
         'agreed' => [
@@ -23,6 +27,10 @@ return [
         'released' => [
             'title' => 'Termín se uvolnil',
             'text' => 'Termín :when nevyšel. Omlouváme se. Vyberte prosím jiný čas.',
+        ],
+        'released_unconfirmed' => [
+            'title' => 'Termín se uvolnil',
+            'text' => 'Termín :when jsme uvolnili, protože jsme včas nedostali vaše potvrzení. Vyberte prosím jiný čas.',
         ],
         'released_withdrawn' => [
             'title' => 'Žádost stažena',

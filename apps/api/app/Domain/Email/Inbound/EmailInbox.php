@@ -108,8 +108,9 @@ final readonly class EmailInbox
         }
         $message = CompanyContext::run($companyId, fn (): ?RoomMessage => RoomMessage::query()->whereKey($received->messageId)->first(['id', 'email_attachments', 'email_attachment_outcome']));
         // Co zpráva zapsané má, opakované doručení nepíše znovu; zápis ztracený pádem doplní.
-        if ($message?->email_attachments === null) {
-            $this->record($companyId, $received->messageId, $email, null, $trace);
+        if ($message?->email_attachments === null && ! $this->record($companyId, $received->messageId, $email, null, $trace)) {
+            // Odmítnutý zápis (člověk mezitím vymazaný) opakování nespraví a přílohy k takové zprávě nepatří.
+            return true;
         }
         if ($email->attachments === [] || $message?->email_attachment_outcome !== null) {
             return true;
@@ -125,8 +126,9 @@ final readonly class EmailInbox
     /**
      * @param  array{same_content: int, rejected: list<string>}|null  $outcome  výsledek uložení příloh, až je úplné
      * @param  array<string, string>  $trace
+     * @return bool `false`, když se zápis odmítl
      */
-    private function record(string $companyId, string $messageId, InboundEmail $email, ?array $outcome, array $trace): void
+    private function record(string $companyId, string $messageId, InboundEmail $email, ?array $outcome, array $trace): bool
     {
         $recorded = $this->actions->run(Actor::system($companyId), new RecordInboundEmail(
             $messageId, $email->internetMessageId, $email->references, $email->subject, count($email->attachments), $outcome,
@@ -134,5 +136,7 @@ final readonly class EmailInbox
         if (! $recorded->ok()) {
             Log::error('Vlákno a přílohy příchozího e-mailu se u zprávy nezapsaly.', [...$trace, 'code' => $recorded->rejectionCode($recorded->outcome->value)]);
         }
+
+        return $recorded->ok();
     }
 }

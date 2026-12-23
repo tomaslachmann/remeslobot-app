@@ -240,6 +240,23 @@ it('„Ještě počkat“ u přesunu od začátku původního termínu nejde: ne
         ->and($scene->load($moved)->hold_extended_at)->toBeNull();
 });
 
+it('nový čas u čekajícího přesunu má lhůtu nejpozději do začátku původního termínu a tím se uvolní', function () {
+    $scene = Appointments::scene();
+    $original = $scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    $this->travelTo(Appointments::at('2026-11-10 14:00'));
+    $moved = Appointments::id(Appointments::ok($scene->propose($scene->customer(), $original, Appointments::slot('2026-11-13 09:00'))));
+
+    Appointments::ok($scene->propose($scene->tradesman(), $moved, Appointments::slot('2026-11-13 11:00')));
+    // Běžná lhůta by byla středa 12:00, původní termín ale začíná v 9:00.
+    expect($scene->load($moved)->hold_expires_at?->equalTo(Appointments::at('2026-11-11 09:00')))->toBeTrue();
+
+    $this->travelTo(Appointments::at('2026-11-11 09:00'));
+    Appointments::timers();
+
+    expect($scene->load($moved)->end_reason?->value)->toBe('unconfirmed')
+        ->and($scene->load($original)->state)->toBe(AppointmentState::Agreed);
+});
+
 it('přesun se zrušeným původním termínem už potvrdit nejde', function () {
     $scene = Appointments::scene();
     $original = $scene->agreed(Appointments::slot('2026-11-11 09:00'));

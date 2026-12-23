@@ -78,7 +78,7 @@ final class AppointmentRecords
         $appointment->fill([
             'state' => $state,
             'proposed_by' => $proposer,
-            'hold_expires_at' => $times->expiry($deadline),
+            'hold_expires_at' => $times->expiry($deadline, $appointment->originalStartsAt()),
             'hold_extended_at' => null,
             'reminded_at' => null,
             'escalated_at' => null,

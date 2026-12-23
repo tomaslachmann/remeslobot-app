@@ -83,6 +83,17 @@ final readonly class UnconfirmedAppointments implements Consumer
         $this->ask($event);
     }
 
+    /**
+     * Uvolnila termín `$appointmentId` Bára sama podle dohody, protože ho zákazník do lhůty nepotvrdil? Uvolnění od
+     * řemeslníka, i na otázku po lhůtě, tohle není. Čte ve firmě z kontextu volajícího.
+     */
+    public function releasedByAgreement(string $appointmentId): bool
+    {
+        $unconfirmed = $this->log->latest(AppointmentUnconfirmed::class, $appointmentId);
+
+        return $unconfirmed !== null && $this->released($unconfirmed);
+    }
+
     /** Uvolní termín, když to dohoda povolí. */
     private function release(StoredEvent $event): void
     {

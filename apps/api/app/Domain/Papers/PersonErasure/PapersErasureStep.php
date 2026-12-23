@@ -3,12 +3,10 @@
 namespace App\Domain\Papers\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\EditPaper;
-use App\Domain\Papers\Events\PaperEdited;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\PaperOwner;
 use App\Domain\Papers\PaperVersion;
@@ -21,9 +19,9 @@ use Illuminate\Database\Eloquent\Builder;
  * jeho údajů, takže nezamčený dokument na člověka i u jeho zakázek se smaže celý se všemi verzemi, i zahozený. Zamčený
  * (už ho někdo podepsal) je doklad o dohodě a zůstane beze změny, jako podepsaný předávací protokol.
  *
- * Zakázka mohla mezitím přejít na jiného zákazníka (`ChangeJobCustomer`): její nezamčený dokument zůstane, zmizí z něj
- * jen verze se snímkem vymazaného. Je-li taková i poslední, zapíše se napřed další se stejným obsahem a dnešním zákazníkem;
- * zahozený dokument další verzi nedostane, takže se smaže celý.
+ * Zakázka mohla mezitím přejít na jiného zákazníka (`ChangeJobCustomer`). Je-li poslední verze jejího nezamčeného
+ * dokumentu psaná ještě pro vymazaného, smaže se dokument celý (zakladatel 23. 12. 2026: „Smazat celý dokument
+ * (Doporučeno)“); upravený až po přesunu zůstane bez verzí se snímkem vymazaného.
  *
  * Název a bloky zmizí i ze vstupů příkazů všech dotčených dokumentů, i zamčených a i odmítnutých pokusů (#1570); z textu
  * nejde poznat, komu patřil. Úpravu už smazaného dokumentu uloží bez textu {@see InvocationInput::afterRefusal()}.
@@ -52,7 +50,7 @@ final readonly class PapersErasureStep implements ErasureStep
                 continue;
             }
             $own = in_array($paper->person_id, $personIds, true) || in_array($paper->job_id, $jobIds, true);
-            if ($own || ! self::keepWithoutSnapshots($context, $paper, $personIds)) {
+            if ($own || ! self::keepWithoutSnapshots($paper, $personIds)) {
                 PaperVersion::query()->where('paper_id', $paper->id)->delete();
                 $paper->delete();
             }
@@ -67,19 +65,14 @@ final readonly class PapersErasureStep implements ErasureStep
      * Dokument u zakázky, která už patří jinému zákazníkovi: smaže jen verze se snímkem vymazaného.
      *
      * @param  non-empty-list<string>  $personIds
-     * @return bool `false` = zbýt nemá co, dokument se má smazat celý
+     * @return bool `false` = i poslední verze je psaná pro vymazaného, dokument se má smazat celý
      */
-    private static function keepWithoutSnapshots(ActionContext $context, Paper $paper, array $personIds): bool
+    private static function keepWithoutSnapshots(Paper $paper, array $personIds): bool
     {
         $latest = $paper->latestVersion();
         $snapshots = self::snapshotsOf($personIds)->where('paper_id', $paper->id);
         if ((clone $snapshots)->whereKey($latest->id)->exists()) {
-            if ($paper->job_id === null || $paper->discarded_at !== null) {
-                return false;
-            }
-            $version = $latest->restated($context, PaperOwner::ofJobNow($paper->job_id)->parties());
-            AggregateVersion::advance($paper, $paper->version);
-            $paper->recorded($context, PaperEdited::class, ['number' => $version->number, 'fields' => ['parties'], 'block_count' => count($version->content)]);
+            return false;
         }
         $snapshots->delete();
 

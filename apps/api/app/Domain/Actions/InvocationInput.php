@@ -179,8 +179,8 @@ final class InvocationInput
      * {@see PersonalInput} a vstup se značkou {@see ForgettableInput} nebo {@see ForgettableRecordInput} se vyprázdní celý.
      * Příkaz může skončit i dřív, než výmaz pozná (chybí podpis, pevná hranice, neplatná hodnota, nabídka už uzavřená):
      * pole {@see PersonalInput} se proto redigují vždy, když je zákazník akce ({@see ConcernsCustomer}) vymazaný.
-     * Rediguje se i příkaz k věci, která ve firmě není ({@see MissingAggregate}), když svého zákazníka neříká: mohl ji
-     * smazat výmaz (dokument, #2297) a nejde poznat, čí text nese. Jinak se vstup nemění.
+     * Rediguje se i příkaz, u kterého zákazníka zjistit nejde: jeho věc ve firmě není, takže ji mohl smazat výmaz
+     * (dokument, #2297), a příkaz bez zákazníka, který skončil {@see MissingAggregate}. Jinak se vstup nemění.
      */
     public static function afterRefusal(Action $action, string $input, mixed $code, bool $lock = false): string
     {
@@ -188,8 +188,11 @@ final class InvocationInput
         if ($refusedErased && ($action instanceof ForgettableInput || $action instanceof ForgettableRecordInput)) {
             return '{}';
         }
-        $missing = $code === MissingAggregate::CODE && ! $action instanceof ConcernsCustomer;
-        if (! $action instanceof PersonalInput || ! ($refusedErased || $missing || self::customerErased($action, $lock))) {
+        if (! $action instanceof PersonalInput) {
+            return $input;
+        }
+        $gone = $action instanceof ConcernsCustomer ? self::customerGone($action, $lock) : $code === MissingAggregate::CODE;
+        if (! $refusedErased && ! $gone) {
             return $input;
         }
         /** @var stdClass $kept Objekt, ne pole: prázdný objekt uvnitř vstupu zůstane objektem. */
@@ -201,12 +204,9 @@ final class InvocationInput
         return Jsonb::encode($kept);
     }
 
-    /** Je zákazník akce vymazaný? Akce bez zákazníka a s cizím nebo neexistujícím agregátem ne. */
-    private static function customerErased(Action $action, bool $lock): bool
+    /** Je zákazník akce vymazaný, nebo ho zjistit nejde, protože věc akce ve firmě není? Akce nad místností bez člověka ne. */
+    private static function customerGone(ConcernsCustomer $action, bool $lock): bool
     {
-        if (! $action instanceof ConcernsCustomer) {
-            return false;
-        }
         try {
             $customerId = $action->customerId();
             $customer = match (true) {
@@ -214,7 +214,9 @@ final class InvocationInput
                 $lock => UnmergedPerson::shareCurrent($customerId),
                 default => AggregateLookup::find(Person::class, PersonCustomer::of($customerId)),
             };
-        } catch (ModelNotFoundException|Rejection) {
+        } catch (ModelNotFoundException) {
+            return true;
+        } catch (Rejection) {
             return false;
         }
 

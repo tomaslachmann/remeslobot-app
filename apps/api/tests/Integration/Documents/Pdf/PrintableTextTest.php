@@ -19,6 +19,7 @@ use Tests\Support\Pdf\Poppler;
  * | fajfka, zaškrtávátko, křížek | podobný znak, který písmo má (√, □, ×) |
  * | řecké mí (μm), značka průměru | znak mikro a Ø, které písmo má |
  * | azbuka (ukrajinská i ruská) | beze změny, záložním písmem Noto Sans ve stejné tučnosti |
+ * | písmo, jehož písmena jsou úplná až se znaménky (hindština) | otazník za každé písmeno, i když ho Noto Sans má |
  * | emotikona a jiný znak, který písmo nemá | otazník za každý znak |
  * | neviditelný znak, odstín emotikony, samostatná diakritika | nic, písmeno s diakritikou se složí |
  * | běžná čeština, uvozovky, pomlčka, €, m² | beze změny |
@@ -88,6 +89,21 @@ it('ukrajinské jméno a položka jsou v PDF čitelné, tučně i běžně, a PD
         ->and(Poppler::run($pdf, 'pdfinfo', '-meta'))->toContain('<pdfaid:part>3</pdfaid:part>', '<pdfaid:conformance>B</pdfaid:conformance>')
         // Každá tučnost proměnného písma je v PDF vložená zvlášť: tučné jméno a běžný text.
         ->and(substr_count(Poppler::run($pdf, 'pdffonts'), 'NotoSans'))->toBeGreaterThanOrEqual(2);
+})->with('printed documents');
+
+it('znak, který má jen jedno hlavní písmo, se v nadpisu ani v textu netiskne záložním', function () {
+    // Ŏ a □ má jen Plus Jakarta Sans, ǎ jen Bricolage Grotesque; Ŏ a ǎ má i Noto Sans.
+    $pdf = DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, 'Obklad ǎ Ŏ □')], ['title' => 'Faktura □ Ŏ ǎ']);
+
+    expect(Poppler::flat(Poppler::text($pdf)))->toContain('Obklad ǎ Ŏ □', 'Faktura □ Ŏ ǎ')
+        ->and(Poppler::run($pdf, 'pdffonts'))->not->toContain('NotoSans');
+});
+
+it('hindské jméno se nezkomolí vypuštěním znamének: samé otazníky a PDF vznikne', function (string $document) {
+    $text = Poppler::flat(Poppler::text(printablePdf($document, 'कुमार', 'Obklad पानी, Олена Ελένη')));
+
+    // Znaménka zmizí až po náhradě písmen: कुमार má tři písmena, पानी dvě.
+    expect($text)->toContain('???', 'Obklad ??, Олена Ελένη')->not->toContain('????')->not->toMatch('/\p{Devanagari}/u');
 })->with('printed documents');
 
 it('celá ukrajinská a ruská abeceda se vytiskne i nadpisovým písmem', function () {

@@ -2,17 +2,22 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\ModelFailed;
+use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
+use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Outage\ModelOutage;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -20,6 +25,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Conversations;
+use Tests\Support\Outbound;
 use Tests\Support\Rooms;
 
 /*
@@ -84,7 +90,7 @@ it('výpadek modelu v tahu zákazníka: nic mu neodejde, řemeslník dostane jed
     app()->call([$recover, 'handle']);
     [$turn] = Turns::all($a);
 
-    expect($turn)->state->toBe('running')->attempts->toBe(0)
+    expect($turn)->state->toBe('running')->attempts->toBe(1)->outage_attempts->toBe(1)
         ->and(Turns::outbound($a, $room))->toBe([])
         ->and(Turns::handoffs($a))->toBe([])
         ->and(outageNotices($a))->toBe([['subject' => "room:{$room}", 'text' => ModelOutage::TEXT, 'key' => "turn:{$turn->id}:outage"]]);
@@ -175,4 +181,84 @@ it('výpadek modelu v rozhovoru s řemeslníkem: větu dostane do svého rozhovo
         ->and(Turns::handoffs($scene->company))->toBe([])
         ->and(array_column(outageNotices($scene->company), 'text'))->toBe([ModelOutage::TEXT])
         ->and(outageNotices($scene->company)[0]['key'])->toBe("turn:{$turn->id}:outage");
+});
+
+it('několik zpráv zákazníka během výpadku strop převzetí nevyčerpá: tah běží dál a zákazník nic nedostane', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+
+    // Tři joby (první zpráva a dvě další) po třech pokusech: devět převzetí, strop pádů workeru je pět.
+    foreach (range(1, 9) as $attempt) {
+        FakeModel::swap([modelDown()]);
+        expect(failedTurn(fn () => Turns::run($a, $room)))->attempt->toBe($attempt)->modelUnavailable->toBeTrue();
+    }
+
+    expect(Turns::all($a))->toHaveCount(1)
+        ->and(Turns::all($a)[0])->state->toBe('running')->attempts->toBe(9)->outage_attempts->toBe(9)
+        ->and(Turns::outbound($a, $room))->toBe([])
+        ->and(Turns::handoffs($a))->toBe([]);
+
+    FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    Turns::run($a, $room);
+    expect(Turns::all($a)[0])->state->toBe('done')
+        ->and(Turns::outbound($a, $room))->toHaveCount(1);
+});
+
+it('pády, které nejsou výpadek modelu, strop převzetí dál hlídá', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+    foreach (range(1, AssistantTurns::MAX_ATTEMPTS) as $attempt) {
+        FakeModel::swap([fn () => throw ModelFailed::because('Anthropic: HTTP 401: invalid x-api-key')]);
+        failedTurn(fn () => Turns::run($a, $room));
+    }
+
+    Turns::run($a, $room);
+
+    expect(Turns::all($a)[0])->state->toBe('failed')->error->toBe('resume_limit')->outage_attempts->toBe(0);
+});
+
+it('navazující tah po kartě předá úklidu, že model neodpovídá, a cizí tah na výpadku neukončí šablonou', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+    FakeModel::swap([modelDown()]);
+    $failure = failedTurn(fn () => Turns::run($a, $room));
+    Queue::fake();
+
+    (new RunFollowUpTurn($a->id, 'room', $room, AssistantMode::Customer, (string) Str::uuid7()))->failed($failure);
+
+    Queue::assertPushed(RecoverAssistantTurn::class, fn (RecoverAssistantTurn $job) => $job->modelUnavailable && $job->turnId === $failure->turnId);
+    expect(FallbackReason::afterFailure(true))->toBe(FallbackReason::ModelUnavailable)
+        ->and(FallbackReason::afterFailure(false))->toBe(FallbackReason::RetriesExhausted);
+});
+
+it('vynucená odpověď při výpadku modelu: zákazník šablonu nedostane, věc dostane řemeslník', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+    FakeModel::swap([Reply::withText('Pošlete fotku baterie.'), modelDown()]);
+
+    Turns::run($a, $room);
+    [$turn] = Turns::all($a);
+
+    expect($turn)->state->toBe('failed')->error->toBe('model_unavailable')
+        ->and(Turns::outbound($a, $room))->toBe([])
+        ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, 'model_unavailable', customerNotified: false)]);
+});
+
+it('řemeslník zákazníkovi napsal sám, zatímco tah čekal na model: po obnově Bára druhou odpověď nepošle', function () {
+    $a = Companies::create('Hájek instalatérství');
+    $room = (string) Rooms::sms($a, OUTAGE_PHONE, 'Kape mi baterie.')->roomId;
+    FakeModel::swap([modelDown()]);
+    $failure = failedTurn(fn () => Turns::run($a, $room));
+    app()->call([outageRecovery($a, 'room', $room, AssistantMode::Customer, $failure), 'handle']);
+    expect(app(TradesmanMessages::class)->write(Outbound::tradesman($a), $room, 'Přijedu zítra v osm.', null, 'test:own')->ok())->toBeTrue();
+    $own = Turns::outbound($a, $room);
+
+    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
+    Turns::run($a, $room);
+
+    expect(Turns::all($a)[0])->state->toBe('done')
+        ->and(Turns::outbound($a, $room))->toBe($own)
+        ->and(array_column($own, 'body'))->toBe(['Přijedu zítra v osm.'])
+        ->and(ReplyTurns::checkCalls($model))->toBe([])
+        ->and(Turns::handoffs($a))->toBe([]);
 });

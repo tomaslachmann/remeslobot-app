@@ -29,22 +29,23 @@ use Closure;
  */
 final readonly class ModelOutage
 {
-    /** Věta pro řemeslníka. Znění schvaluje zakladatel (#83). */
-    public const string TEXT = 'Teď nemůžu přemýšlet, zákazníkům zatím nic neposílám a dodělám to, jakmile to zase půjde.';
+    /**
+     * Věta pro řemeslníka. Znění schvaluje zakladatel (#83). Mluví jen o odpovědích: zprávy, které posílá kód bez
+     * modelu (potvrzení termínu, schválené karty, zprávy ve frontě), odcházejí i během výpadku.
+     */
+    public const string TEXT = 'Teď mi to nejde, zákazníkům zatím neodpovídám a dodělám to, jakmile to zase půjde.';
 
     public function __construct(
         private AssistantTurns $turns,
-        private TurnJournal $journal,
         private TurnModes $modes,
         private TurnSubjects $subjects,
         private TradesmanNotices $notices,
     ) {}
 
     /**
-     * Odloží tah `$turnId`, jen když pořád běží v pokusu `$attempt` (nový ani převzatý tah ne): řekne to řemeslníkovi,
-     * zavolá `$retry` (pošle job dalšího kola) a nakonec začne počítat převzetí znovu, ať čekající tah neukončí strop
-     * převzetí ({@see AssistantTurns::MAX_ATTEMPTS}), který hlídá pády workeru. V tomhle pořadí se po pádu uprostřed
-     * dá zopakovat: dokud se převzetí nevynulují, je to pořád tentýž pokus.
+     * Odloží tah `$turnId`, jen když pořád běží v pokusu `$attempt` (nový ani převzatý tah ne): řekne to řemeslníkovi
+     * a zavolá `$retry` (pošle job dalšího kola). Strop převzetí tah neukončí: pokusy, které skončily výpadkem, se do
+     * něj nepočítají ({@see TurnJournal::outage()}).
      *
      * @param  Closure(): void  $retry
      */
@@ -59,7 +60,6 @@ final readonly class ModelOutage
             $this->tell($turn);
         }
         $retry();
-        $this->journal->rest($turn);
     }
 
     private function tell(AssistantTurn $turn): void

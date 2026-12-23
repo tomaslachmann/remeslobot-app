@@ -78,7 +78,8 @@ final readonly class AssistantTurns
             $attempt = $this->journal->attempt($turn);
 
             try {
-                if ($attempt > self::MAX_ATTEMPTS) {
+                // Převzetí, které skončilo výpadkem modelu, se do stropu nepočítá (#83).
+                if ($attempt - $this->journal->outages($turn) > self::MAX_ATTEMPTS) {
                     $this->end($turn, $attempt, FallbackReason::ResumeLimit, fn () => $this->loop->abandon($turn, $subject, FallbackReason::ResumeLimit));
                 } elseif (! $this->take($turn)) {
                     $this->journal->finish($turn, TurnState::Done);
@@ -93,7 +94,12 @@ final readonly class AssistantTurns
                     });
                 }
             } catch (Throwable $e) {
-                throw new TurnFailed($turn->id, $attempt, $e);
+                $failed = new TurnFailed($turn->id, $attempt, $e);
+                if ($failed->modelUnavailable) {
+                    $this->journal->outage($turn);
+                }
+
+                throw $failed;
             }
         }
 
@@ -242,7 +248,7 @@ final readonly class AssistantTurns
         try {
             $fallBack();
         } catch (Throwable $e) {
-            if ($attempt < self::HANDOFF_ATTEMPTS) {
+            if ($attempt - $this->journal->outages($turn) < self::HANDOFF_ATTEMPTS) {
                 throw $e;
             }
             $handedOff = $this->handoff->exists($turn);

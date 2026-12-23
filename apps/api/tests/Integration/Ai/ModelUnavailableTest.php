@@ -89,3 +89,29 @@ it('odpověď, která není stream, ani chybná konfigurace výpadek nejsou', fu
     config(['ai.anthropic.api_key' => null]);
     expect(unavailableFailure()->unavailable)->toBeFalse();
 });
+
+it('chyba ohlášená uvnitř rozběhnutého streamu je výpadek, jen když ji poskytovatel hlásí jako přechodnou', function (string $type, bool $unavailable) {
+    $events = [...array_slice(textTurnEvents('Dobrý den.'), 0, 3), ['type' => 'error', 'error' => ['type' => $type, 'message' => 'Chyba ve streamu']]];
+    Http::fake([UNAVAILABLE_URL => Http::response(sse($events), 200, ['Content-Type' => 'text/event-stream'])]);
+
+    $failure = unavailableFailure();
+
+    expect($failure->unavailable)->toBe($unavailable)
+        ->and($failure->getMessage())->toBe('Anthropic: Chyba ve streamu');
+})->with([
+    'přetížení' => ['overloaded_error', true],
+    'chyba serveru' => ['api_error', true],
+    'limit' => ['rate_limit_error', true],
+    'odmítnutý request' => ['invalid_request_error', false],
+    'neznámý druh' => ['something_new', false],
+]);
+
+it('stream uťatý bez důvodu zastavení je po vyčerpání pokusů výpadek', function () {
+    Http::fake([UNAVAILABLE_URL => fn () => Http::response(sse(array_slice(textTurnEvents('Dobrý den.'), 0, 3)), 200, ['Content-Type' => 'text/event-stream'])]);
+
+    $failure = unavailableFailure();
+
+    expect($failure->unavailable)->toBeTrue()
+        ->and($failure->getMessage())->toBe('Anthropic: stream skončil bez důvodu zastavení.');
+    Http::assertSentCount(2);
+});

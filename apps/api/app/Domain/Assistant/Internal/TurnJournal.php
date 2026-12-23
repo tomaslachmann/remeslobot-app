@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\Internal;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\Outage\ModelOutage;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Closure;
@@ -136,16 +135,21 @@ final class TurnJournal
         return is_int($attempts) ? $attempts : 0;
     }
 
-    /**
-     * Běžící tah čeká na model, který neodpovídá ({@see ModelOutage}, #83): převzetí se počítají znovu. Strop převzetí
-     * hlídá pády workeru, čekání na model má vlastní strop v řetězu kol úklidu.
-     */
-    public function rest(AssistantTurn $turn): void
+    /** Převzetí běžícího tahu skončilo výpadkem modelu (#83): do stropů převzetí se nepočítá ({@see outages()}). */
+    public function outage(AssistantTurn $turn): void
     {
         $this->write($turn->companyId, fn () => DB::connection(Connections::LOG)->update(
-            'update assistant_turns set attempts = 0, updated_at = now() where id = ? and state = ?',
+            'update assistant_turns set outage_attempts = outage_attempts + 1, updated_at = now() where id = ? and state = ?',
             [$turn->id, TurnState::Running->value],
         ));
+    }
+
+    /** Kolik převzetí tahu skončilo výpadkem modelu. */
+    public function outages(AssistantTurn $turn): int
+    {
+        $outages = CompanyContext::run($turn->companyId, fn () => TurnRecord::query()->whereKey($turn->id)->value('outage_attempts'));
+
+        return is_int($outages) ? $outages : 0;
     }
 
     /** Kolikrát tah zatím vzal job. */

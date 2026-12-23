@@ -52,4 +52,13 @@ enum FallbackReason: string
     case OverReducedMode = 'over_reduced_mode';
     /** Píše kontaktní osoba v místnosti zákazníka (#137): bez modelu, dostane šablonu předání a řemeslník předání s její zprávou. */
     case ContactPerson = 'contact_person';
+
+    /**
+     * Důvod zálohy tahu, kterému job vyčerpal pokusy: po výpadku modelu ten, který zákazníkovi nic neposílá (#83).
+     * Jediné místo té volby pro všechny úklidy tahu.
+     */
+    public static function afterFailure(bool $modelUnavailable): self
+    {
+        return $modelUnavailable ? self::ModelUnavailable : self::RetriesExhausted;
+    }
 }

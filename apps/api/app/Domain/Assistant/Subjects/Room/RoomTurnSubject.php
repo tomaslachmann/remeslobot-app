@@ -9,6 +9,7 @@ use App\Domain\Assistant\Context\MemoryBriefs;
 use App\Domain\Assistant\Context\MemoryRecall;
 use App\Domain\Assistant\Context\OpenJobs\OpenJobBriefs;
 use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
+use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\CueSubjectState;
 use App\Domain\Assistant\Subjects\ExistingSubject;
@@ -29,6 +30,7 @@ use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Quarantine\Extraction;
 use App\Domain\Rooms\CustomerTurnWindow;
 use App\Domain\Rooms\Inbox;
+use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Domain\Rooms\ReturnedAssignment;
 use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
@@ -212,11 +214,24 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
 
     /**
      * Předběhlo tah vrácení přiřazení z této místnosti? Psal pak nad cizími zprávami, i když byly jen
-     * v historii a jeho vstupy zůstaly.
+     * v historii a jeho vstupy zůstaly. Předběhla ho i reakce, kterou zákazník dostal, zatímco tah čekal na model
+     * ({@see answeredWhileWaiting()}).
      */
     public function overtaken(AssistantTurn $turn): bool
     {
-        return ReturnedAssignment::overtook($turn->subjectId, $turn->id);
+        return ReturnedAssignment::overtook($turn->subjectId, $turn->id) || $this->answeredWhileWaiting($turn);
+    }
+
+    /**
+     * Tah čekal na model, který neodpovídal (#83), a zákazník mezitím odpověď dostal ({@see RoomResponses::answeredAfter()}:
+     * napsal mu řemeslník sám, nebo odpověď odešla ještě před výpadkem). Čekání trvá až hodiny, takže po obnově by
+     * Bára odpovídala na vyřízenou věc, třeba jinak než řemeslník. Rozhoduje stav a původ zpráv, ne jejich text.
+     */
+    private function answeredWhileWaiting(AssistantTurn $turn): bool
+    {
+        return $turn->lastInputId !== null
+            && app(TurnJournal::class)->outages($turn) > 0
+            && app(RoomResponses::class)->answeredAfter($turn->subjectId, $turn->lastInputId);
     }
 
     public function proposalSubject(): string

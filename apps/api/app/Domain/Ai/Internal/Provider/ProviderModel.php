@@ -193,6 +193,9 @@ final readonly class ProviderModel implements Model, ObservesUsage
     {
         $reason = "{$this->provider}: {$e->getMessage()}";
 
-        return $e instanceof TransportFailed && $e->outage ? ModelFailed::unavailable($reason, $e) : ModelFailed::because($reason, $e);
+        // Výpadek pozná transport (spojení, stav) nebo překladač (chyba ohlášená uvnitř streamu); tady se jen nese dál.
+        $outage = ($e instanceof TransportFailed && $e->outage) || ($e instanceof ModelFailed && $e->unavailable);
+
+        return $outage ? ModelFailed::unavailable($reason, $e) : ModelFailed::because($reason, $e);
     }
 }

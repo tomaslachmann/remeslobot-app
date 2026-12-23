@@ -34,6 +34,18 @@ final readonly class RoomResponses
     }
 
     /**
+     * Přišla zákazníkovi po jeho zprávě `$inputId` zpráva, která jeho zprávy kryje ({@see MessageOrigins::answering()}:
+     * odpověď, i schválená z karty, nebo zpráva řemeslníka)? Na rozdíl od {@see respondedTo()} nehledí na to, ke které
+     * zprávě se odchozí váže: řemeslník píše do místnosti, ne na konkrétní zprávu. Šablona odpovědí není (#83).
+     */
+    public function answeredAfter(string $roomId, string $inputId): bool
+    {
+        return RoomMessage::kept()->whereIn('room_id', RoomRedirect::merged($roomId))->whereIn('initiated_by', $this->origins->answering())
+            ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$inputId])
+            ->exists();
+    }
+
+    /**
      * Čeká zákazník od poslední zprávy se šablonou `$template` pořád na odpověď? Má ji a po ní mu nepřišla zpráva,
      * která zprávy zákazníka kryje ({@see MessageOrigins::answering()}: odpověď, i schválená z karty, nebo zpráva
      * řemeslníka). Šablona předání ani „ověřím a ozvu se“ odpovědí nejsou (#529).

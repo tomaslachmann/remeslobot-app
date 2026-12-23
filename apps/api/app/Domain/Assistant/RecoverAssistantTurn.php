@@ -178,7 +178,7 @@ final class RecoverAssistantTurn implements ShouldQueue, SubjectTurnJob
     /** Důvod zálohy selhaného tahu: model, který neodpovídal ani po všech kolech, zákazníkovi nic neposílá. */
     private function reason(): FallbackReason
     {
-        return $this->modelUnavailable ? FallbackReason::ModelUnavailable : FallbackReason::RetriesExhausted;
+        return FallbackReason::afterFailure($this->modelUnavailable);
     }
 
     private function lock(): SubjectLock

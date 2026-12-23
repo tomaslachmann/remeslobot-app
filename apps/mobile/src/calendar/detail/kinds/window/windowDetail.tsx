@@ -22,8 +22,9 @@ function WindowDetail({ companyId, target, onClose }: { companyId: string; targe
 
   const results = windowActions.map((useAction) => useAction({ companyId, data: read.data }));
   const decisions = results.flatMap(({ decision }) => (decision === null ? [] : [decision]));
-  const notice = results.find((result) => result.notice !== null)?.notice ?? null;
-  const content = read.data === null ? null : windowContent(read.data, decisions, notice);
+  // Každá akce má svou větu: „Předáno Báře“ nesmí schovat, jak dopadlo „Nech mi volno“, ani naopak.
+  const notices = results.flatMap(({ notice }) => (notice === null ? [] : [notice]));
+  const content = read.data === null ? null : windowContent(read.data, decisions, notices);
 
   return <DetailSheet fallbackTitle={calendarDetailTexts.windowTitle} read={read} content={content} onClose={onClose} />;
 }

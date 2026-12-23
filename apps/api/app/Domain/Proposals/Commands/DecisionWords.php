@@ -17,8 +17,7 @@ final readonly class DecisionWords
         public string $failed,
     ) {}
 
-    // TODO(#780): nový příkaz s kartou v rozhovoru implementuje DescribesDecision.
-    /** Příkaz bez vlastních slov. */
+    /** Příkaz bez vlastních slov; příkaz, jehož karta chodí do rozhovoru, má vlastní přes {@see DescribesDecision}. */
     public static function general(): self
     {
         return new self('To', 'schválené', 'zamítnuté', 'zrušené', 'nepovedlo se to');

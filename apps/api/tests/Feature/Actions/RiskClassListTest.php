@@ -366,6 +366,8 @@ function approvedActionClasses(): array
         'App\Domain\Steps\Actions\UpdateStepResult' => $free,
         // Předplatné (#317): vzniká s firmou jako ostatní kroky registrace, období platby je nastavení firmy.
         'App\Domain\Subscriptions\Actions\ChooseBillingPeriod' => $settings,
+        // Přijatá platba (#319): fakt od poskytovatele, zapisuje jen systém z ověřeného webhooku (`system_required`); zákazník nikdy.
+        'App\Domain\Subscriptions\Actions\RecordPeriodPayment' => ['always_confirm', 'customer_never'],
         'App\Domain\Subscriptions\Actions\StartSubscription' => $always,
     ];
 }

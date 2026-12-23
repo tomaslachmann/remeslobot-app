@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
 import { memoryRecords, memoryRow } from '../../../records/memories/memoryFixtures';
 import { balanceOf, costRow } from './balance/balanceFixtures';
+import { jobMoneyOf } from './money/jobMoneyFixtures';
 import { CostsList } from './balance/JobCosts';
 import { JobDetailView } from './JobDetailScreen';
 import type { Job, JobState } from './useJob';
@@ -35,6 +36,7 @@ const floor: Job = {
   room_id: 'room-1',
   work_balance: null,
   money: null,
+  handover_protocol: null,
 };
 
 const settled = { loading: false, failure: null, retry: noop } satisfies Partial<JobState>;
@@ -57,7 +59,7 @@ const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
   component: JobDetailView,
   parameters: { layout: 'fullscreen' },
-  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} />, documents: { companyId: 'company-1', quotes: memoryRecords([]), invoices: memoryRecords([]) }, onOpenDocument: noop },
+  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} />, documents: { companyId: 'company-1', quotes: memoryRecords([]), invoices: memoryRecords([]) }, onOpenDocument: noop, onOpenProtocol: noop },
 } satisfies Meta<typeof JobDetailView>;
 
 export default meta;
@@ -78,6 +80,8 @@ export const Proposed = storyOf('Navržený termín', { ...settled, data: { ...f
 export const WaitingOnYou = storyOf('Čeká na tebe', { ...settled, data: { ...floor, status: 'agreed', sentence: 'waiting_on_you' } });
 export const ManyVisits = storyOf('Víc návštěv, než server poslal', { ...settled, data: { ...floor, visits_count: 27 } });
 export const NoVisits = storyOf('Bez návštěv', { ...settled, data: { ...floor, status: 'quoted', visits_count: 0, visits: [] } });
+export const ProtocolToSign = storyOf('Protokol k podpisu', { ...settled, data: { ...floor, handover_protocol: { id: 'protocol-1', signed: false } } });
+export const ProtocolSigned = storyOf('Podepsaný protokol', { ...settled, data: { ...floor, status: 'completed', handover_protocol: { id: 'protocol-1', signed: true } } });
 export const NoRoom = storyOf('Zákazník ještě nenapsal', { ...settled, data: { ...floor, status: 'enquiry', visits_count: 0, visits: [], room_id: null } });
 export const Lost = storyOf('Ztracená', { ...settled, data: { ...floor, status: 'lost', visits_count: 0, visits: [] } });
 export const LastYear = storyOf('Loňská', { ...settled, data: { ...floor, status: 'completed', created_at: '2025-10-29T15:05:00+01:00', visits_count: 1, visits: [visit(1, '2025-12-30T08:00:00+01:00', '2026-01-02T15:00:00+01:00')] } });
@@ -106,6 +110,12 @@ export const BalanceIncomplete: Story = {
 };
 export const BalanceCostsMore: Story = { name: 'Náklady na víc stránek', ...owned(balanceOf(), memoryRecords(spent, { hasMore: true })) };
 export const BalanceCostsFailed: Story = { name: 'Náklady se nenačetly', ...owned(balanceOf(), memoryRecords(null, { failure: networkFailure.message })) };
+
+const paying = (name: string, money: Job['money']): Story => storyOf(name, { ...settled, data: { ...floor, money } });
+
+export const Money = paying('Nabídka a zaplaceno', jobMoneyOf({ paid_hellers: 270_050 }));
+export const MoneyDeclined = paying('Nabídka odmítnutá, nic zaplaceno', jobMoneyOf({ quote: { address: 'quotes/1', payable_hellers: 1_254_600, state: 'declined' } }));
+export const MoneyNoQuote = paying('Zaplaceno bez odeslané nabídky', jobMoneyOf({ quote: null, paid_hellers: 480_000 }));
 
 const documentRow = { initial: null, origin: null, job: null, subtitle: null };
 export const DocumentHistory: Story = {

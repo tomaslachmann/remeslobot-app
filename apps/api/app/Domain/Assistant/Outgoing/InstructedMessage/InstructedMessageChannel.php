@@ -13,7 +13,7 @@ use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
 /**
  * Vlastní zpráva zákazníkovi z rozhovoru s řemeslníkem (`write_customer` v tahu řemeslníka, #1997): stejná kontrola
  * zahajované zprávy a stejné pokusy jako u Hlídače ({@see WatcherMessageChannel}, skládá se z něj), jen cesta po neúspěchu
- * je karta se zněním (`draft_customer_message`), protože s řemeslníkem Bára právě mluví. Tah chybou nekončí. Zálohu kanál nemá.
+ * je otázka řemeslníkovi, protože s ním Bára právě mluví (druhý nástroj zprávy není, #2064). Tah chybou nekončí. Zálohu kanál nemá.
  * Slova řemeslníka z tohoto tahu, na která zpráva odkáže, jsou v podkladech kontroly (`tradesman_said`, #1997 díl 2c).
  */
 final readonly class InstructedMessageChannel implements OutgoingChannel
@@ -21,10 +21,10 @@ final readonly class InstructedMessageChannel implements OutgoingChannel
     public const string NAME = 'instructed_message';
 
     /** TODO(#746): nový text pro model bez evalu. */
-    public const string INSTEAD = 'Když ten údaj umíš zjistit nástrojem, přečti si ho teď znovu a zprávu přepiš; jinak ji připrav na kartu se zněním (draft_customer_message), ať ji řemeslník schválí.';
+    public const string INSTEAD = 'Když ten údaj umíš zjistit nástrojem, přečti si ho teď znovu a zprávu přepiš; jinak se na něj zeptej řemeslníka.';
 
     /** TODO(#746): nový text pro model bez evalu. */
-    public const string NO_ATTEMPTS = 'Pokusy na vlastní zprávu zákazníkovi došly, nic neodešlo. Když to má zákazník dostat, připrav to na kartu se zněním (draft_customer_message), nebo řemeslníkovi řekni, že to neodešlo.';
+    public const string NO_ATTEMPTS = 'Pokusy na vlastní zprávu zákazníkovi došly, nic neodešlo. Řekni řemeslníkovi, že to neodešlo a proč.';
 
     /** Společný základ s Hlídačem: kontrola, počítání pokusů, podklady; jiné jsou jen texty po neúspěchu. */
     public function __construct(private WatcherMessageChannel $base) {}

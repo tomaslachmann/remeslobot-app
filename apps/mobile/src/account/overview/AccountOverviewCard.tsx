@@ -8,11 +8,12 @@ import { calendarDay, dateOf, longDate } from '@/time/calendar/calendarDates';
 import { colors, spacing, typography } from '@/ui/theme';
 import { accountTexts as texts } from '../accountTexts';
 import type { AccountOverview } from './useAccountOverview';
+import { forAssistant, useAssistant, type ByAssistant } from '@/ui/identity/assistant/assistantIdentity';
 
 type Props = { overview: AccountOverview };
 
 /** Stav firmy, jak ho ukáže odznak, a věta pod ním (`null` = bez věty). */
-type AccountState = { readonly badge: BadgeKindName; readonly sentence: string | null };
+type AccountState = { readonly badge: BadgeKindName; readonly sentence: string | ByAssistant | null };
 
 /** Úsporný režim a proč; neznámý důvod (novější server) řekne jen, co dostane zákazník. */
 const reduced = (reason: string | null): AccountState => ({ badge: 'accountReduced', sentence: (reason === null ? undefined : texts.reducedReasons[reason]) ?? texts.reducedUnknown });
@@ -37,6 +38,7 @@ const stateOf = ({ mode, mode_reason: reason, model_spend: { state } }: AccountO
 export function AccountOverviewCard({ overview }: Props) {
   const { plan, minutes, overage_cap: overageCap, payment } = overview;
   const state = stateOf(overview);
+  const assistant = useAssistant();
 
   return (
     <RowGroup>
@@ -47,10 +49,10 @@ export function AccountOverviewCard({ overview }: Props) {
           </Text>
           <Badge kind={state.badge} />
         </View>
-        {state.sentence === null ? null : <Text style={styles.note}>{state.sentence}</Text>}
+        {state.sentence === null ? null : <Text style={styles.note}>{forAssistant(state.sentence, assistant)}</Text>}
       </View>
       <ListRow title={texts.minutesIncluded(minutes.included)} />
-      <ListRow title={texts.overageCapTitle} subtitle={texts.overageCapNote} trailing={{ kind: 'value', text: amountOf(overageCap) }} />
+      <ListRow title={texts.overageCapTitle} subtitle={texts.overageCapNote(assistant)} trailing={{ kind: 'value', text: amountOf(overageCap) }} />
       {payment === null ? null : (
         <ListRow
           title={texts.paymentTitle}

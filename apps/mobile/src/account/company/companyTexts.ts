@@ -1,3 +1,5 @@
+import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
+
 /**
  * Texty oddílu Firma v Účtu (#1560, story #1556). Tykání. Oddíl je jen ke čtení; změna jde větou Báře.
  * Zdroje údajů „z registru“ a „řekl jsi“ a umístění oddílu jsou z ticketu a z rozhodnutí zakladatele
@@ -9,7 +11,7 @@ export const companyTexts = {
   loading: 'Načítám údaje firmy',
   /** Jedno tlačítko pro celý oddíl: otevře rozhovor s Bárou, kde se údaje a účty mění větou. */
   change: 'Změnit',
-  changeSpoken: 'Změnit údaje firmy a účty přes Báru',
+  changeSpoken: ({ forms }: Assistant) => `Změnit údaje firmy a účty přes ${forms.accusative}`,
 
   fields: { name: 'Jméno', ico: 'IČO', dic: 'DIČ', vat: 'DPH', address: 'Sídlo', registryEntry: 'Zápis' },
   vatPayer: 'Plátce DPH',
@@ -20,5 +22,5 @@ export const companyTexts = {
   accountsTitle: 'Bankovní účty',
   defaultAccount: 'výchozí',
   ibanOf: (iban: string) => `IBAN ${iban}`,
-  noAccounts: { title: 'Zatím nemáš žádný účet', message: 'Řekni Báře číslo účtu, na který ti mají zákazníci platit. Přidá ho, až to potvrdíš.' },
+  noAccounts: { title: 'Zatím nemáš žádný účet', message: ({ forms }: Assistant) => `Řekni ${forms.dative} číslo účtu, na který ti mají zákazníci platit. Přidá ho, až to potvrdíš.` },
 } as const;

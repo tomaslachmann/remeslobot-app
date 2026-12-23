@@ -3,17 +3,17 @@
 use Tests\Support\Arch\RegistryModules;
 
 /*
- * Tarify, období a režimy plateb jsou moduly v registrech (CLAUDE.md: varianty jako moduly). Jádro
+ * Tarify, období, režimy plateb a poskytovatelé plateb jsou moduly v registrech (CLAUDE.md: varianty jako moduly). Jádro
  * předplatného nezná jejich jména ani třídy; moduly zná jen service provider.
  */
 const SUBSCRIPTIONS_DIR = 'app/Domain/Subscriptions';
 
-const SUBSCRIPTIONS_REGISTRIES = ['Plans', 'Periods', 'Payments'];
+const SUBSCRIPTIONS_REGISTRIES = ['Plans', 'Periods', 'Payments', 'Gateways'];
 
 test('jádro předplatného nezná jména tarifů, období ani režimů plateb', function () {
     $names = RegistryModules::names(SUBSCRIPTIONS_DIR, SUBSCRIPTIONS_REGISTRIES);
 
-    expect($names)->toContain('assistant', 'month', 'year', 'pilot', 'live')
+    expect($names)->toContain('assistant', 'month', 'year', 'pilot', 'live', 'fake')
         ->and(RegistryModules::literalsInCore(SUBSCRIPTIONS_DIR, SUBSCRIPTIONS_REGISTRIES, $names))->toBe([]);
 });
 

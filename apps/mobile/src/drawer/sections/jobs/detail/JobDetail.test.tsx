@@ -10,6 +10,7 @@ import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, readableOf, renderNative, tap, textsOf, touchableOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
 import { provideServices } from '@/testSupport/servicesMock';
 import { balanceOf, costRow } from './balance/balanceFixtures';
+import { jobMoneyOf } from './money/jobMoneyFixtures';
 import { memoryRow } from '../../../records/memories/memoryFixtures';
 import type { RecordPage, RecordRow } from '../../../records/recordSource';
 import { JobDetailScreen } from './JobDetailScreen';
@@ -62,6 +63,7 @@ const floor: Job = {
   room_id: 'r-5',
   work_balance: null,
   money: null,
+  handover_protocol: null,
 };
 
 type Reply = { status: number; body?: unknown } | 'network';
@@ -132,6 +134,25 @@ it('„Do místnosti“ otevře místnost zákazníka zúženou na tuhle zakázk
   await tap(buttonNamed(screen, ROOM));
 
   expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: COMPANY, room: 'r-5', job: JOB } } }]);
+});
+
+it.each([
+  [false, 'Podepsat předávací protokol'],
+  [true, 'Předávací protokol'],
+])('zakázka s protokolem (podepsaný: %s) má tlačítko „%s“, které protokol otevře; jen jednou', async (signed, label) => {
+  const { screen } = await showing({ ...floor, handover_protocol: { id: 'h-1', signed } });
+
+  await tap(buttonNamed(screen, label));
+  await tap(buttonNamed(screen, label));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/drawer/handover-protocols/[protocol]', params: { company: COMPANY, protocol: 'h-1' } } }]);
+});
+
+it('zakázka bez protokolu tlačítko na protokol nemá', async () => {
+  const { screen } = await showing(floor);
+
+  expect(buttonNamed(screen, 'Podepsat předávací protokol')).toBeUndefined();
+  expect(buttonNamed(screen, 'Předávací protokol')).toBeUndefined();
 });
 
 const stepButtons = ({ screen }: Shown) => touchableOf(screen).filter((node) => node.props.accessibilityRole === 'button' && String(node.props.accessibilityLabel).startsWith('Návštěva'));
@@ -423,4 +444,14 @@ it('zakázka bez faktury a bez nákladů neříká nic o mínusu nákladů', asy
 
   expect(spoken(shown)).toContain(`Zbývá na práci, 0${NBSP}Kč, Zatím žádné náklady.`);
   expect(textsOf(shown.screen).join(' ')).not.toContain('mínus');
+});
+
+it('vlastník vidí hned pod hlavičkou „Nabídka“ a „Zaplaceno“ ze serveru; kdo peníze nevidí (`money` chybí), dlaždice nemá', async () => {
+  const owner = await showing({ ...floor, money: jobMoneyOf({ paid_hellers: 270_050 }) });
+  const member = await showing(floor);
+
+  expect(textsOf(owner.screen).slice(4, 11)).toEqual(['Jana Horáková · Na Ořechovce 14', 'Nabídka', `12${NBSP}546${NBSP}Kč`, 'Odeslána', 'Zaplaceno', `2${NBSP}700,50${NBSP}Kč`, 'Kroky']);
+  expect(spoken(owner).slice(0, 3)).toEqual(['Probíhá, od 29. 10.', `Nabídka, 12${NBSP}546${NBSP}Kč, Odeslána`, `Zaplaceno, 2${NBSP}700,50${NBSP}Kč`]);
+  expect(textsOf(member.screen)).not.toContain('Zaplaceno');
+  expect(textsOf(member.screen)).not.toContain('Nabídka');
 });

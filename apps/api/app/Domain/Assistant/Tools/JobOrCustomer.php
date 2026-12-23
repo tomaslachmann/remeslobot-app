@@ -37,7 +37,8 @@ final class JobOrCustomer
 
             return $jobId === null ? ToolOutcome::error($noJob) : Job::query()->findOrFail($jobId);
         }
-        if (! self::namesPerson($call)) {
+        $named = array_filter([$call->input['name'] ?? null, $call->input['person_id'] ?? null], fn (mixed $given) => is_string($given) && trim($given) !== '');
+        if ($named === []) {
             return ToolOutcome::error($noJob);
         }
         [$person, $candidates] = PersonTargets::certain($call, self::CANDIDATES);
@@ -52,20 +53,14 @@ final class JobOrCustomer
      */
     public static function customerOf(ToolCall $call, AssistantTurn $turn): ?string
     {
-        $given = $call->input['job_id'] ?? null;
-        if (is_string($given) && trim($given) !== '') {
-            return JobPerson::ofJob($call, $turn);
-        }
+        return CompanyContext::run($turn->companyId, function () use ($call, $turn): ?string {
+            $target = self::of($call, $turn, $call->name, '', '');
+            if ($target instanceof ToolOutcome) {
+                return null;
+            }
 
-        return self::namesPerson($call)
-            ? CompanyContext::run($turn->companyId, fn (): ?string => PersonTargets::certain($call, self::CANDIDATES)[0]?->id)
-            : null;
-    }
-
-    /** Nese volání jméno nebo `person_id`? */
-    private static function namesPerson(ToolCall $call): bool
-    {
-        return array_filter([$call->input['name'] ?? null, $call->input['person_id'] ?? null], fn (mixed $given) => is_string($given) && trim($given) !== '') !== [];
+            return $target instanceof Job ? $target->customer_person_id : $target->id;
+        });
     }
 
     /**

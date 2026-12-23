@@ -309,8 +309,8 @@ function argumentPaths(array $schema, string $prefix = ''): array
 
 /**
  * Nástroje dokladů (#1904) a dokumentu (#2286) bez zakázky: režim řemeslníka nebo Hlídač (zápis platby z odpovědi na kartu, #2057), místnost žádná.
- * Zákazníkem je vlastník dokladů ověřený kódem ve firmě tahu, zakázka z `job_id`, nebo bez ní člověk z `person_id`; strop dohod
- * tak platí pro zákazníka dokladu.
+ * Zákazníkem je vlastník dokladů ověřený kódem ve firmě tahu, zakázka z `job_id`, nebo bez ní člověk z `person_id`
+ * (`draft_paper` i jistě určený člověk z `name`); strop dohod tak platí pro zákazníka dokladu.
  */
 const DOCUMENT_OWNER_TOOLS = ['draft_paper', 'propose_credit_note', 'record_payment', 'record_payment_on_answer'];
 

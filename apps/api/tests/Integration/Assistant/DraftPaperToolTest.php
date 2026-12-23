@@ -52,6 +52,7 @@ use Tests\Support\People;
  * | blok jen s ID, které dokument nemá | odmítnuto s důvodem o ID |
  * | „Udělej smlouvu jako u Nováka“ | Bára si dřívější dokument přečte přes `get_record` a napíše nový |
  * | chybí obsah, není jasné komu, víc Nováků | nic nevznikne, Bára se zeptá |
+ * | po doptání `person_id` jednoho z nich | dokument vznikne jen u něj |
  * | fotka jiného zákazníka | odmítnuto s ID fotky |
  * | neznámý, zahozený a cizí dokument, zakázka cizí firmy | odmítnuto, nic se nezmění |
  * | obnovený tah / souběžná změna | nic znovu, totéž / CONFLICT |
@@ -221,6 +222,21 @@ it('bez obsahu, bez zákazníka nebo s víc Nováky nic nevznikne a Bára ví, n
         ->and($candidates)->toEndWith(DraftPaperTool::AFTER_CANDIDATES)
         ->and(paperBody($candidates)['candidates'])->toHaveCount(2)
         ->and(($this->versions)())->toBe([]);
+});
+
+it('po doptání mezi dvěma Nováky pošle Bára person_id a dokument vznikne jen u toho, kterého řemeslník myslí', function () {
+    People::create($this->scene->company, 'Jan Novák', '+420602555333');
+    $warranty = ['title' => 'Záruční list', 'blocks' => $this->blocks];
+
+    [[$candidates], [$text, $error]] = ReplyTurns::results(paperTurn($this->scene, 'Napiš záruční list Novákovi, tomu s číslem 602 555 111.',
+        ['name' => 'Jan Novák', ...$warranty],
+        ['person_id' => "people/{$this->novak}", ...$warranty],
+    ));
+
+    expect(paperBody($candidates)['candidates'])->toHaveCount(2)
+        ->and($error)->toBeFalse()
+        ->and($text)->toEndWith(DraftPaperTool::DRAFTED)
+        ->and(($this->in)(fn () => Paper::query()->sole())->only(['job_id', 'person_id']))->toBe(['job_id' => null, 'person_id' => $this->novak]);
 });
 
 it('fotka jiného zákazníka se odmítne i s jejím ID, ať ji Bára může vynechat', function () {

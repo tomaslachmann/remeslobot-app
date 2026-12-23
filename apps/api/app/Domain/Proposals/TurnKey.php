@@ -105,6 +105,12 @@ final class TurnKey
         return self::ofTurn($turnId).'handoff';
     }
 
+    /** Oznámení řemeslníkovi, že tah čeká na model, který neodpovídá (#83). Jedno na tah. */
+    public static function outage(string $turnId): string
+    {
+        return self::ofTurn($turnId).'outage';
+    }
+
     /** Poslední pojistka: předání v jednoduchém tvaru, když se to plné založit nepovedlo. */
     public static function lastResort(string $turnId): string
     {

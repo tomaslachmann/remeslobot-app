@@ -14,7 +14,7 @@ enum EndReason: string
     case Unconfirmed = 'unconfirmed';
     /** Strana, na kterou termín čekal, ho odmítla. */
     case Declined = 'declined';
-    /** Řemeslník termín čekající na zákazníka uvolnil. */
+    /** Strana řemeslníka termín čekající na zákazníka uvolnila: on sám, nebo po lhůtě parťák podle dohody (#231). */
     case Released = 'released';
     /** Zákazník stáhl vlastní čekající žádost (rozhodnutí zakladatele k review #185, otázka 3). */
     case Withdrawn = 'withdrawn';

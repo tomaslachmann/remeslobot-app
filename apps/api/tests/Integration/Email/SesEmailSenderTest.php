@@ -4,6 +4,7 @@ use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\Ses\SesEmailSender;
 use App\Domain\Email\EmailAttachment;
+use App\Domain\Email\EmailImage;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Email\Ses\Status\SesEvent;
 use App\Domain\Rooms\Channels\DispatchResult;
@@ -37,6 +38,7 @@ use Tests\Support\Rooms;
  * | SES přijme (200 s MessageId) | `sent`, poskytovatel `ses`, ID zprávy SES; tělo s konfigurační sadou, štítky `SesEvent::tags()` a předmětem |
  * | e-mail s přílohou (#2036) | `Simple.Attachments`: obsah v base64, jméno, typ, příloha (ne vložená); bez přílohy pole chybí |
  * | e-mail s přílohou odmítnutý 4xx | táž zpráva jednou znovu bez přílohy, varování v logu; 5xx a 429 nic znovu |
+ * | obrázek v těle (#1595) | tělo HTML vedle textu, obrázek jako vložená příloha (`INLINE`, `ContentId`); odmítnutá zpráva odejde znovu jen jako text |
  * | odmítnutí 4xx | `failed` s kódem důvodu podle kódu chyby SES, jinak podle stavu |
  * | 429, 5xx, 200 bez MessageId | `unknown`, jeden požadavek, nic znovu |
  * | výpadek spojení nebo časový strop (i během těla odpovědi 200), tělo 200 není JSON | `unknown`, bez výjimky |
@@ -147,6 +149,42 @@ it('příloha (#2036): v jednoduché zprávě jako `Attachments` s obsahem v bas
         ]]);
 });
 
+it('obrázek v těle (#1595): tělo HTML vedle textu a obrázek jako vložená příloha s ContentId', function () {
+    $requests = new ArrayObject;
+    sesSenderConfigure(sesSenderHttp([new JsonMockResponse(['MessageId' => '0107019abc-ses'])], $requests));
+    $qr = new EmailImage('invoice_issued', 'QR platba.png', "\x89PNG\x00\xFF", 'QR platba');
+
+    $result = app(SesEmailSender::class)->send(new EmailMessage((string) Str::uuid7(), SES_SENDER_FROM, SES_SENDER_TO, 'Faktura 2026000001', "Posílám fakturu.\nOdkaz", 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:2', [], [$qr]));
+
+    expect($result)->status->toBe(OutboundStatus::Sent)
+        ->and($requests[0]['body']['Content']['Simple']['Body'])->toEqual([
+            'Text' => ['Data' => "Posílám fakturu.\nOdkaz", 'Charset' => 'UTF-8'],
+            'Html' => ['Data' => "<p>Posílám fakturu.<br>\nOdkaz</p><p><img src=\"cid:invoice_issued\" alt=\"QR platba\" width=\"220\"></p>", 'Charset' => 'UTF-8'],
+        ])
+        ->and($requests[0]['body']['Content']['Simple']['Attachments'])->toEqual([[
+            'RawContent' => base64_encode("\x89PNG\x00\xFF"),
+            'ContentDisposition' => 'INLINE',
+            'FileName' => 'QR platba.png',
+            'ContentId' => 'invoice_issued',
+            'ContentTransferEncoding' => 'BASE64',
+            'ContentType' => 'image/png',
+        ]]);
+});
+
+it('SES odmítne e-mail s obrázkem (4xx): táž zpráva odejde jednou znovu jen jako text', function () {
+    $requests = new ArrayObject;
+    sesSenderConfigure(sesSenderHttp([sesSenderError(400, 'BadRequestException'), new JsonMockResponse(['MessageId' => '0107019abc-ses'])], $requests));
+    $qr = new EmailImage('invoice_issued', 'QR platba.png', 'png', 'QR platba');
+
+    $result = app(SesEmailSender::class)->send(new EmailMessage((string) Str::uuid7(), SES_SENDER_FROM, SES_SENDER_TO, 'Faktura', 'Text s odkazem', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:2', [], [$qr]));
+
+    expect($result)->status->toBe(OutboundStatus::Sent)->providerMessageId->toBe('0107019abc-ses')
+        ->and($requests)->toHaveCount(2)
+        ->and($requests[0]['body']['Content']['Simple']['Body'])->toHaveKey('Html')
+        ->and($requests[1]['body']['Content']['Simple'])->not->toHaveKey('Attachments')
+        ->and($requests[1]['body']['Content']['Simple']['Body'])->toBe(['Text' => ['Data' => 'Text s odkazem', 'Charset' => 'UTF-8']]);
+});
+
 it('SES odmítne e-mail s přílohou (4xx): táž zpráva odejde jednou znovu bez přílohy, v logu varování', function () {
     $requests = new ArrayObject;
     sesSenderConfigure(sesSenderHttp([sesSenderError(400, 'BadRequestException'), new JsonMockResponse(['MessageId' => '0107019abc-ses'])], $requests));
@@ -160,7 +198,7 @@ it('SES odmítne e-mail s přílohou (4xx): táž zpráva odejde jednou znovu be
         ->and($requests[0]['body']['Content']['Simple'])->toHaveKey('Attachments')
         ->and($requests[1]['body']['Content']['Simple'])->not->toHaveKey('Attachments')
         ->and($requests[1]['body']['Content']['Simple']['Body']['Text']['Data'])->toBe('Text s odkazem')
-        ->and(implode("\n", $logged->getArrayCopy()))->toContain('odchází znovu bez ní');
+        ->and(implode("\n", $logged->getArrayCopy()))->toContain('odchází znovu jen jako text');
 });
 
 it('e-mail s přílohou, výsledek se neví (5xx, 429): znovu se nic neposílá', function (int $status) {

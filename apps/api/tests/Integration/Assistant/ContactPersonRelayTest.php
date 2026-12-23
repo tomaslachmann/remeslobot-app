@@ -4,9 +4,11 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
+use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanSaid;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
@@ -72,6 +74,7 @@ use Tests\Support\Rules;
  * | historie, slib a „už mu to odešlo“ | zpráva jí se zákazníkovi nepočítá |
  * | řemeslník odpoví přímo na kartě s otázkou | dozví se, kdo to nedostal a co dál |
  * | podklady kontroly zprávy pro ni | jen její zprávy a co dostala ona |
+ * | slova z Novákovy místnosti, zpráva jí | kontrola ví, že jsou i pro ni (`is_recipient`); z místnosti jiného zákazníka ne |
  * | čekající zpráva jednoho | druhého nezastaví, téhož ano |
  * | nedoručená zpráva jednoho | druhému nejde, jemu jinudy ano |
  * | psala, ale je kontaktem i jiného zákazníka | její vlastní místnost |
@@ -420,6 +423,19 @@ it('podklady kontroly zprávy pro ni jsou jen její: ani zpráva zákazníka, an
     expect(array_column($checked['customer_said'], 'body'))->toBe(['Kdy přijedete?'])
         ->and($checked['assistant_said'])->toHaveCount(1)
         ->and($checked['assistant_said'][0]['body'])->toEndWith(ReplyTurns::HANDOFF_TEXT);
+});
+
+it('slova z místnosti zákazníka jsou i pro jeho kontaktní osobu, z místnosti jiného zákazníka ne', function () {
+    Rules::messagesDefault($this->company);
+    ($this->handoff)();
+    People::create($this->company, 'Karel Dvořák', '+420777555111');
+    ($this->ask)([], 'Řekni mu, že to bude 5 000.', (string) Rooms::sms($this->company, '+420777555111', 'Kolik to bude?')->roomId);
+
+    ($this->ask)([($this->write)()], room: $this->room);
+    $said = array_values(array_filter(($this->checked)()[0]['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_SAID));
+
+    expect(array_map(fn (array $fact): array => [$fact['content']['said'], $fact['content'][TradesmanSaid::CUSTOMER]['is_recipient']], $said))
+        ->toBe([['Řekni mu, že to bude 5 000.', false], [RELAY_SAID, true]]);
 });
 
 it('čekající zpráva zastaví další jen témuž příjemci', function (string $first, string $second) {

@@ -35,6 +35,18 @@ final readonly class RoomResponses
     }
 
     /**
+     * Napsal řemeslník zákazníkovi po jeho zprávě `$inputId` sám ({@see MessageOrigins::tradesmanWritten()})? Jeho
+     * zpráva se k žádné příchozí neváže, píše do místnosti. Odpověď parťáka, ani schválená z karty, se nepočítá:
+     * ta kryje jen zprávu, na kterou míří ({@see respondedTo()}), a po `$inputId` mohla odejít k jiné, starší (#83).
+     */
+    public function tradesmanWroteAfter(string $roomId, string $inputId): bool
+    {
+        return RoomMessage::kept()->whereIn('room_id', RoomRedirect::merged($roomId))->whereIn('initiated_by', $this->origins->tradesmanWritten())
+            ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$inputId])
+            ->exists();
+    }
+
+    /**
      * Čeká zákazník od poslední zprávy se šablonou `$template` pořád na odpověď? Má ji a po ní mu nepřišla zpráva,
      * která zprávy zákazníka kryje ({@see MessageOrigins::answering()}: odpověď, i schválená z karty, nebo zpráva
      * řemeslníka). Šablona předání ani „ověřím a ozvu se“ odpovědí nejsou (#529). Ptá se za autora vstupu `$inputId` (`null` =

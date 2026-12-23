@@ -6,6 +6,7 @@ import { idleQuestion } from '../../search/ask/idleQuestion';
 import { DrawerSectionView } from '../../section/DrawerSectionScreen';
 import type { DrawerSectionModule } from '../drawerSection';
 import { StepEntryView } from './row/StepEntry';
+import type { SilentDay } from './silence/useSilentDays';
 import { StepLogList } from './StepLogContent';
 import { stepLogSection } from './stepLogSection';
 import type { DrawerStep, LoggedStep } from './useSteps';
@@ -72,12 +73,13 @@ const settlements: (components['schemas']['SettlementOutcome'] | null)[] = [null
 
 const settled = { count: null, loading: false, failure: null, retry: noop, hasMore: false, moreFailed: false, loadMore: noop } satisfies Partial<RecordsState<LoggedStep>>;
 
-const sectionOf = (records: RecordsState<LoggedStep>, failure: string | null = null, reader: ReaderGender = null): DrawerSectionModule => ({
+const sectionOf = (records: RecordsState<LoggedStep>, failure: string | null = null, reader: ReaderGender = null, silent: readonly SilentDay[] = []): DrawerSectionModule => ({
   ...stepLogSection,
   Content: function StoryContent() {
     return (
       <StepLogList
         records={records}
+        silent={silent}
         today="2026-11-09"
         entry={(shown) => <StepEntryView key={shown.id} step={shown} reader={reader} onOpen={noop} failure={failure} {...(shown.message?.undo_until ? { onUndo: noop } : {})} />}
       />
@@ -159,6 +161,17 @@ export const Costs = storyOf('Náklady', [
 ]);
 export const UndoRefused = storyOf('Vrácení neprošlo', [reply('14:40', { status: 'dispatching' })], {}, 'Už je na cestě k zákazníkovi, vrátit ji nejde.');
 export const Unknown = storyOf('Neznámý druh a příkaz', [{ ...step('10:00', { command: 'brand_new_command', customer: { ...horakova, name_forms: null } }), kind: 'thought' } as unknown as LoggedStep]);
+const silentDecision = { id: 'd-1', at: '2026-11-09T11:00:00+01:00', kind: 'silent', reason: 'waiting_for_customer', note: null, revisit_at: null, subject_type: 'room', subject_id: 'room-1', room_id: 'room-1', customer: horakova };
+const silence: SilentDay[] = [
+  { date: '2026-11-09', considered: 3, silent: 2, decisions: [{ ...silentDecision, id: 'd-2', at: '2026-11-09T18:30:00+01:00', kind: 'revisit', reason: 'outside_hours', revisit_at: '2026-11-10T09:00:00+01:00' }, silentDecision] },
+  { date: '2026-11-07', considered: 1, silent: 1, decisions: [{ ...silentDecision, id: 'd-3', at: '2026-11-07T10:00:00+01:00', reason: 'nothing_new', subject_type: 'company', room_id: undefined, customer: undefined }] },
+];
+const thought = { cues: [{ kind: 'event', due_at: '2026-11-09T15:00:00+01:00', event: null }], agreement: { id: 'v-1', rule_id: 'r-1', sentence: 'Nabídky urguj po pěti dnech.' }, decision: null };
+/** Proč se Bára ozvala a neozvala (#197): krok z myšlení s podnětem a dohodou, mlčení složené za den. */
+export const Thinking: Story = {
+  name: 'Proč se ozvala a mlčela',
+  args: { section: sectionOf({ ...settled, rows: [{ ...design[2], thinking: thought }, ...design.slice(3)] }, null, null, silence) },
+};
 export const More = storyOf('S další stránkou', design.slice(0, 2), { hasMore: true });
 export const Empty = storyOf('Bez kroků', []);
 export const Loading = storyOf('Načítá', null, { loading: true });

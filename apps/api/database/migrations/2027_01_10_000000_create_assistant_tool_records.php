@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
  * Paměť nástrojů (CONTEXT: Paměť nástrojů, #1660, dodatek ADR 0040): čistý text výsledků nástrojů tahu, který
  * další tah téhož režimu nad týmž subjektem dostane jako data. Technický log mimo `Actions::run` (ADR 0035):
  * zapisuje ho tah spojením logu a chrání RLS jako `assistant_turn_steps`. Obsahuje osobní údaje, proto krátká
- * retence 14 dní (`retain_until` dává databáze), zaniká s tahem i s firmou. „Zapomeň“ (#1663) a výmaz člověka (TODO(#296))
+ * retence 14 dní (`retain_until` dává databáze), zaniká s tahem i s firmou. „Zapomeň“ (#1663) a výmaz člověka (#298)
  * smažou paměť nástrojů celé firmy (retenční role, `ToolMemoryErasure`).
  */
 return new class extends Migration

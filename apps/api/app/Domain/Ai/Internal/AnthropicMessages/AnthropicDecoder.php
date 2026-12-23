@@ -23,6 +23,9 @@ use stdClass;
  */
 final class AnthropicDecoder implements Decoder
 {
+    /** Druhy chyby (`error.type`), po kterých totéž volání později projít může: výpadek, ne odmítnutý request (#83). */
+    private const array OUTAGES = ['overloaded_error', 'api_error', 'rate_limit_error', 'timeout_error'];
+
     /** Delty, které se připojí k textovému poli neprůhledného bloku: typ delty => pole. */
     private const array APPENDED = [
         'text_delta' => 'text',
@@ -75,10 +78,21 @@ final class AnthropicDecoder implements Decoder
             'content_block_delta' => $this->delta(JsonFields::int($data, 'index'), JsonFields::object($data, 'delta')),
             'content_block_stop' => $this->stop(JsonFields::int($data, 'index')),
             'message_delta' => $this->messageDelta($data),
-            'error' => throw ModelFailed::because(JsonFields::string(JsonFields::object($data, 'error'), 'message')),
+            'error' => throw self::failure(JsonFields::object($data, 'error')),
             // ping, message_stop a události, které API přidá později
             default => null,
         };
+    }
+
+    /**
+     * Chyba ohlášená uvnitř streamu. Přetížení, chyba serveru, limit a timeout poskytovatele jsou výpadek (#83):
+     * totéž volání později projít může, stejně jako po stavu 5xx nebo 429 před streamem.
+     */
+    private static function failure(stdClass $error): ModelFailed
+    {
+        $message = JsonFields::string($error, 'message');
+
+        return in_array(JsonFields::optionalString($error, 'type'), self::OUTAGES, true) ? ModelFailed::unavailable($message) : ModelFailed::because($message);
     }
 
     public function finish(): Reply

@@ -2224,7 +2224,13 @@ export interface components {
          *     zařízení; podepsanou zprávu popisuje `packages/contracts/signatures/proposal-answer.json`.
          */
         AnswerRequest: {
-            /** @description Odpověď přesně v tvaru volby z výpisu, třeba `{"decision": "approve"}`. */
+            /**
+             * @description Odpověď přesně v tvaru volby z výpisu, třeba `{"decision": "approve"}`.
+             *     Volba s `allow` (`{"decision": "approve", "allow": {"area": "appointments", "for": "customer"}}`) je „příště se
+             *     neptat“: kartu potvrdí a v téže transakci zapíše dohodu, že Bára v celé oblasti `area` jedná sama a dá vědět,
+             *     u zákazníka karty (`customer`), nebo u všech (`everyone`). Nabízí ji jen výpis (`answer_options`); jinak je
+             *     `allow_not_offered` a nezapíše se nic, ani odpověď.
+             */
             answer: components["schemas"]["JsonObject"];
             /** @description Otisk obsahu návrhu, který řemeslník viděl (SHA-256 kanonického JSON, malá hex). */
             payload_hash?: string;
@@ -3286,6 +3292,15 @@ export interface components {
             previous_period?: {
                 starts_at: string;
                 ends_at: string;
+            };
+            /**
+             * @description Co řemeslník s potvrzením karty povolil („příště se neptat“, #488): oblast samostatnosti `area` a `for`, pro koho
+             *     (`customer` zákazník karty, `everyone` všichni). Chybí u kroku bez povolení.
+             */
+            allowed?: {
+                area: string;
+                /** @enum {string} */
+                for: "customer" | "everyone";
             };
             /**
              * @description Náklad, kterého se krok týká (`cost_recorded`, `cost_cancelled`… #1546): `id` nákladu a `text` „částka, popis,

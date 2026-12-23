@@ -16,6 +16,7 @@ use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Commands\OffersMorning;
 use App\Domain\Proposals\Commands\RoutesMessage;
 use App\Domain\Proposals\Proposal;
@@ -75,7 +76,7 @@ use Carbon\CarbonImmutable;
  * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde
  * i když zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, LabelsKind, OffersMorning, RoutesMessage
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -165,7 +166,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
-        $turnId = $this->turnOf($command->proposalId);
+        $turnId = Proposal::query()->find($command->proposalId)?->turn_id;
         $origin = $this->replyRoute->origin($turnId, InitiatedBy::from($input['initiated_by']), $input['reply_to_input_id']);
         $delivery = $content->delivery($command, $input['reply']);
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
@@ -260,6 +261,15 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         return $facts;
     }
 
+    /** „Příště se neptat“ říká obsah odpovědi (#488). */
+    public function offeredAutonomy(array $input): ?array
+    {
+        /** @var array{reply: array<string, mixed>} $input ověřený vstup */
+        $content = self::content($input);
+
+        return $content instanceof OffersAutonomy ? $content->offeredAutonomy($input['reply']) : null;
+    }
+
     /** Napsaný text odpovědi (`message_if_approved`, #1990); odpověď šablonou ani poškozený vstup text nemají. */
     public function messageText(array $input): ?string
     {
@@ -286,13 +296,5 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $content = $input['content'] ?? self::WRITTEN;
 
         return app(ReplyContents::class)->get(is_string($content) ? $content : self::WRITTEN);
-    }
-
-    /** Tah, který návrh `$proposalId` založil, nebo `null`. */
-    private function turnOf(string $proposalId): ?string
-    {
-        $turnId = Proposal::query()->whereKey($proposalId)->value('turn_id');
-
-        return is_string($turnId) ? $turnId : null;
     }
 }

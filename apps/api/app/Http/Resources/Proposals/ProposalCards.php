@@ -2,15 +2,18 @@
 
 namespace App\Http\Resources\Proposals;
 
+use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\AppointmentJob;
 use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
+use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\OpenProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\CarriesEnquiryType;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Support\Memo\ScopedMemo;
 
 /**
  * Kam by se jelo, na kartě, kde řemeslník rozhoduje (#867, rozhodnutí zakladatele 9. 11. 2026):
@@ -24,15 +27,18 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * Fakta ze záznamů (kdo a kontakt v `customer`, adresa, termín v `appointments`) a pod nimi zápis poptávky jsou vždy
  * podle dnešního stavu, takže se karta doplňuje na místě.
  *
+ * Souhlas nabídne i s volbou „příště se neptat“ ({@see CardAllowances}, #488), jen tady: Bára ji ve své složce nemá.
+ *
  * Skládá se až tady, ve výpisu pro aplikaci: {@see Proposals::waiting()} čte i kontext tahu a svět
  * evalů, které adresu nepotřebují a dotaz na zakázky by platily zbytečně. Pro celý výpis nejvýš
- * čtyři dotazy: zakázky termínů, poptávky zákazníků, zakázky karet poptávky a zápisy poptávek.
+ * pět dotazů: zákazníci a zakázky termínů, poptávky zákazníků, zakázky karet poptávky a zápisy poptávek; k tomu dohody
+ * o samostatnosti jednou na zákazníka karty s volbou.
  *
  * TODO(#596): po zavedení rolí omezit i `job_sites`; člen vidí jen své zakázky.
  */
 final readonly class ProposalCards
 {
-    public function __construct(private JobLookup $jobs, private ProposalTypes $types, private MessageRecipients $recipients) {}
+    public function __construct(private JobLookup $jobs, private ProposalTypes $types, private MessageRecipients $recipients, private CardAllowances $allowances) {}
 
     /**
      * @param  list<OpenProposal>  $proposals
@@ -40,6 +46,11 @@ final readonly class ProposalCards
      */
     public function of(array $proposals): array
     {
+        $proposals = ScopedMemo::run(function () use ($proposals): array {
+            AppointmentCustomer::preload(array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals)))));
+
+            return array_map($this->allowing(...), $proposals);
+        });
         $appointmentIds = [];
         $customerIds = [];
         foreach ($proposals as $open) {
@@ -67,6 +78,12 @@ final readonly class ProposalCards
             $companyBriefs[$carried[$open->proposal->id]->id ?? ''] ?? null,
             $recipients[$open->proposal->id] ?? null,
         ), $proposals);
+    }
+
+    /** Karta s volbami „příště se neptat“ mezi odpověďmi; `customer` je zákazník, u kterého karta čeká. */
+    private function allowing(OpenProposal $open): OpenProposal
+    {
+        return new OpenProposal($open->proposal, $this->allowances->extend($open->proposal, $open->options, $open->customer?->id), $open->appointments, $open->customerMessage, $open->roomId, $open->customer);
     }
 
     /**

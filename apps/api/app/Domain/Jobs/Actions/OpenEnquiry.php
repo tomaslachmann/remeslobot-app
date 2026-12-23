@@ -37,6 +37,8 @@ use App\Support\Database\TransactionLock;
  * cesta tahu, ne akce); hlídá to tahle akce, takže platí pro každý nástroj, který poptávku zakládá. Poptávky
  * z rozhovoru jsou zakázky zákazníka se zdrojem z kanálu ({@see JobSources}), ruční zakázky řemeslníka se nepočítají.
  * Souběžná založení pro téhož zákazníka (dvě místnosti) jdou za sebou pod zámkem zákazníka.
+ *
+ * Název ve vstupu příkazu po výmazu člověka rediguje `JobsErasureStep` (#1570, ADR 0040).
  */
 final readonly class OpenEnquiry implements Action, ConcernsCustomer, Free, PersonalInput
 {

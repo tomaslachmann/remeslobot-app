@@ -124,9 +124,9 @@ it('krok z myšlení podle dohody nese podnět s typem události, dohodu s věto
 
     $thinking = thinkingRow($this, $step)['thinking'];
 
-    expect($thinking['cues'])->toBe([['kind' => 'event', 'due_at' => '2026-11-09T09:00:00.000000Z', 'event' => $event->type]])
+    expect($thinking['cues'])->toBe([['kind' => 'event', 'due_at' => '2026-11-09T10:00:00+01:00', 'event' => $event->type]])
         ->and($thinking['agreement'])->toBe(['id' => $version, 'rule_id' => Rules::version($this->firm, $version)->rule_id, 'sentence' => 'Nabídky urguj po pěti dnech.'])
-        ->and($thinking['decision'])->toBe(['at' => '2026-11-09T09:00:00.000000Z', 'kind' => 'acted', 'reason' => 'other', 'note' => null, 'revisit_at' => null]);
+        ->and($thinking['decision'])->toBe(['at' => '2026-11-09T10:00:00+01:00', 'kind' => 'acted', 'reason' => 'other', 'note' => null, 'revisit_at' => null]);
 });
 
 it('krok z myšlení bez dohody, než tah rozhodne, nese jen podněty; podnět bez události typ události nemá', function () {
@@ -135,7 +135,7 @@ it('krok z myšlení bez dohody, než tah rozhodne, nese jen podněty; podnět b
     [$step] = thinkingStep($this, $turn);
 
     expect(thinkingRow($this, $step)['thinking'])->toBe([
-        'cues' => [['kind' => 'timer', 'due_at' => '2026-11-09T09:00:00.000000Z', 'event' => null]],
+        'cues' => [['kind' => 'timer', 'due_at' => '2026-11-09T10:00:00+01:00', 'event' => null]],
         'agreement' => null,
         'decision' => null,
     ]);
@@ -168,9 +168,9 @@ it('mlčení je složené za den: kolikrát zvažovala, kolikrát mlčela, a roz
         ->and($response->json('next_cursor'))->toBeNull()
         ->and(array_diff_key($day, ['decisions' => true]))->toBe(['date' => '2026-11-09', 'considered' => 4, 'silent' => 3])
         ->and(array_map(fn (array $decision) => array_diff_key($decision, ['id' => true, 'customer' => true]), $day['decisions']))->toBe([
-            ['at' => '2026-11-09T22:30:00.000000Z', 'kind' => 'revisit', 'reason' => 'outside_hours', 'note' => null, 'revisit_at' => '2026-11-10T08:00:00.000000Z', 'subject_type' => 'company', 'subject_id' => $this->firm->id],
-            ['at' => '2026-11-09T11:00:00.000000Z', 'kind' => 'silent', 'reason' => 'nothing_new', 'note' => null, 'revisit_at' => null, 'subject_type' => 'job', 'subject_id' => $job, 'room_id' => $this->room],
-            ['at' => '2026-11-09T10:00:00.000000Z', 'kind' => 'silent', 'reason' => 'waiting_for_customer', 'note' => null, 'revisit_at' => null, 'subject_type' => 'room', 'subject_id' => $this->room, 'room_id' => $this->room],
+            ['at' => '2026-11-09T23:30:00+01:00', 'kind' => 'revisit', 'reason' => 'outside_hours', 'note' => null, 'revisit_at' => '2026-11-10T09:00:00+01:00', 'subject_type' => 'company', 'subject_id' => $this->firm->id],
+            ['at' => '2026-11-09T12:00:00+01:00', 'kind' => 'silent', 'reason' => 'nothing_new', 'note' => null, 'revisit_at' => null, 'subject_type' => 'job', 'subject_id' => $job, 'room_id' => $this->room],
+            ['at' => '2026-11-09T11:00:00+01:00', 'kind' => 'silent', 'reason' => 'waiting_for_customer', 'note' => null, 'revisit_at' => null, 'subject_type' => 'room', 'subject_id' => $this->room, 'room_id' => $this->room],
         ])
         ->and($day['decisions'][0])->not->toHaveKey('customer')
         ->and(array_intersect_key($day['decisions'][1]['customer'], $person))->toBe($person)

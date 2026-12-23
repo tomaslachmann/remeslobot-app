@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Drawer;
 
 use App\Domain\Assistant\Thinking\ThinkingLog;
+use App\Domain\Company\Company;
 use App\Domain\People\Person;
 use App\Http\Resources\Rooms\RoomResource;
 use Illuminate\Http\Request;
@@ -26,11 +27,11 @@ final class DrawerSilentDecisionResource extends JsonResource
         $decision = $this->resource['decision'];
         $room = $this->resource['room'];
         $customer = $room['customer'] ?? null;
-        $fields = self::decision($decision);
+        $fields = self::decision($decision, Company::current()->timezone->name);
 
         return [
             'id' => $decision['id'],
-            /** Kdy rozhodla (ISO 8601, UTC). */
+            /** Kdy rozhodla (ISO 8601 v pásmu firmy, jako `at` kroku). */
             'at' => $fields['at'],
             /** `silent` (mlčí) nebo `revisit` (podívá se znovu). */
             'kind' => $fields['kind'],
@@ -39,7 +40,7 @@ final class DrawerSilentDecisionResource extends JsonResource
             /** @var string|null */
             'note' => $fields['note'],
             /**
-             * U `revisit` okamžik, kdy se Bára podívá znovu (ISO 8601, UTC); jinak `null`.
+             * U `revisit` okamžik, kdy se Bára podívá znovu (ISO 8601 v pásmu firmy); jinak `null`.
              *
              * @var string|null
              */
@@ -60,21 +61,22 @@ final class DrawerSilentDecisionResource extends JsonResource
     }
 
     /**
-     * Rozhodnutí myslícího tahu, jak ho nese i krok deníku: kdy padlo (ISO 8601, UTC), druh (`acted`, `revisit`,
+     * Rozhodnutí myslícího tahu, jak ho nese i krok deníku: kdy padlo (ISO 8601 v pásmu firmy, jako `at` kroku), druh (`acted`, `revisit`,
      * `silent`), důvod ze stálého výčtu (`nothing_new`, `waiting_for_customer`…), poznámka a u `revisit` okamžik,
      * kdy se Bára podívá znovu.
      *
      * @param  Decision  $decision
+     * @param  string  $timezone  pásmo firmy
      * @return array{at: string, kind: string, reason: string, note: string|null, revisit_at: string|null}
      */
-    public static function decision(array $decision): array
+    public static function decision(array $decision, string $timezone): array
     {
         return [
-            'at' => $decision['decided_at']->toIso8601ZuluString('microsecond'),
+            'at' => $decision['decided_at']->setTimezone($timezone)->toIso8601String(),
             'kind' => $decision['kind'],
             'reason' => $decision['reason'],
             'note' => $decision['note'],
-            'revisit_at' => $decision['revisit_at']?->toIso8601ZuluString('microsecond'),
+            'revisit_at' => $decision['revisit_at']?->setTimezone($timezone)->toIso8601String(),
         ];
     }
 }

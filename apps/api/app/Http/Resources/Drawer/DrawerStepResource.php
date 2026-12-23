@@ -121,7 +121,7 @@ final class DrawerStepResource extends JsonResource
             /**
              * Proč se Bára ozvala (#197), u kroku z myšlení, tedy z tahu, kdy přemýšlela sama od sebe; chybí u kroku
              * z rozhovoru. `cues` jsou podněty, které ji k zamyšlení přivedly, od nejstaršího: `kind` (`event`,
-             * `timer`, `revisit`, `clock`), `due_at` kdy na podnět přišla řada (ISO 8601, UTC) a `event` typ události,
+             * `timer`, `revisit`, `clock`), `due_at` kdy na podnět přišla řada (ISO 8601 v pásmu firmy) a `event` typ události,
              * ze které podnět vznikl (`null` u podnětu bez události). `agreement` je dohoda, podle které krok vznikl
              * (`id` verze, `rule_id` dohody v Dohodách a její věta); `null`, když se o žádnou neopřela. `decision`
              * je, jak myšlení skončilo: `kind` (`acted`, `revisit`, `silent`), `reason` ze stálého výčtu, `note`
@@ -132,9 +132,9 @@ final class DrawerStepResource extends JsonResource
              * @optional
              */
             'thinking' => $entry->thought === null ? new MissingValue : [
-                'cues' => array_map(fn (array $cue) => ['kind' => $cue['kind'], 'due_at' => $cue['due_at']->toIso8601ZuluString('microsecond'), 'event' => $cue['event']], $entry->thought['cues']),
+                'cues' => array_map(fn (array $cue) => ['kind' => $cue['kind'], 'due_at' => $cue['due_at']->setTimezone($entry->at->getTimezone())->toIso8601String(), 'event' => $cue['event']], $entry->thought['cues']),
                 'agreement' => $entry->agreement === null ? null : ['id' => $entry->agreement->id, 'rule_id' => $entry->agreement->rule_id, 'sentence' => $entry->agreement->canonical_sentence],
-                'decision' => $entry->thought['decision'] === null ? null : DrawerSilentDecisionResource::decision($entry->thought['decision']),
+                'decision' => $entry->thought['decision'] === null ? null : DrawerSilentDecisionResource::decision($entry->thought['decision'], $entry->at->getTimezone()->getName()),
             ],
             /**
              * Zpráva zákazníkovi, kterou krok nese, s aktuálním stavem. `undo_until` je okamžik, do

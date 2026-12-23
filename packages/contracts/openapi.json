@@ -11175,7 +11175,7 @@
                     },
                     "at": {
                         "type": "string",
-                        "description": "Kdy rozhodla (ISO 8601, UTC)."
+                        "description": "Kdy rozhodla (ISO 8601 v p\u00e1smu firmy, jako `at` kroku)."
                     },
                     "kind": {
                         "type": "string",
@@ -11196,7 +11196,7 @@
                             "string",
                             "null"
                         ],
-                        "description": "U `revisit` okam\u017eik, kdy se B\u00e1ra pod\u00edv\u00e1 znovu (ISO 8601, UTC); jinak `null`."
+                        "description": "U `revisit` okam\u017eik, kdy se B\u00e1ra pod\u00edv\u00e1 znovu (ISO 8601 v p\u00e1smu firmy); jinak `null`."
                     },
                     "subject_type": {
                         "type": "string",
@@ -11577,7 +11577,7 @@
                     },
                     "thinking": {
                         "type": "object",
-                        "description": "Pro\u010d se B\u00e1ra ozvala (#197), u kroku z my\u0161len\u00ed, tedy z tahu, kdy p\u0159em\u00fd\u0161lela sama od sebe; chyb\u00ed u kroku\nz rozhovoru. `cues` jsou podn\u011bty, kter\u00e9 ji k zamy\u0161len\u00ed p\u0159ivedly, od nejstar\u0161\u00edho: `kind` (`event`,\n`timer`, `revisit`, `clock`), `due_at` kdy na podn\u011bt p\u0159i\u0161la \u0159ada (ISO 8601, UTC) a `event` typ ud\u00e1losti,\nze kter\u00e9 podn\u011bt vznikl (`null` u podn\u011btu bez ud\u00e1losti). `agreement` je dohoda, podle kter\u00e9 krok vznikl\n(`id` verze, `rule_id` dohody v Dohod\u00e1ch a jej\u00ed v\u011bta); `null`, kdy\u017e se o \u017e\u00e1dnou neop\u0159ela. `decision`\nje, jak my\u0161len\u00ed skon\u010dilo: `kind` (`acted`, `revisit`, `silent`), `reason` ze st\u00e1l\u00e9ho v\u00fd\u010dtu, `note`\na u `revisit` kdy se pod\u00edv\u00e1 znovu; `null`, dokud tah rozhodnut\u00ed nezapsal.",
+                        "description": "Pro\u010d se B\u00e1ra ozvala (#197), u kroku z my\u0161len\u00ed, tedy z tahu, kdy p\u0159em\u00fd\u0161lela sama od sebe; chyb\u00ed u kroku\nz rozhovoru. `cues` jsou podn\u011bty, kter\u00e9 ji k zamy\u0161len\u00ed p\u0159ivedly, od nejstar\u0161\u00edho: `kind` (`event`,\n`timer`, `revisit`, `clock`), `due_at` kdy na podn\u011bt p\u0159i\u0161la \u0159ada (ISO 8601 v p\u00e1smu firmy) a `event` typ ud\u00e1losti,\nze kter\u00e9 podn\u011bt vznikl (`null` u podn\u011btu bez ud\u00e1losti). `agreement` je dohoda, podle kter\u00e9 krok vznikl\n(`id` verze, `rule_id` dohody v Dohod\u00e1ch a jej\u00ed v\u011bta); `null`, kdy\u017e se o \u017e\u00e1dnou neop\u0159ela. `decision`\nje, jak my\u0161len\u00ed skon\u010dilo: `kind` (`acted`, `revisit`, `silent`), `reason` ze st\u00e1l\u00e9ho v\u00fd\u010dtu, `note`\na u `revisit` kdy se pod\u00edv\u00e1 znovu; `null`, dokud tah rozhodnut\u00ed nezapsal.",
                         "properties": {
                             "cues": {
                                 "type": "array",

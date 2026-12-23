@@ -3156,14 +3156,14 @@ export interface components {
         /** DrawerSilentDecisionResource */
         DrawerSilentDecisionResource: {
             id: string;
-            /** @description Kdy rozhodla (ISO 8601, UTC). */
+            /** @description Kdy rozhodla (ISO 8601 v pásmu firmy, jako `at` kroku). */
             at: string;
             /** @description `silent` (mlčí) nebo `revisit` (podívá se znovu). */
             kind: string;
             /** @description Důvod ze stálého výčtu (`nothing_new`, `already_handled`, `waiting_for_customer`, `waiting_for_tradesman`, `outside_hours`, `agreement_forbids`, `no_decision`, `other`). */
             reason: string;
             note: string | null;
-            /** @description U `revisit` okamžik, kdy se Bára podívá znovu (ISO 8601, UTC); jinak `null`. */
+            /** @description U `revisit` okamžik, kdy se Bára podívá znovu (ISO 8601 v pásmu firmy); jinak `null`. */
             revisit_at: string | null;
             /** @description Nad čím zvažovala: `room` (člověk), `job` (zakázka) nebo `company` (porada nad firmou). */
             subject_type: string;
@@ -3283,7 +3283,7 @@ export interface components {
             /**
              * @description Proč se Bára ozvala (#197), u kroku z myšlení, tedy z tahu, kdy přemýšlela sama od sebe; chybí u kroku
              *     z rozhovoru. `cues` jsou podněty, které ji k zamyšlení přivedly, od nejstaršího: `kind` (`event`,
-             *     `timer`, `revisit`, `clock`), `due_at` kdy na podnět přišla řada (ISO 8601, UTC) a `event` typ události,
+             *     `timer`, `revisit`, `clock`), `due_at` kdy na podnět přišla řada (ISO 8601 v pásmu firmy) a `event` typ události,
              *     ze které podnět vznikl (`null` u podnětu bez události). `agreement` je dohoda, podle které krok vznikl
              *     (`id` verze, `rule_id` dohody v Dohodách a její věta); `null`, když se o žádnou neopřela. `decision`
              *     je, jak myšlení skončilo: `kind` (`acted`, `revisit`, `silent`), `reason` ze stálého výčtu, `note`

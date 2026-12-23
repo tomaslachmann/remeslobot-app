@@ -42,6 +42,9 @@ use App\Support\Time\TimeRange;
  * nenavrhne taky, stejně jako podržení ({@see ReachableTimes::fits()}, #143).
  * Třída nástroje je „otázka řemeslníkovi“ ({@see TradesmanQuestionTool}): volání jen položí kartu.
  *
+ * TODO(#143): čas, který řemeslník sám napsal, má platit i bez cesty a Bára jen upozorní (zakladatel 23. 12. 2026: „Můj čas
+ * platí, Bára jen upozorní (Doporučeno)“). Dnes se odmítne: nástroj neví, kdo čas vybral, a karta upozornění neumí nést.
+ *
  * TODO(#746): eval sada zatím neumí navazující tah; chybí v ní případ „Jiný čas“ u podržení (#1073).
  */
 final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool

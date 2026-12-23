@@ -68,7 +68,11 @@ final class DrawerRecordRowResource extends JsonResource
              *
              * @var array{customer: array{address: string, name: string|null, short_name: string|null, initial: string|null, name_forms: array{genitive: string, dative: string, accusative: string, instrumental: string}|null}, sentence: JobSentenceName|null, progress: array{day: int, days: int, next_at: string|null}|null, quoted_at: string|null, muted: bool, money: array{currency: string, quote: array{address: string, payable_hellers: int|null, state: string}|null, paid_hellers: int}|null}|null
              */
-            'job' => $row['job'] ?? null,
+            'job' => isset($row['job']) ? [
+                ...$row['job'],
+                // Řádek nese peníze bez přípon (haléřové klíče patří jen do odpovědí API); starší uložená odpověď hledání je nemá.
+                'money' => isset($row['job']['money']) ? DrawerJobMoney::of($row['job']['money']) : null,
+            ] : null,
             /**
              * Jen u paměti, ostatní druhy pole nemají. `author` je, kdo z firmy to Báře řekl
              * (zakladatel 11. 11. 2026: „Ano, jménem“): `you` je ten, kdo čte (řekl to sám, nebo je

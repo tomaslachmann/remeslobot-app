@@ -7,7 +7,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
-use App\Domain\Drawer\Records\Jobs\ShownJobMoney;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -20,6 +19,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Drawer\DrawerRecordsRequest;
 use App\Http\Resources\Drawer\DrawerInvoiceResource;
+use App\Http\Resources\Drawer\DrawerJobMoney;
 use App\Http\Resources\Drawer\DrawerJobResource;
 use App\Http\Resources\Drawer\DrawerJobWorkBalance;
 use App\Http\Resources\Drawer\DrawerPersonResource;
@@ -97,7 +97,7 @@ final class DrawerRecordsController extends Controller
         // Finance jen vlastníkovi: „zbývá na práci“ (#1547) počítá jediná definice (#1467), nabídku a zaplaceno `JobMoney` (#293).
         $owner = CompanyRoles::ownerActs($reader);
         $workBalance = $owner ? DrawerJobWorkBalance::of(JobWorkBalance::of($reader, strtolower($job))) : null;
-        $money = $owner ? ShownJobMoney::of(JobMoney::of($reader, strtolower($job))) : null;
+        $money = $owner ? DrawerJobMoney::of(JobMoney::of($reader, strtolower($job))->toArray()) : null;
 
         // Místnost (#183) a protokol k podpisu (#280) jsou jen pro aplikaci: Bára je při čtení záznamu nedostává.
         return new DrawerJobResource([
@@ -137,9 +137,9 @@ final class DrawerRecordsController extends Controller
         // Peníze kapitol (#1526) jen vlastníkovi a jen aplikaci: stejné jako v detailu zakázky, všechny zakázky naráz.
         /** @var list<array{address: string}> $jobs */
         $jobs = $record['jobs'];
-        $ids = array_map(fn (array $job) => (string) RecordAddress::idOf($job['address'], JobsRecordKind::NAME), $jobs);
+        $ids = array_map(fn (array $job) => RecordAddress::parse($job['address'])->id, $jobs);
         $money = CompanyRoles::ownerActs($reader) ? JobMoney::ofJobs($reader, $ids) : [];
-        $jobs = array_map(fn (array $job, string $id) => [...$job, 'money' => isset($money[$id]) ? ShownJobMoney::of($money[$id]) : null], $jobs, $ids);
+        $jobs = array_map(fn (array $job, string $id) => [...$job, 'money' => isset($money[$id]) ? DrawerJobMoney::of($money[$id]->toArray()) : null], $jobs, $ids);
 
         return new DrawerPersonResource([...$record, 'jobs' => $jobs, 'room_id' => RoomCustomer::roomIdOfPerson($personId)]);
     }

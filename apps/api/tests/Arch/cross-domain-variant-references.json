@@ -203,7 +203,6 @@
         "app/Domain/Drawer/Records/CreditNotes/CreditNotesRecordKind.php": {"Documents/Types/CreditNote": ["name"]},
         "app/Domain/Drawer/Records/Invoices/InvoiceBilling.php": {"Documents/Types/Invoice": ["name"]},
         "app/Domain/Drawer/Records/Jobs/JobInvoiceDraft.php": {"Assistant/Tools/ProposeInvoice": ["used", "used"]},
-        "app/Domain/Drawer/Records/Jobs/ShownJobMoney.php": {"Drawer/Records/Quotes": ["name"]},
         "app/Domain/Drawer/Records/Memories/MemoriesRecordKind.php": {"Memories/Recall/Subjects/Job": ["used"]},
         "app/Domain/Drawer/Searches/Actions/CancelDrawerSearch.php": {"Assistant/Subjects/DrawerSearch": ["name"]},
         "app/Domain/Drawer/Searches/Actions/StartDrawerSearch.php": {"Assistant/Subjects/DrawerSearch": ["name"]},
@@ -300,6 +299,7 @@
         "app/Http/Resources/Conversation/ConversationDayResource.php": {"Assistant/Subjects/Conversation": ["used"]},
         "app/Http/Resources/Conversation/ConversationEntryResource.php": {"Conversation/Kinds/TextAssistant": ["used", "used", "used", "used"]},
         "app/Http/Resources/Drawer/DrawerAgreementsResource.php": {"Drawer/Sections/Agreements": ["used"]},
+        "app/Http/Resources/Drawer/DrawerJobMoney.php": {"Drawer/Records/Quotes": ["name"]},
         "app/Http/Resources/Proposals/MessageRecipients.php": {"Proposals/Types/Approval": ["compared", "used"]}
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Domain\Drawer\Records\Jobs;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
@@ -109,7 +110,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             /** @var list<Job> $jobs */
             $jobs = array_values($result->all());
             $facts = JobFacts::load($jobs);
-            $money = $owner ? JobMoney::ofJobs($actor, array_map(fn (Job $job) => $job->id, $jobs)) : [];
+            $money = $owner ? self::moneyOf($actor, $jobs) : [];
             foreach ($jobs as $job) {
                 $this->facts[$job] = $facts[$job->id];
                 if ($owner) {
@@ -117,6 +118,20 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 }
             }
         });
+    }
+
+    /**
+     * @param  list<Job>  $jobs
+     * @return array<string, JobMoney>
+     */
+    private static function moneyOf(Actor $actor, array $jobs): array
+    {
+        try {
+            return JobMoney::ofJobs($actor, array_map(fn (Job $job) => $job->id, $jobs));
+        } catch (Rejection $overflow) {
+            // Čte se v `afterQuery`, kde odmítnutí k volajícímu nepatří; součet mimo `bigint` je chyba dat.
+            throw new LogicException('Peníze zakázek se nevešly do součtu.', previous: $overflow);
+        }
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
@@ -218,7 +233,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 'customer' => ['address' => $customer['address'], ...AppOnly::each(array_diff_key($customer, ['address' => true]))],
                 ...$this->glance($job, $timezone),
                 // Nabídka ve výpisu (#1526): stejná definice jako v detailu; Bára ji z řádku nedostává.
-                'money' => new AppOnly(isset($this->money[$job]) ? ShownJobMoney::of($this->money[$job]) : null),
+                'money' => new AppOnly(isset($this->money[$job]) ? $this->money[$job]->toArray() : null),
             ],
         );
     }

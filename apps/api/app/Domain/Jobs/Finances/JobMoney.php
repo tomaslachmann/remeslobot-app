@@ -58,7 +58,7 @@ final readonly class JobMoney
         $allocated = DocumentBilling::allocated(array_map(fn (Document $document) => $document->id, $documents));
         $paid = [];
         foreach ($documents as $document) {
-            $paid[$document->job_id][] = $allocated[$document->id] ?? 0;
+            $paid[(string) $document->job_id][] = $allocated[$document->id] ?? 0;
         }
         $quotes = JobQuote::ofJobs($jobIds, Company::current()->today());
         $money = [];
@@ -67,5 +67,18 @@ final readonly class JobMoney
         }
 
         return $money;
+    }
+
+    /**
+     * Jak peníze ponese řádek zakázky a jak je čte odpověď API (`DrawerJobMoney`).
+     *
+     * @return array{quote: array{id: string, payable: int|null, state: string}|null, paid: int}
+     */
+    public function toArray(): array
+    {
+        return [
+            'quote' => $this->quote === null ? null : ['id' => $this->quote->quoteId, 'payable' => $this->quote->payable, 'state' => $this->quote->state],
+            'paid' => $this->paid,
+        ];
     }
 }

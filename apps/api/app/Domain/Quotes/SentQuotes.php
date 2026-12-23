@@ -105,7 +105,7 @@ final class SentQuotes
      * {@see self::factsOfJob()} pro víc zakázek jedním dotazem, od nejstarší nabídky; zakázka bez odeslané nabídky chybí.
      *
      * @param  list<string>  $jobIds
-     * @return array<string, list<array{id: string, number: int, state: string}>> podle ID zakázky
+     * @return array<string, non-empty-list<array{id: string, number: int, state: string}>> podle ID zakázky
      */
     private static function factsOfJobs(array $jobIds, LocalDate $today): array
     {
@@ -148,8 +148,9 @@ final class SentQuotes
         $revisions = $quotes->isEmpty() ? [] : QuoteRevision::query()->findMany($quotes->pluck('accepted_revision_id')->all())->keyBy('id')->all();
         $accepted = [];
         foreach ($quotes as $quote) {
-            if (isset($revisions[$quote->accepted_revision_id])) {
-                $accepted[$quote->job_id][$quote->id] = $revisions[$quote->accepted_revision_id];
+            $revision = $revisions[(string) $quote->accepted_revision_id] ?? null;
+            if ($revision !== null) {
+                $accepted[(string) $quote->job_id][$quote->id] = $revision;
             }
         }
 
@@ -176,7 +177,7 @@ final class SentQuotes
     public static function newestOfJobs(array $jobIds, LocalDate $today): array
     {
         $newest = array_map(fn (array $facts) => $facts[array_key_last($facts)], self::factsOfJobs($jobIds, $today));
-        $revisions = self::latestOf(array_values(array_column($newest, 'id')));
+        $revisions = self::latestOf(array_column($newest, 'id'));
 
         return array_map(fn (array $quote) => [
             'state' => $quote['state'],

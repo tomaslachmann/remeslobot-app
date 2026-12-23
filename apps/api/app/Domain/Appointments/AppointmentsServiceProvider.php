@@ -9,7 +9,7 @@ use App\Domain\Appointments\Consumers\CustomerConfirmations;
 use App\Domain\Appointments\Consumers\LostCollisions;
 use App\Domain\Appointments\Consumers\OrphanedReschedules;
 use App\Domain\Appointments\Consumers\StaleQuestions;
-use App\Domain\Appointments\Consumers\TradesmanQuestions;
+use App\Domain\Appointments\Consumers\UnconfirmedAppointments;
 use App\Domain\Appointments\Consumers\UndeliveredConfirmations;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
 use App\Domain\Appointments\Events\AppointmentAgreed;
@@ -89,7 +89,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
             AppointmentHoldExtended::class,
         ], EventsServiceProvider::TYPES);
         $this->app->tag([
-            TradesmanQuestions::class, StaleQuestions::class,
+            UnconfirmedAppointments::class, StaleQuestions::class,
             OrphanedReschedules::class, LostCollisions::class, CustomerConfirmations::class, UndeliveredConfirmations::class,
         ], EventsServiceProvider::CONSUMERS);
         // Změnu termínu oznámí myšlení; jen podnět, ke kterému myšlení nedojde, oznámí kód (review #1344 S1).

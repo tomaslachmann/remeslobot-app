@@ -5,6 +5,7 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
@@ -21,7 +22,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * přechod otevřít ztracenou nebo zrušenou zakázku (nabídka, #2050); co přesně smí a kam vede, říká jen automat
  * ({@see JobStatusPolicy::reopeningTarget()}).
  */
-final readonly class AdvanceJobStatus implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
+final readonly class AdvanceJobStatus implements Action, ConcernsCustomer, ConfirmUntilGranted, PersonalInput, WithoutArea
 {
     public function __construct(
         public string $jobId,
@@ -30,6 +31,11 @@ final readonly class AdvanceJobStatus implements Action, ConcernsCustomer, Confi
         public ?string $closeNote = null,
         public bool $reopening = false,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['closeNote'];
+    }
 
     public function customerId(): string
     {

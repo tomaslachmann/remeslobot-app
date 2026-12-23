@@ -122,13 +122,13 @@ final class ReplyAssembler
     }
 
     /**
-     * Důvod zastavení; stream bez něj skončil předčasně.
+     * Důvod zastavení; stream bez něj skončil předčasně: spojení se uťalo, což je výpadek (#83).
      *
      * @throws ModelFailed
      */
     public function stopReason(): StopReason
     {
-        return $this->stopReason ?? throw ModelFailed::because('stream skončil bez důvodu zastavení.');
+        return $this->stopReason ?? throw ModelFailed::unavailable('stream skončil bez důvodu zastavení.');
     }
 
     public function reply(): Reply

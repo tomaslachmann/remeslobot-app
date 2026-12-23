@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Commands\AccountDeletion;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\OwnMemberships;
 use App\Domain\Users\Deletion\AccountDeletion;
 use App\Support\Tenancy\UserContext;
@@ -18,6 +19,7 @@ final class OfferAccountRestore implements ShouldQueue
 
     public function __construct(public string $userId, public string $tokenId) {}
 
+    /** @throws Rejection lhůta na obnovení mezitím skončila; úloha se zopakuje a skončí */
     public function handle(AccountDeletionCards $cards): void
     {
         $company = UserContext::run($this->userId, fn (): ?array => OwnMemberships::active()[0] ?? null);

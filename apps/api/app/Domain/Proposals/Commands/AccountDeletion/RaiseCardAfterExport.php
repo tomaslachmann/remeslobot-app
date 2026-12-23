@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals\Commands\AccountDeletion;
 
+use App\Domain\Actions\Rejection;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Users\Deletion\AccountDeletion;
 use App\Support\Tenancy\CompanyContext;
@@ -33,6 +34,7 @@ final class RaiseCardAfterExport implements ShouldQueue
         return CarbonImmutable::now()->addHours(CompanyExport::STUCK_AFTER_HOURS + 1);
     }
 
+    /** @throws Rejection kartu založit nešlo */
     public function handle(AccountDeletionCards $cards): void
     {
         $export = CompanyContext::run($this->companyId, fn (): ?CompanyExport => CompanyExport::query()->find($this->exportId));

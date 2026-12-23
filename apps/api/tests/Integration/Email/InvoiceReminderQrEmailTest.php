@@ -57,7 +57,7 @@ use Tests\Support\Risk\GrantedAreas;
 uses(CleanDatabase::class);
 
 beforeEach(function () {
-    Outbound::registerTestModules();
+    // Bez `Outbound::registerTestModules()`: ten e-mail nahrazuje testovacím odesláním, tady jde o skutečný `EmailTransport`.
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
     GrantedAreas::install(granted: true);

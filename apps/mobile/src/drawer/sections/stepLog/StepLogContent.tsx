@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { calendarDay, dateOf, spokenDate } from '@/time/calendar/calendarDates';
 import { RowGroup } from '@/ui/drawer/rowGroup/RowGroup';
@@ -30,15 +30,15 @@ export function StepLogContent({ companyId, view }: DrawerSectionContentProps) {
   const { drawer } = useDrawer(companyId);
   const kind = stepFilterOf(view);
   const steps = useSteps(companyId, kind);
-  const silence = useSilence(useSilentDays(companyId), steps);
+  // Mlčení není krok žádného druhu: je jen ve „Vše“.
+  const silence = useSilence(useSilentDays(companyId), steps, kind === null);
   const openRoom = (roomId: string | null) =>
     once(() => (roomId === null ? router.dismissTo('/') : router.navigate({ pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: companyId, room: roomId } })))();
 
   return (
     <StepLogList
-      records={steps}
-      // Mlčení není krok žádného druhu: je jen ve „Vše“.
-      silent={kind === null ? silence : noSilence}
+      records={silence.records}
+      silent={silence.days}
       today={drawer?.today ?? null}
       entry={(step) => <StepEntry key={step.id} companyId={companyId} step={step} onOpen={({ room_id }) => openRoom(room_id)} />}
       onOpenRoom={openRoom}
@@ -47,20 +47,38 @@ export function StepLogContent({ companyId, view }: DrawerSectionContentProps) {
 }
 
 /**
- * Dny s mlčením pro deník: dočítá další stránky, dokud nesahají aspoň tak daleko jako načtené kroky (po načtení
- * všech kroků až do konce), ať den, kdy parťák jen mlčel, mezi kroky nechybí. Dokud mlčení nepřišlo, je prázdné.
+ * Mlčení pro deník (`shown` = pohled „Vše“; jinde se nečte dál a nic z něj není vidět). Dočítá další stránky, dokud
+ * mlčení nesahá aspoň tak daleko jako načtené kroky (po načtení všech kroků až do konce), ať den, kdy parťák jen
+ * mlčel, mezi kroky nechybí. Každou stránku zkusí sám jen jednou: když spadne (i bez signálu, kdy chybu řekne lišta
+ * a hook o ní mlčí), počká, až se mlčení načte znovu. Deník počká na první odpověď mlčení, ať neproblikne jako
+ * prázdný; chybu prvního čtení mlčení řekne jako svou a „Zkusit znovu“ načte kroky i mlčení.
  */
-function useSilence(silence: RecordsState<SilentDay>, steps: RecordsState<LoggedStep>): readonly SilentDay[] {
-  const days = silence.rows ?? [];
+function useSilence(silence: RecordsState<SilentDay>, steps: RecordsState<LoggedStep>, shown: boolean): { readonly records: RecordsState<LoggedStep>; readonly days: readonly SilentDay[] } {
   const oldestStep = steps.rows === null || steps.rows.length === 0 ? null : dateOf(steps.rows[steps.rows.length - 1].at);
-  const reaches = days.length > 0 && oldestStep !== null && steps.hasMore && days[days.length - 1].date < oldestStep;
-  const { hasMore, loading, moreFailed, loadMore } = silence;
+  const { rows, hasMore, loading, loadMore } = silence;
+  const reaches = rows !== null && rows.length > 0 && oldestStep !== null && steps.hasMore && rows[rows.length - 1].date < oldestStep;
+  const attempted = useRef<readonly SilentDay[] | null>(null);
   useEffect(() => {
-    if (steps.rows !== null && hasMore && !loading && !moreFailed && !reaches) loadMore();
-  }, [steps.rows, hasMore, loading, moreFailed, reaches, loadMore]);
+    if (!shown || steps.rows === null || rows === null || !hasMore || loading || reaches || attempted.current === rows) return;
+    attempted.current = rows;
+    loadMore();
+  }, [shown, steps.rows, rows, hasMore, loading, reaches, loadMore]);
 
-  return days;
+  return useMemo(() => {
+    if (!shown) return { records: steps, days: noSilence };
+    const failure = steps.failure ?? silence.failure;
+    const waiting = rows === null && failure === null;
+    const retry = () => {
+      steps.retry();
+      silence.retry();
+    };
+
+    return { records: { ...steps, rows: waiting ? null : steps.rows, loading: steps.loading || waiting, failure, retry }, days: rows ?? noSilence };
+  }, [shown, steps, silence, rows]);
 }
+
+const nowhere = () => undefined;
+const noSilence: readonly SilentDay[] = [];
 
 type ListProps = {
   records: RecordsState<LoggedStep>;
@@ -73,9 +91,6 @@ type ListProps = {
   /** Ťuknutí na mlčení u zákazníka: do jeho místnosti. */
   onOpenRoom?: (roomId: string) => void;
 };
-
-const nowhere = () => undefined;
-const noSilence: readonly SilentDay[] = [];
 
 /**
  * Deník nad daty odkudkoli (přihrádka, Storybook): nad kroky každého dne jeho nadpis s počtem kroků

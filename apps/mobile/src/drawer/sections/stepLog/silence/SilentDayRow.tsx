@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { View } from 'react-native';
 import { calendarDay, clockOf, dateOf, shortDate } from '@/time/calendar/calendarDates';
 import { ListRow } from '@/ui/drawer/listRow/ListRow';
+import { DividedRows } from '@/ui/rows/dividedRows/DividedRows';
 import { useAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { thinkingTexts as texts } from '../thinking/thinkingTexts';
 import type { SilentDay, SilentDecision } from './useSilentDays';
@@ -29,7 +29,7 @@ type Props = {
 /**
  * Mlčení složené za den (#197, zakladatel 3. 11. 2026: „Složene za den“): jeden řádek „Zvažovala 6×, mlčela 4×“.
  * Ťuknutím se rozbalí na jednotlivá mlčení a odklady od nejnovějšího: u koho, kdy a proč. Den, kdy parťák jen
- * jednal, rozbalit nejde.
+ * jednal, rozbalit nejde. Mezi řádky jsou linky jako mezi kroky.
  */
 export function SilentDayRow({ day, onOpen }: Props) {
   const assistant = useAssistant();
@@ -37,10 +37,10 @@ export function SilentDayRow({ day, onOpen }: Props) {
   const expandable = day.decisions.length > 0;
 
   return (
-    <View>
+    <DividedRows look="drawer">
       <ListRow
         title={texts.silentDay(day.considered, day.silent, assistant)}
-        {...(expandable ? { onPress: () => setExpanded(!expanded), trailing: { kind: 'value', text: expanded ? texts.collapse : texts.expand } as const } : {})}
+        {...(expandable ? { onPress: () => setExpanded(!expanded), expanded, trailing: { kind: 'value', text: expanded ? texts.collapse : texts.expand } as const } : {})}
       />
       {expanded
         ? day.decisions.map((decision) => {
@@ -49,6 +49,6 @@ export function SilentDayRow({ day, onOpen }: Props) {
             return <ListRow key={decision.id} title={subjectOf(decision)} subtitle={reasonOf(decision, assistant)} {...(room_id === undefined ? {} : { onPress: () => onOpen(room_id) })} />;
           })
         : null}
-    </View>
+    </DividedRows>
   );
 }

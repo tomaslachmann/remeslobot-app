@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
@@ -18,7 +18,10 @@ vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock'))
 vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
 
 beforeEach(() => resetNativeSystem());
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  onlineManager.setOnline(true);
+});
 
 /*
  * Deník říká, proč se Bára ozvala a neozvala (#197 díl 2), nad falešným serverem.
@@ -34,6 +37,9 @@ afterEach(unmountAll);
  * | den, kdy jen jednala | řádek bez „Rozbalit“ |
  * | přepínač „Odeslala“ | mlčení tam není |
  * | deník bez kroků, ale s mlčením | není prázdný |
+ * | mlčení má další stránky | dočte je samo, jen dokud nesahá za nejstarší načtený krok |
+ * | další stránka mlčení spadne (i bez signálu) | zkusí ji jednou, kroky a načtené mlčení zůstanou |
+ * | první čtení mlčení spadne | deník to řekne a „Zkusit znovu“ načte i mlčení |
  */
 
 const STEPS_PATH = `/companies/${COMPANY}/drawer/steps`;
@@ -48,13 +54,25 @@ const thinking = (overrides: Partial<Thinking> = {}): Thinking => ({ cues: [cue(
 const decision = (overrides: Partial<SilentDecision> = {}): SilentDecision => ({ id: 'd-1', at: '2026-11-09T11:00:00+01:00', kind: 'silent', reason: 'waiting_for_customer', note: null, revisit_at: null, subject_type: 'room', subject_id: 'room-1', room_id: 'room-1', customer: horakova, ...overrides });
 const silentDay = (overrides: Partial<SilentDay> = {}): SilentDay => ({ date: '2026-11-09', considered: 1, silent: 1, decisions: [decision()], ...overrides });
 
-/** Přihrádka Co udělala Bára nad falešným serverem s kroky `steps` a dny mlčení `silence`. */
-async function openLog(steps: DrawerStep[], silence: SilentDay[] = []) {
+type Reply = { status: number; body?: unknown } | 'network';
+type SilencePage = (cursor: string | undefined, read: number) => Reply;
+
+const silencePage = (items: SilentDay[], next_cursor: string | null = null): Reply => ({ status: 200, body: { items, next_cursor } });
+
+/**
+ * Přihrádka Co udělala Bára nad falešným serverem s kroky `steps` (`moreSteps` = server má další stránku kroků)
+ * a mlčením: dny jedné stránky, nebo odpověď podle kurzoru a pořadí čtení.
+ */
+async function openLog(steps: DrawerStep[], silence: SilentDay[] | SilencePage = [], moreSteps = false) {
   const days = [...new Set(steps.map(({ at }) => at.slice(0, 10)))].map((date) => ({ date, count: steps.filter(({ at }) => at.slice(0, 10) === date).length }));
-  const { server, services } = fakeServices(({ path }) => ({
-    status: 200,
-    body: path === STEPS_PATH ? { items: steps, count: steps.length, next_cursor: null, days } : path === SILENCE_PATH ? { items: silence, next_cursor: null } : { today: '2026-11-09', recent_days: [], sections: [] },
-  }));
+  const cursors: (string | undefined)[] = [];
+  const { services } = fakeServices(({ path, query }): Reply => {
+    if (path === STEPS_PATH) return { status: 200, body: { items: steps, count: steps.length, next_cursor: moreSteps ? 'dalsi' : null, days } };
+    if (path !== SILENCE_PATH) return { status: 200, body: { today: '2026-11-09', recent_days: [], sections: [] } };
+    cursors.push(query.cursor);
+
+    return typeof silence === 'function' ? silence(query.cursor, cursors.length) : silencePage(silence);
+  });
   provideServices(services);
   const screen = await renderNative(
     <QueryClientProvider client={createQueryClient()}>
@@ -63,7 +81,7 @@ async function openLog(steps: DrawerStep[], silence: SilentDay[] = []) {
   );
   await settle();
 
-  return { screen, silenceReads: () => server.requests.filter(({ path }) => path === SILENCE_PATH).length };
+  return { screen, cursors };
 }
 
 const rows = (screen: Awaited<ReturnType<typeof openLog>>['screen']) => readableOf(screen).map((node) => node.props.accessibilityLabel);
@@ -152,4 +170,60 @@ it('deník bez kroků, ale s mlčením, není prázdný; ve výběru „Odeslala
   await settle();
 
   expect(logTexts(screen)).not.toContain('Zvažovala 1×, mlčela 1×');
+});
+
+it('mlčení dočítá další stránky samo, jen dokud nesahá za nejstarší načtený krok', async () => {
+  const pages: Record<string, Reply> = {
+    first: silencePage([silentDay({ date: '2026-11-12' })], '2026-11-12'),
+    '2026-11-12': silencePage([silentDay({ date: '2026-11-08' })], '2026-11-08'),
+    '2026-11-08': silencePage([silentDay({ date: '2026-11-01' })], null),
+  };
+  const partial = await openLog([step()], (cursor) => pages[cursor ?? 'first'], true);
+
+  // Kroky mají další stránku: mlčení z 8. 11. už je starší než nejstarší krok, dál se nečte a den počká.
+  expect(partial.cursors).toEqual([undefined, '2026-11-12']);
+  expect(logTexts(partial.screen)).not.toContain('neděle 8. listopadu');
+  expect(logTexts(partial.screen)).toContain('čtvrtek 12. listopadu');
+  await unmountAll();
+
+  const whole = await openLog([step()], (cursor) => pages[cursor ?? 'first']);
+
+  // Všechny kroky jsou načtené: mlčení se dočte do konce a ukáže i starší dny.
+  expect(whole.cursors).toEqual([undefined, '2026-11-12', '2026-11-08']);
+  expect(logTexts(whole.screen)).toEqual(expect.arrayContaining(['čtvrtek 12. listopadu', 'neděle 8. listopadu', 'neděle 1. listopadu']));
+});
+
+it.each([
+  ['odmítnutím serveru', { status: 500 } as Reply, true],
+  ['bez signálu', 'network' as Reply, false],
+])('když další stránka mlčení spadne %s, zkusí ji jen jednou; kroky a načtené mlčení zůstanou', async (_, failed, online) => {
+  if (!online) onlineManager.setOnline(false);
+  const { screen, cursors } = await openLog([step()], (cursor) => (cursor === undefined ? silencePage([silentDay()], '2026-11-09') : failed));
+  await settle();
+  await settle();
+
+  expect(cursors).toEqual([undefined, '2026-11-09']);
+  expect(logTexts(screen).slice(0, 6)).toEqual(['Dnes · 1 krok', 'Zvažovala 1×, mlčela 1×', 'Rozbalit', '15:07', 'Návrh pro Horákovou', 'navrhla, čeká na tebe']);
+});
+
+it('když spadne první čtení mlčení, deník to řekne, kroky ukáže a „Zkusit znovu“ načte i mlčení', async () => {
+  const { screen, cursors } = await openLog([step()], (_, read) => (read === 1 ? { status: 500 } : silencePage([silentDay()])));
+
+  expect(logTexts(screen)).toEqual(expect.arrayContaining(['Dnes · 1 krok', 'navrhla, čeká na tebe']));
+  expect(logTexts(screen)).not.toContain('Zvažovala 1×, mlčela 1×');
+
+  await tap(buttonNamed(screen, 'Zkusit znovu'));
+  await settle();
+
+  expect(cursors).toHaveLength(2);
+  expect(logTexts(screen)).toContain('Zvažovala 1×, mlčela 1×');
+});
+
+it('čtečka slyší, jestli je řádek mlčení rozbalený', async () => {
+  const { screen } = await openLog([step()], [silentDay()]);
+
+  expect(buttonNamed(screen, 'Zvažovala 1×, mlčela 1×, Rozbalit')?.props.accessibilityState).toEqual({ expanded: false });
+  await tap(buttonNamed(screen, 'Zvažovala 1×, mlčela 1×, Rozbalit'));
+
+  expect(buttonNamed(screen, 'Zvažovala 1×, mlčela 1×, Sbalit')?.props.accessibilityState).toEqual({ expanded: true });
 });

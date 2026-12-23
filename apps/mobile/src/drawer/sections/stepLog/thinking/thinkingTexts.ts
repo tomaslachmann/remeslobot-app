@@ -39,6 +39,6 @@ export const thinkingTexts = {
   /** Nad čím zvažoval, když subjekt nemá člověka se jménem. */
   subjects: { room: 'Zákazník bez jména', job: 'Zakázka', company: 'Celá firma' },
   unknownSubject: 'Něco jiného',
-  /** „podívá se znovu v úterý 10. listopadu v 9:00“ za důvodem odkladu. */
+  /** „podívá se znovu 10. 11. v 9:00“ za důvodem odkladu. */
   revisit: (day: string, clock: string) => `podívá se znovu ${day} v ${clock}`,
 };

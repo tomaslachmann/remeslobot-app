@@ -249,6 +249,9 @@ function approvedActionClasses(): array
         'App\Domain\Papers\Actions\CreatePaper' => $people,
         'App\Domain\Papers\Actions\DiscardPaper' => $people,
         'App\Domain\Papers\Actions\EditPaper' => $people,
+        // Záznam renderu PDF dokumentu a jeho selhání (#2286, vzor nabídky #2008): zapisuje jen systém (`system_required`).
+        'App\Domain\Papers\Actions\RecordPaperRender' => $untilGranted,
+        'App\Domain\Papers\Actions\RecordPaperRenderFailure' => $untilGranted,
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,

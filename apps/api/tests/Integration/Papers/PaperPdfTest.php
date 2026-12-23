@@ -1,0 +1,291 @@
+<?php
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Documents\Pdf\Fake\FakeRenderer;
+use App\Domain\Documents\Pdf\RenderFailed;
+use App\Domain\Files\FileRejected;
+use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Papers\Actions\CreatePaper;
+use App\Domain\Papers\Actions\DiscardPaper;
+use App\Domain\Papers\Actions\EditPaper;
+use App\Domain\Papers\Actions\RecordPaperRender;
+use App\Domain\Papers\Files\Retention\PaperPdfRetention;
+use App\Domain\Papers\Pdf\RenderPaperPdf;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
+use Tests\Support\Actions\RunStatement;
+use Tests\Support\ApiContract;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
+use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Files\FileFixtures;
+use Tests\Support\Files\MemoryObjectStore;
+use Tests\Support\Jobs;
+use Tests\Support\People;
+
+/*
+ * PDF dokumentu (#2286) společným renderem dokladů (`StoreRenderedPdf`). Render je tu fake (phpunit.xml), šablonu se
+ * skutečným Typstem zkouší `PaperTemplateTest`.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | dokument vznikne | konzument pošle jeden render, PDF jde stáhnout; zdroj je snímek verze |
+ * | dokument se upraví | staré PDF se už nevydá, po renderu jde stáhnout nové; render nahrazené verze se přeskočí |
+ * | firma se po zápisu přejmenuje | PDF nese údaje ze snímku verze |
+ * | zahozený dokument | nic se nerenderuje, PDF je 404 |
+ * | opakovaný job | nic se nezdvojí |
+ * | fotka, kterou PDF vložit neumí, nebo už není | PDF vznikne s poznámkou |
+ * | fotka čeká na kontrolu virů | render selže k opakování |
+ * | pokusy došly | log a jedna událost na verzi, řemeslníkovi se nic nehlásí |
+ * | render zapíše | jen systém a jen soubor tohoto dokumentu se sedícím otiskem |
+ * | dokument během renderu smazal výmaz člověka | zápis i uložení PDF se odmítne |
+ * | řádek renderu | nejde změnit; u zamčeného dokumentu ani smazat; s verzí zmizí a soubor pak jde smazat |
+ * | cizí firma | 404, řádek nevidí |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    FileFixtures::bindRetention();
+    $this->travelTo('2026-12-12 15:30:00');
+    Queue::fake([ScanFileObject::class, RenderPaperPdf::class]);
+    app()->instance(ObjectStore::class, new MemoryObjectStore);
+    ['token' => $this->token, 'company' => $companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $this->company = Companies::find($companyId);
+    $this->customer = People::create($this->company, 'Jana Nováková', '+420602555111');
+    $this->job = Jobs::create($this->company, $this->customer, 'Koupelna Nováková');
+    $this->tradesman = Actor::tradesman($companyId, (string) $user->id);
+    $this->system = Actor::system($companyId);
+    $this->fake = app(FakeRenderer::class);
+    $this->file = fn (string $bytes, string $type = 'job', ?string $id = null): string => app(Files::class)
+        ->storeTrusted($this->system, FileFixtures::stream($bytes), $type, $id ?? $this->job, 'communication');
+    $this->create = fn (array $blocks = [['type' => 'paragraph', 'slots' => ['text' => 'Záruka 24 měsíců.']]], array $signers = [], bool $onJob = true): string => CompanyActions::string(
+        CompanyActions::run($this->company, new CreatePaper($onJob ? $this->job : null, $onJob ? null : $this->customer, 'Záruční list', $blocks, $signers), actor: $this->tradesman)->data['paper_id'] ?? null,
+        'Dokument nevznikl.',
+    );
+    $this->edit = fn (string $id, int $version, string $title) => expect(CompanyActions::run($this->company, new EditPaper($id, $version, title: $title), actor: $this->tradesman)->ok())->toBeTrue();
+    $this->render = fn (string $id, int $number = 1) => app()->call([new RenderPaperPdf($companyId, $id, $number), 'handle']);
+    $this->sql = fn (string $sql, array $bindings = []) => CompanyActions::run($this->company, new RunStatement($sql, $bindings));
+    // Konzumenti logu událostí jedno kolo; vrátí joby renderu, které přitom přibyly ve frontě.
+    $this->pushed = function (): array {
+        $before = count(Queue::pushed(RenderPaperPdf::class));
+        test()->artisan('events:work', ['--once' => true])->assertSuccessful();
+
+        return array_slice(Queue::pushed(RenderPaperPdf::class)->all(), $before);
+    };
+    $this->state = fn () => CompanyContext::run($companyId, fn () => [
+        'renders' => DB::table('paper_renders')->orderBy('rendered_at')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all(),
+        'pdfs' => DB::table('files')->where('retention_class', 'paper')->orderBy('id')->get(['id', 'subject_type', 'subject_id'])->map(fn ($row) => (array) $row)->all(),
+        'events' => DB::table('domain_events')->where('type', 'like', 'paper.pdf%')->orderBy('seq')->get(['type', 'aggregate_id', 'payload'])
+            ->map(fn ($row) => [$row->type, $row->aggregate_id, json_decode($row->payload, true)])->all(),
+        'notices' => DB::table('proposals')->count(),
+    ]);
+    $this->get = fn (string $paper, ?string $token = null): TestResponse => $this->withToken($token ?? $this->token)
+        ->withHeader('Accept', 'application/json')->get("/api/companies/{$companyId}/papers/{$paper}/pdf");
+});
+
+it('dokument vznikne: konzument pošle jeden render, PDF ze snímku verze je soubor dokumentu a člen firmy ho stáhne', function () {
+    DocumentDrafts::withDocumentDetails($this->company);
+    $name = $this->company->name;
+    $photo = ($this->file)(FileFixtures::png('a'));
+    $id = ($this->create)([
+        ['type' => 'heading', 'slots' => ['text' => 'Záruka', 'level' => 1]],
+        ['type' => 'photos', 'slots' => ['file_ids' => [$photo]]],
+        ['type' => 'photos', 'slots' => ['file_ids' => [$photo]]],
+    ], ['customer', 'company']);
+    ($this->sql)("update companies set name = 'Přejmenováno' where id = ?", [$this->company->id]);
+    ($this->get)($id)->assertNotFound();
+
+    $jobs = ($this->pushed)();
+    expect(array_map(fn (RenderPaperPdf $job) => [$job->companyId, $job->paperId, $job->number], $jobs))->toBe([[$this->company->id, $id, 1]]);
+    app()->call([$jobs[0], 'handle']);
+
+    $state = ($this->state)();
+    $source = $this->fake->rendered[0];
+    expect($this->fake->rendered)->toHaveCount(1)
+        ->and($source->template)->toBe(resource_path('typst/paper'))
+        ->and($source->createdAt->format(DATE_ATOM))->toBe('2026-12-12T15:30:00+00:00')
+        ->and($source->data)->toEqual([
+            'title' => 'Záruční list', 'date' => "12.\u{00A0}12.\u{00A0}2026",
+            'company' => ['name' => $name, 'street' => 'Dlouhá 12', 'city' => "110\u{00A0}00 Praha", 'country' => null, 'ico' => '12345678', 'dic' => 'CZ12345678'],
+            'customer' => ['name' => 'Jana Nováková', 'street' => '', 'city' => '', 'country' => null, 'ico' => null, 'dic' => null],
+            'blocks' => [
+                ['type' => 'heading', 'slots' => ['text' => 'Záruka', 'level' => 1]],
+                ['type' => 'photos', 'slots' => ['file_ids' => [$photo]]],
+                ['type' => 'photos', 'slots' => ['file_ids' => [$photo]]],
+            ],
+            'images' => [$photo => ['file' => 'photo-01.png', 'note' => null]],
+            'signatures' => [['caption' => 'Podpis zhotovitele', 'name' => $name], ['caption' => 'Podpis zákazníka', 'name' => 'Jana Nováková']],
+        ])
+        ->and($source->attachments)->toBe(['photo-01.png' => FileFixtures::png('a')])
+        ->and($state['renders'])->toHaveCount(1)
+        ->and($state['renders'][0])->toMatchArray(['format' => 'pdf', 'renderer_version' => 'fake', 'template_version' => $source->templateVersion()])
+        ->and($state['pdfs'])->toBe([['id' => $state['renders'][0]['file_id'], 'subject_type' => 'paper', 'subject_id' => $id]])
+        ->and($state['events'])->toEqual([['paper.pdf_rendered', $id, [
+            'job_id' => $this->job, 'person_id' => null, 'number' => 1, 'file_id' => $state['renders'][0]['file_id'], 'render_id' => $state['renders'][0]['id'],
+        ]]])
+        ->and(($this->pushed)())->toBe([]);
+    $response = ($this->get)($id)->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', "inline; filename=dokument-{$id}.pdf");
+    expect(hash('sha256', $response->streamedContent()))->toBe($state['renders'][0]['sha256']);
+});
+
+it('úprava: staré PDF se už nevydá, nová verze má vlastní a render nahrazené verze se přeskočí', function () {
+    $id = ($this->create)(onJob: false);
+    ($this->render)($id);
+    ($this->get)($id)->assertOk();
+
+    ($this->edit)($id, 1, 'Záruka');
+    ($this->get)($id)->assertNotFound();
+    ($this->edit)($id, 2, 'Záruka na obklad');
+    expect(array_map(fn (RenderPaperPdf $job) => $job->number, ($this->pushed)()))->toBe([1, 2, 3]);
+    ($this->render)($id, 2);
+    expect($this->fake->rendered)->toHaveCount(1);
+    ($this->render)($id, 3);
+
+    $renders = ($this->state)()['renders'];
+    $response = ($this->get)($id)->assertOk();
+    expect($renders)->toHaveCount(2)->and($this->fake->rendered[1]->data['title'])->toBe('Záruka na obklad')
+        ->and(hash('sha256', $response->streamedContent()))->toBe(hash('sha256', $this->fake->render($this->fake->rendered[1])));
+});
+
+it('opakovaný job nic nezdvojí a zahozený dokument se nerenderuje ani nevydá', function () {
+    $id = ($this->create)();
+    ($this->render)($id);
+    $first = ($this->state)();
+    ($this->render)($id);
+    expect(($this->state)())->toBe($first)->and($this->fake->rendered)->toHaveCount(1);
+
+    $discarded = ($this->create)();
+    foreach ([$id, $discarded] as $paper) {
+        expect(CompanyActions::run($this->company, new DiscardPaper($paper, 1), actor: $this->tradesman)->ok())->toBeTrue();
+    }
+    ($this->render)($discarded);
+    ($this->get)($id)->assertNotFound();
+    expect($this->fake->rendered)->toHaveCount(1);
+});
+
+it('fotku, kterou PDF vložit neumí nebo už není, nahradí poznámka; fotka čekající na kontrolu virů render odloží', function () {
+    $good = ($this->file)(FileFixtures::png('a'));
+    $other = ($this->file)('%PDF-1.7 místo fotky');
+    $gone = ($this->file)(FileFixtures::png('pryč'));
+    $id = ($this->create)([['type' => 'photos', 'slots' => ['file_ids' => [$other, $good, $gone]]]]);
+    ($this->sql)('delete from files where id = ?', [$gone]);
+
+    ($this->render)($id);
+
+    expect($this->fake->rendered[0]->data['images'])->toEqual([
+        $other => ['file' => null, 'note' => 'Fotku č. 1 se nepodařilo vložit do PDF: je ve formátu, který PDF neumí zobrazit.'],
+        $good => ['file' => 'photo-02.png', 'note' => null],
+        $gone => ['file' => null, 'note' => 'Fotku č. 3 se nepodařilo vložit do PDF.'],
+    ])->and(array_keys($this->fake->rendered[0]->attachments))->toBe(['photo-02.png']);
+
+    $pending = app(Files::class)->storeIncoming($this->system, FileFixtures::stream(FileFixtures::png('čeká')), 'job', $this->job, 'communication');
+    $waiting = ($this->create)([['type' => 'photos', 'slots' => ['file_ids' => [$pending]]]]);
+    expect(fn () => ($this->render)($waiting))->toThrow(RenderFailed::class, 'ještě čeká na kontrolu virů')
+        ->and(($this->state)()['renders'])->toHaveCount(1);
+});
+
+it('pokusy došly: log a jedna událost na verzi, řemeslníkovi se nic nehlásí; hotové PDF nedostane nic', function () {
+    $id = ($this->create)();
+    $this->fake->fails = true;
+    $job = new RenderPaperPdf($this->company->id, $id, 1);
+    Log::spy();
+
+    expect(fn () => app()->call([$job, 'handle']))->toThrow(RenderFailed::class);
+    $job->failed(new RenderFailed('Render PDF selhal (fake).'));
+    $job->failed(new RenderFailed('Render PDF selhal (fake).'));
+
+    $failed = fn (int $number) => ['paper.pdf_render_failed', $id, ['job_id' => $this->job, 'person_id' => null, 'number' => $number, 'attempts' => 1, 'exception' => 'render_failed']];
+    expect(($this->state)()['events'])->toEqual([$failed(1)])->and(($this->state)()['notices'])->toBe(0);
+    Log::shouldHaveReceived('error')->with('PDF dokumentu nevzniklo ani po všech pokusech.', [
+        'company_id' => $this->company->id, 'paper_id' => $id, 'attempts' => 1, 'exception' => RenderFailed::class,
+    ])->twice();
+
+    ($this->edit)($id, 1, 'Záruka');
+    $second = new RenderPaperPdf($this->company->id, $id, 2);
+    $second->failed(new RenderFailed('Render PDF selhal (fake).'));
+    expect(($this->state)()['events'])->toEqual([$failed(1), $failed(2)]);
+    ($this->edit)($id, 2, 'Záruka na obklad');
+    $this->fake->fails = false;
+    ($this->render)($id, 3);
+    (new RenderPaperPdf($this->company->id, $id, 3))->failed(null);
+    expect(array_column(($this->state)()['events'], 0))->toBe(['paper.pdf_render_failed', 'paper.pdf_render_failed', 'paper.pdf_rendered']);
+});
+
+it('render zapíše jen systém a jen soubor tohoto dokumentu se sedícím otiskem; druhý zápis vrátí první', function () {
+    $id = ($this->create)();
+    $own = ($this->file)('%PDF-ruční', 'paper', $id);
+    $foreign = ($this->file)('%PDF-ruční', 'paper', ($this->create)());
+    $record = fn (string $file, string $sha, ?Actor $actor = null, string $template = 'a') => app(Actions::class)
+        ->run($actor ?? $this->system, new RecordPaperRender($id, 1, $file, hash('sha256', $sha), str_repeat($template, 64), 'fake'));
+
+    expect($record($own, '%PDF-jiné')->rejectionCode(''))->toBe('render_file_mismatch')
+        ->and($record($foreign, '%PDF-ruční')->rejectionCode(''))->toBe('render_file_mismatch')
+        ->and($record($own, '%PDF-ruční', $this->tradesman)->rejectionCode(''))->toBe('system_required')
+        ->and(($this->state)()['renders'])->toBe([]);
+
+    $first = $record($own, '%PDF-ruční')->data;
+    expect($first['file_id'])->toBe($own)->and($record($own, '%PDF-ruční', template: 'b')->data)->toBe($first)
+        ->and(($this->state)()['renders'])->toHaveCount(1)->and(($this->state)()['events'])->toHaveCount(1);
+});
+
+it('dokument, který během renderu smazal výmaz člověka, PDF nedostane a selhání nic nezapíše', function () {
+    $id = ($this->create)();
+    $file = ($this->file)('%PDF-ruční', 'paper', $id);
+    // Totéž, co dělá krok výmazu (#2297): smaže verze a dokument.
+    ($this->sql)('delete from paper_versions where paper_id = ?', [$id]);
+    ($this->sql)('delete from papers where id = ?', [$id]);
+
+    $result = app(Actions::class)->run($this->system, new RecordPaperRender($id, 1, $file, hash('sha256', '%PDF-ruční'), str_repeat('a', 64), 'fake'));
+    ($this->render)($id);
+    (new RenderPaperPdf($this->company->id, $id, 1))->failed(null);
+
+    expect($result->rejectionCode(''))->toBe('person_erased')
+        ->and(fn () => ($this->file)('%PDF-po výmazu', 'paper', $id))->toThrow(FileRejected::class)
+        ->and($this->fake->rendered)->toBe([])->and(($this->state)()['events'])->toBe([]);
+});
+
+it('řádek renderu nejde změnit; s verzí zmizí a soubor pak jde smazat, u zamčeného dokumentu nezmizí nic', function () {
+    $id = ($this->create)();
+    ($this->render)($id);
+    $file = ($this->state)()['renders'][0]['file_id'];
+    $mayDelete = fn (): bool => CompanyContext::run($this->company->id, fn () => (new PaperPdfRetention)->mayDelete($file));
+    $locked = ($this->create)();
+    ($this->render)($locked);
+    ($this->sql)('update papers set locked_at = now() where id = ?', [$locked]);
+
+    expect($mayDelete())->toBeFalse()
+        ->and(fn () => app(Files::class)->delete($this->system, $file))->toThrow(FileRejected::class)
+        ->and(fn () => ($this->sql)("update paper_renders set renderer_version = 'x'"))->toThrow(QueryException::class, 'paper_render_is_immutable')
+        ->and(fn () => ($this->sql)('delete from paper_renders'))->toThrow(QueryException::class, 'locked_paper_render_is_immutable')
+        ->and(fn () => ($this->sql)('delete from paper_versions where paper_id = ?', [$locked]))->toThrow(QueryException::class, 'locked_paper_version_is_immutable')
+        ->and(($this->state)()['renders'])->toHaveCount(2);
+
+    ($this->sql)('delete from paper_versions where paper_id = ?', [$id]);
+    expect(($this->state)()['renders'])->toHaveCount(1)->and($mayDelete())->toBeTrue();
+    app(Files::class)->delete($this->system, $file);
+    expect(array_column(($this->state)()['pdfs'], 'subject_id'))->toBe([$locked]);
+});
+
+it('cizí firma, cizí dokument a dokument bez PDF jsou stejná 404 a řádek renderu cizí firma nevidí', function () {
+    $id = ($this->create)();
+    $notFound = fn (TestResponse $response) => ApiContract::matches($response->assertNotFound(), 'get', '/companies/{company}/papers/{paper}/pdf');
+    $notFound(($this->get)($id));
+    ($this->render)($id);
+    ['token' => $stranger, 'company' => $other] = CompanyDetailsApi::owner($this);
+
+    $notFound(($this->get)($id, $stranger));
+    $notFound($this->withToken($stranger)->withHeader('Accept', 'application/json')->get("/api/companies/{$other}/papers/{$id}/pdf"));
+    $notFound(($this->get)('0193a0b4-0000-7000-8000-000000000000'));
+    expect(CompanyContext::run($other, fn () => DB::table('paper_renders')->count()))->toBe(0);
+    ($this->get)($id)->assertOk();
+});

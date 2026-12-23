@@ -305,6 +305,7 @@ erDiagram
   jobs |o--o{ papers : ""
   persons |o--o{ papers : ""
   papers ||--|{ paper_versions : ""
+  paper_versions ||--o{ paper_renders : ""
 ```
 
 | Tabulka | Klíčové sloupce | Invarianty |
@@ -327,6 +328,7 @@ erDiagram
 | `handover_protocols` [A] | `job_id`, `work_summary`, `reservations`, `signature_file_id`, `signed_at`, `pdf_file_id` | podpis = zakázka dokončená |
 | `papers` [A] | `job_id` nebo `person_id`, `title`, `version`, `locked_at`, `signed_at`, `discarded_at` | dokument (#2285), ne doklad: právě jedna vazba (CHECK `papers_owner_check`); zahodit jde jen nezamčený; zamčený (první podpis, #2289) trigger `protect_paper` nedovolí změnit ani smazat, jen doplnit `signed_at` a převést `person_id` na výsledného člověka podle `person_merges`. K vymazanému člověku se nezaloží ani neupraví (`PaperOwner`). Sloupec druhu přijde až s protokolem (#2290); výmaz a sloučení lidí je #2297 |
 | `paper_versions` | `paper_id`, `number`, `title`, `content jsonb`, `parties jsonb`, `signers jsonb`, `content_sha256`, `invocation_id` | UNIQUE `(company_id, paper_id, number)`; `content` jsou bloky `{id, type, slots}` (druhy v `PaperBlockTypes`), `id` bloku drží napříč verzemi; `parties` je snímek firmy a zákazníka při zápisu, jejich změna založí další verzi i se stejným obsahem; otisk je nad názvem, bloky, stranami a `signers`; trigger `protect_paper_version` zakáže UPDATE vždy, INSERT a DELETE u zamčeného dokumentu a INSERT u zahozeného; autora nese příkaz `invocation_id` |
+| `paper_renders` | `version_id`, `format` (`pdf`), `file_id`, `sha256`, `template_version`, `renderer_version`, `rendered_at` | UNIQUE `(company_id, version_id, format)`; vykreslení verze do souboru (#2286), soubor má předmět `paper`; trigger `protect_paper_render` zakáže UPDATE vždy a DELETE u zamčeného dokumentu; se smazanou verzí zmizí (`on delete cascade`) |
 
 Jednotky ceníku, nabídky a dokladů jsou pevný výčet `Unit` (#123): m, m², m³, ks, bal., h, den, kg, t, l, paušál, km, kpl a role. Kód jednotky nepřevádí; počítá se jen v jednotce položky; neznámou řečenou jednotku parťák vyjasní otázkou. Nákupní seznam v Zápisníku má vlastní volnou jednotku.
 

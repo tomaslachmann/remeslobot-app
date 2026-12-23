@@ -4787,6 +4787,74 @@
                 }
             }
         },
+        "/companies/{company}/papers/{paper}/pdf": {
+            "get": {
+                "operationId": "companies.papers.pdf",
+                "description": "\u010cte ho u\u017eivatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.\nPDF se p\u0159ipravuje na pozad\u00ed po zalo\u017een\u00ed a po ka\u017ed\u00e9 \u00faprav\u011b. Ne\u017e je hotov\u00e9, vrac\u00ed 404 stejn\u011b jako zahozen\u00fd dokument\nnebo dokument, kter\u00fd ve firm\u011b nen\u00ed.",
+                "summary": "PDF dokumentu (#2286): ulo\u017een\u00fd soubor posledn\u00ed verze",
+                "tags": [
+                    "PaperPdf"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "paper",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "operationId": "health",

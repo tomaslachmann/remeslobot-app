@@ -3,6 +3,7 @@
 namespace App\Domain\Papers;
 
 use App\Domain\Events\EventsServiceProvider;
+use App\Domain\Files\FilesServiceProvider;
 use App\Domain\Papers\Content\Blocks\Heading\HeadingBlock;
 use App\Domain\Papers\Content\Blocks\List\ListBlock;
 use App\Domain\Papers\Content\Blocks\PaperBlockType;
@@ -13,6 +14,11 @@ use App\Domain\Papers\Content\Blocks\Table\TableBlock;
 use App\Domain\Papers\Events\PaperCreated;
 use App\Domain\Papers\Events\PaperDiscarded;
 use App\Domain\Papers\Events\PaperEdited;
+use App\Domain\Papers\Events\PaperPdfRendered;
+use App\Domain\Papers\Events\PaperPdfRenderFailed;
+use App\Domain\Papers\Files\Retention\PaperPdfRetention;
+use App\Domain\Papers\Files\Subject\PaperSubject;
+use App\Domain\Papers\Pdf\RenderWrittenPapers;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -32,5 +38,10 @@ final class PapersServiceProvider extends ServiceProvider
         $this->app->tag([HeadingBlock::class, ParagraphBlock::class, ListBlock::class, TableBlock::class, PhotosBlock::class], self::BLOCK_TYPES);
         PaperBlockTypes::bind($this->app, self::BLOCK_TYPES);
         $this->app->tag([PaperCreated::class, PaperEdited::class, PaperDiscarded::class], EventsServiceProvider::TYPES);
+        // PDF dokumentu (#2286): render po založení a úpravě a soubor, který patří dokumentu.
+        $this->app->tag([PaperPdfRendered::class, PaperPdfRenderFailed::class], EventsServiceProvider::TYPES);
+        $this->app->tag([RenderWrittenPapers::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([PaperSubject::class], FilesServiceProvider::SUBJECTS);
+        $this->app->tag([PaperPdfRetention::class], FilesServiceProvider::RETENTION_CLASSES);
     }
 }

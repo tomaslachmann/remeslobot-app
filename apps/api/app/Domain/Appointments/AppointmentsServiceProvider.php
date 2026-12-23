@@ -39,6 +39,7 @@ use App\Domain\Appointments\Rechecks\StillAgreed\StillAgreedRecheck;
 use App\Domain\Appointments\Rechecks\StillAwaiting\StillAwaitingRecheck;
 use App\Domain\Appointments\Releases\ApologyNoSlotsTemplate;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
+use App\Domain\Appointments\Releases\UnconfirmedTwoSlotsTemplate;
 use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Timers\AppointmentTimers;
 use App\Domain\Appointments\Timers\EndAppointment\EndAppointment;
@@ -99,7 +100,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
         // Šablony zpráv k termínům jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([
             ReminderTemplate::class, AppointmentConfirmedTemplate::class, StillConfirmingTemplate::class,
-            ApologyTwoSlotsTemplate::class, ApologyNoSlotsTemplate::class, TomorrowConfirmTemplate::class,
+            ApologyTwoSlotsTemplate::class, ApologyNoSlotsTemplate::class, UnconfirmedTwoSlotsTemplate::class, TomorrowConfirmTemplate::class,
         ], RoomsServiceProvider::TEMPLATES);
     }
 

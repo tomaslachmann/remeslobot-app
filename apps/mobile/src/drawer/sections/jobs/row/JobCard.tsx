@@ -14,7 +14,7 @@ import { mutedNote, progressNote } from './jobNotes';
  * Zakázka jako samostatná karta (návrh 11c), v přihrádce Zakázky i ve výsledku hledání (#986):
  * vlevo avatar zákazníka v jeho barvě s iniciálou od modelu, název a podtitul ze serveru, vpravo odznak s větou stavu (nebo
  * slovem stavu) a pod tím průběh rozdělané práce. Nabídka, na kterou zákazník 14 dní nenapsal,
- * je ztlumená: bez stínu a odznaku, s řádkem „nabídka 22. 10. · bez odpovědi“.
+ * je ztlumená: bez stínu a odznaku. O nabídce je na kartě jediný řádek.
  *
  * Karta je jedno tlačítko do detailu; čtečka ji čte jako celek v pořadí, jak ji vidí oko. Avatar
  * přeskočí (jméno je v podtitulu) a průběh přečte slovy pod ním. S velkým písmem karta roste,
@@ -26,18 +26,20 @@ import { mutedNote, progressNote } from './jobNotes';
  *
  * TODO(#292): výměra v podtitulu („· 31 m²“), až zakázka ponese zaměření.
  *
- * Podtitul nese i nabídku se slovem stavu („· nabídka 12 546 Kč, přijata“), stejnou jako detail zakázky (#1526); peníze
- * posílá server jen vlastníkovi.
+ * Podtitul nese nabídku se slovem stavu („· nabídka 12 546 Kč, přijata“, ztlumená „· nabídka 12 546 Kč · odeslána
+ * 22. 10., bez odpovědi“), stejnou jako detail zakázky (#1526); peníze posílá server jen vlastníkovi. Ztlumená karta bez
+ * částky (server peníze neposlal nebo zakázka nabídku nemá) má místo toho řádek „nabídka 22. 10. · bez odpovědi“.
  */
 export const JobCard = memo(function JobCard({ row, today, onOpen }: RecordCardProps) {
   const { job } = row;
   const muted = job?.muted === true;
   const badge = muted ? undefined : jobBadge(row.status, job);
-  const note = muted ? mutedNote(job?.quoted_at ?? null, today) : null;
+  const money = job?.money ?? null;
+  const offer = money === null ? undefined : quoteLine(money, muted ? { since: job?.quoted_at ?? null, today } : undefined);
+  const note = muted && offer === undefined ? mutedNote(job?.quoted_at ?? null, today) : null;
   const progress = job?.progress ?? null;
   const progressWords = progress === null ? null : progressNote(progress, today);
-  const money = job?.money ?? null;
-  const subtitle = [row.subtitle, money === null ? undefined : quoteLine(money)].filter((part) => part != null).join(' · ');
+  const subtitle = [row.subtitle, offer].filter((part) => part != null).join(' · ');
   const label = [row.title, subtitle || null, note?.join(', '), badge?.text, progressWords?.join(', ')].filter((part) => part != null).join(', ');
 
   return (

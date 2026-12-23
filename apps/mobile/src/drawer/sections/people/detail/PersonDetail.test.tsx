@@ -294,7 +294,7 @@ it('kapitoly nesou nabídku a zaplaceno ze serveru: u rozdělané pod názvem, u
   const [open_, done] = horakova.jobs;
   const shown = await open(serving({ ...horakova, jobs: [{ ...open_!, money: money(1_254_600, 'sent', 0) }, { ...done!, money: money(2_230_000, 'accepted', 2_230_000) }] }));
 
-  expect(textsOf(shown.screen)).toContain('nabídka 12\u00a0546\u00a0Kč, odeslána · zaplaceno 0\u00a0Kč');
+  expect(textsOf(shown.screen)).toContain('nabídka 12\u00a0546\u00a0Kč, odeslána');
   expect(spoken(shown)).toContain('Koupelna 2024, Na Ořechovce 14 · nabídka 22\u00a0300\u00a0Kč, přijata · zaplaceno 22\u00a0300\u00a0Kč, Dokončeno');
 });
 

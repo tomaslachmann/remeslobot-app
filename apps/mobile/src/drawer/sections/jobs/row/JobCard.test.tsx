@@ -43,6 +43,25 @@ it.each([
   expect(spoken).toEqual([`Podlaha 2026, Horáková · ${words}, Nabídnuto`]);
 });
 
+/** Ztlumená zakázka: nabídka z 22. 10. 2026, na kterou zákazník nenapsal. */
+const silent = (card: RecordRow): RecordRow => ({ ...card, job: { ...card.job!, muted: true, quoted_at: '2026-10-22T09:00:00+02:00' } });
+
+it.each([
+  ['sent', `nabídka 12${NBSP}546${NBSP}Kč · odeslána 22. 10., bez odpovědi`],
+  ['accepted', `nabídka 12${NBSP}546${NBSP}Kč, přijata`],
+])('ztlumená karta s nabídkou ve stavu %s má o nabídce jediný řádek', async (state, words) => {
+  const { texts, spoken } = await shown(silent(offered(1_254_600, state)));
+
+  expect(texts.filter((text) => text.includes('nabídka'))).toEqual([`Horáková · ${words}`]);
+  expect(spoken).toEqual([`Podlaha 2026, Horáková · ${words}`]);
+});
+
+it('ztlumená karta bez částky od serveru má dál řádek „nabídka 22. 10. · bez odpovědi“', async () => {
+  const { texts } = await shown(silent(row(null)));
+
+  expect(texts.slice(-2)).toEqual(['Horáková', 'nabídka 22. 10. · bez odpovědi']);
+});
+
 it.each([
   ['bez odeslané nabídky', row({ currency: 'CZK', quote: null, paid_hellers: 480_000 })],
   ['bez peněz ze serveru', row(null)],

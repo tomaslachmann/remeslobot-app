@@ -14,7 +14,8 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
-use App\Domain\SpendingCap\ReducedMode\ReducedModeInEffect;
+use App\Domain\SpendingCap\Cap\SpendingCap;
+use App\Domain\SpendingCap\Cap\SpendingCapState;
 use App\Domain\Subscriptions\Arrears\Arrears;
 use App\Domain\Subscriptions\Arrears\ArrearsNotices;
 use App\Domain\Subscriptions\Events\PeriodPaid;
@@ -105,7 +106,7 @@ final readonly class RecordPeriodPayment implements Action, AlwaysConfirm, Conce
         $restored = $left !== null && $left['switched'] === true && $left['mode'] !== CompanyMode::Reduced->value;
 
         // Jestli po platbě říct větu, se rozhodne jednou tady: opakovaný webhook to podle pozdějšího stavu nezmění.
-        $announce = $notified && $cleared && ($restored || app(ReducedModeInEffect::class)->for($company->id));
+        $announce = $notified && $cleared && ($restored || app(SpendingCap::class)->state($company->id) === SpendingCapState::Hard);
 
         return ['restored' => $restored, 'announce' => $announce, 'version' => $subscription->version, 'period_start' => $start->toIso8601String(), 'paid_period_end' => $end->toIso8601String()];
     }

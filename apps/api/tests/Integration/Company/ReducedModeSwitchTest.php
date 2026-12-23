@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
+use App\Domain\Company\ReducedMode\Reasons\AccountDeletion\AccountDeletionReason;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
@@ -111,6 +112,36 @@ it('důvody platí naráz a režim skončí, až nezbude žádný; důvod za uka
     expect(CompanyActions::run($this->company, SwitchReducedMode::leave(TrialEndReason::NAME))->data)->toMatchArray(['switched' => false, 'reason' => 'payment_failed', 'version' => 6])
         ->and(CompanyActions::run($this->company, SwitchReducedMode::leave(PaymentFailedReason::NAME))->data['mode'])->toBe('active')
         ->and(array_column(switchEvents($this->company), 'reason'))->toBe(['trial_end', 'payment_failed', 'trial_end', 'payment_failed', null]);
+});
+
+it('zaplacení důvodu za ukazovaným udělá ze zkušební firmy platící, až skončí i ukazovaný', function () {
+    Subscriptions::payments();
+    CompanyActions::run($this->company, SwitchReducedMode::enter(PaymentFailedReason::NAME));
+    CompanyActions::run($this->company, SwitchReducedMode::enter(AccountDeletionReason::NAME));
+    CompanyActions::run($this->company, SwitchReducedMode::leave(PaymentFailedReason::NAME, to: CompanyMode::Active));
+    CompanyActions::run($this->company, SwitchReducedMode::leave(AccountDeletionReason::NAME));
+
+    expect(reducedState($this->company))->toBe([CompanyMode::Active, null, null, null]);
+});
+
+it('tvrdý strop se vedle jiného důvodu nedrží', function () {
+    Subscriptions::payments();
+    CompanyActions::run($this->company, SwitchReducedMode::enter(HardCapReason::NAME));
+    CompanyActions::run($this->company, SwitchReducedMode::enter(PaymentFailedReason::NAME));
+    CompanyActions::run($this->company, SwitchReducedMode::leave(PaymentFailedReason::NAME, to: CompanyMode::Active));
+
+    expect(reducedState($this->company))->toBe([CompanyMode::Active, null, null, null]);
+});
+
+it('po odchodu ukazovaného důvodu se ukáže nejnovější ze zbylých', function () {
+    Subscriptions::payments();
+    foreach ([TrialEndReason::NAME, PaymentFailedReason::NAME, AccountDeletionReason::NAME] as $reason) {
+        CompanyActions::run($this->company, SwitchReducedMode::enter($reason));
+        $this->travel(1)->days();
+    }
+    CompanyActions::run($this->company, SwitchReducedMode::leave(AccountDeletionReason::NAME));
+
+    expect(reducedState($this->company))->toBe([CompanyMode::Reduced, 'payment_failed', CompanyMode::Trial, '2026-11-21T09:00:00+00:00']);
 });
 
 it('opakovaný vstup se stejným důvodem a výstup s jiným důvodem nebo jiným okamžikem nic nezmění', function () {

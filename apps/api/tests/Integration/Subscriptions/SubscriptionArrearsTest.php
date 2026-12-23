@@ -3,6 +3,7 @@
 use App\Domain\Company\Actions\SwitchReducedMode;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyMode;
+use App\Domain\Company\ReducedMode\Reasons\AccountDeletion\AccountDeletionReason;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Subscriptions\Actions\RecordArrearsNotice;
@@ -415,6 +416,17 @@ it('platba nezruší tvrdý strop útraty a Bára to řekne', function () {
     expect(arrearsMode())->toBe([CompanyMode::Reduced, 'hard_cap'])
         ->and(arrearsTexts())->toBe([ARREARS_FAILED, ARREARS_CAPPED])
         ->and(Subscriptions::of($this->company)->unpaid_since)->toBeNull();
+});
+
+it('platbu v ochranné lhůtě účtu ke smazání opakovaný webhook po obnovení neohlásí', function () {
+    arrearsFail('2027-03-01 09:00');
+    arrearsRun('2027-03-01 10:00');
+    CompanyActions::run($this->company, SwitchReducedMode::enter(AccountDeletionReason::NAME));
+    arrearsPay('2027-03-01 10:00');
+    CompanyActions::run($this->company, SwitchReducedMode::leave(AccountDeletionReason::NAME));
+    arrearsPay('2027-03-01 10:00');
+
+    expect(arrearsTexts())->toBe([ARREARS_FAILED]);
 });
 
 it('firmě nad tvrdým stropem útraty Bára po platbě řekne, že přišla a proč šetří dál', function () {

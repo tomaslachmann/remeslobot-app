@@ -99,7 +99,7 @@ const TEXT_WITHOUT_PERSON = [
         // Důvod skládá kód ze stálých vět a názvu kanálu.
         'Rooms\Outbound\RefuseOutbound' => ['code', 'reason'],
         'Rules\AgreeRule' => ['kind', 'scopeType', 'origin'], 'Steps\RecordStep' => ['deferredCommand'],
-        'Subscriptions\RecordFailedPayment' => ['gateway'], 'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
+        'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
     ],
     'otisk, klíč, odkaz na záznam nebo verze programu' => [
         'Assistant\Modes\Watcher\Cues\RecordCue' => ['sourceRef'], 'Conversation\KeepChangeSentence' => ['fingerprint'],
@@ -124,7 +124,7 @@ const TEXT_WITHOUT_PERSON = [
         'Demo\Calendar\RecordDemoCalendar' => ['busyFrom', 'busyTo', 'absenceFirstDay', 'absenceReturnDate'],
         'Documents\RecordManualPayment' => ['toldAt'], 'Rooms\Outbound\RequeueJudgedMessage' => ['seenAt'],
         'Rooms\Outbound\Settings\SetInitiationWindow' => ['week'],
-        'Subscriptions\RecordFailedPayment' => ['failedAt'], 'Subscriptions\RecordPeriodPayment' => ['paidAt'],
+        'Subscriptions\RecordPeriodPayment' => ['paidAt'],
     ],
     'údaj firmy, jejího člena, dodavatele nebo ceníku, ne zákazníka' => [
         'Company\AddBankAccount' => ['accountNumber', 'approvedMessage'], 'Company\AddMember' => ['role'], 'Company\ChooseAssistantPair' => ['pair'],
@@ -132,7 +132,7 @@ const TEXT_WITHOUT_PERSON = [
         'Company\CreateCompany' => ['slug', 'name', 'phoneRegion'], 'Company\RemoveBankAccount' => ['approvedMessage'], 'Company\RenameCompany' => ['name'],
         'Company\SetDefaultBankAccount' => ['approvedMessage'], 'Company\SetHomeBase' => ['homeBase'], 'Company\SetPhoneRegion' => ['region'],
         'Company\SetPriceBasis' => ['priceBasis', 'approvedMessage'], 'Company\SetTradeAndRegion' => ['trade', 'region'],
-        'Company\SetTradesmanSalutation' => ['salutation'], 'Company\SwitchReducedMode' => ['reason', 'reasonSince', 'month', 'to'],
+        'Company\SetTradesmanSalutation' => ['salutation'], 'Company\SwitchReducedMode' => ['reason', 'reasonSince', 'month'],
         'Costs\ClarifyCost' => ['supplier'], 'Costs\RecordCost' => ['supplier'], 'Costs\RecordReceiptLines' => ['lines'],
         'PriceList\AddPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\ChangePriceListItemPrice' => ['approvedMessage'],
         'PriceList\ConfirmPriceListItem' => ['vatCode', 'approvedMessage'], 'PriceList\ConfirmPriceListItems' => ['items', 'approvedMessage'],

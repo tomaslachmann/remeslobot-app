@@ -275,7 +275,6 @@
         "app/Domain/Rooms/Screening/TeamMember/TeamMemberScreen.php": {"People/Identifiers/Phone": ["compared"]},
         "app/Domain/SpendingCap/Thresholds/Hard/HardCapThreshold.php": {"Company/ReducedMode/Reasons/HardCap": ["name"]},
         "app/Domain/SpendingCap/Watch/CompanySpendWatch.php": {"Conversation/Kinds/TextAssistant": ["name"]},
-        "app/Domain/Subscriptions/Arrears/ArrearsNotices.php": {"Company/ReducedMode/Reasons/PaymentFailed": ["name"], "Conversation/Kinds/TextAssistant": ["name"]},
         "app/Domain/Subscriptions/Overview/AccountOverview.php": {"SpendingCap/Thresholds/Hard": ["used"], "SpendingCap/Thresholds/Soft": ["used"]},
         "app/Domain/Subscriptions/Payments/PriceWithVat.php": {"Documents/PriceBases/Net": ["used"], "Documents/VatModes/Standard": ["used"]},
         "app/Domain/Users/Actions/RegisterDevice.php": {"Push/Gateways/Apns": ["used"]},

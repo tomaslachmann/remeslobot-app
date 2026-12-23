@@ -3,7 +3,7 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
-use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferedTimeText;
@@ -154,9 +154,9 @@ function signCardOfferedId(mixed $test): string
  */
 function signCardChecked(FakeModel $model): array
 {
-    $checks = array_filter($model->prompts(), fn ($prompt) => $prompt->purpose === DictatedMessageCheck::NAME);
+    $checks = array_filter($model->prompts(), fn ($prompt) => $prompt->purpose === InitiatedMessageCheck::NAME);
 
-    return array_values(array_map(fn ($prompt) => json_decode(explode("\n", $prompt->messages[0]->content[0]->text, 2)[1], true, flags: JSON_THROW_ON_ERROR)['message'], $checks));
+    return array_values(array_map(fn ($prompt) => json_decode(explode("\n", $prompt->messages[0]->content[0]->text, 2)[1], true, flags: JSON_THROW_ON_ERROR)['reply'], $checks));
 }
 
 /** Místnost, do které odešla poslední zpráva firmy scény. */

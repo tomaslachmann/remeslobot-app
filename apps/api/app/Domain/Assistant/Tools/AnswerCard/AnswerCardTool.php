@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\CardOutcomeWait;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\OutcomeDelivery;
+use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -28,7 +29,6 @@ use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
-use Carbon\CarbonImmutable;
 
 /**
  * Odpověď na kartu větou (#1604, #1809; zakladatel 6. 12. 2026: „Ano, všechny karty“): `answer_card(proposal_id, said,
@@ -40,8 +40,8 @@ use Carbon\CarbonImmutable;
  * odpověďmi, říká druh a obsah karty ({@see ProposalTypes::sentenceAnswersOf()}); nástroj se podle druhu nevětví.
  *
  * Kterou kartu a kterou odpověď myslí, posoudí model (ADR 0049 zásada 6); dvě karty a nejasná věta jsou otázka modelu.
- * Kód hlídá, že karta je ve firmě tahu a uživatel ji vidí ({@see ProposalSubjects}), že vznikla dřív, než to napsal
- * ({@see self::couldSee()}), že `said` jsou doslova jeho slova z tahu ({@see HisWordsInTurn}: ne text od systému
+ * Kód hlídá, že karta je ve firmě tahu a uživatel ji vidí ({@see ProposalSubjects}), že vznikla dřív, než to napsal,
+ * a že je v rozhovoru na řadě ({@see CardInReach}), že `said` jsou doslova jeho slova z tahu ({@see HisWordsInTurn}: ne text od systému
  * ani zapsaný za něj, ne slova zákazníka) a co hlídá akce (čeká, druh odpověď větou dovolí, odpověď je jedna z nabízených,
  * souhlas s kartou s podpisem bez podpisu neprojde a místo něj se zapíše žádost o podpis, #1810). Karta, která už nečeká, nic nezapíše a model dostane její stav.
  * Krok v deníku tahu nese kartu a příkaz ({@see ToolOutcome::$proposalId}). Jen režim řemeslníka (`ToolModeSidesTest`).
@@ -115,6 +115,7 @@ final readonly class AnswerCardTool implements TurnTool
         private HisWordsInTurn $words,
         private CardOutcomeWait $outcomes,
         private RelayedAnswers $relayed,
+        private CardInReach $reach,
     ) {}
 
     /**
@@ -189,8 +190,10 @@ final readonly class AnswerCardTool implements TurnTool
         if (! is_string($said) || $heard === null) {
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
-        if (! self::couldSee($card, $heard['at'])) {
-            return ToolOutcome::error(self::NOT_SEEN);
+        $beyond = $this->reach->refusal($run, $card, $heard['at']);
+        if ($beyond !== null) {
+            // Odmítnutý pokus nese kartu: Bára se na ni po něm zeptá a jeho další věta je odpověď na ni ({@see CardInReach}).
+            return new ToolOutcome($beyond, isError: true, proposalId: $card->id);
         }
 
         $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $heard['messages'], awaitedInTurn: true), $run->idempotencyKey);
@@ -255,19 +258,6 @@ final readonly class AnswerCardTool implements TurnTool
             'already_decided', 'withdraw_not_allowed' => sprintf(self::NOT_WAITING, $this->state($run, $card)),
             default => (string) $result->reason,
         };
-    }
-
-    /**
-     * Mohl kartu vidět, když psal slova `$said`? Jedna definice (review #1812 B1, #1854 S1): karta vznikla dřív než
-     * poslední jeho zpráva tahu, ve které ta slova jsou (`$saidAt` z {@see HisWordsInTurn::heard()}), a to aspoň o celou
-     * sekundu. Pokryje kartu z tohoto tahu i kartu, kterou mezitím založil kdokoli jiný (žádost o termín bez tahu, diktát,
-     * souběžný tah). Oba časy jsou z hodin aplikace (`now()` při zápisu); `created_at` karty má jen celé sekundy, proto
-     * se zpráva bere od začátku své sekundy: karta ze stejné sekundy jako jeho zpráva neprojde, a to je bezpečný směr
-     * (na kartu, která se objevila před méně než sekundou, odpovídat nemohl).
-     */
-    private static function couldSee(Proposal $card, CarbonImmutable $saidAt): bool
-    {
-        return $card->created_at !== null && $card->created_at->lessThan($saidAt->startOfSecond());
     }
 
     /** Karta, kterou řemeslník tahu ve své firmě vidí; rozhodnutá taky, ať Bára řekne, jak to s ní je. */

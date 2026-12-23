@@ -42,6 +42,15 @@ Další volby zakladatele z 6. 12. 2026, které zásady zpřesňují:
 
 Zakladatel 5. 11. 2026 (#275) rozhodl, že podepsané povolení oblasti nahradí podpis u faktury, a 25. 11. 2026, že ceník a mazání jdou „Vždy kartou s Face ID (Doporučeno)“. Zásada 7 proto má jednu výjimku: fakturu, o kterou si řemeslník v tahu řekne, schválí místo něj dohoda, kterou potvrdil Face ID nebo kódem telefonu. Karta vznikne stejně a provede ji týž vykonavatel (zásady 1 a 2). Má-li Bára otázku nebo upozornění, řemeslník o vystavení neřekl nebo dohoda neplatí, karta čeká a telefon si o podpis řekne ve chvíli, kdy čekat zůstane.
 
+## Dodatek 23. 12. 2026: věta platí pro kartu, která je na řadě
+
+K „uvidime a potom domyslime“ výše: živá zkouška (#2311, kolo 2) ukázala, že nesouvisející věta kartu zavřít umí. Bára se zeptala jen v odpovědi na zprávu pro jednu zákaznici, řemeslník řekl „Ano.“ a model ho zapsal na čekající kartu o jiné zákaznici, kterou mezitím založil Hlídač. Zásada 6 zůstává (kterou kartu myslí, posuzuje Bára) a kód k ní hlídá jednu hranici navíc, faktem rozhovoru, ne čtením slov (`CardInReach`):
+
+- větou jde odpovědět na kartu, která je to poslední, co před řemeslníkem v rozhovoru stálo: vznikla až po poslední odpovědi Báry, nebo se jí týkal tah, který tu odpověď napsal (založil ji, nebo s ní jednal);
+- na jinou kartu se věta nezapíše. Bára mu řekne, o co v kartě jde, a zeptá se; tím s kartou jednala a jeho další věta ji vyřídí. Ťuknutím jde vyřídit každá karta vždy.
+
+Cena: starší karta, o které se mezitím mluvilo jinde, potřebuje větou o jednu otázku víc.
+
 ## Důsledky
 
 - Výsledek karty zapisuje systém jako záznam rozhovoru (`proposal_outcome`) s fakty o tom, co se provedlo a co ne, a je vstupem tahu. Větu za řemeslníka kód nepíše.

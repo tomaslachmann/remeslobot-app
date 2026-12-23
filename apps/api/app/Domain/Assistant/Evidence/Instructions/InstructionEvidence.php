@@ -6,7 +6,6 @@ use App\Domain\Assistant\Evidence\EvidenceKind;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
-use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Tenancy\UserContext;
 
@@ -31,7 +30,8 @@ final readonly class InstructionEvidence implements EvidenceKind
 
     public function proves(string $id, SubjectRef $subject): bool
     {
-        return $subject->type === ConversationSubject::NAME && UserContext::run($subject->id, fn (): bool => ConversationEntry::query()
+        // Rozhovor patří uživateli, kterému se nabídka pokládá; subjekt, který uživatel není, v rozhovorech nic nemá.
+        return UserContext::run($subject->id, fn (): bool => ConversationEntry::query()
             ->whereKey($id)->where('user_id', $subject->id)->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Tradesman))->exists());
     }
 

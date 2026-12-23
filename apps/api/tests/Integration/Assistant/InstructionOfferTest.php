@@ -147,7 +147,8 @@ it('po „Ne“ se o tytéž pokyny měsíc opřít nedá, ani se čtvrtým; tř
     foreach ($declined as $ref) {
         BlindFake::knows(Str::after($ref, '/'), 'pokyny z odmítnuté nabídky; po měsíci je Bára znovu najde v historii, test hlídá jen lhůtu');
     }
-    expect(instructionOffer($this->scene, fn () => $declined))->toBe([LearningOffer::ASKED, false]);
+    // Jiné znění, ať nenarazí na čekající kartu z nových pokynů.
+    expect(instructionOffer($this->scene, fn () => $declined, ['change' => 'Účtenky už nebudeš muset zmiňovat.']))->toBe([LearningOffer::ASKED, false]);
 });
 
 it('s méně než třemi zprávami nabídka nevznikne, ani jako odpověď', function (string $basis) {
@@ -174,7 +175,7 @@ it('cizí zpráva pokyn není', function (string $whose) {
     instructions($this->scene, 2);
     $id = (string) Str::uuid7();
     if ($whose !== 'neexistující') {
-        $other = $whose === 'kolega' ? $this->scene : Appointments::scene(phone: '602111222');
+        $other = $whose === 'cizí firma' ? Appointments::scene(phone: '602111222') : $this->scene;
         $userId = match ($whose) {
             'Bára' => $this->scene->workerId,
             'kolega' => Proposals::tradesman($this->scene->company),

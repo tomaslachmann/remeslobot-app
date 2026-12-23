@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
+use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
@@ -26,7 +27,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
  * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
  * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}).
  */
-final readonly class OwnTextReply implements ReplyContent
+final readonly class OwnTextReply implements OffersAutonomy, ReplyContent
 {
     public const string NAME = 'own_text';
 
@@ -61,6 +62,15 @@ final readonly class OwnTextReply implements ReplyContent
     public function delivery(ApprovedCommand $command, array $reply): array
     {
         return ['key' => $command->idempotencyKey, 'valid_until' => null, 'held_as_assistant' => true];
+    }
+
+    /**
+     * S dohodou o zprávách by Bára vlastní text poslala bez karty, ledaže se má ptát v jeho tématu (#488). Šablony ji nemají:
+     * dohoda je nepouští (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“).
+     */
+    public function offeredAutonomy(array $input): array
+    {
+        return ['area' => 'messages', 'topic' => is_string($input['topic'] ?? null) ? $input['topic'] : null];
     }
 
     public function writtenByTradesman(MessageOrigin $origin): bool

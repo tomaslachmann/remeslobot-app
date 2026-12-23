@@ -14,6 +14,7 @@ use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommand;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\GrantedByAgreement;
+use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Commands\StepwiseCommand;
 use App\Domain\Proposals\Execution\ProposalExecutor;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -44,9 +45,10 @@ final readonly class ChainCommand implements CarriesMessageText, GrantedByAgreem
 
     /**
      * Schopnosti, které krok příkazu mít smí: jen ty, které řetěz nese. Na každou jinou (i popis druhu nebo slova
-     * rozhodnutí) se schválení ptá jen řetězu, takže by se u kroku ztratila.
+     * rozhodnutí) se schválení ptá jen řetězu, takže by se u kroku ztratila. Výjimka je „příště se neptat“ kroku
+     * ({@see OffersAutonomy}, #488): řetěz volbu nabízí jen podle akcí, o kterých rozhoduje dohoda.
      */
-    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class, GrantedByAgreement::class, CarriesMessageText::class];
+    public const array SUPPORTED = [Named::class, DeferredCommand::class, ChainableCommand::class, GrantedByAgreement::class, CarriesMessageText::class, OffersAutonomy::class];
 
     private const string CODE = 'invalid_payload';
 

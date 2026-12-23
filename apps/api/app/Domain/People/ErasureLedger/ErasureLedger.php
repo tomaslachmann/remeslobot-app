@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\People\Erasure\Ledger;
+namespace App\Domain\People\ErasureLedger;
 
 use App\Domain\People\Actions\ErasePerson;
 use App\Support\Tenancy\Connections;

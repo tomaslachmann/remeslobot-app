@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\People\Erasure\Ledger;
+namespace App\Domain\People\ErasureLedger;
 
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\File;
@@ -31,9 +31,9 @@ final readonly class ErasureLedgerCopy
     }
 
     /**
-     * @return list<array{companyId: string, personId: string}>
+     * Záznamy z kopie. Chybějící kopie nebo cizí soubor v ní je výjimka, aby se výmazy nevynechaly potichu.
      *
-     * @throws RuntimeException kopie chybí, nebo v ní je cizí soubor
+     * @return list<array{companyId: string, personId: string}>
      */
     public function entries(): array
     {

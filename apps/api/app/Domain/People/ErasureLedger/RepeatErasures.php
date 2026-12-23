@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\People\Erasure\Ledger;
+namespace App\Domain\People\ErasureLedger;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
@@ -21,11 +21,9 @@ final readonly class RepeatErasures
     public function __construct(private Actions $actions, private ErasureLedgerCopy $copy) {}
 
     /**
-     * Selhání u jednoho člověka se nahlásí (jen ID) a ostatní se vymažou.
+     * Selhání u jednoho člověka se nahlásí (jen ID) a ostatní se vymažou. Chybějící kopie ledgeru skončí výjimkou.
      *
      * @return array{repeated: int, failed: int}
-     *
-     * @throws RuntimeException kopie ledgeru chybí
      */
     public function run(): array
     {

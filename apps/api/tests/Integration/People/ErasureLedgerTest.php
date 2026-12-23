@@ -94,7 +94,10 @@ it('po obnově ze zálohy se výmaz zopakuje se všemi kroky, i u toho, kdo se s
     $person = CompanyContext::run($this->company->id, fn () => Person::query()->sole()->id);
     $merged = People::create($this->company, 'J. Novák', '+420777000222');
     $job = Jobs::create($this->company, $merged, 'Kuchyň Novák');
-    expect(CompanyActions::run($this->company, new AddNotebookEntry('Nákup', 'dřez k Novákovi', null, null, $job, 'conversation'))->ok())->toBeTrue();
+    $member = Companies::user();
+    Companies::addMember($this->company, $member);
+    $note = new AddNotebookEntry('Nákup', 'dřez k Novákovi', null, null, $job, 'conversation');
+    expect(CompanyActions::run($this->company, $note, actor: Actor::tradesman($this->company->id, (string) $member->id))->ok())->toBeTrue();
     $neighbour = People::create($this->company, 'Petr Soused', '+420777000333');
     $theirs = People::create($this->other, 'Jan Novák', '+420777000222');
     $documents = fn (): array => CompanyContext::run($this->company->id, fn () => DB::table('documents')->get()->map(fn (object $row) => (array) $row)->all());

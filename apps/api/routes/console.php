@@ -3,8 +3,8 @@
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Notebook\Reminders\SendReminders;
-use App\Domain\People\Erasure\Ledger\ErasureLedgerCopy;
-use App\Domain\People\Erasure\Ledger\RepeatErasures;
+use App\Domain\People\ErasureLedger\ErasureLedgerCopy;
+use App\Domain\People\ErasureLedger\RepeatErasures;
 use App\Domain\Push\NextStop\SyncNextStops;
 use App\Support\Time\DatabaseHolidayCalendar;
 use Carbon\CarbonImmutable;

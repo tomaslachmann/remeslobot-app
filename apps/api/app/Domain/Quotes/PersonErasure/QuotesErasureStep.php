@@ -4,7 +4,9 @@ namespace App\Domain\Quotes\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
+use App\Domain\Jobs\CustomerChange\SentQuoteBlocker;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
 use App\Domain\Quotes\Actions\DeclineQuote;
@@ -17,13 +19,16 @@ use App\Domain\Quotes\Quote;
  * odkaz na ni stáhne, stejně jako u ztracené zakázky ({@see DeclineQuotesOfLostJob}). Platí i pro zakázku, kterou výmaz
  * zruší, a pro dokončenou: přijetí v portálu by zrušenou zakázku vymazaného znovu otevřelo (#2050). Koncept, přijatá ani
  * jinak uzavřená nabídka se nemění, jen PDF odeslaných verzí zmizí; PDF přijaté verze zůstane ({@see QuoteRenders}).
- * Důvod, proč zákazník nabídku odmítl, zmizí ze vstupu příkazu (#1570).
- * TODO(#1569): PDF u zakázky přepsané na jiného zákazníka; po #2325 brát zakázky přes `JobTenures`.
+ * Zakázku s odeslanou nabídkou na jiného zákazníka přepsat nejde ({@see SentQuoteBlocker}), PDF tedy stačí hledat
+ * u současných zakázek. Důvod, proč zákazník nabídku odmítl, zmizí ze vstupu příkazu (#1570), i u zakázky, která od něj
+ * mezitím přešla na jiného zákazníka ({@see JobTenures}).
  *
  * Zakázka se zamyká před nabídkou, jako u odeslání a přijetí nabídky.
  */
 final readonly class QuotesErasureStep implements ErasureStep
 {
+    public function __construct(private JobTenures $tenures) {}
+
     public function name(): string
     {
         return 'quotes';
@@ -36,8 +41,10 @@ final readonly class QuotesErasureStep implements ErasureStep
             DeclineQuotesOfLostJob::declineSent($context, $job->id);
         }
         QuoteRenders::erase(array_values($jobs->map(fn (Job $job): string => $job->id)->all()));
-        /** @var list<string> $quoteIds */
-        $quoteIds = Quote::query()->whereIn('job_id', $jobs->modelKeys())->orderBy('id')->pluck('id')->all();
-        InvocationInput::redact($context, DeclineQuote::class, ['quoteId' => $quoteIds]);
+        foreach ($this->tenures->ofPersons($personIds) as $tenure) {
+            /** @var list<string> $quoteIds */
+            $quoteIds = Quote::query()->whereIn('job_id', $tenure->jobIds)->orderBy('id')->pluck('id')->all();
+            InvocationInput::redact($context, DeclineQuote::class, ['quoteId' => $quoteIds], during: $tenure->period);
+        }
     }
 }

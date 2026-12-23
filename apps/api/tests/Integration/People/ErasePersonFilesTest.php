@@ -19,6 +19,7 @@ use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\Signing\HandoverSignatureRetention;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\ErasureSteps;
@@ -52,6 +53,7 @@ use Tests\Support\Rooms;
  * | o člověku, o sloučeném do něj, ze zprávy v jeho místnosti | smazaný i s obsahem, i když ho retenční třída jinak nemaže |
  * | z jeho zprávy v místnosti jiného zákazníka a z odpovědi na ni | smazaný i s obsahem; nový soubor k té zprávě se odmítne `person_erased` |
  * | soubor zakázky, který jeho třída dovolí smazat (podpis bez podepsaného protokolu) | smazaný i s obsahem |
+ * | totéž u zakázky, která mezitím přešla na jiného zákazníka | smazaný, jen když vznikl, dokud byla vymazaného |
  * | fotka ze zprávy v zahozeném konceptu protokolu | smazaná i s obsahem |
  * | podpis a fotka podepsaného protokolu, účtenka u nákladu, PDF dokladu, soubor zakázky, který jeho třída drží | beze změny |
  * | jiného zákazníka (i s týmž obsahem), firmy, jiné firmy | beze změny |
@@ -210,6 +212,21 @@ it('ze zakázky zmizí nepoužitý podpis a co třída dovolí, podepsaný proto
         ->and(($this->files)())->toEqualCanonicalizing([$photo, $signature, $held, $neighbours])
         ->and(array_map(fn (string $content) => erasureStored($this->company, $content), ['v protokolu', 'podpis', 'drží třída', 'fotka souseda']))->toBe([true, true, true, true])
         ->and(array_map(fn (string $content) => erasureStored($this->company, $content), ['fotka', 'jiný podpis']))->toBe([false, false]);
+});
+
+it('u zakázky přepsané na jiného zákazníka zmizí jen nepoužitý podpis z doby, kdy byla vymazaného', function () {
+    $job = Jobs::create($this->company, $this->neighbour);
+    $move = fn (string $customer) => expect(CompanyActions::run($this->company, new ChangeJobCustomer($job, $customer, Jobs::load($this->company, $job)->version))->ok())->toBeTrue();
+    $before = ($this->store)('job', $job, 'před ním', HandoverSignatureRetention::NAME);
+    $move($this->erased);
+    ($this->store)('job', $job, 'jeho', HandoverSignatureRetention::NAME);
+    $held = ($this->store)('job', $job, 'jeho, drží třída');
+    $move($this->neighbour);
+    $after = ($this->store)('job', $job, 'po něm', HandoverSignatureRetention::NAME);
+
+    expect(($this->erase)()->ok())->toBeTrue()
+        ->and(($this->files)())->toEqualCanonicalizing([$before, $held, $after])
+        ->and(array_map(fn (string $content) => erasureStored($this->company, $content), ['před ním', 'jeho', 'po něm']))->toBe([true, false, true]);
 });
 
 it('zmizí fotka zahozeného konceptu protokolu, účtenka u nákladu a PDF dokladu zůstanou', function () {

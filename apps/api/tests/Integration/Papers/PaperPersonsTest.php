@@ -33,7 +33,7 @@ use Tests\Support\People;
  * | nezamčený na něm, na sloučeném do něj nebo u jeho zakázky, i zahozený | smazaný se všemi verzemi, ve vstupech příkazů není název ani text |
  * | zamčený | beze změny i s verzemi, ze vstupů příkazů název a text zmizí |
  * | u zakázky, která přešla na jiného zákazníka, poslední verze je psaná pro vymazaného, i zahozený | smazaný celý |
- * | takový, ale po přesunu upravený | zůstanou jen verze psané po přesunu |
+ * | takový, ale po přesunu upravený | zůstanou jen verze psané po přesunu a text ve vstupech z té doby |
  * | jiného zákazníka nebo firmy | beze změny |
  * | příkaz odmítnutý dřív, než se na vymazaného dostane (obě vazby, cizí aktér) | název ani text se do vstupu neuloží |
  * | úprava nebo založení po výmazu | 404 nebo `person_erased`, název ani text se do vstupu neuloží |
@@ -148,8 +148,11 @@ it('dokument jiného zákazníka a jiné firmy výmaz nezmění', function () {
 it('dokumentu zakázky, která přešla na jiného zákazníka, zůstanou jen verze psané po přesunu', function () {
     $other = People::create($this->company, 'Petr Malý', '+420602555333');
     $id = ($this->paper)($this->job, null);
+    // Neprovedené založení dokument nemá, pozná se jen podle zakázky a období.
+    expect(($this->run)(new CreatePaper($this->job, null, 'Pro Horákovou', []))->outcome)->toBe(Outcome::Rejected);
     ($this->moveJob)($other);
-    expect(($this->run)(new EditPaper($id, 2, 'Záruka pro Malého', ($this->blocks)('Malého')))->ok())->toBeTrue();
+    expect(($this->run)(new EditPaper($id, 2, 'Záruka pro Malého', ($this->blocks)('Malého')))->ok())->toBeTrue()
+        ->and(($this->run)(new CreatePaper($this->job, null, 'Pro Malého', []))->outcome)->toBe(Outcome::Rejected);
     $latest = array_last(($this->versionsOf)($id));
 
     expect(($this->run)(new ErasePerson($this->customer))->ok())->toBeTrue();
@@ -159,7 +162,7 @@ it('dokumentu zakázky, která přešla na jiného zákazníka, zůstanou jen ve
         ->and($versions[0]->getAttributes())->toBe($latest->getAttributes())
         ->and(CompanyContext::run($this->company->id, fn () => Papers::find($id))->only(['title', 'version']))->toBe(['title' => 'Záruka pro Malého', 'version' => 3])
         ->and(($this->text)(($this->state)()['versions']))->not->toContain('Horák')
-        ->and(($this->text)(($this->state)()['inputs']))->not->toContain('Horák')
+        ->and(($this->text)(($this->state)()['inputs']))->not->toContain('Horák')->toContain('Záruka pro Malého')->toContain('Pro Malého')
         ->and(CompanyActions::events($this->company, 'paper.edited'))->toHaveCount(2);
     // Dokument jde dál upravit.
     expect(($this->run)(new EditPaper($id, 3, 'Záruční list'))->data)->toMatchArray(['number' => 4, 'version' => 4]);
@@ -207,12 +210,13 @@ it('zahozený dokument zakázky, která přešla na jiného zákazníka, se sma�
     ($this->run)(new DiscardPaper($discarded, 2));
     ($this->lock)($locked);
     ($this->moveJob)(People::create($this->company, 'Petr Malý', '+420602555333'));
+    expect(($this->run)(new EditPaper($locked, 2, 'Záruka pro Malého'))->ok())->toBeFalse();
 
     expect(($this->run)(new ErasePerson($this->customer))->ok())->toBeTrue()
         ->and(($this->versionsOf)($discarded))->toBe([])
         ->and(($this->versionsOf)($locked))->toHaveCount(2)
         ->and(array_keys(($this->state)()['papers']))->toBe([$locked])
-        ->and(($this->text)(($this->state)()['inputs']))->not->toContain('Horák');
+        ->and(($this->text)(($this->state)()['inputs']))->not->toContain('Horák')->toContain('Záruka pro Malého');
 });
 
 it('úprava dokumentu, který výmaz smazal, je 404 a text neuloží; opakování dopadne stejně', function () {

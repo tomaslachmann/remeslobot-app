@@ -5,6 +5,7 @@ namespace App\Domain\People\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -20,13 +21,18 @@ use App\Domain\People\Merge\UnmergedPerson;
  * přepsáním čísla. Přidání je množinové, příkaz nenese očekávanou verzi (ADR 0038).
  * Stejná hodnota mezi neověřenými kontakty člověka (#804) je tím potvrzená a z neověřených zmizí (`confirmed: true` ve výsledku, #1563).
  */
-final readonly class AddPersonIdentifier implements Action, CustomerNever, FreeForUser
+final readonly class AddPersonIdentifier implements Action, CustomerNever, FreeForUser, PersonalInput
 {
     public function __construct(
         public string $personId,
         public string $type,
         public string $value,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['value'];
+    }
 
     /**
      * @throws InvalidIdentifier

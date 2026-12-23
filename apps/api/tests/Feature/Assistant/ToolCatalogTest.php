@@ -77,6 +77,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Údaje vlastní firmy navrhne kartou `propose_company_details` (#1474), jen v režimu řemeslník.
  * Bankovní účet firmy navrhne kartou s podpisem `propose_bank_account` a přečte `list_bank_accounts` (#1557), jen v režimu řemeslník.
  * Svá zařízení přečte `list_devices` a jiné zařízení navrhne odhlásit kartou s podpisem `propose_device_sign_out` (#1633), jen v režimu řemeslník.
+ * Strop doplatku navrhne změnit kartou s podpisem `propose_overage_cap` (#1637), jen v režimu řemeslník.
  * Přístup nabídne kartou Povolit / Teď ne `offer_access` v rozhovoru i z porady (#1634); vypnutí přístupu na výslovný pokyn provede hned `revoke_access`, jen v režimu řemeslník.
  * Položku ceníku z věty řemeslníka zapíše nepotvrzenou s kartou „Uložit do ceníku?“ `add_price_list_item` (#1481), jen v režimu řemeslník.
  * Cenu potvrzené položky ceníku změní kartou s podpisem `change_price_list_item_price` (#1551) jen při myšlení Hlídače (#1224); řemeslník tentýž příkaz dostane z `edit_price_list_item` (review #2108 S2).
@@ -190,6 +191,7 @@ const MODE_TOOLS = [
         'propose_device_sign_out',
         'propose_home_base',
         'propose_invoice',
+        'propose_overage_cap',
         'propose_person_merge',
         'propose_rule',
         'propose_rule_templates',

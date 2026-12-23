@@ -385,6 +385,8 @@ function approvedActionClasses(): array
         'App\Domain\Subscriptions\Actions\RecordFailedPayment' => ['always_confirm', 'customer_never'],
         'App\Domain\Subscriptions\Actions\RecordPeriodPayment' => ['always_confirm', 'customer_never'],
         'App\Domain\Subscriptions\Actions\RestrictUnpaid' => ['always_confirm', 'customer_never'],
+        // Strop doplatku (#1637): peníze předplatného, vždy s podpisem jako základ ceny firmy.
+        'App\Domain\Subscriptions\Actions\SetOverageCap' => $settings,
         'App\Domain\Subscriptions\Actions\StartSubscription' => $always,
     ];
 }

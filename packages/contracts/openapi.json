@@ -8051,6 +8051,7 @@
                     "decline_access",
                     "grant_access",
                     "resolve_phone_contact",
+                    "set_overage_cap",
                     "send_quote",
                     "withdraw_quote",
                     "discount_quote",

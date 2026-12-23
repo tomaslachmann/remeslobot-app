@@ -26,7 +26,6 @@ use App\Domain\Rules\Scopes\ScopeTypes;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -56,8 +55,8 @@ final readonly class ApprovalStreaks
     /** Tolik nejnovějších vlastních rozhodnutí řemeslníka v jedné oblasti se prohlíží; časové okno řada nemá (kdo fakturuje dvakrát týdně, by na pět nedošel). */
     private const int LOOKBACK = 60;
 
-    /** Strop rozhodnutí přes všechny oblasti, ať řídká oblast nenačte celou historii firmy. */
-    private const int ALL_AREAS = 480;
+    /** Tolik nejnovějších karet, které řemeslník rozhodl sám, se nejvýš prohlédne, ať řídká oblast nečte celou historii firmy. */
+    private const int EXAMINED = 480;
 
     /** O tolik sekund se smí rozejít hodiny databáze (`withdrawn_at`) a aplikace (`created_at`), obojí na celé sekundy. */
     private const int CLOCK_SKEW = 5;
@@ -144,11 +143,13 @@ final readonly class ApprovalStreaks
             if (! $scope->covers($scopeId, $target) || $specificity > $scope->specificity()) {
                 continue; // zákazník mimo rozsah, nebo ho v oblasti řídí konkrétnější dohoda
             }
-            if (! $decision['approved'] || $settled === null || ($changed !== null && $settled->lte($changed))) {
-                break; // zamítnutí, oprava, nebo rozhodnutí z doby před poslední změnou dohody, která se zákazníka týká
+            if (! $decision['approved']) {
+                break; // zamítnutí nebo oprava řadu ukončí
             }
-            if ($changed?->gte(OfferRefusals::since()) !== true) {
-                $streak[] = $decision['card']; // měsíc po změně dohody, i na obecnějším rozsahu, schválení nic nedokládá
+            // Schválení z doby před poslední změnou dohody, která se zákazníka týká, a z měsíce po ní (i na obecnějším
+            // rozsahu) nic nedokládá, ale řadu ostatních zákazníků neutne.
+            if ($settled !== null && ($changed === null || ($settled->gt($changed) && $changed->lt(OfferRefusals::since())))) {
+                $streak[] = $decision['card'];
             }
         }
 
@@ -173,8 +174,8 @@ final readonly class ApprovalStreaks
 
     /**
      * Vlastní rozhodnutí členů firmy na kartách podle oblasti, nejnovější první, v každé oblasti nejvýš {@see self::LOOKBACK}.
-     * Karty, které vyřídila dohoda, a karty bez oblasti se vyřadí dřív, než se strop počítá: jinak by šedesátku zaplnily
-     * termíny schvalované dohodou a řada faktur by se nikdy nesešla.
+     * Karty, které vyřídila dohoda, vyřadí už dotaz a strop se počítá v každé oblasti zvlášť: jinak by šedesátku zaplnily
+     * termíny schvalované dohodou a řada faktur by se nikdy nesešla. Prohlédne se nejvýš {@see self::EXAMINED} karet.
      *
      * @return array<string, list<Decision>>
      */
@@ -183,17 +184,12 @@ final readonly class ApprovalStreaks
         $settled = SettledCards::ofCompany()->whereIn('outcome', [SettlementOutcome::Approved, SettlementOutcome::Declined])
             ->whereRaw('(answer ->> ?) is distinct from ?', [Answer::BY_AGREEMENT, 'true']);
         $decisions = [];
-        $this->cards->decided($settled, self::ALL_AREAS, function (Collection $batch) use (&$decisions): Collection {
-            return $batch->filter(function (Proposal $card) use (&$decisions): bool {
-                $concern = $this->concernOf($card);
-                if ($concern === null || count($decisions[$concern['area']] ?? []) >= self::LOOKBACK) {
-                    return false;
-                }
+        foreach ($this->cards->decided($settled, self::EXAMINED) as $card) {
+            $concern = $this->concernOf($card);
+            if ($concern !== null && count($decisions[$concern['area']] ?? []) < self::LOOKBACK) {
                 $decisions[$concern['area']][] = ['card' => $card, 'approved' => $card->outcome === SettlementOutcome::Approved && ! $this->replaced($card), 'person' => $concern['person']];
-
-                return true;
-            });
-        });
+            }
+        }
 
         return $decisions;
     }
@@ -239,6 +235,6 @@ final readonly class ApprovalStreaks
             : $sameKind(Proposal::query()->whereNotNull('withdrawn_at')->where('withdrawn_at', '<=', $card->created_at?->addSeconds(self::CLOCK_SKEW))->orderByDesc('withdrawn_at'));
 
         return $card->supersedes_id !== null || ($withdrawn !== null
-            && $sameKind(Proposal::query()->where('created_at', '>', $withdrawn->withdrawn_at?->addSeconds(self::CLOCK_SKEW))->where('created_at', '<', $card->created_at)->whereKeyNot($withdrawn->id)) === null);
+            && $sameKind(Proposal::query()->where('created_at', '>=', $withdrawn->withdrawn_at?->subSeconds(self::CLOCK_SKEW))->where('created_at', '<', $card->created_at)->whereKeyNot($withdrawn->id)) === null);
     }
 }

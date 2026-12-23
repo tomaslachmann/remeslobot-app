@@ -17,4 +17,7 @@ interface ProvenByApprovals extends ParamsFromSentence
      * @param  array<string, mixed>  $params
      */
     public function approvedArea(array $params): ?string;
+
+    /** Co se schváleními doložit dá, česky pro model: fakt do výsledku nástroje, když nabídne něco jiného. */
+    public function provable(): string;
 }

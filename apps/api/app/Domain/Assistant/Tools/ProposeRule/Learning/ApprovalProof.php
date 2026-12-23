@@ -32,6 +32,9 @@ final readonly class ApprovalProof
     public const string NOT_PROVEN = 'Nic se nenavrhlo: dohodu %1$s nabídneš sama, jen když řemeslník posledních %2$d nebo víc návrhů v té oblasti pro ty, pro které má platit, schválil sám beze změny '
         .'a žádný mezi nimi nezamítl. Pošli oblast, scope, scope_id a v evidence refs z jednoho řádku approved_in_row; jiné záznamy ani jiný rozsah ji nedoloží. Když takový řádek nemáš, nenabízej to.';
 
+    /** `%1$s` druh dohody, `%2$s` co se schváleními doložit dá ({@see ProvenByApprovals::provable()}). TODO(#746): text pro model bez evalu. */
+    public const string NOT_PROVABLE = 'Nic se nenavrhlo: řada schválení (approved_in_row) doloží dohodu %1$s jen takhle: %2$s. Cokoli jiného si nastaví jen řemeslník svou větou; sama to nenabízej.';
+
     /** Dohodu v oblasti a rozsahu řemeslník nedávno změnil sám (i zrušením nebo „vždycky se ptej“). TODO(#746): text pro model bez evalu. */
     public const string CHANGED_RECENTLY = 'Nic se nenavrhlo: dohodu %s pro tenhle rozsah a oblast řemeslník v posledním měsíci sám nastavil nebo zrušil. Nenabízej mu změnu, počkej, až měsíc uplyne.';
 
@@ -59,7 +62,7 @@ final readonly class ApprovalProof
         $params = is_array($agreement['params'] ?? null) ? $agreement['params'] : [];
         $area = $kind instanceof ProvenByApprovals ? $kind->approvedArea($kind->params($params)) : null;
         if ($area === null) {
-            return ToolOutcome::error(sprintf(LearningOffer::FROM_SENTENCE_ONLY, $kind->name()));
+            return ToolOutcome::error($kind instanceof ProvenByApprovals ? sprintf(self::NOT_PROVABLE, $kind->name(), $kind->provable()) : sprintf(LearningOffer::FROM_SENTENCE_ONLY, $kind->name()));
         }
         $scope = $this->scopes->get(self::text($agreement['scope_type'] ?? null));
         $scopeId = $scope->scopeId(is_string($agreement['scope_id'] ?? null) ? $agreement['scope_id'] : null, Company::current()->id);

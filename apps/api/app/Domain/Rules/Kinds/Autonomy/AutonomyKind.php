@@ -184,12 +184,18 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     }
 
     /**
-     * Návrhy schválené za sebou doloží jen povolení v jedné oblasti (#264; zakladatel: „Po oblastech, Bára si řekne
-     * s důkazem“): „ve všem“ ani návrat na „zeptej se“ se schváleními doložit nedá.
+     * Návrhy schválené za sebou doloží jen „udělej a dej vědět“ v jedné oblasti (#264; zakladatel: „Po oblastech, Bára
+     * si řekne s důkazem“, 23. 12. 2026: „Jen „udělej a dej vědět“ (Doporučeno)“): „sama bez oznámení“ si nastaví jen
+     * řemeslník, „ve všem“ ani návrat na „zeptej se“ se schváleními doložit nedá.
      */
     public function approvedArea(array $params): ?string
     {
-        return self::grants(self::levelOf($params)) ? AreaAgreements::topicOf($params) : null;
+        return self::levelOf($params) === self::DO_AND_TELL ? AreaAgreements::topicOf($params) : null;
+    }
+
+    public function provable(): string
+    {
+        return 'úroveň '.self::DO_AND_TELL.' („udělej a dej vědět“) v jedné oblasti (area); úroveň '.self::ALONE.', všechny oblasti naráz ani '.self::ASK.' ne';
     }
 
     /**

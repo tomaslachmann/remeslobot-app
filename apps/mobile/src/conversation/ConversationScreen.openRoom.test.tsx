@@ -52,3 +52,23 @@ it('vedle sebe karta s místností a karta bez ní: volba je jen u té první a 
 
   expect(nativeSystem.navigations.map(({ href }) => (href as { params: { room: string } }).params.room)).toEqual(['r-1']);
 });
+
+/** Totéž oznámení se zprávou zákazníka (`customer_message`, #856): karta kdo a co chtěl. */
+const withMessage = (id: string, room_id: string) => ({ ...customerBack(id, room_id), customer_message: { customer: 'Horáková', text: 'Kdy přijedete?', truncated: false, channel: 'sms', received_at: '2026-11-08T08:00:00Z' } });
+
+it('„Napíšu sám“ u karty se zprávou zákazníka otevře její místnost rovnou k psaní a nic neposílá', async () => {
+  const { screen, server } = await showing([withMessage('p-back', 'r-5')]);
+
+  await tap(buttonNamed(screen, 'Napíšu sám'));
+  await settle();
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'navigate', href: { pathname: '/(app)/companies/[company]/rooms/[room]', params: { company: COMPANY, room: 'r-5', write: '1' } } }]);
+  expect(requests(server, 'POST', PROPOSALS_PATH)).toEqual([]);
+});
+
+it('karta bez zprávy zákazníka „Napíšu sám“ nemá, místnost otevřít jde dál', async () => {
+  const { screen } = await showing([customerBack('p-back', 'r-5')]);
+
+  expect(buttonNamed(screen, 'Napíšu sám')).toBeUndefined();
+  expect(buttonNamed(screen, 'Otevřít místnost')).toBeDefined();
+});

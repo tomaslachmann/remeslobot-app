@@ -9,13 +9,16 @@ use App\Domain\Assistant\Modes\Customer\Channels\ChannelInstructionsRegistry;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Customer\InFlight\CustomerInFlight;
 use App\Domain\Assistant\Modes\ModeContext;
+use App\Domain\Assistant\Modes\PreparesContext;
 use App\Domain\Assistant\Script\Script;
+use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use Closure;
 
 /**
- * Kontext režimu zákazník ({@see CustomerMode::context()}). Za firmou scénář (návrh §1.2, §2.2). Před subjektem věta o začátku
+ * Kontext režimu zákazník ({@see CustomerMode::prepareContext()}). Za firmou scénář (návrh §1.2, §2.2). Před subjektem věta o začátku
  * odpovědi ({@see OpeningBrief}), rozhodnutí zakladatele k #720: „Model ví a nezdraví“. Jen odpověď, kterou opravdu začne oznámení AI, nese větu
  * o něm; ostatní odpovědi nic takového nedostanou a pozdraví, když se to hodí. Text modelu kód nečte ani nemění (ADR 0041).
  * Za ní pokyny kanálu odpovědi ({@see ChannelInstructionsRegistry}, #1036), mimo cachovaný prefix sdílený všemi kanály.
@@ -34,9 +37,21 @@ final readonly class CustomerContext
         private CustomerInFlight $inFlight,
     ) {}
 
-    public function of(AssistantTurn $turn, TurnInputs $inputs): ModeContext
+    /**
+     * Scénář počítá volné časy s cestou řemeslníka, tedy přes síť, proto vzniká hned a mimo transakci; zbytek čte
+     * až vrácená funkce ({@see PreparesContext::prepareContext()}).
+     *
+     * @return Closure(): ModeContext
+     */
+    public function prepare(AssistantTurn $turn, TurnInputs $inputs): Closure
     {
         $script = $this->script->for($turn->companyId, $inputs->personId, $inputs->last()->source, $turn->startedAt);
+
+        return fn (): ModeContext => $this->with($script, $turn, $inputs);
+    }
+
+    private function with(ScriptContent $script, AssistantTurn $turn, TurnInputs $inputs): ModeContext
+    {
         $disclosure = $this->outbox->openingDisclosure($turn->subjectId, $inputs->last()->id);
         $channel = $this->channels->for($this->outbox->writtenReplyChannel($turn->subjectId, $inputs->last()->id));
         [$everyone, $customer] = $this->agreements->briefs($inputs->personId, $turn->startedAt, TurnClock::timezone());

@@ -22,6 +22,8 @@ import { jobOfOption, jobOptions, optionOfJob } from './header/jobFilter';
 import { roomContext, roomPerson, roomSite } from './header/roomPerson';
 import type { RoomHistoryState } from './history/useRoomHistory';
 import { RoomMessages } from './messages/RoomMessages';
+import { ReplyModeSwitch } from './replyMode/ReplyModeSwitch';
+import type { ReplyModeState } from './replyMode/useRoomReplyMode';
 import { roomTexts } from './roomTexts';
 
 type Props = {
@@ -31,6 +33,10 @@ type Props = {
   assignment: AssignmentState;
   /** Vrácení chybného přiřazení (#479). */
   unassign: UnassignState;
+  /** „Mluvím jen já“ (#184); bez něj (místnost bez člověka, ukázky) se přepínač neukáže. */
+  replyMode?: ReplyModeState | null;
+  /** Otevřeno k psaní („Napíšu sám“ z karty): pole pro zprávu má hned kurzor. */
+  writing?: boolean;
   now: Date;
   onBack: () => void;
   onNarrow: (jobId: string | null) => void;
@@ -42,7 +48,7 @@ type Props = {
 
 /**
  * Místnost se zákazníkem (17a „Rozhovor tří · všechno“): podklad v barvě člověka, hlavička
- * s pilulkou Báry, v místnosti bez člověka volba přiřazení (#477), po přiřazení jeho vrácení (#479), filtr zakázek a historie, ve které je u každé zprávy autor a kanál. Pod hlavičkou
+ * s pilulkou Báry, v místnosti bez člověka volba přiřazení (#477), po přiřazení jeho vrácení (#479), přepínač „Mluvím jen já“ (#184), filtr zakázek a historie, ve které je u každé zprávy autor a kanál. Pod hlavičkou
  * je jediný proužek se zákazem kontaktu (#1038): zákazník nechce zprávy od Báry; když jde psát, i že od řemeslníka odejde.
  * Bez signálu zůstanou poslední data, řekne to lišta (27d, ADR 0043; `useRoomHistory`); jiná chyba
  * řekne, co se stalo.
@@ -51,7 +57,7 @@ type Props = {
  * Keyboard handling); hlavička navigace nad místností není, posun pod lištou „nejsi online“ řeší
  * `ScreenKeyboardAvoidingView`.
  */
-export function RoomView({ state, composer, assignment, unassign, now, onBack, onNarrow, onOlder, onRetry, openRoom }: Props) {
+export function RoomView({ state, composer, assignment, unassign, replyMode = null, writing = false, now, onBack, onNarrow, onOlder, onRetry, openRoom }: Props) {
   const { room, jobId, messages, loading, failure } = state;
   const assistant = useAssistant();
   const back = { label: roomTexts.back(assistant), title: assistant.name, onPress: onBack };
@@ -71,6 +77,7 @@ export function RoomView({ state, composer, assignment, unassign, now, onBack, o
         <ContactRefusedNotice person={room?.person} sendable={composer.offered.length > 0} style={styles.refusal} />
         {room ? <AssignmentPanel unassigned={room.person === null} assignment={assignment} now={now} /> : null}
         {room ? <UnassignPanel rooms={room.assigned_rooms ?? []} unassign={unassign} now={now} openRoom={openRoom} /> : null}
+        {replyMode ? <ReplyModeSwitch replyMode={replyMode} /> : null}
         {room && room.jobs.length > 0 ? (
           <View style={styles.filter}>
             <FilterPills label={roomTexts.filter} options={jobOptions(room)} value={optionOfJob(jobId)} onChange={(value) => onNarrow(jobOfOption(value))} />
@@ -97,7 +104,7 @@ export function RoomView({ state, composer, assignment, unassign, now, onBack, o
           ) : (
             <RoomMessages roomId={state.room?.id ?? ''} messages={messages} now={now} loadingOlder={loading} onReachTop={onOlder} undoPhases={composer.undoPhases} sending={composer.sending} sent={composer.sent} onUndo={composer.undo} />
           )}
-          {room ? <RoomComposer room={room} composer={composer} /> : null}
+          {room ? <RoomComposer room={room} composer={composer} writing={writing} /> : null}
         </ScreenKeyboardAvoidingView>
       </SafeAreaView>
     </View>

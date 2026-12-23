@@ -37,12 +37,37 @@ it('časovač lhůty jen zapíše appointment.hold_expiring, kód sám připomí
     expect(RecordingOutbound::$sent)->toBe([]);
 });
 
+/** Přesun domluveného pondělí 8:00 na středu nabídnutý v pátek 19:00: lhůta je začátek původního termínu, pondělí 8:00. */
+function movedFromMonday(Appointments $scene): string
+{
+    $agreed = $scene->agreed(Appointments::slot('2026-11-16 08:00'));
+
+    return Appointments::id($scene->propose($scene->tradesman(), $agreed, Appointments::slot('2026-11-18 08:00')));
+}
+
+it('nabídka na zítřejší ráno: připomínka v 15:00, v 18:00 den předem je termín nepotvrzený (#231)', function () {
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 08:00'));
+
+    $this->travelTo(Appointments::at('2026-11-09 15:00'));
+    Appointments::timers();
+    expect(array_column($scene->events('appointment.hold_expiring'), 'aggregate_id'))->toBe([$id]);
+
+    $this->travelTo(Appointments::at('2026-11-09 17:59'));
+    Appointments::timers();
+    expect($scene->events('appointment.unconfirmed'))->toBe([]);
+
+    $this->travelTo(Appointments::at('2026-11-09 18:00'));
+    Appointments::timers();
+    expect(array_column($scene->events('appointment.unconfirmed'), 'aggregate_id'))->toBe([$id]);
+});
+
 it('lhůta brzy ráno: appointment.hold_expiring přijde na začátku posledního otevřeného okna před ní', function () {
-    // Pátek 19:00 nabídne pondělí 8:00: lhůta je začátek termínu, okno ráno v pondělí otevře až
-    // v 8:00, poslední otevřené okno před ní je neděle 8–18 (okno připomínky i o víkendu).
+    // Pátek 19:00, lhůta pondělí 8:00: okno ráno v pondělí otevře až v 8:00, poslední otevřené okno před ní je
+    // neděle 8–18 (okno připomínky i o víkendu).
     $this->travelTo(Appointments::at('2026-11-13 19:00'));
     $scene = Appointments::scene();
-    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-16 08:00'));
+    $id = movedFromMonday($scene);
 
     expect($scene->load($id)->hold_expires_at?->equalTo(Appointments::at('2026-11-16 08:00')))->toBeTrue()
         ->and($scene->load($id)->timer)->toBe('hold_expiring')
@@ -58,11 +83,11 @@ it('lhůta brzy ráno: appointment.hold_expiring přijde na začátku posledníh
 });
 
 it('plánovač doběhne pozdě a okno do lhůty už neotevře: appointment.hold_expiring ani připomínka nevznikne', function () {
-    // Pátek 19:00 nabídne pondělí 8:00, událost patří na neděli 8:00. Plánovač ale poprvé běží
+    // Pátek 19:00, lhůta pondělí 8:00, událost patří na neděli 8:00. Plánovač ale poprvé běží
     // v neděli v 19:00: okno je zavřené a další otevře až s lhůtou, připomínka by nestihla odejít.
     $this->travelTo(Appointments::at('2026-11-13 19:00'));
     $scene = Appointments::scene();
-    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-16 08:00'));
+    $id = movedFromMonday($scene);
 
     $this->travelTo(Appointments::at('2026-11-15 19:00'));
     Appointments::timers();
@@ -77,14 +102,14 @@ it('plánovač doběhne pozdě a okno do lhůty už neotevře: appointment.hold_
 
 it('posun čekajícího termínu počítá okamžik připomínky proti času posunu', function () {
     // Pondělí 10:00 nabídne středu 9:00 (lhůta úterý 12:00, připomínka úterý 9:00). Plánovač do
-    // posunu neběžel. Úterý 13:00 posun na středu 7:00: nová lhůta je středa 7:00 a poslední okno
-    // před ní začalo v úterý v 8:00, tedy před posunem.
+    // posunu neběžel. Úterý 16:30 posun na středu 7:00: do 18:00 už nezbývají víc než dvě hodiny,
+    // nová lhůta je proto začátek termínu, středa 7:00, a poslední okno před ní začalo v úterý v 8:00, tedy před posunem.
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
 
     expect($scene->load($id)->timer_at?->equalTo(Appointments::at('2026-11-10 09:00')))->toBeTrue();
 
-    $this->travelTo(Appointments::at('2026-11-10 13:00'));
+    $this->travelTo(Appointments::at('2026-11-10 16:30'));
     Appointments::ok($scene->propose($scene->tradesman(), $id, Appointments::slot('2026-11-11 07:00')));
 
     expect($scene->load($id)->timer)->toBe('hold_expiring')
@@ -102,15 +127,16 @@ it('posun čekajícího termínu počítá okamžik připomínky proti času pos
 });
 
 it('poslední okno začalo už před nabídkou: appointment.hold_expiring ani připomínka nevznikne', function () {
-    // Pondělí 10:00 nabídne úterý 7:00: lhůta je začátek termínu, okno v úterý otevře až v 8:00 a
+    // Pondělí 16:30 nabídne úterý 7:00 (do 18:00 už nezbývají víc než dvě hodiny): lhůta je začátek termínu, okno v úterý otevře až v 8:00 a
     // poslední okno před ní (pondělí 8–18) začalo před nabídkou: připomínka se nedělá, časovač
     // doběhne ve lhůtě a jen naplánuje eskalaci (manažer 8. 11. 2026 k review #684).
+    $this->travelTo(Appointments::at('2026-11-09 16:30'));
     $scene = Appointments::scene();
     $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 07:00'));
 
     expect($scene->load($id)->timer_at?->equalTo(Appointments::at('2026-11-10 07:00')))->toBeTrue();
 
-    $this->travelTo(Appointments::at('2026-11-09 10:01'));
+    $this->travelTo(Appointments::at('2026-11-09 16:31'));
     Appointments::timers();
     $this->travelTo(Appointments::at('2026-11-10 07:00'));
     Appointments::timers();

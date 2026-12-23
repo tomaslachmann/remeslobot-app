@@ -203,12 +203,9 @@ it('rozběhnutý tah nad místností přesměrovanou k zákazníkovi ví jen to,
     expect(CompanyActions::run($scene->company, new AssignRoom($origin, $scene->customerId))->ok())->toBeTrue()
         ->and(Rooms::room($scene->company, $origin)->assigned_room_id)->not->toBeNull();
 
-    $prompt = CompanyContext::run($scene->company->id, function () use ($scene, $origin): Prompt {
-        $subject = app(TurnSubjects::class)->get(RoomTurnSubject::NAME);
-        $inputs = $subject->inputs($origin, app(TurnModes::class)->of(AssistantMode::Customer)->sources(), null, resume: true);
-
-        return app(TurnContext::class)->build(customerMemoryTurn($scene->company, AssistantMode::Customer, $origin), $subject, $inputs);
-    });
+    $subject = app(TurnSubjects::class)->get(RoomTurnSubject::NAME);
+    $inputs = CompanyContext::run($scene->company->id, fn () => $subject->inputs($origin, app(TurnModes::class)->of(AssistantMode::Customer)->sources(), null, resume: true));
+    $prompt = app(TurnContext::class)->build(customerMemoryTurn($scene->company, AssistantMode::Customer, $origin), $subject, $inputs);
 
     expectOnlyCustomerFacts($prompt, $world, $scene);
 });

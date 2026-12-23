@@ -281,7 +281,8 @@ export interface paths {
         get?: never;
         /**
          * Výslovně označí vlastní kontakt jako soukromý, nebo označení zruší.
-         *     HMAC má stejný klíč jako synchronizace; samotný sync soukromý kontakt nikdy nevytvoří
+         *     HMAC má stejný klíč jako synchronizace; číslo z kontaktů, u kterého firma nikoho nevede, je soukromé i bez označení.
+         *     Zrušení označení takové číslo pracovním neudělá: u další zprávy z něj se parťák zeptá, jestli je to zákazník
          * @description Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
          *     `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.
          */
@@ -342,7 +343,7 @@ export interface paths {
         /**
          * Odvozený klíč pouze přihlášeného člena této firmy.
          *     Telefon dekóduje hex na 32 bajtů a počítá HMAC-SHA256 nad UTF-8 E.164.
-         *     Normalizace odpovídá serverovému registru IdentifierTypes (region firmy, výchozí CZ)
+         *     Normalizace odpovídá serverovému registru IdentifierTypes; region čísel bez předvolby je `phone_region` ze stavu synchronizace
          */
         get: operations["contacts.key"];
         put?: never;
@@ -360,6 +361,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Stav synchronizace člena a telefonní region firmy, podle kterého telefon převádí čísla bez předvolby na E.164 */
         get: operations["contacts.state"];
         /**
          * Rozdíly kontaktů: jen 64 malých hex znaků HMAC, nikdy čísla ani jména.
@@ -2366,7 +2368,7 @@ export interface components {
          * @description Jména odložených příkazů karty schválení (`payload.command.type`). Výčet je otevřený: novější server může poslat i jiný příkaz a aplikace pak ukáže jen větu návrhu.
          * @enum {string}
          */
-        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "settle_invoice_reminder" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "set_template_wording" | "sign_out_device" | "delete_account" | "restore_account" | "decline_access" | "grant_access" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "adopt_rule_templates";
+        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "settle_invoice_reminder" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "set_template_wording" | "sign_out_device" | "delete_account" | "restore_account" | "decline_access" | "grant_access" | "resolve_phone_contact" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "adopt_rule_templates";
         /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
@@ -3916,6 +3918,10 @@ export interface components {
                 access: string;
                 text: string;
                 sees: string;
+            } | {
+                /** @enum {string} */
+                kind: "phone_contact";
+                phone: string;
             };
         } & {
             /**
@@ -5270,6 +5276,7 @@ export interface operations {
                         /** @enum {string} */
                         access: "all" | "limited" | "none";
                         version: number;
+                        phone_region: string;
                     };
                 };
             };

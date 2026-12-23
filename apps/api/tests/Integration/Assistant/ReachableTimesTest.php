@@ -8,6 +8,7 @@ use App\Domain\Appointments\Travel\DayNeighbours;
 use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Script\ScriptSlot;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
@@ -23,15 +24,19 @@ use App\Domain\Geocoding\GeocodingResult;
 use App\Domain\Geocoding\PlaceLocation;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Location\GeoPoint;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Routing\Drivers\Fake\FakeRouting;
 use App\Domain\Routing\DrivingRoute;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\TimeRange;
 use App\Support\Time\Timezone;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\ScriptClock;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Jobs;
@@ -39,7 +44,7 @@ use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 
 /*
- * Konkrétní časy s cestou řemeslníka (#143): podržení, jiné časy z podržení a okno `free_window`,
+ * Konkrétní časy s cestou řemeslníka (#143): podržení, jiné časy z podržení, volné časy scénáře a okno `free_window`,
  * které Bára už nabídla. „Teď“ je pondělí 9. 11. 2026 10:00, pracovní doba 8–16 včetně cesty, zaměření hodina.
  * Zákazník bydlí v Praze; z dílny k němu je to 20 minut a sekunda (počítá se 21) a zpět půl hodiny, do Plzně hodina.
  */
@@ -292,6 +297,84 @@ it('okno na minuty nese pokyn ke kulatým časům, okno na čtvrthodiny ne', fun
     expect($body['times_hint'] ?? null)->toBe($hint ? FreeSlotsTool::EVEN_TIMES : null);
 })->with(['8:21' => [1201, true], '8:30' => [1800, false]]);
 
+it('volné časy scénáře počítají s cestou a tah je dostane, i když se zbytek kontextu skládá v transakci', function () {
+    $scene = reachableScene();
+    ScriptClock::pin(Appointments::at('2026-11-09 10:00'));
+    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($scene->company, HoldTurns::room($scene));
+    $prompt = implode("\n", array_map(fn ($segment) => $segment->text, $model->prompts()[0]->stablePrefix));
+
+    expect(Turns::all($scene->company)[0]->state)->toBe('done')
+        ->and($prompt)->toContain('2026-11-10T08:30:00+01:00')->toContain('2026-11-11T08:30:00+01:00')
+        ->not->toContain('2026-11-10T08:00:00+01:00');
+});
+
+it('výpadek map nebo tras: tah doběhne a scénář má časy podle kalendáře', function (string $service) {
+    $scene = reachableScene();
+    ScriptClock::pin(Appointments::at('2026-11-09 10:00'));
+    app($service)->unavailable();
+    $model = FakeModel::swap([Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
+
+    Turns::run($scene->company, HoldTurns::room($scene));
+    $prompt = implode("\n", array_map(fn ($segment) => $segment->text, $model->prompts()[0]->stablePrefix));
+
+    expect(Turns::all($scene->company)[0]->state)->toBe('done')
+        ->and($prompt)->toContain('2026-11-10T08:00:00+01:00')->toContain('2026-11-11T08:00:00+01:00');
+})->with(['trasy' => [FakeRouting::class], 'geocoding' => [FakeGeocoding::class]]);
+
+it('čas ze scénáře tvrzení ověří podle jeho id, bez dotazu na trasy', function () {
+    $scene = reachableScene();
+    $now = Appointments::at('2026-11-09 10:00');
+    $slots = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', $now)->slots;
+    $asked = count(app(FakeRouting::class)->matrixQueries());
+
+    $claims = app(Script::class)->forClaims($scene->company->id, $scene->customerId, 'sms', $now);
+
+    expect($asked)->toBe(1)
+        ->and($claims->slots)->toBe([])
+        ->and($claims->slot($slots[0]->id)?->during)->toEqual(Appointments::slot('2026-11-10 08:30'))
+        ->and(app(FakeRouting::class)->matrixQueries())->toHaveCount(1);
+});
+
+it('odpověď s časem ze scénáře odejde a její kontrola se na trasy znovu neptá', function () {
+    $scene = reachableScene();
+    $now = Appointments::at('2026-11-09 10:00');
+    ScriptClock::pin($now);
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    Queue::fake();
+    $slot = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', $now)->slots[0];
+    FakeModel::swap([ReplyTurns::call('Můžu {claim:1}.', [['kind' => 'slot', 'slot_id' => $slot->id]]), ReplyTurns::checkPasses()]);
+
+    Turns::run($scene->company, $room = HoldTurns::room($scene));
+
+    // Jednou se ptala příprava testu, jednou kontext tahu.
+    expect(array_column(Turns::outbound($scene->company, $room), 'body'))->toBe(['Můžu v úterý 10. listopadu v 8:30.'])
+        ->and(app(FakeRouting::class)->matrixQueries())->toHaveCount(2);
+});
+
+it('scénář nepočítá cestu k nabídce, která čeká na zákazníka', function () {
+    $scene = reachableScene();
+    reachablePilsen($scene, '2026-11-10 12:00');
+    // Do Plzně tentokrát tři hodiny: ráno se zaměření nevejde, i když by k vlastní nabídce v 11:00 nejel nikam.
+    app(FakeRouting::class)->answer(new GeoPoint(...REACHABLE_PRAGUE), new GeoPoint(...REACHABLE_PILSEN), DrivingRoute::found(10800, 93000));
+    $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 11:00'));
+
+    $slots = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'))->slots;
+
+    expect($slots[0]->during)->toEqual(Appointments::slot('2026-11-10 14:00'));
+});
+
+it('scénář cestu počítá, jen když je jasné, ke které zakázce by se jelo', function () {
+    $scene = reachableScene();
+    Jobs::create($scene->company, $scene->customerId);
+
+    $slots = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'))->slots;
+
+    expect(array_map(fn (ScriptSlot $slot) => $slot->during, $slots))->toEqual([Appointments::slot('2026-11-10 08:00'), Appointments::slot('2026-11-11 08:00')])
+        ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);
+});
+
 it('rada k neplatnému oknu řekne pravý důvod: jiná cesta není obsazený čas', function (string $at, string $advice) {
     $scene = reachableScene();
     $window = reachableWednesday($scene)['windows'][0]['id'];
@@ -365,7 +448,7 @@ it('termín jiného zákazníka na začátku dne neposune odjezd z dílny', func
     expect(HoldTurns::turn($scene, HoldTurns::input(Appointments::slot($at), $scene->jobId))->isError)->toBe($refused);
 })->with(['z dílny dojede v 8:21' => ['2026-11-11 08:30', false], 'v 8:20 tam ještě není' => ['2026-11-11 08:20', true]]);
 
-it('rozpočet na hledání poloh platí pro celý dotaz, ne pro každou část dnů', function () {
+it('rozpočet platí pro celý dotaz: po jeho vyčerpání se na polohy ani na trasy dalších dnů nikdo neptá', function () {
     $scene = reachableScene();
     // Úterý je na zaměření krátké, takže se po středě hledá i ve čtvrtek.
     $scene->calendarRow('busy_times', ['source' => 'said', 'during' => '[2026-11-10 09:00+01,2026-11-10 16:00+01)']);
@@ -397,7 +480,10 @@ it('rozpočet na hledání poloh platí pro celý dotaz, ne pro každou část d
     });
     $before = count(app(FakeGeocoding::class)->placeQueries());
 
-    reachableTimes($scene);
+    $times = reachableTimes($scene);
 
-    expect(array_slice(app(FakeGeocoding::class)->placeQueries(), $before))->toBe(['place-prague', 'place-pilsen', 'place-prague']);
+    // Ve čtvrtek už jen podle kalendáře, od 8:00.
+    expect($times)->toBe(['2026-11-11 08:30', '2026-11-12 08:00'])
+        ->and(array_slice(app(FakeGeocoding::class)->placeQueries(), $before))->toBe(['place-prague', 'place-pilsen'])
+        ->and(app(FakeRouting::class)->matrixQueries())->toHaveCount(1);
 });

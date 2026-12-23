@@ -4,6 +4,7 @@ use App\Domain\People\Identifiers\Email\EmailType;
 use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
+use Tests\Support\Contracts;
 use Tests\Support\People\FixedPhoneRegion;
 
 function identifierTypes(): IdentifierTypes
@@ -11,28 +12,23 @@ function identifierTypes(): IdentifierTypes
     return new IdentifierTypes([new PhoneType(new FixedPhoneRegion('CZ')), new EmailType]);
 }
 
-it('telefon převede na E.164, číslo bez předvolby bere jako české', function (string $written, string $e164) {
-    $identifier = identifierTypes()->identify('phone', $written);
+/*
+ * Zápisy čísel jsou společné s telefonem (`packages/contracts/identifiers/phone.json`, #238): otisk kontaktu počítá telefon
+ * a server ho porovnává, takže obě strany musí dojít ke stejnému E.164.
+ */
+it('telefon převede na E.164 podle regionu firmy, nebo ho odmítne, stejně jako mobil', function (string $written, string $region, ?string $e164) {
+    $identify = fn () => new IdentifierTypes([new PhoneType(new FixedPhoneRegion($region))])->identify('phone', $written);
 
-    expect([$identifier->type, $identifier->value])->toBe(['phone', $e164]);
-})->with([
-    ['+420777123456', '+420777123456'],
-    ['+420 777 123 456', '+420777123456'],
-    ['777 123 456', '+420777123456'],
-    ['777-123-456', '+420777123456'],
-    ['00420 777 123 456', '+420777123456'],
-    ['(+420) 777 123 456', '+420777123456'],
-    ['+421 905 123 456', '+421905123456'],
-    ['+49 30 1234567', '+49301234567'],
-    ['tel:+420777123456', '+420777123456'],
-    ['777/123/456', '+420777123456'],
-    'nezlomitelné mezery' => ["+420\u{00A0}777\u{00A0}123\u{00A0}456", '+420777123456'],
-    'úzká nezlomitelná mezera' => ["777\u{202F}123\u{202F}456", '+420777123456'],
-]);
+    if ($e164 === null) {
+        expect($identify)->toThrow(InvalidIdentifier::class, 'Neplatný identifikátor druhu phone.');
 
-it('odmítne, co není platné telefonní číslo', function (string $written) {
-    expect(fn () => identifierTypes()->identify('phone', $written))->toThrow(InvalidIdentifier::class, 'Neplatný identifikátor druhu phone.');
-})->with(['', 'anonymous', '1234', '+420 123', '777 123 45', '+420 777 123 456 789', 'jan@novak.cz', 'zavolej 777123456', '777-CALL-ME', '777 123 456 ext. 12', '+420 777 123 456 #12', 'tel:']);
+        return;
+    }
+    expect([$identify()->type, $identify()->value])->toBe(['phone', $e164]);
+})->with(fn () => array_map(
+    fn (array $case) => [$case['written'], $case['region'], $case['e164']],
+    json_decode(Contracts::read('identifiers/phone.json'), true, flags: JSON_THROW_ON_ERROR)['cases'],
+));
 
 it('e-mail převede na malá písmena bez okolních mezer', function (string $written, string $normalized) {
     expect(identifierTypes()->identify('email', $written)->value)->toBe($normalized);

@@ -115,6 +115,7 @@ it('render spuštěný až po výmazu PDF neuloží, u přijaté verze ano', fun
     ($this->render)($accepted);
 
     expect(($this->rendered)())->toBe([$accepted])
+        ->and(app(FakeRenderer::class)->rendered)->toHaveCount(1)
         ->and(CompanyActions::count($this->company, 'files'))->toBe(1);
     $file = app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream('%PDF-pozdě'), 'job', $this->job, QuotePdfRetention::NAME);
     $late = CompanyActions::run($this->company, new RecordQuoteRender($sent, $file, hash('sha256', '%PDF-pozdě'), str_repeat('a', 64), 'fake'));

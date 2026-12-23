@@ -20,6 +20,7 @@ use App\Domain\Documents\Messages\Issued\Subject\CreditNoteIssuedSubject;
 use App\Domain\Documents\Messages\Issued\Subject\InvoiceIssuedSubject;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
+use App\Domain\Documents\Messages\Reminder\Qr\InvoiceReminderQr;
 use App\Domain\Documents\Messages\Reminder\Subject\InvoiceReminderSubject;
 use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
@@ -61,6 +62,9 @@ final class DocumentsServiceProvider extends ServiceProvider
     /** Předmět e-mailu další připomínky platby: týž modul jako u první, pod jménem její šablony. */
     private const string NEXT_REMINDER_SUBJECT = 'documents.next_reminder_subject';
 
+    /** Platební QR další připomínky platby: týž modul jako u první, pod jménem její šablony. */
+    private const string NEXT_REMINDER_QR = 'documents.next_reminder_qr';
+
     /** Adaptéry renderu PDF ({@see PdfRenderer}) se registrují pod tímto tagem. */
     public const string PDF_RENDERERS = 'documents.pdf_renderers';
 
@@ -86,8 +90,9 @@ final class DocumentsServiceProvider extends ServiceProvider
         // Jejich věcný předmět e-mailu: druh dokladu, číslo a zakázka (#2007), u připomínky číslo faktury (#53).
         $this->app->bind(self::NEXT_REMINDER_SUBJECT, fn () => new InvoiceReminderSubject(InvoiceNextReminderTemplate::NAME));
         $this->app->tag([InvoiceIssuedSubject::class, CreditNoteIssuedSubject::class, InvoiceReminderSubject::class, self::NEXT_REMINDER_SUBJECT], RoomsServiceProvider::TEMPLATE_SUBJECTS);
-        // Platební QR faktury v těle e-mailu s ní (#1595).
-        $this->app->tag([InvoiceIssuedQr::class], RoomsServiceProvider::TEMPLATE_IMAGES);
+        // Platební QR v těle e-mailu: s fakturou na celou částku (#1595), s připomínkou platby na zbytek (#1523).
+        $this->app->bind(self::NEXT_REMINDER_QR, fn () => new InvoiceReminderQr(InvoiceNextReminderTemplate::NAME));
+        $this->app->tag([InvoiceIssuedQr::class, InvoiceReminderQr::class, self::NEXT_REMINDER_QR], RoomsServiceProvider::TEMPLATE_IMAGES);
         // Doklady bez zakázky přejdou při sloučení lidí na výsledného člověka (koncepty #1885, vystavené #1882).
         $this->app->tag([DocumentsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
 

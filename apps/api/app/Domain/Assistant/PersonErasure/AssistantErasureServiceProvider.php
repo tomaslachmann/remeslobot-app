@@ -2,15 +2,14 @@
 
 namespace App\Domain\Assistant\PersonErasure;
 
-use App\Domain\People\Erasure\ErasureStep;
-use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Events\EventsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
-/** Kroky výmazu člověka nad daty parťáka ({@see ErasureStep}, #298). Nový krok je nový modul tady a řádek v seznamu. */
+/** Výmaz člověka nad daty parťáka (#298): deník maže po potvrzeném výmazu konzument {@see ErasedPersonLog}. */
 final class AssistantErasureServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->tag([TurnLogErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
+        $this->app->tag([ErasedPersonLog::class], EventsServiceProvider::CONSUMERS);
     }
 }

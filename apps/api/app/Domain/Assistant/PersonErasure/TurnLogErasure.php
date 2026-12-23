@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\PersonErasure;
 
 use App\Support\Tenancy\Connections;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -11,8 +12,7 @@ use Illuminate\Support\Facades\DB;
  * workeru nikdy neskončil: jeho kroky drží otisky vstupů nástrojů.
  *
  * Maže retenční role ({@see Connections::RETENTION}, obchází RLS, proto firma výslovně): aplikace na tabulce DELETE
- * nemá. Je to jiné spojení než transakce volajícího, takže smazání platí hned a rollback volajícího ho nevrátí.
- * Opakované smazání nic nezmění.
+ * nemá. Volá se až po potvrzeném výmazu ({@see EraseTurnLog}). Opakované smazání nic nezmění.
  */
 final class TurnLogErasure
 {
@@ -31,17 +31,14 @@ final class TurnLogErasure
     }
 
     /**
-     * Záznamy volání modelu, ze kterých čtou tahy firmy, které právě běží (obnova po pádu workeru, kontroly tvrzení).
-     * Výmaz je nechá být, aby cizí běžící tah neskončil zálohou; volat až po {@see subjects()}, tahy vymazaného už mezi
-     * nimi nejsou.
-     *
-     * @return list<string>
+     * Podmínka nad `model_calls`: záznam, ze kterého čte tah firmy, který právě běží (obnova po pádu workeru, kontroly
+     * tvrzení). Výmaz takové záznamy nechá, aby cizí běžící tah neskončil zálohou; volat až po {@see subjects()}, tahy
+     * vymazaného už mezi nimi nejsou. Je součástí jednoho `DELETE`, takže mezi výběrem a smazáním není okno.
      */
-    public function runningCallIds(string $companyId): array
+    public function readByRunningTurn(Builder $steps): void
     {
-        return array_values(array_map(fn (mixed $id): string => is_string($id) ? $id : '', DB::connection(Connections::RETENTION)->table('assistant_turn_steps as steps')
-            ->join('assistant_turns as turns', 'turns.id', '=', 'steps.turn_id')
-            ->where('turns.company_id', $companyId)->where('turns.state', 'running')->whereNotNull('steps.model_call_id')
-            ->distinct()->pluck('steps.model_call_id')->all()));
+        $steps->from('assistant_turn_steps as steps')->join('assistant_turns as turns', 'turns.id', '=', 'steps.turn_id')
+            ->whereColumn('steps.model_call_id', 'model_calls.id')->whereColumn('turns.company_id', 'model_calls.company_id')
+            ->where('turns.state', 'running');
     }
 }

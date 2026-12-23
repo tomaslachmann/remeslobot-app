@@ -20,12 +20,12 @@ use App\Domain\Calendar\AppointmentState;
  * - Potvrdit smí strana, na kterou termín čeká; tím je domluvený.
  * - Navrhnout jiný čas smí kterákoli strana: termín pak čeká na druhou stranu. U domluveného
  *   termínu vznikne nový termín a původní zůstane domluvený, dokud druhá strana přesun nepotvrdí.
- * - Odmítnout smí strana, na kterou termín čeká; řemeslník smí uvolnit termín čekající na
- *   zákazníka (odpověď „Uvolnit“). Obojí termín uvolní.
+ * - Odmítnout smí strana, na kterou termín čeká; strana řemeslníka smí uvolnit termín čekající na
+ *   zákazníka (odpověď „Uvolnit“, nebo parťák podle dohody). Obojí termín uvolní.
  * - Domluvený termín smí zrušit kterákoli strana; jeho čekající přesun pak uvolní systém. Zákazník zrušením stáhne i vlastní čekající
  *   žádost (podržení nebo přesun); u přesunu původní domluvený platí dál.
- * - Termín čekající na řemeslníka po lhůtě uvolní systém. Termín čekající na zákazníka se po
- *   lhůtě sám neuvolní (rozhodnutí 6), to řeší časovač otázkou řemeslníkovi. Odpověď „Ještě
+ * - Termín čekající na řemeslníka po lhůtě uvolní systém. O termínu čekajícím na zákazníka po lhůtě
+ *   rozhodne dohoda (zakladatel 23. 12. 2026, #231): parťák ho uvolní, nebo se zeptá řemeslníka. Odpověď „Ještě
  *   počkat“ lhůtu jednou prodlouží; po ní, nebo když termín začne bez potvrzení, ho uvolní systém
  *   (zakladatel 3. 11. 2026, bod 7, a k review #185, kolo 2).
  * - Systém uvolní čekající přesun se zrušeným původním termínem (bod 2) a podržení, jehož čas

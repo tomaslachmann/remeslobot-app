@@ -52,10 +52,12 @@ beforeEach(function () {
     CardOutcomeWaits::install();
     TradesmanTurns::install();
     WriteCustomerScene::install();
-    Outbound::at('2026-11-09 21:00');
+    Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
     Rules::messagesDefault($this->scene->company);
+    // Představení dostala ve dne; nabídka a odpovědi na ni jsou večer.
     WriteCustomerScene::introduced($this->scene, 'Jana Nováková', '+420777555444');
+    Outbound::at('2026-11-09 21:00');
 });
 
 afterEach(function () {

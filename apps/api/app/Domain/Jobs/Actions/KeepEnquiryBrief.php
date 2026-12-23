@@ -5,6 +5,7 @@ namespace App\Domain\Jobs\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Jobs\Briefs\BriefSide;
@@ -23,11 +24,11 @@ use App\Domain\Jobs\JobStatusPolicy;
  * Zakázka jiného zákazníka pod stropem brány neprojde (`ConcernsCustomer`), zakázka jiné firmy je 404.
  * Třída rizika je volná: zápis bez dopadu ven.
  *
- * TODO(#1570): text zůstává po výmazu člověka ve vstupu příkazu; u zakázky ho smaže `JobsErasureStep` (ADR 0040).
+ * Text ve vstupu příkazu po výmazu člověka rediguje `JobsErasureStep` (#1570, ADR 0040).
  *
  * Odmítnutí: `job_closed`, `invalid_enquiry_brief`, `person_erased`.
  */
-final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free
+final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free, PersonalInput
 {
     /** Strop každé části zápisu ve znacích. */
     public const int MAX_LENGTH = 1000;
@@ -38,6 +39,11 @@ final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free
         public string $open,
         public BriefSide $side,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['about', 'open'];
+    }
 
     public function customerId(): string
     {

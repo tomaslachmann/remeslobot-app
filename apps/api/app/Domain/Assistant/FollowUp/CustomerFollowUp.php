@@ -159,7 +159,8 @@ final readonly class CustomerFollowUp
         [$inputs, $obstacle] = CompanyContext::run($companyId, function () use ($proposalId, $mode): array {
             $proposal = Proposal::query()->find($proposalId);
 
-            return $proposal === null ? [null, null] : [$this->inputs($proposal), $this->obstacle($proposal, $mode)];
+            // Karta vymazaného (#298) už nic nespouští ({@see Proposal::erased()}): tah nad jeho místností nevznikne.
+            return $proposal === null || $proposal->erased() ? [null, null] : [$this->inputs($proposal), $this->obstacle($proposal, $mode)];
         });
 
         if ($inputs === null) {

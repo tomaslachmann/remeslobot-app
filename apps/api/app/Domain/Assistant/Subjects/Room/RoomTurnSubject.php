@@ -108,6 +108,11 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
             return new TurnInputs([], null);
         }
 
+        // Místnost vymazaného (#298): výmaz smazal i tahy, tedy kurzor; bez téhle stráže by se tah spustil od první zprávy.
+        if ($this->closedWithoutOpenDocuments($room->id)) {
+            return new TurnInputs([], null);
+        }
+
         $origin = $room->id;
         $room = RoomRedirect::resolve($room->id);
         $runningOrigin = $resume && $room->id !== $origin ? $origin : null;
@@ -218,11 +223,12 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
     /**
      * Předběhlo tah vrácení přiřazení z této místnosti? Psal pak nad cizími zprávami, i když byly jen
      * v historii a jeho vstupy zůstaly. Předběhla ho i zpráva, kterou zákazníkovi napsal řemeslník sám, zatímco tah čekal na model
-     * ({@see answeredWhileWaiting()}).
+     * ({@see answeredWhileWaiting()}). A předběhl ho výmaz člověka místnosti (#298): deník maže až job po výmazu, do té
+     * doby by běžící tah mohl založit kartu nebo předání, které už žádný krok výmazu nesmaže.
      */
     public function overtaken(AssistantTurn $turn): bool
     {
-        return ReturnedAssignment::overtook($turn->subjectId, $turn->id) || $this->answeredWhileWaiting($turn);
+        return ReturnedAssignment::overtook($turn->subjectId, $turn->id) || $this->answeredWhileWaiting($turn) || $this->closedWithoutOpenDocuments($turn->subjectId);
     }
 
     /**

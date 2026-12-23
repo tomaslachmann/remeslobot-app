@@ -17,9 +17,11 @@ use App\Domain\Assistant\Outage\ModelOutage;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchTurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
+use App\Domain\Drawer\Searches\DrawerSearchState;
 use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Domain\Rooms\Outbound\Tradesman\TradesmanMessages;
 use App\Support\Tenancy\CompanyContext;
@@ -27,6 +29,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\DrawerSearches;
+use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -332,4 +336,19 @@ it('tah Hlídače na výpadku nečeká a místnost nedrží: zákazník, který 
 
     expect(Turns::outbound($a, $room))->toHaveCount(2)
         ->and(Turns::outbound($a, $room)[1]['body'])->toEndWith('Přijedeme zítra.');
+});
+
+it('hledání v šuplíku na výpadku nečeká: skončí hned a řemeslník dostane u hledání větu zálohy', function () {
+    ['scene' => $scene] = RecordTools::scene();
+    $search = DrawerSearches::ask($scene, 'Kde je ta faktura za bazén?');
+    FakeModel::swap([modelDown()]);
+    $failure = failedTurn(fn () => DrawerSearches::runTurn($scene));
+
+    app()->call([outageRecovery($scene->company, DrawerSearchTurnSubject::NAME, $scene->workerId, AssistantMode::DrawerSearch, $failure), 'handle']);
+    $read = DrawerSearches::read($scene, $search);
+
+    expect(Turns::all($scene->company)[0])->state->toBe('failed')->error->toBe('model_unavailable')
+        ->and([$read->state, $read->answer])->toEqual([DrawerSearchState::Failed, ['sentence' => DrawerSearches::FALLBACK, 'records' => []]])
+        ->and(outageNotices($scene->company))->toBe([]);
+    Queue::assertNotPushed(RunAssistantTurn::class);
 });

@@ -30,7 +30,7 @@ use Closure;
 final readonly class ModelOutage
 {
     /**
-     * Věta pro řemeslníka. Znění schvaluje zakladatel (#83). Mluví jen o odpovědích: zprávy, které posílá kód bez
+     * Věta pro řemeslníka; znění schválil zakladatel 23. 12. 2026 (#83). Mluví jen o odpovědích: zprávy, které posílá kód bez
      * modelu (potvrzení termínu, schválené karty, zprávy ve frontě), odcházejí i během výpadku.
      */
     public const string TEXT = 'Teď mi to nejde, zákazníkům zatím neodpovídám a dodělám to, jakmile to zase půjde.';
@@ -49,7 +49,8 @@ final readonly class ModelOutage
      *
      * Vrátí `false`, když tah čekat nemá: nikomu nic nedluží ({@see TurnMode::answered()}: myšlení Hlídače, tah po
      * odeslané odpovědi). Čekající tah drží subjekt, takže by hodiny blokoval zprávy zákazníka v téže místnosti a
-     * řemeslník by se o tom nedozvěděl; volající ho ukončí zálohou a subjekt uvolní. Podněty ho vzbudí znovu.
+     * řemeslník by se o tom nedozvěděl; volající ho ukončí zálohou a subjekt uvolní. Převzaté podněty se znovu nebudí,
+     * stejně jako u každého selhaného tahu; další podnět založí nový tah.
      *
      * @param  Closure(): void  $retry
      */

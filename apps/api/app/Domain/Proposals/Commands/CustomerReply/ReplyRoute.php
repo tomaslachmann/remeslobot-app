@@ -67,7 +67,7 @@ final readonly class ReplyRoute
         // Zařazení by ji zastavilo stejnou kontrolou ({@see CustomerStop::queued()}) se vstupy obsahu `$content`, jak je předá
         // fronta, i s příznakem zprávy zahajované Bárou (#2064).
         $references = $content->references();
-        $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null);
+        $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null, self::replyTo($input));
 
         return $stop === null ? $route : null;
     }

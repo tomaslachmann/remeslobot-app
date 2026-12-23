@@ -134,11 +134,11 @@ final readonly class CustomerOutbox
     /**
      * Odešla nebo odchází zákazníkovi v místnosti `$roomId` od `$since` nějaká zpráva, která neskončila jako stažená,
      * nedoručená ani vzatá zpět ({@see OutboundStatus::dropped()})? Navazující tah podle ní smí mlčet, protože odpověď
-     * řemeslníka už nesla jiná zpráva (#1993). Čte ve firmě z `CompanyContext::run()` volajícího.
+     * řemeslníka už nesla jiná zpráva (#1993). Zpráva jeho kontaktní osobě v téže místnosti se nepočítá (#137). Čte ve firmě z `CompanyContext::run()` volajícího.
      */
     public function sentSince(string $roomId, CarbonInterface $since): bool
     {
-        return RoomMessage::query()->where('room_id', $roomId)->where('direction', MessageDirection::Outbound)
+        return Addressee::sameRecipient(RoomMessage::query(), $roomId, null)->where('room_id', $roomId)->where('direction', MessageDirection::Outbound)
             ->whereNotIn('status', array_map(fn (OutboundStatus $status) => $status->value, OutboundStatus::dropped()))
             ->where('created_at', '>=', $since->toImmutable()->utc()->format('Y-m-d H:i:s.uP'))->exists();
     }

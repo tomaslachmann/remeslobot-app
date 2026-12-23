@@ -197,6 +197,22 @@ it('balík, který už odešel, se podruhé nepošle; na výslovné přání se 
     expect(($this->emails)())->toBe(['jana@ucto.cz', 'jana@ucto.cz']);
 });
 
+it('odeslaný celý balík, kterému už odkaz vypršel, se sám od sebe znovu nesestaví', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->agree)('do_and_tell');
+    ($this->say)();
+    expect(($this->emails)())->toHaveCount(1);
+
+    $this->day = '2026-11-20';
+    ($this->at)($this->minute);
+    [$text, $error] = ($this->say)();
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith(SendAccountantPackTool::NOT_SENT.'Tyhle podklady už účetní odešly.')
+        ->and(($this->exports)())->toHaveCount(1);
+});
+
 it('co v balíku chybí, dostane Bára ve výsledku, když se ptá i když posílá sama', function (bool $alone) {
     AccountantPacks::accountant($this->company);
     $export = AccountantPacks::ready($this->company);

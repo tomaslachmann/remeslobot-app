@@ -34,8 +34,8 @@ final readonly class SlotClaim implements Free, GuidesRetry, OffersTimes, Single
 {
     public const string NAME = 'slot';
 
-    /** Čas je v kalendáři volný, ale nepočítal se s cestou, jakou řemeslník pojede. */
-    public const string TRAVEL_CHANGED = 'Tenhle čas ze scénáře už neplatí, protože nepočítá s cestou řemeslníka k zákazníkovi, jak ji známe teď. Nic neodešlo. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
+    /** Čas je v kalendáři volný, ale vznikl s jinou cestou, než jakou řemeslník pojede, nebo bez ní. */
+    public const string TRAVEL_CHANGED = 'Tenhle čas ze scénáře už neplatí, protože cesta řemeslníka k zákazníkovi teď vychází jinak, než když čas vznikl. Nic neodešlo a zákazníkovi o cestě neříkej. Aktuální volná okna zjisti přes list_free_slots a řekni čas z nich.';
 
     public function name(): string
     {

@@ -10,6 +10,7 @@ use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Appointments\Booking\OfferableWindows;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Appointments\Travel\DayNeighbours;
+use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Appointments\Travel\TravelCoverage;
 use App\Domain\Appointments\Travel\TravelledWindow;
 use App\Domain\Appointments\Travel\WindowLegs;
@@ -254,6 +255,9 @@ final readonly class FreeSlotsTool implements CheckEvidence, Free, TurnTool
             return ToolOutcome::error(self::CALENDAR_UNKNOWN);
         }
 
-        return [$company, $worker, $free, app(DayNeighbours::class)->of($worker, $free->windows, $timezone, DayNeighbours::ownOffers(RoomCustomer::of($run->turn->subjectId))), Membership::activeFor($worker)?->homeBase()];
+        // Podržení, které se v tomhle tahu přesouvá, není soused, stejně jako u `suggest_other_time` ({@see ReachableTimes::fits()}).
+        $own = [...DayNeighbours::ownOffers(RoomCustomer::of($run->turn->subjectId)), ...($this->followUps->movedHold($run->turn)?->ownTimeIds() ?? [])];
+
+        return [$company, $worker, $free, app(DayNeighbours::class)->of($worker, $free->windows, $timezone, $own), Membership::activeFor($worker)?->homeBase()];
     }
 }

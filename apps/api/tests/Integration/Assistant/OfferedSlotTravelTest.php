@@ -8,6 +8,7 @@ use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptSlot;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\SuggestOtherTime\SuggestOtherTimeTool;
 use App\Domain\Jobs\Actions\SetJobSite;
@@ -160,7 +161,7 @@ it('obsazený čas ze scénáře radu o cestě nedostane', function () {
         ->and(offeredAdvice($scene, $slot))->toBeNull();
 });
 
-it('jiný čas podržení, na který by řemeslník nestihl cestu, Bára na kartu nedá', function (string $time, bool $refused) {
+it('jiný čas podržení: co nabízí list_free_slots, projde; na co by řemeslník nestihl cestu, Bára na kartu nedá a dostane časy, které stihne', function (string $time, bool $refused, string $windowEnd) {
     $scene = TravelScene::prague();
     HoldTurns::turn($scene, HoldTurns::input(Appointments::slot('2026-11-11 10:00'), $scene->jobId));
     Turns::drainEvents();
@@ -170,19 +171,29 @@ it('jiný čas podržení, na který by řemeslník nestihl cestu, Bára na kart
     CardAnswers::answer($scene, $cards('appointment_request')[0], ['option' => 'propose']);
     $start = Appointments::at($time);
 
+    $day = substr($time, 0, 10);
     $model = FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class)->sole(), [
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => $day, 'to' => $day], id: 'call_free'),
         Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => [['starts_at' => $start->toIso8601String(), 'ends_at' => $start->addHour()->toIso8601String()]]], id: 'call_time'),
         ReplyTurns::call('Jiný čas ještě ověřuji.'),
         ReplyTurns::checkPasses(),
     ]);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith($refused ? SuggestOtherTimeTool::NO_TRAVEL : SuggestOtherTimeTool::ASKED)
-        ->and(ReplyTurns::results($model)[0][1])->toBe($refused)
+    $window = json_decode(RecordingDecision::output('call_free')->text, true, flags: JSON_THROW_ON_ERROR)['body']['windows'][0];
+    $script = app(Script::class)->forClaims($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'));
+    $claim = ['kind' => 'free_window', 'window_id' => $window['id'], 'starts_at' => [Appointments::at("{$day} 08:30")->toIso8601String()]];
+    $output = RecordingDecision::output('call_time');
+
+    expect([$window['starts_at'], $window['ends_at']])->toBe(["{$day}T08:21:00+01:00", "{$day}T{$windowEnd}:00+01:00"])
+        ->and(CompanyContext::run($scene->company->id, fn () => app(FreeWindowClaim::class)->support($claim, $script)))->not->toBeNull()
+        ->and($output->text)->toStartWith($refused ? SuggestOtherTimeTool::NO_TRAVEL : SuggestOtherTimeTool::ASKED)
+        ->and($output->isError)->toBe($refused)
+        ->and($refused ? HoldTurns::freeSlots($output) : [])->toBe($refused ? ['2026-11-10 08:30', '2026-11-11 08:30'] : [])
         ->and($cards('appointment_time'))->toHaveCount($refused ? 0 : 1)
         ->and(CompanyContext::run($scene->company->id, fn () => Appointment::query()->where('job_id', $scene->jobId)->count()))->toBe(1);
 })->with([
-    'z dílny by dojel až v 8:21' => ['2026-11-12 08:20', true],
-    'z dílny dojede' => ['2026-11-12 08:30', false],
-    'do Plzně by na 11:30 nestihl dojet, i když podržení leží mezi nimi' => ['2026-11-11 08:45', true],
-    'do Plzně dojede právě včas' => ['2026-11-11 08:30', false],
+    'z dílny by dojel až v 8:21' => ['2026-11-12 08:20', true, '15:30'],
+    'z dílny dojede' => ['2026-11-12 08:30', false, '15:30'],
+    'do Plzně by na 11:30 nestihl dojet, i když podržení leží mezi nimi' => ['2026-11-11 08:45', true, '09:30'],
+    'do Plzně dojede právě včas' => ['2026-11-11 08:30', false, '09:30'],
 ]);

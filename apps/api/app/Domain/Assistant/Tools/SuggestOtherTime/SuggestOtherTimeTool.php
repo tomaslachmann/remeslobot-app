@@ -20,7 +20,6 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
-use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestContent;
@@ -61,7 +60,7 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
 
     public const string COLLIDES = 'Ten čas se kryje s jiným čekajícím termínem řemeslníka (podržení nebo nabídka jinému zákazníkovi). Nic se nenavrhlo; vyber jiný čas.';
 
-    public const string NO_TRAVEL = 'Ten čas navrhnout nejde: v kalendáři je volno, ale řemeslník by v něm nestihl cestu k zákazníkovi nebo od něj. Nic se nenavrhlo; vyber jiný volný čas z list_free_slots.';
+    public const string NO_TRAVEL = 'Ten čas navrhnout nejde: v kalendáři je volno, ale řemeslník by v něm nestihl cestu k zákazníkovi nebo od něj. Zákazníkovi o cestě neříkej, nanejvýš že ten čas nevychází. Nic se nenavrhlo; vyber čas z free_slots, když tu jsou, nebo jiný volný čas z list_free_slots.';
 
     public const string INVALID_TIME = 'Části času potřebují začátek a konec v ISO 8601 s posunem, začátek před koncem. Nic se nenavrhlo; oprav čas a zavolej nástroj znovu.';
 
@@ -121,7 +120,16 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
         // Cesta volá síť, proto až po transakci firmy.
         return app(ReachableTimes::class)->fits($run->turn->companyId, $appointment->worker_user_id, $parts, $appointment->job_id, $appointment->ownTimeIds())
             ? $this->question->ask($call, $run, $content, self::ASKED)
-            : ToolOutcome::error(self::NO_TRAVEL);
+            : ToolOutcome::error(self::noTravel($run->turn->companyId, $appointment, $parts[0]));
+    }
+
+    /** Odmítnutí kvůli cestě s časy, které řemeslník místo přesouvaného podržení stihne. */
+    private static function noTravel(string $companyId, Appointment $appointment, TimeRange $wanted): string
+    {
+        $slots = app(ReachableTimes::class)->insteadOf($companyId, $appointment->worker_user_id, $appointment->kind, $wanted, $appointment->job_id, $appointment->id);
+        $timezone = CompanyContext::run($companyId, fn () => Company::current()->timezone);
+
+        return $slots === [] ? self::NO_TRAVEL : self::NO_TRAVEL."\n".json_encode(['free_slots' => array_map(fn (TimeRange $slot): array => IsoTimeRange::toFieldsIn($slot, $timezone), $slots)], JSON_THROW_ON_ERROR);
     }
 
     /**
@@ -133,7 +141,7 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
      */
     private function content(ToolRun $run, array $parts): array|string
     {
-        $appointment = $this->heldAppointment($run->turn);
+        $appointment = $this->followUps->movedHold($run->turn);
         if ($appointment === null) {
             return self::NOT_WAITING;
         }
@@ -154,15 +162,5 @@ final readonly class SuggestOtherTimeTool implements TradesmanQuestionTool
             'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $parts),
             'held_parts' => $appointment->facts($timezone)['parts'],
         ]];
-    }
-
-    /** Podržení čekající na řemeslníka, na které odkazuje karta navazujícího tahu; jiná karta žádné nemá. */
-    private function heldAppointment(AssistantTurn $turn): ?Appointment
-    {
-        $ids = $this->followUps->of($turn);
-
-        return count($ids) === 1
-            ? Appointment::query()->whereKey($ids[0])->where('state', AppointmentState::AwaitingTradesman->value)->first()
-            : null;
     }
 }

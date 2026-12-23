@@ -2,6 +2,7 @@
 
 namespace App\Domain\Appointments\Travel;
 
+use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentDay;
 use App\Domain\Appointments\Booking\AlternativeSlots;
 use App\Domain\Appointments\Calendar\StoredAppointments;
@@ -90,18 +91,20 @@ final readonly class ReachableTimes
      * Jiné volné časy místo `$wanted`, který zákazník nedostal, i s cestou k místu realizace zakázky `$jobId`; bez zakázky
      * (poptávka nevznikla) jen podle kalendáře.
      *
-     * @param  string|null  $heldId  podržení, které se právě srazilo a místo kterého se čas hledá
+     * @param  string|null  $heldId  podržení, které se právě srazilo nebo přesouvá a místo kterého se čas hledá
      * @return list<TimeRange>
      */
     public function insteadOf(string $companyId, string $workerUserId, AppointmentKind $kind, TimeRange $wanted, ?string $jobId, ?string $heldId = null): array
     {
-        [$placeId, $own] = CompanyContext::run($companyId, function () use ($jobId): array {
+        [$placeId, $own] = CompanyContext::run($companyId, function () use ($jobId, $heldId): array {
             $job = $jobId === null ? null : Job::query()->find($jobId);
 
-            return [$job?->site()?->placeId, DayNeighbours::ownOffers($job?->customer_person_id)];
+            $held = $heldId === null ? null : Appointment::query()->find($heldId);
+
+            return [$job?->site()?->placeId, [...DayNeighbours::ownOffers($job?->customer_person_id), ...($held?->ownTimeIds() ?? [])]];
         });
 
-        $times = $this->first($companyId, $workerUserId, $kind, $placeId, CarbonImmutable::now(), (int) $wanted->start->diffInMinutes($wanted->end), except: $heldId === null ? $own : [...$own, $heldId]);
+        $times = $this->first($companyId, $workerUserId, $kind, $placeId, CarbonImmutable::now(), (int) $wanted->start->diffInMinutes($wanted->end), except: $own);
 
         return array_map(fn (ReachableTime $time): TimeRange => $time->during, $times);
     }
@@ -146,6 +149,7 @@ final readonly class ReachableTimes
      * Platí cesta, se kterou vzniklo okno kolem `$during` nebo čas `$during` sám? Porovná jen otisk ({@see WindowLegs::basis()})
      * s dneškem, trasy se neptá. Kam se jelo, otisk neříká, proto stačí shoda pro některé z míst `$placeIds`. V tahu po
      * potvrzení jiného času se okna hledají, jako by nabídka čekající na zákazníka neblokovala, proto platí i otisk s takovými okny.
+     * V tahu, který přesouvá podržení zákazníka, zase to podržení není soused, proto platí i otisk bez něj.
      *
      * @param  string|null  $basis  otisk z okna nebo času; `null` = vznikly jen podle kalendáře
      * @param  list<string|null>  $placeIds  kam se k zákazníkovi může jet
@@ -160,9 +164,11 @@ final readonly class ReachableTimes
         $offered = DayNeighbours::ownOffers($personId);
         foreach ($offered === [] ? [[]] : [[], $offered] as $except) {
             $windows = $this->slots->windows($workerUserId, $kind, self::dayOf($during, $timezone), $now, $except)->windows ?? [];
-            $leg = WindowLegs::around($this->neighbours->of($workerUserId, $windows, $timezone, $offered), $during);
-            if ($leg !== null && array_any($placeIds, fn (?string $placeId): bool => $leg->basis($placeId, $home) === $basis)) {
-                return true;
+            foreach ([[], ...DayNeighbours::ownHolds($personId)] as $moved) {
+                $leg = WindowLegs::around($this->neighbours->of($workerUserId, $windows, $timezone, [...$offered, ...$moved]), $during);
+                if ($leg !== null && array_any($placeIds, fn (?string $placeId): bool => $leg->basis($placeId, $home) === $basis)) {
+                    return true;
+                }
             }
         }
 

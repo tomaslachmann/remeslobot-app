@@ -34,7 +34,7 @@ final readonly class AnswerSignedProposal implements AlwaysConfirm, ConcernsNoCu
 
     public static function personalInput(): array
     {
-        return ['answer'];
+        return ['answer', 'payloadHash'];
     }
 
     /** @throws Rejection */

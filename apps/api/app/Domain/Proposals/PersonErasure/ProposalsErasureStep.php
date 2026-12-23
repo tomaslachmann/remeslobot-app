@@ -52,8 +52,11 @@ use Illuminate\Support\Facades\DB;
  * - vyprázdní vstup příkazu, který návrh založil, a otisk v jeho výsledku ({@see InvocationInput::clearRecord()});
  * - ve vstupech příkazů, které návrh nahradily, stáhly, zodpověděly nebo k němu chtěly podpis, nahradí pole se slovy
  *   hodnotou `null` ({@see InvocationInput::redact()}, #1570), i u pokusů, které neprošly a událost po nich není. Totéž
- *   u odmítnutého založení nad subjektem člověka. Rozhodnutí a otisk podepsané karty drží návrh sám, vstup
+ *   u odmítnutého založení nad subjektem člověka nebo stejného, jako karta, která už čekala. Rozhodnutí a otisk podepsané karty drží návrh sám, vstup
  *   `AnswerSignedProposal` je proto nepotřebuje.
+ *
+ * TODO(#1570): neprovedený příkaz ke kartě, který přijde až po výmazu nebo souběžně s ním, svá slova v záznamu nechá.
+ * Příkazy ke kartám zákazníka nejmenují, takže ho {@see InvocationInput::afterRefusal()} nepozná; karta to ví (`erased_at`).
  *
  * Zámky: návrhy `FOR UPDATE` v pořadí podle ID, po zámku člověka a po zámcích, které si kroky berou předem
  * ({@see LocksBeforeErasure}: paměti, dohody, záznamy Zápisníku), i po krocích, které zamykají zakázky, nabídky, termíny
@@ -126,14 +129,15 @@ final readonly class ProposalsErasureStep implements ErasureStep
     }
 
     /**
-     * Slova ve vstupech příkazů k návrhům `$proposalIds` a k návrhům nad subjekty `$subjectIds`, které nevznikly.
+     * Slova ve vstupech příkazů k návrhům `$proposalIds` a k návrhům, které nevznikly: nad subjekty `$subjectIds`, nebo
+     * protože stejný z `$proposalIds` už čekal ({@see RaiseProposal::ALREADY_PENDING}; karta v rozhovoru řemeslníka).
      *
      * @param  list<string>  $proposalIds
      * @param  list<string>  $subjectIds
      */
     private static function redactInputs(ActionContext $context, array $proposalIds, array $subjectIds): void
     {
-        InvocationInput::redact($context, RaiseProposal::class, ['subjectId' => $subjectIds]);
+        InvocationInput::redact($context, RaiseProposal::class, ['subjectId' => $subjectIds], ['pending_proposal_id' => $proposalIds]);
         foreach (self::REPLACERS as $command) {
             InvocationInput::redact($context, $command, ['predecessorId' => $proposalIds, 'replacement.subjectId' => $subjectIds], ['proposal_id' => $proposalIds], ['payload_hash']);
         }

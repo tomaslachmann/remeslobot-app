@@ -108,6 +108,7 @@ const TEXT_WITHOUT_PERSON = [
         'Jobs\CreateJob' => ['sourceChannel'], 'Jobs\OpenEnquiry' => ['sourceChannel'],
         'Notebook\AddNotebookEntry' => ['origin', 'repeat'], 'Notebook\ChangeNotebookEntryState' => ['state'],
         'Papers\CreatePaper' => ['signers'], 'Papers\EditPaper' => ['signers'],
+        'Proposals\RaiseProposal' => ['type', 'subjectType', 'ruleSubjectType'],
         'People\AddPersonIdentifier' => ['type'], 'People\CreatePerson' => ['roles'], 'People\RemovePersonIdentifier' => ['type'],
         'People\ResolveSender' => ['type'], 'People\SetPreferredChannel' => ['channel'],
         'Rooms\ReceiveMessage' => ['channel', 'provider'], 'Rooms\RecordDemoRoom' => ['channel'],
@@ -126,7 +127,8 @@ const TEXT_WITHOUT_PERSON = [
         'Files\Internal\RecordScan' => ['signature'], 'Files\Internal\ReserveFile' => ['sha256'],
         'HandoverProtocols\EditHandoverProtocol' => ['photoFileIds'],
         'HandoverProtocols\RecordHandoverRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'HandoverProtocols\RecordHandoverRenderFailure' => ['exception'],
-        'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'], 'Proposals\AnswerSignedProposal' => ['payloadHash'],
+        'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'],
+        'Proposals\RaiseProposal' => ['idempotencyKey', 'agentVersion'],
         'Quotes\RecordQuoteRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Quotes\RecordQuoteRenderFailure' => ['exception'],
         'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef'], 'Rooms\Outbound\RefuseOutbound' => ['replyTo'],
         'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
@@ -205,7 +207,7 @@ function carriesText(ReflectionProperty $property): bool
 test('každé textové pole vstupu akce se při výmazu rediguje, nebo je zapsané, proč ne', function () {
     $unmarked = [];
     foreach (ActionTypes::company() as $type) {
-        if (is_a($type, ForgettableInput::class, true) || is_a($type, ForgettableRecordInput::class, true)) {
+        if (is_a($type, ForgettableInput::class, true)) {
             continue;
         }
         $marked = is_a($type, PersonalInput::class, true) ? $type::personalInput() : [];

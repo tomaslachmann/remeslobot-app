@@ -17,6 +17,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Appointments;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\People;
@@ -32,7 +33,9 @@ use Tests\Support\Rooms;
  * | obsah nástupce při nahrazení otázky (`SupersedeProposal`) a upravené karty (`ReplaceEditedCard`), i neplatné nahrazení | pole `null`, ve výsledku i otisk obsahu |
  * | důvod stažení (`WithdrawProposal`, `ReplaceEditedCard`) | pole `null` |
  * | odpověď na kartu, slova a zprávy řemeslníka, žádost o podpis, i odmítnuté a s neplatným podpisem | pole `null` |
- * | odmítnuté založení karty nad jeho místností (stejná už čeká) | obsah i otisk věty `null` |
+ * | odmítnuté založení karty nad jeho místností, zakázkou nebo termínem, i když žádnou kartu nemá | obsah i otisk věty `null` |
+ * | odmítnuté založení v rozhovoru řemeslníka, protože stejná karta s jeho ID už čeká | obsah i otisk věty `null` |
+ * | příkazy ke kartám v místnosti člověka, který se do něj sloučil | pole `null` |
  * | nahrazení karty v rozhovoru řemeslníka, kde ID vymazaného nese jen původní, nebo jen nová karta | pole `null` |
  * | ID karet, výsledek a důvod odmítnutí | beze změny |
  * | karty jiného zákazníka, jiná firma | beze změny |
@@ -44,7 +47,7 @@ const CARD_INPUT_FIELDS = [
     ReplaceEditedCard::class => ['withdrawal', 'replacement'],
     WithdrawProposal::class => ['withdrawal'],
     AnswerProposal::class => ['answer'],
-    AnswerSignedProposal::class => ['answer'],
+    AnswerSignedProposal::class => ['answer', 'payloadHash'],
     AnswerInConversation::class => ['said', 'message'],
     AnswerCardBySentence::class => ['choice', 'said', 'message'],
     RequestSignature::class => ['said'],
@@ -71,6 +74,15 @@ function cardInvocations(Company $company): array
         ->mapWithKeys(fn (object $row) => [$row->id => [
             'type' => $row->command_type, 'input' => json_decode($row->input, true), 'outcome' => $row->outcome, 'result' => json_decode($row->result, true), 'reason' => $row->reason,
         ]])->all());
+}
+
+/** Založení karty se slovem o zákazníkovi, které se odmítne: takový druh karty není. Vrátí ID záznamu příkazu. */
+function refusedCard(Company $company, string $subjectType, string $subjectId): string
+{
+    $result = Proposals::send($company, new RaiseProposal('neznamy', $subjectType, $subjectId, ['text' => 'Horákové volat v pátek.'], (string) Str::uuid7(), groupKey: 'neznamy:otisk'));
+    expect($result->rejectionCode(''))->toBe('unknown_type');
+
+    return (string) $result->invocationId;
 }
 
 /** Každý příkaz ke kartám v místnosti `$room`, který nese slova o zákazníkovi `$name`, povedený i odmítnutý. */
@@ -164,4 +176,66 @@ it('nahrazení karty v rozhovoru řemeslníka se rediguje, když ID vymazaného 
     expect($after[$away]['input'])->toMatchArray(['withdrawal' => null, 'replacement' => null])
         ->and($after[$towards]['input'])->toMatchArray(['withdrawal' => null, 'replacement' => null])
         ->and($after[$elsewhere])->toBe($kept);
+});
+
+it('odmítnuté založení karty přijde o obsah i u člověka, který žádnou kartu nemá', function () {
+    $refused = refusedCard($this->company, 'room', $this->room);
+    $kept = refusedCard($this->company, 'room', $this->neighbourRoom);
+    $before = cardInvocations($this->company);
+    expect(CompanyActions::count($this->company, 'proposals'))->toBe(0);
+
+    ($this->erase)();
+
+    $after = cardInvocations($this->company);
+    expect($after[$refused]['input'])->toBe([...$before[$refused]['input'], 'payload' => null, 'groupKey' => null])
+        ->and($after[$kept])->toBe($before[$kept]);
+});
+
+it('odmítnuté založení karty nad zakázkou a termínem vymazaného přijde o obsah, nad cizí zakázkou ne', function () {
+    $scene = Appointments::scene($this->company, '777000444');
+    $appointment = $scene->held($scene->customer(), Appointments::slot('2027-03-01 09:00'));
+    $refused = [refusedCard($this->company, 'job', $scene->jobId), refusedCard($this->company, 'appointment', $appointment)];
+    $kept = refusedCard($this->company, 'job', $scene->otherCustomer()->jobId);
+    $before = cardInvocations($this->company);
+    $this->person = $scene->customerId;
+
+    ($this->erase)();
+
+    $after = cardInvocations($this->company);
+    foreach ($refused as $id) {
+        expect($after[$id]['input'])->toMatchArray(['payload' => null, 'groupKey' => null]);
+    }
+    expect($after[$kept])->toBe($before[$kept]);
+});
+
+it('opakovaná karta v rozhovoru řemeslníka, odmítnutá protože stejná už čeká, přijde o obsah s ní', function () {
+    $repeat = function (string $personId, string $phone): string {
+        $key = RaiseProposal::groupKey('approval', new SubjectRef('conversation', $this->tradesman), "Sloučit s {$personId}?");
+        $third = People::create($this->company, 'Petr Malý', $phone);
+        $card = fn (): RaiseProposal => new RaiseProposal('approval', 'conversation', $this->tradesman, ['command' => ['type' => 'merge_persons', 'input' => ['from_person_id' => $third, 'into_person_id' => $personId]]], (string) Str::uuid7(), groupKey: $key);
+        Proposals::id(Proposals::send($this->company, $card()));
+        $repeated = Proposals::send($this->company, $card());
+        expect($repeated->rejectionCode(''))->toBe(RaiseProposal::ALREADY_PENDING);
+
+        return (string) $repeated->invocationId;
+    };
+    [$refused, $kept] = [$repeat($this->person, '+420777000333'), $repeat($this->neighbour, '+420777000334')];
+    $before = cardInvocations($this->company);
+
+    ($this->erase)();
+
+    $after = cardInvocations($this->company);
+    expect($after[$refused]['input'])->toBe([...$before[$refused]['input'], 'payload' => null, 'groupKey' => null])
+        ->and($after[$refused]['result'])->toBe($before[$refused]['result'])
+        ->and($after[$kept])->toBe($before[$kept]);
+});
+
+it('příkazy ke kartám v místnosti člověka, který se do vymazaného sloučil, přijdou o slova taky', function () {
+    $mergedRoom = Proposals::room($this->company, '+420777000555');
+    wordsOnCards($this->company, $this->tradesman, $mergedRoom, 'Horákové');
+    People::merge($this->company, (string) Rooms::room($this->company, $mergedRoom)->person_id, $this->person);
+
+    ($this->erase)();
+
+    expect(json_encode(array_column(cardInvocations($this->company), 'input'), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR))->not->toContain('Horákové');
 });

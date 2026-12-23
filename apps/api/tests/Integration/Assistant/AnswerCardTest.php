@@ -160,7 +160,7 @@ it('„dej mu radši čtvrtek“: jeho slova jdou na kartu jako vlastní odpově
     $timezone = Timezone::fromName(Appointments::TIMEZONE);
     $thursday = Appointments::slot('2026-11-12 09:00');
     $suggested = FollowUpTurns::run(FollowUpTurns::job(), [
-        Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => [IsoTimeRange::toFieldsIn($thursday, $timezone)]], id: 'call_time'),
+        Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => [IsoTimeRange::toFieldsIn($thursday, $timezone)], 'chosen_by' => SuggestOtherTimeTool::BY_ASSISTANT], id: 'call_time'),
         ReplyTurns::call('Ještě to ladím s řemeslníkem, ozvu se.'), ReplyTurns::checkPasses(),
     ]);
     $input = json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($suggested)), true)[0];

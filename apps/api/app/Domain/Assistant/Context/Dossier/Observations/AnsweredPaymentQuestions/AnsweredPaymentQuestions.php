@@ -53,24 +53,11 @@ final readonly class AnsweredPaymentQuestions implements ObservationSource
             $row = array_filter([
                 'at' => IsoTimeRange::instantIn($note->settled_at ?? $since, $timezone),
                 'ref' => SettledCards::ref($note),
-                ...Dossier::shortened('answer', self::hisWords($note->answer ?? [])),
+                ...Dossier::shortened('answer', Answer::ownWords($note->answer ?? [])),
                 'choice' => $this->wording->choice($note),
             ], fn (mixed $value) => $value !== null);
 
             return $row;
         })->all());
-    }
-
-    /**
-     * Jeho vlastní slova u odpovědi `$answer`: co napsal do karty, nebo věta z rozhovoru, podle které Bára volbu
-     * vybrala ({@see Answer::SAID}). Ťuknutí na volbu slova nemá.
-     *
-     * @param  array<string, mixed>  $answer
-     */
-    private static function hisWords(array $answer): ?string
-    {
-        $words = $answer['text'] ?? $answer[Answer::SAID] ?? null;
-
-        return is_string($words) ? $words : null;
     }
 }

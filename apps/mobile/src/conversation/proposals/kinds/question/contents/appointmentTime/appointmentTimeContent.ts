@@ -12,9 +12,11 @@ const labelOf = labelsFrom({ confirm: texts.confirm });
  * nový čas (`parts`, u práce na víc částí řádek na část) a jediné schválení Potvrdit. Potvrzení přesune
  * podržení na nový čas a Bára ho nabídne zákazníkovi; opravu vlastními slovy bere server v `free_text_field`
  * a Bára podle ní dá novou kartu. Podržený termín, který ve výpisu chybí, řádek nemá.
+ * Na čas, který řekl on sám, karta jen upozorní, když na něj nestihne cestu (`misses_travel`, #143); potvrdit jde dál.
  */
-export const appointmentTimeContent: QuestionContent<'appointment_time'> = ({ appointment_id, parts }, { appointments }) => ({
+export const appointmentTimeContent: QuestionContent<'appointment_time'> = ({ appointment_id, parts, misses_travel }, { appointments }) => ({
   sentence: texts.sentence,
+  ...(misses_travel === true ? { note: texts.missesTravel } : {}),
   widget: {
     kind: 'card',
     content: {

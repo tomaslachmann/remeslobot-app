@@ -219,12 +219,12 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
     }
 
     /**
-     * Počká odpověď, kterou karta pošle jako následek svého úkonu bez volby „Ráno v …“ (krok řetězu), v noci na ráno
-     * ({@see MorningSend::holdsFollowUp()})? Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
+     * Ráno, na které v noci počká odpověď, kterou karta pošle jako následek svého úkonu bez volby „Ráno v …“ (krok řetězu,
+     * {@see MorningSend::holdsFollowUp()}); `null` = odejde hned. Okno je okno schválené odpovědi, se kterým ji tenhle příkaz zařadí.
      */
-    public static function followUpWaits(string $companyId): bool
+    public static function followUpMorning(string $companyId): ?CarbonImmutable
     {
-        return app(MorningSend::class)->holdsFollowUp($companyId, ApprovedReply::WINDOW);
+        return app(MorningSend::class)->forCompany($companyId, ApprovedReply::WINDOW);
     }
 
     public function ensureMorningPossible(array $input, Proposal $proposal): void

@@ -49,6 +49,29 @@ final readonly class ArchiveStore
         File::deleteDirectory($this->work($companyId, $exportId));
     }
 
+    /**
+     * Prodlouží platnost hotového archivu do `$expiresAt`; `false`, když na disku (už) není. `touch` by archiv, který
+     * úklid smaže mezi kontrolou a zápisem, založil prázdný: takový se zahodí.
+     */
+    public function extend(string $companyId, string $exportId, CarbonInterface $expiresAt): bool
+    {
+        $path = $this->find($companyId, $exportId);
+        if ($path === null) {
+            return false;
+        }
+        if (! touch($path, $expiresAt->getTimestamp())) {
+            throw new RuntimeException('Platnost archivu exportu nejde prodloužit.');
+        }
+        clearstatcache(true, $path);
+        if (filesize($path) === 0) {
+            File::delete($path);
+
+            return false;
+        }
+
+        return true;
+    }
+
     /** Cesta hotového archivu, nebo `null`, když na disku (už) není. */
     public function find(string $companyId, string $exportId): ?string
     {

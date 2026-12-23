@@ -1,0 +1,326 @@
+<?php
+
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
+use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
+use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Email\Drivers\Fake\FakeEmailSender;
+use App\Domain\Exports\CompanyExport;
+use App\Domain\Exports\Messages\PackClaim;
+use App\Domain\People\Actions\SetContactRefusal;
+use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Tests\Support\Actions\RunStatement;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardOutcomeWaits;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Documents\InvoiceMessages;
+use Tests\Support\Exports\AccountantPacks;
+use Tests\Support\Outbound;
+use Tests\Support\People;
+use Tests\Support\Proposals;
+use Tests\Support\Rules;
+
+/*
+ * „Pošli účetní říjen“ (#1626, UC-3 story #72) přes šev tahu řemeslníka s fake modelem: kartu, nebo rovnou odeslání podle
+ * dohody o podkladech pro účetní. Samotné odeslání a odkaz zkouší `AccountantPackEmailTest`.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | bez dohody (nová firma) | karta s adresou a měsícem čeká, nic neodejde; po souhlasu jeden e-mail |
+ * | „podklady účetní posílej sama“ | e-mail odejde hned, výsledek dostane tentýž tah |
+ * | dohoda jen o zprávách; „na tohle se ptej“; u téhle účetní „ptej se“ nebo „nikdy nepiš“; „mluvím jen já“ | karta čeká |
+ * | balík ještě není | začne se připravovat, druhá prosba nezačne další; hotový jde poslat dalším voláním |
+ * | už odešel | druhý neodejde, Bára ví proč; s `rebuild` se sestaví nový |
+ * | `rebuild` nad čekající kartou | karta starého balíku se stáhne |
+ * | v balíku něco chybí | výsledek řekne u kterého záznamu a co, na kartě i s dohodou |
+ * | běžící měsíc | karta, výsledek i e-mail řeknou, že balík vznikl před koncem měsíce |
+ * | takový balík po konci měsíce, poslaný i neposlaný | žádné „už odešly“, sestaví se nový |
+ * | „nikdy sama nepiš“ až po odeslání podle dohody | e-mail ve frontě neodejde |
+ * | účetní není, je jich víc, nemá e-mail, nepřeje si zprávy; měsíc bez dokladů, budoucí, neplatný | karta nevznikne, Bára ví, na co se zeptat |
+ * | režim zákazníka | nástroj nemá (`ToolCatalogTest`) |
+ */
+
+uses(CleanDatabase::class);
+
+beforeEach(function () {
+    config(['files.root' => sys_get_temp_dir().'/pack-tool-'.Str::uuid7()]);
+    CardOutcomeWaits::install();
+    TradesmanTurns::install();
+    InvoiceMessages::realOutbound();
+    // Hodiny tahů i odesílání: ID z výsledku si Bára pamatuje, jen když je dřívější tah i v databázi dřív.
+    $this->day = '2026-11-03';
+    $this->at = function (int $minute): void {
+        TimeTravel::to($this, sprintf('%s 10:%02d', $this->day, $minute));
+        Outbound::at(sprintf('%s 10:%02d', $this->day, $minute));
+    };
+    ($this->at)(0);
+    $this->scene = Appointments::scene();
+    $this->company = $this->scene->company;
+    // Řemeslník řekne větu, Bára zavolá nástroj; vrátí výsledek [text, chyba]. Další věta je o minutu později.
+    $this->minute = 0;
+    $this->say = function (array $input = []): array {
+        $model = TradesmanTurns::ask($this->scene, 'Pošli účetní podklady za říjen.', [
+            Reply::withToolCall(SendAccountantPackTool::NAME, ['month' => '2026-10', ...$input], id: 'call_pack_'.$this->minute),
+            Reply::withText('Hotovo.'),
+        ]);
+        Turns::drainEvents();
+        ($this->at)(++$this->minute);
+        [[$text, $error]] = ReplyTurns::results($model);
+
+        return [explode("\n\n", $text)[0], $error];
+    };
+    $this->cards = fn (): array => CompanyContext::run($this->company->id, fn () => Proposal::query()->where('payload->command->type', SendAccountantPackCommand::NAME)->orderBy('created_at')->get()->all());
+    $this->statuses = fn (): array => array_map(fn (Proposal $card) => $card->status, ($this->cards)());
+    $this->agree = fn (string $level, string $area = 'accountant_pack', string $scope = 'company', ?string $id = null) => expect(
+        Rules::agree($this->company, 'autonomy', $scope, $id, Rules::COMPOSED, ['level' => $level, 'area' => $area])->ok()
+    )->toBeTrue();
+    $this->exports = fn (): array => CompanyContext::run($this->company->id, fn () => CompanyExport::query()->orderBy('created_at')->orderBy('id')->get()->all());
+    $this->emails = function (): array {
+        ($this->at)(++$this->minute);
+        Outbound::dispatch();
+
+        return array_map(fn ($email) => $email->to, app(FakeEmailSender::class)->sent());
+    };
+    Turns::drainEvents();
+});
+
+afterEach(function () {
+    File::deleteDirectory(config('files.root'));
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
+
+const PACK_CARD = 'Poslat balík pro účetní za říjen 2026 na jana@ucto.cz (Jana Účetní)? Odkaz v e-mailu bude platit 14 dní.';
+
+it('bez dohody se Bára zeptá: karta čeká, nic neodejde a po souhlasu odejde jeden e-mail', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+
+    [$text, $error] = ($this->say)();
+
+    expect($error)->toBeFalse()
+        ->and($text)->toContain('Řemeslníka se ptáš: „'.PACK_CARD.'“')
+        ->and(($this->statuses)())->toBe([ProposalStatus::Pending])
+        ->and(($this->emails)())->toBe([]);
+
+    expect(Proposals::answer($this->company, $this->scene->workerId, ($this->cards)()[0]->id, ['decision' => 'approve'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    expect(($this->emails)())->toBe(['jana@ucto.cz']);
+});
+
+it('s dohodou „podklady účetní posílej sama“ odejde e-mail hned a kartu vyřídí dohoda', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->agree)('do_and_tell');
+
+    [$text, $error] = ($this->say)();
+
+    expect([$text, $error])->toBe([CardByAgreement::REPORTED, false])
+        ->and(($this->statuses)())->toBe([ProposalStatus::Answered])
+        ->and(($this->cards)()[0]->answer)->toMatchArray(['decision' => 'approve', 'by_agreement' => true])
+        ->and(($this->emails)())->toBe(['jana@ucto.cz']);
+});
+
+it('co dohoda nepovolí, na to se Bára zeptá', function (Closure $agreements) {
+    $accountant = AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    $agreements($this, $accountant);
+
+    ($this->say)();
+
+    expect(($this->statuses)())->toBe([ProposalStatus::Pending])
+        ->and(($this->emails)())->toBe([]);
+})->with([
+    'dohoda jen o zprávách zákazníkům' => [fn ($test) => ($test->agree)('do_and_tell', 'messages')],
+    '„na podklady se mě vždycky zeptej“' => [fn ($test) => ($test->agree)('ask')],
+    'firma sama, u téhle účetní „zeptej se“' => [function ($test, string $accountant) {
+        ($test->agree)('do_and_tell');
+        ($test->agree)('ask', scope: 'person', id: $accountant);
+    }],
+    'firma sama, téhle účetní „nikdy sama nepiš“' => [function ($test, string $accountant) {
+        ($test->agree)('do_and_tell');
+        expect(Rules::agree($test->company, 'never_initiate', 'person', $accountant, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue();
+    }],
+    'firma sama, s účetní „mluvím jen já“' => [function ($test, string $accountant) {
+        ($test->agree)('do_and_tell');
+        Outbound::silent($test->company, $accountant);
+    }],
+]);
+
+it('balík, který ještě není, se začne připravovat jednou a hotový jde poslat', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::cost($this->company);
+
+    $first = ($this->say)();
+    $second = ($this->say)();
+
+    expect([$first, $second])->toBe(array_fill(0, 2, [sprintf(SendAccountantPackTool::PREPARING, 'říjen 2026'), false]))
+        ->and(($this->exports)())->toHaveCount(1)
+        ->and(($this->cards)())->toBe([]);
+
+    AccountantPacks::build($this->company, ($this->exports)()[0]->id);
+    ($this->say)();
+
+    expect(($this->cards)()[0]->payload['text'])->toBe(PACK_CARD);
+});
+
+it('balík, který už odešel, se podruhé nepošle; na výslovné přání se sestaví nový', function () {
+    AccountantPacks::accountant($this->company);
+    $sent = AccountantPacks::ready($this->company);
+    ($this->agree)('do_and_tell');
+    ($this->say)();
+
+    $again = ($this->say)();
+    $rebuilt = ($this->say)(['rebuild' => true]);
+
+    expect($again)->toBe([SendAccountantPackTool::NOT_SENT.'Tyhle podklady už účetní odešly.'.SendAccountantPackTool::HINTS['pack_already_sent'], true])
+        ->and($rebuilt)->toBe([sprintf(SendAccountantPackTool::PREPARING, 'říjen 2026'), false])
+        ->and(($this->emails)())->toBe(['jana@ucto.cz']);
+
+    [$old, $new] = ($this->exports)();
+    expect($old->id)->toBe($sent);
+    AccountantPacks::build($this->company, $new->id);
+    ($this->say)();
+
+    expect(($this->emails)())->toBe(['jana@ucto.cz', 'jana@ucto.cz']);
+});
+
+it('odeslaný celý balík, kterému už odkaz vypršel, se sám od sebe znovu nesestaví', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->agree)('do_and_tell');
+    ($this->say)();
+    expect(($this->emails)())->toHaveCount(1);
+
+    $this->day = '2026-11-20';
+    ($this->at)($this->minute);
+    [$text, $error] = ($this->say)();
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith(SendAccountantPackTool::NOT_SENT.'Tyhle podklady už účetní odešly.')
+        ->and(($this->exports)())->toHaveCount(1);
+});
+
+it('co v balíku chybí, dostane Bára ve výsledku, když se ptá i když posílá sama', function (bool $alone) {
+    AccountantPacks::accountant($this->company);
+    $export = AccountantPacks::ready($this->company);
+    $alone && ($this->agree)('do_and_tell');
+    // Dvě věci chybí, ale zapsaná je u záznamu jen jedna: druhá je z části, která se nesložila.
+    foreach (["update company_export_items set missing = '[\"datum\", \"fotka\"]' where export_id = ?", 'update company_exports set missing = 2 where id = ?'] as $damage) {
+        CompanyActions::run($this->company, new RunStatement($damage, [$export]));
+    }
+
+    [$text, $error] = ($this->say)();
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith($alone ? CardByAgreement::REPORTED : ProposeDecision::PENDING)
+        ->and($text)->toEndWith('Co v podkladech není úplné: náklad '.SpokenAmount::of(20005, 'CZK').', Parkovné, 2. října: chybí datum, fotka; část podkladů se nepodařilo připravit, která to je, říká seznam v balíku.');
+})->with(['bez dohody' => [false], 's dohodou' => [true]]);
+
+it('balík za běžící měsíc to řekne a po konci měsíce se místo „už odešly“ sestaví nový', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company, '2026-11-01');
+    ($this->agree)('do_and_tell');
+    $november = ['month' => '2026-11'];
+
+    expect(($this->say)($november))->toBe([CardByAgreement::REPORTED.' '.PackClaim::BEFORE_MONTH_END, false])
+        ->and(($this->cards)()[0]->payload['text'])->toEndWith(' dní. '.PackClaim::BEFORE_MONTH_END)
+        ->and(($this->emails)())->toHaveCount(1);
+
+    $this->day = '2026-12-01';
+    ($this->at)($this->minute);
+    expect(($this->say)($november))->toBe([sprintf(SendAccountantPackTool::PREPARING, 'listopad 2026'), false]);
+    AccountantPacks::build($this->company, ($this->exports)()[1]->id);
+
+    expect(($this->say)($november))->toBe([CardByAgreement::REPORTED, false])
+        ->and(($this->emails)())->toHaveCount(2)
+        ->and(array_map(fn ($email) => str_contains($email->text, 'Připravené jsou ještě před koncem měsíce, takže v nich nemusí být všechno.'), app(FakeEmailSender::class)->sent()))->toBe([true, false]);
+});
+
+it('neposlaný balík z běžícího měsíce se po jeho konci nepošle: karta se stáhne a sestaví se nový', function () {
+    [$this->day, $this->minute] = ['2026-11-30', 50];
+    ($this->at)($this->minute);
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company, '2026-11-01');
+    ($this->say)(['month' => '2026-11']);
+
+    // Do konce platnosti 24 hodin ještě zbývá.
+    [$this->day, $this->minute] = ['2026-12-01', 0];
+    ($this->at)($this->minute);
+    [$text] = ($this->say)(['month' => '2026-11']);
+
+    expect($text)->toBe(sprintf(SendAccountantPackTool::PREPARING, 'listopad 2026'))
+        ->and(($this->statuses)())->toBe([ProposalStatus::Withdrawn])
+        ->and(($this->exports)())->toHaveCount(2);
+});
+
+it('„nikdy sama nepiš“ po odeslání podle dohody zastaví e-mail, který ještě čeká ve frontě', function () {
+    $accountant = AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->agree)('do_and_tell');
+    ($this->say)();
+    expect(($this->statuses)())->toBe([ProposalStatus::Answered])
+        ->and(Rules::agree($this->company, 'never_initiate', 'person', $accountant, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue()
+        ->and(($this->emails)())->toBe([]);
+});
+
+it('nové sestavení stáhne čekající kartu starého balíku', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->say)();
+    ($this->say)(['rebuild' => true]);
+
+    expect(($this->statuses)())->toBe([ProposalStatus::Withdrawn])
+        ->and(($this->exports)())->toHaveCount(2);
+});
+
+it('co chybí, na to se Bára zeptá, a karta nevznikne', function (Closure $given, string $expected, array $input = []) {
+    $given($this->company);
+
+    [$text, $error] = ($this->say)($input);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith(SendAccountantPackTool::NOT_SENT.$expected)
+        ->and(($this->cards)())->toBe([])
+        ->and(($this->exports)())->toBe([]);
+})->with([
+    'účetní není' => [fn ($company) => AccountantPacks::cost($company), SendAccountantPackTool::NO_ACCOUNTANT],
+    'účetní nemá e-mail' => [function ($company) {
+        AccountantPacks::cost($company);
+        AccountantPacks::accountant($company, null);
+    }, 'Účetní nemá zapsaný e-mail, na který jde psát. Zeptej se'],
+    'účetní si nepřeje zprávy' => [function ($company) {
+        AccountantPacks::cost($company);
+        People::run($company, new SetContactRefusal(AccountantPacks::accountant($company), true));
+    }, 'Účetní si nepřeje dostávat zprávy.'],
+    'měsíc bez dokladů i nákladů' => [fn ($company) => AccountantPacks::accountant($company), 'Za září 2026 nejsou žádné vystavené doklady ani náklady', ['month' => '2026-09']],
+    'měsíc ještě nezačal' => [fn ($company) => AccountantPacks::accountant($company), 'Balík pro účetní za prosinec 2026 připravit nejde', ['month' => '2026-12']],
+    'neplatný měsíc' => [fn ($company) => AccountantPacks::accountant($company), SendAccountantPackTool::INVALID_MONTH, ['month' => '2026-13']],
+]);
+
+it('účetních je víc: Bára se zeptá které a vybrané založí kartu', function () {
+    AccountantPacks::accountant($this->company);
+    $eva = AccountantPacks::accountant($this->company, 'eva@ucto.cz', 'Eva Druhá', '+420602555444');
+    AccountantPacks::ready($this->company);
+
+    [$text, $error] = ($this->say)();
+    expect($error)->toBeFalse()
+        ->and($text)->toContain('Jana Účetní')->toContain('Eva Druhá')->toContain($eva)
+        ->and(($this->cards)())->toBe([]);
+
+    ($this->say)(['person_id' => "people/{$eva}"]);
+
+    expect(($this->cards)()[0]->payload['command']['input'])->toMatchArray(['person_id' => $eva, 'email' => 'eva@ucto.cz']);
+});

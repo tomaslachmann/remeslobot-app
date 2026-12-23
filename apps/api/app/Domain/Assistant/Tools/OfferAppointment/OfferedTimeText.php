@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\OfferAppointment;
 
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Booking\HoldDeadline;
 use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Script\ScriptContent;
@@ -11,6 +12,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Company\Company;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessages;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -29,6 +31,12 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
 {
     /** Klíč zástupného místa času; místo je jediné. */
     public const string KEY = 'time';
+
+    /** Věta karty nad zprávou: co ke schválenému textu při odeslání připojí {@see self::deadlineSentence()}. */
+    public const string DEADLINE_NOTE = 'K zprávě doplním, dokdy termín potvrdit.';
+
+    /** Věta připojená ke zprávě; `%s` je lhůta („v úterý 10. listopadu ve 12:00“). */
+    private const string DEADLINE = 'Termín prosím potvrďte nejpozději %s.';
 
     /** Porušení kontraktu slovy pro model; `%1$s` je klíč místa, `%2$d` číslo. */
     private const array WORDING = [
@@ -66,8 +74,7 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
     public function refusal(string $companyId, string $roomId, string $jobId, CarbonImmutable $startsAt, string $draft, string $text): ?string
     {
         return CompanyContext::run($companyId, function () use ($roomId, $jobId, $startsAt, $draft, $text): ?string {
-            $held = Appointment::query()->where('job_id', $jobId)->where('state', AppointmentState::AwaitingCustomer->value)->get()
-                ->first(fn (Appointment $appointment): bool => $appointment->startsAt()->equalTo($startsAt));
+            $held = self::held($jobId, $startsAt);
             $claim = ['kind' => AppointmentClaim::NAME, 'appointment_id' => $held?->id];
             $phrase = $held === null ? null
                 : $this->kinds->onSide(AppointmentClaim::NAME, tradesman: false)?->phrase($claim, new ScriptContent([], [], [], [], [], RoomCustomer::of($roomId)));
@@ -75,5 +82,23 @@ final readonly class OfferedTimeText implements OfferedTimeMessages
 
             return $phrase !== null && $rendered->violation() === null && $rendered->rendered() === $text ? null : ReplyClaims::CHANGED;
         });
+    }
+
+    /** Lhůta je `hold_expires_at` podrženého termínu: počítá ji jediná definice ({@see HoldDeadline}) při podržení. */
+    public function deadlineSentence(string $companyId, string $jobId, CarbonImmutable $startsAt, CarbonImmutable $sentAt): ?string
+    {
+        return CompanyContext::run($companyId, function () use ($jobId, $startsAt, $sentAt): ?string {
+            $deadline = self::held($jobId, $startsAt)?->hold_expires_at;
+
+            return $deadline === null || $deadline <= $sentAt ? null
+                : sprintf(self::DEADLINE, SpokenTime::on($deadline, Company::current()->timezone));
+        });
+    }
+
+    /** Termín zakázky, který čas `$startsAt` drží a čeká na zákazníka; čte ve firmě z kontextu. */
+    private static function held(string $jobId, CarbonImmutable $startsAt): ?Appointment
+    {
+        return Appointment::query()->where('job_id', $jobId)->where('state', AppointmentState::AwaitingCustomer->value)->get()
+            ->first(fn (Appointment $appointment): bool => $appointment->startsAt()->equalTo($startsAt));
     }
 }

@@ -6,12 +6,13 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Files\Events\AttachmentAdded;
 use App\Domain\Files\Internal\FileRecord;
+use App\Domain\Rooms\PersonErasure\UnerasedMessage;
 use App\Domain\Rooms\RoomCustomer;
-use App\Domain\Rooms\RoomMessage;
 use App\Support\Database\TransactionLock;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -32,11 +33,10 @@ final readonly class AttachFile implements Action, ConcernsCustomer, ConfirmUnti
         return RoomCustomer::ofMessage($this->messageId);
     }
 
+    /** @throws Rejection zpráva vymazaného člověka ({@see UnerasedMessage}) */
     public function handle(ActionContext $context): array
     {
-        if (! AggregateLookup::exists(RoomMessage::class, $this->messageId)) {
-            throw (new ModelNotFoundException)->setModel(RoomMessage::class, [$this->messageId]);
-        }
+        $message = UnerasedMessage::share($this->messageId);
         if (! AggregateLookup::exists(FileRecord::class, $this->fileId)) {
             throw (new ModelNotFoundException)->setModel(FileRecord::class, [$this->fileId]);
         }
@@ -46,8 +46,7 @@ final readonly class AttachFile implements Action, ConcernsCustomer, ConfirmUnti
         $id = is_string($existing) ? $existing : (string) Str::uuid7();
         if ($existing === null) {
             DB::table('attachments')->insert(['id' => $id, ...$criteria, 'created_at' => now(), 'updated_at' => now()]);
-            $jobId = RoomMessage::query()->whereKey($this->messageId)->value('job_id');
-            $context->record(AttachmentAdded::class, $id, ['message_id' => $this->messageId, 'file_id' => $this->fileId, 'job_id' => is_string($jobId) ? $jobId : null]);
+            $context->record(AttachmentAdded::class, $id, ['message_id' => $this->messageId, 'file_id' => $this->fileId, 'job_id' => $message->job_id]);
         }
 
         return ['attachment_id' => $id];

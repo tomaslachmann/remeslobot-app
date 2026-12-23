@@ -66,6 +66,9 @@ beforeEach(function () {
 
 const OFFER_DRAFT = 'Hodilo by se vám zaměření {time:1}?';
 
+/** Věta, kterou kód připojí za schválený text: běžná lhůta z pondělí 10:00 je úterý 12:00 (#231). */
+const OFFER_DEADLINE = 'Termín prosím potvrďte nejpozději v úterý 10. listopadu ve 12:00.';
+
 const OFFER_INSTRUCTION = 'Dej Horákové středu v 9 na zaměření, zeptej se jí.';
 
 /** Středa 11. 11. 2026 9:00, jak ji řekne člověk. */
@@ -145,8 +148,8 @@ it('„dej Horákové středu v 9, zeptej se jí“: karta se zněním a časem,
         ->and(askedTime())->toContain('11. listopadu v 9:00')
         ->and($cards)->toHaveCount(1)
         ->and($cards[0]->subject_id)->toBe(HoldTurns::room($this->scene))
-        ->and($cards[0]->payload['text'])->toContain(askedTime())->not->toContain($message)
-        ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toContain($message)
+        ->and($cards[0]->payload['text'])->toContain(askedTime())->not->toContain($message)->toContain('K zprávě doplním, dokdy termín potvrdit.')
+        ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toBe($message)
         ->and($cards[0]->payload['command']['type'])->toBe('chain')
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['hold_for_customer', 'offered_time_message'])
         ->and(askedAppointments($this))->toBe([])
@@ -191,10 +194,60 @@ it('po schválení se čas podrží za řemeslníka (čeká na zákazníka) a od
         ->and(askedAppointments($this))->toBe([[AppointmentState::AwaitingCustomer, '2026-11-11T09:00:00+01:00']])
         ->and($sent)->toHaveCount(1)
         ->and($sent[0]->room_id)->toBe(HoldTurns::room($this->scene))
-        ->and($sent[0]->body)->toBe('Hodilo by se vám zaměření '.askedTime().'?')
+        ->and($sent[0]->body)->toBe('Hodilo by se vám zaměření '.askedTime()."?\n".OFFER_DEADLINE)
         ->and($sent[0]->initiated_by)->toBe(InitiatedBy::Tradesman)
         ->and($sent[0]->approved_by)->toBe($this->scene->workerId);
 });
+
+it('lhůta ve zprávě je ta, kterou termín dostal podržením, ne ta z doby, kdy vznikla karta', function () {
+    askedTurn($this, ['parts' => [['date' => '2026-11-13', 'from_time' => '09:00', 'to_time' => null]]]);
+    Outbound::at('2026-11-10 14:00');
+
+    askedApprove($this);
+    $held = CompanyContext::run($this->scene->company->id, fn () => Appointment::query()->where('job_id', $this->scene->jobId)->sole());
+
+    expect($held->hold_expires_at?->equalTo(Appointments::at('2026-11-11 12:00')))->toBeTrue()
+        ->and(askedOutbound($this)[0]->body)->toEndWith("?\nTermín prosím potvrďte nejpozději ve středu 11. listopadu ve 12:00.");
+});
+
+it('nabídka na zítřejší ráno: zákazník má potvrdit do 18:00 den předem, a když už to nejde, do začátku termínu', function (string $approved, string $deadline) {
+    askedTurn($this);
+    Outbound::at($approved);
+
+    askedApprove($this);
+
+    expect(askedOutbound($this)[0]->body)->toEndWith("?\nTermín prosím potvrďte nejpozději {$deadline}.");
+})->with([
+    'úterý 10:00' => ['2026-11-10 10:00', 'v úterý 10. listopadu v 18:00'],
+    'úterý 17:00' => ['2026-11-10 17:00', 've středu 11. listopadu v 9:00'],
+    'úterý 19:00' => ['2026-11-10 19:00', 've středu 11. listopadu v 9:00'],
+]);
+
+it('zakázka se dvěma nabídnutými časy: každá zpráva nese lhůtu svého času', function () {
+    $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-12 09:00'));
+    Outbound::at('2026-11-10 14:00');
+    $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-13 09:00'));
+    $sentence = fn (string $start) => app(OfferedTimeMessages::class)->deadlineSentence($this->scene->company->id, $this->scene->jobId, Appointments::at($start), Appointments::at('2026-11-10 10:00'));
+
+    expect($sentence('2026-11-12 09:00'))->toBe(OFFER_DEADLINE)
+        ->and($sentence('2026-11-13 09:00'))->toBe('Termín prosím potvrďte nejpozději ve středu 11. listopadu ve 12:00.')
+        ->and($sentence('2026-11-13 10:00'))->toBeNull();
+});
+
+it('zpráva čekající přes noc řekne jen lhůtu, která ráno ještě běží; prošlá v ní nezazní', function (string $from, ?string $sentence) {
+    askedTurn($this, ['parts' => [['date' => '2026-11-11', 'from_time' => $from, 'to_time' => null]]]);
+    Outbound::at('2026-11-10 23:00');
+
+    askedApprove($this);
+    $sent = askedOutbound($this);
+
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0]->held_until?->equalTo(Appointments::at('2026-11-11 08:00')))->toBeTrue()
+        ->and(explode("\n", $sent[0]->body)[1] ?? null)->toBe($sentence);
+})->with([
+    'termín v 9:00: lhůta končí jeho začátkem, hodinu po odeslání' => ['09:00', 'Termín prosím potvrďte nejpozději ve středu 11. listopadu v 9:00.'],
+    'termín v 8:00: lhůta končí ve chvíli odeslání' => ['08:00', null],
+]);
 
 it('na zákazníkovo „ano“ Bára potvrdí nabídnutý čas stejně jako u nabídky z karty termínu: termín je domluvený', function () {
     askedTurn($this);
@@ -273,7 +326,7 @@ it('zákazník jen se zapsaným číslem, bez rozhovoru: karta mu založí míst
         ->and($sent)->toHaveCount(1)
         ->and($sent[0])->room_id->toBe($room)->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Tradesman)
         // Bářina zpráva bez podpisu řemeslníka; představení přidá až převzetí (#2064 díl 3).
-        ->and($sent[0]->body)->toBe('Hodilo by se vám zaměření '.askedTime().'?');
+        ->and($sent[0]->body)->toBe('Hodilo by se vám zaměření '.askedTime()."?\n".OFFER_DEADLINE);
 });
 
 it('zákazník bez kontaktu: karta nevznikne, místnost taky ne, a Bára nabídne zápis jako domluvený', function () {

@@ -19,14 +19,13 @@ use App\Domain\Papers\Events\PaperPdfRenderFailed;
 use App\Domain\Papers\Files\Retention\PaperPdfRetention;
 use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\Papers\Pdf\RenderWrittenPapers;
+use App\Domain\Papers\PersonErasure\PapersErasureStep;
+use App\Domain\Papers\PersonMerge\PapersMergeStep;
+use App\Domain\People\PeopleServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul dokumentů (CONTEXT: Dokument, #2285): druhy bloků obsahu a typy událostí.
- *
- * TODO(#2297): krok výmazu člověka (`PeopleServiceProvider::ERASURE_STEPS`, i zahozené dokumenty a jejich verze), krok
- * sloučení lidí (`PeopleServiceProvider::MERGE_STEPS`, `papers.person_id`) a redakce vstupů `CreatePaper` a `EditPaper` podle `personalInput()`
- * (příkaz verze je `paper_versions.invocation_id`). Musí být dřív, než dokument založí Bára (#2286).
+ * Modul dokumentů (CONTEXT: Dokument, #2285): druhy bloků obsahu, typy událostí a kroky výmazu a sloučení lidí (#2297).
  */
 final class PapersServiceProvider extends ServiceProvider
 {
@@ -43,5 +42,7 @@ final class PapersServiceProvider extends ServiceProvider
         $this->app->tag([RenderWrittenPapers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([PaperSubject::class], FilesServiceProvider::SUBJECTS);
         $this->app->tag([PaperPdfRetention::class], FilesServiceProvider::RETENTION_CLASSES);
+        $this->app->tag([PapersErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
+        $this->app->tag([PapersMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
     }
 }

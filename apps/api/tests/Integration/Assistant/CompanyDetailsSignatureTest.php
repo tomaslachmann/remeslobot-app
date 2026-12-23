@@ -74,7 +74,7 @@ beforeEach(function () {
     };
     $this->invocations = fn (): array => CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')
         ->whereIn('command_type', [ConfirmCompanyDetails::class, ConfirmSignedCompanyDetails::class])->get(['command_type', 'actor_kind', 'outcome'])->map(fn (object $row) => (array) $row)->all());
-    // Karta s příkazem `set_company_details` založená mimo nástroj (IČO nástroj zatím nenabízí, TODO(#1497)).
+    // Karta s příkazem `set_company_details` založená mimo nástroj (IČO z nástroje: `NewTradeIcoTest`).
     $this->raiseWith = function (?string $ico): void {
         $company = ($this->company)();
         $input = SetCompanyDetailsCommand::input($company->version, 'Jan Hájek', new BusinessAddress('Dlouhá', '12', 'Praha', '11000', 'CZ'), $ico, null, false, null);

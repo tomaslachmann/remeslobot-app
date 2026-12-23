@@ -7,14 +7,19 @@ use App\Domain\BusinessRegister\RegisteredBusiness;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Company;
 use App\Domain\Company\Details\CompanyDetails;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\Recheck\RegisterRecheck;
 use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\SetCompanyDetailsFromRegisterCommand;
+use App\Domain\Proposals\Proposals as DomainProposals;
+use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\BusinessRegister\Businesses;
 use Tests\Support\CleanDatabase;
@@ -31,17 +36,22 @@ use Tests\Support\Proposals;
  * |---|---|
  * | ruční údaje s IČO, registr IČO nevede | nic |
  * | registr IČO vede | jedna karta vlastníkovi v rozhovoru, údaje firmy beze změny |
- * | další běhy, i po zamítnutí karty | druhá karta nevznikne |
+ * | další běhy, i po zamítnutí karty nebo potvrzeném zrušení a po další změně firmy | druhá karta nevznikne |
+ * | zamítnuto a řemeslník ruční údaje potvrdí znovu | nová karta |
+ * | firma se změnila před souhlasem (nový účet) a souhlas skončil konfliktem | další běh založí platnou kartu |
+ * | karta převzetí od Báry už čeká | druhá karta nevznikne |
  * | souhlas s kartou | údaje z registru celé, zdroj `register`; firma se dál nehledá |
  * | ruční údaje bez IČO, údaje z registru, potvrzení starší než lhůta | registr se neptá |
  * | subjekt v registru zanikl | nic |
  * | firma mezi výběrem a nabídkou údaje z registru převzala | nabídka ji přeskočí, registru se neptá |
- * | registr neodpovídá | běh skončí bez chyby, další běh kartu založí |
+ * | registr neodpovídá | po pěti výpadcích za sebou běh skončí bez chyby, další běh kartu založí |
+ * | nečekaná odpověď jen k jednomu IČO | firmy za ním kartu dostanou |
  */
 
 uses(CleanDatabase::class);
 
 beforeEach(function () {
+    Sleep::fake();
     test()->travelTo(CarbonImmutable::parse('2027-03-01 08:00Z'));
     $this->company = Companies::create('Hájek podlahy');
     $this->owner = Proposals::tradesman($this->company);
@@ -55,6 +65,8 @@ beforeEach(function () {
     $this->cards = fn (?Company $company = null): array => CompanyContext::run(($company ?? $this->company)->id, fn () => DB::table('proposals')
         ->whereRaw("payload->'command'->>'type' = ?", [SetCompanyDetailsFromRegisterCommand::NAME])->orderBy('created_at')
         ->get(['id', 'subject_type', 'subject_id', 'requires_signature', 'payload'])->map(fn (object $row) => [...(array) $row, 'payload' => json_decode($row->payload, true)])->all());
+    // Běžný krok nové firmy, který zvedne verzi (účet, předvolba, cenový základ…).
+    $this->changeCompany = fn () => DB::connection(Connections::OWNER)->table('companies')->where('id', $this->company->id)->update(['version' => DB::raw('version + 1')]);
     $this->lookups = 0;
     Businesses::fake()->onLookup(function () {
         $this->lookups++;
@@ -89,11 +101,71 @@ it('nabídka je jedna: další běhy ani zamítnutá karta druhou nezaloží', f
     expect(($this->cards)())->toHaveCount(1);
 
     expect(Proposals::answer($this->company, $this->owner, ($this->cards)()[0]['id'], ['decision' => 'decline'])->ok())->toBeTrue();
+    Turns::drainEvents();
     test()->travel(1)->days();
+    ($this->changeCompany)();
     ($this->recheck)();
 
     expect(($this->cards)())->toHaveCount(1)
         ->and(Companies::find($this->company->id)->details_source?->value)->toBe('manual');
+
+    ($this->told)();
+    ($this->recheck)();
+    expect(($this->cards)())->toHaveCount(2);
+});
+
+it('zrušení, které řemeslník potvrdil, je zamítnutí; kartu staženou parťákem další běh nad změněnou firmou nabídne znovu', function (bool $byTradesman, int $cards) {
+    ($this->told)();
+    Businesses::fake()->add(Businesses::prague());
+    ($this->recheck)();
+    $card = ($this->cards)()[0]['id'];
+    if ($byTradesman) {
+        test()->travel(25)->hours();
+        Proposals::followUp();
+        expect(app(DomainProposals::class)->confirmCancel(Actor::tradesman($this->company->id, $this->owner), $card, 'cancel')->ok())->toBeTrue();
+    } else {
+        expect(app(DomainProposals::class)->withdraw(Actor::assistantFor($this->company->id, $this->owner), $card, 'withdraw')->ok())->toBeTrue();
+    }
+
+    ($this->changeCompany)();
+    ($this->recheck)();
+
+    expect(($this->cards)())->toHaveCount($cards);
+})->with(['řemeslník' => [true, 1], 'parťák' => [false, 2]]);
+
+it('změna firmy před souhlasem nabídku nezahodí: po konfliktu další běh založí platnou kartu', function () {
+    ($this->told)();
+    Businesses::fake()->add(Businesses::prague());
+    ($this->recheck)();
+    ($this->changeCompany)();
+
+    // Otevřená karta se nenásobí, ani když ji změna firmy předběhla.
+    ($this->recheck)();
+    expect(($this->cards)())->toHaveCount(1);
+
+    Proposals::approveSigned($this->company, $this->owner, ($this->cards)()[0]['id']);
+    Turns::drainEvents();
+    expect(Companies::find($this->company->id)->details_source?->value)->toBe('manual');
+
+    test()->travel(1)->days();
+    ($this->recheck)();
+    $cards = ($this->cards)();
+    expect($cards)->toHaveCount(2)
+        ->and(Proposals::approveSigned($this->company, $this->owner, $cards[1]['id'])->ok())->toBeTrue();
+    Turns::drainEvents();
+    expect(Companies::find($this->company->id)->details_source?->value)->toBe('register');
+});
+
+it('čeká-li už karta převzetí od Báry, běh druhou nezaloží', function () {
+    ($this->told)();
+    $input = CompanyContext::run($this->company->id, fn () => SetCompanyDetailsFromRegisterCommand::input(Company::current()->version, Businesses::lhota()));
+    $payload = ['command' => ['type' => SetCompanyDetailsFromRegisterCommand::NAME, 'input' => $input]];
+    expect(app(DomainProposals::class)->raise(Actor::assistantFor($this->company->id, $this->owner), new RaiseProposal(ApprovalType::NAME, ConversationSubject::NAME, $this->owner, $payload, 'bara'))->ok())->toBeTrue();
+    Businesses::fake()->add(Businesses::prague());
+
+    ($this->recheck)();
+
+    expect(($this->cards)())->toHaveCount(1)->and($this->lookups)->toBe(0);
 });
 
 it('souhlas s kartou převezme údaje z registru a firma se dál nehledá', function () {
@@ -157,18 +229,33 @@ it('zaniklý subjekt nenabídne', function () {
 
 it('když registr neodpovídá, běh skončí bez chyby a další běh kartu založí', function () {
     ($this->told)();
-    $second = Companies::create('Novák instalace');
-    ($this->told)(Businesses::LHOTA, $second, Proposals::tradesman($second));
+    foreach (range(1, 5) as $number) {
+        $second = Companies::create("Novák instalace {$number}");
+        ($this->told)(Businesses::LHOTA, $second, Proposals::tradesman($second));
+    }
     Businesses::fake()->add(Businesses::prague(), Businesses::lhota());
     Businesses::fake()->unavailable();
 
     ($this->recheck)();
-    // Po prvním výpadku se na další firmu neptá.
-    expect($this->lookups)->toBe(1)->and(($this->cards)())->toBe([])->and(($this->cards)($second))->toBe([]);
+    // Po pěti výpadcích za sebou se na šestou firmu neptá.
+    expect($this->lookups)->toBe(5)->and(($this->cards)())->toBe([])->and(($this->cards)($second))->toBe([]);
 
     Businesses::fake()->unavailable(false);
     ($this->recheck)();
     expect(($this->cards)())->toHaveCount(1)->and(($this->cards)($second))->toHaveCount(1);
+});
+
+it('jedno IČO, na které registr odpovídá nečekaně, nezablokuje firmy za ním a mezi dotazy je prodleva', function () {
+    ($this->told)();
+    $second = Companies::create('Novák instalace');
+    ($this->told)(Businesses::LHOTA, $second, Proposals::tradesman($second));
+    Businesses::fake()->add(Businesses::prague(), Businesses::lhota());
+    Businesses::fake()->brokenFor(Businesses::PRAGUE);
+
+    ($this->recheck)();
+
+    expect(($this->cards)())->toBe([])->and(($this->cards)($second))->toHaveCount(1);
+    Sleep::assertSleptTimes(2);
 });
 
 it('plánovač pouští dohledání jednou denně', function () {

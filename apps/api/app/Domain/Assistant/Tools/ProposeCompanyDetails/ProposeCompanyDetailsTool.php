@@ -15,17 +15,20 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\BusinessRegister\BusinessAddress;
+use App\Domain\BusinessRegister\Ico;
 use App\Domain\BusinessRegister\InvalidIco;
 use App\Domain\BusinessRegister\RegisteredBusiness;
 use App\Domain\BusinessRegister\RegisterRejected;
 use App\Domain\BusinessRegister\RegisterSearch;
 use App\Domain\Company\Actions\ConfirmCompanyDetails;
 use App\Domain\Company\Company;
+use App\Domain\Company\Details\DetailsSource;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\SetCompanyDetails\SetCompanyDetailsCommand;
 use App\Domain\Proposals\Commands\SetCompanyDetailsFromRegister\SetCompanyDetailsFromRegisterCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Text\Blank;
+use Illuminate\Support\Facades\Config;
 
 /**
  * Návrh údajů firmy pro doklady `propose_company_details` (#1474, zakladatel 25. 11. 2026: doptání „máme přesně
@@ -36,6 +39,10 @@ use App\Support\Text\Blank;
  * zapíše {@see ConfirmCompanyDetails} za řemeslníka s verzí firmy, kterou Bára viděla. Jen v režimu řemeslník.
  * Plátcovství DPH změní taky, karta pak chce podpis zařízení (#1498, zakladatel 25. 11. 2026: „Podpis jen DPH a IČO
  * (Doporučeno)“).
+ *
+ * Nová živnost (#209, zakladatel 23. 12. 2026: „Ano, kartou s podpisem (Doporučeno)“): `ico` je IČO, které řekl
+ * řemeslník a registr ho ještě nevede. Zapíše ho táž ruční karta, s podpisem; podle něj pak firmu denně dohledává
+ * `RegisterRecheck`. Když registr IČO vede, subjekt zanikl, nebo registr neodpovídá, karta nevznikne.
  *
  * Cesta z registru (#1497): `register_ico` je IČO firmy, kterou Bára našla přes `search_business_register`. Údaje kód
  * načte z registru sám ({@see RegisterSearch::registered()}), z modelu nic nepřebírá, a karta
@@ -64,18 +71,22 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
     private const string DESCRIPTION = 'Navrhne řemeslníkovi změnu údajů jeho firmy na dokladech: jméno, sídlo, DIČ a údaj o zápisu v rejstříku, jak je řekl řemeslník; nic si nedomýšlej. '
         .'Pošli jen údaje, které se mění; co nepošleš, zůstane, jak je. Sídlo je jeden údaj: pošli ho celé se všemi částmi. '
         .'Údaj smažeš hodnotou null (třeba firma bez DIČ). Plátcovství DPH pošli, jen když ti řemeslník řekl, že je nebo není plátce; plátce potřebuje DIČ. Změnu plátcovství potvrdí v telefonu (Face ID nebo kód telefonu). '
-        .'IČO a celou firmu z registru navrhneš jen přes register_ico: když ti řemeslník řekne IČO nebo jméno své firmy, najdi ji přes search_business_register a pošli její IČO v register_ico a nic jiného; '
-        .'název, sídlo, DIČ, plátcovství i zápis v rejstříku převezme karta z registru sama. Změnu IČO a plátcovství potvrdí v telefonu (Face ID nebo kód telefonu). Zapíšou se až po jeho souhlasu. Jak ho dá, ti řekne výsledek.';
+        .'Firmu z registru navrhneš jen přes register_ico: když ti řemeslník řekne IČO nebo jméno své firmy, najdi ji přes search_business_register a pošli její IČO v register_ico a nic jiného; '
+        .'název, sídlo, DIČ, plátcovství i zápis v rejstříku převezme karta z registru sama. '
+        .'Jen u nové živnosti, kterou registr ještě nevede, pošli IČO, které řemeslník řekl, v ico spolu s ostatními údaji, které řekl. Změnu IČO a plátcovství potvrdí v telefonu (Face ID nebo kód telefonu). Zapíšou se až po jeho souhlasu. Jak ho dá, ti řekne výsledek.';
 
     private const string REGISTER_ONLY = 'S register_ico neposílej nic jiného, údaje firmy vezme karta z registru celé.';
 
+    /** TODO(#746): změna textu pro model bez evalu. */
+    private const string IN_REGISTER = 'Firmu s tímhle IČO registr vede. Navrhni ji přes register_ico a nic jiného s ním neposílej.';
+
     /**
-     * Co dál, když firmu z registru převzít nejde (kód z {@see RegisterRejected}). TODO(#746): změna textu pro model bez evalu.
+     * Co dál, když firmu z registru převzít nejde (kód z {@see RegisterRejected}); `%d` je `business_register.recheck_days`. TODO(#746): změna textu pro model bez evalu.
      */
     private const array REGISTER_HINTS = [
-        RegisterRejected::NOT_FOUND => 'Registr firmu s tímhle IČO nevede. Ověř IČO u řemeslníka; je-li to nová živnost, navrhni jméno, sídlo a DIČ, jak je řekne, bez register_ico. Řekni mu na rovinu, že IČO se doplní, až ho registr povede, a do té doby faktura bez IČO neprojde.',
+        RegisterRejected::NOT_FOUND => 'Registr firmu s tímhle IČO nevede. Ověř IČO u řemeslníka; je-li to nová živnost, navrhni IČO v ico a jméno, sídlo a DIČ, jak je řekne, bez register_ico. Řekni mu na rovinu, že zápis IČO potvrdí v telefonu (Face ID nebo kód telefonu) a bez něj faktura neprojde. Zapsané IČO se pak %d dní jednou denně hledá v registru, a až ho registr povede, dostane nabídku údaje převzít.',
         RegisterRejected::CEASED => 'Firma s tímhle IČO v registru zanikla, převzít ji nejde. Řekni to řemeslníkovi a zeptej se, jestli nemá jiné IČO.',
-        RegisterRejected::UNAVAILABLE => 'Registr teď neodpovídá. Řekni to řemeslníkovi; jméno, sídlo a DIČ můžeš navrhnout, jak je řekne, bez register_ico, IČO až z registru později.',
+        RegisterRejected::UNAVAILABLE => 'Registr teď neodpovídá. Řekni to řemeslníkovi; jméno, sídlo a DIČ můžeš navrhnout, jak je řekne, bez register_ico a bez ico. Samo se IČO nedoplní: navrhneš ho, až ti o něm řemeslník řekne znovu a registr odpoví.',
     ];
 
     public function __construct(
@@ -105,6 +116,7 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
                     'postal_code' => $text(16, 'PSČ.'),
                     'country' => $text(2, 'Stát jako dvoupísmenný kód, CZ.'),
                 ], 'additionalProperties' => false],
+                'ico' => $text(16, 'IČO nové živnosti řemeslníka, kterou registr ještě nevede, jak ho řekl. Firmu, kterou registr vede, pošli v register_ico.'),
                 'dic' => [...$text(16, 'DIČ (CZ…), null smaže.'), 'type' => ['string', 'null']],
                 'vat_payer' => ['type' => 'boolean', 'description' => 'Je firma plátce DPH? Pošli jen při změně.'],
                 'register_ico' => ['type' => 'string', 'maxLength' => 16, 'description' => 'IČO firmy řemeslníka, kterou jsi našla přes search_business_register; karta převezme údaje z registru celé. Pak nic dalšího neposílej.'],
@@ -136,27 +148,31 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
 
     /**
      * Karta se změnami, nebo proč nevznikla (neúplné sídlo, neplatné DIČ či stát, plátce bez DIČ, nic se nemění; firma
-     * z registru: neplatné IČO, registr ji nevede, zanikla, neodpovídá). Čeká-li už karta se stejnými údaji, druhá
-     * nevznikne; s jinými ji nová nahradí ({@see CommandCards}).
+     * z registru: neplatné IČO, registr ji nevede, zanikla, neodpovídá; nová živnost: registr její IČO už vede).
+     * Čeká-li už karta se stejnými údaji, druhá nevznikne; s jinými ji nová nahradí ({@see CommandCards}).
      */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $registerIco = $call->input['register_ico'] ?? null;
-        if (! is_string($registerIco)) {
+        $ico = $registerIco ?? $call->input['ico'] ?? null;
+        if (! is_string($ico)) {
             return $this->raise($call, $run, null);
         }
-        if (count($call->input) > 1) {
+        if ($registerIco !== null && count($call->input) > 1) {
             return ToolOutcome::error(self::NOT_PROPOSED.self::REGISTER_ONLY);
         }
         try {
-            $business = $this->register->registered($registerIco);
+            $business = $this->register->registered($ico);
         } catch (RegisterRejected $rejected) {
-            return ToolOutcome::error(self::NOT_PROPOSED.self::REGISTER_HINTS[$rejected->reasonCode]);
+            // IČO nové živnosti, které registr ještě nevede, zapíše ruční karta.
+            return $registerIco === null && $rejected->reasonCode === RegisterRejected::NOT_FOUND
+                ? $this->raise($call, $run, null)
+                : ToolOutcome::error(self::NOT_PROPOSED.sprintf(self::REGISTER_HINTS[$rejected->reasonCode], Config::integer('business_register.recheck_days')));
         } catch (InvalidIco $invalid) {
             return ToolOutcome::error(self::NOT_PROPOSED.$invalid->getMessage());
         }
 
-        return $this->raise($call, $run, $business);
+        return $registerIco === null ? ToolOutcome::error(self::NOT_PROPOSED.self::IN_REGISTER) : $this->raise($call, $run, $business);
     }
 
     /**
@@ -198,6 +214,9 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
         if ($missing !== []) {
             throw new Rejection('address_incomplete', 'Sídlo pošli celé, chybí: '.implode(', ', $missing).'.');
         }
+        $ico = is_string($call->input['ico'] ?? null) ? Ico::parse($call->input['ico'])->value : $company->ico;
+        // Věta o zápisu z registru patří původnímu subjektu, k jinému IČO nepřejde.
+        $registryEntry = $ico !== $company->ico && $company->registry_entry_source === DetailsSource::Register ? null : $company->registry_entry;
 
         return SetCompanyDetailsCommand::input(
             $company->version,
@@ -205,11 +224,10 @@ final readonly class ProposeCompanyDetailsTool implements TurnTool
             is_array($address)
                 ? new BusinessAddress($part('street'), $part('building_number'), $part('city'), $part('postal_code'), $part('country'))
                 : new BusinessAddress($company->address_street, $company->address_building_number, $company->address_city, $company->address_postal_code, $company->address_country),
-            // IČO ruční cesta nemění: jinou firmu převezme karta z registru (`register_ico`).
-            $company->ico,
+            $ico,
             $sent('dic', $company->dic),
             is_bool($call->input['vat_payer'] ?? null) ? $call->input['vat_payer'] : $company->vat_payer,
-            $sent('registry_entry', $company->registry_entry),
+            $sent('registry_entry', $registryEntry),
         );
     }
 }

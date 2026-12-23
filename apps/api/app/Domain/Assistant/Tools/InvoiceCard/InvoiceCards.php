@@ -100,7 +100,8 @@ final readonly class InvoiceCards
         RequiredDetails::SUPPLIER_VAT_ID_MISSING => self::COMPANY_REMEDY,
         RequiredDetails::SUPPLIER_ICO_MISSING => 'IČO firmy doplníš z registru: sama nabídni, že firmu dohledáš, a zeptej se řemeslníka na IČO nebo jméno firmy. Najdi ji přes '
             .SearchBusinessRegisterTool::NAME.' a navrhni přes '.ProposeCompanyDetailsTool::NAME.' s register_ico; potvrdí to v telefonu (Face ID nebo kód telefonu). '
-            .'Když registr firmu nevede nebo neodpovídá, řekni řemeslníkovi, že fakturu vystavíš, až bude IČO v registru, a znovu to nezkoušej.',
+            .'Když ji registr nevede a je to nová živnost, navrhni IČO, které řemeslník řekl, týmž nástrojem v ico; potvrdí ho stejně. '
+            .'Když registr neodpovídá, řekni řemeslníkovi, že fakturu vystavíš, až bude IČO zapsané, a znovu to nezkoušej.',
         RequiredDetails::BUYER_NAME_MISSING => 'Jméno zákazníka ulož přes '.NamePersonTool::NAME.', až ho řemeslník řekne; fakturuje-li se na firmu, navrhni její údaje přes '.ProposeBillingDetailsTool::NAME.'.',
         RequiredDetails::BUYER_VAT_ID_MISSING => 'DIČ zákazníka navrhneš přes '.ProposeBillingDetailsTool::NAME.'.',
         PaymentTerms::BANK_ACCOUNT_REQUIRED => 'Bankovní účet firmy navrhneš přes '.ProposeBankAccountTool::NAME.', až ho řemeslník řekne. Když zákazník platí hotově, pošli propose_invoice znovu s payment_method cash.',

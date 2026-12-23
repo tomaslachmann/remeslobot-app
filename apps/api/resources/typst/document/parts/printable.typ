@@ -1,5 +1,5 @@
 // Data tištěného dokumentu s textem jen ze znaků, které písma z repa mají. PDF/A-3b znak bez tvaru v písmu nepovolí,
-// takže by jediná fajfka, emotikona nebo jméno v azbuce zastavily celé PDF. Technická úprava znaků (Unicode), ne práce
+// takže by jediná fajfka nebo emotikona zastavila celé PDF. Technická úprava znaků (Unicode), ne práce
 // s jazykem.
 //
 // Které znaky písma mají, neví šablona, ale písma sama: rozsahy z nich při každém renderu přečte `FontCoverage`

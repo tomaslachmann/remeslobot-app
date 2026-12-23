@@ -16,11 +16,15 @@ use Tests\Support\Pdf\Poppler;
  * | Text dat | V PDF |
  * |---|---|
  * | fajfka, zaškrtávátko, křížek | podobný znak, který písmo má (√, □, ×) |
- * | emotikona, azbuka a jiný znak, který písmo nemá | otazník za každý znak |
+ * | azbuka (ukrajinská i ruská) | beze změny, záložním písmem Noto Sans ve stejné tučnosti |
+ * | emotikona a jiný znak, který písmo nemá | otazník za každý znak |
  * | neviditelný znak, odstín emotikony, samostatná diakritika | nic, písmeno s diakritikou se složí |
  * | běžná čeština, uvozovky, pomlčka, €, m² | beze změny |
  * | příloha (ISDOC) a QR Platba | beze změny |
  */
+
+const UKRAINIAN_CUSTOMER = 'Наталія Ґалаґан-Їжакевич';
+const UKRAINIAN_TEXT = 'Укладання плитки у ванній, п’ять днів';
 
 /** Strana dokumentu ve tvaru `PrintedParty`. */
 function printableParty(string $name): array
@@ -55,10 +59,10 @@ function printablePdf(string $document, string $customer, string $text): string
 
 dataset('printed documents', ['faktura' => ['document'], 'nabídka' => ['quote'], 'předávací protokol' => ['handover']]);
 
-it('emotikona a azbuka PDF nezastaví: podobný znak, nebo otazník', function (string $document) {
-    $pdf = printablePdf($document, 'Іван 👍🏽', "Hotovo ✓\u{FE0F}, ☐ zbývá, ❌ ne, 🙂 dál");
+it('emotikona PDF nezastaví: podobný znak, nebo otazník', function (string $document) {
+    $pdf = printablePdf($document, 'Jana 👍🏽', "Hotovo ✓\u{FE0F}, ☐ zbývá, ❌ ne, 🙂 dál");
 
-    expect(Poppler::flat(Poppler::text($pdf)))->toContain('???? ?', 'Hotovo √, □ zbývá, × ne, ? dál')->not->toContain('?????')
+    expect(Poppler::flat(Poppler::text($pdf)))->toContain('Jana ?', 'Hotovo √, □ zbývá, × ne, ? dál')->not->toContain('??')
         ->and(Poppler::run($pdf, 'pdfinfo', '-meta'))->toContain('<pdfaid:part>3</pdfaid:part>', '<pdfaid:conformance>B</pdfaid:conformance>');
 })->with('printed documents');
 
@@ -68,6 +72,32 @@ it('běžná čeština se tiskne beze změny', function (string $document) {
 
     expect($text)->toContain('Žofie Nováčková', $czech)->not->toContain('?');
 })->with('printed documents');
+
+it('čeština a znaky hlavních písem se záložním písmem netisknou', function (string $document) {
+    $pdf = printablePdf($document, 'Žofie Nováčková', 'Příliš žluťoučký kůň úpěl ďábelské ódy – „ĚŠČŘŽÝÁÍÉÚŮĎŤŇ“ 18,5 m² × 2 = 100 € □ √');
+
+    expect(Poppler::run($pdf, 'pdffonts'))->toContain('PlusJakartaSans', 'BricolageGrotesque')->not->toContain('NotoSans');
+})->with('printed documents');
+
+it('ukrajinské jméno a položka jsou v PDF čitelné, tučně i běžně, a PDF zůstane PDF/A-3b', function (string $document) {
+    $pdf = printablePdf($document, UKRAINIAN_CUSTOMER, UKRAINIAN_TEXT);
+
+    expect(Poppler::flat(Poppler::text($pdf)))->toContain(UKRAINIAN_CUSTOMER, UKRAINIAN_TEXT)->not->toContain('?')
+        ->and(Poppler::run($pdf, 'pdfinfo', '-meta'))->toContain('<pdfaid:part>3</pdfaid:part>', '<pdfaid:conformance>B</pdfaid:conformance>')
+        // Každá tučnost proměnného písma je v PDF vložená zvlášť: tučné jméno a běžný text.
+        ->and(substr_count(Poppler::run($pdf, 'pdffonts'), 'NotoSans'))->toBeGreaterThanOrEqual(2);
+})->with('printed documents');
+
+it('celá ukrajinská a ruská abeceda se vytiskne i nadpisovým písmem', function () {
+    $alphabet = ['АБВГҐДЕ', 'ЄЖЗИІЇЙ', 'КЛМНОПР', 'СТУФХЦЧ', 'ШЩЬЮЯЁЪЫЭ', 'абвгґде', 'єжзиіїй', 'клмнопр', 'стуфхцч', 'шщьюяёъыэ'];
+    $line = implode(' ', $alphabet);
+    $text = Poppler::text(DocumentTemplate::render('non-payer', [DocumentTemplate::line(1, $line)], ['title' => $line]));
+
+    foreach ($alphabet as $letters) {
+        // Jednou v nadpisu, jednou v položce.
+        expect(substr_count($text, $letters))->toBe(2, $letters);
+    }
+});
 
 it('neviditelné znaky zmizí, diakritika se složí a zvláštní mezery, spojovník a konce řádků mají běžnou podobu', function () {
     $text = "Dlaz\u{30C}\u{200D}ba 10\u{202F}000\u{2011}1\tkus\r\nDruhý\u{2028}třetí\u{7}";
@@ -89,8 +119,8 @@ it('každý znak, který písma podle své tabulky mají, PDF opravdu vytiskne',
     preg_match_all('/\\\\x\{([0-9A-F]+)\}-\\\\x\{([0-9A-F]+)\}/', FontCoverage::characterClass(Config::string('documents.pdf.typst.fonts')), $ranges, PREG_SET_ORDER);
     $characters = array_merge(...array_map(fn (array $range): array => array_map(mb_chr(...), range((int) hexdec($range[1]), (int) hexdec($range[2]))), $ranges));
 
-    expect(count($characters))->toBeGreaterThan(600)
-        ->and($characters)->toContain('ř', 'Ů', '€', '„', '–', '√', '□', '×')->not->toContain('✓', '☐', 'я', '🙂')
+    expect(count($characters))->toBeGreaterThan(3000)
+        ->and($characters)->toContain('ř', 'Ů', '€', '„', '–', '√', '□', '×', 'я', 'ї', 'Ґ')->not->toContain('✓', '☐', '🙂')
         ->and(Poppler::text(printablePdf('handover', 'Jana Nováková', implode(' ', $characters))))->toContain('ř', '€', '√');
 });
 
@@ -121,3 +151,12 @@ it('tabulka znaků celého Unicode (formát 12) se čte také a znak bez tvaru s
         File::deleteDirectory($fonts);
     }
 });
+
+// Ukázky pro zakladatele: `PDF_SAMPLES=1 vendor/bin/pest --filter='ukázka azbuky'` zapíše `storage/app/pdf-samples/cyrillic-*.pdf`.
+it('ukázka azbuky', function (string $document) {
+    $pdf = printablePdf($document, UKRAINIAN_CUSTOMER, UKRAINIAN_TEXT.' / Pokládka dlažby v koupelně, příliš žluťoučký kůň');
+    File::ensureDirectoryExists(storage_path('app/pdf-samples'));
+    File::put(storage_path("app/pdf-samples/cyrillic-{$document}.pdf"), $pdf);
+
+    expect(Poppler::pages($pdf))->toBe(1);
+})->with('printed documents')->skip(fn () => env('PDF_SAMPLES') !== '1', 'Ukázky PDF jen s PDF_SAMPLES=1.');

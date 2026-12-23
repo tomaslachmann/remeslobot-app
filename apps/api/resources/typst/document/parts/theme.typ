@@ -4,8 +4,10 @@
 // a předávací protokol (#279).
 
 // Typst 0.15.1 jmenuje proměnné písmo Bricolage podle výchozí instance (`typst fonts --variants`).
-#let display-font = "Bricolage Grotesque 96pt"
-#let body-font = "Plus Jakarta Sans"
+// Znak, který první písmo nemá, vezme Typst z dalšího v pořadí. Noto Sans je poslední, jen pro azbuku a další znaky mimo
+// obě hlavní písma (rozhodnutí zakladatele 23. 12. 2026); latinka zůstává v hlavních. Tučnost nastaví Typst u všech stejně.
+#let display-font = ("Bricolage Grotesque 96pt", "Plus Jakarta Sans", "Noto Sans")
+#let body-font = ("Plus Jakarta Sans", "Bricolage Grotesque 96pt", "Noto Sans")
 
 #let ink = rgb("#1a1a1a")
 #let muted = rgb("#6a6a6a")

@@ -116,6 +116,18 @@ it('opakovaný job a znovu přehraný konzument nic nezdvojí', function () {
     expect(($this->state)())->toBe($first)->and($this->fake->rendered)->toHaveCount(1);
 });
 
+it('nová verze rendereru (jiná písma nebo Typst) hotové PDF znovu nevykreslí', function () {
+    DocumentDrafts::issuedWithLine($this->company);
+    $job = ($this->pushed)()[0];
+    ($this->handle)($job);
+    $first = ($this->state)();
+
+    config(['documents.pdf.renderer' => 'typst']);
+    ($this->handle)($job);
+
+    expect($first['renders'])->toHaveCount(1)->and(($this->state)())->toBe($first);
+});
+
 it('souběžné joby: druhý zápis stejným klíčem a vstupem vrátí první render, jiný vstup je konflikt', function () {
     $id = DocumentDrafts::issuedWithLine($this->company);
     ($this->handle)(($this->pushed)()[0]);

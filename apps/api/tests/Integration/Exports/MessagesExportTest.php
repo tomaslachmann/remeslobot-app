@@ -276,9 +276,9 @@ it('vymazaný ve víc dávkách: jeho zprávy chybí v každé, i odpověď v ji
     $erased = People::create($this->company, 'Jana Horáková', '777000111');
     $kept = People::create($this->company, 'Petr Malý', '777000222');
     $room = (string) Rooms::sms($this->company, '+420777000222', 'První.')->roomId;
-    // Zpráva vymazané jako kontaktní osoby v první dávce, její kopie vyplní zbytek první, celou druhou a začátek třetí.
+    // Zpráva vymazané jako kontaktní osoby v první dávce, její kopie vyplní zbytek první a celou druhou; ve třetí jsou jen odpovědi.
     $contact = (string) Rooms::sms($this->company, '+420777000111', 'Horáková 0', roomPersonId: $kept)->messageId;
-    copyMessage($this->company, $contact, RecordsFile::CHUNK * 2, 'Horáková');
+    copyMessage($this->company, $contact, RecordsFile::CHUNK * 2 - 2, 'Horáková');
     rewriteMessage(tradesmanWrites($this->company, $room, 'Horákové odpovídám.'), ['reply_to_id' => $contact]);
     rewriteMessage(tradesmanWrites($this->company, $room, 'Poslední.'), ['reply_to_id' => null]);
     expect(CompanyActions::run($this->company, new ErasePerson($erased), actor: Rules::tradesman($this->company))->ok())->toBeTrue();

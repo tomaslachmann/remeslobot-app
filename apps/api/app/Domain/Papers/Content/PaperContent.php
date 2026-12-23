@@ -109,6 +109,8 @@ final readonly class PaperContent
             throw new Rejection('unknown_paper_block', "Blok {$position} má ID, které předchozí verze dokumentu nezná. Nový blok pošli bez ID.", ['position' => $position]);
         }
         /** @var array<string, mixed> $slots Klíče mimo schéma odmítne druh bloku. */
+        $slots = $block['slots'];
+
         return ['id' => is_string($id) ? $id : (string) Str::uuid7(), 'type' => $type, 'slots' => $slots];
     }
 
@@ -144,6 +146,6 @@ final readonly class PaperContent
             throw new Rejection('invalid_paper_signers', 'Dokument může podepsat jen: '.implode(', ', self::SIGNERS).'.');
         }
 
-        return array_values(array_intersect(self::SIGNERS, $signers));
+        return array_values(array_filter(self::SIGNERS, fn (string $party): bool => in_array($party, $signers, true)));
     }
 }

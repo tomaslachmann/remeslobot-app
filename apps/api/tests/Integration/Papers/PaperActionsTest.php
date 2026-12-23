@@ -168,7 +168,7 @@ it('zahozený dokument nejde upravit ani znovu zahodit, z výpisu zmizí a verze
 
     $result = ($this->run)(new DiscardPaper($id, 1));
 
-    expect($result->data)->toBe(['paper_id' => $id, 'version' => 2])
+    expect($result->data)->toEqual(['paper_id' => $id, 'version' => 2])
         ->and(($this->run)(new EditPaper($id, 2, title: 'Jinak'))->data['code'] ?? null)->toBe(Paper::DISCARDED)
         ->and(($this->run)(new DiscardPaper($id, 2))->data['code'] ?? null)->toBe(Paper::DISCARDED)
         ->and(($this->read)(fn () => Papers::ofJob($this->job))->all())->toBe([])

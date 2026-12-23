@@ -2,6 +2,7 @@
 
 namespace App\Domain\Exports\Archive;
 
+use App\Domain\Files\CompanyFolder;
 use App\Domain\Files\FilesServiceProvider;
 use Carbon\CarbonInterface;
 use FilesystemIterator;
@@ -63,6 +64,12 @@ final readonly class ArchiveStore
     {
         File::delete($this->path($companyId, $exportId));
         File::deleteDirectory($this->work($companyId, $exportId));
+    }
+
+    /** Smaže všechny archivy vymazané firmy, hotové i rozdělané (#1627); co smazat nejde, je výjimka. */
+    public function eraseCompany(string $companyId): void
+    {
+        CompanyFolder::delete($this->root(), $companyId);
     }
 
     /** Smaže archivy, kterým v čase `$now` skončila platnost, a den staré zbytky po spadlých úlohách. Vrátí počet souborů. */

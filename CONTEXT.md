@@ -222,8 +222,8 @@ _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
 
 **Záznam o výmazu**:
-Trvalá stopa, že se údaje člověka vymazaly: jen ID firmy a člověka a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
-_Kód_: `erasure_ledger`, ErasureLedger, RepeatErasures
+Trvalá stopa, že se údaje člověka nebo celý účet s firmou vymazaly: jen ID a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
+_Kód_: `erasure_ledger`, `account_erasures`, ErasureLedger, AccountErasure, RepeatErasures
 _Avoid_: deník výmazů (deník je Bářin), log
 
 **Zákazník**:

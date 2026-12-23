@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Domain\Users\Erasure;
+
+use App\Domain\Exports\Archive\ArchiveStore;
+use App\Domain\Files\CompanyFolder;
+use App\Domain\Users\Deletion\AccountDeletion;
+use App\Support\Logging\ThrottledAlert;
+use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Výmaz účtů po ochranné lhůtě ({@see AccountDeletion}, #1627, ADR 0040): uživatel a jeho firma, ve které nikdo další
+ * není, i s doklady a soubory. Na rozdíl od výmazu člověka po firmě nezbyde kostra, proto nejde po krocích domén:
+ * databázi smaže jednou transakcí funkce `erase_account`, která si tabulky najde sama.
+ *
+ * Zůstane záznam o výmazu (`account_erasures`), jen ID a časy: podle něj se domažou soubory a výmaz se zopakuje po
+ * obnově ze zálohy. Selhání u jednoho účtu ostatní nezastaví, ohlásí se provozu a příští běh ho zkusí znovu.
+ *
+ * TODO(#1627): firma, ve které je ještě někdo další. Pozvat kolegu dnes nejde (#582); funkce takový účet odmítne celý
+ * a ohlásí se to. U přihlášení přes Apple zrušit i token u Applu.
+ */
+final readonly class AccountErasure
+{
+    /** Export nebo PDF, které se při výmazu právě skládaly, dopíšou soubor až po něm: složky se do té doby mažou znovu. */
+    private const int FILES_SETTLE_HOURS = 1;
+
+    private const int ALERT_SECONDS = 3600;
+
+    public function __construct(private CompanyFolder $files, private ArchiveStore $exports) {}
+
+    /** @return array{erased: int, failed: int} */
+    public function run(): array
+    {
+        $due = self::db()->table('account_deletions')->where('erase_at', '<=', CarbonImmutable::now())->orderBy('erase_at')->pluck('user_id')->all();
+        $erased = $failed = 0;
+        foreach ($due as $userId) {
+            assert(is_string($userId));
+            try {
+                $erased += self::erase($userId, repeating: false) ? 1 : 0;
+            } catch (Throwable $error) {
+                self::failed($error, 'Účet po ochranné lhůtě nejde smazat, zkouší se dál.', $userId);
+                $failed++;
+            }
+        }
+
+        return ['erased' => $erased, 'failed' => $failed + $this->eraseFiles()];
+    }
+
+    /** Zopakuje výmaz účtu, který vrátila obnova ze zálohy; na lhůtu ani žádost se neptá, výmaz už jednou proběhl. */
+    public function repeat(string $userId): bool
+    {
+        return self::erase($userId, repeating: true);
+    }
+
+    /**
+     * ID všech vymazaných účtů a časy výmazu.
+     *
+     * @return list<object{account_id: string, erased_at: string}>
+     */
+    public static function all(): array
+    {
+        /** @var list<object{account_id: string, erased_at: string}> $rows */
+        $rows = self::db()->select('select account_id, erased_at from account_erasures order by erased_at, account_id');
+
+        return $rows;
+    }
+
+    /**
+     * Které z účtů `$userIds` v databázi (zase) jsou.
+     *
+     * @param  list<string>  $userIds
+     * @return list<string>
+     */
+    public static function present(array $userIds): array
+    {
+        /** @var list<string> $present */
+        $present = self::db()->table('users')->whereIn('id', $userIds)->orderBy('id')->pluck('id')->all();
+
+        return $present;
+    }
+
+    private static function erase(string $userId, bool $repeating): bool
+    {
+        return self::db()->scalar('select public.erase_account(?, ?, ?::boolean)', [$userId, CarbonImmutable::now(), $repeating]) === true;
+    }
+
+    /** Smaže složky vymazaných firem na disku. Vrátí, u kolika to nešlo; ty zkusí příští běh. */
+    private function eraseFiles(): int
+    {
+        /** @var list<object{account_id: string, company_id: string}> $pending */
+        $pending = self::db()->select('select account_id, company_id from account_erasures cross join unnest(company_ids) as company_id where files_erased_at is null');
+        $failed = [];
+        foreach ($pending as $row) {
+            try {
+                $this->files->erase($row->company_id);
+                $this->exports->eraseCompany($row->company_id);
+            } catch (Throwable $error) {
+                self::failed($error, 'Soubory firmy vymazaného účtu nejde smazat, zkouší se dál.', $row->account_id);
+                $failed[] = $row->account_id;
+            }
+        }
+        $now = CarbonImmutable::now();
+        self::db()->table('account_erasures')->whereNull('files_erased_at')->whereNotIn('account_id', $failed)
+            ->where('erased_at', '<=', $now->subHours(self::FILES_SETTLE_HOURS))->update(['files_erased_at' => $now]);
+
+        return count($failed);
+    }
+
+    private static function failed(Throwable $error, string $message, string $userId): void
+    {
+        report($error);
+        ThrottledAlert::critical("account-erasure-alert:{$userId}", self::ALERT_SECONDS, $message, ['user_id' => $userId]);
+    }
+
+    /** Účty napříč uživateli vidí a výmaz smí spustit jen retenční role. */
+    private static function db(): Connection
+    {
+        return DB::connection(Connections::RETENTION);
+    }
+}

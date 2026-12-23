@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
+use App\Domain\Users\Erasure\AccountErasure;
 use App\Support\Tenancy\CompanyContext;
 use RuntimeException;
 use Throwable;
@@ -14,11 +15,12 @@ use Throwable;
 /**
  * Zopakuje výmazy po obnově databáze ze zálohy (#297, ADR 0040): lidi z kopie ledgeru ({@see ErasureLedgerCopy}), kteří
  * jsou v obnovené databázi zase celí, vymaže znovu touž akcí {@see ErasePerson}, se všemi kroky domén. Už vymazaného,
- * a člověka nebo firmu, které záloha nezná, přeskočí, takže jde pustit opakovaně.
+ * a člověka nebo firmu, které záloha nezná, přeskočí, takže jde pustit opakovaně. Účty, které záloha vrátila, vymaže
+ * napřed ({@see AccountErasure::repeat()}, #1627): s firmou zmizí i její lidé.
  */
 final readonly class RepeatErasures
 {
-    public function __construct(private Actions $actions, private ErasureLedgerCopy $copy) {}
+    public function __construct(private Actions $actions, private ErasureLedgerCopy $copy, private AccountErasure $accounts) {}
 
     /**
      * ID lidí, kteří podle kopie ledgeru mají být vymazaní, ale databáze je má zase celé: obnovila se ze zálohy
@@ -37,13 +39,31 @@ final readonly class RepeatErasures
     }
 
     /**
-     * Selhání u jednoho člověka se nahlásí (jen ID) a ostatní se vymažou. Chybějící kopie ledgeru skončí výjimkou.
+     * Totéž pro vymazané účty (#1627).
+     *
+     * @return list<string>
+     */
+    public function waitingAccounts(): array
+    {
+        return AccountErasure::present($this->copy->accounts());
+    }
+
+    /**
+     * Selhání u jednoho člověka nebo účtu se nahlásí (jen ID) a ostatní se vymažou. Chybějící kopie ledgeru skončí výjimkou.
      *
      * @return array{repeated: int, failed: int}
      */
     public function run(): array
     {
         $repeated = $failed = 0;
+        foreach ($this->waitingAccounts() as $userId) {
+            try {
+                $repeated += $this->accounts->repeat($userId) ? 1 : 0;
+            } catch (Throwable $error) {
+                report($error);
+                $failed++;
+            }
+        }
         foreach ($this->copy->entries() as ['companyId' => $companyId, 'personId' => $personId]) {
             try {
                 $present = CompanyContext::run($companyId, fn (): ?string => self::unerased($personId));

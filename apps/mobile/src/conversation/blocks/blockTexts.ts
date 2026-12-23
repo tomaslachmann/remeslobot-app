@@ -96,5 +96,6 @@ export const blockTexts = {
     visits: 'Tady máš návštěvy u zákazníka.',
     learned_week: `Tady máš, co jsem se tento týden ${inAssistantGender(learned, assistant)}.`,
     assistant_pairs: 'Tady máš čtyři dvojice jméno a hlas.',
+    handover_protocol: 'Tady máš předávací protokol.',
   } satisfies { readonly [Type in BlockType]: string }),
 };

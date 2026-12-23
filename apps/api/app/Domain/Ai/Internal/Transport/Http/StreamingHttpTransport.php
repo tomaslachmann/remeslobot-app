@@ -75,7 +75,7 @@ final readonly class StreamingHttpTransport implements Transport
 
             if (! $offer->accepted()) {
                 if ($cause !== null) {
-                    throw $cause;
+                    throw TransportFailed::disconnected($cause);
                 }
 
                 return;
@@ -120,11 +120,11 @@ final readonly class StreamingHttpTransport implements Transport
         } catch (Throwable $e) {
             // Pokud doběhl termín při spojování, vrať jednotnou chybu celkového timeoutu.
             $deadline->remaining();
-            throw $e;
+            throw $e instanceof ConnectionException ? TransportFailed::disconnected($e) : $e;
         }
 
         if (! $response->successful()) {
-            throw TransportFailed::rejected($response->status(), $response->body());
+            throw TransportFailed::rejected($response->status(), $response->body(), self::retryableStatus($response->status()));
         }
 
         // Bez streamu (např. JSON z proxy nebo jiného endpointu) by čtení SSE skončilo bez důvodu zastavení.
@@ -149,8 +149,12 @@ final readonly class StreamingHttpTransport implements Transport
             return true;
         }
 
-        $status = $e instanceof RequestException ? $e->response->status() : 0;
+        return self::retryableStatus($e instanceof RequestException ? $e->response->status() : 0);
+    }
 
+    /** Stav, po kterém stejný request později projít může; po vyčerpání pokusů je to výpadek ({@see TransportFailed::$outage}). */
+    private static function retryableStatus(int $status): bool
+    {
         return in_array($status, [408, 409, 429], true) || $status >= 500;
     }
 

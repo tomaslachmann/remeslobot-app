@@ -118,6 +118,18 @@ it('po podpisu vede hlavní tlačítko zpět na zakázku protokolu', async () =>
   expect(nativeSystem.navigations.at(-1)).toEqual({ method: 'dismissTo', href: { pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: COMPANY, job: JOB } } });
 });
 
+it('z rozhovoru vede pilulka i tlačítko po podpisu zpět do rozhovoru, ne na zakázku', async () => {
+  const { screen } = await open(undefined, draft, undefined, 'conversation');
+  await sign(screen);
+  await tap(save(screen));
+  await settle();
+
+  expect(buttonNamed(screen, texts.backToJob.label)).toBeUndefined();
+  await tap(buttonNamed(screen, 'Zpět do rozhovoru'));
+
+  expect(nativeSystem.navigations).toEqual([{ method: 'back' }]);
+});
+
 it('během ukládání tlačítko pracuje, druhé ťuknutí nic nepošle a plocha další tah nevezme', async () => {
   let release: (reply: SignReply) => void = () => undefined;
   const { screen, signs } = await open(() => new Promise<SignReply>((resolve) => (release = resolve)));

@@ -55,6 +55,18 @@ final class CompanyExport extends Model
         return $this->expires_at !== null && $this->expires_at->lessThanOrEqualTo(CarbonImmutable::now());
     }
 
+    /** Připravuje se a dokončí se; zaseknutý ({@see self::stuck()}) už ne. */
+    public function running(): bool
+    {
+        return $this->state === self::PREPARING && ! $this->stuck();
+    }
+
+    /** Hotový a jde ještě stáhnout. */
+    public function downloadable(): bool
+    {
+        return $this->state === self::READY && ! $this->expired();
+    }
+
     /** Připravuje se tak dlouho, že ho už nikdo nedokončí ({@see self::STUCK_AFTER_HOURS}). */
     public function stuck(): bool
     {

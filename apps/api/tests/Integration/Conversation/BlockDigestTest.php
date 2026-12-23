@@ -90,6 +90,7 @@ function blockBriefCases(): array
         // Měsíc je mřížka dnů, položky v pořadí řemeslník nevidí: ani pořadí, ani den.
         'měsíc' => ['schedule_month', ['month' => '2026-11', 'appointments' => shownParts(1)], ['month' => '2026-11', 'appointments' => [briefPart(0)]]],
         'návštěvy' => ['visits', ['customer' => 'Jana Nováková', 'customer_short' => 'Jana', 'visits' => shownParts(1)], ['customer' => 'Jana Nováková', 'visits' => [orderedBriefPart(0)]]],
+        'předávací protokol' => ['handover_protocol', ['protocol_id' => '01890000-0000-7000-8000-000000000001', 'job' => 'Koupelna'], ['job' => 'Koupelna']],
         'volno' => [
             'free_time',
             ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']], 'unknown' => ['busy_time']],

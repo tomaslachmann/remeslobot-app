@@ -26,6 +26,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * na potvrzení“). Nabídka z pozorování (karta `learning`, #1214) posílá původ `proposal`; jiný původ
  * než tyhle dva příkaz nezapíše.
  *
+ * Nabídka doložená schválenými návrhy (`evidence`, #264: adresy karet, které řemeslník schválil za sebou) je táž karta
+ * dohody s původem `proposal`; důkaz ověřil navrhovatel, karta ho řekne počtem a nese jeho adresy.
+ *
  * Vynucený druh z věty nese parametry (`params`, #260 b3); druh je ověří a kanonickou větu z nich složí.
  *
  * Text karty skládá ze vstupu ({@see ComposesText}): kanonická věta, pro koho dohoda platí (jméno
@@ -51,6 +54,9 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
     /** Karta: věta dohody, co nahradí a ukončí ({@see self::CARD_REPLACES}, {@see self::CARD_ENDS}) a pro koho platí. */
     private const string CARD = 'Mám se tím řídit? „%s“%s Platí pro: %s.';
 
+    /** Karta nabídky doložené schváleními (#264): `%d` je počet návrhů schválených za sebou, zbytek jako {@see self::CARD}. */
+    private const string CARD_PROVEN = 'Posledních %d takových návrhů jsi schválil beze změny. Mám je dělat sama? „%s“%s Platí pro: %s.';
+
     /** Kterou dohodu nová nahradí. */
     private const string CARD_REPLACES = ' Nahradí dohodu „%s“';
 
@@ -75,18 +81,27 @@ final readonly class AgreeRuleCommand implements ComposesText, ReportsOutcome, S
         $changes = ($described['replaces'] === null ? '' : sprintf(self::CARD_REPLACES, $described['replaces']))
             .implode('', array_map(fn (string $sentence) => sprintf(self::CARD_ENDS, $sentence), $described['ends']));
 
-        return sprintf(self::CARD, $described['sentence'], $changes, $described['scope']);
+        $proven = count(is_array($input['evidence'] ?? null) ? $input['evidence'] : []);
+
+        return $proven === 0
+            ? sprintf(self::CARD, $described['sentence'], $changes, $described['scope'])
+            : sprintf(self::CARD_PROVEN, $proven, $described['sentence'], $changes, $described['scope']);
     }
 
     public function validate(array $input, SubjectRef $subject): void
     {
-        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin', 'params', 'ends'], 'invalid_payload');
+        PayloadFields::only($input, ['kind', 'scope_type', 'sentence'], ['scope_id', 'supersedes', 'origin', 'params', 'ends', 'evidence'], 'invalid_payload');
         if (array_key_exists('params', $input)) {
             PayloadFields::object($input, 'params', 'invalid_payload');
         }
         // Odporující dohody, jejichž ukončení řekla karta; skládá je server z popisu, ne model (review #1431 kolo 3 S1).
         if (array_key_exists('ends', $input)) {
             PayloadFields::texts($input, 'ends', 'invalid_payload');
+        }
+        // Důkaz nese jen nabídka z pozorování: karta z věty řemeslníka se o schválené návrhy neopírá (#264).
+        if (array_key_exists('evidence', $input)) {
+            PayloadFields::texts($input, 'evidence', 'invalid_payload');
+            PayloadFields::oneOf($input, 'origin', [RuleOrigin::Proposal->value], 'invalid_payload');
         }
         if (array_key_exists('origin', $input)) {
             PayloadFields::oneOf($input, 'origin', [RuleOrigin::Proposal->value], 'invalid_payload');

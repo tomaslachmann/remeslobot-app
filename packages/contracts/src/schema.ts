@@ -992,7 +992,8 @@ export interface paths {
          *     `null`, dokud je nedodal. `identifier` je identifikátor, kterým se člověk ukazuje; `jobs` nese
          *     nejvýš dvacet nejnovějších zakázek (`jobs_count` je počet všech) s `state`: `open` rozdělaná,
          *     `closed` hotová včetně ztracených a zrušených. `room_id` je místnost člověka, kam vede
-         *     „Do místnosti“; `null`, dokud nenapsal. Člověk jiné firmy je 404. Přes ID sloučeného člověka
+         *     „Do místnosti“; `null`, dokud nenapsal. `money` u zakázky (jen vlastník, jinak `null`) je nabídka a zaplaceno
+         *     jako v detailu zakázky. Člověk jiné firmy je 404. Přes ID sloučeného člověka
          *     přijde výsledný člověk, do kterého se sloučil; `address` je pak jeho. `contact_refused` je zákaz
          *     kontaktu (zákazník nechce zprávy od Báry) a `billing` jsou fakturační údaje (název, adresa po částech,
          *     IČO, DIČ); `null`, když člověk žádné nemá.
@@ -1153,6 +1154,33 @@ export interface paths {
          *     jiný krok s `undoable` vrátí `POST …/drawer/steps/{step}/undo`.
          */
         get: operations["companies.drawer.steps.index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/{company}/drawer/steps/silence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dny, kdy Bára zvažovala, po stránkách, od nejnovějšího: mlčení složené za den
+         * @description Číst je mohou všichni aktivní členové firmy.
+         *
+         *     Bára přemýšlí i sama od sebe a většinou mlčí. Každý den, kdy aspoň jednou zvažovala, je jeden řádek: kolikrát
+         *     zvažovala (`considered`) a kolikrát z toho mlčela nebo si věc odložila (`silent`); rozbalí se na jednotlivá
+         *     rozhodnutí `silent` a `revisit` s tím, nad kým zvažovala, důvodem ze stálého výčtu, poznámkou a časem, kdy se
+         *     podívá znovu. Den bez zvažování tu není. Když zvažování skončilo krokem, je ten krok ve výpisu deníku a nese
+         *     `thinking`. Mlčení nemá místo v rozhovoru, takže ho na rozdíl od kroků vidí každý člen stejně. Další stránku
+         *     načte `cursor` z `next_cursor` (den, před kterým se pokračuje); `null` znamená poslední stránku.
+         */
+        get: operations["companies.drawer.steps.silence"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2749,9 +2777,10 @@ export interface components {
                 }[];
             } | null;
             /**
-             * @description Nabídka a zaplaceno do hlavičky (#293) v haléřích s DPH; jen vlastník, jinak `null`. `quote` je naposledy
-             *     založená z odeslaných nabídek zakázky (částka poslední odeslané verze, `null` bez částky; `state` jak ji vidí zákazník:
-             *     `sent`, `accepted`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`), `null`, dokud žádná neodešla.
+             * @description Nabídka a zaplaceno do hlavičky (#293) v haléřích s DPH; jen vlastník, jinak `null`. `quote` je součet přijatých
+             *     nabídek zakázky (`state` `accepted`), jinak naposledy založená z odeslaných (částka poslední odeslané verze;
+             *     `state` jak ji vidí zákazník: `sent`, `declined`, `expired`, `lapsed` po platnosti, `withdrawn`); `payable_hellers`
+             *     je `null` bez částky, `quote` je `null`, dokud žádná neodešla.
              *     `paid_hellers` jsou platné platby na všechny vystavené faktury zakázky, bez stornovaných.
              */
             money: {
@@ -2892,6 +2921,15 @@ export interface components {
                 /** @enum {string} */
                 state: "open" | "closed";
                 job_site_address: string | null;
+                money: {
+                    currency: string;
+                    quote: {
+                        address: string;
+                        payable_hellers: number | null;
+                        state: string;
+                    } | null;
+                    paid_hellers: number;
+                } | null;
             }[];
             room_id: string | null;
         };
@@ -2965,7 +3003,8 @@ export interface components {
              *     zakázky. `quoted_at` je, kdy zakázce odešla nabídka, na kterou čeká zákazník (u zakázky
              *     bez nabídky ve stavu nabídnuto kdy do něj přešla; `null`, když na zákazníka nic nečeká, i u
              *     uzavřené zakázky),
-             *     `muted` je nabídka, na kterou zákazník 14 dní nenapsal: řádek je ztlumený.
+             *     `muted` je nabídka, na kterou zákazník 14 dní nenapsal: řádek je ztlumený. `money` (jen vlastník, jinak
+             *     `null`) je nabídka a zaplaceno v haléřích s DPH, stejné jako v detailu zakázky.
              */
             job: {
                 customer: {
@@ -2989,6 +3028,15 @@ export interface components {
                 } | null;
                 quoted_at: string | null;
                 muted: boolean;
+                money: {
+                    currency: string;
+                    quote: {
+                        address: string;
+                        payable_hellers: number | null;
+                        state: string;
+                    } | null;
+                    paid_hellers: number;
+                } | null;
             } | null;
             /**
              * @description Jen u paměti, ostatní druhy pole nemají. `author` je, kdo z firmy to Báře řekl
@@ -3110,6 +3158,58 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** DrawerSilentDaysResource */
+        DrawerSilentDaysResource: {
+            /**
+             * @description Dny firmy se zvažováním od nejnovějšího. `date` je den, kdy Bára rozhodla (jako `today` šuplíku),
+             *     `considered` kolikrát ten den zvažovala (počet rozhodnutí myslících tahů) a `silent` kolikrát z toho
+             *     mlčela nebo si věc odložila. `decisions` jsou právě tahle rozhodnutí (`silent` a `revisit`) od nejnovějšího.
+             */
+            items: {
+                date: string;
+                considered: number;
+                silent: number;
+                decisions: components["schemas"]["DrawerSilentDecisionResource"][];
+            }[];
+            /** @description Den, před kterým výpis pokračuje (`cursor` další stránky); `null` = poslední stránka. */
+            next_cursor: string | null;
+        };
+        /** DrawerSilentDecisionResource */
+        DrawerSilentDecisionResource: {
+            id: string;
+            /** @description Kdy rozhodla (ISO 8601 v pásmu firmy, jako `at` kroku). */
+            at: string;
+            /** @description `silent` (mlčí) nebo `revisit` (podívá se znovu). */
+            kind: string;
+            /** @description Důvod ze stálého výčtu (`nothing_new`, `already_handled`, `waiting_for_customer`, `waiting_for_tradesman`, `outside_hours`, `agreement_forbids`, `no_decision`, `other`). */
+            reason: string;
+            note: string | null;
+            /** @description U `revisit` okamžik, kdy se Bára podívá znovu (ISO 8601 v pásmu firmy); jinak `null`. */
+            revisit_at: string | null;
+            /** @description Nad čím zvažovala: `room` (člověk), `job` (zakázka) nebo `company` (porada nad firmou). */
+            subject_type: string;
+            subject_id: string;
+            /** @description Aktuální místnost zákazníka, kterého se zvažování týkalo; chybí u firmy a u subjektu bez zákazníka. */
+            room_id?: string;
+            customer?: {
+                id: string;
+                name: string | null;
+                short_name: string | null;
+                initial: string | null;
+                name_forms: {
+                    genitive: string;
+                    dative: string;
+                    accusative: string;
+                    instrumental: string;
+                } | null;
+                identifier: string | null;
+                contact_refused?: boolean;
+                unverified_contacts?: {
+                    type: string;
+                    value: string;
+                }[];
+            };
+        };
         /** DrawerStepPageResource */
         DrawerStepPageResource: {
             items: components["schemas"]["DrawerStepResource"][];
@@ -3200,6 +3300,34 @@ export interface components {
                     type: string;
                     value: string;
                 }[];
+            };
+            /**
+             * @description Proč se Bára ozvala (#197), u kroku z myšlení, tedy z tahu, kdy přemýšlela sama od sebe; chybí u kroku
+             *     z rozhovoru. `cues` jsou podněty, které ji k zamyšlení přivedly, od nejstaršího: `kind` (`event`,
+             *     `timer`, `revisit`, `clock`), `due_at` kdy na podnět přišla řada (ISO 8601 v pásmu firmy) a `event` typ události,
+             *     ze které podnět vznikl (`null` u podnětu bez události). `agreement` je dohoda, podle které krok vznikl
+             *     (`id` verze, `rule_id` dohody v Dohodách a její věta); `null`, když se o žádnou neopřela. `decision`
+             *     je, jak myšlení skončilo: `kind` (`acted`, `revisit`, `silent`), `reason` ze stálého výčtu, `note`
+             *     a u `revisit` kdy se podívá znovu; `null`, dokud tah rozhodnutí nezapsal.
+             */
+            thinking?: {
+                cues: {
+                    kind: string;
+                    due_at: string;
+                    event: string | null;
+                }[];
+                agreement: {
+                    id: string;
+                    rule_id: string;
+                    sentence: string;
+                } | null;
+                decision: {
+                    at: string;
+                    kind: string;
+                    reason: string;
+                    note: string | null;
+                    revisit_at: string | null;
+                } | null;
             };
             /**
              * @description Zpráva zákazníkovi, kterou krok nese, s aktuálním stavem. `undo_until` je okamžik, do
@@ -6253,6 +6381,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerStepPageResource"];
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.drawer.steps.silence": {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `DrawerSilentDaysResource` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawerSilentDaysResource"];
                 };
             };
             401: components["responses"]["AuthenticationException"];

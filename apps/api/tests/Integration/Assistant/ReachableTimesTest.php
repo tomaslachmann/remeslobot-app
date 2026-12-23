@@ -311,6 +311,18 @@ it('čas ze scénáře tvrzení ověří podle jeho id, bez dotazu na trasy', fu
         ->and(app(FakeRouting::class)->matrixQueries())->toHaveCount(1);
 });
 
+it('scénář nepočítá cestu k nabídce, která čeká na zákazníka', function () {
+    $scene = reachableScene();
+    reachablePilsen($scene, '2026-11-10 12:00');
+    // Do Plzně tentokrát tři hodiny: ráno se zaměření nevejde, i když by k vlastní nabídce v 11:00 nejel nikam.
+    app(FakeRouting::class)->answer(new GeoPoint(...REACHABLE_PRAGUE), new GeoPoint(...REACHABLE_PILSEN), DrivingRoute::found(10800, 93000));
+    $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 11:00'));
+
+    $slots = app(Script::class)->for($scene->company->id, $scene->customerId, 'sms', Appointments::at('2026-11-09 10:00'))->slots;
+
+    expect($slots[0]->during)->toEqual(Appointments::slot('2026-11-10 14:00'));
+});
+
 it('scénář cestu počítá, jen když je jasné, ke které zakázce by se jelo', function () {
     $scene = reachableScene();
     Jobs::create($scene->company, $scene->customerId);

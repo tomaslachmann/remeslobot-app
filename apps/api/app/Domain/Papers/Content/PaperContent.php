@@ -4,7 +4,9 @@ namespace App\Domain\Papers\Content;
 
 use App\Domain\Actions\Rejection;
 use App\Domain\Files\StoredFiles;
+use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
+use App\Domain\Papers\PaperOwner;
 use App\Domain\Papers\PaperVersion;
 use App\Support\Json\CanonicalJson;
 use Illuminate\Support\Str;
@@ -30,6 +32,8 @@ final readonly class PaperContent
 
     public const string PHOTO_OF_OTHER_JOB = 'paper_photo_of_other_job';
 
+    public const string PHOTO_OF_OTHER_CUSTOMER = 'paper_photo_of_other_customer';
+
     /**
      * @param  list<array{id: string, type: string, slots: array<string, mixed>}>  $blocks
      * @param  list<string>  $signers  hodnoty {@see self::SIGNERS} v tomto pořadí
@@ -39,12 +43,12 @@ final readonly class PaperContent
     /**
      * @param  array<array-key, mixed>  $blocks  bloky od volajícího
      * @param  array<array-key, mixed>  $signers
-     * @param  string|null  $jobId  zakázka dokumentu; fotka jiné zakázky se odmítne, protože dokument jde zákazníkovi
+     * @param  PaperOwner  $owner  komu dokument patří; fotka jiného zákazníka nebo jiné zakázky se odmítne
      * @param  PaperVersion|null  $previous  verze, ze které úprava vychází: jen její `id` bloků smí obsah opsat
      *
      * @throws Rejection
      */
-    public static function checked(string $title, array $blocks, array $signers, ?string $jobId, ?PaperVersion $previous = null): self
+    public static function checked(string $title, array $blocks, array $signers, PaperOwner $owner, ?PaperVersion $previous = null): self
     {
         $title = trim($title);
         if ($title === '' || mb_strlen($title) > self::MAX_TITLE) {
@@ -59,7 +63,9 @@ final readonly class PaperContent
         $photos = [];
         foreach (array_values($blocks) as $index => $block) {
             $block = self::block($block, $index + 1, $known);
-            $photos = [...$photos, ...$types->checked($block['type'], $block['slots'], $index + 1)->fileIds($block['slots'])];
+            $type = $types->checked($block['type'], $block['slots'], $index + 1);
+            $block['slots'] = $type->normalized($block['slots']);
+            $photos = [...$photos, ...$type->fileIds($block['slots'])];
             $checked[] = $block;
         }
         $ids = array_column($checked, 'id');
@@ -69,23 +75,26 @@ final readonly class PaperContent
         if (mb_strlen(CanonicalJson::encode($checked)) > self::MAX_LENGTH) {
             throw new Rejection('invalid_paper_length', 'Dokument je moc dlouhý.');
         }
-        self::checkPhotos(array_values(array_unique(array_map(strtolower(...), $photos))), $jobId);
+        self::checkPhotos(array_values(array_unique($photos)), $owner);
 
         return new self($title, $checked, self::signers($signers));
     }
 
     /**
-     * Které části se proti verzi `$version` liší: `title`, `blocks`, `signers`. Porovnává kanonický tvar, protože
-     * databáze (`jsonb`) pořadí klíčů nedrží.
+     * Které části se proti verzi `$version` liší ({@see EditPaper::FIELDS}). Strany se porovnávají taky: opravená adresa
+     * nebo nový zákazník zakázky je změna i se stejným textem. Porovnává kanonický tvar, protože databáze (`jsonb`)
+     * pořadí klíčů nedrží.
      *
+     * @param  array<string, mixed>  $parties  strany teď ({@see PaperOwner::parties()})
      * @return list<string>
      */
-    public function changedFrom(PaperVersion $version): array
+    public function changedFrom(PaperVersion $version, array $parties): array
     {
         return array_keys(array_filter([
             'title' => $this->title !== $version->title,
             'blocks' => CanonicalJson::encode($this->blocks) !== CanonicalJson::encode($version->content),
             'signers' => $this->signers !== $version->signers,
+            'parties' => CanonicalJson::encode($parties) !== CanonicalJson::encode($version->parties),
         ]));
     }
 
@@ -115,11 +124,17 @@ final readonly class PaperContent
     }
 
     /**
-     * @param  list<string>  $photos
+     * Fotky jsou soubory firmy a dokument jde zákazníkovi, takže smí být jen jeho, nebo bez zákazníka (soubor firmy).
+     * U dokumentu zakázky neprojde ani fotka z jiné zakázky téhož zákazníka; dokument na člověka smí fotku z kterékoli
+     * jeho zakázky.
+     *
+     * TODO(#2290): stejné pravidlo drží `HandoverContent` jen podle zakázky; sjednotit, až bude protokol druhem dokumentu.
+     *
+     * @param  list<string>  $photos  ID malými písmeny
      *
      * @throws Rejection
      */
-    private static function checkPhotos(array $photos, ?string $jobId): void
+    private static function checkPhotos(array $photos, PaperOwner $owner): void
     {
         if (count($photos) > self::MAX_PHOTOS) {
             throw new Rejection('too_many_photos', 'Dokument může mít nejvýš '.self::MAX_PHOTOS.' fotek.');
@@ -128,9 +143,13 @@ final readonly class PaperContent
         if ($missing !== []) {
             throw new Rejection('photo_not_found', 'Některé fotky nejsou mezi soubory firmy.', ['photo_file_ids' => $missing]);
         }
-        $foreign = array_values(array_filter($photos, fn (string $id): bool => ! in_array(StoredFiles::jobOf($id), [null, $jobId], true)));
+        $foreign = $owner->jobId === null ? [] : array_values(array_filter($photos, fn (string $id): bool => ! in_array(StoredFiles::jobOf($id), [null, $owner->jobId], true)));
         if ($foreign !== []) {
             throw new Rejection(self::PHOTO_OF_OTHER_JOB, 'Některé fotky patří k jiné zakázce.', ['photo_file_ids' => $foreign]);
+        }
+        $foreign = array_values(array_filter($photos, fn (string $id): bool => ! in_array(StoredFiles::customerOf($id), [null, $owner->customer->id], true)));
+        if ($foreign !== []) {
+            throw new Rejection(self::PHOTO_OF_OTHER_CUSTOMER, 'Některé fotky patří jinému zákazníkovi.', ['photo_file_ids' => $foreign]);
         }
     }
 

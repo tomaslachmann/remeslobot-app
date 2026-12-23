@@ -23,6 +23,15 @@ interface PaperBlockType extends Named
     public function violation(array $slots): ?string;
 
     /**
+     * Sloty v podobě, ve které se uloží (ID souborů malými písmeny, jak je drží databáze); blok, který nic
+     * nesjednocuje, je vrátí beze změny.
+     *
+     * @param  array<string, mixed>  $slots  sloty, které schématu odpovídají
+     * @return array<string, mixed>
+     */
+    public function normalized(array $slots): array;
+
+    /**
      * Soubory, na které blok odkazuje (fotky): obsah ověří, že patří k dokumentu.
      *
      * @param  array<string, mixed>  $slots  sloty, které schématu odpovídají

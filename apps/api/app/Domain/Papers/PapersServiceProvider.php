@@ -3,8 +3,8 @@
 namespace App\Domain\Papers;
 
 use App\Domain\Events\EventsServiceProvider;
-use App\Domain\Papers\Content\Blocks\BulletList\BulletListBlock;
 use App\Domain\Papers\Content\Blocks\Heading\HeadingBlock;
+use App\Domain\Papers\Content\Blocks\List\ListBlock;
 use App\Domain\Papers\Content\Blocks\PaperBlockType;
 use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
 use App\Domain\Papers\Content\Blocks\Paragraph\ParagraphBlock;
@@ -29,7 +29,7 @@ final class PapersServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([HeadingBlock::class, ParagraphBlock::class, BulletListBlock::class, TableBlock::class, PhotosBlock::class], self::BLOCK_TYPES);
+        $this->app->tag([HeadingBlock::class, ParagraphBlock::class, ListBlock::class, TableBlock::class, PhotosBlock::class], self::BLOCK_TYPES);
         PaperBlockTypes::bind($this->app, self::BLOCK_TYPES);
         $this->app->tag([PaperCreated::class, PaperEdited::class, PaperDiscarded::class], EventsServiceProvider::TYPES);
     }

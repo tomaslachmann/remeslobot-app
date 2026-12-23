@@ -21,6 +21,7 @@ use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Rooms;
 
 /*
  * Obsah dokumentu (#2285): druhy bloků, meze a příslušnost fotek, zkoušené přes založení a úpravu dokumentu.
@@ -118,7 +119,38 @@ it('fotku jiné zakázky a jiné firmy odmítne, i u dokumentu na člověka', fu
     $ofOtherCompany = ($this->photo)($otherCompany, Jobs::create($otherCompany, People::create($otherCompany, 'Eva', '+420602555222')), 'cizí');
 
     expect(($this->create)($photos($ofOtherJob))->data)->toMatchArray(['code' => PaperContent::PHOTO_OF_OTHER_JOB, 'photo_file_ids' => [$ofOtherJob]])
-        ->and(($this->create)($photos($ofOtherJob), personId: $this->customer)->data['code'] ?? null)->toBe(PaperContent::PHOTO_OF_OTHER_JOB)
+        ->and(($this->create)($photos($ofOtherJob), personId: $this->customer)->data['code'] ?? null)->toBe(PaperContent::PHOTO_OF_OTHER_CUSTOMER)
         ->and(($this->create)($photos($ofOtherCompany))->data['code'] ?? null)->toBe('photo_not_found')
         ->and(CompanyActions::count($this->company, 'papers'))->toBe(0);
+});
+
+it('fotku jiného zákazníka bez zakázky odmítne u zakázky i u člověka, fotku ze zprávy téhož zákazníka pustí', function (string $source) {
+    $photos = fn (string $id): array => [['type' => 'photos', 'slots' => ['file_ids' => [$id]]]];
+    $of = fn (string $personId, string $phone): string => $source === 'person'
+        ? ($this->photo)($this->company, $personId, $phone, 'person')
+        : ($this->photo)($this->company, CompanyActions::string(Rooms::sms($this->company, $phone)->messageId, 'Zpráva nevznikla.'), $phone, 'message');
+    $foreign = $of(People::create($this->company, 'Petr Dvořák', '+420602555333'), '+420602555333');
+    $own = $of($this->customer, '+420602555111');
+
+    foreach ([null, $this->customer] as $personId) {
+        expect(($this->create)($photos($foreign), personId: $personId)->data)
+            ->toMatchArray(['code' => PaperContent::PHOTO_OF_OTHER_CUSTOMER, 'photo_file_ids' => [$foreign]])
+            ->and(($this->create)($photos($own), personId: $personId)->ok())->toBeTrue();
+    }
+})->with(['soubor člověka' => ['person'], 'zpráva mimo zakázku' => ['message']]);
+
+it('dokument na člověka smí fotku z kterékoli jeho zakázky, dokument zakázky z jiné jeho zakázky ne', function () {
+    $second = ($this->photo)($this->company, Jobs::create($this->company, $this->customer), 'druhá');
+    $blocks = fn (string ...$ids): array => [['type' => 'photos', 'slots' => ['file_ids' => $ids]]];
+
+    expect(($this->create)($blocks(($this->photo)($this->company, $this->job, 'první'), $second), personId: $this->customer)->ok())->toBeTrue()
+        ->and(($this->create)($blocks($second))->data['code'] ?? null)->toBe(PaperContent::PHOTO_OF_OTHER_JOB);
+});
+
+it('ID fotek uloží malými písmeny a bez opakování', function () {
+    $photo = ($this->photo)($this->company, $this->job, 'a');
+
+    $id = ($this->create)([['type' => 'photos', 'slots' => ['file_ids' => [strtoupper($photo), $photo]]]])->data['paper_id'];
+
+    expect(($this->content)($id)[0]['slots'])->toBe(['file_ids' => [strtolower($photo)]]);
 });

@@ -31,6 +31,11 @@ final readonly class TableBlock implements PaperBlockType
         return null;
     }
 
+    public function normalized(array $slots): array
+    {
+        return $slots;
+    }
+
     public function fileIds(array $slots): array
     {
         return [];

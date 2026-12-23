@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Dokument a jeho verze (CONTEXT: Dokument, #2285). Dokument patří právě jednomu: zakázce, nebo člověku (jako doklad).
  * Verze je neměnný snímek; smazat jde jen u nezamčeného dokumentu (výmaz člověka, #2297). Zamčený dokument (`locked_at`)
- * se nemění ani nemaže a jen dostane `signed_at` (#2289).
+ * se nemění ani nemaže, jen dostane `signed_at` (#2289) a při sloučení lidí se převede na výsledného člověka (řádek
+ * `person_merges`, stejná výjimka jako u vystaveného dokladu, #1882).
  *
  * Fotky jsou ID souborů v blocích (`content`), cizí klíč na ně není.
  * TODO(#73): výmaz fotky v dokumentu má skončit doménovým odmítnutím.
@@ -88,8 +89,12 @@ return new class extends Migration
                 if (NEW.id, NEW.company_id, NEW.job_id) is distinct from (OLD.id, OLD.company_id, OLD.job_id) then
                     raise exception 'paper_identity_is_immutable' using errcode = '23514';
                 end if;
-                if OLD.locked_at is not null and ((NEW.person_id, NEW.title, NEW.locked_at) is distinct from (OLD.person_id, OLD.title, OLD.locked_at)
-                    or (OLD.signed_at is not null and NEW.signed_at is distinct from OLD.signed_at)) then
+                if OLD.locked_at is not null and ((NEW.title, NEW.locked_at) is distinct from (OLD.title, OLD.locked_at)
+                    or (OLD.signed_at is not null and NEW.signed_at is distinct from OLD.signed_at)
+                    -- Řádek sloučení vzniká před kroky (`MergePersons`).
+                    or (NEW.person_id is distinct from OLD.person_id and not exists (
+                        select 1 from person_merges where company_id = NEW.company_id
+                            and from_person_id = OLD.person_id and into_person_id = NEW.person_id))) then
                     raise exception 'locked_paper_is_immutable' using errcode = '23514';
                 end if;
                 if OLD.discarded_at is not null and (NEW.title, NEW.discarded_at) is distinct from (OLD.title, OLD.discarded_at) then

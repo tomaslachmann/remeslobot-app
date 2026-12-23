@@ -24,6 +24,11 @@ final readonly class ParagraphBlock implements PaperBlockType
         return null;
     }
 
+    public function normalized(array $slots): array
+    {
+        return $slots;
+    }
+
     public function fileIds(array $slots): array
     {
         return [];

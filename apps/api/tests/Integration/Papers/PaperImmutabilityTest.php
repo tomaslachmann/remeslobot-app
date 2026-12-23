@@ -6,10 +6,13 @@ use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Content\PaperContent;
 use App\Domain\Papers\Paper;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
+use Tests\Support\CheckConstraints;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -56,6 +59,25 @@ it('zamčený dokument odmítne úpravu i zahození a databáze změnu ani dalš
         ->and(fn () => ($this->sql)('delete from papers where id = ?', [$this->id]))->toThrow(QueryException::class, 'locked_paper_is_immutable');
 });
 
+it('zamčený dokument databáze převede jen na člověka, do kterého se jeho člověk sloučil', function () {
+    $into = People::create($this->company, 'Jana Horáková', '+420602555222');
+    $other = People::create($this->company, 'Petr Dvořák', '+420602555333');
+    $id = CompanyActions::string(CompanyActions::run($this->company, new CreatePaper(null, $this->customer, 'Dopis', [
+        ['type' => 'paragraph', 'slots' => ['text' => 'Dobrý den.']],
+    ]), actor: $this->tradesman)->data['paper_id'] ?? null, 'Dokument nevznikl.');
+    ($this->sql)('update papers set locked_at = now() where id = ?', [$id]);
+    $move = fn (string $person, string $title = 'Dopis') => ($this->sql)('update papers set person_id = ?, title = ? where id = ?', [$person, $title, $id]);
+
+    expect(fn () => $move($into))->toThrow(QueryException::class, 'locked_paper_is_immutable');
+    // Jen řádek sloučení, ne `MergePersons`: krok sloučení dokumentů (#2297) by dokument převedl sám.
+    DB::connection(Connections::OWNER)->table('person_merges')->insert(['id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'from_person_id' => $this->customer, 'into_person_id' => $into, 'merged_by' => $this->tradesman->id, 'created_at' => now(), 'updated_at' => now()]);
+
+    expect(fn () => $move($other))->toThrow(QueryException::class, 'locked_paper_is_immutable')
+        ->and(fn () => $move($into, 'Jinak'))->toThrow(QueryException::class, 'locked_paper_is_immutable');
+    $move($into);
+    expect(CompanyContext::run($this->company->id, fn () => Paper::query()->findOrFail($id))->person_id)->toBe($into);
+});
+
 it('podepsat jde jen zamčený dokument a podpis se pak nemění', function () {
     expect(fn () => ($this->sql)('update papers set signed_at = now() where id = ?', [$this->id]))->toThrow(QueryException::class, 'papers_signed_check');
     ($this->sql)('update papers set locked_at = now() where id = ?', [$this->id]);
@@ -82,12 +104,9 @@ it('dokument nevznikne zamčený a k jiné zakázce ho databáze nepřesune', fu
 it('databáze zná stejné podepisující strany jako kód a odkaz na zakázku jiné firmy odmítne', function () {
     $other = Companies::create('Novák');
     $otherJob = Jobs::create($other, People::create($other, 'Petr Dvořák', '+420602555222'));
-    $check = DB::scalar("select pg_get_constraintdef(oid) from pg_constraint where conname = 'paper_versions_signers_check'");
 
-    foreach (PaperContent::SIGNERS as $party) {
-        expect($check)->toContain("\"{$party}\"");
-    }
-    expect(fn () => ($this->sql)("insert into papers (id, company_id, job_id, title) values (?, ?, ?, 'Dopis')", [(string) Str::uuid7(), $this->company->id, $otherJob]))
+    expect(CheckConstraints::jsonValues('paper_versions_signers_check'))->toBe(PaperContent::SIGNERS)
+        ->and(fn () => ($this->sql)("insert into papers (id, company_id, job_id, title) values (?, ?, ?, 'Dopis')", [(string) Str::uuid7(), $this->company->id, $otherJob]))
         ->toThrow(QueryException::class, 'foreign key');
 });
 

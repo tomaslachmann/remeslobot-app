@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Domain\Papers\Content\Blocks\BulletList;
+namespace App\Domain\Papers\Content\Blocks\List;
 
 use App\Domain\Papers\Content\Blocks\PaperBlockType;
 
 /** Seznam s odrážkami, nebo číslovaný (`ordered`). */
-final readonly class BulletListBlock implements PaperBlockType
+final readonly class ListBlock implements PaperBlockType
 {
     public function name(): string
     {
@@ -22,6 +22,11 @@ final readonly class BulletListBlock implements PaperBlockType
     public function violation(array $slots): ?string
     {
         return null;
+    }
+
+    public function normalized(array $slots): array
+    {
+        return $slots;
     }
 
     public function fileIds(array $slots): array

@@ -4,6 +4,8 @@ namespace App\Domain\Papers;
 
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
+use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
@@ -36,5 +38,21 @@ final readonly class PaperOwner
         $person = UnmergedPerson::share((string) $personId);
 
         return new self(null, $person->id, $person);
+    }
+
+    /**
+     * Firma a zákazník, jak je dokument zafixuje ({@see Parties}). Zákazník bez fakturačního názvu i jména nese kontakt,
+     * kterým se ukazuje v aplikaci, protože z uloženého snímku by ho PDF už nezjistilo.
+     *
+     * @return array{company: array<string, mixed>, customer: array<string, mixed>}
+     */
+    public function parties(): array
+    {
+        $customer = Parties::person($this->customer);
+
+        return [
+            'company' => Parties::supplier(Company::current(), null),
+            'customer' => [...$customer, 'name' => $customer['name'] ?? $this->customer->shownName()],
+        ];
     }
 }

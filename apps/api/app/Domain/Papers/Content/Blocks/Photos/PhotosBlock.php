@@ -24,6 +24,12 @@ final readonly class PhotosBlock implements PaperBlockType
         return null;
     }
 
+    /** Bez opakování: schéma stejné ID jinou velikostí písmen nepozná. */
+    public function normalized(array $slots): array
+    {
+        return [...$slots, 'file_ids' => array_values(array_unique(array_map(strtolower(...), $this->fileIds($slots))))];
+    }
+
     public function fileIds(array $slots): array
     {
         $ids = is_array($slots['file_ids'] ?? null) ? $slots['file_ids'] : [];

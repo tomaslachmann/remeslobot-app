@@ -41,9 +41,9 @@ final readonly class CreatePaper implements Action, CustomerNever, FreeForUser
     public function handle(ActionContext $context): array
     {
         $owner = PaperOwner::lock($this->jobId, $this->personId);
-        $content = PaperContent::checked($this->title, $this->blocks, $this->signers, $owner->jobId);
+        $content = PaperContent::checked($this->title, $this->blocks, $this->signers, $owner);
         $paper = Paper::query()->create(['job_id' => $owner->jobId, 'person_id' => $owner->personId, 'title' => $content->title, 'version' => 1]);
-        $version = PaperVersion::write($context, $paper, $owner, $content);
+        $version = PaperVersion::write($context, $paper, $owner->parties(), $content);
 
         return [...$paper->recorded($context, PaperCreated::class, ['number' => $version->number, 'block_count' => count($content->blocks)]), 'number' => $version->number];
     }

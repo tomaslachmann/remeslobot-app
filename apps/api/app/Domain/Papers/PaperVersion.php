@@ -4,8 +4,6 @@ namespace App\Domain\Papers;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationAuthors;
-use App\Domain\Company\Company;
-use App\Domain\Documents\Snapshot\Parties;
 use App\Domain\Papers\Content\PaperContent;
 use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\BelongsToCompany;
@@ -23,7 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $number pořadí verze v dokumentu od 1
  * @property string $title
  * @property list<array{id: string, type: string, slots: array<string, mixed>}> $content bloky ({@see PaperContent})
- * @property array<string, mixed> $parties firma a zákazník v okamžiku zápisu ({@see Parties}); osobní údaj, do logu nepatří
+ * @property array<string, mixed> $parties firma a zákazník v okamžiku zápisu ({@see PaperOwner::parties()}); osobní údaj, do logu nepatří
  * @property list<string> $signers hodnoty {@see PaperContent::SIGNERS}
  * @property string $content_sha256 otisk celého snímku ({@see self::fingerprint()})
  * @property string $invocation_id příkaz, který verzi zapsal; autora z něj čte {@see InvocationAuthors}
@@ -42,13 +40,17 @@ final class PaperVersion extends Model
         return ['number' => 'integer', 'content' => 'array', 'parties' => 'array', 'signers' => 'array', 'created_at' => 'immutable_datetime'];
     }
 
-    /** Zapíše další verzi dokumentu `$paper`; volající drží zámek dokumentu ({@see Paper::forChange()}) nebo ho právě založil. */
-    public static function write(ActionContext $context, Paper $paper, PaperOwner $owner, PaperContent $content, ?self $previous = null): self
+    /**
+     * Zapíše další verzi dokumentu `$paper`; volající drží zámek dokumentu ({@see Paper::forChange()}) nebo ho právě založil.
+     *
+     * @param  array<string, mixed>  $parties  {@see PaperOwner::parties()}
+     */
+    public static function write(ActionContext $context, Paper $paper, array $parties, PaperContent $content, ?self $previous = null): self
     {
         $snapshot = [
             'title' => $content->title,
             'content' => $content->blocks,
-            'parties' => ['company' => Parties::supplier(Company::current(), null), 'customer' => Parties::person($owner->customer)],
+            'parties' => $parties,
             'signers' => $content->signers,
         ];
 

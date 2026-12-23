@@ -19,13 +19,16 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Upraví rozepsaný dokument: zapíše další verzi, dosavadní zůstane beze změny (#2285). Neposlaná část (`null`) se
- * opíše z poslední verze; poslané bloky nahradí všechny dosavadní a ponechaný blok si drží své `id`. Stejný obsah není
- * změna a novou verzi nezaloží.
+ * opíše z poslední verze; poslané bloky nahradí všechny dosavadní a ponechaný blok si drží své `id`. Stejný obsah
+ * a stejné strany nejsou změna a novou verzi nezaloží; po opravě údajů firmy nebo zákazníka ji založí i stejný obsah.
  */
 final readonly class EditPaper implements CustomerNever, ExpectsVersion, FreeForUser
 {
-    /** Kódy měnitelných částí v události ({@see PaperContent::changedFrom()}). */
-    public const array FIELDS = ['title', 'blocks', 'signers'];
+    /** Části, které volající posílá. */
+    private const array EDITABLE = ['title', 'blocks', 'signers'];
+
+    /** Kódy změněných částí v události ({@see PaperContent::changedFrom()}); strany (`parties`) bere kód z firmy a zákazníka. */
+    public const array FIELDS = [...self::EDITABLE, 'parties'];
 
     /**
      * @param  list<array<string, mixed>>|null  $blocks
@@ -51,15 +54,16 @@ final readonly class EditPaper implements CustomerNever, ExpectsVersion, FreeFor
         $owner = PaperOwner::lock($seen->job_id, $seen->person_id);
         $paper = Paper::forChange($this->paperId, $this->expectedVersion);
         if ($this->title === null && $this->blocks === null && $this->signers === null) {
-            throw new Rejection('nothing_to_edit', 'Pošli aspoň jednu část dokumentu: '.implode(', ', self::FIELDS).'.');
+            throw new Rejection('nothing_to_edit', 'Pošli aspoň jednu část dokumentu: '.implode(', ', self::EDITABLE).'.');
         }
         $latest = $paper->latestVersion();
-        $content = PaperContent::checked($this->title ?? $latest->title, $this->blocks ?? $latest->content, $this->signers ?? $latest->signers, $owner->jobId, $latest);
-        $changes = $content->changedFrom($latest);
+        $content = PaperContent::checked($this->title ?? $latest->title, $this->blocks ?? $latest->content, $this->signers ?? $latest->signers, $owner, $latest);
+        $parties = $owner->parties();
+        $changes = $content->changedFrom($latest, $parties);
         if ($changes === []) {
             return ['paper_id' => $paper->id, 'version' => $paper->version, 'number' => $latest->number, 'unchanged' => true];
         }
-        $version = PaperVersion::write($context, $paper, $owner, $content, $latest);
+        $version = PaperVersion::write($context, $paper, $parties, $content, $latest);
         $paper->fill(['title' => $content->title])->save();
         AggregateVersion::advance($paper, $this->expectedVersion);
 

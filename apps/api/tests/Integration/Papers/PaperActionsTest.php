@@ -5,6 +5,8 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\InvocationAuthors;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Domain\BusinessRegister\BusinessAddress;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Actions\EditPaper;
@@ -12,10 +14,15 @@ use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
 use App\Domain\Papers\PaperVersion;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\People\Merge\UnmergedPerson;
+use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -31,12 +38,22 @@ use Tests\Support\People;
  * | obě vazby nebo žádná, vymazaný či sloučený člověk | odmítnuto, nic nevznikne |
  * | úprava | nová verze, stará beze změny, ponechaný blok drží ID |
  * | stejný obsah | nová verze nevznikne |
- * | stará verze příkazu | konflikt, nic se nepřepíše |
+ * | stejný obsah, změněné údaje stran | nová verze |
+ * | stará verze příkazu nebo souběžná úprava | konflikt, nic se nepřepíše |
  * | zahození | zmizí z výpisu, upravit ani znovu zahodit nejde, verze zůstanou |
  * | zákazník / cizí firma | odmítnuto / 404 |
  */
 
 uses(CleanDatabase::class);
+
+const PAPER_EDIT_SCRIPT = <<<'PHP'
+    Illuminate\Support\Facades\DB::statement("set application_name = 'paper_edit_test'");
+    $result = app(App\Domain\Actions\Actions::class)->run(
+        App\Domain\Actions\Actor::tradesman($argv[1], '0190a000-0000-7000-8000-000000000001'),
+        new App\Domain\Papers\Actions\EditPaper($argv[2], 1, title: $argv[3]),
+    );
+    echo json_encode($result->outcome->value);
+    PHP;
 
 beforeEach(function () {
     $this->company = Companies::create('Hájek');
@@ -150,6 +167,70 @@ it('stejný obsah není změna: verze ani událost nevznikne', function () {
     expect($result->data)->toMatchArray(['unchanged' => true, 'version' => 1, 'number' => 1])
         ->and(($this->versions)($id))->toHaveCount(1)
         ->and(CompanyActions::events($this->company, 'paper.edited'))->toBe([]);
+});
+
+it('stejný obsah po změně fakturačních údajů nebo zákazníka zakázky založí verzi s novými stranami', function (Closure $change, array $customer) {
+    $id = ($this->create)();
+    [$first] = ($this->versions)($id);
+    $change->call($this);
+
+    $result = ($this->run)(new EditPaper($id, 1, blocks: $first->content));
+
+    [$old, $new] = ($this->versions)($id);
+    expect($result->data)->toMatchArray(['unchanged' => false, 'version' => 2, 'number' => 2])
+        ->and($old->parties)->toEqual($first->parties)
+        ->and($new->parties['customer'])->toMatchArray($customer)
+        ->and($new->content)->toEqual($first->content)
+        ->and($new->content_sha256)->not->toBe($old->content_sha256)
+        ->and(CompanyActions::events($this->company, 'paper.edited')[0]['payload']['fields'])->toBe(['parties'])
+        ->and(($this->run)(new EditPaper($id, 2, blocks: $first->content))->data['unchanged'] ?? null)->toBeTrue();
+})->with([
+    'fakturační údaje' => [function () {
+        $version = People::load($this->company, $this->customer)['person']->version;
+        People::run($this->company, SetPersonBillingDetails::withoutSignature($this->customer, 'Nováková s.r.o.', new BusinessAddress('Dlouhá', '5', 'Praha', '11000', 'CZ'), null, null, $version));
+    }, ['name' => 'Nováková s.r.o.', 'address' => ['street' => 'Dlouhá', 'building_number' => '5', 'city' => 'Praha', 'postal_code' => '11000', 'country' => 'CZ']]],
+    'zákazník zakázky' => [function () {
+        $other = People::create($this->company, 'Petr Dvořák', '+420602555333');
+        Jobs::run($this->company, new ChangeJobCustomer($this->job, $other, Jobs::load($this->company, $this->job)->version));
+    }, ['name' => 'Petr Dvořák']],
+]);
+
+it('zákazník bez jména má ve snímku kontakt, kterým se ukazuje', function () {
+    $unnamed = People::create($this->company, null, '+420602555444');
+    $id = ($this->create)(personId: $unnamed);
+
+    $shown = ($this->read)(fn () => Person::query()->findOrFail($unnamed)->shownName());
+    expect($shown)->not->toBeNull()
+        ->and(($this->versions)($id)[0]->parties['customer']['name'])->toBe($shown);
+});
+
+it('ze dvou úprav spuštěných naráz projde jedna, druhá skončí konfliktem', function () {
+    $id = ($this->create)();
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    $processes = [];
+
+    try {
+        // Zámek dokumentu zastaví obě úpravy ve chvíli, kdy ještě obě viděly verzi 1.
+        $owner->select('select id from papers where id = ? for update', [$id]);
+        foreach (['První', 'Druhá'] as $title) {
+            $processes[] = AppProcess::start(PAPER_EDIT_SCRIPT, [$this->company->id, $id, $title]);
+        }
+        AppProcess::waitUntilBlocked('paper_edit_test', 2, $processes);
+    } finally {
+        $owner->rollBack();
+    }
+
+    $outcomes = [];
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->isSuccessful())->toBeTrue(AppProcess::output($process));
+        $outcomes[] = json_decode($process->getOutput(), true);
+    }
+    expect($outcomes)->toEqualCanonicalizing([Outcome::Ok->value, Outcome::Conflict->value])
+        ->and(($this->versions)($id))->toHaveCount(2)
+        ->and(($this->read)(fn () => Papers::find($id))->version)->toBe(2)
+        ->and(CompanyActions::events($this->company, 'paper.edited'))->toHaveCount(1);
 });
 
 it('úprava a zahození se starou verzí skončí konfliktem a nic nepřepíše, prázdná úprava se odmítne', function () {

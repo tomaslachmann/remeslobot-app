@@ -69,12 +69,15 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
         .'Volej jen tehdy, když řemeslník v téhle zprávě výslovně řekne, ať se zákazníka zeptáš nebo mu čas nabídneš. Když je to s ním už domluvené, volej record_agreed_appointment. Když z jeho slov nepoznáš, jestli je to domluvené, nebo se má zákazník zeptat, nevolej nic a zeptej se: „Máš to s ním domluvené, nebo se ho mám zeptat?“ '
         .'Zakázku najdi přes search_records nebo get_record; když člověk nebo zakázka v šuplíku nejsou, nic nezakládej a řekni mu to. '
         .'kind a parts pošli stejně jako u record_agreed_appointment (den bez času je pracovní doba toho dne, zaměření bez konce doplní nastavení, u práce bez konce se zeptej „Do kdy to mám blokovat?“). '
-        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu čas hodí. '.CustomerVoice::NO_OPENING.' Místo dne a hodiny dej do textu {time:1}, kód tam doplní celý čas i s předložkou („ve středu 25. listopadu v 9:00“). Den, datum, hodinu ani předložku před {time:1} sama nepiš, jinak by byl čas ve zprávě dvakrát; napiš třeba „Pan Hájek by mohl přijet {time:1} na zaměření. Hodilo by se vám to?“ Nic, co neřekl, nepřidávej. Zpráva se před kartou porovná s tím, co ti v tomhle rozhovoru řekl. '
+        .'text je tvoje zpráva zákazníkovi, krátce a slušně, a zeptej se, jestli se mu čas hodí. '.CustomerVoice::NO_OPENING.' Místo dne a hodiny dej do textu {time:1}, kód tam doplní celý čas i s předložkou („ve středu 25. listopadu v 9:00“). Den, datum, hodinu ani předložku před {time:1} sama nepiš, jinak by byl čas ve zprávě dvakrát; napiš třeba „Pan Hájek by mohl přijet {time:1} na zaměření. Hodilo by se vám to?“ '.self::NO_DEADLINE.' Nic, co neřekl, nepřidávej. Zpráva se před kartou porovná s tím, co ti v tomhle rozhovoru řekl. '
         .'Když výsledek řekne, že zákazníkovi nemáš kam napsat, nic nevzniklo: řekni mu to a nabídni, že termín zapíšeš jako domluvený, až se se zákazníkem domluví sám. Když je čas obsazený domluveným termínem, řekni mu s čím a podle get_free_time mu nabídni volno. Když čas drží čekající termín jiného zákazníka, řekni mu čí a zeptej se, co s ním; tomu zákazníkovi nic nepiš.';
+
+    /** Lhůtu za text připojí kód až při odeslání (#231). */
+    public const string NO_DEADLINE = 'Dokdy má zákazník termín potvrdit, do textu nepiš, kód to za zprávu doplní sám.';
 
     private const string SAID_DESCRIPTION = 'Jeho věta nebo část věty, ve které říká, ať se zákazníka zeptáš nebo mu čas nabídneš, doslova z jeho zprávy, jak ji napsal; ne jen čas. Nic nepřidávej.';
 
-    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka s {time:1} místo dne a hodiny; den, datum ani hodinu jinde v textu nepiš. Odejde přesně takhle. '.CustomerVoice::ABOUT_HIM;
+    private const string TEXT_DESCRIPTION = 'Zpráva pro zákazníka s {time:1} místo dne a hodiny; den, datum ani hodinu jinde v textu nepiš. Odejde přesně takhle, jen za ni kód doplní lhůtu na potvrzení. '.CustomerVoice::ABOUT_HIM;
 
     public const string NOT_RAISED = 'Nic se nepřipravilo, zákazníkovi nic neodešlo. ';
 
@@ -94,7 +97,7 @@ final readonly class OfferAppointmentTool implements OwnAttemptLimit
     public const string NOT_HIS_WORDS = HisWordsInTurn::NOT_HIS_WORDS;
 
     /** Věta karty: komu a jaký čas se podrží; znění zprávy ukáže karta. */
-    public const string CARD = 'Komu: %1$s. Podržím termín %2$s. Můžu to poslat?';
+    public const string CARD = 'Komu: %1$s. Podržím termín %2$s. '.OfferedTimeText::DEADLINE_NOTE.' Můžu to poslat?';
 
     /** Zákazník bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';

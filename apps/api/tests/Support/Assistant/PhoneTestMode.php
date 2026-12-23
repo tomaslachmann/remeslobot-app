@@ -13,6 +13,7 @@ use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\ModeContext;
+use App\Domain\Assistant\Modes\PreparesContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Modes\TurnScope;
@@ -32,7 +33,7 @@ use Closure;
  * nástroje ho ale deklarují. Chová se jako zákaznický režim a zastoupí ho i v jeho kanálech, jen
  * tah běží jako `phone`, takže brána rozhoduje v režimu hovoru.
  */
-final readonly class PhoneTestMode implements TurnMode
+final readonly class PhoneTestMode implements PreparesContext
 {
     public function __construct(private CustomerMode $customer) {}
 
@@ -128,6 +129,11 @@ final readonly class PhoneTestMode implements TurnMode
     public function seesPendingQuestions(): bool
     {
         return $this->customer->seesPendingQuestions();
+    }
+
+    public function prepareContext(AssistantTurn $turn, TurnInputs $inputs): Closure
+    {
+        return $this->customer->prepareContext($turn, $inputs);
     }
 
     public function context(AssistantTurn $turn, TurnInputs $inputs): ModeContext

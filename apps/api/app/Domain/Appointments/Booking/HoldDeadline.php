@@ -27,6 +27,10 @@ use Carbon\CarbonImmutable;
  *   (Doporučeno)“, řemeslník má vždy aspoň dvě hodiny). Běžná lhůta je vždy až zítra, takže rozhoduje večer
  *   před termínem: dnešní čas nikdy, zítřejší jen do 16:00, pak až pozítří. Nerozlišuje se, jestli Bára čas
  *   zákazníkovi dřív nabídla.
+ * - Tatáž lhůta platí i pro čas, který nabídne řemeslník (zakladatel 23. 12. 2026 výběrem: „Ano, jedna definice všude
+ *   (Doporučeno)“). Řemeslníka ale neomezuje výběr z kalendáře ({@see self::requireOfferable()}), takže smí nabídnout
+ *   i čas, do jehož večera před termínem rezerva nezbývá (dnešek, zítřek po 16:00). Večerní strop pak nejde dodržet
+ *   a zůstává běžná lhůta, nejpozději začátek termínu ({@see AppointmentTimes::expiry()}). Rozhodl agent, ne zakladatel.
  * - Strop i rezerva platí i pro návrh jiného času, který čeká na zákazníka (`ProposeAppointmentTime`): jedna mez
  *   pro všechno z kalendáře. To je rozhodnutí orchestrátora (3. 12. 2026), ne zakladatele.
  * - Stejná mez platí i pro čas, který na potvrzení nečeká (parťák s povolenou oblastí, zakladatel 3. 11. 2026: „Rovnou
@@ -74,7 +78,7 @@ final readonly class HoldDeadline
     {
         $timezone = Company::current()->timezone;
         $day = $timezone->localDate($now)->next();
-        while ($this->eveningBefore($day)->subHours(self::RESERVE_HOURS) <= $now) {
+        while (! $this->verifiable($day, $now)) {
             $day = $day->next();
         }
 
@@ -82,11 +86,11 @@ final readonly class HoldDeadline
     }
 
     /**
-     * Lhůta na potvrzení času `$times` od `$now`; čas, který začíná před {@see self::earliestStart()}, se odmítne.
+     * Mez výběru z kalendáře: čas, který začíná před {@see self::earliestStart()}, se odmítne.
      *
-     * @throws Rejection `before_hold_deadline`, `calendar_not_configured`, `no_working_day`
+     * @throws Rejection `before_hold_deadline`
      */
-    public function confirmBy(AppointmentTimes $times, CarbonImmutable $now): CarbonImmutable
+    public function requireOfferable(AppointmentTimes $times, CarbonImmutable $now): void
     {
         $earliest = $this->earliestStart($now);
         if ($times->ranges()[0]->start < $earliest) {
@@ -95,10 +99,26 @@ final readonly class HoldDeadline
 
             throw new Rejection('before_hold_deadline', $reason, ['earliest_start' => $earliest->toIso8601String()]);
         }
+    }
 
-        // I čas, který nečeká, má lhůtu jako čekající: srážka ho může vrátit do čekání (podržení s povolenou oblastí).
-        // Večer před termínem je po nejdřívějším začátku vždy víc než rezervu od `$now`.
-        return min($this->regular($now), $this->eveningBefore($times->days[0][1]));
+    /**
+     * Lhůta na potvrzení času `$times` od `$now`, ať ho nabízí kdokoli: běžná, nejpozději večer před termínem, když do
+     * něj zbývá víc než rezerva. Má ji i čas, který nečeká: srážka ho může vrátit do čekání (podržení s povolenou oblastí).
+     *
+     * @throws Rejection `calendar_not_configured`, `no_working_day`
+     */
+    public function confirmBy(AppointmentTimes $times, CarbonImmutable $now): CarbonImmutable
+    {
+        $regular = $this->regular($now);
+        $day = $times->days[0][1];
+
+        return $this->verifiable($day, $now) ? min($regular, $this->eveningBefore($day)) : $regular;
+    }
+
+    /** Zbývá od `$now` do večera před dnem `$day` víc než rezerva? */
+    private function verifiable(LocalDate $day, CarbonImmutable $now): bool
+    {
+        return $this->eveningBefore($day)->subHours(self::RESERVE_HOURS) > $now;
     }
 
     /** 18:00 v pásmu firmy kalendářní den před dnem `$day`. */

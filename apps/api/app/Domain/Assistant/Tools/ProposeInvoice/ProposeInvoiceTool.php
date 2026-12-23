@@ -9,9 +9,8 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Assistant\ToolMemory\RemembersToolResults;
+use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
@@ -241,9 +240,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 return $text;
             }
             $facts = "\n\n".InvoiceDraftFacts::of($draft);
-            $mode = app(TurnModes::class)->of($run->turn->mode);
-            $limit = $mode instanceof RemembersToolResults ? $mode->toolMemory()->resultChars : PHP_INT_MAX;
-            $room = $limit - self::WAITING_NOTE - mb_strlen($text.$facts);
+            $room = app(ToolMemory::class)->replayLimit($run->turn) - self::WAITING_NOTE - mb_strlen($text.$facts);
 
             return $text.UnbilledReceiptItems::said($draft, $before, $room).$facts;
         }));

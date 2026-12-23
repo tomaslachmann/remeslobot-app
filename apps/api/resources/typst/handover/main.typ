@@ -7,8 +7,7 @@
 #import "parts/page.typ": document-page
 #import "parts/head.typ": document-head
 #import "parts/parties.typ": parties, party
-
-#let data = json("data.json")
+#import "parts/printable.typ": data
 
 #show: document-page.with(
   title: data.title + " · " + data.job,

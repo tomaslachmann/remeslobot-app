@@ -3,6 +3,7 @@
 namespace App\Domain\Push\Categories\Question;
 
 use App\Domain\Proposals\OpenProposal;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Proposals\Types\RelayedAnswerType;
@@ -40,10 +41,20 @@ final readonly class QuestionPush implements PushCategory
         $actions = [];
         foreach ($open->options->choices as $choice) {
             if (is_string($choice['option'] ?? null)) {
-                $actions[] = ['id' => 'option:'.count($actions), 'title' => $choice['option']];
+                $actions[] = ['id' => 'option:'.count($actions), 'title' => $this->words($open->proposal, $choice['option'])];
             }
         }
 
         return array_slice($actions, 0, self::MAX_ACTIONS);
+    }
+
+    /** Možnost slovy obsahu ({@see SpokenAnswerType::spokenAnswer()}), ať na zamčené obrazovce nestojí její kód. */
+    private function words(Proposal $proposal, string $option): string
+    {
+        $type = $this->types->get($proposal->type);
+        $answered = $proposal->replicate();
+        $answered->answer = ['option' => $option];
+
+        return ($type instanceof SpokenAnswerType ? $type->spokenAnswer($answered) : null) ?? $option;
     }
 }

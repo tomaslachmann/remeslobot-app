@@ -46,7 +46,7 @@ export function daysBetween(from: string, to: string): readonly CalendarDay[] {
 }
 
 /** Den a měsíc slovem („6. listopadu“), stejně pro oko i čtečku. */
-export const longDate = ({ day, month }: CalendarDay) => `${day}. ${monthsOf[month - 1]}`;
+export const longDate = ({ day, month }: Pick<CalendarDay, 'day' | 'month'>) => `${day}. ${monthsOf[month - 1]}`;
 
 const dateIn =
   (names: readonly string[]) =>

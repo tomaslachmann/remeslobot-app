@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Contacts;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
+use App\Domain\Company\Company;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
@@ -23,7 +24,7 @@ final class ContactController extends Controller
     /**
      * Odvozený klíč pouze přihlášeného člena této firmy.
      * Telefon dekóduje hex na 32 bajtů a počítá HMAC-SHA256 nad UTF-8 E.164.
-     * Normalizace odpovídá serverovému registru IdentifierTypes (region firmy, výchozí CZ).
+     * Normalizace odpovídá serverovému registru IdentifierTypes; region čísel bez předvolby je `phone_region` ze stavu synchronizace.
      */
     public function key(Contacts $contacts): JsonResponse
     {
@@ -31,6 +32,7 @@ final class ContactController extends Controller
             ->header('Cache-Control', 'no-store, private');
     }
 
+    /** Stav synchronizace člena a telefonní region firmy, podle kterého telefon převádí čísla bez předvolby na E.164. */
     public function state(Contacts $contacts): JsonResponse
     {
         $state = $contacts->ownState();
@@ -39,6 +41,7 @@ final class ContactController extends Controller
             /** @var 'all'|'limited'|'none' */
             'access' => $state['access'],
             'version' => (int) $state['version'],
+            'phone_region' => Company::current()->phone_region,
         ])->header('Cache-Control', 'no-store, private');
     }
 
@@ -47,6 +50,9 @@ final class ContactController extends Controller
      * `none` smaže všechny hashe a historické vstupy synchronizace tohoto člena.
      * Přechod all -> limited vyprázdní starý seznam; added musí obsahovat celý sdílený výběr.
      * Při 409 načti stav a pošli celý aktuální seznam s reset=true a novým klíčem idempotence.
+     *
+     * Bez povoleného přístupu ke kontaktům (`access-grants/contacts` není `granted`) vrátí `all` i `limited` 422
+     * `contacts_access_required` a z dávky nezůstane nic: znovu ji neposílej, dokud člen přístup nepovolí. `none` projde vždy.
      *
      * @throws Rejection
      */
@@ -80,7 +86,8 @@ final class ContactController extends Controller
 
     /**
      * Výslovně označí vlastní kontakt jako soukromý, nebo označení zruší.
-     * HMAC má stejný klíč jako synchronizace; samotný sync soukromý kontakt nikdy nevytvoří.
+     * HMAC má stejný klíč jako synchronizace; číslo z kontaktů, u kterého firma nikoho nevede, je soukromé i bez označení.
+     * Zrušení označení takové číslo pracovním neudělá: u další zprávy z něj se parťák zeptá, jestli je to zákazník.
      *
      * Opakování se stejným `Idempotency-Key` po pozdější synchronizaci kontaktů vrátí 422
      * `idempotency_key_reused`: změna už proběhla (vstup se vyprázdnil), telefon jen načte stav.

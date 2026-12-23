@@ -49,6 +49,7 @@ afterEach(fn () => Turns::repairInserts());
 
 function syncContactsOf(Company $company, string $user): void
 {
+    ContactQuestions::grantAccess($company->id, $user);
     UserContext::run($user, fn () => app(Actions::class)->run(Actor::tradesman($company->id, $user), new SyncContacts('all', [], [], 0)));
 }
 
@@ -119,7 +120,7 @@ it('odpověď „pracovní“ zapíše otázku a zprávy od člověka se pak ukl
     TradesmanTurns::ask($this->scene, 'Co mám zítra?', [Reply::withText('Zítra nic. Petru Malou máš v soukromých, brát ji pracovně?')]);
 
     $result = answerQuestionCall($this->scene, ['person_id' => "people/{$this->petra}", 'use_for_work' => true]);
-    $classified = CompanyContext::run($this->scene->company->id, fn () => app(ContactClassifier::class)->resolve('602555444', $this->scene->workerId));
+    $classified = CompanyContext::run($this->scene->company->id, fn () => app(ContactClassifier::class)->resolve('602555444'));
 
     expect($result)->toBe(['text' => AnswerContactQuestionTool::WORK, 'error' => false])
         ->and(ContactQuestions::questions($this->scene->company, $this->scene->workerId))->toBe([['person_id' => $this->petra, 'use_for_work' => true]])
@@ -128,7 +129,7 @@ it('odpověď „pracovní“ zapíše otázku a zprávy od člověka se pak ukl
 
 it('odpověď „soukromá“ zapíše otázku a zprávy od člověka se neukládají', function () {
     $result = answerQuestionCall($this->scene, ['person_id' => $this->petra, 'use_for_work' => false]);
-    $classified = CompanyContext::run($this->scene->company->id, fn () => app(ContactClassifier::class)->resolve('602555444', $this->scene->workerId));
+    $classified = CompanyContext::run($this->scene->company->id, fn () => app(ContactClassifier::class)->resolve('602555444'));
 
     expect($result)->toBe(['text' => AnswerContactQuestionTool::PRIVATE, 'error' => false])
         ->and(ContactQuestions::questions($this->scene->company, $this->scene->workerId))->toBe([['person_id' => $this->petra, 'use_for_work' => false]])

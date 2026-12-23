@@ -3,6 +3,7 @@ import { Button } from '@/ui/controls/button/Button';
 import type { IconName } from '@/ui/icon/icons';
 import { Avatar } from '@/ui/identity/avatar/Avatar';
 import { colors, detailHeaderSizes, spacing, typography } from '@/ui/theme';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 /** Akce v hlavičce detailu („Zavolat“, „Do místnosti“). */
 export type DetailAction = { label: string; icon: IconName; onPress: () => void; disabled?: boolean; busy?: boolean; hint?: string };
@@ -27,10 +28,10 @@ export function DetailHeader({ person, context, actions }: Props) {
       <View style={styles.identity}>
         <Avatar kind="person" personId={person.personId} name={person.name} initials={person.initials} size="large" />
         <View style={styles.names}>
-          <Text accessibilityRole="header" style={styles.name}>
+          <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} accessibilityRole="header" style={styles.name}>
             {person.name}
           </Text>
-          {context === undefined ? null : <Text style={styles.context}>{context}</Text>}
+          {context === undefined ? null : <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.context}>{context}</Text>}
         </View>
       </View>
       {actions.length === 0 ? null : (

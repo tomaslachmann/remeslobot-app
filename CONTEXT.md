@@ -199,7 +199,7 @@ _Kód_: PersonIdentifier
 _Avoid_: kontakt (koliduje s kontakty v telefonu)
 
 **Soukromý kontakt**:
-Číslo, které řemeslník výslovně označil jako soukromé. Přítomnost v kontaktech telefonu nestačí. Hashe patří dvojici uživatel–firma a nepárují se napříč uživateli. O čísle rozhoduje jen člen, kterému číslo patří (na které zákazník volá nebo píše); kontakty ostatních členů výsledek neovlivní. Neznámé číslo při omezeném nebo chybějícím přístupu má výsledek „nevím“. Pokud je soukromý člověk zároveň zákazník, parťák se člena jednou zeptá, zda s ním má pracovně jednat; do odpovědi je „nevím“. Odpověď platí pro člověka a všechna jeho čísla. Označení i odpověď zůstávají i po vypnutí přístupu ke kontaktům, smažou se jen otisky z telefonu. Zpráva od soukromého kontaktu se neuloží vůbec: nevznikne místnost, zpráva, člověk ani záznam.
+Číslo, které řemeslník výslovně označil jako soukromé, nebo které má v kontaktech telefonu a firma u něj nikoho nevede (22. 12. 2026, #238). Číslo člověka ze Šuplíku přítomnost v kontaktech soukromým nedělá. Hashe patří dvojici uživatel–firma a nepárují se napříč uživateli. Soukromé je číslo, které je soukromé u kteréhokoli člena firmy, protože číslo parťáka patří firmě (23. 12. 2026). Neznámé číslo při omezeném nebo chybějícím přístupu má výsledek „nevím“. Pokud je soukromý člověk zároveň zákazník, parťák se člena jednou zeptá, zda s ním má pracovně jednat; do odpovědi je „nevím“. Odpověď platí pro člověka a všechna jeho čísla. Označení i odpověď zůstávají i po vypnutí přístupu ke kontaktům, smažou se jen otisky z telefonu. Zpráva z výslovně označeného čísla se neuloží vůbec: nevznikne místnost, zpráva, člověk ani záznam. Zpráva z čísla, které je jen v kontaktech, počká mimo místnosti a parťák se bez jejího obsahu zeptá, jestli je to zákazník: po ano vznikne rozhovor i se zprávou, po ne se zpráva smaže a číslo je označené (23. 12. 2026, #238).
 _Kód_: ContactPrivacy
 
 **Neověřený kontakt**:
@@ -222,8 +222,8 @@ _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
 
 **Záznam o výmazu**:
-Trvalá stopa, že se údaje člověka vymazaly: jen ID firmy a člověka a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
-_Kód_: `erasure_ledger`, ErasureLedger, RepeatErasures
+Trvalá stopa, že se údaje člověka nebo celý účet s firmou vymazaly: jen ID a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
+_Kód_: `erasure_ledger`, `account_erasures`, ErasureLedger, AccountErasure, RepeatErasures
 _Avoid_: deník výmazů (deník je Bářin), log
 
 **Zákazník**:
@@ -524,7 +524,7 @@ Jak se doklad platí: v hotovosti, nebo bezhotovostně. Rozhoduje o zaokrouhlen�
 _Kód_: PaymentMethod (`cash`, `cashless`)
 
 **QR platba**:
-Platební údaje vystaveného dokladu v QR kódu formátu SPD 1.0 (ČBA): účet dodavatele, částka k úhradě, splatnost, variabilní symbol a číslo dokladu jako zpráva. Vzniká jednou funkcí pro PDF i zprávu s fakturou. Hotovostní doklad ji nedostane, ani dobropis (záporná částka) (rozhodnutí zakladatele 22. 11. 2026, #271).
+Platební údaje vystaveného dokladu v QR kódu formátu SPD 1.0 (ČBA): účet dodavatele, částka k úhradě, splatnost, variabilní symbol a číslo dokladu jako zpráva. Vzniká na jednom místě pro PDF, portál, zprávu s fakturou i připomínku platby. Doklad, jeho PDF, portál a zpráva s fakturou ji nesou vždy na celou částku k úhradě; e-mail s připomínkou platby ji nese na částku, která zbývá zaplatit, se stejným variabilním symbolem (rozhodnutí zakladatele 23. 12. 2026, #1523). Hotovostní doklad ji nedostane, ani dobropis (záporná částka) (rozhodnutí zakladatele 22. 11. 2026, #271).
 _Kód_: DocumentQr, Spayd
 
 **Splatnost**:
@@ -1095,7 +1095,7 @@ _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
 **Export**:
-Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy firmy, zprávy, později soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
+Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy firmy, zprávy, PDF nabídek, nahrané soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
 _Kód_: CompanyExport, `ExportPart`
 _Avoid_: záloha, balík pro účetní (to je výběr dokladů a nákladů za měsíc), dump
 

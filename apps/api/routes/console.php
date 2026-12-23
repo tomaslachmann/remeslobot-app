@@ -6,6 +6,7 @@ use App\Domain\Notebook\Reminders\SendReminders;
 use App\Domain\People\ErasureLedger\ErasureLedgerCopy;
 use App\Domain\People\ErasureLedger\RepeatErasures;
 use App\Domain\Push\NextStop\SyncNextStops;
+use App\Domain\Users\Erasure\AccountErasure;
 use App\Support\Logging\ThrottledAlert;
 use App\Support\Time\DatabaseHolidayCalendar;
 use Carbon\CarbonImmutable;
@@ -38,7 +39,7 @@ Schedule::command('holidays:check-coverage')->daily();
 
 // Nová živnost se znovu dohledá v registru a nabídne převzetí údajů kartou (#209); jednou denně stačí, registr
 // nový subjekt zapisuje v řádu dnů. Čas je mimo špičku a mimo celou hodinu.
-Schedule::command('companies:recheck-register')->dailyAt('03:40')->onOneServer()->withoutOverlapping(30);
+Schedule::command('companies:recheck-register')->dailyAt('03:40')->onOneServer()->withoutOverlapping(10);
 
 // Připomenutí otázek a nabídky zrušení schválení bez odpovědi (datový model §9.3).
 Schedule::command('proposals:follow-up')->everyMinute()->withoutOverlapping(5);
@@ -95,12 +96,12 @@ Schedule::command('exports:clean')->everyFifteenMinutes()->onOneServer()->withou
 Artisan::command('erasures:copy', function (ErasureLedgerCopy $copy, RepeatErasures $erasures): int {
     /** @var Command $this */
     $this->info("Nově zkopírované záznamy o výmazu: {$copy->sync()}.");
-    $waiting = $erasures->waiting();
+    $waiting = array_filter(['person_ids' => $erasures->waiting(), 'account_ids' => $erasures->waitingAccounts()]);
     if ($waiting === []) {
         return Command::SUCCESS;
     }
-    $message = 'Databáze zase drží údaje vymazaných lidí ('.count($waiting).'). Pusť erasures:repeat.';
-    ThrottledAlert::critical('erasures-waiting-alert', 3600, $message, ['person_ids' => $waiting]);
+    $message = 'Databáze zase drží údaje vymazaných lidí a účtů ('.array_sum(array_map(count(...), $waiting)).'). Pusť erasures:repeat.';
+    ThrottledAlert::critical('erasures-waiting-alert', 3600, $message, $waiting);
     $this->error($message);
 
     return Command::FAILURE;
@@ -114,7 +115,17 @@ Artisan::command('erasures:repeat', function (RepeatErasures $erasures): int {
     $this->info("Zopakované výmazy: {$repeated}, selhalo: {$failed}.");
 
     return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
-})->purpose('Zopakuje výmazy lidí, které obnova ze zálohy vrátila');
+})->purpose('Zopakuje výmazy lidí a účtů, které obnova ze zálohy vrátila');
+
+// Účty po ochranné lhůtě (#1627, ADR 0040). Co se nepovede, zkusí další běh a provoz dostane upozornění.
+Artisan::command('accounts:erase', function (AccountErasure $erasure): int {
+    /** @var Command $this */
+    ['erased' => $erased, 'failed' => $failed] = $erasure->run();
+    $this->info("Smazané účty: {$erased}, selhalo: {$failed}.");
+
+    return $failed === 0 ? Command::SUCCESS : Command::FAILURE;
+})->purpose('Smaže účty, kterým skončila ochranná lhůta, i s jejich firmami a soubory');
+Schedule::command('accounts:erase')->everyFiveMinutes()->onOneServer()->withoutOverlapping(10);
 
 // Retence kódů z SMS a nonce pro přihlášení (#13, ADR 0040).
 Schedule::command('sign-in:prune')->hourly()->withoutOverlapping(5);

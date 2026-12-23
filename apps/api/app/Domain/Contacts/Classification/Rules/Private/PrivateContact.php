@@ -13,7 +13,7 @@ final class PrivateContact implements ClassificationRule
 
     public function accepts(array $facts): bool
     {
-        // Výslovně potvrzené soukromé, u zákazníka jen po odpovědi „soukromý“.
+        // Označené členem (u zákazníka jen po odpovědi „soukromý“), nebo z jeho kontaktů a ve firmě neznámé.
         return $facts['private'];
     }
 }

@@ -31,6 +31,9 @@ export const proposalTexts = {
   /** Karta s podpisem, o jejíž podpis server požádal (#1811) a která čeká: list se sám neotevřel nebo ho řemeslník zavřel. */
   signatureWaiting: 'Čeká na tvoje potvrzení.',
   openRoom: 'Otevřít místnost',
+  /** „Napíšu sám.“ je z návrhu (17b, 20a); nápověda pro čtečku je volba agenta k #184. */
+  writeMyself: 'Napíšu sám',
+  writeMyselfHint: 'Otevře místnost rovnou s psaním. Na kartu tím neodpovíš.',
   /** Co tah stihl zapsat, než ho řemeslník převzal (#1726); věty pod nadpisem posílá server. */
   done: 'V tahu se stihlo:',
   /** Odkaz na kartu k rozhodnutí, kterou tah založil (#1726); při víc kartách s pořadím. */
@@ -273,6 +276,13 @@ export const proposalTexts = {
     /** Zamítnutí systémem telefonu: přístup se neudělil, tlačítko vede do nastavení telefonu. */
     denied: ({ forms }: Assistant) => `Telefon oprávnění nedal, takže ${forms.dative} přístup zatím dát nemůžu. Povolit ho můžeš v nastavení telefonu.`,
     openSettings: 'Otevřít nastavení',
+  },
+  /** Zpráva z čísla, které je jen v kontaktech telefonu (#238); věta je stejná jako na serveru (`PhoneContactContent`). Schválil zakladatel 23. 12. 2026. */
+  phoneContact: {
+    sentence: (phone: string) => `Z čísla ${phone} mi přišla zpráva. Máš ho v kontaktech, ale mezi zákazníky ho neznám. Je to zákazník?`,
+    note: 'Zprávu zatím nikdo nečetl ani na ni neodpověděl. Když je to zákazník, založím s ním rozhovor i s tou zprávou. Soukromou zprávu smažu a další z toho čísla už nepřijmu.',
+    customer: 'Je to zákazník',
+    private: 'Je to soukromé',
   },
   weekendReminders: {
     sentence: 'Víkend máš v okně zpráv zakázaný. Platí to i pro připomínky termínů?',

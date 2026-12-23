@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\Exports\Archive\ExportArchive;
 use App\Domain\Exports\Parts\ExportPart;
+use App\Domain\Exports\Parts\Files\FilesPart;
 use App\Domain\Exports\Parts\RecordsFile;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Jobs\Job;
@@ -103,7 +104,7 @@ final readonly class MessagesPart implements ExportPart
             'member' => $member,
             'subject' => $message->subject,
             'body' => $message->body,
-            // TODO(#1622): až budou v exportu soubory, `file_ids` povedou na soubory v archivu.
+            // Kde je příloha v archivu, říká `files.json` ({@see FilesPart}).
             'file_ids' => $fileIds,
             // Odpovídá se jen na příchozí zprávu.
             'reply_to' => RecordsFile::address('inbound_messages', $message->reply_to_id),
@@ -117,12 +118,12 @@ final readonly class MessagesPart implements ExportPart
     /**
      * Zprávy dávky bez těch, které patří vymazanému člověku, a bez odpovědí na ně. Ptá se jen na místnosti, autory
      * a zakázky dávky, takže čas roste s počtem zpráv, ne s jeho druhou mocninou. Sloučené lidi řešit nemusí: sloučení
-     * přepíše autora i místnost na výsledného člověka.
+     * přepíše autora i místnost na výsledného člověka. Podle téhož pravidla vynechá přílohy i {@see FilesPart}.
      *
      * @param  Collection<int, RoomMessage>  $messages
      * @return Collection<int, RoomMessage>
      */
-    private static function withoutErased(Collection $messages): Collection
+    public static function withoutErased(Collection $messages): Collection
     {
         $inputs = RoomMessage::query()->whereIn('id', self::ids($messages, 'reply_to_id'))->get(['id', 'room_id', 'job_id', 'author_person_id'])->keyBy('id');
         $all = $messages->concat($inputs);

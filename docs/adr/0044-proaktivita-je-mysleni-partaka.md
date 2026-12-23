@@ -61,6 +61,8 @@ Vlastní text jde stejnou cestou jako odpověď v rozhovoru (ADR 0041): text pí
 
 **Dodatek 23. 12. 2026 (#231): nepotvrzený termín po lhůtě řídí dohoda o termínech.** Zakladatel 23. 12. 2026 k otázce, jestli má „Uvolnit, nebo ještě počkat?“ dál posílat pevný kód, doslova: „Bára sama podle dohody (Doporučeno)“. Uvolnění termínu (`ReleaseAppointment`) proto patří do oblasti `appointments`: s dohodou, která jednat dovolí, parťák termín po lhůtě uvolní a řekne to řemeslníkovi, jinak (zeptej se, žádná dohoda, zákazník „mluvím jen já“) se ho zeptá. Nová oblast ani nová výchozí dohoda nevznikla; výchozí dohoda o termínech (#1791) uvolnění povolí (zakladatel 23. 12. 2026: „Ano, uvolní sama a dá vědět (Doporučeno)“).
 
+**Dodatek 23. 12. 2026 (#1626): podklady pro účetní mají vlastní oblast `accountant_pack`, bez výchozí dohody.** Poslání měsíčního balíku účetní e-mailem je úkon, který řemeslník může dohodou povolit („Ve věcech o podkladech pro účetní jednej sama a dej vědět.“) i zakázat. Do oblasti zpráv (`messages`) nepatří: tu má nová firma povolenou a balík by odešel bez ptaní, zatímco zakladatel 25. 11. 2026 (#72) rozhodl „Pokaždé se zeptá (Doporučeno)“. Dohoda se čte pro účetní, které balík jde; zakáže-li jí dohoda sama psát, karta čeká na řemeslníka.
+
 ## Considered Options
 
 - Katalog pravidel jako data firmy (ADR 0032): zamítnuto zakladatelem, „místo 1000 % pravidel“ má asistent vyhodnocovat sám; pravidlo, které nejde říct větou mimo katalog, je formulář navíc.

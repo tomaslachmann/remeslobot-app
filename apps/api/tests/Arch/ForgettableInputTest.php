@@ -122,6 +122,8 @@ const TEXT_WITHOUT_PERSON = [
         'HandoverProtocols\RecordHandoverRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'HandoverProtocols\RecordHandoverRenderFailure' => ['exception'],
         'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'], 'Proposals\AnswerSignedProposal' => ['payloadHash'],
         'Quotes\RecordQuoteRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Quotes\RecordQuoteRenderFailure' => ['exception'],
+        // ID termínu s novým začátkem, u přeskočeného stálá věta z kódu; jména zákazníků v nich nejsou (#1611).
+        'Proposals\RecordAppointmentMoves' => ['moved', 'skipped'],
         'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef'], 'Rooms\Outbound\RefuseOutbound' => ['replyTo'],
         'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
     ],

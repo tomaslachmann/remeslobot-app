@@ -10,7 +10,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Tools\CalendarCollisions;
+use App\Domain\Assistant\Tools\CollidingMoves\CollidingMoves;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\InputTimes;
@@ -29,7 +29,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * a Bára ho zákazníkům nenabízí. Datum a čas určil model, nástroj ověří jen tvar a pořadí a převede je
  * v pásmu firmy. Důvod nástroj nezná a nikam se nezapisuje: zákazník vidí jen obsazený čas. Zapisuje se
  * rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele): je to čas řemeslníka a nic se neposílá
- * ven. Zrušení a oprava je `cancel_calendar_entry` (#1478), id záznamu nese výsledek zápisu. Domluvené termíny v tom čase se nepřesouvají, nástroj je vrátí modelu.
+ * ven. Zrušení a oprava je `cancel_calendar_entry` (#1478), id záznamu nese výsledek zápisu. Domluvené termíny v tom čase se
+ * samy nepřesouvají: nástroj je vrátí modelu a jejich přesun navrhne kartou ({@see CollidingMoves}, #1611).
  */
 final readonly class RecordBusyTimeTool implements TurnTool
 {
@@ -38,12 +39,12 @@ final readonly class RecordBusyTimeTool implements TurnTool
     private const string DESCRIPTION = 'Zapíše čas, který řemeslník řekl jako obsazený (např. „v pátek mám doktora“), aby ho Bára zákazníkům nenabízela. '
         .'Jeden den na jedno volání: den, a buď celý den, nebo čas od–do (HH:MM v pásmu firmy). Víc dní zapiš více voláními. '
         .'Důvod (doktor, rodina) nikam nepatří a nikdo ho neuvidí, ptát se na něj nemusíš. Když věta neřekne den nebo čas od–do a ne celý den, nejdřív se zeptej jen na to. '
-        .'Dlouhá nepřítomnost (dovolená, nemoc) není obsazeno. Nic se nepřesouvá ani neruší: když výsledek ukáže domluvené termíny v tom čase, řekni to řemeslníkovi. '
+        .'Dlouhá nepřítomnost (dovolená, nemoc) není obsazeno. '.CollidingMoves::GUIDE.' '
         .'Po zápisu řekni, co jsi zapsala.';
 
     public const string INVALID_TIMES = 'Čas obsazení se nezapsal. Pošli buď all_day true a časy null, nebo all_day false a from_time před to_time (HH:MM, konec dne je 24:00). Čas přes půlnoc zapiš dvěma voláními.';
 
-    public function __construct(private Actions $actions, private CalendarCollisions $collisions) {}
+    public function __construct(private Actions $actions, private CollidingMoves $moves) {}
 
     public function name(): string
     {
@@ -104,7 +105,9 @@ final readonly class RecordBusyTimeTool implements TurnTool
             return ToolOutcome::fromAction($result, 'Obsazený čas se nezapsal. '.(string) $result->reason);
         }
 
-        return ToolOutcome::fromAction($result, $this->text($run, $worker, $during, $timezone, $result->replayed, $result->data['busy_time_id'] ?? null));
+        $entryId = $result->data['busy_time_id'] ?? null;
+
+        return $this->moves->outcome($call, $run, $result, self::text($result->replayed, $entryId), $entryId, $during, $timezone);
     }
 
     /**
@@ -121,11 +124,10 @@ final readonly class RecordBusyTimeTool implements TurnTool
         return InputTimes::range($date, $input['from_time'] ?? null, $input['to_time'] ?? null, $timezone);
     }
 
-    private function text(ToolRun $run, string $worker, TimeRange $during, Timezone $timezone, bool $replayed, mixed $entryId): string
+    private static function text(bool $replayed, mixed $entryId): string
     {
         return ($replayed ? 'Obsazený čas už je zapsaný, nic nového se nezapsalo. ' : 'Obsazený čas je zapsaný. ')
             .'Zákazníkům se nenabízí a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.'
-            .TradesmanCalendar::entryIdSentence($entryId)
-            .$this->collisions->text($run, $worker, $during, $timezone);
+            .TradesmanCalendar::entryIdSentence($entryId);
     }
 }

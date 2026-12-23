@@ -11,6 +11,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CancelsCalendarEntries;
+use App\Domain\Assistant\Tools\CollidingMoves\CollidingMoves;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ListCalendarEntries\ListCalendarEntriesTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
@@ -44,7 +45,7 @@ final readonly class CancelCalendarEntryTool implements CancelsCalendarEntries
 
     public const string EXTERNAL = 'Tohle obsazení je z vnějšího kalendáře a tady se neruší. Řekni řemeslníkovi, ať ho změní nebo smaže v kalendáři, odkud pochází.';
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private CollidingMoves $moves) {}
 
     public function name(): string
     {
@@ -100,6 +101,7 @@ final readonly class CancelCalendarEntryTool implements CancelsCalendarEntries
             CalendarEntryKind::CANCELLED => 'Záznam je zrušený a ten čas už neblokuje. Řekni řemeslníkovi, co jsi zrušila, ale neslibuj, že se čas zákazníkům nabízí: '
                 .'blokovat ho mohou ještě jiné záznamy, pracovní doba nebo termíny. '
                 .'Pokud měl čas změnit, zapiš nový přes '.RecordBusyTimeTool::NAME.' nebo '.RecordAbsenceTool::NAME.'.'
+                .$this->moves->withdraw($run, $id)
                 .$this->stillBlocking($run, $id, $result->data),
             CalendarEntryKind::ALREADY_CANCELLED => 'Záznam už byl zrušený, nic se nezměnilo. Zbytek kalendáře si případně přečti znovu přes '.ListCalendarEntriesTool::NAME.'.',
             CalendarEntryKind::EXTERNAL => self::EXTERNAL,

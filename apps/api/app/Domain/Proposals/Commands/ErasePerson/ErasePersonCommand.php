@@ -131,7 +131,7 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
     /** @throws Rejection|ModelNotFoundException člověk je sloučený nebo vymazaný, nebo ve firmě není */
     private static function person(string $personId): Person
     {
-        return UnmergedPerson::find($personId);
+        return UnmergedPerson::find($personId)->loadMissing('identifiers');
     }
 
     /**

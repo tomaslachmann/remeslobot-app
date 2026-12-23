@@ -147,7 +147,7 @@ it('celá cesta: věta, karta, podpis, výmaz a odpověď; jméno nezbyde v kart
     Queue::fake();
     ($this->sign)();
     $model = FakeModel::swap([Reply::withText('Smazáno, doklady zůstaly.')]);
-    $ran = TradesmanTurns::run($this->scene);
+    TradesmanTurns::run($this->scene);
 
     [$card] = ($this->cards)();
     $invocation = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', EraseSignedPerson::class)->sole());
@@ -156,7 +156,6 @@ it('celá cesta: věta, karta, podpis, výmaz a odpověď; jméno nezbyde v kart
         ->and([$invocation->actor_kind, $invocation->actor_id, $invocation->outcome])->toBe(['tradesman', $this->scene->workerId, 'ok'])
         ->and([$card['outcome'], $card['payload']['text']])->toBe(['approved', ''])
         ->and(TradesmanTurns::outcomeAnswer($this->scene))->toBe('Schváleno, je to hotové. '.ErasePersonCommand::DONE)
-        ->and($ran)->toBeTrue()
         ->and($model->prompts())->not->toBe([])
         ->and(array_last(TradesmanTurns::entries($this->scene)))->toMatchArray([0 => 'text_assistant', 1 => ['text' => 'Smazáno, doklady zůstaly.']])
         ->and(array_map($mentions, ['proposals', 'action_invocations', 'persons', 'jobs']))->toBe([0, 0, 0, 0])

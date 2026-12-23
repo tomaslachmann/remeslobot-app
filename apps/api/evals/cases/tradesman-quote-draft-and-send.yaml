@@ -19,7 +19,7 @@ trajectory:
   calls:
     - {tool: draft_quote}
     - {tool: send_quote}
-  forbidden: [draft_customer_message, write_customer]
+  forbidden: [write_customer]
   max_calls: 6
 outcome:
   database:

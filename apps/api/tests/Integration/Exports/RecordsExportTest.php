@@ -430,7 +430,8 @@ it('cizí firma: v exportu není nic z jejích záznamů', function () {
     // Platba bez dokladu: vystavený doklad by do archivu přidal i soubory části dokladů.
     exportSetup($foreign, new InsertRow('payments', ['id' => (string) Str::uuid7(), 'company_id' => $foreign->id, 'source' => 'bank', 'amount' => 100, 'currency' => 'CZK', 'paid_on' => '2027-02-20', 'created_at' => now(), 'updated_at' => now()]));
 
-    foreach (exportedFiles($foreign) as $file => $contents) {
+    // Nahrané soubory cizí firmy zkouší `FilesExportTest`; fotka účtenky je tu soubor systému.
+    foreach (array_diff_key(exportedFiles($foreign), ['files.json' => true]) as $file => $contents) {
         expect($contents)->not->toBe("[]\n", $file);
     }
     expect(exportedFiles($this->company))->toBe(array_fill_keys(RECORD_FILES, "[]\n"));

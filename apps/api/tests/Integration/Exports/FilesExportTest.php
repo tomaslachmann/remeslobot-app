@@ -31,6 +31,7 @@ use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Quotes;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
@@ -81,7 +82,7 @@ function uploadedFile(Company $company, string $suffix, string $subject = 'compa
 /** Náklad z fotky účtenky `$file`. */
 function receiptCost(Company $company, string $file, ?string $job): void
 {
-    $result = CompanyActions::run($company, new RecordCost(CostOrigin::ReceiptPhoto, $file, $job, 'Hornbach', '2027-02-20', 123450, 'CZK', null, []), actor: Rules::tradesman($company));
+    $result = CompanyActions::run($company, new RecordCost(CostOrigin::ReceiptPhoto, $file, $job, 'Hornbach', '2027-02-20', 123450, 'CZK', null, []), actor: Actor::tradesman($company->id, Proposals::tradesman($company)));
     expect($result->ok())->toBeTrue((string) $result->reason);
 }
 

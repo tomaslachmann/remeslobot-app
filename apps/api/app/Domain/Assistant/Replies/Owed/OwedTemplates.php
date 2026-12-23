@@ -82,7 +82,7 @@ final readonly class OwedTemplates
     private function awaited(string $roomId, string $template, string $replyTo, ?string $turnId): bool
     {
         return ! $this->responses->respondedTo($roomId, $replyTo)
-            && ($this->templates->get($template)->repeatsWhileAwaitingAnswer() || ! $this->waiting->withholds($roomId, $template, $turnId));
+            && ($this->templates->get($template)->repeatsWhileAwaitingAnswer() || ! $this->waiting->withholds($roomId, $template, $turnId, $replyTo));
     }
 
     /**

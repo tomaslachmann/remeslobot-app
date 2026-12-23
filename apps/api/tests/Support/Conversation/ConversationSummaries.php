@@ -12,6 +12,7 @@ use App\Domain\Ai\Text;
 use App\Domain\Assistant\Modes\Tradesman\Summaries\ConversationSummaryComposer;
 use App\Domain\Conversation\Actions\KeepConversationSummary;
 use App\Domain\Conversation\Summaries\ConversationSummary;
+use App\Domain\People\ErasureLedger\ErasureLedger;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,7 @@ final class ConversationSummaries
     /** Uloží hotové shrnutí záznamů `$fromSeq` až `$toSeq` jako systém. */
     public static function keep(string $companyId, string $userId, int $fromSeq, int $toSeq, string $text = 'Řešili jste dlažbu.', ?int $previousToSeq = null): Result
     {
-        return UserContext::run($userId, fn () => app(Actions::class)->run(Actor::system($companyId), new KeepConversationSummary($userId, $fromSeq, $toSeq, $text, null, $previousToSeq)));
+        return UserContext::run($userId, fn () => app(Actions::class)->run(Actor::system($companyId), new KeepConversationSummary($userId, $fromSeq, $toSeq, $text, null, $previousToSeq, CompanyContext::run($companyId, ErasureLedger::count(...)))));
     }
 
     /** Uložené shrnutí rozhovoru uživatele, nebo `null`. */

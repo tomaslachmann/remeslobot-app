@@ -18,6 +18,8 @@ use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Memories\Actions\RememberMemory;
+use App\Domain\Papers\Actions\CreatePaper;
+use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\People\Actions\CreatePerson;
 use App\Domain\People\Actions\NamePerson;
@@ -62,7 +64,7 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
     $approved = [
         AddJobContact::class, AdvanceJobStatus::class, CreateJob::class, KeepEnquiryBrief::class, OpenEnquiry::class, OverrideJobStatus::class, RenameJob::class, SetJobSite::class,
         AddPersonIdentifier::class, CreatePerson::class, NamePerson::class, RecordPersonNameForms::class, RecordUnverifiedContact::class, RemovePersonIdentifier::class,
-        ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class,
+        ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class, CreatePaper::class, EditPaper::class,
     ];
     $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
 
@@ -94,6 +96,7 @@ const TEXT_WITHOUT_PERSON = [
         'Files\Internal\ReserveFile' => ['mime', 'subjectType', 'retentionClass'],
         'Jobs\CreateJob' => ['sourceChannel'], 'Jobs\OpenEnquiry' => ['sourceChannel'],
         'Notebook\AddNotebookEntry' => ['origin', 'repeat'], 'Notebook\ChangeNotebookEntryState' => ['state'],
+        'Papers\CreatePaper' => ['signers'], 'Papers\EditPaper' => ['signers'],
         'People\AddPersonIdentifier' => ['type'], 'People\CreatePerson' => ['roles'], 'People\RemovePersonIdentifier' => ['type'],
         'People\ResolveSender' => ['type'], 'People\SetPreferredChannel' => ['channel'],
         'Rooms\ReceiveMessage' => ['channel', 'provider'], 'Rooms\RecordDemoRoom' => ['channel'],

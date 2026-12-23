@@ -20,6 +20,7 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\Actions\KeepConversationSummary;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Summaries\ConversationSummary;
+use App\Domain\People\ErasureLedger\ErasureLedger;
 use App\Domain\SpendingCap\Degradations\ConversationSummary\ConversationSummaryDegradation;
 use App\Domain\SpendingCap\Degradations\Degradations;
 use App\Support\Tenancy\CompanyContext;
@@ -43,7 +44,7 @@ use Illuminate\Support\Facades\RateLimiter;
  *
  * TODO(#68): hledání v záznamech a kartách, ať si Bára přesnou hodnotu ze shrnutí dohledá podle `seq`.
  *
- * @phpstan-type SummaryDraft array{prompt: Prompt, fromSeq: int, toSeq: int, previousToSeq: int|null}
+ * @phpstan-type SummaryDraft array{prompt: Prompt, fromSeq: int, toSeq: int, previousToSeq: int|null, erasuresBefore: int}
  */
 final readonly class ConversationSummaryComposer
 {
@@ -126,7 +127,7 @@ final readonly class ConversationSummaryComposer
         }
         CompanyContext::run($companyId, fn () => UserContext::run($owner, fn () => $this->actions->run(
             Actor::system($companyId),
-            new KeepConversationSummary($owner, $draft['fromSeq'], $draft['toSeq'], $text, $reply->callId, $draft['previousToSeq']),
+            new KeepConversationSummary($owner, $draft['fromSeq'], $draft['toSeq'], $text, $reply->callId, $draft['previousToSeq'], $draft['erasuresBefore']),
         )));
     }
 
@@ -138,6 +139,8 @@ final readonly class ConversationSummaryComposer
      */
     private function draft(): ?array
     {
+        // První čtení: výmaz, který proběhne až po něm, uložení shrnutí odmítne.
+        $erasuresBefore = ErasureLedger::count();
         $current = ConversationSummary::current();
         $kept = $this->due($current?->to_seq) ? $this->window->nthLatest(self::KEPT_VERBATIM) : null;
         if ($kept === null) {
@@ -164,6 +167,7 @@ final readonly class ConversationSummaryComposer
             'fromSeq' => $current !== null && $slice->complete ? $current->from_seq : $picked[0]->seq,
             'toSeq' => $slice->lastSpoken ?? $picked[count($picked) - 1]->seq,
             'previousToSeq' => $current?->to_seq,
+            'erasuresBefore' => $erasuresBefore,
         ];
     }
 

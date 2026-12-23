@@ -43,7 +43,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Návrh „Spodní list · hlavička“: úchyt, nadpis 30 a zavření; rozhovor pod listem ztmavne. */
-export const SpodniList: Story = { name: 'Spodní list' };
+export const Default: Story = { name: 'Spodní list' };
 
 const styles = StyleSheet.create({
   screen: { flex: 1, gap: spacing.m },

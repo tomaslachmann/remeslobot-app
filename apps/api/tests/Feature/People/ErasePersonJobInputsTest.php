@@ -249,3 +249,26 @@ it('jiné odmítnutí než u vymazaného vstup nemění', function () {
     expect(Jobs::asTradesman($a, new RenameJob($job, '', 1))->outcome)->toBe(Outcome::Rejected)
         ->and(array_column(jobInvocations($a), 'input')[1])->toEqual(['jobId' => $job, 'title' => '', 'expectedVersion' => 1]);
 });
+
+it('poptávky z rozhovoru vymazaného i sloučeného nenesou název, ani odmítnutá nad denním stropem', function () {
+    [$a] = Companies::two();
+    $messages = ['from' => Rooms::sms($a, '+420777000222', 'Dobrý den.'), 'into' => Rooms::sms($a, '+420777000111', 'Dobrý den.'), 'other' => Rooms::sms($a, '+420777000333', 'Dobrý den.')];
+    $outcomes = [];
+    foreach ($messages as $who => $message) {
+        // Čtvrtá poptávka dne je nad stropem: nic nezaloží, název ve vstupu ale nese.
+        foreach (range(1, OpenEnquiry::PER_DAY + 1) as $number) {
+            $outcomes[$who][] = CompanyActions::run($a, new OpenEnquiry((string) $message->senderPersonId, "Koupelna Horák {$who} {$number}", 'sms', (string) $message->roomId, 'seed'))->outcome;
+        }
+    }
+    expect($outcomes)->toBe(array_fill_keys(array_keys($messages), [Outcome::Ok, Outcome::Ok, Outcome::Ok, Outcome::Rejected]));
+    People::merge($a, (string) $messages['from']->senderPersonId, (string) $messages['into']->senderPersonId);
+    $before = jobInvocations($a);
+
+    eraseForInputs($a, (string) $messages['into']->senderPersonId);
+
+    $titles = array_count_values(array_map(fn (array $invocation) => $invocation['input']['title'] === null ? 'redacted' : 'kept', jobInvocations($a)));
+    $kept = array_filter(jobInvocations($a), fn (array $invocation) => $invocation['input']['title'] !== null);
+    expect($titles)->toBe(['redacted' => 8, 'kept' => 4])
+        ->and(array_unique(array_column(array_column($kept, 'input'), 'customerPersonId')))->toBe([(string) $messages['other']->senderPersonId])
+        ->and(withoutPersonalFields(jobInvocations($a)))->toBe(withoutPersonalFields($before));
+});

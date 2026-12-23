@@ -38,6 +38,13 @@ const timeInParts: ProposalOf<'question'> = {
   },
 };
 
+/** Čas řekl řemeslník, ale cestu na něj podle výpočtu nestihne: karta jen upozorní (#143). */
+const timeMissesTravel: ProposalOf<'question'> = {
+  ...time,
+  id: 'p-time-travel',
+  payload: { kind: 'appointment_time', appointment_id: 'a-3', version: 4, parts: [{ starts_at: '2026-11-12T14:00:00+01:00', ends_at: '2026-11-12T14:30:00+01:00' }], held_parts: heldParts, misses_travel: true },
+};
+
 /** Podržený termín byl mezitím smazaný: výpis ho nepošle, nový čas zůstane vidět. */
 const timeHeldGone: ProposalOf<'question'> = { ...time, id: 'p-time-gone', appointments: [] };
 
@@ -62,6 +69,9 @@ export const Contents: Story = {
       </StorySection>
       <StorySection title="Práce na víc částí" layout="column">
         <Shown proposal={timeInParts} />
+      </StorySection>
+      <StorySection title="Čas od řemeslníka, cesta nevychází" layout="column">
+        <Shown proposal={timeMissesTravel} />
       </StorySection>
       <StorySection title="Podržený termín mezitím smazaný" layout="column">
         <Shown proposal={timeHeldGone} />

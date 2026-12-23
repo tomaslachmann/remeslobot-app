@@ -52,6 +52,19 @@ final readonly class Answer
     }
 
     /**
+     * Jeho vlastní slova u odpovědi `$answer`: co napsal do karty, nebo věta z rozhovoru, podle které Bára volbu
+     * vybrala ({@see self::SAID}). Ťuknutí na volbu slova nemá.
+     *
+     * @param  array<string, mixed>  $answer
+     */
+    public static function ownWords(array $answer): ?string
+    {
+        $words = $answer['text'] ?? $answer[self::SAID] ?? null;
+
+        return is_string($words) ? $words : null;
+    }
+
+    /**
      * Vlastní slova, která do karty sám napsal (pole `text` bez jeho zpráv z rozhovoru), nebo `null`: vybraná možnost
      * ani odpověď zapsaná v rozhovoru jeho nová zpráva nejsou (#1828, ADR 0049 zásada 5).
      *

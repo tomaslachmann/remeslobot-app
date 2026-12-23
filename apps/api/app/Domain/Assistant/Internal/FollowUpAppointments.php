@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ConfirmsOfferedTime;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Time\TimeRange;
@@ -53,6 +54,12 @@ final readonly class FollowUpAppointments
         return count($ids) === 1
             ? Appointment::query()->whereKey($ids[0])->where('state', AppointmentState::AwaitingTradesman->value)->first()
             : null;
+    }
+
+    /** Vlastní slova řemeslníka v odpovědi na kartu, ke které tah patří ({@see Answer::ownWords()}); `null` po ťuknutí na volbu. */
+    public function tradesmanWords(AssistantTurn $turn): ?string
+    {
+        return Answer::ownWords($this->card($turn)->answer ?? []);
     }
 
     /**

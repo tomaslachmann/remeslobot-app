@@ -26,4 +26,4 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Nadpisy, text, odkaz a vodorovně posuvná tabulka v tokenech písma a barev. */
-export const Dokument: Story = {};
+export const FullDocument: Story = { name: 'Dokument' };

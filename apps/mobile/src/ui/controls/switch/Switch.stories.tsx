@@ -14,7 +14,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Zapnutý, vypnutý a vypnutý prvek; spodní jde přepnout ťuknutím na řádek i na přepínač. */
-export const Stavy: Story = { render: () => <States /> };
+export const AllStates: Story = { name: 'Stavy', render: () => <States /> };
 
 function States() {
   const [on, setOn] = useState(true);

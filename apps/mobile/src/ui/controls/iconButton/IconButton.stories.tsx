@@ -15,7 +15,8 @@ const kinds = Object.keys(iconButtonKinds) as IconButtonKindName[];
 const noop = () => undefined;
 
 /** Mikrofon 52, nahrávání 52 (Žár se čtvercem), zpět 44 a zavřít 44; pod tím stisk a vypnuté. */
-export const Druhy: Story = {
+export const Kinds: Story = {
+  name: 'Druhy',
   render: () => (
     <StoryPage>
       <StorySection title="Ikonová · mikrofon 52, nahrávání 52, zpět 44, zavřít 44">

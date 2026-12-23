@@ -6,10 +6,12 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\ExpectsVersion;
-use App\Domain\Actions\ForgettableInput;
+use App\Domain\Actions\ForgetsRefusedInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Contacts\Access\ContactsAccessRequired;
+use App\Domain\Contacts\Access\ContactsPermission;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
 use App\Domain\Contacts\Events\ContactsChanged;
@@ -22,7 +24,7 @@ use Illuminate\Support\Str;
  * TODO(#238): po výpadku mezi dávkami hlásí stav `all`, i když je na serveru jen část seznamu, a číslo ze zbytku není
  * soukromé, dokud telefon seznam nepošle celý znovu. Poslední dávku by musel označit telefon (nové pole kontraktu).
  */
-final readonly class SyncContacts implements CustomerNever, ExpectsVersion, ForgettableInput, FreeForUser
+final readonly class SyncContacts implements CustomerNever, ExpectsVersion, ForgetsRefusedInput, FreeForUser
 {
     public const array ACCESS = ['all', 'limited', 'none'];
 
@@ -58,6 +60,10 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
         $state = Contacts::state($userId)->first();
         if (($state->version ?? 0) !== $this->expectedVersion) {
             throw new ConflictException('Zastaralá verze synchronizace kontaktů.');
+        }
+        // Až po verzi: dávka rozběhnutá před odebráním dostane 409 a telefon si přístup přečte znovu. `none` jen maže, projde vždy.
+        if ($this->access !== 'none' && ! app(ContactsPermission::class)->granted($userId)) {
+            throw ContactsAccessRequired::rejection();
         }
         $companyId = $context->companyId();
         if ($this->access === 'none') {

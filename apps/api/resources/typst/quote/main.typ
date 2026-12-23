@@ -7,9 +7,8 @@
 #import "parts/page.typ": document-page
 #import "parts/head.typ": document-head
 #import "parts/parties.typ": parties, party
+#import "parts/printable.typ": data
 #import "parts/items.typ": items-table
-
-#let data = json("data.json")
 
 #let columns = if data.vat_payer {
   (

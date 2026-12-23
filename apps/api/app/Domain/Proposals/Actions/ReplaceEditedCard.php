@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Proposals\CardLines\CardLineEditor;
@@ -18,12 +19,17 @@ use App\Domain\Proposals\Withdrawals\WithdrawalReasons;
  * druhu na stejném subjektu; obsah nahradit dovolí úprava položek, ne druh karty, proto bez {@see SupersedeProposal}.
  * Stahuje parťák za řemeslníka (stáhnout návrh smí jen parťák).
  */
-final readonly class ReplaceEditedCard implements Action, Free
+final readonly class ReplaceEditedCard implements Action, Free, PersonalInput
 {
     /**
      * @param  array{reason: string, facts: array<string, mixed>}  $withdrawal  důvod bez uživatele, toho doplní aktér akce
      */
     public function __construct(public string $predecessorId, public array $withdrawal, public ?RaiseProposal $replacement = null) {}
+
+    public static function personalInput(): array
+    {
+        return ['withdrawal', 'replacement'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

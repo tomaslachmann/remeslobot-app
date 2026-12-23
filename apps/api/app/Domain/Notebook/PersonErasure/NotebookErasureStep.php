@@ -6,6 +6,7 @@ use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Notebook\Reminders\SendReminders;
@@ -24,13 +25,16 @@ use Illuminate\Database\Eloquent\Builder;
  * takže během výmazu žádný nepřibude. Zakázky krok nezamyká: stačí zámek člověka, který výmaz drží.
  *
  * Seznam i text zmizí i ze vstupu příkazu {@see AddNotebookEntry} (#1570); `jobId` ve vstupu a `entry_id` ve výsledku
- * zůstanou a drží vazbu záznamu na zakázku, kterou nic nemění.
+ * zůstanou a drží vazbu záznamu na zakázku, kterou nic nemění. U zakázky, která mezitím přešla na jiného zákazníka,
+ * zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}); záznam sám patří zakázce nového zákazníka a zůstane.
  *
  * Odeslanou připomínku záznamu (`notice` nad subjektem `notebook_entry`, {@see SendReminders}) s textem záznamu vyprázdní
  * krok návrhů, i když záznam smazal tento krok dřív (`NotebookEntrySubject::idsOfPersons()`).
  */
 final readonly class NotebookErasureStep implements ErasureStep, LocksBeforeErasure
 {
+    public function __construct(private JobTenures $tenures) {}
+
     public function name(): string
     {
         return 'notebook';
@@ -45,7 +49,9 @@ final readonly class NotebookErasureStep implements ErasureStep, LocksBeforeEras
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
         self::entries($personIds)->delete();
-        InvocationInput::redact($context, AddNotebookEntry::class, ['jobId' => array_values(self::jobs($personIds)->orderBy('id')->get(['id'])->map(fn (Job $job): string => $job->id)->all())]);
+        foreach ($this->tenures->ofPersons($personIds) as $tenure) {
+            InvocationInput::redact($context, AddNotebookEntry::class, ['jobId' => $tenure->jobIds], during: $tenure->period);
+        }
     }
 
     /**
@@ -54,15 +60,6 @@ final readonly class NotebookErasureStep implements ErasureStep, LocksBeforeEras
      */
     private static function entries(array $personIds): Builder
     {
-        return NotebookEntry::query()->whereIn('job_id', self::jobs($personIds)->select('id'));
-    }
-
-    /**
-     * @param  list<string>  $personIds
-     * @return Builder<Job>
-     */
-    private static function jobs(array $personIds): Builder
-    {
-        return Job::query()->whereIn('customer_person_id', $personIds);
+        return NotebookEntry::query()->whereIn('job_id', Job::query()->whereIn('customer_person_id', $personIds)->select('id'));
     }
 }

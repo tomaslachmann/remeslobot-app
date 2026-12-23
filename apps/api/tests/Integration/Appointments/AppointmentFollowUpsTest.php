@@ -123,13 +123,15 @@ it('přesun, kterému lhůtu ukončí začátek původního termínu: uvolní se
     Appointments::timers();
     expect($scene->load($moved)->state)->toBe(AppointmentState::AwaitingCustomer);
 
+    // Jediný běh časovače: lhůta už uplynula začátkem původního termínu, nový ještě nezačal. Uvolní se hned,
+    // bez mezikroku s otázkou, na kterou by nešlo odpovědět.
     $this->travelTo(Appointments::at('2026-11-11 09:00'));
-    Appointments::timers();
     Appointments::timers();
     runAppointmentConsumers();
     runAppointmentConsumers();
 
     expect($scene->load($moved)->state)->toBe(AppointmentState::Released)
+        ->and($scene->events('appointment.unconfirmed'))->toBe([])
         ->and($scene->load($moved)->end_reason?->value)->toBe('unconfirmed')
         ->and($scene->load($original)->state)->toBe(AppointmentState::Agreed)
         ->and($scene->proposals('question'))->toBe([])

@@ -109,14 +109,15 @@ final readonly class PaperContent
      */
     private static function block(mixed $block, int $position, array $known): array
     {
+        // Neznámé ID napřed: blok beze změny může přijít jen jako `id` a důvod o tvaru by volajícího zmátl.
+        $id = is_array($block) ? $block['id'] ?? null : null;
+        if ($id !== null && ! in_array($id, $known, true)) {
+            throw new Rejection('unknown_paper_block', "Blok {$position} má ID, které předchozí verze dokumentu nezná. Nový blok pošli bez ID.", ['position' => $position]);
+        }
         $type = is_array($block) ? $block['type'] ?? null : null;
         $slots = is_array($block) ? $block['slots'] ?? null : null;
         if (! is_array($block) || ! is_string($type) || ! is_array($slots) || array_diff(array_keys($block), ['id', 'type', 'slots']) !== []) {
             throw PaperBlockTypes::invalid($position, 'blok má jen `type`, `slots` a případně `id`');
-        }
-        $id = $block['id'] ?? null;
-        if ($id !== null && ! in_array($id, $known, true)) {
-            throw new Rejection('unknown_paper_block', "Blok {$position} má ID, které předchozí verze dokumentu nezná. Nový blok pošli bez ID.", ['position' => $position]);
         }
         /** @var array<string, mixed> $slots Klíče mimo schéma odmítne druh bloku. */
         $slots = $block['slots'];

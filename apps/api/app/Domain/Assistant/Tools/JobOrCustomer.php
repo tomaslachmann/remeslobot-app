@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobLookup;
 use App\Domain\People\Person;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Společný první krok nástrojů dokladu z věty řemeslníka (faktura `propose_invoice` #1506, nabídka `draft_quote` #1529):
@@ -43,6 +44,23 @@ final class JobOrCustomer
         [$person, $candidates] = PersonTargets::certain($call, self::CANDIDATES);
 
         return $person ?? PersonTargets::unresolved($tool, $candidates, $afterCandidates);
+    }
+
+    /**
+     * Zákazník, kterého určí {@see of()}: zákazník zakázky z `job_id`, jinak jistý člověk; `null`, když volání neurčí
+     * nikoho. Pro {@see TurnTool::person()} nástroje, jehož akce se týká zákazníka i bez zakázky (dokument #2286): brána
+     * tak rozhodne pro téhož zákazníka, kterého pak akce ověří. Jen pro nástroje mimo režim zákazníka.
+     */
+    public static function customerOf(ToolCall $call, AssistantTurn $turn): ?string
+    {
+        return CompanyContext::run($turn->companyId, function () use ($call, $turn): ?string {
+            $target = self::of($call, $turn, $call->name, '', '');
+            if ($target instanceof ToolOutcome) {
+                return null;
+            }
+
+            return $target instanceof Job ? $target->customer_person_id : $target->id;
+        });
     }
 
     /**

@@ -120,6 +120,7 @@ const TEXT_WITHOUT_PERSON = [
         'Rooms\Outbound\QueueMessage' => ['channel', 'sendWindow', 'template', 'topic', 'linkKind'], 'Rooms\Outbound\RecordDispatch' => ['provider', 'reason'],
         // Důvod skládá kód ze stálých vět a názvu kanálu.
         'Rooms\Outbound\RefuseOutbound' => ['code', 'reason'],
+        'Rooms\Outbound\TemplateWordings\SetTemplateWording' => ['template'],
         'Rules\AgreeRule' => ['kind', 'scopeType', 'origin'], 'Steps\RecordStep' => ['deferredCommand'],
         'Subscriptions\RecordFailedPayment' => ['gateway'], 'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
     ],
@@ -132,6 +133,7 @@ const TEXT_WITHOUT_PERSON = [
         'Files\Internal\RecordScan' => ['signature'], 'Files\Internal\ReserveFile' => ['sha256'],
         'HandoverProtocols\EditHandoverProtocol' => ['photoFileIds'],
         'HandoverProtocols\RecordHandoverRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'HandoverProtocols\RecordHandoverRenderFailure' => ['exception'],
+        'Papers\RecordPaperRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Papers\RecordPaperRenderFailure' => ['exception'],
         'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'],
         'Proposals\RaiseProposal' => ['idempotencyKey', 'agentVersion'],
         'Quotes\RecordQuoteRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Quotes\RecordQuoteRenderFailure' => ['exception'],
@@ -160,7 +162,8 @@ const TEXT_WITHOUT_PERSON = [
         'PriceList\AddPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\ChangePriceListItemPrice' => ['approvedMessage'],
         'PriceList\ConfirmPriceListItem' => ['vatCode', 'approvedMessage'], 'PriceList\ConfirmPriceListItems' => ['items', 'approvedMessage'],
         'PriceList\CorrectPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\EditConfirmedPriceListItem' => ['name', 'unit', 'vatCode', 'approvedMessage'],
-        'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rules\AdoptRuleTemplates' => ['trade'], 'Subscriptions\SetOverageCap' => ['approvedMessage'],
+        // Znění šablony pro všechny zákazníky firmy (#56): hodnoty o zákazníkovi dosazuje kód až při odeslání, ve znění nejsou.
+        'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rooms\Outbound\TemplateWordings\SetTemplateWording' => ['text'], 'Rules\AdoptRuleTemplates' => ['trade'], 'Subscriptions\SetOverageCap' => ['approvedMessage'],
         'Subscriptions\ChooseBillingPeriod' => ['billingPeriod'], 'Subscriptions\StartSubscription' => ['plan', 'billingPeriod'],
         // Smyšlený zákazník ukázky.
         'Rooms\RecordDemoRoom' => ['body'],

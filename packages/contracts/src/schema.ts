@@ -1633,6 +1633,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/papers/{paper}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * PDF dokumentu (#2286): uložený soubor poslední verze
+         * @description Čte ho uživatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.
+         *     PDF se připravuje na pozadí po založení a po každé úpravě. Než je hotové, vrací 404 stejně jako zahozený dokument
+         *     nebo dokument, který ve firmě není.
+         */
+        get: operations["companies.papers.pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/people/{person}/room": {
         parameters: {
             query?: never;
@@ -2370,7 +2392,7 @@ export interface components {
          * @description Jména odložených příkazů karty schválení (`payload.command.type`). Výčet je otevřený: novější server může poslat i jiný příkaz a aplikace pak ukáže jen větu návrhu.
          * @enum {string}
          */
-        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "settle_invoice_reminder" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "sign_out_device" | "delete_account" | "restore_account" | "decline_access" | "grant_access" | "resolve_phone_contact" | "set_overage_cap" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "send_accountant_pack" | "adopt_rule_templates";
+        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "settle_invoice_reminder" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "set_template_wording" | "sign_out_device" | "delete_account" | "restore_account" | "decline_access" | "grant_access" | "resolve_phone_contact" | "set_overage_cap" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "send_accountant_pack" | "adopt_rule_templates";
         /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
@@ -7323,6 +7345,40 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "companies.papers.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                paper: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    "Transfer-Encoding": "chunked";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "companies.people.room.open": {

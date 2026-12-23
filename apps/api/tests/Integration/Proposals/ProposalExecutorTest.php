@@ -7,6 +7,7 @@ use App\Domain\Actions\Outcome;
 use App\Domain\Actions\SignatureVerifier;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalSignature;
@@ -176,6 +177,18 @@ it('schválená odpověď zákazníkovi jde za parťáka do místnosti návrhu s
         ->and(array_column(proposalSteps($a), 'kind'))->toBe(['proposed', 'did'])
         ->and(proposalSteps($a)[1]['deferred_command'])->toBe('customer_reply');
 })->with(InitiatedBy::cases());
+
+it('karta bez tahu s napsaným textem: původ `tradesman` nedokládá, odejde jako assistant (#1281)', function () {
+    [$a] = Companies::two();
+    $room = Proposals::room($a);
+    $input = ['initiated_by' => InitiatedBy::Tradesman->value, 'reply' => ['text' => 'Můžu v pátek.'], 'reply_to_input_id' => null];
+    $approval = Proposals::id(Proposals::send($a, new RaiseProposal('approval', 'room', $room, ['text' => 'Poslat?', 'command' => ['type' => 'customer_reply', 'input' => $input]], 'bez-tahu')));
+    Proposals::answer($a, Proposals::tradesman($a), $approval, ['decision' => 'approve']);
+
+    runProposalExecutor();
+
+    expect(array_map(fn (array $sent) => $sent['message']->initiatedBy, RecordingOutbound::$sent))->toBe([InitiatedBy::Assistant]);
+});
 
 it('schválená odpověď na vzkaz z hovoru jde SMS na číslo volajícího, ne kanálem hovoru (ADR 0036)', function () {
     [$a] = Companies::two();

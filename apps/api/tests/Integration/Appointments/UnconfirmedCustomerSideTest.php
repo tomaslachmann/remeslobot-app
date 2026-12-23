@@ -48,7 +48,7 @@ use Tests\Support\Rules;
  * |---|---|---|
  * | čeká, lhůta běží | „nejpozději v úterý …“ | |
  * | „zeptej se“: čeká i po lhůtě | bez lhůty | |
- * | řemeslník počká | nová lhůta | |
+ * | řemeslník počká | nová lhůta, nejpozději 18:00 den před termínem | |
  * | uvolnila Bára podle dohody | chybělo potvrzení | odejde jednou, časy v řádku zprávy |
  * | uvolnil systém po prodloužené lhůtě | chybělo potvrzení | odejde |
  * | po lhůtě uvolnil řemeslník | chybělo potvrzení | odmítnutá |
@@ -161,6 +161,20 @@ it('portál řekne, dokdy termín potvrdit; po lhůtě ji nejmenuje a po „Ješ
 
     Appointments::ok($scene->extend($scene->tradesman(), $id));
     appointmentPortal($scene)->assertSee('Potvrďte ho prosím nejpozději ve středu 11. listopadu ve 12:00, nebo vyberte jiný čas.');
+});
+
+it('po „Ještě počkat“ u zítřejšího termínu portál řekne 18:00 den předem a termín se v tu dobu uvolní', function () {
+    $scene = Appointments::scene();
+    GrantedAreas::install();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 08:00'));
+    deadlineAt('2026-11-10 12:01');
+    Appointments::ok($scene->extend($scene->tradesman(), $id));
+    appointmentPortal($scene)->assertSee('Potvrďte ho prosím nejpozději v úterý 10. listopadu v 18:00, nebo vyberte jiný čas.');
+
+    deadlineAt('2026-11-10 18:00');
+
+    expect($scene->load($id))->state->toBe(AppointmentState::Released)->end_reason->toBe(EndReason::Unconfirmed);
+    appointmentPortal($scene)->assertSee(['Termín se uvolnil', 'protože jsme včas nedostali vaše potvrzení']);
 });
 
 it('portál po uvolnění řekne, že chybělo potvrzení, ať termín uvolnil kdokoli', function (Closure $release) {

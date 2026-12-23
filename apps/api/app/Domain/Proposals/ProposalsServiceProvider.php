@@ -4,6 +4,7 @@ namespace App\Domain\Proposals;
 
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Memories\MemoriesServiceProvider;
+use App\Domain\People\PeopleServiceProvider;
 use App\Domain\Proposals\CardLines\CardLineEditors;
 use App\Domain\Proposals\CardLines\Invoice\InvoiceCardLines;
 use App\Domain\Proposals\CardLines\Quote\QuoteCardLines;
@@ -78,6 +79,7 @@ use App\Domain\Proposals\FollowUps\FollowUp;
 use App\Domain\Proposals\FollowUps\FollowUps;
 use App\Domain\Proposals\FollowUps\Reminder\RemindOnce;
 use App\Domain\Proposals\Internal\FollowUpCommand;
+use App\Domain\Proposals\PersonErasure\ProposalsErasureStep;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\Export\ExportSubject;
@@ -152,6 +154,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([WrittenReply::class, TemplateReply::class, OwnTextReply::class, EndedTimeNoticeReply::class], self::REPLY_CONTENTS);
 
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
+        $this->app->tag([ProposalsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
 
         // Úprava položek z karty: faktura (#1490), nabídka (#1536).
         $this->app->tag([InvoiceCardLines::class, QuoteCardLines::class], CardLineEditors::TAG);

@@ -42,7 +42,8 @@ use Carbon\CarbonImmutable;
  * Musí běžet mimo `UserContext` jednoho člena, jako v exekutoru schválených karet: krok kontaktů prochází všechny členy
  * firmy a na data kolegy by nedosáhl, takže by skončil výjimkou a nevymazalo by se nic.
  *
- * TODO(#296): krok návrhů (díl C). Do té doby akci nic nevolá.
+ * Návrhy člověka stáhne a vyprázdní krok návrhů (`ProposalsErasureStep`, díl C). Akci zatím nic nevolá: kartu výmazu
+ * přidá #1568.
  */
 final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {

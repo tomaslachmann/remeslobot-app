@@ -32,6 +32,7 @@ test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného sezna
     expect($forgettable)->toEqualCanonicalizing($approved);
 });
 
-arch('vstup příkazu vyprazdňuje jen modul paměti')
+// Krok výmazu návrhů (#296 díl C) vyprazdňuje vstup `RaiseProposal` karet vymazaného člověka.
+arch('vstup příkazu vyprazdňuje jen modul paměti, kontaktů a krok výmazu návrhů')
     ->expect(InvocationInput::class)
-    ->toOnlyBeUsedIn(['App\Domain\Memories', 'App\Domain\Contacts', 'Tests']);
+    ->toOnlyBeUsedIn(['App\Domain\Memories', 'App\Domain\Contacts', 'App\Domain\Proposals\PersonErasure', 'Tests']);

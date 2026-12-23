@@ -48,6 +48,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $rule_version_id verze dohody, podle které krok z myšlení vznikl (#1219)
  * @property string|null $rule_subject_type subjekt složky, ve které Bára tu dohodu viděla ({@see self::citedIn()})
  * @property string|null $rule_subject_id
+ * @property CarbonImmutable|null $erased_at obsah vyprázdnil výmaz člověka ({@see PersonErasure\ProposalsErasureStep}); takový návrh se už neprovádí
  * @property int $version
  */
 final class Proposal extends Model
@@ -139,6 +140,7 @@ final class Proposal extends Model
             'cancel_offered_at' => 'immutable_datetime',
             'withdrawn_at' => 'immutable_datetime',
             'settled_at' => 'immutable_datetime',
+            'erased_at' => 'immutable_datetime',
             'follow_up_failures' => 'integer',
             'version' => 'integer',
         ];

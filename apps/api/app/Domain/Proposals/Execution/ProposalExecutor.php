@@ -21,6 +21,7 @@ use App\Domain\Proposals\Events\ProposalCommandStepExecuted;
 use App\Domain\Proposals\Events\ProposalRaised;
 use App\Domain\Proposals\Events\ProposalWithdrawn;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ProposalTypes;
@@ -91,6 +92,13 @@ final readonly class ProposalExecutor implements Consumer
     /** Vyřídí odpověď od kroku `$step` příkazu (u příkazu bez kroků jediného). */
     private function answered(Proposal $proposal, int $step): void
     {
+        // Obsah vyprázdnil výmaz člověka (#296): co se mělo provést, už návrh neříká. Neprovede se nic a návrh se vyřídí
+        // jako neprovedený; kroky příkazu provedené dřív platí. Kartu, která výmaz sama spustila, exekutor četl dřív.
+        if ($proposal->erased_at !== null) {
+            $this->settle($proposal, new Settlement(SettlementOutcome::Failed));
+
+            return;
+        }
         try {
             $settlement = $this->types->get($proposal->type)->settle($proposal);
         } catch (Rejection $rejection) {

@@ -7,6 +7,7 @@ use App\Domain\Assistant\Context\Dossier\DossierAgreements;
 use App\Domain\Assistant\Context\Dossier\DossierDecisions;
 use App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQuestions\AnsweredCustomerQuestions;
 use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
+use App\Domain\Assistant\Context\Dossier\Observations\ApprovedInRow\ApprovedInRow;
 use App\Domain\Assistant\Context\Dossier\Observations\CardResults\CardResults;
 use App\Domain\Assistant\Context\Dossier\Observations\DeclinedOffers\DeclinedOffers;
 use App\Domain\Assistant\Context\Dossier\Observations\JobBriefEdits\JobBriefEdits;
@@ -123,7 +124,7 @@ final class WatcherServiceProvider extends ServiceProvider
         $this->app->tag([AppointmentItems::class, EndedVisitItems::class, ProposalItems::class, ResendItems::class, UndeliveredItems::class, CompanyJobItems::class, CompanyAppointmentItems::class, DecisionsSinceBriefing::class, DoneToday::class, AbsenceItems::class, AbsenceHappenings::class, UnansweredVisitQuestions::class, DocumentItems::class, QuoteItems::class, FinishedJobItems::class, NotebookItems::class, MissingAccessItems::class, UndocumentedCostItems::class, UndecidedReceiptItems::class], AssistantServiceProvider::OPEN_ITEMS);
         DossierSubjects::bind($this->app, AssistantServiceProvider::DOSSIER_SUBJECTS);
         OpenItems::bind($this->app, AssistantServiceProvider::OPEN_ITEMS);
-        $this->app->tag([CardResults::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, JobBriefEdits::class, QuoteChanges::class, DeclinedOffers::class, SaidPrices::class], self::OBSERVATIONS);
+        $this->app->tag([CardResults::class, ApprovedInRow::class, AnsweredCustomerQuestions::class, AppointmentChanges::class, JobBriefEdits::class, QuoteChanges::class, DeclinedOffers::class, SaidPrices::class], self::OBSERVATIONS);
         Observations::bind($this->app, self::OBSERVATIONS);
         $this->app->bind(DossierDecisions::class, StoredDossierDecisions::class);
         // Deník: proč se Bára ozvala a neozvala (#197).

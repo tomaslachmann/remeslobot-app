@@ -9,12 +9,12 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Undelivered\UndeliveredItems;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ReplyCustomer\Unsent\UnsentReplyNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
-use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
@@ -79,7 +79,8 @@ use Tests\Support\Rules;
  * | řemeslník ve 21:00: `resend` s odkazem, který není jeho zprávou z tohoto tahu | pokyn nedoložený, původ `assistant`: karta z téhož znění, nic neodejde (návrh #2064 díl 2) |
  * | Hlídač: `write_customer` s `resend` (ID ze složky) a `channel` email, dohoda „sama a dej vědět“ | tatáž zpráva e-mailem beze změny znění (text z volání se nebere), bez kontroly tvrzení, s jejím tématem; řemeslník dostane oznámení |
  * | nedoručená začínala oznámením AI | znovu se zařadí text bez něj; o oznámení v e-mailu rozhodne převzetí jednou |
- * | dohoda o zprávách „zeptej se“ / zákaz kontaktu | odmítnuto (`ASK_FIRST` / zákaz), nic neodejde |
+ * | dohoda o zprávách „zeptej se“ | totéž znění čeká na souhlas řemeslníka s vybraným kanálem, nic neodejde (#1281 A4) |
+ * | zákaz kontaktu | odmítnuto, nic neodejde ani se nepředloží |
  * | druhé `resend` téže zprávy (opakování čeká), opakování nedošlo ani e-mailem | odmítnuto, tatáž zpráva jinudy nejvýš jednou |
  * | zpráva doručená, neznámá, psaná řemeslníkem, s odkazem, týmž kanálem, bez kanálu | odmítnuto s důvodem, nic neodejde |
  *
@@ -409,22 +410,31 @@ it('nedoručená začínala oznámením AI: znovu se zařadí text bez něj, e-m
         ->and(undeliveredOwn($company, $customer['room'])[0]->body)->toBe("{$opening} Připomínám nabídku na podlahu.");
 });
 
-it('co smí sama, řídí dohoda a pojistky: „zeptej se“ i zákaz kontaktu odmítnou, nic neodejde', function (?string $level, bool $refused, string $text) {
-    [$company, $customer] = undeliveredShop(level: $level);
+it('zákaz kontaktu nedoručenou zprávu znovu nepustí ani nepředloží', function () {
+    [$company, $customer] = undeliveredShop();
     $failed = undeliveredMessage($company, $customer['room']);
-    if ($refused) {
-        CompanyActions::run($company, new SetContactRefusal($customer['person'], true));
-    }
+    CompanyActions::run($company, new SetContactRefusal($customer['person'], true));
 
     $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed), ReplyTurns::silent()]);
 
-    expect(ReplyTurns::results($model)[0])->toBe([$text, true])
+    expect(ReplyTurns::results($model)[0])->toBe([TemplateGuards::REFUSED, true])
         ->and(undeliveredOwn($company, $customer['room']))->toBe([])
         ->and(Outbound::proposals($company))->toBe([]);
-})->with([
-    'dohoda „zeptej se“' => ['ask', false, OwnTextAgreement::ASK_FIRST],
-    'zákaz kontaktu' => [null, true, TemplateGuards::REFUSED],
-]);
+});
+
+it('dohoda „zeptej se“: nedoručená zpráva čeká beze změny znění na souhlas řemeslníka, s kanálem z volání', function () {
+    [$company, $customer] = undeliveredShop(level: 'ask');
+    $failed = undeliveredMessage($company, $customer['room']);
+
+    $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed), Reply::withText('Čeká to na něj.')]);
+    [$card] = Outbound::proposals($company);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(WatcherWriting::PENDING)
+        ->and(undeliveredChecks($model))->toBe(0)
+        ->and(undeliveredOwn($company, $customer['room']))->toBe([])
+        ->and($card->payload['command']['input'])->toMatchArray(['channel' => 'email', 'initiated_by' => InitiatedBy::Assistant->value])
+        ->and($card->payload['command']['input']['reply']['text'])->toBe('Připomínám nabídku na podlahu.');
+});
 
 it('tatáž zpráva jinudy nejvýš jednou: druhé resend odmítne, i když opakování e-mailem nedošlo', function () {
     [$company, $customer] = undeliveredShop();

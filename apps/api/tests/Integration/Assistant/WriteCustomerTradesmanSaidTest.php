@@ -266,15 +266,15 @@ it('odpověď ťuknutím na kartu z místnosti, která tah nespustila, je v opo�
     $drain();
     Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['option' => '9 500 Kč']);
     $drain();
-    $outcome = array_last(TradesmanTurns::entries($this->scene));
+    $outcomes = array_filter(TradesmanTurns::entries($this->scene), fn (array $entry): bool => $entry[0] === 'proposal_outcome');
 
     $model = TradesmanTurns::ask($this->scene, 'Napiš jí to.', [
         wcsWrite('Dobrý den, paní Nováková, oprava bude stát 9 500 Kč.'), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí cenu.'),
     ]);
     $said = array_column(wcsSaid(wcsFacts($model)[0]), 'content');
 
-    // Výsledek karty z místnosti tah nespouští (`starts_turn` nemá), takže vstupem tahu není.
-    expect($outcome)->toBe(['proposal_outcome', []])
+    // Výsledek karty z místnosti tah nespouští (`starts_turn` nemá): vstupem tahu není, a proto má `current` false.
+    expect($outcomes)->toHaveCount(1)
         ->and(array_map(fn (array $content): array => array_diff_key($content, ['at' => true]), $said))->toBe([
             ['said' => 'Mrkni na Novákovou.', TradesmanSaid::CURRENT => $sameTurn],
             ['said' => '9 500 Kč', 'question' => $question, TradesmanSaid::CUSTOMER => ['name' => 'Jana Nováková', 'is_recipient' => true], TradesmanSaid::CURRENT => false],

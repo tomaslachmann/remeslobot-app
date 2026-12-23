@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\People\Identifiers\PersonIdentifier;
 use App\Domain\People\Merge\PersonMerge;
@@ -45,6 +46,8 @@ use Illuminate\Support\Str;
  * - Autor a člověk místnosti sloučený do jiného (#1112) vedou na výsledného, i s ID od adaptéru (relace výlohy)
  *   nebo z `ResolveSender` před sloučením: zpráva zákazníka se neodmítne a neztratí (rozhodnutí koordinátora
  *   21. 11. 2026, #1113). Lidé se zamknou `FOR SHARE` před místností, ve stejném pořadí jako sloučení.
+ * - Vymazanému člověku (#1569) se zpráva neuloží (`person_erased`); odesílatele poznaného podle adresy pozná {@see Inbox}
+ *   znovu a zpráva skončí u nového člověka.
  */
 final readonly class ReceiveMessage implements Action, Free
 {
@@ -69,6 +72,7 @@ final readonly class ReceiveMessage implements Action, Free
 
     /**
      * @throws MessageRejected
+     * @throws Rejection
      */
     public function handle(ActionContext $context): array
     {
@@ -81,6 +85,10 @@ final readonly class ReceiveMessage implements Action, Free
 
         $routedPersonId = $this->roomPersonId === null ? $this->routedRoomPersonId() : null;
         [$writer, $owner] = self::current($this->authorPersonId, $this->roomPersonId ?? $routedPersonId);
+        // Vymazaný autor nebo zákazník určený adaptérem (#1569); směrování k vymazanému odmítne `mayRoute()`.
+        foreach (array_filter([$writer, $routedPersonId === null ? $owner : null]) as $person) {
+            UnmergedPerson::refuseErased($person);
+        }
         $author = $writer?->id;
         $roomPerson = $routedPersonId !== null && ! self::mayRoute($writer, $owner) ? null : $owner?->id;
         $identity = new InboundIdentity(

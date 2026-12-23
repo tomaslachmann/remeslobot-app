@@ -9,6 +9,7 @@ use App\Domain\Events\Consumer;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\Actions\RaisedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Events\ProposalRaised;
@@ -44,6 +45,8 @@ use App\Domain\Rooms\RoomMessage;
  * založení oznámení najde zprávu, která už nedošla (obnovený tah po pádu mezi zařazením a oznámením, vrácení přiřazení
  * mezi předáním a oznámením). Druhé oznámení je nad subjektem prvního a má klíč z jeho klíče: opakované zpracování ani
  * obě cesty ho nezdvojí. Konzument logu, takže i po pádu workeru.
+ *
+ * Odpověď staženou výmazem člověka (#1569) neoznamuje: o výmazu řemeslník rozhodl sám a její text už neexistuje.
  */
 final readonly class UnsentReplyNotice implements Consumer
 {
@@ -69,7 +72,7 @@ final readonly class UnsentReplyNotice implements Consumer
     public function handle(StoredEvent $event): void
     {
         $change = $this->change($event);
-        if ($change === null || ! self::unsent($change->payload['status'] ?? null)) {
+        if ($change === null || ! self::unsent($change->payload['status'] ?? null) || ($change->payload['reason'] ?? null) === UnmergedPerson::ERASED) {
             return;
         }
         $message = RoomMessage::query()->find($change->aggregateId);

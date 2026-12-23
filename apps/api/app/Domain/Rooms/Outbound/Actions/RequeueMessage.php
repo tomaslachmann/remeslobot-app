@@ -73,12 +73,16 @@ final readonly class RequeueMessage implements Action, ConcernsCustomer, Confirm
 
     /**
      * Jde zprávu po souhlasu poslat znovu? `$reason` musí sedět na důvod stažení. Zpráva, jejíž vstup se
-     * vrácením přiřazení odstěhoval do jiné místnosti, znovu nejde (rozhodnutí zakladatele 8. 11. 2026, #692).
+     * vrácením přiřazení odstěhoval do jiné místnosti, znovu nejde (rozhodnutí zakladatele 8. 11. 2026, #692),
+     * stejně jako odpověď člověku, jehož údaje se mezitím vymazaly (#1569).
      */
     public static function resendable(RoomMessage $message, ?string $reason): bool
     {
-        if ($message->reply_to_id !== null && ! RoomMessage::query()->whereKey($message->reply_to_id)->where('room_id', $message->room_id)->exists()) {
-            return false;
+        if ($message->reply_to_id !== null) {
+            $input = RoomMessage::query()->whereKey($message->reply_to_id)->where('room_id', $message->room_id)->first();
+            if ($input === null || $input->author?->erased_at !== null) {
+                return false;
+            }
         }
 
         return match ($message->status) {

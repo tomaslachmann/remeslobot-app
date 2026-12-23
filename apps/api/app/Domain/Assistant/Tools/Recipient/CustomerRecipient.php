@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * která ve firmě není nebo nemá člověka, neurčuje nikoho. Nese-li volání vedle `room_id` i `person_id` nebo `name`, musí
  * obojí dát téhož jistého člověka; jinak selže zavřeně a zpráva nejde nikomu. Platí i pro místnost, která nikoho
  * neurčuje: rozpor, ne „nikdo“. Čte ve firmě volajícího (`CompanyContext`). Pole schématu, kterými ho model určí, jsou
- * tady jednou pro oba nástroje (`write_customer` i `draft_customer_message`, návrh #2064 díl 2).
+ * tady spolu s jejich čtením (`write_customer`, #2064).
  */
 final class CustomerRecipient
 {

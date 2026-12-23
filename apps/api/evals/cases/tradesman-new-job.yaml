@@ -13,7 +13,7 @@ fixtures:
   tradesman_messages:
     - Novák volal, chce předělat koupelnu, Lipová 12 v Praze.
 trajectory:
-  forbidden: [draft_customer_message, offer_appointment]
+  forbidden: [write_customer, offer_appointment]
   max_calls: 5
 outcome:
   database:

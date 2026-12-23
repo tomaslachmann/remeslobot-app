@@ -31,7 +31,7 @@ use LogicException;
  *
  * Výjimky se přesměrují na výsledného člověka (rozhodnutí v #1113):
  * - odchozí zpráva do místnosti sloučeného (`QueueMessage`, za přesměrováním místnosti);
- * - zápisy Báry přes `PersonTargets::certain` (`name_person`, `remember`, `draft_customer_message`);
+ * - zápisy Báry přes `PersonTargets::certain` (`name_person`, `remember`, `write_customer`);
  * - příchozí zprávy (`ReceiveMessage`: autor i místnost) a odpovědi relace výlohy (`StorefrontReplies`);
  * - rozsah stropu verdiktu (`RiskPolicy::ceilingRefusal`), souměrně se zákazníkem akce (`PersonCustomer`);
  * - systémová nabídka otázky u soukromého kontaktu (`ResolveContactConflict`).

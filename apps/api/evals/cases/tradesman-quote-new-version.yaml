@@ -19,7 +19,7 @@ fixtures:
 trajectory:
   calls:
     - {tool: draft_quote}
-  forbidden: [draft_customer_message, write_customer]
+  forbidden: [write_customer]
   max_calls: 5
 outcome:
   database:

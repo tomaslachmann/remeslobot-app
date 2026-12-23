@@ -22,6 +22,7 @@ import { jobsSection } from '../jobsSection';
 import { jobBadge } from '../sentence/jobBadge';
 import { JobCosts } from './balance/JobCosts';
 import { WorkBalanceTile } from './balance/WorkBalanceTile';
+import { JobMoneyTiles } from './money/JobMoneyTiles';
 import { dayOf } from '@/time/calendar/dayOf';
 import { useJob, type Job, type JobState } from './useJob';
 import { JobDocuments } from './documents/JobDocuments';
@@ -84,7 +85,7 @@ type ViewProps = {
  * Odznak říká totéž co karta v přihrádce: větu stavu, nebo slovo stavu u uzavřené zakázky a tam,
  * kde žádná věta neplatí (rozhodnutí manažera k #949, otázka 3 zůstává otevřená).
  * „Zbývá na práci“ a náklady (#1548) jsou nad kroky, jen když server pošle `work_balance` (vlastník).
- * TODO(#1526): dlaždice „Nabídka“ a „Zaplaceno“ pod hlavičkou (návrh 25b), až detail ponese peníze.
+ * Dlaždice „Nabídka“ a „Zaplaceno“ (#1526, návrh 25b) jsou hned pod hlavičkou, jen když server pošle `money` (vlastník).
  * Předávací protokol (#280) otevře tlačítko nad kroky, jen když ho zakázka má: k podpisu, nebo podepsaný ke čtení.
  * Doklady zakázky (nabídky, faktury) jsou pod kroky a kroky z dokladů mezi nimi (`jobSteps`, #292); TODO(#940): fotky v tomtéž oddílu.
  */
@@ -105,6 +106,7 @@ export function JobDetailView({ state, memories, costs, documents, onOpenDocumen
       <ReadStatus loaded={job !== null} loading={loading} failure={failure} retry={retry} loadingLabel={texts.loading} />
       {job === null ? null : (
         <>
+          {job.money === null ? null : <JobMoneyTiles money={job.money} />}
           {protocol === null ? null : <Button label={protocol.signed ? handoverTexts.open.signed : handoverTexts.open.unsigned} variant="secondary" onPress={() => onOpenProtocol(protocol.id)} />}
           <JobBody job={job} year={now.getFullYear()} costs={costs} documents={documents} onOpenDocument={onOpenDocument} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />
           <MemorySection records={memories} now={now} />

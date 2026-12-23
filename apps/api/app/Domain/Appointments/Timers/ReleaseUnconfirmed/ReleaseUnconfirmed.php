@@ -16,7 +16,7 @@ use Carbon\CarbonImmutable;
  * Termín čekající na zákazníka, který po lhůtě neuvolnila dohoda ani řemeslník, nikde nevisí: uvolní se
  * (`unconfirmed`) a řemeslník dostane oznámení (dá mu ho myšlení, kód jen za podnět, který stráž zahodí
  * nebo sloučí do porady, #231). Kdy (zakladatel 3. 11. 2026, bod 7, a k review #185, kolo 2):
- * - po prodloužené lhůtě („Ještě počkat“), která končí nejpozději začátkem termínu;
+ * - po prodloužené lhůtě („Ještě počkat“), kterou počítá stejná definice jako u nabídky;
  * - jinak začátkem termínu, ať řemeslník neodpověděl, nebo odpoví pozdě.
  * Druhá otázka nepřijde. Naplánuje ho uplynutí lhůty ({@see EscalateUnconfirmed}) a prodloužení.
  */

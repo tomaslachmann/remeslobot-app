@@ -57,11 +57,13 @@ final readonly class AppointmentTimes
 
     /**
      * Lhůta na potvrzení termínu s tímto časem: lhůta `$deadline` ({@see HoldDeadline}), nejpozději ale
-     * začátek termínu (zakladatel k review #185, otázka 6).
+     * začátek termínu (zakladatel k review #185, otázka 6). U přesunu domluveného termínu má strop i začátkem
+     * původního termínu `$originalStart` (rozhodnutí orchestrátora k review #1920): přesun termínu, který už začal, nikdo
+     * nepotvrdí a po vypršení zůstává původní termín domluvený.
      */
-    public function expiry(CarbonImmutable $deadline): CarbonImmutable
+    public function expiry(CarbonImmutable $deadline, ?CarbonImmutable $originalStart = null): CarbonImmutable
     {
-        return min($deadline, $this->days[0][0]->start);
+        return min($deadline, $this->days[0][0]->start, $originalStart ?? $deadline);
     }
 
     /** Celý rozsah od začátku první části do konce poslední. */

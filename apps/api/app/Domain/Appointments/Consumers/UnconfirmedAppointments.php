@@ -9,12 +9,15 @@ use App\Domain\Actions\ConsumerActions;
 use App\Domain\Actions\Risk\RiskPolicy;
 use App\Domain\Appointments\Actions\ReleaseAppointment;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Appointments\Events\AppointmentReleased;
 use App\Domain\Appointments\Events\AppointmentUnconfirmed;
 use App\Domain\Appointments\Notices\AppointmentNoticeOnce;
 use App\Domain\Appointments\Notices\NoticedAppointment;
+use App\Domain\Appointments\Notices\SkippedChangeNotice;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Events\Consumer;
+use App\Domain\Events\EventLog;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -26,6 +29,7 @@ use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
  * uvolnění ({@see ReleaseAppointment}) u zákazníka termínu:
  * - dohoda uvolnění povolí → Bára termín uvolní a dá řemeslníkovi vědět;
  * - „zeptej se“, žádná dohoda nebo zákazník „mluvím jen já“ → otázka „Uvolnit, nebo ještě počkat?“, termín zůstává držený.
+ *   Stejně se zeptá, když povolené uvolnění neprojde a termín dál čeká (dohodu právě odvolali).
  *
  * Běží z logu, takže se po pádu nic neztratí: klíče jsou z ID události a oznámení se dožene i po pádu mezi uvolněním
  * a oznámením. Termín, který mezitím přestal čekat nebo se změnil (jiná verze), nechá být; uvolnění i otázka nesou
@@ -50,6 +54,7 @@ final readonly class UnconfirmedAppointments implements Consumer
         private RiskPolicy $policy,
         private AppointmentNoticeOnce $notices,
         private AssistantPersonas $personas,
+        private EventLog $log,
     ) {}
 
     public function name(): string
@@ -68,33 +73,50 @@ final readonly class UnconfirmedAppointments implements Consumer
             return;
         }
         if (! $this->released($event)) {
-            $this->decide($event);
+            $this->release($event);
         }
         if ($this->released($event)) {
             $this->tell($event);
+
+            return;
         }
+        $this->ask($event);
     }
 
-    /** Uvolní termín, když to dohoda povolí; jinak se zeptá řemeslníka. */
-    private function decide(StoredEvent $event): void
+    /** Uvolní termín, když to dohoda povolí. */
+    private function release(StoredEvent $event): void
     {
-        $appointment = Appointment::query()->find($event->aggregateId);
-        if ($appointment?->state !== AppointmentState::AwaitingCustomer || $appointment->version !== ($event->payload['version'] ?? null)) {
+        $appointment = $this->awaiting($event);
+        if ($appointment === null) {
             return;
         }
         $actor = Actor::assistant($event->companyId);
         $release = new ReleaseAppointment($appointment->id, $appointment->version);
         $decision = $this->policy->decideAction($actor, $release);
-
         if ($decision->granted) {
             $ceiling = VerdictCeiling::gate($decision->verdict, $release->customerId(), $decision->granted);
             $this->consumerActions->run($actor->under($ceiling), $release, self::releaseKey($event));
+        }
+    }
 
+    /** Termín dál čeká (dohoda uvolnění nepovolila, nebo uvolnění neprošlo): zeptá se řemeslníka. */
+    private function ask(StoredEvent $event): void
+    {
+        $appointment = $this->awaiting($event);
+        if ($appointment === null) {
             return;
         }
         $key = "appointment:{$appointment->id}:unconfirmed:{$event->id}";
         $question = ['kind' => 'appointment_unconfirmed', 'appointment_id' => $appointment->id, 'version' => $appointment->version];
-        $this->consumerActions->run($actor, new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $question, $key), $key);
+        $this->consumerActions->run(Actor::assistant($event->companyId), new RaiseProposal('question', AppointmentSubject::NAME, $appointment->id, $question, $key), $key);
+    }
+
+    /** Termín, který pořád čeká na zákazníka ve verzi z události; jinak `null`. */
+    private function awaiting(StoredEvent $event): ?Appointment
+    {
+        $appointment = Appointment::query()->find($event->aggregateId);
+
+        return $appointment?->state === AppointmentState::AwaitingCustomer && $appointment->version === ($event->payload['version'] ?? null) ? $appointment : null;
     }
 
     /** Uvolnila Bára termín kvůli téhle události (teď, nebo před pádem konzumenta)? */
@@ -103,9 +125,14 @@ final readonly class UnconfirmedAppointments implements Consumer
         return $this->actions->completed(Actor::assistant($event->companyId), ReleaseAppointment::class, self::releaseKey($event)) !== null;
     }
 
+    /** Klíč nese událost uvolnění, takže složka myšlení pozná, že to řemeslník už ví ({@see SkippedChangeNotice::notified()}). */
     private function tell(StoredEvent $event): void
     {
-        $this->notices->raise($event->companyId, $event->aggregateId, "appointment:{$event->aggregateId}:released_unconfirmed:{$event->id}", fn (NoticedAppointment $noticed): string => sprintf(
+        $released = $this->log->latest(AppointmentReleased::class, $event->aggregateId);
+        if ($released === null) {
+            return;
+        }
+        $this->notices->raise($event->companyId, $event->aggregateId, SkippedChangeNotice::key($released), fn (NoticedAppointment $noticed): string => sprintf(
             $this->personas->of($event->companyId)->gender->pick(...self::RELEASED),
             $noticed->start,
             $noticed->customer === null ? '' : " ({$noticed->customer})",

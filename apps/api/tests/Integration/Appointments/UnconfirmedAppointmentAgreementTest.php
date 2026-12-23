@@ -2,9 +2,15 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
+use App\Domain\Actions\Risk\AreaPermissions;
 use App\Domain\Actions\Risk\Verdict;
 use App\Domain\Appointments\Actions\ReleaseAppointment;
+use App\Domain\Assistant\Context\Dossier\Observations\AppointmentChanges\AppointmentChanges;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Persona\TradesmanAddress;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Actions\SetReplyMode;
@@ -14,9 +20,11 @@ use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\People;
+use Tests\Support\Persona\FixedPersonas;
 use Tests\Support\Rooms\RecordingOutbound;
 use Tests\Support\Rules;
 
@@ -33,6 +41,10 @@ use Tests\Support\Rules;
  * | výchozí dohody, zákazník „mluvím jen já“ | držený, otázka |
  * | výchozí dohody, přesun domluveného termínu | přesun uvolněný, původní domluvený, oznámení to řekne |
  * | výchozí dohody, zákazník potvrdí, než konzument doběhne | domluvený, nic |
+ * | „jednej sama“ | uvolněný, jedno oznámení (jako „dej vědět“) |
+ * | mužský asistent | oznámení „uvolnil“ |
+ * | dohodu odvolají mezi rozhodnutím a uvolněním | držený, otázka |
+ * | složka myšlení po uvolnění | řádek nese `tradesman_notified` |
  * | pád mezi uvolněním a oznámením | oznámení se dožene, jedno |
  */
 uses(CleanDatabase::class);
@@ -94,6 +106,50 @@ it('s výchozí dohodou nové firmy Bára termín po lhůtě uvolní a řemesln�
         ->and($scene->proposals('question'))->toBe([])
         ->and(unconfirmedNotices($scene))->toBe(['Termín ve středu 11. listopadu v 9:00 (Jana Nováková) '.RELEASED_UNCONFIRMED])
         ->and(RecordingOutbound::$sent)->toBe([]);
+
+    // Myšlení uvolnění vidí a ví, že řemeslník oznámení už má (review #2270 L1).
+    $changes = Dossiers::of($scene->company, CueSubject::ROOM, Dossiers::room($scene->company, $scene->customerId))['observations'][AppointmentChanges::NAME];
+    $released = array_values(array_filter($changes, fn (array $row) => $row['event'] === 'appointment.released'));
+    expect($released)->toHaveCount(1)
+        ->and($released[0]['tradesman_notified'] ?? false)->toBeTrue();
+});
+
+it('„jednej sama“ termín uvolní a řekne to stejně; mužský asistent mluví v mužském rodě', function () {
+    FixedPersonas::use(new AssistantPersona('Tomáš', AssistantGender::Male, TradesmanAddress::Informal));
+    $scene = Appointments::scene();
+    Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'appointments']));
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    unconfirmedDeadlinePassed();
+    unconfirmedConsumers();
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::Released)
+        ->and(unconfirmedNotices($scene))->toHaveCount(1)
+        ->and(unconfirmedNotices($scene)[0])->toEndWith('zákazník do lhůty nepotvrdil, tak jsem ho uvolnil.');
+});
+
+it('dohodu odvolají mezi rozhodnutím a uvolněním: termín zůstane držený a řemeslník dostane otázku', function () {
+    app()->instance(AreaPermissions::class, new class implements AreaPermissions
+    {
+        private bool $asked = false;
+
+        /** Povolí jen první dotaz (rozhodnutí); při uvolnění už dohoda neplatí. */
+        public function granted(Actor $actor, string $type, ?string $personId): bool
+        {
+            if ($type !== ReleaseAppointment::class || $this->asked) {
+                return false;
+            }
+
+            return $this->asked = true;
+        }
+    });
+    $scene = Appointments::scene();
+    $id = $scene->held($scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    unconfirmedDeadlinePassed();
+    app(EventConsumers::class)->run();
+
+    expect($scene->load($id)->state)->toBe(AppointmentState::AwaitingCustomer)
+        ->and($scene->proposals('question'))->toHaveCount(1)
+        ->and(unconfirmedNotices($scene))->toBe([]);
 });
 
 it('když uvolnění dohoda nepovolí, termín zůstane držený a řemeslník dostane otázku', function (Closure $scene) {

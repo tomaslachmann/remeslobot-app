@@ -10,23 +10,23 @@ return [
     'kinds' => [
         'notifications' => [
             'to' => 'k oznámením',
-            'sees' => 'Bára ti tak pošle upozornění do telefonu. Z telefonu nic nevidí.',
+            'sees' => 'Budu ti posílat upozornění do telefonu. Z telefonu nic nevidím.',
         ],
         'calendar' => [
             'to' => 'ke kalendáři',
-            'forgotten' => ' a to, co jsi z něj měla, je smazané',
-            'sees' => 'Bára uvidí jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidí.',
+            'forgotten' => ' a co z něj bylo načtené, je smazané',
+            'sees' => 'Uvidím jen, kdy máš v kalendáři telefonu obsazeno. Názvy, místa ani popisy událostí neuvidím.',
         ],
         'contacts' => [
             'to' => 'ke kontaktům',
             // Ruční označení soukromých čísel zůstávají (zakladatel 20. 12. 2026: „Smazat jen otisky z telefonu“).
             'forgotten' => ' a otisky čísel z jeho kontaktů jsou smazané; co ti sám řekl o soukromých číslech, platí dál',
-            'sees' => 'Bára pozná, když píše nebo volá někdo z tvých kontaktů. Jména ani čísla kontaktů si neukládá, jen jejich otisky.',
+            'sees' => 'Poznám, když píše nebo volá někdo z tvých kontaktů. Jména ani čísla kontaktů si neukládám, jen jejich otisky.',
         ],
         'call_forwarding' => [
             'to' => 'k přesměrování hovorů',
-            // TODO(#45): až Bára hovory přebírá, „Hovory, které nezvedneš, převezme Bára.“
-            'sees' => 'Bára zatím hovory přebírat neumí. Až to půjde, převezme jen ty, které nezvedneš; tvoje ostatní hovory ani zprávy neuvidí.',
+            // TODO(#45): až Bára hovory přebírá, „Hovory, které nezvedneš, převezmu.“
+            'sees' => 'Hovory zatím přebírat neumím. Až to půjde, převezmu jen ty, které nezvedneš; tvoje ostatní hovory ani zprávy neuvidím.',
         ],
     ],
 ];

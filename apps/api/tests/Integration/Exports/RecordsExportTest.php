@@ -21,6 +21,7 @@ use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Memories\HeldMemories;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\PriceList\PriceListItemOrigin;
@@ -44,6 +45,7 @@ use Tests\Support\People;
 use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
@@ -60,7 +62,7 @@ uses(CleanDatabase::class);
  * | vymazaný člověk | kostra, nic z vymazaného v žádném souboru |
  */
 
-const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'costs.json', 'jobs.json', 'memories.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json'];
+const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'costs.json', 'jobs.json', 'memories.json', 'messages.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json', 'rooms.json'];
 
 beforeEach(function () {
     $this->travelTo('2027-03-01 09:00:00');
@@ -150,6 +152,7 @@ it('lidé: tři záznamy, identifikátory v E.164, neověřený kontakt a faktur
     exportSetup($this->company, new RecordUnverifiedContact($jana, null, ['phone' => '+420602111222']));
     exportSetup($this->company, SetPersonBillingDetails::withoutSignature($jana, 'Horáková interiéry', new BusinessAddress('Lipová', '12', 'Kolín', '28002', 'CZ'), '08812349', 'CZ08812349', People::load($this->company, $jana)['person']->version));
     $petr = People::create($this->company, 'Petr Malý', '777000222');
+    exportSetup($this->company, new NamePerson($petr, null, ['short_name' => 'Malý', 'initial' => 'M', 'genitive' => 'Malého', 'dative' => 'Malému', 'accusative' => 'Malého', 'instrumental' => 'Malým'], 'pane Malý'));
     $unnamed = People::create($this->company, null, '777000333');
     $duplicate = People::create($this->company, 'Petr M.', '777000444');
     People::merge($this->company, $duplicate, $petr);
@@ -164,6 +167,7 @@ it('lidé: tři záznamy, identifikátory v E.164, neověřený kontakt a faktur
         'short_name' => null,
         'initial' => null,
         'name_forms' => null,
+        'vocative' => null,
         'roles' => ['customer'],
         'identifiers' => [['type' => 'phone', 'value' => '+420777000111', 'verified' => $people[0]['identifiers'][0]['verified']]],
         'unverified_contacts' => [['type' => 'phone', 'value' => '+420602111222']],
@@ -173,7 +177,7 @@ it('lidé: tři záznamy, identifikátory v E.164, neověřený kontakt a faktur
         'contact_refused' => false,
         'created_at' => '2027-03-01T10:00:00+01:00',
         'erased_at' => null,
-    ])->and($people[1]['address'])->toBe("people/{$petr}")->and($people[1]['previous_addresses'])->toBe(["people/{$duplicate}"])
+    ])->and($people[1]['address'])->toBe("people/{$petr}")->and($people[1]['previous_addresses'])->toBe(["people/{$duplicate}"])->and($people[1]['vocative'])->toBe('pane Malý')
         ->and(array_column($people[1]['identifiers'], 'value'))->toEqualCanonicalizing(['+420777000222', '+420777000444'])
         ->and($people[2]['address'])->toBe("people/{$unnamed}")->and($people[2]['name'])->toBeNull()->and($people[2]['billing'])->toBeNull();
 });
@@ -422,6 +426,7 @@ it('cizí firma: v exportu není nic z jejích záznamů', function () {
     exportSetup($foreign, new RecordCost(CostOrigin::ReceiptPhoto, app(Files::class)->storeTrusted(Actor::system($foreign->id), FileFixtures::stream(FileFixtures::png()), 'company', $foreign->id, 'communication'), null, 'Hornbach', '2027-02-20', 100, 'CZK', null, []), $scene->tradesman());
 
     Quotes::create($foreign, '777555444');
+    Rooms::sms($foreign, '+420777555444');
     // Platba bez dokladu: vystavený doklad by do archivu přidal i soubory části dokladů.
     exportSetup($foreign, new InsertRow('payments', ['id' => (string) Str::uuid7(), 'company_id' => $foreign->id, 'source' => 'bank', 'amount' => 100, 'currency' => 'CZK', 'paid_on' => '2027-02-20', 'created_at' => now(), 'updated_at' => now()]));
 

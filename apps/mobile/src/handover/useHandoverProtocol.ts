@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { useIdempotentMutation } from '@/api/idempotency/useIdempotentMutation';
 import { isRejection, isTemporaryFailure } from '@/api/rejection';
 import { useOnline } from '@/connectivity/useOnline';
-import { useRecordDetail } from '@/drawer/records/detail/useRecordDetail';
 import { useDrawerKey, type DrawerRead } from '@/drawer/source/useDrawerRead';
 import { useServices } from '@/services/ServicesContext';
 import { emptySignature, hasInk, type Signature } from '@/ui/controls/signaturePad/strokes';
 import { signaturePng } from './signature/signaturePng';
+import { protocolTail, useProtocolRead } from './useProtocolRead';
 import { signHandoverProtocol, type HandoverProtocol } from './signature/signHandoverProtocol';
 
 export type HandoverProtocolState = {
@@ -56,9 +56,8 @@ const withNote = (reservations: string | null, note: string): string | null => (
  */
 export function useHandoverProtocol(companyId: string, protocolId: string): HandoverProtocolState {
   const { api } = useServices();
-  const tail = ['handover-protocol', protocolId];
-  const read = useRecordDetail(companyId, tail, (client) => client.GET('/companies/{company}/handover-protocols/{protocol}', { params: { path: { company: companyId, protocol: protocolId } } }));
-  const protocolKey = useDrawerKey(companyId, tail);
+  const read = useProtocolRead(companyId, protocolId);
+  const protocolKey = useDrawerKey(companyId, protocolTail(protocolId));
   const drawerKey = useDrawerKey(companyId, []);
   const queryClient = useQueryClient();
   const online = useOnline();

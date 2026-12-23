@@ -118,6 +118,7 @@ it('rozdělané jsou zakázky, které ještě běží, hotové všechny ostatní
                 'progress' => null,
                 'quoted_at' => null,
                 'muted' => false,
+                'money' => ['currency' => 'CZK', 'quote' => null, 'paid_hellers' => 0],
             ],
         ])
         ->and($open->json('next_cursor'))->toBeNull();
@@ -454,8 +455,8 @@ it('celý člověk nese tvary jména, zakázky se stavem a místnost, jakmile na
             'created_at' => '2026-11-02T10:00:00+01:00',
             'jobs_count' => 2,
             'jobs' => [
-                ['address' => "jobs/{$open}", 'title' => 'Podlaha 2026', 'status' => 'enquiry', 'state' => 'open', 'job_site_address' => null],
-                ['address' => "jobs/{$job}", 'title' => 'Koupelna 2024', 'status' => 'completed', 'state' => 'closed', 'job_site_address' => 'Na Ořechovce 14, Praha'],
+                ['address' => "jobs/{$open}", 'title' => 'Podlaha 2026', 'status' => 'enquiry', 'state' => 'open', 'job_site_address' => null, 'money' => ['currency' => 'CZK', 'quote' => null, 'paid_hellers' => 0]],
+                ['address' => "jobs/{$job}", 'title' => 'Koupelna 2024', 'status' => 'completed', 'state' => 'closed', 'job_site_address' => 'Na Ořechovce 14, Praha', 'money' => ['currency' => 'CZK', 'quote' => null, 'paid_hellers' => 0]],
             ],
             'room_id' => $room,
         ]);

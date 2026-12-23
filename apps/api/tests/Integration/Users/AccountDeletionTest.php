@@ -25,6 +25,7 @@ use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\AppProcess;
@@ -199,6 +200,16 @@ it('e-mail, který poskytovatel nepřijal nebo o něm neví, se zkusí znovu', f
 
     expect(fn () => app(EmailAccountDeletion::class)->handle(new AccountDeletionChanged($this->userId)))->toThrow(RuntimeException::class);
 })->with(['odmítnutý' => [fn () => DispatchResult::failed('provider_sending_paused')], 'neví se' => [fn () => DispatchResult::unknown()]]);
+
+it('e-mail s datem přečká hodiny výpadku poskytovatele', function () {
+    Queue::fake([CallQueuedListener::class]);
+
+    event(new AccountDeletionChanged($this->userId));
+
+    $job = Queue::pushed(CallQueuedListener::class, fn (CallQueuedListener $job) => $job->class === EmailAccountDeletion::class)->sole();
+    $waits = array_map(fn (int $retry) => $job->backoff[$retry] ?? array_last($job->backoff), range(0, $job->tries - 2));
+    expect(array_sum($waits))->toBeGreaterThan(4 * 60 * 60);
+});
 
 it('přihlášení souběžné se žádostí na ni počká a nabídne obnovení', function () {
     $owner = DB::connection(Connections::OWNER);

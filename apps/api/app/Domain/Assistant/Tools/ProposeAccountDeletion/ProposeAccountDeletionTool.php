@@ -30,7 +30,7 @@ final readonly class ProposeAccountDeletionTool implements TurnTool
     public const string NAME = 'propose_account_deletion';
 
     /** Výsledek, když karta čeká na export. TODO(#746): změna textu pro model bez evalu. */
-    public const string WAITS_FOR_EXPORT = 'Data ke stažení se připravují. Účet se zatím nemaže; otázka na smazání řemeslníkovi přijde sama, až půjdou data stáhnout.';
+    public const string WAITS_FOR_EXPORT = 'Data ke stažení se připravují. Účet se zatím nemaže; otázka na smazání řemeslníkovi přijde sama, až půjdou data stáhnout. Když se data připravit nepodaří, otázka nepřijde a řemeslník o tom dostane zprávu.';
 
     private const string FAILED = 'Návrh nešel založit';
 

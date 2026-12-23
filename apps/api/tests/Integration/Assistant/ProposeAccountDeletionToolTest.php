@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\ProposeAccountDeletion\ProposeAccountDeletionTool
 use App\Domain\Company\CompanyMode;
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\StartExport;
+use App\Domain\Exports\AnnounceExport;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Proposals\Commands\AccountDeletion\RaiseCardAfterExport;
@@ -46,7 +47,7 @@ use Tests\Support\Signatures\DeviceKey;
  * | karta čeká a řemeslník si o data řekne dodatečně | karta se stáhne a po exportu přijde nová |
  * | karta čeká a export se spustí ze Šuplíku | souhlas účet nesmaže a karta přijde po exportu znovu |
  * | karta čeká z jiného dne | nahradí ji karta s dnešním datem |
- * | export se nepodařil | karta nevznikne |
+ * | export se nepodařil | karta nevznikne, přijde oznámení |
  * | data chce a hotový export ještě jde stáhnout | nový se nespustí, karta vznikne hned |
  * | totéž podruhé | druhá karta nevznikne |
  * | účet už ke smazání je | karta „Obnovit účet?“ bez podpisu; po lhůtě nic |
@@ -199,14 +200,15 @@ it('export spuštěný ze Šuplíku při čekající kartě: souhlas účet nesm
     expect(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Failed->value, null]);
 });
 
-it('export se nepodařil: karta nevznikne a dál se nečeká', function () {
+it('export se nepodařil: karta nevznikne, dál se nečeká a řemeslník to dostane oznámením', function () {
     Queue::fake([BuildExport::class, RaiseCardAfterExport::class]);
     ($this->propose)(true);
-    CompanyActions::run($this->scene->company, new FinishExport(array_key_first(($this->exports)()), null));
+    (new BuildExport($this->scene->company->id, array_key_first(($this->exports)())))->failed(new RuntimeException('disk'));
 
     ($this->look)()->assertNotReleased();
 
-    expect(($this->cards)())->toBe([]);
+    expect(($this->cards)())->toBe([])
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('proposals')->where('type', 'notice')->where('subject_type', 'company_export')->pluck('payload')->map(fn (string $payload) => json_decode($payload, true)['text'])->all()))->toBe([AnnounceExport::FAILED]);
 });
 
 it('data chce a hotový export ještě jde stáhnout: karta hned; po vypršení se spustí nový', function () {

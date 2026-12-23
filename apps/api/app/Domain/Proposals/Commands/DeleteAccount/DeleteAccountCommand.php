@@ -8,6 +8,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Company\Company;
+use App\Domain\Exports\AnnounceExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Proposals\Commands\AccountDeletion\RaiseCardAfterExport;
 use App\Domain\Proposals\Commands\ApprovedCommand;
@@ -41,7 +42,7 @@ final readonly class DeleteAccountCommand implements ComposesText, LabelsKind
     /** Souhlas přišel, když se data ke stažení ještě připravují (export spuštěný ze Šuplíku při čekající kartě). */
     public const string EXPORT_RUNNING = 'export_running';
 
-    public const string EXPORT_RUNNING_TEXT = 'Účet se zatím nemaže, data ke stažení se ještě připravují. Až půjdou stáhnout, zeptám se znovu.';
+    public const string EXPORT_RUNNING_TEXT = 'Účet se zatím nemaže, data ke stažení se ještě připravují. Až půjdou stáhnout, zeptám se znovu. Kdyby se to nepovedlo, dám ti vědět.';
 
     private const array FIELDS = ['erase_on'];
 
@@ -94,7 +95,7 @@ final readonly class DeleteAccountCommand implements ComposesText, LabelsKind
         return Actor::user($command->approvedBy);
     }
 
-    /** Dokud se připravují data ke stažení, účet se nemaže: karta přijde znovu, až budou hotová. */
+    /** Dokud se připravují data ke stažení, účet se nemaže: karta přijde znovu, až budou hotová; když se nepovedou, přijde oznámení ({@see AnnounceExport::failed()}). */
     public function execute(Actor $actor, ApprovedCommand $command): Result
     {
         $export = CompanyContext::run($command->companyId, fn (): ?CompanyExport => CompanyExport::newest());

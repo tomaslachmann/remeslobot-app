@@ -17,10 +17,10 @@ use RuntimeException;
  * zařízení, takže push ani rozhovor ho nezastihnou. Kdo e-mail nemá (přihlášení přes Apple a Google), datum uvidí na
  * kartě „Obnovit účet“ po přihlášení. Obnovený účet e-mail nedostane, ani když úloha běží až po obnovení.
  *
- * Je to jediné oznámení s datem, proto se úloha opakuje, dokud poskytovatel e-mail nepřijme; i když se výsledek neví:
- * dvakrát totéž oznámení nevadí, žádné ano.
+ * Je to jediné oznámení s datem, proto úloha, kterou poskytovatel nepřijal, přečká několik hodin výpadku ({@see self::$tries}).
+ * Opakuje se, i když se výsledek neví: dvakrát totéž oznámení nevadí, žádné ano.
  */
-final readonly class EmailAccountDeletion implements ShouldQueue
+final class EmailAccountDeletion implements ShouldQueue
 {
     public const string SUBJECT = 'Účet v Remeslobotovi se smaže';
 
@@ -29,7 +29,12 @@ final readonly class EmailAccountDeletion implements ShouldQueue
         ."Do té doby ho můžeš obnovit: přihlas se do aplikace a potvrď obnovení.\n\n"
         .'Jestli o smazání účtu nevíš, přihlas se a obnov ho co nejdřív.';
 
-    public function __construct(private EmailDriver $driver) {}
+    public int $tries = 8;
+
+    /** @var list<int> rozestupy pokusů v sekundách, poslední platí i pro další: dohromady asi 4 hodiny */
+    public array $backoff = [60, 5 * 60, 15 * 60, 60 * 60];
+
+    public function __construct(private readonly EmailDriver $driver) {}
 
     public function handle(AccountDeletionChanged $event): void
     {

@@ -270,7 +270,7 @@ it('s povolením celá platba „Novák zaplatil“: zapíše se, doklad je uhra
     expect(paymentResult($model))->toBe(['Platba je zapsaná. Doklad je uhrazený.', false])
         ->and(scenePayments($this->scene))->toHaveCount(1)
         ->and(sceneDocumentState($this->scene, $document))->toBe(BillingState::Paid)
-        ->and(array_values(array_filter($notices, fn (string $text) => str_starts_with($text, 'Zapsala jsem bez ptaní (oblast peníze je povolená) platbu 2 375 Kč od Jan Novák'))))->toHaveCount(1)
+        ->and(array_values(array_filter($notices, fn (string $text) => str_starts_with($text, 'Platba 2 375 Kč od Jan Novák'))))->toHaveCount(1)
         ->and(implode(' ', $notices))->toContain("k dokladu {$number}. Doklad je uhrazený.");
 });
 

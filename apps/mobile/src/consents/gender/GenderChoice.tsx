@@ -6,7 +6,7 @@ import type { RegistrationGender } from '../RegistrationTexts';
 /** Texty volby rodu v registraci; hodnoty jsou z kontraktu (`AccountGender`). */
 export const genderChoiceTexts = {
   label: 'Pan, nebo paní?',
-  hint: 'Bára podle toho o tobě mluví se zákazníky, třeba „asistentka pana Hájka“.',
+  hint: 'Podle toho se o tobě mluví se zákazníky, třeba „zeptám se pana Hájka“.',
   options: [
     { value: 'male', label: 'Pan' },
     { value: 'female', label: 'Paní' },

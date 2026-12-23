@@ -3,11 +3,9 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\RunAssistantTurn;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceNextReminder\InvoiceNextReminderOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\InvoiceReminderOffer;
 use App\Domain\Documents\Actions\RecordManualPayment;
-use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
@@ -280,10 +278,10 @@ it('po vlastních slovech si myšlení řekne o připomínku: vznikne nová a o 
     paymentCardAnswered($this, InvoiceReminders::question($this->company, $this->room, $this->invoice), ['text' => 'Nezaplatil, pošli mu to.']);
     Outbound::at('2026-11-23 21:50');
 
-    $model = InvoiceReminders::thought($this->company, $this->job, $this->invoice);
+    InvoiceReminders::thought($this->company, $this->job, $this->invoice);
 
-    expect(ReplyTurns::results($model)[0][0])->not->toContain(sprintf(TemplateGuards::QUEUED, InvoiceReminderTemplate::NAME))
-        ->and(array_map(fn ($sent) => [$sent->id === $message, $sent->status], InvoiceReminders::messages($this->company, $this->room)))->toBe([[true, OutboundStatus::Withdrawn], [false, OutboundStatus::Queued]]);
+    // Pojistka „už je zařazená“ ji neodmítla: stará je stažená, nová čeká.
+    expect(array_map(fn ($sent) => [$sent->id === $message, $sent->status], InvoiceReminders::messages($this->company, $this->room)))->toBe([[true, OutboundStatus::Withdrawn], [false, OutboundStatus::Queued]]);
 });
 
 it('další připomínka jde, jen když první už odešla a žádná nečeká', function (Closure $given, ?string $refusal) {

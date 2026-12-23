@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Documents\Billing\UnpaidInvoices;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\EraseSignedPerson;
@@ -27,13 +28,16 @@ use Illuminate\Support\Str;
  * akce {@see EraseSignedPerson} za řemeslníka, který souhlasil. Podpis chce vždy a dohodou schválit nejde
  * (`GrantedByAgreement` nemá): výmaz je nevratný.
  *
- * Vstup nese jen ID: člověka a zakázky, o kterých karta řekla, že je výmaz uzavře nebo že už nepůjdou vyfakturovat
- * ({@see ErasureJobs}). Když se do souhlasu změní, výmaz se neprovede (`erasure_changed`) a Bára se zeptá znovu: řemeslník
+ * Vstup nese jen ID: člověka, zakázky, o kterých karta řekla, že je výmaz uzavře nebo že už nepůjdou vyfakturovat
+ * ({@see ErasureJobs}), a nezaplacené faktury ({@see UnpaidInvoices}). Když se do souhlasu změní, výmaz se neprovede (`erasure_changed`) a Bára se zeptá znovu: řemeslník
  * by jinak přišel o fakturu, o které mu karta neřekla. Člověka mezitím sloučeného nebo vymazaného odmítne
  * {@see UnmergedPerson}. Zakázka, která vznikne mezi touto kontrolou a výmazem, se uzavře bez upozornění.
  *
  * Text karty nese jméno a názvy zakázek; po výmazu ho s ostatními kartami vyprázdní krok návrhů. Věta o výsledku proto
  * nikoho nejmenuje.
+ *
+ * TODO(#297): vystavené doklady vymazaného Bára dál najde a dobropis k jeho faktuře už nevystaví. TODO(#1569): z nepřijaté
+ * nabídky zmizí PDF a důvod odmítnutí ve vstupu příkazu, položky a důvod v nabídce samé ještě ne.
  */
 final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, LabelsKind, ReportsOutcome
 {
@@ -47,27 +51,35 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
     public const string DONE = 'Údaje jsou smazané, vystavené doklady zůstaly.';
 
     /**
-     * Co zmizí a co zůstane, musí sedět s kroky výmazu. Soubory a PDF nabídek řeší #1569: přijatá nabídka a soubory, které
-     * řemeslník poslal Báře sám, zůstávají (zakladatel 23. 12. 2026).
+     * Co zmizí a co zůstane, musí sedět s kroky výmazu. Znění schválil zakladatel 23. 12. 2026: přijatá nabídka a soubory,
+     * které řemeslník poslal Báře sám, zůstávají (#1569), nepodepsané dokumenty zmizí (#2297).
      */
-    private const string CARD = 'Smazat údaje: %s? Zmizí jméno, kontakty, zprávy i s fotkami, poznámky a nepřijaté nabídky. '
-        .'Zůstanou vystavené doklady, přijaté nabídky, účtenky, všechno podepsané a fotky a soubory z našeho rozhovoru. Budoucí termíny zruším.%s%s Vrátit se to nedá.';
+    private const string CARD = 'Smazat údaje: %s? Zmizí jméno, kontakty, zprávy i s fotkami, poznámky, nepřijaté nabídky a dokumenty psané pro něj. '
+        .'Zůstanou vystavené doklady, přijaté nabídky, účtenky, všechno podepsané a fotky a soubory z našeho rozhovoru. Budoucí termíny zruším.%s%s%s Vrátit se to nedá.';
 
     private const string OPEN = ' Otevřené zakázky uzavřu: %s.';
 
     private const string UNBILLED = ' Zatím bez faktury: %s. Po smazání už ji vystavit nepůjde.';
 
-    /** Kolik zakázek karta vyjmenuje, zbytek řekne počtem. */
+    /** Připomínka odchází na kontakt, který výmaz smaže (zakladatel 23. 12. 2026: „Ano, jednou větou (Doporučeno)“). */
+    private const string UNPAID = ' Nezaplacené faktury po smazání už zákazníkovi nepřipomenu: %s.';
+
+    /** Kolik zakázek nebo faktur karta vyjmenuje, zbytek řekne počtem. */
     private const int LISTED = 5;
 
-    private const array FIELDS = ['person_id', 'open_job_ids', 'unbilled_job_ids'];
+    private const array FIELDS = ['person_id', 'open_job_ids', 'unbilled_job_ids', 'unpaid_invoice_ids'];
 
     public function __construct(private Actions $actions, private ErasureJobs $jobs) {}
 
-    /** @return array{person_id: string, open_job_ids: list<string>, unbilled_job_ids: list<string>} vstup karty založené teď, ve firmě z kontextu */
+    /** @return array{person_id: string, open_job_ids: list<string>, unbilled_job_ids: list<string>, unpaid_invoice_ids: list<string>} vstup karty založené teď, ve firmě z kontextu */
     public function input(string $personId): array
     {
-        return ['person_id' => $personId, 'open_job_ids' => $this->jobs->open($personId), 'unbilled_job_ids' => $this->jobs->unbilled($personId)];
+        return [
+            'person_id' => $personId,
+            'open_job_ids' => $this->jobs->open($personId),
+            'unbilled_job_ids' => $this->jobs->unbilled($personId),
+            'unpaid_invoice_ids' => UnpaidInvoices::idsOfCustomer($personId),
+        ];
     }
 
     public function name(): string
@@ -83,9 +95,15 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
     public function text(array $input): ?string
     {
         try {
-            [$personId, $open, $unbilled] = self::fields($input);
+            [$personId, $open, $unbilled, $unpaid] = self::fields($input);
 
-            return sprintf(self::CARD, self::person($personId)->cardLabel(), self::listed(self::OPEN, $open), self::listed(self::UNBILLED, $unbilled));
+            return sprintf(
+                self::CARD,
+                self::person($personId)->cardLabel(),
+                self::listed(self::OPEN, self::titles($open)),
+                self::listed(self::UNBILLED, self::titles($unbilled)),
+                self::listed(self::UNPAID, UnpaidInvoices::numbers($unpaid)),
+            );
         } catch (Rejection|ModelNotFoundException) {
             return null;
         }
@@ -139,13 +157,13 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
      *
      * @param  array<string, mixed>  $input
      *
-     * @throws Rejection|ModelNotFoundException člověk je mezitím sloučený nebo vymazaný, nebo se změnily jeho zakázky
+     * @throws Rejection|ModelNotFoundException člověk je mezitím sloučený nebo vymazaný, nebo se změnily jeho zakázky či faktury
      */
     private function unchanged(array $input): string
     {
-        [$personId, $open, $unbilled] = self::fields($input);
+        [$personId, $open, $unbilled, $unpaid] = self::fields($input);
         self::person($personId);
-        if ($this->jobs->open($personId) !== $open || $this->jobs->unbilled($personId) !== $unbilled) {
+        if ($this->jobs->open($personId) !== $open || $this->jobs->unbilled($personId) !== $unbilled || UnpaidInvoices::idsOfCustomer($personId) !== $unpaid) {
             throw new Rejection(self::CHANGED, self::CHANGED_TEXT);
         }
 
@@ -154,7 +172,7 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
 
     /**
      * @param  array<string, mixed>  $input
-     * @return array{0: string, 1: list<string>, 2: list<string>} člověk, otevřené zakázky, zakázky bez faktury
+     * @return array{0: string, 1: list<string>, 2: list<string>, 3: list<string>} člověk, otevřené zakázky, zakázky bez faktury, nezaplacené faktury
      *
      * @throws Rejection vstup nemá tvar karty
      */
@@ -162,11 +180,11 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
     {
         PayloadFields::only($input, self::FIELDS, [], 'invalid_payload');
 
-        return [PayloadFields::text($input, 'person_id', 'invalid_payload'), self::ids($input['open_job_ids']), self::ids($input['unbilled_job_ids'])];
+        return [PayloadFields::text($input, 'person_id', 'invalid_payload'), self::ids($input['open_job_ids']), self::ids($input['unbilled_job_ids']), self::ids($input['unpaid_invoice_ids'])];
     }
 
     /**
-     * Seznam ID zakázek, i prázdný.
+     * Seznam ID zakázek nebo faktur, i prázdný.
      *
      * @return list<string>
      *
@@ -175,30 +193,40 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
     private static function ids(mixed $ids): array
     {
         if (! is_array($ids) || ! array_is_list($ids)) {
-            throw new Rejection('invalid_payload', 'Zakázky karty nejsou seznam ID.');
+            throw new Rejection('invalid_payload', 'Zakázky nebo faktury karty nejsou seznam ID.');
         }
         $valid = [];
         foreach ($ids as $id) {
-            $valid[] = is_string($id) && Str::isUuid($id) ? $id : throw new Rejection('invalid_payload', 'Zakázky karty nejsou seznam ID.');
+            $valid[] = is_string($id) && Str::isUuid($id) ? $id : throw new Rejection('invalid_payload', 'Zakázky nebo faktury karty nejsou seznam ID.');
         }
 
         return $valid;
     }
 
     /**
-     * Věta `$sentence` s názvy zakázek `$ids`; bez zakázek nic.
+     * Názvy zakázek `$ids` od nejstarší.
      *
      * @param  list<string>  $ids
+     * @return list<string>
      */
-    private static function listed(string $sentence, array $ids): string
+    private static function titles(array $ids): array
     {
-        if ($ids === []) {
+        return array_values(Job::query()->whereIn('id', $ids)->orderBy('created_at')->orderBy('id')->get(['id', 'title'])
+            ->map(fn (Job $job): string => "„{$job->title}“")->all());
+    }
+
+    /**
+     * Věta `$sentence` s výčtem `$names`; bez nich nic.
+     *
+     * @param  list<string>  $names
+     */
+    private static function listed(string $sentence, array $names): string
+    {
+        if ($names === []) {
             return '';
         }
-        $titles = Job::query()->whereIn('id', $ids)->orderBy('created_at')->orderBy('id')->limit(self::LISTED)->pluck('title')
-            ->map(fn (mixed $title): string => is_string($title) ? "„{$title}“" : '')->implode(', ');
-        $more = count($ids) - self::LISTED;
+        $shown = implode(', ', array_slice($names, 0, self::LISTED));
 
-        return sprintf($sentence, $more > 0 ? "{$titles} a další (celkem ".count($ids).')' : $titles);
+        return sprintf($sentence, count($names) > self::LISTED ? "{$shown} a další (celkem ".count($names).')' : $shown);
     }
 }

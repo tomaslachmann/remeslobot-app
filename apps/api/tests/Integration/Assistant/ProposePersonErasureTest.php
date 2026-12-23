@@ -6,7 +6,9 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\ProposePersonErasure\ProposePersonErasureTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Document;
+use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\JobStatus;
@@ -33,6 +35,7 @@ use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\InvoiceReminders;
+use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
@@ -44,13 +47,14 @@ use Tests\Support\Signatures\DeviceKey;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „smaž ho, chtěl to“ | karta s podpisem: co se smaže, co zůstane, otevřené zakázky a práce bez faktury; nic se nesmaže |
+ * | „smaž ho, chtěl to“ | karta s podpisem: co se smaže, co zůstane, otevřené zakázky, práce bez faktury a nezaplacené faktury; nic se nesmaže |
  * | souhlas s podpisem | člověk vymazaný, Bára řekne výsledek; jméno v kartě ani v záznamech příkazů nezbyde |
  * | odmítnutí, souhlas bez podpisu nebo s podpisem cizího zařízení | nic se nesmaže |
  * | zařízení odhlášené mezi souhlasem a provedením | nic se nesmaže |
  * | faktura celá dobropisovaná | zakázka je na kartě zase bez faktury; po částečném dobropisu ne |
+ * | nezaplacená faktura u zakázky i bez ní, i částečně zaplacená | karta řekne její číslo; zaplacenou, stornovanou ani cizí ne |
  * | člověk se mezitím sloučil | neprovedeno; nová karta je pro výsledného |
- * | mezitím přibyla zakázka nebo faktura | neprovedeno, Bára se zeptá znovu |
+ * | mezitím přibyla zakázka nebo faktura, nebo fakturu někdo zaplatil | neprovedeno, Bára se zeptá znovu |
  * | táž žádost podruhé, po změně zakázek | jedna karta; nahradí ji karta s novým zněním |
  * | neznámé ID, jméno místo ID, člověk jiné firmy, už vymazaný | karta nevznikne |
  * | zákazník, telefon, Hlídač | nástroj nemají |
@@ -58,7 +62,7 @@ use Tests\Support\Signatures\DeviceKey;
 
 uses(CleanDatabase::class);
 
-const ERASURE_CARD = 'Smazat údaje: Karel Horák, +420 602 111 222? Zmizí jméno, kontakty, zprávy i s fotkami, poznámky a nepřijaté nabídky. '
+const ERASURE_CARD = 'Smazat údaje: Karel Horák, +420 602 111 222? Zmizí jméno, kontakty, zprávy i s fotkami, poznámky, nepřijaté nabídky a dokumenty psané pro něj. '
     .'Zůstanou vystavené doklady, přijaté nabídky, účtenky, všechno podepsané a fotky a soubory z našeho rozhovoru. Budoucí termíny zruším.%s Vrátit se to nedá.';
 
 beforeEach(function () {
@@ -86,6 +90,9 @@ beforeEach(function () {
         Turns::drainEvents();
     };
     $this->erased = fn (?string $id = null): bool => People::load($this->company, $id ?? $this->horak)['person']->erased_at !== null;
+    $this->pay = function (string $invoice, ?int $amount = null): void {
+        expect(Jobs::asTradesman($this->company, new RecordManualPayment($invoice, $amount))->ok())->toBeTrue();
+    };
     $this->move = function (string $job, JobStatus $status): void {
         expect(Jobs::asTradesman($this->company, new OverrideJobStatus($job, $status, Jobs::load($this->company, $job)->version))->ok())->toBeTrue();
     };
@@ -101,7 +108,7 @@ it('karta s podpisem řekne, co se smaže a co zůstane; bez souhlasu se nic nes
         ->and($result)->toBe([CardInResults::said($card['payload']['text']), false])
         ->and($card['signed'])->toBeTrue()
         ->and($card['status'])->toBe('pending')
-        ->and($card['payload']['command'])->toEqual(['type' => ErasePersonCommand::NAME, 'input' => ['person_id' => $this->horak, 'open_job_ids' => [], 'unbilled_job_ids' => []]])
+        ->and($card['payload']['command'])->toEqual(['type' => ErasePersonCommand::NAME, 'input' => ['person_id' => $this->horak, 'open_job_ids' => [], 'unbilled_job_ids' => [], 'unpaid_invoice_ids' => []]])
         ->and(($this->erased)())->toBeFalse();
 });
 
@@ -117,7 +124,7 @@ it('karta předem jmenuje otevřené zakázky a domluvenou i hotovou práci bez 
     $billed = Jobs::create($this->company, $this->horak, 'Chodba');
     ($this->move)($agreed, JobStatus::Agreed);
     ($this->move)($done, JobStatus::Completed);
-    InvoiceReminders::issued($this->company, $billed, PaymentMethod::Cash);
+    ($this->pay)(InvoiceReminders::issued($this->company, $billed));
     ($this->move)($billed, JobStatus::Completed);
 
     ($this->propose)();
@@ -126,6 +133,27 @@ it('karta předem jmenuje otevřené zakázky a domluvenou i hotovou práci bez 
     expect($card['payload']['text'])->toBe(sprintf(ERASURE_CARD, ' Otevřené zakázky uzavřu: „Kuchyň“, „Koupelna“. Zatím bez faktury: „Koupelna“, „Terasa“. Po smazání už ji vystavit nepůjde.'))
         ->and($card['payload']['command']['input']['open_job_ids'])->toBe([$enquiry, $agreed])
         ->and($card['payload']['command']['input']['unbilled_job_ids'])->toBe([$agreed, $done]);
+});
+
+it('karta řekne nezaplacené faktury člověka u zakázky i bez ní; zaplacenou, stornovanou ani cizí ne', function () {
+    $billed = fn (string $title, ?string $person = null): string => InvoiceReminders::issued($this->company, Jobs::create($this->company, $person ?? $this->horak, $title));
+    $partly = $billed('Koupelna');
+    $direct = $billed('Terasa');
+    $paid = $billed('Chodba');
+    $billed('Kuchyň', $this->scene->customerId);
+    $credited = DocumentDrafts::create($this->company, job: Jobs::create($this->company, $this->horak, 'Sklep'));
+    GoldenDocuments::issue($this->company, $credited, CreditNotes::INVOICE);
+    expect(CreditNotes::issue($this->company, $credited, [CreditNotes::quantity(1, '1'), CreditNotes::quantity(2, '8')], -1513000)->ok())->toBeTrue();
+    ($this->pay)($partly, 100000);
+    ($this->pay)($paid);
+    PersonDocuments::move($this->company, $direct, $this->horak);
+
+    ($this->propose)();
+    [$card] = ($this->cards)();
+
+    $numbers = CompanyContext::run($this->company->id, fn () => array_map(fn (string $id): ?string => IssuedPayment::numberOf(Document::query()->findOrFail($id)), [$partly, $direct]));
+    expect($card['payload']['text'])->toEndWith(' Nezaplacené faktury po smazání už zákazníkovi nepřipomenu: '.implode(', ', $numbers).'. Vrátit se to nedá.')
+        ->and($card['payload']['command']['input']['unpaid_invoice_ids'])->toBe([$partly, $direct]);
 });
 
 it('z víc než pěti zakázek karta vyjmenuje pět a řekne počet', function () {
@@ -234,9 +262,10 @@ it('člověk se mezitím sloučil: karta se neprovede a nová je pro výslednéh
 it('když se zakázky nebo faktury od návrhu změnily, nic se nesmaže a řemeslník se to dozví', function (Closure $change) {
     $job = Jobs::create($this->company, $this->horak, 'Koupelna');
     ($this->move)($job, JobStatus::Completed);
+    $unpaid = InvoiceReminders::issued($this->company, Jobs::create($this->company, $this->horak, 'Chodba'));
     ($this->propose)();
 
-    $change->call($this, $job);
+    $change->call($this, $job, $unpaid);
     ($this->sign)();
 
     expect(($this->cards)()[0]['outcome'])->toBe('failed')
@@ -247,7 +276,10 @@ it('když se zakázky nebo faktury od návrhu změnily, nic se nesmaže a řemes
         Jobs::create($this->company, $this->horak, 'Terasa');
     }],
     'vystavená faktura' => [function (string $job) {
-        InvoiceReminders::issued($this->company, $job, PaymentMethod::Cash);
+        ($this->pay)(InvoiceReminders::issued($this->company, $job));
+    }],
+    'zaplacená faktura' => [function (string $job, string $unpaid) {
+        ($this->pay)($unpaid);
     }],
 ]);
 

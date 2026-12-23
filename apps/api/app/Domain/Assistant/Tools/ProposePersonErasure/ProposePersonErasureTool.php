@@ -26,7 +26,7 @@ use App\Domain\Proposals\Types\CommandCall;
  * `ask_tradesman` a výmaz navrhne až na jeho slovo.
  *
  * Koho smazat, pozná model (ADR 0041); kód ověří, že člověk ve firmě je. Staré ID sloučeného vede na výsledného
- * ({@see PersonTargets::byId()}). Čekající kartu téhož člověka nahradí, když se mezitím změnily jeho zakázky.
+ * ({@see PersonTargets::byId()}). Čekající kartu téhož člověka nahradí, když se mezitím změnily jeho zakázky nebo faktury.
  *
  * Třída nástroje je zápis bez dopadu ven (`RaiseProposal`): zakládá jen kartu. TODO(#746): bez evalu.
  */
@@ -43,7 +43,7 @@ final readonly class ProposePersonErasureTool implements TurnTool
 
     private const string DESCRIPTION = 'Navrhne řemeslníkovi nevratné smazání osobních údajů jednoho člověka, třeba když o to zákazník požádal. '
         .'Volej, jen když smazání chce řemeslník. Smaže se až po jeho souhlasu. '.CardAnswerHints::IN_PHONE_SIGNED.' '
-        .'Výsledek říká, co se smaže a co zůstane: když jsou v něm otevřené zakázky nebo práce bez faktury, řekni mu to dřív, než bude souhlasit. '
+        .'Výsledek říká, co se smaže a co zůstane: když jsou v něm otevřené zakázky, práce bez faktury nebo nezaplacené faktury, řekni mu to dřív, než bude souhlasit. '
         .'Když je víc lidí toho jména, zeptej se, kterého myslí.';
 
     private const string SCHEMA = '{"type":"object","properties":{'

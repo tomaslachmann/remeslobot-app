@@ -53,7 +53,7 @@ return Application::configure(basePath: dirname(__DIR__))
         IdempotencyKeyReused::register($exceptions);
         // Požadavek nad `post_max_size` je 413 s kódem `file_too_large` (#504).
         PostTooLarge::register($exceptions);
-        $exceptions->render(fn (Rejection $error) => response()->json(['code' => $error->reasonCode, 'message' => $error->getMessage()], 422));
+        $exceptions->render(fn (Rejection $error) => response()->json(['code' => $error->reasonCode, 'message' => $error->forPerson()], 422));
         // Odmítnutí s kódem (`Rejection` a každý její potomek: neplatné IČO, obsazené ID…), které
         // se vykreslí jako 422, klient opraví; není to chyba aplikace, do logu ani monitoringu
         // nepatří (#356). Jen během HTTP požadavku: ve frontě a v příkazech `Rejection` nese

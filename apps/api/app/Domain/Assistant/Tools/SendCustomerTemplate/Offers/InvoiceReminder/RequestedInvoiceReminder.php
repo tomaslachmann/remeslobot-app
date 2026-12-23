@@ -49,7 +49,7 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
             }
             $document = Document::query()->find($documentId);
             $origin = $this->origins->of(InitiatedBy::Assistant);
-            $stop = CustomerStop::queued($focus['room_id'], $origin, heldAsAssistant: false, allowedWhenSilent: false, template: $offer->name(), topic: null)
+            $stop = CustomerStop::queued($focus['room_id'], $origin, heldAsAssistant: false, allowedWhenSilent: false, template: $offer->name(), topic: null, replyToId: null)
                 ?? ($document?->job_id === null ? null : CustomerStop::agreement($focus['room_id'], $origin, CustomerStop::topicOf($offer->name()), $document->job_id));
             if ($stop !== null) {
                 throw self::refused($stop->text);

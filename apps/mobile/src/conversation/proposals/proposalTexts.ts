@@ -220,7 +220,6 @@ export const proposalTexts = {
     title: 'Jiný čas',
     held: 'Teď podrženo:',
     proposed: 'Nový čas:',
-    /** Čas řekl řemeslník, ale cesta na něj podle výpočtu nevychází (#143); totéž říká server v oznámení (`TimeContent`). */
     missesTravel: 'Podle výpočtu v tomhle čase nestihneš cestu k zákazníkovi nebo od něj.',
     confirm: 'Potvrdit',
   },

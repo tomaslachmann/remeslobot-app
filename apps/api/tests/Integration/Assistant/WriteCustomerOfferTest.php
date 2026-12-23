@@ -30,11 +30,11 @@ use Tests\Support\Rules;
  * Nabídka zprávy (#2311, živá zkouška: „Ano.“ na otázku Báry jen v odpovědi kontrola jako pokyn většinou nepoznala a řemeslník
  * souhlasil podruhé). Když se Bára ptá, jestli zprávu poslat, připraví ji (`show_first`): nabídka je čekající krok s přesným
  * zněním (ADR 0049) a jeho „Ano.“ ji schválí větou stejnou cestou jako každou kartu (`answer_card`). Jestli zprávu chtěl,
- * pak nikdo z textu nesoudí. Je 21:00, mimo okno zpráv, dohoda o zprávách je výchozí „sama“; kontrola o pokynu říká „ne“.
+ * pak nikdo z textu nesoudí. Je 21:00, mimo okno zpráv, dohoda o zprávách je výchozí „sama“.
  *
  * | Co se stane | Výsledek |
  * |---|---|
- * | Bára nabídne zprávu | nic neodejde, čeká přesné znění |
+ * | Bára nabídne zprávu, i kdyby kontrola řekla „pokyn“ | nic neodejde, čeká přesné znění |
  * | „Ano.“ na nabídku | zpráva odejde hned s původem `tradesman`, kontrola se znovu nevolá |
  * | „Ano.“ na jinou otázku, zprávu Bára připraví až v tom tahu | „Ano.“ ji neschválí, nic neodejde, čeká |
  * | „Ano, ale napiš tam i…“ | nabídka se vezme zpět, nové znění jde znovu kontrolou; s nálezem neodejde nic |
@@ -74,7 +74,8 @@ function wofOffered(Appointments $scene): string
 {
     TradesmanTurns::ask($scene, 'Nováková mi ještě neposlala fotky koupelny. Co bys jí napsala?', [
         WriteCustomerScene::write($scene, ['name' => 'Jana Nováková', 'text' => WOF_TEXT, TradesmanWriting::SHOW_FIRST => true]),
-        wofVerdict(false),
+        // I kdyby kontrola v jeho otázce viděla pokyn, nabídka čeká: o cestě rozhodlo `show_first`.
+        wofVerdict(true),
         Reply::withText('Napsala bych jí o fotky koupelny. Mám to poslat?'),
     ]);
     $cards = wofWaiting($scene);

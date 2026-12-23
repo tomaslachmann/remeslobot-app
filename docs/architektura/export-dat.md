@@ -1,6 +1,6 @@
 # Export dat firmy: záznamy jako JSON
 
-Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, story #72). Archiv, doklady a oznámení popisuje CONTEXT (Export) a ADR 0040. Každý soubor zapisuje jeden modul v `apps/api/app/Domain/Exports/Parts/<Část>`, společný zápis je `RecordsFile`.
+Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, nabídky, platby a zprávy #1622, story #72). Archiv, doklady a oznámení popisuje CONTEXT (Export) a ADR 0040. Každý soubor zapisuje jeden modul v `apps/api/app/Domain/Exports/Parts/<Část>`, společný zápis je `RecordsFile`.
 
 ## Pravidla tvaru
 
@@ -24,11 +24,19 @@ Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, story #72). Arc
 | `agreements.json` | dohody s Bárou, každá verze; platí ta bez `valid_until` | `address`, `kind`, `sentence`, `params` (objekt podle druhu), `scope_type`, `scope` (adresa člověka nebo zakázky, jinak jméno role, skupiny nebo ID firmy), `applies_to`, `origin`, `valid_from`, `valid_until`, `replaces` |
 | `memories.json` | co si Bára pamatuje; co už nedrží, je kostra bez textu | `address`, `kind`, `text`, `subject`, `person`, `job`, `member`, `origin`, `about_money`, `remembered_at`, `valid_until`, `forgotten_at`, `replaces` |
 | `costs.json` | náklady, i zrušené (`cancelled_at`) | `address`, `description`, `supplier`, `purchased_on`, `total`, `vat_amount`, `currency`, `job`, `cost_only`, `origin`, `file_id`, `unclear_fields[]`, `receipt_lines[]` (`position`, `name`, `quantity` jako desetinný text, `unit`, `unit_price`, `total`, `unclear_fields[]`), `created_at`, `cancelled_at` |
+| `quotes.json` | nabídky v každém stavu, i koncept; každá se všemi verzemi (neodeslaná má `sent_at` `null`) | `address`, `job`, `state`, `accepted_revision_no`, `accepted_at`, `decline_reason` (slova zákazníka), `revisions[]`: `revision_no`, `sent_at`, `price_basis`, `payment_method`, `taxable_date`, `valid_until`, `currency`, `base`, `vat`, `total`, `cash_rounding`, `payable`, `lines[]` (`position`, `name`, `quantity` jako desetinný text, `unit`, `unit_price`, `vat_mode`, `vat_code`, `vat_rate_bp` v setinách procenta, `vat_estimated`, `origin`, `price_list_item`); `created_at` |
+| `payments.json` | platby, i stornované (`reversed_at`) | `address`, `source` (`manual`, `bank`), `amount`, `currency`, `paid_on`, `documents[]` (`document` jako adresa `invoices/…`, `number` = tištěné číslo, pod kterým je doklad ve složce `documents/`, `amount`), `member` (kdo platbu zapsal), `told_at`, `reversed_at`, `reversed_by_member`, `created_at` |
+| `rooms.json` | místnosti: jeden rozhovor firmy s jedním člověkem; `person` je `null` u skrytého čísla | `address` (`rooms/…`), `person`, `created_at` |
+| `messages.json` | zprávy v místnostech, i nedoručené a stažené před odesláním (`status`) | `address` (`inbound_messages/…` příchozí, `outbound_messages/…` odchozí), `room`, `job`, `direction`, `channel`, `written_by` (`customer`, `assistant`, `tradesman`), `person` (kdo psal, i kontaktní osoba), `member` (člen, který zprávu napsal sám), `subject` (předmět e-mailu), `body`, `file_ids[]`, `reply_to`, `status` (příchozí `null`), `delivered_at`, `read_at`, `created_at` |
 
 ## Co v souborech není
 
-- **Vymazaný člověk (#296):** zůstává jen kostra v `people.json` (`erased_at`, druh, role, zákaz kontaktu), aby na ni odkazy ze zakázek vedly. Jeho údaje, texty jeho zakázek, paměť a dohody výmaz z databáze odstranil, takže v exportu nejsou.
+- **Vymazaný člověk (#296):** zůstává jen kostra v `people.json` (`erased_at`, druh, role, zákaz kontaktu), aby na ni odkazy ze zakázek vedly. Jeho údaje, texty jeho zakázek, paměť a dohody výmaz z databáze odstranil, takže v exportu nejsou. Důvod odmítnutí nabídky (`decline_reason`) výmaz z databáze zatím nemaže (#1569), proto ho u nabídek zakázek vymazaného zákazníka nevydá sama část nabídek. Položky nabídky a platby zůstávají. Název položky je volný text a může nést jméno; výmaz ho zatím nemění (#1569), takže v exportu je tak, jak ho drží databáze. Zprávy a místnosti výmaz z databáze taky zatím nemaže (#1569), proto je vynechá sama část zpráv: jeho místnost se vším v ní, co psal do místnosti někoho jiného, zprávy k jeho zakázkám a odpovědi na ně. Zpráva ze skrytého čísla v exportu zůstane, ke člověku ji nic neváže. Archiv hotový nebo skládaný před výmazem jeho texty nese až do konce platnosti (24 hodin); zahodit ho má výmaz (#1569).
+- **Vrácená zpráva:** co řemeslník vrátil dřív, než to odešlo, v exportu není, stejně jako v historii rozhovoru v aplikaci.
+- **Odkaz do portálu ve zprávě:** `body` odchozí zprávy nese zástupné místo, ne adresu; ta by otevřela portál zákazníka. Příchozí e-mail je celý tak, jak přišel: když zákazník v odpovědi cituje zprávu s odkazem, je adresa v citaci.
 - **Paměť o řemeslníkovi ve firmě s víc členy:** slyší ji jen on sám (rozhodnutí z 10. 11. 2026) a archiv si stáhne kterýkoli člen. Ve firmě s jediným aktivním členem v exportu je, a jen ta o něm: paměť o tom, kdo už aktivním členem není, archiv nenese, i když ji databáze drží. Rozhoduje stav při skládání: archiv složený, dokud byl člen sám, si do konce jeho platnosti (24 hodin) stáhne i kolega přidaný mezitím.
 - **Starší znění paměti**, které nahradila oprava: jen kostra bez textu, stejně jako zapomenutá paměť. Text vyprázdní už dotaz (`HeldMemories::forExport()`).
-- **Záznamy, které export zatím nemá:** nabídky a platby (přidá je #1622), zápisník, předávací protokoly a údaje samotné firmy. „Odnes si všechno“ tedy zatím nejsou všechna data firmy.
-- Zprávy a soubory (#1622).
+- **Záznamy, které export zatím nemá:** zápisník, předávací protokoly a údaje samotné firmy (přidá je další díl #1622). „Odnes si všechno“ tedy zatím nejsou všechna data firmy.
+- PDF nabídek (#1622, se soubory).
+- Soubory (#1622): `file_id` a `file_ids` jsou zatím jen ID.
+- Rozhovor řemeslníka s Bárou v aplikaci.

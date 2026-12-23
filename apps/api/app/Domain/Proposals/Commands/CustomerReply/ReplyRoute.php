@@ -59,16 +59,9 @@ final readonly class ReplyRoute
      */
     public function of(array $input, Proposal $proposal, OutboundContent $content): ?MessageRoute
     {
-        $claimed = InitiatedBy::tryFrom(is_string($input['initiated_by'] ?? null) ? $input['initiated_by'] : '');
-        $replyTo = is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
-        if ($claimed === null) {
-            return null;
-        }
-        $origin = $this->origin($proposal->turn_id, $claimed, $replyTo);
-        $via = $this->via(['reply_to_input_id' => $replyTo, ...(is_string($input['channel'] ?? null) ? ['channel' => $input['channel']] : [])], $proposal->subject_id, $proposal->turn_id, $origin);
-        $route = $this->routes->choose($proposal->company_id, $proposal->subject_id, $content->partOfConversation(), $replyTo, $via, $via !== null);
-
-        if (! $route instanceof MessageRoute) {
+        $origin = $this->originIn($input, $proposal->turn_id);
+        $route = $this->chosen($input, $proposal->company_id, $proposal->subject_id, $proposal->turn_id, $content->partOfConversation());
+        if ($origin === null || $route === null) {
             return null;
         }
         // Zařazení by ji zastavilo stejnou kontrolou ({@see CustomerStop::queued()}) se vstupy obsahu `$content`, jak je předá
@@ -77,6 +70,26 @@ final readonly class ReplyRoute
         $stop = CustomerStop::queued($route->roomId, $this->messageOrigins->of($origin), $content->heldAsAssistant(), $content->allowedWhenSilent(), $references['template'] ?? null, $references['topic'] ?? null);
 
         return $stop === null ? $route : null;
+    }
+
+    /**
+     * Trasa, kterou příkaz se vstupem `$input` z tahu `$turnId` pošle zprávu do místnosti `$roomId`, bez ohledu na zákazy:
+     * tatáž pro kartu, která teprve vzniká (její věta ukáže kontakt, #2064), i pro uloženou ({@see self::of()}). `null`,
+     * když by ji hranice odmítla. Čte ve firmě volajícího.
+     *
+     * @param  array<string, mixed>  $input  vstup příkazu
+     */
+    public function chosen(array $input, string $companyId, string $roomId, ?string $turnId, bool $partOfConversation): ?MessageRoute
+    {
+        $origin = $this->originIn($input, $turnId);
+        if ($origin === null) {
+            return null;
+        }
+        $replyTo = self::replyTo($input);
+        $via = $this->via(['reply_to_input_id' => $replyTo, ...(is_string($input['channel'] ?? null) ? ['channel' => $input['channel']] : [])], $roomId, $turnId, $origin);
+        $route = $this->routes->choose($companyId, $roomId, $partOfConversation, $replyTo, $via, $via !== null);
+
+        return $route instanceof MessageRoute ? $route : null;
     }
 
     /**
@@ -95,7 +108,7 @@ final readonly class ReplyRoute
         if ($reply === null) {
             return null;
         }
-        $replyTo = is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
+        $replyTo = self::replyTo($input);
         $pending = new ApprovedCommand($proposal->company_id, '', $proposal->id, $proposal->payload_hash, new SubjectRef($proposal->subject_type, $proposal->subject_id), $input, [], '');
         $content = CustomerReplyCommand::content($input);
 
@@ -110,6 +123,24 @@ final readonly class ReplyRoute
     public function validUntil(array $input, Proposal $proposal): ?CarbonImmutable
     {
         return $this->delivery($input, $proposal)['valid_until'] ?? null;
+    }
+
+    /**
+     * Původ ze vstupu příkazu, pokud ho dovolí tah ({@see self::origin()}); `null`, když vstup žádný platný nenese.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function originIn(array $input, ?string $turnId): ?InitiatedBy
+    {
+        $claimed = InitiatedBy::tryFrom(is_string($input['initiated_by'] ?? null) ? $input['initiated_by'] : '');
+
+        return $claimed === null ? null : $this->origin($turnId, $claimed, self::replyTo($input));
+    }
+
+    /** @param  array<string, mixed>  $input */
+    private static function replyTo(array $input): ?string
+    {
+        return is_string($input['reply_to_input_id'] ?? null) ? $input['reply_to_input_id'] : null;
     }
 
     /** Původ, který doloží tah `$turnId` ({@see TurnOrigins::allowed()}); bez tahu `null`. Ve výpisu se tah ptá jednou ({@see ScopedMemo}). */

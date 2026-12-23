@@ -8,8 +8,8 @@ use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\Archive\ExportArchive;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Parts\ExportPart;
-use App\Domain\Exports\Parts\ExportParts;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -19,8 +19,9 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Složí archiv exportu ve frontě `default` (#71): projde části z registru, zveřejní ZIP, zapíše konec platnosti a řekne to
- * řemeslníkovi ({@see AnnounceExport}).
+ * Složí archiv exportu (#71): projde části jeho druhu ({@see ExportKinds}), zveřejní ZIP, zapíše konec platnosti
+ * a řekne to řemeslníkovi ({@see AnnounceExport}). Běží ve vlastní frontě `exports` (#1622), ať za skládáním nečekají
+ * zprávy zákazníkům a push z fronty `default`.
  * Pokus začíná vždy od prázdného archivu, takže opakování nic nezdvojí. Selhání části úlohu zopakuje; po posledním
  * pokusu vznikne archiv bez ní a výčet chybějícího ji uvede (story #72, UC-1). Když nejde složit ani tak, je export
  * neúspěšný a archiv se smaže.
@@ -29,6 +30,9 @@ final class BuildExport implements ShouldQueue
 {
     use Queueable;
 
+    /** Fronta exportů s vlastním workerem (`config/queue.php`, služba `worker-exports`). */
+    public const string QUEUE = 'exports';
+
     /** Kolikrát zkusí oznámení {@see self::failed()} a kolik milisekund mezi pokusy počká. */
     private const int ANNOUNCE_TIMES = 3;
 
@@ -36,20 +40,18 @@ final class BuildExport implements ShouldQueue
 
     public int $tries = 3;
 
-    /**
-     * Nejdelší běh, který dovolí `retry_after` fronty.
-     *
-     * TODO(#1622): fronta `default` má jediný worker a jdou přes ni i zprávy zákazníkům a push. S doklady ji export drží
-     * vteřiny, se soubory by to byly minuty: před nimi potřebuje export vlastní frontu a worker.
-     */
+    /** Nejdelší běh, který dovolí `retry_after` fronty. */
     public int $timeout = 180;
 
     /** @var list<int> */
     public array $backoff = [30, 120];
 
-    public function __construct(public string $companyId, public string $exportId) {}
+    public function __construct(public string $companyId, public string $exportId)
+    {
+        $this->onQueue(self::QUEUE);
+    }
 
-    public function handle(ExportParts $parts, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
+    public function handle(ExportKinds $kinds, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void
     {
         $export = $this->export();
         if ($export->state !== CompanyExport::PREPARING) {
@@ -59,13 +61,14 @@ final class BuildExport implements ShouldQueue
             return;
         }
         $system = Actor::system($this->companyId);
-        $archive = $store->begin($this->companyId, $this->exportId);
-        foreach ($parts->all() as $part) {
+        $kind = $kinds->get($export->kind);
+        $archive = $store->begin($this->companyId, $this->exportId, $kind->missingFile());
+        foreach ($kind->parts($export) as $part) {
             $this->write($part, $system, $archive);
         }
         $expiresAt = CarbonImmutable::now()->addHours(CompanyExport::VALID_HOURS)->startOfSecond();
         $store->publish($this->companyId, $this->exportId, $archive, $expiresAt);
-        $this->finish($actions, $store, new FinishExport($this->exportId, $expiresAt, $archive->missingCount()));
+        $this->finish($actions, $store, new FinishExport($this->exportId, $expiresAt, $archive->missingCount(), $archive->items()));
         $this->announce($this->export(), $announce);
     }
 

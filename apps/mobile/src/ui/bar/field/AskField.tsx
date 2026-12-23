@@ -1,6 +1,7 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 import { frameStyle } from '@/ui/controls/frame/frameStyle';
 import { IconButton } from '@/ui/controls/iconButton/IconButton';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { barSizes, colors, placeholderColorProps, radii } from '@/ui/theme';
 import type { AskBarInput } from '@/ui/bar/askBarProps';
 import { askBarKinds } from '@/ui/bar/kinds/askBarKinds';
@@ -15,7 +16,8 @@ type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'di
  * jako v `TextField`, ne Žárem (rozhodnutí manažera k #426 podle Q9).
  */
 export function AskField({ kind, text, onChangeText, onSend, disabled = false, look }: Props) {
-  const { placeholder, Leading, paddingStart } = askBarKinds[kind];
+  const { Leading, paddingStart } = askBarKinds[kind];
+  const placeholder = askBarKinds[kind].placeholder(useAssistant());
   const send = () => hasText(text) && onSend();
 
   return (

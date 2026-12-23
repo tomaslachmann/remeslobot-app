@@ -3,8 +3,11 @@
 namespace App\Domain\Exports\Archive;
 
 use App\Domain\Exports\Parts\ExportPart;
+use Closure;
 use LogicException;
+use PDOException;
 use RuntimeException;
+use Throwable;
 use ZipArchive;
 
 /**
@@ -17,7 +20,7 @@ use ZipArchive;
  */
 final class ExportArchive
 {
-    /** Výčet toho, co se do exportu nedostalo; v archivu je, jen když něco chybí. */
+    /** Výčet toho, co se do exportu nedostalo, pokud mu druh exportu nedá vlastní jméno; v archivu je, jen když něco chybí. */
     public const string MISSING_FILE = 'missing.txt';
 
     /** Jediný soubor archivu firmy, která zatím nemá co exportovat. */
@@ -35,8 +38,14 @@ final class ExportArchive
     /** @var list<string> */
     private array $missing = [];
 
-    /** @param  string  $directory  prázdný pracovní adresář jen pro tento archiv */
-    public function __construct(private readonly string $directory)
+    /** @var array<string, array<string, list<string>>> */
+    private array $items = [];
+
+    /**
+     * @param  string  $directory  prázdný pracovní adresář jen pro tento archiv
+     * @param  string  $missingFile  jméno výčtu chybějícího malými písmeny; částem je vyhrazené
+     */
+    public function __construct(private readonly string $directory, private readonly string $missingFile = self::MISSING_FILE)
     {
         $this->zip = new ZipArchive;
         if ($this->zip->open($this->path(), ZipArchive::CREATE | ZipArchive::EXCL) !== true) {
@@ -44,14 +53,23 @@ final class ExportArchive
         }
     }
 
-    /** Textový obsah (ISDOC, JSON); v archivu je komprimovaný. */
-    public function addText(string $name, string $contents): void
+    /**
+     * Textový obsah (ISDOC, JSON); v archivu je komprimovaný. Velký soubor předá část po kusech, každý jde hned na disk.
+     * Když výroba kusů selže, soubor v archivu není.
+     *
+     * @param  string|iterable<string>  $contents
+     */
+    public function addText(string $name, string|iterable $contents): void
     {
-        $staged = $this->reserve($name);
-        if (file_put_contents($staged, $contents) !== strlen($contents)) {
-            throw new RuntimeException('Soubor exportu nejde zapsat na disk.');
-        }
-        $this->add($name, $staged, ZipArchive::CM_DEFLATE);
+        $this->stage($name, ZipArchive::CM_DEFLATE, function (mixed $target) use ($contents): bool {
+            foreach (is_string($contents) ? [$contents] : $contents as $chunk) {
+                if (fwrite($target, $chunk) !== strlen($chunk)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
     }
 
     /**
@@ -61,16 +79,7 @@ final class ExportArchive
      */
     public function addStream(string $name, mixed $contents): void
     {
-        $staged = $this->reserve($name);
-        $target = fopen($staged, 'xb') ?: throw new RuntimeException('Soubor exportu nejde založit.');
-        try {
-            if (stream_copy_to_stream($contents, $target) === false || ! fflush($target)) {
-                throw new RuntimeException('Soubor exportu nejde zapsat na disk.');
-            }
-        } finally {
-            fclose($target);
-        }
-        $this->add($name, $staged, ZipArchive::CM_STORE);
+        $this->stage($name, ZipArchive::CM_STORE, fn (mixed $target): bool => stream_copy_to_stream($contents, $target) !== false);
     }
 
     /** Věc, která v exportu měla být a není: jméno v archivu (nebo název části) a důvod pro řemeslníka. */
@@ -84,11 +93,50 @@ final class ExportArchive
         return count($this->missing);
     }
 
+    /**
+     * Záznam `$id` druhu `$type` archiv opravdu nese, a co z něj v archivu chybí. Hlásí to jen část, která podle obsahu
+     * dřívějších exportů pozná, co už předala (balík pro účetní, #301).
+     *
+     * @param  list<string>  $missing  co ze záznamu chybí, slovy pro řemeslníka („PDF“)
+     */
+    public function carries(string $type, string $id, array $missing): void
+    {
+        $this->items[$type][$id] = $missing;
+    }
+
+    /** @return array<string, array<string, list<string>>> druh záznamu => ID, které archiv nese => co z něj chybí ({@see self::carries()}) */
+    public function items(): array
+    {
+        return $this->items;
+    }
+
+    /**
+     * Přečte pro část jednu věc do archivu; co nejde (poškozený snímek, obsah chybí v úložišti), nahlásí a vrátí
+     * `null`. Chyba databáze není vada té věci: projde ven a úloha to zkusí znovu. Zápis do archivu sem nepatří.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $read
+     * @return T|null
+     */
+    public static function attempt(Closure $read): mixed
+    {
+        try {
+            return $read();
+        } catch (PDOException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
     /** Dopíše výčet chybějícího, zavře ZIP a vrátí jeho cestu v pracovním adresáři. */
     public function finish(): string
     {
         if ($this->missing !== []) {
-            $this->write(self::MISSING_FILE, self::MISSING_INTRO."\n".implode("\n", $this->missing)."\n");
+            $this->write($this->missingFile, self::MISSING_INTRO."\n".implode("\n", $this->missing)."\n");
         } elseif ($this->names === []) {
             $this->write(self::EMPTY_FILE, self::EMPTY_TEXT);
         }
@@ -114,7 +162,7 @@ final class ExportArchive
         $key = mb_strtolower($name);
         if (! mb_check_encoding($name, 'UTF-8') || preg_match('/[\x00-\x1F\x7F\\\\:]/', $name) === 1
             || in_array('', $segments, true) || in_array('.', $segments, true) || in_array('..', $segments, true)
-            || in_array($key, [self::MISSING_FILE, self::EMPTY_FILE], true)) {
+            || in_array($key, [$this->missingFile, self::EMPTY_FILE], true)) {
             throw new LogicException('Jméno souboru v exportu není bezpečná relativní cesta.');
         }
         if (isset($this->names[$key])) {
@@ -125,8 +173,22 @@ final class ExportArchive
         return $this->directory.'/'.count($this->names).'.part';
     }
 
-    private function add(string $name, string $staged, int $method): void
+    /**
+     * Zapíše obsah do pracovního souboru na disku a přidá ho do archivu.
+     *
+     * @param  Closure(resource): bool  $write  zapíše obsah; `false` = nejde to
+     */
+    private function stage(string $name, int $method, Closure $write): void
     {
+        $staged = $this->reserve($name);
+        $target = fopen($staged, 'xb') ?: throw new RuntimeException('Soubor exportu nejde založit.');
+        try {
+            if (! $write($target) || ! fflush($target)) {
+                throw new RuntimeException('Soubor exportu nejde zapsat na disk.');
+            }
+        } finally {
+            fclose($target);
+        }
         if (! $this->zip->addFile($staged, $name) || ! $this->zip->setCompressionName($name, $method)) {
             throw new RuntimeException('Soubor exportu nejde přidat do archivu.');
         }

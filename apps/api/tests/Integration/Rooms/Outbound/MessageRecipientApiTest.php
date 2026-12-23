@@ -59,7 +59,7 @@ afterEach(fn () => Outbound::resetClock());
 
 /**
  * Zákazník v kanálu `$channel` s pěti zahajovanými zprávami: šestá stropem stáhne kartu; `$before` dostane zákazníka před
- * první zprávou. Vrací zákazníka.
+ * první zprávou a zprávy pak navazují na jeho vstup (zahajovaná zpráva kontaktní osobě nejde, #137). Vrací zákazníka.
  *
  * @return array{room: string, input: string, person: string}
  */
@@ -69,7 +69,7 @@ function customerOverLimit(mixed $test, string $channel, ?Closure $before = null
     $customer = Outbound::customer($test->company, $channel);
     $before === null ? null : $before($customer);
     foreach (range(1, 5) as $ignored) {
-        expect(Outbound::send($test->company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant)->ok())->toBeTrue();
+        expect(Outbound::send($test->company, $customer['room'], new ReminderTemplate, InitiatedBy::Assistant, $before === null ? null : $customer['input'])->ok())->toBeTrue();
     }
     Outbound::dispatch('2026-11-03 10:01');
     app(EventConsumers::class)->run();
@@ -300,4 +300,15 @@ it('zahajovaná zpráva Hlídače s dohodou „nikdy nezahajuj“: karta nic neu
 
     expect(replyRecipient($this))->toBeNull()
         ->and(approvedOutcome($this, $card))->toBe(SettlementOutcome::Failed);
+});
+
+it('odpověď zákazníkovi z jeho tahu s dohodou „nikdy nezahajuj“: není to zahajovaná zpráva, karta adresu ukáže dál', function () {
+    FixedTurnOrigins::allow(InitiatedBy::Reply, customer: true);
+    $customer = Outbound::customer($this->company, 'sms');
+    $call = CustomerReplyCommand::call(InitiatedBy::Reply, ['text' => 'Dobrý den, přijedeme ve čtvrtek.'], $customer['input']);
+    Proposals::approval($this->company, $customer['room'], ['type' => $call->name, 'input' => $call->input], text: 'Poslat odpověď?');
+
+    Rules::agree($this->company, 'never_initiate', 'person', $customer['person'], Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']);
+
+    expect(replyRecipient($this))->toBe(['channel' => 'sms', 'address' => '+420731000111']);
 });

@@ -129,10 +129,10 @@ final readonly class IssueDocument implements ConcernsCustomer, CustomerNever, E
         $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
         $content = DocumentContent::fromDraft($document, Company::current()->timezone->localDate($issuedAt), $payment);
         if ($content->totals->payable !== $this->payable) {
-            throw new Rejection('total_changed', 'Částka k úhradě se od náhledu změnila. Podívej se na něj znovu.', ['payable' => $content->totals->payable]);
+            throw new Rejection('total_changed', 'Částka k úhradě se od náhledu změnila.', ['payable' => $content->totals->payable]);
         }
         if (! hash_equals($content->digest(), $this->previewDigest) || ! $this->sameBuyer($document)) {
-            throw new Rejection('preview_changed', 'Náhled dokladu se mezitím změnil. Podívej se na něj znovu.');
+            throw new Rejection('preview_changed', 'Náhled dokladu se mezitím změnil.');
         }
 
         return Issuance::issue($context, $document, $content, $issuedAt);

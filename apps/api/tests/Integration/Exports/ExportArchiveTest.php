@@ -29,6 +29,17 @@ it('jméno vedoucí ven z archivu, vyhrazené nebo podruhé odmítne', function 
         ->and(fn () => $archive->addStream($name, FileFixtures::stream('x')))->toThrow(LogicException::class);
 })->with(['../ven.txt', 'a/../../ven.txt', '/etc/passwd', 'a//b', './a', '', 'a\\b', 'C:/a', "a\0b", 'documents/1.isdoc', 'Documents/1.ISDOC', 'missing.txt', 'Empty.txt']);
 
+it('výčet chybějícího má jméno, které dal druh exportu, a část ho použít nesmí', function () {
+    $archive = $this->store->begin($this->company, $this->export, 'co-chybi.txt');
+    expect(fn () => $archive->addText('Co-chybi.txt', 'x'))->toThrow(LogicException::class);
+    $archive->missing('a.pdf', 'Chybí.');
+    $this->store->publish($this->company, $this->export, $archive, now()->addDay());
+
+    $zip = new ZipArchive;
+    $zip->open((string) $this->store->find($this->company, $this->export));
+    expect($zip->numFiles)->toBe(1)->and($zip->getFromName('co-chybi.txt'))->toContain('a.pdf: Chybí.');
+});
+
 it('hotový archiv čte jen vlastník procesu, má obsah textu i streamu a po dokončení nezbude pracovní adresář', function () {
     $archive = $this->store->begin($this->company, $this->export);
     $archive->addText('people.json', '{"jméno":"Král"}');
@@ -43,6 +54,31 @@ it('hotový archiv čte jen vlastník procesu, má obsah textu i streamu a po do
         ->and($zip->getFromName('people.json'))->toBe('{"jméno":"Král"}')->and($zip->getFromName('files/Střecha.png'))->toBe(FileFixtures::png())
         ->and(fileperms($path) & 0777)->toBe(0600)->and(fileperms(dirname($path)) & 0777)->toBe(0700)
         ->and(File::directories(dirname($path)))->toBe([]);
+});
+
+it('text po kusech jde na disk průběžně, v archivu je celý a komprimovaný; když výroba kusů selže, soubor v něm není', function () {
+    $archive = $this->store->begin($this->company, $this->export);
+    $onDisk = [];
+    $chunks = function () use (&$onDisk): Generator {
+        foreach ([1, 2, 3] as $_) {
+            clearstatcache();
+            $onDisk[] = filesize("{$this->root}/exports/{$this->company}/{$this->export}.build/1.part");
+            yield str_repeat('a', 1000);
+        }
+    };
+    $archive->addText('messages.json', $chunks());
+    $broken = function (): Generator {
+        yield 'začátek';
+        throw new RuntimeException('Databáze spadla.');
+    };
+    expect(fn () => $archive->addText('rooms.json', $broken()))->toThrow(RuntimeException::class, 'Databáze spadla.');
+    $this->store->publish($this->company, $this->export, $archive, now()->addDay());
+
+    $zip = new ZipArchive;
+    $zip->open((string) $this->store->find($this->company, $this->export));
+    expect($onDisk)->toBe([0, 1000, 2000])->and($zip->numFiles)->toBe(1)
+        ->and($zip->getFromName('messages.json'))->toBe(str_repeat('a', 3000))
+        ->and($zip->statName('messages.json')['comp_size'])->toBeLessThan(1000);
 });
 
 it('nový pokus začíná od prázdného archivu', function () {

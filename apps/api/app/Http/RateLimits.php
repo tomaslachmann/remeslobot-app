@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\RateLimiter;
  * Odeslání zprávy na výloze (#751): každá nová cookie je nový zákazník a tah Báry, hlavní brzdou
  * je proto adresa. Formulář čte člověk, odpověď 429 je stránka výlohy, ne odmítnutí přihlášení.
  *
- * Webhooky Vonage (#241) a události SES přes SNS (#1594): veřejná adresa, limit podle adresy před ověřením podpisu;
+ * Webhooky Vonage (#241), události SES přes SNS (#1594) a platby předplatného (#319): veřejná adresa, limit podle adresy před ověřením podpisu;
  * odmítnutí jde do logu.
  *
  * Portál zákazníka (#34): otevření odkazu podle adresy. Krok z portálu (#35, dotaz #274) navíc podle odkazu a za hodinu
@@ -61,6 +61,8 @@ final class RateLimits
     public const string VONAGE_WEBHOOK = 'vonage-webhook';
 
     public const string SES_WEBHOOK = 'ses-webhook';
+
+    public const string PAYMENT_WEBHOOK = 'payment-webhook';
 
     /** Dotazů do registru za minutu na uživatele; seznámení jich potřebuje jednotky. */
     private const int BUSINESS_REGISTER_PER_MINUTE = 20;
@@ -94,17 +96,12 @@ final class RateLimits
     private const int PORTAL_STEP_PER_ADDRESS_PER_HOUR = 60;
 
     /**
-     * Webhooků Vonage za minutu z jedné adresy (#241): veřejná adresa, limit běží před ověřením podpisu.
-     * Vonage posílá z malého počtu adres, proto limit vysoký; odhad pro pilot, žádné měření za ním není.
-     * Při 429 Vonage webhook zopakuje. TODO(#119): za proxy by se o limit dělil celý server.
+     * Webhooků jednoho poskytovatele za minutu z jedné adresy (Vonage #241, SES přes SNS #1594, platby předplatného
+     * #319): veřejná adresa, limit běží před ověřením podpisu. Poskytovatel posílá z malého počtu adres, proto limit
+     * vysoký; odhad pro pilot, žádné měření za ním není. Při 429 webhook zopakuje. TODO(#119): za proxy by se
+     * o limit dělil celý server.
      */
-    private const int VONAGE_WEBHOOK_PER_ADDRESS_PER_MINUTE = 600;
-
-    /**
-     * Zpráv SNS za minutu z jedné adresy (#1594): stejný odhad jako u Vonage, SNS posílá z adres AWS a při 429
-     * zprávu zopakuje podle zásady doručení tématu. TODO(#119): za proxy by se o limit dělil celý server.
-     */
-    private const int SES_WEBHOOK_PER_ADDRESS_PER_MINUTE = 600;
+    private const int WEBHOOK_PER_ADDRESS_PER_MINUTE = 600;
 
     public static function register(): void
     {
@@ -148,16 +145,23 @@ final class RateLimits
                 Limit::perHour(self::PORTAL_STEP_PER_ADDRESS_PER_HOUR)->by('portal-step:address:hour:'.ClientAddress::key($request->ip())),
                 Limit::perMinute(self::PORTAL_STEP_PER_LINK_PER_MINUTE)->by('portal-step:link:'.hash('sha256', (string) $request->route('token'))),
             ],
-            // Každé odmítnutí webhooku je `warning` v logu, stejně jako neplatný podpis (#241).
-            self::VONAGE_WEBHOOK => fn (Request $request) => self::respond(
-                Limit::perMinute(self::VONAGE_WEBHOOK_PER_ADDRESS_PER_MINUTE)->by('vonage-webhook:address:'.ClientAddress::key($request->ip())),
-                fn () => Log::warning('Webhook Vonage odmítnut.', ['reason' => 'rate_limited']),
-            ),
-            self::SES_WEBHOOK => fn (Request $request) => self::respond(
-                Limit::perMinute(self::SES_WEBHOOK_PER_ADDRESS_PER_MINUTE)->by('ses-webhook:address:'.ClientAddress::key($request->ip())),
-                fn () => Log::warning('Zpráva SNS odmítnuta.', ['reason' => 'rate_limited']),
-            ),
+            self::VONAGE_WEBHOOK => self::webhook(self::VONAGE_WEBHOOK, 'Webhook Vonage odmítnut.'),
+            self::SES_WEBHOOK => self::webhook(self::SES_WEBHOOK, 'Zpráva SNS odmítnuta.'),
+            self::PAYMENT_WEBHOOK => self::webhook(self::PAYMENT_WEBHOOK, 'Webhook plateb předplatného odmítnut.'),
         ];
+    }
+
+    /**
+     * Limit webhooku podle adresy; každé odmítnutí je `warning` v logu, stejně jako neplatný podpis (#241).
+     *
+     * @return Closure(Request): Limit
+     */
+    private static function webhook(string $name, string $rejected): Closure
+    {
+        return fn (Request $request) => self::respond(
+            Limit::perMinute(self::WEBHOOK_PER_ADDRESS_PER_MINUTE)->by($name.':address:'.ClientAddress::key($request->ip())),
+            fn () => Log::warning($rejected, ['reason' => 'rate_limited']),
+        );
     }
 
     /** Žádostí o kód z jedné adresy za hodinu; počítadlo má každý limiter své podle jména. */

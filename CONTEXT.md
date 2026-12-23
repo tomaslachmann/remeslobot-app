@@ -77,6 +77,16 @@ Na jak dlouho firma předplatné platí: měsíc, nebo rok. Roční platba jsou 
 _Kód_: BillingPeriod
 _Avoid_: fakturační období
 
+**Předplacené období**:
+Od kdy do kdy má firma předplatné zaplacené. Otevře ho přijatá platba; další platba před jeho koncem prodlouží konec a začátek nechá. Není to měsíc minut: minuty jsou měsíční i při roční platbě.
+_Kód_: paid period (`paid_period_start`, `paid_period_end`)
+_Avoid_: období platby (to je délka, ne zaplacený úsek)
+
+**Poskytovatel plateb**:
+Služba, přes kterou firma předplatné platí. Systém ho zná jen přes port plateb; do rozhodnutí o skutečném poskytovateli je jediný fake pro testy a vývoj.
+_Kód_: PaymentGateway
+_Avoid_: platební brána v textech pro řemeslníka
+
 **Zkušební období**:
 Měsíc zdarma s omezeným počtem minut hovorů, které parťák vyřídí.
 _Kód_: Trial
@@ -192,9 +202,14 @@ _Kód_: `person_merges`, MergePersons, MergeStep
 _Avoid_: spojení kontaktů, deduplikace
 
 **Výmaz člověka**:
-Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde a k jeho zakázce nejde zapsat název, adresa, zápis poptávky, poznámka k uzavření ani ke kontaktní osobě, paměť ani dohoda. Jeho otevřené zakázky výmaz uzavře (před domluvou ztracená, po ní zrušená), budoucí termíny zruší, čekající uvolní a odeslané nabídky odmítne; nikdo se to zprávou nedozví a Bára se nad ním dál nezamýšlí. Ostatní texty u zakázky (zápisník, náklady, koncept předávacího protokolu, důvod odmítnutí nabídky) výmaz zatím nemaže ani nehlídá. Když se ozve znovu, je to nový člověk.
+Nevratné smazání osobních údajů člověka na jeho žádost. Potvrzuje ho řemeslník, Bára ho jen navrhne a zákazník ho neprovede nikdy. Zmizí jméno, kontakty, fakturační údaje a co o člověku drží další domény, každá svým krokem výmazu; zůstane kostra bez osobních údajů, na kterou odkazují zakázky a doklady. Vystavené doklady se nemění. Přímo k vymazanému člověku už zapsat nejde a k jeho zakázce nejde zapsat název, adresa, zápis poptávky, poznámka k uzavření ani ke kontaktní osobě, paměť, dohoda, záznam Zápisníku, popis nákladu ani nový předávací protokol. Jeho otevřené zakázky výmaz uzavře (před domluvou ztracená, po ní zrušená), budoucí termíny zruší, čekající uvolní a odeslané nabídky odmítne; nikdo se to zprávou nedozví a Bára se nad ním dál nezamýšlí. U jeho zakázek výmaz smaže záznamy Zápisníku, popisy nákladů (náklad s částkou zůstane) a nepodepsaný předávací protokol; podepsaný protokol zůstane jako doklad. Odkazy do portálu, které dostal, a odkazy na jeho zakázky přestanou platit. Důvod odmítnutí nabídky výmaz zatím nemaže ani nehlídá. Když se ozve znovu, je to nový člověk.
 _Kód_: `persons.erased_at`, ErasePerson, ErasureStep
 _Avoid_: smazání kontaktu, zapomenutí (to je paměť)
+
+**Záznam o výmazu**:
+Trvalá stopa, že se údaje člověka vymazaly: jen ID firmy a člověka a čas, žádný osobní údaj. Kopíruje se i mimo databázi, aby šel výmaz po obnově ze zálohy zopakovat.
+_Kód_: `erasure_ledger`, ErasureLedger, RepeatErasures
+_Avoid_: deník výmazů (deník je Bářin), log
 
 **Zákazník**:
 Člověk v roli zákazníka, tedy ten, pro koho řemeslník pracuje.
@@ -523,8 +538,8 @@ _Kód_: ReceiptLine (`cost_receipt_lines`), ReceiptLines, RecordReceiptLines
 _Avoid_: řádek faktury, položka nákladu
 
 **Náklad**:
-Peníze, které firma za něco dala: účtenka z fotky, nebo náklad, který řemeslník Báře řekl bez dokladu. Patří k zakázce, nebo k žádné, pak je to režie. Co Bára nepřečetla jistě, je k upřesnění a doptá se. Náklady vidí jen vlastník. Doklad řemeslníka to není a číslo z řady nemá. Chybně zapsaný náklad jde zrušit a zase obnovit; zrušený náklad se nepočítá ani nevypisuje, ale z evidence nezmizí a doklad u něj zůstává. Nákup u zakázky se může přeúčtovat zákazníkovi; když řemeslník řekne „jen náklad“, zákazníkovi se neúčtuje, ale do nákladů zakázky patří dál.
-_Kód_: Cost (`costs`), CostOrigin, needs_clarification, cancelled_at (zrušený náklad: CancelCost, RestoreCost), cost_only (jen náklad: CorrectCost), UnbilledPurchases (nákupy bez rozhodnutí)
+Peníze, které firma za něco dala: účtenka z fotky, nebo náklad, který řemeslník Báře řekl bez dokladu. Patří k zakázce, nebo k žádné, pak je to režie. Co Bára nepřečetla jistě, je k upřesnění a doptá se. Náklady vidí jen vlastník. Doklad řemeslníka to není a číslo z řady nemá. Chybně zapsaný náklad jde zrušit a zase obnovit; zrušený náklad se nepočítá ani nevypisuje, ale z evidence nezmizí a doklad u něj zůstává. Nákup u zakázky se může přeúčtovat zákazníkovi; když řemeslník řekne „jen náklad“, zákazníkovi se neúčtuje, ale do nákladů zakázky patří dál. Když řekne „doklad nemám“, náklad zůstane zapsaný bez dokladu a Bára ho jako nedoložený nepřipomíná; může to vzít zpátky.
+_Kód_: Cost (`costs`), CostOrigin, needs_clarification, cancelled_at (zrušený náklad: CancelCost, RestoreCost), cost_only (jen náklad: CorrectCost), no_receipt (doklad nemám: CorrectCost), UnbilledPurchases (nákupy bez rozhodnutí)
 _Avoid_: výdaj, výdajový doklad
 
 ## Výloha a kanály
@@ -541,6 +556,10 @@ _Kód_: Channel
 **Číslo parťáka**:
 Telefonní číslo, na které zákazník volá a píše SMS a ze kterého parťák SMS posílá. Patří jedné firmě; jedno číslo slouží hlasu i SMS.
 _Kód_: AssistantNumber, AssistantNumbers
+
+**Adresa parťáka**:
+E-mailová adresa, na kterou zákazník píše parťákovi: slug firmy a poštovní subdoména Remeslobota (`{slug}@posta.remeslobot.cz`). Patří jedné firmě a má ji každá firma od založení.
+_Kód_: AssistantAddresses
 
 **Evidence doručení**:
 Záznam, které firmě patří zpráva od poskytovatele (podle jeho ID zprávy). Opakované doručení téže zprávy jde vždy do firmy, která ji dostala poprvé, i když se číslo parťáka mezitím přidělilo jinam. Nenese osobní údaje a drží se jen po dobu, kdy poskytovatel doručení opakuje.
@@ -702,7 +721,7 @@ _Kód_: ChangeSentence
 _Avoid_: souhrn, notifikace
 
 **Místnost**:
-Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba, zpráva je v místnosti zákazníka a autorem je ona. Z portálu ale kontaktní osoba píše do vlastní místnosti, stejně jako svou SMS, aby tah nad jejím dotazem neměl rozsah celého zákazníka (ADR 0047). Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Parťák se v ní přirozeně zeptá, s kým mluví, když má kudy odepsat (dnes žádný kanál místnosti bez člověka nedoručí, #244); když ze zpráv jde poznat, kdo píše, navrhne řemeslníkovi přiřazení a sám nikdy nepřiřadí (rozhodnutí zakladatele „Zeptá se, pak navrhne“, #478). Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka. Řemeslník může přiřazení vrátit: zprávy se vrátí do původní místnosti a další zprávy rozhovoru zase míří tam. Co už odešlo přiřazenému člověku, u něj zůstane a řemeslník to uvidí; zařazené odpovědi na vrácené zprávy se zastaví a neodejdou, parťák pak odpoví znovu v původní místnosti.
+Veškerá komunikace s jedním člověkem (typicky zákazníkem, ale bez ohledu na roli) napříč zakázkami a kanály, kde píše on, parťák i řemeslník osobně. Když za zákazníka píše kontaktní osoba jediné zakázky, zpráva je v místnosti zákazníka a autorem je ona. Kontaktní osoba víc zakázek, nebo ta, která je sama zákazník, píše do vlastní místnosti: za koho píše, kód neurčí. Do vlastní píše i kontaktní osoba v režimu „mluvím jen já“, aby pro ni platil. Z portálu píše kontaktní osoba vždy do vlastní místnosti, aby tah nad jejím dotazem neměl rozsah celého zákazníka (ADR 0047). Zpráva ze skrytého nebo neplatného čísla jde do místnosti bez člověka: jedné na rozhovor (třeba hovor), jinak vlastní, aby se neztratila a nesmíchala se zprávami jiných neznámých lidí. Parťák se v ní přirozeně zeptá, s kým mluví, když má kudy odepsat (dnes žádný kanál místnosti bez člověka nedoručí, #244); když ze zpráv jde poznat, kdo píše, navrhne řemeslníkovi přiřazení a sám nikdy nepřiřadí (rozhodnutí zakladatele „Zeptá se, pak navrhne“, #478). Řemeslník ji může přiřadit člověku; zprávy přejdou do jeho místnosti v pořadí času a ID. Další zprávy stejného rozhovoru patří do téže místnosti člověka. Řemeslník může přiřazení vrátit: zprávy se vrátí do původní místnosti a další zprávy rozhovoru zase míří tam. Co už odešlo přiřazenému člověku, u něj zůstane a řemeslník to uvidí; zařazené odpovědi na vrácené zprávy se zastaví a neodejdou, parťák pak odpoví znovu v původní místnosti.
 _Kód_: Room
 _Avoid_: vlákno, chat, thread, konverzace
 
@@ -1056,9 +1075,14 @@ _Kód_: DrawerSearch
 _Avoid_: dotaz (to je dotaz do databáze), vyhledávání, Zeptej se Báry
 
 **Export**:
-Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, později záznamy firmy, zprávy a soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
+Všechna data firmy v jednom archivu ZIP, který si řemeslník kdykoli stáhne („Odnes si všechno“, vize N-a). Skládá se na pozadí z částí (doklady, záznamy firmy, zprávy, později soubory); firma má nejvýš jeden rozdělaný. Hotový archiv je dočasný: stáhnout jde 24 hodin a pak se maže. Co se do něj nedostalo, vyjmenuje soubor v něm.
 _Kód_: CompanyExport, `ExportPart`
-_Avoid_: záloha, balík pro účetní (to je výběr dokladů za období), dump
+_Avoid_: záloha, balík pro účetní (to je výběr dokladů a nákladů za měsíc), dump
+
+**Balík pro účetní**:
+Archiv ZIP za jeden měsíc, který řemeslník předá účetní: vystavené doklady podle data plnění (PDF a ISDOC), jejich tabulka, tabulka nákladů podle data nákupu a fotky účtenek. Skládá se a stahuje stejně jako export; měsíc bez dokladů i nákladů ho nemá. Doklad nebo náklad, který balík svého měsíce nenesl (vznikl až po něm), jde do dalšího balíku jako **doplněk**. Komu něco chybí (PDF, ISDOC, fotka, datum), je v balíku s tím, co má, a tabulka to řekne. Zrušené náklady v něm nejsou.
+_Kód_: AccountantPack
+_Avoid_: účetní export, uzávěrka
 
 ## Zápisník
 

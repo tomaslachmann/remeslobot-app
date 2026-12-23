@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useAssistant } from '@/ui/identity/assistant/assistantIdentity';
 import { Screen } from '@/ui/screen/Screen';
 import { accountTexts as texts } from '../accountTexts';
 import { SignOutAction } from '../signOut/SignOutAction';
@@ -9,5 +10,7 @@ import { SignOutAction } from '../signOut/SignOutAction';
  * Storybook, ať ukázka nikoho neodhlásí.
  */
 export function NoCompanyScreen({ signOut = <SignOutAction variant="primary" /> }: { signOut?: ReactNode }) {
-  return <Screen title={texts.noCompanyTitle} subtitle={texts.noCompanyLead} actions={signOut} />;
+  const assistant = useAssistant();
+
+  return <Screen title={texts.noCompanyTitle} subtitle={texts.noCompanyLead(assistant)} actions={signOut} />;
 }

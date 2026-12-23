@@ -7,6 +7,7 @@ use App\Domain\Appointments\Releases\ApologyNoSlotsTemplate;
 use App\Domain\Appointments\Releases\ApologyTwoSlotsTemplate;
 use App\Domain\Appointments\Templates\AlternativeTimes;
 use App\Domain\Appointments\Templates\AppointmentTime;
+use App\Domain\Appointments\Templates\SlotsMember;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReleasedAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Company\Company;
@@ -16,8 +17,9 @@ use App\Domain\Company\Company;
  * ({@see ReleasedAppointment}) a Bára mu nabídne dva jiné volné časy. Model dá jen ID uvolněného termínu; oba časy
  * spočítá kód z kalendáře ({@see AlternativeSlots::instead()}), takže zákazník nedostane čas, který by tvrdil jen model.
  * Když dva jiné časy nejsou, nabídka odmítne a řekne modelu, ať pošle {@see ApologyNoSlotsTemplate}. Zpráva může čekat
- * na okno firmy: oba časy nese řádek zprávy z týchž tvrzení, ze kterých je text ({@see AlternativeTimes::recorded()}), a
- * `SlotsStillFreeRecheck` ji před odesláním stáhne, když některý z nich mezitím obsadili (review #1349 S2 a L2).
+ * na okno firmy: oba časy nese řádek zprávy z týchž tvrzení, ze kterých je text ({@see AlternativeTimes::recorded()}),
+ * spolu s členem, v jehož kalendáři jsou ({@see SlotsMember}), a `SlotsStillFreeRecheck` ji před odesláním stáhne, když
+ * některý z nich mezitím obsadili (review #1349 S2 a L2).
  *
  * Kalendář se bere z kontejneru až při volání: nabídka žije v katalogu nástrojů celý běh workeru a kalendář drží scoped
  * svátky (`TurnToolsGraphTest`).
@@ -56,7 +58,7 @@ final readonly class ApologyTwoSlotsOffer implements TemplateOffer
         }
         $timezone = Company::current()->timezone;
 
-        return [AlternativeTimes::in($timezone, $slots[0], $slots[1]), AppointmentTime::in($timezone, $appointment->startsAt())];
+        return [AlternativeTimes::in($timezone, $slots[0], $slots[1]), AppointmentTime::in($timezone, $appointment->startsAt()), SlotsMember::of($appointment->worker_user_id)];
     }
 
     /** Klíč nese ID termínu, ne časy: obnovený tah zprávu pod klíčem najde, i když se kalendář mezitím změnil. */

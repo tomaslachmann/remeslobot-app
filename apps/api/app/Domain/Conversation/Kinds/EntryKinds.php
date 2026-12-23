@@ -55,6 +55,19 @@ final class EntryKinds extends NamedRegistry
     }
 
     /**
+     * Jména druhů, které model v historii rozhovoru nedostane jako záznam ({@see OutsideHistory}).
+     *
+     * @return list<string>
+     */
+    public function outsideHistory(): array
+    {
+        return array_values(array_map(
+            fn (EntryKind $kind) => $kind->name(),
+            array_filter($this->all(), fn (EntryKind $kind) => $kind instanceof OutsideHistory),
+        ));
+    }
+
+    /**
      * Jména druhů stranou řeči ({@see Aside}): do okna historie ani do prahu shrnutí se nepočítají.
      *
      * @return list<string>

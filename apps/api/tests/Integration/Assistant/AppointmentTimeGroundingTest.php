@@ -4,7 +4,9 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\ClaimChecks\Kinds\DictatedMessage\DictatedMessageCheck;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
@@ -72,9 +74,20 @@ function groundingSpoken(string $local): string
  */
 function groundingChecks(FakeModel $model): array
 {
-    $checks = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === DictatedMessageCheck::NAME);
+    $checks = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME);
 
     return array_values(array_map(fn (Prompt $prompt) => ReplyTurns::checkInput($prompt), $checks));
+}
+
+/**
+ * Jeho slova (podklady `tradesman_said`) z dat jednoho kontrolního volání, jak je skládá jediná kontrola (#2064).
+ *
+ * @param  array<string, mixed>  $check
+ * @return list<array<string, mixed>>
+ */
+function groundingWords(array $check): array
+{
+    return array_values(array_map(fn (array $fact) => $fact['content'], array_filter($check['facts'], fn (array $fact) => $fact['kind'] === ClaimCheck::TRADESMAN_SAID)));
 }
 
 /** @return list<Proposal> karty schválení firmy */
@@ -121,21 +134,30 @@ it('zrušení „zruš ten zítřejší termín“: kontrola dostane zprávu s m
     $checks = groundingChecks($model);
 
     expect($checks)->toHaveCount(1)
-        ->and($checks[0]['message'])->toBe(GROUNDING_CANCEL)
+        ->and($checks[0]['reply'])->toBe(GROUNDING_CANCEL)
         ->and($checks[0]['times'])->toBe([['place' => '{time:1}', 'phrase' => groundingSpoken('2026-11-10 09:00'), 'origin' => 'calendar']])
-        ->and($checks[0]['dictation'][0]['said'])->toBe('Zruš ten zítřejší termín s paní Novákovou.')
+        ->and(groundingWords($checks[0])[0]['said'])->toBe('Zruš ten zítřejší termín s paní Novákovou.')
         ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
         ->and(groundingCards($this))->toHaveCount(1)
         ->and(json_encode(groundingCards($this)[0]->payload, JSON_UNESCAPED_UNICODE))->toContain(groundingSpoken('2026-11-10 09:00'));
+});
+
+it('místo cizího klíče {claim:1} ve zprávě nástroje termínu: tatáž pojistka jako u write_customer, kontrola neběží a karta nevznikne', function () {
+    $model = groundingTurn($this, 'Zruš ten zítřejší termín s paní Novákovou.', CancelAppointmentTool::NAME, ['said' => 'Zruš ten zítřejší termín', 'appointment_id' => $this->agreedId, 'text' => GROUNDING_CANCEL.' {claim:1}'], ReplyTurns::checkPasses());
+
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(OutgoingText::UNFILLED, 'Nic se nepřipravilo', '{claim:1}'), true])
+        ->and(groundingChecks($model))->toBe([])
+        ->and(groundingCards($this))->toBe([])
+        ->and($this->scene->load($this->agreedId)->state)->toBe(AppointmentState::Agreed);
 });
 
 it('přesun „na pátek v devět“: nový čas jde kontrole jako vybraný z jeho slov, s časem jeho zprávy a kalendářem dnů od toho dne; karta vznikne', function () {
     $parts = [['date' => '2026-11-13', 'from_time' => '09:00', 'to_time' => null]];
     $model = groundingTurn($this, 'Novákovou přesuň na pátek v devět.', RescheduleAppointmentTool::NAME, ['said' => 'přesuň na pátek v devět', 'appointment_id' => $this->agreedId, 'parts' => $parts, 'text' => GROUNDING_MOVE], ReplyTurns::checkPasses());
     $check = groundingChecks($model)[0];
-    $at = $check['dictation'][0]['at'];
+    $at = groundingWords($check)[0]['at'];
 
-    expect($check['message'])->toBe(GROUNDING_MOVE)
+    expect($check['reply'])->toBe(GROUNDING_MOVE)
         ->and($check['times'])->toBe([['place' => '{time:1}', 'phrase' => groundingSpoken('2026-11-13 09:00'), 'origin' => 'his_words']])
         ->and(array_diff_key($at, ['calendar' => true]))->toBe(['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00'])
         // Kalendář má tvar a stejné okno jako kalendář Báry (jedna definice), takže kontrola najde i „příští středu“;
@@ -163,17 +185,17 @@ it('čas, který řemeslník neřekl: kontrola ho najde, karta nevznikne, termí
 
 it('zrušení „zruš Novákové středu“ s úterním termínem: kontrola dostane čas termínu z kalendáře i jeho slova s časem a kalendářem a pokyn, že jiný řečený den je nález', function () {
     $model = groundingTurn($this, 'Zruš Novákové středu, nestihnu to.', CancelAppointmentTool::NAME, ['said' => 'Zruš Novákové středu', 'appointment_id' => $this->agreedId, 'text' => GROUNDING_CANCEL], ReplyTurns::checkFinds('{time:1}'));
-    $prompt = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === DictatedMessageCheck::NAME))[0];
+    $prompt = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME))[0];
     $check = ReplyTurns::checkInput($prompt);
-    $words = $check['dictation'][0];
+    $words = groundingWords($check)[0];
 
     // Data, ne verdikt: řekl středu, termín z kalendáře je v úterý; porovná to model kontroly (ADR 0041), verdikt je fake.
     expect($check['times'])->toBe([['place' => '{time:1}', 'phrase' => groundingSpoken('2026-11-10 09:00'), 'origin' => 'calendar']])
         ->and($words['said'])->toBe('Zruš Novákové středu, nestihnu to.')
         ->and(array_diff_key($words['at'], ['calendar' => true]))->toBe(['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00'])
         ->and($words['at']['calendar'][2])->toBe(['date' => '2026-11-11', 'weekday' => 'středa', 'week' => 'tento týden'])
-        ->and($prompt->stablePrefix[0]->text)->toBe((new DictatedMessageCheck)->instructions())
-        ->and((new DictatedMessageCheck)->instructions())->toContain('Origin calendar je čas termínu, který už je v kalendáři firmy (třeba toho, který se ruší): řemeslník ho říct nemusí a to, že den ani hodinu neřekl, nález není; když ale řekl jiný den nebo hodinu, než je v phrase, je to nález.');
+        ->and($prompt->stablePrefix[0]->text)->toBe((new InitiatedMessageCheck)->instructions())
+        ->and((new InitiatedMessageCheck)->instructions())->toContain('Origin calendar je čas termínu, který už je v kalendáři firmy (třeba toho, který se ruší): řemeslník ho říct nemusí a to, že den ani hodinu neřekl, nález není; když ale řekl jiný den nebo hodinu, než je v phrase, je to nález.');
 });
 
 it('nález u času termínu z kalendáře i s dohodou o termínech: nic se nezruší, zákazníkovi nic neodejde a Bára dostane pravdivý výsledek, co dál', function () {
@@ -198,7 +220,7 @@ it('„Ano.“ na otázku Báry položenou textem: kontrola dostane i její otá
     TradesmanTurns::ask($this->scene, 'Co s tím zítřejším termínem u Novákové?', [Reply::withText('Mám ho zrušit a dát jí vědět?')]);
     $model = groundingTurn($this, 'Ano.', CancelAppointmentTool::NAME, ['said' => 'Ano', 'appointment_id' => $this->agreedId, 'text' => GROUNDING_CANCEL], ReplyTurns::checkPasses());
 
-    expect(array_diff_key(groundingChecks($model)[0]['dictation'][0], ['at' => true]))->toBe(['said' => 'Ano.', 'question' => 'Mám ho zrušit a dát jí vědět?'])
+    expect(array_diff_key(groundingWords(groundingChecks($model)[0])[0], ['at' => true]))->toBe(['said' => 'Ano.', 'question' => 'Mám ho zrušit a dát jí vědět?'])
         ->and(groundingCards($this))->toHaveCount(1);
 });
 

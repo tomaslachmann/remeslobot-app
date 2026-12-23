@@ -963,7 +963,9 @@ export interface paths {
          *     náklady a „zbývá na práci“ v haléřích CZK (`remaining_hellers` záporné, když náklady převyšují vyfakturované),
          *     `basis` je základ (`without_vat` u plátce DPH, `with_vat` u neplátce), `nothing_invoiced` příznak, že nic nevyfakturováno,
          *     `complete` a `gaps` neúplné podklady, `other_currencies` náklady v jiných měnách zvlášť. Přehled je pro řemeslníka, ne pro daně.
-         *     `money` (jen vlastník, jinak `null`) je naposledy založená z odeslaných nabídek a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH.
+         *     `money` (jen vlastník, jinak `null`) je nabídka a kolik je na fakturách zakázky zaplaceno, v haléřích s DPH. Nabídka je součet přijatých
+         *     nabídek zakázky se stavem `accepted` (`address` vede na naposledy založenou z nich); když žádná přijatá není, naposledy založená z odeslaných.
+         *     `handover_protocol` je předávací protokol k podpisu, jinak naposledy podepsaný; `null`, když zakázka žádný nemá.
          *     Zakázka jiné firmy je 404.
          */
         get: operations["companies.drawer.records.jobs.show"];
@@ -1373,6 +1375,28 @@ export interface paths {
         get: operations["health"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/email/inbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Příchozí e-mail na adresu parťáka
+         * @description Volá jen poskytovatel e-mailu s ověřeným webhookem, ne mobil. Přijatý, opakovaný i ignorovaný e-mail potvrdí 204;
+         *     na jinou odpověď poskytovatel posílá znovu. E-mail na adresu, která nepatří žádné firmě, vrátí 503, ať ho
+         *     poskytovatel zopakuje.
+         */
+        post: operations["webhooks.email.inbound"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1988,6 +2012,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/subscription-payments/{gateway}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Platba předplatného od poskytovatele plateb
+         * @description Volá jen poskytovatel plateb s podepsaným webhookem, ne mobil. Přijatá platba otevře firmě předplacené
+         *     období. Zapsanou, opakovanou i ignorovanou událost potvrdí 204; na jinou odpověď poskytovatel posílá znovu.
+         *     S vypnutými platbami nebo pro neznámého poskytovatele adresa neexistuje (404).
+         */
+        post: operations["webhooks.subscription_payments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/vonage/messages/inbound": {
         parameters: {
             query?: never;
@@ -2230,10 +2276,19 @@ export interface components {
                 unit: "metre" | "square_metre" | "cubic_metre" | "piece" | "package" | "hour" | "day" | "kilogram" | "tonne" | "litre" | "lump_sum" | "kilometre" | "set" | "roll";
                 /** @description Cena za jednotku v haléřích. */
                 unit_price: number;
-                /** @description Kód sazby DPH; neplátce `null`. */
-                vat_code: string | null;
+                /**
+                 * @description Kód sazby DPH; neplátce `null`.
+                 * @enum {string|null}
+                 */
+                vat_code: "reduced" | "standard" | null;
             }[];
         };
+        /**
+         * ChainStepName
+         * @description Jména kroků řetězu na kartě schválení (`payload.command.input.steps[].type` u příkazu `chain`); vstup příkazu je volný JSON. Výčet je otevřený: novější server může poslat i jiný krok a aplikace ho přeskočí.
+         * @enum {string}
+         */
+        ChainStepName: "release_appointment" | "confirm_appointment" | "release_lost_collision" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "ended_time_message";
         /**
          * ChangeNotebookEntryStateRequest
          * @description Ťuknutí na věc v Zápisníku (#1584): cílový stav `done` (odškrtnout), nebo `open` (vrátit); zrušit jde jen větou.
@@ -2242,6 +2297,12 @@ export interface components {
             /** @enum {string} */
             state: "open" | "done";
         };
+        /**
+         * CommandName
+         * @description Jména odložených příkazů karty schválení (`payload.command.type`). Výčet je otevřený: novější server může poslat i jiný příkaz a aplikace pak ukáže jen větu návrhu.
+         * @enum {string}
+         */
+        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "sign_out_device" | "decline_access" | "grant_access" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "adopt_rule_templates";
         /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
@@ -2306,6 +2367,7 @@ export interface components {
             name: string;
             /** @enum {string} */
             role: "owner" | "member";
+            timezone: string;
             assistant: {
                 name: string;
                 /** @enum {string} */
@@ -2700,6 +2762,11 @@ export interface components {
                     state: string;
                 } | null;
                 paid_hellers: number;
+            } | null;
+            /** @description Předávací protokol zakázky (#280): nepodepsaný, jinak naposledy podepsaný; `null`, když zakázka žádný nemá. */
+            handover_protocol: {
+                id: string;
+                signed: boolean;
             } | null;
         };
         /** DrawerMoneyResource */
@@ -6632,6 +6699,50 @@ export interface operations {
             };
         };
     };
+    "webhooks.email.inbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            /** @description An error */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description Error overview.
+                         * @example
+                         */
+                        message: string;
+                    };
+                };
+            };
+        };
+    };
     "legal-documents": {
         parameters: {
             query?: never;
@@ -7775,6 +7886,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "webhooks.subscription_payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                gateway: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["ModelNotFoundException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
                 };
             };
             429: components["responses"]["TooManyRequests"];

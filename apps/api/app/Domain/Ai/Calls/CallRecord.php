@@ -6,6 +6,8 @@ use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\Internal\Recording\ModelCall;
 use App\Domain\Ai\Internal\Recording\UsageState;
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\Usage;
 
 /**
  * Záznam volání modelu ve tvaru řádku `model_calls`: jeden tvar pro zápis ({@see ModelCall::record()}),
@@ -46,10 +48,23 @@ final class CallRecord
             'cache_write_short_tokens' => $usage->cacheWriteShortTokens ?? 0,
             'cache_write_long_tokens' => $usage->cacheWriteLongTokens ?? 0,
             'cost_microusd' => $call->costMicroUsd,
-            'usage_state' => ($usage === null ? UsageState::Unknown : ($reply === null ? UsageState::Partial : UsageState::Complete))->value,
+            'usage_state' => self::usageState($reply, $usage)->value,
             'latency_ms' => $call->latencyMs,
             'first_text_ms' => $call->firstTextMs,
         ];
+    }
+
+    /**
+     * Spotřeba je úplná, jen když ji ohlásila dokončená odpověď bez přerušených pokusů: přerušený pokus zná jen
+     * poslední ohlášenou.
+     */
+    private static function usageState(?Reply $reply, ?Usage $usage): UsageState
+    {
+        return match (true) {
+            $usage === null => UsageState::Unknown,
+            $reply === null, count($usage->attempts()) > 1 => UsageState::Partial,
+            default => UsageState::Complete,
+        };
     }
 
     /**

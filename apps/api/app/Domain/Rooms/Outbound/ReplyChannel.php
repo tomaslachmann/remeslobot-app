@@ -31,10 +31,13 @@ final readonly class ReplyChannel
         return ($source === null ? $channel : $this->channels->get($source))->replyVia();
     }
 
-    /** Kanál poslední příchozí zprávy, kterou autor `$inbound` napsal sám (bez sdílení řemeslníkem) mimo kanál `$except`. */
+    /**
+     * Kanál poslední příchozí zprávy, kterou autor `$inbound` napsal sám (bez sdílení řemeslníkem) mimo kanál `$except`, v kterékoli
+     * místnosti: kontaktní osoba píše SMS do místnosti zákazníka a dotaz z portálu do své (#137).
+     */
     private function authorChannel(RoomMessage $inbound, string $except): ?string
     {
-        return $inbound->author_person_id === null ? null : RoomMessage::query()->where('room_id', $inbound->room_id)
+        return $inbound->author_person_id === null ? null : RoomMessage::query()
             ->where('direction', MessageDirection::Inbound)->where('author_kind', AuthorKind::Customer)
             ->where('author_person_id', $inbound->author_person_id)->where('channel', '<>', $except)
             ->orderByDesc('created_at')->orderByDesc('id')->first()?->channel;

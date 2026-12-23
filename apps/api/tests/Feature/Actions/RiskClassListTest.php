@@ -116,6 +116,9 @@ function approvedActionClasses(): array
         'App\Domain\Company\Actions\SwitchReducedMode' => $always,
         // Kontakty (#236): osobní data člena, bez dopadu ven; zákazník nikdy.
         'App\Domain\Contacts\Actions\ErasePersonContacts' => $people,
+        // Podržené zprávy kontaktů (#238): třídy přesně podle akcí z `main` (#2234), kde v seznamu chyběly.
+        'App\Domain\Contacts\Actions\ForgetHeldMessages' => $people,
+        'App\Domain\Contacts\Actions\HoldContactMessage' => $people,
         // Označení otázky tahem, ve kterém zazněla (#1571): jako odpověď na ni.
         'App\Domain\Contacts\Actions\RaiseContactQuestions' => $people,
         'App\Domain\Contacts\Actions\ResolveContactConflict' => $people,

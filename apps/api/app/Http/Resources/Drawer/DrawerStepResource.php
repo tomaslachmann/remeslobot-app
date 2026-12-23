@@ -24,7 +24,7 @@ use Illuminate\Http\Resources\MissingValue;
  * (#1546) nese navíc `cost`: id nákladu, výčet „částka, popis, zakázka“, který skládá kód z dat nákladu, a jestli je
  * náklad teď zrušený. `undoable` říká, jestli krok teď jde vrátit z deníku (`POST …/drawer/steps/{step}/undo`, #1549).
  * `customer` je člověk místnosti `room_id` ve tvaru `person` hlavičky místnosti; chybí u kroku bez
- * místnosti i u místnosti bez člověka (skryté číslo).
+ * místnosti i u místnosti bez člověka (skryté číslo). Krok z myšlení (#197) nese `thinking`: proč se Bára ozvala.
  *
  * @property StepLogEntry $resource
  */
@@ -32,7 +32,7 @@ final class DrawerStepResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, access: string|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, cost: array{id: string, text: string, cancelled: bool}|MissingValue, undoable: bool, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
+    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, access: string|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, cost: array{id: string, text: string, cancelled: bool}|MissingValue, undoable: bool, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, thinking: array{cues: list<array{kind: string, due_at: string, event: string|null}>, agreement: array{id: string, rule_id: string, sentence: string}|null, decision: array{at: string, kind: string, reason: string, note: string|null, revisit_at: string|null}|null}|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -118,6 +118,24 @@ final class DrawerStepResource extends JsonResource
             /** Aktuální místnost zákazníka, kterého se krok týká; `null`, když krok zákazníka nemá. */
             'room_id' => $entry->roomId,
             'customer' => $entry->customer === null ? new MissingValue : RoomResource::person($entry->customer),
+            /**
+             * Proč se Bára ozvala (#197), u kroku z myšlení, tedy z tahu, kdy přemýšlela sama od sebe; chybí u kroku
+             * z rozhovoru. `cues` jsou podněty, které ji k zamyšlení přivedly, od nejstaršího: `kind` (`event`,
+             * `timer`, `revisit`, `clock`), `due_at` kdy na podnět přišla řada (ISO 8601, UTC) a `event` typ události,
+             * ze které podnět vznikl (`null` u podnětu bez události). `agreement` je dohoda, podle které krok vznikl
+             * (`id` verze, `rule_id` dohody v Dohodách a její věta); `null`, když se o žádnou neopřela. `decision`
+             * je, jak myšlení skončilo: `kind` (`acted`, `revisit`, `silent`), `reason` ze stálého výčtu, `note`
+             * a u `revisit` kdy se podívá znovu; `null`, dokud tah rozhodnutí nezapsal.
+             *
+             * @var array{cues: list<array{kind: string, due_at: string, event: string|null}>, agreement: array{id: string, rule_id: string, sentence: string}|null, decision: array{at: string, kind: string, reason: string, note: string|null, revisit_at: string|null}|null}
+             *
+             * @optional
+             */
+            'thinking' => $entry->thought === null ? new MissingValue : [
+                'cues' => array_map(fn (array $cue) => ['kind' => $cue['kind'], 'due_at' => $cue['due_at']->toIso8601ZuluString('microsecond'), 'event' => $cue['event']], $entry->thought['cues']),
+                'agreement' => $entry->agreement === null ? null : ['id' => $entry->agreement->id, 'rule_id' => $entry->agreement->rule_id, 'sentence' => $entry->agreement->canonical_sentence],
+                'decision' => $entry->thought['decision'] === null ? null : DrawerSilentDecisionResource::decision($entry->thought['decision']),
+            ],
             /**
              * Zpráva zákazníkovi, kterou krok nese, s aktuálním stavem. `undo_until` je okamžik, do
              * kdy ji jde vrátit (`POST …/rooms/{room}/messages/{message}/undo`, jako v místnosti);

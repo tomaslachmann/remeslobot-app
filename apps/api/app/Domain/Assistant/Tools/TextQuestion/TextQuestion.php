@@ -42,7 +42,7 @@ final readonly class TextQuestion
 
     /** Téma rozhodnutí (#1181); stejný výčet jako `topic_kind` u předání. */
     private const string TOPIC_DESCRIPTION = 'Povinné. O čem řemeslník otázkou rozhoduje: discount (sleva), complaint (reklamace), '
-        .'work_date (termín práce), payment (jestli zákazník zaplatil fakturu), other (cokoli jiného). K jednomu tématu kromě other čeká u řemeslníka nejvýš jedna karta, '
+        .'work_date (termín práce), payment (jestli je faktura zaplacená), other (cokoli jiného). K jednomu tématu kromě other čeká u řemeslníka nejvýš jedna karta, '
         .'i karta termínu, kterou založilo podržení: když už čeká, nová otázka nevznikne a dostaneš ID čekající karty.';
 
     /** Bez tématu by se pojistka „jedno rozhodnutí, jedna karta“ obešla (zkouška 18. 11., scénář 11). */

@@ -117,10 +117,6 @@ final class InvocationInput
      * nepřidá. `$unlinked` přidá odmítnuté pokusy, jejichž výsledek nemá žádný z klíčů `$byResult`: nic neprovedly
      * a nejde z nich poznat, čí údaje nesou, stejně jako u {@see self::clear()}.
      *
-     * `$result` jmenuje pole výsledku, která nesou tytéž údaje (jméno před změnou); nahradí se taky `null`, chybějící se
-     * nepřidá. `$unlinked` přidá odmítnuté pokusy, jejichž výsledek nemá žádný z klíčů `$byResult`: nic neprovedly
-     * a nejde z nich poznat, čí údaje nesou, stejně jako u {@see self::clear()}.
-     *
      * @param  class-string<PersonalInput>  $type
      * @param  array<string, list<string>>  $byInput
      * @param  array<string, list<string>>  $byResult

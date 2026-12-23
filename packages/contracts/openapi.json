@@ -8044,6 +8044,7 @@
                     "restore_account",
                     "decline_access",
                     "grant_access",
+                    "set_overage_cap",
                     "send_quote",
                     "withdraw_quote",
                     "discount_quote",

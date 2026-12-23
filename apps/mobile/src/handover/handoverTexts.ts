@@ -44,3 +44,6 @@ export const handoverTexts = {
   /** Protokol podepsaný dřív; `day` je den podpisu („22. 12.“). */
   signedOn: (day: string) => `Zákazník podepsal ${day} a protokol se už nemění.`,
 };
+
+/** Popisek otevření protokolu; dokud není jisté, že čeká na podpis (`signed` neznámé), neutrální. */
+export const openProtocolLabel = (signed: boolean | null): string => (signed === false ? handoverTexts.open.unsigned : handoverTexts.open.signed);

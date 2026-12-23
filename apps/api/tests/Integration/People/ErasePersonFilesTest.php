@@ -54,6 +54,7 @@ use Tests\Support\Rooms;
  * | z jeho zprávy v místnosti jiného zákazníka a z odpovědi na ni | smazaný i s obsahem; nový soubor k té zprávě se odmítne `person_erased` |
  * | soubor zakázky, který jeho třída dovolí smazat (podpis bez podepsaného protokolu) | smazaný i s obsahem |
  * | totéž u zakázky, která mezitím přešla na jiného zákazníka | smazaný, jen když vznikl, dokud byla vymazaného |
+ * | totéž u zakázky, která na vymazaného přešla od jiného zákazníka | smazaný, jen když vznikl až po přechodu nebo v dřívějším období vymazaného |
  * | fotka ze zprávy v zahozeném konceptu protokolu | smazaná i s obsahem |
  * | podpis a fotka podepsaného protokolu, účtenka u nákladu, PDF dokladu, soubor zakázky, který jeho třída drží | beze změny |
  * | jiného zákazníka (i s týmž obsahem), firmy, jiné firmy | beze změny |
@@ -227,6 +228,22 @@ it('u zakázky přepsané na jiného zákazníka zmizí jen nepoužitý podpis z
     expect(($this->erase)()->ok())->toBeTrue()
         ->and(($this->files)())->toEqualCanonicalizing([$before, $held, $after])
         ->and(array_map(fn (string $content) => erasureStored($this->company, $content), ['před ním', 'jeho', 'po něm']))->toBe([true, false, true]);
+});
+
+it('u zakázky, která na vymazaného přešla od jiného zákazníka, zůstane nepoužitý podpis z doby toho jiného', function () {
+    $job = Jobs::create($this->company, $this->erased);
+    $move = fn (string $customer) => expect(CompanyActions::run($this->company, new ChangeJobCustomer($job, $customer, Jobs::load($this->company, $job)->version))->ok())->toBeTrue();
+    ($this->store)('job', $job, 'jeho dřív', HandoverSignatureRetention::NAME);
+    $move($this->neighbour);
+    $foreign = ($this->store)('job', $job, 'souseda', HandoverSignatureRetention::NAME);
+    $move($this->erased);
+    ($this->store)('job', $job, 'jeho teď', HandoverSignatureRetention::NAME);
+    $unmoved = Jobs::create($this->company, $this->erased);
+    ($this->store)('job', $unmoved, 'nepřepsaná', HandoverSignatureRetention::NAME);
+
+    expect(($this->erase)()->ok())->toBeTrue()
+        ->and(($this->files)())->toBe([$foreign])
+        ->and(array_map(fn (string $content) => erasureStored($this->company, $content), ['jeho dřív', 'souseda', 'jeho teď', 'nepřepsaná']))->toBe([false, true, false, false]);
 });
 
 it('zmizí fotka zahozeného konceptu protokolu, účtenka u nákladu a PDF dokladu zůstanou', function () {

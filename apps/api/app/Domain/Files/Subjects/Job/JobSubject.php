@@ -37,18 +37,11 @@ final class JobSubject implements ErasedWithPerson
         return JobCustomer::of($id);
     }
 
-    /** Zakázka, která před výmazem přešla na jiného zákazníka, má jen soubory z doby, kdy byla vymazaného ({@see JobTenures}). */
+    /** Ze zakázky, která změnila zákazníka, jen soubory z doby, kdy byla vymazaného ({@see JobTenures::strictlyOfPersons()}). */
     public function whereErased(FilesQuery $files, array $personIds): void
     {
-        foreach (app(JobTenures::class)->ofPersons($personIds) as $tenure) {
-            $files->orWhere(function (FilesQuery $theirs) use ($tenure): void {
-                $theirs->whereIn('subject_id', $tenure->jobIds);
-                foreach (['>' => $tenure->period->after, '<' => $tenure->period->until] as $side => $bound) {
-                    if ($bound !== null) {
-                        $theirs->where('id', $side, $bound);
-                    }
-                }
-            });
+        foreach (app(JobTenures::class)->strictlyOfPersons($personIds) as $tenure) {
+            $files->orWhere(fn (FilesQuery $theirs) => $theirs->whereIn('subject_id', $tenure->jobIds)->whereRaw(...$tenure->period->condition()));
         }
     }
 

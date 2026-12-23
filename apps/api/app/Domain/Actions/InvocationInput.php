@@ -142,13 +142,7 @@ final class InvocationInput
             $which[] = 'outcome = any(cast(? as text[])) and not jsonb_exists_any(result, cast(? as text[]))';
             array_push($ids, '{'.implode(',', self::rejected()).'}', '{'.implode(',', array_keys($byResult)).'}');
         }
-        $within = '';
-        foreach (['>' => $during->after, '<' => $during->until] as $side => $bound) {
-            if ($bound !== null) {
-                $within .= " and id {$side} cast(? as uuid)";
-                $ids[] = $bound;
-            }
-        }
+        [$within, $bounds] = $during->condition();
         // Jen pole, která výsledek má: odmítnutý pokus je nemá a jeho výsledek se nemění. Prázdný výsledek je v databázi
         // pole `[]`, ne objekt, a sloučení by do něj přidalo prvek.
         $kept = "case when jsonb_typeof(result) = 'object' then result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb) else result end";
@@ -157,8 +151,8 @@ final class InvocationInput
         // vždy zároveň se vstupem; sám redigovaný vstup má jen neprovedený příkaz a ten ve výsledku údaje nenese.
         DB::update(
             "update {$owner->invocationTable} set input = input || cast(? as jsonb), result = {$kept}, updated_at = ?
-                where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).')'.$within,
-            [$redacted, '{'.implode(',', $result).'}', now(), $owner->id, $type, $redacted, ...$ids],
+                where {$owner->column} = ? and command_type = ? and not (input @> cast(? as jsonb)) and (".implode(' or ', $which).") and {$within}",
+            [$redacted, '{'.implode(',', $result).'}', now(), $owner->id, $type, $redacted, ...$ids, ...$bounds],
         );
     }
 

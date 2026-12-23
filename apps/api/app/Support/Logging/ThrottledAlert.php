@@ -13,11 +13,15 @@ final class ThrottledAlert
 {
     /**
      * @param  array<string, mixed>  $context
+     * @return bool zda se upozornění zapsalo, nebo ho pod klíčem `$key` drží předchozí
      */
-    public static function critical(string $key, int $seconds, string $message, array $context = []): void
+    public static function critical(string $key, int $seconds, string $message, array $context = []): bool
     {
-        if (Cache::add($key, true, $seconds)) {
-            Log::critical($message, $context);
+        if (! Cache::add($key, true, $seconds)) {
+            return false;
         }
+        Log::critical($message, $context);
+
+        return true;
     }
 }

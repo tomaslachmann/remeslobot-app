@@ -10,6 +10,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use Closure;
 
@@ -44,11 +45,13 @@ final readonly class BlindModel implements Model
     {
         $schema = $prompt->outputSchema === null ? [] : json_decode($prompt->outputSchema->schema, true, flags: JSON_THROW_ON_ERROR);
         $answer = json_decode($reply->text(), true);
-        if (! isset($schema['properties'][InstructedMessageChannel::INSTRUCTED]) || ! is_array($answer) || array_key_exists(InstructedMessageChannel::INSTRUCTED, $answer)) {
+        if (! isset($schema['properties'][InstructedMessageChannel::INSTRUCTED]) || ! is_array($answer)) {
             return $reply;
         }
+        // Důvod odpovědi kód nečte ({@see ClaimCheck::REASON_SUFFIX}); schéma ho chce, test ho psát nemusí.
+        $filled = [...$answer, InstructedMessageChannel::INSTRUCTED.ClaimCheck::REASON_SUFFIX => 'test', InstructedMessageChannel::INSTRUCTED => $answer[InstructedMessageChannel::INSTRUCTED] ?? true];
 
-        return new Reply([new Text(json_encode([...$answer, InstructedMessageChannel::INSTRUCTED => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))], $reply->stopReason, $reply->usage, $reply->callId);
+        return new Reply([new Text(json_encode($filled, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))], $reply->stopReason, $reply->usage, $reply->callId);
     }
 
     public function assertSupports(Thinking $thinking, ?Effort $effort = null): void

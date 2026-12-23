@@ -18,6 +18,8 @@ use App\Domain\Users\Actions\RegisterSigningKey;
 use App\Domain\Users\Deletion\AccountDeletion;
 use App\Domain\Users\Deletion\AccountDeletionChanged;
 use App\Domain\Users\Deletion\EmailAccountDeletion;
+use App\Domain\Users\Deletion\AccountDeletionChanged;
+use App\Domain\Users\Deletion\EmailAccountDeletion;
 use App\Domain\Users\Devices\OwnDevices;
 use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
@@ -243,6 +245,13 @@ it('obnovení mezi čtením účtů a přepnutím firmu v úsporném režimu nen
 
     expect($restored)->toBeTrue()
         ->and(($this->mode)())->toBe([$before, null]);
+});
+
+it('e-mail zpracovaný až po obnovení účtu neodejde a úloha neskončí chybou', function () {
+    // Volá se přímo: chybu úlohy z fronty by zpracování událostí v testu spolklo.
+    app(EmailAccountDeletion::class)->handle(new AccountDeletionChanged($this->userId));
+
+    expect(($this->emails)())->toBe([]);
 });
 
 it('přihlášení v lhůtě nabídne obnovení a po souhlasu je všechno jako dřív, bez dalšího e-mailu', function () {

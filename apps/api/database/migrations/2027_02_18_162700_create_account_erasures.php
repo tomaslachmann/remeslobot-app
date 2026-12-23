@@ -37,7 +37,7 @@ return new class extends Migration
         DB::statement("alter table account_erasures add column company_ids uuid[] not null default '{}'");
         DB::statement("revoke all on account_erasures from {$app}");
         DB::statement("grant select, update (files_erased_at) on account_erasures to {$retention}");
-        DB::statement("grant select on account_deletions to {$retention}");
+        DB::statement("grant select, update (erase_at) on account_deletions to {$retention}");
         DB::statement("grant select (id) on users to {$retention}");
 
         foreach ($this->deleteTriggers() as $trigger) {
@@ -106,7 +106,7 @@ return new class extends Migration
             $this->replace($trigger, (string) preg_replace('/ FOR EACH ROW WHEN \(.*\) EXECUTE /', ' FOR EACH ROW EXECUTE ', $trigger->definition));
         }
         DB::statement("revoke select (id) on users from {$retention}");
-        DB::statement("revoke select on account_deletions from {$retention}");
+        DB::statement("revoke select, update (erase_at) on account_deletions from {$retention}");
         Schema::dropIfExists('account_erasures');
     }
 

@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -49,6 +50,9 @@ use Tests\Support\Users\SignIns;
  * | soubor dopsaný až po výmazu | smaže ho další běh |
  * | složka nejde smazat | upozornění, zkusí ji další běh |
  * | obnova ze zálohy | `erasures:copy` to ohlásí, `erasures:repeat` výmaz zopakuje i s firmou |
+ * | obnovení účtu předběhne výmaz, který už běží | výmaz počká a účet nechá |
+ * | záloha vrátí žádost, kterou uživatel mezitím zrušil | `erasures:repeat` dá aspoň sedm dní, účet se nesmaže |
+ * | obnova staršího disku při novější databázi | `erasures:repeat` nechá složky vymazané firmy smazat znovu |
  * | jiný účet a firma | beze změny |
  * | aplikace | výmaz nespustí a záznam nečte |
  * | nový trigger proti mazání řádků bez výjimky pro výmaz | test spadne |
@@ -168,6 +172,7 @@ it('účet z firmy s dalším člověkem se nesmaže ani zčásti, provoz to ví
         $this->artisan('accounts:erase')->expectsOutputToContain("Smazané účty: {$erased}, selhalo: 1.")->assertFailed();
     }
 
+    Exceptions::assertReportedCount(1);
     Exceptions::assertReported(fn (QueryException $error) => str_contains($error->getMessage(), 'je ještě někdo další'));
     Log::shouldHaveReceived('critical')->once()->withArgs(fn (string $message, array $context) => $context === ['user_id' => $this->userId]);
     expect(($this->rows)($this->userId, $this->company))->toBe($before)
@@ -237,6 +242,70 @@ it('po obnově ze zálohy se výmaz účtu ohlásí a zopakuje i s firmou, i kdy
         ->and(($this->erased)())->toBe([$this->userId]);
     $this->artisan('erasures:repeat')->expectsOutputToContain('Zopakované výmazy: 0, selhalo: 0.')->assertSuccessful();
     $this->artisan('erasures:copy')->assertSuccessful();
+});
+
+it('obnovení, které ještě není potvrzené, výmaz zastaví: počká na něj a účet nechá', function () {
+    ($this->requested)($this->userId);
+    $this->owner->beginTransaction();
+    $this->owner->table('account_deletions')->where('user_id', $this->userId)->delete();
+    $before = ($this->rows)($this->userId, $this->company);
+    $erasure = AppProcess::start(<<<'PHP'
+        $db = Illuminate\Support\Facades\DB::connection(App\Support\Tenancy\Connections::RETENTION);
+        $db->statement("set application_name = 'erase_account_race'");
+        echo json_encode($db->scalar('select public.erase_account(?, now(), false)', [$argv[1]]));
+        PHP, [$this->userId]);
+    try {
+        AppProcess::waitUntilBlocked('erase_account_race', 1, [$erasure]);
+        $this->owner->commit();
+        $erasure->wait();
+    } finally {
+        if ($this->owner->transactionLevel() > 0) {
+            $this->owner->rollBack();
+        }
+        AppProcess::stop([$erasure]);
+    }
+
+    expect(AppProcess::output($erasure))->toBe('false')
+        ->and(($this->rows)($this->userId, $this->company))->toBe($before)
+        ->and(($this->erased)())->toBe([]);
+});
+
+it('žádost, kterou uživatel po záloze zrušil, po obnově databáze účet hned nesmaže', function () {
+    $before = ($this->rows)($this->userId, $this->company);
+    ($this->requested)($this->userId, '+1 minute');
+    ($this->requested)($this->otherId, '+20 days');
+    $later = $this->owner->table('account_deletions')->where('user_id', $this->otherId)->value('erase_at');
+    DatabaseBackup::take();
+    $this->owner->table('account_deletions')->where('user_id', $this->userId)->delete();
+    File::ensureDirectoryExists(config('files.root').'/erasure-ledger');
+    DatabaseBackup::restore();
+    $this->travel(2)->minutes();
+
+    $this->artisan('erasures:repeat')->assertSuccessful();
+    $this->artisan('accounts:erase')->expectsOutputToContain('Smazané účty: 0, selhalo: 0.')->assertSuccessful();
+    $this->travel(6)->days();
+    $this->artisan('accounts:erase')->expectsOutputToContain('Smazané účty: 0, selhalo: 0.')->assertSuccessful();
+
+    expect(array_diff_key(($this->rows)($this->userId, $this->company), ['account_deletions.user_id' => 1]))->toBe($before)
+        ->and($this->owner->table('account_deletions')->where('user_id', $this->otherId)->value('erase_at'))->toBe($later);
+    $this->travel(2)->days();
+    $this->artisan('accounts:erase')->expectsOutputToContain('Smazané účty: 1, selhalo: 0.')->assertSuccessful();
+});
+
+it('soubory vymazané firmy, které vrátila obnova samotného disku, smaže opakování výmazů', function () {
+    ($this->requested)($this->userId);
+    $this->artisan('accounts:erase')->assertSuccessful();
+    $this->travel(61)->minutes();
+    $this->artisan('accounts:erase')->assertSuccessful();
+    $this->artisan('erasures:copy')->assertSuccessful();
+    File::ensureDirectoryExists(config('files.root')."/{$this->company->id}/aa");
+    File::ensureDirectoryExists(config('files.root')."/exports/{$this->company->id}");
+
+    $this->artisan('erasures:repeat')->expectsOutputToContain('Zopakované výmazy: 0, selhalo: 0.')->assertSuccessful();
+    $this->artisan('accounts:erase')->assertSuccessful();
+
+    expect(($this->folders)($this->company))->toBe([])
+        ->and($this->owner->table('account_erasures')->value('files_erased_at'))->not->toBeNull();
 });
 
 it('výmaz spustí jen retenční role a přímo z tabulek firmy nic nesmaže; aplikace záznam ani nečte', function () {

@@ -100,7 +100,7 @@ Artisan::command('erasures:copy', function (ErasureLedgerCopy $copy, RepeatErasu
     if ($waiting === []) {
         return Command::SUCCESS;
     }
-    $message = 'Databáze zase drží údaje vymazaných lidí ('.array_sum(array_map(count(...), $waiting)).'). Pusť erasures:repeat.';
+    $message = 'Databáze zase drží údaje vymazaných lidí a účtů ('.array_sum(array_map(count(...), $waiting)).'). Pusť erasures:repeat.';
     ThrottledAlert::critical('erasures-waiting-alert', 3600, $message, $waiting);
     $this->error($message);
 

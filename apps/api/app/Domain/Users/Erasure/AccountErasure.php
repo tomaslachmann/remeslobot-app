@@ -22,6 +22,8 @@ use Throwable;
  *
  * TODO(#1627): firma, ve které je ještě někdo další. Pozvat kolegu dnes nejde (#582); funkce takový účet odmítne celý
  * a ohlásí se to. U přihlášení přes Apple zrušit i token u Applu.
+ * TODO(#322): se skutečnou platební bránou zrušit napřed předplatné u ní; dnes je jen zkušební.
+ * TODO(#1639): uvolnit číslo Báry přidělené firmě; dnes je v konfiguraci a odebírá ho obsluha.
  */
 final readonly class AccountErasure
 {
@@ -29,6 +31,9 @@ final readonly class AccountErasure
     private const int FILES_SETTLE_HOURS = 1;
 
     private const int ALERT_SECONDS = 3600;
+
+    /** Kolik času má po obnově databáze uživatel, jehož zrušenou žádost záloha vrátila, aby účet obnovil znovu. */
+    private const int RESTORED_GRACE_DAYS = 7;
 
     public function __construct(private CompanyFolder $files, private ArchiveStore $exports) {}
 
@@ -48,6 +53,18 @@ final readonly class AccountErasure
         }
 
         return ['erased' => $erased, 'failed' => $failed + $this->eraseFiles()];
+    }
+
+    /**
+     * Po obnově databáze nebo disku souborů, dokud stojí plánovač. Žádost v záloze mohl uživatel mezitím zrušit a databáze
+     * o tom neví, proto se žádný účet nesmaže dřív než za {@see self::RESTORED_GRACE_DAYS} dní. Starší disk mohl vrátit
+     * soubory už vymazaných firem, proto se jejich složky smažou znovu.
+     */
+    public function afterRestore(): void
+    {
+        $earliest = CarbonImmutable::now()->addDays(self::RESTORED_GRACE_DAYS);
+        self::db()->table('account_deletions')->where('erase_at', '<', $earliest)->update(['erase_at' => $earliest]);
+        self::db()->table('account_erasures')->update(['files_erased_at' => null]);
     }
 
     /** Zopakuje výmaz účtu, který vrátila obnova ze zálohy; na lhůtu ani žádost se neptá, výmaz už jednou proběhl. */
@@ -112,8 +129,9 @@ final readonly class AccountErasure
 
     private static function failed(Throwable $error, string $message, string $userId): void
     {
-        report($error);
-        ThrottledAlert::critical("account-erasure-alert:{$userId}", self::ALERT_SECONDS, $message, ['user_id' => $userId]);
+        if (ThrottledAlert::critical("account-erasure-alert:{$userId}", self::ALERT_SECONDS, $message, ['user_id' => $userId])) {
+            report($error);
+        }
     }
 
     /** Účty napříč uživateli vidí a výmaz smí spustit jen retenční role. */

@@ -55,6 +55,7 @@ final readonly class RepeatErasures
      */
     public function run(): array
     {
+        $this->accounts->afterRestore();
         $repeated = $failed = 0;
         foreach ($this->waitingAccounts() as $userId) {
             try {

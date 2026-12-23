@@ -217,6 +217,16 @@ it('navržený čas mezitím obsadil jiný termín: ten se přeskočí celý, be
         ->and(array_slice(($this->outbound)(), $before))->toHaveCount(1);
 });
 
+it('navržený den mezitím zabrala jiná nepřítomnost: termín se přeskočí, druhý projde', function () {
+    [$first, $second] = ($this->both)();
+    ($this->away)();
+    CompanyActions::run($this->scene->company, new RecordAbsence($this->scene->workerId, LocalDate::fromString('2026-11-16'), LocalDate::fromString('2026-11-17')), actor: $this->scene->tradesman());
+
+    ($this->decide)('approve');
+
+    expect([($this->movedTo)($first), ($this->movedTo)($second)])->toBe([null, '2026-11-18 08:00']);
+});
+
 it('když mezitím skončily všechny termíny, karta je neprovedená', function () {
     [$first, $second] = ($this->both)();
     ($this->away)();
@@ -249,13 +259,14 @@ it('zákazník, kterému není kam napsat, na kartě není a Bára řekne proč'
 
 it('opakovaný zápis z téže zprávy druhou kartu nezaloží', function () {
     ($this->both)();
-    $call = Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14']);
-    TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč.', [
-        new Reply([...$call->content, ...$call->content], StopReason::ToolCall, $call->usage),
+    $call = fn (string $id): Reply => Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14'], id: $id);
+    $model = TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč.', [
+        new Reply([...$call('call_first')->content, ...$call('call_again')->content], StopReason::ToolCall, $call('call_usage')->usage),
         Reply::withText('Zapsala jsem to.'),
     ]);
 
-    expect(($this->cards)())->toHaveCount(1);
+    expect(array_map(fn (Proposal $card) => $card->status, ($this->cards)()))->toBe([ProposalStatus::Pending])
+        ->and(ReplyTurns::results($model)[1][0])->toContain('Přesun už je navržený: ')->toContain('navrhnu pondělí 16. 11. v 8:00');
 });
 
 it('delší nepřítomnost přes tytéž termíny starší návrh nahradí', function () {

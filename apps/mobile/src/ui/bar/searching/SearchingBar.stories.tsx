@@ -15,7 +15,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Návrh 12a „Bára hledá“: nejdřív věta s přihrádkou, pak to, co Bára o hledání řekne sama. Vpravo je křížek, který hledání zruší (52). */
-export const Hleda: Story = {
+export const Searching: Story = {
   name: 'Bára hledá',
   render: () => (
     <StoryPage>

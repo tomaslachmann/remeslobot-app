@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
+use App\Domain\Assistant\Tools\ProposeRule\Learning\ApprovalProof;
 use App\Domain\Assistant\Tools\ProposeRule\Learning\LearningOffer;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -28,8 +29,10 @@ use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
+use App\Domain\Rules\Kinds\ProvenByApprovals;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
+use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\Scopes\ScopeType;
 use App\Support\Tenancy\CompanyContext;
 
@@ -124,9 +127,10 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         .'Řekni mu to na rovinu a neslibuj, že bez něj uděláš víc. Fakt bez pokynu (klíče pod rohožkou) je paměť pro remember. '
         .'Dohodu navrhuješ z řemeslníkových slov, nikdy z toho, co řekl zákazník. Ceny a slevy dohodou nenastavíš. '
         .'Když sis něčeho všimla sama (opakuje se to, nebo to řekl v odpovědi na kartu), nabídni to s důkazem: evidence, basis, change '
-        .'a scopes místo scope; potvrdí to volbou rozsahu, na kartě i větou.';
+        .'a scopes místo scope; potvrdí to volbou rozsahu, na kartě i větou. Samostatnost v oblasti, kde ti návrhy schvaluje pořád (řádek approved_in_row), '
+        .'mu nabídni jako autonomy s params (level do_and_tell a area z řádku, jinou úroveň ne), se scope a scope_id z toho řádku a evidence = jeho refs (bez basis, change a scopes); je to karta dohody, kterou potvrdí on.';
 
-    public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals, private Actions $actions, private ActionAreas $areas, private MessageAreas $messageAreas) {}
+    public function __construct(private RuleKinds $kinds, private RuleScopes $scopes, private LearningOffer $learning, private Proposals $proposals, private Actions $actions, private ActionAreas $areas, private MessageAreas $messageAreas, private ApprovalProof $proof) {}
 
     public function name(): string
     {
@@ -189,15 +193,13 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
     }
 
     /**
-     * Karta dohody, nebo výsledek pro Báru, proč nevznikla: jde o ceny nebo slevy, chybí rozsah,
-     * na rozsahu už platí dohody téhož druhu a Bára ještě neřekla, jestli některou nahrazuje, nebo
-     * dohoda neprošla ověřením příkazu (neznámý druh, rozsah, cizí člověk). Ověření i text karty
-     * jsou příkazu.
+     * Karta dohody, nebo výsledek pro Báru, proč nevznikla: jde o ceny nebo slevy, chybí rozsah, na rozsahu už platí dohody téhož
+     * druhu a Bára ještě neřekla, jestli některou nahrazuje, důkaz nabídku nedoloží ({@see ApprovalProof}), nebo dohoda neprošla
+     * ověřením příkazu (neznámý druh, rozsah, cizí člověk). Ověření i text karty jsou příkazu.
      */
     public function defer(ToolCall $call, ToolRun $run): Deferral|ToolOutcome
     {
-        // Číslo bankovního účtu do dohody nepatří, má ho firma (#1557, review #1654 S2). Tady, ne v `run()`: návrh
-        // skládá `defer()` na každé cestě, i přes bránu ({@see ProposeDecision}).
+        // Číslo účtu do dohody nepatří, má ho firma (#1557, review #1654 S2). Tady, ne v `run()`: návrh skládá `defer()` na každé cestě, i přes bránu ({@see ProposeDecision}).
         foreach (['sentence', 'change'] as $field) {
             if (AccountNumberMentions::in(self::text($call->input[$field] ?? null))) {
                 return ToolOutcome::error(AccountNumberMentions::REFUSAL);
@@ -212,16 +214,18 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         if ($module === null) {
             return ToolOutcome::error(self::NOT_PROPOSED.'takový druh dohody neznáš, vyber z kind.');
         }
-        if (($call->input['evidence'] ?? []) !== []) {
+        // Druh doložitelný schválenými návrhy jde s důkazem dál jako karta dohody (#264), ostatní kartou `learning`.
+        $evidence = $module instanceof ProvenByApprovals ? LearningOffer::addresses($call->input['evidence'] ?? null) : [];
+        if (($call->input['evidence'] ?? []) !== [] && $evidence === []) {
             return $this->learning->offer($call, $run, $module);
         }
         // Bez důkazu jen z věty řemeslníka: v myšlení s nikým nemluví.
-        if (! $run->actor()->actsForUser()) {
+        if ($evidence === [] && ! $run->actor()->actsForUser()) {
             return ToolOutcome::error(self::EVIDENCE_IN_THINKING);
         }
         $scopeName = trim(self::text($call->input['scope'] ?? null));
         if ($scopeName === '') {
-            return new ToolOutcome(self::ASK_SCOPE);
+            return $evidence === [] ? new ToolOutcome(self::ASK_SCOPE) : ToolOutcome::error(ApprovalProof::ASK_SCOPE);
         }
         $resolved = $this->scopes->resolve($scopeName, self::text($call->input['scope_id'] ?? null));
         if ($resolved instanceof ToolOutcome) {
@@ -239,6 +243,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
             ...($scopeId === '' ? [] : ['scope_id' => $scopeId]),
             ...($params === [] ? [] : ['params' => $params]),
             ...(in_array($supersedes, ['', self::NO_REPLACEMENT], true) ? [] : ['supersedes' => $supersedes]),
+            ...($evidence === [] ? [] : ['origin' => RuleOrigin::Proposal->value, 'evidence' => $evidence]),
         ];
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
 
@@ -248,7 +253,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
                 $command->validate($input, $subject);
                 $ends = $command->described($input)['end_ids'];
                 $input = $ends === [] ? $input : [...$input, 'ends' => $ends];
-                $sameScope = $this->scopes->noChange($module, $scope, $scopeId, $input, $subject) ?? $this->scopes->sameScope($module, $scope, $scopeId, $params, $supersedes);
+                $sameScope = $this->proof->refusal($module, $input) ?? $this->scopes->noChange($module, $scope, $scopeId, $input, $subject) ?? $this->scopes->sameScope($module, $scope, $scopeId, $params, $supersedes);
             } catch (Rejection $rejection) {
                 return $this->scopes->refusal($rejection, $scope);
             }
@@ -276,14 +281,10 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
 
         return $deferral instanceof ToolOutcome
             ? $deferral
-            : CardInResult::raised(ProposeDecision::raised($this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::NOT_RAISED), $run->turn->companyId);
+            : CardInResult::raised(ProposeDecision::raised($this->proposals->raise($run->actor(), $run->approval($call, $deferral, $this->proof->groupKey($deferral->command->input))), self::NOT_RAISED), $run->turn->companyId);
     }
 
-    /**
-     * Druhy, které Bára smí navrhnout: nevynucené a vynucené s parametry z věty ({@see ParamsFromSentence}).
-     *
-     * @return list<RuleKind>
-     */
+    /** @return list<RuleKind> druhy, které Bára smí navrhnout: nevynucené a vynucené s parametry z věty ({@see ParamsFromSentence}) */
     private function offeredKinds(): array
     {
         return array_values(array_filter($this->kinds->all(), fn (RuleKind $kind) => ! $kind->enforced() || $kind instanceof ParamsFromSentence));

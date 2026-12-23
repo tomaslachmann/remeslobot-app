@@ -33,7 +33,8 @@ return new class extends Migration
             $table->timestampTz('revisit_at', 6)->nullable();
             $table->uuid('step_id')->nullable();
             $table->uuid('proposal_id')->nullable();
-            // Den firmy, kdy se rozhodlo: mlčení se v deníku skládá za den (#197).
+            // Den firmy rozhodnutí; u `revisit` den, kdy přijde řada na odložený podnět. Deník skládá mlčení za den
+            // podle `created_at` v pásmu firmy, ne podle tohohle sloupce (#197).
             $table->date('local_date');
             $table->timestampTz('created_at', 6)->useCurrent();
             $table->unique(['company_id', 'turn_id']);

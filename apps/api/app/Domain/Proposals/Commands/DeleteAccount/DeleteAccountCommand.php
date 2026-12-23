@@ -29,13 +29,13 @@ use InvalidArgumentException;
  *
  * Text platí v každé firmě uživatele stejně: komu se smaže celá firma a komu jen přístup, se do konce lhůty může změnit
  * (přibude nebo odejde kolega). Vstup je den smazání, kdyby řemeslník souhlasil hned ({@see self::input()}). Lhůta běží
- * od souhlasu, takže souhlas v jiný den ho jen posune dál: proto „nejdřív“. Přesný den říká e-mail a karta obnovení.
+ * od souhlasu, takže souhlas v pozdější den ho jen posune dál; přesný den pak říká e-mail a karta obnovení.
  */
 final readonly class DeleteAccountCommand implements ComposesText, LabelsKind
 {
     public const string NAME = 'delete_account';
 
-    public const string TEXT = 'Smazat účet? Hned tě odhlásím ze všech zařízení a nejdřív %s se smaže všechno: zakázky, zákazníci, zprávy, nabídky i faktury. '
+    public const string TEXT = 'Smazat účet? Hned tě odhlásím ze všech zařízení a %s se smaže všechno: zakázky, zákazníci, zprávy, nabídky i faktury. '
         .'Do té doby účet obnovíš tím, že se přihlásíš a potvrdíš obnovení. Firma, ve které je ještě někdo další, zůstane a smaže se jen tvůj přístup.';
 
     /** Souhlas přišel, když se data ke stažení ještě připravují (export spuštěný ze Šuplíku při čekající kartě). */

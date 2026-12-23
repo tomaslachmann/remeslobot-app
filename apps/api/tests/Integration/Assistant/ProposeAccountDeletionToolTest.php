@@ -54,7 +54,7 @@ use Tests\Support\Signatures\DeviceKey;
 
 uses(CleanDatabase::class);
 
-const DELETE_ACCOUNT_TEXT = 'Smazat účet? Hned tě odhlásím ze všech zařízení a nejdřív 22. ledna se smaže všechno: zakázky, zákazníci, zprávy, nabídky i faktury. '
+const DELETE_ACCOUNT_TEXT = 'Smazat účet? Hned tě odhlásím ze všech zařízení a 22. ledna se smaže všechno: zakázky, zákazníci, zprávy, nabídky i faktury. '
     .'Do té doby účet obnovíš tím, že se přihlásíš a potvrdíš obnovení. Firma, ve které je ještě někdo další, zůstane a smaže se jen tvůj přístup.';
 
 beforeEach(function () {
@@ -239,7 +239,7 @@ it('kartu z jiného dne nahradí karta s dnešním datem', function () {
     Turns::drainEvents();
 
     expect(array_column(($this->cards)(), 'outcome'))->toBe([SettlementOutcome::Withdrawn->value, null])
-        ->and(($this->cards)()[1]['payload']['text'])->toContain('nejdřív 24. ledna se smaže všechno');
+        ->and(($this->cards)()[1]['payload']['text'])->toContain('a 24. ledna se smaže všechno');
 });
 
 it('účet už ke smazání je: karta obnovení bez podpisu a po souhlasu je všechno jako dřív; po lhůtě nic', function () {

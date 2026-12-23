@@ -5,6 +5,7 @@ namespace App\Domain\Papers;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationAuthors;
 use App\Domain\Papers\Content\PaperContent;
+use App\Domain\Papers\PersonErasure\PapersErasureStep;
 use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
@@ -47,16 +48,33 @@ final class PaperVersion extends Model
      */
     public static function write(ActionContext $context, Paper $paper, array $parties, PaperContent $content, ?self $previous = null): self
     {
-        $snapshot = [
+        return self::store($context, $paper->id, ($previous->number ?? 0) + 1, [
             'title' => $content->title,
             'content' => $content->blocks,
             'parties' => $parties,
             'signers' => $content->signers,
-        ];
+        ]);
+    }
 
+    /**
+     * Další verze se stejným obsahem a jinými stranami; tahle musí být poslední a dokument zamčený volajícím. Obsah
+     * neověřuje znovu, je opsaný z hotové verze ({@see PapersErasureStep}).
+     *
+     * @param  array<string, mixed>  $parties  {@see PaperOwner::parties()}
+     */
+    public function restated(ActionContext $context, array $parties): self
+    {
+        return self::store($context, $this->paper_id, $this->number + 1, [
+            'title' => $this->title, 'content' => $this->content, 'parties' => $parties, 'signers' => $this->signers,
+        ]);
+    }
+
+    /** @param  array{title: string, content: array<array-key, mixed>, parties: array<string, mixed>, signers: list<string>}  $snapshot */
+    private static function store(ActionContext $context, string $paperId, int $number, array $snapshot): self
+    {
         return self::query()->create([
-            'paper_id' => $paper->id,
-            'number' => ($previous->number ?? 0) + 1,
+            'paper_id' => $paperId,
+            'number' => $number,
             ...$snapshot,
             'content_sha256' => self::hash($snapshot),
             'invocation_id' => $context->invocationId,

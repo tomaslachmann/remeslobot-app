@@ -109,15 +109,15 @@ it('dokument musí patřit právě jednomu', function (bool $job, bool $person) 
     expect($result->data['code'] ?? null)->toBe('owner_required')->and(CompanyActions::count($this->company, 'papers'))->toBe(0);
 })->with(['oběma' => [true, true], 'nikomu' => [false, false]]);
 
-it('k vymazanému člověku dokument nezaloží ani neupraví, zahodit ho jde', function (bool $onJob) {
+it('k vymazanému člověku dokument nezaloží a jeho dosavadní už neexistuje', function (bool $onJob) {
     $id = $onJob ? ($this->create)() : ($this->create)(personId: $this->customer);
     ($this->run)(new ErasePerson($this->customer));
 
     $created = ($this->run)(new CreatePaper($onJob ? $this->job : null, $onJob ? null : $this->customer, 'Dopis', $this->blocks));
 
     expect($created->data['code'] ?? null)->toBe(UnmergedPerson::ERASED)
-        ->and(($this->run)(new EditPaper($id, 1, title: 'Jinak'))->data['code'] ?? null)->toBe(UnmergedPerson::ERASED)
-        ->and(($this->run)(new DiscardPaper($id, 1))->ok())->toBeTrue();
+        ->and(fn () => ($this->run)(new EditPaper($id, 1, title: 'Jinak')))->toThrow(ModelNotFoundException::class)
+        ->and(fn () => ($this->run)(new DiscardPaper($id, 1)))->toThrow(ModelNotFoundException::class);
 })->with(['u zakázky' => [true], 'na člověku' => [false]]);
 
 it('na sloučeného člověka dokument nezaloží', function () {

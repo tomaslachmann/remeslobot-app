@@ -4,6 +4,7 @@ namespace App\Domain\Actions;
 
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\Internal\InvocationLog;
+use App\Domain\Actions\Internal\MissingAggregate;
 use App\Domain\Actions\Internal\Owner;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
@@ -178,7 +179,8 @@ final class InvocationInput
      * {@see PersonalInput} a vstup se značkou {@see ForgettableInput} nebo {@see ForgettableRecordInput} se vyprázdní celý.
      * Příkaz může skončit i dřív, než výmaz pozná (chybí podpis, pevná hranice, neplatná hodnota, nabídka už uzavřená):
      * pole {@see PersonalInput} se proto redigují vždy, když je zákazník akce ({@see ConcernsCustomer}) vymazaný.
-     * Jinak se vstup nemění.
+     * Rediguje se i příkaz k věci, která ve firmě není ({@see MissingAggregate}), když svého zákazníka neříká: mohl ji
+     * smazat výmaz (dokument, #2297) a nejde poznat, čí text nese. Jinak se vstup nemění.
      */
     public static function afterRefusal(Action $action, string $input, mixed $code, bool $lock = false): string
     {
@@ -186,7 +188,8 @@ final class InvocationInput
         if ($refusedErased && ($action instanceof ForgettableInput || $action instanceof ForgettableRecordInput)) {
             return '{}';
         }
-        if (! $action instanceof PersonalInput || ! ($refusedErased || self::customerErased($action, $lock))) {
+        $missing = $code === MissingAggregate::CODE && ! $action instanceof ConcernsCustomer;
+        if (! $action instanceof PersonalInput || ! ($refusedErased || $missing || self::customerErased($action, $lock))) {
             return $input;
         }
         /** @var stdClass $kept Objekt, ne pole: prázdný objekt uvnitř vstupu zůstane objektem. */

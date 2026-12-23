@@ -2,11 +2,14 @@
 
 namespace App\Domain\Papers;
 
+use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\ConflictException;
 use App\Domain\Actions\Rejection;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Snapshot\Parties;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Papers\PersonErasure\PapersErasureStep;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -38,6 +41,18 @@ final readonly class PaperOwner
         $person = UnmergedPerson::share((string) $personId);
 
         return new self(null, $person->id, $person);
+    }
+
+    /**
+     * Zakázka a její dnešní zákazník jen pro čtení, bez zámků a odmítnutí: krok výmazu jiného člověka drží jeho zámek
+     * a na zákazníka zakázky by čekal proti pořadí ({@see PapersErasureStep}). Když se zákazník maže souběžně, čeká
+     * jeho výmaz na dokument a smaže ho.
+     */
+    public static function ofJobNow(string $jobId): self
+    {
+        $job = AggregateLookup::find(Job::class, $jobId);
+
+        return new self($job->id, null, $job->customer()->firstOrFail());
     }
 
     /**

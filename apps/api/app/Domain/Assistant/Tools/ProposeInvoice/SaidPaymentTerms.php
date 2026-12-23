@@ -29,7 +29,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 final readonly class SaidPaymentTerms
 {
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string FROM_LAST_INVOICE = ' Co řemeslník neřekl, jsem vzala z poslední faktury zákazníka: %s; řekni mu to.';
+    public const string FROM_LAST_INVOICE = ' Co řemeslník neřekl, je z poslední faktury zákazníka: %s; řekni mu to.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string UNKNOWN_ACCOUNT = 'bank_account_id není účet firmy; vezmi ID z list_bank_accounts, nebo pošli null.';

@@ -6,6 +6,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Actions\Ceiling\ConcernsNoCustomer;
+use App\Domain\Actions\ForgettableRecordInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
@@ -22,7 +23,7 @@ use App\Domain\Proposals\Types\ProposalTypes;
  * Bára je jen zapíše. Odpověď je totéž co odpověď vlastními slovy na kartě: `{"text": …}`, navíc s jeho zprávami z tahu.
  * Třída `FreeForUser` (ADR 0041): akce sama nic neposílá a jedná jen ten, kdo jedná za uživatele.
  */
-final readonly class AnswerInConversation implements Action, ConcernsNoCustomer, FreeForUser
+final readonly class AnswerInConversation implements Action, ConcernsNoCustomer, ForgettableRecordInput, FreeForUser
 {
     /** Klíč výsledku: vznikl slib zákazníkovi? Podle něj se řídí obnova tahu. */
     public const string RELAY_PROMISED = 'relay_promised';

@@ -35,7 +35,7 @@ final readonly class NoticeOnce
             return;
         }
 
-        // TODO(#296): jméno v textu návrhu i ve vstupu `RaiseProposal` smaže až redakce při výmazu člověka (ADR 0040).
+        // Jméno v textu návrhu i ve vstupu `RaiseProposal` smaže výmaz člověka (`ProposalsErasureStep`, ADR 0040).
         $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, $subjectType, $subjectId, ['text' => $body], $key), $key);
     }
 }

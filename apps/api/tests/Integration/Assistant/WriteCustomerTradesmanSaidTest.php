@@ -257,7 +257,7 @@ it('slova z místnosti zákazníka nesou, koho se týkala a jestli je to příje
         ['A sem přijdu zítra v osm.', ['name' => 'Jana Nováková', 'is_recipient' => true]],
         ['Napiš Novákové, kolik to bude.', null],
     ])
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Taková slova s is_recipient false příjemci nic nedokládají.')->toContain('nikoho neoznačil a content.customer má is_recipient false')->toContain('U zprávy s current true content.customer není')
+        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Taková slova s is_recipient false příjemci nic nedokládají.')->toContain('nikoho nejmenoval ani jinak neoznačil a content.customer má is_recipient false')->toContain('U zprávy s current true content.customer není')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 

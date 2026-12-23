@@ -24,6 +24,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Contacts\ContactQuestions;
+use Tests\Support\Contacts\ContactsGrant;
 use Tests\Support\People;
 
 /*
@@ -49,6 +50,7 @@ afterEach(fn () => Turns::repairInserts());
 
 function syncContactsOf(Company $company, string $user): void
 {
+    ContactsGrant::give($company->id, $user);
     UserContext::run($user, fn () => app(Actions::class)->run(Actor::tradesman($company->id, $user), new SyncContacts('all', [], [], 0)));
 }
 

@@ -100,8 +100,8 @@ it('udělený přístup se „Teď ne“ nevypne, jen odebráním', function () 
 it('odebrání přístupu ke kontaktům ho označí „odebráno“ a smaže hashe; telefon pak musí poslat seznam znovu', function () {
     config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
-    accessRun($company, $user->id, Actor::tradesman($company, $user->id), new SyncContacts('all', [str_repeat('a', 64), str_repeat('b', 64)], [], 0));
     $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/contacts/grant", [], IdempotencyKey::header())->assertOk();
+    accessRun($company, $user->id, Actor::tradesman($company, $user->id), new SyncContacts('all', [str_repeat('a', 64), str_repeat('b', 64)], [], 0));
     $this->freezeTime();
 
     $this->withToken($token)->deleteJson("/api/companies/{$company}/access-grants/contacts", [], IdempotencyKey::header())->assertOk()
@@ -267,8 +267,8 @@ it('odebrání kartou mimo uživatelský kontext smaže kontakty držitele', fun
     config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
     ['company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     $tradesman = Actor::tradesman($company, $user->id);
-    accessRun($company, $user->id, $tradesman, new SyncContacts('all', [str_repeat('a', 64)], [], 0));
     accessRun($company, $user->id, $tradesman, new GrantAccess('contacts'));
+    accessRun($company, $user->id, $tradesman, new SyncContacts('all', [str_repeat('a', 64)], [], 0));
 
     // Schválená karta běží jako řemeslník bez uživatelského kontextu požadavku.
     expect(app(Actions::class)->run($tradesman, new RevokeAccess('contacts'))->data['state'])->toBe('revoked')
@@ -280,8 +280,8 @@ it('jiný člen téže firmy nevidí ani neodebere přístupy telefonu člena, p
     ['token' => $token, 'company' => $company, 'user' => $user] = CompanyDetailsApi::owner($this);
     ['token' => $otherToken, 'user' => $other] = CompanyDetailsApi::owner($this);
     Companies::addMember(Companies::find($company), $other);
-    accessRun($company, $user->id, Actor::tradesman($company, $user->id), new SyncContacts('all', [str_repeat('a', 64)], [], 0));
     $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/contacts/grant", [], IdempotencyKey::header())->assertOk();
+    accessRun($company, $user->id, Actor::tradesman($company, $user->id), new SyncContacts('all', [str_repeat('a', 64)], [], 0));
     $this->withToken($token)->putJson("/api/companies/{$company}/access-grants/call_forwarding/grant", [], IdempotencyKey::header())->assertOk();
 
     $grants = $this->withToken($otherToken)->getJson("/api/companies/{$company}/access-grants")->assertOk()->json('grants');

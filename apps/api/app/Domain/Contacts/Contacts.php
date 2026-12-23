@@ -4,6 +4,7 @@ namespace App\Domain\Contacts;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
+use App\Domain\Actions\Rejection;
 use App\Domain\Company\Membership;
 use App\Domain\Contacts\Actions\ResolveContactConflict;
 use App\Domain\Contacts\Actions\SetContactPrivacy;
@@ -21,6 +22,14 @@ use Illuminate\Support\Str;
 /** Hranice kontaktů: žádný seznam hashů ani klíč kolegy nesmí do aplikace. */
 final class Contacts
 {
+    public const string ACCESS_REQUIRED = 'contacts_access_required';
+
+    /** Jediné odmítnutí akce, ke které člen přístup ke kontaktům nedal. */
+    public static function accessRequired(): Rejection
+    {
+        return new Rejection(self::ACCESS_REQUIRED, 'Přístup ke kontaktům není povolený.');
+    }
+
     public static function lock(): void
     {
         // Sync, odebrání přístupu a výmaz člověka mají stejné pořadí zápisů.

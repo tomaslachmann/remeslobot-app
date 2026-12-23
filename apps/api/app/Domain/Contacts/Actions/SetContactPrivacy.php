@@ -36,7 +36,7 @@ final readonly class SetContactPrivacy implements Action, CustomerNever, Forgett
         Contacts::lock();
         $state = app(Contacts::class)->ownState();
         if ($state['access'] === 'none') {
-            throw new Rejection('contacts_access_required', 'Přístup ke kontaktům není povolený.');
+            throw Contacts::accessRequired();
         }
         if ($this->private) {
             $changed = Contacts::markPrivate($userId, $this->hmac);

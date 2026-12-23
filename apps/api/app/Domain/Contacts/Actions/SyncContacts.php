@@ -10,6 +10,7 @@ use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
+use App\Domain\Contacts\Access\ContactsPermission;
 use App\Domain\Contacts\ContactKeys;
 use App\Domain\Contacts\Contacts;
 use App\Domain\Contacts\Events\ContactsChanged;
@@ -58,6 +59,10 @@ final readonly class SyncContacts implements CustomerNever, ExpectsVersion, Forg
         $state = Contacts::state($userId)->first();
         if (($state->version ?? 0) !== $this->expectedVersion) {
             throw new ConflictException('Zastaralá verze synchronizace kontaktů.');
+        }
+        // Až po verzi: dávka rozběhnutá před odebráním dostane 409 a telefon si přístup přečte znovu. `none` jen maže, projde vždy.
+        if ($this->access !== 'none' && ! app(ContactsPermission::class)->granted($userId)) {
+            throw Contacts::accessRequired();
         }
         $companyId = $context->companyId();
         if ($this->access === 'none') {

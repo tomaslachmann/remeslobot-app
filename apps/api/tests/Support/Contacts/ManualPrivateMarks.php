@@ -25,6 +25,7 @@ final class ManualPrivateMarks
     public static function inContacts(string $company, string $user, string $number): string
     {
         $hash = CompanyContext::run($company, fn () => app(ContactKeys::class)->hash($user, $number));
+        ContactsGrant::give($company, $user);
         UserContext::run($user, fn () => app(Actions::class)->run(Actor::tradesman($company, $user), new SyncContacts('all', [$hash], [], 0)));
 
         return $hash;

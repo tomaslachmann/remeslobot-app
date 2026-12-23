@@ -27,6 +27,7 @@ final class ContactQuestions
     {
         $user = Companies::user();
         Companies::addMember($company, $user);
+        ContactsGrant::give($company->id, $user->id);
         UserContext::run($user->id, fn () => app(Actions::class)->run(Actor::tradesman($company->id, $user->id), new SyncContacts('all', [], [], 0)));
 
         return $user->id;

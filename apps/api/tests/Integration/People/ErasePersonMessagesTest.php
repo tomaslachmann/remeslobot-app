@@ -171,7 +171,7 @@ it('řemeslník napíše zákazníkovi, i když v jeho místnosti naposledy psal
     ($this->erase)();
 
     $offer = CompanyContext::run($this->company->id, fn () => app(PersonContact::class)->ofLastWriter($room));
-    $written = app(TradesmanMessages::class)->write(Outbound::tradesman($this->company), $room, 'Přijedu v osm.', null, 'erased-last-writer');
+    $written = CompanyContext::run($this->company->id, fn () => app(TradesmanMessages::class)->write(Outbound::tradesman($this->company), $room, 'Přijedu v osm.', null, 'erased-last-writer'));
     Outbound::dispatch('2026-11-03 10:10');
 
     expect($offer->replyChannel)->toBe('sms')

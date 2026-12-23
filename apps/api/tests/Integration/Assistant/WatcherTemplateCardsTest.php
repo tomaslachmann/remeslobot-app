@@ -42,7 +42,7 @@ use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Karta „navrhni“ se zprávou ze šablony z myšlení (#227 část 2c): slibující šablona bez povolené oblasti nezůstane
- * jen u otázky, řemeslník dostane kartu `customer_reply` s textem zprávy (obsah `template`, původ `assistant`).
+ * jen u otázky, řemeslník dostane kartu `customer_reply` s textem zprávy (obsah `template`, původ `tradesman`).
  * Po schválení se tvrzení ověří znovu ({@see TemplateDraft}); zpráva odejde, jen když z aktuálních hodnot vyjde stejně.
  * Šev 3 s fake modelem nad podnětem; povolení oblasti dává `GrantedAreas` místo samostatnosti (#58). Slibující šablona
  * je „ozvu se do …“ k termínu, který si zákazník podržel a čeká na řemeslníka.
@@ -51,8 +51,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * |---|---|
  * | slibující šablona bez povolení, tah nad místností | karta `customer_reply` nad místností s textem šablony, zákazníkovi nic |
  * | slibující šablona bez povolení, tah nad zakázkou | karta nad místností zákazníka zakázky |
- * | upomínka (oblast `messages`, testovací nabídka do #53) bez povolení | karta `customer_reply` s původem `assistant` |
- * | karta schválená, tvrzení platí | zpráva s textem z karty, původ `assistant` |
+ * | upomínka (oblast `messages`, testovací nabídka do #53) bez povolení | karta `customer_reply` s původem `tradesman` |
+ * | karta schválená, tvrzení platí | zpráva s textem z karty, původ `tradesman`: odejde hned (zakladatel 23. 12. 2026) |
  * | po schválené kartě táž šablona téhož dne | zpráva nese šablonu a vstup zákazníka, druhá odmítnutá (`SAME_TODAY`) |
  * | termín se mezi kartou a schválením potvrdil | `claims_changed`, „neprovedeno“ s důvodem, zákazníkovi nic |
  * | volný text bez šablony z myšlení | dál odmítnutý nástrojem (`WatcherTemplateMessagesTest`, změní #1281) |
@@ -134,7 +134,7 @@ it('slibující šablona bez povolení: karta s textem zprávy nad místností, 
         ->and($payload['text'])->toBe(SendCustomerTemplateTool::CARD[0])
         ->and($payload['command']['type'])->toBe(CustomerReplyCommand::NAME)
         ->and($input['content'])->toBe(TemplateReply::NAME)
-        ->and($input['initiated_by'])->toBe(InitiatedBy::Assistant->value)
+        ->and($input['initiated_by'])->toBe(InitiatedBy::Tradesman->value)
         ->and($input['reply_to_input_id'])->toBeNull()
         ->and($input['reply']['template'])->toBe(StillConfirmingTemplate::NAME)
         ->and($input['reply']['ids'])->toBe(['appointment' => $appointment])
@@ -149,13 +149,13 @@ it('tah nad zakázkou: karta je nad místností zákazníka zakázky', function 
         ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
-it('schválená karta: zákazník dostane text z karty s původem assistant', function () {
+it('schválená karta: zákazník dostane text z karty s původem tradesman', function () {
     [$scene, , , [$card]] = templateCardTurn();
 
     templateCardApprove($scene->company, $card->id);
 
     expect(Proposals::load($scene->company, $card->id)->outcome)->toBe(SettlementOutcome::Approved)
-        ->and(templateCardSent())->toBe([[...$card->payload['command']['input']['reply'], 'origin' => InitiatedBy::Assistant]]);
+        ->and(templateCardSent())->toBe([[...$card->payload['command']['input']['reply'], 'origin' => InitiatedBy::Tradesman]]);
 });
 
 it('po schválené kartě nese zpráva šablonu: táž šablona téhož dne z myšlení neodejde', function () {
@@ -169,7 +169,7 @@ it('po schválené kartě nese zpráva šablonu: táž šablona téhož dne z my
     $lastInput = CompanyContext::run($scene->company->id, fn () => RoomMessage::query()->where('room_id', $room)->where('direction', MessageDirection::Inbound)->latest('id')->value('id'));
 
     // Šablona a vstup zákazníka u zprávy jsou to, podle čeho pojistky šablon (stejná šablona za den, už poslaná) hledají.
-    expect(array_map(fn (RoomMessage $message) => [$message->initiated_by, $message->reply_to_id], $sent))->toBe([[InitiatedBy::Assistant, $lastInput]])
+    expect(array_map(fn (RoomMessage $message) => [$message->initiated_by, $message->reply_to_id], $sent))->toBe([[InitiatedBy::Tradesman, $lastInput]])
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::QUEUED, StillConfirmingTemplate::NAME))
         ->and(CompanyContext::run($scene->company->id, fn () => Proposal::query()->where('type', 'approval')->whereNotNull('turn_id')->count()))->toBe(1);
 });
@@ -186,7 +186,7 @@ it('termín se mezi kartou a schválením potvrdil: zpráva neodejde a návrh sk
         ->and(templateCardSent())->toBe([]);
 });
 
-it('upomínka bez povolení oblasti zpráv: karta s odloženou odpovědí s původem assistant', function () {
+it('upomínka bez povolení oblasti zpráv: karta s odloženou odpovědí s původem tradesman', function () {
     ReminderOffer::register();
     $scene = Appointments::scene();
     $room = (string) CompanyContext::run($scene->company->id, fn () => RoomCustomer::roomIdOfPerson($scene->customerId));
@@ -198,7 +198,7 @@ it('upomínka bez povolení oblasti zpráv: karta s odloženou odpovědí s pův
 
     expect($cards)->toHaveCount(1)
         ->and($cards[0]->payload['command']['input'])->toMatchArray([
-            'initiated_by' => InitiatedBy::Assistant->value,
+            'initiated_by' => InitiatedBy::Tradesman->value,
             'content' => TemplateReply::NAME,
             'reply' => ['text' => 'Připomínám nabídku na podlahu.', 'template' => ReminderTemplate::NAME, 'ids' => []],
         ])

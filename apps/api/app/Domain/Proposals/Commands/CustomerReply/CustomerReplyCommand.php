@@ -40,12 +40,12 @@ use Carbon\CarbonImmutable;
 /**
  * Odpověď zákazníkovi ke schválení (návrh §1.4, §2.4): po souhlasu ji exekutor předá odchozí
  * zprávě do místnosti, které návrh patří, s původem `initiated_by` určeným při vzniku návrhu
- * (Hlídač `assistant`, rozhovor se zákazníkem `reply`, diktát řemeslníka `tradesman`). Původ
+ * (rozhovor se zákazníkem `reply`, řemeslník, Hlídač i karta od kódu `tradesman`). Původ
  * je v obsahu návrhu, takže ho kryje otisk i podpis a po vzniku se změnit nedá. Odesílá
  * parťák (`Actor::assistant`), schvalující řemeslník je v datech zprávy.
  *
  * Původ z obsahu je jen tvrzení parťáka. Platí, jen když ho dovolí tah, který návrh založil
- * ({@see TurnOrigins}), a `reply` navíc jen s `reply_to_input_id`; jinak se zpráva bere jako
+ * ({@see TurnOrigins}; u karty od kódu obsah, {@see ReplyRoute::origin()}), a `reply` navíc jen s `reply_to_input_id`; jinak se zpráva bere jako
  * `assistant` (zeď 22–06, tiché hodiny, strop). Rozhodnutí zakladatele 3. 11. 2026 (review
  * #186): „Kód podle vzniku“.
  *
@@ -60,8 +60,8 @@ use Carbon\CarbonImmutable;
  * #73), hranice vrátí odmítnutí `input_gone` (bez příchozí zprávy `no_reply_channel`) a návrh
  * skončí `failed`. Zpráva bez vstupu a bez kanálu jde člověku, který ještě nenapsal, na jeho zapsaný kontakt
  * ({@see PersonContact::firstChannel()}, #1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl
- * jinak.“), když její původ doložil tah karty: za řemeslníka i od Hlídače (#1936, zakladatel: „Ano, stejná pravidla jako vždy (Doporučeno)“). Původ, který
- * tah nedoložil (karta bez tahu, z tahu zákazníka nebo cizí firmy), první zprávu nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
+ * jinak.“), když její původ karta dokládá: za řemeslníka i od Hlídače (#1936, zakladatel: „Ano, stejná pravidla jako vždy (Doporučeno)“). Původ, který
+ * karta nedoložila (text parťáka bez tahu, z tahu zákazníka nebo cizí firmy), první zprávu nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
  * dispečer po commitu (kontrakt {@see DeferredCommand::execute()}).
  *
  * Co odpověď nese, je obsah z registru ({@see ReplyContents}, #227) podle nepovinného `content`; bez něj je to
@@ -167,7 +167,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         }
 
         $turnId = Proposal::query()->find($command->proposalId)?->turn_id;
-        $origin = $this->replyRoute->origin($turnId, InitiatedBy::from($input['initiated_by']), $input['reply_to_input_id']);
+        $origin = $this->replyRoute->origin($input, $turnId) ?? InitiatedBy::Assistant;
         $delivery = $content->delivery($command, $input['reply']);
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
 
@@ -197,21 +197,16 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
 
     /**
      * Ráno jen u odpovědi, kterou tiché hodiny samy nedrží (odpověď zákazníkovi, zpráva na pokyn
-     * řemeslníka): zprávu Hlídače (`assistant`) drží i bez volby, „Poslat“ by tedy znamenalo totéž. Ani u zprávy, která
+     * řemeslníka, i z myšlení): zprávu s původem `assistant` drží i bez volby, „Poslat“ by tedy znamenalo totéž. Ani u zprávy, která
      * ráno už neplatí (`valid_until` obsahu, #2064): zrušení termínu na 7:00 by v 8:00 přišlo pozdě.
      * Původ se určí stejně jako při odeslání ({@see ReplyRoute::origin()}). Okno je okno schválené odpovědi. Výpočet
      * se bere z kontejneru až tady: sahá na svátky, scoped službu, a příkaz drží registr celý běh workeru.
      */
     public function morning(array $input, Proposal $proposal): ?CarbonImmutable
     {
-        $claimed = $input['initiated_by'] ?? null;
-        $claimed = is_string($claimed) ? InitiatedBy::tryFrom($claimed) : null;
-        if ($claimed === null) {
-            return null;
-        }
+        $origin = $this->replyRoute->origin($input, $proposal->turn_id);
         $at = app(MorningSend::class)->forCompany($proposal->company_id, ApprovedReply::WINDOW);
-        $replyTo = $input['reply_to_input_id'] ?? null;
-        if ($at === null || $this->messageOrigins->of($this->replyRoute->origin($proposal->turn_id, $claimed, is_string($replyTo) ? $replyTo : null))->heldByQuietHours()) {
+        if ($at === null || $origin === null || $this->messageOrigins->of($origin)->heldByQuietHours()) {
             return null;
         }
 

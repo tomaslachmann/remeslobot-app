@@ -33,8 +33,8 @@ use Illuminate\Database\Eloquent\Builder;
  *   zákazník napsal a na co řemeslník právě odpověděl;
  * - stáhlo ji před odesláním přeověření, protože otázka čekala ({@see PaymentQuestionRecheck}): zařadí se jako nový
  *   pokus s oknem na vrácení a tichými hodinami jako každé zařazení ({@see RequeueMessage::confirmedAttempt()}).
- * Souhlas platí od odpovědi, ne od provedení ({@see RequeueMessage::confirmedSince()}): co zákazník napíše mezitím, ji
- * zastaví. Pustí se jen připomínka, jejíž text z faktury pořád vychází ({@see InvoiceStillOpenRecheck}): po částečné
+ * Souhlas platí od odpovědi, ne od provedení ({@see RequeueMessage::confirmedSince()}): co zákazník napíše mezitím, zastaví
+ * připomínku, kterou Bára poslala sama; schválenou na kartě zastaví jen nová otázka na platbu nebo fakta faktury. Pustí se jen připomínka, jejíž text z faktury pořád vychází ({@see InvoiceStillOpenRecheck}): po částečné
  * platbě stará částka neodejde. Před odesláním se přeověří znovu jako každá zpráva.
  *
  * Když žádná taková není (první už odešla, vrátil ji, v textu přestala platit částka), nic neodejde a výsledek to

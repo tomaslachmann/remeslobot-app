@@ -154,7 +154,7 @@ it('připomínka termínu bez povolené oblasti: karta s místností zákazníka
         ->and($card->subject_id)->toBe($room)
         ->and($card->outcome)->toBe(SettlementOutcome::Approved)
         ->and($sent)->toHaveCount(1)
-        ->and($sent[0])->template->toBe(ReminderTemplate::NAME)->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Assistant);
+        ->and($sent[0])->template->toBe(ReminderTemplate::NAME)->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Tradesman);
 });
 
 it('zákazník jen se zapsaným číslem, který řekl „nepište mi“, z myšlení nic nedostane', function () {
@@ -239,10 +239,10 @@ it('karta s původem Báry, který tah nedoložil, první zprávu nepošle', fun
     'z tahu zákazníka' => [fn (Company $company, string $room): string => Turns::finished($company, AssistantMode::Customer, $room)],
 ]);
 
-it('karta s původem Báry z myšlení pošle první zprávu na zapsané číslo', function () {
+it('karta z myšlení pošle první zprávu na zapsané číslo', function () {
     $company = $this->novak->company;
     $room = CompanyActions::run($company, new OpenPersonRoom($this->novak->customerId), 'test:room', $this->novak->tradesman())->data['room_id'];
-    $command = ['type' => 'customer_reply', 'input' => ['initiated_by' => 'assistant', 'reply' => ['text' => 'Dobrý den, jak to vypadá s fotkami?'], 'reply_to_input_id' => null]];
+    $command = ['type' => 'customer_reply', 'input' => ['initiated_by' => 'tradesman', 'reply' => ['text' => 'Dobrý den, jak to vypadá s fotkami?'], 'reply_to_input_id' => null]];
     $turn = Turns::finished($company, AssistantMode::Watcher, $room, trigger: CueStart::TRIGGER);
     $card = Proposals::id(Proposals::send($company, Proposals::make('approval', ['text' => 'Poslat Novákovi zprávu?', 'command' => $command], $room, turnId: $turn)));
 
@@ -252,5 +252,5 @@ it('karta s původem Báry z myšlení pošle první zprávu na zapsané číslo
 
     expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Approved)
         ->and($sent)->toHaveCount(1)
-        ->and($sent[0])->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Assistant);
+        ->and($sent[0])->channel->toBe('sms')->reply_to_id->toBeNull()->initiated_by->toBe(InitiatedBy::Tradesman);
 });

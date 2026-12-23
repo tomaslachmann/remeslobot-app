@@ -205,10 +205,15 @@ final readonly class WatcherMode implements ActsOnTradesmanAnswer, ThinkingMode
         return 'watcher';
     }
 
-    /** Co parťák z myšlení navrhne, zahájil sám. */
+    /**
+     * Zprávu z myšlení, kterou řemeslník schválí na kartě, pošle Bára s jeho souhlasem jako z rozhovoru s ním: hned, v noci
+     * karta nabídne „Ráno v …“ a do stropu se nepočítá (zakladatel 23. 12. 2026: „Odejde hned jako z rozhovoru
+     * (Doporučeno)“). Platí pro vlastní text i šablonu; zákazy zákazníka je drží dál (`held_as_assistant`). Co Hlídač
+     * pošle bez karty, má původ `assistant` (`WatcherWriting::origin()`).
+     */
     public function proposalOrigin(): InitiatedBy
     {
-        return InitiatedBy::Assistant;
+        return InitiatedBy::Tradesman;
     }
 
     /**

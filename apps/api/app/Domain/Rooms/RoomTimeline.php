@@ -157,14 +157,14 @@ final readonly class RoomTimeline
     /**
      * Počet zpráv viditelných v historii a příchozí zprávy po poslední doručené odpovědi. Odpověď
      * je zpráva s původem, který kryje zprávy zákazníka ({@see MessageOrigins::answering()}), a kryje
-     * všechny starší zprávy, ať odpovídá na kteroukoli; připomínka ani šablona předání odpovědí není.
+     * všechny starší zprávy, ať odpovídá na kteroukoli; připomínka (i schválená) ani šablona předání odpovědí není.
      *
      * @return array{moved_count: int, unanswered_ids: list<string>}
      */
     public function assignmentSummary(string $roomId): array
     {
         $count = $this->without($this->messages($roomId), OutboundStatus::retracted())->count();
-        $reply = $this->messages($roomId)->where('direction', MessageDirection::Outbound)
+        $reply = RoomMessage::withoutApprovedTemplates($this->messages($roomId))->where('direction', MessageDirection::Outbound)
             ->whereIn('status', self::values(OutboundStatus::reached()))
             ->whereIn('initiated_by', $this->origins->answering())
             ->orderByDesc('created_at')->orderByDesc('id')->first();

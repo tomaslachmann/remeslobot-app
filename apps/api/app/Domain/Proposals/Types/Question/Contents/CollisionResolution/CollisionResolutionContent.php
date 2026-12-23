@@ -14,6 +14,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\AnsweredBySentence;
+use App\Domain\Proposals\Types\Question\AskedDespiteAgreement;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use LogicException;
@@ -32,9 +33,9 @@ use LogicException;
  * druhý termín karty, takže návrh nezmění termín jiného zákazníka mimo schválení. Karta přestane platit, když se
  * kterýkoli z obou termínů změní (stáhne ji `StaleQuestions` podle `appointment_id`/`version`
  * a `other_appointment_id`/`other_version`). Řemeslník smí odpovědět i větou v rozhovoru a Bára ji zapíše jako ťuknutí
- * ({@see AnsweredBySentence}, #1809).
+ * ({@see AnsweredBySentence}, #1809). Ptá se i s povolením oblasti termínů ({@see AskedDespiteAgreement}).
  */
-final readonly class CollisionResolutionContent extends QuestionContentModule implements AnsweredBySentence
+final readonly class CollisionResolutionContent extends QuestionContentModule implements AnsweredBySentence, AskedDespiteAgreement
 {
     public const string NAME = 'collision_resolution';
 

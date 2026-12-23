@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Proposals;
 
+use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Appointments\AppointmentJob;
 use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
@@ -30,7 +31,8 @@ use App\Support\Memo\ScopedMemo;
  *
  * Skládá se až tady, ve výpisu pro aplikaci: {@see Proposals::waiting()} čte i kontext tahu a svět
  * evalů, které adresu nepotřebují a dotaz na zakázky by platily zbytečně. Pro celý výpis nejvýš
- * čtyři dotazy: zakázky termínů, poptávky zákazníků, zakázky karet poptávky a zápisy poptávek.
+ * pět dotazů: zákazníci a zakázky termínů, poptávky zákazníků, zakázky karet poptávky a zápisy poptávek; k tomu dohody
+ * o samostatnosti jednou na zákazníka karty s volbou.
  *
  * TODO(#596): po zavedení rolí omezit i `job_sites`; člen vidí jen své zakázky.
  */
@@ -44,7 +46,11 @@ final readonly class ProposalCards
      */
     public function of(array $proposals): array
     {
-        $proposals = ScopedMemo::run(fn (): array => array_map($this->allowing(...), $proposals));
+        $proposals = ScopedMemo::run(function () use ($proposals): array {
+            AppointmentCustomer::preload(array_values(array_unique(array_merge(...array_map(fn (OpenProposal $open) => array_column($open->appointments, 'appointment_id'), $proposals)))));
+
+            return array_map($this->allowing(...), $proposals);
+        });
         $appointmentIds = [];
         $customerIds = [];
         foreach ($proposals as $open) {
@@ -74,7 +80,7 @@ final readonly class ProposalCards
         ), $proposals);
     }
 
-    /** Karta s volbami „příště se neptat“ mezi odpověďmi; zákazník je člověk její místnosti. */
+    /** Karta s volbami „příště se neptat“ mezi odpověďmi; `customer` je zákazník, u kterého karta čeká. */
     private function allowing(OpenProposal $open): OpenProposal
     {
         return new OpenProposal($open->proposal, $this->allowances->extend($open->proposal, $open->options, $open->customer?->id), $open->appointments, $open->customerMessage, $open->roomId, $open->customer);

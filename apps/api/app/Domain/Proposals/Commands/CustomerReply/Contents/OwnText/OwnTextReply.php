@@ -70,7 +70,7 @@ final readonly class OwnTextReply implements OffersAutonomy, ReplyContent
      */
     public function offeredAutonomy(array $input): array
     {
-        return ['area' => 'messages', 'topic' => is_string($input['topic'] ?? null) ? $input['topic'] : null];
+        return ['area' => 'messages', 'topic' => is_string($input['topic'] ?? null) ? $input['topic'] : null, 'action' => null];
     }
 
     public function writtenByTradesman(MessageOrigin $origin): bool

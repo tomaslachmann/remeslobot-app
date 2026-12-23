@@ -21,7 +21,8 @@ final readonly class ConfirmAppointmentCommand extends AppointmentCommand implem
 
     public function offeredAutonomy(array $input): array
     {
-        return ['area' => 'appointments', 'topic' => null];
+        /** @var array{appointment_id: string, version: int} $input ověřený vstup */
+        return ['area' => 'appointments', 'topic' => null, 'action' => $this->action($input['appointment_id'], $input['version'], [])];
     }
 
     protected function action(string $appointmentId, int $version, array $related): Action

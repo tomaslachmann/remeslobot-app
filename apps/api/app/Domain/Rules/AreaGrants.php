@@ -2,6 +2,7 @@
 
 namespace App\Domain\Rules;
 
+use App\Domain\Actions\ActionContext;
 use App\Domain\Rules\Actions\AgreeRule;
 
 /**
@@ -27,6 +28,17 @@ interface AreaGrants
      * @return list<string>
      */
     public function offered(string $area, ?string $personId, ?string $topic = null): array;
+
+    /**
+     * Platí už povolení oblasti `$area` pro `$for`? Povolení firmy platí i u zákazníka, dokud u něj není domluveno jinak.
+     */
+    public function holds(string $area, string $for, ?string $personId): bool;
+
+    /**
+     * Zamkne dohody o samostatnosti na rozsahu `$for` do konce transakce: dvě karty potvrzené zároveň s týmž povolením
+     * jdou za sebou a druhá první dohodu uvidí. Volá se před {@see self::holds()} a {@see self::agreement()}.
+     */
+    public function lock(ActionContext $context, string $for, ?string $personId): void;
 
     /**
      * Dohoda, která oblast `$area` povolí pro `$for` („jednej sama a dej vědět“), s odkazem na kartu `$proposalId`; dohodu

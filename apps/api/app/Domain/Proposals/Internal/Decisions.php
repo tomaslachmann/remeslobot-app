@@ -142,7 +142,7 @@ final class Decisions
         }
 
         // Rozhodnutou kartu odmítne až podmíněný zápis (`already_decided`), ne chybějící povolení.
-        $allowance = $allow !== null && in_array($proposal->status, ProposalStatus::open(), true) ? app(CardAllowances::class)->chosen($proposal, $accepted->value, $allow) : null;
+        $allowance = $allow !== null && in_array($proposal->status, ProposalStatus::open(), true) ? app(CardAllowances::class)->chosen($context, $proposal, $accepted->value, $allow) : null;
         if ($allowance !== null) {
             $beside[Answer::ALLOW] = $allowance['allowed'];
         }
@@ -158,9 +158,7 @@ final class Decisions
             'answered_by_key_fingerprint' => $context->signedBy?->keyFingerprint,
         ]);
         $context->record(ProposalAnswered::class, $proposal->id, ['answered_by' => $context->actor->id]);
-        if ($allowance !== null) {
-            $allowance['rule']->handle($context);
-        }
+        ($allowance['rule'] ?? null)?->handle($context);
 
         return ['proposal_id' => $proposal->id, 'status' => ProposalStatus::Answered->value];
     }

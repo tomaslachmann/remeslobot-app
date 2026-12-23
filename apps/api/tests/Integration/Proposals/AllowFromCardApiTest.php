@@ -6,6 +6,7 @@ use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
@@ -27,12 +28,18 @@ use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
+use App\Support\Database\TransactionLock;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use App\Support\Time\IsoTimeRange;
+use App\Support\Time\Timezone;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\Appointments;
+use Tests\Support\AppProcess;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordingDecision;
 use Tests\Support\Assistant\Turns;
@@ -63,6 +70,12 @@ use Tests\Support\Rules;
  * | stejný klíč podruhé | tentýž výsledek, dohoda jedna |
  * | karta už vyřízená | `already_decided`, dohoda žádná |
  * | vyřízená karta | krok nese, co řemeslník povolil |
+ * | karta srážky dvou zákazníků (jeden krok i řetěz, místnost vítěze i poraženého) | volbu nemá, poslaná je odmítnutá (review #2256 B1) |
+ * | karta s úkonem u jiného zákazníka, než u kterého čeká, nebo u dvou zákazníků | totéž |
+ * | řetěz přesunů jednoho zákazníka v rozhovoru s Bárou | povolení dostane zákazník termínů |
+ * | druhá karta s týmž povolením, i potvrzená zároveň | karta se potvrdí, dohoda jedna (L1) |
+ * | v noci u „Ráno v …“ | volba jde dát i s ním |
+ * | karta cizí firmy; Bára větou za uživatele | 404; odmítnuto |
  */
 
 uses(CleanDatabase::class);
@@ -89,7 +102,10 @@ beforeEach(function () {
     $this->travel(1)->minutes();
 });
 
-afterEach(fn () => HoldTurns::repair());
+afterEach(function () {
+    HoldTurns::repair();
+    Outbound::resetClock();
+});
 
 /** Platné dohody firmy o samostatnosti. @return list<RuleInEffect> */
 function allowRules(mixed $test): array
@@ -324,4 +340,120 @@ it('krok vyřízené karty nese, co řemeslník povolil, a jeho odpověď zůsta
     expect($result($allowed)['allowed'] ?? null)->toEqual(['area' => 'messages', 'for' => 'customer'])
         ->and($result($plain))->not->toHaveKey('allowed')
         ->and(Answer::given(Proposals::load($this->scene->company, $allowed)->answer ?? []))->toBe(['decision' => 'approve']);
+});
+
+/** Krok přesunu termínu `$id` (verze 1) na čas `$slot`. @return array{type: string, input: array<string, mixed>} */
+function allowMove(string $id, string $slot): array
+{
+    return ['type' => 'propose_appointment_time', 'input' => ['appointment_id' => $id, 'version' => 1, 'parts' => [IsoTimeRange::toFieldsIn(Appointments::slot($slot), Timezone::fromName(Appointments::TIMEZONE))]]];
+}
+
+it('karta srážky dvou zákazníků volbu nemá a poslanou odmítne, ať čeká u kohokoli z nich', function (bool $chain, bool $winnerRoom) {
+    $loser = $this->scene->otherCustomer();
+    [$first, $second] = array_map(fn (Appointments $side) => $side->held($side->customer(), Appointments::slot('2026-11-11 09:00')), [$this->scene, $loser]);
+    $confirm = ['type' => 'confirm_appointment', 'input' => ['appointment_id' => $first, 'version' => 1]];
+    $card = Proposals::id(Proposals::raise($this->scene->company, 'question', [
+        'kind' => 'collision_resolution', 'text' => 'Čas dostane Novák.', 'reason' => 'Byl první.',
+        'appointment_id' => $first, 'version' => 1, 'other_appointment_id' => $second, 'other_version' => 1,
+        'command' => $chain ? ['type' => 'chain', 'input' => ['steps' => [allowMove($second, '2026-11-12 09:00'), $confirm]]] : $confirm,
+    ], HoldTurns::room($winnerRoom ? $this->scene : $loser)));
+
+    expect(allowOffered($this, $card))->toBe([]);
+    allowAnswer($this, $card, ['option' => 'accept', 'allow' => ALLOW_APPOINTMENTS])->assertUnprocessable()->assertJsonPath('code', 'allow_not_offered');
+
+    allowNothingWritten($this, $card);
+})->with(['jeden krok' => [false], 'řetěz' => [true]])->with(['místnost vítěze' => [true], 'místnost poraženého' => [false]]);
+
+it('karta s úkonem u jiného zákazníka, než u kterého čeká, nebo u dvou zákazníků volbu nemá', function (bool $both) {
+    $other = $this->scene->otherCustomer();
+    $moves = [allowMove($this->scene->agreed(Appointments::slot('2026-11-11 09:00')), '2026-11-12 09:00'), allowMove($other->agreed(Appointments::slot('2026-11-11 11:00')), '2026-11-12 11:00')];
+    $card = Proposals::approval($this->scene->company, HoldTurns::room($both ? $this->scene : $other), $both ? ['type' => 'chain', 'input' => ['steps' => $moves]] : $moves[0]);
+
+    expect(allowOffered($this, $card))->toBe([]);
+    foreach (['customer', 'everyone'] as $for) {
+        allowAnswer($this, $card, ['decision' => 'approve', 'allow' => ['area' => 'appointments', 'for' => $for]])->assertUnprocessable()->assertJsonPath('code', 'allow_not_offered');
+    }
+    allowNothingWritten($this, $card);
+})->with(['jiný zákazník' => [false], 'dva zákazníci' => [true]]);
+
+it('řetěz přesunů jednoho zákazníka volbu má a povolení dostane zákazník termínů', function () {
+    $moves = array_map(fn (string $day) => allowMove($this->scene->agreed(Appointments::slot("{$day} 09:00")), "{$day} 13:00"), ['2026-11-11', '2026-11-12']);
+    $card = Proposals::approval($this->scene->company, HoldTurns::room($this->scene), ['type' => 'chain', 'input' => ['steps' => $moves]]);
+    expect(allowOffered($this, $card))->toHaveCount(2);
+
+    allowAnswer($this, $card, ['decision' => 'approve', 'allow' => ALLOW_APPOINTMENTS])->assertOk();
+
+    expect(array_map(fn (RuleInEffect $rule) => $rule->scopeId, allowRules($this)))->toBe([$this->scene->customerId]);
+});
+
+it('druhá karta s týmž povolením se ze zastaralého výpisu potvrdí a dohoda zůstane jedna', function (string $for) {
+    $cards = [allowMessageCard($this), allowMessageCard($this)];
+
+    foreach ($cards as $card) {
+        allowAnswer($this, $card, ['decision' => 'approve', 'allow' => ['area' => 'messages', 'for' => $for]])->assertOk();
+    }
+
+    expect(allowRules($this))->toHaveCount(1)
+        ->and(array_map(fn (string $card) => Proposals::load($this->scene->company, $card)->status, $cards))->toBe([ProposalStatus::Answered, ProposalStatus::Answered]);
+})->with(['customer', 'everyone']);
+
+it('dvě karty potvrzené zároveň s týmž povolením projdou obě a dohoda je jedna', function () {
+    $cards = [allowMessageCard($this), allowMessageCard($this)];
+    $owner = DB::connection(Connections::OWNER);
+    $owner->beginTransaction();
+    $processes = [];
+
+    try {
+        // Zámek rozsahu dohody pustí obě odpovědi až k zápisu povolení a tam je zastaví.
+        $owner->select('select pg_advisory_xact_lock(hashtextextended(?, 0))', [TransactionLock::key('rule_scope', implode(':', [$this->companyId, AutonomyKind::NAME, 'person', $this->scene->customerId]))]);
+        $script = <<<'PHP'
+            Illuminate\Support\Facades\DB::statement("set application_name = 'allow_card_test'");
+            $result = Tests\Support\Proposals::answer(Tests\Support\Companies::find($argv[1]), $argv[2], $argv[3], ['decision' => 'approve', 'allow' => ['area' => 'messages', 'for' => 'customer']]);
+            echo json_encode([$result->outcome->value, $result->data['code'] ?? null]);
+            PHP;
+        foreach ($cards as $card) {
+            $processes[] = AppProcess::start($script, [$this->companyId, $this->scene->workerId, $card]);
+        }
+        AppProcess::waitUntilBlocked('allow_card_test', 2, $processes);
+    } finally {
+        $owner->rollBack();
+    }
+    foreach ($processes as $process) {
+        $process->wait();
+        expect(json_decode($process->getOutput(), true))->toBe(['ok', null], AppProcess::output($process));
+    }
+
+    // Procesy píší skutečným časem, ne časem testu.
+    $this->travelBack();
+    expect(allowRules($this))->toHaveCount(1);
+});
+
+it('v noci jde povolení dát i s volbou „Ráno v …“', function () {
+    Outbound::at('2026-11-09 23:00');
+    $card = allowMessageCard($this);
+    $morning = ['decision' => 'approve', 'morning' => true, 'allow' => ['area' => 'messages', 'for' => 'customer']];
+    expect(allowOffered($this, $card))->toHaveCount(4)->toContain($morning);
+
+    allowAnswer($this, $card, $morning)->assertOk();
+
+    expect(allowRules($this))->toHaveCount(1)
+        ->and(Answer::given(Proposals::load($this->scene->company, $card)->answer ?? []))->toEqual(['decision' => 'approve', 'morning' => true]);
+});
+
+it('kartu cizí firmy s povolením nepotvrdí', function () {
+    $card = allowMessageCard($this);
+    ['token' => $token, 'company' => $foreign] = CompanyDetailsApi::owner($this);
+
+    $this->withToken($token)->postJson("/api/companies/{$foreign}/proposals/{$card}/answer", ['answer' => ['decision' => 'approve', 'allow' => ['area' => 'messages', 'for' => 'everyone']]], IdempotencyKey::header())->assertNotFound();
+
+    allowNothingWritten($this, $card);
+});
+
+it('Bára povolení za uživatele větou dát nemůže', function () {
+    $card = allowMessageCard($this);
+
+    $answered = CompanyActions::run($this->scene->company, new AnswerCardBySentence($card, ['decision' => 'approve', 'allow' => ['area' => 'messages', 'for' => 'everyone']], 'Jo, pošli to.'), actor: $this->scene->assistantFor());
+
+    expect($answered->rejectionCode(''))->toBe('invalid_answer');
+    allowNothingWritten($this, $card);
 });

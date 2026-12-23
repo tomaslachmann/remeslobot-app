@@ -2,21 +2,20 @@
 
 namespace App\Domain\Proposals\Allowances;
 
-use App\Domain\Actions\Action;
+use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
-use App\Domain\Actions\Risk\ActionAreas;
-use App\Domain\Proposals\Commands\DeferredCommands;
-use App\Domain\Proposals\Commands\GrantedByAgreement;
-use App\Domain\Proposals\Commands\OffersAutonomy;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\AnswerOptions;
-use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\AskedDespiteAgreement;
+use App\Domain\Proposals\Types\Question\QuestionContents;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\AreaGrants;
 use App\Support\Memo\ScopedMemo;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * „Příště se neptat“ přímo na kartě (#488; zakladatel 5. 11. 2026: „mít takový to potvrzovaci tlačítko s dropdownem napravo,
@@ -24,10 +23,11 @@ use App\Support\Memo\ScopedMemo;
  * (`{"decision": "approve", "allow": {"area": "appointments", "for": "customer"}}`): řemeslník tím kartu potvrdí a zároveň
  * povolí celou oblast u jejího zákazníka (`customer`), nebo u všech (`everyone`).
  *
- * Volbu má jen odpověď, po které karta provede příkaz s oblastí: říká ji příkaz sám ({@see OffersAutonomy}), nebo akce,
- * o kterých rozhoduje dohoda ({@see GrantedByAgreement}); jádro se podle druhu nevětví. Pro koho povolit jde, říkají dohody
- * ({@see AreaGrants}). Karta, která chce podpis zařízení, volbu nemá nikdy (zakladatel 5. 11. 2026: „Peníze jen v nastavení
- * (Recommended)“). Volby jsou jen ve výpisu pro aplikaci, Bára je nevidí a za uživatele je poslat nemůže.
+ * Volbu má jen odpověď, po které karta provede příkaz s oblastí. Oblast a zákazníka říká {@see CardConcern}: povolení
+ * dostane zákazník, na kterého míří úkon, ne místnost karty. Volbu nemá karta, jejíž úkony míří na víc zákazníků nebo na
+ * jiného, než u kterého čeká, ani otázka, na kterou se Bára ptá i s dohodou ({@see AskedDespiteAgreement}). Pro koho
+ * povolit jde, říkají dohody ({@see AreaGrants}). Karta, která chce podpis zařízení, volbu nemá nikdy (zakladatel
+ * 5. 11. 2026: „Peníze jen v nastavení (Recommended)“). Volby jsou jen ve výpisu pro aplikaci, Bára je nevidí a za uživatele je poslat nemůže.
  */
 final readonly class CardAllowances
 {
@@ -35,27 +35,22 @@ final readonly class CardAllowances
 
     private const string FOR = 'for';
 
-    public function __construct(private ProposalTypes $types, private DeferredCommands $commands, private ActionAreas $areas, private AreaGrants $grants, private ProposalSubjects $subjects) {}
+    public function __construct(private QuestionContents $contents, private AreaGrants $grants, private ProposalSubjects $subjects) {}
 
     /**
-     * Odpovědi karty `$proposal` zákazníka `$personId` rozšířené o volby s povolením, za ostatními. Dohody téhož zákazníka
-     * se v jednom běhu {@see ScopedMemo} čtou jednou pro všechny jeho karty. Karta, kterou druh nevyřídí, volbu nemá.
+     * Odpovědi karty `$proposal`, která čeká u zákazníka `$personId`, rozšířené o volby s povolením, za ostatními. Dohody
+     * téhož zákazníka se v jednom běhu {@see ScopedMemo} čtou jednou pro všechny jeho karty.
      */
     public function extend(Proposal $proposal, AnswerOptions $options, ?string $personId): AnswerOptions
     {
         $allowing = [];
         foreach ($options->choices as $choice) {
-            try {
-                $autonomy = $this->autonomy($proposal, $choice);
-            } catch (Rejection) {
-                $autonomy = null;
-            }
-            if ($autonomy === null) {
+            $target = $this->target($proposal, $choice, $personId);
+            if ($target === null) {
                 continue;
             }
-            $key = self::class.':'.implode(':', [$autonomy['area'], $autonomy['topic'], $personId]);
-            foreach (ScopedMemo::remember($key, fn (): array => $this->grants->offered($autonomy['area'], $personId, $autonomy['topic'])) as $for) {
-                $allowing[] = [...$choice, Answer::ALLOW => [self::AREA => $autonomy['area'], self::FOR => $for]];
+            foreach (ScopedMemo::remember(self::class.':'.implode(':', $target), fn (): array => $this->grants->offered(...$target)) as $for) {
+                $allowing[] = [...$choice, Answer::ALLOW => [self::AREA => $target['area'], self::FOR => $for]];
             }
         }
 
@@ -64,55 +59,69 @@ final readonly class CardAllowances
 
     /**
      * Dohoda, kterou přijatá odpověď `$answer` s volbou `$allow` povoluje, spočítaná znovu podle dnešního stavu. Volba nese
-     * i oblast, kterou řemeslník na kartě viděl: jiná se nezapíše.
+     * i oblast, kterou řemeslník na kartě viděl: jiná se nezapíše. Když totéž povolení mezitím už platí (třeba z jiné
+     * jeho karty), karta se potvrdí a dohoda se podruhé nezapíše (`rule` je `null`).
      *
      * @param  array<string, mixed>  $answer  přijatá odpověď bez volby
      * @param  array<string, mixed>  $allow  volba, jak přišla
-     * @return array{rule: AgreeRule, allowed: array{area: string, for: string}}
+     * @return array{rule: AgreeRule|null, allowed: array{area: string, for: string}}
      *
      * @throws Rejection `invalid_answer`, `allow_not_offered`
      */
-    public function chosen(Proposal $proposal, array $answer, array $allow): array
+    public function chosen(ActionContext $context, Proposal $proposal, array $answer, array $allow): array
     {
         PayloadFields::only($allow, [self::AREA, self::FOR], [], 'invalid_answer');
         $area = PayloadFields::text($allow, self::AREA, 'invalid_answer');
         $for = PayloadFields::oneOf($allow, self::FOR, [AreaGrants::CUSTOMER, AreaGrants::EVERYONE], 'invalid_answer');
-        $autonomy = $this->autonomy($proposal, $answer);
-        $personId = $this->subjects->get($proposal->subject_type)->customerId($proposal->subject_id);
-        if ($autonomy === null || $autonomy['area'] !== $area || ! in_array($for, $this->grants->offered($area, $personId, $autonomy['topic']), true)) {
-            throw new Rejection('allow_not_offered', 'Tohle povolení u téhle karty dát nejde, nic se nepotvrdilo. Potvrď kartu bez něj.');
+        $target = $this->target($proposal, $answer, $this->subjects->get($proposal->subject_type)->customerId($proposal->subject_id));
+        if ($target === null || $target['area'] !== $area) {
+            throw self::notOffered();
+        }
+        $this->grants->lock($context, $for, $target['personId']);
+        $allowed = [self::AREA => $area, self::FOR => $for];
+        if ($this->grants->holds($area, $for, $target['personId'])) {
+            return ['rule' => null, 'allowed' => $allowed];
+        }
+        if (! in_array($for, $this->grants->offered(...$target), true)) {
+            throw self::notOffered();
         }
 
-        return ['rule' => $this->grants->agreement($area, $for, $personId, $proposal->id), 'allowed' => [self::AREA => $area, self::FOR => $for]];
+        return ['rule' => $this->grants->agreement($area, $for, $target['personId'], $proposal->id), 'allowed' => $allowed];
+    }
+
+    private static function notOffered(): Rejection
+    {
+        return new Rejection('allow_not_offered', 'Tohle povolení u téhle karty dát nejde, nic se nepotvrdilo. Potvrď kartu bez něj.');
     }
 
     /**
-     * Oblast, ve které by se Bára s dohodou příště neptala, kdyby karta dostala odpověď `$answer`; `null`, když po ní karta
-     * příkaz s jedinou oblastí neprovede. Vyřízení se jen spočítá na kopii karty.
+     * Co by „příště se neptat“ s odpovědí `$answer` povolilo a u koho; `null`, když karta volbu nemá. Karta, kterou druh
+     * nevyřídí nebo jejíž úkon míří na něco, co ve firmě není, ji taky nemá: výpis kvůli ní nespadne.
      *
      * @param  array<string, mixed>  $answer
-     * @return array{area: string, topic: string|null}|null
-     *
-     * @throws Rejection
+     * @return array{area: string, personId: string|null, topic: string|null}|null
      */
-    private function autonomy(Proposal $proposal, array $answer): ?array
+    private function target(Proposal $proposal, array $answer, ?string $ofCard): ?array
     {
-        if ($proposal->requires_signature) {
+        if ($proposal->requires_signature || $this->contents->tryOf($proposal->payload) instanceof AskedDespiteAgreement) {
             return null;
         }
-        $probe = clone $proposal;
-        $probe->answer = $answer;
-        $call = $this->types->get($proposal->type)->settle($probe)->command;
-        $command = $call === null ? null : $this->commands->find($call->name);
-        if ($command instanceof OffersAutonomy) {
-            return $command->offeredAutonomy($call->input);
-        }
-        if (! $command instanceof GrantedByAgreement) {
+        try {
+            $concern = CardConcern::of($proposal, $answer);
+            $customers = $concern?->customers($ofCard) ?? [];
+        } catch (Rejection|ModelNotFoundException) {
             return null;
         }
-        $areas = array_unique(array_map(fn (Action $action): ?string => $this->areas->of($action::class)?->name(), $command->grantedActions($call->input)));
-        $area = count($areas) === 1 ? reset($areas) : null;
+        if ($concern === null || count($customers) !== 1 || ! self::onCard($customers[0], $ofCard)) {
+            return null;
+        }
 
-        return $area === null ? null : ['area' => $area, 'topic' => null];
+        return ['area' => $concern->area, 'personId' => $customers[0], 'topic' => $concern->topic];
+    }
+
+    /** Míří úkon na zákazníka karty (i sloučeného), nebo karta u žádného zákazníka nečeká (rozhovor s Bárou)? */
+    private static function onCard(?string $customer, ?string $ofCard): bool
+    {
+        return $customer === $ofCard || ($customer !== null && ($ofCard === null || PersonMerge::currentId($customer) === PersonMerge::currentId($ofCard)));
     }
 }

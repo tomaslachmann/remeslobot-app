@@ -32,7 +32,7 @@ final class DrawerStepResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, access: string|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, cost: array{id: string, text: string, cancelled: bool}|MissingValue, undoable: bool, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
+    /** @return array{id: string, kind: StepKind, at: string, command: string|null, command_outcome: Outcome|null, change: StepChange|MissingValue, access: string|MissingValue, period: array{starts_at: string, ends_at: string}|MissingValue, previous_period: array{starts_at: string, ends_at: string}|MissingValue, allowed: array{area: string, for: 'customer'|'everyone'}|MissingValue, cost: array{id: string, text: string, cancelled: bool}|MissingValue, undoable: bool, proposal: array{id: string, type: string, outcome: SettlementOutcome|null}|null, room_id: string|null, customer: array<string, mixed>|MissingValue, message: array{id: string, room_id: string, channel: string, template: string|null, status: OutboundStatus|null, status_reason: string|null, undo_until: string|null}|null} */
     public function toArray(Request $request): array
     {
         $entry = $this->resource;
@@ -96,6 +96,15 @@ final class DrawerStepResource extends JsonResource
              */
             'previous_period' => $this->period($previousPeriod) ?? new MissingValue,
             /**
+             * Co řemeslník s potvrzením karty povolil („příště se neptat“, #488): oblast samostatnosti `area` a `for`, pro koho
+             * (`customer` zákazník karty, `everyone` všichni). Chybí u kroku bez povolení.
+             *
+             * @var array{area: string, for: 'customer'|'everyone'}
+             *
+             * @optional
+             */
+            'allowed' => $this->allowed($step->result['allowed'] ?? null) ?? new MissingValue,
+            /**
              * Náklad, kterého se krok týká (`cost_recorded`, `cost_cancelled`… #1546): `id` nákladu a `text` „částka, popis,
              * zakázka“ (bez zakázky „režie“) pro řádek deníku. Částka je ta po změně, kterou krok zapsal; popis a zakázka
              * jsou aktuální. Dodavatele ani datum nákupu nenese. `cancelled` je, jestli je náklad teď zrušený (třeba po
@@ -151,6 +160,16 @@ final class DrawerStepResource extends JsonResource
         $currency = $result['currency'] ?? null;
 
         return ['id' => $cost->id, 'text' => CostText::stepLine($cost, is_int($total) ? $total : null, is_string($currency) ? $currency : null), 'cancelled' => $cost->cancelled_at !== null];
+    }
+
+    /**
+     * Uložené povolení kroku, jen když je celé.
+     *
+     * @return array{area: string, for: string}|null
+     */
+    private function allowed(mixed $stored): ?array
+    {
+        return is_array($stored) && is_string($stored['area'] ?? null) && is_string($stored['for'] ?? null) ? ['area' => $stored['area'], 'for' => $stored['for']] : null;
     }
 
     /**

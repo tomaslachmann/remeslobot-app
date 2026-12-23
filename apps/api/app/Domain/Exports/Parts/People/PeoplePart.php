@@ -61,6 +61,7 @@ final readonly class PeoplePart implements ExportPart
             'kind' => $person->kind->value,
             'name' => $person->display_name,
             ...$person->nameShapes(),
+            'vocative' => $person->vocative,
             'roles' => array_values($person->roles->map(fn (RoleAssignment $role) => $role->role->value)->sort()->all()),
             'identifiers' => array_values($person->identifiers->sortBy([['created_at', 'asc'], ['id', 'asc']])->map(fn (PersonIdentifier $identifier) => [
                 'type' => $identifier->type,

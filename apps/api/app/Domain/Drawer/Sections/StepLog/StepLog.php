@@ -2,19 +2,24 @@
 
 namespace App\Domain\Drawer\Sections\StepLog;
 
+use App\Domain\Assistant\Thinking\ThinkingLog;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Costs\Cost;
+use App\Domain\Drawer\Sections\StepLog\Silence\SilentDays;
+use App\Domain\Drawer\Sections\StepLog\Silence\SilentDaysPage;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Rooms\Outbound\Actions\UndoMessage;
 use App\Domain\Rooms\Outbound\UndoDeadline;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\RuleVersion;
 use App\Domain\Steps\AssistantStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
 use App\Domain\Steps\Undo\StepUndos;
+use App\Support\Time\LocalDate;
 use Illuminate\Database\Eloquent\Builder;
 use UnexpectedValueException;
 
@@ -35,6 +40,8 @@ final readonly class StepLog
         private Proposals $proposals,
         private UndoDeadline $undo,
         private StepUndos $undos,
+        private ThinkingLog $thinking,
+        private SilentDays $silentDays,
     ) {}
 
     /**
@@ -86,6 +93,12 @@ final readonly class StepLog
         return $step === null ? null : $this->entries([$step])[0];
     }
 
+    /** Dny, kdy Bára zvažovala, před dnem `$before`: mlčení složené za den ({@see SilentDays}, #197). */
+    public function silence(int $limit, ?LocalDate $before): SilentDaysPage
+    {
+        return $this->silentDays->page($limit, $before);
+    }
+
     /** Kolik kroků v deníku čtenář vidí (dlaždice přihrádky). */
     public function count(): int
     {
@@ -119,14 +132,34 @@ final readonly class StepLog
         $timezone = Company::current()->timezone->name;
         $costs = $this->costs($steps);
         $undoable = $this->undos->undoable($steps);
+        $thoughts = $this->thinking->ofTurns(array_values(array_unique(array_filter(array_map(fn (AssistantStep $step) => $step->turn_id, $steps)))));
+        $agreements = $this->agreements(array_values($proposals));
 
-        return array_map(function (AssistantStep $step) use ($proposals, $proposalRooms, $messages, $rooms, $timezone, $costs, $undoable): StepLogEntry {
+        return array_map(function (AssistantStep $step) use ($proposals, $proposalRooms, $messages, $rooms, $timezone, $costs, $undoable, $thoughts, $agreements): StepLogEntry {
             $proposal = $proposals[$step->proposal_id ?? ''] ?? null;
             $message = $messages[$step->id] ?? null;
             $room = ($message === null ? null : $rooms[$message->room_id] ?? null) ?? $proposalRooms[$step->proposal_id ?? ''] ?? $rooms[self::stepRoom($step) ?? ''] ?? null;
 
-            return new StepLogEntry($step, $step->created_at->setTimezone($timezone), $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message), $undoable[$step->id], $costs[is_string($step->result['cost_id'] ?? null) ? $step->result['cost_id'] : ''] ?? null);
+            return new StepLogEntry($step, $step->created_at->setTimezone($timezone), $proposal, $message, $room['room_id'] ?? null, $room['customer'] ?? null, $message === null ? null : $this->undo->of($message), $undoable[$step->id], $costs[is_string($step->result['cost_id'] ?? null) ? $step->result['cost_id'] : ''] ?? null, $thoughts[$step->turn_id ?? ''] ?? null, $agreements[$proposal->rule_version_id ?? ''] ?? null);
         }, $steps);
+    }
+
+    /**
+     * Dohody, podle kterých vznikly návrhy `$proposals` (`rule_version_id`, #1219), jedním dotazem podle ID verze.
+     *
+     * @param  list<Proposal>  $proposals
+     * @return array<string, RuleVersion>
+     */
+    private function agreements(array $proposals): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map(fn (Proposal $proposal) => $proposal->rule_version_id, $proposals))));
+
+        $agreements = [];
+        foreach ($ids === [] ? [] : RuleVersion::query()->whereIn('id', $ids)->get(['id', 'rule_id', 'canonical_sentence']) as $version) {
+            $agreements[$version->id] = $version;
+        }
+
+        return $agreements;
     }
 
     /**

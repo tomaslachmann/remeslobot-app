@@ -14,7 +14,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * `soft`: Bára šetří, `hard`: tvrdý strop, včetně úsporného režimu z útraty), ne porovnání částek: klient ho
  * z `spent` a stropů nepočítá, jen zobrazí; čte se zvlášť od částky, takže se při souběžné útratě mohou o chvíli
  * rozejít. `mode` je stav firmy, `mode_reason` důvod úsporného režimu (`trial_end`, `hard_cap`,
- * `payment_failed`), jinak `null`. `payment` je `null`, dokud jsou platby vypnuté (pilot); jinak cenový bod bez
+ * `payment_failed`, `account_deletion`), jinak `null`. `payment` je `null`, dokud jsou platby vypnuté (pilot); jinak cenový bod bez
  * DPH a s DPH, měna, období platby a konec zkušebního období, dokud trvá.
  *
  * @property AccountSnapshot $resource

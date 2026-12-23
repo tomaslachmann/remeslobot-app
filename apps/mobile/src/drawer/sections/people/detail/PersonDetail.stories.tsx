@@ -30,9 +30,9 @@ const horakova: Person = {
   created_at: '2024-03-12T10:00:00+01:00',
   jobs_count: 3,
   jobs: [
-    { address: 'jobs/1', title: 'Podlaha 2026', status: 'in_progress', state: 'open', job_site_address: 'Na Ořechovce 14' },
-    { address: 'jobs/2', title: 'Koupelna 2024', status: 'completed', state: 'closed', job_site_address: 'Na Ořechovce 14' },
-    { address: 'jobs/3', title: 'Kuchyň 2023', status: 'lost', state: 'closed', job_site_address: null },
+    { address: 'jobs/1', title: 'Podlaha 2026', status: 'in_progress', state: 'open', job_site_address: 'Na Ořechovce 14', money: null },
+    { address: 'jobs/2', title: 'Koupelna 2024', status: 'completed', state: 'closed', job_site_address: 'Na Ořechovce 14', money: { currency: 'CZK', quote: { address: 'quotes/1', payable_hellers: 2_230_000, state: 'accepted' }, paid_hellers: 2_230_000 } },
+    { address: 'jobs/3', title: 'Kuchyň 2023', status: 'lost', state: 'closed', job_site_address: null, money: null },
   ],
   room_id: 'room-1',
 };

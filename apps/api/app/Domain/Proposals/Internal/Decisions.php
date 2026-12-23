@@ -160,11 +160,33 @@ final class Decisions
     {
         self::actor($context, $by, 'withdraw_not_allowed', 'Tento návrh teď takhle stáhnout nejde.');
         $proposal = self::load($context, $proposalId);
-        $now = self::clock();
-        self::decide($proposal, is_array($from) ? $from : [$from], ProposalStatus::Withdrawn, $now, ['withdrawn_at' => $now]);
-        $context->record(ProposalWithdrawn::class, $proposal->id);
+        self::withdrawn($context, $proposal, is_array($from) ? $from : [$from]);
 
         return ['proposal_id' => $proposal->id, 'status' => ProposalStatus::Withdrawn->value];
+    }
+
+    /**
+     * Stáhne otevřený návrh člověka, kterého výmaz právě maže (#296): bez kontroly aktéra a viditelnosti, protože výmaz
+     * běží za řemeslníka i za systém a stahuje i karty v rozhovoru kolegy. Stejný podmíněný zápis a událost jako
+     * {@see self::withdraw()}; důvod stažení nenese.
+     *
+     * @throws Rejection návrh mezitím někdo rozhodl
+     */
+    public static function withdrawErased(ActionContext $context, Proposal $proposal): void
+    {
+        self::withdrawn($context, $proposal, ProposalStatus::open());
+    }
+
+    /**
+     * @param  list<ProposalStatus>  $from
+     *
+     * @throws Rejection
+     */
+    private static function withdrawn(ActionContext $context, Proposal $proposal, array $from): void
+    {
+        $now = self::clock();
+        self::decide($proposal, $from, ProposalStatus::Withdrawn, $now, ['withdrawn_at' => $now]);
+        $context->record(ProposalWithdrawn::class, $proposal->id);
     }
 
     /** @throws Rejection */

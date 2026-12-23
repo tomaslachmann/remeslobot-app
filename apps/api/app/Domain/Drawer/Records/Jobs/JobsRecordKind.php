@@ -3,7 +3,6 @@
 namespace App\Domain\Drawer\Records\Jobs;
 
 use App\Domain\Actions\Actor;
-use App\Domain\Actions\Rejection;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Calendar\PastVisits;
 use App\Domain\Company\Company;
@@ -22,7 +21,6 @@ use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Drawer\Records\Visits\VisitsRecordKind;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
-use App\Domain\Jobs\Finances\JobMoney;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobContact;
 use App\Domain\Jobs\JobStatusPolicy;
@@ -74,9 +72,9 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     private WeakMap $facts;
 
     /**
-     * Peníze týchž zakázek, taky naráz pro celou stránku; jen když se čte za vlastníka (finance).
+     * Peníze stránky, ze které zakázka přišla; jen když se čte za vlastníka (finance).
      *
-     * @var WeakMap<Job, JobMoney>
+     * @var WeakMap<Job, JobPageMoney>
      */
     private WeakMap $money;
 
@@ -105,33 +103,19 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
     {
         $owner = CompanyRoles::ownerActs($actor);
 
-        // Fakta pro větu stavu a peníze dostanou naráz všechny zakázky, které dotaz vrátí, ne každý řádek zvlášť.
+        // Fakta pro větu stavu (a peníze, až je aplikace bude chtít) dostanou naráz všechny zakázky, které dotaz vrátí, ne každý řádek zvlášť.
         return Job::query()->with('customer.identifiers')->afterQuery(function (Collection $result) use ($actor, $owner): void {
             /** @var list<Job> $jobs */
             $jobs = array_values($result->all());
             $facts = JobFacts::load($jobs);
-            $money = $owner ? self::moneyOf($actor, $jobs) : [];
+            $money = $owner ? new JobPageMoney($actor, array_map(fn (Job $job) => $job->id, $jobs)) : null;
             foreach ($jobs as $job) {
                 $this->facts[$job] = $facts[$job->id];
-                if ($owner) {
-                    $this->money[$job] = $money[$job->id];
+                if ($money !== null) {
+                    $this->money[$job] = $money;
                 }
             }
         });
-    }
-
-    /**
-     * @param  list<Job>  $jobs
-     * @return array<string, JobMoney>
-     */
-    private static function moneyOf(Actor $actor, array $jobs): array
-    {
-        try {
-            return JobMoney::ofJobs($actor, array_map(fn (Job $job) => $job->id, $jobs));
-        } catch (Rejection $overflow) {
-            // Čte se v `afterQuery`, kde odmítnutí k volajícímu nepatří; součet mimo `bigint` je chyba dat.
-            throw new LogicException('Peníze zakázek se nevešly do součtu.', previous: $overflow);
-        }
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
@@ -211,7 +195,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
 
     public function nothingToExcludeBecause(): string
     {
-        return 'Zakázka nenese finance (ty filtrují druhy dokladů a plateb) ani omezení zpracování; do rolí (#596) ji člen vidí jako vlastník.';
+        return 'Peníze v řádku zakázky dostane jen vlastník a jen aplikace, doklady a platby filtrují jejich druhy; omezení zpracování u zakázky není a do rolí (#596) ji člen vidí jako vlastník.';
     }
 
     /**
@@ -233,7 +217,7 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
                 'customer' => ['address' => $customer['address'], ...AppOnly::each(array_diff_key($customer, ['address' => true]))],
                 ...$this->glance($job, $timezone),
                 // Nabídka ve výpisu (#1526): stejná definice jako v detailu; Bára ji z řádku nedostává.
-                'money' => new AppOnly(isset($this->money[$job]) ? $this->money[$job]->toArray() : null),
+                'money' => new AppOnly(isset($this->money[$job]) ? $this->money[$job]->of($job->id) : null),
             ],
         );
     }

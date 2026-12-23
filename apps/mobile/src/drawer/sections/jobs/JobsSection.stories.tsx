@@ -43,7 +43,7 @@ const job = (id: number, title: string, status: string, subtitle: string | null 
 
 const open = [
   job(1, 'Pokládka vinylu', 'in_progress', 'Svoboda, Bubeneč', glance(svoboda, { progress: { day: 2, days: 3, next_at: '2026-11-11T07:30:00+01:00' } })),
-  job(2, 'Podlaha 2026', 'quoted', 'Horáková', glance(horakova, { sentence: 'waiting_on_customer', quoted_at: '2026-11-05T10:00:00+01:00' })),
+  job(2, 'Podlaha 2026', 'quoted', 'Horáková', glance(horakova, { sentence: 'waiting_on_customer', quoted_at: '2026-11-05T10:00:00+01:00', money: { currency: 'CZK', quote: { address: 'quotes/1', payable_hellers: 1_254_600, state: 'sent' }, paid_hellers: 0 } })),
   job(3, 'Obhlídka kuchyně', 'enquiry', 'Kučerová', glance(kucerova, { sentence: 'proposed' })),
   job(4, 'Podlaha', 'quoted', 'Dvořák', glance(dvorak, { sentence: 'waiting_on_customer', quoted_at: '2026-10-22T09:00:00+02:00', muted: true })),
   job(5, 'Podlaha v chodbě', 'agreed', 'Dvořák, Dejvice', glance(dvorak, { sentence: 'waiting_on_you', progress: { day: 0, days: 2, next_at: '2026-11-17T08:00:00+01:00' } })),

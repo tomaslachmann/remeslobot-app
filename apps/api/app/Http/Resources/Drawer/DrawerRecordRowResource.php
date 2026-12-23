@@ -38,6 +38,8 @@ final class DrawerRecordRowResource extends JsonResource
     public function toArray(Request $request): array
     {
         $row = $this->resource;
+        /** @var array{quote: array{id: string, payable: int|null, state: string}|null, paid: int}|null $money */
+        $money = $row['job']['money'] ?? null;
 
         return [
             'address' => $row['address'],
@@ -71,7 +73,7 @@ final class DrawerRecordRowResource extends JsonResource
             'job' => isset($row['job']) ? [
                 ...$row['job'],
                 // Řádek nese peníze bez přípon (haléřové klíče patří jen do odpovědí API); starší uložená odpověď hledání je nemá.
-                'money' => isset($row['job']['money']) ? DrawerJobMoney::of($row['job']['money']) : null,
+                'money' => $money === null ? null : DrawerJobMoney::of($money),
             ] : null,
             /**
              * Jen u paměti, ostatní druhy pole nemají. `author` je, kdo z firmy to Báře řekl

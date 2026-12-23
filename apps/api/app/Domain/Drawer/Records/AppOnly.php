@@ -7,7 +7,7 @@ namespace App\Domain\Drawer\Records;
  * (#949): třeba tvary jména zákazníka pro avatar a větu, nebo průběh zakázky ze všech návštěv
  * firmy, který by Bára přisoudila řemeslníkovi. Které hodnoty to jsou, určuje druh; obecné čtení
  * je jen rozbalí pro aplikaci ({@see unwrap()}), nebo vynechá pro model ({@see strip()}), podle
- * druhu se nevětví.
+ * druhu se nevětví. Drahou hodnotu dá druh jako {@see Deferred}, spočítá se až při rozbalení.
  */
 final readonly class AppOnly
 {
@@ -34,11 +34,17 @@ final readonly class AppOnly
      */
     public static function unwrap(array $data): array
     {
-        return array_map(fn (mixed $value) => match (true) {
-            $value instanceof self => is_array($value->value) ? self::unwrap($value->value) : $value->value,
+        return array_map(self::open(...), $data);
+    }
+
+    private static function open(mixed $value): mixed
+    {
+        return match (true) {
+            $value instanceof self => self::open($value->value),
+            $value instanceof Deferred => self::open($value->value()),
             is_array($value) => self::unwrap($value),
             default => $value,
-        }, $data);
+        };
     }
 
     /**

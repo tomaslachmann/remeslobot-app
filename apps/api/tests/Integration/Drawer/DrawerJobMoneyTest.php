@@ -295,13 +295,17 @@ it('počet dotazů výpisu ani kapitol neroste s počtem zakázek', function () 
 
         return count(DB::getQueryLog());
     };
-    $add = function (string $title) use ($customer): string {
+    // Každá zakázka má zaplacenou fakturu, ať počet dotazů hlídá i větev „zaplaceno“.
+    $paid = fn (string $job) => ($this->pay)(($this->issue)(10000, $job), null);
+    $add = function (string $title) use ($customer, $paid): string {
         $job = Jobs::create($this->firm, $customer, $title);
         $quote = CompanyActions::run($this->firm, new CreateQuote($job, ($this->content)(10000)))->data['quote_id'];
         expect(Quotes::run($this->firm, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+        $paid($job);
 
         return $quote;
     };
+    $paid($this->job);
     $add('Dveře');
     $paths = ['?kind=jobs', "/people/{$customer}"];
     $queries($paths[0]);
@@ -320,7 +324,30 @@ it('člen firmy nedostane peníze ani ve výpisu, ani v kapitole; Bára je v ř�
     foreach (($this->overview)($memberToken) as $money) {
         expect($money)->toBe([$this->job => null]);
     }
-    $row = CompanyContext::run($this->company, fn () => app(RecordKinds::class)->row((new RecordAddress(JobsRecordKind::NAME, $this->job))->toString(), $this->tradesman));
-    expect($row?->toArray()['job']['money']['quote']['payable_hellers'])->toBe(700000)
-        ->and($row?->forModel()['job'])->not->toHaveKey('money');
+    [$shown, $model] = CompanyContext::run($this->company, function () {
+        $row = app(RecordKinds::class)->row((new RecordAddress(JobsRecordKind::NAME, $this->job))->toString(), $this->tradesman);
+
+        return [$row?->toArray(), $row?->forModel()];
+    });
+    expect($shown['job']['money']['quote']['payable'])->toBe(700000)
+        ->and($model['job'])->not->toHaveKey('money');
+});
+
+it('peníze řádku se čtou, až si je vezme aplikace: čtení pro Báru ani detail je nepočítají podruhé', function () {
+    ($this->quote)(700000);
+    $readsOfAccepted = function (Closure $read): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $read();
+        DB::disableQueryLog();
+
+        return count(array_filter(DB::getQueryLog(), fn (array $query) => str_contains($query['query'], 'accepted_revision_id')));
+    };
+    $address = (new RecordAddress(JobsRecordKind::NAME, $this->job))->toString();
+    $row = fn () => CompanyContext::run($this->company, fn () => app(RecordKinds::class)->row($address, $this->tradesman));
+
+    expect($readsOfAccepted(fn () => $row()?->forModel()))->toBe(0)
+        ->and($readsOfAccepted(fn () => CompanyContext::run($this->company, fn () => app(RecordKinds::class)->read($address, $this->tradesman))))->toBe(0)
+        ->and($readsOfAccepted(fn () => CompanyContext::run($this->company, fn () => app(RecordKinds::class)->row($address, $this->tradesman)?->toArray())))->toBe(1)
+        ->and($readsOfAccepted(fn () => ($this->detail)()->assertOk()))->toBe(1);
 });

@@ -193,7 +193,7 @@ final readonly class AnswerCardTool implements TurnTool
         $beyond = $this->reach->refusal($run, $card, $heard['at']);
         if ($beyond !== null) {
             // Odmítnutý pokus nese kartu: Bára se na ni po něm zeptá a jeho další věta je odpověď na ni ({@see CardInReach}).
-            return new ToolOutcome($beyond, isError: true, proposalId: $card->id);
+            return ToolOutcome::error($beyond)->about($card->id);
         }
 
         $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $heard['messages'], awaitedInTurn: true), $run->idempotencyKey);

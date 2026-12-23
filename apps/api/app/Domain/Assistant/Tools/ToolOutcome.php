@@ -203,6 +203,15 @@ final readonly class ToolOutcome
         return $this->isError ? $this->copy(failure: $kind) : $this;
     }
 
+    /**
+     * Chyba, která se týkala čekající karty `$cardId`: krok tahu kartu nese, i když se s ní nic nestalo. Tah tím s kartou
+     * jednal a řemeslníkova další věta na ni smí odpovědět (`CardInReach`). Výsledek bez chyby nese kartu sám.
+     */
+    public function about(string $cardId): self
+    {
+        return $this->isError ? $this->copy(proposalId: $cardId) : $this;
+    }
+
     /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */
     public function saying(string $text): self
     {

@@ -23,6 +23,7 @@ import { UnsavedSignatureSheet } from './leaving/UnsavedSignatureSheet';
 import { useUnsavedSignature } from './leaving/useUnsavedSignature';
 import type { HandoverProtocol } from './signature/signHandoverProtocol';
 import { useHandoverProtocol, type HandoverProtocolState } from './useHandoverProtocol';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 /**
  * Předávací protokol `protocolId` firmy `companyId` s podpisem zákazníka prstem (#280, UC-8). Řemeslník protokol
@@ -142,9 +143,6 @@ function ProtocolBody({ protocol, state: { note, writeNote, noteLimit, saving, j
   );
 }
 
-/** Větu pod plochou nezvětšujeme nad tento násobek systémového písma: pruh je pevný a protokol s pilulkou zpět by nad ním neměl místo. */
-const NOTICE_MAX_FONT_SCALE = 1.6;
-
 /**
  * Podpis dole na palec: plocha, smazání, věta o neúspěchu a uložení. Čtečka je čte ve stejném pořadí jako oko
  * a větu o neúspěchu ohlásí, jakmile se objeví.
@@ -161,7 +159,7 @@ function SignBar({ state: { signature, draw, clear, save, saving, online, failur
       <View style={styles.clear}>
         <Button label={texts.clear} variant="secondary" size="S" disabled={signature.strokes.length === 0 || saving} accessibilityHint={texts.clearHint} onPress={clear} />
       </View>
-      {notice === null ? null : <Text maxFontSizeMultiplier={NOTICE_MAX_FONT_SCALE} style={styles.failed}>{notice}</Text>}
+      {notice === null ? null : <Text maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE} style={styles.failed}>{notice}</Text>}
       <Button label={texts.save} busy={saving} disabled={!inked || !online || saving} accessibilityHint={inked ? texts.saveHint : texts.saveEmptyHint} onPress={save} />
     </View>
   );

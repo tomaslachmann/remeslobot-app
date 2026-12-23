@@ -55,6 +55,12 @@ it('starý formát i soubor zamčený heslem odmítne s důvodem', function () {
     expect(officeOutcome("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".str_repeat("\0", 600)))->toBe(FileRejected::LEGACY_FORMAT);
 });
 
+it('balík se zašifrovanou částí odmítne jako soubor pod heslem', function () {
+    $locked = OfficeFixtures::encrypted(OfficeFixtures::docx(['word/media/photo.jpeg' => 'x']), 'word/media/photo.jpeg');
+
+    expect(officeOutcome($locked))->toBe(FileRejected::LEGACY_FORMAT);
+});
+
 it('jiný ZIP, poškozený balík a balík nad limity odmítne', function (string $bytes) {
     expect(officeOutcome($bytes))->toBe(FileRejected::INVALID_CONTENT);
 })->with([
@@ -63,6 +69,11 @@ it('jiný ZIP, poškozený balík a balík nad limity odmítne', function (strin
     'uříznutý Word' => [fn () => substr(OfficeFixtures::docx(), 0, -40)],
     'DTD ve výčtu typů' => [fn () => OfficeFixtures::docx(['[Content_Types].xml' => OfficeFixtures::contentTypes(['/word/document.xml' => OfficeFixtures::DOCX_MAIN], '<!DOCTYPE Types>')])],
     'výčet typů nad 1 MB' => [fn () => OfficeFixtures::docx(['[Content_Types].xml' => OfficeFixtures::contentTypes(['/word/document.xml' => OfficeFixtures::DOCX_MAIN]).str_repeat(' ', 1_000_000)])],
+    'druhý výčet typů jinou velikostí písmen' => [fn () => OfficeFixtures::docx(['[content_types].xml' => OfficeFixtures::contentTypes(['/word/document.xml' => OfficeFixtures::DOCM_MAIN])])],
+    // ZipArchive stejné jméno přepíše, druhé se proto přejmenuje až v hotovém archivu.
+    'dva výčty typů stejného jména' => [fn () => str_replace('[Content_Types].xmX', '[Content_Types].xml', OfficeFixtures::docx([
+        '[Content_Types].xmX' => OfficeFixtures::contentTypes(['/word/document.xml' => OfficeFixtures::DOCM_MAIN]),
+    ]))],
     'zip-bomba' => [fn () => OfficeFixtures::docx(['word/bomb.xml' => str_repeat('0', 5_000_000)])],
     'příliš mnoho částí' => [fn () => OfficeFixtures::docx(array_fill_keys(array_map(fn (int $i): string => "word/p{$i}", range(1, 10_000)), 'x'))],
 ]);

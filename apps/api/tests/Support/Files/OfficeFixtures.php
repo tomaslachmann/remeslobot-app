@@ -45,6 +45,25 @@ final class OfficeFixtures
             .'<Default Extension="xml" ContentType="application/xml"/>'.$overrides.'</Types>';
     }
 
+    /** Tentýž balík s jednou částí pod heslem. */
+    public static function encrypted(string $bytes, string $part): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'office');
+        $zip = new ZipArchive;
+        if ($path === false || file_put_contents($path, $bytes) === false || $zip->open($path) !== true) {
+            throw new RuntimeException('Neplatná fixture.');
+        }
+        try {
+            if (! $zip->setEncryptionName($part, ZipArchive::EM_AES_256, 'heslo') || ! $zip->close()) {
+                throw new RuntimeException('Část nejde zašifrovat.');
+            }
+
+            return (string) file_get_contents($path);
+        } finally {
+            unlink($path);
+        }
+    }
+
     /** @param  array<string, string>  $parts */
     public static function zip(array $parts): string
     {

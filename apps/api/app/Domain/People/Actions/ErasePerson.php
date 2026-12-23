@@ -36,7 +36,8 @@ use Carbon\CarbonImmutable;
  * v jedné transakci, odmítnutí kroku vrátí celý výmaz.
  *
  * Zámky: identifikátory, člověk `FOR UPDATE` (čeká i na souběžné vložení, které na něj odkazuje cizím klíčem), pak
- * sloučení do něj v pořadí podle ID; vlastní zámky berou kroky až po nich. Zápis, který na člověka čekal, se odmítne
+ * sloučení do něj v pořadí podle ID; pak zámky kroků, které musí jít před ostatními
+ * ({@see LocksBeforeErasure}); zbylé zámky berou kroky samy. Zápis, který na člověka čekal, se odmítne
  * kódem `person_erased` ({@see UnmergedPerson}). Opakovaný výmaz nic nezmění (`erased: false`).
  *
  * Provede ho řemeslník (kartou #1568) nebo systém; parťák ho jen navrhne a zákazník nikdy. Odmítnutí:

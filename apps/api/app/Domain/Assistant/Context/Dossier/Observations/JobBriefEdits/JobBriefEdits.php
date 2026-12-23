@@ -25,7 +25,7 @@ use Carbon\CarbonImmutable;
  * text nečte (ADR 0041); zda se doplnění opakuje, pozná model. Text zápisu nese označení strany z kódu ({@see EnquiryBrief::sourceOf()}).
  * Složka firmy ho nemá: zakázky patří ohnisku místnosti, člověka a zakázky ({@see SubjectJobs}).
  *
- * TODO(#296): výmaz člověka vyprázdní vstupy příkazů; řádek bez textu se pak ve složce nezobrazí.
+ * Po výmazu člověka jsou texty ve vstupech příkazů `null` (#1570) a řádek bez textu se ve složce nezobrazí.
  *
  * @phpstan-import-type Observation from ObservationSource
  */

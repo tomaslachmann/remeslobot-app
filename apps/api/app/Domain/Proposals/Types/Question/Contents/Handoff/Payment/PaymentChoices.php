@@ -28,7 +28,7 @@ use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
  *   je souhlas). Když zbytek mezitím klesl, zápis odmítne akce a řemeslník se to dozví; když vzrostl (storno platby),
  *   zapíše se částka z karty jako částečná úhrada.
  * - „Nezaplatil, připomeň“ s fakturou pustí připomínku, kterou už dřív schválil a která neodešla; když žádná taková
- *   není (první už odešla, nebo v ní přestala platit částka), Bára hned připraví další ke schválení
+ *   není (první už odešla, nebo v ní přestala platit částka), kód hned založí kartu s připomínkou ke schválení
  *   ({@see SettleInvoiceReminderCommand}).
  * - Každá jiná odpověď („Zatím nepřipomínat“, vlastní slova, volba na kartě bez faktury) čekající připomínku stáhne
  *   hned, ať o ní Bára netvrdí, že odejde (týž příkaz bez faktury). Po „Zaplatil“ s fakturou ji zastaví zapsaná úhrada.
@@ -52,11 +52,14 @@ final class PaymentChoices
 
     private const string PAID_UNRECORDED = 'Řemeslník potvrdil, že zákazník zaplatil. Úhrada se nezapsala, protože u otázky nebyla jedna určitá faktura: zeptej se řemeslníka, ke které platba patří. Připomínka platby, která čekala na odeslání, neodejde a další neposílej.';
 
-    private const string REMIND_SAID = 'Řemeslník ví, co zákazník k platbě napsal, a rozhodl: zákazník nezaplatil a máš mu platbu připomenout.';
+    private const string REMIND_SAID = 'Řemeslník ví, co zákazník k platbě napsal, a rozhodl: zákazník nezaplatil a platba se mu má připomenout.';
 
     private const string REMIND_RELEASED = self::REMIND_SAID.' Připomínka, kterou už dřív schválil a která neodešla, se tím pustila a odejde sama. Další k ní nepřipravuj a řemeslníka se na ni znovu neptej.';
 
-    private const string REMIND_WANTED = self::REMIND_SAID.' Žádná připomínka, kterou už schválil, na odeslání nečekala, takže zatím nic neodešlo. Připrav teď další připomínku šablonou a dej mu ji ke schválení: neodkládej to, ani když zákazník slibuje, že zaplatí, a řemeslníka se znovu neptej, jestli zákazník zaplatil, jestli má připomínka odejít ani co zákazníkovi odpovědět. Tahle připomínka je odpověď zákazníkovi na to, co k platbě napsal.';
+    /** Co se odpovědí stalo, ne pokyn: platí, i když kartu mezitím vyřídil (review #2218 k4 S1). */
+    private const string REMIND_CARD = self::REMIND_SAID.' Žádná schválená připomínka se nepustila; připomínku k faktuře dostal na kartu ke schválení.';
+
+    private const string REMIND_STALE = ' Ta, která čekala na odeslání, neodešla, protože v ní už neplatila částka.';
 
     private const string REMIND_UNKNOWN = self::REMIND_SAID.' Připomínka, která čekala na odeslání, neodejde, protože u otázky nebyla jedna určitá faktura. Připrav připomínku k faktuře, které se to týká; když to nepoznáš, zeptej se řemeslníka, ke které.';
 
@@ -179,7 +182,7 @@ final class PaymentChoices
 
     /**
      * Potřebuje Bára po odpovědi `$answer` nad zákazníkem přemýšlet? Ne, když volba všechno vyřídila sama: úhrada se
-     * zapsala, schválená připomínka se pustila (není-li co pustit, probudí ji příkaz sám), nebo se nemá dít nic. Ano po
+     * zapsala, schválená připomínka se pustila nebo má kartu ke schválení, nebo se nemá dít nic. Ano po
      * volbě na kartě bez faktury (zeptá se, ke které faktuře to patří) a po vlastních slovech.
      *
      * @param  array<string, mixed>  $payload
@@ -214,7 +217,8 @@ final class PaymentChoices
             self::REMIND => match (true) {
                 $invoice === null => self::REMIND_UNKNOWN,
                 $done === null => self::REMIND_SAID,
-                default => ($done[SettleInvoiceReminderCommand::RELEASED] ?? false) === true ? self::REMIND_RELEASED : self::REMIND_WANTED,
+                ($done[SettleInvoiceReminderCommand::RELEASED] ?? false) === true => self::REMIND_RELEASED,
+                default => self::REMIND_CARD.(($done[SettleInvoiceReminderCommand::STOPPED] ?? 0) > 0 ? self::REMIND_STALE : ''),
             },
             self::HOLD => self::HOLD_MEANING,
             default => null,

@@ -8,17 +8,26 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Documents\Actions\SettleInvoiceReminder;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Approval\ApprovalPayload;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Approval\PendingApprovals;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Odpověď na kartě o platbě vyřídí připomínku, která na ni čekala (#1522): {@see SettleInvoiceReminder} za řemeslníka,
- * který odpověděl. Vstup je faktura z karty po „Nezaplatil, připomeň“ (pustí se schválená připomínka; není-li, Bára
- * připraví další), nebo `null` po každé jiné odpovědi (co čeká ve frontě, neodejde). Místnost zákazníka je subjekt
- * karty. Podpis zařízení se nežádá: zprávu už jednou schválil.
+ * který odpověděl. Vstup je faktura z karty po „Nezaplatil, připomeň“ (pustí se schválená připomínka; není-li,
+ * vznikne hned karta s připomínkou ke schválení, {@see self::card()}), nebo `null` po každé jiné odpovědi (co čeká ve
+ * frontě, neodejde). Místnost zákazníka je subjekt karty. Podpis zařízení se nežádá: pustí se jen zpráva, kterou už
+ * jednou schválil, a novou teprve schválí.
  */
 final readonly class SettleInvoiceReminderCommand implements DeferredCommand
 {
@@ -26,6 +35,9 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
 
     /** Klíč výsledku: pustila se připomínka, kterou už dřív schválil? */
     public const string RELEASED = SettleInvoiceReminder::RELEASED;
+
+    /** Klíč výsledku: kolik připomínek, které čekaly na odeslání, se stáhlo. */
+    public const string STOPPED = SettleInvoiceReminder::STOPPED;
 
     public function __construct(private Actions $actions) {}
 
@@ -59,7 +71,43 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
         $input = $command->input;
         $result = $this->actions->run($actor, new SettleInvoiceReminder($command->subject->id, $command->proposalId, $input['document_id']), $command->idempotencyKey);
 
+        if ($input['document_id'] !== null && $result->ok() && ($result->data[self::RELEASED] ?? false) !== true) {
+            try {
+                $this->card($command, $input['document_id']);
+            } catch (Rejection $rejection) {
+                // Stažení staré připomínky platí; odpověď skončí neprovedená a důvod se řemeslník dozví v rozhovoru.
+                return Result::rejected($rejection);
+            }
+        }
+
         // Nový pokus odejde po konci okna na vrácení jako první zařazení, ne až s další minutou plánovače.
         return isset($result->data['dispatch_after']) ? DispatchMessage::afterQueued($command->companyId, $result) : $result;
+    }
+
+    /**
+     * Karta s připomínkou faktury `$documentId` ke schválení (zakladatel 23. 12. 2026: „Připravit další připomínku na
+     * kartu“). Připraví ji kód, ne myšlení: faktura, šablona i částka jsou dané a o odeslání rozhodne řemeslník na kartě.
+     * Karta téže faktury, která už čeká, stačí.
+     *
+     * @throws Rejection když připomínka vzniknout nemůže
+     */
+    private function card(ApprovedCommand $command, string $documentId): void
+    {
+        $waiting = CompanyContext::run($command->companyId, fn () => PendingApprovals::ofCommand($command->subject, CustomerReplyCommand::NAME, ['reply->ids->invoice' => [$documentId]]));
+        if ($waiting->isNotEmpty()) {
+            return;
+        }
+        $draft = app(InvoiceReminderDrafts::class)->draft($command->companyId, $command->subject->id, $documentId);
+        // Návrhy se berou až tady: jejich typy potřebují registr příkazů, ve kterém je i tenhle.
+        $raised = app(Proposals::class)->raise(Actor::assistantFor($command->companyId, $command->approvedBy), new RaiseProposal(
+            ApprovalType::NAME,
+            $command->subject->type,
+            $command->subject->id,
+            ApprovalPayload::of($draft['question'], TemplateReply::command($draft['text'], $draft['template'], $draft['ids'])),
+            "{$command->idempotencyKey}:reminder",
+        ));
+        if (! $raised->ok()) {
+            throw new Rejection($raised->rejectionCode('rejected'), (string) $raised->reason);
+        }
     }
 }

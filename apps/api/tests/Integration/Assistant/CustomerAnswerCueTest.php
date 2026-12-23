@@ -44,7 +44,7 @@ use Tests\Support\Rooms;
  * |---|---|
  * | otázka z tahu zákazníka, odpověď se předává | podnět `event` k místnosti; myšlení až po navazujícím tahu (níž, celá cesta `LearnCompanyServicesTest`) |
  * | poznámka od zákazníka z jeho tahu, i o penězích | podnět ne, myšlení ne (odpověď se nepředává, připomínky neovlivňuje, #1522) |
- * | otázka na platbu: „Nezaplatil, připomeň“, „Zaplatil“ bez faktury, vlastní slova | podnět `event` k místnosti (#1522) |
+ * | otázka na platbu: vlastní slova, volba na kartě bez faktury (kromě „Zatím nepřipomínat“) | podnět `event` k místnosti (#1522) |
  * | otázka na platbu: „Zatím nepřipomínat“ | podnět ne: není co dělat |
  * | oznámení z tahu zákazníka | podnět ne, myšlení ne |
  * | žádost o termín z tahu zákazníka: prosté potvrzení / jiný čas (`propose`) | potvrzení podnět z vyřízení karty nezaloží (odpověď se nepředává), jiný čas ano |

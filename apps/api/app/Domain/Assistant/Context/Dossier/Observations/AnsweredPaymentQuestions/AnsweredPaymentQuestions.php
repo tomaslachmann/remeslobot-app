@@ -24,8 +24,7 @@ use Carbon\CarbonImmutable;
  * Otázka visí u místnosti zákazníka, a tak ji dostane složka místnosti i složka zakázky toho zákazníka (ve
  * `settled_cards` zakázky není). Složka firmy ne: porada připomínky jednotlivých zákazníků neřeší.
  *
- * TODO(#746): eval, že po „Zatím nepřipomínat“ Bára znovu nepřipomene a po „Nezaplatil, připomeň“ bez čekající
- * připomínky připraví další.
+ * TODO(#746): eval, že po „Zatím nepřipomínat“ Bára znovu nepřipomene.
  *
  * @phpstan-import-type Observation from ObservationSource
  */

@@ -9,7 +9,6 @@ use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
-use App\Domain\Documents\Events\InvoiceReminderWanted;
 use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\Documents\Rechecks\InvoiceStillOpen\InvoiceStillOpenRecheck;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
@@ -38,9 +37,13 @@ use Illuminate\Database\Eloquent\Builder;
  * zastaví. Pustí se jen připomínka, jejíž text z faktury pořád vychází ({@see InvoiceStillOpenRecheck}): po částečné
  * platbě stará částka neodejde. Před odesláním se přeověří znovu jako každá zpráva.
  *
- * Když žádná taková není (první už odešla, vrátil ji, v textu přestala platit částka), nic neodejde a Bára se nad
- * zákazníkem zamyslí hned ({@see InvoiceReminderWanted}; zakladatel 23. 12. 2026: „Připravit další připomínku na
- * kartu“); připomínka se starou částkou, která ještě čekala, se přitom stáhne.
+ * Když žádná taková není (první už odešla, vrátil ji, v textu přestala platit částka), nic neodejde a výsledek to
+ * řekne ({@see self::RELEASED}): kartu s připomínkou ke schválení založí příkaz odpovědi. Připomínka se starou částkou,
+ * která ještě čekala, se přitom stáhne ({@see self::STOPPED}).
+ *
+ * Důvod {@see PaymentQuestionRecheck::NAME} znamená jen „neodešla kvůli otázce na platbu“, ať ji zastavila čekající
+ * otázka, nebo odpověď „Zatím nepřipomínat“. Obojí je odklad, ne zrušený souhlas: když řemeslník k téže faktuře později
+ * řekne „Nezaplatil, připomeň“, pustí se táž schválená připomínka, pokud její text pořád platí.
  *
  * Bez faktury (každá jiná odpověď; zakladatel 23. 12. 2026: „Ano, neodejde ve všech třech případech“) se připomínky
  * zákazníka, které čekají ve frontě, stáhnou s důvodem {@see PaymentQuestionRecheck::NAME}. Text zprávy se nemění.
@@ -51,6 +54,9 @@ final readonly class SettleInvoiceReminder implements Action, ConcernsCustomer, 
 {
     /** Klíč výsledku: pustila se připomínka, kterou už dřív schválil? */
     public const string RELEASED = 'released';
+
+    /** Klíč výsledku: kolik připomínek, které čekaly na odeslání, se stáhlo. */
+    public const string STOPPED = 'stopped';
 
     /**
      * @param  string  $proposalId  otázka na platbu, na kterou odpověděl
@@ -68,7 +74,7 @@ final readonly class SettleInvoiceReminder implements Action, ConcernsCustomer, 
         // Pořadí zámků jako u zařazení a nového pokusu: nejdřív nastavení, pak zpráva ({@see RequeueMessage}).
         OutboundSettingsLock::shared($context);
         if ($this->documentId === null) {
-            return [self::RELEASED => false, 'stopped' => $this->stop($context, PaymentQuestionRecheck::NAME)];
+            return [self::RELEASED => false, self::STOPPED => $this->stop($context, PaymentQuestionRecheck::NAME)];
         }
         $latest = $this->reminders()->orderByDesc('created_at')->orderByDesc('id')->value('id');
         $message = is_string($latest) ? LockedAggregate::find(RoomMessage::class, $latest) : null;
@@ -84,11 +90,8 @@ final readonly class SettleInvoiceReminder implements Action, ConcernsCustomer, 
 
             return [self::RELEASED => true, ...RequeueMessage::confirmedAttempt($context, $message, $now, $since)];
         }
-        $recheck = app(InvoiceStillOpenRecheck::class);
-        $stopped = $this->stop($context, $recheck->name());
-        $context->record(InvoiceReminderWanted::class, $this->documentId, ['room_id' => $this->roomId]);
 
-        return [self::RELEASED => false, 'stopped' => $stopped];
+        return [self::RELEASED => false, self::STOPPED => $this->stop($context, app(InvoiceStillOpenRecheck::class)->name())];
     }
 
     /** Čeká schválená připomínka na odeslání (ve frontě, nebo ji zastavila jen otázka na platbu) a platí ještě její text? */

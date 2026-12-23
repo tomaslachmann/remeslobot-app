@@ -166,7 +166,7 @@
         "app/Domain/Assistant/Tools/SendCustomerTemplate/Guards/TemplateGuards.php": {"Proposals/Commands/CustomerReply": ["name", "name"], "Proposals/Subjects/Room": ["used"]},
         "app/Domain/Assistant/Tools/SendCustomerTemplate/Offers/InvoiceReminder/Outdated/WithdrawOutdatedReminderCards.php": {"Proposals/Commands/CustomerReply": ["name"], "Proposals/Types/Approval": ["name"]},
         "app/Domain/Assistant/Tools/SendCustomerTemplate/Offers/QuoteFollowUp/QuoteFollowUpOffer.php": {"Proposals/Commands/SendQuote": ["used"]},
-        "app/Domain/Assistant/Tools/SendCustomerTemplate/SendCustomerTemplateTool.php": {"Proposals/Commands/CustomerReply": ["used"], "Proposals/Commands/CustomerReply/Contents/Template": ["name"], "Proposals/Subjects/Room": ["name"]},
+        "app/Domain/Assistant/Tools/SendCustomerTemplate/SendCustomerTemplateTool.php": {"Proposals/Commands/CustomerReply/Contents/Template": ["used"], "Proposals/Subjects/Room": ["name"]},
         "app/Domain/Assistant/Tools/SendQuote/QuoteSendCards.php": {"Proposals/Commands/SendQuote": ["used", "used"]},
         "app/Domain/Assistant/Tools/SuggestOtherTime/SuggestOtherTimeTool.php": {"Proposals/Types/Question": ["name"]},
         "app/Domain/Assistant/Tools/TextQuestion/OneCardPerTopic.php": {"Proposals/Types/Question": ["used"]},

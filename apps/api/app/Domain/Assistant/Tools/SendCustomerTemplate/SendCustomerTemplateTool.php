@@ -24,13 +24,10 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\TurnKey;
-use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
@@ -99,7 +96,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         .'Šablona, která zákazníkovi něco potvrzuje nebo slibuje, odejde bez ptaní jen v oblasti, kterou ti řemeslník povolil; jinak z ní vznikne karta pro řemeslníka s textem zprávy. Tou se ho už ptáš, na totéž se ho znovu neptej (ani ask_for_decision). '
         .'Když nesedí žádná šablona a zpráva zákazníkovi nic nového neslibuje, napiš ji přes write_customer; jinak se zeptej řemeslníka (ask_for_decision). Šablony: ';
 
-    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private CustomerOutbox $outbox, private CustomerPersonas $personas, private TemplateGuards $guards, private TemplateNotice $notice, private TemplateDraft $drafts) {}
+    public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private CustomerOutbox $outbox, private TemplateGuards $guards, private TemplateNotice $notice, private TemplateDraft $drafts) {}
 
     public function name(): string
     {
@@ -164,8 +161,8 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
 
         return $draft instanceof ToolOutcome ? $draft : new Deferral(
             new SubjectRef(RoomSubject::NAME, $draft['room']),
-            $this->personas->of($turn->companyId)->gender->pick(...self::CARD),
-            CustomerReplyCommand::call(InitiatedBy::Assistant, ['text' => $draft['text'], 'template' => $offer->name(), 'ids' => $ids], null, TemplateReply::NAME),
+            $this->drafts->question($turn->companyId),
+            TemplateReply::command($draft['text'], $offer->name(), $ids),
         );
     }
 
@@ -267,9 +264,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         if ($focus === null || $room === null) {
             return ToolOutcome::error(self::NO_CUSTOMER);
         }
-        $draft = $this->guards->refusal($turn, $room, $offer->name(), $focus['job_id']) ?? $this->drafts->compose($turn->companyId, $offer, $ids, $focus);
-        // Podržení až nad platnou zprávou, stejně jako při schválení karty: zaplacená faktura je „není co připomínat“.
-        $draft = is_string($draft) ? $draft : $this->drafts->held($offer, $focus) ?? $draft;
+        $draft = $this->guards->refusal($turn, $room, $offer->name(), $focus['job_id']) ?? $this->drafts->ready($turn->companyId, $offer, $ids, $focus);
 
         return is_string($draft) ? ToolOutcome::error($draft) : [...$draft, 'room' => $room];
     }

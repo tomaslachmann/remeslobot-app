@@ -281,7 +281,7 @@ it('otázka zapsaná, zatímco odesílání čeká na zámek místnosti, připom
             Illuminate\Support\Facades\DB::statement("set application_name = 'payment_question_race'");
             app(App\Domain\Rooms\Outbound\Dispatch\Dispatcher::class)->dispatchQueued($argv[1], $argv[2]);
             PHP, [$this->company->id, $message]);
-        AppProcess::waitUntilBlocked('payment_question_race', 1, [$process]);
+        AppProcess::waitUntilBlocked('payment_question_race', 1, [$process], seconds: null);
         InvoiceReminders::question($this->company, $this->room);
     } finally {
         $owner->select('select pg_advisory_unlock(hashtextextended(?, 0))', [$key]);

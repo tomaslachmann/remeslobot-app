@@ -151,10 +151,12 @@ it('běžící lhůta ani obnovený účet se nemažou', function () {
     $before = [($this->rows)($this->userId, $this->company), ($this->rows)($this->otherId, $this->other)];
 
     $this->artisan('accounts:erase')->expectsOutputToContain('Smazané účty: 0, selhalo: 0.')->assertSuccessful();
-    // Obnovení, které předběhlo běh: účet byl ještě na seznamu, ale žádost už není.
-    $stale = DB::connection(Connections::RETENTION)->scalar('select public.erase_account(?, now(), false)', [$this->otherId]);
+    // Účet byl ještě na seznamu, ale uživatel ho mezitím obnovil (žádost není), nebo obnovil a požádal znovu (nová lhůta
+    // běží). Drží to sama databáze, ne jen výběr účtů v `accounts:erase`.
+    $erase = fn (string $userId) => DB::connection(Connections::RETENTION)->scalar('select public.erase_account(?, now(), false)', [$userId]);
 
-    expect($stale)->toBeFalse()
+    expect($erase($this->otherId))->toBeFalse()
+        ->and($erase($this->userId))->toBeFalse()
         ->and([($this->rows)($this->userId, $this->company), ($this->rows)($this->otherId, $this->other)])->toBe($before)
         ->and(($this->erased)())->toBe([]);
 });

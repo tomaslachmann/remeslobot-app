@@ -6,11 +6,15 @@
 // a renderer je uloží do `characters.txt`.
 #let uncovered = regex("[^\n" + read("../characters.txt") + "]")
 
-// Zaškrtávátka, která písmo nemá, mají v něm podobný znak se stejným významem (rozhodnutí zakladatele 23. 12. 2026).
+// Znaky, které se tisknou vždy podobným znakem se stejným významem, i kdyby je některé písmo mělo: dokument tak vypadá
+// stejně bez ohledu na písma. Zaškrtávátka, fajfku a křížek rozhodl zakladatel 23. 12. 2026. Řecké mí (U+03BC) vypadá jako
+// znak mikro, který písmo má, a značka průměru jako Ø. Zvláštní mezery, spojovník a konce řádků mají běžnou podobu.
 #let lookalikes = (
   (regex("[\u{2610}\u{25FB}\u{25FD}\u{2B1C}]"), "\u{25A1}"),
   (regex("[\u{2611}\u{2705}\u{2713}\u{2714}]"), "\u{221A}"),
   (regex("[\u{2612}\u{274C}\u{2715}-\u{2718}]"), "\u{D7}"),
+  ("\u{3BC}", "\u{B5}"),
+  ("\u{2300}", "\u{D8}"),
   ("\u{2011}", "-"),
   ("\u{202F}", "\u{A0}"),
   (regex("[\t\u{1680}\u{2000}-\u{200A}\u{205F}\u{3000}]"), " "),

@@ -2,8 +2,8 @@
 
 namespace App\Domain\Documents\Pdf\Typst;
 
+use App\Domain\Documents\Pdf\RenderFailed;
 use Illuminate\Support\Facades\File;
-use LogicException;
 
 /**
  * Znaky, které umí vytisknout aspoň jedno písmo složky, přečtené z tabulky `cmap` samotných písem (OpenType). Šablona
@@ -17,8 +17,12 @@ final class FontCoverage
     /** Tabulky `cmap` pro Unicode: platforma 0, nebo Windows (3) s kódováním 1 (BMP) a 10 (celé Unicode). */
     private const array WINDOWS_UNICODE = [1, 10];
 
+    private const int LAST_CHARACTER = 0x10FFFF;
+
     /**
-     * Rozsahy znaků zapsané pro třídu regexu Typstu (Rust): `\x{20}-\x{7E}\x{A0}…`.
+     * Rozsahy znaků zapsané pro třídu regexu Typstu (Rust): `\x{20}-\x{7E}\x{A0}-\x{17F}…`.
+     *
+     * @throws RenderFailed písmo je poškozené nebo ve složce žádné není
      */
     public static function characterClass(string $directory): string
     {
@@ -29,7 +33,7 @@ final class FontCoverage
             }
         }
         if ($characters === []) {
-            throw new LogicException('Složka písem PDF nemá žádné písmo se znaky Unicode.');
+            throw new RenderFailed('Složka písem PDF nemá žádné písmo se znaky Unicode.');
         }
         ksort($characters);
         $ranges = [];
@@ -75,7 +79,7 @@ final class FontCoverage
             }
         }
 
-        throw new LogicException('Písmo PDF nemá tabulku znaků.');
+        throw new RenderFailed('Písmo PDF nemá tabulku znaků.');
     }
 
     /**
@@ -115,8 +119,12 @@ final class FontCoverage
         for ($i = 0, $count = self::uint32($font, $table + 12); $i < $count; $i++) {
             $group = $table + 16 + 12 * $i;
             $start = self::uint32($font, $group);
+            $end = self::uint32($font, $group + 4);
             $glyph = self::uint32($font, $group + 8);
-            for ($character = $start, $end = self::uint32($font, $group + 4); $character <= $end; $character++) {
+            if ($end > self::LAST_CHARACTER) {
+                throw self::damaged();
+            }
+            for ($character = $start; $character <= $end; $character++) {
                 if ($glyph + $character - $start !== 0) {
                     $characters[$character] = true;
                 }
@@ -128,11 +136,20 @@ final class FontCoverage
 
     private static function uint16(string $font, int $offset): int
     {
+        if ($offset + 1 >= strlen($font)) {
+            throw self::damaged();
+        }
+
         return (ord($font[$offset]) << 8) | ord($font[$offset + 1]);
     }
 
     private static function uint32(string $font, int $offset): int
     {
         return (self::uint16($font, $offset) << 16) | self::uint16($font, $offset + 2);
+    }
+
+    private static function damaged(): RenderFailed
+    {
+        return new RenderFailed('Písmo PDF je poškozené, tabulka znaků nejde přečíst.');
     }
 }

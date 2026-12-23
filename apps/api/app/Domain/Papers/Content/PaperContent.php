@@ -3,6 +3,7 @@
 namespace App\Domain\Papers\Content;
 
 use App\Domain\Actions\Rejection;
+use App\Domain\Files\FileCustomer;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
@@ -129,6 +130,7 @@ final readonly class PaperContent
      * jeho zakázky.
      *
      * TODO(#2290): stejné pravidlo drží `HandoverContent` jen podle zakázky; sjednotit, až bude protokol druhem dokumentu.
+     * TODO(#137): fotka, kterou kontaktní osoba zakázky poslala do vlastní místnosti, se odmítne, protože zpráva zakázku nenese.
      *
      * @param  list<string>  $photos  ID malými písmeny
      *
@@ -147,7 +149,7 @@ final readonly class PaperContent
         if ($foreign !== []) {
             throw new Rejection(self::PHOTO_OF_OTHER_JOB, 'Některé fotky patří k jiné zakázce.', ['photo_file_ids' => $foreign]);
         }
-        $foreign = array_values(array_filter($photos, fn (string $id): bool => ! in_array(StoredFiles::customerOf($id), [null, $owner->customer->id], true)));
+        $foreign = array_values(array_filter($photos, fn (string $id): bool => ! in_array(FileCustomer::ofFile($id), [null, $owner->customer->id], true)));
         if ($foreign !== []) {
             throw new Rejection(self::PHOTO_OF_OTHER_CUSTOMER, 'Některé fotky patří jinému zákazníkovi.', ['photo_file_ids' => $foreign]);
         }

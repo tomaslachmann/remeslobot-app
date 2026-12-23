@@ -7,8 +7,6 @@ use App\Domain\Files\Subjects\FileSubject;
 use App\Domain\Files\Subjects\FileSubjectTypes;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonInterface;
-use Closure;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
@@ -57,31 +55,13 @@ final class StoredFiles
      */
     public static function jobOf(string $fileId): ?string
     {
-        return self::ofSubject($fileId, fn (FileSubject $type, string $subjectId): ?string => $type->jobId($subjectId));
-    }
-
-    /**
-     * Zákazník, kterého se soubor týká přes svůj subjekt ({@see FileSubject::customerId()}), po sloučení lidí výsledný;
-     * `null` = soubor zákazníka nemá (soubor firmy, zpráva z místnosti bez člověka) nebo ho firma nemá.
-     *
-     * @throws ModelNotFoundException subjekt souboru už ve firmě není
-     */
-    public static function customerOf(string $fileId): ?string
-    {
-        return self::ofSubject($fileId, fn (FileSubject $type, string $subjectId): ?string => $type->customerId($subjectId));
-    }
-
-    /** @param  Closure(FileSubject, string): ?string  $read  čtení ze subjektu souboru podle jeho typu a ID */
-    private static function ofSubject(string $fileId, Closure $read): ?string
-    {
         CompanyContext::active();
         $file = Str::isUuid($fileId) ? DB::table('files')->where('id', $fileId)->first(['subject_type', 'subject_id']) : null;
         if ($file === null || ! is_string($file->subject_type) || ! is_string($file->subject_id)) {
             return null;
         }
-        $type = app(FileSubjectTypes::class)->find($file->subject_type);
 
-        return $type === null ? null : $read($type, $file->subject_id);
+        return app(FileSubjectTypes::class)->find($file->subject_type)?->jobId($file->subject_id);
     }
 
     /**

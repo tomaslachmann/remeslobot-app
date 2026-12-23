@@ -18,6 +18,7 @@ import { drawerSearchHref } from '../search/result/drawerSearchHref';
 import { drawerSection } from '../sections/drawerSections';
 import { useDrawer, type DrawerState } from '../source/useDrawer';
 import { DrawerStatus } from '../status/DrawerStatus';
+import { useLargeText } from '@/ui/accessibility/useLargeText';
 
 const COLUMNS = 3;
 
@@ -74,7 +75,9 @@ export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpen
 
     return section ? [{ ...section, count: count === undefined ? undefined : section.tileCount?.(count, figures), attention: count !== undefined && (section.tileAttention?.(count, figures) ?? false) }] : [];
   });
-  const spare = (COLUMNS - (known.length % COLUMNS)) % COLUMNS;
+  // Při velkém písmu jedna dlaždice na řádek, ať se názvy nelámou uprostřed slova.
+  const stacked = useLargeText();
+  const spare = stacked ? 0 : (COLUMNS - (known.length % COLUMNS)) % COLUMNS;
 
   return (
     <DrawerPage bar={<DrawerSearchBar question={question} />}>
@@ -83,7 +86,7 @@ export function WholeDrawerView({ state, question, onBack, onOpenSection, onOpen
       {drawer ? (
         <View style={styles.grid}>
           {known.map(({ name, icon, title, count, attention }) => (
-            <View key={name} style={styles.cell}>
+            <View key={name} style={stacked ? styles.row : styles.cell}>
               <DrawerTile icon={icon} title={forAssistant(title, assistant)} {...(count === undefined ? {} : { count })} attention={attention} onPress={onOpenSection && (() => onOpenSection(name))} />
             </View>
           ))}
@@ -107,5 +110,6 @@ const styles = StyleSheet.create({
   // Tři sloupce jako v návrhu: základ pod třetinou, ať se s mezerami vejdou právě tři, a růst je
   // dorovná na stejnou šířku. Při velkém písmu dlaždice roste do výšky.
   cell: { flexBasis: '30%', flexGrow: 1 },
+  row: { flexBasis: '100%' },
   account: { alignItems: 'center' },
 });

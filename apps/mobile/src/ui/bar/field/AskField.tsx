@@ -7,6 +7,7 @@ import type { AskBarInput } from '@/ui/bar/askBarProps';
 import { askBarKinds } from '@/ui/bar/kinds/askBarKinds';
 import type { AskFieldLook } from './askFieldLooks';
 import { hasText } from './hasText';
+import { CHROME_MAX_FONT_SCALE } from '@/ui/accessibility/useLargeText';
 
 type Props = Pick<AskBarInput, 'kind' | 'text' | 'onChangeText' | 'onSend' | 'disabled'> & { look: AskFieldLook };
 
@@ -24,6 +25,7 @@ export function AskField({ kind, text, onChangeText, onSend, disabled = false, l
     <View style={[styles.field, frameStyle(look, { start: paddingStart, end: look.paddingEnd })]}>
       <Leading />
       <TextInput
+        maxFontSizeMultiplier={CHROME_MAX_FONT_SCALE}
         accessibilityLabel={placeholder}
         accessibilityState={{ disabled }}
         editable={!disabled}

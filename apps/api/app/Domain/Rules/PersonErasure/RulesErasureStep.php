@@ -69,6 +69,7 @@ final readonly class RulesErasureStep implements ErasureStep, LocksBeforeErasure
         $scopeIds = array_merge(...array_values($this->scopeIds($personIds)));
         InvocationInput::redact($context, AgreeRule::class, ['scopeId' => $scopeIds]);
         InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $scopeIds]);
+        // Současné zakázky dává i rozsah výš, ze kterého se dohody mažou; přepsané zná jen `JobTenures`. Redigované se podruhé nemění.
         foreach ($this->tenures->ofPersons($personIds) as $tenure) {
             InvocationInput::redact($context, AgreeRule::class, ['scopeId' => $tenure->jobIds], during: $tenure->period);
             InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $tenure->jobIds], during: $tenure->period);

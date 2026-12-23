@@ -17,6 +17,9 @@ use App\Domain\Jobs\Job;
  * ({@see ChangeJobCustomer}), se vyprázdní jen vstupy zapsané, dokud byla jeho (zakladatel 23. 12. 2026: „Ano, vyprázdnit
  * i ta (Doporučeno)“); co se k ní zapsalo pro jiného zákazníka, zůstane. Kdy to bylo, říkají události
  * `job.customer_changed`; zakázka mohla k člověku přejít i víckrát.
+ *
+ * TODO(#1570): karty nad přepsanou zakázkou hledá krok návrhů dál jen podle současného zákazníka a příkaz schválený
+ * z karty až po přepsání se počítá k novému, i když text vznikl dřív.
  */
 final readonly class JobTenures
 {

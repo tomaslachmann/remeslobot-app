@@ -44,8 +44,8 @@ use Tests\Support\Quotes;
  * | volná slova zapsaná, dokud zakázka patřila jemu nebo sloučenému do něj, i u neprovedených pokusů | pole `null` |
  * | ID, částka, stav, výsledek a důvod odmítnutí téhož vstupu | beze změny |
  * | totéž zapsané před tím, než zakázka přešla k němu, nebo až po přepsání na jiného | beze změny |
- * | náklad, který od zakázky odešel, dokud byla jeho | popis `null` ve všech vstupech nákladu |
- * | náklad, který k zakázce přišel až po přepsání | beze změny |
+ * | náklad, který od zakázky odešel, dokud byla jeho | popis `null` ve vstupech z té doby, pozdější oprava zůstane |
+ * | náklad, který k zakázce přišel až po přepsání, i když zase odešel | beze změny |
  * | jiná firma | beze změny |
  */
 
@@ -204,17 +204,20 @@ it('u přepsané zakázky zmizí popis nákladů, které u ní v té době byly,
     $correct(new CorrectCost($leftLater, 1, description: 'obklad Horákové'));
     $cameLater = $cost($otherJob, 'beton Malého');
     $correct(new CorrectCost($cameLater, 1, description: 'písek Malého'));
+    $visited = $cost($otherJob, 'štěrk Malého');
     moveJobTo($a, $owner, $job, $next);
-    // Po přepsání: oprava odešlého nákladu, odchod druhého a příchod cizího.
-    $correct(new CorrectCost($left, 2, description: 'nafta po Horákové'));
+    // Po přepsání: oprava odešlého nákladu, odchod druhého, příchod cizího a cizí, který přišel a zase odešel.
+    $correct(new CorrectCost($left, 2, description: 'nafta Malého'));
     $correct(new CorrectCost($leftLater, 2, description: 'spára Malého'));
     $correct(new CorrectCost($leftLater, 3, jobId: $otherJob));
     $correct(new CorrectCost($cameLater, 2, jobId: $job));
+    $correct(new CorrectCost($visited, 1, jobId: $job));
+    $correct(new CorrectCost($visited, 2, jobId: $otherJob));
 
     movedJobOk($a, $owner, new ErasePerson($erased));
 
     $texts = array_map(fn (array $invocation) => $invocation['input']['description'], array_filter(movedJobInvocations($a), fn (array $invocation) => in_array($invocation['type'], [RecordCost::class, CorrectCost::class], true)));
-    expect(array_values($texts))->toBe([null, null, null, null, 'beton Malého', 'písek Malého', null, 'spára Malého', null, null])
+    expect(array_values($texts))->toBe([null, null, null, null, 'beton Malého', 'písek Malého', 'štěrk Malého', 'nafta Malého', 'spára Malého', null, null, null, null])
         // Náklad patří zakázce nového zákazníka: řádek nákladu výmaz původního nemění.
         ->and(CompanyContext::run($a->id, fn () => DB::table('costs')->where('id', $leftLater)->value('description')))->toBe('spára Malého');
 });

@@ -44,17 +44,13 @@ final readonly class CostsErasureStep implements ErasureStep
             ->update(['description' => null, 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
 
         foreach ($this->tenures->ofPersons($personIds) as $tenure) {
-            $moved = [];
             $costIds = [];
             foreach ($tenure->jobIds as $jobId) {
                 $moves = $this->moves($jobId);
-                $moved = [...$moved, ...self::movedAway($moves, $jobId, $tenure->period)];
-                $costIds = [...$costIds, ...self::costsAtEnd($moves, $jobId, $tenure->period)];
+                $costIds = [...$costIds, ...self::costsAtEnd($moves, $jobId, $tenure->period), ...self::movedAway($moves, $jobId, $tenure->period)];
             }
             InvocationInput::redact($context, RecordCost::class, ['jobId' => $tenure->jobIds], ['cost_id' => $costIds], during: $tenure->period);
             InvocationInput::redact($context, CorrectCost::class, ['jobId' => $tenure->jobIds, 'costId' => $costIds], during: $tenure->period);
-            InvocationInput::redact($context, RecordCost::class, [], ['cost_id' => $moved]);
-            InvocationInput::redact($context, CorrectCost::class, ['costId' => $moved]);
         }
     }
 

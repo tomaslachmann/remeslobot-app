@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native';
 import { networkFailure } from '@/api/rejection';
 import { memoryRecords, memoryRow } from '../../../records/memories/memoryFixtures';
 import { balanceOf, costRow } from './balance/balanceFixtures';
+import { jobMoneyOf } from './money/jobMoneyFixtures';
 import { CostsList } from './balance/JobCosts';
 import { JobDetailView } from './JobDetailScreen';
 import type { Job, JobState } from './useJob';
@@ -109,6 +110,12 @@ export const BalanceIncomplete: Story = {
 };
 export const BalanceCostsMore: Story = { name: 'Náklady na víc stránek', ...owned(balanceOf(), memoryRecords(spent, { hasMore: true })) };
 export const BalanceCostsFailed: Story = { name: 'Náklady se nenačetly', ...owned(balanceOf(), memoryRecords(null, { failure: networkFailure.message })) };
+
+const paying = (name: string, money: Job['money']): Story => storyOf(name, { ...settled, data: { ...floor, money } });
+
+export const Money = paying('Nabídka a zaplaceno', jobMoneyOf({ paid_hellers: 270_050 }));
+export const MoneyDeclined = paying('Nabídka odmítnutá, nic zaplaceno', jobMoneyOf({ quote: { address: 'quotes/1', payable_hellers: 1_254_600, state: 'declined' } }));
+export const MoneyNoQuote = paying('Zaplaceno bez odeslané nabídky', jobMoneyOf({ quote: null, paid_hellers: 480_000 }));
 
 const documentRow = { initial: null, origin: null, job: null, subtitle: null };
 export const DocumentHistory: Story = {

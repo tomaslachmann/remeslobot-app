@@ -23,8 +23,7 @@ use App\Support\Time\IsoTimeRange;
  * Člověk přes svou místnost: kdo to je a jeho otevřené zakázky, jak je zná řemeslník (i ty, které
  * čekají na jeho kontrolu, #738, s příznakem `under_review`). Přiřazená místnost se čte jako ta, do které patří (#619).
  *
- * Skupina stálý/nový (#260 b2) je z cíle dohod ({@see RuleTarget::forCustomer()}). TODO(#56): oslovení (vokativ), až ho
- * člověk bude mít potvrzené.
+ * Skupina stálý/nový (#260 b2) je z cíle dohod ({@see RuleTarget::forCustomer()}).
  */
 final readonly class RoomDossier implements DossierSubject
 {
@@ -46,6 +45,9 @@ final readonly class RoomDossier implements DossierSubject
                 // Místnost bez člověka (skryté číslo): Bára ví jen, že jí někdo psal.
                 'person' => $person === null ? null : [
                     'name' => $person->display_name,
+                    // Oslovení, které řemeslník řekl nebo potvrdil (#56): Bára jím zákazníka osloví, sama ho ze jména
+                    // neskládá. Dokud potvrzené není, klíč chybí.
+                    ...($person->vocative === null ? [] : ['vocative' => $person->vocative]),
                     'roles' => array_map(fn ($role) => $role->value, $target->roles),
                     'groups' => array_map(fn ($group) => $group->value, $target->groups),
                     'reply_mode' => $person->reply_mode->value,

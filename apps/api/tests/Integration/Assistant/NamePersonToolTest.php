@@ -65,6 +65,36 @@ it('přejmenuje člověka podle celého jména, uloží tvary od modelu a výsle
         ->and($person->name_forms['accusative'])->toBe('Dvořákovou');
 });
 
+it('uloží oslovení, které řekl řemeslník; bez pole ho nechá, prázdné nebo nové jméno ho zruší (#56)', function () {
+    $scene = Appointments::scene();
+    $id = People::create($scene->company, 'Jan Novák', '+420777555444');
+    $forms = ['short_name' => 'Novák', 'initial' => 'N', 'genitive' => 'Nováka', 'dative' => 'Novákovi', 'accusative' => 'Nováka', 'instrumental' => 'Novákem'];
+    $vocative = fn (): ?string => People::load($scene->company, $id)['person']->vocative;
+
+    $before = $vocative();
+    $set = namePersonCall($scene, ['name' => 'Jan Novák', ...$forms, 'vocative' => ' pane Nováku ']);
+    $saved = $vocative();
+    namePersonCall($scene, ['name' => 'Jan Novák', ...$forms]);
+    $kept = $vocative();
+    $tooLong = namePersonCall($scene, ['name' => 'Jan Novák', ...$forms, 'vocative' => str_repeat('a', 41)]);
+    $control = namePersonCall($scene, ['name' => 'Jan Novák', ...$forms, 'vocative' => "pane\nNováku"]);
+    $rejected = $vocative();
+    $cleared = namePersonCall($scene, ['name' => 'Jan Novák', ...$forms, 'vocative' => '']);
+    $afterClear = $vocative();
+    namePersonCall($scene, ['name' => 'Jan Novák', ...$forms, 'vocative' => 'pane Nováku']);
+    namePersonCall($scene, ['name' => 'Jan Novák', 'display_name' => 'Jan Dvořák', ...$forms]);
+
+    $renamed = $vocative();
+    namePersonCall($scene, ['name' => 'Jan Dvořák', 'display_name' => 'Jan Novák', ...$forms, 'vocative' => 'pane Nováku']);
+
+    expect([$before, $saved, $kept, $rejected, $renamed, $vocative()])->toBe([null, 'pane Nováku', 'pane Nováku', 'pane Nováku', null, 'pane Nováku'])
+        ->and($afterClear)->toBeNull()
+        ->and($set['text'])->toStartWith('Uloženo: Jan Novák → Jan Novák (krátce Novák, oslovení „pane Nováku“).')
+        ->and([$tooLong['error'], $control['error'], $cleared['error']])->toBe([true, true, false])
+        ->and($control['text'])->toContain('Neuloženo: Oslovení musí být krátké')
+        ->and($cleared['text'])->toStartWith('Uloženo: Jan Novák (krátce Novák, oslovení „pane Nováku“) → Jan Novák (krátce Novák).');
+});
+
 it('oprava bez nového jména jméno nechá', function () {
     $scene = Appointments::scene();
     $id = People::create($scene->company, 'Josef Malý', '+420777555444');

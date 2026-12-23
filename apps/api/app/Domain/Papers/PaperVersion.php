@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $title
  * @property list<array{id: string, type: string, slots: array<string, mixed>}> $content bloky ({@see PaperContent})
  * @property array<string, mixed> $parties firma a zákazník v okamžiku zápisu ({@see Parties}); osobní údaj, do logu nepatří
- * @property list<string> $signers hodnoty {@see PaperParty}
+ * @property list<string> $signers hodnoty {@see PaperContent::SIGNERS}
  * @property string $content_sha256 otisk celého snímku ({@see self::fingerprint()})
  * @property string $invocation_id příkaz, který verzi zapsal; autora z něj čte {@see InvocationAuthors}
  * @property CarbonImmutable $created_at

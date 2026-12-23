@@ -4,8 +4,8 @@ use App\Domain\Actions\Actor;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Actions\EditPaper;
+use App\Domain\Papers\Content\PaperContent;
 use App\Domain\Papers\Paper;
-use App\Domain\Papers\PaperParty;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -84,8 +84,8 @@ it('databáze zná stejné podepisující strany jako kód a odkaz na zakázku j
     $otherJob = Jobs::create($other, People::create($other, 'Petr Dvořák', '+420602555222'));
     $check = DB::scalar("select pg_get_constraintdef(oid) from pg_constraint where conname = 'paper_versions_signers_check'");
 
-    foreach (PaperParty::cases() as $party) {
-        expect($check)->toContain("\"{$party->value}\"");
+    foreach (PaperContent::SIGNERS as $party) {
+        expect($check)->toContain("\"{$party}\"");
     }
     expect(fn () => ($this->sql)("insert into papers (id, company_id, job_id, title) values (?, ?, ?, 'Dopis')", [(string) Str::uuid7(), $this->company->id, $otherJob]))
         ->toThrow(QueryException::class, 'foreign key');

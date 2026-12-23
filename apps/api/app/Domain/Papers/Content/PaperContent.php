@@ -5,7 +5,6 @@ namespace App\Domain\Papers\Content;
 use App\Domain\Actions\Rejection;
 use App\Domain\Files\StoredFiles;
 use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
-use App\Domain\Papers\PaperParty;
 use App\Domain\Papers\PaperVersion;
 use App\Support\Json\CanonicalJson;
 use Illuminate\Support\Str;
@@ -26,11 +25,14 @@ final readonly class PaperContent
 
     public const int MAX_PHOTOS = 30;
 
+    /** Strany, které můžou dokument podepsat: firma a zákazník. Podpis sám je #2289. */
+    public const array SIGNERS = ['company', 'customer'];
+
     public const string PHOTO_OF_OTHER_JOB = 'paper_photo_of_other_job';
 
     /**
      * @param  list<array{id: string, type: string, slots: array<string, mixed>}>  $blocks
-     * @param  list<string>  $signers  hodnoty {@see PaperParty} v pořadí výčtu
+     * @param  list<string>  $signers  hodnoty {@see self::SIGNERS} v tomto pořadí
      */
     private function __construct(public string $title, public array $blocks, public array $signers) {}
 
@@ -138,11 +140,10 @@ final readonly class PaperContent
      */
     private static function signers(array $signers): array
     {
-        $parties = array_map(fn (PaperParty $party): string => $party->value, PaperParty::cases());
-        if (array_filter($signers, fn (mixed $signer): bool => ! in_array($signer, $parties, true)) !== []) {
-            throw new Rejection('invalid_paper_signers', 'Dokument může podepsat jen: '.implode(', ', $parties).'.');
+        if (array_filter($signers, fn (mixed $signer): bool => ! in_array($signer, self::SIGNERS, true)) !== []) {
+            throw new Rejection('invalid_paper_signers', 'Dokument může podepsat jen: '.implode(', ', self::SIGNERS).'.');
         }
 
-        return array_values(array_intersect($parties, $signers));
+        return array_values(array_intersect(self::SIGNERS, $signers));
     }
 }

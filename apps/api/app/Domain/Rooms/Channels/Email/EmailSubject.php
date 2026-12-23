@@ -23,8 +23,8 @@ use Throwable;
  *
  * 1. předmět uložený u zprávy: další pokus odejde se stejným;
  * 2. šablona s vlastním předmětem ({@see TemplateSubjects}), bez modelu;
- * 3. odpověď na e-mail zákazníka: „Re: {jeho předmět}“ ({@see EmailThread::subject()}, #242), bez modelu, ať odpověď
- *    zůstane v jeho vlákně; věcný je tím, že ho napsal zákazník sám;
+ * 3. odpověď na e-mail zákazníka: „Re: {jeho předmět}“ ({@see EmailThread::subject()}, #242; zakladatel 23. 12. 2026:
+ *    „Ano, odpověď nese „Re: jeho předmět“ (Doporučeno)“), bez modelu, ať odpověď zůstane v jeho vlákně;
  * 4. shrnutí textu zprávy od modelu ({@see SubjectWriter}; ne v úsporném režimu), u každé zprávy znovu (zakladatel 14. 12.:
  *    „Vždy nový věcný předmět“), i u další zprávy v téže místnosti;
  * 5. bez modelu (zakladatel 14. 12.: „Zakázka, jinak název firmy“): název jediné otevřené zakázky příjemce

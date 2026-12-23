@@ -52,7 +52,7 @@ final readonly class EmailThread
             array_splice($ids, 1, 1);
         }
 
-        return ['In-Reply-To' => $this->messageId, 'References' => count($ids) === 2 && strlen(implode(' ', $ids)) > self::MAX_REFERENCES_LENGTH ? $this->messageId : implode(' ', $ids)];
+        return ['In-Reply-To' => $this->messageId, 'References' => implode(' ', $ids)];
     }
 
     /** Předmět odpovědi „Re: {předmět zákazníka}“; `null`, když zákazník předmět nenapsal. Druhé „Re:“ se nepřidává. */

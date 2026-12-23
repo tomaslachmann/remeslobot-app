@@ -73,12 +73,6 @@ final readonly class EmailInbox
         return $complete;
     }
 
-    /** Má zpráva zapsané, co e-mail nesl? Opakované doručení pak nic nepíše; zápis ztracený pádem doplní. */
-    private function recorded(string $companyId, string $messageId): bool
-    {
-        return CompanyContext::run($companyId, fn (): bool => RoomMessage::query()->whereKey($messageId)->whereNotNull('email_attachments')->exists());
-    }
-
     /** @return list<string> firmy, kterým e-mail patří, každá jednou */
     private function companies(InboundEmail $email): array
     {
@@ -112,15 +106,33 @@ final readonly class EmailInbox
         if ($received->messageId === null) {
             return true;
         }
-        if (! $this->recorded($companyId, $received->messageId)) {
-            $recorded = $this->actions->run(Actor::system($companyId), new RecordInboundEmail(
-                $received->messageId, $email->internetMessageId, $email->references, $email->subject, count($email->attachments),
-            ));
-            if (! $recorded->ok()) {
-                Log::error('Vlákno a přílohy příchozího e-mailu se u zprávy nezapsaly.', [...$trace, 'code' => $recorded->rejectionCode($recorded->outcome->value)]);
-            }
+        $message = CompanyContext::run($companyId, fn (): ?RoomMessage => RoomMessage::query()->whereKey($received->messageId)->first(['id', 'email_attachments', 'email_attachment_outcome']));
+        // Co zpráva zapsané má, opakované doručení nepíše znovu; zápis ztracený pádem doplní.
+        if ($message?->email_attachments === null) {
+            $this->record($companyId, $received->messageId, $email, null, $trace);
+        }
+        if ($email->attachments === [] || $message?->email_attachment_outcome !== null) {
+            return true;
+        }
+        $outcome = $this->attachments->store($companyId, $received->messageId, $email, $trace);
+        if ($outcome !== null) {
+            $this->record($companyId, $received->messageId, $email, $outcome, $trace);
         }
 
-        return $email->attachments === [] || $this->attachments->store($companyId, $received->messageId, $email, $trace);
+        return $outcome !== null;
+    }
+
+    /**
+     * @param  array{same_content: int, rejected: list<string>}|null  $outcome  výsledek uložení příloh, až je úplné
+     * @param  array<string, string>  $trace
+     */
+    private function record(string $companyId, string $messageId, InboundEmail $email, ?array $outcome, array $trace): void
+    {
+        $recorded = $this->actions->run(Actor::system($companyId), new RecordInboundEmail(
+            $messageId, $email->internetMessageId, $email->references, $email->subject, count($email->attachments), $outcome,
+        ));
+        if (! $recorded->ok()) {
+            Log::error('Vlákno a přílohy příchozího e-mailu se u zprávy nezapsaly.', [...$trace, 'code' => $recorded->rejectionCode($recorded->outcome->value)]);
+        }
     }
 }

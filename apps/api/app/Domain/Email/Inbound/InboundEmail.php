@@ -28,7 +28,7 @@ final readonly class InboundEmail
     /** Délka sloupce `room_messages.provider_message_id`. */
     private const int MAX_MESSAGE_ID = 255;
 
-    /** Nejvíc identifikátorů v `References`; z delšího řetězu zůstanou poslední. */
+    /** Nejvíc identifikátorů v `References`; z delšího řetězu zůstane první zpráva vlákna a poslední (RFC 5322, §3.6.4). */
     private const int MAX_REFERENCES = 20;
 
     /** Tvar identifikátoru zprávy `<…>`: uvnitř jen tisknutelné ASCII bez mezer a lomených závorek (RFC 5322, §3.6.4). */
@@ -85,7 +85,8 @@ final readonly class InboundEmail
         $this->body = $body === '' && $attachments !== [] ? self::ATTACHMENT_ONLY : $body;
         // Celá hlavička musí být jeden identifikátor: hodnota, za kterou odesílatel něco přidal, se nebere vůbec.
         $this->internetMessageId = preg_match(self::MESSAGE_ID_SHAPE, trim($internetMessageId)) === 1 ? trim($internetMessageId) : null;
-        $this->references = implode(' ', array_slice(self::messageIds($references), -self::MAX_REFERENCES));
+        $ids = self::messageIds($references);
+        $this->references = implode(' ', count($ids) > self::MAX_REFERENCES ? [$ids[0], ...array_slice($ids, 1 - self::MAX_REFERENCES)] : $ids);
     }
 
     /**

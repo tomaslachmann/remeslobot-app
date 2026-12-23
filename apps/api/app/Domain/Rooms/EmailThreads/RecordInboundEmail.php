@@ -13,9 +13,9 @@ use App\Domain\Rooms\RoomMessage;
 
 /**
  * Co nesl příchozí e-mail vedle textu, zapsané u zprávy zákazníka (#242): vlákno (identifikátor e-mailu a starší
- * zprávy vlákna), předmět a kolik příloh poslal. Zapisuje příjem e-mailu hned po uložení zprávy; platí první zapsané,
- * opakované doručení nic nemění. Podoba zprávy v kanálu, verze zprávy se nemění. Vlákno čte {@see EmailThread};
- * z počtu poslaných příloh a příloh u zprávy tah pozná, že některá přijatá nebyla.
+ * zprávy vlákna), předmět a kolik příloh poslal; po uložení příloh k tomu, jak dopadly. Zapisuje příjem e-mailu; platí
+ * první zapsané, opakované doručení nic nemění. Podoba zprávy v kanálu, verze zprávy se nemění. Vlákno čte {@see EmailThread};
+ * z počtu poslaných příloh a výsledku jejich uložení tah ví, co se s přílohami stalo.
  */
 final readonly class RecordInboundEmail implements Action, ConcernsCustomer, ConfirmUntilGranted, WithoutArea
 {
@@ -27,8 +27,9 @@ final readonly class RecordInboundEmail implements Action, ConcernsCustomer, Con
      * @param  string  $references  identifikátory starších zpráv vlákna oddělené mezerou
      * @param  string  $subject  předmět, jak ho napsal zákazník; prázdný se neuloží
      * @param  int  $attachments  kolik příloh e-mail nesl
+     * @param  array{same_content: int, rejected: list<string>}|null  $outcome  jak dopadlo uložení příloh; `null`, dokud neskončilo
      */
-    public function __construct(public string $messageId, public ?string $internetMessageId, public string $references, public string $subject, public int $attachments) {}
+    public function __construct(public string $messageId, public ?string $internetMessageId, public string $references, public string $subject, public int $attachments, public ?array $outcome = null) {}
 
     /** Zákazník místnosti zprávy: pod stropem neprojde krok nad zprávou jiného zákazníka. */
     public function customerId(): ?string
@@ -46,8 +47,12 @@ final readonly class RecordInboundEmail implements Action, ConcernsCustomer, Con
                 'email_references' => $this->internetMessageId === null || $this->references === '' ? null : $this->references,
                 'email_attachments' => max(0, $this->attachments),
                 'subject' => $subject === '' ? null : mb_substr($subject, 0, self::MAX_SUBJECT),
-            ])->save();
+            ]);
         }
+        if ($this->outcome !== null && $message->email_attachment_outcome === null) {
+            $message->email_attachment_outcome = $this->outcome;
+        }
+        $message->save();
 
         return ['recorded' => true];
     }

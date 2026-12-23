@@ -44,7 +44,9 @@ use Tests\Support\Outbound;
  * | e-mail jen s fotkou | zpráva „[E-mail bez textu, jen s přílohou.]“ s přílohou |
  * | příloha po příjmu | čeká na kontrolu virů, nikdo ji nepřečte; čistá jde číst, zavirovaná nikdy |
  * | příloha od neověřeného odesílatele | stejná cesta: zpráva v místnosti bez člověka, soubor čeká na kontrolu |
- * | nepovolený typ přílohy | vynechá se, zpráva zůstane, v logu jen kód; tah dostane fakt „poslal 3, přijaly se 2“ |
+ * | nepovolený typ přílohy | vynechá se, zpráva zůstane, v logu jen kód; tah dostane fakt s počty a kódem důvodu |
+ * | dvě stejné přílohy | jedna příloha; fakt „stejný obsah“, ne odmítnutí |
+ * | přílohy čekají na konec údržby | fakt „ještě se zpracovává“, po opakování „uloženo“ |
  * | víc než 10 příloh | prvních 10, v logu varování |
  * | opakovaný webhook | žádná druhá příloha, soubor ani záznam příkazu |
  * | opakované doručení zprávy, které část příloh chybí | chybějící se doplní, uložené se znovu neukládají |
@@ -350,6 +352,8 @@ it('opakované doručení doplní přílohy, které zprávě chybí, a uložené
     threadEmail($this, [$this->company], ['message_id' => 'm-1', 'attachments' => threadPhotos('první')])->assertNoContent();
     $first = threadAttachments($this->company);
     $writes = threadWrites($this->company);
+    // Pád uprostřed ukládání: první příloha u zprávy je, výsledek uložení ještě ne.
+    DB::connection('pgsql_owner')->table('room_messages')->update(['email_attachment_outcome' => null]);
 
     threadEmail($this, [$this->company], ['message_id' => 'm-1', 'attachments' => threadPhotos('první', 'druhá', 'třetí')])->assertNoContent();
     $after = threadAttachments($this->company);
@@ -382,27 +386,53 @@ it('dlouhé vlákno: References se zkrátí na první zprávu vlákna a posledn�
     [$email] = threadReply($this->company, $input);
     $references = explode(' ', $email->headers['References']);
 
-    expect(explode(' ', $input->email_references))->toBe(array_slice($ids, -20))
+    expect(explode(' ', $input->email_references))->toBe([$ids[0], ...array_slice($ids, -19)])
         ->and(strlen($email->headers['References']))->toBeLessThanOrEqual(EmailThread::MAX_REFERENCES_LENGTH)
-        ->and($references[0])->toBe($ids[10])
+        ->and($references[0])->toBe($ids[0])
         ->and(array_slice($references, 1))->toBe([...array_slice($ids, -(count($references) - 2)), '<a1@posta.example>'])
         ->and(count($references))->toBeGreaterThan(10)
         ->and($email->headers['In-Reply-To'])->toBe('<a1@posta.example>');
 });
 
-it('tah dostane jako fakt, kolik příloh zákazník poslal a kolik se přijalo; zpráva bez příloh fakt nemá', function () {
-    threadEmail($this, [$this->company], ['attachments' => [base64_encode('MZ spustitelný soubor'), ...threadPhotos('první', 'druhá')]])->assertNoContent();
-    threadEmail($this, [$this->company], ['text' => 'A ještě jedna věc.'])->assertNoContent();
-    $messages = threadMessages($this->company);
-    array_map(fn (object $message) => app(Inbox::class)->screen($this->company->id, $message->id), $messages);
+/** @return list<array<string, mixed>> fakta o přílohách v obalech vstupů tahu místnosti, zpráva bez příloh `[]` */
+function threadFacts(Company $company): array
+{
+    $messages = threadMessages($company);
+    array_map(fn (object $message) => app(Inbox::class)->screen($company->id, $message->id), $messages);
 
-    $envelopes = CompanyContext::run($this->company->id, fn () => array_map(
-        fn (TurnInput $input) => array_intersect_key($input->envelope(Timezone::fromName('Europe/Prague')), ['attachments' => true, 'source' => true]),
+    return CompanyContext::run($company->id, fn () => array_map(
+        fn (TurnInput $input) => $input->envelope(Timezone::fromName('Europe/Prague'))['attachments'] ?? [],
         app(RoomTurnSubject::class)->inputs($messages[0]->room_id, ['email'], null)->items,
     ));
+}
 
-    expect($envelopes)->toBe([
-        ['attachments' => ['sent' => 3, 'accepted' => 2], 'source' => 'email'],
-        ['source' => 'email'],
+it('tah dostane jako fakt, kolik příloh zákazník poslal, kolik se přijalo a proč která ne; zpráva bez příloh fakt nemá', function () {
+    $attachments = [base64_encode('MZ spustitelný soubor'), ...threadPhotos(...array_map(fn (int $i) => "fotka {$i}", range(1, 11)))];
+    threadEmail($this, [$this->company], ['attachments' => $attachments])->assertNoContent();
+    threadEmail($this, [$this->company], ['text' => 'A ještě jedna věc.'])->assertNoContent();
+
+    expect(threadFacts($this->company))->toBe([
+        ['sent' => 12, 'status' => 'stored', 'accepted' => 9, 'same_content' => 0, 'rejected' => ['over_attachment_limit', 'over_attachment_limit', 'invalid_file_content']],
+        [],
     ]);
+});
+
+it('dvě stejné fotky v jednom e-mailu jsou jedna příloha a fakt to říká, ne že jedna nedorazila', function () {
+    threadEmail($this, [$this->company], ['attachments' => threadPhotos('koupelna', 'koupelna', 'kuchyň')])->assertNoContent();
+
+    expect(threadAttachments($this->company))->toHaveCount(2)
+        ->and(threadFacts($this->company))->toBe([['sent' => 3, 'status' => 'stored', 'accepted' => 2, 'same_content' => 1, 'rejected' => []]]);
+});
+
+it('během údržby fakt říká, že se přílohy ještě zpracovávají, a po opakovaném doručení, že se přijaly', function () {
+    $email = ['message_id' => 'm-1', 'attachments' => threadPhotos('koupelna')];
+    config(['files.maintenance.enabled' => true, 'files.maintenance.start' => '10:00', 'files.maintenance.minutes' => 30, 'files.maintenance.timezone' => 'Europe/Prague']);
+    threadEmail($this, [$this->company], $email)->assertStatus(503);
+    $during = threadFacts($this->company);
+
+    config(['files.maintenance.enabled' => false]);
+    threadEmail($this, [$this->company], $email)->assertNoContent();
+
+    expect($during)->toBe([['sent' => 1, 'status' => 'processing']])
+        ->and(threadFacts($this->company))->toBe([['sent' => 1, 'status' => 'stored', 'accepted' => 1, 'same_content' => 0, 'rejected' => []]]);
 });

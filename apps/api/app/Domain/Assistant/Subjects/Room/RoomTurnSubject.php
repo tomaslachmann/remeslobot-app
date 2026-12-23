@@ -20,7 +20,6 @@ use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Company\Profile\TradesmanProfile;
-use App\Domain\Files\StoredFiles;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -111,30 +110,36 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
         $runningOrigin = $resume && $room->id !== $origin ? $origin : null;
 
         $messages = self::screened($this->timeline->turnInbound($room->id, $sources, $afterId, $untilId, self::INPUT_LIMIT, $runningOrigin));
-        $withAttachments = array_values(array_filter($messages, fn (RoomMessage $message): bool => (int) $message->email_attachments > 0));
-        $attached = $withAttachments === [] ? [] : StoredFiles::attachedTo(array_map(fn (RoomMessage $message): string => $message->id, $withAttachments));
 
         return new TurnInputs(array_map(
             fn (RoomMessage $message) => new TurnInput(
                 $message->id, $message->channel, $message->body, HistoryEnvelope::time($message->created_at),
-                quarantine: $message->extraction(), facts: self::attachmentFacts($message, count($attached[$message->id] ?? [])),
+                quarantine: $message->extraction(), facts: self::attachmentFacts($message),
             ),
             $messages,
         ), $room->person_id);
     }
 
     /**
-     * Fakta o přílohách e-mailu pro model (#242): kolik jich zákazník poslal a kolik se přijalo. Rozdíl jsou přílohy,
-     * které úložiště nevzalo (nepovolený typ, příliš velká, nad počet); co s tím, ví model, ne kód. Zpráva bez příloh
-     * a zpráva z jiného kanálu fakta nemá.
+     * Fakta o přílohách e-mailu pro model (#242): kolik jich zákazník poslal a co se s nimi stalo. Dokud ukládání
+     * neskončilo (údržba, opakované doručení), fakt říká jen to; po něm kolik se přijalo, kolik mělo stejný obsah jako
+     * jiná a kódy důvodů nepřijatých. Co s tím, ví model, ne kód. Zpráva bez příloh a z jiného kanálu fakta nemá.
      *
      * @return array<string, mixed>
      */
-    private static function attachmentFacts(RoomMessage $message, int $accepted): array
+    private static function attachmentFacts(RoomMessage $message): array
     {
         $sent = (int) $message->email_attachments;
+        $outcome = $message->email_attachment_outcome;
+        if ($sent === 0 || $outcome === null) {
+            return $sent === 0 ? [] : ['attachments' => ['sent' => $sent, 'status' => 'processing']];
+        }
 
-        return $sent === 0 ? [] : ['attachments' => ['sent' => $sent, 'accepted' => min($accepted, $sent)]];
+        return ['attachments' => [
+            'sent' => $sent, 'status' => 'stored',
+            'accepted' => $sent - $outcome['same_content'] - count($outcome['rejected']),
+            'same_content' => $outcome['same_content'], 'rejected' => $outcome['rejected'],
+        ]];
     }
 
     /**

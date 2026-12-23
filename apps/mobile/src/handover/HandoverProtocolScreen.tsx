@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { drawerTexts } from '@/drawer/drawerTexts';
 import { DrawerPage } from '@/drawer/page/DrawerPage';
+import type { RecordOrigin } from '@/drawer/records/row/recordOrigin';
 import { useRecordExits, type RecordBack } from '@/drawer/records/detail/useRecordExits';
 import { jobsSection } from '@/drawer/sections/jobs/jobsSection';
 import { ReadStatus } from '@/drawer/status/DrawerStatus';
@@ -25,14 +26,14 @@ import { useHandoverProtocol, type HandoverProtocolState } from './useHandoverPr
 
 /**
  * Předávací protokol `protocolId` firmy `companyId` s podpisem zákazníka prstem (#280, UC-8). Řemeslník protokol
- * otevře a podá telefon zákazníkovi; po uložení podpisu je protokol neměnný a zakázka dokončená. Zpět vede na
- * zakázku protokolu: je-li pod obrazovkou, zásobník se k ní vrátí, jinak (odkaz zvenku) ji nahradí. Dokud protokol
+ * otevře a podá telefon zákazníkovi; po uložení podpisu je protokol neměnný a zakázka dokončená. Zpět vede tam,
+ * odkud se přišlo: s `origin` (karta v rozhovoru) o krok zpátky, jinak na zakázku protokolu: je-li pod obrazovkou, zásobník se k ní vrátí, jinak (odkaz zvenku) ji nahradí. Dokud protokol
  * nepřišel, vede zpět do přihrádky Zakázky.
  *
  * U nepodepsaného protokolu je vypnuté systémové gesto zpět: iOS 26 ho bere z celé plochy obrazovky, takže by tah
  * podpisu doprava obrazovku zavřel. S neuloženým podpisem nebo výhradou se odchod nejdřív zeptá.
  */
-export function HandoverProtocolScreen({ companyId, protocolId }: { companyId: string; protocolId: string }) {
+export function HandoverProtocolScreen({ companyId, protocolId, origin }: { companyId: string; protocolId: string; origin?: RecordOrigin | undefined }) {
   const state = useHandoverProtocol(companyId, protocolId);
   const router = useRouter();
   const once = useLeaveOnce();
@@ -43,9 +44,14 @@ export function HandoverProtocolScreen({ companyId, protocolId }: { companyId: s
   const unsaved = open && (state.note.trim() !== '' || hasInk(state.signature));
   const leaving = useUnsavedSignature(unsaved);
   const toJob = (job: string) => () => router.dismissTo({ pathname: '/(app)/companies/[company]/drawer/jobs/[job]', params: { company: companyId, job } });
+  // Zastavený odchod není odchod: kdo zůstane, musí moct pilulku ťuknout znovu.
+  const leaveBy = (leave: () => void) => (unsaved ? leave : once(leave));
   const back: RecordBack =
-    // Zastavený odchod není odchod: kdo zůstane, musí moct pilulku ťuknout znovu.
-    jobId === undefined ? toJobs : { ...texts.backToJob, onPress: unsaved ? toJob(jobId) : once(toJob(jobId)) };
+    origin !== undefined
+      ? { ...drawerTexts.records.backFrom[origin], onPress: leaveBy(() => router.back()) }
+      : jobId === undefined
+        ? toJobs
+        : { ...texts.backToJob, onPress: leaveBy(toJob(jobId)) };
 
   return (
     <>
@@ -69,7 +75,7 @@ type ViewProps = {
  * patří. U nepodepsaného protokolu drží dole na palec plocha podpisu, „Smazat podpis“ a „Uložit podpis“; plocha je
  * mimo posuvný obsah, ať posouvání nepřeruší tah. Bez čáry na ploše, bez připojení a během ukládání uložit nejde.
  * Výhradu, kterou má zákazník při podpisu, připíše pod výhrady v protokolu; dokud se píše, je dole místo podpisu jen
- * „Hotovo“, ať pole nad klávesnicí zůstane vidět. Podepsaný protokol se jen čte a dole je cesta zpět na zakázku.
+ * „Hotovo“, ať pole nad klávesnicí zůstane vidět. Podepsaný protokol se jen čte a dole je cesta zpět.
  */
 export function HandoverProtocolView({ state, year, back }: ViewProps) {
   const { data: protocol, loading, failure, retry, retryable } = state.read;

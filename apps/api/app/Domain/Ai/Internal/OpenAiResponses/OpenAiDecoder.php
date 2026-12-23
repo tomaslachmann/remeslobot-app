@@ -23,6 +23,9 @@ use stdClass;
  */
 final class OpenAiDecoder implements Decoder
 {
+    /** Kódy chyby (`code`), po kterých totéž volání později projít může: výpadek, ne odmítnutý request (#83). */
+    private const array OUTAGES = ['server_error', 'rate_limit_exceeded'];
+
     /** Důvody neúplné odpovědi (`incomplete_details.reason`) => doménové. */
     private const array INCOMPLETE = [
         'max_output_tokens' => StopReason::MaxTokens,
@@ -54,7 +57,7 @@ final class OpenAiDecoder implements Decoder
             'response.created', 'response.in_progress' => $this->observeUsage(JsonFields::object($data, 'response')),
             'response.completed', 'response.incomplete' => $this->finished(JsonFields::object($data, 'response')),
             'response.failed' => $this->failed(JsonFields::object($data, 'response')),
-            'error' => throw ModelFailed::because(JsonFields::string($data, 'message')),
+            'error' => throw self::failure($data),
             // created, in_progress, content_part, *.done a události, které API přidá později
             default => null,
         };
@@ -111,7 +114,15 @@ final class OpenAiDecoder implements Decoder
     {
         $this->observeUsage($response);
 
-        throw ModelFailed::because(JsonFields::string(JsonFields::object($response, 'error'), 'message'));
+        throw self::failure(JsonFields::object($response, 'error'));
+    }
+
+    /** Chyba ohlášená uvnitř streamu; chyba serveru a limit poskytovatele jsou výpadek (#83), totéž volání později projít může. */
+    private static function failure(stdClass $error): ModelFailed
+    {
+        $message = JsonFields::string($error, 'message');
+
+        return in_array(JsonFields::optionalString($error, 'code'), self::OUTAGES, true) ? ModelFailed::unavailable($message) : ModelFailed::because($message);
     }
 
     private function observeUsage(stdClass $response): void

@@ -32,7 +32,11 @@ function dayWord(date: string, today: string | null): string {
  */
 export function mutedNote(quotedAt: string | null, today: string | null): readonly string[] {
   if (quotedAt === null) return [texts.muted.unanswered];
-  const year = calendarDay(today ?? dateOf(quotedAt)).year;
 
-  return [texts.muted.quoted(dayOf(quotedAt, year)), texts.muted.unanswered];
+  return [texts.muted.quoted(quotedDay(quotedAt, today)), texts.muted.unanswered];
+}
+
+/** Den odeslání nabídky v čase firmy, z jiného roku, než je dnešek firmy, i s rokem. */
+export function quotedDay(quotedAt: string, today: string | null): string {
+  return dayOf(quotedAt, calendarDay(today ?? dateOf(quotedAt)).year);
 }

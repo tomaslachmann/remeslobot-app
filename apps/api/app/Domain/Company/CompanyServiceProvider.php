@@ -23,6 +23,8 @@ use App\Domain\Company\Members\CompanyActiveMembers;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Persona\CompanyAssistantPersonas;
 use App\Domain\Company\Phone\CompanyPhoneRegion;
+use App\Domain\Company\ReducedMode\Reasons\AccountDeletion\AccountDeletionReason;
+use App\Domain\Company\ReducedMode\Reasons\AccountDeletion\SwitchForAccountDeletion;
 use App\Domain\Company\ReducedMode\Reasons\HardCap\HardCapReason;
 use App\Domain\Company\ReducedMode\Reasons\PaymentFailed\PaymentFailedReason;
 use App\Domain\Company\ReducedMode\Reasons\TrialEnd\TrialEndReason;
@@ -30,7 +32,9 @@ use App\Domain\Company\ReducedMode\ReducedModeReasons;
 use App\Domain\Company\ReducedMode\ReducedModeReturnCommand;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\People\Identifiers\Phone\PhoneRegion;
+use App\Domain\Users\Deletion\AccountDeletionChanged;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -47,7 +51,7 @@ final class CompanyServiceProvider extends ServiceProvider
         $this->app->bind(AssistantPersonas::class, CompanyAssistantPersonas::class);
         $this->app->bind(ActiveMembers::class, CompanyActiveMembers::class);
 
-        $this->app->tag([TrialEndReason::class, HardCapReason::class, PaymentFailedReason::class], self::REDUCED_MODE_REASONS);
+        $this->app->tag([TrialEndReason::class, HardCapReason::class, PaymentFailedReason::class, AccountDeletionReason::class], self::REDUCED_MODE_REASONS);
         ReducedModeReasons::bind($this->app, self::REDUCED_MODE_REASONS);
 
         $this->app->tag([CompanyCreated::class, CompanyRenamed::class, MemberAdded::class, MemberAccepted::class, PhoneRegionChanged::class, CompanyDetailsConfirmed::class, TradeAndRegionChanged::class, AssistantPairChosen::class, HomeBaseChanged::class, TradesmanAddressChanged::class, MemberSalutationChanged::class, ReducedModeSwitched::class, BankAccountAdded::class, BankAccountRemoved::class, DefaultBankAccountChanged::class, PriceBasisChanged::class], EventsServiceProvider::TYPES);
@@ -55,6 +59,8 @@ final class CompanyServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Účet je uživatele, ne firmy, proto mimo log událostí (#323).
+        Event::listen(AccountDeletionChanged::class, SwitchForAccountDeletion::class);
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             // Každou hodinu: firma se vrátí nejvýš hodinu po půlnoci prvního dne měsíce ve svém pásmu.
             $schedule->command(ReducedModeReturnCommand::class)->hourly()->onOneServer()->withoutOverlapping(10);

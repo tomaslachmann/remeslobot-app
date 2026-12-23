@@ -9,7 +9,9 @@ use App\Domain\Drawer\Sections\StepLog\StepLog;
 use App\Domain\Steps\Undo\StepUndos;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
+use App\Http\Requests\Drawer\DrawerDaysRequest;
 use App\Http\Requests\Drawer\DrawerStepsRequest;
+use App\Http\Resources\Drawer\DrawerSilentDaysResource;
 use App\Http\Resources\Drawer\DrawerStepPageResource;
 use App\Http\Resources\Drawer\DrawerStepResource;
 use App\Http\Responses\ActionFailure;
@@ -18,7 +20,7 @@ use App\Support\Tenancy\UserContext;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-/** Přihrádka Co udělala Bára (#291): deník kroků parťáka a vrácení kroku (#1549). */
+/** Přihrádka Co udělala Bára (#291): deník kroků parťáka, vrácení kroku (#1549) a mlčení složené za den (#197). */
 final class DrawerStepsController extends Controller
 {
     public function __construct(private readonly StepLog $log) {}
@@ -40,6 +42,23 @@ final class DrawerStepsController extends Controller
     public function index(DrawerStepsRequest $request): DrawerStepPageResource
     {
         return new DrawerStepPageResource($this->log->page($request->stepKind(), $request->limit(), $request->cursor()));
+    }
+
+    /**
+     * Dny, kdy Bára zvažovala, po stránkách, od nejnovějšího: mlčení složené za den.
+     *
+     * Číst je mohou všichni aktivní členové firmy.
+     *
+     * Bára přemýšlí i sama od sebe a většinou mlčí. Každý den, kdy aspoň jednou zvažovala, je jeden řádek: kolikrát
+     * zvažovala (`considered`) a kolikrát z toho mlčela nebo si věc odložila (`silent`); rozbalí se na jednotlivá
+     * rozhodnutí `silent` a `revisit` s tím, nad kým zvažovala, důvodem ze stálého výčtu, poznámkou a časem, kdy se
+     * podívá znovu. Den bez zvažování tu není. Když zvažování skončilo krokem, je ten krok ve výpisu deníku a nese
+     * `thinking`. Mlčení nemá místo v rozhovoru, takže ho na rozdíl od kroků vidí každý člen stejně. Další stránku
+     * načte `cursor` z `next_cursor` (den, před kterým se pokračuje); `null` znamená poslední stránku.
+     */
+    public function silence(DrawerDaysRequest $request): DrawerSilentDaysResource
+    {
+        return new DrawerSilentDaysResource($this->log->silence($request->limit(), $request->cursor()));
     }
 
     /**

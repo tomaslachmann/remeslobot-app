@@ -13,8 +13,9 @@ use Carbon\CarbonImmutable;
 
 /**
  * Postřeh „co jsem nabídla a odmítl jsi“ (#1215, smyčka učení #1207 zdroj 5): karta „Mám si to pamatovat?“, na kterou
- * řemeslník odpověděl „Ne“. Řádek nese větu, co se měla změnit (slova Báry), druh dohody a typy rozsahů, které byly na
- * výběr; kartu pozná podle odkazu. Sleduje se měsíc ({@see Declined::MONTHS}), ne jen období složky: tak dlouho se
+ * řemeslník odpověděl „Ne“, a zamítnutá karta dohody, kterou Bára nabídla s důkazem (#264; {@see Declined::offered()}).
+ * Řádek nese slova nabídky (větu, co se měla změnit, nebo text karty dohody), druh dohody a typy rozsahů, které byly
+ * na výběr; kartu pozná podle odkazu. Sleduje se měsíc ({@see Declined::MONTHS}), ne jen období složky: tak dlouho se
  * odmítnutá nabídka neopakuje. U druhu s pevným cílem to hlídá i kód ({@see Declined::refusing()}), u volné dohody to
  * pozná jen model, který tyhle řádky vidí. Karty jen ve složce, kterou se týkají (firma všechny). Text se nečte.
  *
@@ -45,16 +46,15 @@ final readonly class DeclinedOffers implements ObservationSource
     /** @return Observation */
     private function row(Proposal $card, CarbonImmutable $month, Timezone $timezone): array
     {
-        $scopes = is_array($card->payload['scopes'] ?? null) ? $card->payload['scopes'] : [];
-        $change = $card->payload['change'] ?? null;
+        $offered = Declined::offered($card);
 
         /** @var Observation $row */
         $row = [
             'at' => IsoTimeRange::instantIn($card->settled_at ?? $month, $timezone),
             'ref' => SettledCards::ref($card),
-            ...Dossier::shortened('change', is_string($change) ? $change : null),
-            'rule_kind' => $card->payload['rule_kind'] ?? null,
-            'scopes' => array_values(array_filter(array_map(fn (mixed $scope) => is_array($scope) ? $scope['scope_type'] ?? null : null, $scopes))),
+            ...Dossier::shortened('change', $offered['words']),
+            'rule_kind' => $offered['rule_kind'],
+            'scopes' => array_values(array_filter(array_map(fn (array $scope) => $scope['scope_type'] ?? null, $offered['scopes']))),
             'result' => 'declined',
         ];
 

@@ -65,17 +65,35 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
      */
     public static function consent(Actor $actor, Proposal $proposal): ?array
     {
+        $consent = self::onConsent($proposal);
+        if ($consent === null) {
+            return null;
+        }
+        $policy = app(RiskPolicy::class);
+
+        return array_all($consent['actions'], fn (Action $action) => $policy->decideAction($actor, $action)->granted)
+            ? ['answer' => $consent['answer'], 'replaces_signature' => array_any($consent['actions'], fn (Action $action) => $action instanceof GrantReplacesSignature)]
+            : null;
+    }
+
+    /**
+     * Souhlas, který karta `$proposal` nabízí, a akce, které by po něm provedla a o kterých rozhoduje dohoda; `null`,
+     * když karta takový souhlas nemá. Čte to i řada schválení v oblasti (#264), ať „o jakou oblast na kartě jde“ má
+     * jedno pravidlo.
+     *
+     * @return array{answer: array<string, mixed>, actions: non-empty-list<Action>}|null
+     *
+     * @throws Rejection
+     */
+    public static function onConsent(Proposal $proposal): ?array
+    {
         $type = app(ProposalTypes::class)->get($proposal->type);
         foreach ($type->answerOptions($proposal)->choices as $choice) {
             $accepted = $type->answer($proposal, $choice);
             // Dohoda dává jen souhlas: závazná odpověď karty, ne jiná možnost, která k příkazu vede taky.
             $actions = $accepted->binding ? self::grantedActions($proposal, $accepted->value) : [];
             if ($actions !== []) {
-                $policy = app(RiskPolicy::class);
-
-                return array_all($actions, fn (Action $action) => $policy->decideAction($actor, $action)->granted)
-                    ? ['answer' => $choice, 'replaces_signature' => array_any($actions, fn (Action $action) => $action instanceof GrantReplacesSignature)]
-                    : null;
+                return ['answer' => $choice, 'actions' => $actions];
             }
         }
 

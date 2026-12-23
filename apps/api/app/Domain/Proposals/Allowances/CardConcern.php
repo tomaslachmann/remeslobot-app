@@ -46,7 +46,17 @@ final readonly class CardConcern
 
             return $offered === null ? null : new self($offered['area'], $offered['topic'], $offered['action'] === null ? [] : [$offered['action']]);
         }
-        $actions = self::actionsOf($command, $call);
+
+        return self::ofActions(self::actionsOf($command, $call));
+    }
+
+    /**
+     * Oblast a zákazníci akcí, o kterých rozhoduje dohoda; `null` bez akcí a u akcí víc oblastí nebo bez oblasti.
+     *
+     * @param  list<Action>  $actions
+     */
+    public static function ofActions(array $actions): ?self
+    {
         $areas = array_unique(array_map(fn (Action $action): ?string => app(ActionAreas::class)->of($action::class)?->name(), $actions));
         $area = count($areas) === 1 ? reset($areas) : null;
 

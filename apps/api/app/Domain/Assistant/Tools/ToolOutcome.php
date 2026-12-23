@@ -108,8 +108,8 @@ final readonly class ToolOutcome
         public ?string $conversationNote = null,
         /**
          * Do paměti nástrojů ({@see ToolMemory}) se uloží a v dalším tahu přehraje jen vstup volání se značkou, výsledek
-         * ne (#1663): součty peněz (mezi zprávami může přijít platba; `get_total`) nebo cizí text podezřelý,
-         * neověřený či delší, než paměť přehraje (`read_file`, #2284). Říká to nástroj u každého výsledku zvlášť
+         * ne (#1663): součty peněz (mezi zprávami může přijít platba; `get_total`) nebo cizí text delší,
+         * než paměť přehraje (`read_file`, #2284). Říká to nástroj u každého výsledku zvlášť
          * ({@see inputOnly()}); jádro se podle jména nástroje nevětví.
          */
         public bool $replaysInputOnly = false,

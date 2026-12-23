@@ -246,7 +246,7 @@ final readonly class Files
 
     /**
      * Text dokumentu pro model (#2284): cizí obsah, který volající předá jen jako data po karanténě (#105). Čte se až na
-     * vyžádání a nikam se neukládá. Za člena firmy, sám nebo přes parťáka.
+     * vyžádání a tady se neukládá. Za člena firmy, sám nebo přes parťáka.
      *
      * @return FileText|null `null`, když z typu souboru text číst neumíme (obrázek, zvuk)
      */

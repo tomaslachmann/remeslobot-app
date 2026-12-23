@@ -2,6 +2,7 @@
 
 namespace App\Domain\Files\Reading;
 
+use App\Support\Text\Shortened;
 use RuntimeException;
 
 /**
@@ -10,7 +11,7 @@ use RuntimeException;
  */
 final class ReaderProcess
 {
-    /** Nejdelší čtení jednoho souboru (s): po dobu čtení čeká tah řemeslníka. */
+    /** Nejdelší čtení jednoho souboru (s): čeká na něj tah řemeslníka. Stejně času procesoru, ať nástroj neběží dál, když worker zemře. */
     private const int TIMEOUT = 30;
 
     /** Nejvíc paměti jednoho čtení: u pandocu halda, u ostatních nástrojů adresní prostor. */
@@ -37,7 +38,13 @@ final class ReaderProcess
             self::PANDOC_ADDRESS_SPACE,
         );
 
-        return $text === null ? null : preg_replace(['/(?<=\S) {2,}/', '/-{4,}/'], [' ', '---'], $text);
+        if ($text === null) {
+            return null;
+        }
+        $squeezed = mb_scrub((string) preg_replace(['/(?<=\S) {2,}/', '/-{4,}/'], [' ', '---'], $text), 'UTF-8');
+
+        // Useknutý výstup, ze kterého po zrušení výplně zbylo málo textu, by vypadal jako celý soubor.
+        return strlen($text) > self::OUTPUT_BYTES && Shortened::to($squeezed, FileText::MAX_CHARS) === $squeezed ? null : $squeezed;
     }
 
     /**
@@ -51,7 +58,7 @@ final class ReaderProcess
     {
         $process = proc_open([
             'env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'LANG=C.UTF-8', 'HOME=/nonexistent',
-            'prlimit', '--as='.$addressSpace, '--', ...$command,
+            'prlimit', '--as='.$addressSpace, '--cpu='.self::TIMEOUT, '--', ...$command,
         ], [['file', '/dev/null', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']], $pipes);
         if ($process === false) {
             throw new RuntimeException('Nástroj '.$command[0].' nejde spustit.');
@@ -95,7 +102,8 @@ final class ReaderProcess
             }
             $ready = [$pipe];
             $none = null;
-            if (stream_select($ready, $none, $none, (int) $left, (int) (fmod($left, 1) * 1_000_000)) > 0) {
+            // Signál workeru čekání přeruší s varováním; smyčka pak čeká dál.
+            if (@stream_select($ready, $none, $none, (int) $left, (int) (fmod($left, 1) * 1_000_000)) > 0) {
                 $output .= (string) fread($pipe, 65_536);
             }
         }

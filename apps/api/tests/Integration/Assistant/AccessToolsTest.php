@@ -215,7 +215,7 @@ it('„kontakty ti nedám“: smažou se jen otisky z telefonu, ruční označen
     expect($error)->toBeFalse()
         ->and($said)->toStartWith(sprintf(RevokeAccessTool::REVOKED, 'ke kontaktům', ' a otisky čísel z jeho kontaktů jsou smazané; co ti sám řekl o soukromých číslech, platí dál'))
         ->and(ManualPrivateMarks::left($this->company->id, $this->worker))->toBe(['hashes' => 0, 'marks' => 1])
-        ->and(ManualPrivateMarks::screenedBy($this->company->id, $this->worker, '+420602999888'))->toBe('private_contact');
+        ->and(ManualPrivateMarks::screenedBy($this->company->id, '+420602999888'))->toBe('private_contact');
 });
 
 it('vypnutí přístupu, který Bára nemá, nic nezmění', function (string $before) {

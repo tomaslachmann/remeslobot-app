@@ -3,6 +3,7 @@
 use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Company;
 use App\Domain\Company\Membership;
+use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Rooms\Channels\Email\EmailChannel;
 use App\Domain\Rooms\Channels\Phone\PhoneChannel;
@@ -62,9 +63,9 @@ function screenedContact(Company $company, string $user, string $number, bool $p
     $private ? ManualPrivateMarks::mark($company->id, $user, $number) : ManualPrivateMarks::inContacts($company->id, $user, $number);
 }
 
-function screenedSms(Company $company, string $from, ?string $recipient, string $body = SCREENED_BODY): ReceivedMessage
+function screenedSms(Company $company, string $from, string $body = SCREENED_BODY): ReceivedMessage
 {
-    return Rooms::receive($company, new IncomingMessage('sms', 'vonage', (string) Str::uuid7(), $body, senderAddress: $from, recipientUserId: $recipient));
+    return Rooms::receive($company, new IncomingMessage('sms', 'vonage', (string) Str::uuid7(), $body, senderAddress: $from));
 }
 
 /**
@@ -84,16 +85,16 @@ function screenedTraces(Company $company): array
     ]);
 }
 
-it('zpráva ze soukromého čísla nezanechá místnost, zprávu, člověka, příkaz, událost ani stopu v logu', function (bool $marked) {
+it('zpráva ze soukromého čísla nezanechá místnost, zprávu, člověka, příkaz, událost ani stopu v logu', function () {
     ['company' => $company, 'user' => $user] = screenedOwner($this);
-    screenedContact($company, $user, SCREENED_NUMBER, private: $marked);
+    screenedContact($company, $user, SCREENED_NUMBER, private: true);
     $before = screenedTraces($company);
     $logged = [];
     Event::listen(MessageLogged::class, function (MessageLogged $log) use (&$logged) {
         $logged[] = $log->message.' '.json_encode($log->context);
     });
 
-    $received = screenedSms($company, '602 111 222', $user);
+    $received = screenedSms($company, '602 111 222');
 
     expect($received->excludedBy)->toBe('private_contact')
         ->and($received->messageId)->toBeNull()
@@ -105,14 +106,14 @@ it('zpráva ze soukromého čísla nezanechá místnost, zprávu, člověka, př
     // Žádný uložený vstup příkazu číslo ani text nenese.
     $inputs = CompanyContext::run($company->id, fn () => DB::table('action_invocations')->pluck('input')->implode("\n"));
     expect($inputs)->not->toContain('602111222')->not->toContain('máma');
-})->with(['označené řemeslníkem' => true, 'jen v kontaktech telefonu' => false]);
+});
 
 it('číslo z kontaktů, které už patří člověku ve firmě, píše dál do jeho místnosti a na nic se neptá', function (array $roles) {
     ['company' => $company, 'user' => $user] = screenedOwner($this);
     $person = People::create($company, 'Jana Nováková', SCREENED_NUMBER, $roles);
     screenedContact($company, $user, SCREENED_NUMBER, private: false);
 
-    $received = screenedSms($company, SCREENED_NUMBER, $user);
+    $received = screenedSms($company, SCREENED_NUMBER);
 
     expect($received->excludedBy)->toBeNull()
         ->and($received->messageId)->not->toBeNull()
@@ -123,30 +124,32 @@ it('číslo z kontaktů, které už patří člověku ve firmě, píše dál do 
 it('číslo z kontaktů přestane být soukromé, když si ho řemeslník zapíše jako zákazníka', function () {
     ['company' => $company, 'user' => $user] = screenedOwner($this);
     screenedContact($company, $user, SCREENED_NUMBER, private: false);
-    expect(screenedSms($company, SCREENED_NUMBER, $user)->excludedBy)->toBe('private_contact');
+    expect(screenedSms($company, SCREENED_NUMBER)->excludedBy)->toBe('private_contact');
 
     $person = People::create($company, 'Karel Malý', SCREENED_NUMBER, [PersonRole::Customer]);
 
-    expect(screenedSms($company, SCREENED_NUMBER, $user)->senderPersonId)->toBe($person);
+    expect(screenedSms($company, SCREENED_NUMBER)->senderPersonId)->toBe($person);
 });
 
-it('soukromý kontakt platí jen pro člena, kterému číslo patří; bez něj a u kolegy se zpráva uloží', function () {
-    ['company' => $company, 'user' => $user] = screenedOwner($this);
+it('soukromý kontakt kteréhokoli člena platí pro celou firmu, i když vlastník číslo nezná', function () {
+    ['company' => $company] = screenedOwner($this);
     $colleague = Companies::user();
     Companies::addMember($company, $colleague, 'member');
-    screenedContact($company, $user, SCREENED_NUMBER, private: true);
+    screenedContact($company, $colleague->id, SCREENED_NUMBER, private: true);
 
-    $forColleague = screenedSms($company, SCREENED_NUMBER, $colleague->id);
-    $withoutRecipient = screenedSms($company, SCREENED_NUMBER, null);
-    $forOwner = screenedSms($company, SCREENED_NUMBER, $user);
+    expect(screenedSms($company, SCREENED_NUMBER)->excludedBy)->toBe('private_contact')
+        ->and(CompanyContext::run($company->id, fn () => DB::table('rooms')->count()))->toBe(0);
+});
 
-    expect($forColleague->excludedBy)->toBeNull()
-        ->and($forColleague->messageId)->not->toBeNull()
-        ->and($withoutRecipient->excludedBy)->toBeNull()
-        ->and($withoutRecipient->roomId)->toBe($forColleague->roomId)
-        // Odesílatel je mezitím zákazník: vlastník dostane jednorázovou otázku a do odpovědi je „nevím“ (#236).
-        ->and($forOwner->excludedBy)->toBeNull()
-        ->and(CompanyContext::run($company->id, fn () => UserContext::run($user, fn () => DB::table('contact_questions')->count())))->toBe(1);
+it('zákazník, který telefon uvedl jen sám ve výloze, se nezahodí, ani když ho má řemeslník v kontaktech', function () {
+    ['company' => $company, 'user' => $user] = screenedOwner($this);
+    $person = People::create($company, 'Petra Malá', '+420777123456');
+    People::run($company, new RecordUnverifiedContact($person, null, ['phone' => SCREENED_NUMBER]));
+    screenedContact($company, $user, SCREENED_NUMBER, private: false);
+
+    $received = screenedSms($company, SCREENED_NUMBER);
+
+    expect($received->excludedBy)->toBeNull()->and($received->messageId)->not->toBeNull();
 });
 
 it('soukromý kontakt jiné firmy téhož člena zprávu nezastaví', function () {
@@ -157,15 +160,15 @@ it('soukromý kontakt jiné firmy téhož člena zprávu nezastaví', function (
     Companies::addMember($other, $member);
     screenedContact($company, $user, SCREENED_NUMBER, private: true);
 
-    expect(screenedSms($other, SCREENED_NUMBER, $user)->excludedBy)->toBeNull()
-        ->and(screenedSms($company, SCREENED_NUMBER, $user)->excludedBy)->toBe('private_contact');
+    expect(screenedSms($other, SCREENED_NUMBER)->excludedBy)->toBeNull()
+        ->and(screenedSms($company, SCREENED_NUMBER)->excludedBy)->toBe('private_contact');
 });
 
 it('číslo člena firmy se nezaloží jako zákazník a zpráva se neuloží', function () {
     ['company' => $company, 'phone' => $phone] = screenedOwner($this);
     $before = screenedTraces($company);
 
-    $received = screenedSms($company, $phone, null, 'Zkouška, píšu si na firemní číslo.');
+    $received = screenedSms($company, $phone, 'Zkouška, píšu si na firemní číslo.');
 
     expect($received->excludedBy)->toBe('team_member')
         ->and($received->messageId)->toBeNull()
@@ -176,7 +179,7 @@ it('číslo člena jiné firmy je ve firmě běžný odesílatel', function () {
     ['phone' => $phone] = screenedOwner($this);
     $other = Companies::create('Novák instalace');
 
-    $received = screenedSms($other, $phone, null);
+    $received = screenedSms($other, $phone);
 
     expect($received->excludedBy)->toBeNull()
         ->and(People::load($other, (string) $received->senderPersonId)['roles'])->toBe(['customer']);
@@ -187,7 +190,7 @@ it('číslo pozvaného, který členství ještě nepřijal, filtr členů nezas
     $other = Companies::create('Novák instalace');
     People::run($other, new AddMember($user, 'member'));
 
-    expect(screenedSms($other, $phone, null)->excludedBy)->toBeNull();
+    expect(screenedSms($other, $phone)->excludedBy)->toBeNull();
 });
 
 it('filtr platí i pro hovor přes sdílenou identifikaci odesílatele', function () {
@@ -217,7 +220,7 @@ it('když rozlišení kontaktu spadne, výjimka ani její zápis do logu nenese 
 
     $thrown = null;
     try {
-        screenedSms($company, '602 111 222', $user);
+        screenedSms($company, '602 111 222');
     } catch (LogicException $exception) {
         $thrown = $exception;
         // Tak ji zapíše obsluha výjimek: zpráva a celá stopa včetně předchozích výjimek.

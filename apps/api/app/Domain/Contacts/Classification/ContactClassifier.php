@@ -19,11 +19,10 @@ use App\Support\Tenancy\UserContext;
 use LogicException;
 
 /**
- * Rozlišení příchozího čísla: soukromé, pracovní, nevím (#236). Rozhoduje jen člen, kterému
- * číslo patří (číslo, na které zákazník volá nebo píše); kontakty ostatních členů výsledek
- * neovlivní (zakladatel 21. 11. 2026: „Jen vlastník čísla (Recommended)“). Které číslo je soukromé,
- * říká jen {@see self::isPrivate()}. Pravidla jsou moduly, které se vzájemně vylučují, takže na pořadí
- * registrace nezáleží.
+ * Rozlišení příchozího čísla: soukromé, pracovní, nevím (#236). O číslo se starají kontakty a označení všech aktivních
+ * členů firmy: soukromé je, když je soukromé u kteréhokoli z nich (rozhodl orchestrátor 23. 12. 2026; číslo parťáka patří
+ * firmě, ne členovi). Které číslo je soukromé, říká jen {@see self::isPrivate()}. Pravidla jsou moduly, které se vzájemně
+ * vylučují, takže na pořadí registrace nezáleží.
  *
  * @extends NamedRegistry<ClassificationRule>
  *
@@ -31,22 +30,23 @@ use LogicException;
  */
 final class ContactClassifier extends NamedRegistry
 {
-    /** Člen bez aktivního členství, nebo bez přístupu ke kontaktům i bez ručních označení: o čísle nic neví. */
+    /** Člen bez přístupu ke kontaktům i bez ručních označení: o čísle nic neví. */
     private const array NOTHING = ['marked' => false, 'in_contacts' => false, 'incomplete' => true, 'answer' => null, 'asked' => false];
 
     /**
-     * Serverový šev pro #237: v kontextu firmy, bez uživatelského kontextu. Hash čísla se spočítá
-     * jen klíčem vlastníka a porovná jen s jeho hashi. Jednorázovou otázku nabídne přes
-     * `Actions::run`; obsah hovoru ani zprávy se neukládá.
+     * Serverový šev pro #237: v kontextu firmy, bez uživatelského kontextu. Hash čísla se spočítá vždy klíčem člena
+     * a porovná jen s jeho hashi. Jednorázovou otázku nabídne přes `Actions::run` členovi, který zákazníka označil.
      *
-     * Volá ho filtr odesílatelů `private_contact` (#237). Vlastníka čísla dodá adaptér kanálu
-     * v `IncomingMessage::$recipientUserId`.
+     * `ask` je člen, kterého se má Bára zeptat, jestli je číslo zákazník: má ho jen v kontaktech telefonu, firma u něj
+     * nikoho nevede a nikdo ho neoznačil (zakladatel 23. 12. 2026). Z víc takových ten s nejstarším členstvím.
      *
-     * @return array{classification: string, questions: list<array{user_id: string, person_id: string}>}
+     * Volá ho filtr odesílatelů `private_contact` (#237).
+     *
+     * @return array{classification: string, questions: list<array{user_id: string, person_id: string}>, ask: string|null}
      *
      * @throws InvalidIdentifier
      */
-    public function resolve(string $phone, string $ownerUserId): array
+    public function resolve(string $phone): array
     {
         if (UserContext::current() !== null) {
             throw new LogicException('Serverové rozlišení kontaktu vyžaduje kontext firmy bez uživatele.');
@@ -55,41 +55,76 @@ final class ContactClassifier extends NamedRegistry
         $number = app(IdentifierTypes::class)->identify('phone', $phone)->value;
         $person = app(PersonLookup::class)->byIdentifier('phone', $number);
         $customer = $person?->roles()->where('role', PersonRole::Customer)->exists() ?? false;
-        $owner = self::NOTHING;
-        if (Membership::activeFor($ownerUserId) !== null) {
-            $owner = UserContext::run($ownerUserId, fn () => $this->read($ownerUserId, $number, $person));
+        // Telefon, který o sobě zákazník uvedl a nikdo ho neověřil, člověka nepáruje, ale zpráva z něj se zahodit nesmí.
+        $known = $person !== null || Person::query()->where('unverified_contacts->phone', $number)->exists();
+        $members = [];
+        foreach (self::activeMembers() as $userId) {
+            $members[$userId] = UserContext::run($userId, fn () => $this->read($userId, $number, $person));
         }
         $facts = [
-            'private' => self::isPrivate($owner, known: $person !== null, customer: $customer),
+            'private' => array_any($members, fn (array $member): bool => self::isPrivate($member, $known, $customer)),
             // Zákazník, kterého člen označil jako soukromého, čeká na jeho odpověď.
-            'unresolved' => $owner['marked'] && $customer && $owner['answer'] === null,
-            'known' => $person !== null,
-            'incomplete' => $owner['incomplete'],
+            'unresolved' => $customer && array_any($members, fn (array $member): bool => $member['marked'] && $member['answer'] === null),
+            'known' => $known,
+            'incomplete' => $members === [] || array_any($members, fn (array $member): bool => $member['incomplete']),
         ];
+        $marked = array_any($members, fn (array $member): bool => $member['marked']);
+
+        return [
+            'classification' => $this->rule($facts)->name(),
+            'questions' => $person !== null && $customer ? $this->offerQuestions($members, $person) : [],
+            'ask' => $facts['private'] && ! $marked ? array_find_key($members, fn (array $member): bool => $member['in_contacts']) : null,
+        ];
+    }
+
+    /**
+     * Uživatelé aktivních členů od nejstaršího členství.
+     *
+     * @return list<string>
+     */
+    private static function activeMembers(): array
+    {
+        /** @var list<string> $userIds */
+        $userIds = Membership::query()->whereIn('user_id', Membership::activeUserIds())->orderBy('created_at')->orderBy('id')->pluck('user_id')->all();
+
+        return $userIds;
+    }
+
+    /**
+     * Jednorázová otázka každému členovi, který zákazníka označil jako soukromého a ještě ji nedostal.
+     *
+     * @param  array<string, array{marked: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool}>  $members
+     * @return list<array{user_id: string, person_id: string}>
+     */
+    private function offerQuestions(array $members, Person $customer): array
+    {
         $questions = [];
-        if ($person !== null && $customer && $owner['marked'] && ! $owner['asked']) {
-            $result = app(Actions::class)->run(Actor::system(CompanyContext::active()), new ResolveContactConflict($ownerUserId, $person->id));
+        foreach ($members as $userId => $member) {
+            if (! $member['marked'] || $member['asked']) {
+                continue;
+            }
+            $result = app(Actions::class)->run(Actor::system(CompanyContext::active()), new ResolveContactConflict($userId, $customer->id));
             if (($result->data['asked'] ?? false) === true) {
-                $questions[] = ['user_id' => $ownerUserId, 'person_id' => $person->id];
+                $questions[] = ['user_id' => $userId, 'person_id' => $customer->id];
             }
         }
 
-        return ['classification' => $this->rule($facts)->name(), 'questions' => $questions];
+        return $questions;
     }
 
     /**
      * Jediná definice soukromého čísla: člen ho sám označil, nebo ho má v kontaktech telefonu a firma u něj nikoho
-     * nevede (slib v Účtu, #238; zakladatel 22. 12. 2026: „Nesloučit, nejdřív opravit server (Doporučeno)“). Číslo
-     * člověka ze Šuplíku přítomnost v kontaktech soukromým nedělá (vize v4, 3.1); u zákazníka, kterého člen označil,
+     * nevede (slib v Účtu, #238; zakladatel 22. 12. 2026: „Nesloučit, nejdřív opravit server (Doporučeno)“). Vede ho
+     * i s neověřeným telefonem z výlohy. Číslo člověka ze Šuplíku přítomnost v kontaktech soukromým nedělá (vize v4, 3.1); u zákazníka, kterého člen označil,
      * rozhodne jeho odpověď na otázku.
      *
-     * @param  array{marked: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool}  $owner
+     * @param  array{marked: bool, in_contacts: bool, incomplete: bool, answer: bool|null, asked: bool}  $member
      */
-    private static function isPrivate(array $owner, bool $known, bool $customer): bool
+    private static function isPrivate(array $member, bool $known, bool $customer): bool
     {
-        return $owner['marked']
-            ? ! $customer || $owner['answer'] === false
-            : $owner['in_contacts'] && ! $known;
+        return $member['marked']
+            ? ! $customer || $member['answer'] === false
+            : $member['in_contacts'] && ! $known;
     }
 
     /**

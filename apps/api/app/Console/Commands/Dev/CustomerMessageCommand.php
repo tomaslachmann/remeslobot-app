@@ -2,12 +2,10 @@
 
 namespace App\Console\Commands\Dev;
 
-use App\Domain\Company\Membership;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
-use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 
 /**
@@ -63,7 +61,6 @@ final class CustomerMessageCommand extends DevCommand
                 providerMessageId: (string) Str::uuid7(),
                 body: $text,
                 senderAddress: $from,
-                recipientUserId: CompanyContext::run($companyId, fn () => Membership::eldestOwner($companyId)),
             ));
 
         if ($received->roomId === null) {

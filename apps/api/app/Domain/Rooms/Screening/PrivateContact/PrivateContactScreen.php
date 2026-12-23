@@ -2,43 +2,80 @@
 
 namespace App\Domain\Rooms\Screening\PrivateContact;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Contacts\Actions\HoldContactMessage;
 use App\Domain\Contacts\Classification\ContactClassifier;
 use App\Domain\People\Identifiers\Identifier;
+use App\Domain\People\Identifiers\IdentifierTypes;
 use App\Domain\People\Identifiers\InvalidIdentifier;
 use App\Domain\People\Identifiers\Phone\PhoneType;
+use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposals;
+use App\Domain\Proposals\Types\Question\Contents\PhoneContact\PhoneContactCard;
+use App\Domain\Rooms\IncomingMessage;
+use App\Domain\Rooms\Screening\HoldsMessage;
 use App\Domain\Rooms\Screening\SenderScreen;
+use App\Support\Tenancy\CompanyContext;
 use LogicException;
+use RuntimeException;
 
 /**
- * Soukromý kontakt člena, kterému patří číslo, na které odesílatel píše nebo volá (#237).
- * Co je soukromé číslo, rozhoduje jen {@see ContactClassifier} (označené řemeslníkem, nebo z jeho kontaktů
- * a ve firmě neznámé, #238); výsledek „nevím“ filtr nezastaví, aby se zákazník neztratil.
- * Zpráva soukromého kontaktu se neuloží vůbec (zakladatel 2. 11. 2026).
+ * Soukromý kontakt kteréhokoli člena firmy (#237, #238). Co je soukromé číslo, rozhoduje jen {@see ContactClassifier}
+ * (označené řemeslníkem, nebo z jeho kontaktů a ve firmě neznámé); výsledek „nevím“ filtr nezastaví, aby se zákazník
+ * neztratil.
  *
- * Bez člena, kterému číslo patří, nejde rozhodnout, čí kontakty platí, a filtr nikoho nevyřadí.
+ * Zpráva z označeného čísla se neuloží vůbec (zakladatel 2. 11. 2026). Zpráva z čísla, které je jen v kontaktech, se zadrží
+ * mimo místnosti a Bára se řemeslníka kartou bez obsahu zprávy zeptá, jestli je to zákazník ({@see self::hold()},
+ * zakladatel 23. 12. 2026: „Oznámení bez obsahu, rozhodnete Vy (Doporučeno)“).
  */
-final readonly class PrivateContactScreen implements SenderScreen
+final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
 {
     public const string NAME = 'private_contact';
 
     /** Výsledek {@see ContactClassifier::resolve()} u soukromého čísla. */
     private const string PRIVATE = 'private';
 
-    public function __construct(private ContactClassifier $contacts) {}
+    public function __construct(private ContactClassifier $contacts, private IdentifierTypes $identifiers, private Actions $actions, private Proposals $proposals) {}
 
     public function name(): string
     {
         return self::NAME;
     }
 
+    /** Čí je číslo, na které odesílatel píše (`$recipientUserId`), nerozhoduje: číslo parťáka patří firmě. */
     public function excludes(Identifier $sender, ?string $recipientUserId): bool
     {
-        if ($recipientUserId === null || $sender->type !== PhoneType::NAME) {
-            return false;
-        }
+        return $sender->type === PhoneType::NAME && $this->resolve($sender->value)['classification'] === self::PRIVATE;
+    }
 
+    public function hold(IncomingMessage $message): void
+    {
+        $phone = $this->identifiers->identify(PhoneType::NAME, (string) $message->senderAddress)->value;
+        $ask = $this->resolve($phone)['ask'];
+        if ($ask === null) {
+            return;
+        }
+        $companyId = CompanyContext::active();
+        $held = $this->actions->run(Actor::system($companyId), new HoldContactMessage(
+            $phone, $message->channel, $message->provider, $message->providerMessageId, $message->body, $message->conversationKey,
+        ));
+        $heldId = $held->data['held_id'] ?? null;
+        if (! is_string($heldId)) {
+            return;
+        }
+        $card = $this->proposals->raise(Actor::assistant($companyId), PhoneContactCard::raise($ask, $phone, $heldId));
+        if (! $card->ok() && RaiseProposal::pendingId($card) === null) {
+            // Bez karty by zpráva zůstala zadržená a nikdo by o ní nevěděl: transakce se vrátí a poskytovatel ji pošle znovu.
+            throw new RuntimeException("Otázku na číslo z kontaktů nejde založit: {$card->rejectionCode('')}.");
+        }
+    }
+
+    /** @return array{classification: string, questions: list<array{user_id: string, person_id: string}>, ask: string|null} */
+    private function resolve(string $phone): array
+    {
         try {
-            return $this->contacts->resolve($sender->value, $recipientUserId)['classification'] === self::PRIVATE;
+            return $this->contacts->resolve($phone);
         } catch (InvalidIdentifier $invalid) {
             // Číslo odesílatele už normalizací prošlo; zpráva výjimky hodnotu nenese.
             throw new LogicException('Normalizované číslo odesílatele nejde rozlišit.', previous: $invalid);

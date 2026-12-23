@@ -46,10 +46,10 @@ final class ManualPrivateMarks
         ]));
     }
 
-    /** Filtr, který zprávu z čísla na číslo člena vyřadil (`private_contact`), nebo `null`, když se uložila. */
-    public static function screenedBy(string $company, string $user, string $number): ?string
+    /** Filtr, který zprávu z čísla vyřadil (`private_contact`), nebo `null`, když se uložila. */
+    public static function screenedBy(string $company, string $number): ?string
     {
-        $message = new IncomingMessage('sms', 'vonage', (string) Str::uuid7(), 'Ahoj, přijedeš v neděli?', senderAddress: $number, recipientUserId: $user);
+        $message = new IncomingMessage('sms', 'vonage', (string) Str::uuid7(), 'Ahoj, přijedeš v neděli?', senderAddress: $number);
 
         return Rooms::receive(Companies::find($company), $message)->excludedBy;
     }

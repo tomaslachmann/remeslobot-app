@@ -31,6 +31,7 @@ const UNLABELLED_COMMANDS = [
     'release_appointment' => 'vzniká z odpovědi „uvolnit“ na otázku `UnconfirmedContent` (nepotvrzený termín), ne ze schválení',
     'release_lost_collision' => 'vzniká z kroku karty `CollisionResolutionContent` (návrh řešení srážky), ne ze schválení',
     'remember_customer_note' => 'vzniká z odpovědi na otázku `CustomerNoteContent` (poznámka od zákazníka), ne ze schválení',
+    'resolve_phone_contact' => 'vzniká z odpovědi na otázku `PhoneContactContent` (zpráva z čísla, které je jen v kontaktech, #238), ne ze schválení',
     'send_over_initiated_limit' => 'vzniká z odpovědi na otázku `InitiatedLimitContent` (strop zahajovaných zpráv), ne ze schválení',
     'set_weekend_reminders' => 'vzniká z odpovědi na otázku `WeekendRemindersContent` (připomínky o víkendu), ne ze schválení',
 ];

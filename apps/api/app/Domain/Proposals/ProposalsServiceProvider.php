@@ -36,6 +36,7 @@ use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Proposals\Commands\MergePersons\MergePersonsCommand;
 use App\Domain\Proposals\Commands\OfferedTimeMessage\OfferedTimeMessageCommand;
+use App\Domain\Proposals\Commands\PhoneContact\PhoneContactCommand;
 use App\Domain\Proposals\Commands\ProposeAppointmentTime\ProposeAppointmentTimeCommand;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReleaseAppointment\ReleaseAppointmentCommand;
@@ -101,6 +102,7 @@ use App\Domain\Proposals\Types\Question\Contents\CustomerNote\CustomerNoteTrace;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\Contents\InitiatedLimit\InitiatedLimitContent;
 use App\Domain\Proposals\Types\Question\Contents\Learning\LearningContent;
+use App\Domain\Proposals\Types\Question\Contents\PhoneContact\PhoneContactContent;
 use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 use App\Domain\Proposals\Types\Question\Contents\WeekendReminders\WeekendRemindersContent;
 use App\Domain\Proposals\Types\Question\QuestionContent;
@@ -144,10 +146,10 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([RemindOnce::class, OfferCancel::class], self::FOLLOW_UPS);
         $this->app->tag([CustomerReplyCommand::class, ResendMessageCommand::class, SendOverInitiatedLimitCommand::class, ReleaseAppointmentCommand::class, ConfirmAppointmentCommand::class, DeclineAppointmentCommand::class, ReleaseLostCollisionCommand::class, ExtendAppointmentHoldCommand::class, ProposeAppointmentTimeCommand::class, HoldForCustomerCommand::class, OfferedTimeMessageCommand::class, CancelForTradesmanCommand::class, CancelWithoutMessageCommand::class, EndedTimeMessageCommand::class, ChainCommand::class, WeekendRemindersCommand::class, RememberCustomerNoteCommand::class, AssignRoomCommand::class, AgreeRuleCommand::class, EndRuleCommand::class, MergePersonsCommand::class, RecordPaymentCommand::class, SetPersonBillingDetailsCommand::class, SetCompanyDetailsCommand::class, SetCompanyDetailsFromRegisterCommand::class, IssueCreditNoteCommand::class, IssueInvoiceCommand::class, ReversePaymentCommand::class, RemoveJobContactCommand::class, AddBankAccountCommand::class, SetDefaultBankAccountCommand::class, RemoveBankAccountCommand::class], self::COMMANDS);
         $this->app->tag([RoomSubject::class, FileSubject::class, AppointmentSubject::class, ConversationSubject::class, JobSubject::class, NotebookEntrySubject::class, ExportSubject::class], self::SUBJECTS);
-        $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class, SetTradesmanAddressCommand::class, SetHomeBaseCommand::class, CorrectAccountNameFormsCommand::class, SetTradesmanSalutationCommand::class, SignOutDeviceCommand::class, DeclineAccessCommand::class, GrantAccessCommand::class], self::COMMANDS);
+        $this->app->tag([SetCompanyWorkingHoursCommand::class, SetMemberWorkingHoursCommand::class, SetTradeAndRegionCommand::class, SetTradesmanAddressCommand::class, SetHomeBaseCommand::class, CorrectAccountNameFormsCommand::class, SetTradesmanSalutationCommand::class, SignOutDeviceCommand::class, DeclineAccessCommand::class, GrantAccessCommand::class, PhoneContactCommand::class], self::COMMANDS);
         $this->app->tag([SendQuoteCommand::class, WithdrawQuoteCommand::class, DiscountQuoteCommand::class, ResendDocumentCommand::class], self::COMMANDS);
         // Pořadí obsahů je pořadí variant `payload` otázky v kontraktu API (#558).
-        $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionResolutionContent::class, LearningContent::class, AccessOfferContent::class], self::QUESTION_CONTENTS);
+        $this->app->tag([TextContent::class, CustomerNoteContent::class, WeekendRemindersContent::class, InitiatedLimitContent::class, HandoffContent::class, RequestContent::class, TimeContent::class, UnconfirmedContent::class, CollisionResolutionContent::class, LearningContent::class, AccessOfferContent::class, PhoneContactContent::class], self::QUESTION_CONTENTS);
 
         $this->app->tag([WrittenReply::class, TemplateReply::class, OwnTextReply::class, EndedTimeNoticeReply::class], self::REPLY_CONTENTS);
 

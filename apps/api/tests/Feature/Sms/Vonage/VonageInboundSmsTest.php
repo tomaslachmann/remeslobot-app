@@ -13,7 +13,6 @@ use Illuminate\Support\Str;
 use Tests\Support\ApiContract;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
-use Tests\Support\Contacts\ManualPrivateMarks;
 use Tests\Support\Sms\VonageWebhooks;
 
 /*
@@ -76,23 +75,6 @@ it('SMS od zákazníka je v jeho místnosti s kanálem SMS a webhook dostane 204
         ->and($person)->not->toBeNull()
         ->and($message->author_person_id)->toBe($person)
         ->and(CompanyActions::events($this->company, 'room.message_received'))->toHaveCount(1);
-});
-
-it('SMS z čísla, které má vlastník firmy jen v kontaktech telefonu, nezaloží nic a webhook dostane 204; kontakty člena nerozhodují', function () {
-    config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
-    // Člen je starší než vlastník: v pořadí členství i uživatelů je první.
-    [$member, $owner] = [Companies::user(), Companies::user()];
-    Companies::addMember($this->company, $member, 'member');
-    Companies::addMember($this->company, $owner);
-    ManualPrivateMarks::inContacts($this->company->id, $owner->id, '+'.VONAGE_CUSTOMER_NUMBER);
-    ManualPrivateMarks::inContacts($this->company->id, $member->id, '+420777123457');
-    $before = vonageInboundWrites($this->company);
-
-    VonageWebhooks::post($this, vonageInboundSms('Přijedeš v neděli?'), $this->secret)->assertNoContent();
-    expect(vonageInboundWrites($this->company))->toBe($before);
-
-    VonageWebhooks::post($this, vonageInboundSms(from: '420777123457'), $this->secret)->assertNoContent();
-    expect(vonageInboundMessages($this->company))->toHaveCount(1);
 });
 
 it('druhé SMS téhož zákazníka jdou do téže místnosti', function () {

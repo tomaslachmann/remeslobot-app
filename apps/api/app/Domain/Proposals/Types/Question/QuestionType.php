@@ -26,7 +26,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * Otázka: potřebuje odpověď. Obsah je modul v registru {@see QuestionContents} podle
  * diskriminátoru `kind` (věta parťáka `text`, předání z tahu `handoff`); druh se podle obsahu
  * nevětví. Řemeslník vybere jednu z možností, které obsah nabízí (`{"option": …}`), nebo
- * odpoví vlastními slovy (`{"text": …}`); odpověď dostane parťák v dalším tahu a kód jí
+ * odpoví vlastními slovy (`{"text": …}`, kromě obsahu {@see OptionsOnly}); odpověď dostane parťák v dalším tahu a kód jí
  * nerozumí. Obsah smí k vybrané možnosti určit odložený příkaz, který exekutor provede
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
  * ({@see AnswerCuesThinkingType}, #1178).
@@ -124,15 +124,18 @@ final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCust
             return new Answer(['option' => PayloadFields::oneOf($answer, 'option', $this->options($proposal, 'invalid_answer'), 'invalid_answer')]);
         }
 
+        if ($this->contents->tryOf($proposal->payload) instanceof OptionsOnly) {
+            throw new Rejection('invalid_answer', 'Na tuhle otázku se odpovídá jen vybranou možností.');
+        }
         PayloadFields::only($answer, ['text'], [], 'invalid_answer');
 
         return new Answer(['text' => PayloadFields::message($answer, 'text', 'invalid_answer')]);
     }
 
-    /** Možnosti z obsahu (`{"option": …}`) a vždy i odpověď vlastními slovy (`{"text": …}`). */
+    /** Možnosti z obsahu (`{"option": …}`) a odpověď vlastními slovy (`{"text": …}`), pokud ji obsah nevylučuje ({@see OptionsOnly}). */
     public function answerOptions(Proposal $proposal): AnswerOptions
     {
-        return new AnswerOptions(array_map(fn (string $option) => ['option' => $option], $this->options($proposal, 'invalid_payload')), 'text');
+        return new AnswerOptions(array_map(fn (string $option) => ['option' => $option], $this->options($proposal, 'invalid_payload')), $this->contents->tryOf($proposal->payload) instanceof OptionsOnly ? null : 'text');
     }
 
     /** @throws Rejection */

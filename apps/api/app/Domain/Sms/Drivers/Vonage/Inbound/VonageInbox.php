@@ -2,11 +2,9 @@
 
 namespace App\Domain\Sms\Drivers\Vonage\Inbound;
 
-use App\Domain\Company\Membership;
 use App\Domain\Company\Numbers\AssistantNumbers;
 use App\Domain\Rooms\Deliveries\InboundDelivery;
 use App\Domain\Rooms\Inbox;
-use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -17,9 +15,6 @@ use Illuminate\Support\Facades\Log;
  * Firmu určí evidence doručení ({@see InboundDelivery}): opakovaný webhook jde do firmy, která
  * zprávu dostala poprvé, i když se číslo mezitím přidělilo jinam. Druhou zprávu pak zastaví unikát
  * `(company_id, provider, provider_message_id)` v `Inbox` (ADR 0038). Do logu nejdou čísla ani text.
- *
- * Číslo parťáka patří firmě, ne členovi. Soukromý kontakt se proto pozná podle kontaktů nejstaršího vlastníka
- * ({@see Membership::eldestOwner()}), za kterého parťák jedná i jinde (#238).
  */
 final readonly class VonageInbox
 {
@@ -60,8 +55,7 @@ final readonly class VonageInbox
             return false;
         }
 
-        $owner = CompanyContext::run($companyId, fn () => Membership::eldestOwner($companyId));
-        $received = $this->inbox->receive($companyId, $sms->toIncomingMessage($owner));
+        $received = $this->inbox->receive($companyId, $sms->toIncomingMessage());
         if ($received->rejected !== null) {
             Log::warning('Příchozí SMS odmítnuta příjmem zpráv.', ['company_id' => $companyId, 'code' => $received->rejected]);
         }

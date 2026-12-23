@@ -143,7 +143,7 @@ it('odebrání přístupu ke kontaktům z Účtu smaže jen otisky z telefonu, r
 
     // Zakladatel 20. 12. 2026: „Smazat jen otisky z telefonu (Doporučeno)“; zpráva z označeného čísla nezaloží rozhovor.
     expect(ManualPrivateMarks::left($company, $user->id))->toBe(['hashes' => 0, 'marks' => 1])
-        ->and(ManualPrivateMarks::screenedBy($company, $user->id, '+420602999888'))->toBe('private_contact');
+        ->and(ManualPrivateMarks::screenedBy($company, '+420602999888'))->toBe('private_contact');
 });
 
 it('odebrání kalendáře smaže obsazené časy z vnějšího kalendáře, zápis z věty řemeslníka zůstane', function () {

@@ -15,6 +15,8 @@ use App\Domain\Rooms\InboundQuarantine\ScreenInboundMessage;
 use App\Domain\Rooms\InboundRouting\InboundRoute;
 use App\Domain\Rooms\Internal\InboundChecks;
 use App\Domain\Rooms\Internal\InboundIdentity;
+use App\Domain\Rooms\Screening\HoldsMessage;
+use App\Domain\Rooms\Screening\SenderScreens;
 use App\Domain\Rooms\Senders\Sender;
 use App\Domain\Rooms\Senders\SenderIdentification;
 use App\Domain\Rooms\Senders\SenderKind;
@@ -32,9 +34,10 @@ use LogicException;
  *
  * Nejdřív jen čte a kontroluje: kanál, ID poskytovatele, lidé z adaptéru, odesílatel
  * ({@see SenderIdentification}) a opakované doručení. Odmítnutí, vyřazený odesílatel ani
- * duplicita tak nic nezapíšou (ani osobní údaje do záznamu příkazů). Jediný zápis v kontrolách je
- * jednorázová otázka z #236: u soukromého kontaktu, který je zároveň zákazník, ji nabídne filtr
- * `private_contact` (příkaz s vyprázdněným vstupem) a zpráva se uloží. Pak dva samostatné
+ * duplicita tak nic nezapíšou (ani osobní údaje do záznamu příkazů). V kontrolách zapisuje jen filtr
+ * `private_contact` příkazy s vyprázdněným vstupem: jednorázovou otázku z #236 u soukromého kontaktu, který je zároveň
+ * zákazník (zpráva se uloží), a zadržení zprávy z čísla, které je jen v kontaktech telefonu, s kartou „Je to zákazník?“
+ * ({@see HoldsMessage}, #238; do místnosti se zpráva dostane až po odpovědi). Pak dva samostatné
  * příkazy (agregát = jedna transakce, ADR 0038): `ResolveSender` u nového odesílatele
  * a {@see ReceiveMessage}, který kontroly pod zámkem zopakuje proti souběhu a zprávu odesílatele poznaného podle čísla
  * nebo adresy nechá nasměrovat moduly {@see InboundRoute} (kontaktní osoba zakázky, #137).
@@ -68,6 +71,7 @@ final readonly class Inbox
     public function __construct(
         private Actions $actions,
         private SenderIdentification $senders,
+        private SenderScreens $screens,
         private PersonLookup $people,
         private Quarantine $quarantine,
         private ReducedModeInEffect $reducedMode,
@@ -201,7 +205,10 @@ final readonly class Inbox
             : $this->senders->identify($companyId, $channel, $message->senderAddress, $message->recipientUserId);
 
         if ($sender->kind === SenderKind::Excluded) {
-            return ReceivedMessage::excluded((string) $sender->excludedBy);
+            $screen = (string) $sender->excludedBy;
+            $this->screens->hold($screen, $message);
+
+            return ReceivedMessage::excluded($screen);
         }
 
         $stored = InboundChecks::stored($message->provider, $message->providerMessageId, new InboundIdentity(

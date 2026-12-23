@@ -41,17 +41,14 @@ final class Papers
      * Nezahozené dokumenty člověka od nejnovějšího: přímo jeho i u zakázek, kde je zákazníkem. ID sloučeného vede na
      * výsledného.
      *
-     * TODO(#2297): dokumenty sloučeného člověka převede na výsledného krok sloučení, do té doby se čtou i pod jeho ID.
-     *
      * @return Collection<int, Paper>
      */
     public static function ofPerson(string $personId): Collection
     {
         $current = PersonMerge::currentId($personId);
-        $ids = [$current, ...PersonMerge::mergedInto($current)];
 
-        return self::kept()->where(fn (Builder $papers) => $papers->whereIn('person_id', $ids)
-            ->orWhereIn('job_id', Job::query()->whereIn('customer_person_id', $ids)->select('id')))->get();
+        return self::kept()->where(fn (Builder $papers) => $papers->where('person_id', $current)
+            ->orWhereIn('job_id', Job::query()->where('customer_person_id', $current)->select('id')))->get();
     }
 
     /** @return Builder<Paper> */

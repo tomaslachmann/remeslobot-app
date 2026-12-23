@@ -7,14 +7,14 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobCustomerRoom;
-use App\Domain\Proposals\Subjects\ProposalSubject;
+use App\Domain\Proposals\Subjects\SubjectsOfPersons;
 use Illuminate\Support\Str;
 
 /**
  * Návrh nad zakázkou (#1158): otázka nebo oznámení řemeslníkovi z myšlení nad zakázkou (ADR 0044), která
  * nemusí mít vlastní místnost. Zákazník je zákazník zakázky, z karty se přejde do jeho místnosti.
  */
-final readonly class JobSubject implements ProposalSubject
+final readonly class JobSubject implements SubjectsOfPersons
 {
     public const string NAME = 'job';
 
@@ -56,5 +56,10 @@ final readonly class JobSubject implements ProposalSubject
     public function mergedIds(string $id): array
     {
         return [$id];
+    }
+
+    public function idsOfPersons(array $personIds): array
+    {
+        return array_values(Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->get(['id'])->map(fn (Job $job): string => $job->id)->all());
     }
 }

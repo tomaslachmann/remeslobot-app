@@ -67,7 +67,7 @@ async function openLog(steps: (request: Recorded) => Reply, undo: (request: Reco
         ? undo(request)
         : request.path === '/me'
           ? { status: 200, body: { ...me, gender: reader ?? null } }
-          : { status: 200, body: { today: '2026-11-09', recent_days: [], sections: [] } },
+          : { status: 200, body: request.path === `${STEPS_PATH}/silence` ? { items: [], next_cursor: null } : { today: '2026-11-09', recent_days: [], sections: [] } },
   );
   if (reader !== undefined) await services.session.signedIn('t-1');
   provideServices(services);

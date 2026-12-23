@@ -21,6 +21,8 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInput;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
+use App\Domain\Assistant\Tools\CustomerAppointments;
+use App\Domain\Calendar\AppointmentState;
 use App\Domain\Company\Profile\TradesmanProfile;
 use App\Domain\People\Person;
 use App\Domain\People\Roles\RoleAssignment;
@@ -73,6 +75,7 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
         private MemoryBriefs $briefs,
         private OpenJobBriefs $jobs,
         private UnheardConfirmations $confirmations,
+        private CustomerAppointments $appointments,
         private Inbox $inbox,
         private ContactFact $contact,
         private SupersedingApproval $replies,
@@ -171,6 +174,7 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
         $timezone = TurnClock::timezone();
         $jobs = $this->jobs->of($inputs->personId);
         $unheard = $inputs->isEmpty() ? [] : $this->confirmations->of(RoomRedirect::resolve($turn->subjectId)->id, $timezone);
+        $offered = $inputs->isEmpty() ? [] : $this->appointments->factsInState($turn, AppointmentState::AwaitingCustomer, $timezone);
         // Volné dohody řemeslníka tu nejsou: tah zákazníka je má v kontextu režimu (`CustomerAgreements`, #1220), Hlídač ve složce.
         $room = [
             // Dnešek v pásmu firmy (#444), aby model přepočítal „příští středu“ na datum.
@@ -191,6 +195,8 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
             ...($jobs === [] ? [] : ['open_jobs' => $jobs]),
             // Termín, který řemeslník potvrdil a zákazník to kvůli své zprávě nedostal; Bára mu ho řekne v tahu na novou zprávu (#793).
             ...($unheard === [] ? [] : ['unheard_confirmations' => $unheard]),
+            // Nabídnuté časy, které čekají na zákazníkovo ano; přijme je `confirm_offered_time` (#1083). Bez nich klíč chybí.
+            ...($offered === [] ? [] : ['offered_times' => $offered]),
             ...($this->modes->of($turn->mode)->seesPendingQuestions()
                 ? ['pending_questions' => $this->questions->of($turn, new SubjectRef($this->proposalSubject(), $turn->subjectId)), ...$this->waitingReply($turn)]
                 : []),

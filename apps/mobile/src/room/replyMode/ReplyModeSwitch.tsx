@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { Switch } from '@/ui/controls/switch/Switch';
 import { useAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
 import { InfoStrip } from '@/ui/status/strip/InfoStrip';
@@ -18,20 +19,40 @@ const texts = {
   changing: 'Přepínám, chvilku počkej.',
 };
 
+/** Je vidět klávesnice? Místnost má málo místa, když se do ní píše. */
+function useKeyboardShown(): boolean {
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const appeared = Keyboard.addListener('keyboardDidShow', () => setShown(true));
+    const left = Keyboard.addListener('keyboardDidHide', () => setShown(false));
+
+    return () => {
+      appeared.remove();
+      left.remove();
+    };
+  }, []);
+
+  return shown;
+}
+
 /**
  * „Mluvím jen já“ v místnosti (30d, #184): přepínač přes celou šířku, který je vidět pořád, a pod zapnutým
  * věta, co to znamená (v návrhu pruh se „Zrušit“; vypnutý stav návrh nekreslí, proto jeden přepínač pro oba).
  * Během přepínání je neaktivní a čtečka řekne proč; neúspěch je věta nad ním a režim zůstává.
+ * Po dobu psaní s klávesnicí se věta schová, ať při velkém písmu nevytlačí pole pro zprávu pod klávesnici (zkouška
+ * v simulátoru a pokyn zakladatele 23. 12. 2026); přepínač a jeho stav jsou vidět dál.
  */
 export function ReplyModeSwitch({ replyMode }: { replyMode: ReplyModeState }) {
   const assistant = useAssistant();
   const { silent, busy, failure, toggle } = replyMode;
+  const typing = useKeyboardShown();
 
   return (
     <View style={styles.block}>
       {failure === null ? null : <InfoStrip kind="warning" message={failure} />}
       <Switch label={texts.label} hint={busy ? texts.changing : silent ? texts.offHint(assistant) : texts.onHint(assistant)} value={silent} disabled={busy} onToggle={toggle} />
-      {silent ? <Text style={styles.note}>{texts.on(assistant)}</Text> : null}
+      {silent && !typing ? <Text style={styles.note}>{texts.on(assistant)}</Text> : null}
     </View>
   );
 }

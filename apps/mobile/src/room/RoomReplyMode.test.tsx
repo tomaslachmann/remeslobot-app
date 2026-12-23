@@ -1,8 +1,10 @@
+import { act } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import type { TestInstance } from 'test-renderer';
 import { expect, it, vi } from 'vitest';
 import { createQueryClient } from '@/query/createQueryClient';
 import type { Recorded } from '@/testSupport/fakeServer';
+import { keyboardDidHide, keyboardDidShow } from '@/testSupport/nativeMock';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { byType, renderNative, tap, textsOf, visibleToReaderOf } from '@/testSupport/renderNative';
 import { company, history, later, layOut, openRoom, room, roomId, setUpRoomScreen, settle } from '@/testSupport/roomScreen';
@@ -182,4 +184,19 @@ it.each([
   const screen = await openFromRoute(writing);
 
   expect(byType(screen, 'TextInput').map((input) => input.props.autoFocus)).toEqual([writing]);
+});
+
+it('po dobu psaní s klávesnicí se věta pod zapnutým přepínačem schová a přepínač zůstane; po zavření klávesnice je zpět', async () => {
+  serveMode('silent');
+  const screen = await openRoom();
+  expect(textsOf(screen)).toContain(NOTE);
+
+  await act(async () => keyboardDidShow());
+
+  expect(textsOf(screen)).not.toContain(NOTE);
+  expect(stateOf(screen)).toEqual({ checked: true, disabled: false });
+
+  await act(async () => keyboardDidHide());
+
+  expect(textsOf(screen)).toContain(NOTE);
 });

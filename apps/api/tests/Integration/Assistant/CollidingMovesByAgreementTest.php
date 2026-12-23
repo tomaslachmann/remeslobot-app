@@ -31,6 +31,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
+use Tests\Support\Outbound;
 use Tests\Support\Rules;
 
 /*
@@ -50,13 +51,17 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 beforeEach(function () {
     CardOutcomeWaits::install();
     TradesmanTurns::install();
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // I hodiny databáze: podle nich zpráva v noci čeká na ráno a test by jinak závisel na skutečné hodině.
+    Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
     $this->other = $this->scene->otherCustomer();
     $company = $this->scene->company;
@@ -68,7 +73,7 @@ beforeEach(function () {
             $ids[$agreement->params['area'] ?? $agreement->kind] = Rules::id(CompanyActions::run($company, $agreement, actor: $this->scene->tradesman()));
         }
         // Dohoda platí aspoň chvíli: ukončení ani nahrazení ve stejném okamžiku verze dohody nedovolí.
-        $this->travel(1)->minutes();
+        Outbound::at('2026-11-09 10:01');
 
         return $ids['appointments'];
     };

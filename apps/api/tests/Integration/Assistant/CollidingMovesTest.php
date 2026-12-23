@@ -58,7 +58,8 @@ afterEach(function () {
 beforeEach(function () {
     TradesmanTurns::install();
     Queue::fake();
-    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    // I hodiny databáze: podle nich zpráva v noci čeká na ráno a test by jinak závisel na skutečné hodině.
+    Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
     $this->other = $this->scene->otherCustomer();
     $company = $this->scene->company->id;

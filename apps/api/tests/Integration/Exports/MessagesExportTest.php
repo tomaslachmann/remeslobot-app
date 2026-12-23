@@ -199,9 +199,9 @@ it('vymazaný člověk: jeho místnost, zprávy jinde, zprávy k jeho zakázce a
     $erased = People::create($this->company, 'Jana Horáková', '777000111');
     $kept = People::create($this->company, 'Petr Malý', '777000222');
     $job = Jobs::create($this->company, $erased);
-    // Místnost vymazané i s vlastní zprávou řemeslníka.
+    // Místnost vymazané i se zprávou, kterou řemeslník poslal sám od sebe, ne jako odpověď.
     $own = (string) Rooms::sms($this->company, '+420777000111', 'Horáková: kape mi baterie.')->roomId;
-    tradesmanWrites($this->company, $own, 'Paní Horáková, přijedu.');
+    rewriteMessage(tradesmanWrites($this->company, $own, 'Paní Horáková, přijedu.'), ['reply_to_id' => null, 'job_id' => null]);
     // Místnost druhého zákazníka: jeho zpráva, zpráva vymazané jako kontaktní osoby s odpovědí a zpráva k její zakázce s odpovědí.
     $room = (string) Rooms::sms($this->company, '+420777000222', 'Malý: kolik stojí podlaha?')->roomId;
     $contact = Rooms::sms($this->company, '+420777000111', 'Tady Horáková za Malého.', roomPersonId: $kept);

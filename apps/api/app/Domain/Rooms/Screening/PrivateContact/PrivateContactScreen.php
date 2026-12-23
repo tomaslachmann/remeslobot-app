@@ -12,6 +12,7 @@ use App\Domain\People\Identifiers\Phone\PhoneType;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\PhoneContact\PhoneContactQuestion;
 use App\Domain\Proposals\Proposals;
+use App\Domain\Rooms\HeldMessages\HeldMessageFailed;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\Screening\HoldsMessage;
 use App\Domain\Rooms\Screening\SenderScreen;
@@ -55,6 +56,11 @@ final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
 
     public function hold(IncomingMessage $message): void
     {
+        HeldMessageFailed::guard(fn () => $this->holdAndAsk($message));
+    }
+
+    private function holdAndAsk(IncomingMessage $message): void
+    {
         ['ask' => $ask, 'number' => $phone] = $this->resolve((string) $message->senderAddress);
         if ($ask === null) {
             return;
@@ -64,7 +70,7 @@ final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
             $phone, $message->channel, $message->provider, $message->providerMessageId, $message->body, $message->conversationKey,
         ));
         $heldId = $held->data['held_id'] ?? null;
-        if (! is_string($heldId)) {
+        if (! is_string($heldId) || $this->question->asked($phone)) {
             return;
         }
         $card = $this->proposals->raise(Actor::assistant($companyId), $this->question->card($ask, $phone, $heldId));

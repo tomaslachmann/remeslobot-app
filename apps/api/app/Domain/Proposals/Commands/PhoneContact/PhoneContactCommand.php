@@ -12,14 +12,15 @@ use App\Domain\Contacts\Contacts;
 use App\Domain\People\Actions\ResolveSender;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\PhoneContact\PhoneContactQuestion;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rooms\HeldMessages\DeliverHeldMessages;
+use App\Domain\Rooms\HeldMessages\HeldNumberKnown;
 
 /**
  * Odpověď na kartu „Je to zákazník?“ (#238, `phone_contact`), `{phone, customer}`. Zákazník: založí ho stejně jako příchozí
- * zpráva z neznámého čísla ({@see ResolveSender}) a zadržené zprávy doručí job, protože příjem zprávy do transakce
- * exekutora nepatří ({@see DeliverHeldMessages}). Soukromé: zprávy smaže a číslo označí ({@see ForgetHeldMessages}).
+ * zpráva z neznámého čísla ({@see ResolveSender}) a zadržené zprávy pak doručí konzument nového čísla
+ * ({@see HeldNumberKnown}). Soukromé: zprávy smaže a číslo označí ({@see ForgetHeldMessages}).
  *
  * Zámek kontaktů bere jako první: zpráva, která přijde během odpovědi, je buď zadržená dřív (a doručí ji job), nebo už
  * najde člověka.
@@ -28,7 +29,7 @@ final readonly class PhoneContactCommand implements DeferredCommand
 {
     public const string NAME = 'resolve_phone_contact';
 
-    public function __construct(private Actions $actions) {}
+    public function __construct(private Actions $actions, private PhoneContactQuestion $question) {}
 
     public function name(): string
     {
@@ -62,15 +63,12 @@ final readonly class PhoneContactCommand implements DeferredCommand
         $input = $command->input;
         Contacts::lock();
         if (! $input['customer']) {
+            // Kolega se mohl stát adresátem druhé karty (první patřila členovi, který mezitím odešel).
+            $this->question->withdraw($input['phone']);
+
             return $this->actions->run($actor, new ForgetHeldMessages($input['phone'], private: true), $command->idempotencyKey);
         }
 
-        $result = $this->actions->run($actor, new ResolveSender('phone', $input['phone']), $command->idempotencyKey);
-        $personId = $result->data['person_id'] ?? null;
-        if ($result->ok() && is_string($personId)) {
-            dispatch(new DeliverHeldMessages($command->companyId, $personId))->afterCommit();
-        }
-
-        return $result;
+        return $this->actions->run($actor, new ResolveSender('phone', $input['phone']), $command->idempotencyKey);
     }
 }

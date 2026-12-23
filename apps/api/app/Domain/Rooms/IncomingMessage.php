@@ -32,7 +32,7 @@ final readonly class IncomingMessage
      *                                  je pořád ten, kdo skutečně psal. `assistant` se odmítne
      * @param  string|null  $recipientUserId  člen firmy, kterému patří číslo, na které odesílatel píše nebo volá; `null`, když
      *                                        ho adaptér nezná. Soukromý kontakt na něm nezávisí: rozhodují kontakty
-     *                                        všech členů (orchestrátor 23. 12. 2026, #238).
+     *                                        všech členů (zakladatel 23. 12. 2026, #238).
      *                                        TODO(#45): vazbu čísla firmy na člena dodá adaptér hovorů
      */
     public function __construct(

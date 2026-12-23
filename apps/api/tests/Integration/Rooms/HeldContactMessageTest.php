@@ -4,24 +4,29 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Company\MembershipState;
 use App\Domain\Contacts\Actions\ErasePersonContacts;
 use App\Domain\Contacts\Actions\ForgetHeldMessages;
 use App\Domain\Contacts\Actions\HoldContactMessage;
+use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\People\Roles\PersonRole;
 use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rooms\HeldMessages\DeliverHeldMessages;
+use App\Domain\Rooms\HeldMessages\HeldMessageFailed;
 use App\Domain\Rooms\InboundQuarantine\ScreenInboundMessage;
 use App\Domain\Rooms\Inbox;
 use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\ReceivedMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Contacts\ManualPrivateMarks;
@@ -40,6 +45,15 @@ use Tests\Support\Proposals;
  * | „Je to soukromé“ | zprávy smazané, číslo označené, další SMS zmizí beze stopy a bez karty |
  * | vlastní slova | neplatná odpověď, karta i zpráva čekají |
  * | kartu vidí | jen člen, který má číslo v kontaktech |
+ * | výmaz člověka | smaže zadržené z jeho čísel i kartu, jiné nechá |
+ * | další SMS mezi odpovědí a jejím provedením | druhá karta nevznikne, odpověď vyřídí i ji |
+ * | řemeslník si člověka při čekající kartě zapíše | karta se stáhne, zprávy se doručí do jeho rozhovoru |
+ * | adresát karty z firmy odešel | zeptá se kolegy; jeho odpověď stáhne i starou kartu |
+ * | zpráva se do rozhovoru nedostane | zůstane zadržená a po vyčerpaných pokusech se zkusí znovu |
+ * | chyba databáze při zadržení | hlášení nenese text ani číslo |
+ * | porada nad firmou | karta je v podkladech mezi čekajícími |
+ *
+ * Oznámení na telefon: `PushTriggerTest`.
  */
 
 uses(CleanDatabase::class);
@@ -48,7 +62,8 @@ const HELD_NUMBER = '+420602111222';
 
 beforeEach(function () {
     config(['contacts.master_secret' => str_repeat('test-only-secret', 4)]);
-    Queue::fake([RunAssistantTurn::class, ScreenInboundMessage::class]);
+    // Doručení je v provozu ve frontě databáze a běží po commitu konzumenta; tady ho pouští `drainHeld()`.
+    Queue::fake([RunAssistantTurn::class, ScreenInboundMessage::class, DeliverHeldMessages::class]);
     $this->company = Companies::create('Hájek instalatérství');
     $this->owner = Proposals::tradesman($this->company);
     $this->sms = fn (string $body, ?string $id = null): ReceivedMessage => app(Inbox::class)->receive($this->company->id, new IncomingMessage('sms', 'vonage', $id ?? (string) Str::uuid7(), $body, senderAddress: '602 111 222'));
@@ -60,13 +75,27 @@ beforeEach(function () {
         return $result->outcome;
     };
     ManualPrivateMarks::inContacts($this->company->id, $this->owner, HELD_NUMBER);
+    $this->delivered = 0;
+    // Kurzory konzumentů začínají „teď“.
+    drainHeld();
 });
 
 function drainHeld(): void
 {
     do {
         $processed = app(EventConsumers::class)->run();
+        $jobs = Queue::pushed(DeliverHeldMessages::class, fn (DeliverHeldMessages $job) => $job->delay === null)->all();
+        foreach (array_slice($jobs, test()->delivered) as $job) {
+            app()->call([$job, 'handle']);
+            test()->delivered++;
+        }
     } while ($processed > 0);
+}
+
+/** Čekající karty o čísle z kontaktů. */
+function waitingCards(object $test): int
+{
+    return count(array_filter(($test->rows)('proposals'), fn (object $card) => $card->status === 'pending'));
 }
 
 it('zprávu zadrží a na kartě se zeptá bez obsahu; obsah není v kartě, událostech ani ve vstupech příkazů', function () {
@@ -134,10 +163,9 @@ it('opakované doručení po pádu jobu zprávu nezdvojí', function () {
     ($this->sms)('Teče mi bojler.', 'sms-1');
     $held = (array) ($this->rows)('contact_held_messages')[0];
     ($this->answer)(['option' => 'customer']);
-    $person = ($this->rows)('persons')[0]->id;
     app(Actions::class)->run(Actor::system($this->company->id), new HoldContactMessage($held['phone'], $held['channel'], $held['provider'], $held['provider_message_id'], $held['body'], null));
 
-    dispatch_sync(new DeliverHeldMessages($this->company->id, $person));
+    app()->call([new DeliverHeldMessages($this->company->id, ($this->rows)('contact_held_messages')[0]->id), 'handle']);
 
     expect(($this->rows)('room_messages'))->toHaveCount(1)
         ->and(($this->rows)('contact_held_messages'))->toBe([]);
@@ -184,12 +212,12 @@ it('výmaz člověka smaže i zprávy zadržené z jeho čísla, jiné nechá', 
     ($this->sms)('Teče mi bojler.');
     $other = People::create($this->company, 'Jan Novák', '+420777123456', [PersonRole::Customer]);
     app(Actions::class)->run(Actor::system($this->company->id), new ErasePersonContacts($other));
-    expect(($this->rows)('contact_held_messages'))->toHaveCount(1);
+    expect(($this->rows)('contact_held_messages'))->toHaveCount(1)->and(waitingCards($this))->toBe(1);
 
     $person = People::create($this->company, 'Petra Malá', HELD_NUMBER, [PersonRole::Customer]);
     app(Actions::class)->run(Actor::system($this->company->id), new ErasePersonContacts($person));
 
-    expect(($this->rows)('contact_held_messages'))->toBe([]);
+    expect(($this->rows)('contact_held_messages'))->toBe([])->and(waitingCards($this))->toBe(0);
 });
 
 it('zadržené zprávy jiné firma nevidí', function () {
@@ -197,4 +225,97 @@ it('zadržené zprávy jiné firma nevidí', function () {
     $other = Companies::create('Dvořák podlahy');
 
     expect(CompanyContext::run($other->id, fn () => DB::table('contact_held_messages')->count()))->toBe(0);
+});
+
+it('SMS mezi odpovědí a jejím provedením druhou kartu nezaloží a odpověď vyřídí obě zprávy', function (string $option, array $delivered) {
+    ($this->sms)('Teče mi bojler.', 'sms-1');
+    Proposals::answer($this->company, $this->owner, ($this->rows)('proposals')[0]->id, ['option' => $option]);
+    ($this->sms)('Spěchá to.', 'sms-2');
+    expect(($this->rows)('contact_held_messages'))->toHaveCount(2);
+
+    drainHeld();
+
+    expect(($this->rows)('proposals'))->toHaveCount(1)
+        ->and(($this->rows)('contact_held_messages'))->toBe([])
+        ->and(array_column(($this->rows)('room_messages'), 'body'))->toBe($delivered);
+})->with(['zákazník' => ['customer', ['Teče mi bojler.', 'Spěchá to.']], 'soukromé' => ['private', []]]);
+
+it('zapsání člověka při čekající kartě ji stáhne a zprávu doručí do jeho rozhovoru', function () {
+    ($this->sms)('Teče mi bojler.');
+    $person = People::create($this->company, 'Petra Malá', HELD_NUMBER, [PersonRole::Customer]);
+
+    drainHeld();
+
+    expect(waitingCards($this))->toBe(0)
+        ->and(($this->rows)('contact_held_messages'))->toBe([])
+        ->and(array_column(($this->rows)('persons'), 'id'))->toBe([$person])
+        ->and(array_column(($this->rows)('room_messages'), 'author_person_id'))->toBe([$person]);
+});
+
+it('když adresát karty z firmy odešel, zeptá se kolegy a jeho odpověď stáhne i starou kartu', function () {
+    $colleague = Proposals::tradesman($this->company);
+    ManualPrivateMarks::inContacts($this->company->id, $colleague, HELD_NUMBER);
+    ($this->sms)('Ahoj, přijedeš v neděli?');
+    DB::connection(Connections::OWNER)->table('memberships')->where('user_id', $this->owner)->update(['state' => MembershipState::Pending->value]);
+
+    ($this->sms)('Tak co ta neděle?');
+
+    [$old, $new] = ($this->rows)('proposals');
+    expect([$old->subject_id, $new->subject_id])->toBe([$this->owner, $colleague]);
+    Proposals::answer($this->company, $colleague, $new->id, ['option' => 'private']);
+    drainHeld();
+    expect(($this->rows)('proposals')[0]->status)->toBe('withdrawn')
+        ->and(($this->rows)('contact_held_messages'))->toBe([]);
+});
+
+it('zprávu, kterou filtr při doručení vyřadí, job nesmaže', function () {
+    ($this->sms)('Teče mi bojler.');
+    $job = new DeliverHeldMessages($this->company->id, ($this->rows)('contact_held_messages')[0]->id);
+
+    // Nikdo zatím neřekl, čí číslo je: příjem zprávu znovu vyřadí.
+    expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class, 'Zadrženou zprávu nejde doručit: private_contact.')
+        ->and(($this->rows)('contact_held_messages'))->toHaveCount(1)
+        ->and(($this->rows)('proposals'))->toHaveCount(1);
+});
+
+it('po vyčerpaných pokusech se doručení zkusí znovu později a zpráva nakonec dojde', function () {
+    ($this->sms)('Teče mi bojler.');
+    $job = new DeliverHeldMessages($this->company->id, ($this->rows)('contact_held_messages')[0]->id);
+    People::create($this->company, 'Petra Malá', HELD_NUMBER, [PersonRole::Customer]);
+
+    $job->failed(new RuntimeException('výpadek'));
+
+    $later = Queue::pushed(DeliverHeldMessages::class, fn (DeliverHeldMessages $pushed) => $pushed->delay === 3600)->all();
+    expect($later)->toHaveCount(1)->and(($this->rows)('contact_held_messages'))->toHaveCount(1);
+    app()->call([$later[0], 'handle']);
+    expect(array_column(($this->rows)('room_messages'), 'body'))->toBe(['Teče mi bojler.'])
+        ->and(($this->rows)('contact_held_messages'))->toBe([]);
+});
+
+it('chyba databáze při zadržení zprávy neprozradí její text ani číslo', function () {
+    $schema = DB::connection(Connections::OWNER);
+    $schema->statement("ALTER TABLE contact_held_messages ADD CONSTRAINT held_test_failure CHECK (body <> 'Teče mi bojler.') NOT VALID");
+
+    try {
+        $failure = rescue(fn () => ($this->sms)('Teče mi bojler.'), fn (Throwable $e) => $e, report: false);
+    } finally {
+        $schema->statement('ALTER TABLE contact_held_messages DROP CONSTRAINT held_test_failure');
+    }
+
+    expect($failure)->toBeInstanceOf(HeldMessageFailed::class)
+        ->and($failure->getMessage())->toContain('23514')
+        ->and($failure->getPrevious())->toBeNull()
+        ->and((string) $failure)->not->toContain('bojler')->not->toContain('602111222')
+        ->and(($this->rows)('proposals'))->toBe([]);
+});
+
+it('porada nad firmou má kartu mezi věcmi, které čekají na řemeslníka, bez textu zprávy', function () {
+    ($this->sms)('Teče mi bojler.');
+    // Porada mluví s vlastníkem firmy.
+    DB::connection(Connections::OWNER)->table('memberships')->where('user_id', $this->owner)->update(['role' => 'owner']);
+
+    $dossier = Dossiers::of($this->company, CueSubject::COMPANY, $this->company->id);
+
+    expect(json_encode($dossier['open_items']['waiting_for_tradesman'], JSON_UNESCAPED_UNICODE))->toContain('Z čísla +420 602 111 222 mi přišla zpráva.')
+        ->and(json_encode($dossier, JSON_UNESCAPED_UNICODE))->not->toContain('bojler');
 });

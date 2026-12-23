@@ -3,7 +3,6 @@
 namespace App\Domain\Push;
 
 use App\Domain\Proposals\OpenProposal;
-use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\InformsOnly;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Push\Categories\PushCategories;
@@ -21,8 +20,7 @@ use Carbon\CarbonImmutable;
  * - Jeden zákazník, víc věcí: jeho jméno, počet a věty.
  * - Víc zákazníků: jedno oznámení s počtem a jmény.
  *
- * Návrh z rozhovoru uživatele s Bárou se mu nepushuje: právě je v aplikaci (rozhodnutí orchestrátora
- * 17. 11. 2026).
+ * Které návrhy se oznamují, říká {@see PushedProposals}.
  */
 final readonly class PushDigest
 {
@@ -46,15 +44,14 @@ final readonly class PushDigest
 
     private const int NAMES = 3;
 
-    public function __construct(private PushCategories $categories, private ProposalSubjects $subjects, private ProposalTypes $types) {}
+    public function __construct(private PushCategories $categories, private PushedProposals $pushed, private ProposalTypes $types) {}
 
     /**
      * @param  list<OpenProposal>  $waiting  čekající návrhy viditelné příjemci, od nejstaršího
      */
     public function build(array $waiting, CarbonImmutable $since, string $companyId): ?PushMessage
     {
-        $own = $this->subjects->ownedBySubjectUser();
-        $relevant = array_values(array_filter($waiting, fn (OpenProposal $open) => ! in_array($open->proposal->subject_type, $own, true)));
+        $relevant = array_values(array_filter($waiting, fn (OpenProposal $open) => $this->pushed->includes($open->proposal)));
         $fresh = array_unique(array_map(self::customerKey(...), array_filter($relevant, fn (OpenProposal $open) => $open->proposal->created_at !== null && $open->proposal->created_at >= $since)));
         if ($fresh === []) {
             return null;

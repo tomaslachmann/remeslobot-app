@@ -16,6 +16,7 @@ use App\Domain\Proposals\Types\ConfirmsOfferedTime;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\RaisedOutsideTurnType;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
@@ -31,7 +32,7 @@ use App\Domain\Proposals\Types\SupersedableType;
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
  * ({@see AnswerCuesThinkingType}, #1178).
  */
-final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, RelayedAnswerType, SpokenAnswerType, SupersedableType
+final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, RaisedOutsideTurnType, RelayedAnswerType, SpokenAnswerType, SupersedableType
 {
     public const string NAME = 'question';
 
@@ -99,6 +100,12 @@ final readonly class QuestionType implements AnswerCuesThinkingType, CarriesCust
         $all = $this->answerOptions($proposal);
 
         return new AnswerOptions(array_values(array_filter($all->choices, fn (array $choice): bool => ! in_array($choice['option'] ?? null, $cardOnly, true))), $all->freeTextField, $all->morningAt);
+    }
+
+    /** Říká obsah otázky ({@see QuestionContent::raisedOutsideTurn()}); karta, kterou založil tah, mimo tah nevznikla. */
+    public function raisedOutsideTurn(Proposal $proposal): bool
+    {
+        return $proposal->turn_id === null && $this->contents->tryOf($proposal->payload)?->raisedOutsideTurn() === true;
     }
 
     public function signable(): bool

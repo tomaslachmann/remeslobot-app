@@ -7,6 +7,7 @@ use App\Domain\Contacts\Actions\ErasePersonContacts;
 use App\Domain\Contacts\Contacts;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
+use App\Domain\Proposals\PhoneContact\PhoneContactQuestion;
 use App\Support\Tenancy\UserContext;
 
 /**
@@ -35,6 +36,12 @@ final readonly class ContactsErasureStep implements ErasureStep
                 Contacts::forgetPerson($context, $userId, $person, $personIds);
                 Contacts::bump($context, $userId);
             });
+        }
+        // Zadržené zprávy z jeho čísel a karty, které se na ně ptají: odpověď by vymazaného založila znovu (#238).
+        $question = app(PhoneContactQuestion::class);
+        foreach (Contacts::numbersToErase($person, $personIds) as $number) {
+            Contacts::held()->where('phone', $number)->delete();
+            $question->withdraw($number);
         }
     }
 }

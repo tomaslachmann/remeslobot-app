@@ -8,6 +8,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\RaisedOutsideTurnType;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Support\Registry\Named;
 
@@ -101,9 +102,10 @@ interface QuestionContent extends Named
 
     /**
      * Zakládá otázku s tímto obsahem někdo mimo tah volání: konzument logu (nepotvrzený termín) nebo jiný tah
-     * (návrh řešení srážky z myšlení po podržení, #352)? Volání, které ji zajistilo, ji pak nese jako
+     * (návrh řešení srážky z myšlení po podržení, #352) nebo příjem zprávy (číslo z kontaktů, #238)? Volání, které ji zajistilo, ji pak nese jako
      * `pendingQuestion` dřív, než vznikne, a k tématu karty se počítá (#1181).
      * Odkaz na kartu, která už existuje, se tak nepočítá: o tom, jestli čeká, rozhoduje sama karta.
+     * Karta v rozhovoru řemeslníka, která takhle vznikla, se mu oznámí na telefon ({@see RaisedOutsideTurnType}).
      * Výchozí `false`.
      */
     public function raisedOutsideTurn(): bool;

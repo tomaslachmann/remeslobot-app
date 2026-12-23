@@ -71,6 +71,12 @@ final readonly class PhoneContactContent extends QuestionContentModule implement
             : null;
     }
 
+    /** Kartu zakládá příjem zprávy, řemeslník o ní z rozhovoru neví: přijde mu i na telefon. */
+    public function raisedOutsideTurn(): bool
+    {
+        return true;
+    }
+
     public function spokenQuestion(array $payload): ?string
     {
         $phone = $payload['phone'] ?? null;

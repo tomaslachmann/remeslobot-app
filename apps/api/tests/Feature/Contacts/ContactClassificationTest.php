@@ -30,7 +30,7 @@ beforeEach(function () {
 });
 
 /**
- * Rozlišení čísla ve firmě podle kontaktů všech jejích členů (orchestrátor 23. 12. 2026); koho se Bára zeptá na číslo
+ * Rozlišení čísla ve firmě podle kontaktů všech jejích členů (zakladatel 23. 12. 2026); koho se Bára zeptá na číslo
  * z kontaktů, ověřuje {@see askedAbout()}.
  */
 function classifyContact(string $company, string $number = '777 123 456'): array

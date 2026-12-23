@@ -20,7 +20,7 @@ use LogicException;
 
 /**
  * Rozlišení příchozího čísla: soukromé, pracovní, nevím (#236). O číslo se starají kontakty a označení všech aktivních
- * členů firmy: soukromé je, když je soukromé u kteréhokoli z nich (rozhodl orchestrátor 23. 12. 2026; číslo parťáka patří
+ * členů firmy: soukromé je, když je soukromé u kteréhokoli z nich (rozhodl zakladatel 23. 12. 2026; číslo parťáka patří
  * firmě, ne členovi). Které číslo je soukromé, říká jen {@see self::isPrivate()}. Pravidla jsou moduly, které se vzájemně
  * vylučují, takže na pořadí registrace nezáleží.
  *

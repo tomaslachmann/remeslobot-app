@@ -105,14 +105,14 @@ final class Contacts
     }
 
     /**
-     * Zprávy zadržené z telefonních čísel člověka, od nejstarší.
+     * Zprávy zadržené z téhož čísla jako zpráva `$heldId`, od nejstarší; prázdné, když už zadržená není.
      *
      * @return list<object{phone: string, channel: string, provider: string, provider_message_id: string, body: string, conversation_key: string|null}>
      */
-    public static function heldFrom(Person $person): array
+    public static function heldWith(string $heldId): array
     {
         /** @var list<object{phone: string, channel: string, provider: string, provider_message_id: string, body: string, conversation_key: string|null}> $held */
-        $held = self::held()->whereIn('phone', self::numbers($person))->get()->all();
+        $held = self::held()->whereIn('phone', self::held()->reorder()->where('id', $heldId)->select('phone'))->get()->all();
 
         return $held;
     }
@@ -189,18 +189,16 @@ final class Contacts
      * Výmaz člověka u jednoho člena: hashe a soukromá označení jeho telefonních čísel členovým
      * klíčem, otázky k němu a dřívější vstupy. Klíč se odvodí jen u člena, který nějaké hashe drží. Maže i hash
      * telefonu, který uvedl zákazník sám a nikdo ho neověřil, u všech `$personIds`: sloučenému zůstává jeho vlastní.
-     * Zprávy zadržené z těch čísel zmizí taky.
      *
      * @param  list<string>  $personIds  člověk a všichni, kteří se do něj sloučili
      */
     public static function forgetPerson(ActionContext $context, string $userId, Person $person, array $personIds): void
     {
         if (self::hashes($userId)->exists() || self::privacy($userId)->exists()) {
-            $hashes = [...self::personHashes($userId, $person), ...self::hashed($userId, self::unverifiedNumbers($personIds))];
+            $hashes = self::hashed($userId, self::numbersToErase($person, $personIds));
             self::hashes($userId)->whereIn('hmac', $hashes)->delete();
             self::privacy($userId)->whereIn('hmac', $hashes)->delete();
         }
-        self::held()->whereIn('phone', [...self::numbers($person), ...self::unverifiedNumbers($personIds)])->delete();
         self::questions($userId)->where('person_id', $person->id)->delete();
         self::forgetSyncInputs($context, $userId);
     }
@@ -223,6 +221,17 @@ final class Contacts
         $numbers = $person->identifiers()->where('type', 'phone')->pluck('value_normalized')->all();
 
         return $numbers;
+    }
+
+    /**
+     * Všechna čísla člověka k výmazu: jeho i neověřená, která uvedl on nebo někdo z `$personIds`.
+     *
+     * @param  list<string>  $personIds  člověk a všichni, kteří se do něj sloučili
+     * @return list<string>
+     */
+    public static function numbersToErase(Person $person, array $personIds): array
+    {
+        return array_values(array_unique([...self::numbers($person), ...self::unverifiedNumbers($personIds)]));
     }
 
     /**

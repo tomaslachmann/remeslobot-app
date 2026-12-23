@@ -7,13 +7,12 @@ use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Appointments\Templates\SlotsMember;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
-use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
 
 /**
- * Zpráva po uvolněném termínu, která nabízí dva jiné volné časy (#231): pevný text z kódu, uvolněný čas z tvrzení
+ * Společné šablonám po uvolněném termínu, které nabízejí dva jiné volné časy (#231): pevný text z kódu, uvolněný čas z tvrzení
  * {@see AppointmentTime} a oba nabízené časy z tvrzení {@see AlternativeTimes}, které skládá odesílatel z kalendáře člena
  * z tvrzení {@see SlotsMember} (do textu nejde, jen do řádku zprávy pro přeověření). Proč termín skončil, řekne začátkem
  * šablona ({@see self::opening()}).
@@ -23,10 +22,10 @@ use Carbon\CarbonImmutable;
  *
  * Drží se okna firmy (výchozí) a platí do začátku dřívějšího z nabízených časů.
  */
-abstract readonly class TwoSlotsTemplate extends MessageTemplate
+trait OffersTwoSlots
 {
     /** Věta o uvolněném termínu `$released` („ve středu 11. listopadu v 8:00“) i s tečkou. */
-    abstract protected function opening(string $released, AssistantPersona $persona): string;
+    abstract private function opening(string $released, AssistantPersona $persona): string;
 
     /** Nabídka dvou časů není domluva, šablona je neutrální (#227, zakladatel 5. 11. 2026: „Omluva se dvěma časy sama (Recommended)“). */
     public function area(): ?string

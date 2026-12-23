@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Proposals\AccountDeletion;
+namespace App\Domain\Proposals\Commands\AccountDeletion;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
@@ -74,14 +74,18 @@ final readonly class AccountDeletionCards
             if (! $started->ok()) {
                 throw new Rejection($started->rejectionCode('export_not_started'), (string) $started->reason);
             }
-            $export = CompanyContext::run($companyId, fn (): CompanyExport => CompanyExport::query()->findOrFail($started->data['export_id']));
+            $export = CompanyContext::run($companyId, fn (): ?CompanyExport => CompanyExport::newest()) ?? throw new LogicException('Spuštěný export zmizel.');
         }
         RaiseCardAfterExport::dispatch($companyId, $userId, $export->id)->afterCommit();
 
         return true;
     }
 
-    /** Založí kartu, která k účtu teď patří, a vrátí její ID; když stejná už čeká, vrátí ID té. @throws Rejection jako {@see self::card()} */
+    /**
+     * Založí kartu, která k účtu teď patří, a vrátí její ID; když stejná už čeká, vrátí ID té.
+     *
+     * @throws Rejection lhůta na obnovení skončila
+     */
     public function raise(string $companyId, string $userId, string $key): string
     {
         [$command, $text, $waiting] = CompanyContext::run($companyId, function () use ($userId): array {

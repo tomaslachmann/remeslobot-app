@@ -75,6 +75,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/account-deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Otevře v rozhovoru kartu o smazání účtu, stejnou jako od Báry; nic nemaže
+         * @description `proposal_id` je karta „Smazat účet?“ (souhlas s podpisem), u účtu, který už ke smazání je, karta „Obnovit
+         *     účet?“ (bez podpisu); když taková karta už čeká, vrátí se ta. `null` znamená, že se napřed připravují data ke stažení
+         *     a karta přijde do rozhovoru, až budou hotová: s `with_export`, nebo když export firmy už běží. Po lhůtě je odpověď
+         *     `account_restore_too_late`.
+         */
+        post: operations["companies.account-deletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/account": {
         parameters: {
             query?: never;
@@ -1443,6 +1466,9 @@ export interface paths {
          * Přihlášený uživatel, co mu chybí (`phone`) a jeho firmy s rolí
          * @description `gender` je rod účtu, podle kterého aplikace mluví o tom, kdo čte („schválila jsi“, #992);
          *     `null`, dokud ho účet nemá.
+         *
+         *     `erase_at` je u účtu ke smazání (#323) konec lhůty, do kdy jde obnovit; jinak `null`. Účet obnoví karta v rozhovoru
+         *     (`POST /companies/{company}/account-deletion` ji otevře znovu).
          */
         get: operations["me"];
         put?: never;
@@ -2301,7 +2327,7 @@ export interface components {
          * @description Jména odložených příkazů karty schválení (`payload.command.type`). Výčet je otevřený: novější server může poslat i jiný příkaz a aplikace pak ukáže jen větu návrhu.
          * @enum {string}
          */
-        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "sign_out_device" | "decline_access" | "grant_access" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "adopt_rule_templates";
+        CommandName: "change_price_list_item_price" | "confirm_price_list_item" | "confirm_price_list_items" | "edit_confirmed_price_list_item" | "retire_price_list_item" | "set_price_basis" | "customer_reply" | "resend_message" | "send_over_initiated_limit" | "release_appointment" | "confirm_appointment" | "decline_appointment" | "release_lost_collision" | "extend_appointment_hold" | "propose_appointment_time" | "hold_for_customer" | "offered_time_message" | "cancel_for_tradesman" | "cancel_without_message" | "ended_time_message" | "chain" | "set_weekend_reminders" | "remember_customer_note" | "assign_room" | "agree_rule" | "end_rule" | "merge_persons" | "record_payment" | "set_person_billing_details" | "set_company_details" | "set_company_from_register" | "issue_credit_note" | "issue_invoice" | "reverse_payment" | "remove_job_contact" | "add_bank_account" | "set_default_bank_account" | "remove_bank_account" | "set_company_working_hours" | "set_member_working_hours" | "set_trade_and_region" | "set_tradesman_address" | "set_home_base" | "correct_account_name_forms" | "set_tradesman_salutation" | "sign_out_device" | "delete_account" | "restore_account" | "decline_access" | "grant_access" | "send_quote" | "withdraw_quote" | "discount_quote" | "resend_document" | "adopt_rule_templates";
         /**
          * CompanyDetailsRequest
          * @description Údaje firmy řečené ručně: registr subjekt nenašel, je to nová živnost, nebo registr neodpovídá.
@@ -4469,6 +4495,49 @@ export interface operations {
                         /** @enum {string} */
                         state: "none" | "offered" | "granted" | "declined" | "revoked";
                         snoozed_until: string | null;
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Neplatný vstup (`errors`) nebo odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
+                };
+            };
+        };
+    };
+    "companies.account-deletion": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description UUIDv7 z telefonu, stejný pro každé opakování téže akce. Opakovaný požadavek se stejným klíčem akci neprovede znovu a vrátí původní výsledek. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                company: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    with_export: boolean;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        proposal_id: string | null;
                     };
                 };
             };
@@ -6792,6 +6861,7 @@ export interface operations {
                         id: string;
                         name: string | null;
                         gender: components["schemas"]["AccountGender"] | null;
+                        erase_at: string | null;
                         missing: string[];
                         companies: components["schemas"]["CompanyMembershipResource"][];
                     };

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Proposals\AccountDeletion;
+namespace App\Domain\Proposals\Commands\AccountDeletion;
 
 use App\Domain\Company\OwnMemberships;
 use App\Domain\Users\Deletion\AccountDeletion;

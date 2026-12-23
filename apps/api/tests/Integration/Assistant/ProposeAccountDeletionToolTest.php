@@ -6,7 +6,7 @@ use App\Domain\Company\CompanyMode;
 use App\Domain\Exports\Actions\FinishExport;
 use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Proposals\AccountDeletion\RaiseCardAfterExport;
+use App\Domain\Proposals\Commands\AccountDeletion\RaiseCardAfterExport;
 use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Proposals\SettlementOutcome;

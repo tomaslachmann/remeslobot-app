@@ -10,6 +10,7 @@ use App\Domain\Actions\UserAction;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Users\Deletion\AccountDeletion;
 use App\Domain\Users\Deletion\AccountDeletionChanged;
+use App\Domain\Users\Devices\OwnDevices;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -40,8 +41,8 @@ final readonly class RequestAccountDeletion implements RequiresSignature, UserAc
         if (DB::table('account_deletions')->insertOrIgnore(['user_id' => $userId, 'requested_at' => $now, 'erase_at' => $eraseAt]) === 0) {
             throw self::pending();
         }
-        foreach (DB::table('devices')->where('user_id', $userId)->orderBy('id')->pluck('id') as $deviceId) {
-            (new SignOutDevice((string) $deviceId))->handle($context);
+        foreach (OwnDevices::all(null) as $device) {
+            (new SignOutDevice($device['id']))->handle($context);
         }
         event(new AccountDeletionChanged($userId));
 

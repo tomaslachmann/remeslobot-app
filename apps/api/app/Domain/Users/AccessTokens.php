@@ -4,7 +4,7 @@ namespace App\Domain\Users;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
-use App\Domain\Proposals\AccountDeletion\OfferAccountRestore;
+use App\Domain\Proposals\Commands\AccountDeletion\OfferAccountRestore;
 use App\Domain\Users\Actions\IssueAccessToken;
 use App\Domain\Users\Actions\SignOutDevice;
 use App\Domain\Users\Actions\TouchAccessToken;

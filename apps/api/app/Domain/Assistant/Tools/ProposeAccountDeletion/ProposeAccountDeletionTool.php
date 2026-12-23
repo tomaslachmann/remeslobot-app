@@ -16,8 +16,8 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Proposals\AccountDeletion\AccountDeletionCards;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Commands\AccountDeletion\AccountDeletionCards;
 
 /**
  * Návrh smazání účtu `propose_account_deletion(with_export)` (#323, story #72, „chci smazat účet“): Bára napřed vysvětlí,

@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Account;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
-use App\Domain\Proposals\AccountDeletion\AccountDeletionCards;
+use App\Domain\Proposals\Commands\AccountDeletion\AccountDeletionCards;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireIdempotencyKey;
 use App\Support\Tenancy\UserContext;

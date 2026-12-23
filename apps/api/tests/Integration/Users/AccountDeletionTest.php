@@ -7,7 +7,7 @@ use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Exports\BuildExport;
-use App\Domain\Proposals\AccountDeletion\RaiseCardAfterExport;
+use App\Domain\Proposals\Commands\AccountDeletion\RaiseCardAfterExport;
 use App\Domain\Proposals\ProposalSignature;
 use App\Domain\Users\AccessTokens;
 use App\Domain\Users\Actions\RegisterSigningKey;

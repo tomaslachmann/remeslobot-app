@@ -1,7 +1,7 @@
 import type { ReactElement, Ref } from 'react';
 import { Bubble } from '@/ui/conversation/bubble/Bubble';
 import { Widget } from '@/ui/conversation/widget/Widget';
-import type { ConversationBlock, ProtocolAccess } from '@/conversation/blocks/blockModule';
+import type { ConversationBlock } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
 import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
 import type { DetailRequest } from '@/calendar/detail/detailModule';
@@ -83,8 +83,8 @@ export type RowActions = {
   readonly openSection: (name: DrawerSectionName) => void;
   /** Detail člověka v šuplíku, kam vede blok (návštěvy → zákazník). */
   readonly openPerson: (personId: string) => void;
-  /** Předávací protokoly, které čte a otevírá jejich blok (#280). */
-  readonly protocols: ProtocolAccess;
+  /** Odkaz pod kartou předávacího protokolu (#280). */
+  readonly protocolLink: (protocolId: string) => ReactElement;
   /** Detail termínu nebo volného okna, kam vede klepnutí na kalendář v bloku (#606). */
   readonly openDetail: (request: DetailRequest) => void;
   readonly anchorCard: (key: string) => Ref<CardAnchor>;
@@ -119,8 +119,8 @@ const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = 
   ),
   thinkingStage: ({ thought, words }) => <ThinkingNow thought={thought} words={words} />,
   thinkingTrace: ({ thought, fresh }) => <ThinkingTook thought={thought} arriving={fresh} />,
-  block: ({ block, today, fresh }, _speaking, { openSection, openPerson, protocols, openDetail, quickReplies }) => (
-    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} protocols={protocols} openDetail={openDetail} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
+  block: ({ block, today, fresh }, _speaking, { openSection, openPerson, protocolLink, openDetail, quickReplies }) => (
+    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} protocolLink={protocolLink} openDetail={openDetail} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
   ),
   proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf }) => (
     <ProposalCard

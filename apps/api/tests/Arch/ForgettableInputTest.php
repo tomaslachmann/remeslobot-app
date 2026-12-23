@@ -144,7 +144,7 @@ const TEXT_TO_REDACT = [
     'HandoverProtocols\DraftHandoverProtocol' => ['content'], 'HandoverProtocols\EditHandoverProtocol' => ['work', 'reservations'],
     'HandoverProtocols\SignHandoverProtocol' => ['reservations'],
     'Notebook\AddNotebookEntry' => ['list', 'text'],
-    'People\AddPersonIdentifier' => ['value'], 'People\CreatePerson' => ['displayName', 'identifiers', 'forms'], 'People\NamePerson' => ['displayName', 'forms'],
+    'People\AddPersonIdentifier' => ['value'], 'People\CreatePerson' => ['displayName', 'identifiers', 'forms'], 'People\NamePerson' => ['displayName', 'forms', 'vocative'],
     'People\RecordPersonNameForms' => ['forms'], 'People\RecordUnverifiedContact' => ['name', 'contacts'], 'People\RemovePersonIdentifier' => ['value'],
     'People\ResolveSender' => ['value'],
     'PriceList\RecordPricePhoto' => ['reading'],

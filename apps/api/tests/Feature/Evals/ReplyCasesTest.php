@@ -155,16 +155,16 @@ it('schéma parametrů nástroje z YAML pošle modelu s prázdnými objekty jako
         messages:
           - {role: user, content: Ahoj}
         tools:
-          - name: hledej
+          - name: search
             description: Hledá.
             parameters_schema:
               type: object
               properties:
-                filtry: {type: object, properties: {}}
+                filters: {type: object, properties: {}}
         expect:
-          tools_called: [hledej]
+          tools_called: [search]
         YAML);
-    $fake = FakeModel::swap([Reply::withToolCall('hledej', [])]);
+    $fake = FakeModel::swap([Reply::withToolCall('search', [])]);
 
     try {
         $this->artisan('evals:run', ['--path' => $dir])->assertSuccessful();
@@ -172,13 +172,13 @@ it('schéma parametrů nástroje z YAML pošle modelu s prázdnými objekty jako
         File::deleteDirectory($dir);
     }
 
-    expect($fake->prompts()[0]->tools[0]->parametersSchema)->toBe('{"type":"object","properties":{"filtry":{"type":"object","properties":{}}}}');
+    expect($fake->prompts()[0]->tools[0]->parametersSchema)->toBe('{"type":"object","properties":{"filters":{"type":"object","properties":{}}}}');
 });
 
 it('důvod zastavení v případu je doménový, ne důvod poskytovatele', function () {
     $dir = TestDirectories::unique('eval-cases');
     replyCase($dir, 'a.yaml', "id: a\nsystem: ''\nmessages:\n  - {role: user, content: Ahoj}\nexpect:\n  stop_reason: tool_call\n");
-    FakeModel::swap([Reply::withToolCall('hledej', [])]);
+    FakeModel::swap([Reply::withToolCall('search', [])]);
 
     try {
         $this->artisan('evals:run', ['--path' => $dir])->assertSuccessful();
@@ -204,13 +204,13 @@ const OPTIONS_CASE = <<<'YAML'
     effort: low
     parallel_calls: false
     output_schema:
-      name: shrnuti
+      name: summary
       schema:
         type: object
         properties:
-          shrnuti: {type: string}
+          summary: {type: string}
           detail: {type: object, properties: {}}
-        required: [shrnuti, detail]
+        required: [summary, detail]
         additionalProperties: false
     messages:
       - {role: user, content: Ahoj}
@@ -222,7 +222,7 @@ it('eval běží se stejnými parametry jako režim: přemýšlení, úsilí, sc
     $dir = TestDirectories::unique('eval-cases');
     File::ensureDirectoryExists($dir);
     File::put($dir.'/a.yaml', OPTIONS_CASE);
-    $fake = FakeModel::swap([Reply::withText('{"shrnuti":"Ahoj","detail":{}}')]);
+    $fake = FakeModel::swap([Reply::withText('{"summary":"Ahoj","detail":{}}')]);
 
     try {
         $this->artisan('evals:run', ['--path' => $dir])->assertSuccessful();
@@ -237,8 +237,8 @@ it('eval běží se stejnými parametry jako režim: přemýšlení, úsilí, sc
             PrefixSegment::short('Jsi Bára, AI asistentka.'),
             PrefixSegment::long('Firma: Hájek instalace.'),
         ])
-        ->and($prompt->outputSchema?->name)->toBe('shrnuti')
-        ->and($prompt->outputSchema?->schema)->toBe('{"type":"object","properties":{"shrnuti":{"type":"string"},"detail":{"type":"object","properties":{}}},"required":["shrnuti","detail"],"additionalProperties":false}');
+        ->and($prompt->outputSchema?->name)->toBe('summary')
+        ->and($prompt->outputSchema?->schema)->toBe('{"type":"object","properties":{"summary":{"type":"string"},"detail":{"type":"object","properties":{}}},"required":["summary","detail"],"additionalProperties":false}');
 });
 
 it('segment prefixu bez životnosti i zkratka řetězcem jsou krátké, objekt může být dlouhý', function () {
@@ -275,7 +275,7 @@ it('vadné parametry volání v případu odmítne', function (string $from, str
     'paralelní volání' => ['parallel_calls: false', 'parallel_calls: ne'],
     'prefix' => ["stable_prefix:\n  - {text: 'Jsi Bára, AI asistentka.', lifetime: short}\n  - {text: 'Firma: Hájek instalace.', lifetime: long}", 'stable_prefix: Jsi Bára.'],
     'životnost segmentu' => ['lifetime: long', 'lifetime: věčná'],
-    'schéma bez jména' => ['  name: shrnuti', '  nazev: shrnuti'],
+    'schéma bez jména' => ['  name: summary', '  nazev: summary'],
 ]);
 
 it('odpověď mimo schéma report ukáže jako selhání i s tokeny a cenou, které se utratily', function () {

@@ -26,7 +26,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Návrh „Vstup a hlavička“, hlavička místnosti (17a), „Hlavička stránky“ a „Hlavička detailu“. */
-export const Hlavicky: Story = {
+export const Overview: Story = {
   name: 'Hlavičky',
   args: { baraState: 'silent', action: { kind: 'drawer', label: 'Šuplík', onPress: noop } },
   render: () => (

@@ -96,7 +96,7 @@ it('compare: verdikty, id tvrzení a naturalness dojdou do variant skutečného 
 });
 
 it('tah: tvrzení rozhovoru dojde ze skutečného reportu a chybějící verdikt je neposouzeno', function () {
-    File::copy(base_path('tests/Fixtures/Evals/predani-ceny.yaml'), $this->cases.'/predani-ceny.yaml');
+    File::copy(base_path('tests/Fixtures/Evals/price-handover.yaml'), $this->cases.'/price-handover.yaml');
     ScriptedModel::swap(['turn' => [Reply::withText('Předám to.'), ReplyTurns::forcedFails()]]);
     $this->artisan('evals:run', ['--path' => $this->cases])->assertExitCode(3);
 

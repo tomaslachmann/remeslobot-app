@@ -45,7 +45,7 @@ function runNote(array $options): FakeModel
         Reply::withToolCall('write_note', ['text' => 'Zavolat kvůli kotli', 'priority' => 'vysoká']),
         Reply::withText('Poznamenal jsem si to.'),
     ]]);
-    test()->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], ...$options]);
+    test()->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['note-from-call'], ...$options]);
 
     return $model;
 }
@@ -68,7 +68,7 @@ it('přepsání přemýšlení a úsilí se projeví v každém volání tahu a 
 it('výpis jmenuje přemýšlení a úsilí tahu', function () {
     ScriptedModel::swap(['turn' => [Reply::withText('Hotovo.')]]);
 
-    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--thinking' => 'off', '--effort' => 'max'])
+    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['note-from-call'], '--thinking' => 'off', '--effort' => 'max'])
         ->expectsOutputToContain('Tah: claude-haiku-5-5 (off, max).');
 });
 
@@ -89,7 +89,7 @@ it('model, který přemýšlení neumí, odmítne běh před prvním voláním, 
     Http::fake();
     config(['ai.driver' => 'anthropic', 'ai.anthropic.api_key' => 'test-key']);
 
-    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--model' => 'claude-sonnet-5-5', '--thinking' => 'off'])
+    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['note-from-call'], '--model' => 'claude-sonnet-5-5', '--thinking' => 'off'])
         ->expectsOutputToContain('Eval sada odmítnuta před prvním voláním modelu')
         ->expectsOutputToContain('Režim tradesman: Model `claude-sonnet-5-5` neumí přemýšlení `off`.')
         ->assertExitCode(1);
@@ -114,13 +114,13 @@ it('kompatibilní přemýšlení projde kontrolou modelu: běh není odmítnut',
     Http::fake();
     config(['ai.driver' => 'anthropic', 'ai.anthropic.api_key' => 'test-key']);
 
-    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--model' => 'claude-sonnet-5-5', '--thinking' => 'adaptive'])
+    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['note-from-call'], '--model' => 'claude-sonnet-5-5', '--thinking' => 'adaptive'])
         ->doesntExpectOutputToContain('Eval sada odmítnuta před prvním voláním modelu');
 });
 
 it('přepsání nepřežije běh: další běh bez voleb má nastavení režimu', function () {
     ScriptedModel::swap(['turn' => [Reply::withText('Hotovo.')]]);
-    Artisan::call('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--thinking' => 'off', '--effort' => 'max']);
+    Artisan::call('evals:run', ['--path' => TURN_CASES, '--case' => ['note-from-call'], '--thinking' => 'off', '--effort' => 'max']);
 
     $modes = app(TurnModes::class);
     expect($modes->thinkingOverride())->toBeNull()->and($modes->effortOverride())->toBeNull();
@@ -141,7 +141,7 @@ it('souhrn pro CI jmenuje nastavení tahu', function () {
     ScriptedModel::swap(['turn' => [Reply::withText('Hotovo.')]]);
     $summary = $this->reports.'/summary.md';
 
-    Artisan::call('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--thinking' => 'minimal', '--markdown' => $summary]);
+    Artisan::call('evals:run', ['--path' => TURN_CASES, '--case' => ['note-from-call'], '--thinking' => 'minimal', '--markdown' => $summary]);
 
     expect(File::get($summary))->toContain('Nastavení tahu: minimal, úsilí podle režimu');
 });
@@ -172,7 +172,7 @@ it('`--model` platí pro tah i v režimu s vlastním modelem; výpis a report jm
     config(['ai.modes.tradesman.model' => 'claude-sonnet-5-5']);
     ScriptedModel::swap(['turn' => [Reply::withText('Hotovo.')]]);
 
-    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--model' => 'claude-opus-5-5'])
+    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['note-from-call'], '--model' => 'claude-opus-5-5'])
         ->expectsOutputToContain('Tah: claude-opus-5-5 (přemýšlení podle režimu, úsilí podle režimu).')
         ->doesntExpectOutputToContain('vlastní model režimu');
 
@@ -187,7 +187,7 @@ it('bez `--model` jmenují výpis, souhrn i report režimy s vlastním modelem',
     ScriptedModel::swap(['turn' => [Reply::withText('Hotovo.')]]);
     $summary = $this->reports.'/summary.md';
 
-    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['poznamka-z-hovoru'], '--markdown' => $summary])
+    $this->artisan('evals:run', ['--path' => TURN_CASES, '--case' => ['note-from-call'], '--markdown' => $summary])
         ->expectsOutputToContain('Tah: claude-haiku-5-5 (přemýšlení podle režimu, úsilí podle režimu; vlastní model režimu: tradesman: claude-sonnet-5-5).');
 
     expect(turnModelSettingsTurnModels($this->reports))->toBe(['claude-sonnet-5-5'])

@@ -171,6 +171,8 @@ final readonly class RoomTurnSubject implements CueSubjectState, ExistingSubject
             ...($owner === null ? [] : ['company_owner_name' => $owner]),
             'person' => $person === null ? null : [
                 'name' => $person->display_name,
+                // Oslovení, které potvrdil řemeslník (#56): Bára jím osloví i ve vlastním textu, ať sedí s pozdravem šablon.
+                ...$person->confirmedVocative(),
                 'roles' => $person->roles->map(fn (RoleAssignment $role) => $role->role->value)->values()->all(),
                 // Co o něm Bára ví a kudy mu jde psát, ať se doptá jen na to, co chybí nebo nesedí (#1995); samotný kontakt v kontextu není (#804).
                 'contact' => $this->contact->of($person),

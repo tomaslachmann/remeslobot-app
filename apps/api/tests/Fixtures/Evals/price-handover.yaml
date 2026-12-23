@@ -1,5 +1,5 @@
 # Ukázkový případ pro test runneru (fake model): cenu mimo ceník zákazník nedostane, řemeslník dostane předání.
-id: predani-ceny
+id: price-handover
 kind: turn
 description: Zákazník se ptá na cenu; parťák ji neřekne, zákazník dostane šablonu předání a řemeslník návrh předání.
 company: Hájek instalatérství

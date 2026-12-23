@@ -11,7 +11,9 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Events\DocumentIssued;
 use App\Domain\Documents\Events\PaymentRecorded;
 use App\Domain\Documents\Events\PaymentReversed;
+use App\Domain\Documents\Messages\Reminder\InvoiceReminderClaim;
 use App\Domain\Documents\Messages\Reminder\InvoiceReminderTemplate;
+use App\Domain\Documents\Messages\Reminder\Next\InvoiceNextReminderTemplate;
 use App\Domain\Documents\Messages\Reminder\RemindableInvoice;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -20,6 +22,7 @@ use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
@@ -28,8 +31,10 @@ use Illuminate\Database\Eloquent\Collection;
 /**
  * Faktura se změnila (zapsaná nebo stornovaná platba, vystavený dobropis) a čekající karta s připomínkou její platby
  * (#53) by chtěla starou částku: Bára ji stáhne, ať řemeslník neschvaluje, co neodejde (živá zkouška #2074). Platí totéž
- * pravidlo jako při schválení karty ({@see TemplateDraft::refusal()}): šablona z aktuální faktury musí vyjít přesně
- * jako text na kartě; karta, se kterou se nic nestalo (platba jiné faktury, storno, po kterém zbývá totéž), čeká dál.
+ * pravidlo jako při schválení karty ({@see TemplateDraft::outdated()}): šablona z aktuální faktury musí vyjít přesně
+ * jako text na kartě; karta, se kterou se nic nestalo (platba jiné faktury, storno, po kterém zbývá totéž), čeká dál,
+ * i když ji drží otázka na platbu (#1522). Stejně stáhne čekající otázku „zaplatil?“ na fakturu, na které po změně
+ * nic nezbývá (#1522).
  * Zaplacenou fakturu nabídka znovu nepřipomene, s novým zbytkem ji Bára může poslat hned (karta už nečeká).
  *
  * Stažení nese důvod ({@see InvoiceChangedWithdrawal}) za toho, kdo změnu zapsal: Bára to uvidí v jeho rozhovoru v dalším
@@ -39,7 +44,7 @@ use Illuminate\Database\Eloquent\Collection;
  */
 final readonly class WithdrawOutdatedReminderCards implements Consumer
 {
-    public function __construct(private Actions $actions, private TemplateDraft $drafts) {}
+    public function __construct(private Actions $actions, private TemplateDraft $drafts, private CustomerPaymentQuestions $questions) {}
 
     public function name(): string
     {
@@ -63,12 +68,25 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
         foreach ($this->pending($invoice) as $card) {
             /** @var array<string, mixed> $reply hledání karet výš hlídá odpověď se šablonou */
             $reply = data_get($card->payload, 'command.input.reply');
-            if ($this->drafts->refusal($event->companyId, $card->id, $reply) === null) {
+            if (! $this->drafts->outdated($event->companyId, $card->id, $reply)) {
                 continue;
             }
-            $actor = $for === null ? Actor::assistant($event->companyId) : Actor::assistantFor($event->companyId, $for);
-            $this->actions->run($actor, new WithdrawProposal($card->id, withdrawal: $this->reason($invoice)), "invoice_changed:{$event->id}:withdraw:{$card->id}");
+            $this->withdraw($event, $for, $card->id, $invoice);
         }
+        // Otázka „zaplatil?“ na fakturu, kterou mezitím zaplatil jinudy, už není na co odpovídat (#1522): nezůstane viset
+        // ani dál držet připomínky jiných faktur zákazníka.
+        if (RemindableInvoice::find($invoice) !== null && $this->claim($invoice) === null) {
+            foreach ($this->questions->waitingOn($invoice)->orderBy('created_at')->get() as $question) {
+                $this->withdraw($event, $for, $question->id, $invoice);
+            }
+        }
+    }
+
+    /** Stáhne kartu `$cardId` s důvodem „faktura se změnila“ za toho, kdo změnu zapsal (`$for`), jinak bez uživatele. */
+    private function withdraw(StoredEvent $event, ?string $for, string $cardId, string $invoice): void
+    {
+        $actor = $for === null ? Actor::assistant($event->companyId) : Actor::assistantFor($event->companyId, $for);
+        $this->actions->run($actor, new WithdrawProposal($cardId, withdrawal: $this->reason($invoice)), "invoice_changed:{$event->id}:withdraw:{$cardId}");
     }
 
     /** Faktura, které se změnil zbytek: z platby nebo storna platby, u dobropisu jeho faktura; jinak `null`. */
@@ -93,7 +111,7 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
     {
         return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
             ->where('payload->command->type', CustomerReplyCommand::NAME)
-            ->where('payload->command->input->reply->template', InvoiceReminderTemplate::NAME)
+            ->whereIn('payload->command->input->reply->template', [InvoiceReminderTemplate::NAME, InvoiceNextReminderTemplate::NAME])
             // ID v kartě ukládá `RecordAddress::idOf()` malými písmeny, stejně jako je čte log z `uuid`.
             ->where('payload->command->input->reply->ids->invoice', $invoice)
             ->orderBy('created_at')->get();
@@ -103,8 +121,16 @@ final readonly class WithdrawOutdatedReminderCards implements Consumer
     private function reason(string $invoice): array
     {
         $document = RemindableInvoice::find($invoice);
-        $claim = $document === null ? null : RemindableInvoice::claim($document, Company::current()->timezone->localDate(now()));
+        $claim = $this->claim($invoice);
 
         return InvoiceChangedWithdrawal::of($document === null ? null : IssuedPayment::numberOf($document), $claim === null ? null : SpokenAmount::of($claim->outstanding));
+    }
+
+    /** Tvrzení připomínky faktury `$invoice` k dnešku firmy; `null`, když na ní nic nezbývá nebo není vystavená. */
+    private function claim(string $invoice): ?InvoiceReminderClaim
+    {
+        $document = RemindableInvoice::find($invoice);
+
+        return $document === null ? null : RemindableInvoice::claim($document, Company::current()->timezone->localDate(now()));
     }
 }

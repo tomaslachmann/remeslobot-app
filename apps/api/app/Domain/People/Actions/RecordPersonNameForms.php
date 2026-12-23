@@ -5,6 +5,7 @@ namespace App\Domain\People\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateVersion;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\People\Events\PersonNameFormsRecorded;
@@ -18,7 +19,7 @@ use InvalidArgumentException;
  * opravil, {@see NamePerson} je ukládá vždy s jménem), nebo mezitím přišel o jméno (výmaz #296,
  * tvary jsou jeho osobní údaje a nesmí se vrátit), nic nezmění a vrátí `recorded: false`.
  */
-final readonly class RecordPersonNameForms implements Action, CustomerNever, FreeForUser
+final readonly class RecordPersonNameForms implements Action, CustomerNever, FreeForUser, PersonalInput
 {
     /**
      * @param  array<array-key, mixed>  $forms  {@see NameForms::toArray()}; tvar ověří akce
@@ -27,6 +28,11 @@ final readonly class RecordPersonNameForms implements Action, CustomerNever, Fre
         public string $personId,
         public array $forms,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['forms'];
+    }
 
     public function handle(ActionContext $context): array
     {

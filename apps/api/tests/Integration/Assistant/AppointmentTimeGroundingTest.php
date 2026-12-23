@@ -97,14 +97,14 @@ function groundingCards(mixed $test): array
 }
 
 /**
- * Řemeslník napíše `$text`, Bára zavolá `$tool` se vstupem `$input` a tvrzením o jeho poslední zprávě, kontrola odpoví
+ * Řemeslník napíše `$text`, Bára zavolá `$tool` se vstupem `$input` a kontrola odpoví
  * `$check` a Bára krátce odpoví. Vrátí model; výsledek nástroje je v {@see ReplyTurns::results()}.
  *
  * @param  array<string, mixed>  $input
  */
 function groundingTurn(mixed $test, string $text, string $tool, array $input, Reply $check): FakeModel
 {
-    $call = fn () => Reply::withToolCall($tool, [...$input, 'claims' => TradesmanTurns::saidClaims($test->scene)], id: 'call_grounding');
+    $call = Reply::withToolCall($tool, $input, id: 'call_grounding');
     $model = TradesmanTurns::ask($test->scene, $text, [$call, $check, Reply::withText('Hotovo.')]);
     Turns::drainEvents();
 
@@ -220,7 +220,11 @@ it('„Ano.“ na otázku Báry položenou textem: kontrola dostane i její otá
     TradesmanTurns::ask($this->scene, 'Co s tím zítřejším termínem u Novákové?', [Reply::withText('Mám ho zrušit a dát jí vědět?')]);
     $model = groundingTurn($this, 'Ano.', CancelAppointmentTool::NAME, ['said' => 'Ano', 'appointment_id' => $this->agreedId, 'text' => GROUNDING_CANCEL], ReplyTurns::checkPasses());
 
-    expect(array_diff_key(groundingWords(groundingChecks($model)[0])[0], ['at' => true]))->toBe(['said' => 'Ano.', 'question' => 'Mám ho zrušit a dát jí vědět?'])
+    // Dřívější zprávu dostane taky, otázku má jen ta, která na ni odpovídá.
+    expect(array_map(fn (array $words) => array_diff_key($words, ['at' => true]), groundingWords(groundingChecks($model)[0])))->toBe([
+        ['said' => 'Co s tím zítřejším termínem u Novákové?', 'current' => false],
+        ['said' => 'Ano.', 'question' => 'Mám ho zrušit a dát jí vědět?', 'current' => true],
+    ])
         ->and(groundingCards($this))->toHaveCount(1);
 });
 

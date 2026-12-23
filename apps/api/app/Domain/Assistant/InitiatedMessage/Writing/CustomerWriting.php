@@ -76,14 +76,13 @@ interface CustomerWriting extends Named
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool;
 
     /**
-     * Podklady kontroly tvrzení z volání pro zprávu příjemci `$target` navíc k podkladům tahu (`CheckFacts`), ověřené
-     * kódem, nebo text chyby pro model, když volání odkazuje na oporu, kterou tah nemá. Čte ve firmě tahu; běží až po
-     * {@see refusal()}.
+     * Podklady kontroly tvrzení pro zprávu příjemci `$target` navíc k podkladům tahu (`CheckFacts`): dodá je kód, model
+     * na žádnou oporu neodkazuje (#2064 D2). Čte ve firmě tahu; běží až po {@see refusal()}.
      *
      * @param  Target  $target
-     * @return list<array{kind: string, content: array<string, mixed>}>|string
+     * @return list<array{kind: string, content: array<string, mixed>}>
      */
-    public function facts(ToolCall $call, ToolRun $run, array $target): array|string;
+    public function facts(ToolCall $call, ToolRun $run, array $target): array;
 
     /** Původ zprávy v odchozích zprávách: podle něj platí tiché hodiny, strop a zákaz kontaktu. Čte ve firmě tahu sám. */
     public function origin(ToolCall $call, ToolRun $run): InitiatedBy;

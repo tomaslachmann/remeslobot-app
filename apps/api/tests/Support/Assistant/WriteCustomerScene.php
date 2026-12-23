@@ -4,7 +4,6 @@ namespace Tests\Support\Assistant;
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Events\EventConsumers;
@@ -125,19 +124,14 @@ final class WriteCustomerScene
     }
 
     /**
-     * Volání `write_customer` na pokyn řemeslníka (odkaz na jeho poslední zprávu, která je až v čase volání); `$input`
-     * přepíše nebo doplní argumenty, `null` argument odebere.
+     * Volání `write_customer` v tahu řemeslníka; `$input` přepíše nebo doplní argumenty, `null` argument odebere. Slova
+     * řemeslníka dodá kontrole server (#2064 D2).
      *
      * @param  array<string, mixed>  $input
      * @return Closure(Prompt): Reply
      */
     public static function write(Appointments $scene, array $input, string $id = 'call_write'): Closure
     {
-        return function () use ($scene, $input, $id): Reply {
-            $said = TradesmanTurns::lastSaid($scene);
-            $arguments = [...['topic' => 'messages', TradesmanWriting::MESSAGE_IDS => $said === '' ? null : [$said]], ...$input];
-
-            return Reply::withToolCall(WriteCustomerTool::NAME, array_filter($arguments, fn (mixed $value) => $value !== null), id: $id);
-        };
+        return fn (): Reply => Reply::withToolCall(WriteCustomerTool::NAME, array_filter(['topic' => 'messages', ...$input], fn (mixed $value) => $value !== null), id: $id);
     }
 }

@@ -7641,7 +7641,7 @@
                 "description": "Odpov\u011b\u010f \u0159emesln\u00edka na n\u00e1vrh: jedna z voleb, kter\u00e9 n\u00e1vrh nab\u00edz\u00ed ve v\u00fdpisu (`answer_options`),\nnebo odpov\u011b\u010f vlastn\u00edmi slovy v poli `free_text_field`. Co je platn\u00e1 odpov\u011b\u010f, rozhodne druh\nn\u00e1vrhu (`invalid_answer`). Souhlas s n\u00e1vrhem, kter\u00fd vy\u017eaduje podpis, nese otisk obsahu a podpis\nza\u0159\u00edzen\u00ed; podepsanou zpr\u00e1vu popisuje `packages/contracts/signatures/proposal-answer.json`.",
                 "properties": {
                     "answer": {
-                        "description": "Odpov\u011b\u010f p\u0159esn\u011b v tvaru volby z v\u00fdpisu, t\u0159eba `{\"decision\": \"approve\"}`.",
+                        "description": "Odpov\u011b\u010f p\u0159esn\u011b v tvaru volby z v\u00fdpisu, t\u0159eba `{\"decision\": \"approve\"}`.\nVolba s `allow` (`{\"decision\": \"approve\", \"allow\": {\"area\": \"appointments\", \"for\": \"customer\"}}`) je \u201ep\u0159\u00ed\u0161t\u011b se\nneptat\u201c: kartu potvrd\u00ed a v t\u00e9\u017ee transakci zap\u00ed\u0161e dohodu, \u017ee B\u00e1ra v cel\u00e9 oblasti `area` jedn\u00e1 sama a d\u00e1 v\u011bd\u011bt,\nu z\u00e1kazn\u00edka karty (`customer`), nebo u v\u0161ech (`everyone`). Nab\u00edz\u00ed ji jen v\u00fdpis (`answer_options`); jinak je\n`allow_not_offered` a nezap\u00ed\u0161e se nic, ani odpov\u011b\u010f.",
                         "$ref": "#/components/schemas/JsonObject"
                     },
                     "payload_hash": {
@@ -8021,6 +8021,7 @@
                     "end_rule",
                     "merge_persons",
                     "record_payment",
+                    "settle_invoice_reminder",
                     "set_person_billing_details",
                     "set_company_details",
                     "set_company_from_register",
@@ -11625,6 +11626,26 @@
                             "ends_at"
                         ]
                     },
+                    "allowed": {
+                        "type": "object",
+                        "description": "Co \u0159emesln\u00edk s potvrzen\u00edm karty povolil (\u201ep\u0159\u00ed\u0161t\u011b se neptat\u201c, #488): oblast samostatnosti `area` a `for`, pro koho\n(`customer` z\u00e1kazn\u00edk karty, `everyone` v\u0161ichni). Chyb\u00ed u kroku bez povolen\u00ed.",
+                        "properties": {
+                            "area": {
+                                "type": "string"
+                            },
+                            "for": {
+                                "type": "string",
+                                "enum": [
+                                    "customer",
+                                    "everyone"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "area",
+                            "for"
+                        ]
+                    },
                     "cost": {
                         "type": "object",
                         "description": "N\u00e1klad, kter\u00e9ho se krok t\u00fdk\u00e1 (`cost_recorded`, `cost_cancelled`\u2026 #1546): `id` n\u00e1kladu a `text` \u201e\u010d\u00e1stka, popis,\nzak\u00e1zka\u201c (bez zak\u00e1zky \u201ere\u017eie\u201c) pro \u0159\u00e1dek den\u00edku. \u010c\u00e1stka je ta po zm\u011bn\u011b, kterou krok zapsal; popis a zak\u00e1zka\njsou aktu\u00e1ln\u00ed. Dodavatele ani datum n\u00e1kupu nenese. `cancelled` je, jestli je n\u00e1klad te\u010f zru\u0161en\u00fd (t\u0159eba po\nvr\u00e1cen\u00ed z\u00e1pisu z den\u00edku), a\u0165 \u0159\u00e1dek \u0159ekne, jak to s n\u00edm je. Chyb\u00ed u kroku bez n\u00e1kladu.",
@@ -13281,6 +13302,7 @@
                                                     "discount",
                                                     "complaint",
                                                     "work_date",
+                                                    "payment",
                                                     "other"
                                                 ]
                                             }
@@ -13434,6 +13456,7 @@
                                                     "discount",
                                                     "complaint",
                                                     "work_date",
+                                                    "payment",
                                                     "other"
                                                 ]
                                             },
@@ -13487,6 +13510,44 @@
                                                     ],
                                                     "additionalProperties": false
                                                 }
+                                            },
+                                            "payment": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "invoice": {
+                                                        "type": [
+                                                            "object",
+                                                            "null"
+                                                        ],
+                                                        "properties": {
+                                                            "document_id": {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            "number": {
+                                                                "type": "string"
+                                                            },
+                                                            "outstanding": {
+                                                                "type": "integer",
+                                                                "minimum": 1
+                                                            },
+                                                            "currency": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "document_id",
+                                                            "number",
+                                                            "outstanding",
+                                                            "currency"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
+                                                },
+                                                "required": [
+                                                    "invoice"
+                                                ],
+                                                "additionalProperties": false
                                             },
                                             "done_writes": {
                                                 "type": "array",

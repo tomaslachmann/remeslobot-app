@@ -27,31 +27,26 @@ use LogicException;
  * je z databáze jako u karty se zněním ({@see CustomerRecipient}: `room_id`, `person_id`, číslo nebo celé jméno); kdo
  * ještě nenapsal, dostane místnost na zapsaný kontakt ({@see ReachableRoom::open()}).
  *
- * Původ podle pokynu (zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“): pokyn je odkaz, ne tvrzení
- * modelu (návrh #2064 díl 2). Odkazuje-li `tradesman_message_ids` na jeho zprávu z tohoto tahu ({@see TradesmanSaid::instructs()}),
- * jde zpráva s původem `tradesman`, odejde hned, bez tichých hodin a mimo strop zahajovaných zpráv; bez odkazu jde jako
- * zpráva z vlastní iniciativy s původem `assistant` a drží ji tiché hodiny i strop jako u Hlídače. Zapomenutý odkaz zprávu
- * jen zbrzdí (mimo okno karta), nikdy naopak. Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ platí vždy. Pojistky
+ * Původ (#2064 D2, první ze dvou kroků; zakladatel 21. 12. 2026: „jo jdi doporucenou cestou“): model žádný odkaz na pokyn
+ * neposílá. Tah, ve kterém řemeslník něco napsal ({@see TradesmanSaid::spoke()}), dá zprávě původ `tradesman`: v okně zpráv
+ * odejde hned a do stropu zahajovaných zpráv se nepočítá. Tah bez jeho slov (po neprovedené kartě) dá původ `assistant`
+ * s tichými hodinami a stropem jako u Hlídače. TODO(#2064): dočasná pojistka, dokud pokyn od vlastní iniciativy nerozliší
+ * kontrola: mimo okno zpráv jde ke schválení každá zpráva, i ta na jeho pokyn, ať v noci neodejde nic navíc
+ * ({@see needsApproval()}). Zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ platí vždy. Pojistky
  * čte {@see TradesmanStops}, zákazy {@see CustomerBans}. Diktuje-li z místnosti zákazníka, smí `room_id` mířit jen do ní ({@see DictationRoom}, #1212).
  *
- * Co mu Bára předává z jeho slov (cenu, termín, co slíbil), opře polem `tradesman_message_ids` o jeho zprávy z tohoto
- * tahu a kontrola tvrzení je dostane jako podklad `tradesman_said` ({@see TradesmanSaid}, #1997 díl 2c); co v nich není, neodejde.
+ * Co mu Bára předává z jeho slov (cenu, termín, co slíbil), porovná kontrola tvrzení s jeho zprávami z tohoto rozhovoru,
+ * které jí server dá jako podklad `tradesman_said` ({@see TradesmanSaid}); co v nich není, neodejde.
  *
  * Tah zprávou nekončí: nejvýš jedna zpráva témuž zákazníkovi za tah, pak Bára řemeslníkovi řekne, co napsala; oznámení
- * navíc nevzniká. Když dohoda o zprávách říká „zeptej se“ (nebo žádná není) a když zpráva z vlastní iniciativy narazí na
- * tiché hodiny nebo strop, vznikne z téhož ověřeného znění karta ({@see needsApproval()}, #2072). Zákaz kontaktu, „nikdy
+ * navíc nevzniká. Když dohoda o zprávách říká „zeptej se“ (nebo žádná není) a když zpráva narazí na
+ * tiché hodiny (v tahu bez jeho slov i na strop), vznikne z téhož ověřeného znění karta ({@see needsApproval()}, #2072). Zákaz kontaktu, „nikdy
  * nezahajuj“ a „mluvím jen já“ kartu nemají: nic neodejde a Bára to řemeslníkovi řekne (zakladatel 17. 12. 2026: „Nic,
  * řekne Vám to (Doporučeno)“; zákaz se ruší změnou pravidla, ne schválením karty). Totéž platí při schválení karty, když
  * zákaz přišel mezitím ({@see OwnTextReply::refusal()}).
  */
 final readonly class TradesmanWriting implements CustomerWriting
 {
-    /**
-     * Pole s id jeho zpráv z tohoto tahu, o které se zpráva opírá (#1997 díl 2c), včetně té s pokynem (původ, návrh #2064 díl 2). Jméno je jiné než tvrzení `tradesman_said`
-     * u nástrojů termínů (`{kind, conversation_entry_id}`), ať model dva tvary nesplete (review #2061).
-     */
-    public const string MESSAGE_IDS = 'tradesman_message_ids';
-
     /**
      * Řemeslník chce znění vidět, než odejde („napiš jí to, ale ukaž mi to nejdřív“): zpráva počká na jeho ano i při dohodě
      * „sama“ (zakladatel 21. 12. 2026: „Karta se zněním (Doporučeno)“, výslovné přání jen zpřísní dohodu). Že to chce, pozná
@@ -60,9 +55,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     public const string SHOW_FIRST = 'show_first';
 
     /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
-    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Do tradesman_message_ids dej id jeho zprávy z tohoto tahu, ve které ti to řekl, a zpráv, ze kterých zákazníkovi předáváš cenu, termín nebo co slíbil. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Zpráva nemusí odejít hned a zákazník ji může číst jiný den, než kdy vznikla, proto den ve zprávě piš dnem v týdnu nebo datem (stačí jedno z nich), ne jen slovem „dnes“ nebo „zítra“. Den i hodinu napiš slovy: místo {time:1} tenhle nástroj nemá a kód by ho nevyplnil. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. Když chce znění vidět, než odejde („ukaž mi to nejdřív“), dej show_first: true; výsledek ti řekne, jestli zpráva odešla, nebo čeká na jeho ano. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
-
-    public const string MESSAGE_IDS_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. id jeho zpráv z tohoto tahu (pole id u vstupu): té, ve které ti řekl, ať zákazníkovi napíšeš nebo se ho zeptáš (pak zpráva odejde hned i večer), a těch, ve kterých ti řekl, co zákazníkovi předáváš: cenu, termín, dostupnost nebo co slíbil. Kontrola pak zprávu porovná i s jeho slovy a co v nich není, neodejde. Když se doptáváš z vlastní iniciativy, vynech: zpráva pak mimo okno zpráv nebo nad denním stropem počká na jeho ano.';
+    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Cenu, termín nebo slib ber z toho, co ti v tomhle rozhovoru sám napsal, i v dřívější zprávě: kontrola zprávu s jeho slovy porovná a co v nich není, neodejde. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Zpráva nemusí odejít hned a zákazník ji může číst jiný den, než kdy vznikla, proto den ve zprávě piš dnem v týdnu nebo datem (stačí jedno z nich), ne jen slovem „dnes“ nebo „zítra“. Den i hodinu napiš slovy: místo {time:1} tenhle nástroj nemá a kód by ho nevyplnil. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. Když chce znění vidět, než odejde („ukaž mi to nejdřív“), dej show_first: true; výsledek ti řekne, jestli zpráva odešla, nebo čeká na jeho ano. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
 
     /** TODO(#746): nový text pro model bez evalu. */
     public const string SHOW_FIRST_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. true, když řemeslník chce znění vidět, než odejde („ukaž mi to nejdřív“): zpráva pak počká na jeho ano, i když ji dohoda dovoluje poslat hned. Jinak vynech.';
@@ -120,8 +113,6 @@ final readonly class TradesmanWriting implements CustomerWriting
     {
         return [
             ...CustomerRecipient::fields(),
-            // Strop jako u tvrzení nástrojů termínů: každá zpráva zvětší data kontroly.
-            self::MESSAGE_IDS => ['type' => 'array', 'maxItems' => 10, 'items' => ['type' => 'string'], 'description' => self::MESSAGE_IDS_DESCRIPTION],
             self::SHOW_FIRST => ['type' => 'boolean', 'description' => self::SHOW_FIRST_DESCRIPTION],
         ];
     }
@@ -145,7 +136,7 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     public function target(ToolCall $call, ToolRun $run): array|ToolOutcome
     {
-        if (app(DictationRoom::class)->mismatch($call, $run, $this->messageIds($call))) {
+        if (app(DictationRoom::class)->mismatch($call, $run)) {
             return ToolOutcome::error(self::ELSEWHERE);
         }
         $found = CustomerRecipient::of($call, self::CANDIDATES, self::CONFLICT);
@@ -194,44 +185,34 @@ final readonly class TradesmanWriting implements CustomerWriting
     }
 
     /**
-     * Ke schválení jde zpráva, kterou chce řemeslník nejdřív vidět ({@see self::SHOW_FIRST}), zpráva z vlastní iniciativy mimo okno zpráv nebo nad denním stropem ({@see TradesmanStops::ownInitiative()})
+     * Ke schválení jde zpráva, kterou chce řemeslník nejdřív vidět ({@see self::SHOW_FIRST}), každá zpráva mimo okno zpráv, v tahu
+     * bez jeho slov i zpráva nad denním stropem ({@see TradesmanStops::ownInitiative()}),
      * a každá zpráva, kterou dohoda o zprávách (nebo přísnější dohoda tématu) sama nedovolí ({@see OwnTextAgreement::refusal()}).
      * Pravidla jsou z kontejneru až při volání jako výš.
      */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
     {
         $room = $target['room_id'];
+        $held = $this->stops->ownInitiative($room);
 
         return ($call->input[self::SHOW_FIRST] ?? false) === true
-            || ($this->origin($call, $run) === InitiatedBy::Tradesman ? null : $this->stops->ownInitiative($room)) !== null
+            // Na jeho slova strop neplatí, jen okno zpráv. TODO(#2064): i okno jen pro vlastní iniciativu, až ji pozná kontrola.
+            || ($this->origin($call, $run) === InitiatedBy::Tradesman ? $held === TradesmanStops::QUIET : $held !== null)
             || app(OwnTextAgreement::class)->refusal($run, $room, $target['person_id'], $topic) !== null;
     }
 
     /**
-     * Jeho zprávy z tohoto tahu, na které volání odkázalo, s příjemcem zprávy ({@see TradesmanSaid}); z kontejneru až při
-     * volání jako pravidla výš.
+     * Jeho zprávy z tohoto rozhovoru s příjemcem zprávy ({@see TradesmanSaid}); z kontejneru až při volání jako pravidla výš.
      */
-    public function facts(ToolCall $call, ToolRun $run, array $target): array|string
+    public function facts(ToolCall $call, ToolRun $run, array $target): array
     {
-        return app(TradesmanSaid::class)->of($run, $this->messageIds($call), $target['person_id']);
+        return app(TradesmanSaid::class)->of($run, $target['person_id']);
     }
 
-    /** Na jeho pokyn (odkaz na jeho zprávu z tohoto tahu) `tradesman`, jinak vlastní iniciativa; z kontejneru jako výš. */
+    /** V tahu, ve kterém něco napsal on, `tradesman`, jinak vlastní iniciativa; z kontejneru jako výš. */
     public function origin(ToolCall $call, ToolRun $run): InitiatedBy
     {
-        return app(TradesmanSaid::class)->instructs($run, $this->messageIds($call)) ? InitiatedBy::Tradesman : InitiatedBy::Assistant;
-    }
-
-    /**
-     * ID jeho zpráv, na které volání odkázalo.
-     *
-     * @return list<string>
-     */
-    private function messageIds(ToolCall $call): array
-    {
-        $ids = $call->input[self::MESSAGE_IDS] ?? [];
-
-        return is_array($ids) ? array_values(array_filter($ids, is_string(...))) : [];
+        return app(TradesmanSaid::class)->spoke($run) ? InitiatedBy::Tradesman : InitiatedBy::Assistant;
     }
 
     public function notSent(): string

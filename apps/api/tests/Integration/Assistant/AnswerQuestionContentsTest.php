@@ -206,6 +206,7 @@ it('model má u všech pěti obsahů v open_proposals otázku s významem možno
  * se vzorkem bez znění, test shodí. Kontroluje jen vzorek, ne každý možný obsah; výjimkou je schválení bez textu.
  */
 const CONTENTS_SAMPLES = [
+    'question:customer_note' => ['kind' => 'customer_note', 'text' => 'Platil jsem hotově.', 'about_money' => true],
     'question:text' => ['kind' => 'text', 'text' => 'Mám mu volat?', 'options' => ['ano', 'ne']],
     'question:appointment_request' => ['kind' => 'appointment_request', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1],
     'question:appointment_time' => ['kind' => 'appointment_time', 'appointment_id' => '0190a0a0-0000-7000-8000-000000000001', 'version' => 1,

@@ -18,9 +18,12 @@ use App\Domain\Rooms\RoomMessage;
  */
 final readonly class InvoiceReminderSubject implements TemplateSubject
 {
+    /** @param  string  $template  šablona připomínky, které předmět patří: první, nebo další (registruje provider) */
+    public function __construct(private string $template = InvoiceReminderTemplate::NAME) {}
+
     public function name(): string
     {
-        return InvoiceReminderTemplate::NAME;
+        return $this->template;
     }
 
     public function of(RoomMessage $message): string

@@ -163,7 +163,7 @@ it('připomínka zařazená večer ještě čeká ve frontě: ranní tah před o
     expect(sameDayReminders($neighbour))->toHaveCount(1)
         ->and($evening)->toHaveCount(1)
         ->and([$evening[0]->status, $evening[0]->local_date])->toBe([OutboundStatus::Queued, '2026-11-09'])
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::SAME_TODAY, ReminderTemplate::NAME))
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(sprintf(TemplateGuards::QUEUED, ReminderTemplate::NAME))
         ->and($reminders)->toHaveCount(1)
         ->and([$reminders[0]->status, $reminders[0]->local_date])->toBe([OutboundStatus::Sent, '2026-11-10']);
 });

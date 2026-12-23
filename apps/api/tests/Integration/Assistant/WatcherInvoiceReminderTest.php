@@ -71,7 +71,7 @@ use Tests\Support\Rules;
  * | připomínka čeká na ráno, mezitím zaplaceno celé nebo 5 000, nebo dobropis na celou částku | stažená (`invoice_not_open`) |
  * | faktura placená v hotovosti | text bez VS (VS jen u platby na účet) |
  * | předmět e-mailu | z kódu: „Faktura 2026000001 – připomenutí platby“ |
- * | první připomínka už odešla, další den znovu | odmítnuto (`ALREADY_SENT`, další je #1521) |
+ * | první připomínka už odešla, další den znovu | odmítnuto (`ALREADY_SENT`, další je šablona `invoice_next_reminder`) |
  * | schválená připomínka čeká na ráno, další tah před otevřením okna | odmítnuto (`SAME_TODAY`: čekající zpráva se počítá bez ohledu na den, review #2238 S1), jedna karta |
  * | faktura zaplacená, jiného zákazníka, nebo dobropis místo faktury | odmítnuto (`NOT_OPEN`), nic neodešlo |
  * | dohoda „nikdy nezahajuj o penězích“ u zákazníka | připomínka neodejde |

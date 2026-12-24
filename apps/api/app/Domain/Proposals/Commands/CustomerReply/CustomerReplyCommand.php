@@ -42,6 +42,7 @@ use App\Support\Json\JsonObjects;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Odpověď zákazníkovi ke schválení (návrh §1.4, §2.4): po souhlasu ji exekutor předá odchozí
@@ -177,6 +178,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $delivery = $content->delivery($command, $input['reply']);
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
 
+        /** @param array<string, mixed> $reply */
         $send = fn (array $reply): Result => $this->outbox->send(
             $actor,
             $command->subject->id,
@@ -207,16 +209,23 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $passed = fn (Result $result): Result => $result->ok() ? $result
             : throw new Rejection($result->rejectionCode($result->outcome->value), $result->reason ?? 'Zpráva neodešla.', $result->data);
 
+        DB::beginTransaction();
         try {
-            return DB::transaction(function () use ($content, $command, $reply, $send, $passed): Result {
-                foreach ($content->grantedActions($reply) as $at => $action) {
-                    $passed(app(Actions::class)->run(Actor::onBehalfOfTradesman($command->companyId, $command->approvedBy), $action, "{$command->idempotencyKey}:granted:{$at}"));
-                }
+            foreach ($content->grantedActions($reply) as $at => $action) {
+                $passed(app(Actions::class)->run(Actor::onBehalfOfTradesman($command->companyId, $command->approvedBy), $action, "{$command->idempotencyKey}:granted:{$at}"));
+            }
+            $sent = $passed($send($content->released($command, $reply)));
+            DB::commit();
 
-                return $passed($send($content->released($command, $reply)));
-            });
+            return $sent;
         } catch (Rejection $rejection) {
+            DB::rollBack();
+
             return Result::rejected($rejection);
+        } catch (Throwable $failure) {
+            DB::rollBack();
+
+            throw $failure;
         }
     }
 

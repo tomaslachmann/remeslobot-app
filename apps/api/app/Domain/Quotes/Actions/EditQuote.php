@@ -12,13 +12,14 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Events\QuoteEdited;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteBasis;
 use App\Domain\Quotes\QuoteRevision;
 
 /**
  * Odeslanou verzi nikdy nepřepisuje: úprava po ní je nový koncept s dalším `revision_no`. Stav nabídky
  * se nemění, zákazník dál vidí poslední odeslanou verzi (rozhodnutí orchestrátora 21. 11. 2026, #273).
  * Nabídku zakázky vymazaného zákazníka upravit nejde (`person_erased`, #1569), stejně jako k ní novou založit
- * ({@see CreateQuote}): zůstat u ní může přijatá nebo koncept psaný pro předchozího zákazníka.
+ * ({@see CreateQuote}): zůstat u ní může podklad ({@see QuoteBasis}) nebo koncept psaný pro předchozího zákazníka.
  */
 final readonly class EditQuote implements CustomerNever, ExpectsVersion, FreeForUser
 {

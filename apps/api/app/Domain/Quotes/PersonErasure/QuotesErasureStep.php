@@ -14,14 +14,16 @@ use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Quotes\JobStatus\DeclineQuotesOfLostJob;
 use App\Domain\Quotes\Pdf\QuoteRenders;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteBasis;
 use App\Domain\Quotes\QuoteRevision;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Krok výmazu člověka pro nabídky jeho zakázek (#296, #1569; zakladatel 23. 12. 2026: „Smazat, přijatou nabídku nechat“,
  * „Doplnit výmaz, text nechat“): nepřijatá nabídka zmizí celá, se všemi verzemi, položkami i důvodem odmítnutí, ať je to
- * koncept, čekající, odmítnutá, nebo stažená. Přijatá zůstane beze změny jako doklad o dohodě, jen PDF jejích verzí, které
- * zákazník nepřijal, zmizí ({@see QuoteRenders}).
+ * koncept, čekající, odmítnutá, nebo stažená. Zůstane nabídka, která je podkladem ({@see QuoteBasis}): přijatá, a u zakázky
+ * s vystaveným dokladem každá, která odešla. Zmizí z ní jen důvod odmítnutí (slova zákazníka) a PDF ostatních verzí
+ * ({@see QuoteRenders}).
  *
  * Čekající nabídka se napřed odmítne a zařazený odkaz na ni stáhne, stejně jako u ztracené zakázky
  * ({@see DeclineQuotesOfLostJob}). Platí i pro zakázku, kterou výmaz zruší, a pro dokončenou.
@@ -57,23 +59,30 @@ final readonly class QuotesErasureStep implements ErasureStep
             InvocationInput::redact($context, DeclineQuote::class, ['quoteId' => $quoteIds], during: $tenure->period);
         }
         QuoteRenders::erase($jobIds);
-        $this->deleteUnaccepted($jobIds, $personIds);
+        $this->eraseQuotes($jobIds, $personIds);
     }
 
     /**
      * @param  list<string>  $jobIds  současné zakázky člověka
      * @param  non-empty-list<string>  $personIds
      */
-    private function deleteUnaccepted(array $jobIds, array $personIds): void
+    private function eraseQuotes(array $jobIds, array $personIds): void
     {
         $tenures = $this->tenures->strictlyOfPersons($personIds);
-        $quotes = Quote::query()->where('state', '<>', Quote::ACCEPTED)
+        $quotes = Quote::query()
             ->whereIn('job_id', array_unique([...$jobIds, ...array_merge(...array_map(fn (JobTenure $tenure): array => $tenure->jobIds, $tenures))]))
             ->orderBy('id')->lock('for no key update')->get();
+        $basis = QuoteBasis::revisionsOf($quotes);
         foreach ($quotes as $quote) {
             // Položky se čtou až pod zámkem nabídky: souběžná úprava konceptu je zapisuje znovu.
             $theirs = $quote->state === Quote::DRAFT ? self::writtenDuring($tenures, $quote) : in_array($quote->job_id, $jobIds, true);
-            if ($theirs) {
+            if (! $theirs) {
+                continue;
+            }
+            if (isset($basis[$quote->id])) {
+                $quote->decline_reason = null;
+                $quote->save();
+            } else {
                 $quote->deleteWithRevisions();
             }
         }

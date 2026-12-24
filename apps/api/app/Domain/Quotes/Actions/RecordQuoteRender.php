@@ -68,7 +68,7 @@ final readonly class RecordQuoteRender implements Action, ConcernsNoCustomer, Co
         return ['quote_id' => $quote->id, 'revision_id' => $revision->id, 'render_id' => $render?->id, 'file_id' => $render?->file_id];
     }
 
-    /** Výmaz zákazníka nabídku smazal, nebo z přijaté nechal jen PDF přijaté verze. */
+    /** Výmaz zákazníka nabídku smazal, nebo z ní nechal jen PDF verze, která je podkladem. */
     private static function erased(): Rejection
     {
         return new Rejection(UnmergedPerson::ERASED, 'Údaje zákazníka jsou vymazané, PDF jeho nabídky se neuloží.');

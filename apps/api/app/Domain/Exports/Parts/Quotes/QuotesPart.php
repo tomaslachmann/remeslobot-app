@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
  * neodešel, a neodeslaná úprava nad odeslanou verzí (`sent_at` je `null`). Částky jsou ze snímku verze, nic se
  * nepočítá znovu. PDF odeslaných verzí přidává {@see QuotePdfsPart}.
  *
- * Nabídky vymazaného zákazníka tu nejsou, protože je výmaz smazal i s důvodem odmítnutí; zůstává jen přijatá (#1569).
+ * Z nabídek vymazaného zákazníka tu jsou jen ty, které výmaz nechal jako podklad, bez důvodu odmítnutí (#1569).
  */
 final readonly class QuotesPart implements ExportPart
 {

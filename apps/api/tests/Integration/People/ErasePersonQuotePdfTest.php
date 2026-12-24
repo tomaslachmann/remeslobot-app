@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\HookedObjectStore;
 use Tests\Support\Files\MemoryObjectStore;
@@ -37,6 +38,7 @@ use Tests\Support\Quotes;
  * | odeslané nabídky, na kterou neodpověděl | smazané i z úložiště |
  * | verze, kterou přijal | zůstane |
  * | starší odeslané verze přijaté nabídky | smazané i z úložiště |
+ * | poslední odeslané verze nabídky u zakázky s vystaveným dokladem, i když ji nepřijal | zůstane, starší verze smazané |
  * | nabídky jiného zákazníka | zůstane |
  * | odeslané verze, jejíž render se spustil až po výmazu | nevznikne; přijaté verze vznikne |
  * | render, během kterého výmaz proběhl (před uložením i po něm) | nezůstane záznam, soubor ani obsah |
@@ -103,6 +105,26 @@ it('PDF přijaté verze zůstane, starší odeslaná verze téže nabídky zmiz�
         ->and(storedQuotePdfs($old))->toBe(0)
         ->and(storedQuotePdfs(($this->contents)()))->toBe(1);
 });
+
+it('u zakázky s vystaveným dokladem zůstane PDF poslední odeslané verze, i když ji zákazník nepřijal, a vznikne i po výmazu', function (bool $before) {
+    $first = ($this->send)($this->quote);
+    ($this->render)($first);
+    $old = ($this->contents)();
+    expect(CompanyActions::run($this->company, new EditQuote($this->quote, 2, Quotes::content('Pokládka dlažby')))->ok())->toBeTrue();
+    $invoiced = ($this->send)($this->quote, 3);
+    DocumentDrafts::issue($this->company, DocumentDrafts::create($this->company, job: $this->job));
+    if ($before) {
+        ($this->render)($invoiced);
+    }
+
+    ($this->erase)();
+    ($this->render)($first);
+    ($this->render)($invoiced);
+
+    expect(($this->rendered)())->toBe([$invoiced])
+        ->and(storedQuotePdfs($old))->toBe(0)
+        ->and(storedQuotePdfs(($this->contents)()))->toBe(1);
+})->with(['uložené před výmazem' => true, 'uložené až po výmazu' => false]);
 
 it('render spuštěný až po výmazu PDF neuloží, u přijaté verze ano', function () {
     $sent = ($this->send)($this->quote);

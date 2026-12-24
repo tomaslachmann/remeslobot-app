@@ -19,6 +19,7 @@ use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Quotes;
@@ -33,6 +34,8 @@ use Tests\Support\Quotes;
  * | koncept, čekající, odmítnutá (i s důvodem), stažená a prošlá, i s rozpracovanou úpravou | zmizí celá |
  * | nabídka člověka, který se do vymazaného sloučil | zmizí celá |
  * | přijatá, i se starší odeslanou verzí | beze změny |
+ * | odeslaná a jakkoli uzavřená u zakázky s vystaveným dokladem (zakladatel 24. 12.: „Nechat nabídku, když je k zakázce faktura“) | zůstane, čekající je odmítnutá, důvod odmítnutí zmizí |
+ * | koncept u zakázky s vystaveným dokladem a odeslaná u zakázky, kde je doklad jen koncept | zmizí celá |
  * | jiného zákazníka a jiné firmy | beze změny |
  * | koncept psaný pro vymazaného u zakázky, která přešla na jiného | zmizí |
  * | tentýž koncept, který řemeslník po přepsání upravil nebo odeslal novému zákazníkovi | zůstane |
@@ -100,6 +103,32 @@ it('nepřijatá nabídka zmizí celá, přijatá, cizího zákazníka a jiné fi
         ->and(quoteLineNames($this))->toBe(['První verze', 'Přijatá verze', 'Nabídka Malého'])
         ->and(Quotes::load($foreign, $theirs)->state)->toBe(Quote::DRAFT);
 });
+
+it('nabídka, která odešla, zůstane u zakázky s vystaveným dokladem, koncept ne a koncept dokladu nestačí', function (string $state, string $after) {
+    $invoiced = Jobs::create($this->company, $this->jana);
+    $quote = ($this->quote)($invoiced, 'První verze');
+    ($this->send)($quote);
+    ($this->edit)($quote, 'Vyfakturovaná verze');
+    ($this->send)($quote);
+    Quotes::setState($this->company, $quote, $state);
+    CompanyActions::run($this->company, new RunStatement("update quotes set decline_reason = 'Horáková na to nemá.' where state = 'declined'"));
+    ($this->quote)($invoiced, 'Koncept víceprací');
+    DocumentDrafts::issue($this->company, DocumentDrafts::create($this->company, job: $invoiced));
+    $other = Jobs::create($this->company, $this->jana);
+    ($this->send)(($this->quote)($other, 'Bez vystavené faktury'));
+    DocumentDrafts::create($this->company, job: $other);
+
+    ($this->ok)(new ErasePerson($this->jana));
+
+    expect(quoteLineNames($this))->toBe(['První verze', 'Vyfakturovaná verze'])
+        ->and(CompanyActions::count($this->company, 'quotes'))->toBe(1)
+        ->and(Quotes::load($this->company, $quote)->only(['state', 'decline_reason']))->toBe(['state' => $after, 'decline_reason' => null]);
+})->with([
+    'čekající' => [Quote::SENT, Quote::DECLINED],
+    'odmítnutá s důvodem' => [Quote::DECLINED, Quote::DECLINED],
+    'stažená' => [Quote::WITHDRAWN, Quote::WITHDRAWN],
+    'prošlá' => [Quote::EXPIRED, Quote::EXPIRED],
+]);
 
 it('koncept zakázky přepsané na jiného zmizí, jen dokud je psaný pro vymazaného', function () {
     $quotes = [];

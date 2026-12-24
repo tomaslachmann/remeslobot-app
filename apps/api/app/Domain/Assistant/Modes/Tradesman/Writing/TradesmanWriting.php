@@ -255,6 +255,12 @@ final readonly class TradesmanWriting implements CustomerWriting
         return self::SENT.app(CustomerCard::class)->recipientFact($run->turn->companyId, $personId);
     }
 
+    /** Příjemce jako u {@see queued()}: komu zpráva půjde, řekne Bára řemeslníkovi podle místnosti, ne podle jeho věty. */
+    public function pending(ToolRun $run, ?string $personId): string
+    {
+        return CustomerCard::PENDING.app(CustomerCard::class)->recipientFact($run->turn->companyId, $personId);
+    }
+
     public function endsTurn(): bool
     {
         return false;

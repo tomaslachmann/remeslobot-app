@@ -8,6 +8,7 @@ import { PageHeader } from '@/ui/headers/page/PageHeader';
 import { colors, spacing, typography } from '@/ui/theme';
 import { accountTexts as texts } from './accountTexts';
 import { CompanySection } from './company/CompanySection';
+import { DeleteAccountAction } from './deletion/DeleteAccountAction';
 import { AccessGrantsSection } from './accessGrants/AccessGrantsSection';
 import { DevicesSection } from './devices/DevicesSection';
 import { ReadableDocumentLinks } from './documents/ReadableDocumentLinks';
@@ -31,7 +32,7 @@ export function AccountScreen({ companyId }: { companyId: string }) {
   const lead = [me?.name, company?.name].filter((part) => part !== undefined && part !== null).join(' · ');
 
   return (
-    <AccountView read={read} lead={lead === '' ? undefined : lead} onBack={() => router.back()} company={<CompanySection companyId={companyId} />} settings={<SettingsSection companyId={companyId} />} access={<AccessGrantsSection companyId={companyId} />} devices={<DevicesSection />} unlock={<UnlockSection />} documents={<ReadableDocumentLinks />} signOut={<SignOutAction />} />
+    <AccountView read={read} lead={lead === '' ? undefined : lead} onBack={() => router.back()} company={<CompanySection companyId={companyId} />} settings={<SettingsSection companyId={companyId} />} access={<AccessGrantsSection companyId={companyId} />} devices={<DevicesSection />} unlock={<UnlockSection />} documents={<ReadableDocumentLinks />} signOut={<><SignOutAction /><DeleteAccountAction companyId={companyId} /></>} />
   );
 }
 
@@ -52,7 +53,7 @@ type ViewProps = {
   unlock: ReactNode;
   /** Odkazy na dokumenty k přečtení (`ReadableDocumentLinks`); Storybook dosadí vlastní. */
   documents: ReactNode;
-  /** Odhlášení (`SignOutAction`); Storybook dosadí vlastní. */
+  /** Odhlášení a smazání účtu (`SignOutAction`, `DeleteAccountAction`); Storybook dosadí vlastní. */
   signOut: ReactNode;
 };
 
@@ -61,8 +62,6 @@ type ViewProps = {
  * stav čtení (načítání, chyba se „Zkusit znovu“), přehled, oddíly Firma, Nastavení, Přístupy, Zařízení a Odemykání, dokumenty a odhlášení.
  * Oddíly, dokumenty a odhlášení jsou vidět i bez přehledu: každý oddíl si čte sám a odhlásit se jde i bez spojení
  * se serverem přehledu.
- *
- * TODO(#72): odkaz „Smazat účet“ vedle odhlášení (návrh 22a, 22b).
  */
 export function AccountView({ read, lead, onBack, company, settings, access, devices, unlock, documents, signOut }: ViewProps) {
   const { overview, loading, failure, retry } = read;
@@ -91,5 +90,5 @@ export function AccountView({ read, lead, onBack, company, settings, access, dev
 const styles = StyleSheet.create({
   section: { gap: spacing.s, alignItems: 'flex-start' },
   heading: { ...typography.sectionTitle, color: colors.text.ink },
-  footer: { flexDirection: 'row', justifyContent: 'space-between' },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.m },
 });

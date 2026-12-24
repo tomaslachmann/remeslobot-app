@@ -3,10 +3,10 @@
 namespace App\Domain\Assistant\Context;
 
 use App\Domain\Rules\Kinds\Tone\ToneKind;
+use App\Domain\Rules\Kinds\Tone\ToneRules;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
-use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use Carbon\CarbonImmutable;
 use LogicException;
 
@@ -35,7 +35,7 @@ final readonly class ToneBrief
     /** Pokyn za dohodou pro člověka subjektu, která přebije tón firmy. */
     public const string FOLLOW_PERSON = 'Platí místo tónu firmy: piš mu tak, jak to řemeslník chce.';
 
-    public function __construct(private RulesInEffect $rules) {}
+    public function __construct(private RulesInEffect $rules, private ToneRules $tones) {}
 
     /** Vrstva 4: tón firmy, který platí pro každého zákazníka bez vlastní dohody. */
     public function company(CarbonImmutable $at): string
@@ -51,9 +51,9 @@ final readonly class ToneBrief
      */
     public function person(?string $personId, CarbonImmutable $at): ?string
     {
-        $tone = $personId === null ? null : $this->rules->of(ToneKind::NAME, new RuleTarget($personId), $at);
+        $tone = $this->tones->personal($personId, $at);
 
-        return $tone?->scopeType === PersonScopeType::NAME ? self::personal($tone) : null;
+        return $tone === null ? null : self::personal($tone);
     }
 
     private static function personal(RuleInEffect $tone): string

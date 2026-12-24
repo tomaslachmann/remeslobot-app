@@ -81,6 +81,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\TemplateSubjects\TemplateSubject;
 use App\Domain\Rooms\Outbound\TemplateSubjects\TemplateSubjects;
+use App\Domain\Rooms\Outbound\TemplateWordings\TemplateWordingChanged;
 use App\Domain\Rooms\Outbound\Windows\Company\CompanyWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindow;
 use App\Domain\Rooms\Outbound\Windows\MessageWindows;
@@ -199,7 +200,7 @@ final class RoomsServiceProvider extends ServiceProvider
         $this->app->tag([RecordMessageSteps::class, AskTradesman::class, QuarantineTrigger::class, HeldNumberKnown::class], EventsServiceProvider::CONSUMERS);
         $this->app->bind(OutboundMessages::class, OutboundQueue::class);
 
-        $this->app->tag([MessageReceived::class, MessageScreened::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);
+        $this->app->tag([TemplateWordingChanged::class, MessageReceived::class, MessageScreened::class, RoomAssigned::class, RoomUnassigned::class, MessageQueued::class, MessageStatusChanged::class, MessageHeld::class, ResendBlocked::class, OutboundSettingsChanged::class], EventsServiceProvider::TYPES);
     }
 
     public function boot(): void

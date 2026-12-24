@@ -106,6 +106,12 @@ interface CustomerWriting extends Named
     /** Text pro model, když je zpráva zařazená k odeslání; `$personId` je její příjemce (u obnoveného tahu `null`). */
     public function queued(ToolRun $run, ?string $personId): string;
 
+    /**
+     * Text pro model, když zpráva čeká na souhlas řemeslníka ({@see needsApproval()}); `$personId` je její příjemce
+     * (u obnoveného tahu `null`). Na co čeká a id připojí jádro tahu (`WaitingStepNote`).
+     */
+    public function pending(ToolRun $run, ?string $personId): string;
+
     /** Končí zařazená zpráva tah? */
     public function endsTurn(): bool;
 

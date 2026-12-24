@@ -35,8 +35,12 @@ use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Actions\AnswerInConversation;
 use App\Domain\Proposals\Actions\AnswerProposal;
+use App\Domain\Proposals\Actions\AnswerSignedProposal;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Actions\ReplaceEditedCard;
 use App\Domain\Proposals\Actions\RequestSignature;
+use App\Domain\Proposals\Actions\SupersedeProposal;
+use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Rooms\EmailThreads\RecordInboundEmail;
 use App\Domain\Rules\Actions\AgreeRule;
@@ -59,8 +63,7 @@ test('vstup příkazu jde vyprázdnit jen u schváleného seznamu akcí', functi
 
 // Užší značka: jen vstup jednoho záznamu, ostatní záznamy téhož typu zůstávají (#907).
 test('vstup jednoho záznamu příkazu jde vyprázdnit jen u schváleného seznamu akcí', function () {
-    // Odpovědi na kartu nesou slova řemeslníka o zákazníkovi; vyprázdní je výmaz člověka (#296 díl C).
-    $approved = [RaiseProposal::class, AnswerProposal::class, AnswerInConversation::class, AnswerCardBySentence::class, RequestSignature::class];
+    $approved = [RaiseProposal::class];
     $forgettable = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, ForgettableRecordInput::class, true)));
 
     expect($forgettable)->toEqualCanonicalizing($approved);
@@ -73,6 +76,9 @@ test('pole vstupu příkazu jde redigovat jen u schváleného seznamu akcí', fu
         AddPersonIdentifier::class, CreatePerson::class, NamePerson::class, RecordPersonNameForms::class, RecordUnverifiedContact::class, RemovePersonIdentifier::class,
         ResolveSender::class, SetPersonBillingDetails::class, SetSignedPersonBillingDetails::class, CreatePaper::class, EditPaper::class,
         AddNotebookEntry::class, AgreeRule::class, AgreeSignedRule::class, CorrectCost::class, DeclineQuote::class, RecordCost::class, RecordInboundEmail::class,
+        // Karty: slova řemeslníka v odpovědi, obsah nástupce a důvod stažení; `RaiseProposal` jen odmítnuté pokusy.
+        AnswerCardBySentence::class, AnswerInConversation::class, AnswerProposal::class, AnswerSignedProposal::class, RaiseProposal::class,
+        ReplaceEditedCard::class, RequestSignature::class, SupersedeProposal::class, WithdrawProposal::class,
     ];
     $personal = array_values(array_filter(ActionTypes::all(), fn (string $type) => is_a($type, PersonalInput::class, true)));
 
@@ -105,6 +111,7 @@ const TEXT_WITHOUT_PERSON = [
         'Jobs\CreateJob' => ['sourceChannel'], 'Jobs\OpenEnquiry' => ['sourceChannel'],
         'Notebook\AddNotebookEntry' => ['origin', 'repeat'], 'Notebook\ChangeNotebookEntryState' => ['state'],
         'Papers\CreatePaper' => ['signers'], 'Papers\EditPaper' => ['signers'],
+        'Proposals\RaiseProposal' => ['type', 'subjectType', 'ruleSubjectType'],
         'People\AddPersonIdentifier' => ['type'], 'People\CreatePerson' => ['roles'], 'People\RemovePersonIdentifier' => ['type'],
         'People\ResolveSender' => ['type'], 'People\SetPreferredChannel' => ['channel'],
         // Kódy důvodů nepřijatých příloh a jejich počty.
@@ -113,6 +120,7 @@ const TEXT_WITHOUT_PERSON = [
         'Rooms\Outbound\QueueMessage' => ['channel', 'sendWindow', 'template', 'topic', 'linkKind'], 'Rooms\Outbound\RecordDispatch' => ['provider', 'reason'],
         // Důvod skládá kód ze stálých vět a názvu kanálu.
         'Rooms\Outbound\RefuseOutbound' => ['code', 'reason'],
+        'Rooms\Outbound\TemplateWordings\SetTemplateWording' => ['template'],
         'Rules\AgreeRule' => ['kind', 'scopeType', 'origin'], 'Steps\RecordStep' => ['deferredCommand'],
         'Subscriptions\RecordFailedPayment' => ['gateway'], 'Subscriptions\RecordPeriodPayment' => ['gateway', 'billingPeriod', 'currency'],
     ],
@@ -125,7 +133,9 @@ const TEXT_WITHOUT_PERSON = [
         'Files\Internal\RecordScan' => ['signature'], 'Files\Internal\ReserveFile' => ['sha256'],
         'HandoverProtocols\EditHandoverProtocol' => ['photoFileIds'],
         'HandoverProtocols\RecordHandoverRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'HandoverProtocols\RecordHandoverRenderFailure' => ['exception'],
-        'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'], 'Proposals\AnswerSignedProposal' => ['payloadHash'],
+        'Papers\RecordPaperRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Papers\RecordPaperRenderFailure' => ['exception'],
+        'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'],
+        'Proposals\RaiseProposal' => ['idempotencyKey', 'agentVersion'],
         'Quotes\RecordQuoteRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Quotes\RecordQuoteRenderFailure' => ['exception'],
         'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef'], 'Rooms\Outbound\RefuseOutbound' => ['replyTo'],
         'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
@@ -152,7 +162,8 @@ const TEXT_WITHOUT_PERSON = [
         'PriceList\AddPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\ChangePriceListItemPrice' => ['approvedMessage'],
         'PriceList\ConfirmPriceListItem' => ['vatCode', 'approvedMessage'], 'PriceList\ConfirmPriceListItems' => ['items', 'approvedMessage'],
         'PriceList\CorrectPriceListItem' => ['name', 'unit', 'vatCode'], 'PriceList\EditConfirmedPriceListItem' => ['name', 'unit', 'vatCode', 'approvedMessage'],
-        'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rules\AdoptRuleTemplates' => ['trade'], 'Subscriptions\SetOverageCap' => ['approvedMessage'],
+        // Znění šablony pro všechny zákazníky firmy (#56): hodnoty o zákazníkovi dosazuje kód až při odeslání, ve znění nejsou.
+        'PriceList\RetirePriceListItem' => ['approvedMessage'], 'Rooms\Outbound\TemplateWordings\SetTemplateWording' => ['text'], 'Rules\AdoptRuleTemplates' => ['trade'], 'Subscriptions\SetOverageCap' => ['approvedMessage'],
         'Subscriptions\ChooseBillingPeriod' => ['billingPeriod'], 'Subscriptions\StartSubscription' => ['plan', 'billingPeriod'],
         // Smyšlený zákazník ukázky.
         'Rooms\RecordDemoRoom' => ['body'],
@@ -174,8 +185,6 @@ const TEXT_TO_REDACT = [
     'HandoverProtocols\DraftHandoverProtocol' => ['content'], 'HandoverProtocols\EditHandoverProtocol' => ['work', 'reservations'],
     'HandoverProtocols\SignHandoverProtocol' => ['reservations'],
     'PriceList\RecordPricePhoto' => ['reading'],
-    'Proposals\AnswerSignedProposal' => ['answer'], 'Proposals\ReplaceEditedCard' => ['withdrawal', 'replacement'],
-    'Proposals\SupersedeProposal' => ['replacement'], 'Proposals\WithdrawProposal' => ['withdrawal'],
     'Quotes\CreateQuote' => ['content'], 'Quotes\EditQuote' => ['content'], 'Quotes\SendQuote' => ['approvedMessage'],
     'Rooms\ReceiveMessage' => ['body', 'conversationKey', 'quarantine'], 'Rooms\SettleQuarantine' => ['quarantine', 'expected'],
     'Rooms\Outbound\QueueMessage' => ['body', 'claims'], 'Rooms\Outbound\RecordSubject' => ['subject'],
@@ -206,7 +215,7 @@ function carriesText(ReflectionProperty $property): bool
 test('každé textové pole vstupu akce se při výmazu rediguje, nebo je zapsané, proč ne', function () {
     $unmarked = [];
     foreach (ActionTypes::company() as $type) {
-        if (is_a($type, ForgettableInput::class, true) || is_a($type, ForgettableRecordInput::class, true)) {
+        if (is_a($type, ForgettableInput::class, true)) {
             continue;
         }
         $marked = is_a($type, PersonalInput::class, true) ? $type::personalInput() : [];

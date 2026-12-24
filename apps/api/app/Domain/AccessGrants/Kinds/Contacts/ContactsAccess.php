@@ -2,10 +2,12 @@
 
 namespace App\Domain\AccessGrants\Kinds\Contacts;
 
+use App\Domain\AccessGrants\AccessGrants;
 use App\Domain\AccessGrants\Kinds\AccessKind;
 use App\Domain\AccessGrants\Kinds\ForgetsData;
 use App\Domain\AccessGrants\Kinds\GrantsOnCard;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Contacts\Access\ContactsPermission;
 use App\Domain\Contacts\Contacts;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
@@ -19,9 +21,9 @@ use Illuminate\Support\Str;
  *
  * Telefon kontakty synchronizuje jen s uděleným přístupem (#238): přečte verzi, pak si přístup ověří a dávku pošle s tou
  * verzí. Odebrání verzi vždy posune (i před první synchronizací), takže rozběhnutá dávka dostane 409 a otisky nenahraje.
- * TODO(#1636): `SyncContacts` sám přístup nečte; drží to verze a pořadí čtení v telefonu.
+ * Klienta, který si přístup neověří, odmítne `SyncContacts` sám podle {@see self::granted()} (#1636).
  */
-final readonly class ContactsAccess implements AccessKind, ForgetsData, GrantsOnCard
+final readonly class ContactsAccess implements AccessKind, ContactsPermission, ForgetsData, GrantsOnCard
 {
     public const string NAME = 'contacts';
 
@@ -33,6 +35,11 @@ final readonly class ContactsAccess implements AccessKind, ForgetsData, GrantsOn
     public function holder(string $userId): string
     {
         return $userId;
+    }
+
+    public function granted(string $userId): bool
+    {
+        return AccessGrants::state(self::NAME, $this->holder($userId))['state'] === AccessGrants::GRANTED;
     }
 
     public function forget(ActionContext $context, ?string $holder): void

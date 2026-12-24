@@ -84,6 +84,10 @@ function agreementRevoked(mixed $test, string $how): void
 {
     $test->travel(1)->minutes();
     foreach ($test->agreements as $id => $agreement) {
+        // Úroveň mají jen dohody o samostatnosti, dohoda o odpovědích zákazníkům (#1446) ne.
+        if ($how !== 'ended' && $agreement->kind !== AutonomyKind::NAME) {
+            continue;
+        }
         Appointments::ok($how === 'ended'
             ? CompanyActions::run($test->scene->company, new EndRule($id), actor: $test->scene->tradesman())
             : Rules::agree($test->scene->company, $agreement->kind, 'company', null, Rules::COMPOSED, [...$agreement->params, 'level' => AutonomyKind::ASK], supersedes: $id));

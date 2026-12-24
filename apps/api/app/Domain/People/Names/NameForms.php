@@ -112,9 +112,12 @@ final readonly class NameForms
     /** Jde hodnotu od modelu uložit? Neprázdná, v mezích, bez řídicích znaků (NUL databáze odmítne). */
     public static function storable(string $value): bool
     {
-        if ($value === '' || mb_strlen($value) > self::MAX_LENGTH) {
-            return false;
-        }
+        return $value !== '' && mb_strlen($value) <= self::MAX_LENGTH && self::printable($value);
+    }
+
+    /** Je text bez řídicích znaků? Délku si hlídá volající (jméno, znění šablony #56). */
+    public static function printable(string $value): bool
+    {
         foreach (mb_str_split($value) as $character) {
             if (IntlChar::iscntrl($character) === true) {
                 return false;

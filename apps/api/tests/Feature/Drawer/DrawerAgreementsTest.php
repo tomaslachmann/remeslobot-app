@@ -26,13 +26,13 @@ beforeEach(function () {
 });
 
 /**
- * Pravidla přihrádky v pořadí výpisu (výchozí dohodu o termínech ukazuje přehled samostatnosti, ne pravidla).
+ * Pravidla přihrádky v pořadí výpisu bez výchozích dohod z registrace (o odpovědích zákazníkům, #1446).
  *
  * @return list<array<string, mixed>>
  */
 function drawerOwnRules(TestResponse $agreements): array
 {
-    return array_values((array) $agreements->json('rules'));
+    return array_values(array_filter((array) $agreements->json('rules'), fn (array $rule): bool => $rule['origin'] !== 'default'));
 }
 
 /** Přihrádka Dohody, jak ji čte přihlášený řemeslník. */
@@ -66,8 +66,9 @@ it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti fakt
         // Podklady pro účetní výchozí dohodu nemají (#1626).
         ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
     ])
-        // Výchozí dohodu ukazuje přehled samostatnosti, v pravidlech se neopakuje.
-        ->and($agreements->json('rules'))->toBe([])
+        // Výchozí dohody o samostatnosti ukazuje jen přehled, v pravidlech se neopakují. Dohoda o odpovědích zákazníkům (#1446) v nich je.
+        ->and($agreements->json('rules.*.sentence'))->toBe(['Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.'])
+        ->and($agreements->json('rules.0.origin'))->toBe('default')
         ->and($agreements->json('learned'))->toBe(['items' => [], 'count' => 0, 'next_cursor' => null])
         ->and($agreements->json())->not->toHaveKey('waiting')
         ->and($agreements->json('fixed_boundaries.*.code'))->toBe(['money_never_alone', 'says_it_is_ai', 'quiet_hours', 'initiated_daily_limit', 'no_discount_cancel_document'])
@@ -110,7 +111,7 @@ it('dohoda o samostatnosti firmy je jen v „Co smí Bára sama“; ta pro člov
     $agreements = drawerAgreements($this)->assertOk();
 
     expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toContain('messages', 'appointments')
-        ->and(array_column((array) $agreements->json('rules'), 'rule_version_id'))->toEqualCanonicalizing([$forPerson, $tone]);
+        ->and(array_column(drawerOwnRules($agreements), 'rule_version_id'))->toEqualCanonicalizing([$forPerson, $tone]);
 });
 
 it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije konkrétnější), zůstává v pravidlech', function () {
@@ -130,7 +131,7 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
     $agreements = drawerAgreements($this)->assertOk();
 
     expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['accountant_pack', 'appointments', 'invoice_facts', 'messages', 'money'])
-        ->and(array_column((array) $agreements->json('rules'), 'rule_version_id'))->toBe([$general]);
+        ->and(array_column(drawerOwnRules($agreements), 'rule_version_id'))->toBe([$general]);
 });
 
 it('nahrazená verze v pravidlech není', function () {
@@ -178,13 +179,13 @@ it('„Čeká na tvoje ano“ nese jen čekající návrhy dohod; po odpovědi o
 it('dlaždice přihrádky nese počet platných dohod', function () {
     $tile = fn (): mixed => collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'agreements');
 
-    // Výchozí dohody registrace (#1791, #1930, #2023).
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 3]);
+    // Výchozí dohody registrace (#1791, #1930, #2023, #1446).
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 4]);
 
     Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.');
     Rules::agree($this->firm, 'never_initiate', 'person', People::create($this->firm, 'Jan Novák', '777123456'), 'Novákovi sama nepiš.', ['forbids' => true]);
 
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 5]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 6]);
 });
 
 it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte', function () {

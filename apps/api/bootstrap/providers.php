@@ -5,6 +5,7 @@ use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Appointments\AppointmentsServiceProvider;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Gate\GateServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\TemplateOffersServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Assistant\PersonErasure\AssistantErasureServiceProvider;
@@ -27,6 +28,7 @@ use App\Domain\Evals\EvalsServiceProvider;
 use App\Domain\Events\EventsServiceProvider;
 use App\Domain\Exports\ExportsServiceProvider;
 use App\Domain\Files\FilesServiceProvider;
+use App\Domain\Files\PersonErasure\FilesErasureServiceProvider;
 use App\Domain\Geocoding\GeocodingServiceProvider;
 use App\Domain\HandoverProtocols\HandoverProtocolsServiceProvider;
 use App\Domain\Jobs\JobsServiceProvider;
@@ -78,11 +80,13 @@ return [
     StepsServiceProvider::class,
     ConversationServiceProvider::class,
     CostsServiceProvider::class,
+    FilesErasureServiceProvider::class,
     ProposalsServiceProvider::class,
     RulesServiceProvider::class,
     MemoriesServiceProvider::class,
     NotebookServiceProvider::class,
     AssistantServiceProvider::class,
+    GateServiceProvider::class,
     AssistantErasureServiceProvider::class,
     TurnToolsServiceProvider::class,
     TurnToolOperationsServiceProvider::class,

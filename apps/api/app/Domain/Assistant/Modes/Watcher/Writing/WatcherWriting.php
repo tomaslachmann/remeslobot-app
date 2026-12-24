@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\InitiatedMessage\InitiatedDelivery;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
@@ -20,15 +21,16 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Support\Tenancy\CompanyContext;
-use LogicException;
 
 /**
  * Hlídač píše zákazníkovi z myšlení (#1281, ADR 0044): příjemce je zákazník ze složky subjektu tahu, nikdy argument
  * modelu ({@see TemplateDraft::reachableFocus()}; kdo ještě nenapsal, dostane místnost na zapsaný kontakt, #1936).
  * Zpráva jde s původem `assistant`, takže ji drží strop zahajovaných zpráv a tiché hodiny. Nejvýš jedna zpráva nebo
  * karta na tah i dohromady se šablonou a tím tah končí ({@see TemplateGuards::already()}). Před kontrolou zastaví zprávu
- * zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“, tvrdý strop útraty ({@see TemplateGuards::initiating()}) a dohoda
- * o zprávách ({@see OwnTextAgreement}); při úrovni „udělá a dá vědět“ dostane řemeslník po předání oznámení s textem
+ * zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“ a tvrdý strop útraty ({@see TemplateGuards::initiating()}). Když
+ * dohoda o zprávách (nebo přísnější dohoda tématu) říká „zeptej se“ nebo žádná není ({@see OwnTextAgreement}), vznikne
+ * z téhož ověřeného znění karta ({@see needsApproval()}, #1281 A4), stejně jako v rozhovoru s řemeslníkem: o odeslání
+ * nebo kartě rozhoduje dohoda, ne model. Při úrovni „udělá a dá vědět“ dostane řemeslník po předání oznámení s textem
  * zprávy ({@see TemplateNotice::queued()}; zakladatel 14. 12. 2026: „Oznámení po odeslání (Doporučeno)“).
  *
  * Dohoda a pojistky se berou z kontejneru až při volání: registr nástrojů žije celý běh workeru ({@see TurnTools})
@@ -42,8 +44,8 @@ final readonly class WatcherWriting implements CustomerWriting
         .'Zpráva ze zamyšlení nemusí odejít hned (večer a v noci čeká do rána), proto v ní nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem. Den z odpovědi řemeslníka převeď podle toho, kdy odpověděl (answered u jeho odpovědi v settled_cards). '
         .'Zprávu, která zákazníkovi nedošla (undelivered_message ve složce), pošleš sama znovu jiným kanálem: resend s jejím message_id a channel, text nepiš.';
 
-    /** Text ke kódu odmítnutí dohody o zprávách ({@see OwnTextAgreement::refusal()}). */
-    private const array AGREEMENT = [OwnTextAgreement::ASKS => OwnTextAgreement::ASK_FIRST, OwnTextAgreement::UNAGREED => OwnTextAgreement::NO_AGREEMENT];
+    /** Zpráva čeká na souhlas: řemeslník se tím už ptaný je, druhá otázka na totéž nemá vzniknout. TODO(#746): bez evalu. */
+    public const string PENDING = CustomerCard::PENDING.' Na totéž se řemeslníka znovu neptej a zamyšlení ukonči.';
 
     public function __construct(private TemplateDraft $drafts, private TemplateGuards $guards, private TemplateNotice $notices) {}
 
@@ -95,13 +97,7 @@ final readonly class WatcherWriting implements CustomerWriting
 
     public function refusal(ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
-        $guard = $this->guards->initiating($run->turn, $target['room_id'], CustomerStop::agreementTopic(null, $topic), $target['job_id']);
-        if ($guard !== null) {
-            return $guard;
-        }
-        $code = app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic);
-
-        return $code === null ? null : self::AGREEMENT[$code] ?? throw new LogicException("Kód odmítnutí {$code} nemá text pro Hlídače.");
+        return $this->guards->initiating($run->turn, $target['room_id'], CustomerStop::agreementTopic(null, $topic), $target['job_id']);
     }
 
     /** Větu o představení pro výchozí kanál má Hlídač v kontextu tahu (`WatcherOpening`, #2033). */
@@ -110,10 +106,14 @@ final readonly class WatcherWriting implements CustomerWriting
         return true;
     }
 
-    /** Hlídač kartu se zněním nezakládá: když dohoda říká „zeptej se“, zeptá se řemeslníka (`ask_for_decision`, {@see refusal()}). */
+    /**
+     * Ke schválení jde zpráva, kterou dohoda o zprávách (nebo přísnější dohoda tématu) sama nedovolí, i když firma žádnou
+     * nemá. Předání slov řemeslníka z jeho odpovědi dohoda nedrží ({@see OwnTextAgreement::refusal()}). Tiché hodiny ani strop
+     * kartu nezakládají: zprávu z myšlení drží odchozí zprávy.
+     */
     public function needsApproval(ToolCall $call, ToolRun $run, array $target, ?string $topic): bool
     {
-        return false;
+        return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic) !== null;
     }
 
     /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */
@@ -143,6 +143,12 @@ final readonly class WatcherWriting implements CustomerWriting
     public function queued(ToolRun $run, ?string $personId): string
     {
         return WriteCustomerTool::QUEUED;
+    }
+
+    /** Příjemce výsledek nepřidává: řemeslník ho vidí u zprávy a Bára mu v zamyšlení neodpovídá. */
+    public function pending(ToolRun $run, ?string $personId): string
+    {
+        return self::PENDING;
     }
 
     public function endsTurn(): bool

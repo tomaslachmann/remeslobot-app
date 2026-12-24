@@ -4,12 +4,14 @@ namespace App\Domain\Costs\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
+use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Events\CostCorrected;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  * která zákazníka můžou jmenovat. Náklad sám zůstane se zakázkou, částkou, datem, dodavatelem, účtenkou i jejími
  * položkami: je to podklad pro účetní a o zákazníkovi nic neříká. Zrušený náklad ztratí popis taky. Režie (náklad
  * bez zakázky) se nemění. Popis zmizí i ze vstupů příkazů, které ho zapsaly nebo opravily (#1570), a to i u nákladu,
- * který mezitím přešel k jiné zakázce ({@see CostCorrected}): z textu nejde poznat, komu patřil.
+ * který mezitím přešel k jiné zakázce ({@see CostCorrected}): z textu nejde poznat, komu patřil. U zakázky, která sama
+ * přešla na jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}); náklad se nemění.
  *
  * Zápis popisu k zakázce drží jejího zákazníka zamčeného ({@see RecordCost::assertValues()}), takže se během výmazu
  * nevrátí. Zakázky se zamykají před náklady ({@see JobCustomer::lockJobsOf()}); oprava nákladu drží stejné pořadí
@@ -27,7 +30,7 @@ use Illuminate\Support\Facades\DB;
  */
 final readonly class CostsErasureStep implements ErasureStep
 {
-    public function __construct(private EventLog $events) {}
+    public function __construct(private EventLog $events, private JobTenures $tenures) {}
 
     public function name(): string
     {
@@ -40,13 +43,68 @@ final readonly class CostsErasureStep implements ErasureStep
         DB::table('costs')->whereIn('job_id', $jobIds)->whereNotNull('description')
             ->update(['description' => null, 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
 
-        /** @var list<string> $costIds */
-        $costIds = DB::table('costs')->whereIn('job_id', $jobIds)->orderBy('id')->pluck('id')->all();
-        foreach ($jobIds as $jobId) {
-            $moved = $this->events->matching(CostCorrected::class, ['previous_job_id' => $jobId]);
-            $costIds = [...$costIds, ...array_map(fn (StoredEvent $event) => $event->aggregateId, $moved)];
+        foreach ($this->tenures->ofPersons($personIds) as $tenure) {
+            $costIds = [];
+            foreach ($tenure->jobIds as $jobId) {
+                $moves = $this->moves($jobId);
+                $costIds = [...$costIds, ...self::costsAtEnd($moves, $jobId, $tenure->period), ...self::movedAway($moves, $jobId, $tenure->period)];
+            }
+            InvocationInput::redact($context, RecordCost::class, ['jobId' => $tenure->jobIds], ['cost_id' => $costIds], during: $tenure->period);
+            InvocationInput::redact($context, CorrectCost::class, ['jobId' => $tenure->jobIds, 'costId' => $costIds], during: $tenure->period);
         }
-        InvocationInput::redact($context, RecordCost::class, ['jobId' => $jobIds], ['cost_id' => $costIds]);
-        InvocationInput::redact($context, CorrectCost::class, ['jobId' => $jobIds, 'costId' => $costIds]);
+    }
+
+    /**
+     * Přesuny nákladů k zakázce i od ní, od nejstaršího.
+     *
+     * @return list<StoredEvent>
+     */
+    private function moves(string $jobId): array
+    {
+        $moves = [];
+        foreach (['previous_job_id', 'job_id'] as $side) {
+            foreach ($this->events->matching(CostCorrected::class, [$side => $jobId]) as $event) {
+                if ($event->payload['previous_job_id'] !== $event->payload['job_id']) {
+                    $moves[$event->seq] = $event;
+                }
+            }
+        }
+        ksort($moves);
+
+        return array_values($moves);
+    }
+
+    /**
+     * Náklady, které od zakázky odešly, dokud patřila vymazávanému.
+     *
+     * @param  list<StoredEvent>  $moves
+     * @return list<string>
+     */
+    private static function movedAway(array $moves, string $jobId, InvocationPeriod $period): array
+    {
+        $away = array_filter($moves, fn (StoredEvent $move): bool => $move->payload['previous_job_id'] === $jobId && $period->covers($move->id));
+
+        return array_values(array_map(fn (StoredEvent $move): string => $move->aggregateId, $away));
+    }
+
+    /**
+     * Náklady, které u zakázky byly na konci období: dnešní bez přesunů, které přišly až po něm. Náklad, který k zakázce
+     * přešel až u jejího nového zákazníka, vymazanému nepatřil.
+     *
+     * @param  list<StoredEvent>  $moves
+     * @return list<string>
+     */
+    private static function costsAtEnd(array $moves, string $jobId, InvocationPeriod $period): array
+    {
+        /** @var list<string> $today */
+        $today = DB::table('costs')->where('job_id', $jobId)->orderBy('id')->pluck('id')->all();
+        $there = array_fill_keys($today, true);
+        foreach (array_reverse($moves) as $move) {
+            if ($period->endedBefore($move->id)) {
+                $there[$move->aggregateId] = $move->payload['previous_job_id'] === $jobId;
+            }
+        }
+
+        return array_keys(array_filter($there));
     }
 }

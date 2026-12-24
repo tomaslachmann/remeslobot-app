@@ -50,7 +50,7 @@ use App\Support\Tenancy\CompanyContext;
  * báry proč by to neměla umět ?“). Text jde stejnou cestou jako odpověď v rozhovoru ({@see ReplyCustomerTool}): sdílené
  * jádro textu zákazníkovi ({@see CheckedText}) a šev odchozího textu ({@see OutgoingText}) s kontrolou zahajované zprávy
  * ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového neslibuje (doptání,
- * připomenutí bez nového údaje), a odejde sám se stopou v deníku, bez karty (zakladatel 21. 11. 2026: „Odejde sama, stopa
+ * připomenutí bez nového údaje), a když to dohoda dovolí, odejde sám se stopou v deníku, bez karty (zakladatel 21. 11. 2026: „Odejde sama, stopa
  * v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy (zakladatel 7. 11. 2026 pro rozhovor): model dostane
  * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723). Oporou jsou i slova řemeslníka z karty, jejíž
  * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`), a v rozhovoru s řemeslníkem jeho zprávy z tohoto
@@ -63,7 +63,7 @@ use App\Support\Tenancy\CompanyContext;
  * z výsledku ({@see ToolOutcome::$replyRoom}) s původem modulu ({@see CustomerWriting::origin()}): z vlastní iniciativy
  * `assistant` (strop 3 zahájených zpráv denně, tiché hodiny), na výslovný pokyn řemeslníka `tradesman` (odejde hned;
  * zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“). Věty popisu k režimu i pole navíc dodá modul.
- * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}: dohoda „zeptej se“, v tahu
+ * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}: dohoda „zeptej se“ v obou režimech, v tahu
  * řemeslníka i vlastní iniciativa mimo okno nebo nad stropem), po kontrole neodejde: týž text dostane řemeslník na kartu
  * ({@see CustomerCard::ownText()}, #2072, návrh #2064 díl 1), bez druhého volání modelu.
  * Zeď, zákaz kontaktu podle původu, přeověření i oznámení AI (#36) drží odchozí zprávy beze změny. Pozdrav kód lepí jen
@@ -74,8 +74,8 @@ use App\Support\Tenancy\CompanyContext;
  * nabídku je odmítnutí s důvodem, ne tiché přepnutí. Zprávu, která zákazníkovi nedošla, Bára nepíše znovu: `resend` ji
  * pošle jiným kanálem beze změny ({@see UndeliveredResend}).
  *
- * TODO(#1281): tvrzení (termín, volný čas, sleva ze slov řemeslníka) s bránou podle druhu tvrzení a karta s textem pro
- * „navrhni“ (A4), do té doby schéma tvrzení nemá a {@see defer()} kartu nezakládá.
+ * TODO(#1281): tvrzení (termín, volný čas, sleva ze slov řemeslníka) s bránou podle druhu tvrzení (zbytek A4), do té doby
+ * schéma tvrzení nemá a {@see defer()} kartu nezakládá: kartu podle dohody zakládá nástroj sám.
  * Bára u textu označí, čeho se týká (`topic`; zakladatel 22. 11. 2026 „Bára oblast označí“, v kódu téma zprávy jako
  * `MessageTemplate::topic()`, ne `area()`, která je oblast samostatnosti); zpráva ho nese a kontrola ověří, že s celým
  * textem sedí ({@see InitiatedMessageCheck}). Hodnoty jsou z registru oblastí ({@see TemplateAreas}). Dohoda „nikdy
@@ -132,7 +132,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         $writings = $this->writings->all();
         $description = self::DESCRIPTION.implode(' ', array_map(fn (CustomerWriting $writing): string => $writing->brief(), $writings)).' '.self::TOPIC;
 
-        // Odkaz na dohodu (#1219) má karta se zněním v tahu řemeslníka ({@see CustomerCard::ownText()}).
+        // Odkaz na dohodu (#1219) má karta se zněním ({@see CustomerCard::ownText()}).
         return new Tool(self::NAME, $description, json_encode(ToolRun::withAgreement([
             'type' => 'object',
             'properties' => [
@@ -160,8 +160,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     }
 
     /**
-     * Brána kartu nezakládá, nástroj se nikdy nenavrhuje (TODO(#1281) A4 pro Hlídače). Kartu s ověřeným textem v tahu
-     * řemeslníka založí nástroj sám, když to modul psaní řekne ({@see CustomerCard::ownText()}, #2072).
+     * Brána kartu nezakládá, nástroj se nikdy nenavrhuje (TODO(#1281): tvrzení podle druhu). Kartu s ověřeným textem
+     * založí nástroj sám, když to modul psaní řekne ({@see CustomerCard::ownText()}, #2072).
      */
     public function defer(ToolCall $call, ToolRun $run): null
     {
@@ -188,8 +188,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             return new ToolOutcome($writing->queued($run, null), endsTurn: $writing->endsTurn(), pendingNotice: $writing->notice($call, $run, $this->topic($call)));
         }
         $card = app(CustomerCard::class);
-        // Karta pod klíčem volání vzniká jen v tahu řemeslníka; u Hlídače je to jeden dotaz, který nic nenajde.
-        $already = $writing->already($run) ?? $card->replayedOwnText($run);
+        $already = $writing->already($run) ?? $card->replayedOwnText($run, $writing);
         if ($already !== null) {
             return $already;
         }
@@ -222,7 +221,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         [$replyTo, $held] = CompanyContext::run($run->turn->companyId, fn (): array => [app(ContactThread::class)->inputOf($room, $person), $writing->held($call, $run, $message['target'], $answers)]);
 
         return $message['approval'] || $held
-            ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'])
+            ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing)
             : new ToolOutcome(
                 $writing->queued($run, $person),
                 reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),

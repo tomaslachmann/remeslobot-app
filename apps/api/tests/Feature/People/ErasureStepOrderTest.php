@@ -19,3 +19,10 @@ it('po kroku návrhů běží jen kroky, které své zámky berou předem', func
 
     expect(array_map(fn (ErasureStep $step): string => $step->name(), array_values($later)))->toBe([]);
 });
+
+it('soubory se mažou až po krocích, které smažou zprávy a dokumenty a zahodí nepodepsané protokoly (#1569)', function () {
+    $names = array_map(fn (ErasureStep $step): string => $step->name(), app(ErasureSteps::class)->all());
+    $before = array_slice($names, 0, (int) array_search('files', $names, true));
+
+    expect($before)->toContain('rooms', 'papers', 'handover_protocols');
+});

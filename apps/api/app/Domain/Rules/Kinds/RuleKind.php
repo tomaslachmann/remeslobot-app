@@ -17,7 +17,7 @@ use App\Support\Registry\Named;
 interface RuleKind extends Named
 {
     /**
-     * Vynucuje druh kód (ADR 0044: nikdy nezahajuj, samostatnost, okno zpráv, čas porad)? Jen
+     * Vynucuje druh kód (ADR 0044: nikdy nezahajuj, samostatnost, okno zpráv, čas porad, odpovědi zákazníkům)? Jen
      * vynucené druhy drží `EXCLUDE`: na stejném rozsahu a v témže tématu (`params.topic`, je-li) platí nejvýš jedna verze.
      */
     public function enforced(): bool;

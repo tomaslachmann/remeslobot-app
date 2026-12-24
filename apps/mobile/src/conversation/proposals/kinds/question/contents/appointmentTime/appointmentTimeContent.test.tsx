@@ -54,6 +54,20 @@ it('karta s časem od Báry: věta, podržený termín, pod ním nový čas a Po
   expect(place('čt 12. 11. · 14:00–14:30')).toBeLessThan(place('Potvrdit'));
 });
 
+it('na čas od řemeslníka, na který nestihne cestu, karta upozorní a potvrdit jde dál', async () => {
+  const warning = 'Podle výpočtu v tomhle čase nestihneš cestu k zákazníkovi nebo od něj.';
+  const onChoose = vi.fn<OnChoose>();
+  const proposal = time();
+  const card = await showCard({ ...proposal, payload: { ...proposal.payload, misses_travel: true } } as OpenProposal, { onChoose });
+  const texts = textsOf(card);
+
+  expect(texts.indexOf(warning)).toBeGreaterThan(texts.indexOf(SENTENCE));
+  expect(texts.indexOf(warning)).toBeLessThan(texts.indexOf('Potvrdit'));
+  await tap(buttonNamed(card, 'Potvrdit'));
+  expect(onChoose).toHaveBeenCalledTimes(1);
+  expect(textsOf(await showCard(proposal))).not.toContain(warning);
+});
+
 it('čtečka řekne u každého řádku, co znamená: co je podržené a jaký je jiný čas', async () => {
   const card = await showCard(time());
 

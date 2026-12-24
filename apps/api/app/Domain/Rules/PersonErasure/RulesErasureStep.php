@@ -4,6 +4,7 @@ namespace App\Domain\Rules\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
@@ -23,14 +24,15 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  * se všemi verzemi, i ukončenými a s těmi, které zůstaly na ID lidí sloučených do něj. Všechny verze jedné dohody mají
  * stejný rozsah: nahrazení jiný nedovolí a sloučení převede člověka na výsledného. Odkazy karet na verzi se napřed
  * odpojí ({@see AgreementCitations}). Platná dohoda skončí událostí `rule.ended`. Věta a parametry zmizí i ze vstupů
- * příkazů, které dohodu zapsaly nebo o to jen přišly požádat (#1570).
+ * příkazů, které dohodu zapsaly nebo o to jen přišly požádat (#1570). U zakázky, která mezitím přešla na
+ * jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}); její dohoda zůstane.
  *
  * Potvrzení i nahrazení dohody člověka drží člověka zamčeného (`PersonScopeType::scopeId()`), během výmazu žádná
  * nepřibude. Ukončení dohody člověka nezamyká, počká na zámku dohody.
  */
 final readonly class RulesErasureStep implements ErasureStep, LocksBeforeErasure
 {
-    public function __construct(private ScopeTypes $scopes) {}
+    public function __construct(private ScopeTypes $scopes, private JobTenures $tenures) {}
 
     public function name(): string
     {
@@ -67,6 +69,11 @@ final readonly class RulesErasureStep implements ErasureStep, LocksBeforeErasure
         $scopeIds = array_merge(...array_values($this->scopeIds($personIds)));
         InvocationInput::redact($context, AgreeRule::class, ['scopeId' => $scopeIds]);
         InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $scopeIds]);
+        // Současné zakázky dává i rozsah výš, ze kterého se dohody mažou; přepsané zná jen `JobTenures`. Redigované se podruhé nemění.
+        foreach ($this->tenures->ofPersons($personIds) as $tenure) {
+            InvocationInput::redact($context, AgreeRule::class, ['scopeId' => $tenure->jobIds], during: $tenure->period);
+            InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $tenure->jobIds], during: $tenure->period);
+        }
     }
 
     /**

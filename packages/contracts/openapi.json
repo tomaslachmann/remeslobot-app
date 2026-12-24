@@ -1663,6 +1663,7 @@
             },
             "put": {
                 "operationId": "contacts.sync",
+                "description": "Bez povolen\u00e9ho p\u0159\u00edstupu ke kontakt\u016fm (`access-grants/contacts` nen\u00ed `granted`) vr\u00e1t\u00ed `all` i `limited` 422\n`contacts_access_required` a z d\u00e1vky nez\u016fstane nic: znovu ji nepos\u00edlej, dokud \u010dlen p\u0159\u00edstup nepovol\u00ed. `none` projde v\u017edy.",
                 "summary": "Rozd\u00edly kontakt\u016f: jen 64 mal\u00fdch hex znak\u016f HMAC, nikdy \u010d\u00edsla ani jm\u00e9na.\n`none` sma\u017ee v\u0161echny hashe a historick\u00e9 vstupy synchronizace tohoto \u010dlena.\nP\u0159echod all -> limited vypr\u00e1zdn\u00ed star\u00fd seznam; added mus\u00ed obsahovat cel\u00fd sd\u00edlen\u00fd v\u00fdb\u011br.\nP\u0159i 409 na\u010dti stav a po\u0161li cel\u00fd aktu\u00e1ln\u00ed seznam s reset=true a nov\u00fdm kl\u00ed\u010dem idempotence",
                 "tags": [
                     "Contact"
@@ -5458,6 +5459,74 @@
                 "security": []
             }
         },
+        "/companies/{company}/papers/{paper}/pdf": {
+            "get": {
+                "operationId": "companies.papers.pdf",
+                "description": "\u010cte ho u\u017eivatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.\nPDF se p\u0159ipravuje na pozad\u00ed po zalo\u017een\u00ed a po ka\u017ed\u00e9 \u00faprav\u011b. Ne\u017e je hotov\u00e9, vrac\u00ed 404 stejn\u011b jako zahozen\u00fd dokument\nnebo dokument, kter\u00fd ve firm\u011b nen\u00ed.",
+                "summary": "PDF dokumentu (#2286): ulo\u017een\u00fd soubor posledn\u00ed verze",
+                "tags": [
+                    "PaperPdf"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "paper",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/people/{person}/room": {
             "post": {
                 "operationId": "companies.people.room.open",
@@ -8044,6 +8113,7 @@
                     "set_home_base",
                     "correct_account_name_forms",
                     "set_tradesman_salutation",
+                    "set_template_wording",
                     "sign_out_device",
                     "delete_account",
                     "restore_account",
@@ -13664,6 +13734,9 @@
                                                     ],
                                                     "additionalProperties": false
                                                 }
+                                            },
+                                            "misses_travel": {
+                                                "type": "boolean"
                                             }
                                         },
                                         "required": [

@@ -49,7 +49,8 @@ use LogicException;
  *   ({@see MessageWindow::wider()}, zakladatel: „Hned při zdržení (Doporučeno)“);
  * - stáří: zpráva kanálu s omezením ({@see Channel::maxQueueHours()},
  *   e-mail 24 h) sama neodejde, stáhne se a rozhodne řemeslník („Poslat i tak?“);
- * - u zahajované zprávy přeověření ({@see Rechecks}): když už neplatí, neodešle se
+ * - u zahajované zprávy a u šablony schválené na kartě ({@see RoomMessage::approvedTemplate()}; tu nezastaví, že zákazník
+ *   mezitím napsal) přeověření ({@see Rechecks}): když už neplatí, neodešle se
  *   (`withdrawn`, rozhodnutí zakladatele 3. 11. 2026, bod 6). U opakovaného pokusu, který
  *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`), pokud by zpráva
  *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
@@ -96,7 +97,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
     /**
      * Zákazník řekl „nepište mi“ (zákaz kontaktu, #1038) a původ zprávy zákaz drží: kód odmítnutí při zařazení i důvod
      * stažení při převzetí, bez otázky řemeslníkovi. Platí pro každý původ i kanál, proto to není modul přeověření
-     * ({@see Rechecks}), který běží jen u zahajovaných zpráv.
+     * ({@see Rechecks}), který běží jen u zahajovaných zpráv a schválených šablon.
      */
     public const string CONTACT_REFUSED = 'contact_refused';
 
@@ -105,6 +106,12 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
      * převzetí, bez otázky řemeslníkovi; dohodu dal on ({@see CustomerStop::agreement()}).
      */
     public const string AGREEMENT_FORBIDS = 'agreement_forbids';
+
+    /**
+     * Řemeslník chce odpověď zákazníkovi nejdřív vidět (dohoda uzavřená po zařazení, #1446): důvod stažení i jméno otázky,
+     * která z odpovědi udělá kartu ({@see CustomerStop::unshown()}).
+     */
+    public const string REPLY_SHOWN_FIRST = 'reply_shown_first';
 
     /** Jiná zpráva parťáka kanálu se odesílá a o oznámení AI se rozhodne až po ní: zpráva zůstane ve frontě. */
     public const string AWAITS_DISCLOSURE = 'awaits_disclosure';
@@ -172,9 +179,10 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         }
         // Režim zapnutý po zařazení (#1175, rozhodnutí 1 v #182): až po tichých hodinách a přeověření, takže zpráva, kterou
         // by přeověření tiše zahodilo, se kartou pro řemeslníka nestane. Co dál, rozhodne otázka téhož jména.
-        $silent = CustomerStop::silencing($message);
-        if ($silent !== null) {
-            return $this->withdraw($context, $message, $silent->reason, $silent->ask, $today);
+        // Dohoda „odpovědi mi napřed ukaž“ uzavřená po zařazení (#1446) stejně.
+        $shown = CustomerStop::silencing($message) ?? CustomerStop::unshown($message, $origin);
+        if ($shown !== null) {
+            return $this->withdraw($context, $message, $shown->reason, $shown->ask, $today);
         }
         // Souhlas řemeslníka promíjí strop se jménem uloženým v `limit_waiver`, jen pro tento pokus (#665, #1128).
         foreach (app(OutboundLimits::class)->all() as $limit) {
@@ -191,7 +199,7 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // při zařazení a o představení se rozhoduje až teď. Opakovaný pokus už pozdrav nese (`dispatched_room_id`).
         // S potvrzeným oslovením příjemce (#56), jinak neutrální. Lepí se jen před text z kódu: o tom rozhoduje obsah, který šablonu nese v řádku (`template`, {@see MessageTemplate::text()}
         // je bez pozdravu). Text od modelu (`write_customer`, schválený text karty) pozdraví sám, jako `reply_customer` (#2033).
-        $greet = ! $disclose && $origin->greets() && $message->template !== null && $message->dispatched_room_id === null;
+        $greet = ! $disclose && ($origin->greets() || $message->approvedTemplate()) && $message->template !== null && $message->dispatched_room_id === null;
         // Za koho Bára mluví, stejně jako v textu zprávy (#1061); člověku, který nenapsal, i firma (#1591).
         $opening = $disclose ? app(FirstContact::class)->disclosure($message).' ' : ($greet ? AiDisclosure::greeting($message).'. ' : '');
         StatusChange::apply($context, $message, OutboundStatus::Dispatching, [
@@ -234,7 +242,9 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
                 return [self::EXPIRED, ResendQuestion::NAME];
             }
         }
-        if (! $origin->rechecked()) {
+        // Schválená šablona odejde, i když zákazník mezitím napsal (přeověření `customer_wrote`), ale její fakta musí platit dál:
+        // potvrzení zrušeného termínu ani připomínka zaplacené faktury ráno neodejde.
+        if (! $origin->rechecked() && ! $message->approvedTemplate()) {
             return null;
         }
         foreach (app(Rechecks::class)->all() as $recheck) {

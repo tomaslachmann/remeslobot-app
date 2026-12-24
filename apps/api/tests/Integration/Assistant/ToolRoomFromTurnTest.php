@@ -82,6 +82,9 @@ const TOOL_ARGUMENTS = [
     'discard_draft' => ['document_id', 'job_id', 'name', 'person_id'],
     // Jen režim řemeslníka (#1578): zakázku z `job_id` ověří kód ve firmě tahu; osoba je její zákazník, místnost žádná, nic neodchází.
     'draft_handover_protocol' => ['job_id', 'photo_file_ids', 'reservations', 'work'],
+    // Jen režim řemeslníka (#2286): dokument z `paper_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich člověka
+    // (`name`, `person_id`) určí jistě jako `draft_quote`; osoba je zákazník dokumentu nebo zakázky, místnost žádná, nic neodchází.
+    'draft_paper' => ['blocks', 'blocks.id', 'blocks.slots', 'blocks.type', 'job_id', 'name', 'paper_id', 'person_id', 'signers', 'title'],
     // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
     // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
     'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
@@ -182,9 +185,12 @@ const TOOL_ARGUMENTS = [
     'propose_room_assignment' => ['clues'],
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
     // `params.area` a `params.level` jsou oblast a úroveň dohody o samostatnosti (#1446); oblast ověří kód proti registru oblastí.
-    'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.area', 'params.evening', 'params.forbids', 'params.level', 'params.morning', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
+    // `params.show_first` je jen ano/ne dohody o odpovědích zákazníkům (#1446).
+    'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.area', 'params.evening', 'params.forbids', 'params.level', 'params.morning', 'params.show_first', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
     // Jen režim řemeslníka (#305): obor je klíč šablony dohod, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_rule_templates' => ['trade'],
+    // Jen režim řemeslníka (#56): šablona zprávy a její znění pro firmu; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
+    'propose_template_wording' => ['template_id', 'text'],
     // Jen režim řemeslníka (#307): obor a region firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_trade_and_region' => ['region', 'trade'],
     // Jen režim řemeslníka (#1646): tykání, nebo vykání; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
@@ -256,7 +262,7 @@ const TOOL_ARGUMENTS = [
     // kód v místnosti tahu (#1993).
     'skip_customer_reply' => ['reason'],
     'stay_silent' => ['reason'],
-    'suggest_other_time' => ['parts', 'parts.ends_at', 'parts.starts_at'],
+    'suggest_other_time' => ['chosen_by', 'parts', 'parts.ends_at', 'parts.starts_at'],
     // Jen režim zákazník (#1197): zakázku ověřuje kód proti otevřeným zakázkám zákazníka místnosti jako `save_job_address`.
     'update_enquiry_brief' => ['about', 'job_id', 'open'],
     // Řemeslník a Hlídač (#1197 část 2B): zakázku ověřuje kód proti zakázkám firmy, osoba je zákazník zakázky, místnost žádná.
@@ -305,11 +311,11 @@ function argumentPaths(array $schema, string $prefix = ''): array
 }
 
 /**
- * Nástroje dokladů bez zakázky (#1904): režim řemeslníka nebo Hlídač (zápis platby z odpovědi na kartu, #2057), místnost žádná.
- * Zákazníkem je vlastník dokladů ověřený kódem ve firmě tahu, zakázka z `job_id`, nebo bez ní člověk z `person_id`; strop dohod
- * tak platí pro zákazníka dokladu.
+ * Nástroje dokladů (#1904) a dokumentu (#2286) bez zakázky: režim řemeslníka nebo Hlídač (zápis platby z odpovědi na kartu, #2057), místnost žádná.
+ * Zákazníkem je vlastník dokladů ověřený kódem ve firmě tahu, zakázka z `job_id`, nebo bez ní člověk z `person_id`
+ * (`draft_paper` i jistě určený člověk z `name`); strop dohod tak platí pro zákazníka dokladu.
  */
-const DOCUMENT_OWNER_TOOLS = ['propose_credit_note', 'record_payment', 'record_payment_on_answer'];
+const DOCUMENT_OWNER_TOOLS = ['draft_paper', 'propose_credit_note', 'record_payment', 'record_payment_on_answer'];
 
 function roomTurn(Company $company, string $room): AssistantTurn
 {

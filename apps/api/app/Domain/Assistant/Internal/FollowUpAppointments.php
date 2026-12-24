@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ConfirmsOfferedTime;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Time\TimeRange;
@@ -43,6 +44,22 @@ final readonly class FollowUpAppointments
 
         /** @var list<string> */
         return $ids === [] ? [] : Appointment::query()->whereKey($ids)->where('state', AppointmentState::AwaitingCustomer->value)->pluck('id')->all();
+    }
+
+    /** Podržení, které navazující tah přesouvá: karta odkazuje na jediný termín a ten pořád čeká na řemeslníka; jinak `null`. */
+    public function movedHold(AssistantTurn $turn): ?Appointment
+    {
+        $ids = $this->of($turn);
+
+        return count($ids) === 1
+            ? Appointment::query()->whereKey($ids[0])->where('state', AppointmentState::AwaitingTradesman->value)->first()
+            : null;
+    }
+
+    /** Vlastní slova řemeslníka v odpovědi na kartu, ke které tah patří ({@see Answer::ownWords()}); `null` po ťuknutí na volbu. */
+    public function tradesmanWords(AssistantTurn $turn): ?string
+    {
+        return Answer::ownWords($this->card($turn)->answer ?? []);
     }
 
     /**

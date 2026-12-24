@@ -51,6 +51,9 @@ final class ContactController extends Controller
      * Přechod all -> limited vyprázdní starý seznam; added musí obsahovat celý sdílený výběr.
      * Při 409 načti stav a pošli celý aktuální seznam s reset=true a novým klíčem idempotence.
      *
+     * Bez povoleného přístupu ke kontaktům (`access-grants/contacts` není `granted`) vrátí `all` i `limited` 422
+     * `contacts_access_required` a z dávky nezůstane nic: znovu ji neposílej, dokud člen přístup nepovolí. `none` projde vždy.
+     *
      * @throws Rejection
      */
     public function sync(Request $request, Actions $actions, string $company): JsonResponse

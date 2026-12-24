@@ -6,6 +6,8 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
@@ -24,21 +26,22 @@ use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Rooms\Channels\Channels;
-use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableChannels;
 use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Karta se zprávou zákazníkovi z rozhovoru s řemeslníkem: věta, komu zpráva půjde, a výsledek založení pro model. Jedno
- * místo pro karty se zprávou zákazníkovi, ať zní a chovají se stejně; dnes vlastní text Báry ke schválení (`write_customer`,
+ * Karta se zprávou zákazníkovi, kterou Bára napsala v rozhovoru s řemeslníkem nebo v zamyšlení (#1281 A4): věta, komu
+ * zpráva půjde, a výsledek založení pro model. Jedno místo pro karty se zprávou zákazníkovi, ať zní a chovají se stejně; dnes vlastní text Báry ke schválení (`write_customer`,
  * #2072, od #2064 jediný nástroj zprávy z rozhovoru s řemeslníkem).
  *
  * Vlastní text ke schválení ({@see ownText()}, návrh #2064 díl 1): když modul psaní řekne, že zpráva potřebuje souhlas
  * řemeslníka ({@see CustomerWriting::needsApproval()}), vznikne karta z textu, který už prošel kontrolou tvrzení. Druhé
  * volání modelu ani druhá kontrola není: řemeslník schvaluje přesně to znění. Zpráva je Bářina (obsah {@see OwnTextReply})
- * s původem `tradesman`: po souhlasu odejde hned, v noci karta nabídne „Ráno v …“. Model dostane výsledek, ne mechaniku:
+ * s původem podle režimu tahu ({@see TurnMode::proposalOrigin()}): z rozhovoru i ze zamyšlení `tradesman`, po souhlasu odejde
+ * hned a v noci karta nabídne „Ráno v …“ (zakladatel 23. 12. 2026: „Odejde hned jako z rozhovoru (Doporučeno)“).
+ * Model dostane výsledek, ne mechaniku:
  * nic neodešlo, a od jádra tahu, že zpráva čeká na ano řemeslníka. Obnovený tah druhou kartu nezaloží ({@see replayedOwnText()}).
  *
  * Bere se z kontejneru až při volání (`TurnTools` žije celý běh workeru).
@@ -95,7 +98,8 @@ final readonly class CustomerCard
 
     /**
      * Karta s vlastním textem Báry `$text` do místnosti `$room` příjemci `$personId`, který prošel kontrolou tvrzení;
-     * `$topic` je téma, které u něj Bára označila (při schválení podle něj rozhodne dohoda „nikdy nezahajuj“, {@see OwnTextReply}).
+     * `$writing` je modul psaní režimu, který dodá výsledek pro model; `$topic` je téma, které
+     * u něj Bára označila (při schválení podle něj rozhodne dohoda „nikdy nezahajuj“, {@see OwnTextReply}).
      * Kanál z volání ({@see ChannelWish::of()}, #1592) jde do příkazu i do věty karty: text psaný s představením pro ten
      * kanál odejde jím, ne výchozím. Věta ukáže jméno i kontakt, kam zpráva odejde, obojí od příjemce trasy ({@see self::contact()}; kontaktní osoba, která
      * psala naposledy, místo zákazníka místnosti, #788), jak platí ve chvíli vzniku karty; dnešní adresu nese `recipient` karty, ať
@@ -103,13 +107,13 @@ final readonly class CustomerCard
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
-    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic): ToolOutcome
+    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic, CustomerWriting $writing): ToolOutcome
     {
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
         // Kontaktní osoba v místnosti zákazníka (#137): příjemce nese vstup, na který zpráva odpovídá, i po schválení.
         $replyTo = CompanyContext::run($companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $personId));
-        $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], $replyTo, OwnTextReply::NAME, ChannelWish::of($call));
+        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], $replyTo, OwnTextReply::NAME, ChannelWish::of($call));
         [$recipientId, $recipient] = CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
             $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $run->turn->id, partOfConversation: false);
             $recipientId = $route?->recipient()->personId ?? $personId;
@@ -123,7 +127,7 @@ final readonly class CustomerCard
             $command,
         );
 
-        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), self::PENDING.$this->recipientFact($companyId, $recipientId), self::NOT_PENDING);
+        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $writing->pending($run, $recipientId), self::NOT_PENDING);
     }
 
     /**
@@ -155,11 +159,11 @@ final readonly class CustomerCard
     }
 
     /** Karta s vlastním textem, kterou toto volání už založilo (obnovený tah), nebo `null`. */
-    public function replayedOwnText(ToolRun $run): ?ToolOutcome
+    public function replayedOwnText(ToolRun $run, CustomerWriting $writing): ?ToolOutcome
     {
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
 
-        return $raised === null ? null : $this->raised($run->turn->companyId, $raised, self::PENDING, self::NOT_PENDING);
+        return $raised === null ? null : $this->raised($run->turn->companyId, $raised, $writing->pending($run, null), self::NOT_PENDING);
     }
 
     /**

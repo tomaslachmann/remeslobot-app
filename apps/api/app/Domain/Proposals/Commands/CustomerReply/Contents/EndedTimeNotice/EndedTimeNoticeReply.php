@@ -87,4 +87,9 @@ final readonly class EndedTimeNoticeReply implements ReplyContent
     {
         return false;
     }
+
+    public function composedByCode(): bool
+    {
+        return false;
+    }
 }

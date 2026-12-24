@@ -148,6 +148,24 @@ final class Appointment extends Model
         return $this->days()->firstOrFail()->starts_at;
     }
 
+    /** Začátek termínu, který tenhle přesouvá; `null` u termínu, který není přesun. */
+    public function originalStartsAt(): ?CarbonImmutable
+    {
+        return $this->replaces_appointment_id === null ? null : self::query()->findOrFail($this->replaces_appointment_id)->startsAt();
+    }
+
+    /**
+     * Do kdy má smysl čekat na zákazníka: do začátku termínu, u přesunu nejpozději do začátku původního. Pak se
+     * nepotvrzený termín uvolní bez otázky (zakladatel k review #185, kolo 2; přesun zakladatel 23. 12. 2026 výběrem:
+     * „Ano, uvolnit a dát vědět (Doporučeno)“).
+     */
+    public function awaitsAtMostUntil(): CarbonImmutable
+    {
+        $start = $this->startsAt();
+
+        return min($start, $this->originalStartsAt() ?? $start);
+    }
+
     /**
      * Konec termínu (konec poslední části), `null` u termínu bez částí. Jediné místo, které to v PHP počítá; v dotazu
      * říká totéž `PastVisits::ENDS_AT`.

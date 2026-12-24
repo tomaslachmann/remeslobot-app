@@ -20,8 +20,8 @@ use App\Domain\Rooms\RoomTimeline;
  *   která odešla, než tah začal, by jinak neviděla. Řeže se podle pozice zprávy jako historie ({@see RoomTimeline::before()}),
  *   takže se s ní nepřekrývá. Tah s historií až do konce (navazující tah) je má v historii;
  * - `answers_to_relay`: odpovědi řemeslníka, které zákazníkovi ještě žádný tah nepředal ({@see AnswersToRelay});
- * - `answers_waiting_to_send`: odpovědi řemeslníka, ze kterých zpráva zákazníkovi čeká u řemeslníka na odeslání
- *   ({@see AnswersWaiting}, #1819): jen fakt, že odpověď je, bez jejího znění.
+ * - `answers_waiting_to_send`: odpovědi řemeslníka, ze kterých zpráva zákazníkovi čeká na rozhodnutí řemeslníka
+ *   ({@see AnswersWaiting}, #1819): jen fakt, že odpověď je a které věci se týká, bez jejího znění.
  *
  * Nic z toho = žádný text, kontext se nemění. Čte ve firmě z `CompanyContext::run()` volajícího.
  */

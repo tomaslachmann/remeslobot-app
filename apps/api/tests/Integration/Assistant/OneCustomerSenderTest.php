@@ -66,7 +66,10 @@ use Tests\Support\Rules;
  * | po slevě ťuknutím čeká karta „Poslat nabídku?“ (review #2361 S1) | nic z tahu řemeslníka ani Hlídače, fakt se zněním nabídky a id karty |
  * | tu kartu řemeslník odmítl | odejde |
  * | tichá zákaznice (navazující tah nevznikne), karta vymazaného člověka | nic se nepředává |
- * | karta z místnosti, která se k zákaznici přiřadila | předává se i pro dotaz starou místností |
+ * | karta z místnosti, která se k zákaznici přiřadila | předává se i pro dotaz starou místností; zpráva, která z ní čeká, taky drží |
+ * | čeká zpráva z odpovědi na kartu vymazaného člověka | odejde |
+ *
+ * Zprávu navazujícího tahu, která čeká na řemeslníka, vidí tah zákaznice jen jednou, jako `waiting_reply`.
  */
 
 uses(CleanDatabase::class);
@@ -131,6 +134,24 @@ function ocsRelaying(mixed $test, ?string $room = null): bool
     $company = $test->scene->company->id;
 
     return CompanyContext::run($company, fn () => app(AnswerRelay::class)->running($company, $room ?? $test->novakova['room'], AssistantMode::Customer));
+}
+
+/** @return list<string> ID karet se zprávou z odpovědi řemeslníka, které čekají na něj, jak je vidí jediné místo rozhodnutí */
+function ocsWaiting(mixed $test, ?string $room = null): array
+{
+    $company = $test->scene->company->id;
+
+    return CompanyContext::run($company, fn () => array_map(fn (array $waiting) => $waiting['card']->id, app(AnswerRelay::class)->waiting($company, $room ?? $test->novakova['room'])));
+}
+
+/** Řemeslník odpoví na kartu `$card` a navazující tah mu dá zprávu zákaznici ke schválení; vrátí ID karty se zprávou. */
+function ocsRelayWaits(mixed $test, string $card): string
+{
+    CardAnswers::answer($test->scene, $card, ['option' => OCS_YES]);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(OCS_RELAYED, [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
+    [$waiting] = ocsApprovals($test);
+
+    return $waiting;
 }
 
 /** @return list<string> znění zpráv, které Bára zákazníkům napsala */
@@ -215,9 +236,7 @@ it('předání zavřené v rozhovoru se vzkazem a zpráva v témž tahu: zpráva
 
 it('navazující tah dal zprávu řemeslníkovi ke schválení: další zpráva nevznikne ani po dvou hodinách, model dostane její znění a id; po jeho ano odejde', function () {
     $card = ocsAsked($this);
-    CardAnswers::answer($this->scene, $card, ['option' => OCS_YES]);
-    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(OCS_RELAYED, [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
-    [$waiting] = ocsApprovals($this);
+    $waiting = ocsRelayWaits($this, $card);
     // Zpráva drží podle stavu karty, ne podle hodin (review #2361 S3): odpověď je dvě hodiny stará a karta pořád čeká.
     DB::connection('pgsql_owner')->table('proposals')->where('id', $card)->update(['answered_at' => DB::raw("answered_at - interval '121 minutes'")]);
 
@@ -296,14 +315,47 @@ it('slíbené předání vymazaného člověka se nepředává', function () {
 
 it('karta z místnosti, která se k zákaznici přiřadila: odpověď se předává, i když se na ni ptá stará místnost', function () {
     $other = (string) Rooms::receive($this->scene->company, new IncomingMessage('sms', 'test', 'first', 'Dobrý den, píšu z jiného čísla.', conversationKey: 'other'))->roomId;
-    $card = CardAnswers::ask($this->scene->company, $other);
+    $card = CardAnswers::ask($this->scene->company, $other, [OCS_YES, 'Ne']);
     expect(CompanyActions::run($this->scene->company, new AssignRoom($other, $this->novakova['person']))->ok())->toBeTrue();
     $this->travel(1)->seconds();
 
-    CardAnswers::answer($this->scene, $card, ['option' => CardAnswers::OPTION]);
+    CardAnswers::answer($this->scene, $card, ['option' => OCS_YES]);
 
     expect(ocsRelaying($this, $other))->toBeTrue()
         ->and(ocsRelaying($this))->toBeTrue();
+});
+
+it('zpráva z odpovědi na kartu z přiřazené místnosti čeká: drží, i když se na ni ptá stará místnost', function () {
+    $other = (string) Rooms::receive($this->scene->company, new IncomingMessage('sms', 'test', 'first', 'Dobrý den, píšu z jiného čísla.', conversationKey: 'other'))->roomId;
+    $card = CardAnswers::ask($this->scene->company, $other, [OCS_YES, 'Ne']);
+    expect(CompanyActions::run($this->scene->company, new AssignRoom($other, $this->novakova['person']))->ok())->toBeTrue();
+    $this->travel(1)->seconds();
+
+    $waiting = ocsRelayWaits($this, $card);
+
+    expect(ocsWaiting($this, $other))->toBe([$waiting])
+        ->and(ocsWaiting($this))->toBe([$waiting]);
+});
+
+it('zpráva z odpovědi na kartu vymazaného člověka další zprávu nedrží', function () {
+    $card = ocsAsked($this);
+    $waiting = ocsRelayWaits($this, $card);
+
+    expect(ocsWaiting($this))->toBe([$waiting]);
+    DB::connection('pgsql_owner')->table('proposals')->where('id', $card)->update(['erased_at' => now()]);
+
+    expect(ocsWaiting($this))->toBe([]);
+});
+
+it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má jen jako čekající odpověď, ne podruhé v `in_flight`', function () {
+    $waiting = ocsRelayWaits($this, ocsAsked($this));
+    Rooms::sms($this->scene->company, '+420777555444', 'Tak co ta sleva?');
+
+    $model = FakeModel::swap([ReplyTurns::call('Pan Hájek o tom ví.', stands: true), ReplyTurns::checkPasses()]);
+    Turns::run($this->scene->company, $this->novakova['room']);
+
+    expect(ocsWaiting($this))->toContain($waiting)
+        ->and(FollowUpTurns::turnPrompt($model)->system)->toContain('"waiting_reply"')->not->toContain('answers_waiting_to_send');
 });
 
 it('po slevě ťuknutím čeká karta „Poslat nabídku?“: tah řemeslníka zákaznici nic dalšího nepřipraví; po odmítnutí karty zpráva odejde', function () {

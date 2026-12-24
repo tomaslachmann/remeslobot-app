@@ -67,7 +67,7 @@ use Tests\Support\Rooms;
  * | kartu k odeslání řemeslník odmítl | navazující tah nevznikne ani potom |
  * | karta k odeslání čeká | drží každou další zprávu témuž zákazníkovi (review #2361 S1); po odmítnutí už ne |
  * | ťuknutí je zapsané, příkaz ještě neběžel | odpověď se už předává, další zpráva čeká (L2) |
- * | zákazník se po ťuknutí ozve | jeho tah ví jen, že řemeslník odpověděl a zpráva čeká na odeslání (S2) |
+ * | zákazník se po ťuknutí ozve | jeho tah ví jen, že řemeslník odpověděl na slevu a zpráva neodešla (S2) |
  * | myšlení po ťuknutí | nečeká na navazující tah, který nevznikne (L3); po „Bez slevy“ čeká |
  * | z provedení vznikla karta, která zákazníkovi zprávu nenese | odpověď předá navazující tah |
  * | rozdíl zaokrouhlení ceny za jednotku | nese ho první položka skupiny, u které vyjde na haléř a cena zůstane mezi 0 a původní cenou (položka za 0 Kč ani levná položka nezdraží); jinak zůstane a volba ukazuje tutéž částku jako verze |
@@ -228,20 +228,22 @@ it('ťuknutí je zapsané a příkaz ještě neběžel: odpověď se už předá
     expect(discountVersionRelaying($this->company, $this->room))->toBeFalse();
 });
 
-it('zákazník se po ťuknutí ozve: jeho tah ví, že řemeslník odpověděl a zpráva čeká na odeslání, znění ani slevu ne (review #2361 S2)', function () {
+it('zákazník se po ťuknutí ozve: jeho tah ví, že řemeslník odpověděl na žádost o slevu a zpráva neodešla, znění ani částku ne (review #2361 S2)', function () {
     [, $card] = discountVersionCard($this->company, $this->room);
     discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
     Rooms::sms($this->company, '+420777123456', 'Tak co ta sleva?');
 
-    $model = FakeModel::swap([ReplyTurns::call('Pan Hájek už o tom ví, ozve se vám.'), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call('Pan Hájek o tom ví.'), ReplyTurns::checkPasses()]);
     Turns::run($this->company, $this->room);
     $system = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))[0]->system;
     $block = substr($system, (int) strpos($system, '{"in_flight"'));
     $waiting = json_decode($block, true, flags: JSON_THROW_ON_ERROR)['in_flight']['answers_waiting_to_send'];
 
     expect($waiting)->toHaveCount(1)
-        ->and(array_diff(array_keys($waiting[0]), ['id', 'question', 'answered', 'status']))->toBe([])
+        ->and(array_diff(array_keys($waiting[0]), ['id', 'topic_kind', 'answered', 'status']))->toBe([])
         ->and($waiting[0]['id'])->toBe($card)
+        // Které věci se to týká: tah může mít otevřených víc (sleva a termín).
+        ->and($waiting[0]['topic_kind'])->toBe('discount')
         ->and($waiting[0]['status'])->toBe(AnswersWaiting::STATUS)
         ->and($block)->not->toContain('6 650')
         ->and($block)->not->toContain('answers_to_relay');

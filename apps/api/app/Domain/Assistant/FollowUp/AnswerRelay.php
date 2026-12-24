@@ -78,21 +78,21 @@ final readonly class AnswerRelay
      * Zprávy zákazníkovi místnosti `$roomId` (i sloučených), které vznikly z odpovědi řemeslníka a čekají na něj, od
      * nejstarší: `card` je čekající karta se zprávou, `answer` odpověď, ze které vznikla. Kartu založil buď navazující
      * tah té odpovědi, nebo její provedení (`follows_id`), a pak jen u odpovědi, která se zákazníkovi předává
-     * ({@see RelayedAnswers::toCustomer()}). Karta bez zprávy zákazníkovi tu není.
+     * ({@see RelayedAnswers::toCustomer()}). Karta bez zprávy zákazníkovi tu není. Čí zákazník to je, říká tah, ze kterého
+     * karta je: databáze vrátí jen karty z tahů nad jeho místnostmi ({@see TurnFollowUps::relayedOver()}), ne všechny otevřené
+     * karty firmy (čte se při každém tahu zákazníka).
      *
      * @return list<array{answer: Proposal, card: Proposal}>
      */
     public function waiting(string $companyId, string $roomId): array
     {
-        $room = RoomRedirect::resolve($roomId)->id;
-        $cards = Proposal::query()->whereIn('status', ProposalStatus::open())
-            ->where(fn ($from) => $from->whereNotNull('follows_id')->orWhereNotNull('turn_id'))
-            ->orderBy('created_at')->orderBy('id')->get()
+        $open = Proposal::query()->whereIn('status', ProposalStatus::open())->orderBy('created_at')->orderBy('id');
+        $cards = $this->turns->relayedOver($open, RoomRedirect::merged($roomId))->get()
             ->filter(fn (Proposal $card): bool => $this->answers->messageOf($card) !== null);
         $waiting = [];
         foreach ($cards as $card) {
             $answer = $this->answerOf($companyId, $card);
-            if ($answer !== null && ! $answer->erased() && $this->followUp->room($answer) === $room) {
+            if ($answer !== null && ! $answer->erased()) {
                 $waiting[] = ['answer' => $answer, 'card' => $card];
             }
         }

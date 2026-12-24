@@ -275,6 +275,26 @@ it('vidí odpověď z karty místnosti, která se k zákazníkovi přiřadila', 
     expect(array_column(inFlightOf(FollowUpTurns::turnPrompt($model))['answers_to_relay'] ?? [], 'id'))->toBe([$card]);
 });
 
+it('předání zavřené v rozhovoru se vzkazem: tah zákazníka slíbenou odpověď vidí a řekne, navazující tah pak už nic nepíše (#1819)', function () {
+    $room = FollowUpTurns::room($this->company);
+    $handoff = FollowUpTurns::handoff($this->company, $room);
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+    Rooms::sms($this->company, '+420602111222', 'Tak co, víte už něco?');
+
+    $model = FakeModel::swap([ReplyTurns::call('Pan Novák si to projde a ozve se.'), ReplyTurns::checkPasses()]);
+    Turns::run($this->company, $room);
+    $relay = inFlightOf(FollowUpTurns::turnPrompt($model))['answers_to_relay'] ?? [];
+    $sent = FollowUpTurns::outbound($this->company, $room);
+    $followUp = FollowUpTurns::run(FollowUpTurns::job(), [inFlightSkip(), Reply::withText('Tohle se už nezavolá.')]);
+
+    expect($relay)->toHaveCount(1)
+        ->and($relay[0])->toMatchArray(['id' => $handoff, 'said' => FollowUpTurns::PLAIN])
+        ->and($sent)->toContain('Pan Novák si to projde a ozve se.')
+        ->and(inFlightResults($followUp)[0] ?? null)->toBe([SkipCustomerReplyTool::SKIPPED, false])
+        ->and(FollowUpTurns::outbound($this->company, $room))->toBe($sent)
+        ->and(FollowUpTurns::turns($this->company)[0]->state)->toBe('done');
+});
+
 it('„už odešlo“ bez zprávy od odpovědi řemeslníka neprojde a Bára mu odpoví', function () {
     $room = FollowUpTurns::room($this->company);
     $card = CardAnswers::ask($this->company, $room);

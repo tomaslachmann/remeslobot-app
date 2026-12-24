@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Internal;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
+use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonInterface;
@@ -80,6 +81,24 @@ final readonly class TurnFollowUps
             ->orderBy('seq')->value('proposal_id'));
 
         return is_string($proposalId) ? $proposalId : null;
+    }
+
+    /**
+     * Zúží návrhy `$proposals` na ty, které mohou zákazníkovi místností `$roomIds` nést odpověď řemeslníka: založil je
+     * navazující tah nad nimi, nebo vznikly provedením odpovědi (`follows_id`) na kartu z tahu nad nimi. Čte ve firmě
+     * z `CompanyContext::run()` volajícího.
+     *
+     * @param  Builder<Proposal>  $proposals
+     * @param  list<string>  $roomIds
+     * @return Builder<Proposal>
+     */
+    public function relayedOver(Builder $proposals, array $roomIds): Builder
+    {
+        $turns = TurnRecord::query()->whereIn('subject_id', $roomIds)->select('id');
+
+        return $proposals->where(fn ($from) => $from
+            ->whereIn('turn_id', $turns->clone()->where('trigger', self::TRIGGER))
+            ->orWhereIn('follows_id', Proposal::query()->whereIn('turn_id', $turns)->select('id')));
     }
 
     /** Vznikl už k návrhu navazující tah? */

@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
 use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
+use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -45,6 +46,7 @@ use Tests\Support\Outbound;
  * |---|---|
  * | jen zápis, `customer_named: false` | po odpovědi odejde oběma (druhá strana všech řádků níž) |
  * | jen zápis, `customer_named: true` nebo bez toho pole (A2, A12: „s Novákem už jsem domluvený na pátek“) | karta čeká na řemeslníka |
+ * | zápis a po něm další, který se návrhu netýká, s `customer_named: true` | karta čeká na řemeslníka |
  * | nástroj termínů, který selhal, pak zápis, pak nástroj termínů znovu v další odpovědi (A17) | karta čeká na řemeslníka |
  * | zápis a nástroj termínů až v další odpovědi | karta čeká na řemeslníka, i když výsledek zápisu čekal odeslání |
  * | nástroj termínů v dřívějším tahu, zápis v dalším | dohodu nezastaví |
@@ -115,6 +117,15 @@ it('„s Novákem už jsem domluvený na pátek“ se zápisem `false` a ničím
         ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo')->toContain('ať se rozhodne')
         ->not->toContain('podle dohody o termínech napíšu');
 })->with(['jmenoval zákazníka' => [[CollidingMoves::NAMED => true]], 'pole chybí' => [[]]]);
+
+it('jmenovaný zákazník u dalšího zápisu téhož tahu, který se návrhu netýká, nechá na řemeslníkovi i dřívější návrh', function () {
+    $later = Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-20', 'all_day' => true, 'from_time' => null, 'to_time' => null, CollidingMoves::DECIDED => false, CollidingMoves::NAMED => true], id: 'call_later');
+
+    ($this->turn)('Od středy do pátku jsem pryč. A dvacátého taky, s Novákem už jsem domluvený jinak.', ($this->absence)(), $later);
+
+    expect(($this->cards)())->toBe([[ProposalStatus::Withdrawn, false], [ProposalStatus::Pending, true]])
+        ->and(($this->left)())->toBe([0, 0]);
+});
 
 it('„S Malou už jsem domluvený na pátek, příští týden jsem pryč.“: termín zapisovaný před zápisem i po něm nechá kartu čekat', function () {
     $results = ($this->turn)('S Malou už jsem domluvený na pátek, od středy do pátku jsem pryč.', ($this->agreedElsewhere)('call_first'), ($this->absence)(), ($this->agreedElsewhere)('call_again'));

@@ -316,6 +316,8 @@ it('Hlídač u odpovědi řemeslníka vidí, jestli zákaznice zprávu dostala, 
     // Odchozí zprávy mají čas z hodin databáze: posunou se s hodinami PHP, ať zpráva není starší než odpověď.
     Outbound::at('2026-11-09 10:05');
     CardAnswers::answer($this->scene, ocsApprovals($this)[0], ['decision' => 'approve']);
+    // DIAG (dočasné): co o zprávě ví databáze.
+    expect(array_map(fn (RoomMessage $m) => $m->getAttributes(), WriteCustomerScene::sent($this->scene)))->toBe([DB::connection('pgsql_owner')->table('proposals')->where('id', $card)->get(['answered_at', 'status', 'outcome'])->all()]);
 
     expect([$nothing, $waits, ocsRelayFacts($this)])->toBe([
         [AnsweredCustomerQuestions::RELAY[AnswerRelay::NOTHING]], [AnsweredCustomerQuestions::RELAY[AnswerRelay::WAITS]], [AnsweredCustomerQuestions::RELAY[AnswerRelay::SENT]],

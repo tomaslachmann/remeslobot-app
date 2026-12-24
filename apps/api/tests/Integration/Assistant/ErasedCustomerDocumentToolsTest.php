@@ -62,9 +62,9 @@ beforeEach(function () {
     foreach ([$this->job, $this->person, $this->invoice] as $known) {
         BlindFake::knows($known, 'z přípravy testu; v rozhovoru ho Bára má z hledání číslem dokladu, test ten krok vynechává');
     }
-    $this->app = Actor::tradesman($company->id, $this->scene->workerId);
+    $this->asApp = Actor::tradesman($company->id, $this->scene->workerId);
     $this->erase = function (): void {
-        expect(CompanyActions::run($this->scene->company, new ErasePerson($this->person), actor: $this->app)->ok())->toBeTrue();
+        expect(CompanyActions::run($this->scene->company, new ErasePerson($this->person), actor: $this->asApp)->ok())->toBeTrue();
         Turns::drainEvents();
     };
     // Řemeslník napíše větu a Bára zavolá nástroje po sobě; vrátí výsledky [text, chyba].
@@ -115,7 +115,7 @@ it('řemeslník řekne číslo: Bára doklad najde, navrhne platbu a jméno vyma
 });
 
 it('storno platby s číslem dokladu vymazaného: karta storna', function () {
-    expect(CompanyActions::run($this->scene->company, new RecordManualPayment($this->invoice, 100000), actor: $this->app)->ok())->toBeTrue();
+    expect(CompanyActions::run($this->scene->company, new RecordManualPayment($this->invoice, 100000), actor: $this->asApp)->ok())->toBeTrue();
     ($this->erase)();
 
     [[, $error]] = ($this->say)('Platba k 2026000001 nepřišla.', [$this->reversal[0], [...$this->reversal[1], 'document_number' => '2026000001']]);

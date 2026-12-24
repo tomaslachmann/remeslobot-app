@@ -133,6 +133,7 @@
         "app/Domain/Assistant/Tools/ProposeInvoice/SaidPaymentTerms.php": {"Documents/Types/Invoice": ["used"], "Proposals/Commands/IssueInvoice": ["name", "used"]},
         "app/Domain/Assistant/Tools/ProposeInvoice/UnbilledReceiptItems.php": {"Drawer/Records/Costs": ["name"]},
         "app/Domain/Assistant/Tools/ProposeOverageCap/ProposeOverageCapTool.php": {"Proposals/Commands/SetOverageCap": ["used"]},
+        "app/Domain/Assistant/Tools/ProposePersonErasure/ProposePersonErasureTool.php": {"Proposals/Commands/ErasePerson": ["name", "used"]},
         "app/Domain/Assistant/Tools/ProposePersonMerge/ProposePersonMergeTool.php": {"Proposals/Commands/MergePersons": ["name", "name", "used"]},
         "app/Domain/Assistant/Tools/ProposeRoomAssignment/AssignmentCards.php": {"Proposals/Commands/AssignRoom": ["name"], "Proposals/Types/Approval": ["name"]},
         "app/Domain/Assistant/Tools/ProposeRoomAssignment/ProposeRoomAssignmentTool.php": {"Proposals/Commands/AssignRoom": ["name"]},

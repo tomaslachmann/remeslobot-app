@@ -5,17 +5,21 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanSaid;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
+use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
+use App\Domain\Assistant\Outgoing\TradesmanAnswer\OwnMessages;
+use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -230,29 +234,83 @@ it('„Ano, ale…“: připravená zpráva se vezme zpět a změněné znění 
     'kontrola v něm zase něco najde: čeká nové znění' => [fn () => wcfVerdict(), [], 1],
 ]);
 
-it('kartu s nálezem vezme Bára v témž tahu zpátky a napíše znovu: nové znění jde kontrolou a odejde, nic nečeká', function () {
+/** Volání `withdraw_proposal` na zprávu, která právě čeká na jeho ano. */
+function wcfWithdraw(Appointments $scene): Closure
+{
+    return fn (): Reply => Reply::withToolCall(WithdrawProposalTool::NAME, ['proposal_id' => (string) wcfWaiting($scene)[0]['id']], id: 'call_withdraw');
+}
+
+it('po kartě vzaté zpátky v témž tahu jde nové znění témuž příjemci vždy ke schválení, i když kontrola nic nenajde', function (array $first, Closure $verdict, string $again) {
     Outbound::at('2026-11-09 11:00');
     $model = TradesmanTurns::ask($this->scene, WCF_SAID, [
-        wcfWrite($this->scene), wcfVerdict(),
-        fn (): Reply => Reply::withToolCall(WithdrawProposalTool::NAME, ['proposal_id' => (string) wcfWaiting($this->scene)[0]['id']], id: 'call_withdraw'),
-        wcfWrite($this->scene, 'call_more', ['text' => WCF_MORE]), wcfVerdict([]),
-        Reply::withText('Napsala jsem mu.'),
+        wcfWrite($this->scene, input: $first), $verdict(),
+        wcfWithdraw($this->scene),
+        wcfWrite($this->scene, 'call_again', ['text' => $again]), wcfVerdict([]),
+        Reply::withText('Mám ji poslat?'),
     ]);
     Turns::drainEvents();
 
     expect(wcfChecks($model))->toHaveCount(2)
         ->and(ReplyTurns::results($model)[2][1])->toBeFalse()
-        ->and(wcfBodies($this->scene))->toBe([WCF_MORE])
+        ->and(ReplyTurns::results($model)[2][0])->toStartWith(CustomerCard::PENDING)
+        ->and(wcfBodies($this->scene))->toBe([])
+        ->and(array_map(wcfCardBody(...), wcfWaiting($this->scene)))->toBe([$again]);
+})->with([
+    'nález, pak totéž znění kontrolou projde' => [[], fn () => wcfVerdict(), WCF_TEXT],
+    'show_first, pak druhé volání bez něj' => [[TradesmanWriting::SHOW_FIRST => true], fn () => wcfVerdict([]), WCF_MORE],
+]);
+
+it('karta vzatá zpátky jinému příjemci nové zprávě nebrání: odejde hned', function () {
+    WriteCustomerScene::introduced($this->scene, 'Jana Nováková', '+420777555444');
+    Outbound::at('2026-11-09 11:00');
+    $other = 'Paní Nováková, pošlete nám prosím fotky koupelny.';
+    TradesmanTurns::ask($this->scene, WCF_SAID.' A Novákové napiš o fotky koupelny.', [
+        wcfWrite($this->scene), wcfVerdict(),
+        wcfWithdraw($this->scene),
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => $other], 'call_other'), wcfVerdict([]),
+        Reply::withText('Novákové jsem napsala.'),
+    ]);
+    Turns::drainEvents();
+
+    expect(wcfBodies($this->scene))->toBe([$other])
         ->and(wcfWaiting($this->scene))->toBe([]);
 });
 
-it('vlastní zpráva není podklad kontroly odpovědi řemeslníkovi: její znění ani důvody její kontroly tam nejsou', function () {
+it('kartu z tohoto tahu mezitím odmítl: druhá zpráva témuž příjemci v tahu dál neprojde', function () {
     Outbound::at('2026-11-09 11:00');
-    wcfFound($this->scene);
+    $model = TradesmanTurns::ask($this->scene, WCF_SAID, [
+        wcfWrite($this->scene), wcfVerdict(),
+        function (): Reply {
+            expect(Proposals::answer($this->scene->company, $this->scene->workerId, (string) wcfWaiting($this->scene)[0]['id'], ['decision' => 'decline'])->ok())->toBeTrue();
+
+            return wcfWrite($this->scene, 'call_again', ['text' => WCF_MORE])();
+        },
+        Reply::withText('Dobře.'),
+    ]);
+    Turns::drainEvents();
+
+    expect(ReplyTurns::results($model)[1])->toBe([TradesmanWriting::ALREADY_PENDING, true])
+        ->and(wcfChecks($model))->toHaveCount(1)
+        ->and(wcfBodies($this->scene))->toBe([])
+        ->and(wcfWaiting($this->scene))->toBe([]);
+});
+
+it('vlastní zpráva není podklad kontroly odpovědi řemeslníkovi: kontrola má její znění zvlášť jako fakt, výsledek čtecího nástroje zůstává', function () {
+    Outbound::at('2026-11-09 11:00');
+    $text = 'Pane Dvořáku, bude to 5 000 Kč.';
+    TradesmanTurns::ask($this->scene, WCF_SAID, [
+        Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Dvořák', 'kinds' => ['people']], id: 'call_search'),
+        wcfWrite($this->scene, input: ['text' => $text]), wcfVerdict(['5 000 Kč']),
+        Reply::withText('Nejsem si jistá cenou 5 000 Kč, mám to poslat?'),
+    ]);
     $turn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->sole()->turn());
+    $evidence = app(TradesmanAnswerChannel::class)->evidence($turn, new Draft('x', 'x'));
 
     expect(app(TurnRestore::class)->succeededCalls($turn, WriteCustomerTool::NAME))->toHaveCount(1)
-        ->and(app(CheckFacts::class)->results($turn))->toBe([]);
+        ->and(array_column($evidence['results'], 'tool'))->toBe([SearchRecordsTool::NAME])
+        ->and($evidence[OwnMessages::KEY])->toBe([['text' => $text, 'state' => ProposalStatus::Pending->value]])
+        ->and(json_encode($evidence['results'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('5 000 Kč')
+        ->and(app(ConversationAnswerCheck::class)->instructions())->toContain('Znění v own_messages napsal parťák sám a nic nedokládá');
 });
 
 it('„Ne.“: nic neodejde a nic nečeká', function (bool $tapped) {

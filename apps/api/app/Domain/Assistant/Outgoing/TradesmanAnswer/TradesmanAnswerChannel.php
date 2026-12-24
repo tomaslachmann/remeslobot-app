@@ -62,6 +62,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
         private CheckFacts $facts,
         private TradesmanWords $words,
         private MeasuredReads $measuredReads,
+        private OwnMessages $ownMessages,
     ) {}
 
     public function name(): string
@@ -110,12 +111,14 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     /**
      * Text odpovědi, dnešek, výsledky čtecích nástrojů tahu ({@see CheckFacts::results()}), co řemeslník napsal v tahu
      * i dřív v rozhovoru a karty, o kterých tah ví ({@see TradesmanWords}, ze vstupů od režimu), a stálá paměť Báry, jak ji tah dostal
-     * (`standing_memory`, prázdná bez ní).
+     * (`standing_memory`, prázdná bez ní). Zprávy zákazníkům, které Bára v tahu sama napsala, jsou zvlášť jako fakt, ne
+     * jako podklad ({@see OwnMessages}; bez nich klíč chybí).
      */
     public function evidence(AssistantTurn $turn, Draft $draft): array
     {
         $inputs = $draft->basis[self::INPUTS] ?? null;
         $prompt = $this->restore->prompt($turn);
+        $own = $this->ownMessages->of($turn);
 
         return [
             'text' => $draft->text,
@@ -123,6 +126,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
             'results' => $this->facts->results($turn),
             ...($inputs instanceof TurnInputs ? $this->words->of($turn, $inputs) : ['tradesman_said' => [], 'tradesman_earlier' => []]),
             'standing_memory' => $prompt === null ? '' : TurnContext::standingMemoryOf($prompt),
+            ...($own === [] ? [] : [OwnMessages::KEY => $own]),
         ];
     }
 

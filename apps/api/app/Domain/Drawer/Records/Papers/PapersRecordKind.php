@@ -157,7 +157,8 @@ final readonly class PapersRecordKind implements NothingToExclude, RecordKind
             implode(' · ', array_filter([$paper->customer()?->shownName(), $paper->job?->title], is_string(...))) ?: null,
             $paper->created_at->setTimezone(Company::current()->timezone->name),
             $paper->state(),
-            home: (new RecordAddress(...($paper->job_id === null ? [PeopleRecordKind::NAME, $paper->person_id] : [JobsRecordKind::NAME, $paper->job_id])))->toString(),
+            // Dokument má právě jedno z `job_id` a `person_id` (`papers_owner_check`).
+            home: ($paper->job_id === null ? new RecordAddress(PeopleRecordKind::NAME, (string) $paper->person_id) : new RecordAddress(JobsRecordKind::NAME, $paper->job_id))->toString(),
         );
     }
 }

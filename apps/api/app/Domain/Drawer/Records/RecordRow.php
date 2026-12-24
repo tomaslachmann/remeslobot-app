@@ -91,7 +91,22 @@ final readonly class RecordRow
             ...($this->cost === null ? [] : ['cost' => $view($this->cost)]),
             // Model dostává větu s datem v podtitulku, ne ji podruhé rozloženou: bez hodnot jen pro aplikaci nemá pole vůbec.
             ...($this->document === null ? [] : array_filter(['document' => $view($this->document)])),
-            ...($this->home === null ? [] : $view(['home' => new AppOnly($this->home)])),
+            ...$this->homeField($view),
         ];
+    }
+
+    /**
+     * @param  Closure(array<string, mixed>): array<string, mixed>  $view
+     * @return array{home?: string}
+     */
+    private function homeField(Closure $view): array
+    {
+        if ($this->home === null) {
+            return [];
+        }
+        /** @var array{home?: string} $field */
+        $field = $view(['home' => new AppOnly($this->home)]);
+
+        return $field;
     }
 }

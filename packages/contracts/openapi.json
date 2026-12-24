@@ -8523,6 +8523,9 @@
                     },
                     {
                         "$ref": "#/components/schemas/HandoverProtocolBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/PaperBlock"
                     }
                 ],
                 "discriminator": {
@@ -8535,7 +8538,8 @@
                         "visits": "#/components/schemas/VisitsBlock",
                         "learned_week": "#/components/schemas/LearnedWeekBlock",
                         "assistant_pairs": "#/components/schemas/AssistantPairsBlock",
-                        "handover_protocol": "#/components/schemas/HandoverProtocolBlock"
+                        "handover_protocol": "#/components/schemas/HandoverProtocolBlock",
+                        "paper": "#/components/schemas/PaperBlock"
                     }
                 },
                 "title": "ConversationBlock"
@@ -14112,6 +14116,39 @@
                     "rejected"
                 ],
                 "title": "Outcome"
+            },
+            "PaperBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "paper"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "paper_id": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "paper_id",
+                            "title"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "PaperBlock"
             },
             "PersonRole": {
                 "type": "string",

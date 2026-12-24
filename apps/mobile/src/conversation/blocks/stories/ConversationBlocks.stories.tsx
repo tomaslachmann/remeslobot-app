@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
+import { DocumentPdfAction } from '@/documents/pdf/DocumentPdfAction';
 import { openProtocolLabel } from '@/handover/handoverTexts';
 import { Button } from '@/ui/controls/button/Button';
 import { StoryPage, StorySection } from '@/ui/stories/StorySection';
@@ -11,8 +12,11 @@ const noop = () => undefined;
 /** Odkaz pod kartou protokolu, který v aplikaci skládá obrazovka rozhovoru. */
 const protocolLink = () => <Button variant="link" label={openProtocolLabel(false)} onPress={noop} />;
 
+/** Tlačítko PDF pod kartou dokumentu, které v aplikaci skládá obrazovka rozhovoru. */
+const paperPdf = () => <DocumentPdfAction onOpen={noop} busy={false} notice={null} />;
+
 /** Co bloky potřebují od rozhovoru. */
-const context = { today: sampleToday, openSection: noop, openPerson: noop, protocolLink, sendText: () => Promise.resolve(true), busy: false };
+const context = { today: sampleToday, openSection: noop, openPerson: noop, protocolLink, paperPdf, sendText: () => Promise.resolve(true), busy: false };
 
 const meta = { title: 'Rozhovor/Bloky kalendáře a návštěv', component: BlockView, args: { block: blockSamples.day, ...context } } satisfies Meta<typeof BlockView>;
 
@@ -45,6 +49,9 @@ export const Design: Story = {
       </StorySection>
       <StorySection title="„Udělej protokol“ · předávací protokol" layout="column">
         <BlockView block={blockSamples.handoverProtocol} {...context} />
+      </StorySection>
+      <StorySection title="„Napiš záruční list“ · dokument" layout="column">
+        <BlockView block={{ type: 'paper', slots: { paper_id: '0192f0c1-7a3e-7000-8000-000000000022', title: 'Záruční list' } }} {...context} />
       </StorySection>
       <StorySection title="Začátek seznámení · jméno a hlas" layout="column">
         <BlockView block={blockSamples.assistantPairs} {...context} />

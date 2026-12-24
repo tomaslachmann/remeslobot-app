@@ -8,11 +8,10 @@ use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Files\Internal\Jobs\DeleteErasedContent;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
-use App\Domain\Rooms\Outbound\OutboundMessages;
-use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\DatabaseClock;
 use Illuminate\Support\Facades\DB;
@@ -58,16 +57,12 @@ const TALK_WORDS = ['Horákov', 'Lipov'];
 
 beforeEach(function () {
     DatabaseClock::reset();
-    Proposals::registerTestModules();
-    Turns::registerTestModules();
+    // Skutečný režim řemeslníka: odpovědi Báry jdou do rozhovoru jako v provozu.
     TradesmanTurns::install();
-    app()->bind(OutboundMessages::class, OutboundQueue::class);
     app()->instance(ObjectStore::class, new MemoryObjectStore);
-    Queue::fake();
+    Queue::fake([EraseTurnLog::class, DeleteErasedContent::class, ScanFileObject::class]);
     $this->scene = Appointments::scene(phone: TALK_PHONE);
 });
-
-afterEach(fn () => Turns::repairInserts());
 
 /**
  * Záznamy rozhovoru člena `$userId` pod vlastníkem schématu, v pořadí.
@@ -117,10 +112,10 @@ it('z rozhovoru zmizí tahy, ve kterých Bára pracovala s vymazaným nebo s jeh
     $scene = $this->scene;
     $other = $scene->otherCustomer();
     ToolMemories::say($scene, 'Co mám zítra?');
-    askAbout($scene, 'Co víš o Horákové z Lipové?', ["people/{$scene->customerId}"], 'Horáková bydlí v Lipové 12.');
+    askAbout($scene, 'Co víš o Horákové z Lipové?', ["people/{$scene->customerId}"], 'Horáková je z Lipové.');
     askAbout($scene, 'A co koupelna v Lipové?', ["jobs/{$scene->jobId}"], 'Koupelna u Horákové čeká na obklad.');
-    askAbout($scene, 'Porovnej Horákovou a souseda.', ["people/{$scene->customerId}", "people/{$other->customerId}"], 'Horáková i soused čekají na termín.');
-    askAbout($scene, 'Co soused?', ["people/{$other->customerId}"], 'Soused čeká na termín.');
+    askAbout($scene, 'Porovnej Horákovou a souseda.', ["people/{$scene->customerId}", "people/{$other->customerId}"], 'Horákovou i souseda máš v lidech.');
+    askAbout($scene, 'Co soused?', ["people/{$other->customerId}"], 'Souseda máš v lidech.');
     $before = talk($scene->company, $scene->workerId);
     expect(talkMentions($scene->company))->toBe(6);
 
@@ -129,7 +124,7 @@ it('z rozhovoru zmizí tahy, ve kterých Bára pracovala s vymazaným nebo s jeh
     $after = talk($scene->company, $scene->workerId);
     $erased = array_values(array_filter($after, fn (array $entry) => $entry['kind'] === 'erased'));
     expect(talkMentions($scene->company))->toBe(0)
-        ->and(talkTexts($scene))->toBe(['Co mám zítra?', 'Hotovo.', 'Co soused?', 'Soused čeká na termín.'])
+        ->and(talkTexts($scene))->toBe(['Co mám zítra?', 'Hotovo.', 'Co soused?', 'Souseda máš v lidech.'])
         // Místo zůstává: pořadí, ID záznamu a tahu se nemění, obsah a odkazy jsou pryč.
         ->and(array_map(fn (array $entry) => [$entry['id'], $entry['seq'], $entry['turn_id']], $after))->toBe(array_map(fn (array $entry) => [$entry['id'], $entry['seq'], $entry['turn_id']], $before))
         ->and(count($erased))->toBeGreaterThanOrEqual(6)
@@ -142,7 +137,7 @@ it('z rozhovoru zmizí tahy, ve kterých Bára pracovala s vymazaným nebo s jeh
     expect(array_unique(array_map(fn (array $entry) => [$entry['author'], $entry['text'], $entry['block'], $entry['proposal_id'], $entry['step_id']], $shown), SORT_REGULAR))->toBe([['assistant', null, null, null, null]]);
     $model = ToolMemories::say($scene, 'A co dnes?');
     // Slova bez diakritiky: historie může být v promptu jako JSON s escapovanými znaky.
-    expect(print_r($model->prompts(), true))->not->toContain('Lipov')->not->toContain('obklad')->not->toContain('Porovnej')->toContain('Soused');
+    expect(print_r($model->prompts(), true))->not->toContain('Lipov')->not->toContain('obklad')->not->toContain('Porovnej')->toContain('Souseda');
 });
 
 it('tah, kde nástroj ID nedostal, ale vymazaného vrátil ve výsledku, zmizí taky; stopa volání jsou jen ID', function () {
@@ -241,7 +236,7 @@ it('smaže i rozhovor kolegy z téže firmy; rozhovor jiné firmy nechá, i kdy�
     $scene = $this->scene;
     $colleague = new Appointments($scene->company, Proposals::tradesman($scene->company), $scene->customerId, $scene->jobId);
     $foreign = Appointments::scene(phone: '602999888');
-    askAbout($colleague, 'Kdy jdu k Horákové do Lipové?', ["people/{$scene->customerId}"], 'K Horákové jdeš ve středu.');
+    askAbout($colleague, 'Kdy jdu k Horákové do Lipové?', ["people/{$scene->customerId}"], 'Horákovou z Lipové máš v lidech.');
     askAbout($foreign, 'Znám nějakou Horákovou z Lipové?', ["people/{$scene->customerId}"], 'Horákovou z Lipové v lidech nemáš.');
     $foreignBefore = talk($foreign->company, $foreign->workerId);
 
@@ -255,7 +250,7 @@ it('smaže i rozhovor kolegy z téže firmy; rozhovor jiné firmy nechá, i kdy�
 
 it('výmaz puštěný znovu po obnově ze zálohy smaže totéž: stopa, podle které tahy najde, výmaz přežila', function () {
     $scene = $this->scene;
-    askAbout($scene, 'Co víš o Horákové z Lipové?', ["people/{$scene->customerId}"], 'Horáková bydlí v Lipové 12.');
+    askAbout($scene, 'Co víš o Horákové z Lipové?', ["people/{$scene->customerId}"], 'Horáková je z Lipové.');
     ToolMemories::say($scene, 'Co mám zítra?');
     $owner = DB::connection(Connections::OWNER);
     $backup = $owner->table('conversation_entries')->where('company_id', $scene->company->id)->get(['id', 'kind', 'body', 'step_id'])->all();
@@ -268,7 +263,7 @@ it('výmaz puštěný znovu po obnově ze zálohy smaže totéž: stopa, podle k
     foreach ($backup as $row) {
         $owner->table('conversation_entries')->where('id', $row->id)->update(['kind' => $row->kind, 'body' => $row->body, 'step_id' => $row->step_id]);
     }
-    $owner->table('people')->where('id', $scene->customerId)->update(['erased_at' => null]);
+    $owner->table('persons')->where('id', $scene->customerId)->update(['erased_at' => null]);
     expect(talkMentions($scene->company))->toBe(2);
 
     eraseFromTalk($scene);

@@ -31,7 +31,7 @@ use Throwable;
  *
  * Opakování nic nezdvojí. V nočním okně údržby kontroly virů počká a selhání zopakuje. Když pokusy dojdou,
  * {@see self::failed()} zapíše chybu do logu a událost `paper.pdf_render_failed` k ručnímu ověření a řemeslník
- * dostane oznámení.
+ * dostane oznámení. Nový pokus, o který řekne ({@see self::retryFailed()}), po dalším selhání oznámí znovu.
  * Obnova: job je idempotentní, jde pustit znovu (`php artisan queue:retry <uuid>`).
  */
 final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
@@ -39,7 +39,7 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
     use Queueable;
 
     /** Řemeslníkovi v oznámení i při pokusu PDF otevřít (#2286). */
-    public const string NOTICE = 'PDF dokumentu se nepodařilo vytvořit. Dokument je uložený, jen k němu zatím není PDF; dáme to do pořádku.';
+    public const string NOTICE = 'PDF dokumentu se nepodařilo vytvořit. Dokument je uložený, jen k němu zatím není PDF. Řekněte mi a zkusím to znovu.';
 
     public int $maxExceptions = 3;
 
@@ -49,7 +49,24 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
     /** @var list<int> */
     public array $backoff = [60, 300];
 
-    public function __construct(public string $companyId, public string $paperId, public int $number) {}
+    /** @param  string|null  $request  klíč vyžádaného pokusu; `null` u renderu po zápisu verze */
+    public function __construct(public string $companyId, public string $paperId, public int $number, public ?string $request = null) {}
+
+    /**
+     * Na žádost řemeslníka pošle znovu render poslední verze, které došly pokusy; `false`, když taková není. Volá se
+     * v kontextu firmy.
+     */
+    public static function retryFailed(string $companyId, string $paperId, string $request): bool
+    {
+        $paper = Papers::kept()->find($paperId);
+        $version = $paper instanceof Paper ? $paper->latestVersion() : null;
+        if ($version === null || PaperRenders::pdfOf($version->id) !== null || ! PaperRenders::failed($paperId, $version->number)) {
+            return false;
+        }
+        dispatch(new self($companyId, $paperId, $version->number, $request));
+
+        return true;
+    }
 
     /** @throws RenderFailed|Rejection */
     public function handle(StoreRenderedPdf $store): void
@@ -98,7 +115,8 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
     /**
      * Oznámení u zakázky dokumentu, u dokumentu bez zakázky v místnosti jeho člověka (jako u dokladu), na verzi jedno.
      * `null`, když dokument mezitím zmizel nebo má novější verzi, když PDF přece vzniklo, nebo když člověk místnost
-     * nemá: selhání pak zůstává v logu, v události a u tlačítka PDF.
+     * nemá: selhání pak zůstává v logu, v události a u tlačítka PDF. Vyžádaný pokus má oznámení vlastní; opakování
+     * téže úlohy ve frontě (`queue:retry`) druhé nezaloží.
      */
     public function failureNotice(array $failure): ?RaiseProposal
     {
@@ -109,7 +127,7 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
         }
         $roomId = $paper->job_id === null && $paper->person_id !== null ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($paper->person_id)) : null;
 
-        return app(TradesmanNotices::class)->forJobOrRoom($paper->job_id, $roomId, self::NOTICE, "paper-pdf-failed:{$this->paperId}:{$this->number}");
+        return app(TradesmanNotices::class)->forJobOrRoom($paper->job_id, $roomId, self::NOTICE, implode(':', array_filter(['paper-pdf-failed', $this->paperId, (string) $this->number, $this->request])));
     }
 
     public function failureLog(): array

@@ -90,6 +90,7 @@ final readonly class DraftPaperTool implements TurnTool
         .'Nabídku, fakturu, dobropis ani předávací protokol tímhle nepiš, mají vlastní nástroje. '
         .'Nový dokument: paper_id null, job_id zakázky, které se týká, jinak zákazník v name nebo person_id, a k tomu title a blocks. '
         .'Úprava: paper_id a jen to, co se mění, ostatní null. V blocks pošli vždy všechny bloky v pořadí: blok, který zůstává beze změny, jen jako id, změněný s id, type a slots, nový bez id. Blok, který nepošleš, z dokumentu zmizí. '
+        .PaperPdfRetry::ASK
         .'Bloky a jejich id má výsledek tohoto nástroje a get_record s adresou papers/…. '
         .'Když má být dokument jako nějaký dřívější, najdi ho přes search_records (kinds papers), přečti ho přes get_record a napiš nový podle něj s údaji nového zákazníka; id bloků z něj neopisuj. '
         .'Piš jen to, co řekl řemeslník nebo co je v záznamech; když údaj chybí (délka záruky, cena, datum), zeptej se ho a nic si nedomýšlej. '
@@ -208,7 +209,7 @@ final readonly class DraftPaperTool implements TurnTool
         $signers = self::signers($call);
 
         return $title === null && $blocks === null && $signers === null
-            ? $this->described($paper->id, self::NOTHING, $run)
+            ? $this->described($paper->id, self::NOTHING.PaperPdfRetry::sentence($paper->id, $run), $run)
             : new EditPaper($paper->id, $paper->version, $title, $blocks, $signers);
     }
 
@@ -225,7 +226,7 @@ final readonly class DraftPaperTool implements TurnTool
         }
         $text = match (true) {
             $created => self::DRAFTED,
-            ($result->data['unchanged'] ?? false) === true => self::UNCHANGED,
+            ($result->data['unchanged'] ?? false) === true => self::UNCHANGED.PaperPdfRetry::sentence((string) ($result->data['paper_id'] ?? ''), $run),
             default => self::EDITED.DroppedBlocks::sentence($result),
         };
         $id = $result->data['paper_id'] ?? null;

@@ -228,6 +228,7 @@ it('koncept zakázky přepsané na jiného zmizí, jen dokud je psaný pro vymaz
     ($this->ok)(new ErasePerson($this->jana));
 
     expect(quoteLineNames($this))->toBe(['Pro Horákovou odeslaný', 'Pro Malého'])
+        ->and(CompanyActions::count($this->company, 'quotes'))->toBe(2)
         ->and(Quotes::load($this->company, $quotes['odeslaný'])->state)->toBe(Quote::SENT);
 });
 

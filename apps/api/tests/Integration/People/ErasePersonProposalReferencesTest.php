@@ -6,9 +6,12 @@ use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\EditQuote;
+use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Pdf\RenderQuotePdf;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\CleanDatabase;
@@ -29,6 +32,7 @@ use Tests\Support\Quotes;
  * | zapsat platbu jeho faktury (`document_id`) | stažená, bez textu |
  * | stornovat jeho platbu (`payment_id`) | stažená, bez textu |
  * | stáhnout jeho nabídku (`quote_id`) | stažená, bez textu |
+ * | karta nad jeho přijatou nabídkou, která po výmazu zůstane | stažená, bez textu |
  * | tytéž karty jiného zákazníka | beze změny |
  * | koncept jeho nabídky, který se zakázkou přešel na jiného zákazníka a ten ho má přepsaný | karta beze změny |
  * | faktura a platba samy | zůstávají, nepřijatá nabídka zmizí (#1569) |
@@ -102,6 +106,21 @@ it('karta nabídky v rozhovoru řemeslníka se podle ID nabídky zákazníka st�
         ->and(Proposals::load($this->company, $card)->payload['command']['input']['quote_id'])->toBe($quote)
         ->and(($this->state)($kept))->toBe(['status' => ProposalStatus::Pending, 'erased_at' => null])
         ->and(CompanyContext::run($this->company->id, fn () => DB::table('quotes')->pluck('id')->all()))->toBe([$other]);
+});
+
+it('karta nad přijatou nabídkou se stáhne a vyprázdní, i když nabídka sama zůstane', function () {
+    Queue::fake([RenderQuotePdf::class]);
+    $quote = Quotes::create($this->company, '777000777');
+    expect(Quotes::run($this->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    $card = ($this->card)('withdraw_quote', ['quote_id' => $quote, 'expected_version' => Quotes::load($this->company, $quote)->version]);
+    Quotes::setState($this->company, $quote, 'accepted');
+
+    $erased = CompanyActions::run($this->company, new ErasePerson(($this->customerOf)(Quotes::load($this->company, $quote)->job_id)), actor: Actor::tradesman($this->company->id, $this->tradesman));
+
+    expect($erased->ok())->toBeTrue($erased->reason ?? '')
+        ->and(CompanyActions::count($this->company, 'quotes'))->toBe(1)
+        ->and(($this->state)($card)['status'])->toBe(ProposalStatus::Withdrawn)
+        ->and(($this->texts)($card))->toBe('');
 });
 
 it('koncept přepsané zakázky: smazaný vezme svou kartu s sebou, přepsaný pro nového zákazníka ji nechá', function () {

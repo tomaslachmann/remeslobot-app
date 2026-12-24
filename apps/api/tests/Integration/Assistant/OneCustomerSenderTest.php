@@ -460,7 +460,10 @@ it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má je
     Turns::run($this->scene->company, $this->novakova['room']);
 
     expect(ocsWaiting($this))->toContain($waiting)
-        ->and(FollowUpTurns::turnPrompt($model)->system)->toContain('"waiting_reply"')->not->toContain('answers_waiting_to_send');
+        ->and(FollowUpTurns::turnPrompt($model)->system)->toContain('"waiting_reply"')->not->toContain('answers_waiting_to_send')
+        // Odpověď na její dotaz odešla, zpráva se slevou pořád čeká: čekající má přednost.
+        ->and(ocsBodies($this))->toBe(['Pan Hájek o tom ví.'])
+        ->and(ocsRelayFacts($this))->toBe([AnsweredCustomerQuestions::RELAY[AnswerRelay::WAITS]]);
 });
 
 it('po slevě ťuknutím čeká karta „Poslat nabídku?“: tah řemeslníka zákaznici nic dalšího nepřipraví; po odmítnutí karty zpráva odejde', function () {

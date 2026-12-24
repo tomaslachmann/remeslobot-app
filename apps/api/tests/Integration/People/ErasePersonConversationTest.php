@@ -9,6 +9,7 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Files\Internal\Jobs\DeleteErasedContent;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -27,6 +28,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
+use Tests\Support\Jobs;
 use Tests\Support\Proposals;
 
 /*
@@ -39,6 +41,8 @@ use Tests\Support\Proposals;
  * | tah, kde nástroj ID nedostal, ale vrátil člověka ve výsledku (hledání podle jména) | místo bez obsahu |
  * | tah, kde šla řeč o vymazaném i o jiném zákazníkovi | zmizí celý (volný text se nedělí) |
  * | tah o jiném zákazníkovi, tah bez nástroje | beze změny |
+ * | tah, který kartu vymazaného založil | místo bez obsahu, i bez ID v nástrojích |
+ * | tah o zakázce z doby, kdy byla jeho, a tah o ní po přepsání na jiného zákazníka | první zmizí, druhý zůstane |
  * | místo karty vymazaného, výsledek té karty a odpověď Báry na něj | místo bez obsahu a bez odkazu na kartu |
  * | fotka poslaná v takovém tahu | záznam bez obsahu, soubor smazaný, obsah z úložiště po potvrzení |
  * | fotka z jiného tahu | zůstane |
@@ -177,6 +181,33 @@ it('místo karty vymazaného, její výsledek i odpověď Báry na něj zmizí; 
         ->and(array_values(array_filter(array_column($after, 'proposal_id'))))->toBe([$own])
         ->and(array_column(array_filter($after, fn (array $entry) => $entry['proposal_id'] === $own), 'kind'))->toBe(['proposal_ref'])
         ->and(array_count_values(array_column($after, 'kind'))['erased'])->toBeGreaterThanOrEqual(3);
+});
+
+it('tah, který kartu vymazaného založil, zmizí, i když žádný nástroj jeho ID nedostal', function () {
+    $scene = $this->scene;
+    ToolMemories::say($scene, 'Zapiš poptávku od Horákové z Lipové.');
+    $turnId = (string) collect(talk($scene->company, $scene->workerId))->last()['turn_id'];
+    $card = Proposals::make('notice', ['text' => 'Poptávka: Horáková, koupelna v Lipové.', 'job_id' => $scene->jobId], $scene->workerId, subjectType: 'conversation', turnId: $turnId);
+    expect(Proposals::send($scene->company, $card)->ok())->toBeTrue();
+    Turns::drainEvents();
+    expect(talkTexts($scene))->toBe(['Zapiš poptávku od Horákové z Lipové.', 'Hotovo.']);
+
+    eraseFromTalk($scene);
+
+    expect(talkTexts($scene))->toBe([])
+        ->and(array_unique(array_column(talk($scene->company, $scene->workerId), 'kind')))->toBe(['erased']);
+});
+
+it('zakázka přepsaná před výmazem na jiného zákazníka: zmizí jen tahy z doby, kdy byla jeho', function () {
+    $scene = $this->scene;
+    $other = $scene->otherCustomer();
+    askAbout($scene, 'Co koupelna v Lipové?', ["jobs/{$scene->jobId}"], 'Koupelna v Lipové čeká na obklad.');
+    expect(Jobs::run($scene->company, new ChangeJobCustomer($scene->jobId, $other->customerId, Jobs::load($scene->company, $scene->jobId)->version))->ok())->toBeTrue();
+    askAbout($scene, 'A teď ta koupelna?', ["jobs/{$scene->jobId}"], 'Koupelna je teď souseda.');
+
+    eraseFromTalk($scene);
+
+    expect(talkTexts($scene))->toBe(['A teď ta koupelna?', 'Koupelna je teď souseda.']);
 });
 
 it('fotka poslaná v tahu o vymazaném zmizí i ze souborů a z úložiště; fotka z jiného tahu zůstane', function () {

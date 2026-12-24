@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryContent;
+use App\Domain\Conversation\Kinds\QuestionCards;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Files\Files;
@@ -115,7 +116,7 @@ it('otázka s možnostmi v rozhovoru: žádná karta, konec odpovědi a možnost
     expect($tools)->toContain(AskForDecisionTool::NAME)->not->toContain(AskTradesmanTool::NAME)
         ->and(ReplyTurns::results($model)[0])->toBe([QuestionInAnswer::ASKED, false])
         ->and(decisionCards($this->scene))->toBe([])
-        ->and($entry)->toBe([TextAssistantKind::NAME, ['text' => "Novák zítra nemůže.\n\n".DECISION_QUESTION, QuickReplies::FIELD => DECISION_OPTIONS]])
+        ->and($entry)->toBe([TextAssistantKind::NAME, ['text' => "Novák zítra nemůže.\n\n".DECISION_QUESTION, QuickReplies::FIELD => DECISION_OPTIONS, QuestionCards::FIELD => []]])
         ->and(decisionLastApi($this->scene))->toMatchArray(['kind' => 'text_assistant', 'text' => "Novák zítra nemůže.\n\n".DECISION_QUESTION, 'quick_replies' => DECISION_OPTIONS])
         ->and(TradesmanTurns::api($this->scene)[0])->not->toHaveKey('quick_replies');
 });

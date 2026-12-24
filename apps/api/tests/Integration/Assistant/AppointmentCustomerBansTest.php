@@ -250,7 +250,10 @@ it('„ano, napiš mu“: odejde právě ta jedna Bářina zpráva a další wri
 it('otázka na zprávu je na řadě jen hned po zrušení: po další jeho větě a odpovědi Báry o něčem jiném ji „Ano.“ nezapíše (#2336)', function () {
     $notice = bansCancelled($this, fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId));
     $this->travel(1)->minutes();
+    // První další tah ještě může nést výsledek zrušení jako vstup; druhý už ne.
     TradesmanTurns::ask($this->scene, 'Kolik mám zítra zakázek?', [Reply::withText('Dvě.')]);
+    $this->travel(1)->minutes();
+    TradesmanTurns::ask($this->scene, 'A pozítří?', [Reply::withText('Jednu.')]);
 
     $model = bansSays($this, $notice, 'Ano.', 'approve');
 

@@ -3,14 +3,13 @@
 namespace App\Domain\Conversation\Kinds;
 
 use App\Domain\Actions\Rejection;
-use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use Illuminate\Support\Str;
 
 /**
  * Otázka, kterou odpověď Báry řemeslníkovi doopravdy položila nástrojem (`ask_for_decision`, ADR 0049 dodatek): pole
  * `question_cards` s ID čekajících karet, na které se ptala; prázdný seznam je otázka, která o žádné kartě není. Pole
  * chybí, když odpověď otázku nenese (neptala se, nebo kontrola odpověď nahradila jinou větou). Je to fakt o tom, co
- * odešlo, vedle rychlých odpovědí ({@see QuickReplies}); aplikace ho nedostává. Textu kód nerozumí (ADR 0041).
+ * odešlo, vedle rychlých odpovědí (`quick_replies`); aplikace ho nedostává. Textu kód nerozumí (ADR 0041).
  */
 final class QuestionCards
 {

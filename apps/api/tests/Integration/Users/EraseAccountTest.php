@@ -335,6 +335,8 @@ it('po obnově ze zálohy se výmaz účtu ohlásí a zopakuje i s firmou, i kdy
     $this->artisan('erasures:copy')->assertSuccessful();
     expect(config('files.root')."/erasure-ledger/accounts/{$this->userId}.json")->toBeFile();
     DatabaseBackup::restore();
+    // Záloha mezi výmazem a odesláním by vrátila i čekající poslední e-mail; opakování ho zahodí.
+    $this->owner->table('account_erasure_follow_ups')->insert(['account_id' => $this->userId, 'kind' => 'last_email', 'payload' => 'ucet@example.com', 'erased_at' => now(), 'next_attempt_at' => now()]);
     File::ensureDirectoryExists(config('files.root')."/{$this->company->id}");
     Log::spy();
 

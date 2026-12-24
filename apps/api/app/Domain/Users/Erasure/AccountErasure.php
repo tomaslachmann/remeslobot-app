@@ -18,12 +18,11 @@ use Throwable;
  * není, i s doklady a soubory. Na rozdíl od výmazu člověka po firmě nezbyde kostra, proto nejde po krocích domén:
  * databázi smaže jednou transakcí funkce `erase_account`, která si tabulky najde sama. Firma, ve které je ještě někdo
  * další, zůstává i se soubory; zmizí z ní řádky s ID člena, jeho členství nebo diktátu a z členství zbyde kostra bez údajů.
- * Poslední e-mail odejde až po výmazu ({@see ErasureFollowUps}).
+ * Poslední e-mail odejde a přihlášení přes Apple se zruší až po výmazu ({@see ErasureFollowUps}).
  *
  * Zůstane záznam o výmazu (`account_erasures`), jen ID a časy: podle něj se domažou soubory a výmaz se zopakuje po
  * obnově ze zálohy. Selhání u jednoho účtu ostatní nezastaví, ohlásí se provozu a příští běh ho zkusí znovu.
  *
- * TODO(#1627): u přihlášení přes Apple zrušit i token u Applu.
  * TODO(#582): dalším člověkem je i pozvaný, který pozvání ještě nepřijal; firma pak zůstane bez aktivního člena.
  * TODO(#582): ve firmě, která běží dál, smazat i texty odešlého člena ve vstupech příkazů, návrzích a tazích.
  * TODO(#582): termíny odešlého člena ukázat kolegovi v kalendáři a dovolit mu je přesunout; dnes je drží jen databáze.

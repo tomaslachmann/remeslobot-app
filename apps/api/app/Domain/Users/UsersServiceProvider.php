@@ -22,6 +22,7 @@ use App\Domain\Users\LegalDocuments\PublishedTexts;
 use App\Domain\Users\LegalDocuments\RegistrationScreen;
 use App\Domain\Users\LegalDocuments\RegistrationTexts\RegistrationTexts;
 use App\Domain\Users\Methods\Apple\AppleMethod;
+use App\Domain\Users\Methods\Apple\RevokeAppleSignIn;
 use App\Domain\Users\Methods\Google\GoogleMethod;
 use App\Domain\Users\Methods\Phone\PhoneMethod;
 use App\Domain\Users\Methods\SignInMethods;
@@ -57,7 +58,7 @@ final class UsersServiceProvider extends ServiceProvider
         $this->app->tag([SmsCodeChannel::class, EmailCodeChannel::class], self::CODE_CHANNELS);
         CodeChannels::bind($this->app, self::CODE_CHANNELS);
 
-        $this->app->tag([LastEmail::class], self::ERASURE_FOLLOW_UPS);
+        $this->app->tag([LastEmail::class, RevokeAppleSignIn::class], self::ERASURE_FOLLOW_UPS);
         ErasureFollowUps::bind($this->app, self::ERASURE_FOLLOW_UPS);
 
         $consents = [TermsConsent::class, AiAssistantConsent::class];

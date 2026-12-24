@@ -15,8 +15,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Soubor, na který ukazuje řádek `quote_renders`, smazat nejde: drží ho cizí klíč, proto ho `Files::delete` odmítne
  * srozumitelně jako ostatní retenční odmítnutí. Výmaz zákazníka smaže napřed řádek ({@see QuoteRenders::erase()});
- * řádek verze, která je podkladem ({@see QuoteBasis}: přijatá, u zakázky s vystaveným dokladem bez přijaté
- * nabídky poslední odeslaná), zůstane a s ním i její PDF (rozhodnutí zakladatele 23. a 24. 12. 2026).
+ * řádek verze, která je podkladem ({@see QuoteBasis}: přijatá, u zakázky s vystaveným dokladem poslední odeslaná),
+ * zůstane a s ním i její PDF (rozhodnutí zakladatele 23. a 24. 12. 2026).
  */
 final class QuotePdfRetention implements RetentionClass
 {

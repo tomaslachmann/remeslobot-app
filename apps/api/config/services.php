@@ -44,6 +44,11 @@ return [
     // Prázdný seznam přihlášení přes poskytovatele vypne.
     'apple' => [
         'client_ids' => array_values(array_filter(explode(',', (string) env('APPLE_CLIENT_IDS', '')))),
+        // Zrušení přihlášení u Applu při výmazu účtu (#1627): ID týmu, ID klíče „Sign in with Apple“ a jeho soubor .p8
+        // v base64. TODO(#1627): zakládá zakladatel; dokud některý údaj chybí, token se neukládá, není co rušit a provoz dostane kritický záznam.
+        'team_id' => env('APPLE_SIGN_IN_TEAM_ID'),
+        'key_id' => env('APPLE_SIGN_IN_KEY_ID'),
+        'private_key' => env('APPLE_SIGN_IN_PRIVATE_KEY_BASE64'),
     ],
 
     'google' => [

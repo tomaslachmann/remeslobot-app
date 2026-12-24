@@ -34,7 +34,7 @@ final readonly class NotebookItems implements OpenItemSource
 
     public function of(array $focus, CarbonImmutable $now, int $limit): array
     {
-        $open = NotebookEntry::query()->where('state', NotebookEntry::OPEN);
+        $open = NotebookEntry::query()->with('people')->where('state', NotebookEntry::OPEN);
         if (! isset($focus['company_wide'])) {
             if ($focus['job_id'] === null) {
                 return [];

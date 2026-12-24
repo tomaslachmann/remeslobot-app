@@ -16,7 +16,7 @@ use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\UserContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -138,8 +138,9 @@ function reachSpokeOf(mixed $test, string $turn, string $card, bool $raised = fa
 /** Výmaz člověka smazal z rozhovoru, co zapsal tah `$turn`: na místě odpovědi Báry zůstane řádek bez obsahu (`ConversationErasureStep`). */
 function reachErased(mixed $test, string $turn): void
 {
-    $erased = UserContext::run($test->scene->workerId, fn () => CompanyContext::run($test->company->id, fn () => DB::table('conversation_entries')->where('turn_id', $turn)
-        ->update(['kind' => ErasedKind::NAME, 'body' => '{}', 'proposal_id' => null, 'step_id' => null])));
+    // Výmaz běží pod vlastní rolí; test řádek přepíše spojením vlastníka, stejně jako ho `ErasePersonConversationTest` čte.
+    $erased = DB::connection(Connections::OWNER)->table('conversation_entries')->where('company_id', $test->company->id)->where('turn_id', $turn)
+        ->update(['kind' => ErasedKind::NAME, 'body' => '{}', 'proposal_id' => null, 'step_id' => null]);
     expect($erased)->toBeGreaterThan(0);
 }
 

@@ -262,7 +262,7 @@ it('když poslední zápis odpovědi selže, navržený přesun čeká na řemes
     ($this->both)();
 
     [$held, $failed] = ($this->turn)('Ve středu a ve čtvrtek mám obsazeno.', ($this->busy)('2026-11-11', 'call_wed'),
-        Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-12', 'all_day' => false, 'from_time' => null, 'to_time' => null], id: 'call_thu'));
+        Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-12', 'all_day' => false, 'from_time' => null, 'to_time' => null], id: 'call_thu'));
 
     expect(array_map(fn (Proposal $card) => $card->status, ($this->cards)()))->toBe([ProposalStatus::Pending])
         ->and(($this->sent)())->toBe(0)

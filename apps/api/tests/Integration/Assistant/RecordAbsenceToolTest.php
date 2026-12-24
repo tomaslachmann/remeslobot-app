@@ -41,7 +41,7 @@ beforeEach(function () {
     Turns::drainEvents();
 
     $this->say = fn (array $input, string $said = 'Od středy do pátku jsem na dovolené.'): FakeModel => TradesmanTurns::ask($this->scene, $said, [
-        Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14', ...$input]),
+        Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-11-11', 'return_date' => '2026-11-14', ...$input]),
         Reply::withText('Zapsala jsem to.'),
     ]);
 
@@ -93,7 +93,7 @@ it('během nepřítomnosti zákazník dostane okna až od návratu', function ()
 });
 
 it('opakované volání z téže zprávy nevytvoří duplicitu, jiná zpráva zapíše zvlášť', function () {
-    $call = Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14']);
+    $call = Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-11-11', 'return_date' => '2026-11-14']);
     $model = TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč.', [
         new Reply([...$call->content, ...$call->content], StopReason::ToolCall, $call->usage),
         Reply::withText('Zapsala jsem to.'),
@@ -187,8 +187,8 @@ it('strict schéma nepřítomnosti se vejde bez neodhadovaných omezení a rozpo
 });
 
 it('dvě různé nepřítomnosti v jedné odpovědi modelu se zapíšou obě', function () {
-    $first = Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-12'], id: 'call_wednesday');
-    $second = Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-16', 'return_date' => '2026-11-18'], id: 'call_monday');
+    $first = Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-11-11', 'return_date' => '2026-11-12'], id: 'call_wednesday');
+    $second = Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-11-16', 'return_date' => '2026-11-18'], id: 'call_monday');
     $model = TradesmanTurns::ask($this->scene, 'Ve středu jsem pryč a pak v pondělí a v úterý.', [
         new Reply([...$first->content, ...$second->content], StopReason::ToolCall, $first->usage),
         Reply::withText('Zapsala jsem obě.'),

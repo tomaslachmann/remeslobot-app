@@ -67,7 +67,7 @@ beforeEach(function () {
     /** Řemeslník napíše, že je pryč; vrátí výsledek nástroje. */
     $this->away = function (string $first = '2026-11-11', string $return = '2026-11-14', string $said = 'Od středy do pátku jsem pryč.'): string {
         $model = TradesmanTurns::ask($this->scene, $said, [
-            Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => $first, 'return_date' => $return]),
+            Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => $first, 'return_date' => $return]),
             Reply::withText('Zapsala jsem to.'),
         ]);
         Turns::drainEvents();
@@ -77,8 +77,8 @@ beforeEach(function () {
     /** Obsazený čas, jedno volání na den: [den, od, do], bez hodin celý den. */
     $this->busy = function (array ...$days): void {
         $calls = array_map(fn (array $day, int $index): Reply => Reply::withToolCall(RecordBusyTimeTool::NAME, count($day) === 1
-            ? ['date' => $day[0], 'all_day' => true, 'from_time' => null, 'to_time' => null]
-            : ['date' => $day[0], 'all_day' => false, 'from_time' => $day[1], 'to_time' => $day[2]], id: "call_busy_{$index}"), $days, array_keys($days));
+            ? ['appointments_decided' => false, 'date' => $day[0], 'all_day' => true, 'from_time' => null, 'to_time' => null]
+            : ['appointments_decided' => false, 'date' => $day[0], 'all_day' => false, 'from_time' => $day[1], 'to_time' => $day[2]], id: "call_busy_{$index}"), $days, array_keys($days));
         TradesmanTurns::ask($this->scene, 'Mám obsazeno: '.implode(', ', array_merge(...$days)).'.', [
             new Reply(array_merge(...array_map(fn (Reply $call): array => $call->content, $calls)), StopReason::ToolCall, $calls[0]->usage),
             Reply::withText('Zapsala jsem to.'),
@@ -261,7 +261,7 @@ it('zákazník, kterému není kam napsat, na kartě není a Bára řekne proč'
 
 it('opakovaný zápis z téže zprávy druhou kartu nezaloží', function () {
     ($this->both)();
-    $call = fn (string $id): Reply => Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14'], id: $id);
+    $call = fn (string $id): Reply => Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-11-11', 'return_date' => '2026-11-14'], id: $id);
     $model = TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč.', [
         new Reply([...$call('call_first')->content, ...$call('call_again')->content], StopReason::ToolCall, $call('call_usage')->usage),
         Reply::withText('Zapsala jsem to.'),

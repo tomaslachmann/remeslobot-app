@@ -3,6 +3,7 @@
 namespace App\Domain\Rooms;
 
 use App\Domain\Actions\AggregateLookup;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
 
@@ -68,6 +69,19 @@ final class RoomRedirect
         $merged = Room::query()->where('assigned_room_id', $current->id)->whereNotNull('person_id')->pluck('id')->all();
 
         return [$current->id, ...$merged];
+    }
+
+    /**
+     * Místnosti, které teď vedou k člověku `$personId`: jeho vlastní, když sama nevede jinam, a všechny do ní přesměrované.
+     * SQL dvojče {@see self::resolve()}, mění se spolu; stačí jeden krok ({@see MoveMessages::redirect()}).
+     *
+     * @return Builder<Room>
+     */
+    public static function leadingTo(string $personId): Builder
+    {
+        $current = Room::query()->where('person_id', $personId)->whereNull('assigned_room_id')->select('id');
+
+        return Room::query()->where(fn (Builder $room) => $room->whereIn('id', $current)->orWhereIn('assigned_room_id', $current));
     }
 
     /**

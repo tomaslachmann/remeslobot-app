@@ -7,15 +7,15 @@ use App\Domain\Rooms\Channels\OutgoingMessage;
 use App\Domain\Rooms\Channels\Recipient;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Links\MessageLinks;
-use App\Domain\Rooms\Room;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
  * Komu odchozí zpráva patří: autor příchozí zprávy, na kterou odpovídá (i kontaktní osoba
- * místo zákazníka), bez něj člověk místnosti. Kontakt (číslo, e-mail) si podle něj dohledá
+ * místo zákazníka), bez něj člověk místnosti, do které místnost zprávy teď vede ({@see RoomRedirect}). Kontakt (číslo, e-mail) si podle něj dohledá
  * modul kanálu; k tomu dostane identifikátor, ze kterého ta příchozí zpráva přišla (#1037).
  * Skryté číslo autora nemá, taková zpráva nemá kam odejít.
  */
@@ -80,7 +80,7 @@ final class Addressee
         return $messages->where(fn (Builder $by) => $by
             ->whereIn('reply_to_id', RoomMessage::query()->where('author_person_id', $personId)->select('id'))
             ->orWhere(fn (Builder $room) => $room
-                ->whereIn('room_id', Room::query()->where('person_id', $personId)->select('id'))
+                ->whereIn('room_id', RoomRedirect::leadingTo($personId)->select('id'))
                 ->where(fn (Builder $noAuthor) => $noAuthor
                     ->whereNull('reply_to_id')
                     ->orWhereNotIn('reply_to_id', RoomMessage::query()->whereNotNull('author_person_id')->select('id')))));
@@ -132,7 +132,7 @@ final class Addressee
     }
 
     /**
-     * {@see self::recipient()} pro víc zpráv naráz (dva dotazy, ne dva na zprávu): výpis zpráv zákazníkům
+     * {@see self::recipient()} pro víc zpráv naráz (dva dotazy a jeden na krok přesměrování, ne dva na zprávu): výpis zpráv zákazníkům
      * (druh záznamu šuplíku) ukazuje příjemce u celé stránky. Pravidlo je pořád jedno, tady.
      *
      * @param  list<array{string, string|null}>  $pairs  dvojice (místnost, vstup, na který zpráva odpovídá)
@@ -142,14 +142,14 @@ final class Addressee
     {
         return CompanyContext::run($companyId, function () use ($companyId, $pairs): array {
             $inputs = RoomMessage::query()->whereIn('id', array_values(array_unique(array_filter(array_column($pairs, 1)))))->get(['id', 'author_person_id', 'sender_identifier_id'])->keyBy('id');
-            $rooms = Room::query()->whereIn('id', array_values(array_unique(array_column($pairs, 0))))->pluck('person_id', 'id');
+            $rooms = RoomRedirect::resolveMany(array_values(array_unique(array_column($pairs, 0))));
 
             return array_map(function (array $pair) use ($companyId, $inputs, $rooms): Recipient {
                 [$roomId, $replyToId] = $pair;
                 $input = $replyToId === null ? null : $inputs->get($replyToId);
-                $personId = $input->author_person_id ?? $rooms->get($roomId);
+                $personId = $input->author_person_id ?? ($rooms[$roomId] ?? null)?->person_id;
 
-                return new Recipient($companyId, $roomId, is_string($personId) ? $personId : null, $input?->sender_identifier_id);
+                return new Recipient($companyId, $roomId, $personId, $input?->sender_identifier_id);
             }, $pairs);
         });
     }

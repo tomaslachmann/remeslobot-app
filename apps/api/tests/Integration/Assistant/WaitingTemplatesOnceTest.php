@@ -416,3 +416,34 @@ it('šablona i karta předání čekají v místnosti sloučené s místností z
     expect(waitingOnceTemplates($company, $room))->toBe([])
         ->and(Turns::handoffs($company))->toHaveCount(1);
 });
+
+it('místnosti se sloučily, šablona předání ještě neodešla: odejde právě jednou', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana', WAITING_ONCE_PHONE);
+    $hidden = (string) Rooms::receive($company, new IncomingMessage('sms', 'test', 'hidden', 'Dáte mi slevu?', conversationKey: 'hidden'))->roomId;
+    Proposals::question($company, $hidden);
+    $room = (string) CompanyActions::run($company, new AssignRoom($hidden, $person))->data['room_id'];
+
+    foreach (['Tak co ta sleva?', 'Haló, platí ta sleva?'] as $at => $text) {
+        Rooms::sms($company, WAITING_ONCE_PHONE, $text);
+        FakeModel::swap([waitingOnceHandoff("call_{$at}")]);
+        Turns::run($company, $room);
+    }
+
+    expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME]);
+});
+
+it('šablona předání odešla před sloučením a přesunula se s místností: druhá neodejde', function () {
+    $company = Companies::create('Hájek podlahy');
+    $person = People::create($company, 'Jana', WAITING_ONCE_PHONE);
+    $hidden = (string) Rooms::receive($company, new IncomingMessage('sms', 'test', 'hidden', 'Dáte mi slevu?', conversationKey: 'hidden'))->roomId;
+    Proposals::question($company, $hidden);
+    app(Actions::class)->run(Actor::assistant($company->id), new WriteOutbound($hidden, 'sms', ReplyTurns::HANDOFF_TEXT, InitiatedBy::Handoff->value, template: HandoffTemplate::NAME), 'test:outbound:hidden');
+    $room = (string) CompanyActions::run($company, new AssignRoom($hidden, $person))->data['room_id'];
+    Rooms::sms($company, WAITING_ONCE_PHONE, 'Tak co ta sleva?');
+    FakeModel::swap([waitingOnceHandoff('call_again')]);
+
+    Turns::run($company, $room);
+
+    expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME]);
+});

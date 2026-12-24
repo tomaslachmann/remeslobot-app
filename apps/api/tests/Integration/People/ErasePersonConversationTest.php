@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
+use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -205,12 +206,16 @@ it('místo karty vymazaného, věta řemeslníka k ní i odpověď Báry na ni z
     FakeModel::swap([Reply::withText('Poptávku Horákové jsem odložila.')]);
     TradesmanTurns::run($scene);
     Turns::drainEvents();
-    expect(talkTexts($scene))->toBe(['Tu poptávku od Horákové odlož.', 'Poptávku Horákové jsem odložila.']);
+    // Věta o vyřízení karty kolegou odkaz na kartu nenese; pozná se podle ID odvozeného z karty.
+    foreach ([$his => 'Poptávku Horákové z Lipové vyřídil kolega.', $own => 'Připomenutí nákupu vyřídil kolega.'] as $proposalId => $text) {
+        expect(Conversations::append($scene->system(), $scene->workerId, 'text_assistant', ['text' => $text], entryId: ProposalEntries::colleagueNoticeId($proposalId))->ok())->toBeTrue();
+    }
+    expect(talkTexts($scene))->toBe(['Tu poptávku od Horákové odlož.', 'Poptávku Horákové jsem odložila.', 'Poptávku Horákové z Lipové vyřídil kolega.', 'Připomenutí nákupu vyřídil kolega.']);
 
     eraseFromTalk($scene);
 
     $after = talk($scene->company, $scene->workerId);
-    expect(talkTexts($scene))->toBe([])
+    expect(talkTexts($scene))->toBe(['Připomenutí nákupu vyřídil kolega.'])
         ->and(array_values(array_filter(array_column($after, 'proposal_id'))))->toBe([$own])
         ->and(array_column(array_filter($after, fn (array $entry) => $entry['proposal_id'] === $own), 'kind'))->toBe(['proposal_ref'])
         ->and(array_count_values(array_column($after, 'kind'))['erased'])->toBeGreaterThanOrEqual(3);

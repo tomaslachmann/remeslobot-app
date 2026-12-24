@@ -9,6 +9,7 @@ use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention;
 use App\Domain\Conversation\Kinds\FileUser\FileUserKind;
+use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\PersonErasure\FilesErasureStep;
@@ -49,8 +50,9 @@ use Illuminate\Support\Facades\DB;
  * Rozdělaný stav jiného zákazníka ale přežije: místo karty, která vymazanému nepatří, její výsledek a místo kroku v tahu
  * zůstanou (jsou to odkazy bez textu). Zmizí i záznam, který je místem nebo výsledkem karty vymazaného, i když z tahu
  * není. Tah, který vymazaného jen jmenoval slovy a žádné ID nenesl, se nepozná a zůstane.
+ * Zmizí i věta o vyřízení karty vymazaného kolegou: odkaz na kartu nenese, ale její ID je z karty odvozené.
  * TODO(#1569): místo kroku, který Bára udělala pro vymazaného, v tahu zůstává s krokem (texty kroků `assistant_steps`
- * výmaz zatím nemaže), stejně jako věta o vyřízení karty kolegou, která není z tahu ani nenese odkaz na kartu.
+ * výmaz zatím nemaže).
  * Shrnutí rozhovoru maže krok `assistant_derived_texts` a další záznam ho složí z toho, co zůstalo; paměť nástrojů a
  * záznamy volání modelu maže po výmazu `EraseTurnLog`. Opakovaný výmaz (po obnově ze zálohy) najde totéž podle týchž faktů.
  *
@@ -211,18 +213,19 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
 
     /**
      * Záznamy rozhovoru `$userId`, které ještě smazané nejsou a patří k tahům `$turns` (tah je zapsal, nebo je vzal jako
-     * vstup) nebo jsou místem či výsledkem karty z `$cards`; zamčené, v pořadí podle ID.
+     * vstup) nebo jsou místem, výsledkem či větou o vyřízení kolegou ({@see ProposalEntries::colleagueNoticeId()}) karty
+     * z `$cards`; zamčené, v pořadí podle ID.
      *
      * @param  list<string>  $turns
      * @param  list<string>  $cards
      */
     private function entries(string $userId, array $turns, array $cards): Builder
     {
-        [$turns, $cards] = [self::uuids($turns), self::uuids($cards)];
+        [$turns, $notices, $cards] = [self::uuids($turns), array_map(ProposalEntries::colleagueNoticeId(...), $cards), self::uuids($cards)];
 
         return DB::table('conversation_entries as entry')->where('entry.company_id', CompanyContext::active())->where('entry.user_id', $userId)
             ->where('entry.kind', '<>', ErasedKind::NAME)
-            ->where(fn (Builder $theirs) => $theirs->whereRaw('entry.proposal_id = any(cast(? as uuid[]))', [$cards])
+            ->where(fn (Builder $theirs) => $theirs->whereRaw('entry.proposal_id = any(cast(? as uuid[]))', [$cards])->orWhereIn('entry.id', $notices)
                 ->orWhere(fn (Builder $ofTurn) => $ofTurn->whereRaw(self::NOT_A_KEPT_REFERENCE)
                     ->where(fn (Builder $either) => $either->whereRaw('entry.turn_id = any(cast(? as uuid[]))', [$turns])
                         ->orWhereExists(fn (Builder $turn) => $turn->from('assistant_turns as t')->whereRaw('t.id = any(cast(? as uuid[]))', [$turns])->whereRaw(self::INPUT_OF_TURN, $this->inputKinds())))))

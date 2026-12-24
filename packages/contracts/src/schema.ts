@@ -2492,7 +2492,7 @@ export interface components {
          * ConversationBlock
          * @description Blok v rozhovoru; druh je `type`, tvar `slots` určuje modul druhu.
          */
-        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"] | components["schemas"]["AssistantPairsBlock"] | components["schemas"]["HandoverProtocolBlock"];
+        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"] | components["schemas"]["AssistantPairsBlock"] | components["schemas"]["HandoverProtocolBlock"] | components["schemas"]["PaperBlock"];
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;
@@ -3985,6 +3985,18 @@ export interface components {
          * @enum {string}
          */
         Outcome: "pending" | "ok" | "rejected_hard_limit" | "rejected_signature" | "conflict" | "rejected";
+        /** PaperBlock */
+        PaperBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "paper";
+            slots: {
+                paper_id: string;
+                title: string;
+            };
+        };
         /**
          * PersonRole
          * @description V jakém vztahu je člověk k řemeslníkovi (CONTEXT: Role). Člověk může mít víc rolí najednou. Stejné hodnoty hlídá CHECK `person_roles_role_check`. Role je zatím jen hodnota bez chování, proto enum (schválil zakladatel). Až role dostanou chování, ve kterém by se jádro větvilo podle role, převedou se na moduly za rozhraním v registru: issue #132.

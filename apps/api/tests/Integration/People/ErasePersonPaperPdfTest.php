@@ -40,6 +40,8 @@ use Tests\Support\People;
  * | téhož dokumentu: verze pro jiného zákazníka před ním i po něm, i právě ukládané | zůstane |
  * | dokument té zakázky, který výmaz smazal celý | smazané i z úložiště |
  * | výmaz proběhl během ukládání PDF | nezůstane záznam, soubor ani obsah |
+ * | výmaz ho během ukládání nenašel (zakázka už patří jinému) | smaže ho sám job |
+ * | Word (#2287, skutečný pandoc) | stejně jako PDF |
  */
 
 uses(CleanDatabase::class);
@@ -64,10 +66,10 @@ beforeEach(function () {
     // Klíče obsahů podle ID souboru.
     $this->pdfs = fn (): array => CompanyContext::run($this->company->id, fn () => DB::table('files')
         ->join('file_objects', 'file_objects.id', '=', 'files.object_id')->orderBy('files.id')->pluck('file_objects.storage_key', 'files.id')->all());
-    // Vykreslí PDF verze a vrátí ID jeho souboru.
-    $this->render = function (string $id, int $number = 1): string {
+    // Vykreslí verzi a vrátí ID souboru.
+    $this->render = function (string $id, int $number = 1, string $format = 'pdf'): string {
         $before = ($this->pdfs)();
-        app()->call([new RenderPaperPdf($this->company->id, $id, $number), 'handle']);
+        app()->call([new RenderPaperPdf($this->company->id, $id, $number, $format), 'handle']);
         $new = array_keys(array_diff_key(($this->pdfs)(), $before));
         expect($new)->toHaveCount(1);
 
@@ -169,13 +171,54 @@ it('dokument přepsané zakázky, který výmaz smazal celý, nenechá ani PDF v
     ($this->expectKept)([]);
 });
 
-it('výmaz během ukládání PDF: nezůstane záznam, soubor ani obsah', function () {
+it('výmaz během ukládání souboru: nezůstane záznam, soubor ani obsah', function (string $format) {
     $id = ($this->create)(null, $this->erased, 'Pro Horákovou');
     app()->instance(ObjectStore::class, new HookedObjectStore($this->erase));
 
-    app()->call([new RenderPaperPdf($this->company->id, $id, 1), 'handle']);
+    app()->call([new RenderPaperPdf($this->company->id, $id, 1, $format), 'handle']);
 
     expect(CompanyActions::count($this->company, 'paper_renders'))->toBe(0)
         ->and(CompanyActions::count($this->company, 'files'))->toBe(0)
         ->and(CompanyActions::count($this->company, 'file_objects'))->toBe(0);
+})->with(['pdf', 'docx']);
+
+it('soubor verze pro vymazaného, který výmaz během ukládání nenašel, po sobě uklidí sám job', function (string $format) {
+    $job = Jobs::create($this->company, $this->erased);
+    $id = ($this->create)($job, null, 'Pro Horákovou');
+    ($this->move)($job, $this->neighbour);
+    // Soubor vzniká až po přepsání zakázky a řádek ještě nemá, takže ho výmaz bere jako sousedův ({@see PaperSubject::whereErased()}).
+    app()->instance(ObjectStore::class, new HookedObjectStore(function () use ($id) {
+        ($this->edit)($id, 1, 'Pro souseda');
+        ($this->erase)();
+        expect(CompanyActions::count($this->company, 'files'))->toBe(1);
+    }));
+
+    app()->call([new RenderPaperPdf($this->company->id, $id, 1, $format), 'handle']);
+
+    expect(CompanyActions::count($this->company, 'paper_renders'))->toBe(0)
+        ->and(CompanyActions::count($this->company, 'files'))->toBe(0)
+        ->and(CompanyActions::count($this->company, 'file_objects'))->toBe(0);
+})->with(['pdf', 'docx']);
+
+it('Word zmizí i z úložiště tam, kde PDF, a zůstane u podepsaného dokumentu a u jiného zákazníka', function () {
+    $erased = ($this->create)(null, $this->erased, 'Na člověku');
+    ($this->render)($erased);
+    ($this->render)($erased, format: 'docx');
+    $locked = ($this->create)(null, $this->erased, 'Podepsaný');
+    $theirs = ($this->create)(null, $this->neighbour, 'Souseda');
+    $kept = [($this->render)($locked, format: 'docx'), ($this->render)($theirs, format: 'docx')];
+    ($this->lock)($locked);
+
+    ($this->expectKept)($kept);
+});
+
+it('Word verze pro vymazaného zmizí i u zakázky, která už patří jinému, a Word nového zákazníka zůstane', function () {
+    $job = Jobs::create($this->company, $this->erased);
+    $id = ($this->create)($job, null, 'Pro Horákovou');
+    ($this->move)($job, $this->neighbour);
+    ($this->render)($id, format: 'docx');
+    ($this->edit)($id, 1, 'Pro souseda');
+    $theirs = ($this->render)($id, 2, 'docx');
+
+    ($this->expectKept)([$theirs]);
 });

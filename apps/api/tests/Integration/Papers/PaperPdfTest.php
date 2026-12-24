@@ -206,10 +206,10 @@ it('pokusy došly: log a jedna událost na verzi, řemeslníkovi se nic nehlás�
     $job->failed(new RenderFailed('Render PDF selhal (fake).'));
     $job->failed(new RenderFailed('Render PDF selhal (fake).'));
 
-    $failed = fn (int $number) => ['paper.pdf_render_failed', $id, ['job_id' => $this->job, 'person_id' => null, 'number' => $number, 'attempts' => 1, 'exception' => 'render_failed']];
+    $failed = fn (int $number) => ['paper.pdf_render_failed', $id, ['job_id' => $this->job, 'person_id' => null, 'number' => $number, 'attempts' => 1, 'exception' => 'render_failed', 'format' => 'pdf']];
     expect(($this->state)()['events'])->toEqual([$failed(1)])->and(($this->state)()['notices'])->toBe(0);
-    Log::shouldHaveReceived('error')->with('PDF dokumentu nevzniklo ani po všech pokusech.', [
-        'company_id' => $this->company->id, 'paper_id' => $id, 'attempts' => 1, 'exception' => RenderFailed::class,
+    Log::shouldHaveReceived('error')->with('Soubor dokumentu nevznikl ani po všech pokusech.', [
+        'company_id' => $this->company->id, 'paper_id' => $id, 'format' => 'pdf', 'attempts' => 1, 'exception' => RenderFailed::class,
     ])->twice();
 
     ($this->edit)($id, 1, 'Záruka');
@@ -221,6 +221,11 @@ it('pokusy došly: log a jedna událost na verzi, řemeslníkovi se nic nehlás�
     ($this->render)($id, 3);
     (new RenderPaperPdf($this->company->id, $id, 3))->failed(null);
     expect(array_column(($this->state)()['events'], 0))->toBe(['paper.pdf_render_failed', 'paper.pdf_render_failed', 'paper.pdf_rendered']);
+    // Word (#2287) téže verze má vlastní selhání, hotové ani neúspěšné PDF ho nezakryje.
+    foreach ([3, 3, 1] as $number) {
+        (new RenderPaperPdf($this->company->id, $id, $number, 'docx'))->failed(null);
+    }
+    expect(array_map(fn (array $event) => $event[2]['format'] ?? null, ($this->state)()['events']))->toBe(['pdf', 'pdf', null, 'docx', 'docx']);
 });
 
 it('render zapíše jen systém a jen soubor tohoto dokumentu se sedícím otiskem; druhý zápis vrátí první', function () {

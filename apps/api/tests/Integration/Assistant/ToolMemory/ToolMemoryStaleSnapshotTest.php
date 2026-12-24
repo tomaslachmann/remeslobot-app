@@ -291,19 +291,20 @@ it('čtení zakázky, pak změna samotné zakázky: čtení zakázky je dřívě
         ->and(staleSnapshotRemembered($this, 'A co dál?', GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
 });
 
-it('čtení zakázky se zápisem poptávky, pak přepsání zápisu: čtení zakázky je dřívější stav; stejný text znovu ho nezmění', function (string $about, bool $stale) {
+it('čtení zakázky se zápisem poptávky, pak přepsání zápisu: čtení zakázky je dřívější stav, ať ho přepsala kterákoli strana; stejný text znovu ho nezmění', function (string $about, BriefSide $side, bool $stale) {
     $job = (string) Quotes::load($this->company, $this->quote)->job_id;
     expect(CompanyActions::run($this->company, new KeepEnquiryBrief($job, 'Vinyl do obýváku, domluveno 12 000 Kč.', '', BriefSide::Company))->ok())->toBeTrue();
     [, $read] = staleSnapshotReadJob($this);
     $this->travel(2)->minutes();
 
-    expect(CompanyActions::run($this->company, new KeepEnquiryBrief($job, $about, '', BriefSide::Company))->ok())->toBeTrue();
+    expect(CompanyActions::run($this->company, new KeepEnquiryBrief($job, $about, '', $side))->ok())->toBeTrue();
 
     expect($read)->toContain('12 000 Kč')
         ->and(staleSnapshotRemembered($this, 'A co dál?', GetRecordTool::NAME))->toBe(($stale ? ToolMemoryBlock::STALE : '').$read);
 })->with([
-    'přepsaný zápis' => ['Vinyl do obýváku, domluveno 14 000 Kč.', true],
-    'stejný text' => ['Vinyl do obýváku, domluveno 12 000 Kč.', false],
+    'přepsaný zápis' => ['Vinyl do obýváku, domluveno 14 000 Kč.', BriefSide::Company, true],
+    'zápis z rozhovoru se zákazníkem' => ['Zákaznice chce vinyl i do chodby.', BriefSide::Customer, true],
+    'stejný text' => ['Vinyl do obýváku, domluveno 12 000 Kč.', BriefSide::Company, false],
 ]);
 
 it('selhání čtení logu při zápisu záznam paměti nezahodí: uloží se bez verze', function () {

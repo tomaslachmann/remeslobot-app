@@ -161,10 +161,11 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         if ($outcome->isError) {
             return $outcome;
         }
+        $said = CompanyContext::run($company, fn () => CreditNoteSending::said($invoice, $sending));
         $missing = self::missing($waiting, $credit['corrections']);
         $note = $missing === [] ? '' : sprintf(self::REPLACED, CompanyContext::run($company, fn () => InvoiceLines::spoken($invoice, $missing)));
 
-        return $outcome->saying($outcome->text.' '.sprintf(self::AMOUNT, SpokenAmount::of($credit['payable'], $currency), $credit['tax']).CreditNoteSending::said($sending).$note);
+        return $outcome->saying($outcome->text.' '.sprintf(self::AMOUNT, SpokenAmount::of($credit['payable'], $currency), $credit['tax']).$said.$note);
     }
 
     /**
@@ -241,7 +242,7 @@ final readonly class ProposeCreditNoteTool implements TurnTool
         }
         $credit = self::credit($invoice, $card['corrections'] ?? null, $card['reason'] ?? null);
 
-        return sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), is_array($credit) ? $credit['tax'] : '').CreditNoteSending::said($card);
+        return sprintf(self::AMOUNT, SpokenAmount::of($payable, $currency), is_array($credit) ? $credit['tax'] : '').CreditNoteSending::said($invoice, $card);
     }
 
     /** Koncept dobropisu k faktuře: existující, nebo nově založený (klíč z volání, takže obnovený tah nezaloží druhý). */

@@ -4,24 +4,29 @@ namespace App\Domain\Notebook;
 
 use App\Domain\Company\Company;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Notebook\Actions\ChangeNotebookEntryState;
 use App\Domain\Notebook\PersonErasure\NotebookErasureStep;
 use App\Domain\Notebook\Reminders\Recurrence;
+use App\Domain\People\Person;
 use App\Domain\Units\Unit;
 use App\Support\Tenancy\BelongsToCompany;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * Záznam Zápisníku (CONTEXT: Zápisník, #299): jedna věc v seznamu, který si řemeslník nebo Bára pojmenuje („Nákup“,
  * „Půjčovna“…). Seznam je jen jméno u záznamu, kód podle něj nic nerozlišuje. Zapisují ho jen akce
  * {@see AddNotebookEntry} a {@see ChangeNotebookEntryState} přes `Actions::run`; model nikdo neukládá.
- * Záznamy u zakázek vymazaného člověka maže {@see NotebookErasureStep} (#1569).
- * TODO(#1570): text záznamu bez zakázky (třeba jméno v něm) výmaz člověka nepokrývá.
+ * Záznamy vymazaného člověka ({@see self::ofPersons()}) maže {@see NotebookErasureStep} (#1569).
+ * TODO(#1622): export údajů firmy Zápisník zatím nenese; až ho ponese, patří do něj i `people`.
  *
  * @property string $id
  * @property string $company_id
@@ -37,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array<string, mixed>|null $recurrence opakování připomínky ({@see Recurrence})
  * @property CarbonImmutable $created_at
  * @property-read Job|null $job
+ * @property-read Collection<int, Person> $people
  */
 final class NotebookEntry extends Model
 {
@@ -80,6 +86,33 @@ final class NotebookEntry extends Model
     }
 
     /**
+     * O kom záznam je: lidé, které jmenuje nebo kterých se týká (#1569); určil je model při zápisu.
+     *
+     * @return BelongsToMany<Person, $this>
+     */
+    public function people(): BelongsToMany
+    {
+        return $this->belongsToMany(Person::class, 'notebook_entry_people', 'entry_id', 'person_id');
+    }
+
+    /**
+     * Záznamy, které patří lidem `$personIds`: zapsané u jejich zakázek, u zakázky, která mezitím přešla na jiného, jen
+     * dokud byla jejich ({@see JobTenures}), a ty, které o nich jsou, u kterékoli zakázky. Jediná definice toho, co ze
+     * Zápisníku smaže výmaz člověka. Záznam o víc lidech sem patří, i když ostatní vymazaní nejsou: smaže se celý,
+     * protože volný text se při výmazu nedělí (zásady výmazu, zakladatel 24. 12. 2026).
+     *
+     * @param  non-empty-list<string>  $personIds
+     * @return Builder<self>
+     */
+    public static function ofPersons(array $personIds): Builder
+    {
+        $tenures = app(JobTenures::class)->ofPersons($personIds);
+
+        return self::query()->where(fn (Builder $entry) => JobTenures::writtenDuring($entry, $tenures)
+            ->orWhereHas('people', fn (Builder $person) => $person->whereIn('persons.id', $personIds)));
+    }
+
+    /**
      * Zúží dotaz na záznamy seznamu téhož jména bez ohledu na velikost písmen (jediná definice „téhož seznamu“ pro
      * zápis i čtení; žádná další normalizace, diakritika a tvary zůstávají na modelu).
      *
@@ -109,17 +142,20 @@ final class NotebookEntry extends Model
     /**
      * Záznam pro výsledek nástroje a čtení v šuplíku.
      *
+     * Lidé, o kterých záznam je (`person_ids`), jsou jen u záznamu, který je má.
      * Připomínka (#300) je u záznamu, který ji má: `remind_at` v pásmu firmy a `repeat` (četnost, krok, den, čas dne).
      *
-     * @return array{entry_id: string, list: string, text: string, amount: string|null, job_id: string|null, state: string, origin: string, remind_at?: string, repeat?: array<string, mixed>}
+     * @return array{entry_id: string, list: string, text: string, amount: string|null, job_id: string|null, state: string, origin: string, person_ids?: list<string>, remind_at?: string, repeat?: array<string, mixed>}
      */
     public function described(): array
     {
+        $people = array_values($this->people->map(fn (Person $person): string => $person->id)->sort()->all());
         $reminder = $this->remind_at === null ? [] : ['remind_at' => IsoTimeRange::instantIn($this->remind_at, Company::current()->timezone)];
 
         return [
             'entry_id' => $this->id, 'list' => $this->list, 'text' => $this->text, 'amount' => $this->amount(),
             'job_id' => $this->job_id, 'state' => $this->state, 'origin' => $this->origin,
+            ...($people === [] ? [] : ['person_ids' => $people]),
             ...$reminder, ...($this->recurrence === null ? [] : ['repeat' => $this->recurrence]),
         ];
     }

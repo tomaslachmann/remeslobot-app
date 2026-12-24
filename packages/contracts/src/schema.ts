@@ -3506,6 +3506,7 @@ export interface components {
             code?: string;
             id_token?: string;
             nonce?: string;
+            authorization_code?: string | null;
         };
         /**
          * JobStatus
@@ -4347,6 +4348,7 @@ export interface components {
             code?: string;
             id_token?: string;
             nonce?: string;
+            authorization_code?: string | null;
             /** @description Jméno posílá Apple jen při prvním přihlášení. */
             name?: string | null;
             gender?: components["schemas"]["AccountGender"] | null;

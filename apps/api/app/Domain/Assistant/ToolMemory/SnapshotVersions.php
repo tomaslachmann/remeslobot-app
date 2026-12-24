@@ -3,12 +3,17 @@
 namespace App\Domain\Assistant\ToolMemory;
 
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Actions\Rejection;
 use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Drawer\Records\RecordKinds;
+use App\Domain\Drawer\Records\WritesOnOtherAggregate;
+use App\Domain\Events\ChangesLinkedRecord;
 use App\Domain\Events\EventType;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\LeavesRecordUnchanged;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
+use stdClass;
 
 /**
  * Platnost snímku v paměti nástrojů (#1717, varianta B; zakladatel 18. 12. 2026: „Hned po opravách A“): výsledek nástroje
@@ -18,13 +23,15 @@ use Illuminate\Support\Facades\DB;
  * ({@see ToolOutcome::$waitingCardId}), a agregáty, které zapsala jeho akce ({@see ToolOutcome::$actionInvocationId}, příčina
  * událostí; tak i karta, kterou volání založilo).
  *
- * Verze záznamu je pořadí poslední události jeho vlastního agregátu v logu (`domain_events.seq`). Události, jejichž typ
- * stav záznamu nemění ({@see LeavesRecordUnchanged}: PDF, otevření v portálu, připomínka karty), se nepočítají.
+ * Verze záznamu je pořadí poslední události v logu (`domain_events.seq`), která jeho stav mění: událost jeho vlastního
+ * agregátu, nebo událost jiného agregátu, jejíž typ říká, že mění i tenhle záznam ({@see ChangesLinkedRecord}: platba,
+ * storno a dobropis u faktury, oprava u paměti, koncept dokladu u zakázky). Události, jejichž typ stav záznamu nemění
+ * ({@see LeavesRecordUnchanged}: PDF, otevření v portálu, připomínka karty), se nepočítají. Záznam, jehož události patří
+ * jinému agregátu (dohoda a její verze, {@see WritesOnOtherAggregate}), se hlídá podle toho agregátu, ať ho nástroj
+ * přečetl jakkoli.
  *
- * TODO(#1717): hlídá se jen změna samotného záznamu, ne změny navázaných záznamů: platba a její storno u faktury, termíny,
- * nabídky, doklady a náklady u zakázky. Vazba přes `job_id` dávala falešné značky (fotka, koncept faktury, platba označí
- * zakázku); správně by chtěla na typech události značku „mění navázaný záznam“. Nehlídají se ani akce, které na agregátu
- * událost nezapíšou.
+ * Navázaný záznam bez značky na typu události se nehlídá (termíny, nabídky a náklady u zakázky; vazba přes `job_id`
+ * naplošno dávala falešné značky), stejně jako akce, které na agregátu událost nezapíšou.
  *
  * Čte ve firmě z `CompanyContext::run()` volajícího (RLS logu).
  */
@@ -38,7 +45,7 @@ final class SnapshotVersions
      */
     public static function of(ToolOutcome $outcome): array
     {
-        $ids = [...array_map(fn (RecordAddress $address): string => $address->id, $outcome->touched), $outcome->waitingCardId];
+        $ids = [...array_map(fn (RecordAddress $address): string => self::aggregate($address)->id, $outcome->touched), $outcome->waitingCardId];
         if ($outcome->actionInvocationId !== null) {
             $ids = [...$ids, ...DB::table('domain_events')->where('causation_id', $outcome->actionInvocationId)->distinct()->pluck('aggregate_id')->all()];
         }
@@ -46,6 +53,16 @@ final class SnapshotVersions
         $latest = self::latest($ids);
 
         return array_combine($ids, array_map(fn (string $id): int => $latest[$id] ?? 0, $ids));
+    }
+
+    /** Agregát, na který se zapisují události záznamu `$address` ({@see RecordKinds::touchedBy()}); adresa mimo šuplík je jím sama. */
+    private static function aggregate(RecordAddress $address): RecordAddress
+    {
+        try {
+            return app(RecordKinds::class)->touchedBy($address);
+        } catch (Rejection) {
+            return $address;
+        }
     }
 
     /**
@@ -72,8 +89,9 @@ final class SnapshotVersions
     }
 
     /**
-     * Pořadí poslední události, která mění některý ze záznamů `$ids` (událost jeho vlastního agregátu mimo typy
-     * {@see LeavesRecordUnchanged}), u záznamů, které v logu nějakou mají. Jeden dotaz nad indexem `(company_id, aggregate_id, seq)`.
+     * Pořadí poslední události, která mění některý ze záznamů `$ids`, u záznamů, které v logu nějakou mají: událost jeho
+     * vlastního agregátu mimo typy {@see LeavesRecordUnchanged} (jeden dotaz nad indexem `(company_id, aggregate_id, seq)`)
+     * a událost, která ho mění jako navázaný záznam ({@see linked()}).
      *
      * @param  list<string>  $ids
      * @return array<string, int>
@@ -88,12 +106,38 @@ final class SnapshotVersions
             ->groupBy('aggregate_id')->selectRaw('aggregate_id, max(seq) as seq')->get();
 
         $latest = [];
-        foreach ($rows as $row) {
+        foreach ([...$rows->all(), ...self::linked($ids)] as $row) {
             if (is_string($row->aggregate_id) && is_numeric($row->seq)) {
-                $latest[$row->aggregate_id] = (int) $row->seq;
+                $latest[$row->aggregate_id] = max($latest[$row->aggregate_id] ?? 0, (int) $row->seq);
             }
         }
 
         return $latest;
+    }
+
+    /**
+     * Poslední události, které mění některý ze záznamů `$ids` jako navázaný záznam: typ {@see ChangesLinkedRecord} říká,
+     * které pole payloadu jeho ID nese. Jeden dotaz na pole; platby a storna podle dokladu čte částečný index
+     * `domain_events_payment_document`, ostatní pole index nad výrazem nemají.
+     *
+     * @param  list<string>  $ids
+     * @return list<stdClass> řádky `aggregate_id` (ID navázaného záznamu) a `seq`
+     */
+    private static function linked(array $ids): array
+    {
+        $types = [];
+        foreach (app(EventTypes::class)->all() as $type) {
+            foreach ($type instanceof ChangesLinkedRecord ? $type->linkedRecords() : [] as $field) {
+                $types[$field][] = $type->name();
+            }
+        }
+        $rows = [];
+        foreach ($types as $field => $names) {
+            $linked = 'payload->'.$field;
+            $rows = [...$rows, ...DB::table('domain_events')->where('company_id', CompanyContext::active())->whereIn('type', $names)->whereIn($linked, $ids)
+                ->groupBy($linked)->select($linked.' as aggregate_id')->selectRaw('max(seq) as seq')->get()->all()];
+        }
+
+        return $rows;
     }
 }

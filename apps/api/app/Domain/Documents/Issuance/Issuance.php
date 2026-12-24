@@ -107,7 +107,7 @@ final class Issuance
         ])->save();
 
         return [
-            ...$document->recorded($context, DocumentIssued::class, ['year' => $year, 'number' => $taken['number']]),
+            ...$document->recorded($context, DocumentIssued::class, ['year' => $year, 'number' => $taken['number'], 'original_document_id' => $document->original_document_id]),
             'year' => $year,
             'number' => $taken['number'],
             'seal_hash' => $sealHash,

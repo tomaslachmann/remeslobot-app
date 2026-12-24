@@ -125,11 +125,11 @@ function reachCard(mixed $test, ?string $turn = null, bool $requiresSignature = 
     return Proposals::id(Proposals::send($test->company, $raise));
 }
 
-/** Výsledek nástroje tahu `$turn`, který mluvil o čekající kartě `$card`: tatáž už čekala, tah ji nezakládal. */
-function reachSpokeOf(mixed $test, string $turn, string $card): void
+/** Výsledek nástroje tahu `$turn`, který mluvil o čekající kartě `$card`: tatáž už čekala, tah ji nezakládal; s `$raised` ji krok nese jako založenou. */
+function reachSpokeOf(mixed $test, string $turn, string $card, bool $raised = false): void
 {
     $record = CompanyContext::run($test->company->id, fn () => TurnRecord::query()->whereKey($turn)->firstOrFail()->turn());
-    app(ToolStepJournal::class)->recordResult($record, 99, 0, new ToolCall('call_same', 'record_payment', '{}'), (new ToolOutcome('Čeká.'))->waitingCard($card), 0);
+    app(ToolStepJournal::class)->recordResult($record, 99, 0, new ToolCall('call_same', 'record_payment', '{}'), (new ToolOutcome('Čeká.', proposalId: $raised ? $card : null))->waitingCard($card), 0);
 }
 
 /** @return list<array{0: list<string>|null, 1: string|null, 2: bool}> kroky s výsledkem `answer_card`: předložené karty, karta kroku, chyba */
@@ -353,6 +353,23 @@ it('karta, která vznikla z provedení karty vyřízené posledním tahem, je na
     expect($results[0])->toBe($follows ? [$results[0][0], false] : [CardInReach::notAsked(true), true])
         ->and(Proposals::load($this->company, $next)->status === ProposalStatus::Pending)->toBe(! $follows);
 })->with(['navazující karta' => [true], 'karta navazující na jinou kartu' => [false]]);
+
+it('karta z provedení karty, kterou poslední tah jen založil, předložená není: přišla po odpovědi a vedle čeká karta z téhož tahu (kolo 3 L1)', function () {
+    $this->travel(5)->seconds();
+    $turn = reachAskedElsewhere($this);
+    // Tah založil dvě karty; krok s výsledkem nese první jako svou (`proposal_id` = založil, ne vyřídil).
+    $first = reachCard($this, $turn);
+    $second = reachCard($this, $turn);
+    reachSpokeOf($this, $turn, $first, raised: true);
+    $this->travel(1)->seconds();
+    // Z první karty po odpovědi Báry vznikne navazující (po ťuknutí, bez tahu); druhá čeká dál.
+    $next = reachCard($this, follows: $first);
+
+    expect(reachTurn($this, 'Ano.', reachAnswer($next, 'Ano')))->toBe([[CardInReach::NOT_ALONE, true]])
+        ->and(Proposals::load($this->company, $next)->status)->toBe(ProposalStatus::Pending)
+        ->and(Proposals::load($this->company, $second)->status)->toBe(ProposalStatus::Pending)
+        ->and(TestCommand::$executed)->toBe([]);
+});
 
 it('vedle předložené karty se nepočítá karta, kterou nevidí, ani karta, která přišla až po jeho větě', function (string $beside) {
     $this->travel(5)->seconds();

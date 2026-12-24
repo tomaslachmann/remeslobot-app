@@ -149,7 +149,7 @@ final readonly class ToolOutcome
          * ({@see ToolMemory}) se neuloží, co z něj odešlo, nese záznam odpovědi v historii, stejně jako u nástroje na odpověď režimu.
          */
         public bool $partOfAnswer = false,
-        /** @var list<string> čekající karty, které výsledek řemeslníkovi předkládá vedle {@see $waitingCardId} ({@see about()}) */
+        /** @var list<string> čekající karty, které výsledek řemeslníkovi předkládá vedle {@see $waitingCardId}: chyba nad kartou ({@see about()}) nebo žádost o podpis karty, která dál čeká (`answer_card`) */
         public array $presentedCardIds = [],
     ) {}
 

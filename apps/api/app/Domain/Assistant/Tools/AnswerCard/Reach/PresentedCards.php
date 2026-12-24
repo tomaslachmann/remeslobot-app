@@ -22,8 +22,11 @@ use App\Domain\Proposals\Proposal;
  *   ani z odpovědi, kterou kontrola nahradila větou, se nepočítá, review #2336 kolo 2 S2),
  * - odmítnutí nad kartou ({@see ToolOutcome::about()}) bylo to poslední, co tah nástroji udělal: Bára po něm už nic
  *   nezařizovala a jen odpověděla, tedy se doptala (odmítnutí, po kterém tah zkusil cokoli dalšího, nepředkládá, kolo 1 S1),
+ * - výsledek žádosti o podpis nese kartu, která po ní dál čeká (`answer_card`, kolo 3 S1),
  * - karta vznikla z provedení karty (`proposals.follows_id`), kterou tah vyřídil (krok s `proposal_id`) nebo jejíž
- *   výsledek dostal jako vstup: „Zrušeno. Mám mu to napsat?“ (kolo 2 S3).
+ *   výsledek dostal jako vstup: „Zrušeno. Mám mu to napsat?“ (kolo 2 S3). Jen když už byla, když Bára odpovídala: krok
+ *   s `proposal_id` má i karta, kterou tah jen založil, a co z ní vznikne až po odpovědi, předložené není (patří mezi
+ *   karty, které přišly po odpovědi, kolo 3 L1).
  *
  * Odpověď bez tahu (zpráva od systému) nepředkládá nic. Čte v rozhovoru a firmě z kontextu volajícího.
  */
@@ -50,7 +53,7 @@ final readonly class PresentedCards
             }
         }
         $raised = Proposal::query()->where('turn_id', $reply->turn_id)->pluck('id')->all();
-        $following = $settled === [] ? [] : Proposal::query()->whereIn('follows_id', $settled)->pluck('id')->all();
+        $following = $settled === [] ? [] : Proposal::query()->whereIn('follows_id', $settled)->where('created_at', '<=', $reply->created_at->format('Y-m-d H:i:s.uP'))->pluck('id')->all();
 
         return array_values(array_unique(array_map(strtolower(...), array_filter([...$ids, ...$raised, ...$following], is_string(...)))));
     }

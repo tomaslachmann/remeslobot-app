@@ -201,7 +201,8 @@ final readonly class AnswerCardTool implements TurnTool
             // Klíč jednoho volání nejde použít pro jinou akci, ani po odmítnutí: žádost má odvozený.
             $result = $this->actions->run($run->actor(), new RequestSignature($card->id, trim($said)), $run->idempotencyKey.':signature');
 
-            return $result->ok() ? new ToolOutcome(self::SIGNATURE_REQUESTED, actionInvocationId: $result->invocationId, proposalId: $card->id) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result))->about($card->id);
+            // Karta po žádosti dál čeká a Bára o ní právě mluví: zůstává na řadě ({@see CardInReach}, review #2336 kolo 3 S1).
+            return $result->ok() ? new ToolOutcome(self::SIGNATURE_REQUESTED, actionInvocationId: $result->invocationId, proposalId: $card->id, presentedCardIds: [$card->id]) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result))->about($card->id);
         }
 
         return $result->ok() ? $this->answered($run, $result, $card, $choice) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result))->about($card->id);

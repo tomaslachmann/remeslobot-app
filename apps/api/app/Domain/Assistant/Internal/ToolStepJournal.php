@@ -41,7 +41,7 @@ final readonly class ToolStepJournal
             ...$this->call($replySeq, $index, $call),
             'action_invocation_id' => $outcome->actionInvocationId,
             'proposal_id' => $outcome->proposalId,
-            // Čekající karty, o kterých výsledek s řemeslníkem mluví: založená, tatáž už čekala, odmítnutí nad ní, otázka na ně.
+            // Čekající karty, o kterých výsledek s řemeslníkem mluví: založená, tatáž už čekala, odmítnutí nad ní, žádost o její podpis.
             'presented_proposal_ids' => $presented === [] ? null : $presented,
             'pending_question' => $outcome->pendingQuestion,
             'reached_tradesman' => $outcome->reachedTradesman,

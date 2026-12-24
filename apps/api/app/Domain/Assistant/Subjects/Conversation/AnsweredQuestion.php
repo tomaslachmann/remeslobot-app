@@ -20,7 +20,7 @@ use Carbon\CarbonImmutable;
  */
 final readonly class AnsweredQuestion
 {
-    /** Druh záznamu, kterým Bára v rozhovoru odpovídá (i poznámka Hlídače). */
+    /** Druh záznamu, kterým Bára v rozhovoru odpovídá (i poznámka Hlídače a zprávy od systému: útrata, předplatné, rozhodnutí kolegy). */
     private const string REPLY = TextAssistantKind::NAME;
 
     public function __construct(private EntryKinds $kinds) {}

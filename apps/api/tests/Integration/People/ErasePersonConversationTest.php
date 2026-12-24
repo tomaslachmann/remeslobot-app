@@ -10,6 +10,8 @@ use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\CostOrigin;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Files\Files;
@@ -301,12 +303,18 @@ it('fotka poslaná v tahu o vymazaném zmizí i ze souborů a z úložiště; fo
     TradesmanTurns::run($scene);
     Turns::drainEvents();
     app(Files::class)->attach(Actor::system($scene->company->id), (string) Rooms::sms($scene->company, '+420777000222', 'Chci plot.')->messageId, $sent);
-    $files = fn (): array => DB::connection(Connections::OWNER)->table('files')->where('company_id', $scene->company->id)->whereIn('id', [$kept, $gone, $sent])->orderBy('id')->pluck('id')->all();
-    expect($files())->toBe([$kept, $gone, $sent]);
+    // Čtvrtá je účtenka, kterou Bára v tahu o vymazaném zapsala jako náklad k zakázce souseda: doklad zůstává.
+    $receipt = $photo('hornbach', 'Účtenka, a co Horáková?');
+    FakeModel::swap([Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$scene->jobId}"]), Reply::withText('Účtenku jsem zapsala.')]);
+    TradesmanTurns::run($scene);
+    Turns::drainEvents();
+    expect(CompanyActions::run($scene->company, new RecordCost(CostOrigin::ReceiptPhoto, $receipt, $scene->otherCustomer()->jobId, 'Hornbach', '2026-11-02', 50000, 'CZK', null, []), actor: $scene->tradesman())->ok())->toBeTrue();
+    $files = fn (): array => DB::connection(Connections::OWNER)->table('files')->where('company_id', $scene->company->id)->whereIn('id', [$kept, $gone, $sent, $receipt])->orderBy('id')->pluck('id')->all();
+    expect($files())->toBe([$kept, $gone, $sent, $receipt]);
 
     eraseFromTalk($scene);
 
-    expect($files())->toBe([$kept, $sent])
+    expect($files())->toBe([$kept, $sent, $receipt])
         ->and(talkTexts($scene))->toBe(['Účtenku mám.'])
         ->and(array_column(array_filter(talk($scene->company, $scene->workerId), fn (array $entry) => $entry['kind'] === 'file_user'), 'body'))->toHaveCount(1);
     Queue::assertPushed(DeleteErasedContent::class, 1);

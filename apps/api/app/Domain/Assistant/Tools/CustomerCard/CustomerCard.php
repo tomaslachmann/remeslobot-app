@@ -171,10 +171,9 @@ final readonly class CustomerCard
     /** Karta s vlastním textem, kterou toto volání už založilo (obnovený tah), nebo `null`. */
     public function replayedOwnText(ToolRun $run, CustomerWriting $writing): ?ToolOutcome
     {
-        $decided = app(CardByAgreement::class)->resumed($run);
-        $raised = $decided !== null ? null : $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
 
-        return $raised === null ? $decided : $this->raised($run->turn->companyId, $raised, $writing->pending($run, null), self::NOT_PENDING);
+        return $raised === null ? null : app(CardByAgreement::class)->resumed($run) ?? $this->raised($run->turn->companyId, $raised, $writing->pending($run, null), self::NOT_PENDING);
     }
 
     /**

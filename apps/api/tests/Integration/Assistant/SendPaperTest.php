@@ -11,9 +11,11 @@ use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
+use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
+use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
@@ -64,6 +66,8 @@ use Tests\Support\Rules;
  * | dohoda „sama“ zpátky na „zeptej se“ | zase karta |
  * | dohoda „sama“, ale zprávy „zeptej se“ / PDF ještě není hotové | karta čeká na řemeslníka |
  * | dokument se po vzniku karty upraví / zahodí / zakázka dostane jiného zákazníka / PDF ještě není | po schválení nic neodejde, karta skončí „neprovedeno“ s důvodem |
+ * | po schválení zprávu odmítne hranice odchozích zpráv | nic neodejde, nezůstane ani odkaz do portálu a zákazníka zakázky jde dál změnit |
+ * | znovu poslat nedoručenou zprávu (`resend`) a k ní dokument | odmítnuto s důvodem, dokument se tiše neztratí |
  * | dokument jiného zákazníka, neexistující, s PDF, které se nepovedlo | odmítnuto s důvodem, karta nevznikne |
  * | zakázka po napsání dokumentu přešla na jiného zákazníka a dokument má jít tomu novému | odmítnuto s důvodem, i na kartě; dokument je psaný pro původního |
  * | podepsaný dokument vymazaného zákazníka (#297) | jako neexistující, karta nevznikne |
@@ -113,17 +117,24 @@ function sendPaperAgrees(object $test, string $area, string $level, ?string $sup
     return Rules::id(Rules::agree($test->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => $area], supersedes: $supersedes));
 }
 
-/** @return array<string, mixed> */
-function sendPaperInput(string $paper, string $name = 'Jana Nováková'): array
+/**
+ * @param  array<string, mixed>  $more
+ * @return array<string, mixed>
+ */
+function sendPaperInput(string $paper, string $name = 'Jana Nováková', array $more = []): array
 {
-    return ['name' => $name, 'text' => SEND_PAPER_TEXT, 'topic' => 'messages', PaperAttachment::FIELD => $paper];
+    return [...$more, 'name' => $name, 'text' => SEND_PAPER_TEXT, 'topic' => 'messages', PaperAttachment::FIELD => $paper];
 }
 
-/** Řemeslník řekne „pošli to“ a Bára zavolá nástroj; vrátí výsledek nástroje bez věty o čekajícím kroku. */
-function sendPaperTurn(object $test, string $paper, string $name = 'Jana Nováková'): string
+/**
+ * Řemeslník řekne „pošli to“ a Bára zavolá nástroj; vrátí výsledek nástroje bez věty o čekajícím kroku.
+ *
+ * @param  array<string, mixed>  $more  další pole volání
+ */
+function sendPaperTurn(object $test, string $paper, string $name = 'Jana Nováková', array $more = []): string
 {
     $model = TradesmanTurns::ask($test->scene, "Pošli ten záruční list: {$name}.", [
-        fn (): Reply => Reply::withToolCall(WriteCustomerTool::NAME, sendPaperInput($paper, $name), id: 'call_paper'),
+        fn (): Reply => Reply::withToolCall(WriteCustomerTool::NAME, sendPaperInput($paper, $name, $more), id: 'call_paper'),
         TradesmanTurns::checkPassesOr(Reply::withText('Hotovo.')), Reply::withText('Hotovo.'),
     ]);
     WriteCustomerScene::drain();
@@ -248,6 +259,32 @@ it('co se po vzniku karty změnilo, zákazníkovi neodejde: karta skončí nepro
     'jiný zákazník zakázky' => ['customer', 'Dokument teď patří jinému zákazníkovi, tak nic neodešlo.'],
     'PDF není hotové' => ['not_rendered', 'PDF dokumentu ještě není hotové, tak zákazníkovi nic neodešlo.'],
 ]);
+
+it('odmítnutá zpráva nenechá platný odkaz do portálu ani nezablokuje změnu zákazníka zakázky', function () {
+    $paper = ($this->paper)();
+    $version = CompanyContext::run($this->company->id, fn () => Paper::query()->findOrFail($paper)->latestVersion()->id);
+    // Zákaznice e-mail nemá, takže hranice zprávu po schválení odmítne (`unreachable_channel`).
+    $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Posílám dokument. '.PortalMessageLink::PLACEHOLDER, ...(new AttachedPaper($paper, $version))->reply()], null, OwnTextReply::NAME, 'email');
+    $card = Proposals::approval($this->company, $this->novakova['room'], ['type' => $command->name, 'input' => $command->input]);
+
+    expect(sendPaperApprove($this, Proposals::load($this->company, $card))->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([])
+        ->and(CompanyContext::run($this->company->id, fn () => PortalLink::query()->where('job_id', $this->job)->count()))->toBe(0);
+
+    $other = People::create($this->company, 'Petr Dvořák', '+420602555999');
+    $moved = CompanyActions::run($this->company, new ChangeJobCustomer($this->job, $other, Jobs::load($this->company, $this->job)->version), actor: $this->scene->tradesman());
+    expect($moved->ok())->toBeTrue((string) $moved->reason);
+});
+
+it('nedoručenou zprávu nejde znovu poslat s dokumentem: Bára dostane důvod', function () {
+    Rules::messagesDefault($this->company);
+    $undelivered = '0193a0b4-0000-7000-8000-000000000001';
+    BlindFake::knows($undelivered, 'zpráva, která nedošla');
+
+    expect(sendPaperTurn($this, ($this->paper)(), more: ['resend' => $undelivered, 'channel' => 'sms']))->toStartWith(UndeliveredResend::WITH_PAPER)
+        ->and(sendPaperCards($this))->toBe([])
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
+});
 
 it('dokument, který poslat nejde, kartu nezaloží a Bára dostane důvod', function (string $case, string $reason) {
     Rules::messagesDefault($this->company);

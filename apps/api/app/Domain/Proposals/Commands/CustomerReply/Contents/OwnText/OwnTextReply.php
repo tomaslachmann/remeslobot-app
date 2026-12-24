@@ -86,7 +86,7 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         if ($paper === null) {
             return $reply;
         }
-        $customer = RoomCustomer::of($command->subject->id) ?? throw new Rejection('no_customer', 'Místnost nemá zákazníka, tak dokument neodešel.');
+        $customer = RoomCustomer::of($command->subject->id) ?? throw new Rejection('no_customer', 'Zákazník už tu není, tak dokument neodešel.');
         $link = app(PortalLinks::class)->issueLinked(Actor::onBehalfOfTradesman($command->companyId, $command->approvedBy), $paper->jobId(), $customer, "{$command->idempotencyKey}:paper-link");
 
         return [...$reply, 'link' => ['kind' => PortalMessageLink::NAME, 'ref' => $link]];

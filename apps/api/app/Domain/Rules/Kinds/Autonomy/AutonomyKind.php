@@ -153,10 +153,12 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
      */
     public function defaults(): array
     {
+        $levels = ['appointments' => self::DO_AND_TELL, 'invoice_facts' => self::DO_AND_TELL, self::OWN_TEXTS => self::DO_AND_TELL, 'papers' => self::ASK];
+
         return array_map(
             fn (string $area, string $level) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => $level, 'area' => $area]],
-            ['appointments', 'invoice_facts', self::OWN_TEXTS, 'papers'],
-            [self::DO_AND_TELL, self::DO_AND_TELL, self::DO_AND_TELL, self::ASK],
+            array_keys($levels),
+            $levels,
         );
     }
 

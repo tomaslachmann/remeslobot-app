@@ -2,8 +2,10 @@
 
 use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
+use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Actions\EditPaper;
@@ -41,6 +43,7 @@ use Tests\Support\Proposals;
  * | po odeslání upravený | zákazník vidí odeslanou verzi; po novém odeslání jen tu novou |
  * | po odeslání zahozený | z portálu zmizí |
  * | dokument jiné zakázky téhož zákazníka, dokument bez zakázky | odkaz zakázky ho neukáže; dokument bez zakázky ukáže odkaz na člověka |
+ * | zakázka po odeslání přešla na jiného zákazníka | nový zákazník na odkazu téže zakázky dokument předchozího nevidí ani nestáhne |
  * | odkaz jiného zákazníka | dokument neukáže ani jeho PDF nedá; neplatný odkaz je 404 |
  */
 
@@ -142,6 +145,25 @@ it('zahozený dokument z portálu zmizí', function () {
     ($this->run)(new DiscardPaper($id, 1));
 
     ($this->page)(($this->link)($this->job))->assertDontSee('Záruční list');
+});
+
+it('nový zákazník převedené zakázky dokument předchozího nevidí ani nestáhne', function () {
+    $id = ($this->paper)($this->job);
+    ($this->send)($id);
+    ($this->page)(($this->link)($this->job))->assertSee('Záruční list');
+
+    // Zakázku jde převést, až když dosavadní zákaznice nemá platný odkaz.
+    $links = CompanyContext::run($this->company->id, fn () => PortalLink::query()->where('job_id', $this->job)->whereNull('revoked_at')->pluck('id')->all());
+    foreach ($links as $link) {
+        expect(app(PortalLinks::class)->revoke($this->scene->tradesman(), $link)->ok())->toBeTrue();
+    }
+    // Nový zákazník má vlastní místnost, takže ho dělí jen místnost zprávy, ne chybějící rozhovor.
+    ['person' => $dvorak] = WriteCustomerScene::introduced($this->scene, 'Petr Dvořák', '+420602555999');
+    ($this->run)(new ChangeJobCustomer($this->job, $dvorak, Jobs::load($this->company, $this->job)->version));
+
+    $link = ($this->link)($this->job, $dvorak);
+    ($this->page)($link)->assertDontSee('Dokumenty')->assertDontSee('Záruční list');
+    ($this->noPdf)($link, ($this->version)($id));
 });
 
 it('odkaz ukáže jen svoje dokumenty: zakázka své, člověk ty bez zakázky, cizí odkaz žádný', function () {

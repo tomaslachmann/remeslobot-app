@@ -2,15 +2,17 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
-use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedActions;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContents;
 use App\Domain\Proposals\Commands\DecisionWords;
@@ -38,6 +40,8 @@ use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Json\JsonObjects;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Odpověď zákazníkovi ke schválení (návrh §1.4, §2.4): po souhlasu ji exekutor předá odchozí
@@ -171,13 +175,9 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $turnId = Proposal::query()->find($command->proposalId)?->turn_id;
         $origin = $this->replyRoute->origin($input, $turnId) ?? InitiatedBy::Assistant;
         $delivery = $content->delivery($command, $input['reply']);
-        $reply = GrantedActions::released($command);
-        if ($reply instanceof Result) {
-            return $reply;
-        }
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
 
-        return $this->outbox->send(
+        $send = fn (array $reply): Result => $this->outbox->send(
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $reply, $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
@@ -188,6 +188,36 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             reachableOnly: $via !== null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
         );
+
+        return $content instanceof GrantedContent && $content->grantedActions($input['reply']) !== []
+            ? $this->sendGranted($content, $command, $input['reply'], $send)
+            : $send($input['reply']);
+    }
+
+    /**
+     * Zpráva, před kterou příkaz za řemeslníka, který kartu schválil, provede akce obsahu (dokument #2288). Všechno je
+     * v jednom uloženém bodě: odmítne-li zprávu akce nebo hranice odchozích zpráv, vrátí se i vydaný odkaz do portálu,
+     * jinak by platil, i když nic neodešlo (stejné pravidlo má {@see PortalMessages}).
+     *
+     * @param  array<string, mixed>  $reply  ověřená odpověď
+     * @param  Closure(array<string, mixed>): Result  $send
+     */
+    private function sendGranted(GrantedContent $content, ApprovedCommand $command, array $reply, Closure $send): Result
+    {
+        $passed = fn (Result $result): Result => $result->ok() ? $result
+            : throw new Rejection($result->rejectionCode($result->outcome->value), $result->reason ?? 'Zpráva neodešla.', $result->data);
+
+        try {
+            return DB::transaction(function () use ($content, $command, $reply, $send, $passed): Result {
+                foreach ($content->grantedActions($reply) as $at => $action) {
+                    $passed(app(Actions::class)->run(Actor::onBehalfOfTradesman($command->companyId, $command->approvedBy), $action, "{$command->idempotencyKey}:granted:{$at}"));
+                }
+
+                return $passed($send($content->released($command, $reply)));
+            });
+        } catch (Rejection $rejection) {
+            return Result::rejected($rejection);
+        }
     }
 
     /**
@@ -265,7 +295,10 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
     /** O kartě smí rozhodnout dohoda, jen když obsah před zprávou provede akci (dokument #2288). */
     public function grantedActions(array $input): array
     {
-        return GrantedActions::of($input);
+        /** @var array{reply: array<string, mixed>} $input ověřený vstup */
+        $content = self::content($input);
+
+        return $content instanceof GrantedContent ? $content->grantedActions($input['reply']) : [];
     }
 
     /** „Příště se neptat“ říká obsah odpovědi (#488). */

@@ -41,11 +41,24 @@ final readonly class PaperAttachment
 
     private function __construct(private Paper $paper, private PaperVersion $version, private bool $ready) {}
 
+    /** Chce volání poslat dokument? */
+    public static function requested(ToolCall $call): bool
+    {
+        return self::given($call) !== null;
+    }
+
+    private static function given(ToolCall $call): ?string
+    {
+        $given = $call->input[self::FIELD] ?? null;
+
+        return is_string($given) && trim($given) !== '' ? $given : null;
+    }
+
     /** Dokument z volání pro příjemce `$personId`; `null` bez dokumentu, jinak proč ho poslat nejde. Čte ve firmě tahu. */
     public static function of(ToolCall $call, CustomerWriting $writing, ?string $personId): self|ToolOutcome|null
     {
-        $given = $call->input[self::FIELD] ?? null;
-        if (! is_string($given) || trim($given) === '') {
+        $given = self::given($call);
+        if ($given === null) {
             return null;
         }
         if (! array_key_exists(self::FIELD, $writing->fields())) {

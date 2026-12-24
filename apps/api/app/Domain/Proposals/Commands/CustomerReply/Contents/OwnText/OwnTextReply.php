@@ -3,6 +3,8 @@
 namespace App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText;
 
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\Rejection;
+use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
 use App\Domain\Proposals\Commands\OffersAutonomy;
@@ -11,7 +13,6 @@ use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
-use App\Domain\Rooms\Outbound\TemplateAreas\Papers\PapersArea;
 
 /**
  * Vlastní text Báry ke schválení (`write_customer`, když dohoda říká „zeptej se“, z rozhovoru s řemeslníkem #2072 i ze zamyšlení #1281): `text` je
@@ -52,7 +53,11 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         AttachedPaper::in($reply);
     }
 
-    /** Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru. */
+    /**
+     * Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru.
+     *
+     * @throws Rejection
+     */
     public function refusal(ApprovedCommand $command, array $reply, ?string $replyTo): ?string
     {
         $topic = is_string($reply['topic'] ?? null) ? $reply['topic'] : null;
@@ -66,7 +71,11 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         )->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 
-    /** Dohoda smí pustit jen text s dokumentem; samotný text ke schválení čeká vždy na řemeslníka. */
+    /**
+     * Dohoda smí pustit jen text s dokumentem; samotný text ke schválení čeká vždy na řemeslníka.
+     *
+     * @throws Rejection
+     */
     public function grantedActions(array $reply): array
     {
         $paper = AttachedPaper::in($reply);
@@ -83,12 +92,14 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
     /**
      * S dohodou o zprávách by Bára vlastní text poslala bez karty, ledaže se má ptát v jeho tématu (#488). Šablony ji nemají:
      * dohoda je nepouští (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“).
+     *
+     * @throws Rejection
      */
     public function offeredAutonomy(array $input): array
     {
         $paper = AttachedPaper::in($input);
         if ($paper !== null) {
-            return ['area' => PapersArea::NAME, 'topic' => null, 'action' => $paper->release()];
+            return ['area' => 'papers', 'topic' => null, 'action' => $paper->release()];
         }
 
         return ['area' => 'messages', 'topic' => is_string($input['topic'] ?? null) ? $input['topic'] : null, 'action' => null];

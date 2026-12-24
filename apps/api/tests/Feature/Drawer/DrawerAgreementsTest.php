@@ -65,7 +65,7 @@ it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti fakt
         ['area' => 'messages', 'level' => 'do_and_tell', 'allows' => true],
         // Podklady pro účetní výchozí dohodu nemají (#1626).
         ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
-,
+        ['area' => 'papers', 'level' => 'ask', 'allows' => false],
     ])
         // Výchozí dohody o samostatnosti ukazuje jen přehled, v pravidlech se neopakují. Dohoda o odpovědích zákazníkům (#1446) v nich je.
         ->and($agreements->json('rules.*.sentence'))->toBe(['Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.'])

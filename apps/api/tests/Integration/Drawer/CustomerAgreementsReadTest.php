@@ -74,7 +74,7 @@ it('člověk s dohodou jen pro něj: `autonomy` ukazuje jeho úroveň s `only_fo
         ['area' => 'invoice_facts', 'level' => 'ask', 'allows' => false],
         ['area' => 'messages', 'level' => 'ask', 'allows' => false, 'only_for' => $label],
         ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
-,
+        ['area' => 'papers', 'level' => 'ask', 'allows' => false],
     ])->and($mine)->not->toHaveKey('agreements')->not->toHaveKey('agreements_beyond_company')
         ->and(customerRead($scene, "people/{$other->customerId}")['autonomy'])->toBe([
             ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
@@ -82,7 +82,7 @@ it('člověk s dohodou jen pro něj: `autonomy` ukazuje jeho úroveň s `only_fo
             ['area' => 'invoice_facts', 'level' => 'ask', 'allows' => false],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
             ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
-,
+            ['area' => 'papers', 'level' => 'ask', 'allows' => false],
         ]);
 });
 

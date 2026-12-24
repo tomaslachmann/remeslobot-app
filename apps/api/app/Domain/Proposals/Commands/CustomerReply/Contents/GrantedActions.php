@@ -28,7 +28,7 @@ final class GrantedActions
     public static function refused(ApprovedCommand $command): ?Result
     {
         foreach (self::of($command->input) as $at => $action) {
-            $done = app(Actions::class)->run(Actor::tradesman($command->companyId, $command->approvedBy), $action, "{$command->idempotencyKey}:granted:{$at}");
+            $done = app(Actions::class)->run(Actor::onBehalfOfTradesman($command->companyId, $command->approvedBy), $action, "{$command->idempotencyKey}:granted:{$at}");
             if (! $done->ok()) {
                 return $done;
             }

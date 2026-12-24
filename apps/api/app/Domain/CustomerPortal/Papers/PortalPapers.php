@@ -14,7 +14,7 @@ use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
 use App\Domain\Papers\PaperVersion;
 use App\Domain\Papers\Pdf\PaperRenders;
-use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\AttachedPaper;
+use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
@@ -27,6 +27,8 @@ use App\Support\Tenancy\CompanyContext;
  * dokument, pozdější úpravu ani zprávu, která neodešla nebo ještě čeká, ne. Odkaz zakázky ukáže její dokumenty, odkaz na
  * člověka jeho dokumenty bez zakázky. Počítají se jen zprávy z místnosti dnešního zákazníka odkazu: po změně zákazníka
  * zakázky ten nový neuvidí, co dostal předchozí. Zahozený dokument z portálu zmizí.
+ *
+ * TODO(#2288): export odeslaných dokumentů (PDF a tabulka záznamů) jako další část exportu dat firmy.
  *
  * Identifikátorem PDF je ID verze jako u nabídky; cizí a neodeslané ID dá totéž co PDF, které ještě není.
  */
@@ -69,12 +71,12 @@ final readonly class PortalPapers implements PortalPdf
         foreach ($messages as $message) {
             foreach ($message->claims ?? [] as $claim) {
                 if (($claim['kind'] ?? null) === AttachedPaper::CLAIM && in_array($claim['paper_id'] ?? null, $papers, true)) {
-                    $latest[$claim['paper_id']] ??= $claim['version_id'] ?? null;
+                    $latest[$claim['paper_id']] ??= is_string($claim['version_id'] ?? null) ? $claim['version_id'] : '';
                 }
             }
         }
-        $versions = PaperVersion::query()->whereKey(array_values($latest))->get()->keyBy('id');
+        $versions = PaperVersion::query()->whereKey(array_values(array_filter($latest)))->get()->keyBy('id');
 
-        return array_values(array_filter(array_map(fn (mixed $id): ?PaperVersion => $versions->get($id), $latest)));
+        return array_values(array_filter(array_map(fn (string $id): ?PaperVersion => $versions->get($id), $latest)));
     }
 }

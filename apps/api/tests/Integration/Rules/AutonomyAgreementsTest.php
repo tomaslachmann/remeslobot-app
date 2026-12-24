@@ -238,7 +238,7 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
             ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
             ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
-,
+            ['area' => 'papers', 'level' => 'ask', 'allows' => false],
         ])->and($overview(Rules::customer($this->scene->customerId)))->toBe(array_map(fn (string $area): array => [
             'area' => $area,
             'level' => 'ask',

@@ -52,6 +52,7 @@ use Tests\Support\Rules;
  * |---|---|
  * | „Pošli to Novákové“, bez dohody o dokumentech / „zeptej se“ | karta „Poslat dokument „…“?“ s textem a odkazem, nic neodešlo; po schválení odejde a zákazník dokument otevře v portálu |
  * | dohoda „sama“ | odejde bez čekání, tah dostane výsledek |
+ * | schválení karty s „příště se neptat“ | další dokument odejde sám |
  * | dohoda „sama“ zpátky na „zeptej se“ | zase karta |
  * | dohoda „sama“, ale zprávy „zeptej se“ / PDF ještě není hotové | karta čeká na řemeslníka |
  * | dokument se po vzniku karty upraví / zahodí / zakázka dostane jiného zákazníka / PDF ještě není | po schválení nic neodejde, karta skončí „neprovedeno“ s důvodem |
@@ -179,6 +180,22 @@ it('s dohodou „sama“ dokument odejde bez čekání na řemeslníka, po návr
     sendPaperAgrees($this, 'papers', 'ask', $agreement);
     expect(sendPaperTurn($this, $paper))->toStartWith(CustomerCard::PENDING)
         ->and(WriteCustomerScene::sent($this->scene))->toHaveCount(1);
+});
+
+it('karta s dokumentem nabízí „příště se neptat“: řemeslník ji schválí i s povolením a další dokument odejde sám', function () {
+    Rules::messagesDefault($this->company);
+    sendPaperAgrees($this, 'papers', 'ask');
+    $paper = ($this->paper)();
+    sendPaperTurn($this, $paper);
+    $this->travel(1)->minutes();
+
+    $allowed = Proposals::answer($this->company, $this->scene->workerId, sendPaperCards($this)[0]->id, ['decision' => 'approve', 'allow' => ['area' => 'papers', 'for' => 'everyone']]);
+    WriteCustomerScene::drain();
+    $this->travel(1)->minutes();
+
+    expect($allowed->ok())->toBeTrue((string) $allowed->reason)
+        ->and(sendPaperTurn($this, $paper))->toStartWith(CardByAgreement::REPORTED)
+        ->and(WriteCustomerScene::sent($this->scene))->toHaveCount(2);
 });
 
 it('dohoda o dokumentech kartu nevyřídí, když se Bára má ptát na zprávy nebo PDF ještě není hotové', function (bool $asksMessages) {

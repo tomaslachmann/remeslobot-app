@@ -14,7 +14,7 @@ use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
 use App\Domain\Papers\PaperVersion;
 use App\Domain\Papers\Pdf\PaperRenders;
-use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\AttachedPaper;
+use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 
 /**

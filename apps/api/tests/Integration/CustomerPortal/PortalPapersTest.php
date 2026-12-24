@@ -10,7 +10,7 @@ use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Pdf\RenderPaperPdf;
-use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\AttachedPaper;
+use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;

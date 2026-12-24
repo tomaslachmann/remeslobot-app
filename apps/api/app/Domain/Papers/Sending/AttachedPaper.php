@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText;
+namespace App\Domain\Papers\Sending;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;

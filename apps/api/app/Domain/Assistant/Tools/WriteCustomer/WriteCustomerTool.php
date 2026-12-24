@@ -218,11 +218,11 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         ['room_id' => $room, 'person_id' => $person] = $message['target'];
         // Kontaktní osobě v místnosti zákazníka (#137) zpráva odpovídá na její vstup, ten určí příjemce.
         $replyTo = CompanyContext::run($run->turn->companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $person));
-
         $paper = CompanyContext::run($run->turn->companyId, fn (): PaperAttachment|ToolOutcome|null => PaperAttachment::of($call, $writing, $person));
         if ($paper instanceof ToolOutcome) {
             return $paper;
         }
+
         return $message['approval'] || $paper !== null
             ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing, $paper, byAgreement: ! $message['approval'] && $paper->ready())
             : new ToolOutcome(

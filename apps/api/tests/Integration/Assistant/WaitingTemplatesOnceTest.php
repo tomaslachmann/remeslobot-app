@@ -404,15 +404,15 @@ it('šablona i karta předání čekají v místnosti sloučené s místností z
     $person = People::create($company, 'Jana', WAITING_ONCE_PHONE);
     $hidden = (string) Rooms::receive($company, new IncomingMessage('sms', 'test', 'hidden', 'Dáte mi slevu?', conversationKey: 'hidden'))->roomId;
     Proposals::question($company, $hidden);
-    $room = (string) CompanyActions::run($company, new AssignRoom($hidden, $person))->data['room_id'];
-    // Šablonu předání zákazník má a karta k ní čeká, obojí ve zdrojové místnosti: přiřazení zprávy přesune, takže
-    // šablona tam zůstane jen zapsaná po něm. Sloučení tedy musí brát odchozí zprávy i karty.
+    // Šablonu předání zákazník má a karta k ní čeká, obojí ve zdrojové místnosti: přiřazení zprávu přesune do místnosti
+    // zákazníka (po přiřazení už do zdrojové nic odchozího nevznikne), karta zůstane na zdrojové.
     app(Actions::class)->run(Actor::assistant($company->id), new WriteOutbound($hidden, 'sms', ReplyTurns::HANDOFF_TEXT, InitiatedBy::Handoff->value, template: HandoffTemplate::NAME), 'test:outbound:hidden');
+    $room = (string) CompanyActions::run($company, new AssignRoom($hidden, $person))->data['room_id'];
     Rooms::sms($company, WAITING_ONCE_PHONE, 'Tak co ta sleva?');
     FakeModel::swap([waitingOnceHandoff('call_again')]);
 
     Turns::run($company, $room);
 
-    expect(waitingOnceTemplates($company, $room))->toBe([])
+    expect(waitingOnceTemplates($company, $room))->toBe([HandoffTemplate::NAME])
         ->and(Turns::handoffs($company))->toHaveCount(1);
 });

@@ -36,6 +36,12 @@ final readonly class WordFormat implements PaperFormat
         return self::NAME;
     }
 
+    /** TODO(#2287): o Word zatím nejde požádat, selhání se jen zapíše; s vyžádáním Wordu přibude oznámení. */
+    public function failureText(): ?string
+    {
+        return null;
+    }
+
     public function render(PdfSource $source): array
     {
         if (array_sum(array_map(strlen(...), $source->attachments)) > self::MAX_BYTES) {

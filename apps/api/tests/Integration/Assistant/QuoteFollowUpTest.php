@@ -168,7 +168,7 @@ function followUpAgreements(Company $company, array $changes = []): void
 {
     $ids = [];
     foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
-        $ids[(string) $agreement->params['area']] = Rules::id(CompanyActions::run($company, $agreement, actor: Rules::tradesman($company)));
+        $ids[(string) ($agreement->params['area'] ?? $agreement->kind)] = Rules::id(CompanyActions::run($company, $agreement, actor: Rules::tradesman($company)));
     }
     // Změna až po zápisu výchozí dohody: verze, která v tutéž chvíli vznikla i skončila, neprojde.
     Outbound::at('2026-11-23 10:01');

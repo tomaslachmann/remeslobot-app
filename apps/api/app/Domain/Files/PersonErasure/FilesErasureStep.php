@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  * V transakci zmizí vazba a obsah přejde do výmazu. Z úložiště ho smaže až po potvrzení {@see DeleteErasedContent};
  * vrácený výmaz se tak obsahu nedotkne a co job nestihne, dokončí obnova (`files:recover`).
  *
- * Běží po krocích místností, protokolů a nákladů ({@see FilesErasureServiceProvider}). Obsahy zamyká v pořadí podle ID.
+ * Běží po krocích místností, protokolů, dokumentů a nákladů ({@see FilesErasureServiceProvider}). Obsahy zamyká v pořadí podle ID.
  */
 final readonly class FilesErasureStep implements ErasureStep
 {

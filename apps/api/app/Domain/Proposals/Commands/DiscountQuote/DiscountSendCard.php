@@ -64,7 +64,7 @@ final readonly class DiscountSendCard
                 throw new Rejection($withdrawn->rejectionCode('rejected'), self::SETTLED);
             }
         }
-        self::assertOk($proposals->raise($bara, new RaiseProposal(ApprovalType::NAME, $subject->type, $subject->id, ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input]], $key)));
+        self::assertOk($proposals->raise($bara, new RaiseProposal(ApprovalType::NAME, $subject->type, $subject->id, ['command' => ['type' => SendQuoteCommand::NAME, 'input' => $input]], $key, followsId: $command->proposalId)));
     }
 
     /** @throws Rejection když kartu k odeslání nejde založit; za větou důvod odmítnutí */

@@ -109,6 +109,7 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
             $command->subject->id,
             ApprovalPayload::of($draft['question'], TemplateReply::command($draft['text'], $draft['template'], $draft['ids'])),
             "{$command->idempotencyKey}:reminder",
+            followsId: $command->proposalId,
         ));
         if (! $raised->ok()) {
             throw new Rejection($raised->rejectionCode('rejected'), (string) $raised->reason);

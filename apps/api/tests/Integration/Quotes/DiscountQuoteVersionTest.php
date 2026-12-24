@@ -134,6 +134,8 @@ it('ťuknutí na volbu se slevou: nová verze se sníženou cenou položky a kar
         ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Answered)
         ->and($send->subject_type)->toBe('conversation')
         ->and($send->subject_id)->toBe($this->tradesman)
+        // Karta ví, že vznikla ze slevy: po jejím vyřízení je v rozhovoru na řadě (#2336).
+        ->and($send->follows_id)->toBe($card)
         ->and($send->requires_signature)->toBeTrue()
         ->and($send->payload['text'])->toBe('Poslat nabídku na 6 650 Kč (+420 777 123 456) s platností do 5. prosince zákazníkovi SMS?')
         ->and(data_get($send->payload, 'command.input.expected_version'))->toBe(3);

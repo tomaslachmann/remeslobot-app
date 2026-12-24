@@ -12,8 +12,15 @@ use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\UnfinishedReply;
+use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\QuestionCards;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
+use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
@@ -21,6 +28,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Drawer\SummedRecordKind;
+use Tests\Support\Proposals;
 use Tests\TestCase;
 
 /*
@@ -63,9 +71,15 @@ function rebukeQuestionScene(TestCase $test): Appointments
     return $scene;
 }
 
-function rebukeQuestionAsk(string $question, string $id): Reply
+function rebukeQuestionAsk(string $question, string $id, ?string $card = null): Reply
 {
-    return Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => $question, 'options' => ['Pošli', 'Zatím ne']], id: $id);
+    return Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => $question, 'options' => ['Pošli', 'Zatím ne'], ...($card === null ? [] : ['proposal_ids' => [$card]])], id: $id);
+}
+
+/** Obsah poslední odpovědi Báry v rozhovoru řemeslníka scény, jak je uložený. */
+function rebukeQuestionStored(Appointments $scene): array
+{
+    return UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => ConversationEntry::query()->where('kind', TextAssistantKind::NAME)->orderByDesc('seq')->firstOrFail()->body));
 }
 
 /** @return list<Prompt> */
@@ -117,7 +131,28 @@ it('nález v otázce: po výtce Bára otázku položí znovu bez částky a řem
         ->and(ReplyTurns::results($model))->toBe([[QuestionInAnswer::ASKED, false], [QuestionInAnswer::ASKED, false]])
         ->and(rebukeQuestionSubject($checks[0])['text'])->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku na 15 100 Kč?\n– Pošli\n– Zatím ne")
         ->and(rebukeQuestionSubject($checks[1])['text'])->toBe("Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?\n– Pošli\n– Zatím ne")
-        ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']]);
+        ->and(rebukeQuestionLast($scene))->toMatchArray(['text' => "Adam ti pořád dluží.\n\nMám Adamovi poslat upomínku?", QuickReplies::FIELD => ['Pošli', 'Zatím ne']])
+        // Otázka odešla a o žádné čekající kartě není: záznam to nese jako fakt (#2336).
+        ->and(rebukeQuestionStored($scene)[QuestionCards::FIELD])->toBe([]);
+});
+
+it('otázka o čekající kartě po výtce: záznam odpovědi nese jen kartu otázky, která doopravdy odešla (#2336 kolo 2 S2)', function () {
+    $scene = rebukeQuestionScene($this);
+    [$first, $second] = [Proposals::question($scene->company, HoldTurns::room($scene)), Proposals::question($scene->company, HoldTurns::room($scene))];
+    BlindFake::knows($first, 'karta z open_proposals; test ji čte z databáze');
+    BlindFake::knows($second, 'karta z open_proposals; test ji čte z databáze');
+    $model = TradesmanTurns::ask($scene, 'Co s Adamem?', [
+        rebukeQuestionAsk('Mám Adamovi poslat upomínku na 15 100 Kč?', 'call_first', $first),
+        Reply::withText('Adam ti pořád dluží.'),
+        ReplyTurns::checkFinds('15 100 Kč'),
+        rebukeQuestionAsk('Mám Adamovi poslat upomínku?', 'call_again', $second),
+        Reply::withText('Adam ti pořád dluží.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    // Otázku na první kartu vrátila kontrola s odpovědí: řemeslník ji neviděl.
+    expect(array_column(ReplyTurns::results($model), 1))->toBe([false, false])
+        ->and(rebukeQuestionStored($scene)[QuestionCards::FIELD])->toBe([$second]);
 });
 
 it('výtka odpovědi bez otázky o otázce nemluví', function () {
@@ -143,7 +178,9 @@ it('druhý nález i po nové otázce: řemeslník dostane náhradní větu bez o
         ReplyTurns::checkFinds('15 000 Kč'),
     ]);
 
-    expect(rebukeQuestionLast($scene))->toMatchArray(['text' => 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.'])->not->toHaveKey(QuickReplies::FIELD);
+    expect(rebukeQuestionLast($scene))->toMatchArray(['text' => 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.'])->not->toHaveKey(QuickReplies::FIELD)
+        // Otázka s náhradní větou neodešla: záznam ji nenese (#2336 kolo 2 S2).
+        ->and(rebukeQuestionStored($scene))->not->toHaveKey(QuestionCards::FIELD);
 });
 
 it('po výtce platí dál jedna otázka na pokus: druhá v témže pokusu dostane ONE_PER_ANSWER a platí první nová', function () {

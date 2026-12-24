@@ -159,6 +159,8 @@ it('„dej mu radši čtvrtek“: jeho slova jdou na kartu jako vlastní odpově
     SentenceAnswers::turn($this, $this->scene, $words, sentenceAnswer($request, $words));
     $timezone = Timezone::fromName(Appointments::TIMEZONE);
     $thursday = Appointments::slot('2026-11-12 09:00');
+    // Navazující tah běží až po odpovědi Báry: karta s časem přijde po ní (ze stejné sekundy by se za novější nebrala).
+    SentenceAnswers::later($this);
     $suggested = FollowUpTurns::run(FollowUpTurns::job(), [
         Reply::withToolCall(SuggestOtherTimeTool::NAME, ['parts' => [IsoTimeRange::toFieldsIn($thursday, $timezone)], 'chosen_by' => SuggestOtherTimeTool::BY_ASSISTANT], id: 'call_time'),
         ReplyTurns::call('Ještě to ladím s řemeslníkem, ozvu se.'), ReplyTurns::checkPasses(),

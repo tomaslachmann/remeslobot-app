@@ -202,7 +202,6 @@
         "app/Domain/Documents/Messages/Issued/InvoiceIssuedTemplate.php": {"Rooms/Outbound/TemplateAreas/Money": ["used"]},
         "app/Domain/Documents/Messages/Reminder/InvoiceReminderTemplate.php": {"Rooms/Outbound/TemplateAreas/Messages": ["used"], "Rooms/Outbound/TemplateAreas/Money": ["used"]},
         "app/Domain/Documents/Messages/Reminder/Next/InvoiceNextReminderTemplate.php": {"Rooms/Outbound/TemplateAreas/Messages": ["used"], "Rooms/Outbound/TemplateAreas/Money": ["used"]},
-        "app/Domain/Documents/Rendering/RenderDocumentPdf.php": {"Proposals/Subjects/Job": ["name"], "Proposals/Subjects/Room": ["name"], "Proposals/Types/Notice": ["name"]},
         "app/Domain/Drawer/Records/Agreements/AgreementsRecordKind.php": {"Rules/Kinds/Autonomy": ["compared", "used"]},
         "app/Domain/Drawer/Records/CreditNotes/CreditNotesRecordKind.php": {"Documents/Types/CreditNote": ["name"]},
         "app/Domain/Drawer/Records/Invoices/InvoiceBilling.php": {"Documents/Types/Invoice": ["name"]},

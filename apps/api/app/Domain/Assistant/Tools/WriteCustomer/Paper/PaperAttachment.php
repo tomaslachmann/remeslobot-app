@@ -48,6 +48,7 @@ final readonly class PaperAttachment
         if (! array_key_exists(self::FIELD, $writing->fields())) {
             return ToolOutcome::error(self::NOT_HERE);
         }
+        // TODO(#297): po sloučení PR #2369 `Papers::offered()`, ať nejde přiložit dokument vymazaného zákazníka.
         $paper = Papers::kept()->find(RecordAddress::idOf($given, Papers::RECORD_KIND));
         if (! $paper instanceof Paper) {
             return ToolOutcome::error(self::NO_PAPER);

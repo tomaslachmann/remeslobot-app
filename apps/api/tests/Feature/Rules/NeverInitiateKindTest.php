@@ -208,6 +208,7 @@ it('zákaz pro připomenutí nabídky: užší rozsah, na témž rozsahu dohoda 
     'peníze' => [[['company', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
     'jen nabídky' => [[['company', 'quote_follow_ups', true]], 'Sama nezahajuj zprávy o připomínání odeslaných nabídek zákazníkům.', null],
     'peníze ne, nabídky ano' => [[['company', 'money', true], ['company', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy o penězích.'],
+    'nabídky ano, peníze ne až později' => [[['company', 'quote_follow_ups', false], ['company', 'money', true]], null, 'Sama nezahajuj zprávy o penězích.'],
     'firma nabídky ano, člověk peníze ne' => [[['company', 'quote_follow_ups', false], ['person', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
     'firma nic, člověk nabídky ano' => [[['company', null, true], ['person', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy.'],
     'termíny' => [[['company', 'appointments', true]], null, null],

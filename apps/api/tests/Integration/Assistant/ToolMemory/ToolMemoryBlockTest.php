@@ -136,4 +136,3 @@ it('znění záznamu, podle kterého se pozná celý nezastaralý výsledek v ro
         ->and($stale)->toContain(ToolMemoryBlock::entry($record, $timezone, stale: true))
         ->and($stale)->not->toContain(ToolMemoryBlock::entry($record, $timezone));
 });
-

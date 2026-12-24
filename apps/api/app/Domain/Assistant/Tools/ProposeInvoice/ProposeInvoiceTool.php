@@ -24,6 +24,7 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
@@ -184,8 +185,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return $target;
         }
         $owner = $quote->job ?? CompanyContext::run($company, fn () => $target === null ? InvoiceJob::of($call, $run->turn) : InvoiceDraftTarget::owner($target, $call, $run->turn));
-        if ($owner instanceof ToolOutcome) {
-            return $owner;
+        if ($owner instanceof ToolOutcome || CompanyContext::run($company, fn () => ErasedCustomerDocuments::ownedBy($owner))) {
+            return $owner instanceof ToolOutcome ? $owner : ToolOutcome::error(InvoiceJob::ERASED);
         }
         // Položky i podmínky se ověří dřív, než se cokoli zapíše.
         $said = $call->input['lines'] ?? null;

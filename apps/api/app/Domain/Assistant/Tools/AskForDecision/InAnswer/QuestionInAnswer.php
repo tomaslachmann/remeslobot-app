@@ -13,6 +13,7 @@ use App\Domain\Assistant\Modes\AsksInAnswer;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Conversation\Kinds\QuestionCards;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Proposals\TurnKey;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -78,20 +79,21 @@ final readonly class QuestionInAnswer
      * Otázka, kterou Bára v tahu položila do odpovědi, s možnostmi (prázdné u otevřené); `null`, když se neptala.
      * Po vrácené odpovědi mohla otázku položit znovu: platí poslední.
      *
-     * @return array{question: string, options: list<string>}|null
+     * @return array{question: string, options: list<string>, proposal_ids: list<string>}|null
      */
     public function of(AssistantTurn $turn): ?array
     {
         $asked = $this->asked($turn);
         $last = $asked === [] ? null : $asked[array_key_last($asked)];
 
-        return $last === null ? null : ['question' => $last['question'], 'options' => $last['options']];
+        return $last === null ? null : ['question' => $last['question'], 'options' => $last['options'], 'proposal_ids' => $last['proposal_ids']];
     }
 
     /**
-     * Úspěšné otázky tahu v pořadí, s krokem odpovědi modelu, která je položila.
+     * Úspěšné otázky tahu v pořadí, s krokem odpovědi modelu, která je položila, a s čekajícími kartami, na které se
+     * ptají (`proposal_ids`; volání je ověřilo, {@see AskedCards}).
      *
-     * @return list<array{reply_seq: int, question: string, options: list<string>}>
+     * @return list<array{reply_seq: int, question: string, options: list<string>, proposal_ids: list<string>}>
      */
     private function asked(AssistantTurn $turn, ?string $except = null): array
     {
@@ -110,7 +112,11 @@ final readonly class QuestionInAnswer
             $question = $call?->input['question'] ?? null;
             $options = $call?->input['options'] ?? [];
             if (is_string($question) && is_array($options)) {
-                $asked[] = ['reply_seq' => (int) $result->reply_seq, 'question' => trim($question), 'options' => $options === [] ? [] : QuickReplies::stored([QuickReplies::FIELD => $options]) ?? []];
+                $asked[] = [
+                    'reply_seq' => (int) $result->reply_seq, 'question' => trim($question),
+                    'options' => $options === [] ? [] : QuickReplies::stored([QuickReplies::FIELD => $options]) ?? [],
+                    'proposal_ids' => QuestionCards::stored([QuestionCards::FIELD => $call?->input['proposal_ids'] ?? []]) ?? [],
+                ];
             }
         }
 

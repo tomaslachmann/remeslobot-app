@@ -13,6 +13,8 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\ApiContract;
+use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -112,4 +114,22 @@ it('firma B dokumenty firmy A nevidí ani v hledání, ani ve čtení', function
     expect($in(fn (RecordKinds $kinds) => $kinds->list($kinds->query('papers'), $reader))->count)->toBe(0)
         ->and($in(fn (RecordKinds $kinds) => $kinds->search(new TextQuery('smlouva'), $kinds->query('papers'), $reader))->items)->toBe([])
         ->and($in(fn (RecordKinds $kinds) => $kinds->read("papers/{$this->contract}", $reader)))->toBeNull();
+});
+
+it('aplikace čte dokumenty zakázky a člověka přes výpis šuplíku; cizí firma u stejných ID nedostane nic', function () {
+    ['token' => $token, 'company' => $companyId, 'user' => $user] = CompanyDetailsApi::owner($this);
+    $company = Companies::find($companyId);
+    $person = People::create($company, 'Jana Horáková', '+420777000003');
+    $job = Jobs::create($company, $person, 'Podlaha');
+    $paper = CompanyActions::run($company, new CreatePaper($job, null, 'Protokol o prohlídce', $this->blocks, ['customer']), actor: Actor::tradesman($companyId, $user->id))->data['paper_id'];
+    $read = fn (string $filter, string $id) => $this->withToken($token)->getJson("/api/companies/{$companyId}/drawer/records?kind=papers&filters[{$filter}]={$id}");
+
+    foreach ([['job_id', $job], ['person_id', $person]] as [$filter, $id]) {
+        $response = $read($filter, $id)->assertOk()->assertJsonPath('count', 1)
+            ->assertJsonPath('items.0.address', "papers/{$paper}")->assertJsonPath('items.0.status', Paper::DRAFT);
+        ApiContract::matches($response, 'GET', '/companies/{company}/drawer/records');
+    }
+    $read('job_id', $this->job)->assertOk()->assertJsonPath('items', []);
+    $read('person_id', $this->novak)->assertOk()->assertJsonPath('items', []);
+    $this->withToken($token)->getJson("/api/companies/{$this->company->id}/drawer/records?kind=papers")->assertNotFound();
 });

@@ -252,6 +252,8 @@ it('Nezaplatil, připomeň, když schválená připomínka nečeká: nic neodejd
         ->and(CompanyContext::run($this->company->id, fn () => app(RelayedAnswers::class)->toCustomer(Proposal::query()->findOrFail($question))))->toBeFalse()
         ->and($cards)->toHaveCount(1)
         ->and($cards[0]->status)->toBe(ProposalStatus::Pending)
+        // Karta ví, ze které vznikla: podle toho je po odpovědi na otázku v rozhovoru na řadě (#2336).
+        ->and($cards[0]->follows_id)->toBe($question)
         ->and($cards[0]->payload['text'])->toBe(SendCustomerTemplateTool::CARD[0])
         ->and($cards[0]->payload['command']['input']['reply'])->toEqual(['text' => paymentCardText($template), 'template' => $template, 'ids' => ['invoice' => $this->invoice]])
         // Kartu připravil kód: myšlení se nebudí.

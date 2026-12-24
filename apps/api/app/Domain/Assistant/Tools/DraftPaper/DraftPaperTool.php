@@ -32,9 +32,9 @@ use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
 /**
- * Dokument z věty řemeslníka `draft_paper(paper_id, job_id, name, person_id, title, blocks, signers)` (#2286, story #2282,
- * CONTEXT: Dokument): „napiš Novákovi záruční list“, „přepiš druhý odstavec“. Nástroj na entitu: bez `paper_id` dokument
- * založí ({@see CreatePaper}) u zakázky, nebo přímo na člověka ({@see JobOrCustomer}), s ním zapíše další verzi
+ * Dokument z věty řemeslníka `draft_paper(paper_id, job_id, name, person_id, title, blocks, signers, format)` (#2286, story
+ * #2282, CONTEXT: Dokument): „napiš Novákovi záruční list“, „přepiš druhý odstavec“. Nástroj na entitu: bez `paper_id`
+ * dokument založí ({@see CreatePaper}) u zakázky, nebo na člověka ({@see JobOrCustomer}), s ním zapíše další verzi
  * ({@see EditPaper}, verzi čte kód). Běží bez karty, protože nic neodesílá.
  *
  * Text píše model jako bloky; kód mu nerozumí a neskládá ho (ADR 0041), druhy bloků a jejich sloty jdou do popisu
@@ -95,10 +95,10 @@ final readonly class DraftPaperTool implements TurnTool
         .'Když má být dokument jako nějaký dřívější, najdi ho přes search_records (kinds papers), přečti ho přes get_record a napiš nový podle něj s údaji nového zákazníka; id bloků z něj neopisuj. '
         .'Piš jen to, co řekl řemeslník nebo co je v záznamech; když údaj chybí (délka záruky, cena, datum), zeptej se ho a nic si nedomýšlej. '
         .'Hlavičku firmy, údaje zákazníka ani místo na podpis do bloků nepiš. '
-        .'PDF dokumentu vzniká samo a řemeslník si ho otevře tady v rozhovoru. Poslat dokument zákazníkovi ani z něj udělat Word nebo Excel zatím nejde; když to řemeslník chce, řekni mu to na rovinu. '
-        .'Kartu, pod kterou si řemeslník otevře PDF, dostane po každém úspěšném draft_paper; hotový dokument mu ukážeš voláním jen s paper_id.';
+        .'PDF dokumentu vzniká samo a řemeslník si ho otevře tady v rozhovoru. '.PaperFileOrder::ASK
+        .'Poslat dokument zákazníkovi ani z něj udělat Excel zatím nejde; když to řemeslník chce, řekni mu to na rovinu. Po každém úspěšném draft_paper má řemeslník dokument před sebou tady v rozhovoru; hotový mu ukážeš voláním jen s paper_id.';
 
-    public function __construct(private Actions $actions, private PaperBlockTypes $types, private RecordKinds $records, private PaperCard $cards) {}
+    public function __construct(private Actions $actions, private PaperBlockTypes $types, private RecordKinds $records, private PaperCard $cards, private PaperFileOrder $files) {}
 
     public function name(): string
     {
@@ -131,8 +131,9 @@ final readonly class DraftPaperTool implements TurnTool
                     'type' => ['array', 'null'], 'items' => ['type' => 'string', 'enum' => PaperContent::SIGNERS],
                     'description' => 'Kdo má dokument podepsat: company firma, customer zákazník; prázdný seznam nikdo. null, když o podpisu nebyla řeč nebo se nemění.',
                 ],
+                'format' => $this->files->field(),
             ],
-            'required' => ['paper_id', 'job_id', 'name', 'person_id', 'title', 'blocks', 'signers'],
+            'required' => ['paper_id', 'job_id', 'name', 'person_id', 'title', 'blocks', 'signers', 'format'],
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
@@ -167,7 +168,7 @@ final readonly class DraftPaperTool implements TurnTool
         foreach ([CreatePaper::class, EditPaper::class] as $type) {
             $done = $this->actions->completed($run->actor(), $type, $run->idempotencyKey);
             if ($done !== null) {
-                return CompanyContext::run($company, fn () => $this->outcome($done, $type === CreatePaper::class, $run));
+                return CompanyContext::run($company, fn () => $this->outcome($done, $type === CreatePaper::class, $call, $run));
             }
         }
         $command = CompanyContext::run($company, fn () => self::given($call, 'paper_id') === null ? self::create($call, $run) : $this->edit($call, $run));
@@ -176,7 +177,7 @@ final readonly class DraftPaperTool implements TurnTool
         }
         $result = $this->actions->run($run->actor(), $command, $run->idempotencyKey);
 
-        return CompanyContext::run($company, fn () => $this->outcome($result, $command instanceof CreatePaper, $run));
+        return CompanyContext::run($company, fn () => $this->outcome($result, $command instanceof CreatePaper, $call, $run));
     }
 
     /** Příkaz založení, nebo rada modelu: chybí obsah, nebo není jasné, komu dokument patří. */
@@ -207,12 +208,12 @@ final readonly class DraftPaperTool implements TurnTool
         $signers = self::signers($call);
 
         return $title === null && $blocks === null && $signers === null
-            ? $this->described($paper->id, PaperPdfRetry::after(self::NOTHING, $paper->id, $run), $run)
+            ? $this->described($paper->id, PaperPdfRetry::after($this->files->wanted($call) === null ? self::NOTHING : self::UNCHANGED, $paper->id, $run), $call, $run)
             : new EditPaper($paper->id, $paper->version, $title, $blocks, $signers);
     }
 
     /** Výsledek akce pro model: dokument, jak teď je, s větou, co se stalo, nebo důvod odmítnutí. */
-    private function outcome(Result $result, bool $created, ToolRun $run): ToolOutcome
+    private function outcome(Result $result, bool $created, ToolCall $call, ToolRun $run): ToolOutcome
     {
         if ($result->outcome === Outcome::Conflict) {
             return ToolOutcome::fromAction($result, self::CONFLICT); // jen úprava, založení verzi nečeká
@@ -229,11 +230,11 @@ final readonly class DraftPaperTool implements TurnTool
             default => self::EDITED.DroppedBlocks::sentence($result),
         };
 
-        return $this->described($id, $text, $run, $result->invocationId);
+        return $this->described($id, $text, $call, $run, $result->invocationId);
     }
 
     /** Dokument jako záznam šuplíku se zdrojem a pod ním věta pro model; výsledek se týká i jeho zakázky nebo zákazníka. */
-    private function described(string $paperId, string $text, ToolRun $run, ?string $invocationId = null): ToolOutcome
+    private function described(string $paperId, string $text, ToolCall $call, ToolRun $run, ?string $invocationId = null): ToolOutcome
     {
         $address = new RecordAddress(Papers::RECORD_KIND, $paperId);
         try {
@@ -246,7 +247,7 @@ final readonly class DraftPaperTool implements TurnTool
         $body = $record === null ? '' : SourcedResult::of(self::NAME, $record)->text."\n\n";
         $block = is_string($record['title'] ?? null) ? $this->cards->card($paperId, $record['title']) : null;
 
-        return (new ToolOutcome($body.$text, actionInvocationId: $invocationId, block: $block))->touching(...$touched);
+        return (new ToolOutcome($body.$text.$this->files->place($call, $run->turn->companyId, $paperId), actionInvocationId: $invocationId, block: $block))->touching(...$touched);
     }
 
     /** Nezahozený dokument z `paper_id` ve firmě tahu, nebo `null`. */

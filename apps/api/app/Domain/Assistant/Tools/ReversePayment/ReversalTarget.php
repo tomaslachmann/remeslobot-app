@@ -12,8 +12,6 @@ use App\Domain\Documents\Billing\ActiveAllocations;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Jobs\Job;
-use App\Domain\People\Person;
 
 /**
  * Kterou platbu z volání `reverse_payment` stornovat (#52 část C): platné (nestornované) platby na vystavených
@@ -58,7 +56,7 @@ final class ReversalTarget
         if ($owner instanceof ToolOutcome) {
             return $owner;
         }
-        $all = self::active($owner);
+        $all = self::active(JobDocumentChoice::reachable($owner, $call));
         $wanted = $call->input['payment_id'] ?? null;
         $named = is_string($wanted) && $wanted !== '';
         // `payment_id` je přesná adresa a má přednost před číslem dokladu (review #1680 L1).
@@ -93,14 +91,15 @@ final class ReversalTarget
     }
 
     /**
-     * Platné platby na vystavených dokladech zakázky nebo zákazníka, od nejstarší.
+     * Platné platby na vystavených dokladech `$issued` zakázky nebo zákazníka ({@see JobDocumentChoice::reachable()}),
+     * od nejstarší.
      *
+     * @param  list<Document>  $issued
      * @return list<object{id: string, amount: int|string, paid_on: string, number: string}>
      */
-    private static function active(Job|Person $owner): array
+    private static function active(array $issued): array
     {
-        $documents = JobDocumentChoice::of($owner)->where('state', Document::ISSUED)->get()
-            ->mapWithKeys(fn (Document $document) => [$document->id => IssuedPayment::of($document)->documentNumber]);
+        $documents = collect($issued)->mapWithKeys(fn (Document $document) => [$document->id => IssuedPayment::of($document)->documentNumber]);
         $rows = ActiveAllocations::query()->whereIn('a.document_id', $documents->keys()->all())
             ->orderBy('p.told_at')->orderBy('p.id')->get(['p.id', 'p.amount', 'p.paid_on', 'a.document_id']);
 

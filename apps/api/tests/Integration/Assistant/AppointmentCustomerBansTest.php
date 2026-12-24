@@ -217,6 +217,8 @@ it('zákaz od řemeslníka u zrušení: nejdřív jen schválení zrušení bez 
         ->and($notice->payload['command']['input']['content'])->toBe(EndedTimeNoticeReply::NAME)
         ->and($notice->payload['text'])->toContain('je zrušený')
         ->and($notice->turn_id)->toBe($cards[0]->turn_id)
+        // Karta ví, ze které vznikla: podle toho je po zrušení v rozhovoru na řadě (#2336).
+        ->and($notice->follows_id)->toBe($cards[0]->id)
         ->and($notice->outcome)->toBeNull()
         ->and(TradesmanTurns::outcomeAnswer($this->scene))->toContain(CancelWithoutMessageCommand::NOTE)
         ->and(bansCardsAndSent($this))->toBe([2, 0]);
@@ -244,6 +246,34 @@ it('„ano, napiš mu“: odejde právě ta jedna Bářina zpráva a další wri
     expect(ReplyTurns::results($model))->toBe([[$reason, true]])
         ->and(Outbound::outgoing($this->scene->company, $notice->subject_id))->toHaveCount(1);
 })->with('tradesman bans');
+
+it('otázka na zprávu je na řadě jen hned po zrušení: po další jeho větě a odpovědi Báry o něčem jiném ji „Ano.“ nezapíše (#2336)', function () {
+    $notice = bansCancelled($this, fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId));
+    $this->travel(1)->minutes();
+    // První další tah ještě může nést výsledek zrušení jako vstup; druhý už ne.
+    TradesmanTurns::ask($this->scene, 'Kolik mám zítra zakázek?', [Reply::withText('Dvě.')]);
+    $this->travel(1)->minutes();
+    TradesmanTurns::ask($this->scene, 'A pozítří?', [Reply::withText('Jednu.')]);
+
+    $model = bansSays($this, $notice, 'Ano.', 'approve');
+
+    expect(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(Proposals::load($this->scene->company, $notice->id)->outcome)->toBeNull()
+        ->and(bansCardsAndSent($this))->toBe([2, 0]);
+});
+
+it('výsledek zrušení dostane až další tah: po jeho odpovědi je otázka na zprávu pořád na řadě a „Ano, napiš mu.“ ji zapíše (#2336 kolo 3 L2)', function () {
+    $notice = bansCancelled($this, fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId));
+    $this->travel(1)->minutes();
+    // Tah, který kartu zrušení vyřídil, už poslední odpověď nenapsal; tenhle výsledek zrušení jen dostal jako vstup.
+    TradesmanTurns::ask($this->scene, 'Kolik mám zítra zakázek?', [Reply::withText('Dvě.')]);
+
+    $model = bansSays($this, $notice, 'Ano, napiš mu.', 'approve');
+
+    expect(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(Proposals::load($this->scene->company, $notice->id)->outcome)->toBe(SettlementOutcome::Approved)
+        ->and(Outbound::outgoing($this->scene->company, $notice->subject_id))->toHaveCount(1);
+});
 
 it('„ne, zavolám sám“: zpráva neodejde a žádný další termín se nezruší', function (Closure $ban) {
     $other = $this->scene->agreed(Appointments::slot('2026-11-13 09:00'));

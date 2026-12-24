@@ -14,6 +14,16 @@ use App\Support\Registry\NamedRegistry;
  */
 final class PaperFormats extends NamedRegistry
 {
+    /**
+     * Formáty, které vznikají jen na žádost řemeslníka; PDF mezi nimi není, vzniká samo s každou verzí.
+     *
+     * @return array<string, PaperFormat> podle jména
+     */
+    public function onRequest(): array
+    {
+        return array_filter(array_combine($this->names(), $this->all()), fn (PaperFormat $format): bool => ! $format->rendersItself());
+    }
+
     protected function kind(): string
     {
         return 'Formát dokumentu';

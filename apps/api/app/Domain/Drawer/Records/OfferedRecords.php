@@ -53,9 +53,13 @@ final class OfferedRecords
      */
     public static function page(RecordKind $kind, Builder $all, Actor $actor, RecordQuery $query, Closure $list, ?Closure $read = null, ?TextQuery $named = null): RecordPage
     {
+        // Druh, který si nic nenechává, čte přímo dotaz ze zdroje: kopie by ztratila, co si druh k dotazu drží (návštěvy).
+        if (! self::keeps($kind, $actor)) {
+            return $read === null ? $list($all, $query) : $read($all);
+        }
         $offered = self::of($kind, $all->clone(), $actor, $named);
         $page = $read === null ? $list($offered->clone(), $query) : $read($offered->clone());
-        if (! self::keeps($kind, $actor) || ($read !== null && $page->items !== [])) {
+        if ($read !== null && $page->items !== []) {
             return $page;
         }
         $shown = $read === null ? $page->count : $list($offered, $query)->count;

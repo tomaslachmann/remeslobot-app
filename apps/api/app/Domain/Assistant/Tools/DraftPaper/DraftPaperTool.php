@@ -96,7 +96,7 @@ final readonly class DraftPaperTool implements TurnTool
         .'Piš jen to, co řekl řemeslník nebo co je v záznamech; když údaj chybí (délka záruky, cena, datum), zeptej se ho a nic si nedomýšlej. '
         .'Hlavičku firmy, údaje zákazníka ani místo na podpis do bloků nepiš. '
         .'PDF dokumentu vzniká samo a řemeslník si ho otevře tady v rozhovoru. '.PaperFileOrder::ASK
-        .'Poslat dokument zákazníkovi ani z něj udělat Excel zatím nejde; když to řemeslník chce, řekni mu to na rovinu. Kartu, pod kterou si řemeslník otevře PDF nebo stáhne Word, dostane po každém úspěšném draft_paper; hotový dokument mu ukážeš voláním jen s paper_id.';
+        .'Poslat dokument zákazníkovi ani z něj udělat Excel zatím nejde; když to řemeslník chce, řekni mu to na rovinu. Po každém úspěšném draft_paper má řemeslník dokument před sebou tady v rozhovoru; hotový mu ukážeš voláním jen s paper_id.';
 
     public function __construct(private Actions $actions, private PaperBlockTypes $types, private RecordKinds $records, private PaperCard $cards, private PaperFileOrder $files) {}
 

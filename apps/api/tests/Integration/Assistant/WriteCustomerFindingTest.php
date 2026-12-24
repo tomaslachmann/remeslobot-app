@@ -295,22 +295,26 @@ it('kartu z tohoto tahu mezitím odmítl: druhá zpráva témuž příjemci v ta
         ->and(wcfWaiting($this->scene))->toBe([]);
 });
 
-it('vlastní zpráva není podklad kontroly odpovědi řemeslníkovi: kontrola má její znění zvlášť jako fakt, výsledek čtecího nástroje zůstává', function () {
-    Outbound::at('2026-11-09 11:00');
+it('vlastní zpráva není podklad kontroly odpovědi řemeslníkovi: kontrola má její znění, příjemce a stav zvlášť jako fakt, výsledek čtecího nástroje zůstává', function () {
     $text = 'Pane Dvořáku, bude to 5 000 Kč.';
+    $other = 'Paní Nováková, pošlete nám prosím fotky koupelny.';
+    WriteCustomerScene::introduced($this->scene, 'Jana Nováková', '+420777555444');
+    Outbound::at('2026-11-09 11:00');
     TradesmanTurns::ask($this->scene, WCF_SAID, [
         Reply::withToolCall(SearchRecordsTool::NAME, ['query' => 'Dvořák', 'kinds' => ['people']], id: 'call_search'),
         wcfWrite($this->scene, input: ['text' => $text]), wcfVerdict(['5 000 Kč']),
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => $other], 'call_other'), wcfVerdict([]),
         Reply::withText('Nejsem si jistá cenou 5 000 Kč, mám to poslat?'),
     ]);
     $turn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->sole()->turn());
     $evidence = app(TradesmanAnswerChannel::class)->evidence($turn, new Draft('x', 'x'));
 
-    expect(app(TurnRestore::class)->succeededCalls($turn, WriteCustomerTool::NAME))->toHaveCount(1)
+    expect(app(TurnRestore::class)->succeededCalls($turn, WriteCustomerTool::NAME))->toHaveCount(2)
         ->and(array_column($evidence['results'], 'tool'))->toBe([SearchRecordsTool::NAME])
-        ->and($evidence[OwnMessages::KEY])->toBe([['text' => $text, 'state' => ProposalStatus::Pending->value]])
+        ->and($evidence[OwnMessages::KEY])->toBe([['text' => $text, 'to' => 'Karel Dvořák', 'state' => ProposalStatus::Pending->value], ['text' => $other, 'to' => 'Jana Nováková', 'state' => OwnMessages::SENT]])
         ->and(json_encode($evidence['results'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('5 000 Kč')
-        ->and(app(ConversationAnswerCheck::class)->instructions())->toContain('Znění v own_messages napsal parťák sám a nic nedokládá');
+        ->and(app(ConversationAnswerCheck::class)->instructions())->toContain('Znění v own_messages napsal parťák sám a nic nedokládá')
+        ->toContain(...array_map(fn (ProposalStatus $status): string => " {$status->value} ", ProposalStatus::cases()));
 });
 
 it('„Ne.“: nic neodejde a nic nečeká', function (bool $tapped) {
@@ -463,9 +467,11 @@ it('příjemce, který píše za zákazníky firmy: kontrola dostane jména vše
         WriteCustomerScene::write($this->scene, ['person_id' => $eva, 'text' => 'Paní Dvořáková, klíče nechám u souseda.'], 'call_b'),
         Reply::withText('Hotovo.'),
     ]));
+    $hersTurn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->where('subject_id', $this->scene->workerId)->sole()->turn());
     $his = $recipient(TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, ať pošle fotky.', [wcfWrite($this->scene, input: ['text' => 'Pane Dvořáku, pošlete nám prosím fotky.']), Reply::withText('Hotovo.')]));
 
     expect($hers['name'])->toBe('Eva Dvořáková')
+        ->and(array_column(app(OwnMessages::class)->of($hersTurn), 'to'))->toBe(['Eva Dvořáková'])
         ->and($hers[TradesmanSaid::WRITES_FOR])->toBe($customers)->toHaveCount(2)
         ->and($his['name'])->toBe('Karel Dvořák')
         ->and($his)->not->toHaveKey(TradesmanSaid::WRITES_FOR)

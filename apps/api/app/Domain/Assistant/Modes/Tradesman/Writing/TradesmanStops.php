@@ -2,13 +2,18 @@
 
 namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
@@ -95,7 +100,7 @@ final readonly class TradesmanStops
      * zprávu ({@see self::HANDED_MESSAGE}), nebo vznikla karta se zprávou do ní, která čeká na souhlas
      * ({@see self::HANDED_CARD}, #2072); jinak `null`. Karta se zprávou z jiného nástroje se
      * nepočítá, ani karta, kterou Bára v tahu vzala zpátky: po ní nic nečeká a nové znění smí jít, ale jen ke schválení
-     * ({@see withdrewFrom()}; živě #2311 kolo 4).
+     * ({@see withdrawnUnseen()}; živě #2311 kolo 4).
      */
     public function handedTo(ToolRun $run, string $room, ?string $personId): ?string
     {
@@ -113,15 +118,25 @@ final readonly class TradesmanStops
     }
 
     /**
-     * Vzala Bára v tomhle tahu zpátky kartu se zprávou příjemci `$personId` z jiného volání `write_customer`? Nové znění
-     * pak jde vždy ke schválení (review #2311 kolo 4 B1): kontrola je model a podruhé může totéž znění pustit, a řemeslník
-     * staženou kartu neviděl. Karta vzatá zpátky v dalším tahu („Ano, ale…“) se nepočítá, tam už promluvil on.
+     * Vzala Bára poslední kartu se svou zprávou příjemci `$personId` z tohoto rozhovoru zpátky dřív, než o ní řemeslník mohl
+     * rozhodnout: v témž tahu, ve kterém vznikla, ať je to tenhle tah, nebo dřívější? Další znění pak jde vždy ke schválení
+     * (review #2311 kolo 4 B1, kolo 5 L1): kontrola je model a podruhé může totéž znění pustit, a nález, o kterém on
+     * nerozhodl, nesmí zmizet jen stažením. Platí, dokud nerozhodne o další kartě témuž příjemci. Karta vzatá zpátky až
+     * v dalším tahu („Ano, ale…“) se nepočítá, tam už promluvil on. Čte se ze záznamů příkazů, čas ani text se neporovnává.
      */
-    public function withdrewFrom(ToolRun $run, string $room, ?string $personId): bool
+    public function withdrawnUnseen(ToolRun $run, string $room, ?string $personId): bool
     {
-        $earlier = $this->earlierKeys($run);
+        $conversation = app(CardConversation::class);
+        $last = app(WaitingOwnText::class)->latest($room, $personId, fn (Proposal $card): bool => $conversation->raisedInConversationOf($card, $run->actor()->id));
+        if ($last === null || $last->status !== ProposalStatus::Withdrawn) {
+            return false;
+        }
+        $turn = TurnRecord::query()->findOrFail($last->turn_id)->turn();
 
-        return $earlier !== [] && array_any($this->cardsTo($earlier, $room, $personId), fn (Proposal $card): bool => $card->status === ProposalStatus::Withdrawn);
+        return array_any(
+            $this->journal->steps($turn)->callKeys(WithdrawProposalTool::NAME),
+            fn (string $key): bool => (app(Actions::class)->completed($run->actor(), WithdrawProposal::class, $key)->data['proposal_id'] ?? null) === $last->id,
+        );
     }
 
     /**

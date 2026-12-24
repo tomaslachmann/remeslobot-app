@@ -18,6 +18,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -64,6 +65,18 @@ final readonly class WaitingOwnText
         $input = data_get($card->payload, 'command.input.reply_to_input_id');
 
         return is_string($input) ? $input : null;
+    }
+
+    /**
+     * Nejnovější karta s vlastním textem Báry příjemci `$personId` v místnosti `$room`, čekající i vyřízená, která splní
+     * `$which`; `null`, když taková není.
+     *
+     * @param  Closure(Proposal): bool  $which
+     */
+    public function latest(string $room, ?string $personId, Closure $which): ?Proposal
+    {
+        return self::ownTexts($room)->orderByDesc('created_at')->orderByDesc('id')->get()
+            ->first(fn (Proposal $card): bool => $which($card) && $this->thread->goesTo($room, self::replyTo($card), $personId));
     }
 
     /**

@@ -182,6 +182,16 @@ it('tah, kde nástroj ID nedostal, ale vymazaného vrátil ve výsledku, zmizí 
         ->and(array_unique(array_column(talk($scene->company, $scene->workerId), 'kind')))->toBe(['erased']);
 });
 
+it('tah, kde volání s ID vymazaného nic nenašlo, zmizí taky: stopa je i ze vstupu volání', function () {
+    $scene = $this->scene;
+    // Model poslal ID člověka pod špatným druhem: nástroj nic nevrátí, ale s vymazaným tah pracoval.
+    askAbout($scene, 'Co má Horáková z Lipové za zakázku?', ["jobs/{$scene->customerId}"], 'Zakázku Horákové z Lipové jsem nenašla.');
+
+    eraseFromTalk($scene);
+
+    expect(talkTexts($scene))->toBe([]);
+});
+
 it('místo karty vymazaného, věta řemeslníka k ní i odpověď Báry na ni zmizí; karta, která se ho netýká, zůstane na místě', function () {
     $scene = $this->scene;
     $card = fn (string $type, array $payload): string => Proposals::id(Proposals::raise($scene->company, $type, $payload, $scene->workerId, subjectType: 'conversation'));

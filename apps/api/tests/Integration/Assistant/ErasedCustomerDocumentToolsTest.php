@@ -8,6 +8,7 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Jobs\FinishedJobItems;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Tools\AssignDocumentToJob\AssignDocumentToJobTool;
+use App\Domain\Assistant\Tools\DraftHandoverProtocol\HandoverSources;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
 use App\Domain\Assistant\Tools\JobWorkBalance\JobWorkBalanceTool;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
@@ -21,6 +22,7 @@ use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Document;
+use App\Domain\Drawer\Records\Jobs\JobInvoiceDraft;
 use App\Domain\Drawer\Records\OfferedRecords;
 use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
@@ -30,6 +32,9 @@ use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
+use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Quote;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +52,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
 use Tests\Support\Documents\InvoiceReminders;
 use Tests\Support\Jobs;
+use Tests\Support\Quotes;
 
 /*
  * Nástroje Báry nad doklady vymazaného zákazníka (#297) přes šev tahu s fake modelem: pracuje jen s dokladem, který
@@ -64,8 +70,10 @@ use Tests\Support\Jobs;
  * | brána dohod u volání bez čísla | zákazníka dokladu zná dál (strop dohod platí pro něj) |
  * | číslo zaplaceného dokladu, nebo `payment_id` platby na jiném dokladu | rada bez čísel, zbytků a plateb jeho dalších dokladů |
  * | karta platby a storna | bez „od …“ a bez „člověk bez jména a kontaktu“: doklad určuje číslo |
- * | nová faktura k jeho zakázce | nevznikne ani koncept; rada bez částek a bez výzvy uložit jméno |
+ * | nová faktura k jeho zakázce | nevznikne ani koncept; výsledek řekne, co nejde a že jde faktura bez zakázky na nového zákazníka z nově zadaných údajů |
  * | `job_work_balance` u jeho zakázky | nic nespočítá a řekne, kolik dokladů v tom chybí; detail zakázky v aplikaci částky má dál |
+ * | rozdělaný koncept faktury jeho zakázky (`invoice_id`, čtení zakázky) | Bára nedostane položky ani radu poslat ho znovu |
+ * | podklady protokolu jeho zakázky | bez položek přijaté nabídky |
  * | upomínka k jeho nezaplacené faktuře | tah nad zakázkou se nespustí, složka fakturu nenese, nic nevznikne ani neodejde |
  */
 uses(CleanDatabase::class);
@@ -204,7 +212,10 @@ it('novou fakturu k zakázce vymazaného Bára nezaloží, neříká vyfakturova
     $input = ['invoice_id' => null, 'version' => null, 'job_id' => $this->job, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null];
 
     expect(($this->say)('Vyfakturuj mu ještě dvě hodiny.', [ProposeInvoiceTool::NAME, $input]))->toBe([[InvoiceJob::ERASED, true]])
-        ->and(InvoiceJob::ERASED)->not->toContain('Kč')->not->toContain('name_person')
+        // Fakt, ne příkaz (zakladatel 24. 12. 2026): co nejde a jaká cesta je; bez částek a bez výzvy uložit jméno.
+        ->and(InvoiceJob::ERASED)->toBe('Faktura nevznikla: zákazník má vymazané osobní údaje a nová faktura na něj ani k jeho zakázce vystavit nejde, doklad by neměl odběratele. '
+            .'Vystavit jde faktura bez zakázky na nového zákazníka: toho založíš, až řemeslník zadá údaje odběratele znovu. '
+            .'Údaje vymazaného sama nedohledáváš ani nedoplňuješ z toho, co víš z dřívějška.')
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('documents')->where('state', Document::DRAFT)->count()))->toBe(0)
         ->and(($this->cards)())->toBe([]);
 });
@@ -232,4 +243,25 @@ it('upomínka k faktuře vymazaného nevznikne: tah nad jeho zakázkou se nespus
     expect($closed())->toBeTrue()->and($open())->toBe([])
         ->and(($this->cards)())->toBe([])
         ->and(CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('direction', 'outbound')->count()))->toBe(0);
+});
+
+it('rozdělaný koncept faktury ani položky přijaté nabídky zakázky vymazaného Bára nedostane', function () {
+    $company = $this->scene->company;
+    $draft = DocumentDrafts::create($company, job: $this->job);
+    BlindFake::knows($draft, 'koncept z přípravy testu; Bára ho má z dřívějšího výsledku propose_invoice');
+    $quote = CompanyActions::string(CompanyActions::run($company, new CreateQuote($this->job, Quotes::content('Obklad koupelny')))->data['quote_id'] ?? null, 'Nabídka nevznikla.');
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    Quotes::setState($company, $quote, Quote::ACCEPTED);
+    $read = fn (): array => CompanyContext::run($company->id, fn () => [
+        array_keys(JobInvoiceDraft::of(Job::query()->findOrFail($this->job), $this->asApp)),
+        array_key_exists('accepted_quote_lines', HandoverSources::of($this->job) ?? []),
+    ]);
+    expect($read())->toBe([['invoice_draft'], true]);
+
+    ($this->erase)();
+    $input = ['invoice_id' => $draft, 'version' => null, 'job_id' => null, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => null, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null];
+
+    expect($read())->toBe([[], false])
+        ->and(($this->say)('Co je v té rozdělané faktuře?', [ProposeInvoiceTool::NAME, $input]))->toBe([[InvoiceJob::ERASED, true]])
+        ->and(($this->cards)())->toBe([]);
 });

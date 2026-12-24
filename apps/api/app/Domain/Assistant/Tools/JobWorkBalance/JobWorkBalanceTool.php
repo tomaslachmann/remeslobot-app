@@ -54,7 +54,7 @@ final readonly class JobWorkBalanceTool implements Free, SumsMoney
      * Zakázka vymazaného zákazníka (#297): doklady Bára sama nesčítá, takže zůstatek nespočítá a řekne, kolik dokladů
      * v něm chybí ({@see OfferedRecords::HIDDEN}); řemeslník má čísla v detailu zakázky. TODO(#746): text pro model bez evalu.
      */
-    public const string ERASED = 'Zůstatek zakázky se nespočítal, protože by byl bez jejích dokladů. ';
+    public const string ERASED = 'Zůstatek zakázky se nespočítal, protože by byl bez jejích dokladů; řemeslník ho má v aplikaci v detailu zakázky. ';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky z search_records nebo list_records nad druhem jobs."}'

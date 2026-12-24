@@ -174,7 +174,8 @@ final class RecordKinds extends NamedRegistry
         $records = OfferedRecords::of($module, $all->clone(), $actor);
         $amounts = $summed->amounts($records->clone(), $query);
         $sum = ExactAmount::sum($amounts);
-        $notes = [...$summed->notes($records, $query), ...OfferedRecords::notes($module, $summed, $all, $query, $actor, $sum)];
+        $partial = OfferedRecords::keeps($module, $actor) && ExactAmount::sum($summed->amounts($all, $query)) !== $sum;
+        $notes = [...$summed->notes($records, $query), ...($partial ? [OfferedRecords::NOT_IN_TOTAL] : [])];
 
         return new RecordTotal($kind, $measure, $query->filters, $sum, $summed->currencyFor($query), count($amounts), $notes);
     }

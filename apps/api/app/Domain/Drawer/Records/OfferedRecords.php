@@ -4,7 +4,6 @@ namespace App\Domain\Drawer\Records;
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
-use App\Domain\Documents\Totals\ExactAmount;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -30,16 +29,12 @@ final class OfferedRecords
     }
 
     /**
-     * Poznámka k součtu `$sum` z nabídnutých záznamů, když by se všemi `$records` vyšel jinak.
+     * Nechává si druh před čtoucím nějaké záznamy? Pak registr součet porovná s úplným a rozdíl řekne.
      *
      * @param  RecordKind<Model>  $kind
-     * @param  Builder<Model>  $records  záznamy druhu s pevnou hranicí, i ty, které se nenabízejí
-     * @return list<string>
      */
-    public static function notes(RecordKind $kind, Measure $measure, Builder $records, RecordQuery $query, Actor $actor, int $sum): array
+    public static function keeps(RecordKind $kind, Actor $actor): bool
     {
-        $kept = $actor->kind === ActorKind::Assistant && $kind instanceof KeptFromAssistant;
-
-        return $kept && ExactAmount::sum($measure->amounts($records, $query)) !== $sum ? [self::NOT_IN_TOTAL] : [];
+        return $actor->kind === ActorKind::Assistant && $kind instanceof KeptFromAssistant;
     }
 }

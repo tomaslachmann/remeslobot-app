@@ -49,7 +49,7 @@ beforeEach(function () {
     $this->company = Companies::create('Hájek podlahy');
     $this->owner = Companies::user();
     Companies::addMember($this->company, $this->owner);
-    $this->app = Actor::tradesman($this->company->id, $this->owner->id);
+    $this->asApp = Actor::tradesman($this->company->id, $this->owner->id);
     $this->bara = Actor::assistantFor($this->company->id, $this->owner->id);
     $this->job = DocumentDrafts::job($this->company);
     $this->customer = CompanyContext::run($this->company->id, fn () => DB::table('jobs')->where('id', $this->job)->value('customer_person_id'));
@@ -64,7 +64,7 @@ beforeEach(function () {
     $this->invoice = $issue($this->job);
     $credit = CreditNotes::issue($this->company, $this->invoice, [CreditNotes::quantity(2, '1')], -65000);
     $this->credit = CompanyActions::string($credit->data['document_id'] ?? null, 'Dobropis nevznikl: '.$credit->reason);
-    expect(CompanyActions::run($this->company, new RecordManualPayment($this->invoice, 100000), actor: $this->app)->ok())->toBeTrue();
+    expect(CompanyActions::run($this->company, new RecordManualPayment($this->invoice, 100000), actor: $this->asApp)->ok())->toBeTrue();
     $this->payment = CompanyContext::run($this->company->id, fn () => DB::table('payments')->value('id'));
     $this->other = $issue(null);
     $this->in = fn (Closure $read) => CompanyContext::run($this->company->id, fn () => $read(app(RecordKinds::class)));
@@ -73,25 +73,25 @@ beforeEach(function () {
     $this->search = fn (string $kind, string $text, Actor $as): RecordPage => ($this->in)(fn (RecordKinds $kinds) => $kinds->search(new TextQuery($text), $kinds->query($kind), $as));
     $this->total = fn (Actor $as, array $filters = []): RecordTotal => ($this->in)(fn (RecordKinds $kinds) => $kinds->total('invoices', 'amount_due', $filters, $as));
     $this->own = ['invoices' => $this->invoice, 'credit_notes' => $this->credit, 'payments' => $this->payment, 'quotes' => $this->quote];
-    expect(CompanyActions::run($this->company, new ErasePerson($this->customer), actor: $this->app)->ok())->toBeTrue();
+    expect(CompanyActions::run($this->company, new ErasePerson($this->customer), actor: $this->asApp)->ok())->toBeTrue();
 });
 
 it('Bára záznamy vymazaného nevypíše ani podle zakázky a zákazníka, aplikace řemeslníka je ukazuje dál', function (string $kind) {
     expect(($this->list)($kind, $this->bara))->toBe($kind === 'invoices' ? [$this->other] : [])
         ->and(($this->list)($kind, $this->bara, ['job_id' => $this->job]))->toBe([])
         ->and(($this->list)($kind, $this->bara, ['person_id' => $this->customer]))->toBe([])
-        ->and(($this->list)($kind, $this->app, ['job_id' => $this->job]))->toBe([$this->own[$kind]]);
+        ->and(($this->list)($kind, $this->asApp, ['job_id' => $this->job]))->toBe([$this->own[$kind]]);
 })->with(ERASED_RECORD_KINDS);
 
 it('jménem ze snímku dokladu Bára nic vymazaného nenajde, aplikace ano', function (string $kind) {
     expect(($this->ids)(($this->search)($kind, 'Novák', $this->bara)))->not->toContain($this->own[$kind])
-        ->and(($this->ids)(($this->search)($kind, 'Novák', $this->app)))->toContain($this->own[$kind]);
+        ->and(($this->ids)(($this->search)($kind, 'Novák', $this->asApp)))->toContain($this->own[$kind]);
 })->with(['invoices', 'credit_notes', 'payments']);
 
 it('celým číslem dokladu Bára najde fakturu i její platbu, bez jména odběratele; aplikace se jménem', function () {
     $invoices = ($this->search)('invoices', '2026000001', $this->bara);
     $payments = ($this->search)('payments', '2026000001', $this->bara);
-    $app = ($this->search)('invoices', '2026000001', $this->app);
+    $app = ($this->search)('invoices', '2026000001', $this->asApp);
 
     expect(($this->ids)($invoices))->toBe([$this->invoice])
         ->and($invoices->items[0]->subtitle)->toBe('15 130 Kč, zbývá 13 480 Kč, splatnost 2026-11-19')
@@ -112,12 +112,12 @@ it('doklad přečtený podle adresy nese pro Báru zakázku a zákazníka, ale n
     $read = fn (Actor $as): ?array => ($this->in)(fn (RecordKinds $kinds) => $kinds->read("{$kind}/{$this->own[$kind]}", $as));
 
     expect($read($this->bara))->toMatchArray(['buyer' => null, 'job' => "jobs/{$this->job}", 'customer' => "people/{$this->customer}"])
-        ->and($read($this->app)['buyer'] ?? null)->toBe('Jan Novák');
+        ->and($read($this->asApp)['buyer'] ?? null)->toBe('Jan Novák');
 })->with(['invoices', 'credit_notes']);
 
 it('součet pro Báru vymazaného nepočítá a řekne to, aplikace ho má celý', function () {
     $bara = ($this->total)($this->bara);
-    $app = ($this->total)($this->app);
+    $app = ($this->total)($this->asApp);
 
     expect([$bara->value, $bara->count, $bara->notes])->toBe([1513000, 1, [OfferedRecords::NOT_IN_TOTAL]])
         ->and([$app->value, $app->count, $app->notes])->toBe([1513000 + 1348000, 2, []])

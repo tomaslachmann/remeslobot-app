@@ -184,7 +184,7 @@ it('předaná otázka bez dohledatelné zprávy zákazníka má řádek bez zpr�
 
     [$withoutMessage, $truncated] = observationsOf($this->scene, CueSubject::ROOM, $this->room)[AnsweredCustomerQuestions::NAME];
 
-    expect(array_keys($withoutMessage))->toBe(['at', 'ref', 'question', 'answer'])
+    expect(array_keys($withoutMessage))->toBe(['at', 'ref', 'question', 'answer', 'relay'])
         ->and($truncated)->toMatchArray(['question_truncated' => true, 'answer_truncated' => true])
         ->and(mb_strlen($truncated['question']))->toBeLessThanOrEqual(Dossier::BODY_LENGTH + 1)
         ->and(mb_strlen($truncated['answer']))->toBeLessThanOrEqual(Dossier::BODY_LENGTH + 1)

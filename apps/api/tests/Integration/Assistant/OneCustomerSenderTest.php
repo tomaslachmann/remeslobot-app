@@ -114,6 +114,12 @@ afterEach(function () {
 });
 
 /** Zákaznice se ptala na slevu a Bára se kvůli ní zeptala řemeslníka; vrátí ID karty. */
+/**
+ * Čas pro testy, které čtou, jestli od odpovědi odešla zpráva: čas události odpovědi je skutečný čas databáze, čas odchozí
+ * zprávy zmrazené hodiny testu, takže ty musí být před skutečným časem napřed.
+ */
+const OCS_AFTER_EVENTS = '2036-03-03 10:00';
+
 function ocsAsked(mixed $test): string
 {
     $card = CardAnswers::ask($test->scene->company, $test->novakova['room'], [OCS_YES, 'Ne']);
@@ -308,16 +314,13 @@ it('věta zapsaná jako odpověď na kartu nese v podkladu pozdější kontroly 
 });
 
 it('Hlídač u odpovědi řemeslníka vidí, jestli zákaznice zprávu dostala, čeká se na jeho souhlas, nebo nedostala nic', function () {
+    Outbound::at(OCS_AFTER_EVENTS);
     $card = ocsAsked($this);
     CardAnswers::answer($this->scene, $card, ['option' => OCS_YES]);
     $nothing = ocsRelayFacts($this);
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(OCS_RELAYED, [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
     $waits = ocsRelayFacts($this);
-    // Odchozí zprávy mají čas z hodin databáze: posunou se s hodinami PHP, ať zpráva není starší než odpověď.
-    Outbound::at('2026-11-09 10:05');
     CardAnswers::answer($this->scene, ocsApprovals($this)[0], ['decision' => 'approve']);
-    // DIAG (dočasné): co o zprávě ví databáze.
-    expect(array_map(fn (RoomMessage $m) => $m->getAttributes(), WriteCustomerScene::sent($this->scene)))->toBe([DB::connection('pgsql_owner')->table('proposals')->where('id', $card)->get(['answered_at', 'status', 'outcome'])->all()]);
 
     expect([$nothing, $waits, ocsRelayFacts($this)])->toBe([
         [AnsweredCustomerQuestions::RELAY[AnswerRelay::NOTHING]], [AnsweredCustomerQuestions::RELAY[AnswerRelay::WAITS]], [AnsweredCustomerQuestions::RELAY[AnswerRelay::SENT]],
@@ -457,8 +460,8 @@ it('zpráva z odpovědi na kartu vymazaného člověka další zprávu nedrží'
 });
 
 it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má jen jako čekající odpověď, ne podruhé v `in_flight`; Hlídač ji vidí čekat, i když odpověď na dotaz odešla', function () {
+    Outbound::at(OCS_AFTER_EVENTS);
     $waiting = ocsRelayWaits($this, ocsAsked($this));
-    Outbound::at('2026-11-09 10:05');
     Rooms::sms($this->scene->company, '+420777555444', 'Tak co ta sleva?');
 
     $model = FakeModel::swap([ReplyTurns::call('Pan Hájek o tom ví.', stands: true), ReplyTurns::checkPasses()]);

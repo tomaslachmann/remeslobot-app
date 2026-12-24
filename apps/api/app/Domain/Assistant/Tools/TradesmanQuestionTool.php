@@ -11,4 +11,4 @@ use App\Domain\Proposals\Actions\RaiseProposal;
  * v tomhle smyslu není (review #379 L3). Test katalogu nástrojů (`ToolCatalogTest`) drží, že
  * nástroj se značkou má typ rizika `RaiseProposal` a že značka s jiným typem třídu otázky nedá.
  */
-interface TradesmanQuestionTool extends TurnTool {}
+interface TradesmanQuestionTool extends OwnWording {}

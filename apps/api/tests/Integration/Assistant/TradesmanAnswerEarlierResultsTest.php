@@ -16,21 +16,32 @@ use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\Calculate\CalculateTool;
+use App\Domain\Assistant\Tools\DraftPaper\DraftPaperTool;
+use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\Notebook\NotebookTool;
+use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
+use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Rules\Actions\EndRule;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
@@ -40,8 +51,10 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\PriceList;
+use Tests\Support\Rules;
 
 /*
  * Částka z dřívějšího tahu jako opora odpovědi řemeslníkovi (#1717; zakladatel 24. 12. 2026: „Ano, i z dřívějšího tahu
@@ -60,12 +73,14 @@ use Tests\Support\PriceList;
  * | tentýž záznam s verzí | v `earlier_results` je |
  * | chyba nástroje s verzí | v `earlier_results` není |
  * | výsledek s verzí delší než strop paměti (Bára má jen značku) | v `earlier_results` není |
- * | otázka řemeslníkovi (znění Báry) s verzí | v `earlier_results` není |
+ * | otázka řemeslníkovi, zápis do Zápisníku, text dokumentu (znění Báry, `OwnWording`) s verzí | v `earlier_results` není |
  * | záznam jiné firmy nad rozhovorem téhož člověka | tah ho v paměti nemá a kontrola ho nedostane, ani s rozhovorem, který by ho nesl |
  * | výpis faktur se zůstatkem, pak platba na fakturu (událost jiného záznamu, `ChangesLinkedRecord`) | v `earlier_results` není |
  * | výpis pamětí se sazbou, pak oprava paměti | v `earlier_results` není |
+ * | čtení zakázky nebo kontakt člověka s dohodou o sazbě, pak změna té dohody | v `earlier_results` není |
+ * | výsledek `propose_invoice` s větou o vyfakturovaném, pak dobropis zakázky | v `earlier_results` není |
  *
- * Poslední tři řádky tabulky a změna po začátku tahu se zkouší přímo nad podklady (`CheckFacts::earlierResults()`) s rozhovorem
+ * Záznam jiné firmy, platba, oprava paměti, dohoda, dobropis a změna po začátku tahu se zkouší přímo nad podklady (`CheckFacts::earlierResults()`) s rozhovorem
  * složeným z bloku paměti; ostatní celým tahem.
  */
 
@@ -221,13 +236,15 @@ it('částka, kterou žádný nástroj nepřečetl a řemeslník neřekl, v podk
         ->and(array_last(earlierAnswers($this->scene)))->toContain('s jistotou neřekn')->not->toContain('90');
 });
 
-it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chyba ani otázka řemeslníkovi', function () {
+it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chyba ani její vlastní znění (otázka, Zápisník, dokument)', function () {
     $company = $this->scene->company;
     $worker = $this->scene->workerId;
     earlierRecord($company, $worker, CalculateTool::NAME, 'Bez verze: 111 Kč');
     earlierRecord($company, $worker, CalculateTool::NAME, 'S verzí: 222 Kč', ['about' => earlierVersion()]);
     earlierRecord($company, $worker, CalculateTool::NAME, 'Chyba: 333 Kč', ['about' => earlierVersion(), 'is_error' => true]);
     earlierRecord($company, $worker, AskTradesmanTool::NAME, 'Otázka: 444 Kč', ['about' => earlierVersion()]);
+    earlierRecord($company, $worker, NotebookTool::NAME, 'Zápisník: 666 Kč', ['about' => earlierVersion()]);
+    earlierRecord($company, $worker, DraftPaperTool::NAME, 'Dokument: 777 Kč', ['about' => earlierVersion()]);
     $limit = app(TurnModes::class)->of(AssistantMode::Tradesman)->toolMemory()->resultChars;
     earlierRecord($company, $worker, CalculateTool::NAME, 'Dlouhý: 555 Kč'.str_repeat('ř', $limit), ['about' => earlierVersion()]);
     TimeTravel::to($this, '2026-11-09 10:04');
@@ -235,7 +252,7 @@ it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chy
     [$turn, $prompt] = earlierTurnNow($this->scene);
     $earlier = app(CheckFacts::class)->earlierResults($turn, $prompt);
 
-    expect($prompt->system)->toContain('111 Kč')->toContain('222 Kč')->toContain('333 Kč')->toContain('444 Kč')->not->toContain('555 Kč')
+    expect($prompt->system)->toContain('111 Kč')->toContain('222 Kč')->toContain('333 Kč')->toContain('444 Kč')->toContain('666 Kč')->toContain('777 Kč')->not->toContain('555 Kč')
         ->and(array_column($earlier, 'result'))->toBe(['S verzí: 222 Kč'])
         ->and(array_column($earlier, 'tool'))->toBe([CalculateTool::NAME])
         ->and($earlier[0]['input'])->toBe([]);
@@ -284,5 +301,48 @@ it('sazba z výpisu pamětí o tah dřív po opravě paměti oporu nedává', fu
 
     expect(array_column($before, 'tool'))->toBe([ListRecordsTool::NAME])
         ->and($before[0]['result'])->toContain('650 Kč')
+        ->and(app(CheckFacts::class)->earlierResults($turn, $prompt))->toBe([]);
+});
+
+it('sazba z dohody vložené ve čtení zakázky nebo v kontaktu o tah dřív po konci té dohody oporu nedává', function (string $tool) {
+    $company = $this->scene->company;
+    $job = DocumentDrafts::job($company);
+    $customer = Jobs::load($company, $job)->customer_person_id;
+    BlindFake::knows($job, 'zakázka z přípravy testu');
+    BlindFake::knows($customer, 'zákazník zakázky z přípravy testu');
+    $version = Rules::id(Rules::agree($company, 'free', 'person', $customer, 'Panu Novákovi účtuji 650 Kč na hodinu.'));
+    $input = $tool === GetRecordTool::NAME ? ['address' => JobsRecordKind::NAME.'/'.$job] : ['name' => 'Jan Novák', 'person_id' => $customer];
+    ToolMemories::say($this->scene, 'Co máme domluveného s Novákem?', Reply::withToolCall($tool, $input, id: 'call_read'));
+    TimeTravel::to($this, '2026-11-09 10:04');
+    [$turn, $prompt] = earlierTurnNow($this->scene);
+    $before = app(CheckFacts::class)->earlierResults($turn, $prompt);
+
+    expect(CompanyActions::run($company, new EndRule($version), actor: Rules::tradesman($company))->ok())->toBeTrue();
+
+    expect(array_column($before, 'tool'))->toBe([$tool])
+        ->and($before[0]['result'])->toContain('650 Kč')
+        ->and(app(CheckFacts::class)->earlierResults($turn, $prompt))->toBe([]);
+})->with([GetRecordTool::NAME, PersonContactTool::NAME]);
+
+it('věta o vyfakturovaném z propose_invoice o tah dřív po dobropisu zakázky oporu nedává', function () {
+    $company = $this->scene->company;
+    // Příkazy karet si ověřovač podpisů berou při prvním použití registru: falešný je z přípravy testu, registr znovu.
+    app()->forgetInstance(DeferredCommands::class);
+    $job = DocumentDrafts::job($company);
+    BlindFake::knows($job, 'zakázka z přípravy testu');
+    $invoice = DocumentDrafts::create($company, job: $job);
+    expect(CompanyActions::run($company, new IssueDocumentContent($invoice, lumpSum: 237500))->ok())->toBeTrue();
+    CompanyActions::run($company, new RunStatement("update companies set registry_entry = 'Zapsáno v živnostenském rejstříku.' where id = ?", [$company->id]));
+    $line = ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null];
+    ToolMemories::say($this->scene, 'Vystav Novákovi další fakturu na dvanáct tisíc za práci.', Reply::withToolCall(ProposeInvoiceTool::NAME, ['invoice_id' => null, 'version' => null, 'job_id' => $job,
+        'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => [$line], 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null], id: 'call_invoice'));
+    TimeTravel::to($this, '2026-11-09 10:04');
+    [$turn, $prompt] = earlierTurnNow($this->scene);
+    $before = app(CheckFacts::class)->earlierResults($turn, $prompt);
+
+    expect(CompanyActions::run($company, new IssueDocumentContent(DocumentDrafts::create($company, CreditNoteType::NAME, $job, $invoice), lumpSum: 50000))->ok())->toBeTrue();
+
+    expect(array_column($before, 'tool'))->toBe([ProposeInvoiceTool::NAME])
+        ->and($before[0]['result'])->toContain('je už vyfakturováno')
         ->and(app(CheckFacts::class)->earlierResults($turn, $prompt))->toBe([]);
 });

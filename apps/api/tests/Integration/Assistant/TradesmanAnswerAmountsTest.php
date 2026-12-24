@@ -13,6 +13,7 @@ use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\Notebook\NotebookTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -56,6 +57,7 @@ use Tests\TestCase;
  * | řemeslník dřív odpověděl na kartu Báry | kontrola má jen jeho text a čas, znění karty (psala ho Bára) ne |
  * | řemeslník dřív ťukl možnost s částkou | kontrola má ťuknutou možnost mezi jeho dřívějšími slovy |
  * | Bára si v tahu zapíše částku přes `remember` | kontrola má výsledek i pokyn, že vlastní zápis do paměti oporu nedává; nález vrátí |
+ * | Bára si v tahu zapíše částku do Zápisníku (`OwnWording`) | výsledek zápisu kontrola mezi výsledky nedostane; nález vrátí |
  * | částka jen ve výsledku návrhového nástroje tohoto tahu (text karty) | oporu má, odpověď odejde |
  * | rozhovor tahu nejde obnovit | kontrola běží i bez paměti a součtu (raději navíc než bez ní) |
  * | Bára dopočítá částku z paměti a řekne ji | kód odpověď vrátí s radou přečíst stav znovu, Bára si stav přečte |
@@ -266,6 +268,25 @@ it('částka, kterou si Bára v tahu sama zapíše přes remember: kontrola dost
         ->and($check->system.implode("\n", array_map(fn ($segment) => $segment->text, $check->stablePrefix)).ReplyTurns::firstMessage($check))->toContain('Text, který si parťák v tomhle tahu sám uložil do paměti, oporu nemá')
         ->and($model->remaining())->toBe(0)
         ->and(amountsAnswers($scene)[1])->toBe('Sazbu u sebe nemám, řekni mi ji.');
+});
+
+it('částka, kterou si Bára v tahu sama zapíše do Zápisníku: výsledek zápisu kontrola mezi výsledky nedostane a nález odpověď vrátí', function () {
+    $scene = amountsScene($this);
+    $model = TradesmanTurns::ask($scene, 'Zapiš si, že mi Novák dluží.', [
+        Reply::withToolCall(NotebookTool::NAME, ['entry_id' => null, 'list' => 'Dluhy', 'text' => 'Novák dluží 900 Kč', 'quantity' => null, 'unit' => null, 'job_id' => null, 'from_quote' => false, 'state' => 'open'], id: 'call_note'),
+        Reply::withText('Zapsáno, Novák ti dluží 900 Kč.'),
+        ReplyTurns::checkFinds('900 Kč'),
+        Reply::withText('Zapsala jsem to do seznamu Dluhy.'),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    [$check] = amountsChecks($model);
+    $subject = amountsSubject($check);
+
+    expect($subject['results'])->toBe([])
+        ->and(json_encode(array_diff_key($subject, ['text' => true]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('900 Kč')
+        ->and($model->remaining())->toBe(0)
+        ->and(amountsAnswers($scene)[1])->toBe('Zapsala jsem to do seznamu Dluhy.');
 });
 
 it('částka jen ve výsledku návrhového nástroje tohoto tahu (text karty platby) má oporu: kontrola ji dostane v results a odpověď odejde', function () {

@@ -14,8 +14,8 @@ use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\CheckEvidence;
+use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\ReachDetails;
-use App\Domain\Assistant\Tools\TradesmanQuestionTool;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -67,15 +67,16 @@ final readonly class CheckFacts
      * Co v tomto tahu vrátily nástroje (#1717): volání, která skončila bez chyby, se vstupem a výsledkem tak, jak ho
      * model dostal ({@see TurnRestore::succeeded()}), i zápisové a návrhové (text karty s částkou, kterou spočítal kód).
      * Kód výsledek nečte, jen ho předá; co nástroje vrátily v dřívějších tazích, dává zvlášť {@see earlierResults()}.
-     * Otázky řemeslníkovi ({@see TradesmanQuestionTool}) tu nejsou: jejich znění napsala Bára sama a nic nedokládá
-     * (review #1892 S2: nepodložená částka v otázce by jinak stála doslova v podkladech).
+     * Nástroje s vlastním zněním Báry ({@see OwnWording}: otázky řemeslníkovi, zápis do Zápisníku, text dokumentu) tu
+     * nejsou: znění napsala sama a nic nedokládá (review #1892 S2: nepodložená částka v otázce by jinak stála doslova
+     * v podkladech; review #2352 kolo 2 S2: totéž u textu, který si sama uložila).
      *
      * @return list<array{tool: string, input: array<string, mixed>, result: string}>
      */
     public function results(AssistantTurn $turn): array
     {
-        $asking = $this->asking();
-        $evidencing = array_filter($this->restore->succeeded($turn), fn (array $pair): bool => ! in_array($pair[0]->name, $asking, true));
+        $own = $this->ownWording();
+        $evidencing = array_filter($this->restore->succeeded($turn), fn (array $pair): bool => ! in_array($pair[0]->name, $own, true));
 
         return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content], $evidencing));
     }
@@ -84,27 +85,28 @@ final readonly class CheckFacts
      * Co nástroje vrátily v dřívějších tazích rozhovoru a platí dodnes (#1717, zakladatel 24. 12. 2026: „Ano,
      * i z dřívějšího tahu (Doporučeno)“): záznamy paměti nástrojů, které rozhovor tahu `$prompt` nesl celé a jejichž
      * záznam se od té doby nezměnil ({@see ToolMemory::unchangedIn()}), se vstupem, výsledkem a časem volání. Zastaralý
-     * snímek, záznam bez verze, chyba ani výsledek, který se nepřehrává (součet, karta), tu nejsou; otázky řemeslníkovi
-     * také ne, stejně jako v {@see results()}. Kód výsledek nečte, jen ho předá.
+     * snímek, záznam bez verze, chyba ani výsledek, který se nepřehrává (součet, karta), tu nejsou; nástroje s vlastním
+     * zněním Báry ({@see OwnWording}) také ne, podle téže definice jako v {@see results()}: co si sama napsala a uložila,
+     * oporu nedá ani o tah později. Kód výsledek nečte, jen ho předá.
      *
      * @return list<array{tool: string, input: array<string, mixed>, result: string, at: string}>
      */
     public function earlierResults(AssistantTurn $turn, Prompt $prompt): array
     {
-        $asking = $this->asking();
+        $own = $this->ownWording();
 
-        return CompanyContext::run($turn->companyId, function () use ($turn, $prompt, $asking): array {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $prompt, $own): array {
             $timezone = TurnClock::timezone();
-            $evidencing = array_filter($this->memory->unchangedIn($turn, $prompt), fn (ToolRecord $record): bool => ! in_array($record->tool_name, $asking, true));
+            $evidencing = array_filter($this->memory->unchangedIn($turn, $prompt), fn (ToolRecord $record): bool => ! in_array($record->tool_name, $own, true));
 
             return array_values(array_map(fn (ToolRecord $record): array => ['tool' => $record->tool_name, 'input' => $record->input, 'result' => $record->result, 'at' => SpokenTime::of($record->created_at, $timezone)], $evidencing));
         });
     }
 
-    /** @return list<string> jména nástrojů s otázkou řemeslníkovi ({@see TradesmanQuestionTool}): znění napsala Bára sama */
-    private function asking(): array
+    /** @return list<string> jména nástrojů, jejichž výsledek je znění Báry samé ({@see OwnWording}); jedna definice pro tento tah i dřívější */
+    private function ownWording(): array
     {
-        return array_values(array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof TradesmanQuestionTool)));
+        return array_values(array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof OwnWording)));
     }
 
     /**

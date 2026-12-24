@@ -90,6 +90,20 @@ final readonly class TurnFollowUps
     }
 
     /**
+     * ID skončených navazujících tahů k návrhu (obvykle jeden): podle nich se pozná karta, kterou navazující tah založil.
+     *
+     * @return list<string>
+     */
+    public function endedIds(string $companyId, string $proposalId): array
+    {
+        /** @var list<string> */
+        return CompanyContext::run($companyId, fn () => TurnStepRecord::query()
+            ->where(['kind' => TurnStepKind::Proposal, 'proposal_id' => $proposalId])
+            ->whereIn('turn_id', TurnRecord::query()->where('trigger', self::TRIGGER)->where('state', '!=', TurnState::Running)->select('id'))
+            ->orderBy('turn_id')->pluck('turn_id')->unique()->values()->all());
+    }
+
+    /**
      * Je mezi tahy `$turns` navazující tah k návrhu?
      *
      * @param  Builder<TurnRecord>  $turns

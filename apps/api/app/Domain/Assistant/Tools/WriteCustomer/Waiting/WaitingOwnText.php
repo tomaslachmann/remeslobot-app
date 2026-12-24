@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\WriteCustomer\Waiting;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -13,6 +14,7 @@ use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
@@ -26,6 +28,11 @@ use Illuminate\Database\Eloquent\Builder;
  * by zůstala ke schválení. Platí bez ohledu na dohodu, režim i cestu: ptá se jí nový text ({@see WriteCustomerTool}) i nedoručená
  * zpráva jiným kanálem ({@see UndeliveredResend}), obě přes {@see refusal()}. Druhé volání v témž tahu hlídá modul psaní.
  *
+ * Stejně ji zastaví odpověď řemeslníka, kterou zákazníkovi právě předává navazující tah, a zpráva, kterou z ní ten tah dal
+ * řemeslníkovi ke schválení ({@see AnswerRelay}, #1819; zakladatel 24. 12. 2026: „Ano, opravit hned jako jádro (Doporučeno)“):
+ * jedna odpověď řemeslníka má k zákazníkovi jednoho odesílatele. Živě k jedné slevě čekaly dvě skoro stejné zprávy, jedna
+ * z tahu řemeslníka a druhá z navazujícího tahu.
+ *
  * Zákazník a jeho kontaktní osoba v téže místnosti (#137) jsou dva příjemci: čekající zpráva jednoho druhého nezastaví.
  *
  * Model dostane fakt: co čeká, na co a id, kterým to vyřídí (jeho odpověď, nebo stažení); potom další zpráva projde.
@@ -35,7 +42,10 @@ final readonly class WaitingOwnText
     /** `%1$s` je znění čekající zprávy, `%2$s` na co čeká ({@see WaitingStepNote::sentence()}), `%3$s` id. TODO(#746): bez evalu. */
     public const string WAITS = 'Nic neodešlo. Tomuhle zákazníkovi už je připravená zpráva „%1$s“ a ta ještě neodešla. %2$s Dokud se nevyřídí, další zpráva mu neodejde. %3$s';
 
-    public function __construct(private ContactThread $thread) {}
+    /** Odpověď řemeslníka zákazníkovi předává navazující tah, který ještě neskončil ({@see AnswerRelay::running()}). TODO(#746): bez evalu. */
+    public const string RELAYING = 'Nic neodešlo. Odpověď řemeslníka tomuhle zákazníkovi už předáváš sama: napíšeš mu ji podle jeho slov hned po tomhle, teď pro to žádnou zprávu nepřipravuj. Řemeslníkovi řekni po pravdě, že mu to předáš. Další zpráva tomuhle zákazníkovi odejde, až bude tahle odpověď vyřízená.';
+
+    public function __construct(private ContactThread $thread, private AnswerRelay $relay, private RelayedAnswers $answers) {}
 
     /**
      * Proč zpráva příjemci `$target` neodejde ani se nepřipraví: pojistky a dohoda modulu psaní `$writing`, pak čekající
@@ -45,7 +55,7 @@ final readonly class WaitingOwnText
      */
     public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
     {
-        return $writing->refusal($call, $run, $target, $topic) ?? $this->waiting($target['room_id'], $target['person_id']);
+        return $writing->refusal($call, $run, $target, $topic) ?? $this->waiting($target['room_id'], $target['person_id']) ?? $this->relayed($run, $target['room_id'], $target['person_id']);
     }
 
     /**
@@ -81,6 +91,23 @@ final readonly class WaitingOwnText
         $payload = $card->payload;
 
         return sprintf(self::WAITS, $payload['command']['input']['reply']['text'], WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
+    }
+
+    /**
+     * Fakt o odpovědi řemeslníka, kterou zákazníkovi místnosti `$room` předává navazující tah: běží, nebo z ní čeká zpráva
+     * na ano řemeslníka; `null`, když nic takového není. Kontaktní osobě v téže místnosti navazující tah nepíše, tu nedrží.
+     */
+    private function relayed(ToolRun $run, string $room, ?string $personId): ?string
+    {
+        if ($this->thread->contact($room, $personId) !== null) {
+            return null;
+        }
+        if ($this->relay->running($run->turn->companyId, $room, $run->turn->startedAt)) {
+            return self::RELAYING;
+        }
+        $card = $this->relay->waitingCard($run->turn->companyId, $room, $run->turn->startedAt);
+
+        return $card === null ? null : sprintf(self::WAITS, (string) $this->answers->messageOf($card), WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
     }
 
     /** Nejstarší čekající vlastní zpráva příjemci `$personId` v místnosti `$room`. */

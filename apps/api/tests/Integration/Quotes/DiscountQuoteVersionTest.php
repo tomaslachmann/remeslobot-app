@@ -32,9 +32,11 @@ use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardAnswers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -54,7 +56,9 @@ use Tests\Support\Rooms;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | ťuknutí na volbu se slevou | koncept nové verze: tytéž položky se sníženou cenou, žádná záporná položka, částka přesně z volby; karta `send_quote` s podpisem v rozhovoru řemeslníka; odpověď jde zákazníkovi až po zápisu |
+ * | ťuknutí na volbu se slevou | koncept nové verze: tytéž položky se sníženou cenou, žádná záporná položka, částka přesně z volby; karta `send_quote` s podpisem v rozhovoru řemeslníka; slevu zákazník dostane nabídkou z té karty, navazující tah nevznikne (#1819, živé přehrání #2336 K4c a K4d) |
+ * | kartu k odeslání řemeslník odmítl | navazující tah nevznikne ani potom |
+ * | z provedení vznikla karta, která zákazníkovi zprávu nenese | odpověď předá navazující tah |
  * | rozdíl zaokrouhlení ceny za jednotku | nese ho první položka skupiny, u které vyjde na haléř a cena zůstane mezi 0 a původní cenou (položka za 0 Kč ani levná položka nezdraží); jinak zůstane a volba ukazuje tutéž částku jako verze |
  * | množství s desetinami (2,5 m², 0,5 h) | volba i verze vyjdou stejně, rozdíl nese položka, u které vyjde |
  * | zákazník nabídku mezi kartou a ťuknutím odmítl | verze se slevou vznikne a karta k odeslání taky: sleva je odpověď na odmítnutí |
@@ -139,6 +143,33 @@ it('ťuknutí na volbu se slevou: nová verze se sníženou cenou položky a kar
         ->and($send->requires_signature)->toBeTrue()
         ->and($send->payload['text'])->toBe('Poslat nabídku na 6 650 Kč (+420 777 123 456) s platností do 5. prosince zákazníkovi SMS?')
         ->and(data_get($send->payload, 'command.input.expected_version'))->toBe(3);
+    // Jedna odpověď, jeden odesílatel (#1819): slevu zákazníkovi doručí nabídka z karty, navazující tah by k ní přidal
+    // druhou kartu se zprávou „slevu udělá“ (K4c) nebo nové předání téže žádosti (K4d).
+    Queue::assertNotPushed(RunFollowUpTurn::class);
+    expect(discountVersionProposals($this->company, 'question')->where('status', ProposalStatus::Pending))->toBeEmpty()
+        ->and(discountVersionProposals($this->company, 'approval'))->toHaveCount(1);
+});
+
+it('kartu k odeslání řemeslník odmítl: slevu zákazníkovi nepředá ani navazující tah', function () {
+    [, $card] = discountVersionCard($this->company, $this->room);
+    discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+
+    discountVersionAnswer($this->company, discountVersionSendCards($this->company)->sole()->id, ['decision' => 'decline']);
+    CardAnswers::redeliver($this->company->id, $card, 'proposal.settled');
+
+    Queue::assertNotPushed(RunFollowUpTurn::class);
+});
+
+it('z provedení vznikla jen karta, která zákazníkovi zprávu nenese: odpověď předá navazující tah', function () {
+    [, $card] = discountVersionCard($this->company, $this->room);
+    discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+    // Karta k odeslání z provedení nevznikla; místo ní jiná karta bez zprávy zákazníkovi.
+    $other = Proposals::approval($this->company, $this->room);
+    DB::connection('pgsql_owner')->table('proposals')->where('follows_id', $card)->update(['follows_id' => null]);
+    DB::connection('pgsql_owner')->table('proposals')->where('id', $other)->update(['follows_id' => $card]);
+
+    CardAnswers::redeliver($this->company->id, $card, 'proposal.settled');
+
     Queue::assertPushed(RunFollowUpTurn::class, 1);
 });
 

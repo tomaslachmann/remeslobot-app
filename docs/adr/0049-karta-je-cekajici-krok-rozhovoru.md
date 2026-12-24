@@ -68,6 +68,17 @@ Známé okraje:
 
 Cena definice: starší karta, souběh dvou skupin a karta po otázce nástrojem stojí větou o jednu otázku víc.
 
+## Dodatek 24. 12. 2026: jedna odpověď řemeslníka, jeden odesílatel k zákazníkovi
+
+Živé přehrání (#2336) ukázalo, že jedna odpověď řemeslníka na žádost zákazníka měla k zákazníkovi dva odesílatele: po ťuknutí na slevu vznikla karta „Poslat nabídku?“ a k ní z navazujícího tahu zpráva „slevu udělá“ (nebo nové předání téže žádosti); po slevě větou vznikla zpráva z tahu řemeslníka a skoro stejná z navazujícího tahu. Zakladatel 24. 12. 2026: „Ano, opravit hned jako jádro (Doporučeno)“, „chce to vyresit duvod a ne lepit hot fix“.
+
+Kdo zákazníkovi po odpovědi řemeslníka píše, se rozhoduje z faktů, ne podle druhu karty:
+
+- Když provedení odpovědi samo založí kartu, která po souhlasu pošle zákazníkovi zprávu (`proposals.follows_id`, `CarriesMessageText`), je odesílatelem ta karta a navazující tah nevznikne (`CustomerFollowUp::relaysNow()`, `RelayedAnswers::sentByCard()`).
+- Jinak odpověď předá navazující tah. Dokud ji má předat a neskončil, nebo dokud z ní čeká zpráva na ano řemeslníka, vlastní zpráva Báry témuž zákazníkovi (`write_customer` z tahu řemeslníka i Hlídače) neodejde ani se nepřipraví a model dostane fakt proč (`AnswerRelay`, `WaitingOwnText`). S překážkou navazující tah nevznikne a zákazníkovi píše Bára z rozhovoru s řemeslníkem jako dřív.
+
+Známé okraje: když tah řemeslníka zprávu zákazníkovi připraví dřív, než jeho odpověď na kartu zapíše, navazující tah ji nevidí a druhá zpráva vzniknout může; kartu „Poslat nabídku?“, kterou řemeslník odmítne, žádná zpráva o slevě nenahradí; navazující tah, který se do hodiny nedočká konce, další zprávu přestane držet.
+
 ## Důsledky
 
 - Výsledek karty zapisuje systém jako záznam rozhovoru (`proposal_outcome`) s fakty o tom, co se provedlo a co ne, a je vstupem tahu. Větu za řemeslníka kód nepíše.

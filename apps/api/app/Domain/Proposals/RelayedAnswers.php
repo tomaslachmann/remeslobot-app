@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals;
 
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 
@@ -24,6 +25,25 @@ final readonly class RelayedAnswers
         $type = $this->types->find($proposal->type);
 
         return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal) && $this->fromCustomerTurn($proposal);
+    }
+
+    /**
+     * Doručí odpověď zákazníkovi karta, která vznikla z jejího provedení (`follows_id`) a po souhlasu pošle zákazníkovi
+     * zprávu ({@see CarriesMessageText}; po slevě ťuknutím karta „Poslat nabídku?“)? Pak je odesílatelem ta karta, ať ji
+     * řemeslník schválí, nebo ne, a nikdo jiný zákazníkovi totéž nepíše: jedna odpověď řemeslníka, jeden odesílatel
+     * (#1819, zakladatel 24. 12. 2026: „Ano, opravit hned jako jádro (Doporučeno)“). Karta, která zprávu nenese, ne.
+     */
+    public function sentByCard(Proposal $proposal): bool
+    {
+        return Proposal::query()->where('follows_id', $proposal->id)->get()->contains(fn (Proposal $card): bool => $this->messageOf($card) !== null);
+    }
+
+    /** Znění zprávy, kterou karta po souhlasu pošle zákazníkovi ({@see CarriesMessageText}); `null`, když žádnou nenese. */
+    public function messageOf(Proposal $card): ?string
+    {
+        $type = $this->types->find($card->type);
+
+        return $type instanceof CarriesMessageText ? $type->messageText($card->payload) : null;
     }
 
     /** Založila návrh Bára v tahu se zákazníkem (režim `customer`)? Návrh bez tahu ne. */

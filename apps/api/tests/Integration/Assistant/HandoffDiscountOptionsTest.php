@@ -255,16 +255,26 @@ it('sleva bez nabídky volby nemá: řemeslník odpoví vlastními slovy', funct
         ->and($card['payload'])->not->toHaveKey('discount_options');
 });
 
-it('ťuknutí na volbu Bára předá zákazníkovi: vstupem navazujícího tahu jsou slova volby', function () {
+it('ťuknutí na volbu bez slevy Bára předá zákazníkovi: vstupem navazujícího tahu jsou slova volby', function () {
+    [$company, , $card] = discountOptionsListed($this, 1000, DISCOUNT_OPTIONS_SETUP_QUOTE);
+
+    Proposals::answer($company, Proposals::tradesman($company), $card['id'], ['option' => 'Bez slevy: 7 000 Kč']);
+    Turns::drainEvents();
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Pan Hájek slevu bohužel nedá.', [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);
+
+    expect(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0])->toMatchArray(['body' => 'Bez slevy: 7 000 Kč', 'from' => 'tradesman_answer'])
+        ->and(FollowUpTurns::cards($company))->toBe([]);
+});
+
+it('ťuknutí na volbu se slevou: zákazníkovi ji doručí jen karta k odeslání nové verze, navazující tah nevznikne (#1819)', function () {
     [$company, , $card] = discountOptionsListed($this, 1000, DISCOUNT_OPTIONS_SETUP_QUOTE);
 
     Proposals::answer($company, Proposals::tradesman($company), $card['id'], ['option' => 'Po slevě 5 %: 6 650 Kč']);
     Turns::drainEvents();
-    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Pan Hájek vám dá slevu 5 %.', [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
 
-    expect(json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($model)), true)[0])->toMatchArray(['body' => 'Po slevě 5 %: 6 650 Kč', 'from' => 'tradesman_answer'])
-        // Karta s odpovědí zákazníkovi a karta k odeslání nové verze se slevou (#1537, `DiscountQuoteVersionTest`).
-        ->and(array_map(fn (object $card) => json_decode($card->payload, true)['command']['type'], FollowUpTurns::cards($company)))->toEqualCanonicalizing(['customer_reply', 'send_quote']);
+    // Dřív k ní navazující tah přidal druhou kartu `customer_reply` se zprávou o téže slevě (živé přehrání #2336, K4c).
+    expect(array_map(fn (object $card) => json_decode($card->payload, true)['command']['type'], FollowUpTurns::cards($company)))->toBe(['send_quote']);
+    Queue::assertNotPushed(RunFollowUpTurn::class);
 });
 
 it('vlastní slova u předání zůstávají na rozhovoru s řemeslníkem: navazující tah nevznikne', function () {

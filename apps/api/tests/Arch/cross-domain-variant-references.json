@@ -43,7 +43,6 @@
         "app/Domain/Assistant/Modes/Customer/CustomerDelivery.php": {"Proposals/Types/Approval": ["name"]},
         "app/Domain/Assistant/Modes/Customer/EnquiryCard/TurnEnquiryCards.php": {"Proposals/Types/Notice": ["name", "name", "used", "used", "used"]},
         "app/Domain/Assistant/Modes/Customer/ForcedAnswer/ForcedAnswer.php": {"Proposals/Types/Approval": ["name"]},
-        "app/Domain/Assistant/Modes/Customer/InFlight/AnswersToRelay.php": {"Proposals/Subjects/Room": ["name", "name"]},
         "app/Domain/Assistant/Modes/Tradesman/Answer/AnswerBody.php": {"Conversation/Kinds/TextAssistant": ["used"]},
         "app/Domain/Assistant/Modes/Tradesman/Answer/SilentAnswer.php": {"Conversation/Kinds/Block": ["name"]},
         "app/Domain/Assistant/Modes/Tradesman/Answer/TradesmanFinish.php": {"Conversation/Kinds/Block": ["name"], "Conversation/Kinds/TextAssistant": ["name"]},

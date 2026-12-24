@@ -9,7 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Subjects\ConversationTurnSubject;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;

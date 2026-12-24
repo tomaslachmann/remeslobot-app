@@ -42,10 +42,10 @@ use Illuminate\Database\Eloquent\Builder;
 final readonly class CardInReach
 {
     /** Starší karta, kterou poslední tah Báry nepředložil. TODO(#746): text pro model bez evalu. */
-    public const string NOT_ASKED = 'Nic se nezapsalo: na tuhle věc ses ho naposledy neptala a od chvíle, kdy na něj čeká, jsi mu psala o něčem jiném, takže jeho slova k ní nejde přiřadit. Když odpovídá na to, co jsi mu psala naposledy, zařiď to. Když myslí tuhle věc, nic dalšího teď nezařizuj, jen mu řekni, o co v ní jde, a zeptej se ho na ni; jeho odpověď pak zapíšeš.';
+    public const string NOT_ASKED = 'Nic se nezapsalo: tahle věc na něj čeká déle a mezitím jsi mu psala i o něčem jiném, takže jeho slova k ní nejde s jistotou přiřadit. Když odpovídá na něco jiného, co jsi mu psala naposledy, zařiď to. Když myslí tuhle věc, nic dalšího teď nezařizuj, jen mu krátce řekni, o co v ní jde, a zeptej se, jestli myslí ji; jeho odpověď pak zapíšeš. Neříkej mu, že ses ho na ni neptala, ani jak se jeho slova přiřazují.';
 
     /** Čeká něco z toho, co mu Bára předložila, i něco, co přišlo po její odpovědi. TODO(#746): text pro model bez evalu. */
-    public const string NOT_ALONE = 'Nic se nezapsalo: čeká na něj věc, kterou jsi mu naposledy předložila, a po tvé odpovědi mu přibyla další, takže není jasné, ke které jeho slova patří. Nic dalšího teď nezařizuj, jen mu řekni, o co v téhle věci jde, a zeptej se ho, jestli myslí ji; jeho odpověď pak zapíšeš.';
+    public const string NOT_ALONE = 'Nic se nezapsalo: čeká na něj věc, kterou jsi mu naposledy předložila, a po tvé odpovědi mu přibyla další, takže není jasné, ke které jeho slova patří. Nic dalšího teď nezařizuj, jen mu krátce řekni, o co v téhle věci jde, a zeptej se, jestli myslí ji; jeho odpověď pak zapíšeš. Neříkej mu, jak se jeho slova přiřazují.';
 
     public function __construct(private AnsweredQuestion $asked, private ProposalSubjects $subjects, private ProposalTypes $types) {}
 

@@ -1,6 +1,8 @@
 <?php
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Company\Actions\AddMember;
 use App\Domain\Company\Membership;
 use App\Domain\Dictation\Actions\StartDictation;
 use App\Domain\Files\Internal\Storage\ObjectStore;
@@ -12,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\AppProcess;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -26,9 +29,11 @@ use Tests\Support\Users\SignIns;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | dva členové, jeden smaže účet | zmizí jeho účet a osobní řádky, z členství zbyde kostra s ID; doklady, termíny, soubory a kolega beze změny |
+ * | dva členové, jeden smaže účet | zmizí jeho účet a řádky s jeho ID, členstvím nebo diktátem (zbytek TODO(#582)), z členství zbyde kostra s ID; doklady, termíny, soubory a kolega beze změny |
  * | potom smaže účet i druhý | firma zmizí celá i s kostrou prvního |
  * | oba účty po lhůtě v jednom běhu | firma zmizí celá |
+ * | oba účty naráz ve dvou transakcích | druhý počká na firmu a smaže ji, bez lidí nezůstane |
+ * | dalším je jen pozvaný, který pozvání nepřijal | firma zůstane |
  * | obnova ze zálohy starší než kolega | účet se smaže znovu, firma zůstane |
  * | obnova ze zálohy, kde byli oba | smaže se znovu všechno |
  * | firemní tabulka s cizím klíčem na osobní řádky | test spadne, výmaz by na ní skončil chybou |
@@ -38,6 +43,13 @@ uses(CleanDatabase::class);
 
 /** Sloupce, podle kterých řádek firmy patří jednomu členovi. */
 const PERSONAL_COLUMNS = ['user_id', 'membership_id', 'dictation_id'];
+
+/** Výmaz účtu `$argv[1]` v samostatném procesu. */
+const ACCOUNT_ERASURE_SCRIPT = <<<'PHP'
+    $db = Illuminate\Support\Facades\DB::connection(App\Support\Tenancy\Connections::RETENTION);
+    $db->statement("set application_name = 'account_erasure_test'");
+    echo json_encode($db->scalar('select public.erase_account(?, now(), false)', [$argv[1]]));
+    PHP;
 
 beforeEach(function () {
     config(['files.root' => sys_get_temp_dir().'/erase-shared-'.Str::uuid7()]);
@@ -156,6 +168,40 @@ it('dva účty jedné firmy po lhůtě v jednom běhu smažou i firmu a obnova z
     $this->artisan('erasures:repeat')->expectsOutputToContain('Zopakované výmazy: 2, selhalo: 0.')->assertSuccessful();
     expect(($this->rows)())->toBe([])
         ->and($this->owner->table('users')->whereIn('id', [$this->userId, $colleagueId])->exists())->toBeFalse();
+});
+
+it('dva účty jedné firmy mazané naráz: druhý počká a firma nezůstane bez lidí', function () {
+    $members = [$this->userId, ($this->join)()];
+    array_map($this->due, $members);
+    $processes = [];
+    $this->owner->beginTransaction();
+    try {
+        $this->owner->select('select id from companies where id = ? for update', [$this->company->id]);
+        foreach ($members as $member) {
+            $processes[] = AppProcess::start(ACCOUNT_ERASURE_SCRIPT, [$member]);
+        }
+        AppProcess::waitUntilBlocked('account_erasure_test', 2, $processes, seconds: 30);
+    } finally {
+        $this->owner->rollBack();
+    }
+    foreach ($processes as $process) {
+        $process->wait();
+        expect($process->getOutput())->toBe('true', AppProcess::output($process));
+    }
+
+    expect($this->owner->table('users')->whereIn('id', $members)->exists())->toBeFalse()
+        ->and($this->owner->table('companies')->where('id', $this->company->id)->exists())->toBeFalse()
+        ->and(($this->rows)())->toBe([]);
+});
+
+it('firmu s pozvaným, který pozvání ještě nepřijal, výmaz nechá', function () {
+    app(Actions::class)->run(Actor::system($this->company->id), new AddMember(Companies::user()->id, 'owner'));
+    ($this->due)($this->userId);
+
+    $this->artisan('accounts:erase')->assertSuccessful();
+
+    expect($this->owner->table('memberships')->where('company_id', $this->company->id)->orderBy('state')->pluck('state')->all())->toBe(['erased', 'pending'])
+        ->and($this->owner->table('companies')->where('id', $this->company->id)->exists())->toBeTrue();
 });
 
 it('obnova ze zálohy starší než kolega firmu, která výmaz přežila, nesmaže', function () {

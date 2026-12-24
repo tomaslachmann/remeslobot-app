@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Users\Methods\Apple\AppleTokens;
+use App\Domain\Users\Methods\Apple\KeepAppleToken;
 use App\Support\Tenancy\Connections;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
@@ -22,6 +23,8 @@ use Tests\Support\Users\SignIns;
  * |---|---|
  * | přihlášení s kódem od Applu | kód se vymění, token se uloží zašifrovaný; další přihlášení ho nahradí |
  * | přihlášení bez kódu, server bez klíče, Apple kód odmítl nebo neodpověděl | přihlášení projde, token není |
+ * | server bez klíče | navíc kritický záznam pro provoz |
+ * | Apple odmítl náš klíč (`invalid_client`) nebo neodpověděl | ohlásí se a výměna se zkusí znovu, nejvýš třikrát |
  * | odmítnuté přihlášení | kód se nevymění |
  * | výmaz účtu | po výmazu se přihlášení u Applu zruší a token zmizí |
  * | Apple neodpovídá | účet je smazaný, zkouší se každou hodinu, za den se vzdá a ohlásí |
@@ -85,23 +88,39 @@ it('přihlášení vymění kód za token a uloží ho zašifrovaný, další p�
     expect(array_column(($this->calls)(AppleTokens::REVOKE_URL), 'token'))->toBe(['r-2']);
 });
 
-it('přihlášení na výměně kódu nezávisí', function (Closure $arrange, ?string $code, int $exchanges) {
+it('přihlášení na výměně kódu nezávisí', function (Closure $arrange, ?string $code, int $exchanges, int $reported, int $alerts) {
     Exceptions::fake();
+    Log::spy();
     $arrange($this->apple);
 
     $userId = ($this->signIn)($code)->assertCreated()->json('user_id');
 
     expect(($this->calls)(AppleTokens::TOKEN_URL))->toHaveCount($exchanges)
         ->and($this->owner->table('apple_sign_in_tokens')->count())->toBe(0);
+    Exceptions::assertReportedCount($reported);
+    $alerts === 0 ? Log::shouldNotHaveReceived('critical') : Log::shouldHaveReceived('critical')->times($alerts);
     ($this->erase)($userId);
     $this->artisan('accounts:erase')->assertSuccessful();
     expect(($this->calls)(AppleTokens::REVOKE_URL))->toBe([]);
 })->with([
-    'starší aplikace bez kódu' => [fn () => null, null, 0],
-    'server bez klíče' => [fn () => config(['services.apple.private_key' => null]), 'code-1', 0],
-    'kód vypršel' => [fn (object $apple) => $apple->token = [['error' => 'invalid_grant'], 400], 'code-1', 1],
-    'Apple neodpovídá' => [fn (object $apple) => $apple->token = ['', 503], 'code-1', 1],
+    'starší aplikace bez kódu' => [fn () => null, null, 0, 0, 0],
+    'server bez klíče' => [fn () => config(['services.apple.private_key' => null]), 'code-1', 0, 0, 1],
+    'kód vypršel' => [fn (object $apple) => $apple->token = [['error' => 'invalid_grant'], 400], 'code-1', 1, 0, 0],
+    'Apple nezná náš klíč' => [fn (object $apple) => $apple->token = [['error' => 'invalid_client'], 400], 'code-1', 1, 1, 0],
+    'Apple neodpovídá' => [fn (object $apple) => $apple->token = ['', 503], 'code-1', 1, 1, 0],
 ]);
+
+it('nepovedenou výměnu zkusí znovu za chvíli, potřetí už ne', function (int $attempt, ?int $delay) {
+    Exceptions::fake();
+    ($this->signIn)(null)->assertCreated();
+    $this->apple->token = ['', 503];
+    $job = (new KeepAppleToken('apple-sub', IdentityTokens::APPLE_CLIENT, 'code-1'))->withFakeQueueInteractions();
+    $job->job->attempts = $attempt;
+
+    app()->call([$job, 'handle']);
+
+    $delay === null ? $job->assertNotReleased() : $job->assertReleased($delay);
+})->with([[1, 10], [2, 60], [3, null]]);
 
 it('odmítnuté přihlášení kód nevymění', function () {
     ($this->signIn)('code-1', [])->assertStatus(422);

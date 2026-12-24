@@ -10,9 +10,13 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Výmaz účtu, díl 2 (#1627, ADR 0040): firma s dalším člověkem a co se má stát až po výmazu.
  *
- * Firma, ve které je ještě někdo další, zůstává i s doklady a termíny; zmizí jen účet a osobní řádky člena (rozhovor,
- * paměť o něm, kontakty, přístupy, kalendář). Termíny a exporty na členství odkazují, proto z něj zbyde kostra bez údajů
- * ve stavu `erased`: jen ID. Na `users` pak odkazuje jen živé členství, přes generovaný sloupec `account_id`.
+ * Firma, ve které je ještě někdo další, zůstává i s doklady a termíny; zmizí jen účet a řádky, které nesou `user_id`,
+ * `membership_id` nebo jeho diktát (zprávy rozhovoru, paměť o něm, kontakty, přístupy, kalendář). Termíny a exporty na
+ * členství odkazují, proto z něj zbyde kostra bez údajů ve stavu `erased`: jen ID.
+ *
+ * TODO(#582): v takové firmě zatím zůstávají texty odešlého člena v tabulkách bez těchto sloupců: vstupy příkazů
+ * (`action_invocations.input`: zprávy, shrnutí, otázky hledání, oslovení, adresa) a návrhy a tahy nad jeho rozhovorem a
+ * hledáním. Smazat je, než půjde pozvat druhého člověka; do té doby firma s dalším člověkem nastat nemůže. Na `users` pak odkazuje jen živé členství, přes generovaný sloupec `account_id`.
  *
  * Údaj, který je potřeba ještě po výmazu (adresa pro poslední e-mail), přepíše táž transakce do
  * `account_erasure_follow_ups`. Řádek zmizí, jakmile je hotovo, nejpozději do dne (`ErasureFollowUps`).
@@ -62,7 +66,10 @@ return new class extends Migration
         DB::statement('grant execute on function '.self::SIGNATURE." to {$retention}");
     }
 
-    /** Bez funkce výmazu, kterou předchozí migrace neumí založit znovu: účty se po návratu nemažou, nic se neztratí. */
+    /**
+     * Bez funkce výmazu, kterou předchozí migrace neumí založit znovu: účty se po návratu nemažou, nic se neztratí. Jakmile
+     * ve firmě existuje kostra členství (`erased`), návrat skončí chybou: starý cizí klíč a stavy ji neznají.
+     */
     public function down(): void
     {
         DB::statement('drop function '.self::SIGNATURE);
@@ -122,6 +129,7 @@ return new class extends Migration
                     on conflict (account_id, kind) do update set payload = excluded.payload, erased_at = excluded.erased_at, next_attempt_at = excluded.next_attempt_at;
                 end if;
 
+                -- TODO(#582): smazat tu i vstupy příkazů, návrhy a tahy odešlého člena (viz popis migrace).
                 -- Ve firmách, které zůstávají, zbyde z členství kostra a paměť firmy přestane odkazovat na paměť o členovi.
                 update public.memberships m
                     set state = 'erased', home_base_address = null, home_base_place_id = null, home_base_latitude = null, home_base_longitude = null, salutation = null, address_form = default

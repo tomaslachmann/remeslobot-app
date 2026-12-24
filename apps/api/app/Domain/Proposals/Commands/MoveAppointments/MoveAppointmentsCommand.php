@@ -44,7 +44,7 @@ use Carbon\CarbonImmutable;
  *
  * Kdo kartu schválí, řídí dohoda o termínech jako u přesunu jednoho termínu (zakladatel 23. 12. 2026: „Řídí dohoda
  * o termínech (Doporučeno)“): musí povolit přesun každého termínu na kartě pro jeho zákazníka ({@see GrantedByAgreement}),
- * jinak celá karta čeká na řemeslníka. Na kartě s {@see self::TRADESMAN_DECIDES} dohoda nerozhoduje vůbec.
+ * jinak celá karta čeká na řemeslníka.
  */
 final readonly class MoveAppointmentsCommand implements CarriesMessageText, GrantedByAgreement, ReportsOutcome
 {
@@ -52,9 +52,6 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
 
     /** Kolik termínů nejvýš unese jedna karta: každý dostane jiný den a hledá se na dva týdny (moje volba, implementace). */
     public const int MAX_ITEMS = 10;
-
-    /** Nepovinné pole karty: rozhoduje jen řemeslník, i když by přesun dohoda povolila ({@see self::grantedActions()}). */
-    public const string TRADESMAN_DECIDES = 'tradesman_decides';
 
     private const string CODE = 'invalid_payload';
 
@@ -106,10 +103,7 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
         if ($subject->type !== ConversationSubject::NAME) {
             throw new Rejection('invalid_subject', 'Přesun víc termínů patří do rozhovoru řemeslníka.');
         }
-        PayloadFields::only($input, ['items'], [self::TRADESMAN_DECIDES], self::CODE);
-        if (array_key_exists(self::TRADESMAN_DECIDES, $input)) {
-            PayloadFields::flag($input, self::TRADESMAN_DECIDES, self::CODE);
-        }
+        PayloadFields::only($input, ['items'], [], self::CODE);
         $items = $input['items'];
         if (! is_array($items) || ! array_is_list($items) || $items === [] || count($items) > self::MAX_ITEMS) {
             throw new Rejection(self::CODE, 'Karta potřebuje 1 až '.self::MAX_ITEMS.' termínů.');
@@ -155,15 +149,9 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
         return Actor::tradesman($command->companyId, $command->approvedBy);
     }
 
-    /**
-     * Přesuny všech termínů karty; zprávu k nim nese tentýž souhlas jako u karty jednoho termínu. Karta, o které rozhoduje
-     * jen řemeslník, žádnou akci nehlásí, takže ji dohoda nevyřídí ({@see GrantedByAgreement}, fail-closed).
-     */
+    /** Přesuny všech termínů karty; zprávu k nim nese tentýž souhlas jako u karty jednoho termínu. */
     public function grantedActions(array $input): array
     {
-        if (($input[self::TRADESMAN_DECIDES] ?? false) === true) {
-            return [];
-        }
         /** @var list<array{propose: array<string, mixed>}> $items ověřený vstup */
         $items = $input['items'];
 

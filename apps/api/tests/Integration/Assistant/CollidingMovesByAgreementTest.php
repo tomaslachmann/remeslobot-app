@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
+use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\CollidingMoves\CollidingMoves;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
@@ -21,10 +22,15 @@ use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Proposals\Actions\AnswerCardByAgreement;
+use App\Domain\Proposals\Allowances\CardAllowances;
 use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\CommandCall;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
@@ -64,7 +70,8 @@ use Tests\Support\Rules;
  * | zápis zrušený až po odeslání | Bára řekne, komu nabídka běží |
  * | řemeslník o termínech řekl něco sám (`appointments_decided`), nebo to pole chybí | zápis platí, přesun se nenavrhne a nic neodejde, i když dohoda platí |
  * | po něm další zápis nebo zrušení, v téže i v další odpovědi | zbylé termíny karty čekají na řemeslníka, dohoda je nevyřídí |
- * | zápis a v téže odpovědi přesun nebo zrušení termínu | karta čeká na řemeslníka, i když pole říká `false` |
+ * | zápis a v téže odpovědi přesun nebo zrušení termínu, i zapsaného omylem | karta čeká na řemeslníka, i když pole říká `false` |
+ * | karta, o které rozhoduje jen řemeslník | nenabízí „příště se neptat“ a není důkazem pro samostatnost |
  */
 
 uses(CleanDatabase::class);
@@ -342,6 +349,25 @@ it('co o termínu řekl sám, vezme termín z čekající karty; zbylý čeká d
         ->and($result)->toContain(CollidingMoves::HIS)->toContain('ať se rozhodne');
 });
 
+it('karta, o které rozhoduje jen řemeslník, nenabízí „příště se neptat“ a není důkazem pro samostatnost', function () {
+    ($this->both)();
+    ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
+    ($this->turn)('Ve středu mám obsazeno, Novákovi to řeknu sám.', ($this->busy)('2026-11-11', 'call_wed', true));
+    $his = array_last(($this->cards)());
+    // Tatáž karta bez příznaku: o jediném zákazníkovi, takže volbu má a dokládá.
+    $plain = clone $his;
+    $plain->payload = [...$his->payload, 'command' => array_diff_key($his->payload['command'], [CommandCall::ASKED_DESPITE_AGREEMENT => true])];
+    $read = fn (Proposal $card): array => CompanyContext::run($this->scene->company->id, fn (): array => [
+        array_filter(app(CardAllowances::class)->extend($card, app(ProposalTypes::class)->get($card->type)->answerOptions($card), null)->choices, fn (array $choice): bool => isset($choice[Answer::ALLOW])) !== [],
+        AnswerCardByAgreement::onConsent($card) !== null,
+    ]);
+
+    expect($his->status)->toBe(ProposalStatus::Pending)
+        ->and($his->payload['command'][CommandCall::ASKED_DESPITE_AGREEMENT] ?? null)->toBeTrue()
+        ->and($read($his))->toBe([false, false])
+        ->and($read($plain))->toBe([true, true]);
+});
+
 it('když o termínech řekl něco sám jen u posledního zápisu odpovědi, dřívější návrh čeká na něj', function (string $day) {
     ($this->defaults)();
     [$first] = ($this->both)();
@@ -407,6 +433,7 @@ it('zápis s `false` a v téže odpovědi přesun nebo zrušení termínu: karta
     // Slova, která neřekl: nástroj sám nic neprovede, rozhoduje jen to, že ho model zavolal.
     'přesun' => [RescheduleAppointmentTool::NAME, ['said' => 'přesuň ho na pátek', 'parts' => [['date' => '2026-11-13', 'from_time' => '09:00', 'to_time' => null]], 'text' => 'Hodil by se vám termín {time:1}?']],
     'zrušení' => [CancelAppointmentTool::NAME, ['said' => 'zruš ho', 'text' => 'Termín {time:1} musíme zrušit.']],
+    'zrušení termínu zapsaného omylem' => [CancelMistakenAppointmentTool::NAME, ['said' => 'zapsal jsem ho tam omylem']],
 ]);
 
 it('zápis bez pole `appointments_decided`: přesun se nenavrhne a zákazníkům nic neodejde', function () {

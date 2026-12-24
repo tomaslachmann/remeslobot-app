@@ -35,7 +35,7 @@ use Carbon\CarbonImmutable;
  * podle ID záznamu), ani když ji řemeslník odmítl. Termín, který na kartu nejde, dostane model s důvodem.
  *
  * Když o termínech řemeslník něco řekl sám ({@see self::DECIDED}), karta nevznikne a zákazníkům nic neodejde; na zbylé
- * termíny čekající karty se dohoda už neptá ({@see MoveAppointmentsCommand::TRADESMAN_DECIDES}). Jinak
+ * termíny čekající karty se dohoda už neptá ({@see CommandCall::$askedDespiteAgreement}). Jinak
  * s platnou dohodou o termínech kartu hned schválí dohoda a Bára zákazníkům napíše sama, bez ní karta čeká na řemeslníka
  * ({@see MovesByAgreement}).
  *
@@ -191,7 +191,7 @@ final readonly class CollidingMoves
             return $left === [] ? $recorded : $recorded->saying($recorded->text.' Přesun jsem nenavrhla žádný.'.self::left($left).self::CHOOSE);
         }
         $subject = CompanyContext::run($run->turn->companyId, fn () => app(TurnSubjects::class)->proposalSubjectOf($run->turn));
-        $deferral = new Deferral($subject, sprintf(self::CARD, implode("\n", $rows)), new CommandCall(MoveAppointmentsCommand::NAME, ['items' => $items, ...($tradesmanDecides ? [MoveAppointmentsCommand::TRADESMAN_DECIDES => true] : [])]));
+        $deferral = new Deferral($subject, sprintf(self::CARD, implode("\n", $rows)), new CommandCall(MoveAppointmentsCommand::NAME, ['items' => $items], askedDespiteAgreement: $tradesmanDecides));
         $raised = $this->proposals->raise($run->actor(), $run->approval($call, $deferral, $group));
         $cardId = RaisedProposal::id($raised);
         if ($cardId === null) {

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\CollidingMoves;
 
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
+use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
@@ -29,7 +30,7 @@ final readonly class MovesByAgreement
     private const array CALENDAR_TOOLS = [RecordAbsenceTool::NAME, RecordBusyTimeTool::NAME, CancelCalendarEntryTool::NAME];
 
     /** Nástroje, kterými model provádí, co o termínu řekl řemeslník sám. */
-    private const array APPOINTMENT_TOOLS = [RescheduleAppointmentTool::NAME, CancelAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME];
+    private const array APPOINTMENT_TOOLS = [RescheduleAppointmentTool::NAME, CancelAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME];
 
     public function __construct(private CardByAgreement $agreement) {}
 

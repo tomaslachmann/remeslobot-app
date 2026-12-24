@@ -12818,6 +12818,9 @@
                                                         "const": []
                                                     }
                                                 ]
+                                            },
+                                            "asked_despite_agreement": {
+                                                "type": "boolean"
                                             }
                                         },
                                         "required": [

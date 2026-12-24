@@ -8,6 +8,7 @@ use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Types\Approval\PendingApprovals;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\TimeRange;
@@ -40,13 +41,13 @@ final readonly class WaitingMoves
     }
 
     /**
-     * Rozhoduje o některé z karet jen řemeslník ({@see MoveAppointmentsCommand::TRADESMAN_DECIDES})?
+     * Rozhoduje o některé z karet jen řemeslník ({@see CommandCall::$askedDespiteAgreement})?
      *
      * @param  list<Proposal>  $cards
      */
     public static function tradesmanDecides(array $cards): bool
     {
-        return array_any($cards, fn (Proposal $card): bool => data_get($card->payload, 'command.input.'.MoveAppointmentsCommand::TRADESMAN_DECIDES) === true);
+        return array_any($cards, fn (Proposal $card): bool => data_get($card->payload, 'command.'.CommandCall::ASKED_DESPITE_AGREEMENT) === true);
     }
 
     /**

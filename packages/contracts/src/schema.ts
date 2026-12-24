@@ -3630,6 +3630,7 @@ export interface components {
                 command: {
                     type: string;
                     input: components["schemas"]["JsonObject"] | never[];
+                    asked_despite_agreement?: boolean;
                 };
                 text?: string;
             };

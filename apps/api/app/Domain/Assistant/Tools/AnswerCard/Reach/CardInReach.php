@@ -146,7 +146,8 @@ final readonly class CardInReach
      */
     private function followingOn(CarbonImmutable $saidAt): array
     {
-        $since = $this->asked->lastOwnBefore($saidAt)?->created_at;
+        // `answered_at` má jen celé sekundy, jeho záznam mikrosekundy: bere se od začátku jeho sekundy, jinak by odpověď z téže sekundy vypadla.
+        $since = $this->asked->lastOwnBefore($saidAt)?->created_at->startOfSecond();
         $settled = Proposal::query()->whereNotNull('turn_id')->whereNotNull('answered_at')
             ->when($since !== null, fn (Builder $query) => $query->where('answered_at', '>=', $since?->format('Y-m-d H:i:s.uP')))->get();
         $ids = [];

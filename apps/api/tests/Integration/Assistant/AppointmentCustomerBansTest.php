@@ -245,6 +245,18 @@ it('„ano, napiš mu“: odejde právě ta jedna Bářina zpráva a další wri
         ->and(Outbound::outgoing($this->scene->company, $notice->subject_id))->toHaveCount(1);
 })->with('tradesman bans');
 
+it('otázka na zprávu navazuje jen na jeho právě danou odpověď: po další jeho větě o něčem jiném ji „Ano.“ nezapíše (#2336)', function () {
+    $notice = bansCancelled($this, fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId));
+    $this->travel(1)->minutes();
+    TradesmanTurns::ask($this->scene, 'Kolik mám zítra zakázek?', [Reply::withText('Dvě.')]);
+
+    $model = bansSays($this, $notice, 'Ano.', 'approve');
+
+    expect(ReplyTurns::results($model)[0][1])->toBeTrue()
+        ->and(Proposals::load($this->scene->company, $notice->id)->outcome)->toBeNull()
+        ->and(bansCardsAndSent($this))->toBe([2, 0]);
+});
+
 it('„ne, zavolám sám“: zpráva neodejde a žádný další termín se nezruší', function (Closure $ban) {
     $other = $this->scene->agreed(Appointments::slot('2026-11-13 09:00'));
     $notice = bansCancelled($this, $ban);

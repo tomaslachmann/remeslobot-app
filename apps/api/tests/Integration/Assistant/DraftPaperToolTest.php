@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\DraftPaper\DraftPaperTool;
 use App\Domain\Assistant\Tools\DraftPaper\DroppedBlocks;
+use App\Domain\Assistant\Tools\DraftPaper\PaperFileOrder;
 use App\Domain\Assistant\Tools\DraftPaper\PaperPdfRetry;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -59,12 +60,13 @@ use Tests\Support\People;
  * | fotka jiného zákazníka | odmítnuto s ID fotky |
  * | neznámý, zahozený a cizí dokument, zakázka cizí firmy | odmítnuto, nic se nezmění |
  * | PDF verze se nepovedlo a řemeslník ho chce znovu | jeden nový pokus a jedno oznámení na tah, i když Bára volá dvakrát; nic ji nevybízí poslat změny |
+ * | „pošli mi to ve Wordu“ (#2287), i spolu se založením | jeden Word poslední verze, dokument beze změny; bez řeči o Wordu žádný |
  * | obnovený tah / souběžná změna | nic znovu, totéž / CONFLICT |
  */
 
 uses(CleanDatabase::class);
 
-const PAPER_CALL = ['paper_id' => null, 'job_id' => null, 'name' => null, 'person_id' => null, 'title' => null, 'blocks' => null, 'signers' => null];
+const PAPER_CALL = ['paper_id' => null, 'job_id' => null, 'name' => null, 'person_id' => null, 'title' => null, 'blocks' => null, 'signers' => null, 'format' => null];
 
 beforeEach(function () {
     TradesmanTurns::install();
@@ -223,6 +225,28 @@ it('nepovedené PDF: dvě volání v jednom tahu pošlou jeden nový pokus, nov�
     paperTurn($this->scene, 'Zkus to ještě jednou.', ['paper_id' => $paper->id]);
 
     expect($retries())->toHaveCount(2);
+});
+
+it('„pošli mi to ve Wordu“: Word hotového dokumentu se připraví jednou, dokument se nezmění a Bára ví, kde si ho řemeslník stáhne', function () {
+    Queue::fake([RenderPaperPdf::class]);
+    $paper = ($this->existing)();
+    $words = fn (): array => array_map(fn (RenderPaperPdf $job) => [$job->paperId, $job->number], Queue::pushed(RenderPaperPdf::class, fn (RenderPaperPdf $job) => $job->format === 'docx')->values()->all());
+
+    paperTurn($this->scene, 'Ukaž mi ten záruční list.', ['paper_id' => $paper->id]);
+    expect($words())->toBe([]);
+
+    $results = ReplyTurns::results(paperTurn($this->scene, 'Pošli mi ten záruční list ve Wordu.', ['paper_id' => $paper->id, 'format' => 'docx'], ['paper_id' => $paper->id, 'format' => 'docx']));
+
+    foreach ($results as [$text, $error]) {
+        expect($error)->toBeFalse()->and($text)->toEndWith(DraftPaperTool::UNCHANGED.sprintf(PaperFileOrder::SAID, 'docx'));
+    }
+    expect($words())->toBe([[$paper->id, 1]])
+        ->and(($this->versions)())->toHaveCount(1)
+        ->and(TradesmanTurns::lastBlock($this->scene))->toEqual(['type' => PaperBlock::NAME, 'slots' => ['paper_id' => $paper->id, 'title' => 'Záruční list']]);
+
+    [[$text]] = ReplyTurns::results(paperTurn($this->scene, 'Přejmenuj ho na Záruku a dej mi ho ve Wordu.', ['paper_id' => $paper->id, 'title' => 'Záruka', 'format' => 'docx']));
+    expect($text)->toEndWith(DraftPaperTool::EDITED.sprintf(PaperFileOrder::SAID, 'docx'))
+        ->and($words())->toBe([[$paper->id, 1], [$paper->id, 2]]);
 });
 
 it('„udělej to jako u Nováka“: Bára si dřívější dokument přečte a napíše nový jinému zákazníkovi', function () {

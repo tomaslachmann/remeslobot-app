@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
 import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { DocumentPdfAction } from './DocumentPdfAction';
+import { paperWordFile } from './documentFile';
 import { documentPdfTexts } from './documentPdfTexts';
 
 /**
@@ -31,6 +32,9 @@ export const States: Story = {
       </StorySection>
       <StorySection title="PDF se připravuje (404)">
         <DocumentPdfAction onOpen={noop} busy={false} notice={{ kind: 'preparing', text: documentPdfTexts.preparing }} />
+      </StorySection>
+      <StorySection title="Word dokumentu, právě vyžádaný">
+        <DocumentPdfAction file={paperWordFile} onOpen={noop} busy={false} notice={{ kind: 'preparing', text: paperWordFile.texts.preparing }} />
       </StorySection>
       <StorySection title="Bez sítě">
         <DocumentPdfAction onOpen={noop} busy={false} notice={{ kind: 'failed', text: documentPdfTexts.offline }} />

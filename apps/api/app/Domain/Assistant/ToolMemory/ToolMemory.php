@@ -81,6 +81,9 @@ final readonly class ToolMemory
     /**
      * Čeho se výsledek týká a v jaké verzi ({@see SnapshotVersions::of()}) jako JSON, nebo `null`: výsledek bez agregátu,
      * nebo selhalo čtení logu. Selhání se nahlásí a záznam se uloží bez verze, přehraje se tedy jako před #1717.
+     *
+     * TODO(#1717): verze se čte až po doběhnutí nástroje. Změna záznamu mezi jeho čtením v nástroji a tímhle zápisem
+     * dostane už novou verzi a snímek nezastará (u nástrojů s voláním modelu jde o sekundy); správně se verze čte před během.
      */
     private static function about(AssistantTurn $turn, ToolOutcome $outcome): ?string
     {

@@ -19,6 +19,9 @@ use App\Domain\Assistant\Tools\Calculate\CalculateTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
+use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
 use App\Domain\Events\EventConsumers;
 use App\Support\Tenancy\CompanyContext;
@@ -26,6 +29,7 @@ use App\Support\Tenancy\Connections;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
@@ -34,6 +38,9 @@ use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
+use Tests\Support\Memories;
 use Tests\Support\PriceList;
 
 /*
@@ -55,6 +62,8 @@ use Tests\Support\PriceList;
  * | výsledek s verzí delší než strop paměti (Bára má jen značku) | v `earlier_results` není |
  * | otázka řemeslníkovi (znění Báry) s verzí | v `earlier_results` není |
  * | záznam jiné firmy nad rozhovorem téhož člověka | tah ho v paměti nemá a kontrola ho nedostane, ani s rozhovorem, který by ho nesl |
+ * | výpis faktur se zůstatkem, pak platba na fakturu (událost jiného záznamu, `ChangesLinkedRecord`) | v `earlier_results` není |
+ * | výpis pamětí se sazbou, pak oprava paměti | v `earlier_results` není |
  *
  * Poslední tři řádky tabulky a změna po začátku tahu se zkouší přímo nad podklady (`CheckFacts::earlierResults()`) s rozhovorem
  * složeným z bloku paměti; ostatní celým tahem.
@@ -247,4 +256,33 @@ it('záznam paměti jiné firmy nad rozhovorem téhož člověka tah nedostane a
         // Ani s rozhovorem, který by cizí záznam nesl, ho tah naší firmy mezi podklady nedostane.
         ->and(array_column(app(CheckFacts::class)->earlierResults($turn, $theirPrompt), 'result'))->toBe([])
         ->and(array_column(app(CheckFacts::class)->earlierResults($theirTurn, $theirPrompt), 'result'))->toBe(['Cizí firma: 999 Kč']);
+});
+
+it('zůstatek faktury z výpisu o tah dřív po platbě oporu nedává: změnila ho událost platby, ne faktury', function () {
+    $invoice = DocumentDrafts::create($this->scene->company, job: DocumentDrafts::job($this->scene->company));
+    expect(CompanyActions::run($this->scene->company, new IssueDocumentContent($invoice, lumpSum: 237500))->ok())->toBeTrue();
+    ToolMemories::say($this->scene, 'Kolik mi kdo dluží?', Reply::withToolCall(ListRecordsTool::NAME, ['kind' => InvoicesRecordKind::NAME], id: 'call_invoices'));
+    TimeTravel::to($this, '2026-11-09 10:04');
+    [$turn, $prompt] = earlierTurnNow($this->scene);
+    $before = app(CheckFacts::class)->earlierResults($turn, $prompt);
+
+    expect(CompanyActions::run($this->scene->company, new RecordManualPayment($invoice, 100000), actor: $this->scene->tradesman())->ok())->toBeTrue();
+
+    expect(array_column($before, 'tool'))->toBe([ListRecordsTool::NAME])
+        ->and($before[0]['result'])->toContain('2 375 Kč')
+        ->and(app(CheckFacts::class)->earlierResults($turn, $prompt))->toBe([]);
+});
+
+it('sazba z výpisu pamětí o tah dřív po opravě paměti oporu nedává', function () {
+    $memory = Memories::id(Memories::remember($this->scene->company, 'Hodinovka je 650 Kč.'));
+    ToolMemories::say($this->scene, 'Co si pamatuješ?', Reply::withToolCall(ListRecordsTool::NAME, ['kind' => MemoriesRecordKind::NAME], id: 'call_memories'));
+    TimeTravel::to($this, '2026-11-09 10:04');
+    [$turn, $prompt] = earlierTurnNow($this->scene);
+    $before = app(CheckFacts::class)->earlierResults($turn, $prompt);
+
+    expect(Memories::remember($this->scene->company, 'Hodinovka je 700 Kč.', supersedes: $memory)->ok())->toBeTrue();
+
+    expect(array_column($before, 'tool'))->toBe([ListRecordsTool::NAME])
+        ->and($before[0]['result'])->toContain('650 Kč')
+        ->and(app(CheckFacts::class)->earlierResults($turn, $prompt))->toBe([]);
 });

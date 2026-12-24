@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { documentPdfTexts, paperWordTexts } from '@/documents/pdf/documentPdfTexts';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
+import { until } from '@/testSupport/fakeClock';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
@@ -111,7 +112,7 @@ it('„Otevřít PDF“ stáhne PDF toho dokumentu a ukáže ho; nápovědu čte
   expect(shown.pdfs.shown).toHaveLength(1);
 });
 
-it.each(['job', 'person'] as const)('detail (%s): „Stáhnout jako Word“ si u druhého řádku vyžádá Word toho dokumentu a hotový ho stáhne', async (screenOf) => {
+it.each(['job', 'person'] as const)('detail (%s): „Stáhnout jako Word“ si u druhého řádku vyžádá Word toho dokumentu, počká na něj a otevře ho', async (screenOf) => {
   let ready = false;
   const shown = await open(screenOf, listed([warranty, letter]), undefined, ({ method }) => {
     if (method === 'PUT') return { status: 204 };
@@ -122,19 +123,15 @@ it.each(['job', 'person'] as const)('detail (%s): „Stáhnout jako Word“ si u
   const path = `/companies/${COMPANY}/papers/l-1/files/docx`;
 
   expect(touchableOf(shown.screen).map((node) => node.props.accessibilityLabel)).toContain(`${paperWordTexts.open}, Záruční list`);
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   await tap(buttonNamed(shown.screen, `${paperWordTexts.open}, Dopis o termínu`));
-  await settle();
-
-  expect(wordCalls()).toEqual([['GET', path], ['PUT', path]]);
-  expect(textsOf(shown.screen)).toContain(paperWordTexts.preparing);
+  await until(() => expect(wordCalls()).toEqual([['GET', path], ['PUT', path]]));
   expect(shown.pdfs.shown).toHaveLength(0);
 
   ready = true;
-  await tap(buttonNamed(shown.screen, `${paperWordTexts.open}, Dopis o termínu`));
-  await settle();
+  await until(() => expect(shown.pdfs.shown).toHaveLength(1), 500);
 
-  expect(wordCalls()).toHaveLength(3);
-  expect(shown.pdfs.shown).toHaveLength(1);
+  expect(wordCalls().filter(([method]) => method === 'PUT')).toHaveLength(1);
 });
 
 it('PDF, které ještě není, řekne obyčejnou větu a nic neotevře', async () => {

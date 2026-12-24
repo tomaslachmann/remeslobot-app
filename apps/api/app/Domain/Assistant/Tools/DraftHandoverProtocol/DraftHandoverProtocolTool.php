@@ -12,10 +12,10 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Conversation\Blocks\HandoverProtocol\HandoverProtocolBlock;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
@@ -44,8 +44,10 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Schéma není strict: strict nástroje režimu řemeslníka hlídá rozpočet schémat ({@see SchemaBudget}), vstup ověří kód
  * a akce ({@see HandoverContent::checked()}). Jen režim řemeslníka (zákazník protokol nezakládá, `ToolModeSidesTest`).
+ *
+ * Popis práce a výhrady napsala Bára sama ({@see OwnWording}, #1717): volání částku v odpovědi nedokládá, v tahu zápisu ani později.
  */
-final readonly class DraftHandoverProtocolTool implements TurnTool
+final readonly class DraftHandoverProtocolTool implements OwnWording
 {
     public const string NAME = 'draft_handover_protocol';
 

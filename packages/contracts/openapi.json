@@ -11354,6 +11354,10 @@
                             "summary",
                             "date"
                         ]
+                    },
+                    "home": {
+                        "type": "string",
+                        "description": "Jen u dokumentu, ostatn\u00ed druhy pole nemaj\u00ed: adresa zak\u00e1zky (`jobs/\u2026`), a u dokumentu bez zak\u00e1zky \u010dlov\u011bka\n(`people/\u2026`), v jeho\u017e detailu je dokument v odd\u00edle Dokumenty. Aplikace tam z \u0159\u00e1dku vede."
                     }
                 },
                 "required": [

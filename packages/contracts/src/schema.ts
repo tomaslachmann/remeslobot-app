@@ -3196,6 +3196,11 @@ export interface components {
                 declined_at?: string;
                 paid_at?: string;
             };
+            /**
+             * @description Jen u dokumentu, ostatní druhy pole nemají: adresa zakázky (`jobs/…`), a u dokumentu bez zakázky člověka
+             *     (`people/…`), v jehož detailu je dokument v oddíle Dokumenty. Aplikace tam z řádku vede.
+             */
+            home?: string;
         };
         /** DrawerResource */
         DrawerResource: {

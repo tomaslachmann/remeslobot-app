@@ -9,6 +9,7 @@ use App\Domain\Quotes\PersonErasure\QuotesErasureStep;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteBasis;
 use App\Domain\Quotes\QuoteRevision;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
@@ -25,17 +26,17 @@ final class QuoteRenders
     }
 
     /**
-     * Smaže záznamy PDF nabídek zakázek `$jobIds` pro výmaz jejich zákazníka ({@see QuotesErasureStep}); soubory pak
-     * smaže krok souborů. PDF verze, která je podkladem ({@see QuoteBasis}), zůstane; u přijaté ho databáze smazat nedá.
-     * Nabídky zamkne, takže zápis renderu, který právě běží, doběhne a jeho PDF zmizí taky.
+     * Smaže záznamy PDF nabídek `$quotes` pro výmaz jejich zákazníka ({@see QuotesErasureStep}); soubory pak smaže krok
+     * souborů. PDF verze, která je podkladem, zůstane; u přijaté ho databáze smazat nedá. Volající drží zámek nabídek,
+     * takže zápis renderu, který právě běžel, už doběhl a jeho PDF zmizí taky.
      *
-     * @param  list<string>  $jobIds
+     * @param  Collection<int, Quote>  $quotes
+     * @param  array<string, string>  $basis  {@see QuoteBasis::revisionsOf()}
      */
-    public static function erase(array $jobIds): void
+    public static function erase(Collection $quotes, array $basis): void
     {
-        $quotes = Quote::query()->whereIn('job_id', $jobIds)->orderBy('id')->lock('for no key update')->get();
         $revisions = QuoteRevision::query()->whereIn('quote_id', $quotes->modelKeys())
-            ->whereNotIn('id', array_values(QuoteBasis::revisionsOf($quotes)))->select('id');
+            ->whereNotIn('id', array_values($basis))->select('id');
         DB::table('quote_renders')->whereIn('revision_id', $revisions)->delete();
     }
 

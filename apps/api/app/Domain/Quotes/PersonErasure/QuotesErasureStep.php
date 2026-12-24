@@ -22,8 +22,8 @@ use Illuminate\Support\Facades\DB;
  * Krok výmazu člověka pro nabídky jeho zakázek (#296, #1569; zakladatel 23. 12. 2026: „Smazat, přijatou nabídku nechat“,
  * „Doplnit výmaz, text nechat“): nepřijatá nabídka zmizí celá, se všemi verzemi, položkami i důvodem odmítnutí, ať je to
  * koncept, čekající, odmítnutá, nebo stažená. Zůstane nabídka, která je podkladem ({@see QuoteBasis}): přijatá, a u zakázky
- * s vystaveným dokladem každá, která odešla. Zmizí z ní jen důvod odmítnutí (slova zákazníka) a PDF ostatních verzí
- * ({@see QuoteRenders}).
+ * s vystaveným dokladem každá, která odešla. Zmizí z ní důvod odmítnutí (slova zákazníka), rozepsaná úprava, kterou
+ * zákazník nikdy neviděl, a PDF ostatních verzí ({@see QuoteRenders}).
  *
  * Čekající nabídka se napřed odmítne a zařazený odkaz na ni stáhne, stejně jako u ztracené zakázky
  * ({@see DeclineQuotesOfLostJob}). Platí i pro zakázku, kterou výmaz zruší, a pro dokončenou.
@@ -58,7 +58,6 @@ final readonly class QuotesErasureStep implements ErasureStep
             $quoteIds = Quote::query()->whereIn('job_id', $tenure->jobIds)->orderBy('id')->pluck('id')->all();
             InvocationInput::redact($context, DeclineQuote::class, ['quoteId' => $quoteIds], during: $tenure->period);
         }
-        QuoteRenders::erase($jobIds);
         $this->eraseQuotes($jobIds, $personIds);
     }
 
@@ -72,7 +71,9 @@ final readonly class QuotesErasureStep implements ErasureStep
         $quotes = Quote::query()
             ->whereIn('job_id', array_unique([...$jobIds, ...array_merge(...array_map(fn (JobTenure $tenure): array => $tenure->jobIds, $tenures))]))
             ->orderBy('id')->lock('for no key update')->get();
+        // Podklad se čte jednou pro nabídky i jejich PDF: doklad vystavený mezi dvěma čteními by nechal nabídku bez PDF.
         $basis = QuoteBasis::revisionsOf($quotes);
+        QuoteRenders::erase($quotes->whereInStrict('job_id', $jobIds), $basis);
         foreach ($quotes as $quote) {
             // Položky se čtou až pod zámkem nabídky: souběžná úprava konceptu je zapisuje znovu.
             $theirs = $quote->state === Quote::DRAFT ? self::writtenDuring($tenures, $quote) : in_array($quote->job_id, $jobIds, true);
@@ -82,6 +83,7 @@ final readonly class QuotesErasureStep implements ErasureStep
             if (isset($basis[$quote->id])) {
                 $quote->decline_reason = null;
                 $quote->save();
+                $quote->deleteUnsentRevision();
             } else {
                 $quote->deleteWithRevisions();
             }

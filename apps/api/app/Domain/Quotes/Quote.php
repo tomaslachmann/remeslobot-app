@@ -11,6 +11,7 @@ use App\Domain\Quotes\Actions\AcceptQuote;
 use App\Domain\Quotes\Pdf\QuoteRenders;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -79,10 +80,21 @@ final class Quote extends Model
      */
     public function deleteWithRevisions(): void
     {
-        $revisions = QuoteRevision::query()->where('quote_id', $this->id);
+        self::deleteRevisions(QuoteRevision::query()->where('quote_id', $this->id));
+        $this->delete();
+    }
+
+    /** Smaže rozepsanou úpravu, kterou zákazník nikdy neviděl; odeslané verze a stav zůstanou. Volající drží zámek nabídky. */
+    public function deleteUnsentRevision(): void
+    {
+        self::deleteRevisions(QuoteRevision::query()->where('quote_id', $this->id)->whereNull('sent_at'));
+    }
+
+    /** @param  Builder<QuoteRevision>  $revisions */
+    private static function deleteRevisions(Builder $revisions): void
+    {
         DB::table('quote_lines')->whereIn('revision_id', $revisions->clone()->select('id'))->delete();
         $revisions->delete();
-        $this->delete();
     }
 
     /** @throws Rejection */

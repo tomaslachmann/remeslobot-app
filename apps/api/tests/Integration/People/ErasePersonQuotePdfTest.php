@@ -7,6 +7,7 @@ use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Quotes\Actions\CreateQuote;
@@ -27,6 +28,7 @@ use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\HookedObjectStore;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\Quotes;
 
 /*
@@ -39,7 +41,7 @@ use Tests\Support\Quotes;
  * | verze, kterou přijal | zůstane |
  * | starší odeslané verze přijaté nabídky | smazané i z úložiště |
  * | poslední odeslané verze nabídky u zakázky s vystaveným dokladem, i když ji nepřijal | zůstane, starší verze smazané |
- * | nabídky jiného zákazníka | zůstane |
+ * | nabídky jiného zákazníka, i odeslané až novému zákazníkovi přepsané zakázky | zůstane |
  * | odeslané verze, jejíž render se spustil až po výmazu | nevznikne; přijaté verze vznikne |
  * | render, během kterého výmaz proběhl (před uložením i po něm) | nezůstane záznam, soubor ani obsah |
  */
@@ -88,6 +90,18 @@ it('PDF odeslané nabídky zmizí i z úložiště, PDF jiného zákazníka zůs
         ->and(storedQuotePdfs($erased))->toBe(0)
         ->and(storedQuotePdfs(($this->contents)()))->toBe(1)
         ->and(CompanyActions::count($this->company, 'files'))->toBe(1);
+});
+
+it('PDF nabídky odeslané až novému zákazníkovi přepsané zakázky výmaz původního nesmaže', function () {
+    $original = Jobs::load($this->company, $this->job)->customer_person_id;
+    $petr = People::create($this->company, 'Petr Malý', '+420777000333');
+    expect(Quotes::run($this->company, new ChangeJobCustomer($this->job, $petr, Jobs::load($this->company, $this->job)->version))->ok())->toBeTrue();
+    $sent = ($this->send)($this->quote);
+    ($this->render)($sent);
+
+    expect(CompanyActions::run($this->company, new ErasePerson($original))->ok())->toBeTrue()
+        ->and(($this->rendered)())->toBe([$sent])
+        ->and(storedQuotePdfs(($this->contents)()))->toBe(1);
 });
 
 it('PDF přijaté verze zůstane, starší odeslaná verze téže nabídky zmizí', function () {

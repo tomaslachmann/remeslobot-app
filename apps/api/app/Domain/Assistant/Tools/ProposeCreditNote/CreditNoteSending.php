@@ -32,11 +32,14 @@ final class CreditNoteSending
     /** Zákazník kontakt má, ale teď na něj psát nejde (#2035, {@see PortalLinkSharing}). TODO(#746): změna textu pro model bez evalu. */
     public const string UNREACHABLE = ' Zákazník kontakt má, ale teď na něj dobropis poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi.'.PortalLinkSharing::SAY;
 
+    /** Kde řemeslník dobropis najde: seznam dokladů v aplikaci dobropisy neukazuje. Jedna věta i pro jiné nástroje (#297). */
+    public const string PDF_AT_CARD = 'PDF dobropisu otevře tady v rozhovoru u vyřízené karty.';
+
     /**
      * Zákazník faktury má vymazané údaje (#297): kontakt nemá a nový k němu zapsat nejde. Seznam dokladů v aplikaci
      * dobropisy neukazuje, PDF se otevírá u vyřízené karty. TODO(#746): změna textu pro model bez evalu.
      */
-    public const string ERASED = ' Zákazník má vymazané osobní údaje, takže se dobropis po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi. Na kontakt ani na jméno se neptej; PDF dobropisu otevře tady v rozhovoru u vyřízené karty.';
+    public const string ERASED = ' Zákazník má vymazané osobní údaje, takže se dobropis po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi. Na kontakt ani na jméno se neptej; '.self::PDF_AT_CARD;
 
     /** Co Bára řekne o kartě bez kanálu podle kódu `preview.unsent`; jiný kód je {@see self::UNSENT}. */
     private const array UNSENT_BY_CODE = [

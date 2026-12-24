@@ -79,10 +79,12 @@ final readonly class CustomerCard
     private const array CARD_UNSURE = ['Komu: %s. Napsala bych takhle, jen si v tom nejsem vším jistá. Můžu to i tak poslat?', 'Komu: %s. Napsal bych takhle, jen si v tom nejsem vším jistý. Můžu to i tak poslat?'];
 
     /**
-     * Co kontrola ve znění našla, za výsledkem pro model (že čeká na jeho ano, připojí jádro tahu): `%s` jsou nálezy kontroly
-     * s důvody. Důvody psala kontrola a mluví jmény podkladů, proto „svými slovy“. TODO(#746): text pro model bez evalu.
+     * Za výsledkem pro model, když kontrola ve znění něco našla (že čeká na jeho ano, připojí jádro tahu): `%1$s` je přesné
+     * znění, které čeká, `%2$s` nálezy kontroly s důvody. Živá zkouška k3: Bára navrhla v odpovědi jiné znění, než čekalo
+     * (jeho „Ano.“ pak poslalo to čekající), a řemeslníkovi říkala „Kontrola ji zastavila“; proto znění jako fakt a nic
+     * o kontrole. Důvody mluví jmény podkladů, proto „svými slovy“. TODO(#746): text pro model bez evalu.
      */
-    public const string UNSURE = ' Kontrola si ve zprávě není jistá tímhle: %s. Řekni mu stručně a svými slovy, čím si nejsi jistá, hlavně když se ten údaj týká jiného zákazníka.';
+    public const string UNSURE = ' Připravená zpráva zní přesně takhle a jiné znění mu nenavrhuj: „%1$s“ Nejsi si v ní jistá tímhle: %2$s. Řekni mu věcně a svými slovy, čím si nejsi jistá (hlavně když se ten údaj týká jiného zákazníka), a zeptej se, jestli ji máš i tak poslat. O kontrole ani o tom, že zpráva něčím neprošla, mu nic neříkej.';
 
     /** Znaky, ze kterých samotných místo zprávy není: citaci jen z nich karta neukáže. */
     private const string BLANK = " \t\n\r.,;:!?";
@@ -157,7 +159,7 @@ final readonly class CustomerCard
             $this->sentence($companyId, $recipient, $wish->words($call), $found === null ? null : self::marked($text, $found)),
             $command,
         );
-        $why = $found === null ? '' : sprintf(self::UNSURE, implode('; ', $found->findings));
+        $why = $found === null ? '' : sprintf(self::UNSURE, $text, implode('; ', $found->findings));
 
         return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $writing->pending($run, $recipientId).$why, self::NOT_PENDING);
     }

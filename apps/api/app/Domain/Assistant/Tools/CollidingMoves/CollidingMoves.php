@@ -220,13 +220,14 @@ final readonly class CollidingMoves
      */
     private function pending(ToolRun $run, ToolOutcome $told, string $cardId, bool $tradesmanDecides, Timezone $timezone, string $sends = ''): ToolOutcome
     {
+        if ($tradesmanDecides || $this->agreement->touched($run->turn, $run->laterTools) || ! $this->agreement->allows($run, $cardId)) {
+            return $told->saying($told->text.self::CHOOSE)->waitingCard($cardId);
+        }
         // V noci zprávy čekají na ráno: čas odeslání zná už zápis, stejně jako potom příkaz karty.
-        $at = MoveAppointmentsCommand::messagesAt($run->turn->companyId);
+        $at = CompanyContext::run($run->turn->companyId, fn (): ?CarbonImmutable => MoveAppointmentsCommand::messagesAt($run->turn->companyId));
         $sends .= $at === null ? ' Po téhle odpovědi to zákazníkům podle dohody o termínech napíšu.' : ' Zákazníkům to podle dohody o termínech odejde '.SpokenTime::on($at, $timezone).', teď je mimo dobu, kdy jim píšu.';
 
-        return $tradesmanDecides || $this->agreement->touched($run->turn, $run->laterTools) || ! $this->agreement->allows($run, $cardId)
-            ? $told->saying($told->text.self::CHOOSE)->waitingCard($cardId)
-            : $told->saying($told->text.$sends.self::SENDS.' '.sprintf(ToolOutcome::CARD_ID, $cardId));
+        return $told->saying($told->text.$sends.self::SENDS.' '.sprintf(ToolOutcome::CARD_ID, $cardId));
     }
 
     /**

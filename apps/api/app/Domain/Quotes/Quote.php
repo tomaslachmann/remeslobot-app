@@ -8,10 +8,13 @@ use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Events\EventType;
 use App\Domain\Quotes\Actions\AcceptQuote;
+use App\Domain\Quotes\Pdf\QuoteRenders;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Kořen nabídky. Verze agregátu chrání příkazy; `revision_no` čísluje verze obsahu.
@@ -69,6 +72,29 @@ final class Quote extends Model
     public function latestRevision(): QuoteRevision
     {
         return QuoteRevision::query()->where('quote_id', $this->id)->orderByDesc('revision_no')->firstOrFail();
+    }
+
+    /**
+     * Smaže nabídku se všemi verzemi a jejich položkami. Odeslanou verzi databáze smazat dá, jen když nabídka na odpověď
+     * nečeká a zákazník ji nepřijal; řádky PDF ({@see QuoteRenders::erase()}) musí zmizet dřív. Volající drží její zámek.
+     */
+    public function deleteWithRevisions(): void
+    {
+        self::deleteRevisions(QuoteRevision::query()->where('quote_id', $this->id));
+        $this->delete();
+    }
+
+    /** Smaže rozepsanou úpravu, kterou zákazník nikdy neviděl; odeslané verze a stav zůstanou. Volající drží zámek nabídky. */
+    public function deleteUnsentRevision(): void
+    {
+        self::deleteRevisions(QuoteRevision::query()->where('quote_id', $this->id)->whereNull('sent_at'));
+    }
+
+    /** @param  Builder<QuoteRevision>  $revisions */
+    private static function deleteRevisions(Builder $revisions): void
+    {
+        DB::table('quote_lines')->whereIn('revision_id', $revisions->clone()->select('id'))->delete();
+        $revisions->delete();
     }
 
     /** @throws Rejection */

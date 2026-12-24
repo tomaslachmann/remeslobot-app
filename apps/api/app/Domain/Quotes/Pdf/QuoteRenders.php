@@ -2,10 +2,15 @@
 
 namespace App\Domain\Quotes\Pdf;
 
+use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\LockedAggregate;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\PersonErasure\QuotesErasureStep;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteBasis;
 use App\Domain\Quotes\QuoteRevision;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,18 +26,35 @@ final class QuoteRenders
     }
 
     /**
-     * Smaže záznamy PDF nabídek zakázek `$jobIds` pro výmaz jejich zákazníka ({@see QuotesErasureStep}); soubory pak
-     * smaže krok souborů. PDF verze, kterou zákazník přijal, zůstane jako doklad o dohodě a databáze ho smazat nedá.
-     * Nabídky zamkne, takže zápis renderu, který právě běží, doběhne a jeho PDF zmizí taky.
+     * Smaže záznamy PDF nabídek `$quotes` pro výmaz jejich zákazníka ({@see QuotesErasureStep}); soubory pak smaže krok
+     * souborů. PDF verze, která je podkladem, zůstane; u přijaté ho databáze smazat nedá. Volající drží zámek nabídek,
+     * takže zápis renderu, který právě běžel, už doběhl a jeho PDF zmizí taky.
      *
-     * @param  list<string>  $jobIds
+     * @param  Collection<int, Quote>  $quotes
+     * @param  array<string, string>  $basis  {@see QuoteBasis::revisionsOf()}
      */
-    public static function erase(array $jobIds): void
+    public static function erase(Collection $quotes, array $basis): void
     {
-        $quotes = Quote::query()->whereIn('job_id', $jobIds)->orderBy('id')->lock('for no key update')->get(['id', 'accepted_revision_id']);
         $revisions = QuoteRevision::query()->whereIn('quote_id', $quotes->modelKeys())
-            ->whereNotIn('id', $quotes->pluck('accepted_revision_id')->filter()->all())->select('id');
+            ->whereNotIn('id', array_values($basis))->select('id');
         DB::table('quote_renders')->whereIn('revision_id', $revisions)->delete();
+    }
+
+    /**
+     * Nabídka pod zámkem a její verze; `null`, když je mezitím smazal výmaz zákazníka (odeslaná verze jinak nezmizí).
+     * Vzor `PaperRenders::lock()`.
+     *
+     * @return array{Quote, QuoteRevision}|null
+     */
+    public static function lock(string $revisionId): ?array
+    {
+        try {
+            $quote = LockedAggregate::find(Quote::class, AggregateLookup::find(QuoteRevision::class, $revisionId)->quote_id);
+
+            return [$quote, QuoteRevision::query()->findOrFail($revisionId)];
+        } catch (ModelNotFoundException) {
+            return null;
+        }
     }
 
     /** Smazal výmaz zákazníka PDF téhle verze, takže už vzniknout nesmí? */
@@ -40,6 +62,6 @@ final class QuoteRenders
     {
         $quote = Quote::query()->findOrFail($revision->quote_id);
 
-        return $quote->accepted_revision_id !== $revision->id && JobCustomer::erased($quote->job_id);
+        return JobCustomer::erased($quote->job_id) && ! in_array($revision->id, QuoteBasis::revisionsOf([$quote]), true);
     }
 }

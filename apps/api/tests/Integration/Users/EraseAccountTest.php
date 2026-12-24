@@ -3,6 +3,9 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Email\Drivers\EmailDriver;
+use App\Domain\Email\Drivers\Fake\FakeEmailSender;
+use App\Domain\Email\EmailMessage;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
@@ -16,7 +19,10 @@ use App\Domain\Papers\Actions\RecordPaperRender;
 use App\Domain\Papers\Files\Retention\PaperPdfRetention;
 use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\Rooms\Channels\DispatchResult;
 use App\Domain\Users\AccessTokens;
+use App\Domain\Users\Erasure\FollowUps\ErasureFollowUps;
+use App\Domain\Users\Erasure\FollowUps\LastEmail\LastEmail;
 use App\Support\Tenancy\Connections;
 use App\Support\Tenancy\Roles;
 use Carbon\CarbonImmutable;
@@ -51,7 +57,10 @@ use Tests\Support\Users\SignIns;
  * |---|---|
  * | konec lhůty, jediný člen | účet i firma pryč i s vystavenými doklady, podepsanými dokumenty, soubory a exporty; zůstane záznam s ID |
  * | lhůta běží, účet obnovený | nic se nesmaže |
- * | ve firmě je ještě někdo další | nesmaže se nic, provoz dostane upozornění, ostatní účty se smažou |
+ * | ve firmě je ještě někdo další | viz `EraseAccountInSharedCompanyTest` |
+ * | účet nejde smazat | nesmaže se z něj nic, provoz dostane upozornění, ostatní účty se smažou |
+ * | účet s e-mailem | po výmazu odejde poslední e-mail a adresa zmizí |
+ * | e-mail neodejde | účet je smazaný, e-mail se zkouší každou hodinu, nejpozději za den se vzdá a adresa zmizí |
  * | soubor dopsaný až po výmazu | smaže ho další běh |
  * | složka nejde smazat | upozornění, zkusí ji další běh |
  * | obnova ze zálohy | `erasures:copy` to ohlásí, `erasures:repeat` výmaz zopakuje i s firmou |
@@ -128,6 +137,16 @@ beforeEach(function () {
         $store = app(ArchiveStore::class);
         $store->publish($company->id, $export, $store->begin($company->id, $export), now()->addDay());
     };
+    // Poslední e-maily, které odešly: adresa a text.
+    $this->lastEmails = fn (): array => array_values(array_map(fn (EmailMessage $email) => [$email->to, $email->text], array_filter(
+        app(FakeEmailSender::class)->sent(), fn (EmailMessage $email) => $email->subject === LastEmail::SUBJECT,
+    )));
+    // Poskytovatel e-mailu odpoví `$result`; `null` vrátí falešný ovladač, který e-mail přijme.
+    $this->emailAnswers = function (?DispatchResult $result): void {
+        $driver = $result === null ? app(FakeEmailSender::class) : Mockery::mock(EmailDriver::class, ['delivers' => true, 'send' => $result]);
+        app()->instance(EmailDriver::class, $driver);
+        app()->forgetInstance(ErasureFollowUps::class);
+    };
     $this->erased = fn (): array => DB::connection(Connections::RETENTION)->table('account_erasures')->orderBy('account_id')->pluck('account_id')->all();
 });
 
@@ -173,26 +192,101 @@ it('běžící lhůta ani obnovený účet se nemažou', function () {
         ->and(($this->erased)())->toBe([]);
 });
 
-it('účet z firmy s dalším člověkem se nesmaže ani zčásti, provoz to ví a ostatní účty se smažou', function () {
+it('účet, který nejde smazat, zůstane celý, provoz to ví a ostatní účty se smažou', function () {
     ($this->fill)($this->userId, $this->company);
-    Companies::addMember($this->company, Companies::user());
     ($this->requested)($this->userId, '-2 minutes');
     ($this->requested)($this->otherId);
     $before = ($this->rows)($this->userId, $this->company);
     Exceptions::fake();
     Log::spy();
-
-    foreach ([1, 0] as $erased) {
-        $this->artisan('accounts:erase')->expectsOutputToContain("Smazané účty: {$erased}, selhalo: 1.")->assertFailed();
+    // Tabulka, o které výmaz neví (nemá `user_id` ani `company_id`), drží uživatele cizím klíčem.
+    $this->owner->statement('create table erasure_blockers (holder uuid references users (id) on delete restrict)');
+    try {
+        $this->owner->table('erasure_blockers')->insert(['holder' => $this->userId]);
+        foreach ([1, 0] as $erased) {
+            $this->artisan('accounts:erase')->expectsOutputToContain("Smazané účty: {$erased}, selhalo: 1.")->assertFailed();
+        }
+    } finally {
+        $this->owner->statement('drop table erasure_blockers');
     }
 
     Exceptions::assertReportedCount(1);
-    Exceptions::assertReported(fn (QueryException $error) => str_contains($error->getMessage(), 'je ještě někdo další'));
+    Exceptions::assertReported(fn (QueryException $error) => str_contains($error->getMessage(), 'erasure_blockers'));
     Log::shouldHaveReceived('critical')->once()->withArgs(fn (string $message, array $context) => $context === ['user_id' => $this->userId]);
     expect(($this->rows)($this->userId, $this->company))->toBe($before)
         ->and(($this->folders)($this->company))->toHaveCount(2)
         ->and(($this->rows)($this->otherId, $this->other))->toBe([])
-        ->and(($this->erased)())->toBe([$this->otherId]);
+        ->and(($this->erased)())->toBe([$this->otherId])
+        ->and(($this->lastEmails)())->toHaveCount(1);
+});
+
+it('po výmazu odejde na adresu účtu jeden poslední e-mail a adresa nikde nezůstane', function () {
+    $address = $this->owner->table('user_emails')->where('user_id', $this->userId)->value('email');
+    $this->owner->table('user_emails')->where('user_id', $this->otherId)->delete();
+    ($this->requested)($this->userId);
+    ($this->requested)($this->otherId);
+
+    $this->artisan('accounts:erase')->expectsOutputToContain('Smazané účty: 2, selhalo: 0.')->assertSuccessful();
+    $this->artisan('accounts:erase')->assertSuccessful();
+
+    expect(($this->lastEmails)())->toBe([[$address, LastEmail::TEXT]])
+        ->and(LastEmail::TEXT)->toBe("Účet v Remeslobotovi je smazaný a obnovit už nejde.\n\nTohle je poslední e-mail, který ti k němu posíláme.")
+        ->and(LastEmail::SUBJECT)->toBe('Účet v Remeslobotovi je smazaný')
+        ->and($this->owner->table('account_erasure_follow_ups')->count())->toBe(0);
+});
+
+it('bez zapnutého odesílání e-mailů výmaz projde a provoz dostane varování bez adresy', function () {
+    app()->instance(EmailDriver::class, Mockery::mock(EmailDriver::class, ['delivers' => false]));
+    app()->forgetInstance(ErasureFollowUps::class);
+    ($this->requested)($this->userId);
+    Log::spy();
+
+    $this->artisan('accounts:erase')->assertSuccessful();
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context = []) => str_contains($message, 'není zapnuté') && $context === []);
+    expect($this->owner->table('account_erasure_follow_ups')->count())->toBe(0);
+});
+
+it('e-mail, který neodešel, výmaz nezdrží a zkusí se za hodinu', function (DispatchResult $result) {
+    $address = (string) $this->owner->table('user_emails')->where('user_id', $this->userId)->value('email');
+    ($this->requested)($this->userId);
+    Exceptions::fake();
+    ($this->emailAnswers)($result);
+
+    $this->artisan('accounts:erase')->expectsOutputToContain('Smazané účty: 1, selhalo: 1.')->assertFailed();
+    expect(($this->rows)($this->userId, $this->company))->toBe([]);
+    Exceptions::assertReported(fn (RuntimeException $error) => ! str_contains($error->getMessage(), $address));
+    $this->travel(59)->minutes();
+    $this->artisan('accounts:erase')->expectsOutputToContain('Smazané účty: 0, selhalo: 0.')->assertSuccessful();
+
+    ($this->emailAnswers)(null);
+    $this->travel(2)->minutes();
+    $this->artisan('accounts:erase')->assertSuccessful();
+    expect(($this->lastEmails)())->toBe([[$address, LastEmail::TEXT]])
+        ->and($this->owner->table('account_erasure_follow_ups')->count())->toBe(0);
+})->with([
+    'odmítnutý' => fn () => DispatchResult::failed('rejected'),
+    'neví se' => fn () => DispatchResult::unknown(),
+]);
+
+it('e-mail, který se nepovede do dne, se vzdá: adresa zmizí a provoz to ví', function () {
+    ($this->requested)($this->userId);
+    Exceptions::fake();
+    Log::spy();
+    ($this->emailAnswers)(DispatchResult::unknown());
+
+    $this->artisan('accounts:erase')->assertFailed();
+    $this->travel(22)->hours();
+    $this->artisan('accounts:erase')->assertFailed();
+    expect($this->owner->table('account_erasure_follow_ups')->count())->toBe(1);
+    Log::shouldNotHaveReceived('critical');
+
+    $this->travel(61)->minutes();
+    $this->artisan('accounts:erase')->assertFailed();
+    expect($this->owner->table('account_erasure_follow_ups')->count())->toBe(0);
+    Log::shouldHaveReceived('critical')->once()->withArgs(fn (string $message, array $context) => $context === ['user_id' => $this->userId, 'kind' => 'last_email']);
+    $this->travel(2)->hours();
+    $this->artisan('accounts:erase')->assertSuccessful();
 });
 
 it('soubory, které se dopsaly až po výmazu, smaže další běh a po hodině už složky nehledá', function () {
@@ -241,6 +335,8 @@ it('po obnově ze zálohy se výmaz účtu ohlásí a zopakuje i s firmou, i kdy
     $this->artisan('erasures:copy')->assertSuccessful();
     expect(config('files.root')."/erasure-ledger/accounts/{$this->userId}.json")->toBeFile();
     DatabaseBackup::restore();
+    // Záloha mezi výmazem a odesláním by vrátila i čekající poslední e-mail; opakování ho zahodí.
+    $this->owner->table('account_erasure_follow_ups')->insert(['account_id' => $this->userId, 'kind' => 'last_email', 'payload' => 'ucet@example.com', 'erased_at' => now(), 'next_attempt_at' => now()]);
     File::ensureDirectoryExists(config('files.root')."/{$this->company->id}");
     Log::spy();
 
@@ -254,6 +350,8 @@ it('po obnově ze zálohy se výmaz účtu ohlásí a zopakuje i s firmou, i kdy
         ->and(($this->folders)($this->company))->toBe([])
         ->and(($this->rows)($this->otherId, $this->other))->toBe($otherRows)
         ->and(($this->erased)())->toBe([$this->userId]);
+    // Poslední e-mail odešel po prvním výmazu, zopakovaný ho neposílá.
+    expect(($this->lastEmails)())->toHaveCount(1);
     $this->artisan('erasures:repeat')->expectsOutputToContain('Zopakované výmazy: 0, selhalo: 0.')->assertSuccessful();
     $this->artisan('erasures:copy')->assertSuccessful();
 });
@@ -328,7 +426,8 @@ it('výmaz spustí jen retenční role a přímo z tabulek firmy nic nesmaže; a
     expect(fn () => DB::scalar('select public.erase_account(?, now(), true)', [$this->userId]))->toThrow(QueryException::class, 'permission denied')
         ->and(fn () => DB::connection(Connections::RETENTION)->table('documents')->delete())->toThrow(QueryException::class, 'permission denied')
         ->and(TablePrivileges::for(Roles::APP, 'account_erasures'))->toBe([])
-        ->and(TablePrivileges::for(Roles::RETENTION, 'account_erasures'))->toBe(['select']);
+        ->and(TablePrivileges::for(Roles::RETENTION, 'account_erasures'))->toBe(['select'])
+        ->and(TablePrivileges::for(Roles::APP, 'account_erasure_follow_ups'))->toBe([]);
 });
 
 it('každý trigger, který se pouští na smazání řádku, výmaz účtu pustí', function () {

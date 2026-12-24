@@ -58,6 +58,28 @@ final class PersonTargets
     }
 
     /**
+     * Lidé z pole ID `$field` volání, každý jednou ({@see self::byId()}); chybějící nebo prázdné pole je prázdný seznam.
+     * `null`, když některá hodnota nikoho ve firmě neurčuje: volající pak nic neudělá, místo aby člověka tiše vynechal.
+     *
+     * @return list<Person>|null
+     */
+    public static function allById(ToolCall $call, string $field): ?array
+    {
+        $given = $call->input[$field] ?? [];
+        $people = [];
+        foreach (is_array($given) ? $given : [$given] as $value) {
+            $id = self::idIn($value);
+            $person = $id === null || $id === '' ? null : Person::query()->find(PersonMerge::currentId($id));
+            if ($person === null) {
+                return null;
+            }
+            $people[$person->id] = $person;
+        }
+
+        return array_values($people);
+    }
+
+    /**
      * Koho volání určuje jistě: `person_id`, telefon nebo e-mail přesnou shodou, nebo celé jméno. Část
      * jména by mohla mířit na někoho jiného („Novák“ najde i Marii Novákovou), proto jedna shoda
      * podle části jména jistotou není. Vrátí `[člověk, []]`, nebo `[null, kandidáti]`.
@@ -85,8 +107,13 @@ final class PersonTargets
      */
     public static function personId(ToolCall $call, string $field = 'person_id'): ?string
     {
-        $id = $call->input[$field] ?? null;
-        $id = is_string($id) ? trim($id) : '';
+        return self::idIn($call->input[$field] ?? null);
+    }
+
+    /** ID člověka z jedné hodnoty vstupu, stejně jako {@see self::personId()}. */
+    private static function idIn(mixed $value): ?string
+    {
+        $id = is_string($value) ? trim($value) : '';
 
         if ($id === '' || Str::isUuid($id)) {
             return $id === '' ? null : $id;

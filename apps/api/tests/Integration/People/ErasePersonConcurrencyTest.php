@@ -5,6 +5,7 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Quotes\Actions\DeclineQuote;
@@ -43,6 +44,8 @@ use Tests\Support\Rules;
  * | oprava popisu nákladu u zakázky během výmazu zákazníka | počká bez zámku nákladu (žádný deadlock) a skončí `person_erased`, popis se nevrátí ani nezůstane ve vstupu příkazu |
  * | odmítnutí nabídky, které neprojde a zákazníka samo nezamyká, během výmazu | počká a důvod se do vstupu příkazu neuloží |
  * | úprava dokumentu během výmazu zákazníka | počká a skončí `person_erased`, název se do vstupu příkazu neuloží |
+ * | záznam Zápisníku o člověku během výmazu | počká a skončí `person_erased`, text se do vstupu příkazu neuloží |
+ * | výmaz, zatímco se k záznamu o člověku doplňuje další | počká a smaže záznam i s oběma vazbami |
  * | přesun termínu, který vznikne, zatímco výmaz čeká na původní termín | výmaz ho uvidí a uvolní |
  * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
  * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
@@ -69,6 +72,7 @@ const ERASURE_SCRIPT = <<<'PHP'
         'cost_text' => new App\Domain\Costs\Actions\CorrectCost($argv[4], 1, description: 'cesta k Horákové, druhá'),
         'quote_decline' => new App\Domain\Quotes\Actions\DeclineQuote($argv[4], '0190a000-0000-7000-8000-000000000002', 'Horáková na to nemá.'),
         'paper_edit' => new App\Domain\Papers\Actions\EditPaper($argv[4], 1, title: 'Záruka Horáková'),
+        'note' => new App\Domain\Notebook\Actions\AddNotebookEntry('Nápady', 'Horáková chce plot', null, null, null, 'conversation', personIds: [$id]),
         'job_memory' => new App\Domain\Memories\Actions\RememberMemory('job', $argv[4], 'fact', 'Klíče pod rohožkou.', 'said'),
     };
     $result = app(App\Domain\Actions\Actions::class)->run(App\Domain\Actions\Actor::tradesman($argv[1], $argv[5]), $action);
@@ -359,4 +363,42 @@ it('úprava dokumentu souběžná s výmazem počká a odmítne se, název se do
 
     expect(array_column($results, 'code'))->toBe(['person_erased'])
         ->and(storedInput(EditPaper::class)['title'])->toBeNull();
+});
+
+it('záznam Zápisníku o člověku souběžný s výmazem počká a odmítne se, text se do záznamu neuloží', function () {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $member = Companies::user();
+    Companies::addMember($company, $member);
+
+    $results = erasureRace($company->id, $id, ['note'], function ($owner) use ($id): void {
+        $owner->select('select id from persons where id = ? for update', [$id]);
+        $owner->table('persons')->where('id', $id)->update(['display_name' => null, 'erased_at' => now()]);
+    }, userId: (string) $member->id);
+
+    expect(array_column($results, 'code'))->toBe(['person_erased'])
+        ->and(storedInput(AddNotebookEntry::class)['text'])->toBeNull()
+        ->and(DB::connection(Connections::OWNER)->table('notebook_entries')->count())->toBe(0);
+});
+
+it('výmaz počká na zápis, který k témuž záznamu Zápisníku právě doplňuje dalšího člověka, a smaže záznam i s vazbami', function () {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $neighbour = People::create($company, 'Petr Soused', '+420777000222');
+    $member = Companies::user();
+    Companies::addMember($company, $member);
+    $entry = CompanyActions::string(CompanyActions::run($company, new AddNotebookEntry('Nápady', 'Horáková chce plot', null, null, null, 'conversation', personIds: [$id]),
+        actor: Actor::tradesman($company->id, (string) $member->id))->data['entry_id'] ?? null, 'Záznam nevznikl.');
+
+    // Rozběhnutý zápis téže věci o sousedovi drží záznam a jeho vazbu ještě nikdo nevidí. Bez zámku záznamu by ji výmaz
+    // nesmazal a spadl by na cizím klíči.
+    $results = erasureRace($company->id, $id, ['erase'], function ($owner) use ($company, $entry, $neighbour): void {
+        $owner->select('select id from notebook_entries where id = ? for update', [$entry]);
+        $owner->table('notebook_entry_people')->insert(['id' => (string) Str::uuid7(), 'company_id' => $company->id, 'entry_id' => $entry, 'person_id' => $neighbour]);
+    });
+
+    $owner = DB::connection(Connections::OWNER);
+    expect($results)->toBe([['outcome' => 'ok', 'code' => null, 'erased' => true]])
+        ->and($owner->table('notebook_entries')->count())->toBe(0)
+        ->and($owner->table('notebook_entry_people')->count())->toBe(0);
 });

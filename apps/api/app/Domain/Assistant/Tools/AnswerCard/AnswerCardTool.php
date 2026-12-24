@@ -82,7 +82,7 @@ final readonly class AnswerCardTool implements TurnTool
     /** Karta bez příkazu, jejíž odpověď se předává zákazníkovi ({@see RelayedAnswers::toCustomer()}): jestli a jak předání dopadne, tah neví (#1821). */
     public const string SETTLED_RELAYED = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Jeho slova jsou určená k předání zákazníkovi, ale jestli a jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala, a netvrď, že zákazník už něco dostal.';
 
-    /** Totéž, když odpověď předá navazující tah ({@see CustomerFollowUp::relaysNow()}) a nic mu nebrání: tah ví, kdo je odesílatel (#1819). Čeká na schválení zakladatele. */
+    /** Totéž, když odpověď předá navazující tah a nic mu nebrání ({@see CustomerFollowUp::obstacle()}): tah ví, kdo je odesílatel (#1819). Čeká na schválení zakladatele. */
     public const string SETTLED_RELAYS = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Zákazníkovi ji podle jeho slov napíšeš hned po tomhle sama v samostatné zprávě: teď pro to nic dalšího nevolej a žádnou zprávu mu nepřipravuj. Jak to dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala a že to zákazníkovi předáš, a netvrď, že zákazník už něco dostal.';
 
     /** Výsledek do stropu čekání nepřišel: tah ho nezná a dostane ho až další tah (#1821). */
@@ -245,7 +245,10 @@ final readonly class AnswerCardTool implements TurnTool
                 $command = null;
             }
 
-            return [$command, $this->relayed->toCustomer($card), $this->followUp->relaysNow($card, settled: false) && $this->followUp->obstacle($card, AssistantMode::Customer) === null];
+            $relayed = $this->relayed->toCustomer($card);
+
+            // Bez příkazu předává odpověď navazující tah, pokud vznikne ({@see CustomerFollowUp::obstacle()}).
+            return [$command, $relayed, $relayed && $this->followUp->obstacle($card, AssistantMode::Customer) === null];
         });
 
         return match (true) {

@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $model_call_id
  * @property string|null $action_invocation_id
  * @property string|null $proposal_id
+ * @property string|null $presented_proposal_id čekající karta, o které výsledek nástroje s řemeslníkem mluví (`ToolOutcome::$waitingCardId`, `about()`)
  * @property string|null $tool_name
  * @property string|null $tool_call_id
  * @property string|null $gate_decision

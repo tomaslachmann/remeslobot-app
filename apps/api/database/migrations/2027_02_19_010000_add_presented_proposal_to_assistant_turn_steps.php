@@ -1,0 +1,29 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Čekající karta, o které výsledek nástroje s řemeslníkem mluví (`presented_proposal_id`): volání ji založilo, tatáž už
+ * čekala, nebo se jí týkalo odmítnutí. Podle ní se pozná, která karta je v rozhovoru na řadě (`CardInReach`, ADR 0049).
+ * `proposal_id` kroku dál znamená jen „volání kartu založilo nebo vyřídilo“. Odkaz bez cizího klíče jako ostatní odkazy kroku.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('assistant_turn_steps', function (Blueprint $table) {
+            $table->uuid('presented_proposal_id')->nullable();
+        });
+        DB::statement("ALTER TABLE assistant_turn_steps ADD CONSTRAINT assistant_turn_steps_presented_proposal_check CHECK (presented_proposal_id IS NULL OR kind = 'tool_result')");
+    }
+
+    public function down(): void
+    {
+        Schema::table('assistant_turn_steps', function (Blueprint $table) {
+            $table->dropColumn('presented_proposal_id');
+        });
+    }
+};

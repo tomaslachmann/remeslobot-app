@@ -192,7 +192,7 @@ final readonly class AnswerCardTool implements TurnTool
         }
         $beyond = $this->reach->refusal($run, $card, $heard['at']);
         if ($beyond !== null) {
-            // Odmítnutý pokus nese kartu: Bára se na ni po něm zeptá a jeho další věta je odpověď na ni ({@see CardInReach}).
+            // Odmítnutí nese kartu: když se Bára hned po něm jen doptá, je jeho další věta odpověď na ni ({@see CardInReach}).
             return ToolOutcome::error($beyond)->about($card->id);
         }
 
@@ -201,10 +201,10 @@ final readonly class AnswerCardTool implements TurnTool
             // Klíč jednoho volání nejde použít pro jinou akci, ani po odmítnutí: žádost má odvozený.
             $result = $this->actions->run($run->actor(), new RequestSignature($card->id, trim($said)), $run->idempotencyKey.':signature');
 
-            return $result->ok() ? new ToolOutcome(self::SIGNATURE_REQUESTED, actionInvocationId: $result->invocationId, proposalId: $card->id) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
+            return $result->ok() ? new ToolOutcome(self::SIGNATURE_REQUESTED, actionInvocationId: $result->invocationId, proposalId: $card->id) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result))->about($card->id);
         }
 
-        return $result->ok() ? $this->answered($run, $result, $card, $choice) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result));
+        return $result->ok() ? $this->answered($run, $result, $card, $choice) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result))->about($card->id);
     }
 
     /**

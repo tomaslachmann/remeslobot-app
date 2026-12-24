@@ -27,12 +27,13 @@ final readonly class AnsweredQuestion
 
     /**
      * Poslední odpověď Báry v rozhovoru uživatele z kontextu zapsaná před `$before`; `null`, když žádná není. Podle ní se
-     * pozná, jestli po čekající kartě Bára ještě něco řekla (`CardInReach`).
+     * pozná, co před ním stálo, když psal (`CardInReach`). Čas se porovnává na mikrosekundy: vazba by je uřízla a odpověď
+     * ze stejné sekundy jako jeho zpráva by se přeskočila.
      */
     public function lastReplyBefore(CarbonImmutable $before): ?ConversationEntry
     {
         return ConversationEntry::query()->where('user_id', UserContext::active())->where('kind', self::REPLY)
-            ->where('created_at', '<', $before)->orderByDesc('seq')->first();
+            ->where('created_at', '<', $before->format('Y-m-d H:i:s.uP'))->orderByDesc('seq')->first();
     }
 
     /**

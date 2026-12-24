@@ -42,14 +42,22 @@ Další volby zakladatele z 6. 12. 2026, které zásady zpřesňují:
 
 Zakladatel 5. 11. 2026 (#275) rozhodl, že podepsané povolení oblasti nahradí podpis u faktury, a 25. 11. 2026, že ceník a mazání jdou „Vždy kartou s Face ID (Doporučeno)“. Zásada 7 proto má jednu výjimku: fakturu, o kterou si řemeslník v tahu řekne, schválí místo něj dohoda, kterou potvrdil Face ID nebo kódem telefonu. Karta vznikne stejně a provede ji týž vykonavatel (zásady 1 a 2). Má-li Bára otázku nebo upozornění, řemeslník o vystavení neřekl nebo dohoda neplatí, karta čeká a telefon si o podpis řekne ve chvíli, kdy čekat zůstane.
 
-## Dodatek 23. 12. 2026: věta platí pro kartu, která je na řadě
+## Dodatek 24. 12. 2026: věta platí pro kartu, která je na řadě
 
-K „uvidime a potom domyslime“ výše: živá zkouška (#2311, kolo 2) ukázala, že nesouvisející věta kartu zavřít umí. Bára se zeptala jen v odpovědi na zprávu pro jednu zákaznici, řemeslník řekl „Ano.“ a model ho zapsal na čekající kartu o jiné zákaznici, kterou mezitím založil Hlídač. Zásada 6 zůstává (kterou kartu myslí, posuzuje Bára) a kód k ní hlídá jednu hranici navíc, faktem rozhovoru, ne čtením slov (`CardInReach`):
+K „uvidime a potom domyslime“ výše: živá zkouška (#2311, kolo 2) ukázala, že nesouvisející věta kartu zavřít umí. Bára se zeptala jen v odpovědi na zprávu pro jednu zákaznici, řemeslník řekl „Ano.“ a model ho zapsal na čekající kartu o jiné zákaznici, kterou mezitím založil Hlídač. Zásada 6 zůstává (kterou kartu myslí, posuzuje Bára) a kód k ní hlídá jednu hranici navíc, faktem rozhovoru, ne čtením slov (`CardInReach`).
 
-- větou jde odpovědět na kartu, která je to poslední, co před řemeslníkem v rozhovoru stálo: vznikla až po poslední odpovědi Báry, nebo se jí týkal tah, který tu odpověď napsal (založil ji, nebo s ní jednal);
-- na jinou kartu se věta nezapíše. Bára mu řekne, o co v kartě jde, a zeptá se; tím s kartou jednala a jeho další věta ji vyřídí. Ťuknutím jde vyřídit každá karta vždy.
+Rozhodnutí zakladatele 24. 12. 2026, doslova:
 
-Cena: starší karta, o které se mezitím mluvilo jinde, potřebuje větou o jednu otázku víc.
+- Otázka: „…věta jde zapsat jen na kartu, která je v rozhovoru ‚na řadě‘ (vznikla po poslední Bářině odpovědi, nebo se jí týkal tah, který tu odpověď napsal). U starší karty se Bára napřed zeptá, jestli myslíte ji – tedy o jednu otázku víc, i když starší kartu sám zmíníte. Jak to chcete?“ Odpověď: „Napřed se zeptat (Doporučeno)“.
+- Otázka: „Bára se Vás na něco zeptá (třeba ‚Mám napsat paní Svobodové, že…?‘), vzápětí do rozhovoru naskočí nová karta (třeba připomínka pro paní Tichou od Hlídače nebo žádost zákazníka) a Vy řeknete jen ‚Ano.‘. … Má se Bára v tom případě napřed zeptat, co z toho myslíte?“ Odpověď: „Ano, napřed se zeptat (Doporučeno)“ („‚Ano.‘ platí bez ptaní jen když je jasné, na co odpovídáte. … Ťuknutí na kartu funguje vždy hned.“).
+
+Jedna definice „na řadě“:
+
+- Před řemeslníkem stojí dvě skupiny čekajících karet: karty, které mu **předložil poslední tah Báry** (tah, který napsal její poslední odpověď v jeho rozhovoru), a karty, které **přišly až po té odpovědi**. Karta je na řadě, když patří do jedné skupiny a ve druhé nic nečeká.
+- „Předložil“ je fakt z deníku tahu, ne z textu odpovědi: tah kartu založil, výsledek jeho nástroje o čekající kartě mluvil (i když tatáž už čekala), nebo bylo odmítnutí nad kartou to poslední, co tah nástroji udělal (Bára po něm už nic nezařizovala, jen odpověděla, tedy se doptala). Odmítnutí, po kterém tah zkusil cokoli dalšího, kartu nepředkládá.
+- Na kartu, která na řadě není, se věta nezapíše. Bára řekne, o co v kartě jde, a zeptá se; jeho další věta ji vyřídí. Ťuknutím jde vyřídit každá karta vždy.
+
+Co definice nepokrývá, protože to kód bez čtení textu neví (ADR 0041): otázku, kterou Bára položí jen textem. Taková otázka kartu, která přijde po ní, neblokuje (model ji smí vyřídit) a kartu neotevírá (po textovém „Kterou myslíš?“ bez pokusu o zápis se Bára u starší karty zeptá ještě jednou). Cena definice: starší karta a souběh dvou skupin stojí větou o jednu otázku víc.
 
 ## Důsledky
 

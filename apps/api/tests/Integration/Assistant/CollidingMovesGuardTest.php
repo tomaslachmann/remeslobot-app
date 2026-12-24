@@ -179,7 +179,8 @@ it('tah, který řemeslníkovi neodpověděl textem, kartu nevyřídí: čeká n
 
 it('odpověď, kterou kontrola nahradila svou větou, řemeslníkovi neřekla komu a kdy: karta čeká na něj a nic neodejde', function () {
     // Kontrola odpovědi je tu nahrazená přímo: test hlídá jen, co konec tahu udělá s jejím verdiktem „odejde jiný text“.
-    app()->bind(AnswerCheck::class, fn () => new class {
+    app()->bind(AnswerCheck::class, fn () => new class
+    {
         public function sent(): string
         {
             return 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.';

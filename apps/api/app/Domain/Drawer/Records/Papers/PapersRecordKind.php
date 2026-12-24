@@ -113,6 +113,10 @@ final readonly class PapersRecordKind implements NothingToExclude, RecordKind
         return [];
     }
 
+    /**
+     * TODO(#297): podepsaný (zamčený) dokument vymazaného zákazníka po výmazu zůstává jako důkaz a Bára ho dál najde,
+     * přečte i vezme za vzor; má se jí nenabízet stejně jako doklady (značka druhu `KeptFromAssistant`).
+     */
     public function excluded(Builder $query, Actor $actor): Builder
     {
         return $query;

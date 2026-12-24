@@ -9,6 +9,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\HeldMemoryRecall;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
@@ -30,9 +31,9 @@ use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
-use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
-use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Jobs\Job;
+use App\Domain\Memories\MemorySubject;
+use App\Domain\Memories\Recall\Touched;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
@@ -247,8 +248,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return $text.UnbilledReceiptItems::said($draft, $before, $room).$facts;
         }));
 
-        // Věta o vyfakturovaném je stav zakázky: její další faktura nebo dobropis výsledek v paměti nástrojů zastará (#1717).
-        return is_string($draft->job_id) ? $told->touching(...$told->touched, ...[new RecordAddress(JobsRecordKind::NAME, $draft->job_id)]) : $told;
+        return is_string($draft->job_id) ? $told->touching(...$told->touched, ...[HeldMemoryRecall::addressOf(new Touched(MemorySubject::Job, $draft->job_id))]) : $told; // „už vyfakturováno“ je stav zakázky (#1717)
     }
 
     /** Nově založený koncept faktury zakázky, nebo člověka bez zakázky (klíč z volání, takže obnovený tah nezaloží druhý). */

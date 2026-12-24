@@ -45,7 +45,7 @@ it('každý druh bloku má svou šablonu a vytiskne se v pořadí, i se stranami
     $text = Poppler::flat(Poppler::text($pdf));
     $position = 0;
     foreach (['Záruční list', 'ZHOTOVITEL', 'Rozsah záruky', 'Obklad', 'Na práci je záruka 24 měsíců.', 'Platí od předání.', '• obklad', '• spáry',
-        '1. nahlásit vadu', '2. domluvit termín', 'MATERIÁL', 'Dlažba', '12 m²', 'Lepidlo', 'Fotku č. 2', 'PODPIS ZHOTOVITELE'] as $expected) {
+        '1. nahlásit vadu', '2. domluvit termín', 'Materiál', 'Dlažba', '12 m²', 'Lepidlo', 'Fotku č. 2', 'PODPIS ZHOTOVITELE'] as $expected) {
         $found = mb_strpos($text, $expected, $position);
         expect($found)->not->toBeFalse("Chybí nebo je mimo pořadí: {$expected}");
         $position = (int) $found;
@@ -62,7 +62,7 @@ it('dlouhá tabulka jde přes strany s opakovaným záhlavím a nic z ní nezmiz
 
     $text = Poppler::flat(Poppler::text($pdf));
     expect(Poppler::pages($pdf))->toBeGreaterThan(1)
-        ->and(substr_count($text, 'MATERIÁL'))->toBe(Poppler::pages($pdf))
+        ->and(substr_count($text, 'Materiál'))->toBe(Poppler::pages($pdf))
         ->and($text)->toContain('Položka 1 ', 'Položka 60 ', 'Položka 120 ')->not->toContain('PODPIS');
 });
 
@@ -103,16 +103,15 @@ it('znak, který písmo dokumentu nemá, tisk neshodí: zaškrtávátko má podo
         ['type' => 'table', 'slots' => ['columns' => ['✅ stav'], 'rows' => [["10\u{202F}000\u{2011}1"]]]],
     ], ['title' => 'Záruka 👍🏽']));
 
-    expect(Poppler::flat(Poppler::text($pdf)))->toContain('Záruka ?', 'Hotovo √ a ? dál', '□ zbývá', 'Dlažba', '√ STAV', '000-1');
+    expect(Poppler::flat(Poppler::text($pdf)))->toContain('Záruka ?', 'Hotovo √ a ? dál', '□ zbývá', 'Dlažba', '√ stav', '000-1');
 });
 
-it('znak mikro v záhlaví tabulky zůstane malý, i když písmo jeho velkou podobu má, a znak bez velké podoby PDF nezastaví', function () {
+it('záhlaví tabulky se tiskne, jak je napsané, takže jednotky a řecká písmena nezmění velikost', function () {
     $pdf = app(TypstRenderer::class)->render(paperSource([
-        ['type' => 'table', 'slots' => ['columns' => ["Tloušťka \u{B5}m", "Fólie \u{3BC}m", 'Značka ɤ'], 'rows' => [['120', '200', '1']]]],
+        ['type' => 'table', 'slots' => ['columns' => ['Tloušťka mm', 'Výkon kW', "Fólie \u{B5}m", 'Obvod π'], 'rows' => [['120', '2', '200', '3']]]],
     ]));
 
-    // Velké řecké mí vypadá jako M, z mikrometrů by v PDF byly „MM“. Znak ɤ písma mají, jeho velkou podobu ne.
-    expect(Poppler::flat(Poppler::text($pdf)))->toContain("TLOUŠŤKA \u{B5}M", "FÓLIE \u{B5}M", 'ZNAČKA ɤ');
+    expect(Poppler::flat(Poppler::text($pdf)))->toContain('Tloušťka mm', 'Výkon kW', "Fólie \u{B5}m", 'Obvod π');
 });
 
 it('dokument s azbukou se vytiskne čitelně ve všech textových blocích, u stran i v místě na podpis', function () {
@@ -129,7 +128,7 @@ it('dokument s azbukou se vytiskne čitelně ve všech textových blocích, u st
     ]));
 
     $text = Poppler::flat(Poppler::text($pdf));
-    expect($text)->toContain('Гарантійний лист', 'Гарантія на плитку', 'Укладання плитки у ванній, п’ять днів', 'шви та ґрунт', 'МАТЕРІАЛ', 'Клей їдкий')
+    expect($text)->toContain('Гарантійний лист', 'Гарантія на плитку', 'Укладання плитки у ванній, п’ять днів', 'шви та ґрунт', 'Матеріал', 'Клей їдкий')
         ->not->toContain('?')
         ->and(substr_count($text, $name))->toBe(2);
 });

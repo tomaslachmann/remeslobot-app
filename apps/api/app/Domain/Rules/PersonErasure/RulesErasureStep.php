@@ -26,8 +26,12 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  * odpojí ({@see AgreementCitations}). Platná dohoda skončí událostí `rule.ended`. Věta a parametry zmizí i ze vstupů
  * příkazů, které dohodu zapsaly nebo o to jen přišly požádat (#1570). U zakázky, která mezitím přešla na
  * jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}), a dohoda, jejíž poslední verze je z té
- * doby. Dohoda, kterou od té doby někdo nahradil, zůstane celá, i se staršími verzemi: verze na předchozí odkazuje
- * a změnit ji nejde.
+ * doby. O celé dohodě rozhoduje poslední verze, protože verze na předchozí odkazuje a změnit ji nejde: dohoda, kterou od
+ * té doby někdo nahradil, zůstane i se zněním z doby vymazaného, a dohoda jiného zákazníka, kterou vymazaný nahradil
+ * svou, zmizí i se zněním z doby jiného.
+ *
+ * TODO(#1570): po pilotu smazat i starší znění z doby vymazaného v dohodě, kterou nový zákazník nahradil; chce to změnu
+ * databáze (neměnné verze, ADR 0044).
  *
  * Potvrzení i nahrazení dohody člověka drží člověka zamčeného (`PersonScopeType::scopeId()`), během výmazu žádná
  * nepřibude. Ukončení dohody člověka nezamyká, počká na zámku dohody.

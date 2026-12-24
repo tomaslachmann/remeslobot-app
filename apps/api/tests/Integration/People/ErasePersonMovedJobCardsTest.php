@@ -2,15 +2,22 @@
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\Actor;
+use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\Dossiers;
+use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -29,6 +36,8 @@ use Tests\Support\Quotes;
  * | táž karta založená před ním nebo až po přepsání | beze změny |
  * | nad termínem a připomínka záznamu Zápisníku z jeho doby, i když připomínka odešla až po přepsání | bez textu |
  * | odmítnuté založení karty nad zakázkou z jeho doby | obsah `null` |
+ * | stažená nebo schválená a neprovedená karta z jeho doby | nebudí Báru nad zakázkou a ve složce není |
+ * | karta, kterou řemeslník stáhl sám | budí dál a ve složce je |
  * | jiná firma | beze změny |
  */
 
@@ -152,4 +161,33 @@ it('výmaz nového zákazníka vyprázdní všechny karty jeho zakázky, i z dob
     ($this->erase)($this->next);
 
     expect(array_map($this->state, [$earlier, $his]))->toBe([$this->gone, $this->gone]);
+});
+
+it('karta z doby vymazaného po výmazu nebudí Báru nad zakázkou nového zákazníka a ve složce není; kartu, kterou stáhl řemeslník sám, to nemění', function () {
+    Queue::fake();
+    $job = Jobs::create($this->company, $this->erased);
+    $approval = fn (string $text): string => Proposals::id(Proposals::raise($this->company, 'approval', ['text' => $text, 'command' => ['type' => 'test_command', 'input' => []]], $job, subjectType: 'job'));
+    $pending = $approval('Poslat Horákové slevu?');
+    $approved = $approval('Poslat Horákové vzorník?');
+    ($this->move)($job, $this->next);
+    $later = $approval('Poslat Malému vzorník?');
+    Turns::drainEvents();
+    expect(Proposals::answer($this->company, $this->tradesman, $approved, ['decision' => 'approve'])->ok())->toBeTrue();
+
+    ($this->erase)($this->erased);
+    Turns::drainEvents();
+
+    $inDossier = fn (): array => array_column(Dossiers::of($this->company, CueSubject::JOB, $job)['settled_cards'] ?? [], 'id');
+    expect(array_map(fn (string $id) => Proposals::load($this->company, $id)->outcome, [$pending, $approved]))->toBe([SettlementOutcome::Withdrawn, SettlementOutcome::Failed])
+        ->and(Proposals::settledCue($this->company, $pending))->toBeNull()
+        ->and(Proposals::settledCue($this->company, $approved))->toBeNull()
+        ->and($inDossier())->toBe([]);
+
+    $this->travel(25)->hours();
+    Proposals::followUp();
+    expect(app(DomainProposals::class)->confirmCancel(Actor::tradesman($this->company->id, $this->tradesman), $later, (string) Str::uuid7())->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    expect(Proposals::settledCue($this->company, $later)?->only(['subject_type', 'subject_id']))->toBe(['subject_type' => 'job', 'subject_id' => $job])
+        ->and($inDossier())->toBe([$later]);
 });

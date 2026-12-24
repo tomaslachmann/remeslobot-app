@@ -31,5 +31,9 @@ it('přepsané zakázky se zamykají dřív než dohody a záznamy Zápisníku, 
     $locking = array_filter(app(ErasureSteps::class)->all(), fn (ErasureStep $step): bool => $step instanceof LocksBeforeErasure);
     $names = array_values(array_map(fn (ErasureStep $step): string => $step->name(), $locking));
 
-    expect(array_slice($names, (int) array_search('jobs', $names, true)))->toContain('jobs', 'rules', 'notebook');
+    [$jobs, $rules, $notebook] = array_map(fn (string $step): int|false => array_search($step, $names, true), ['jobs', 'rules', 'notebook']);
+
+    expect($jobs)->toBeInt()
+        ->and($rules)->toBeInt()->toBeGreaterThan($jobs)
+        ->and($notebook)->toBeInt()->toBeGreaterThan($jobs);
 });

@@ -138,7 +138,8 @@ final readonly class JobsErasureStep implements ErasureStep, LocksBeforeErasure
     private function eraseWrittenFor(array $personIds): void
     {
         $former = $this->tenures->formerOfPersons($personIds);
-        $jobs = $this->reassigned($personIds)->get()->keyBy('id');
+        // Zámek i tady: zakázka mohla na jiného zákazníka přejít až po {@see self::lock()}.
+        $jobs = $this->reassigned($personIds)->lock('for no key update')->get()->keyBy('id');
         foreach ($former as $tenure) {
             foreach ($jobs->only($tenure->jobIds) as $job) {
                 if ($this->wroteDuring($tenure->period, $job, JobRenamed::class)) {
@@ -153,6 +154,8 @@ final readonly class JobsErasureStep implements ErasureStep, LocksBeforeErasure
                 }
                 foreach (EnquiryBrief::query()->where('job_id', $job->id)->get() as $brief) {
                     // Zápis se přepisuje celý a událost nemá: období řekne čas posledního přepsání.
+                    // UUID nese milisekundy: o přepsání v téže milisekundě jako převod zakázky by rozhodla náhoda, ale zápis
+                    // i převod drží zámek zakázky, takže k tomu prakticky nedojde.
                     if ($brief->updated_at !== null && $tenure->period->covers((string) Str::uuid7($brief->updated_at))) {
                         $brief->delete();
                     }

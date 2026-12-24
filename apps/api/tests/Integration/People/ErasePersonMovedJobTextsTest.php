@@ -34,6 +34,7 @@ use Tests\Support\People;
  * | název, adresa, zápis poptávky, poznámka ke kontaktní osobě a popis nákladu z doby vymazaného | vyprázdněné, název neutrální |
  * | záznam Zápisníku a dohoda z doby vymazaného | smazané, platná dohoda skončí |
  * | cokoli z toho napsané nebo přepsané pro jiného zákazníka, před ním i po něm | beze změny |
+ * | dohoda jiného zákazníka, kterou vymazaný nahradil svou | smazaná celá, rozhoduje poslední verze |
  * | zakázka, její stav a zákazník, náklad s částkou | zůstanou |
  * | jiná firma | beze změny |
  *
@@ -187,6 +188,21 @@ it('texty z doby před vymazaným zůstanou, když se zakázka vrátila předcho
 
     expect(($this->texts)($job))->toBe($before)
         ->and(Jobs::load($this->company, $job)->version)->toBe($version);
+});
+
+it('dohoda jiného zákazníka, kterou vymazaný nahradil svou, zmizí celá; dohoda, kterou nenahradil, zůstane', function () {
+    $job = Jobs::create($this->company, $this->next);
+    $agree = fn (string $sentence, ?string $supersedes = null): string => ($this->ok)(new AgreeRule('free', 'job', $job, $sentence, 'sentence', [], supersedes: $supersedes))['rule_version_id'];
+    $replaced = $agree('Malému tykej.');
+    $agree('Malému volej ráno.');
+    ($this->move)($job, $this->erased);
+    $agree('Horákové vykej.', $replaced);
+    ($this->move)($job, $this->next);
+
+    ($this->erase)($this->erased);
+
+    expect(($this->texts)($job)['rules'])->toBe(['Malému volej ráno.'])
+        ->and(CompanyActions::events($this->company, 'rule.ended'))->toHaveCount(1);
 });
 
 it('texty z doby člověka sloučeného do vymazaného zmizí taky', function () {

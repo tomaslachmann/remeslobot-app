@@ -27,8 +27,9 @@ use Illuminate\Database\Eloquent\Model;
  * zmizí ty, které vznikly, dokud byla vymazaného, a od té doby je nikdo nepřepsal. Kdo a kdy text napsal, říká ID řádku
  * nebo události, obsah kód nečte (ADR 0041).
  *
- * TODO(#1570): příkaz schválený z karty až po přepsání se počítá k novému zákazníkovi, i když text vznikl dřív; paměť
- * a rozepsaný předávací protokol přepsané zakázky a starší znění dohody, kterou nový zákazník nahradil, zůstávají.
+ * TODO(#1570): příkaz schválený z karty až po přepsání se počítá k novému zákazníkovi, i když text vznikl dřív.
+ * TODO(#1570): v dalším dílu smazat i paměť Báry a rozepsaný nepodepsaný předávací protokol z doby vymazaného (podepsaný
+ * zůstává) a záznamy tahů Báry nad přepsanou zakázkou z té doby; teď zůstávají.
  */
 final readonly class JobTenures
 {

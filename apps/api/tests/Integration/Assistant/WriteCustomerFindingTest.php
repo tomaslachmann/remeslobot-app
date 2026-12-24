@@ -160,7 +160,7 @@ it('první nález v tahu: zpráva sama neodejde, totéž znění čeká na jeho 
     expect($results)->toHaveCount(1)
         ->and($results[0][1])->toBeFalse()
         ->and($results[0][0])->toStartWith(CustomerCard::PENDING)
-        ->toContain(sprintf(CustomerCard::UNSURE, WCF_TEXT, '„v 7:00“: '.WCF_REASON))->not->toContain('neprošla')
+        ->toContain(sprintf(CustomerCard::UNSURE, WCF_TEXT, '„v 7:00“: '.WCF_REASON))->not->toContain('Kontrola ')
         ->not->toContain(InstructedMessageChannel::NO_ATTEMPTS)
         ->and(wcfChecks($model))->toHaveCount(1)
         ->and(wcfBodies($this->scene))->toBe([])

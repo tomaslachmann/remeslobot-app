@@ -2,19 +2,20 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useAnnouncement } from '@/ui/accessibility/useAnnouncement';
 import { Button } from '@/ui/controls/button/Button';
 import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
-import { documentPdfTexts } from './documentPdfTexts';
+import { pdfFile, type DocumentFile } from './documentFile';
 import type { DocumentPdfNotice } from './useOpenDocumentPdf';
 
-type Props = { onOpen: () => void; busy: boolean; notice: DocumentPdfNotice | null; title?: string | null; titleHidden?: boolean };
+type Props = { onOpen: () => void; busy: boolean; notice: DocumentPdfNotice | null; title?: string | null; titleHidden?: boolean; file?: DocumentFile };
 
 /**
  * Tlačítko „Otevřít PDF“ a věta pod ním (#1508). Během stahování tlačítko pracuje a druhé ťuknutí
  * nic nepošle. „Připravuje se“ je obyčejná věta, chyba má barvu chyby; obě čtečka přečte, jakmile se
  * objeví, a stojí pod tlačítkem, takže je čte ve stejném pořadí jako oko. `title` (druh a číslo dokladu) stojí nad
  * tlačítkem a čtečka ho slyší i v popisku tlačítka („Otevřít PDF, Faktura 2026000018“), ať dvě tlačítka pod sebou rozliší.
- * `titleHidden`: co to je, už říká řádek nad tlačítkem, `title` zůstane jen v popisku pro čtečku.
+ * `titleHidden`: co to je, už říká řádek nad tlačítkem, `title` zůstane jen v popisku pro čtečku. `file`: jiný formát
+ * než PDF má vlastní texty (Word dokumentu, #2287).
  */
-export function DocumentPdfAction({ onOpen, busy, notice, title = null, titleHidden = false }: Props) {
+export function DocumentPdfAction({ onOpen, busy, notice, title = null, titleHidden = false, file: { texts } = pdfFile }: Props) {
   useAnnouncement(notice?.text);
 
   return (
@@ -25,12 +26,12 @@ export function DocumentPdfAction({ onOpen, busy, notice, title = null, titleHid
         </Text>
       )}
       <Button
-        label={documentPdfTexts.open}
-        accessibilityLabel={title === null ? undefined : `${documentPdfTexts.open}, ${title}`}
+        label={texts.open}
+        accessibilityLabel={title === null ? undefined : `${texts.open}, ${title}`}
         icon="receipt"
         variant="secondary"
         busy={busy}
-        accessibilityHint={documentPdfTexts.openHint}
+        accessibilityHint={texts.openHint}
         onPress={onOpen}
       />
       {notice ? <Text style={notice.kind === 'failed' ? styles.failed : styles.preparing}>{notice.text}</Text> : null}

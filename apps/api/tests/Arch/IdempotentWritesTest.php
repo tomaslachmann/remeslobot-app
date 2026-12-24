@@ -28,6 +28,7 @@ const KEYLESS_WRITES = [
     'POST api/companies/{company}/dictations/{dictation}/finish' => 'Konec diktátu posílá gateway (#108): opakovaný konec už skončený diktát nezmění a vrátí, jak skončil.',
     'PUT api/companies/{company}/conversation/messages/{entry}' => 'Klíčem idempotence je ID záznamu z telefonu (UUID) v adrese, které jde do Actions::run; druhý klíč v hlavičce by byl druhý zdroj pravdy.',
     'PUT api/companies/{company}/conversation/files/{entry}' => 'Jako zpráva: klíčem je ID záznamu z telefonu v adrese; týž obsah dá týž soubor, takže opakování vrátí uložený záznam.',
+    'PUT api/companies/{company}/papers/{paper}/files/{format}' => 'Vyžádání souboru dokumentu (#2287) nic nezapisuje: jen pošle přípravu na pozadí, a to nejvýš jednu na verzi a formát; hotový soubor nepřipravuje znovu.',
     'POST api/webhooks/vonage/messages/inbound' => 'Webhook poskytovatele, ne mobil: klíč z telefonu nemá. Opakované doručení zastaví unikát (`provider`, `provider_message_id`) v Inbox a evidence doručení ho pošle do téže firmy (#241).',
     'POST api/webhooks/email/inbound' => 'Webhook poskytovatele e-mailu, ne mobil: klíč z telefonu nemá. Opakované doručení zastaví unikát (`provider`, `provider_message_id`) v Inbox a evidence doručení ho pošle do téže firmy (#242).',
     'POST api/webhooks/ses/events' => 'Událost SES přes SNS, ne mobil: klíč z telefonu nemá. Doručenku hlídá klíč DeliveryReceipts ze zprávy, pokusu a stavu, stížnost klíč podle identifikátoru; opakování nic nezmění (#1594).',

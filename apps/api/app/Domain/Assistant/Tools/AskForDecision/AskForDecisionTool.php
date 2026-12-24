@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\Modes\AsksInAnswer;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\AskForDecision\InAnswer\AskedCards;
 use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
@@ -48,10 +49,20 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
     private const string QUESTION_DESCRIPTION = 'Otázka pro řemeslníka, krátce a přímo, jako když se ho ptáš osobně. '
         .'Oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“.';
 
+    /**
+     * Čekající věci, na které se otázka ptá (ADR 0049, dodatek): fakt pro `CardInReach`, že je Bára řemeslníkovi předložila,
+     * takže jeho odpověď na ně půjde zapsat. Jen v rozhovoru s řemeslníkem; myšlení čekající věci nevidí a pole nepoužije.
+     * TODO(#746): text pro model bez evalu.
+     */
+    private const string CARDS_DESCRIPTION = 'Jen když se ptáš na věc, která na něj už čeká (open_proposals), nebo mu ji připomínáš: její id, u otázky „kterou myslíš“ id všech, mezi kterými vybírá. Jeho odpověď pak zapíšeš přes answer_card.';
+
+    /** Některé id z `proposal_ids` mezi čekajícími věcmi není. */
+    public const string NOT_WAITING = 'Otázka se nepoložila: některé id v proposal_ids nepatří věci, která na něj čeká. Vezmi id z open_proposals, nebo se zeptej bez nich.';
+
     /** Výsledek pro model: odpověď ještě nemá, tak s ní nepočítá. */
     public const string ASKED = 'Otázka je položená. Odpověď ještě nemáš, tak s ní zatím nepočítej; přijde jako další vstup.';
 
-    public function __construct(private TextQuestion $question, private QuestionInAnswer $inAnswer, private TurnModes $modes) {}
+    public function __construct(private TextQuestion $question, private QuestionInAnswer $inAnswer, private TurnModes $modes, private AskedCards $cards) {}
 
     public function name(): string
     {
@@ -60,7 +71,8 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
 
     public function definition(): Tool
     {
-        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'.TextQuestion::properties(self::QUESTION_DESCRIPTION).'},"required":["question","topic_kind"]}');
+        return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'.TextQuestion::properties(self::QUESTION_DESCRIPTION)
+            .',"proposal_ids":{"type":"array","maxItems":'.TextQuestion::MAX_OPTIONS.',"items":{"type":"string"},"description":"'.self::CARDS_DESCRIPTION.'"}},"required":["question","topic_kind"]}');
     }
 
     public function riskType(): string
@@ -85,6 +97,11 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        return $this->modes->of($run->turn->mode) instanceof AsksInAnswer ? $this->inAnswer->ask($call, $run) : $this->question->ask($call, $run, self::ASKED);
+        if (! $this->modes->of($run->turn->mode) instanceof AsksInAnswer) {
+            return $this->question->ask($call, $run, self::ASKED);
+        }
+
+        // Na co se otázka ptá, se z kroku nečte: nese to záznam odpovědi, se kterou otázka doopravdy odešla ({@see QuestionInAnswer::of()}).
+        return $this->cards->waiting($call, $run) === null ? ToolOutcome::error(self::NOT_WAITING)->inAnswer() : $this->inAnswer->ask($call, $run);
     }
 }

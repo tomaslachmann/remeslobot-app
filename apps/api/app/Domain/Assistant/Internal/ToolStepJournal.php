@@ -5,8 +5,10 @@ namespace App\Domain\Assistant\Internal;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\References\TurnReferences;
 use App\Domain\Assistant\RepeatedCalls\Fingerprint;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Support\Database\Jsonb;
 
 /**
  * Zápis kroků volání nástrojů do deníku tahu: rozhodnutí brány dřív, než se podle něj jedná, a výsledek volání
@@ -16,7 +18,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
  */
 final readonly class ToolStepJournal
 {
-    public function __construct(private TurnJournal $journal) {}
+    public function __construct(private TurnJournal $journal, private TurnReferences $references) {}
 
     public function recordVerdict(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict): void
     {
@@ -36,13 +38,19 @@ final readonly class ToolStepJournal
      */
     public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null, ?string $resultHash = null): void
     {
+        $presented = array_values(array_filter([$outcome->waitingCardId, ...$outcome->presentedCardIds]));
+        $touched = $this->references->of($turn, $call, $outcome);
         $this->journal->append($turn, TurnStepKind::ToolResult, [
             ...$this->call($replySeq, $index, $call),
             'action_invocation_id' => $outcome->actionInvocationId,
             'proposal_id' => $outcome->proposalId,
+            // Čekající karty, o kterých výsledek s řemeslníkem mluví: založená, tatáž už čekala, odmítnutí nad ní, žádost o její podpis.
+            'presented_proposal_ids' => $presented === [] ? null : $presented,
             'pending_question' => $outcome->pendingQuestion,
             'reached_tradesman' => $outcome->reachedTradesman,
             'recalled' => $recalled,
+            // Text ne, jen ID: zůstanou s kostrou kroku a výmaz člověka podle nich najde tah (#1569).
+            'record_ids' => $touched === null ? null : Jsonb::encode($touched),
             'is_error' => $outcome->isError,
             'failure' => $outcome->failure?->value,
             'latency_ms' => $latencyMs,

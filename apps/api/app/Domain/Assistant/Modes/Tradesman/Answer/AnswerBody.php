@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\TurnEnd;
 use App\Domain\Conversation\Kinds\EntryThinking;
+use App\Domain\Conversation\Kinds\QuestionCards;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 
 /**
@@ -31,7 +32,7 @@ use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 final class AnswerBody
 {
     /** Otázka tahu ({@see QuestionInAnswer::of()}) načtená jednou pro celé skládání, s ID tahu, ke kterému patří. */
-    /** @var array{question: string, options: list<string>}|null */
+    /** @var array{question: string, options: list<string>, proposal_ids: list<string>}|null */
     private ?array $asked = null;
 
     private ?string $askedTurn = null;
@@ -77,15 +78,18 @@ final class AnswerBody
         $turn = $end->turn;
         $replaced = $sent !== $composed;
         $thinking = $replaced ? null : $this->thinking->kept($turn);
-        $options = $this->question($turn)['options'] ?? [];
+        $question = $this->question($turn);
+        $options = $question['options'] ?? [];
         $replies = $options === [] || $replaced || $this->journal->steps($turn)->proposalActedOn() !== null ? null : $options;
 
         return ['text' => $sent]
             + ($thinking === null ? [] : [EntryThinking::FIELD => $thinking->body()])
-            + ($replies === null ? [] : [QuickReplies::FIELD => $replies]);
+            + ($replies === null ? [] : [QuickReplies::FIELD => $replies])
+            // Otázka je fakt záznamu, jen když s odpovědí doopravdy odešla: podle ní se pozná, na co se ho Bára ptala (`CardInReach`).
+            + ($question === null || $replaced ? [] : [QuestionCards::FIELD => $question['proposal_ids']]);
     }
 
-    /** @return array{question: string, options: list<string>}|null */
+    /** @return array{question: string, options: list<string>, proposal_ids: list<string>}|null */
     private function question(AssistantTurn $turn): ?array
     {
         if ($this->askedTurn !== $turn->id) {

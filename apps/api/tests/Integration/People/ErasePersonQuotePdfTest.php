@@ -7,6 +7,7 @@ use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Quotes\Actions\CreateQuote;
@@ -22,10 +23,12 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\HookedObjectStore;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
+use Tests\Support\People;
 use Tests\Support\Quotes;
 
 /*
@@ -37,7 +40,8 @@ use Tests\Support\Quotes;
  * | odeslané nabídky, na kterou neodpověděl | smazané i z úložiště |
  * | verze, kterou přijal | zůstane |
  * | starší odeslané verze přijaté nabídky | smazané i z úložiště |
- * | nabídky jiného zákazníka | zůstane |
+ * | poslední odeslané verze nabídky u zakázky s vystaveným dokladem, i když ji nepřijal | zůstane, starší verze smazané |
+ * | nabídky jiného zákazníka, i odeslané až novému zákazníkovi přepsané zakázky | zůstane |
  * | odeslané verze, jejíž render se spustil až po výmazu | nevznikne; přijaté verze vznikne |
  * | render, během kterého výmaz proběhl (před uložením i po něm) | nezůstane záznam, soubor ani obsah |
  */
@@ -88,6 +92,18 @@ it('PDF odeslané nabídky zmizí i z úložiště, PDF jiného zákazníka zůs
         ->and(CompanyActions::count($this->company, 'files'))->toBe(1);
 });
 
+it('PDF nabídky odeslané až novému zákazníkovi přepsané zakázky výmaz původního nesmaže', function () {
+    $original = Jobs::load($this->company, $this->job)->customer_person_id;
+    $petr = People::create($this->company, 'Petr Malý', '+420777000333');
+    expect(Quotes::run($this->company, new ChangeJobCustomer($this->job, $petr, Jobs::load($this->company, $this->job)->version))->ok())->toBeTrue();
+    $sent = ($this->send)($this->quote);
+    ($this->render)($sent);
+
+    expect(CompanyActions::run($this->company, new ErasePerson($original))->ok())->toBeTrue()
+        ->and(($this->rendered)())->toBe([$sent])
+        ->and(storedQuotePdfs(($this->contents)()))->toBe(1);
+});
+
 it('PDF přijaté verze zůstane, starší odeslaná verze téže nabídky zmizí', function () {
     $first = ($this->send)($this->quote);
     ($this->render)($first);
@@ -103,6 +119,26 @@ it('PDF přijaté verze zůstane, starší odeslaná verze téže nabídky zmiz�
         ->and(storedQuotePdfs($old))->toBe(0)
         ->and(storedQuotePdfs(($this->contents)()))->toBe(1);
 });
+
+it('u zakázky s vystaveným dokladem zůstane PDF poslední odeslané verze, i když ji zákazník nepřijal, a vznikne i po výmazu', function (bool $before) {
+    $first = ($this->send)($this->quote);
+    ($this->render)($first);
+    $old = ($this->contents)();
+    expect(CompanyActions::run($this->company, new EditQuote($this->quote, 2, Quotes::content('Pokládka dlažby')))->ok())->toBeTrue();
+    $invoiced = ($this->send)($this->quote, 3);
+    DocumentDrafts::issue($this->company, DocumentDrafts::create($this->company, job: $this->job));
+    if ($before) {
+        ($this->render)($invoiced);
+    }
+
+    ($this->erase)();
+    ($this->render)($first);
+    ($this->render)($invoiced);
+
+    expect(($this->rendered)())->toBe([$invoiced])
+        ->and(storedQuotePdfs($old))->toBe(0)
+        ->and(storedQuotePdfs(($this->contents)()))->toBe(1);
+})->with(['uložené před výmazem' => true, 'uložené až po výmazu' => false]);
 
 it('render spuštěný až po výmazu PDF neuloží, u přijaté verze ano', function () {
     $sent = ($this->send)($this->quote);

@@ -4,6 +4,8 @@ import { memoryRecords, memoryRow } from '../../../records/memories/memoryFixtur
 import { balanceOf, costRow } from './balance/balanceFixtures';
 import { jobMoneyOf } from './money/jobMoneyFixtures';
 import { CostsList } from './balance/JobCosts';
+import { paperRow } from '../../../records/papers/paperFixtures';
+import { PapersList } from '../../../records/papers/Papers';
 import { JobDetailView } from './JobDetailScreen';
 import type { Job, JobState } from './useJob';
 
@@ -55,11 +57,13 @@ const spent = [
   costRow(1, 'Vinyl 24 m²', 2_100_000, 'complete'),
 ];
 
+const papersOf = (rows: Parameters<typeof memoryRecords>[0]) => <PapersList companyId="company-1" now={new Date(2026, 10, 10)} records={memoryRecords(rows)} />;
+
 const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
   component: JobDetailView,
   parameters: { layout: 'fullscreen' },
-  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} />, documents: { companyId: 'company-1', quotes: memoryRecords([]), invoices: memoryRecords([]) }, onOpenDocument: noop, onOpenProtocol: noop },
+  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} />, documents: { companyId: 'company-1', quotes: memoryRecords([]), invoices: memoryRecords([]) }, papers: papersOf([]), onOpenDocument: noop, onOpenProtocol: noop },
 } satisfies Meta<typeof JobDetailView>;
 
 export default meta;
@@ -69,6 +73,7 @@ type Story = StoryObj<typeof meta>;
 const storyOf = (name: string, state: JobState): Story => ({ name, args: { state } });
 
 export const Open: Story = { name: 'Rozdělaná s návštěvami' };
+export const WithPapers: Story = { name: 'S dokumenty', args: { papers: papersOf([paperRow('1', 'Záruční list', '2026-11-05T10:00:00+01:00')]) } };
 export const Remembered: Story = { name: 'S pamětí zakázky i zákaznice', args: { memories: memoryRecords(remembered) } };
 export const MoreRemembered: Story = { name: 'Paměť na víc stránek', args: { memories: memoryRecords(remembered, { hasMore: true }) } };
 export const WaitingOnCustomer = storyOf('Čeká na zákaznici', { ...settled, data: { ...floor, status: 'quoted', sentence: 'waiting_on_customer', quoted_at: '2026-10-29T16:00:00+01:00' } });

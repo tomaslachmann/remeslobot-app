@@ -26,6 +26,9 @@ final readonly class WordFormat implements PaperFormat
 {
     public const string NAME = 'docx';
 
+    /** Řemeslníkovi v oznámení i při pokusu Word stáhnout. */
+    public const string NOTICE = 'Word dokumentu se nepodařilo vytvořit. Dokument je uložený, jen k němu zatím není Word. Řekni mi a zkusím to znovu.';
+
     /** Větší Word modul souborů neuloží (`ContentPolicy`). Fotky Word nezmenší, moc velké se poznají už před převodem. */
     private const int MAX_BYTES = 20_000_000;
 
@@ -34,6 +37,16 @@ final readonly class WordFormat implements PaperFormat
     public function name(): string
     {
         return self::NAME;
+    }
+
+    public function rendersItself(): bool
+    {
+        return false;
+    }
+
+    public function failureText(): string
+    {
+        return self::NOTICE;
     }
 
     public function render(PdfSource $source): array

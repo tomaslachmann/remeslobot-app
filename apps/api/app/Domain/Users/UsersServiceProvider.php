@@ -14,12 +14,15 @@ use App\Domain\Users\Console\PruneSignInRecordsCommand;
 use App\Domain\Users\Console\RecordLegalTextsCommand;
 use App\Domain\Users\Deletion\AccountDeletionChanged;
 use App\Domain\Users\Deletion\EmailAccountDeletion;
+use App\Domain\Users\Erasure\FollowUps\ErasureFollowUps;
+use App\Domain\Users\Erasure\FollowUps\LastEmail\LastEmail;
 use App\Domain\Users\LegalDocuments\LegalDocuments;
 use App\Domain\Users\LegalDocuments\PrivacyNotice\PrivacyNotice;
 use App\Domain\Users\LegalDocuments\PublishedTexts;
 use App\Domain\Users\LegalDocuments\RegistrationScreen;
 use App\Domain\Users\LegalDocuments\RegistrationTexts\RegistrationTexts;
 use App\Domain\Users\Methods\Apple\AppleMethod;
+use App\Domain\Users\Methods\Apple\RevokeAppleSignIn;
 use App\Domain\Users\Methods\Google\GoogleMethod;
 use App\Domain\Users\Methods\Phone\PhoneMethod;
 use App\Domain\Users\Methods\SignInMethods;
@@ -42,6 +45,9 @@ final class UsersServiceProvider extends ServiceProvider
     /** Všechny právní dokumenty (souhlasy, informace o údajích, texty registrace) se registrují pod tímto tagem. */
     public const string LEGAL_DOCUMENTS = 'users.legal_documents';
 
+    /** Co se má stát až po výmazu účtu (#1627), se registruje pod tímto tagem. */
+    public const string ERASURE_FOLLOW_UPS = 'users.erasure_follow_ups';
+
     public function register(): void
     {
         $this->app->bind(SignatureVerifier::class, DeviceSignatures::class);
@@ -51,6 +57,9 @@ final class UsersServiceProvider extends ServiceProvider
 
         $this->app->tag([SmsCodeChannel::class, EmailCodeChannel::class], self::CODE_CHANNELS);
         CodeChannels::bind($this->app, self::CODE_CHANNELS);
+
+        $this->app->tag([LastEmail::class, RevokeAppleSignIn::class], self::ERASURE_FOLLOW_UPS);
+        ErasureFollowUps::bind($this->app, self::ERASURE_FOLLOW_UPS);
 
         $consents = [TermsConsent::class, AiAssistantConsent::class];
         $this->app->tag($consents, self::CONSENTS);

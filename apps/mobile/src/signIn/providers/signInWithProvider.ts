@@ -36,7 +36,12 @@ export async function signInWithProvider(
       return providerFailed('');
     }
     if (credential === null) return { status: 'cancelled' };
-    held.current = { id_token: credential.idToken, nonce: data.nonce, name: credential.name };
+    held.current = {
+      id_token: credential.idToken,
+      nonce: data.nonce,
+      name: credential.name,
+      ...(credential.authorizationCode ? { authorization_code: credential.authorizationCode } : {}),
+    };
   }
 
   const outcome = await submitSignIn(deps, method.name, held.current, null, key);

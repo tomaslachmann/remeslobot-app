@@ -85,6 +85,23 @@ const press = async (screen: TestInstance, label: string) => {
   await settle();
 };
 
+/**
+ * Schválí kartu faktury s podpisem a počká na odpověď serveru a na čtení dne po ní. Podpis počítá otisk skutečným Web
+ * Crypto, takže pod zátěží trvá déle než pevný počet kol `settle()`; čeká se proto na to, co se stalo.
+ */
+async function approveWithSignature({ screen, server }: Awaited<ReturnType<typeof withInvoiceCard>>) {
+  await press(screen, 'Schválit');
+  await press(screen, 'Potvrdit a schválit');
+  await vi.waitFor(async () => {
+    await settle();
+    const posted = server.requests.findIndex(({ method }) => method === 'POST');
+    expect(posted).toBeGreaterThanOrEqual(0);
+    expect(requests({ requests: server.requests.slice(posted) }, 'GET', DAY_PATH)).not.toHaveLength(0);
+  });
+  // Odpověď se čtením dne ještě musí doběhnout do obrazovky.
+  await settle();
+}
+
 /** Obnova výpisu karet (jako interval 30 s). */
 const refreshList = async (client: QueryClient) => {
   await act(async () => client.invalidateQueries({ queryKey: ['proposals'] }));
@@ -92,11 +109,11 @@ const refreshList = async (client: QueryClient) => {
 };
 
 it('schválení faktury s podpisem: PDF až po provedení, pod stopou, a otevře vystavenou fakturu', async () => {
-  const { screen, server, pdfs } = await withInvoiceCard(decided(invoice.id, 'approved', INVOICE));
+  const opened = await withInvoiceCard(decided(invoice.id, 'approved', INVOICE));
+  const { screen, server, pdfs } = opened;
   expect(pdfButtons(screen)).toHaveLength(0);
 
-  await press(screen, 'Schválit');
-  await press(screen, 'Potvrdit a schválit');
+  await approveWithSignature(opened);
   expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
   expect(textsOf(screen)).toContain('Faktura 2026000018');
 
@@ -107,10 +124,10 @@ it('schválení faktury s podpisem: PDF až po provedení, pod stopou, a otevře
 });
 
 it('schválení, které server neprovedl (failed): stopa zůstane, PDF se nenabídne', async () => {
-  const { screen } = await withInvoiceCard(decided(invoice.id, 'failed', null));
+  const opened = await withInvoiceCard(decided(invoice.id, 'failed', null));
+  const { screen } = opened;
 
-  await press(screen, 'Schválit');
-  await press(screen, 'Potvrdit a schválit');
+  await approveWithSignature(opened);
 
   expect(textsOf(screen)).toContain('Tvoje odpověď: Schválit');
   expect(pdfButtons(screen)).toHaveLength(0);
@@ -118,10 +135,10 @@ it('schválení, které server neprovedl (failed): stopa zůstane, PDF se nenab�
 });
 
 it('provedení ještě běží: PDF přibude, až den řekne, že doklad vznikl', async () => {
-  const { screen, client, executed } = await withInvoiceCard(decided(invoice.id, null, null));
+  const opened = await withInvoiceCard(decided(invoice.id, null, null));
+  const { screen, client, executed } = opened;
 
-  await press(screen, 'Schválit');
-  await press(screen, 'Potvrdit a schválit');
+  await approveWithSignature(opened);
   expect(pdfButtons(screen)).toHaveLength(0);
 
   // Exekutor fakturu vystavil; den se přečte znovu s další obnovou výpisu karet.
@@ -132,10 +149,10 @@ it('provedení ještě běží: PDF přibude, až den řekne, že doklad vznikl'
 });
 
 it('karta vyřízená před půlnocí, kterou dnešek nenese: den se s obnovami výpisu dál nečte', async () => {
-  const { screen, server, client } = await withInvoiceCard(null);
+  const opened = await withInvoiceCard(null);
+  const { server, client } = opened;
 
-  await press(screen, 'Schválit');
-  await press(screen, 'Potvrdit a schválit');
+  await approveWithSignature(opened);
   const read = requests(server, 'GET', DAY_PATH).length;
   await refreshList(client);
   await refreshList(client);

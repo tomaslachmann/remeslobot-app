@@ -23,7 +23,7 @@ export const appleMethod: ProviderMethod = {
       if (credential.identityToken === null) throw new Error('Apple nevrátil ID token.');
       const name = credential.fullName ? AppleAuthentication.formatFullName(credential.fullName) : '';
 
-      return { idToken: credential.identityToken, name: name === '' ? null : name };
+      return { idToken: credential.identityToken, name: name === '' ? null : name, authorizationCode: credential.authorizationCode };
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ERR_REQUEST_CANCELED') return null;
       throw error;

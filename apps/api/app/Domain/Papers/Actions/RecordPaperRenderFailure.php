@@ -10,7 +10,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\WithoutArea;
 use App\Domain\Documents\Rendering\RenderFailures;
-use App\Domain\Events\EventLog;
 use App\Domain\Papers\Events\PaperPdfRenderFailed;
 use App\Domain\Papers\Pdf\PaperRenders;
 
@@ -33,8 +32,7 @@ final readonly class RecordPaperRenderFailure implements Action, ConcernsNoCusto
         }
         // Zámek dokumentu seřadí souběžná selhání (`queue:retry`): událost je na verzi a formát nejvýš jedna.
         $locked = PaperRenders::lock($this->paperId, $this->number);
-        if ($locked !== null && PaperRenders::fileOf($locked[1]->id, $this->format) === null
-            && app(EventLog::class)->matching(PaperPdfRenderFailed::class, ['number' => (string) $this->number, 'format' => $this->format], $this->paperId, 1) === []) {
+        if ($locked !== null && PaperRenders::fileOf($locked[1]->id, $this->format) === null && ! PaperRenders::failed($this->paperId, $this->number, $this->format)) {
             $locked[0]->recorded($context, PaperPdfRenderFailed::class, ['number' => $this->number, 'attempts' => $this->attempts, 'exception' => $this->exception, 'format' => $this->format]);
         }
 

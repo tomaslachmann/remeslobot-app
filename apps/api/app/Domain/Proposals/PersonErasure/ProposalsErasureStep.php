@@ -4,7 +4,10 @@ namespace App\Domain\Proposals\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
+use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Events\EventLog;
+use App\Domain\Jobs\PersonErasure\JobTenure;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
@@ -23,6 +26,7 @@ use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Internal\PayloadHash;
 use App\Domain\Proposals\PersonErasure\References\CardReference;
 use App\Domain\Proposals\PersonErasure\References\CardReferences;
+use App\Domain\Proposals\PersonErasure\References\ReferencesOfJobs;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
@@ -40,6 +44,12 @@ use Illuminate\Support\Facades\DB;
  * doklad, platba; {@see CardReference}): tak krok najde i kartu v rozhovoru řemeslníka (sloučení lidí, platba faktury,
  * poslání nabídky). Podle druhu ani subjektu se nevětví. Kartu, která člověka jen jmenuje ve větě a ID nenese, nenajde:
  * text kód nečte (ADR 0041).
+ *
+ * U zakázky, která mezitím přešla na jiného zákazníka, mu patří i karty nad ní a karty, které nesou její ID nebo ID věci,
+ * která přešla s ní ({@see ReferencesOfJobs}), ale jen ty založené, dokud byla jeho ({@see JobTenures}, zakladatel
+ * 23. 12. 2026: „Ano, v samostatném dílu (Doporučeno)“). Pozdější karty patří novému zákazníkovi. Výjimka je koncept
+ * nabídky, který výmaz smazal, protože jeho položky jsou z doby vymazaného: s ním zmizí všechny jeho karty,
+ * i z doby předchozího a dalšího zákazníka (#1569).
  *
  * Co s návrhem udělá:
  * - otevřený stáhne ({@see Decisions::withdrawErased()}), takže na něj už nejde odpovědět a nic se podle něj neprovede;
@@ -75,7 +85,7 @@ final readonly class ProposalsErasureStep implements ErasureStep
     /** Příkazy, které návrh `predecessorId` nahradily jiným a nesou jeho celý obsah. */
     private const array REPLACERS = [SupersedeProposal::class, ReplaceEditedCard::class];
 
-    public function __construct(private ProposalSubjects $subjects, private CardReferences $references, private ErasedContent $content, private EventLog $events) {}
+    public function __construct(private ProposalSubjects $subjects, private CardReferences $references, private ErasedContent $content, private EventLog $events, private JobTenures $tenures) {}
 
     public function name(): string
     {
@@ -91,12 +101,17 @@ final readonly class ProposalsErasureStep implements ErasureStep
             }
         }
         $referenced = array_map(fn (CardReference $reference): array => $reference->idsOfPersons($personIds), $this->references->all());
-        $mentioned = '{'.implode(',', array_map(strtolower(...), array_merge($personIds, ...array_values($owned), ...$referenced))).'}';
+        $mentioned = array_merge($personIds, ...array_values($owned), ...$referenced);
+        $former = array_map(fn (JobTenure $tenure): JobTenure => new JobTenure($this->withThings($tenure->jobIds), $tenure->period), $this->tenures->formerOfPersons($personIds));
         $proposals = Proposal::query()->whereNull('erased_at')
-            ->where(function (Builder $theirs) use ($owned, $mentioned): void {
-                $theirs->whereRaw(self::MENTIONS, [$mentioned]);
+            ->where(function (Builder $theirs) use ($owned, $mentioned, $former): void {
+                $theirs->whereRaw(self::MENTIONS, [self::uuids($mentioned)]);
                 foreach ($owned as $type => $ids) {
                     $theirs->orWhere(fn (Builder $over) => $over->where('subject_type', $type)->whereIn('subject_id', $ids));
+                }
+                foreach ($former as $tenure) {
+                    $theirs->orWhere(fn (Builder $during) => $during->whereRaw(...$tenure->period->condition())
+                        ->where(fn (Builder $over) => $over->whereRaw(self::MENTIONS, [self::uuids($tenure->jobIds)])->orWhereIn('subject_id', $tenure->jobIds)));
                 }
             })
             ->orderBy('id')->lockForUpdate()->get();
@@ -126,24 +141,47 @@ final readonly class ProposalsErasureStep implements ErasureStep
             }
         }
         self::redactInputs($context, array_values($proposals->modelKeys()), array_merge(...array_values($owned)));
+        foreach ($former as $tenure) {
+            self::redactInputs($context, [], $tenure->jobIds, $tenure->period);
+        }
+    }
+
+    /**
+     * Zakázky a věci, které s nimi přecházejí na jiného zákazníka a karty na ně odkazují.
+     *
+     * @param  list<string>  $jobIds
+     * @return list<string>
+     */
+    private function withThings(array $jobIds): array
+    {
+        $things = array_map(fn (CardReference $reference): array => $reference instanceof ReferencesOfJobs ? $reference->idsOfJobs($jobIds) : [], $this->references->all());
+
+        return array_merge($jobIds, ...$things);
     }
 
     /**
      * Slova ve vstupech příkazů k návrhům `$proposalIds` a k návrhům, které nevznikly: nad subjekty `$subjectIds`, nebo
      * protože stejný z `$proposalIds` už čekal ({@see RaiseProposal::ALREADY_PENDING}; karta v rozhovoru řemeslníka).
+     * `$during` omezí vstupy na období, kdy subjekty člověku patřily.
      *
      * @param  list<string>  $proposalIds
      * @param  list<string>  $subjectIds
      */
-    private static function redactInputs(ActionContext $context, array $proposalIds, array $subjectIds): void
+    private static function redactInputs(ActionContext $context, array $proposalIds, array $subjectIds, InvocationPeriod $during = new InvocationPeriod): void
     {
-        InvocationInput::redact($context, RaiseProposal::class, ['subjectId' => $subjectIds], ['pending_proposal_id' => $proposalIds]);
+        InvocationInput::redact($context, RaiseProposal::class, ['subjectId' => $subjectIds], ['pending_proposal_id' => $proposalIds], during: $during);
         foreach (self::REPLACERS as $command) {
-            InvocationInput::redact($context, $command, ['predecessorId' => $proposalIds, 'replacement.subjectId' => $subjectIds], ['proposal_id' => $proposalIds], ['payload_hash']);
+            InvocationInput::redact($context, $command, ['predecessorId' => $proposalIds, 'replacement.subjectId' => $subjectIds], ['proposal_id' => $proposalIds], ['payload_hash'], during: $during);
         }
         foreach (self::SPEAKERS as $command) {
-            InvocationInput::redact($context, $command, ['proposalId' => $proposalIds]);
+            InvocationInput::redact($context, $command, ['proposalId' => $proposalIds], during: $during);
         }
+    }
+
+    /** @param  list<string>  $ids */
+    private static function uuids(array $ids): string
+    {
+        return '{'.implode(',', array_map(strtolower(...), $ids)).'}';
     }
 
     /** @param  array<string, mixed>|null  $content */

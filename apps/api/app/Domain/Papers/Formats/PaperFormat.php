@@ -8,9 +8,10 @@ use App\Domain\Papers\PapersServiceProvider;
 use App\Support\Registry\Named;
 
 /**
- * Formát souboru, do kterého se verze dokumentu vykreslí (CONTEXT: Dokument, #2287): PDF, Word. Jméno je i přípona souboru
- * a hodnota `paper_renders.format`. Modul leží v podsložce `Formats/<Formát>` a registruje se pod
- * {@see PapersServiceProvider::FORMATS}; uložení, neměnnost a výmaz jsou společné a podle formátu se nevětví.
+ * Formát souboru, do kterého se verze dokumentu vykreslí (CONTEXT: Dokument, #2287): PDF, Word. Jméno je i přípona
+ * souboru, jméno formátu v modulu souborů (`ContentFormats`, odtud typ obsahu) a hodnota `paper_renders.format`. Modul
+ * leží v podsložce `Formats/<Formát>` a registruje se pod {@see PapersServiceProvider::FORMATS}; uložení,
+ * neměnnost a výmaz jsou společné a podle formátu se nevětví.
  */
 interface PaperFormat extends Named
 {
@@ -23,4 +24,10 @@ interface PaperFormat extends Named
      * @throws RenderFailed
      */
     public function render(PdfSource $source): array;
+
+    /** Vzniká sám s každou verzí dokumentu (PDF)? Ostatní jen na žádost ({@see PaperFormats::onRequest()}). */
+    public function rendersItself(): bool;
+
+    /** Věta řemeslníkovi v oznámení i při čtení, když soubor nevznikl ani po všech pokusech. */
+    public function failureText(): string;
 }

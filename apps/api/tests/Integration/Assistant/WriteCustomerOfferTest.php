@@ -8,6 +8,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageChec
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Proposals\ProposalStatus;
@@ -38,7 +39,7 @@ use Tests\Support\Rules;
  * | „Ano.“ na nabídku | zpráva odejde hned s původem `tradesman`, kontrola se znovu nevolá |
  * | „Ano.“ na jinou otázku, zprávu Bára připraví až v tom tahu | „Ano.“ ji neschválí, nic neodejde, čeká |
  * | „Ano, ale napiš tam i…“ | nabídka se vezme zpět, nové znění jde znovu kontrolou; s nálezem samo neodejde a čeká na jeho ano (#2311) |
- * | mezi nabídkou a „Pošli jí to.“ je tah o něčem jiném | nabídka čeká dál a pošle ji až jeho ano |
+ * | mezi nabídkou a „Pošli jí to.“ je tah o něčem jiném | nabídka čeká dál, Bára se napřed zeptá (#2336) a pošle ji až jeho další ano |
  * | otázka kontroly | před odpovědí ano/ne má její důvod |
  */
 
@@ -180,19 +181,25 @@ it('„Ano, ale napiš tam i…“: nabídka se vezme zpět a změněné znění
     'kontrola má nález: nové znění samo neodejde a čeká na jeho ano' => [fn () => ReplyTurns::checkFinds('její rozměry'), [], 1],
 ]);
 
-it('nabídka po tahu o něčem jiném čeká dál a pošle ji až jeho ano', function () {
+it('nabídka po tahu o něčem jiném čeká dál: na „Pošli jí to.“ se Bára napřed zeptá a pošle ji až jeho další ano', function () {
     $card = wofOffered($this->scene);
 
     wofLater(1);
     TradesmanTurns::ask($this->scene, 'Zítra budu u Novákové do oběda.', [Reply::withText('Dobře.')]);
     Turns::drainEvents();
+
+    // Poslední odpověď Báry nabídku nepředložila (#2336): jeho slova se na ni napoprvé nezapíšou.
+    wofLater(2);
+    $model = TradesmanTurns::ask($this->scene, 'Tu zprávu Novákové jí pošli.', [wofYes($card, 'Tu zprávu Novákové jí pošli.'), Reply::withText('Myslíš tu o fotkách koupelny?')]);
+    Turns::drainEvents();
     $between = [wofBodies($this->scene), wofWaiting($this->scene)];
 
-    wofLater(2);
-    TradesmanTurns::ask($this->scene, 'Tu zprávu Novákové jí pošli.', [wofYes($card, 'Tu zprávu Novákové jí pošli.'), Reply::withText('Odesláno.')]);
+    wofLater(3);
+    TradesmanTurns::ask($this->scene, 'Ano.', [wofYes($card, 'Ano.', 'call_again'), Reply::withText('Odesláno.')]);
     Turns::drainEvents();
 
-    expect($between)->toBe([[], [$card]])
+    expect(ReplyTurns::results($model)[0])->toBe([CardInReach::notAsked(true), true])
+        ->and($between)->toBe([[], [$card]])
         ->and(wofBodies($this->scene))->toBe([WOF_TEXT])
         ->and(wofWaiting($this->scene))->toBe([]);
 });

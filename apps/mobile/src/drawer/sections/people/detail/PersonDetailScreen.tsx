@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { fullName } from '@/people/names/personNames';
 import { calendarDay, dateOf } from '@/time/calendar/calendarDates';
@@ -11,6 +11,7 @@ import { recordId } from '../../../records/recordSource';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
 import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
 import { MemorySection, useMemories } from '../../../records/memories/MemorySection';
+import { Papers } from '../../../records/papers/Papers';
 import type { RecordsState } from '../../../records/useRecords';
 import { ReadStatus } from '../../../status/DrawerStatus';
 import { peopleSection } from '../peopleSection';
@@ -43,6 +44,7 @@ export function PersonDetailScreen({ companyId, personId, origin }: { companyId:
       companyId={companyId}
       state={state}
       memories={memories}
+      papers={<Papers companyId={companyId} filters={{ 'filters[person_id]': personId }} now={now} />}
       OpenChapter={OpenJobChapter}
       now={now}
       back={back}
@@ -57,6 +59,8 @@ type ViewProps = {
   state: PersonState;
   /** Co si o člověku Bára pamatuje. */
   memories: RecordsState;
+  /** Dokumenty člověka (#2286), i u jeho zakázek; bez dokumentů nekreslí nic. */
+  papers: ReactNode;
   /** Karta rozdělané kapitoly (`OpenJobChapter` nad serverem). */
   OpenChapter: ComponentType<OpenChapterProps>;
   /** Kdy se detail otevřel: data z jiného roku, než je letošní, nesou i rok. */
@@ -71,11 +75,11 @@ type ViewProps = {
 
 /**
  * Podoba detailu nad daty odkudkoli (obrazovka, Storybook): pilulka zpět, hlavička s avatarem,
- * jménem, místem a odkdy se znají, „Do místnosti“, kapitoly zakázek a „Co si pamatuju“. Jméno
+ * jménem, místem a odkdy se znají, „Do místnosti“, kapitoly zakázek, dokumenty (#2286) a „Co si pamatuju“. Jméno
  * a iniciála jsou od modelu (#458); bez jména se člověk ukáže identifikátorem, bez iniciály je
  * avatar jen barva. „Do místnosti“ je jen u člověka, který místnost má (`room_id`), ostatní mají „Napsat“, které ji otevře.
  */
-export function PersonDetailView({ companyId, state, memories, OpenChapter, now, back, onOpenRoom, write }: ViewProps) {
+export function PersonDetailView({ companyId, state, memories, papers, OpenChapter, now, back, onOpenRoom, write }: ViewProps) {
   const { data: person, loading, failure, retry } = state;
   const roomId = person?.room_id ?? null;
 
@@ -98,6 +102,7 @@ export function PersonDetailView({ companyId, state, memories, OpenChapter, now,
             onOpenJobRoom={roomId === null ? undefined : (jobId) => onOpenRoom(roomId, jobId)}
             OpenChapter={OpenChapter}
           />
+          {papers}
           <MemorySection records={memories} now={now} empty={texts.memories.empty} />
         </>
       )}

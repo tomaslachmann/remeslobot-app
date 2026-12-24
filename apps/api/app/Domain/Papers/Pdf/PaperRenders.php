@@ -21,7 +21,13 @@ final class PaperRenders
     /** Soubor s PDF verze; `null`, když verze PDF (zatím) nemá. */
     public static function pdfOf(string $versionId): ?string
     {
-        $fileId = DB::table(self::TABLE)->where('version_id', $versionId)->where('format', self::PDF)->value('file_id');
+        return self::fileOf($versionId, self::PDF);
+    }
+
+    /** Soubor verze ve formátu z registru `PaperFormats`; `null`, když ho verze (zatím) nemá. */
+    public static function fileOf(string $versionId, string $format): ?string
+    {
+        $fileId = DB::table(self::TABLE)->where('version_id', $versionId)->where('format', $format)->value('file_id');
 
         return is_string($fileId) ? $fileId : null;
     }

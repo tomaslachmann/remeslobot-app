@@ -160,7 +160,7 @@ it('tatáž otevřená věc o dalším člověku: záznam zůstane jeden a je o 
         ->and(($this->about)($entry))->toEqualCanonicalizing([$this->novak, $this->neighbour])
         ->and($version())->toBe(2);
 
-    expect(($this->add)('zavolat kvůli plotu', [$this->neighbour])->data['people_added'])->toBeFalse()
-        ->and(($this->add)('zavolat kvůli plotu', [])->data['people_added'])->toBeFalse()
+    expect(($this->add)('zavolat kvůli plotu', [$this->neighbour])->data)->not->toHaveKey('people_added')
+        ->and(($this->add)('zavolat kvůli plotu', [])->data)->not->toHaveKey('people_added')
         ->and($version())->toBe(2);
 });

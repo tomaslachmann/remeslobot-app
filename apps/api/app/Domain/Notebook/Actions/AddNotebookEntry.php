@@ -187,7 +187,7 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
      *
      * @param  array{id: string, quantity: string|null, unit: string|null, remind_at: string|null, recurrence: string|null}  $existing
      * @param  list<string>  $personIds
-     * @return array{entry_id: string, outcome: string, amount_differs: bool, reminder_changed: bool, people_added: bool, previous_reminder?: array{remind_at: string|null, repeat: array<string, mixed>|null}}
+     * @return array{entry_id: string, outcome: string, amount_differs: bool, reminder_changed: bool, people_added?: true, previous_reminder?: array{remind_at: string|null, repeat: array<string, mixed>|null}}
      */
     private function alreadyOpen(array $existing, ?Recurrence $recurrence, array $personIds): array
     {
@@ -197,7 +197,7 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
         if ($peopleAdded) {
             DB::table('notebook_entries')->where('id', $existing['id'])->update(['updated_at' => now(), 'version' => DB::raw('version + 1')]);
         }
-        $result = ['entry_id' => $existing['id'], 'outcome' => self::ALREADY_OPEN, 'amount_differs' => $differs, 'reminder_changed' => false, 'people_added' => $peopleAdded];
+        $result = ['entry_id' => $existing['id'], 'outcome' => self::ALREADY_OPEN, 'amount_differs' => $differs, 'reminder_changed' => false, ...($peopleAdded ? ['people_added' => true] : [])];
 
         /** @var array<string, mixed>|null $storedRepeat */
         $storedRepeat = $existing['recurrence'] === null ? null : json_decode($existing['recurrence'], true, 512, JSON_THROW_ON_ERROR);

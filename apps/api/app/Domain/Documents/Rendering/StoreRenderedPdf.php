@@ -6,11 +6,13 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Pdf\PdfRenderer;
+use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\Files;
 use App\Domain\Files\Scanning\MaintenanceWindow;
 use App\Domain\People\Merge\UnmergedPerson;
+use Closure;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,7 @@ use Illuminate\Support\Facades\DB;
  * Jen když se mezi pokusy změní verze šablony a dva pokusy běží souběžně, zůstane soubor druhého pokusu bez řádku
  * renderu (platí první zápis); je to soubor předmětu s jeho třídou uchování, nic na něj neodkazuje.
  * Když člověka, kterého se PDF týká, během renderu vymazali (`person_erased`), PDF se zahodí a job tiše skončí.
+ * Cíl s jiným formátem než PDF (Word dokumentu, #2287) předá vlastní render, všechno ostatní je společné.
  * V nočním okně údržby kontroly virů vrátí, za kolik sekund to zkusit znovu; job se tím vrátí do fronty.
  */
 final readonly class StoreRenderedPdf
@@ -29,11 +32,12 @@ final readonly class StoreRenderedPdf
     public function __construct(private PdfRenderer $renderer, private Files $files, private Actions $actions) {}
 
     /**
+     * @param  (Closure(PdfSource): array{string, string, string})|null  $render  render cíle ve tvaru {@see self::render()}, jinak PDF
      * @return int|null za kolik sekund to zkusit znovu (okno údržby), jinak `null`
      *
      * @throws RenderFailed|Rejection
      */
-    public function run(PdfRenderTarget $target): ?int
+    public function run(PdfRenderTarget $target, ?Closure $render = null): ?int
     {
         if (($wait = MaintenanceWindow::secondsLeft()) !== null) {
             return $wait;
@@ -42,7 +46,7 @@ final readonly class StoreRenderedPdf
         if ($source === null) {
             return null;
         }
-        $pdf = $this->renderer->render($source);
+        [$pdf, $templateVersion, $rendererVersion] = ($render ?? $this->render(...))($source);
         [$subjectType, $subjectId, $retention] = $target->storedAs();
         $system = Actor::system($target->renderCompanyId());
         $stream = fopen('php://temp', 'r+b') ?: throw new RenderFailed('PDF nejde připravit k uložení.');
@@ -63,7 +67,7 @@ final readonly class StoreRenderedPdf
         } finally {
             fclose($stream);
         }
-        $record = $target->recordRender($fileId, hash('sha256', $pdf), $source->templateVersion(), $this->renderer->version());
+        $record = $target->recordRender($fileId, hash('sha256', $pdf), $templateVersion, $rendererVersion);
         $result = $this->actions->run($system, $record, $target->recordKey());
         if ($result->rejectionCode('') === UnmergedPerson::ERASED) {
             $this->discard($system, $fileId);
@@ -75,6 +79,18 @@ final readonly class StoreRenderedPdf
         }
 
         return null;
+    }
+
+    /**
+     * PDF ze zdroje a čím vzniklo.
+     *
+     * @return array{string, string, string} obsah, otisk šablony, verze rendereru
+     *
+     * @throws RenderFailed
+     */
+    public function render(PdfSource $source): array
+    {
+        return [$this->renderer->render($source), $source->templateVersion(), $this->renderer->version()];
     }
 
     /**

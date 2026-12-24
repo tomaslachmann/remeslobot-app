@@ -57,8 +57,8 @@ const page = (items: RecordRow[], next_cursor: string | null = null): RecordPage
 
 type Reply = { status: number; body?: unknown; text?: string } | 'network';
 
-async function open(screenOf: 'job' | 'person', papers: (request: Recorded) => Reply, pdf: Reply = { status: 200, text: '%PDF' }) {
-  const reply = (request: Recorded): Reply => {
+async function open(screenOf: 'job' | 'person', papers: (request: Recorded) => Reply | Promise<Reply>, pdf: Reply = { status: 200, text: '%PDF' }) {
+  const reply = (request: Recorded): Reply | Promise<Reply> => {
     if (request.path.endsWith('/pdf')) return pdf;
     if (request.path === RECORDS_PATH) return request.query.kind === 'papers' ? papers(request) : { status: 200, body: page([]) };
 
@@ -136,6 +136,52 @@ it('nenačtený seznam řekne chybu se „Zkusit znovu“, které ho načte', as
   await settle();
 
   expect(spoken(shown)).toContain('Záruční list, 20. 12., Rozepsaný');
+});
+
+const spinners = ({ screen }: Shown) => visibleToReaderOf(screen).filter((node) => node.type === 'ActivityIndicator').map((node) => node.props.accessibilityLabel);
+
+it.each(['job', 'person'] as const)('detail (%s): během „Zkusit znovu“ oddíl nezmizí a čtečka slyší, že se načítá', async (screenOf) => {
+  let failed = false;
+  let answer: (reply: Reply) => void = () => undefined;
+  const shown = await open(screenOf, () => {
+    if (!failed) return (failed = true), 'network';
+
+    return new Promise<Reply>((resolve) => (answer = resolve));
+  });
+
+  await tap(buttonNamed(shown.screen, 'Zkusit znovu'));
+  await settle();
+
+  expect(headers(shown)).toContain(papersTexts.title);
+  expect(spinners(shown)).toEqual([papersTexts.loading]);
+
+  answer({ status: 200, body: page([warranty]) });
+  await settle();
+
+  expect(spinners(shown)).toEqual([]);
+  expect(spoken(shown)).toContain('Záruční list, 20. 12., Rozepsaný');
+});
+
+it('spadlá další stránka nechá načtené řádky, řekne to a „Zkusit znovu“ ji načte', async () => {
+  let down = true;
+  const shown = await open('person', (request) => {
+    if (request.query.cursor === undefined) return { status: 200, body: page([warranty], 'next') };
+
+    return down ? 'network' : { status: 200, body: page([letter]) };
+  });
+
+  await tap(buttonNamed(shown.screen, 'Ukázat další'));
+  await settle();
+
+  expect(textsOf(shown.screen)).toContain(papersTexts.moreFailed);
+  expect(spoken(shown)).toContain('Záruční list, 20. 12., Rozepsaný');
+
+  down = false;
+  await tap(buttonNamed(shown.screen, 'Zkusit znovu'));
+  await settle();
+
+  expect(textsOf(shown.screen)).not.toContain(papersTexts.moreFailed);
+  expect(spoken(shown)).toEqual(expect.arrayContaining(['Záruční list, 20. 12., Rozepsaný', 'Dopis o termínu, 3. 11. 2025, Podepsaný']));
 });
 
 it('další stránku načte tlačítko pod seznamem', async () => {

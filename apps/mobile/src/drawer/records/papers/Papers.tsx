@@ -25,7 +25,7 @@ export function Papers({ companyId, filters, now }: Props & { filters: RecordFil
 /**
  * Oddíl „Dokumenty“ v detailu zakázky a člověka (#2286; zakladatel 24. 12.: seznam jen v detailu, žádná vlastní
  * obrazovka): od nejnovějšího název, den vzniku a stav, pod řádkem „Otevřít PDF“ jako u karty v rozhovoru.
- * Bez dokumentů a během prvního čtení oddíl není vidět.
+ * Bez dokumentů a během prvního čtení oddíl není vidět; po neúspěchu zůstává i během opakování.
  */
 export function PapersList({ companyId, now, records }: Props & { records: RecordsState }) {
   if (hasNothingToShow(records)) return null;

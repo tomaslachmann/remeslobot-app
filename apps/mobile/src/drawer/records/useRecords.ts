@@ -17,6 +17,8 @@ export type RecordsState<Row = RecordRow> = {
   readonly count: number | null;
   /** Běží jakékoli čtení: první, obnovení i další stránka. */
   readonly loading: boolean;
+  /** Čte se znovu po neúspěchu a nic načteného není: oddíl detailu zůstává a říká, že se načítá. */
+  readonly retrying?: boolean | undefined;
   readonly failure: string | null;
   /** Načte znovu, co už je vidět (po neúspěchu prvního čtení nebo obnovení). */
   readonly retry: () => void;
@@ -31,7 +33,7 @@ export type RecordsState<Row = RecordRow> = {
 };
 
 /** Výpis, který ještě nic neřekl (první čtení běží), a výpis bez řádků: oddíl detailu z něj nic nekreslí, ani nadpis. */
-export const hasNothingToShow = ({ rows, failure }: RecordsState) => (rows === null ? failure === null : rows.length === 0);
+export const hasNothingToShow = ({ rows, failure, retrying }: RecordsState) => (rows === null ? failure === null && retrying !== true : rows.length === 0);
 
 /** Výpis záznamů druhu `kind` firmy `companyId` po stránkách; `filters` jsou součást klíče a porovnávají se obsahem. */
 export function useRecords(companyId: string, kind: string, filters: RecordFilters): RecordsState {
@@ -70,12 +72,15 @@ export function usePagedRows<Row>(companyId: string, tail: QueryKey, page: (curs
   const rows = useMemo(() => query.data?.pages.flatMap(({ items }) => items) ?? null, [query.data]);
 
   const count = query.data?.pages[0]?.count ?? null;
+  // Opakování bez dat dotazu chybu smaže (stav je zase „pending“), čas poslední chyby ale zůstane; bez signálu čtení čeká.
+  const retrying = query.isPending && query.errorUpdatedAt > 0;
 
   return useMemo(
     () => ({
       rows,
       count,
-      loading: query.isFetching,
+      loading: query.isFetching || retrying,
+      retrying,
       failure: moreFailed ? null : failure,
       retry: () => void refetch(),
       retryable: !isFinalRejection(query.error),
@@ -84,6 +89,6 @@ export function usePagedRows<Row>(companyId: string, tail: QueryKey, page: (curs
       // Ťuknutí během načítání další stránku nepošle podruhé: výchozí `cancelRefetch` by běžící čtení zrušil a poslal nové.
       loadMore: () => void fetchNextPage({ cancelRefetch: false }),
     }),
-    [count, failure, fetchNextPage, moreFailed, query.error, query.hasNextPage, query.isFetching, refetch, rows],
+    [count, failure, fetchNextPage, moreFailed, query.error, query.hasNextPage, query.isFetching, refetch, retrying, rows],
   );
 }

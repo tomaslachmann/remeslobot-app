@@ -54,7 +54,7 @@ beforeEach(function () {
     $this->paper = CompanyActions::string(CompanyActions::run($this->company, new CreatePaper($job, null, 'Záruční list',
         [['type' => 'paragraph', 'slots' => ['text' => 'Záruka 24 měsíců.']]], []), actor: $this->tradesman)->data['paper_id'] ?? null, 'Dokument nevznikl.');
     $this->call = fn (string $method, ?string $paper = null, string $format = 'docx', ?string $company = null, ?string $token = null): TestResponse => $this->withToken($token ?? $this->token)
-        ->withHeader('Accept', 'application/json')->call($method, '/api/companies/'.($company ?? $companyId).'/papers/'.($paper ?? $this->paper)."/files/{$format}");
+        ->json($method, '/api/companies/'.($company ?? $companyId).'/papers/'.($paper ?? $this->paper)."/files/{$format}");
     /** Přípravy souborů ve frontě od začátku testu. */
     $this->jobs = fn (): array => Queue::pushed(RenderPaperPdf::class)->values()->all();
     $this->notices = fn (): array => CompanyContext::run($companyId, fn () => DB::table('proposals')->pluck('payload')

@@ -79,6 +79,9 @@ final readonly class RenderedPaperPdf
      * @template T
      *
      * @param  Closure(PaperVersion, string): T  $use
+     *
+     * @param-immediately-invoked-callable $use
+     *
      * @return T|null
      *
      * @throws Rejection

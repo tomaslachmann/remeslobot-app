@@ -1,9 +1,10 @@
 import { onlineManager } from '@tanstack/react-query';
+import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ConversationBlock } from '@/conversation/blocks/blockModule';
-import { documentPdfTexts, paperWordTexts } from '@/documents/pdf/documentPdfTexts';
+import { documentPdfTexts, paperWordTexts, paperWordWaiting } from '@/documents/pdf/documentPdfTexts';
 import { entry, open, page, settle } from '@/testSupport/conversationScreen';
-import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { nativeSystem, resetNativeSystem, setScreenFocused } from '@/testSupport/nativeMock';
 import { buttonNamed, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
@@ -16,6 +17,7 @@ vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/s
 beforeEach(() => resetNativeSystem());
 afterEach(async () => {
   await unmountAll();
+  vi.useRealTimers();
   onlineManager.setOnline(true);
 });
 
@@ -54,29 +56,104 @@ it('karta dokumentu má název a ťuknutím si vyžádá PDF toho dokumentu', as
   expect(textsOf(screen)).toContain(documentPdfTexts.preparing);
 });
 
-it('Word, který ještě není, si první ťuknutí vyžádá a řekne, že se připravuje; hotový se stáhne a otevře', async () => {
-  let ready = false;
-  const { screen, calls, pdfs } = await showing((method) => {
-    if (method === 'PUT') return { status: 204 };
+const WORD_FILE: Reply = { status: 200, text: 'PK word', headers: { 'Content-Disposition': `inline; filename=dokument-${PAPER}.docx` } };
+const WAITING = `${paperWordWaiting}, Záruční list`;
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const reads = (calls: [string, string][]) => calls.filter(([method]) => method === 'GET').length;
 
-    return ready ? { status: 200, text: 'PK word', headers: { 'Content-Disposition': `inline; filename=dokument-${PAPER}.docx` } } : MISSING;
-  });
+/** Karta, na jejíž Word se po ťuknutí čeká; `state.word` je, co zrovna odpoví čtení. Čas běží jen přes `pass`. */
+async function waitingForWord() {
+  const state: { word: Reply } = { word: MISSING };
+  const shown = await showing((method) => (method === 'PUT' ? { status: 204 } : state.word));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await tap(buttonNamed(shown.screen, WORD));
+  await pass(0);
 
-  await tap(buttonNamed(screen, WORD));
-  await settle();
+  return { ...shown, state };
+}
 
-  expect(calls).toEqual([['GET', WORD_PATH], ['PUT', WORD_PATH]]);
-  expect(textsOf(screen)).toContain(paperWordTexts.preparing);
-  expect(textsOf(screen)).not.toContain(documentPdfTexts.preparing);
+it('jedno ťuknutí: Word si vyžádá jednou, počká na něj a sám ho otevře', async () => {
+  const { screen, calls, pdfs, state } = await waitingForWord();
+
+  await pass(4000);
+  expect(calls).toEqual([['GET', WORD_PATH], ['PUT', WORD_PATH], ['GET', WORD_PATH], ['GET', WORD_PATH]]);
   expect(pdfs.shown).toEqual([]);
 
-  ready = true;
-  await tap(buttonNamed(screen, WORD));
-  await settle();
+  state.word = WORD_FILE;
+  await pass(2000);
 
-  expect(calls).toHaveLength(3);
   expect(pdfs.shown.map((file) => file.fileName)).toEqual([`dokument-${PAPER}.docx`]);
   expect(textsOf(screen)).not.toContain(paperWordTexts.preparing);
+  expect(buttonNamed(screen, WORD)?.props.accessibilityState).toMatchObject({ busy: false });
+});
+
+it('během čekání tlačítko pracuje, čtečka slyší, že se Word připravuje, a další ťuknutí nic nepošle', async () => {
+  const { screen, calls } = await waitingForWord();
+  const button = buttonNamed(screen, WAITING);
+
+  expect(button?.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+  expect(nativeSystem.announcements).toContain(paperWordWaiting);
+  await tap(button);
+
+  expect(calls).toHaveLength(2);
+});
+
+it('když Word do 20 s nevznikne, řekne to, přestane se ptát a další ťuknutí zkusí znovu', async () => {
+  const { screen, calls, pdfs, state } = await waitingForWord();
+
+  await pass(20_000);
+  expect(textsOf(screen)).toContain(paperWordTexts.preparing);
+  expect(nativeSystem.announcements).toContain(paperWordTexts.preparing);
+  expect(reads(calls)).toBe(11);
+  await pass(20_000);
+  expect(reads(calls)).toBe(11);
+  expect(pdfs.shown).toEqual([]);
+
+  state.word = WORD_FILE;
+  await tap(buttonNamed(screen, WORD));
+  await pass(0);
+
+  expect(pdfs.shown).toHaveLength(1);
+});
+
+it('když se příprava během čekání nepovede, ukáže větu serveru a dál se neptá', async () => {
+  const { screen, calls, state } = await waitingForWord();
+
+  state.word = { status: 422, body: { code: 'paper_docx_failed', message: 'Word dokumentu se nepodařilo vytvořit.' } };
+  await pass(2000);
+  await pass(20_000);
+
+  expect(textsOf(screen)).toContain('Word dokumentu se nepodařilo vytvořit.');
+  expect(reads(calls)).toBe(2);
+});
+
+it.each([
+  ['jiná obrazovka překryje rozhovor', async () => act(async () => setScreenFocused(false))],
+  ['obrazovka se zavře', unmountAll],
+])('%s: čekání se zruší, nic se dál nečte ani neotevře', async (_name, leave) => {
+  const { calls, pdfs, state } = await waitingForWord();
+
+  await leave();
+  state.word = WORD_FILE;
+  await pass(20_000);
+
+  expect(reads(calls)).toBe(1);
+  expect(pdfs.shown).toEqual([]);
+});
+
+it('po návratu na obrazovku po zrušeném čekání jde Word stáhnout dalším ťuknutím', async () => {
+  const { screen, pdfs, state } = await waitingForWord();
+
+  await act(async () => setScreenFocused(false));
+  await pass(0);
+  await act(async () => setScreenFocused(true));
+  expect(textsOf(screen)).not.toContain(paperWordTexts.preparing);
+
+  state.word = WORD_FILE;
+  await tap(buttonNamed(screen, WORD));
+  await pass(0);
+
+  expect(pdfs.shown).toHaveLength(1);
 });
 
 it('Word, který se nepodařilo vytvořit, ukáže větu serveru a sám se znovu nevyžádá', async () => {

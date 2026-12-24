@@ -1,14 +1,21 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNetworkFailure, isRejection } from '@/api/rejection';
 import { useServices } from '@/services/ServicesContext';
 import { pdfFile, type DocumentFile } from './documentFile';
-import { fetchDocumentPdf, type PdfRequest } from './fetchDocumentPdf';
+import { fetchDocumentPdf, readDocumentPdf, type PdfRequest } from './fetchDocumentPdf';
 import type { PdfViewer } from './viewer/PdfViewer';
+import { waitForFile } from './waitForFile';
 
 /** Co otevření řeklo: PDF se ještě připravuje (žádná chyba), nebo čitelná chyba. */
 export type DocumentPdfNotice = { kind: 'preparing' | 'failed'; text: string };
 
-export type OpenDocumentPdf = { open: () => Promise<void>; busy: boolean; notice: DocumentPdfNotice | null };
+export type OpenDocumentPdf = {
+  open: () => Promise<void>;
+  busy: boolean;
+  notice: DocumentPdfNotice | null;
+  /** Popisek pro čtečku, dokud se čeká na vyžádaný soubor; jinak null. */
+  waiting: string | null;
+};
 
 /** Chyba stažení: bez sítě, text serveru, jinak obecná. Chyby prohlížeče sem nepatří (viz `showInViewer`). */
 const downloadFailureText = (error: unknown, { texts }: DocumentFile) => {
@@ -34,29 +41,43 @@ async function showInViewer(viewer: PdfViewer, fileName: string, bytes: Uint8Arr
  * sítě je to chyba a další ťuknutí zkusí znovu. Ťuknutí během stahování nic nepošle. Použije ho
  * Šuplík Doklady (#292) i věta po vystavení. Pro nabídku předá volající čtení konkrétní verze (`load`),
  * pro jiný formát než PDF i `file` (Word dokumentu, #2287). Obojí je stálá hodnota mimo komponentu.
+ * Na soubor s `file.wait` se po vyžádání počká a otevře se sám. Odchod z obrazovky (`onScreen` false
+ * nebo odpojení) čekání zruší: nic se už nečte ani neotevře.
  */
-export function useOpenDocumentPdf(companyId: string, documentId: string, load?: PdfRequest, file: DocumentFile = pdfFile): OpenDocumentPdf {
+export function useOpenDocumentPdf(companyId: string, documentId: string, load?: PdfRequest, file: DocumentFile = pdfFile, onScreen = true): OpenDocumentPdf {
   const { api, pdfViewer } = useServices();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<DocumentPdfNotice | null>(null);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const running = useRef(false);
+  const leaving = useRef<AbortController | null>(null);
+
+  useEffect(() => () => leaving.current?.abort(), [onScreen, companyId, documentId]);
 
   const open = useCallback(async () => {
     if (running.current) return;
     running.current = true;
     setBusy(true);
     setNotice(null);
+    const { signal } = (leaving.current = new AbortController());
     try {
-      const pdf = await fetchDocumentPdf(api, companyId, documentId, load, file);
+      let pdf = await fetchDocumentPdf(api, companyId, documentId, load, file);
+      if (pdf.status === 'preparing' && file.wait) {
+        if (!signal.aborted) setWaiting(file.wait.label);
+        pdf = await waitForFile(() => readDocumentPdf(api, companyId, documentId, load, file), file.wait.timeoutMs, signal);
+        if (signal.aborted) return;
+      }
       if (pdf.status === 'preparing') setNotice({ kind: 'preparing', text: file.texts.preparing });
       else await showInViewer(pdfViewer, pdf.fileName, pdf.bytes, file);
     } catch (error) {
+      if (file.wait && signal.aborted) return;
       setNotice({ kind: 'failed', text: error instanceof ViewerFailure ? file.texts.viewerFailed : downloadFailureText(error, file) });
     } finally {
       running.current = false;
       setBusy(false);
+      setWaiting(null);
     }
   }, [api, pdfViewer, companyId, documentId, load, file]);
 
-  return { open, busy, notice };
+  return { open, busy, notice, waiting };
 }

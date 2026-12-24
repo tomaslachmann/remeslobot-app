@@ -12,7 +12,7 @@ export const documentPdfTexts = {
   viewerFailed: 'PDF se v telefonu nepodařilo otevřít. Zkus to znovu.',
 };
 
-/** Totéž pro Word dokumentu (#2287). První ťuknutí si o něj řekne, `preparing` je odpověď na něj. */
+/** Totéž pro Word dokumentu (#2287). Ťuknutí si o něj řekne a počká; `preparing` je odpověď, když to nestihne. */
 export const paperWordTexts: typeof documentPdfTexts = {
   open: 'Stáhnout jako Word',
   openHint: 'Stáhne dokument jako Word a otevře ho v telefonu, odtud jde sdílet.',
@@ -20,3 +20,6 @@ export const paperWordTexts: typeof documentPdfTexts = {
   offline: 'Bez připojení Word nestáhnu. Zkus to, až budeš online.',
   viewerFailed: 'Word se v telefonu nepodařilo otevřít. Zkus to znovu.',
 };
+
+/** Co slyší čtečka, dokud aplikace na vyžádaný Word čeká. */
+export const paperWordWaiting = 'Word připravuji';

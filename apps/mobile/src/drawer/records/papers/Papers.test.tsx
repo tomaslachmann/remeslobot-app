@@ -1,5 +1,5 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
-import type { ReactElement } from 'react';
+import { act, type ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { documentPdfTexts, paperWordTexts } from '@/documents/pdf/documentPdfTexts';
 import { createQueryClient } from '@/query/createQueryClient';
@@ -111,7 +111,7 @@ it('„Otevřít PDF“ stáhne PDF toho dokumentu a ukáže ho; nápovědu čte
   expect(shown.pdfs.shown).toHaveLength(1);
 });
 
-it.each(['job', 'person'] as const)('detail (%s): „Stáhnout jako Word“ si u druhého řádku vyžádá Word toho dokumentu a hotový ho stáhne', async (screenOf) => {
+it.each(['job', 'person'] as const)('detail (%s): „Stáhnout jako Word“ si u druhého řádku vyžádá Word toho dokumentu, počká na něj a otevře ho', async (screenOf) => {
   let ready = false;
   const shown = await open(screenOf, listed([warranty, letter]), undefined, ({ method }) => {
     if (method === 'PUT') return { status: 204 };
@@ -122,16 +122,15 @@ it.each(['job', 'person'] as const)('detail (%s): „Stáhnout jako Word“ si u
   const path = `/companies/${COMPANY}/papers/l-1/files/docx`;
 
   expect(touchableOf(shown.screen).map((node) => node.props.accessibilityLabel)).toContain(`${paperWordTexts.open}, Záruční list`);
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   await tap(buttonNamed(shown.screen, `${paperWordTexts.open}, Dopis o termínu`));
-  await settle();
+  await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
 
   expect(wordCalls()).toEqual([['GET', path], ['PUT', path]]);
-  expect(textsOf(shown.screen)).toContain(paperWordTexts.preparing);
   expect(shown.pdfs.shown).toHaveLength(0);
 
   ready = true;
-  await tap(buttonNamed(shown.screen, `${paperWordTexts.open}, Dopis o termínu`));
-  await settle();
+  await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
 
   expect(wordCalls()).toHaveLength(3);
   expect(shown.pdfs.shown).toHaveLength(1);

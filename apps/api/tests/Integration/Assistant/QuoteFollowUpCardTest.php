@@ -100,6 +100,9 @@ it('karta čeká a nabídka mezitím přestane čekat nebo dostane novou verzi: 
 
 it('karta čeká a nabídka mezitím přestane čekat nebo dostane novou verzi: karta se stáhne sama a nic neodejde', function (Closure $meanwhile) {
     $quote = followUpWaitingCard($this);
+    // Odeslání nabídky log zpracuje ještě před změnou, jinak by kartu stáhlo ono místo události, kterou případ zkouší.
+    Turns::drainEvents();
+    expect(QuoteFollowUps::card($this->company)->status)->toBe(ProposalStatus::Pending);
     Outbound::at('2026-11-23 10:10');
     $meanwhile($this, $quote);
     Turns::drainEvents();

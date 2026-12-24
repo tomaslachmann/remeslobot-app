@@ -295,6 +295,8 @@ it('provedení po schválení dohodou selže (čas mezitím zabral jiný domluve
     expect(byAgreementResult($model))->toBe(CardByAgreement::REPORTED)
         ->and($arrived)->toHaveCount(1)
         ->and($arrived[0]['outcome'])->toMatchArray(['answered_via' => 'agreement', 'result' => 'failed'])
+        // Ani neprovedenou kartu z dohody výsledek nepopisuje jako jeho schválení.
+        ->and($arrived[0]['outcome']['answer'])->toStartWith(ApprovalWords::BY_AGREEMENT.' Nešlo to: ')
         ->and(array_filter(HoldTurns::appointments($scene), fn ($appointment) => $appointment->job_id === $scene->jobId))->toBe([])
         ->and(TradesmanTurns::outbound($scene->company))->toBe(0);
 });

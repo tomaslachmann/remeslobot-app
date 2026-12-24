@@ -38,8 +38,8 @@ use Carbon\CarbonImmutable;
  *
  * Když jednající model sám pozná, že o termínech řemeslník něco řekl ({@see self::DECIDED}), karta nevznikne a zákazníkům
  * nic neodejde; na zbylé termíny čekající karty se dohoda už neptá ({@see CommandCall::$askedDespiteAgreement}). Jinak
- * kartu s platnou dohodou o termínech vyřídí dohoda hned při zápisu a výsledek Báře řekne, komu jaký čas napsala
- * ({@see MoveResult}). Na řemeslníka čeká celá karta, o jejímž některém zákazníkovi řekl něco sám (to čte nezávislé volání
+ * kartu s platnou dohodou o termínech vyřídí dohoda hned při zápisu a výsledek Báře řekne, komu jaký čas napsala a komu
+ * ne ({@see MoveResult}). Na řemeslníka čeká celá karta, o jejímž některém zákazníkovi řekl něco sám (to čte nezávislé volání
  * stranou, {@see SpokenAbout}, ne pole od modelu), karta z tahu, který už sáhl na některý termín ({@see MovesByAgreement}),
  * a karta, která nahradila kartu z dřívějšího tahu. Z víc zápisů téže odpovědi rozhodne až poslední.
  *
@@ -101,7 +101,7 @@ final readonly class CollidingMoves
         $group = "colliding_moves:{$entryId}";
         $raised = CompanyContext::run($run->turn->companyId, fn (): ?Proposal => Proposal::query()->where('group_key', $group)->orderByDesc('created_at')->first());
         if ($raised !== null) {
-            return $this->repeated($run, $recorded, $raised, $waiting, $timezone);
+            return $this->repeated($run, $recorded, $raised, $colliding, $waiting, $timezone);
         }
         // Zápis, který se čekající karty netýká (nepadá do něj termín ani navržený čas), ji nechá být; kartu, kterou mu
         // dřívější zápis téže odpovědi nechal k rozhodnutí, ale dopočítá.
@@ -154,15 +154,20 @@ final readonly class CollidingMoves
 
     /**
      * Opakované volání téhož zápisu: kartu nezakládá, čekající ukáže i s navrženými časy a o kartě, kterou už vyřídila
-     * dohoda (obnovený tah), řekne znovu, komu co napsala. Když předchozí běh po založení nestihl stáhnout starší karty,
+     * dohoda (obnovený tah), řekne znovu, jak dopadla. Když předchozí běh po založení nestihl stáhnout starší karty,
      * stáhne je teď.
      *
+     * @param  array<string, Move>  $colliding
      * @param  list<Proposal>  $waiting
      */
-    private function repeated(ToolRun $run, ToolOutcome $recorded, Proposal $raised, array $waiting, Timezone $timezone): ToolOutcome
+    private function repeated(ToolRun $run, ToolOutcome $recorded, Proposal $raised, array $colliding, array $waiting, Timezone $timezone): ToolOutcome
     {
         if (! in_array($raised->status, ProposalStatus::open(), true)) {
-            return Answer::byAgreement($raised->answer ?? []) ? $this->results->wrote($recorded, $raised, $timezone)
+            // Proč termín na kartu nešel, se podruhé nezjišťuje.
+            $left = array_diff_key($colliding, WaitingMoves::moves(WaitingMoves::itemsOf([$raised])));
+
+            return Answer::byAgreement($raised->answer ?? [])
+                ? $this->results->settled($recorded, $this->agreement->settled($run, $raised->id), $timezone, self::left(array_values(array_map(fn (array $move): string => implode(', ', self::spoken($move, $timezone)).'.', $left))))
                 : $recorded->saying($recorded->text.' Přesun kvůli tomuhle zápisu už jsem jednou navrhla, znovu ho nenavrhuju.');
         }
         $this->waiting->withdraw($run, array_filter($waiting, fn (Proposal $card): bool => $card->id !== $raised->id && $card->created_at <= $raised->created_at));
@@ -207,9 +212,11 @@ final readonly class CollidingMoves
         $card = CompanyContext::run($run->turn->companyId, fn (): Proposal => Proposal::query()->findOrFail($cardId));
         $recorded = new ToolOutcome($recorded->text, actionInvocationId: $recorded->actionInvocationId, proposalId: $cardId);
 
+        $settled = $allowed && ! $held && $spoken === null ? $this->agreement->answer($run, $cardId) : null;
+
         return match (true) {
             $held => $this->results->held($recorded, $card, $timezone, self::left($left)),
-            $allowed && $spoken === null && $this->agreement->answer($run, $cardId) => $this->results->wrote($recorded, $card, $timezone, self::left($left), $older !== []),
+            $settled !== null => $this->results->settled($recorded, $settled, $timezone, self::left($left), $older !== []),
             default => $this->results->waiting($recorded, $card, $timezone, self::left($left), $older !== [], $spoken),
         };
     }

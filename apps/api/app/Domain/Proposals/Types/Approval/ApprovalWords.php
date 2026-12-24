@@ -42,7 +42,7 @@ final readonly class ApprovalWords
      * nic nepiš.“ Bára z „Schváleno, je to hotové.“ u takové karty vyvodila „Zprávy o přesunu jsi ale už schválil dřív“.
      * Jedno místo pro všechny karty schválení (faktura, termín, přesuny).
      */
-    public const string BY_AGREEMENT = 'Odpověděla dohoda, řemeslník to neschvaloval.';
+    public const string BY_AGREEMENT = 'Podle vaší dohody jsi to vyřídila sama, řemeslník to neschvaloval.';
 
     public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy, private Actions $actions) {}
 

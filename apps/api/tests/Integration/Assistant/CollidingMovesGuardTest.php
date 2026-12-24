@@ -27,6 +27,7 @@ use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Approval\ApprovalWords;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Support\Tenancy\CompanyContext;
@@ -60,6 +61,7 @@ use Tests\Support\Proposals;
  * | volání stranou: něco řekl o všech najednou („napiš jim, že se ozvu“) | čeká celá karta |
  * | volání stranou selže, je useknuté nebo verdikt o některém termínu chybí | čeká celá karta a výsledek netvrdí, že něco řekl |
  * | jméno padlo v dřívější zprávě rozhovoru | volání stranou ji dostane vedle zprávy tohoto tahu |
+ * | dřívější zpráva z místnosti zákazníka („s ní už jsem domluvený“) | volání stranou ví, z čí místnosti je, a nedostane `is_recipient`, který by tu byl vždy `false` |
  * | nástroj termínů před zápisem, i neúspěšný (A17), nebo za ním v téže odpovědi | karta čeká a volání stranou se nevolá |
  * | nástroj termínů až v odpovědi po zápisu | zprávy už odešly při zápisu (známý okraj) |
  * | nástroj termínů v dřívějším tahu, zápis v dalším | dohodu nezastaví |
@@ -114,6 +116,13 @@ beforeEach(function () {
         ->map(fn (Proposal $card): array => [$card->status, ($card->payload['command'][CommandCall::ASKED_DESPITE_AGREEMENT] ?? false) === true])->all());
     /** @return list<Prompt> volání stranou nad slovy řemeslníka v posledním tahu */
     $this->asked = fn (): array => array_values(array_filter($this->model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose === SpokenAbout::PURPOSE));
+    /** Kolikrát zavolá model další tah nad jeho rozhovorem. */
+    $this->next = function (): int {
+        $model = FakeModel::swap([Reply::withText('Dobře.')]);
+        TradesmanTurns::run($this->scene);
+
+        return count($model->prompts());
+    };
     /** Kolik zpráv zákazníkům odešlo a kolik termínů má nabídnutý nový čas. @return array{int, int} */
     $this->left = fn (): array => [
         TradesmanTurns::outbound($company) - $before,
@@ -126,8 +135,9 @@ it('„Příští týden jsem pryč.“: o nikom nic neřekl, zprávy jdou oběm
 
     expect(($this->cards)())->toBe([[ProposalStatus::Answered, false]])
         ->and(($this->left)())->toBe([2, 2])
-        // Výsledek karty, kterou vyřídila dohoda, další tah nespustí: v rozhovoru po ní nezůstane vstup od systému.
-        ->and(TradesmanTurns::lastOutcome($this->scene))->toBe('')
+        // Výsledek karty dostal tentýž tah jako vstup, další kvůli němu nevznikne.
+        ->and(TradesmanTurns::outcomeAnswer($this->scene))->toStartWith(ApprovalWords::BY_AGREEMENT.' Je to hotové. Zpráva s novým časem jde těmto zákazníkům: ')
+        ->and(($this->next)())->toBe(0)
         ->and($result)->toContain('jsem podle dohody o termínech už napsala návrh nového času')->toContain('Je to vyřízené')
         // Hotová věc: o návrhu, čekání ani o kartě výsledek nemluví (živé zkoušky 24. 12. 2026, D).
         ->not->toContain('Navrhla jsem přesun')->not->toContain('nic neodešlo')->not->toContain('ať se rozhodne')->not->toContain('Id pro nástroje');
@@ -147,6 +157,8 @@ it('„s Novákem už jsem domluvený na pátek“: řekl něco o jednom zákazn
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('absences')->count()))->toBe(1)
         ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo')->toContain('ať se rozhodne')
         ->toContain('Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano')->toMatch('/Řekl to o: [^,.]+\./u')
+        // Čeká jeden návrh pro oba, ne jen pro jmenovaného (živá zkouška 24. 12. 2026, P1).
+        ->toContain('Je to jeden návrh pro všechny tyhle termíny dohromady (celkem 2)')
         ->not->toContain('už napsala')
         // Volání dostalo slova řemeslníka z okna rozhovoru, i dřívější zprávu, ve které jméno padlo.
         ->and(($this->asked)())->toHaveCount(1)
@@ -157,6 +169,22 @@ it('„s Novákem už jsem domluvený na pátek“: řekl něco o jednom zákazn
     'jméno v téže zprávě' => ['Od středy do pátku mám dovolenou, s Novákem už jsem domluvený na pátek.', []],
     'jméno v dřívější zprávě' => ['Od středy do pátku jsem pryč.', ['S Novákem jsem domluvený na pátek.']],
 ]);
+
+it('zpráva z místnosti zákazníka: volání stranou ví, čí místnost to byla, a pokyn mu to vysvětlí', function () {
+    TradesmanTurns::ask($this->scene, 'S ní už jsem domluvený na pátek.', [Reply::withText('Dobře.')], HoldTurns::room($this->scene));
+    ($this->spoken)(ReplyTurns::spokenAbout(false, 1));
+
+    ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
+    [$prompt] = ($this->asked)();
+    [, $data] = explode("\n", $prompt->messages[0]->content[0]->text, 2);
+    ['moves' => $moves, 'tradesman_said' => [$inRoom, $now]] = json_decode($data, true, flags: JSON_THROW_ON_ERROR);
+
+    expect($inRoom)->toMatchArray(['said' => 'S ní už jsem domluvený na pátek.', 'current' => false, 'customer' => $moves[0]['customer']])
+        ->and($now)->toMatchArray(['said' => 'Od středy do pátku jsem pryč.', 'current' => true])->not->toHaveKey('customer')
+        ->and($data)->not->toContain('is_recipient')
+        ->and($prompt->stablePrefix[0]->text)->toContain('customer má jen zpráva napsaná z místnosti nebo u karty toho zákazníka')
+        ->and(($this->left)())->toBe([0, 0]);
+});
 
 it('„napiš jim, že se ozvu“: řekl něco o všech najednou, čeká celá karta', function () {
     ($this->spoken)(ReplyTurns::spokenAbout(true));

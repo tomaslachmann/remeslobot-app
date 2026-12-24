@@ -222,8 +222,8 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
         return null;
     }
 
-    /** Kdy zprávy o přesunu odejdou, když by teď čekaly na ráno; `null` = hned. Jedna definice pro příkaz i pro výsledek zápisu, který kartu založil. */
-    public static function messagesAt(string $companyId): ?CarbonImmutable
+    /** Kdy zprávy o přesunu odejdou, když by teď čekaly na ráno; `null` = hned. */
+    private static function messagesAt(string $companyId): ?CarbonImmutable
     {
         return CustomerReplyCommand::followUpMorning($companyId);
     }

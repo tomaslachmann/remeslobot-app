@@ -2,11 +2,11 @@
 
 namespace App\Domain\Assistant\Tools\CollidingMoves;
 
-use App\Domain\Actions\Actions;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Internal\TurnSteps;
+use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -24,9 +24,10 @@ use Closure;
 /**
  * Kartu přesunů z {@see CollidingMoves} vyřídí dohoda o termínech stejně jako přesun jednoho termínu (#1611; zakladatel
  * 23. 12. 2026: „Řídí dohoda o termínech (Doporučeno)“): s platnou dohodou Bára zákazníkům napíše sama, bez ní karta čeká
- * na řemeslníka. Rozhoduje se hned při zápisu (zakladatel 24. 12. 2026: „Odeslat hned při zápisu (Doporučeno)“), takže
- * výsledek zápisu nese hotovou věc, ne slib; dokud dohoda odpovídala až po odpovědi řemeslníkovi, Bára o zprávách mluvila
- * v budoucím čase a ptala se na ně (živá zkouška 24. 12. 2026: správně 1 ze 4).
+ * na řemeslníka. Rozhoduje se hned při zápisu (zakladatel 24. 12. 2026: „Odeslat hned při zápisu (Doporučeno)“) a zápis
+ * krátce počká, jak přesuny dopadly ({@see self::settled()}), takže jeho výsledek nese hotovou věc, ne slib; dokud dohoda
+ * odpovídala až po odpovědi řemeslníkovi, Bára o zprávách mluvila v budoucím čase a ptala se na ně (živá zkouška
+ * 24. 12. 2026: správně 1 ze 4).
  *
  * Dohoda kartu nevyřídí a karta čeká na řemeslníka celá, když:
  * - o některém zákazníkovi nebo termínu řekl něco sám: jeho slova čte nezávislé volání stranou ({@see SpokenAbout\SpokenAbout});
@@ -36,10 +37,7 @@ use Closure;
  */
 final readonly class MovesByAgreement
 {
-    /** Klíč odpovědi dohodou za klíčem volání: obnovený tah ji nezapíše podruhé. */
-    private const string KEY = ':moves-by-agreement';
-
-    public function __construct(private Actions $actions, private TurnJournal $journal, private Proposals $proposals, private DeferredCommands $commands) {}
+    public function __construct(private CardByAgreement $cards, private TurnJournal $journal, private Proposals $proposals, private DeferredCommands $commands) {}
 
     /**
      * Sáhl tah na některý termín nebo zákazníka jinak než zápisem času? Zavolal nástroj termínů ({@see ChangesAppointments})
@@ -97,15 +95,24 @@ final readonly class MovesByAgreement
     }
 
     /**
-     * Odpověď dohody na kartu `$cardId`: zprávy zákazníkům tím jdou k odeslání (v noci čekají na ráno). `false`, když ji
-     * dohoda nakonec nepovolila a karta čeká na řemeslníka. Na výsledek se nečeká: když se přesun nepovede, dozví se to
-     * řemeslník jako u každé neprovedené karty.
+     * Odpověď dohody na kartu `$cardId` stejnou cestou jako u přesunu jednoho termínu ({@see CardByAgreement}): přesuny
+     * a zprávy provede vykonavatel, tah na něj krátce počká a dostane kartu tak, jak dopadla ({@see self::settled()}).
+     * `null`, když ji dohoda nakonec nepovolila a karta čeká na řemeslníka.
      */
-    public function answer(ToolRun $run, string $cardId): bool
+    public function answer(ToolRun $run, string $cardId): ?Proposal
     {
-        $key = $run->idempotencyKey.self::KEY;
+        return $this->cards->answered($run, $cardId) ? $this->settled($run, $cardId) : null;
+    }
 
-        return ($this->actions->completed($run->actor(), AnswerCardByAgreement::class, $key) ?? $this->actions->run($run->actor(), new AnswerCardByAgreement($cardId), $key))->ok();
+    /**
+     * Karta `$cardId`, na kterou odpověděla dohoda, po krátkém čekání na její výsledek (review #2326 kolo 8 S1). Když se ho
+     * tah nedočká, je bez výsledku; ten pak spustí další tah, i když se některý přesun nepovedl.
+     */
+    public function settled(ToolRun $run, string $cardId): Proposal
+    {
+        $this->cards->await($run, $cardId);
+
+        return CompanyContext::run($run->turn->companyId, fn (): Proposal => Proposal::query()->findOrFail($cardId));
     }
 
     /**

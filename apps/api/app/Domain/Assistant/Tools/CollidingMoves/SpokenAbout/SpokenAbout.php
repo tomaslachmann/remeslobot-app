@@ -41,6 +41,8 @@ final readonly class SpokenAbout
     /** Místo jmen, když mluvil o všech zákaznících najednou. */
     public const string EVERYONE = 'všech najednou';
 
+    private const string UNNAMED = 'zákazník beze jména';
+
     public function __construct(private Model $model, private TurnModes $modes) {}
 
     /**
@@ -57,7 +59,7 @@ final readonly class SpokenAbout
             array_keys($items),
         );
         // Z kontejneru až při čtení jako u zprávy z jeho pokynu: slova řemeslníka stojí na subjektu rozhovoru (cyklus závislostí).
-        $said = array_column(array_filter(app(TradesmanSaid::class)->of($run, null), fn (array $fact): bool => $fact['kind'] === ClaimCheck::TRADESMAN_SAID), 'content');
+        $said = array_map(self::said(...), array_column(array_filter(app(TradesmanSaid::class)->of($run, null), fn (array $fact): bool => $fact['kind'] === ClaimCheck::TRADESMAN_SAID), 'content'));
         try {
             $reply = CompanyContext::actingFor($run->turn->companyId, fn (): Reply => $this->model->reply($this->prompt($moves, $said)));
             $answer = $reply->stopReason === StopReason::EndTurn ? $reply->outputObject() : null;
@@ -79,7 +81,7 @@ final readonly class SpokenAbout
                 return [];
             }
             if ($himself) {
-                $named[] = is_string($move['customer']) ? $move['customer'] : 'zákazník beze jména';
+                $named[] = is_string($move['customer']) ? $move['customer'] : self::UNNAMED;
             }
         }
 
@@ -87,8 +89,22 @@ final readonly class SpokenAbout
     }
 
     /**
+     * Slova řemeslníka pro tuhle otázku: z údaje, čí místnosti nebo karty se týkala ({@see TradesmanSaid::CUSTOMER}), jen
+     * zákazník, stejně jako v moves. Příjemce tu žádný není, takže by `is_recipient` byl vždy `false` a jen mátl (review
+     * #2326 kolo 8 S2).
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, mixed>
+     */
+    private static function said(array $content): array
+    {
+        return ! isset($content[TradesmanSaid::CUSTOMER]) ? $content
+            : [...$content, TradesmanSaid::CUSTOMER => data_get($content, TradesmanSaid::CUSTOMER.'.name') ?? self::UNNAMED];
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $moves
-     * @param  list<mixed>  $said
+     * @param  list<array<string, mixed>>  $said
      */
     private function prompt(array $moves, array $said): Prompt
     {

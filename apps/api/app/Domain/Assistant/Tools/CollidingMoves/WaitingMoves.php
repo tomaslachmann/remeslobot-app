@@ -106,11 +106,25 @@ final readonly class WaitingMoves
      */
     public static function row(array $item, Timezone $timezone, bool $sent = false): string
     {
-        $text = fn (string $key, string $missing = ''): string => is_string($value = data_get($item, $key)) ? $value : $missing;
-        $at = fn (string $parts): string => SpokenTime::of(CarbonImmutable::parse($text("propose.{$parts}.0.starts_at")), $timezone);
+        $text = fn (string $key): string => is_string($value = data_get($item, $key)) ? $value : '';
+        [$who, $was] = self::appointment($item, $timezone);
+        $new = SpokenTime::of(CarbonImmutable::parse($text('propose.parts.0.starts_at')), $timezone);
         [$offer, $message] = $sent ? ['navrhla jsem', 'Zpráva'] : ['navrhnu', 'Napíšu'];
 
-        return $text('customer', 'zákazník beze jména')." ({$text('job')}): teď {$at('previous_parts')}, {$offer} {$at('parts')}. {$message}: „{$text('message.text')}“";
+        return "{$who}: teď {$was}, {$offer} {$new}. {$message}: „{$text('message.text')}“";
+    }
+
+    /**
+     * Zákazník se zakázkou a domluvený čas termínu z položky karty slovy.
+     *
+     * @param  array<string, mixed>  $item
+     * @return array{string, string}
+     */
+    public static function appointment(array $item, Timezone $timezone): array
+    {
+        $text = fn (string $key, string $missing = ''): string => is_string($value = data_get($item, $key)) ? $value : $missing;
+
+        return [$text('customer', 'zákazník beze jména')." ({$text('job')})", SpokenTime::of(CarbonImmutable::parse($text('propose.previous_parts.0.starts_at')), $timezone)];
     }
 
     /** Zasahuje některá z částí `$parts` (z obsahu karty) do času `$range`? */

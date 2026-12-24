@@ -33,7 +33,8 @@ use Illuminate\Database\Eloquent\Builder;
  *    ({@see self::NOT_ASKED}); když něco čeká v obou skupinách, není jasné, na co odpovídá ({@see self::NOT_ALONE}).
  *
  * Co je „předložil“, ví kód z deníku tahu, ne z textu odpovědi: tah kartu založil (`proposals.turn_id`), výsledek jeho
- * nástroje o čekající kartě mluvil ({@see ToolOutcome::$waitingCardId}: založená, nebo tatáž už čekala), Bára se na ni
+ * nástroje o čekající kartě mluvil ({@see ToolOutcome::$waitingCardId}: založená, nebo tatáž už čekala), karta navázala
+ * na kartu, kterou tah vyřídil ({@see self::followingOn()}), Bára se na ni
  * zeptala otázkou s jejím id ({@see ToolOutcome::presenting()}, `ask_for_decision`), nebo bylo
  * odmítnutí nad kartou ({@see ToolOutcome::about()}) to poslední, co tah nástroji udělal: Bára po něm už nic nezařizovala
  * a jen odpověděla, tedy se doptala. Odmítnutí, po kterém tah zkusil cokoli dalšího, kartu nepředkládá (review #2336 S1).
@@ -127,12 +128,36 @@ final readonly class CardInReach
             if (! $step->is_error || $step === $last) {
                 $ids = [...$ids, ...array_map(strtolower(...), $step->presented_proposal_ids ?? [])];
             }
+            if (! $step->is_error && $step->proposal_id !== null) {
+                $ids = [...$ids, ...$this->followingOn($step->proposal_id)];
+            }
         }
         foreach (Proposal::query()->where('turn_id', $reply->turn_id)->get() as $raised) {
             $ids[] = strtolower($raised->id);
         }
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * Karty, které navázaly na kartu `$cardId` vyřízenou v tahu: mají s ní společný původní tah (`proposals.turn_id`, karta
+     * z provedení příkazu ho dědí) a vznikly až po odpovědi na ni. Vzniknou ještě před odpovědí Báry, která o nich
+     * řemeslníkovi řekne („Zrušeno. Mám mu to napsat?“), takže by jinak na řadě nebyly. Karta bez původního tahu nic nenavazuje.
+     *
+     * @return list<string>
+     */
+    private function followingOn(string $cardId): array
+    {
+        $settled = Proposal::query()->find($cardId);
+        if ($settled === null || $settled->turn_id === null || $settled->answered_at === null) {
+            return [];
+        }
+        $ids = [];
+        foreach (Proposal::query()->where('turn_id', $settled->turn_id)->whereKeyNot($settled->id)->where('created_at', '>=', $settled->answered_at->startOfSecond()->format('Y-m-d H:i:s.uP'))->get() as $next) {
+            $ids[] = strtolower($next->id);
+        }
+
+        return $ids;
     }
 
     /**

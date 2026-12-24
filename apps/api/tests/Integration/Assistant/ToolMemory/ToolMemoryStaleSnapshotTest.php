@@ -64,7 +64,7 @@ use Tests\Support\Rules;
  * | koncept z `draft_quote` (snímek zápisu, bez adresy záznamu) a karta, pak úprava položek na kartě | koncept v paměti se značkou dřívějšího stavu, celý pod ní |
  * | čtení nabídky, nic se nezměnilo; další zpráva | výsledek beze značky, doslova jako dřív |
  * | koncept faktury s kartou (`propose_invoice`), pak úprava položek na kartě | volání v paměti se značkou dřívějšího stavu |
- * | kontrola odpovědi v tahu po úpravě | podklady nemají zastaralý snímek mezi výsledky (opora „teď“ je jen tento tah) |
+ * | kontrola odpovědi v tahu po úpravě | podklady nemají zastaralý snímek mezi výsledky tahu ani mezi dřívějšími výsledky (`earlier_results`) |
  * | týž `send_quote` v dalším tahu vrátí kartu založenou dřív (bez nové akce), pak úprava na kartě | oba výsledky `send_quote` se značkou |
  * | výpis nabídek (první stránka), pak úprava položek na kartě | výpis v paměti se značkou dřívějšího stavu |
  * | po čtení nabídky přijde otevření v portálu nebo vyrenderované PDF | beze značky: typ stav záznamu nemění (`LeavesRecordUnchanged`) |
@@ -209,6 +209,7 @@ it('kontrola odpovědi po úpravě na kartě nedostane zastaralé čtení mezi v
 
     expect(ToolMemories::system($model))->toContain(ToolMemoryBlock::STALE)
         ->and($subject['results'])->toBe([])
+        ->and($subject)->not->toHaveKey('earlier_results')
         ->and(json_encode($subject, JSON_UNESCAPED_UNICODE))->not->toContain(ToolMemoryBlock::HEADER);
 });
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ConversationEntry } from '@/conversation/conversationSource';
 import { useReduceMotion } from '@/ui/motion/useReduceMotion';
-import { advanced, answerRecorded, answerRetracted, answerStarted, nextChangeAt, noThinking, sentenceSeen, thoughtHeard, turnFailed, turnWorking, type ThinkingState } from './thinkingRound';
+import { advanced, answerRecorded, answerRetracted, answerStarted, nextChangeAt, noThinking, sentenceSeen, thoughtHeard, turnFailed, turnsForgotten, turnWorking, type ThinkingState } from './thinkingRound';
 
 /** Co o přemýšlení říká stream (`streamHandlers`). */
 export type ThinkingEvents = {
@@ -18,8 +18,10 @@ export type ThinkingEvents = {
  * výřezu kolo nezastaví. Začátek pozná z poslední věty řemeslníka po otevření rozhovoru, odpověď
  * i ze záznamu (stream po výpadku nic nepošle). Co nepřijde, zastaví ticho `silenceMs`.
  */
-export function useThinkingRound(today: readonly ConversationEntry[], settledSeq: number | null, silenceMs: number) {
+export function useThinkingRound(today: readonly ConversationEntry[], settledSeq: number | null, silenceMs: number, forgotten: ReadonlySet<string>) {
   const [state, setState] = useState<ThinkingState>(noThinking);
+  const kept = turnsForgotten(state, forgotten);
+  if (kept !== state) setState(kept);
   const reduceMotion = useReduceMotion();
   // Přes ref: změna by obnovila `onMessage` a s ním spojení.
   const moving = useRef(!reduceMotion);
@@ -65,5 +67,5 @@ export function useThinkingRound(today: readonly ConversationEntry[], settledSeq
     [],
   );
 
-  return { thinking: state, thinkingEvents: events };
+  return { thinking: kept, thinkingEvents: events };
 }

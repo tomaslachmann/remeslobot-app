@@ -67,6 +67,13 @@ it('výpis jde od nejnovějšího bez zahozených; řádek nese název, zákazn�
         ]);
 });
 
+it('řádek pro aplikaci nese, kde dokument je: u zakázky, jinak u člověka; model to nedostane', function () {
+    $found = ($this->search)('Novák')->items;
+
+    expect(array_map(fn (RecordRow $row) => $row->toArray()['home'] ?? null, $found))->toBe(["people/{$this->novak}", "jobs/{$this->job}"])
+        ->and(array_filter($found, fn (RecordRow $row) => array_key_exists('home', $row->forModel())))->toBe([]);
+});
+
 it('filtry: člověk i s dokumenty svých zakázek, zakázka a den vzniku', function () {
     expect(($this->ids)(($this->list)(['person_id' => $this->novak])))->toBe([$this->letter, $this->warranty])
         ->and(($this->ids)(($this->list)(['job_id' => $this->job])))->toBe([$this->warranty])
@@ -126,7 +133,8 @@ it('aplikace čte dokumenty zakázky a člověka přes výpis šuplíku; cizí f
 
     foreach ([['job_id', $job], ['person_id', $person]] as [$filter, $id]) {
         $response = $read($filter, $id)->assertOk()->assertJsonPath('count', 1)
-            ->assertJsonPath('items.0.address', "papers/{$paper}")->assertJsonPath('items.0.status', Paper::DRAFT);
+            ->assertJsonPath('items.0.address', "papers/{$paper}")->assertJsonPath('items.0.status', Paper::DRAFT)
+            ->assertJsonPath('items.0.home', "jobs/{$job}");
         ApiContract::matches($response, 'GET', '/companies/{company}/drawer/records');
     }
     $read('job_id', $this->job)->assertOk()->assertJsonPath('items', []);

@@ -21,6 +21,7 @@ use Illuminate\Http\Resources\MissingValue;
  * je `price_list_item` (#1553): kolikrát byla použita.
  * U nákladu (`costs`, #1543, #1548) je `cost`: částka, měna, doklad, nejasné údaje a zakázka. U faktury a nabídky je `document`
  * (#2066): věta bez data a datum zvlášť.
+ * U dokumentu (`papers`, #2286) je `home`: adresa zakázky nebo člověka, v jehož detailu dokument je.
  *
  * Bere řádek jako pole z {@see RecordRow::toArray()}: tak ho dává výpis i uložená odpověď hledání.
  * Stav, iniciálu, původ a údaje zakázky a paměti tam nese jen řádek druhu, který je má; aplikace
@@ -28,13 +29,13 @@ use Illuminate\Http\Resources\MissingValue;
  * #949 `job` nemá, i u zakázky je pak `null`; paměť v odpovědi uložené před #285 nemá `memory`, položka ceníku
  * v odpovědi uložené před #1553 nemá `price_list_item`.
  *
- * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>, cost?: array<string, mixed>, document?: array<string, mixed>} $resource
+ * @property array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status?: string, initial?: string, origin?: string, job?: array<string, mixed>, memory?: array<string, mixed>, price_list_item?: array<string, mixed>, cost?: array<string, mixed>, document?: array<string, mixed>, home?: string} $resource
  */
 final class DrawerRecordRowResource extends JsonResource
 {
     public static $wrap = null;
 
-    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue, price_list_item: array<string, mixed>|MissingValue, cost: array<string, mixed>|MissingValue, document: array<string, mixed>|MissingValue} */
+    /** @return array{address: string, kind: string, title: string, subtitle: string|null, date: string|null, status: string|null, initial: string|null, origin: string|null, job: array<string, mixed>|null, memory: array<string, mixed>|MissingValue, price_list_item: array<string, mixed>|MissingValue, cost: array<string, mixed>|MissingValue, document: array<string, mixed>|MissingValue, home: string|MissingValue} */
     public function toArray(Request $request): array
     {
         $row = $this->resource;
@@ -136,6 +137,15 @@ final class DrawerRecordRowResource extends JsonResource
              * @optional
              */
             'document' => $row['document'] ?? new MissingValue,
+            /**
+             * Jen u dokumentu, ostatní druhy pole nemají: adresa zakázky (`jobs/…`), a u dokumentu bez zakázky člověka
+             * (`people/…`), v jehož detailu je dokument v oddíle Dokumenty. Aplikace tam z řádku vede.
+             *
+             * @var string
+             *
+             * @optional
+             */
+            'home' => $row['home'] ?? new MissingValue,
         ];
     }
 }

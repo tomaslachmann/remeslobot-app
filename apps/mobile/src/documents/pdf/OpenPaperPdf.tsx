@@ -1,4 +1,5 @@
 import type { ApiClient } from '@remeslobot/contracts';
+import { useIsFocused } from 'expo-router';
 import { View } from 'react-native';
 import { spacing } from '@/ui/theme';
 import { DocumentPdfAction } from './DocumentPdfAction';
@@ -30,7 +31,9 @@ export function OpenPaperPdf(props: Props) {
 }
 
 function PaperFileAction({ companyId, paperId, title, load, file }: Props & { load: PdfRequest; file: DocumentFile }) {
-  const { open, busy, notice } = useOpenDocumentPdf(companyId, paperId, load, file);
+  // Jiná obrazovka přes tuhle čekání na soubor zruší, ať se neotevře někde jinde.
+  const focused = useIsFocused();
+  const { open, busy, notice, waiting } = useOpenDocumentPdf(companyId, paperId, load, file, focused);
 
-  return <DocumentPdfAction title={title} titleHidden busy={busy} notice={notice} file={file} onOpen={() => void open()} />;
+  return <DocumentPdfAction title={title} titleHidden busy={busy} notice={notice} waiting={waiting} file={file} onOpen={() => void open()} />;
 }

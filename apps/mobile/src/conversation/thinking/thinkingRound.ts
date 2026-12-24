@@ -154,6 +154,16 @@ export function answerRecorded(state: ThinkingState, turnId: string | null, seq:
 export const turnFailed = (state: ThinkingState, turnId: string): ThinkingState =>
   state.round !== null && concerns(state.round, turnId) ? { ...state, round: null } : state;
 
+/** Obsah tahů `forgotten` z rozhovoru zmizel: ani živé kolo, ani sbalený řádek ho nedrží. Beze změny vrací týž stav. */
+export function turnsForgotten(state: ThinkingState, forgotten: ReadonlySet<string>): ThinkingState {
+  const playing = state.round?.turnId ?? null;
+  const dropRound = playing !== null && forgotten.has(playing);
+  const finished = [...state.finished].filter(([turnId]) => !forgotten.has(turnId));
+  if (!dropRound && finished.length === state.finished.size) return state;
+
+  return { ...state, round: dropRound ? null : state.round, finished: new Map(finished) };
+}
+
 /** Kdy se přemýšlení sbalí: 1,5 s po posledním slově, a dřív než je čím ho nahradit, ne (uživatel nekouká na prázdno). */
 function releaseAt(round: ThinkingRound): number | null {
   if (round.answerAt === null) return null;

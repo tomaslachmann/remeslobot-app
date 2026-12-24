@@ -33,7 +33,10 @@ export const States: Story = {
       <StorySection title="PDF se připravuje (404)">
         <DocumentPdfAction onOpen={noop} busy={false} notice={{ kind: 'preparing', text: documentPdfTexts.preparing }} />
       </StorySection>
-      <StorySection title="Word dokumentu, právě vyžádaný">
+      <StorySection title="Word dokumentu, čeká se na něj">
+        <DocumentPdfAction file={paperWordFile} onOpen={noop} busy waiting={paperWordFile.wait?.label ?? null} notice={null} />
+      </StorySection>
+      <StorySection title="Word dokumentu, nestihl se ani po čekání">
         <DocumentPdfAction file={paperWordFile} onOpen={noop} busy={false} notice={{ kind: 'preparing', text: paperWordFile.texts.preparing }} />
       </StorySection>
       <StorySection title="Bez sítě">

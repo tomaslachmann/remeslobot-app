@@ -34,8 +34,7 @@ use stdClass;
  * přečetl jakkoli.
  *
  * Co se nehlídá: navázaný záznam bez značky na typu události a bez adresy ve výsledku (vazba přes `job_id` naplošno
- * dávala falešné značky), záznam, který po čtení teprve přibyl, a zápis, který na agregátu událost nezapíše (zápis
- * poptávky ve čtení zakázky, `KeepEnquiryBrief`).
+ * dávala falešné značky), záznam, který po čtení teprve přibyl, a zápis, který na agregátu událost nezapíše.
  *
  * Čte ve firmě z `CompanyContext::run()` volajícího (RLS logu), při složení bloku paměti i při zápisu každého výsledku,
  * který nese adresu, kartu nebo zapsaný agregát ({@see ToolMemory::record()}).

@@ -40,6 +40,7 @@ use Tests\Support\People;
  * | téhož dokumentu: verze pro jiného zákazníka před ním i po něm, i právě ukládané | zůstane |
  * | dokument té zakázky, který výmaz smazal celý | smazané i z úložiště |
  * | výmaz proběhl během ukládání PDF | nezůstane záznam, soubor ani obsah |
+ * | výmaz ho během ukládání nenašel (zakázka už patří jinému) | smaže ho sám job |
  * | Word (#2287, skutečný pandoc) | stejně jako PDF |
  */
 
@@ -173,6 +174,24 @@ it('dokument přepsané zakázky, který výmaz smazal celý, nenechá ani PDF v
 it('výmaz během ukládání souboru: nezůstane záznam, soubor ani obsah', function (string $format) {
     $id = ($this->create)(null, $this->erased, 'Pro Horákovou');
     app()->instance(ObjectStore::class, new HookedObjectStore($this->erase));
+
+    app()->call([new RenderPaperPdf($this->company->id, $id, 1, $format), 'handle']);
+
+    expect(CompanyActions::count($this->company, 'paper_renders'))->toBe(0)
+        ->and(CompanyActions::count($this->company, 'files'))->toBe(0)
+        ->and(CompanyActions::count($this->company, 'file_objects'))->toBe(0);
+})->with(['pdf', 'docx']);
+
+it('soubor verze pro vymazaného, který výmaz během ukládání nenašel, po sobě uklidí sám job', function (string $format) {
+    $job = Jobs::create($this->company, $this->erased);
+    $id = ($this->create)($job, null, 'Pro Horákovou');
+    ($this->move)($job, $this->neighbour);
+    // Soubor vzniká až po přepsání zakázky a řádek ještě nemá, takže ho výmaz bere jako sousedův ({@see PaperSubject::whereErased()}).
+    app()->instance(ObjectStore::class, new HookedObjectStore(function () use ($id) {
+        ($this->edit)($id, 1, 'Pro souseda');
+        ($this->erase)();
+        expect(CompanyActions::count($this->company, 'files'))->toBe(1);
+    }));
 
     app()->call([new RenderPaperPdf($this->company->id, $id, 1, $format), 'handle']);
 

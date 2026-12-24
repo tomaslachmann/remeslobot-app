@@ -12,7 +12,7 @@ use Carbon\CarbonInterface;
 /**
  * Zakazuje dohoda „nikdy nezahajuj“ ({@see NeverInitiateKind}) zahajovanou zprávu pro cíl? Dohoda s oblastí mluví jen
  * o zprávách té oblasti, proto rozhodne nejkonkrétnější dohoda, která se na zprávu vztahuje: bez oblasti, nebo s oblastí
- * zprávy ({@see AreaAgreements::onTopic()}). Konkrétnější dohoda jiné oblasti obecnější zákaz nezruší: „Panu
+ * zprávy, u úzké oblasti i s oblastí, do které patří ({@see AreaAgreements::onTopics()}, #56). Konkrétnější dohoda jiné oblasti obecnější zákaz nezruší: „Panu
  * Novákovi sama nepiš o penězích“ nepustí Novákovi zprávu o termínu, když firma má „nikdy nezahajuj“. Zprávu bez známé oblasti (`null`) drží
  * každý zákaz: zakázaná je, když by byla zakázaná v kterékoli oblasti (orchestrátor 22. 11. 2026: „Při pochybnosti
  * se zpráva zastaví“). Čte ve firmě z `CompanyContext::run()` volajícího (RLS).
@@ -32,7 +32,7 @@ final readonly class NeverInitiateRules
         $layers = $this->rules->layered(NeverInitiateKind::NAME, $target, $at);
         $candidates = $topic !== null && in_array($topic, $this->areas->names(), true) ? [$topic] : $this->areas->names();
         foreach ($candidates as $candidate) {
-            $rule = AreaAgreements::onTopic($layers, $candidate);
+            $rule = AreaAgreements::onTopics($layers, $this->areas->covering($candidate));
             if ($rule !== null && $rule->params['forbids'] === true) {
                 return $rule;
             }

@@ -53,7 +53,7 @@ function drawerRuleProposal(mixed $test, string $sentence): string
     ));
 }
 
-it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti faktury a o zprávách, které Bára zahajuje sama (#2023), žádná paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
+it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti faktury o zprávách, které Bára zahajuje sama (#2023), a o připomínání nabídek (#56), žádná paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
     $agreements = drawerAgreements($this)->assertOk();
 
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
@@ -65,6 +65,8 @@ it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti fakt
         ['area' => 'messages', 'level' => 'do_and_tell', 'allows' => true],
         // Podklady pro účetní výchozí dohodu nemají (#1626).
         ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
+        // Připomenutí nabídky bez reakce (#56): „sama a dá vědět“, zakladatel 17. 12. 2026.
+        ['area' => 'quote_follow_ups', 'level' => 'do_and_tell', 'allows' => true],
     ])
         // Výchozí dohody o samostatnosti ukazuje jen přehled, v pravidlech se neopakují. Dohoda o odpovědích zákazníkům (#1446) v nich je.
         ->and($agreements->json('rules.*.sentence'))->toBe(['Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.'])
@@ -127,10 +129,12 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'invoice_facts']);
     $this->travelTo(now()->addMinutes(6));
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'accountant_pack']);
+    $this->travelTo(now()->addMinutes(7));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'quote_follow_ups']);
 
     $agreements = drawerAgreements($this)->assertOk();
 
-    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['accountant_pack', 'appointments', 'invoice_facts', 'messages', 'money'])
+    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['accountant_pack', 'appointments', 'invoice_facts', 'messages', 'money', 'quote_follow_ups'])
         ->and(array_column(drawerOwnRules($agreements), 'rule_version_id'))->toBe([$general]);
 });
 

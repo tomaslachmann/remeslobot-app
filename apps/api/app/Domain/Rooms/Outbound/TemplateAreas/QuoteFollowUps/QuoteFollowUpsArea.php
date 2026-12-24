@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Domain\Rooms\Outbound\TemplateAreas\QuoteFollowUps;
+
+use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
+use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+
+/**
+ * Úzká oblast: připomenutí odeslané nabídky, na kterou zákazník nereagoval (šablona `quote_follow_up`, #56). Zakladatel
+ * 17. 12. 2026: „Obojí řídí dohoda (Doporučeno)“, u nabídky výchozí „sama a dá vědět“: jestli připomenutí odejde, nebo se
+ * Bára nejdřív zeptá, proto říká dohoda, kterou řemeslník vidí a změní, ne kód. Nová firma ji má výchozí; bez dohody
+ * vznikne karta jako v každé oblasti.
+ *
+ * Je uvnitř peněz ({@see NarrowsArea}): zákaz „nezahajuj zprávy o penězích“ drží i připomenutí nabídky. Povolení ani
+ * „zeptej se“ v penězích se ho netýká, na to má dohodu vlastní.
+ */
+final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, NarrowsArea, TemplateArea
+{
+    public const string NAME = 'quote_follow_ups';
+
+    public function name(): string
+    {
+        return self::NAME;
+    }
+
+    /** TODO(#746): text bez evalu. */
+    public function about(): string
+    {
+        return 'o připomínání odeslaných nabídek zákazníkům';
+    }
+
+    public function within(): string
+    {
+        return MoneyArea::NAME;
+    }
+
+    /**
+     * Značkou je sama oblast: na rozdíl od ostatních oblastí dohoda pouští přímo šablonu, která do ní patří (brána se na ni
+     * ptá třídou oblasti). Další šablona v téhle oblasti by odešla bez ptaní i nové firmě, potřebuje rozhodnutí zakladatele.
+     */
+    public function markers(): array
+    {
+        return [self::class];
+    }
+}

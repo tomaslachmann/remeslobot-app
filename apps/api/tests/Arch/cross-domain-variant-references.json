@@ -256,7 +256,7 @@
         "app/Domain/Push/Categories/Question/QuestionPush.php": {"Proposals/Types/Question": ["name"]},
         "app/Domain/Quotes/Actions/RecordQuoteRender.php": {"Files/Subjects/Job": ["used"]},
         "app/Domain/Quotes/Messages/AcceptLink/QuoteAcceptLinkTemplate.php": {"Rooms/Outbound/TemplateAreas/Money": ["used"]},
-        "app/Domain/Quotes/Messages/FollowUp/QuoteFollowUpTemplate.php": {"Rooms/Outbound/TemplateAreas/Money": ["used"]},
+        "app/Domain/Quotes/Messages/FollowUp/QuoteFollowUpTemplate.php": {"Rooms/Outbound/TemplateAreas/QuoteFollowUps": ["used"]},
         "app/Domain/Quotes/Messages/QueuedLinks/QueuedQuoteLinks.php": {"Proposals/Commands/SendQuote": ["used"]},
         "app/Domain/Quotes/Messages/Sent/QuoteSentAttachment.php": {"Proposals/Commands/SendQuote": ["used"]},
         "app/Domain/Quotes/Messages/Sent/QuoteSentTemplate.php": {"Rooms/Outbound/TemplateAreas/Money": ["used"]},

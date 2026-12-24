@@ -51,7 +51,8 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
     /**
      * Úroveň dohody, podle které parťák úkon typu `$type` pro zákazníka `$personId` dělá, nebo `null`, když se na oblast
      * typu žádná dohoda nevztahuje (parťák se zeptá) nebo se povolení dát nedá (viz třída). Má-li dohodu i oblast
-     * `$topic` (téma vlastní zprávy, #2023), platí přísnější z obou (rozhodl orchestrátor 14. 12. 2026); oblast tématu
+     * `$topic` (téma vlastní zprávy, #2023), platí přísnější z obou (rozhodl orchestrátor 14. 12. 2026), u úzké oblasti
+     * i z oblasti, do které patří (text s tématem připomínání nabídek drží i „zeptej se“ v penězích, #56); oblast tématu
      * bez dohody nic nemění. Brána čte jen, jestli úroveň povolí ({@see granted()}), vlastní text i to, jestli dát vědět.
      */
     public function agreedLevel(Actor $actor, string $type, ?string $personId, ?string $topic = null): ?string
@@ -69,9 +70,16 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
             $target = $personId === null ? new RuleTarget : $this->customer($personId);
             $layers = $target === null ? [] : $this->rules->layered(AutonomyKind::NAME, $target);
             $own = AreaAgreements::onTopic($layers, $area->name());
-            $stricter = $topic === null ? null : AreaAgreements::onTopic($layers, $topic);
+            if ($own === null || ($needsSignature && ! $own->signed)) {
+                return null;
+            }
+            $level = AutonomyKind::levelOf($own->params);
+            foreach ($topic === null ? [] : $this->areas->covering($topic) as $spoken) {
+                $rule = AreaAgreements::onTopic($layers, $spoken);
+                $level = self::stricter($level, $rule === null ? null : AutonomyKind::levelOf($rule->params));
+            }
 
-            return $own === null || ($needsSignature && ! $own->signed) ? null : self::stricter(AutonomyKind::levelOf($own->params), $stricter === null ? null : AutonomyKind::levelOf($stricter->params));
+            return $level;
         });
     }
 

@@ -37,6 +37,24 @@ final class AreaAgreements
         return array_find($layers, fn (RuleInEffect $rule): bool => self::overlap(self::topicOf($rule->params), $topic));
     }
 
+    /**
+     * Rozhodující dohoda z vrstev pro zprávu, o které mluví víc oblastí `$topics` od nejužší ({@see MessageAreas::covering()}):
+     * první, která mluví o kterékoli z nich, jako u {@see self::onTopic()}; na témž rozsahu má přednost dohoda přímo
+     * o nejužší („o penězích nepiš, ale nabídky připomínej“).
+     *
+     * @param  list<RuleInEffect>  $layers
+     * @param  non-empty-list<string>  $topics
+     */
+    public static function onTopics(array $layers, array $topics): ?RuleInEffect
+    {
+        $first = array_find($layers, fn (RuleInEffect $rule): bool => array_any($topics, fn (string $topic): bool => self::overlap(self::topicOf($rule->params), $topic)));
+
+        return $first === null || count($topics) === 1 ? $first : array_find(
+            $layers,
+            fn (RuleInEffect $rule): bool => $rule->scopeType === $first->scopeType && $rule->scopeId === $first->scopeId && self::topicOf($rule->params) === $topics[0],
+        ) ?? $first;
+    }
+
     /** Mluví dvě oblasti o téže věci? Dohoda bez oblasti mluví o všech. */
     public static function overlap(?string $one, ?string $other): bool
     {

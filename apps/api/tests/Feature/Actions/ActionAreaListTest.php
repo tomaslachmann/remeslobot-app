@@ -18,6 +18,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\QuoteFollowUps\QuoteFollowUpsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use Tests\Support\Arch\ActionTypes;
 use Tests\Support\Risk\UndeclaredCommit;
@@ -86,6 +87,11 @@ test('typ bez deklarace nebo výslovně bez oblasti oblast nemá, ani akce s pen
     'šablona zpráv' => MessagesArea::class,
     'šablona podkladů pro účetní' => AccountantPackArea::class,
 ]);
+
+// Zakladatel 17. 12. 2026 (#56): „Obojí řídí dohoda (Doporučeno)“; jediná oblast, jejíž šablonu dohoda pouští.
+test('šablona připomenutí nabídky povolení své oblasti dostane', function () {
+    expect(app(ActionAreas::class)->of(QuoteFollowUpsArea::class)?->name())->toBe('quote_follow_ups');
+});
 
 test('klíče oblastí akcí jsou jména oblastí šablon (jeden seznam)', function () {
     expect(app(ActionAreas::class)->names())->toEqualCanonicalizing(app(TemplateAreas::class)->names());

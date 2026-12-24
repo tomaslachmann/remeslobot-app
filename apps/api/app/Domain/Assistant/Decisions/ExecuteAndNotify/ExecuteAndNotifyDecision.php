@@ -46,6 +46,10 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         if ($outcome->isError) {
             return $outcome;
         }
+        // Nástroj, který oznámení po předání řídí dohodou sám, ho nese v `pendingNotice`, nebo žádné, když dohoda říká „sama“ (#56).
+        if ($outcome->noticeAfterHandOver && $outcome->notice === null) {
+            return $outcome;
+        }
         // Návrh se skládá jen pro shrnutí: nástroj, který zprávu složil z výsledku, ho znovu neskládá
         // (odpověď zákazníkovi by šla podruhé ke kontrolnímu volání, #630).
         $deferral = $outcome->notice === null ? $tool->defer($call, $run) : null;

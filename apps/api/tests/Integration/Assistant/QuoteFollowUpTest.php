@@ -1,20 +1,16 @@
 <?php
 
 use App\Domain\Actions\Actions;
-use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurns;
-use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\QuoteFollowUpOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
-use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Company\Company;
 use App\Domain\Company\Persona\AssistantGender;
@@ -27,8 +23,9 @@ use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Proposals\TurnKey;
 use App\Domain\Quotes\Actions\AcceptQuote;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
@@ -48,6 +45,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Domain\Rooms\Outbound\TemplateWordings\SetTemplateWording;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Tone\ToneKind;
 use App\Domain\Units\Unit;
@@ -64,6 +62,7 @@ use Tests\Support\Documents\InvoiceMessages;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\Quotes;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
@@ -92,11 +91,13 @@ use Tests\Support\Rules;
  * | zpráva s odkazem k nabídce neodešla | nic neodejde, `NO_LINK` |
  * | šablona bez částky a platnosti | text bez nich; předmět e-mailu „Připomenutí nabídky“ |
  * | zpráva, jejíž klíč verzi nenese | přeověření ji nechá být |
- * | výchozí dohody jako po registraci / peníze „zeptej se“ | řemeslník dostane oznámení: co, komu (Jan Novák) a celý text |
- * | dohoda o zprávách „sama“ | připomenutí odejde, oznámení ne |
- * | zprávy „sama“, peníze „dej vědět“ | oznámení (platí přísnější dohoda tématu) |
+ * | výchozí dohody jako po registraci / peníze „zeptej se“ / jen zprávy „sama“ | odejde a řemeslník dostane oznámení: co, komu (Jan Novák) a celý text |
+ * | připomínání nabídek „sama“ | odejde, oznámení ne |
+ * | připomínání nabídek „zeptej se“, nebo dohoda zrušená | karta s textem a odkazem; po schválení odejde hned, s odkazem |
+ * | karta čeká, řemeslník pošle novou verzi | schválení nic nepošle |
+ * | schválené na ráno, mezitím zákaz o nabídkách / o penězích | ráno neodejde |
+ * | zákaz zahajovat o nabídkách / o penězích / o termínech | nic / nic / odejde |
  * | pád po zařazení připomenutí, před oznámením; obnovený tah | jedno připomenutí, jedno oznámení |
- * | šablona s odkazem kartou (`defer`) | selže (`LogicException`): schválení karty odkaz nepředá |
  */
 
 uses(CleanDatabase::class);
@@ -106,8 +107,11 @@ const FOLLOW_UP_TEXT = 'Připomínám nabídku na 7 000 Kč, která platí do 5.
 beforeEach(function () {
     Outbound::registerTestModules();
     InvoiceMessages::realOutbound();
-    Outbound::at('2026-11-23 10:00');
+    // Výchozí dohody dřív než scéna: verze, která v tutéž chvíli vznikla i skončila, neprojde.
+    Outbound::at('2026-11-23 09:55');
     $this->company = Companies::create('Hájek podlahy');
+    $this->agreed = followUpDefaults($this->company);
+    Outbound::at('2026-11-23 10:00');
     Companies::addMember($this->company, Companies::user());
     $this->novak = People::create($this->company, 'Jan Novák', '+420777123456');
     $this->room = (string) Rooms::sms($this->company, '+420777123456', 'Dobrý den, pošlete mi nabídku na podlahu.')->roomId;
@@ -163,17 +167,26 @@ function followUpThought(Company $company, string $job, string $quote): FakeMode
     return $model;
 }
 
-/** Výchozí dohody nové firmy jako při registraci; s `$changes` (oblast => úroveň) je pak nahradí pro celou firmu. */
-function followUpAgreements(Company $company, array $changes = []): void
+/**
+ * Výchozí dohody nové firmy jako při registraci; vrátí ID verzí podle oblasti.
+ *
+ * @return array<string, string>
+ */
+function followUpDefaults(Company $company): array
 {
     $ids = [];
     foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
         $ids[(string) ($agreement->params['area'] ?? $agreement->kind)] = Rules::id(CompanyActions::run($company, $agreement, actor: Rules::tradesman($company)));
     }
-    // Změna až po zápisu výchozí dohody: verze, která v tutéž chvíli vznikla i skončila, neprojde.
-    Outbound::at('2026-11-23 10:01');
+
+    return $ids;
+}
+
+/** Dohody `$changes` (oblast => úroveň) pro celou firmu; výchozí `$agreed` nahradí. @param array<string, string> $agreed @param array<string, string> $changes */
+function followUpAgree(Company $company, array $agreed, array $changes): void
+{
     foreach ($changes as $area => $level) {
-        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => $area], supersedes: $ids[$area] ?? null));
+        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => $area], supersedes: $agreed[$area] ?? null));
     }
 }
 
@@ -369,19 +382,92 @@ it('přeověření nechá být zprávu, jejíž klíč verzi nabídky nenese', f
     expect((new QuoteStillAwaitingRecheck)->stillValid(new RoomMessage(['idempotency_key' => 'turn:abc:template'])))->toBeTrue();
 });
 
-it('šablonu s odkazem kartou poslat nejde: schválení by odkaz nepředalo', function () {
-    $quote = followUpQuote($this->company, $this->job, $this->novak);
-    followUpThought($this->company, $this->job, $quote);
-    $turn = CompanyContext::run($this->company->id, fn () => TurnRecord::query()->sole()->turn());
-    $call = new ToolCall('call_card', SendCustomerTemplateTool::NAME, json_encode(['template_id' => QuoteFollowUpTemplate::NAME, 'claims' => [['kind' => 'quote', 'id' => $quote]]], JSON_THROW_ON_ERROR));
+/** Jediná karta ke schválení ve firmě. */
+function followUpCard(Company $company): Proposal
+{
+    [$card] = array_values(array_filter(Outbound::proposals($company), fn (Proposal $proposal): bool => $proposal->type === 'approval'));
 
-    expect(fn () => app(SendCustomerTemplateTool::class)->defer($call, new ToolRun($turn, TurnKey::call($turn->id, 9, 0), Actor::assistant($this->company->id))))
-        ->toThrow(LogicException::class, 'Šablonu quote_follow_up s odkazem kartou poslat nejde');
+    return $card;
+}
+
+/** Řemeslník kartu s připomenutím schválí, s `$morning` volbou „Ráno v …“. */
+function followUpApprove(Company $company, bool $morning = false): Proposal
+{
+    $card = followUpCard($company);
+    Proposals::answer($company, Proposals::tradesman($company), $card->id, ['decision' => 'approve', ...($morning ? ['morning' => true] : [])]);
+    Turns::drainEvents();
+
+    return Proposals::load($company, $card->id);
+}
+
+it('bez povolení v dohodě o připomínání nabídek: karta s textem a odkazem, po schválení odejde hned a s odkazem', function (Closure $agreements) {
+    $quote = followUpQuote($this->company, $this->job, $this->novak);
+    $agreements($this->company, $this->agreed);
+
+    followUpThought($this->company, $this->job, $quote);
+    $before = followUps($this->company, $this->room);
+    $reply = followUpCard($this->company)->payload['command']['input']['reply'];
+    $settled = followUpApprove($this->company);
+    [$queued] = followUps($this->company, $this->room);
+    Outbound::dispatch('2026-11-23 10:05');
+
+    expect($before)->toBe([])
+        ->and($reply)->toEqual(['text' => FOLLOW_UP_TEXT, 'template' => QuoteFollowUpTemplate::NAME, 'ids' => ['quote' => $quote], 'link' => ['kind' => PortalMessageLink::NAME, 'ref' => followUpSentLink($this->company)]])
+        ->and(array_column(followUpCards($this->company), 0))->toBe(['approval'])
+        ->and($settled->outcome)->toBe(SettlementOutcome::Approved)
+        ->and([$queued->initiated_by, $queued->link_kind, $queued->link_ref])->toBe([InitiatedBy::Tradesman, PortalMessageLink::NAME, followUpSentLink($this->company)])
+        ->and(QuoteFollowUpKey::revisionOf((string) $queued->idempotency_key))->toBe(Quotes::revision($this->company, $quote)->id)
+        ->and(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Sent);
+})->with([
+    'nabídky „zeptej se“' => [fn (Company $company, array $agreed) => followUpAgree($company, $agreed, ['quote_follow_ups' => 'ask'])],
+    'řemeslník dohodu zrušil' => [fn (Company $company, array $agreed) => expect(CompanyActions::run($company, new EndRule($agreed['quote_follow_ups']), actor: Rules::tradesman($company))->ok())->toBeTrue()],
+]);
+
+it('karta čeká a nabídka mezitím dostane novou verzi: schválení nic nepošle a řekne proč', function () {
+    $quote = followUpQuote($this->company, $this->job, $this->novak);
+    followUpAgree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']);
+    followUpThought($this->company, $this->job, $quote);
+    Outbound::at('2026-11-23 10:10');
+    followUpSecondRevision($this->company, $this->job, $this->novak, $quote);
+
+    expect(followUpApprove($this->company)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(followUps($this->company, $this->room))->toBe([]);
 });
 
-it('připomenutí odejde samo a řemeslník se o něm dozví podle dohody, jako o vlastní zprávě Báry', function (array $changes, bool $told) {
+// Zakladatel 17. 12. 2026: zákaz dohody zastaví i schválenou zprávu čekající ve frontě.
+it('schválené „Ráno v …“ a řemeslník mezitím připomínání zakáže: ráno neodejde', function (string $topic) {
     $quote = followUpQuote($this->company, $this->job, $this->novak);
-    followUpAgreements($this->company, $changes);
+    followUpAgree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']);
+    followUpThought($this->company, $this->job, $quote);
+    Outbound::at('2026-11-23 23:00');
+    followUpApprove($this->company, morning: true);
+    [$queued] = followUps($this->company, $this->room);
+    Outbound::at('2026-11-23 23:10');
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => $topic]));
+    Outbound::dispatch('2026-11-24 09:00');
+
+    expect($queued->held_until)->not->toBeNull()
+        ->and(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Withdrawn);
+})->with(['o připomínání nabídek' => ['quote_follow_ups'], 'o penězích' => ['money']]);
+
+it('zákaz zahajovat: připomenutí drží zákaz o nabídkách i o penězích, zákaz jiné oblasti ne', function (array $rules, int $sent) {
+    $quote = followUpQuote($this->company, $this->job, $this->novak);
+    foreach ($rules as $topic => $forbids) {
+        Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => $forbids, 'topic' => $topic]));
+    }
+
+    followUpThought($this->company, $this->job, $quote);
+
+    expect(followUps($this->company, $this->room))->toHaveCount($sent);
+})->with([
+    'nabídky' => [['quote_follow_ups' => true], 0],
+    'peníze' => [['money' => true], 0],
+    'termíny' => [['appointments' => true], 1],
+]);
+
+it('připomenutí odejde samo a řemeslník se o něm dozví podle dohody, ledaže je „sama“', function (array $changes, bool $told) {
+    $quote = followUpQuote($this->company, $this->job, $this->novak);
+    followUpAgree($this->company, $this->agreed, $changes);
 
     followUpThought($this->company, $this->job, $quote);
     [$queued] = followUps($this->company, $this->room);
@@ -392,8 +478,8 @@ it('připomenutí odejde samo a řemeslník se o něm dozví podle dohody, jako 
 })->with([
     'výchozí dohody jako po registraci' => [[], true],
     'peníze „zeptej se“' => [['money' => 'ask'], true],
-    'zprávy „sama“' => [['messages' => 'alone'], false],
-    'zprávy „sama“, peníze „dej vědět“: platí přísnější téma' => [['messages' => 'alone', 'money' => 'do_and_tell'], true],
+    'nabídky „sama“' => [['quote_follow_ups' => 'alone'], false],
+    'jen zprávy „sama“: rozhoduje dohoda o připomínání nabídek' => [['messages' => 'alone'], true],
 ]);
 
 it('obnovený tah po pádu před oznámením: jedno připomenutí a jedno oznámení řemeslníkovi', function () {

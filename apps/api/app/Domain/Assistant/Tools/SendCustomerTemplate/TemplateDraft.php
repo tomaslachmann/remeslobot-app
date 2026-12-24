@@ -200,7 +200,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
 
     /**
      * Nabídka, ID záznamů, ohnisko a platnost zprávy z odpovědi `$reply` karty `$proposalId`, když z aktuálních hodnot nad
-     * ohniskem karty ({@see self::cardFocus()}) vyjde přesně text z karty; jinak `null` (zmizelý tah, subjekt, šablona mimo
+     * ohniskem karty ({@see self::cardFocus()}) vyjde přesně text z karty a týž odkaz; jinak `null` (zmizelý tah, subjekt, šablona mimo
      * katalog, tvrzení neplatí nebo jiný text).
      *
      * @param  array<string, mixed>  $reply
@@ -216,7 +216,7 @@ final readonly class TemplateDraft implements ApprovedTemplates
             $ids = $reply['ids'] ?? [];
             $draft = $offer === null || $focus === null ? null : $this->compose($companyId, $offer, $ids, $focus);
 
-            return $offer !== null && $focus !== null && is_array($draft) && $draft['text'] === ($reply['text'] ?? null) ? ['offer' => $offer, 'ids' => $ids, 'focus' => $focus, 'valid_until' => $draft['valid_until']] : null;
+            return $offer !== null && $focus !== null && is_array($draft) && $draft['text'] === ($reply['text'] ?? null) && $draft['link']?->ref === (is_array($reply['link'] ?? null) ? $reply['link']['ref'] ?? null : null) ? ['offer' => $offer, 'ids' => $ids, 'focus' => $focus, 'valid_until' => $draft['valid_until']] : null;
         });
     }
 

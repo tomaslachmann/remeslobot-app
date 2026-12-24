@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
+use App\Domain\Assistant\Decisions\ExecuteAndNotify\ExecuteAndNotifyDecision;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\ConditionalOffer;
@@ -19,7 +20,6 @@ use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
-use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\LinkedOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffers;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -35,7 +35,6 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
-use LogicException;
 
 /**
  * Zpráva zákazníkovi z myšlení `send_customer_template(template_id, claims)` (#227, ADR 0044): zákazník z myšlení
@@ -53,10 +52,9 @@ use LogicException;
  * dopadu ven“ podle rozhodnutí zakladatele 5. 11. 2026 („Neutrální šablony sama (Recommended)“). Slibující šablona
  * přidá typ své oblasti ({@see self::callRiskTypes()}, {@see MessageTemplate::area()}) a brána ji rozhodne podle
  * samostatnosti oblasti: bez povolení „navrhni“, s povolením „proveď a oznam“ (dohoda o samostatnosti, #1446).
- * Při „proveď a oznam“ dostane řemeslník oznámení s textem zprávy ({@see TemplateNotice}), ale až po předání režimem
- * ({@see ToolOutcome::$noticeAfterHandOver}): zprávu, kterou odchozí zprávy odmítly, mu jako odeslanou nehlásí.
- * Neutrální šablona jde bránou bez „proveď a oznam“; oznámení po předání dostane podle dohody jako vlastní text Báry
- * ({@see TemplateNotice::pending()}, #56). Obnovený tah oznámení nezdvojí (klíč oznámení z klíče volání). Při „navrhni“ vznikne karta s odloženým příkazem
+ * O každé šabloně, kterou Bára poslala sama, dostane řemeslník oznámení, ledaže dohoda říká „sama“ (jedno pravidlo,
+ * {@see TemplateNotice::pending()}, #56), ale až po předání režimem ({@see ToolOutcome::$noticeAfterHandOver}): zprávu,
+ * kterou odchozí zprávy odmítly, mu jako odeslanou nehlásí. Obnovený tah oznámení nezdvojí (klíč oznámení z klíče volání). Při „navrhni“ vznikne karta s odloženým příkazem
  * `customer_reply` ({@see self::defer()}, obsah {@see TemplateReply}): řemeslník vidí text zprávy, po schválení se
  * tvrzení ověří znovu a zpráva odejde s původem `assistant`. Zprávu skládá {@see TemplateDraft} stejně pro provedení,
  * kartu i schválení.
@@ -152,17 +150,12 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
             return $parsed;
         }
         [$offer, $ids] = $parsed;
-        // Karta nese jen text se zástupným místem odkazu a schválení odkaz nepředá (`TemplateReply`): šablona s odkazem
-        // by zákazníkovi odešla bez něj. Dnes kartou nejde (neutrální šablona, brána ji provede), kdyby ano, selže tady.
-        if ($offer instanceof LinkedOffer) {
-            throw new LogicException("Šablonu {$offer->name()} s odkazem kartou poslat nejde: schválení odkaz nepředá.");
-        }
         $draft = $this->guards->already($turn) ?? CompanyContext::run($turn->companyId, fn (): array|ToolOutcome => $this->draft($run, $offer, $ids));
 
         return $draft instanceof ToolOutcome ? $draft : new Deferral(
             new SubjectRef(RoomSubject::NAME, $draft['room']),
             $this->drafts->question($turn->companyId),
-            TemplateReply::command($draft['text'], $offer->name(), $ids),
+            TemplateReply::command($draft['text'], $offer->name(), $ids, $draft['link']),
         );
     }
 
@@ -190,7 +183,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         $key = CompanyContext::run($turn->companyId, fn (): string => $offer->messageKey($ids, TurnKey::template($run->idempotencyKey)));
         // Obnovený tah: zpráva pod klíčem volání už je, nic se neověřuje ani neposílá znovu.
         if ($this->outbox->hasMessageIn($turn->companyId, [$key])) {
-            return new ToolOutcome(self::QUEUED, notice: $this->notice->resumed($turn, $key), endsTurn: true, noticeAfterHandOver: true, pendingNotice: $this->pending($run, $offer, $key));
+            return new ToolOutcome(self::QUEUED, endsTurn: true, noticeAfterHandOver: true, pendingNotice: $this->pending($run, $offer, $key));
         }
         $already = $this->guards->already($turn);
         if ($already !== null) {
@@ -200,13 +193,13 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         return CompanyContext::run($turn->companyId, function () use ($run, $turn, $offer, $ids, $key): ToolOutcome {
             $draft = $this->draft($run, $offer, $ids);
 
-            return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, notice: $this->notice->told($turn, $draft['text']), endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true, templateLink: $draft['link'], pendingNotice: $this->pending($run, $offer, $key));
+            return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true, templateLink: $draft['link'], pendingNotice: $this->pending($run, $offer, $key));
         });
     }
 
     /**
-     * Oznámení po předání, když šablona odejde bez „proveď a oznam“ (neutrální, brána ji provede): podle dohody jako
-     * vlastní text ({@see TemplateNotice::pending()}). Při „proveď a oznam“ ho brána nahradí vlastním, nezdvojí se.
+     * Oznámení po předání podle dohody ({@see TemplateNotice::pending()}), stejně pro neutrální šablonu i pro šablonu
+     * v povolené oblasti; brána ho při „proveď a oznam“ nechá být ({@see ExecuteAndNotifyDecision}).
      */
     private function pending(ToolRun $run, TemplateOffer $offer, string $key): ?PendingNotice
     {

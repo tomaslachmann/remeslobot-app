@@ -193,3 +193,28 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
         ->and(forbiddingSentence($a, $novak, 'money'))->toBeNull()
         ->and(json_decode(app(WriteCustomerTool::class)->definition()->parametersSchema, true)['properties']['topic']['enum'])->toBe([...$before, 'warranty']);
 });
+
+// Připomínání nabídek je i o penězích (#56): mluví o něm dohoda o něm samém i dohoda o penězích.
+it('zákaz pro připomenutí nabídky: užší rozsah, na témž rozsahu dohoda přímo o připomínání nabídek; jiné zprávy o penězích se neřídí jí', function (array $agreed, ?string $followUp, ?string $money) {
+    $a = Companies::create('Hájek podlahy');
+    $novak = People::create($a, 'Jan Novák', '+420777123456');
+    foreach ($agreed as [$scope, $topic, $forbids]) {
+        Rules::id(Rules::agree($a, 'never_initiate', $scope, $scope === 'person' ? $novak : null, Rules::COMPOSED, ['forbids' => $forbids, ...($topic === null ? [] : ['topic' => $topic])]));
+    }
+
+    expect(forbiddingSentence($a, $novak, 'quote_follow_ups'))->toBe($followUp)
+        ->and(forbiddingSentence($a, $novak, 'money'))->toBe($money);
+})->with([
+    'peníze' => [[['company', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
+    'jen nabídky' => [[['company', 'quote_follow_ups', true]], 'Sama nezahajuj zprávy o připomínání odeslaných nabídek zákazníkům.', null],
+    'peníze ne, nabídky ano' => [[['company', 'money', true], ['company', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy o penězích.'],
+    'firma nabídky ano, člověk peníze ne' => [[['company', 'quote_follow_ups', false], ['person', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
+    'firma nic, člověk nabídky ano' => [[['company', null, true], ['person', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy.'],
+    'termíny' => [[['company', 'appointments', true]], null, null],
+]);
+
+it('zrušení zákazu pro připomínání nabídek má smysl i proti zákazu o penězích, proti jinému ne', function (string $topic, bool $changes) {
+    $reason = app(NeverInitiateKind::class)->unchanged(['forbids' => false, 'topic' => 'quote_follow_ups'], 30, [['params' => ['forbids' => true, 'topic' => $topic], 'specificity' => 10]]);
+
+    expect($reason === null)->toBe($changes);
+})->with(['peníze' => ['money', true], 'nabídky' => ['quote_follow_ups', true], 'termíny' => ['appointments', false]]);

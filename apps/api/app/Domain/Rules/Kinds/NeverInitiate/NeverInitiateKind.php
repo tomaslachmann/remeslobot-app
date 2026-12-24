@@ -151,6 +151,9 @@ final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSent
         }
         $ban = fn (array $params) => ($params['forbids'] ?? null) === true;
 
-        return AreaAgreements::anyChanged($agreements, AreaAgreements::topicOf($params), $specificity, $ban) ? null : 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
+        $topic = AreaAgreements::topicOf($params);
+
+        // Zrušení v úzké oblasti ruší i zákaz oblasti, do které patří (#56).
+        return array_any($topic === null ? [null] : $this->areas->covering($topic), fn (?string $area) => AreaAgreements::anyChanged($agreements, $area, $specificity, $ban)) ? null : 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
     }
 }

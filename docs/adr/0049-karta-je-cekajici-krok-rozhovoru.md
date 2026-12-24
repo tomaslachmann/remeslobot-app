@@ -54,10 +54,10 @@ Rozhodnutí zakladatele 24. 12. 2026, doslova:
 Jedna definice „na řadě“:
 
 - Před řemeslníkem stojí dvě skupiny čekajících karet: karty, které mu **předložil poslední tah Báry** (tah, který napsal její poslední odpověď v jeho rozhovoru), a karty, které **přišly až po té odpovědi**. Karta je na řadě, když patří do jedné skupiny a ve druhé nic nečeká.
-- „Předložil“ je fakt z deníku tahu, ne z textu odpovědi: tah kartu založil, výsledek jeho nástroje o čekající kartě mluvil (i když tatáž už čekala), nebo bylo odmítnutí nad kartou to poslední, co tah nástroji udělal (Bára po něm už nic nezařizovala, jen odpověděla, tedy se doptala). Odmítnutí, po kterém tah zkusil cokoli dalšího, kartu nepředkládá.
+- „Předložil“ je fakt z deníku tahu, ne z textu odpovědi: tah kartu založil, výsledek jeho nástroje o čekající kartě mluvil (i když tatáž už čekala), Bára se na ni zeptala otázkou, která nese její id (`ask_for_decision` s `proposal_ids`, i na víc karet najednou: „kterou myslíš“), nebo bylo odmítnutí nad kartou to poslední, co tah nástroji udělal (Bára po něm už nic nezařizovala, jen odpověděla, tedy se doptala). Odmítnutí, po kterém tah zkusil cokoli dalšího, kartu nepředkládá.
 - Na kartu, která na řadě není, se věta nezapíše. Bára řekne, o co v kartě jde, a zeptá se; jeho další věta ji vyřídí. Ťuknutím jde vyřídit každá karta vždy.
 
-Co definice nepokrývá, protože to kód bez čtení textu neví (ADR 0041): otázku, kterou Bára položí jen textem. Taková otázka kartu, která přijde po ní, neblokuje (model ji smí vyřídit) a kartu neotevírá (po textovém „Kterou myslíš?“ bez pokusu o zápis se Bára u starší karty zeptá ještě jednou). Cena definice: starší karta a souběh dvou skupin stojí větou o jednu otázku víc.
+Co definice nepokrývá, protože to kód bez čtení textu neví (ADR 0041): otázku, kterou Bára položí jen textem. Taková otázka kartu, která přijde po ní, neblokuje (model ji smí vyřídit) a starší kartu neotevírá; proto se Bára na čekající kartu ptá otázkou s jejím id (pokyn režimu a výsledek odmítnutí jí to říkají). Když to neudělá, stojí odpověď na starší kartu o jednu otázku víc. Cena definice: starší karta a souběh dvou skupin stojí větou o jednu otázku víc.
 
 ## Důsledky
 

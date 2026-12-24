@@ -36,12 +36,13 @@ final readonly class ToolStepJournal
      */
     public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null, ?string $resultHash = null): void
     {
+        $presented = array_values(array_filter([$outcome->waitingCardId, ...$outcome->presentedCardIds]));
         $this->journal->append($turn, TurnStepKind::ToolResult, [
             ...$this->call($replySeq, $index, $call),
             'action_invocation_id' => $outcome->actionInvocationId,
             'proposal_id' => $outcome->proposalId,
-            // Čekající karta, o které výsledek s řemeslníkem mluví: založená, tatáž už čekala, nebo odmítnutí nad ní.
-            'presented_proposal_id' => $outcome->waitingCardId ?? $outcome->aboutCardId,
+            // Čekající karty, o kterých výsledek s řemeslníkem mluví: založená, tatáž už čekala, odmítnutí nad ní, otázka na ně.
+            'presented_proposal_ids' => $presented === [] ? null : $presented,
             'pending_question' => $outcome->pendingQuestion,
             'reached_tradesman' => $outcome->reachedTradesman,
             'recalled' => $recalled,

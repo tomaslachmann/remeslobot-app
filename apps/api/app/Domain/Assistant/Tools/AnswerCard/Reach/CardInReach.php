@@ -7,6 +7,7 @@ use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -32,7 +33,8 @@ use Illuminate\Database\Eloquent\Builder;
  *    ({@see self::NOT_ASKED}); když něco čeká v obou skupinách, není jasné, na co odpovídá ({@see self::NOT_ALONE}).
  *
  * Co je „předložil“, ví kód z deníku tahu, ne z textu odpovědi: tah kartu založil (`proposals.turn_id`), výsledek jeho
- * nástroje o čekající kartě mluvil ({@see ToolOutcome::$waitingCardId}: založená, nebo tatáž už čekala), nebo bylo
+ * nástroje o čekající kartě mluvil ({@see ToolOutcome::$waitingCardId}: založená, nebo tatáž už čekala), Bára se na ni
+ * zeptala otázkou s jejím id ({@see ToolOutcome::presenting()}, `ask_for_decision`), nebo bylo
  * odmítnutí nad kartou ({@see ToolOutcome::about()}) to poslední, co tah nástroji udělal: Bára po něm už nic nezařizovala
  * a jen odpověděla, tedy se doptala. Odmítnutí, po kterém tah zkusil cokoli dalšího, kartu nepředkládá (review #2336 S1).
  * Otázka položená jen textem stav nemá: na tu kód nevidí (ADR 0041) a kartu neblokuje ani neotevírá.
@@ -41,11 +43,14 @@ use Illuminate\Database\Eloquent\Builder;
  */
 final readonly class CardInReach
 {
-    /** Starší karta, kterou poslední tah Báry nepředložil. TODO(#746): text pro model bez evalu. */
-    public const string NOT_ASKED = 'Nic se nezapsalo: tahle věc na něj čeká déle a mezitím jsi mu psala i o něčem jiném, takže jeho slova k ní nejde s jistotou přiřadit. Když odpovídá na něco jiného, co jsi mu psala naposledy, zařiď to. Když myslí tuhle věc, nic dalšího teď nezařizuj, jen mu krátce řekni, o co v ní jde, a zeptej se, jestli myslí ji; jeho odpověď pak zapíšeš. Neříkej mu, že ses ho na ni neptala, ani jak se jeho slova přiřazují.';
+    /** Starší karta, kterou poslední tah Báry nepředložil. Fakta a další krok, žádné tvrzení o tom, na co se ptala. TODO(#746): text pro model bez evalu. */
+    public const string NOT_ASKED = 'Nic se nezapsalo: tahle věc na něj čeká déle a tvoje poslední odpověď mu ji nepředložila, takže jeho slova k ní nejde s jistotou přiřadit. Když myslí ji, zeptej se ho na ni přes '.AskForDecisionTool::NAME.' s jejím id v proposal_ids (krátce řekni, o co v ní jde); jeho odpověď pak zapíšeš napoprvé. Neříkej mu, že ses na ni neptala, ani jak se jeho slova přiřazují.';
+
+    /** Fakt k {@see self::NOT_ASKED}, když poslední tah Báry nepředložil žádnou čekající kartu (živé přehrání #2336: po odmítnutí Bára nikdy nezařídila, na co se ptala). */
+    public const string ANSWERS_LAST_REPLY = 'Tvoje poslední odpověď mu žádnou čekající věc nepředložila: nejspíš odpovídá na to, co jsi mu v ní psala. Jestli ses ho v ní na něco ptala, zařiď to.';
 
     /** Čeká něco z toho, co mu Bára předložila, i něco, co přišlo po její odpovědi. TODO(#746): text pro model bez evalu. */
-    public const string NOT_ALONE = 'Nic se nezapsalo: čeká na něj věc, kterou jsi mu naposledy předložila, a po tvé odpovědi mu přibyla další, takže není jasné, ke které jeho slova patří. Nic dalšího teď nezařizuj, jen mu krátce řekni, o co v téhle věci jde, a zeptej se, jestli myslí ji; jeho odpověď pak zapíšeš. Neříkej mu, jak se jeho slova přiřazují.';
+    public const string NOT_ALONE = 'Nic se nezapsalo: čeká na něj věc, kterou jsi mu naposledy předložila, a po tvé odpovědi mu přibyla další, takže není jasné, ke které jeho slova patří. Zeptej se ho přes '.AskForDecisionTool::NAME.', kterou myslí, s id obou v proposal_ids (krátce řekni, o co v nich jde); jeho odpověď pak zapíšeš napoprvé. Neříkej mu, jak se jeho slova přiřazují.';
 
     public function __construct(private AnsweredQuestion $asked, private ProposalSubjects $subjects, private ProposalTypes $types) {}
 
@@ -91,7 +96,7 @@ final readonly class CardInReach
         return match (true) {
             $isPresented($card) => array_filter($beside, fn (Proposal $other): bool => ! $isPresented($other) && $cameAfter($other)) === [] ? null : self::NOT_ALONE,
             $cameAfter($card) => array_filter($beside, $isPresented) === [] ? null : self::NOT_ALONE,
-            default => self::NOT_ASKED,
+            default => $presented === [] ? self::NOT_ASKED."\n\n".self::ANSWERS_LAST_REPLY : self::NOT_ASKED,
         };
     }
 
@@ -119,8 +124,8 @@ final readonly class CardInReach
         $last = $results->last();
         $ids = [];
         foreach ($results as $step) {
-            if ($step->presented_proposal_id !== null && (! $step->is_error || $step === $last)) {
-                $ids[] = strtolower($step->presented_proposal_id);
+            if (! $step->is_error || $step === $last) {
+                $ids = [...$ids, ...array_map(strtolower(...), $step->presented_proposal_ids ?? [])];
             }
         }
         foreach (Proposal::query()->where('turn_id', $reply->turn_id)->get() as $raised) {

@@ -201,7 +201,7 @@ it('karta od zákazníka zůstane, Bára se dozví, že ji nenavrhovala', functi
     expect(withdrawToolAsk($this->scene, $card))->toBe([[WithdrawProposalTool::NOT_YOURS, true]])
         ->and(Proposals::load($this->scene->company, $card)->status)->toBe(ProposalStatus::Pending)
         // Odmítnutí nese kartu, o které Bára s řemeslníkem mluví: jeho další věta na ni smí odpovědět (`CardInReach`).
-        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('assistant_turn_steps')->where('tool_name', WithdrawProposalTool::NAME)->where('kind', 'tool_result')->pluck('presented_proposal_id')->all()))->toBe([$card]);
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('assistant_turn_steps')->where('tool_name', WithdrawProposalTool::NAME)->where('kind', 'tool_result')->pluck('presented_proposal_ids')->all()))->toBe([json_encode([$card])]);
 })->with(['tah customer' => AssistantMode::Customer, 'tah watcher' => AssistantMode::Watcher]);
 
 it('předání ze skutečného tahu zákazníka Bára nestáhne', function () {

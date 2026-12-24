@@ -149,8 +149,8 @@ final readonly class ToolOutcome
          * ({@see ToolMemory}) se neuloží, co z něj odešlo, nese záznam odpovědi v historii, stejně jako u nástroje na odpověď režimu.
          */
         public bool $partOfAnswer = false,
-        /** Čekající karta, které se týkala chyba ({@see about()}); výsledek bez chyby ji nese v {@see $waitingCardId}. */
-        public ?string $aboutCardId = null,
+        /** @var list<string> čekající karty, které výsledek řemeslníkovi předkládá vedle {@see $waitingCardId} ({@see about()}, {@see presenting()}) */
+        public array $presentedCardIds = [],
     ) {}
 
     public static function error(string $text): self
@@ -211,7 +211,13 @@ final readonly class ToolOutcome
      */
     public function about(string $cardId): self
     {
-        return $this->isError ? $this->copy(aboutCardId: $cardId) : $this;
+        return $this->isError ? $this->copy(presentedCardIds: [$cardId]) : $this;
+    }
+
+    /** Totéž s tím, že se výsledek řemeslníka ptá na čekající karty `$cardIds` (`ask_for_decision`); chyba se nemění. */
+    public function presenting(string ...$cardIds): self
+    {
+        return $this->isError ? $this : $this->copy(presentedCardIds: array_values($cardIds));
     }
 
     /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */
@@ -253,8 +259,9 @@ final readonly class ToolOutcome
      * Odložené oznámení zůstane, jen `$keepsPendingNotice = false` ho odebere ({@see notified()}).
      *
      * @param  list<RecordAddress>|null  $touched
+     * @param  list<string>|null  $presentedCardIds
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null, bool $partOfAnswer = false, ?string $aboutCardId = null): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null, bool $partOfAnswer = false, ?array $presentedCardIds = null): self
     {
         return new self(
             text: $text ?? $this->text,
@@ -283,7 +290,7 @@ final readonly class ToolOutcome
             replyOrigin: $this->replyOrigin,
             replyNotSent: $this->replyNotSent,
             partOfAnswer: $partOfAnswer || $this->partOfAnswer,
-            aboutCardId: $aboutCardId ?? $this->aboutCardId,
+            presentedCardIds: $presentedCardIds ?? $this->presentedCardIds,
         );
     }
 }

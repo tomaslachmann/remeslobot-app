@@ -56,7 +56,7 @@ use Tests\TestCase;
  * | paměť nástrojů tah dostal, ale v tahu ji smazal | kontrola běží podle toho, co tah dostal |
  * | řemeslník dřív odpověděl na kartu Báry | kontrola má jen jeho text a čas, znění karty (psala ho Bára) ne |
  * | řemeslník dřív ťukl možnost s částkou | kontrola má ťuknutou možnost mezi jeho dřívějšími slovy |
- * | Bára si v tahu zapíše částku přes `remember` | kontrola má výsledek i pokyn, že vlastní zápis do paměti oporu nedává; nález vrátí |
+ * | Bára si v tahu zapíše částku přes `remember` (`OwnWording`) | volání kontrola mezi výsledky nedostane (jeho vstup nese znění Báry); nález vrátí |
  * | Bára si v tahu zapíše částku do Zápisníku (`OwnWording`) | výsledek zápisu kontrola mezi výsledky nedostane; nález vrátí |
  * | částka jen ve výsledku návrhového nástroje tohoto tahu (text karty) | oporu má, odpověď odejde |
  * | rozhovor tahu nejde obnovit | kontrola běží i bez paměti a součtu (raději navíc než bez ní) |
@@ -250,7 +250,7 @@ it('částku z možnosti, kterou řemeslník dřív ťukl, Bára použije: kontr
         ->and(amountsAnswers($scene))->toContain('Slevíme mu 500 Kč.');
 });
 
-it('částka, kterou si Bára v tahu sama zapíše přes remember: kontrola dostane výsledek i pokyn, že vlastní zápis oporu nedává, a nález odpověď vrátí', function () {
+it('částka, kterou si Bára v tahu sama zapíše přes remember: volání kontrola mezi výsledky nedostane, pokyn dál říká, že vlastní zápis oporu nedává, a nález odpověď vrátí', function () {
     $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'Kolik si beru za hodinu?', [
         Reply::withToolCall(RememberTool::NAME, ['subject' => 'none', 'kind' => 'fact', 'text' => 'Hodinová sazba je 900 Kč.', 'affects_customer_or_money' => false, 'about_money' => false], id: 'call_remember'),
@@ -263,7 +263,7 @@ it('částka, kterou si Bára v tahu sama zapíše přes remember: kontrola dost
     [$check] = amountsChecks($model);
     $subject = amountsSubject($check);
 
-    expect(array_column($subject['results'], 'tool'))->toBe([RememberTool::NAME])
+    expect($subject['results'])->toBe([])
         ->and($subject['standing_memory'])->not->toContain('900 Kč')
         ->and($check->system.implode("\n", array_map(fn ($segment) => $segment->text, $check->stablePrefix)).ReplyTurns::firstMessage($check))->toContain('Text, který si parťák v tomhle tahu sám uložil do paměti, oporu nemá')
         ->and($model->remaining())->toBe(0)

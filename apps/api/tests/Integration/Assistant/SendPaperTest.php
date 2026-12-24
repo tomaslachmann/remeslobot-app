@@ -22,9 +22,14 @@ use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Pdf\RenderPaperPdf;
+use App\Domain\Papers\Sending\AttachedPaper;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
@@ -57,6 +62,8 @@ use Tests\Support\Rules;
  * | dohoda „sama“, ale zprávy „zeptej se“ / PDF ještě není hotové | karta čeká na řemeslníka |
  * | dokument se po vzniku karty upraví / zahodí / zakázka dostane jiného zákazníka / PDF ještě není | po schválení nic neodejde, karta skončí „neprovedeno“ s důvodem |
  * | dokument jiného zákazníka, neexistující, s PDF, které se nepovedlo | odmítnuto s důvodem, karta nevznikne |
+ * | zakázka po napsání dokumentu přešla na jiného zákazníka a dokument má jít tomu novému | odmítnuto s důvodem, i na kartě; dokument je psaný pro původního |
+ * | dokument psaný pro člověka, který se sloučil do příjemce | jde poslat |
  * | obnovený tah po odeslání dohodou | nic se nepošle podruhé, model se nevolá |
  */
 
@@ -103,16 +110,16 @@ function sendPaperAgrees(object $test, string $area, string $level, ?string $sup
 }
 
 /** @return array<string, mixed> */
-function sendPaperInput(string $paper): array
+function sendPaperInput(string $paper, string $name = 'Jana Nováková'): array
 {
-    return ['name' => 'Jana Nováková', 'text' => SEND_PAPER_TEXT, 'topic' => 'messages', PaperAttachment::FIELD => $paper];
+    return ['name' => $name, 'text' => SEND_PAPER_TEXT, 'topic' => 'messages', PaperAttachment::FIELD => $paper];
 }
 
 /** Řemeslník řekne „pošli to“ a Bára zavolá nástroj; vrátí výsledek nástroje bez věty o čekajícím kroku. */
-function sendPaperTurn(object $test, string $paper): string
+function sendPaperTurn(object $test, string $paper, string $name = 'Jana Nováková'): string
 {
-    $model = TradesmanTurns::ask($test->scene, 'Pošli ten záruční list Novákové.', [
-        fn (): Reply => Reply::withToolCall(WriteCustomerTool::NAME, sendPaperInput($paper), id: 'call_paper'),
+    $model = TradesmanTurns::ask($test->scene, "Pošli ten záruční list: {$name}.", [
+        fn (): Reply => Reply::withToolCall(WriteCustomerTool::NAME, sendPaperInput($paper, $name), id: 'call_paper'),
         TradesmanTurns::checkPassesOr(Reply::withText('Hotovo.')), Reply::withText('Hotovo.'),
     ]);
     WriteCustomerScene::drain();
@@ -244,3 +251,31 @@ it('dokument, který poslat nejde, kartu nezaloží a Bára dostane důvod', fun
     'dokument, který není' => ['missing', PaperAttachment::NO_PAPER],
     'PDF se nepovedlo' => ['failed', PaperAttachment::NO_PDF],
 ]);
+
+it('po převodu zakázky nejde dokument psaný pro původního zákazníka poslat novému, ani z karty', function () {
+    Rules::messagesDefault($this->company);
+    sendPaperAgrees($this, 'papers', 'do_and_tell');
+    $paper = ($this->paper)();
+    $dvorak = WriteCustomerScene::introduced($this->scene, 'Petr Dvořák', '+420602555999');
+    [$version, $jobVersion] = CompanyContext::run($this->company->id, fn () => [Paper::query()->findOrFail($paper)->latestVersion()->id, Paper::query()->findOrFail($paper)->job->version]);
+    expect(CompanyActions::run($this->company, new ChangeJobCustomer($this->job, $dvorak['person'], $jobVersion), actor: $this->scene->tradesman())->ok())->toBeTrue();
+
+    expect(sendPaperTurn($this, $paper, 'Petr Dvořák'))->toStartWith(PaperAttachment::WRITTEN_FOR_OTHER)
+        ->and(sendPaperCards($this))->toBe([]);
+
+    // Hranice při schválení drží i kartu, která by vznikla jinak než nástrojem.
+    $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Posílám dokument. '.PortalMessageLink::PLACEHOLDER, ...(new AttachedPaper($paper, $version))->reply()], null, OwnTextReply::NAME);
+    $card = Proposals::approval($this->company, $dvorak['room'], ['type' => $command->name, 'input' => $command->input]);
+    expect(sendPaperApprove($this, Proposals::load($this->company, $card))->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('proposal_id', $card)->exists()))->toBeFalse();
+});
+
+it('dokument psaný pro člověka, který se sloučil do příjemce, poslat jde', function () {
+    Rules::messagesDefault($this->company);
+    $double = People::create($this->company, 'Jana N.', '+420602555888');
+    $paper = ($this->paper)(Jobs::create($this->company, $double, 'Kuchyň'));
+    People::merge($this->company, $double, $this->novakova['person']);
+
+    expect(sendPaperTurn($this, $paper))->toStartWith(CustomerCard::PENDING)
+        ->and(sendPaperCards($this))->toHaveCount(1);
+});

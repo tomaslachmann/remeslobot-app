@@ -31,6 +31,9 @@ final readonly class PaperAttachment
 
     public const string OTHER_CUSTOMER = 'Nic neodešlo: ten dokument je pro jiného zákazníka, než komu píšeš. Zeptej se řemeslníka, komu ho poslat.';
 
+    /** Zakázka přešla na jiného zákazníka, ale dokument je pořád psaný pro původního a nese jeho údaje. */
+    public const string WRITTEN_FOR_OTHER = 'Nic neodešlo: ten dokument je psaný pro jiného zákazníka, než komu píšeš, a jsou v něm jeho údaje; zakázka mezitím přešla na někoho jiného. Řekni to řemeslníkovi a zeptej se, jestli má tenhle zákazník dostat nový dokument.';
+
     public const string NO_PDF = 'Nic neodešlo: PDF dokumentu se nepodařilo vytvořit. Řekni to řemeslníkovi; když chce, zkus ho vytvořit znovu přes draft_paper jen s paper_id.';
 
     /** Podklad kontroly: že zpráva dokument posílá, je doložené; co v něm stojí, si Bára napsala sama a nic nedokládá. */
@@ -58,6 +61,9 @@ final readonly class PaperAttachment
             return ToolOutcome::error(self::OTHER_CUSTOMER);
         }
         $version = $paper->latestVersion();
+        if ($version->customerId() !== $personId) {
+            return ToolOutcome::error(self::WRITTEN_FOR_OTHER);
+        }
         $ready = PaperRenders::pdfOf($version->id) !== null;
 
         return ! $ready && PaperRenders::failed($paper->id, $version->number, PaperRenders::PDF)

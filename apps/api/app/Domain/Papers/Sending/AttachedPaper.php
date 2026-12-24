@@ -6,6 +6,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Papers\Actions\ReleasePaper;
 use App\Domain\Papers\Papers;
+use App\Domain\Papers\PaperVersion;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Json\JsonObjects;
 
@@ -63,14 +64,16 @@ final readonly class AttachedPaper
         return is_string($paper) && is_string($version) ? new self($paper, $version) : null;
     }
 
-    /** Proč dokument do místnosti `$roomId` už poslat nejde ({@see ReleasePaper::refusal()}, nebo patří jinému zákazníkovi); jinak `null`. */
+    /** Proč dokument do místnosti `$roomId` už poslat nejde ({@see ReleasePaper::refusal()}, patří jinému zákazníkovi, nebo je pro jiného psaný); jinak `null`. */
     public function refusal(string $roomId): ?string
     {
         $refusal = ReleasePaper::refusal($this->paperId, $this->versionId);
+        $recipient = RoomCustomer::of($roomId);
 
         return match (true) {
             $refusal !== null => $refusal->getMessage(),
-            $this->release()->customerId() !== RoomCustomer::of($roomId) => 'Dokument teď patří jinému zákazníkovi, tak nic neodešlo.',
+            $this->release()->customerId() !== $recipient => 'Dokument teď patří jinému zákazníkovi, tak nic neodešlo.',
+            PaperVersion::query()->findOrFail($this->versionId)->customerId() !== $recipient => 'Dokument je psaný pro jiného zákazníka, tak nic neodešlo.',
             default => null,
         };
     }

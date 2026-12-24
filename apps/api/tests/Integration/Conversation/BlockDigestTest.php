@@ -91,6 +91,7 @@ function blockBriefCases(): array
         'měsíc' => ['schedule_month', ['month' => '2026-11', 'appointments' => shownParts(1)], ['month' => '2026-11', 'appointments' => [briefPart(0)]]],
         'návštěvy' => ['visits', ['customer' => 'Jana Nováková', 'customer_short' => 'Jana', 'visits' => shownParts(1)], ['customer' => 'Jana Nováková', 'visits' => [orderedBriefPart(0)]]],
         'předávací protokol' => ['handover_protocol', ['protocol_id' => '01890000-0000-7000-8000-000000000001', 'job' => 'Koupelna'], ['job' => 'Koupelna']],
+        'dokument' => ['paper', ['paper_id' => '01890000-0000-7000-8000-000000000002', 'title' => 'Záruční list'], ['title' => 'Záruční list']],
         'volno' => [
             'free_time',
             ['from' => '2026-11-10', 'to' => '2026-11-10', 'windows' => [['start' => '2026-11-10T08:00:00+01:00', 'end' => '2026-11-10T09:00:00+01:00']], 'unknown' => ['busy_time']],

@@ -17,6 +17,8 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Conversation\Blocks\Block;
+use App\Domain\Conversation\Blocks\Paper\PaperBlock;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Jobs\Job;
@@ -39,11 +41,10 @@ use LogicException;
  * Text píše model jako bloky; kód mu nerozumí a neskládá ho (ADR 0041), druhy bloků a jejich sloty jdou do popisu
  * z registru {@see PaperBlockTypes}. Úprava posílá seznam bloků celý, ale blok, který se nemění, jen jako `id`: jeho
  * obsah opíše kód ({@see blocks()}); vynechané bloky vyjmenuje {@see DroppedBlocks}. Výsledek je týž záznam, jaký dává
- * `get_record` (`papers/…`), proto po úpravě stačí další volání bez čtení.
+ * `get_record` (`papers/…`), a nese blok {@see PaperBlock}, pod kterým řemeslník otevře PDF.
  * Schéma není strict: strict nástroje režimu hlídá {@see SchemaBudget}, vstup ověří akce ({@see PaperContent::checked()}).
  *
- * TODO(#2286): PDF a pohled v mobilu; kdyby v něm šel dokument i upravit, verzi musí poslat Bára, dnes ji čte kód až
- * při volání. TODO(#2288): odeslání.
+ * TODO(#2286): Šuplík; kdyby v mobilu šel dokument upravit, verzi musí poslat Bára. TODO(#2288): odeslání.
  */
 final readonly class DraftPaperTool implements TurnTool
 {
@@ -94,7 +95,7 @@ final readonly class DraftPaperTool implements TurnTool
         .'Když má být dokument jako nějaký dřívější, najdi ho přes search_records (kinds papers), přečti ho přes get_record a napiš nový podle něj s údaji nového zákazníka; id bloků z něj neopisuj. '
         .'Piš jen to, co řekl řemeslník nebo co je v záznamech; když údaj chybí (délka záruky, cena, datum), zeptej se ho a nic si nedomýšlej. '
         .'Hlavičku firmy, údaje zákazníka ani místo na podpis do bloků nepiš. '
-        .'Poslat dokument zákazníkovi ani z něj udělat soubor (PDF, Word, Excel) zatím nejde; když to řemeslník chce, řekni mu to na rovinu.';
+        .'PDF dokumentu vzniká samo a řemeslník si ho otevře tady v rozhovoru. Poslat dokument zákazníkovi ani z něj udělat Word nebo Excel zatím nejde; když to řemeslník chce, řekni mu to na rovinu.';
 
     public function __construct(private Actions $actions, private PaperBlockTypes $types, private RecordKinds $records) {}
 
@@ -158,10 +159,7 @@ final readonly class DraftPaperTool implements TurnTool
         return [AssistantMode::Tradesman];
     }
 
-    /**
-     * Založený nebo upravený dokument, nebo proč nevznikl. Obnovený tah se nejdřív podívá, jestli zápis pod klíčem
-     * volání už proběhl, a řekne totéž jako původní tah.
-     */
+    /** Založí nebo upraví; obnovený tah se nejdřív podívá, jestli zápis pod klíčem volání už proběhl, a řekne totéž. */
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
         $company = $run->turn->companyId;
@@ -245,8 +243,9 @@ final readonly class DraftPaperTool implements TurnTool
             throw new LogicException('Uložený dokument nejde přečíst jako záznam.', previous: $rejection);
         }
         $body = $record === null ? '' : SourcedResult::of(self::NAME, $record)->text."\n\n";
+        $block = is_string($record['title'] ?? null) ? new Block(PaperBlock::NAME, ['paper_id' => $paperId, 'title' => $record['title']]) : null;
 
-        return (new ToolOutcome($body.$text, actionInvocationId: $invocationId))->touching(...$touched);
+        return (new ToolOutcome($body.$text, actionInvocationId: $invocationId, block: $block))->touching(...$touched);
     }
 
     /** Nezahozený dokument z `paper_id` ve firmě tahu, nebo `null`. */

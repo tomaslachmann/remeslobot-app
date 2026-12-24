@@ -8,6 +8,7 @@ use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Domain\Conversation\Blocks\FreeTime\FreeTimeBlock;
 use App\Domain\Conversation\Blocks\HandoverProtocol\HandoverProtocolBlock;
 use App\Domain\Conversation\Blocks\LearnedWeek\LearnedWeekBlock;
+use App\Domain\Conversation\Blocks\Paper\PaperBlock;
 use App\Domain\Conversation\Blocks\ScheduleDay\ScheduleDayBlock;
 use App\Domain\Conversation\Blocks\ScheduleMonth\ScheduleMonthBlock;
 use App\Domain\Conversation\Blocks\ScheduleWeek\ScheduleWeekBlock;
@@ -54,7 +55,7 @@ final class ConversationServiceProvider extends ServiceProvider
         $this->app->tag([TextUserKind::class, FileUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, ProposalOutcomeKind::class, StepRefKind::class, LearnedWeekKind::class, AppActionKind::class], self::KINDS);
         EntryKinds::bind($this->app, self::KINDS);
         $this->app->tag([ConversationFileRetention::class], FilesServiceProvider::RETENTION_CLASSES);
-        $this->app->tag([ScheduleDayBlock::class, ScheduleWeekBlock::class, ScheduleMonthBlock::class, FreeTimeBlock::class, VisitsBlock::class, LearnedWeekBlock::class, AssistantPairsBlock::class, HandoverProtocolBlock::class], self::BLOCK_TYPES);
+        $this->app->tag([ScheduleDayBlock::class, ScheduleWeekBlock::class, ScheduleMonthBlock::class, FreeTimeBlock::class, VisitsBlock::class, LearnedWeekBlock::class, AssistantPairsBlock::class, HandoverProtocolBlock::class, PaperBlock::class], self::BLOCK_TYPES);
         BlockTypes::bind($this->app, self::BLOCK_TYPES);
         $this->app->bind(ConversationStream::class, fn (): ConversationStream => GatewayConfig::stream());
 

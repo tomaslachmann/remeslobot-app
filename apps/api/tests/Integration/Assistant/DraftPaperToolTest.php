@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\DraftPaper\DroppedBlocks;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Conversation\Blocks\Paper\PaperBlock;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
@@ -119,7 +120,9 @@ it('„napiš Novákovi záruční list“: dokument vznikne u něj, výsledek u
         ->and(array_column(array_column($body['blocks'], 'slots'), 'text'))->toBe(['Záruka', 'Na obklad je záruka 24 měsíců.'])
         ->and(array_filter(array_column($body['blocks'], 'id'), Str::isUuid(...)))->toHaveCount(2)
         ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0)
-        ->and(CompanyActions::count($this->scene->company, 'proposals'))->toBe(0);
+        ->and(CompanyActions::count($this->scene->company, 'proposals'))->toBe(0)
+        // Pod kartou v rozhovoru si řemeslník otevře PDF.
+        ->and(TradesmanTurns::lastBlock($this->scene))->toEqual(['type' => PaperBlock::NAME, 'slots' => ['paper_id' => $paper->id, 'title' => 'Záruční list']]);
 });
 
 it('dokument k zakázce patří zakázce a nese, kdo ho má podepsat', function () {

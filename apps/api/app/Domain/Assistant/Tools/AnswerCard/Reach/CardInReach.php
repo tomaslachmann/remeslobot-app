@@ -137,27 +137,23 @@ final readonly class CardInReach
     }
 
     /**
-     * Karty, které navázaly na kartu, kterou řemeslník právě vyřídil: mají s ní společný původní tah (`proposals.turn_id`,
-     * karta z provedení příkazu ho dědí), vznikly až po jeho odpovědi na ni a od té odpovědi do `$saidAt` nic dalšího
-     * nenapsal. Vzniknou dřív, než mu Bára o výsledku řekne („Zrušeno. Mám mu to napsat?“), takže by jinak na řadě
-     * nebyly. Karta bez původního tahu nic nenavazuje.
+     * Karty, které navázaly na kartu, kterou řemeslník už vyřídil: mají s ní společný původní tah (`proposals.turn_id`,
+     * karta z provedení příkazu ho dědí) a vznikly až po tom, co naposledy něco napsal. Vzniknou dřív, než mu Bára
+     * o výsledku řekne („Zrušeno. Mám mu to napsat?“), takže by jinak na řadě nebyly; jakmile napíše cokoli dalšího,
+     * navazující být přestanou. Porovnávají se jen časy z hodin aplikace (`created_at` karty a jeho záznamu):
+     * `answered_at` je z hodin databáze. `created_at` karty má jen celé sekundy, proto se jeho záznam bere od začátku
+     * své sekundy. Karta bez původního tahu nic nenavazuje.
      *
      * @return list<string>
      */
     private function followingOn(CarbonImmutable $saidAt): array
     {
-        // `answered_at` má jen celé sekundy, jeho záznam mikrosekundy: bere se od začátku jeho sekundy, jinak by odpověď z téže sekundy vypadla.
         $since = $this->asked->lastOwnBefore($saidAt)?->created_at->startOfSecond();
-        $settled = Proposal::query()->whereNotNull('turn_id')->whereNotNull('answered_at')
-            ->when($since !== null, fn (Builder $query) => $query->where('answered_at', '>=', $since?->format('Y-m-d H:i:s.uP')))->get();
-        $ids = [];
-        foreach ($settled as $answered) {
-            foreach (Proposal::query()->where('turn_id', $answered->turn_id)->whereKeyNot($answered->id)->where('created_at', '>=', $answered->answered_at?->startOfSecond()->format('Y-m-d H:i:s.uP'))->get() as $next) {
-                $ids[] = strtolower($next->id);
-            }
-        }
+        $settled = Proposal::query()->whereNotNull('turn_id')->where('status', ProposalStatus::Answered)->pluck('turn_id')->unique()->all();
+        $next = Proposal::query()->whereIn('turn_id', $settled)->whereIn('status', ProposalStatus::open())
+            ->when($since !== null, fn (Builder $query) => $query->where('created_at', '>=', $since?->format('Y-m-d H:i:s.uP')))->get();
 
-        return $ids;
+        return array_values(array_map(fn (Proposal $card): string => strtolower($card->id), $next->all()));
     }
 
     /**

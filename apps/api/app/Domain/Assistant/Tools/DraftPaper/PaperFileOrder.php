@@ -15,7 +15,7 @@ use App\Domain\Papers\Pdf\RenderPaperPdf;
 final readonly class PaperFileOrder
 {
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string ASK = 'Když řemeslník chce dokument ve Wordu, pošli format docx, u hotového dokumentu jen s paper_id. ';
+    public const string ASK = 'Když řemeslník chce dokument ve Wordu, pošli format docx, u hotového dokumentu jen s paper_id. Stejně to zkusíš znovu, když se Word nepodařilo vytvořit. ';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string SAID = ' Soubor %s téhle verze si řemeslník stáhne tady v rozhovoru pod kartou dokumentu; když ještě není hotový, bude za chvilku.';

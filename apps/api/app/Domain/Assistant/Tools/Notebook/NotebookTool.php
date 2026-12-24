@@ -13,10 +13,10 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Drawer\Records\Notebook\NotebookRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
@@ -38,8 +38,11 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *
  * Zapisuje se rovnou bez karty a krok v deníku složí modul `NotebookStep` (#1606). Jen režim řemeslníka:
  * Zápisník jsou věci řemeslníka samotného, zákazník ho nevidí ani nemění.
+ *
+ * Výsledek vrací záznam, jehož znění napsala Bára sama ({@see OwnWording}, #1717): částku v odpovědi nedokládá,
+ * v tahu zápisu ani z paměti nástrojů v dalších tazích.
  */
-final readonly class NotebookTool implements TurnTool
+final readonly class NotebookTool implements OwnWording
 {
     public const string NAME = 'notebook';
 

@@ -323,6 +323,8 @@ it('zakázka, která k vymazanému přešla od jiného zákazníka: tahy o ní, 
     $visit = $other->agreed(Appointments::slot('2026-11-10 09:00'));
     // ID termínu jen ve vstupu volání (pod druhem, který ho nenajde): rozhodne období zakázky, ne to, komu termín patří teď.
     askAbout($scene, 'A termín u souseda?', ["jobs/{$visit}"], 'U souseda jsi domluvený na úterý.');
+    // Zakázka s domluveným termínem přepsat nejde; zrušený termín u ní zůstává.
+    Appointments::ok($other->cancel($other->tradesman(), $visit));
     expect(Jobs::run($scene->company, new ChangeJobCustomer($other->jobId, $scene->customerId, Jobs::load($scene->company, $other->jobId)->version))->ok())->toBeTrue();
     askAbout($scene, 'A teď ta kuchyň?', ["jobs/{$other->jobId}"], 'Kuchyň je teď Horákové.');
     askAbout($scene, 'A ta nabídka teď?', ["quotes/{$quote}"], 'Nabídka je teď pro Horákovou.');

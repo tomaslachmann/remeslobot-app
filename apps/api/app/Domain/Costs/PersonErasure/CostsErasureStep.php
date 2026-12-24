@@ -8,6 +8,7 @@ use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\Events\CostCorrected;
+use App\Domain\Costs\Events\CostRecorded;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\JobCustomer;
@@ -22,11 +23,12 @@ use Illuminate\Support\Facades\DB;
  * položkami: je to podklad pro účetní a o zákazníkovi nic neříká. Zrušený náklad ztratí popis taky. Režie (náklad
  * bez zakázky) se nemění. Popis zmizí i ze vstupů příkazů, které ho zapsaly nebo opravily (#1570), a to i u nákladu,
  * který mezitím přešel k jiné zakázce ({@see CostCorrected}): z textu nejde poznat, komu patřil. U zakázky, která sama
- * přešla na jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}); náklad se nemění.
+ * přešla na jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}), a z nákladu, který u ní je
+ * dál, jen popis, který v té době vznikl a nikdo ho od té doby neopravil.
  *
  * Zápis popisu k zakázce drží jejího zákazníka zamčeného ({@see RecordCost::assertValues()}), takže se během výmazu
- * nevrátí. Zakázky se zamykají před náklady ({@see JobCustomer::lockJobsOf()}); oprava nákladu drží stejné pořadí
- * ({@see CorrectCost}).
+ * nevrátí. Zakázky se zamykají před náklady ({@see JobCustomer::lockJobsOf()}, přepsané už krok zakázek předem); oprava
+ * nákladu drží stejné pořadí ({@see CorrectCost}).
  */
 final readonly class CostsErasureStep implements ErasureStep
 {
@@ -49,9 +51,33 @@ final readonly class CostsErasureStep implements ErasureStep
                 $moves = $this->moves($jobId);
                 $costIds = [...$costIds, ...self::costsAtEnd($moves, $jobId, $tenure->period), ...self::movedAway($moves, $jobId, $tenure->period)];
             }
+            $this->forgetDescribed(array_values(array_diff($tenure->jobIds, $jobIds)), $costIds, $tenure->period);
             InvocationInput::redact($context, RecordCost::class, ['jobId' => $tenure->jobIds], ['cost_id' => $costIds], during: $tenure->period);
             InvocationInput::redact($context, CorrectCost::class, ['jobId' => $tenure->jobIds, 'costId' => $costIds], during: $tenure->period);
         }
+    }
+
+    /**
+     * Popis nákladů z `$costIds`, které jsou u přepsaných zakázek `$jobIds` dál, když ho naposled někdo napsal v `$period`.
+     *
+     * @param  list<string>  $jobIds
+     * @param  list<string>  $costIds
+     */
+    private function forgetDescribed(array $jobIds, array $costIds, InvocationPeriod $period): void
+    {
+        /** @var list<string> $described */
+        $described = DB::table('costs')->whereIn('job_id', $jobIds)->whereIn('id', $costIds)->whereNotNull('description')
+            ->orderBy('id')->lockForUpdate()->pluck('id')->all();
+        $written = array_map(fn (StoredEvent $recorded): string => $recorded->id, $this->events->latestOf(CostRecorded::class, $described));
+        foreach ($described as $costId) {
+            foreach ($this->events->matching(CostCorrected::class, aggregateId: $costId) as $correction) {
+                if (in_array('description', (array) $correction->payload['fields'], true)) {
+                    $written[$costId] = $correction->id;
+                }
+            }
+        }
+        $theirs = array_keys(array_filter($written, $period->covers(...)));
+        DB::table('costs')->whereIn('id', $theirs)->update(['description' => null, 'updated_at' => now(), 'version' => DB::raw('version + 1')]);
     }
 
     /**

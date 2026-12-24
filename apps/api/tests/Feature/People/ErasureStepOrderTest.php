@@ -26,3 +26,14 @@ it('soubory se mažou až po krocích, které smažou zprávy a dokumenty a zaho
 
     expect($before)->toContain('rooms', 'papers', 'handover_protocols');
 });
+
+it('přepsané zakázky se zamykají dřív než dohody a záznamy Zápisníku, stejně jako u zápisu nového zákazníka (#1570)', function () {
+    $locking = array_filter(app(ErasureSteps::class)->all(), fn (ErasureStep $step): bool => $step instanceof LocksBeforeErasure);
+    $names = array_values(array_map(fn (ErasureStep $step): string => $step->name(), $locking));
+
+    [$jobs, $rules, $notebook] = array_map(fn (string $step): int|false => array_search($step, $names, true), ['jobs', 'rules', 'notebook']);
+
+    expect($jobs)->toBeInt()
+        ->and($rules)->toBeInt()->toBeGreaterThan($jobs)
+        ->and($notebook)->toBeInt()->toBeGreaterThan($jobs);
+});

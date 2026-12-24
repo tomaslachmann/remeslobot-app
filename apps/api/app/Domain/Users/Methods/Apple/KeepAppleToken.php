@@ -16,7 +16,8 @@ use Throwable;
 
 /**
  * Po přihlášení přes Apple vymění jednorázový kód za token a uloží ho zašifrovaný, aby šlo přihlášení při výmazu účtu
- * zrušit (#1627). Bez klíče na serveru token nevznikne a zpětně ho doplnit nejde, proto se to ohlásí provozu. Kód platí 5 minut, proto jen pár rychlých pokusů; když se výměna nepovede, zkusí ji další přihlášení.
+ * zrušit (#1627). Bez klíče na serveru token nevznikne a zpětně ho doplnit nejde, proto se to ohlásí provozu. Kód platí
+ * 5 minut, proto jen pár rychlých pokusů; když se výměna nepovede, zkusí ji další přihlášení.
  */
 final class KeepAppleToken implements ShouldBeEncrypted, ShouldQueue
 {

@@ -3,6 +3,8 @@
 namespace App\Domain\Papers\Pdf;
 
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Events\EventLog;
+use App\Domain\Papers\Events\PaperPdfRenderFailed;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\PaperVersion;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -21,9 +23,21 @@ final class PaperRenders
     /** Soubor s PDF verze; `null`, když verze PDF (zatím) nemá. */
     public static function pdfOf(string $versionId): ?string
     {
-        $fileId = DB::table(self::TABLE)->where('version_id', $versionId)->where('format', self::PDF)->value('file_id');
+        return self::fileOf($versionId, self::PDF);
+    }
+
+    /** Soubor verze ve formátu z registru `PaperFormats`; `null`, když ho verze (zatím) nemá. */
+    public static function fileOf(string $versionId, string $format): ?string
+    {
+        $fileId = DB::table(self::TABLE)->where('version_id', $versionId)->where('format', $format)->value('file_id');
 
         return is_string($fileId) ? $fileId : null;
+    }
+
+    /** Došly pokusy o soubor téhle verze ve formátu `$format` (událost `paper.pdf_render_failed`). Volající se nejdřív ptá {@see self::fileOf()}. */
+    public static function failed(string $paperId, int $number, string $format): bool
+    {
+        return app(EventLog::class)->matching(PaperPdfRenderFailed::class, ['number' => (string) $number, 'format' => $format], $paperId, 1) !== [];
     }
 
     /**

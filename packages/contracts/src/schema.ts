@@ -1643,8 +1643,9 @@ export interface paths {
         /**
          * PDF dokumentu (#2286): uložený soubor poslední verze
          * @description Čte ho uživatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.
-         *     PDF se připravuje na pozadí po založení a po každé úpravě. Než je hotové, vrací 404 stejně jako zahozený dokument
-         *     nebo dokument, který ve firmě není.
+         *     PDF se připravuje na pozadí po založení a po každé úpravě. Než je hotové, vrací 404 stejně jako dokument, který ve
+         *     firmě nikdy nebyl. Když se PDF poslední verze nepodařilo vytvořit ani po všech pokusech, je to
+         *     odmítnutí `paper_pdf_failed` s větou pro řemeslníka; u zahozeného nebo smazaného dokumentu `paper_gone`.
          */
         get: operations["companies.papers.pdf"];
         put?: never;
@@ -2492,7 +2493,7 @@ export interface components {
          * ConversationBlock
          * @description Blok v rozhovoru; druh je `type`, tvar `slots` určuje modul druhu.
          */
-        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"] | components["schemas"]["AssistantPairsBlock"] | components["schemas"]["HandoverProtocolBlock"];
+        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"] | components["schemas"]["AssistantPairsBlock"] | components["schemas"]["HandoverProtocolBlock"] | components["schemas"]["PaperBlock"];
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;
@@ -3986,6 +3987,18 @@ export interface components {
          * @enum {string}
          */
         Outcome: "pending" | "ok" | "rejected_hard_limit" | "rejected_signature" | "conflict" | "rejected";
+        /** PaperBlock */
+        PaperBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "paper";
+            slots: {
+                paper_id: string;
+                title: string;
+            };
+        };
         /**
          * PersonRole
          * @description V jakém vztahu je člověk k řemeslníkovi (CONTEXT: Role). Člověk může mít víc rolí najednou. Stejné hodnoty hlídá CHECK `person_roles_role_check`. Role je zatím jen hodnota bez chování, proto enum (schválil zakladatel). Až role dostanou chování, ve kterém by se jádro větvilo podle role, převedou se na moduly za rozhraním v registru: issue #132.

@@ -273,11 +273,11 @@ it('nový pokus na žádost řemeslníka pošle render znovu a po dalším selh�
     $boom = new RenderFailed('Render PDF selhal (fake).');
     (new RenderPaperPdf($this->company->id, $id, 1))->failed($boom);
     ($this->pushed)();
-    $turn = new AssistantTurn((string) Str::uuid7(), $this->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, (string) $this->tradesman->userId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, (string) $this->tradesman->id, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     /** Volání `draft_paper`; vrátí text výsledku a rendery, které přibyly ve frontě. */
     $ask = function (int $index, array $input) use ($turn, $id): array {
         $before = count(Queue::pushed(RenderPaperPdf::class));
-        $run = new ToolRun($turn, TurnKey::call($turn->id, 1, $index), Actor::assistantFor($turn->companyId, (string) $this->tradesman->userId));
+        $run = new ToolRun($turn, TurnKey::call($turn->id, 1, $index), Actor::assistantFor($turn->companyId, (string) $this->tradesman->id));
         $call = new ToolCall("call_retry_{$index}", DraftPaperTool::NAME, (string) json_encode(['paper_id' => $id, ...$input]));
 
         return [app(DraftPaperTool::class)->run($call, $run)->text, array_slice(Queue::pushed(RenderPaperPdf::class)->all(), $before)];

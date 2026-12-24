@@ -153,7 +153,9 @@ it('výpis a hledání Báře řeknou, kolik záznamů vymazaných v nich chybí
         ->and(SourcedResult::page('list_records', $byJob, 'NIC TAKOVÉHO')->text)->toContain($fact)->not->toContain('NIC TAKOVÉHO')
         ->and(SourcedResult::page('list_records', $all, 'NIC TAKOVÉHO')->text)->toContain($fact, $this->other)
         ->and(SourcedResult::page('list_records', $others, 'NIC TAKOVÉHO')->text)->not->toContain('vymazan')
-        ->and(SourcedResult::matches('search_records', $unknown, 'NIC TAKOVÉHO')->text)->toContain($fact)->not->toContain('NIC TAKOVÉHO');
+        // Hledání bez nálezu si radu nechá (slovo jinak, přeskočené druhy) a jen k ní přidá, jak na doklady vymazaných.
+        ->and(SourcedResult::matches('search_records', $unknown, 'NIC TAKOVÉHO')->text)->toContain('NIC TAKOVÉHO '.OfferedRecords::SEARCHED)->not->toContain('chybí')
+        ->and(SourcedResult::matches('search_records', ($this->search)('invoices', 'Dvořák', $this->asApp), 'NIC TAKOVÉHO')->text)->toContain('NIC TAKOVÉHO')->not->toContain('vymazan');
 });
 
 it('doklad přímo na vymazaného člověka Bára nevypíše, registr za řemeslníka ano', function () {

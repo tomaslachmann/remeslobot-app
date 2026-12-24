@@ -72,18 +72,24 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   const [opening, setOpening] = useState<ReadonlySet<string> | null>(null);
   if (opening === null && open.data) setOpening(new Set(open.data.map(({ id }) => id)));
   const [keptDay, setKeptDay] = useState(today);
-  // Nový den: vyřízená karta se zahodí, stejně jako po restartu aplikace, jinak by skočila na začátek
-  // nového dneška. Zůstane, co seznam ještě vrací: bez `kept` by se vrátilo jako čekající a po zmizení
-  // ze seznamu falešně ohlásilo „Už vyřízeno.“. Karta bez výsledku (rozběhlá odpověď) vyřízená není.
+  const [seenForgotten, setSeenForgotten] = useState<ReadonlySet<string>>(new Set());
+  // Vyřízená karta, kterou výpis už nevrací, se zahodí, stejně jako po restartu aplikace. Co seznam ještě
+  // vrací, zůstane: bez `kept` by se vrátilo jako čekající a po zmizení ze seznamu falešně ohlásilo „Už
+  // vyřízeno.“. Karta bez výsledku (rozběhlá odpověď) vyřízená není.
+  const resolved = () => [...kept.keys()].filter((id) => (states.get(id) ?? IDLE).outcome !== null && !open.data?.some((proposal) => proposal.id === id));
+  const drop = (ids: readonly string[]) => setKept((current) => new Map([...current].filter(([id]) => !ids.includes(id))));
+  // Nový den: stopa by skočila na začátek nového dneška.
   if (today !== null && today !== keptDay) {
     setKeptDay(today);
-    setKept((current) => new Map([...current].filter(([id]) => (states.get(id) ?? IDLE).outcome === null || open.data?.some((proposal) => proposal.id === id))));
+    drop(resolved());
   }
-  // Karta smazaného tahu (#1569) si tu nenechá obsah ani stopu s odpovědí.
-  const erased = [...kept.values()].filter(({ turn_id: turnId }) => turnId !== null && forgotten.has(turnId)).map(({ id }) => id);
-  if (erased.length > 0) {
-    setKept((current) => new Map([...current].filter(([id]) => !erased.includes(id))));
-    setStates((current) => new Map([...current].filter(([id]) => !erased.includes(id))));
+  // Přibyl smazaný obsah (#1569): zahodí se jednou i s textem odpovědi, ať se týkal kterékoli karty; z výsledku
+  // zbude jen prázdné „vyřízeno“. Co se vyřídí potom (i karta smazaného tahu, která dál čeká), svou stopu má.
+  if ([...forgotten].some((id) => !seenForgotten.has(id))) {
+    setSeenForgotten(new Set([...seenForgotten, ...forgotten]));
+    const ids = resolved();
+    drop(ids);
+    setStates((current) => new Map([...current].map(([id, state]) => [id, ids.includes(id) ? { ...IDLE, outcome: '' } : state])));
   }
   const pending = useRef(new Map<string, PendingChoice>());
   const verdicts = useRef(new Map<string, string>());
@@ -149,7 +155,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   useEffect(() => {
     if (!focused) return;
     states.forEach(({ outcome }, id) => {
-      if (outcome === null || saidOutcomes.current.has(id)) return;
+      if (!outcome || saidOutcomes.current.has(id)) return;
       saidOutcomes.current.add(id);
       announceAfterSpeech(outcome);
     });

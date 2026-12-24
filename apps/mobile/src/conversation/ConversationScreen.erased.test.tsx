@@ -235,3 +235,37 @@ it('stopa karty smazaného tahu po výmazu zmizí', async () => {
 
   expect(shown()).not.toContain('Tvoje odpověď');
 });
+
+it('karta smazaného tahu, která po výmazu dál čeká, po ťuknutí ukáže odpověď', async () => {
+  const { world, emit, approve, shown, screen } = await live(TURN);
+  world.stored = [erased(2, TURN)];
+  await emit({ type: 'entry_added', seq: 2 });
+  await elapse(5_000);
+  expect(places(screen)).toHaveLength(1);
+
+  await approve();
+
+  expect(shown()).toContain('Tvoje odpověď');
+});
+
+it('po výmazu zmizí i stopa vyřízené karty mimo smazaný tah', async () => {
+  const { record, approve, shown, screen } = await live();
+  await record();
+  await elapse(10_000);
+
+  await approve();
+
+  expect(places(screen)).toHaveLength(1);
+  expect(shown()).not.toContain('Tvoje odpověď');
+});
+
+it('pozdní odpověď smazaného tahu se dořekne a koule zmlkne', async () => {
+  const { world, emit, screen } = await live();
+  world.stored = [erased(2, TURN), entry(3, 'assistant', 'Pozdní odpověď po výmazu.', TURN)];
+
+  await emit({ type: 'entry_added', seq: 3 });
+  await elapse(30_000);
+
+  expect(textsOf(screen)).toContain('mlčí');
+  expect(textsOf(screen)).not.toContain('mluví');
+});

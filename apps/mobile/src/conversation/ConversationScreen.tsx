@@ -87,9 +87,6 @@ function Conversation({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
-  // Dořečená věta smazaného tahu v paměti nezůstane; klíč je `tah:pořadí`, mimo tah ID záznamu.
-  const gone = [...said.keys()].filter((key) => forgotten.has(key.split(':')[0] ?? key));
-  if (gone.length > 0) setSaid(new Map([...said].filter(([key]) => !gone.includes(key))));
   const reader = useReaderGender();
   const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, refreshToday, forgotten, reader);
   // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
@@ -107,6 +104,10 @@ function Conversation({ userId, companyId }: Props) {
     () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns, assistant), pages, thinking) : []),
     [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking, assistant],
   );
+  // Dořečená věta smazaného tahu v paměti nezůstane; klíč je `tah:pořadí`, mimo tah ID záznamu. Pozdní odpověď
+  // smazaného tahu, která řádek s textem má, si ji nechá, jinak by „mluvila“ pořád.
+  const gone = [...said.keys()].filter((key) => forgotten.has(key.split(':')[0] ?? key) && !allRows.some((row) => row.key === key && row.text !== ''));
+  if (gone.length > 0) setSaid(new Map([...said].filter(([key]) => !gone.includes(key))));
   const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns, thinking.round?.turnId ?? null);
   const reportSeen = useReportSeen(seen, rows, seenLimit, focused);
   // Seznam je do dojetí k nejnovějšímu skrytý i čtečce.

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\WriteCustomer\Waiting;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -102,10 +103,10 @@ final readonly class WaitingOwnText
         if ($this->thread->contact($room, $personId) !== null) {
             return null;
         }
-        if ($this->relay->running($run->turn->companyId, $room, $run->turn->startedAt)) {
+        if ($this->relay->running($run->turn->companyId, $room, AssistantMode::Customer)) {
             return self::RELAYING;
         }
-        $card = $this->relay->waitingCard($run->turn->companyId, $room, $run->turn->startedAt);
+        $card = $this->relay->waitingCard($run->turn->companyId, $room, AssistantMode::Customer);
 
         return $card === null ? null : sprintf(self::WAITS, (string) $this->answers->messageOf($card), WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
     }

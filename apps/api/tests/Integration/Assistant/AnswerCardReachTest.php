@@ -215,7 +215,8 @@ it('karta je na řadě, když ji předložil poslední tah Báry, nebo když př
 it('na řadě není karta ze stejné sekundy jako odpověď, karta tahu před posledním ani starší karta po zprávě od systému', function (string $how) {
     $this->travel(5)->seconds();
     $turn = reachAskedElsewhere($this);
-    $card = reachCard($this, $how === 'earlier turn' ? $turn : null);
+    // U zprávy od systému je karta bez tahu (vznikla z provedení jiné karty): se zprávou bez tahu se nesmí spárovat.
+    $card = reachCard($this, $how === 'earlier turn' ? $turn : null, follows: $how === 'system reply' ? (string) Str::uuid7() : null);
     if ($how === 'earlier turn') {
         // Mezi kartou a jeho větou se mluvilo o něčem jiném: poslední odpověď napsal jiný tah.
         $this->travel(2)->seconds();
@@ -338,20 +339,20 @@ it('Bára se nástrojem zeptala na něco, co kartou není, a vzápětí přišla
         ->and(Proposals::load($this->company, $card)->status)->not->toBe(ProposalStatus::Pending);
 });
 
-it('karta, která vznikla z provedení karty vyřízené posledním tahem, je na řadě, i když vznikla bez tahu; jiná karta ze stejné chvíle ne (kolo 2 S3)', function (bool $follows) {
+it('karta, která vznikla z provedení karty vyřízené posledním tahem, je na řadě, i když vznikla bez tahu; karta z provedení jiné karty ne (kolo 2 S3)', function (bool $follows) {
     $this->travel(5)->seconds();
     reachAskedElsewhere($this);
     $this->travel(1)->seconds();
     $parent = reachCard($this);
     expect(reachTurn($this, 'Jo, dej tu slevu.', reachAnswer($parent, 'Jo, dej tu slevu'))[0][1])->toBeFalse();
     // „Poslat nabídku?“ po schválené slevě: vznikne z provedení, bez tahu a ve stejné sekundě jako odpověď Báry.
-    $next = reachCard($this, follows: $follows ? $parent : null);
+    $next = reachCard($this, follows: $follows ? $parent : (string) Str::uuid7());
 
     $results = reachTurn($this, 'Ano, pošli ji.', reachAnswer($next, 'Ano, pošli ji', 'call_next'));
 
     expect($results[0])->toBe($follows ? [$results[0][0], false] : [CardInReach::notAsked(true), true])
         ->and(Proposals::load($this->company, $next)->status === ProposalStatus::Pending)->toBe(! $follows);
-})->with(['navazující karta' => [true], 'karta bez vazby' => [false]]);
+})->with(['navazující karta' => [true], 'karta navazující na jinou kartu' => [false]]);
 
 it('vedle předložené karty se nepočítá karta, kterou nevidí, ani karta, která přišla až po jeho větě', function (string $beside) {
     $this->travel(5)->seconds();

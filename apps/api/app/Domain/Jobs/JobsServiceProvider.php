@@ -7,6 +7,7 @@ use App\Domain\Jobs\CustomerChange\ActiveAppointmentBlocker;
 use App\Domain\Jobs\CustomerChange\ActivePortalLinkBlocker;
 use App\Domain\Jobs\CustomerChange\IssuedDocumentBlocker;
 use App\Domain\Jobs\CustomerChange\SentQuoteBlocker;
+use App\Domain\Jobs\Events\JobBriefKept;
 use App\Domain\Jobs\Events\JobContactAdded;
 use App\Domain\Jobs\Events\JobContactRemoved;
 use App\Domain\Jobs\Events\JobCreated;
@@ -51,6 +52,7 @@ final class JobsServiceProvider extends ServiceProvider
             JobSiteSet::class,
             JobRenamed::class,
             JobCustomerChanged::class,
+            JobBriefKept::class,
         ], EventsServiceProvider::TYPES);
     }
 }

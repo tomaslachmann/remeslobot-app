@@ -36,8 +36,7 @@ use Illuminate\Support\Str;
  * Text karty nese jméno a názvy zakázek; po výmazu ho s ostatními kartami vyprázdní krok návrhů. Věta o výsledku proto
  * nikoho nejmenuje.
  *
- * TODO(#297): vystavené doklady vymazaného Bára dál najde a dobropis k jeho faktuře už nevystaví. TODO(#1569): až výmaz
- * smaže i tahy rozhovoru o vymazaném s jejich soubory, nebude pravda, že fotky a soubory z rozhovoru zůstanou.
+ * TODO(#297): vystavené doklady vymazaného Bára dál najde a dobropis k jeho faktuře už nevystaví.
  */
 final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, LabelsKind, ReportsOutcome
 {

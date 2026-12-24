@@ -41,6 +41,7 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Conversations;
+use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
@@ -313,7 +314,7 @@ it('zakázka přepsaná před výmazem na jiného zákazníka: zmizí jen tahy o
     expect(talkTexts($scene))->toBe(['A teď ta koupelna?', 'Koupelna je teď souseda.', 'A ta nabídka?', 'Nabídka je teď pro souseda.', 'A kdo tam je teď?', 'Nikoho tam nevidím.']);
 });
 
-it('zakázka, která k vymazanému přešla od jiného zákazníka: tahy o ní, její nabídce a termínu z doby toho druhého zůstanou', function () {
+it('zakázka, která k vymazanému přešla od jiného zákazníka: tahy o ní, její nabídce, termínu a konceptu faktury z doby toho druhého zůstanou', function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = $this->scene;
     $other = $scene->otherCustomer();
@@ -323,16 +324,20 @@ it('zakázka, která k vymazanému přešla od jiného zákazníka: tahy o ní, 
     $visit = $other->agreed(Appointments::slot('2026-11-10 09:00'));
     // ID termínu jen ve vstupu volání (pod druhem, který ho nenajde): rozhodne období zakázky, ne to, komu termín patří teď.
     askAbout($scene, 'A termín u souseda?', ["jobs/{$visit}"], 'U souseda jsi domluvený na úterý.');
+    $draft = DocumentDrafts::create($scene->company, job: $other->jobId);
+    // Koncept faktury stejně jako termín: ID jen ve vstupu volání.
+    askAbout($scene, 'A faktura pro souseda?', ["jobs/{$draft}"], 'Fakturu pro souseda máš rozepsanou.');
     // Zakázka s domluveným termínem přepsat nejde; zrušený termín u ní zůstává.
     Appointments::ok($other->cancel($other->tradesman(), $visit));
     expect(Jobs::run($scene->company, new ChangeJobCustomer($other->jobId, $scene->customerId, Jobs::load($scene->company, $other->jobId)->version))->ok())->toBeTrue();
     askAbout($scene, 'A teď ta kuchyň?', ["jobs/{$other->jobId}"], 'Kuchyň je teď Horákové.');
     askAbout($scene, 'A ta nabídka teď?', ["quotes/{$quote}"], 'Nabídka je teď pro Horákovou.');
     askAbout($scene, 'A ten termín teď?', ["jobs/{$visit}"], 'Termín je teď Horákové.');
+    askAbout($scene, 'A ta faktura teď?', ["jobs/{$draft}"], 'Faktura je teď pro Horákovou.');
 
     eraseFromTalk($scene);
 
-    expect(talkTexts($scene))->toBe(['Co kuchyň u souseda?', 'Kuchyň u souseda čeká.', 'A jeho nabídka?', 'Nabídku pro souseda máš rozepsanou.', 'A termín u souseda?', 'U souseda jsi domluvený na úterý.']);
+    expect(talkTexts($scene))->toBe(['Co kuchyň u souseda?', 'Kuchyň u souseda čeká.', 'A jeho nabídka?', 'Nabídku pro souseda máš rozepsanou.', 'A termín u souseda?', 'U souseda jsi domluvený na úterý.', 'A faktura pro souseda?', 'Fakturu pro souseda máš rozepsanou.']);
 });
 
 it('karta k zakázce, která k vymazanému přešla od jiného, mizí podle kroku návrhů i z doby toho druhého a tah, který ji založil, s ní', function () {

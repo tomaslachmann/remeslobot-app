@@ -120,13 +120,14 @@ final readonly class AnswerRelay
     public function state(Proposal $answer): string
     {
         $room = $this->followUp->room($answer);
+        if ($room === null) {
+            return self::NOTHING;
+        }
+        if (array_any($this->waiting($answer->company_id, $room), fn (array $waiting): bool => $waiting['answer']->id === $answer->id)) {
+            return self::WAITS;
+        }
 
-        return match (true) {
-            $room === null => self::NOTHING,
-            array_any($this->waiting($answer->company_id, $room), fn (array $waiting): bool => $waiting['answer']->id === $answer->id) => self::WAITS,
-            $this->sent($answer, $room) => self::SENT,
-            default => self::NOTHING,
-        };
+        return $this->sent($answer, $room) ? self::SENT : self::NOTHING;
     }
 
     /**

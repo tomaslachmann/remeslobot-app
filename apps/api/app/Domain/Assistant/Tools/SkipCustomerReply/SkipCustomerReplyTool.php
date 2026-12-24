@@ -66,7 +66,7 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
 
     public const string NOT_HERE = 'Tohle jde jen, když předáváš, co řekl řemeslník. Zákazník čeká na odpověď: odpověz mu, nebo se zeptej řemeslníka.';
 
-    public function __construct(private TurnJournal $journal, private TurnFollowUps $followUps, private AnswerRelay $relay) {}
+    public function __construct(private TurnJournal $journal, private TurnFollowUps $followUps) {}
 
     public function name(): string
     {
@@ -126,7 +126,8 @@ final readonly class SkipCustomerReplyTool implements Free, TurnTool
         return $cardId !== null && CompanyContext::run($turn->companyId, function () use ($turn, $cardId): bool {
             $card = Proposal::query()->find($cardId);
 
-            return $card !== null && $this->relay->sent($card, $turn->subjectId);
+            // Až při volání: režim zákazníka drží tenhle nástroj a {@see AnswerRelay} přes navazující tah zná režimy (kruh závislostí).
+            return $card !== null && app(AnswerRelay::class)->sent($card, $turn->subjectId);
         });
     }
 

@@ -153,7 +153,7 @@ final readonly class JobsErasureStep implements ErasureStep, LocksBeforeErasure
                     $job->save();
                 }
                 foreach (EnquiryBrief::query()->where('job_id', $job->id)->get() as $brief) {
-                    // Zápis se přepisuje celý a událost nemá: období řekne čas posledního přepsání.
+                    // Zápis se přepisuje celý: období řekne čas posledního přepsání (událost `job.brief_kept` text nenese).
                     // UUID nese milisekundy: o přepsání v téže milisekundě jako převod zakázky by rozhodla náhoda, ale zápis
                     // i převod drží zámek zakázky, takže k tomu prakticky nedojde.
                     if ($brief->updated_at !== null && $tenure->period->covers((string) Str::uuid7($brief->updated_at))) {

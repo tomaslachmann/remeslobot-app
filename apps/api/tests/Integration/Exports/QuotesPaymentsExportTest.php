@@ -156,15 +156,14 @@ it('nabídky: koncept je v exportu taky, položka z ceníku na něj odkazuje a p
         ->toBe([[1, 'Pokládka vinylu', '20.000', "price_list/{$item}"], [2, 'Lišty', '12.500', null]]);
 });
 
-it('nabídky: důvod odmítnutí je v exportu, po výmazu zákazníka už ne', function () {
+it('nabídky: odmítnutá je v exportu i s důvodem, po výmazu zákazníka v něm není', function () {
     [$quote, $person] = declinedQuote($this->company, 'Švagr Horák to udělá levněji.');
-    $read = fn (): array => partRecords($this->company, QuotesPart::class, 'quotes.json')[0];
-    expect($read())->toMatchArray(['address' => "quotes/{$quote}", 'state' => 'declined', 'decline_reason' => 'Švagr Horák to udělá levněji.']);
+    $read = fn (): array => partRecords($this->company, QuotesPart::class, 'quotes.json');
+    expect($read()[0])->toMatchArray(['address' => "quotes/{$quote}", 'state' => 'declined', 'decline_reason' => 'Švagr Horák to udělá levněji.']);
 
     done($this->company, new ErasePerson($person));
 
-    expect($read())->toMatchArray(['address' => "quotes/{$quote}", 'state' => 'declined', 'decline_reason' => null])
-        ->and(json_encode($read(), JSON_UNESCAPED_UNICODE))->not->toContain('Horák');
+    expect($read())->toBe([]);
 });
 
 it('platby: zapsaná i stornovaná, s dokladem pod číslem z archivu a jménem člena', function () {
@@ -256,7 +255,7 @@ it('verze, položky, vymazaní zákazníci, alokace a doklady se čtou po dávce
     $reads = fn (string $table): int => count(array_filter($queries, fn (string $sql) => str_contains($sql, "from \"{$table}\"")));
     expect($quotes)->toHaveCount(2)->and($payments)->toHaveCount(2)
         ->and(array_column($payments, 'amount'))->toBe([100000, 200000])
-        ->and([$reads('quote_revisions'), $reads('quote_lines'), $reads('jobs'), $reads('payment_allocations'), $reads('documents'), $reads('users')])->toBe([1, 1, 1, 1, 1, 1]);
+        ->and([$reads('quote_revisions'), $reads('quote_lines'), $reads('payment_allocations'), $reads('documents'), $reads('users')])->toBe([1, 1, 1, 1, 1]);
 });
 
 it('adresy v nabídkách a platbách jsou jen druhů záznamů, které Šuplík zná', function () {

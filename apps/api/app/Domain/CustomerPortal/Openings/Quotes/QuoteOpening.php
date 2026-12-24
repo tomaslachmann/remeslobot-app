@@ -7,7 +7,6 @@ use App\Domain\CustomerPortal\Openings\PortalOpening;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\SentQuotes;
-use LogicException;
 
 /**
  * Otevření nabídky v portálu (#1538): předměty jsou odeslané nabídky zakázky odkazu ({@see SentQuotes::ofJob()}),
@@ -16,7 +15,7 @@ use LogicException;
  *
  * Verze se čte až při zápisu: odešle-li se verze 2 v milisekundovém okně mezi vykreslením stránky a zápisem, událost
  * řekne „viděl 2“, ačkoli stránka ukázala 1 (vědomě přijatá nepřesnost, předat verzi ze stránky by změnilo jádro).
- * `LogicException` (nabídka bez odeslané verze) nastat nemůže, `shown()` vrací jen odeslané nabídky.
+ * Nabídku, kterou v tom okně smazal výmaz zákazníka (#1569), zápis přeskočí.
  */
 final readonly class QuoteOpening implements PortalOpening
 {
@@ -39,7 +38,10 @@ final readonly class QuoteOpening implements PortalOpening
 
     public function record(ActionContext $context, string $subjectId): void
     {
-        $revision = SentQuotes::latest($subjectId) ?? throw new LogicException("Nabídka {$subjectId} nemá odeslanou verzi, stránka ji neukazuje.");
-        Quote::query()->findOrFail($subjectId)->recorded($context, $revision, QuoteOpened::class);
+        $quote = Quote::query()->find($subjectId);
+        $revision = SentQuotes::latest($subjectId);
+        if ($quote !== null && $revision !== null) {
+            $quote->recorded($context, $revision, QuoteOpened::class);
+        }
     }
 }

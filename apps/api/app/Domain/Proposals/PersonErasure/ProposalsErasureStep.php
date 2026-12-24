@@ -47,7 +47,9 @@ use Illuminate\Support\Facades\DB;
  *
  * U zakázky, která mezitím přešla na jiného zákazníka, mu patří i karty nad ní a karty, které nesou její ID nebo ID věci,
  * která přešla s ní ({@see ReferencesOfJobs}), ale jen ty založené, dokud byla jeho ({@see JobTenures}, zakladatel
- * 23. 12. 2026: „Ano, v samostatném dílu (Doporučeno)“). Pozdější karty patří novému zákazníkovi.
+ * 23. 12. 2026: „Ano, v samostatném dílu (Doporučeno)“). Pozdější karty patří novému zákazníkovi. Výjimka je koncept
+ * nabídky, který výmaz smazal, protože jeho položky jsou z doby vymazaného: s ním zmizí všechny jeho karty,
+ * i z doby předchozího a dalšího zákazníka (#1569).
  *
  * Co s návrhem udělá:
  * - otevřený stáhne ({@see Decisions::withdrawErased()}), takže na něj už nejde odpovědět a nic se podle něj neprovede;

@@ -17,6 +17,7 @@ use App\Domain\People\Actions\SetSignedPersonBillingDetails;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Quotes\Actions\DeclineQuote;
+use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Domain\Rules\Actions\AgreeSignedRule;
 use App\Support\Tenancy\CompanyContext;
@@ -167,6 +168,9 @@ it('příkaz, který u vymazaného neprojde dřív, než výmaz pozná, se ulož
     $job = Quotes::load($a, $quote)->job_id;
     $customer = Jobs::load($a, $job)->customer_person_id;
     $revision = Quotes::revision($a, $quote)->id;
+    // Přijatou nabídku výmaz nechá, příkaz k ní tedy dál najde, čeho se týká.
+    expect(Quotes::run($a, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    Quotes::setState($a, $quote, 'accepted');
     // Zákazník měl portál otevřený, když řemeslník jeho údaje vymazal.
     $links = app(PortalLinks::class);
     $token = $links->issue($owner, $job, $customer);
@@ -197,6 +201,27 @@ it('příkaz, který u vymazaného neprojde dřív, než výmaz pozná, se ulož
 
     expect(json_encode(array_map(fn (string $input) => json_decode($input), $inputs()), JSON_UNESCAPED_UNICODE))->not->toContain('Horákov')->not->toContain('Lipová')
         ->and($inputs())->toHaveCount(14);
+});
+
+it('důvod odmítnutí poslaný z otevřeného portálu k nabídce, kterou výmaz smazal, se uloží bez textu a opakování je zase 404', function () {
+    [$a] = Companies::two();
+    $owner = domainInputsOwner($a);
+    $quote = Quotes::create($a, '+420777000111');
+    expect(Quotes::run($a, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    $job = Quotes::load($a, $quote)->job_id;
+    $customer = Jobs::load($a, $job)->customer_person_id;
+    $links = app(PortalLinks::class);
+    $token = $links->issue($owner, $job, $customer);
+    $link = CompanyContext::run($a->id, fn () => $links->actor($links->open($token) ?? throw new LogicException('Odkaz neplatí.')));
+    $decline = new DeclineQuote($quote, Quotes::revision($a, $quote)->id, 'Horáková na to nemá.');
+    expect(CompanyActions::run($a, new ErasePerson($customer), actor: $owner)->ok())->toBeTrue()
+        ->and(CompanyActions::count($a, 'quotes'))->toBe(0);
+
+    foreach (['první pokus', 'opakování'] as $attempt) {
+        expect(fn () => CompanyActions::run($a, $decline, 'odmitnuti', $link))->toThrow(ModelNotFoundException::class);
+    }
+
+    expect(array_values(array_map(fn (array $invocation) => $invocation['input']['reason'], domainInvocations($a))))->toBe([null, null]);
 });
 
 it('příkaz k zakázce vymazaného, který skončí not_found, se uloží bez textu a opakování je zase 404', function () {

@@ -11,12 +11,11 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
 use App\Domain\Quotes\Events\QuoteDraftDeleted;
 use App\Domain\Quotes\Quote;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Smaže nabídku, která nikdy neodešla (stav `draft`), i s jejím konceptem a položkami (jako `DeleteDocumentDraft`).
- * Zákazník ji neviděl, takže smazání nic neruší. Nabídku, která už odešla, smazat nejde: odeslané verze zamyká
- * databáze (ADR 0006) a místo smazání ji jde stáhnout ({@see WithdrawQuote}). Rozpracovaný koncept nad odeslanou
+ * Zákazník ji neviděl, takže smazání nic neruší. Nabídku, která už odešla, touhle akcí smazat nejde
+ * (ADR 0006), místo smazání ji jde stáhnout ({@see WithdrawQuote}); smaže ji jen výmaz zákazníka (#1569). Rozpracovaný koncept nad odeslanou
  * verzí tahle akce nemaže.
  */
 final readonly class DeleteQuoteDraft implements CustomerNever, ExpectsVersion, FreeForUser
@@ -34,10 +33,7 @@ final readonly class DeleteQuoteDraft implements CustomerNever, ExpectsVersion, 
             throw new Rejection(self::NOT_DRAFT, 'Odeslanou nabídku nejde smazat, jde ji jen stáhnout.');
         }
         $result = $quote->recorded($context, $quote->latestRevision(), QuoteDraftDeleted::class);
-        $revisions = DB::table('quote_revisions')->where('quote_id', $quote->id);
-        DB::table('quote_lines')->whereIn('revision_id', $revisions->clone()->select('id'))->delete();
-        $revisions->delete();
-        $quote->delete();
+        $quote->deleteWithRevisions();
 
         return $result;
     }

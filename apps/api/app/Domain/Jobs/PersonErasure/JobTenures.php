@@ -8,10 +8,13 @@ use App\Domain\Events\EventLog;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Jobs\Events\JobCustomerChanged;
 use App\Domain\Jobs\Job;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * Kdy která zakázka patřila vymazávanému člověku (#1570): jediné místo, podle kterého kroky výmazu hledají vstupy
- * příkazů k jeho zakázkám ({@see InvocationInput::redact()}) a krok souborů soubory těch zakázek (#1569).
+ * příkazů k jeho zakázkám ({@see InvocationInput::redact()}), texty a karty, které u nich vznikly, a krok souborů
+ * soubory těch zakázek (#1569).
  *
  * Vstupy ({@see self::ofPersons()}): zakázka, která je jeho teď, mu patří bez omezení, i s tím, co se k ní zapsalo pro
  * předchozího zákazníka. Soubory ({@see self::strictlyOfPersons()}) se mažou nenávratně, proto i u ní jen od chvíle,
@@ -20,8 +23,13 @@ use App\Domain\Jobs\Job;
  * i ta (Doporučeno)“); co se k ní zapsalo pro jiného zákazníka, zůstane. Kdy to bylo, říkají události
  * `job.customer_changed`; zakázka mohla k člověku přejít i víckrát.
  *
- * TODO(#1570): karty nad přepsanou zakázkou hledá krok návrhů dál jen podle současného zákazníka a příkaz schválený
- * z karty až po přepsání se počítá k novému, i když text vznikl dřív.
+ * Stejně se poznají viditelné texty přepsané zakázky (zakladatel 23. 12. 2026: „Ano, v samostatném dílu (Doporučeno)“):
+ * zmizí ty, které vznikly, dokud byla vymazaného, a od té doby je nikdo nepřepsal. Kdo a kdy text napsal, říká ID řádku
+ * nebo události, obsah kód nečte (ADR 0041).
+ *
+ * TODO(#1570): příkaz schválený z karty až po přepsání se počítá k novému zákazníkovi, i když text vznikl dřív.
+ * TODO(#1570): v dalším dílu smazat i paměť Báry a rozepsaný nepodepsaný předávací protokol z doby vymazaného (podepsaný
+ * zůstává) a záznamy tahů Báry nad přepsanou zakázkou z té doby; teď zůstávají.
  */
 final readonly class JobTenures
 {
@@ -38,7 +46,7 @@ final readonly class JobTenures
     {
         $current = array_values(Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->get(['id'])->map(fn (Job $job): string => $job->id)->all());
 
-        return [new JobTenure($current, new InvocationPeriod), ...$this->ended($personIds)];
+        return [new JobTenure($current, new InvocationPeriod), ...$this->formerOfPersons($personIds)];
     }
 
     /**
@@ -68,10 +76,10 @@ final readonly class JobTenures
     /**
      * Období, která skončila přechodem zakázky na jiného zákazníka. Začínají předchozím přechodem téže zakázky.
      *
-     * @param  non-empty-list<string>  $personIds
+     * @param  list<string>  $personIds  člověk a všichni, kteří se do něj sloučili
      * @return list<JobTenure>
      */
-    private function ended(array $personIds): array
+    public function formerOfPersons(array $personIds): array
     {
         $jobIds = [];
         foreach ($personIds as $personId) {
@@ -91,5 +99,25 @@ final readonly class JobTenures
         }
 
         return $tenures;
+    }
+
+    /**
+     * Zúží dotaz na řádky, které vznikly u zakázek z `$tenures` v jejich období; `$job` je sloupec s ID zakázky. ID řádku
+     * je uuid7. Bez jediného období nevybere nic.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $rows
+     * @param  list<JobTenure>  $tenures
+     * @return Builder<TModel>
+     */
+    public static function writtenDuring(Builder $rows, array $tenures, string $job = 'job_id'): Builder
+    {
+        return $rows->where(function (Builder $written) use ($tenures, $job): void {
+            $written->whereRaw('false');
+            foreach ($tenures as $tenure) {
+                $written->orWhere(fn (Builder $during) => $during->whereIn($job, $tenure->jobIds)->whereRaw(...$tenure->period->condition()));
+            }
+        });
     }
 }

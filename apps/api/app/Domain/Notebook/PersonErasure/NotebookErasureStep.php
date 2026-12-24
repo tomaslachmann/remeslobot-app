@@ -15,8 +15,9 @@ use App\Domain\People\Person;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Krok výmazu člověka pro Zápisník (#1569, ADR 0040): záznamy u jeho zakázek a záznamy, které o něm jsou
- * ({@see NotebookEntry::ofPersons()}), se smažou celé, v kterémkoli stavu i s připomínkou. Text záznamu jsou volná
+ * Krok výmazu člověka pro Zápisník (#1569, ADR 0040): záznamy u jeho zakázek, u zakázky, která mezitím
+ * přešla na jiného zákazníka, ty z doby, kdy byla jeho ({@see JobTenures}, #1570), a záznamy, které o něm jsou, se
+ * smažou celé, v kterémkoli stavu i s připomínkou ({@see NotebookEntry::ofPersons()}). Text záznamu jsou volná
  * slova řemeslníka a může zákazníka jmenovat; prázdný záznam databáze nedrží a kód textu nerozumí (ADR 0041), takže
  * nejde smazat jen jméno. Záznamy bez zakázky, u kterých nikdo uvedený není, a jméno seznamu u jiných záznamů
  * zůstanou: ke člověku je nic neváže.
@@ -28,8 +29,7 @@ use Illuminate\Support\Facades\DB;
  * Seznam i text zmizí i ze vstupu příkazu {@see AddNotebookEntry} (#1570); `jobId` ve vstupu a `entry_id` ve výsledku
  * zůstanou a drží vazbu záznamu na zakázku, kterou nic nemění. Vstup se pozná podle zakázky, podle smazaného záznamu
  * a podle lidí ve vstupu (`personIds`), takže zmizí i text odmítnutého pokusu. U zakázky, která mezitím přešla na
- * jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}); záznam sám patří zakázce nového
- * zákazníka a zůstane, pokud není o vymazaném.
+ * jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného.
  *
  * Odeslanou připomínku záznamu (`notice` nad subjektem `notebook_entry`, {@see SendReminders}) s textem záznamu vyprázdní
  * krok návrhů, i když záznam smazal tento krok dřív (`NotebookEntrySubject::idsOfPersons()`).

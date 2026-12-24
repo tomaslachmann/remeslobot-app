@@ -44,6 +44,9 @@ use App\Domain\Proposals\WithdrawnBy;
  * výsledek jde tomu, kdo ji vyřídil, i karta bez tahu, #823, #1819, nebo karta, na jejíž výsledek čeká tah, #1821), zareaguje Bára tam
  * a podnět nevznikne. Podmínku sdílí se zápisem do rozhovoru ({@see CardConversation::outcomeStartsTurn()}), ne režim tahu: kartu z cizího rozhovoru vyřízenou
  * kolegou (#777) vlastník dostane jen jako větu, tah nevznikne, a podnět proto ano.
+ *
+ * Karta, kterou vyprázdnil výmaz člověka ({@see Proposal::erased()}), podnět nezaloží, ani když ji výmaz stáhl za
+ * řemeslníka nebo se po něm neprovedla: její zakázka už může patřit jinému zákazníkovi (#1570).
  */
 final class ProposalSettled implements Cueing
 {
@@ -85,7 +88,7 @@ final class ProposalSettled implements Cueing
         }
         $proposal = Proposal::query()->find($event->aggregateId);
 
-        return $proposal === null || ($answered && ! $this->answerCues($proposal)) || $this->toldInConversation($proposal, $answered)
+        return $proposal === null || $proposal->erased() || ($answered && ! $this->answerCues($proposal)) || $this->toldInConversation($proposal, $answered)
             ? null
             : app(ProposalSubjects::class)->find($proposal->subject_type)?->cueSubject($proposal->subject_id);
     }

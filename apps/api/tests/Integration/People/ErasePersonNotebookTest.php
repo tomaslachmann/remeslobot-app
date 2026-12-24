@@ -30,6 +30,8 @@ use Tests\Support\People;
  * | o někom, kdo se do vymazaného sloučil | smazaný |
  * | o vymazaném a ještě o někom | smazaný celý |
  * | o vymazaném u zakázky jiného zákazníka, nebo u zakázky, která na jiného přešla | smazaný |
+ * | u zakázky přepsané na jiného: z doby vymazaného i bez vazby, a s vazbou na něj i po přepsání | smazaný |
+ * | u zakázky přepsané na jiného: zapsaný po přepsání bez vazby na vymazaného | beze změny |
  * | o jiném člověku, o nikom, jiná firma | beze změny |
  * | nový záznam o vymazaném nebo k jeho zakázce, i s chybnou hodnotou | `person_erased`, text ve vstupu nezůstane |
  * | odmítnutý pokus o něm; tatáž věc zapsaná znovu jen o jiném | text ze vstupu zmizí |
@@ -128,6 +130,28 @@ it('záznam o vymazaném zmizí i u zakázky jiného zákazníka a u zakázky, k
 
     expect(($this->entries)())->toBe([$kept])
         ->and(($this->inputs)())->not->toContain('Novák')->toContain('pletivo');
+});
+
+it('u zakázky přepsané na jiného zmizí záznamy z doby vymazaného i ty, které o něm jsou, a výmaz nespadne na vazbách', function () {
+    $job = Jobs::create($this->company, $this->novak, 'Vrata');
+    $gone = [
+        'z jeho doby, bez vazby' => ($this->note)('Novák chce zelenou', [], $job),
+        'z jeho doby, s vazbami' => ($this->note)('Novák a Soused chtějí branku', [$this->novak, $this->neighbour], $job),
+        // Nikoho vymazaného nejmenuje, smaže se podle doby. Vazba na souseda ji nesmí držet.
+        'z jeho doby, o jiném' => ($this->note)('klíče má Soused', [$this->neighbour], $job),
+    ];
+    $changed = ($this->run)(new ChangeJobCustomer($job, $this->neighbour, Jobs::load($this->company, $job)->version));
+    expect($changed->ok())->toBeTrue($changed->reason ?? '');
+    $gone['po přepsání, s vazbou'] = ($this->note)('Novák půjčí míchačku', [$this->novak], $job);
+    $kept = [($this->note)('pletivo', [], $job), ($this->note)('Soused chce hnědou', [$this->neighbour], $job)];
+
+    expect(CompanyContext::run($this->company->id, fn () => (new NotebookEntrySubject)->idsOfPersons([$this->novak])))->toEqualCanonicalizing(array_values($gone));
+
+    ($this->erase)($this->novak);
+
+    expect(($this->entries)())->toEqualCanonicalizing($kept)
+        ->and(CompanyActions::count($this->company, 'notebook_entry_people'))->toBe(1)
+        ->and(($this->inputs)())->not->toContain('Novák')->not->toContain('klíče má Soused')->toContain('pletivo')->toContain('Soused chce hnědou');
 });
 
 it('připomínka záznamu o člověku patří k jeho oznámením, připomínka cizího ne', function () {

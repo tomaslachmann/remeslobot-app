@@ -13,10 +13,16 @@ use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomsServiceProvider;
+use App\Domain\Rules\Kinds\AgreementRelation;
+use App\Domain\Rules\Kinds\AreaAgreements;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\Kinds\RuleKinds;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RuleOrigin;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Companies;
 use Tests\Support\People;
@@ -195,7 +201,7 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
 });
 
 // Připomínání nabídek je i o penězích (#56): mluví o něm dohoda o něm samém i dohoda o penězích.
-it('zákaz pro připomenutí nabídky: užší rozsah, na témž rozsahu dohoda přímo o připomínání nabídek; jiné zprávy o penězích se neřídí jí', function (array $agreed, ?string $followUp, ?string $money) {
+it('zákaz pro připomenutí nabídky: užší rozsah, na témž rozsahu poslední slovo řemeslníka; jiné zprávy o penězích se neřídí jí', function (array $agreed, ?string $followUp, ?string $money) {
     $a = Companies::create('Hájek podlahy');
     $novak = People::create($a, 'Jan Novák', '+420777123456');
     foreach ($agreed as [$scope, $topic, $forbids]) {
@@ -208,7 +214,7 @@ it('zákaz pro připomenutí nabídky: užší rozsah, na témž rozsahu dohoda 
     'peníze' => [[['company', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
     'jen nabídky' => [[['company', 'quote_follow_ups', true]], 'Sama nezahajuj zprávy o připomínání odeslaných nabídek zákazníkům.', null],
     'peníze ne, nabídky ano' => [[['company', 'money', true], ['company', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy o penězích.'],
-    'nabídky ano, peníze ne až později' => [[['company', 'quote_follow_ups', false], ['company', 'money', true]], null, 'Sama nezahajuj zprávy o penězích.'],
+    'nabídky ano, peníze ne až později: platí poslední slovo' => [[['company', 'quote_follow_ups', false], ['company', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
     'firma nabídky ano, člověk peníze ne' => [[['company', 'quote_follow_ups', false], ['person', 'money', true]], 'Sama nezahajuj zprávy o penězích.', 'Sama nezahajuj zprávy o penězích.'],
     'firma nic, člověk nabídky ano' => [[['company', null, true], ['person', 'quote_follow_ups', false]], null, 'Sama nezahajuj zprávy.'],
     'termíny' => [[['company', 'appointments', true]], null, null],
@@ -219,3 +225,23 @@ it('zrušení zákazu pro připomínání nabídek má smysl i proti zákazu o p
 
     expect($reason === null)->toBe($changes);
 })->with(['peníze' => ['money', true], 'nabídky' => ['quote_follow_ups', true], 'termíny' => ['appointments', false]]);
+
+// Obě dohody mohou platit vedle sebe i s pozdějším zákazem (sloučení lidí odporující neukončí): rozhoduje novější.
+it('na témž rozsahu rozhoduje z dohod o penězích a o připomínání nabídek novější', function (bool $moneyNewer) {
+    $agreement = fn (string $topic, bool $forbids, int $minute): RuleInEffect => RuleInEffect::agreement('never_initiate', $topic, ['forbids' => $forbids, 'topic' => $topic], "v-{$topic}", 'company', 'firma', CarbonImmutable::parse("2026-11-23 10:0{$minute}"), "r-{$topic}", RuleOrigin::Sentence, null, false);
+    $money = $agreement('money', true, $moneyNewer ? 2 : 1);
+    $followUps = $agreement('quote_follow_ups', false, $moneyNewer ? 1 : 2);
+
+    expect(AreaAgreements::onTopics($moneyNewer ? [$money, $followUps] : [$followUps, $money], app(MessageAreas::class)->covering('quote_follow_ups')))->toBe($moneyNewer ? $money : $followUps);
+})->with(['novější peníze' => [true], 'novější nabídky' => [false]]);
+
+it('nová dohoda o širší oblasti odporuje opačné dohodě o užší, která do ní patří; užší ani cizí oblast ne', function (array $new, array $old, ?AgreementRelation $relation) {
+    expect(app(NeverInitiateKind::class)->relation($new, $old))->toBe($relation);
+})->with([
+    'zákaz peněz proti „nabídky ano“' => [['forbids' => true, 'topic' => 'money'], ['forbids' => false, 'topic' => 'quote_follow_ups'], AgreementRelation::Contradicts],
+    '„peníze ano“ proti zákazu nabídek' => [['forbids' => false, 'topic' => 'money'], ['forbids' => true, 'topic' => 'quote_follow_ups'], AgreementRelation::Contradicts],
+    'zákaz peněz k zákazu nabídek' => [['forbids' => true, 'topic' => 'money'], ['forbids' => true, 'topic' => 'quote_follow_ups'], null],
+    '„nabídky ano“ proti zákazu peněz' => [['forbids' => false, 'topic' => 'quote_follow_ups'], ['forbids' => true, 'topic' => 'money'], null],
+    'zákaz termínů proti „nabídky ano“' => [['forbids' => true, 'topic' => 'appointments'], ['forbids' => false, 'topic' => 'quote_follow_ups'], null],
+    'zákaz peněz proti „termíny ano“' => [['forbids' => true, 'topic' => 'money'], ['forbids' => false, 'topic' => 'appointments'], null],
+]);

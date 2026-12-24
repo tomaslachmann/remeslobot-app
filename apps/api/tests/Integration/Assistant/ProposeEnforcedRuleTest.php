@@ -64,6 +64,7 @@ use Tests\Support\Rules;
  * | platí zákaz peněz; „piš“ bez oblasti, po „ano“ | zákaz peněz skončí, platí jen nová |
  * | platí zákaz peněz i termínů; „piš“ bez oblasti, po „ano“ | karta jmenuje oba, skončí oba |
  * | platí „o penězích tu neplatí“; zákaz bez oblasti, po „ano“ | zrušení peněz skončí |
+ * | platí „nabídky připomínej“; zákaz peněz, po „ano“ | karta jmenuje výjimku a ta skončí |
  * | platí zákaz bez oblasti i zákaz peněz; „piš“ nahradí zákaz bez oblasti | karta řekne nahrazení i ukončení, po „ano“ platí jen nová |
  * | karta „piš“ ukončí zákaz termínů, před „ano“ přibyl zákaz peněz | `rule_contradicted_changed`, oba zákazy platí |
  * | karta „piš“ ukončí zákaz peněz, ten před „ano“ zanikl | zápis projde |
@@ -319,6 +320,9 @@ it('odporující dohody: karta je jmenuje a po „ano“ skončí všechny, plat
         'Mám se tím řídit? „Zákaz zahajovat zprávy tu neplatí.“ Ukončí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Sama nezahajuj zprávy o termínech.“ Platí pro: celá firma.'],
     'zrušení peněz, zákaz bez oblasti' => [[['forbids' => false, 'topic' => 'money']], ['forbids' => true],
         'Mám se tím řídit? „Sama nezahajuj zprávy.“ Ukončí dohodu „Zákaz zahajovat zprávy o penězích tu neplatí.“ Platí pro: celá firma.'],
+    // Připomínání nabídek patří do peněz (#56): poslední slovo řemeslníka je zákaz.
+    'nabídky připomínej, zákaz peněz' => [[['forbids' => false, 'topic' => 'quote_follow_ups']], ['forbids' => true, 'topic' => 'money'],
+        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.'],
 ]);
 
 it('nahrazení zákazu bez oblasti ukončí i odporující zákaz s oblastí', function () {
@@ -430,8 +434,8 @@ it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco p
     expect($declared)->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups'])
         ->and($description)->toContain('je to dohoda autonomy s oblastí v area, ne volná věta')
         ->toContain('jen tyhle oblasti: appointments = věci o termínech, money = věci o vystavení faktur a jejich odeslání zákazníkovi, invoice_facts = věci o částce, splatnosti a položkách vystavené faktury, messages = věci o zprávách zákazníkům vlastními slovy, accountant_pack = věci o podkladech pro účetní, quote_follow_ups = věci o připomínání odeslaných nabídek zákazníkům.')
-        // Upomínky a jiné šablony zpráv dohoda nepustí (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“).
-        ->toContain('Ostatní (ceny, dobropisy, platby, upomínky a jiné šablony zpráv a zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách');
+        // Šablony v tom výčtu nejsou: připomenutí nabídky pustí dohoda (#56), upomínka faktury jde vždy na kartu.
+        ->toContain('Ostatní (ceny, dobropisy, platby, upomínky faktur a jiné zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách');
     foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {
         expect($description)->not->toContain("{$undeclared} =");
     }

@@ -163,8 +163,14 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
         }
         $layers = $this->rules->layered(AutonomyKind::NAME, $target);
         $own = AreaAgreements::onTopic($layers, $area);
-        $held = $topic === null || $topic === $area ? null : AreaAgreements::onTopic($layers, $topic);
-        if (AutonomyKind::grants(self::levelFrom($own)) || ($held !== null && ! AutonomyKind::grants(self::levelFrom($held)))) {
+        // Text s tématem drží „zeptej se“ v tématu i v širší oblasti, do které patří, stejně jako brána ({@see agreedLevel()}).
+        $spoken = $topic === null ? [] : array_diff($this->areas->covering($topic), [$area]);
+        $held = array_any($spoken, function (string $each) use ($layers): bool {
+            $rule = AreaAgreements::onTopic($layers, $each);
+
+            return $rule !== null && ! AutonomyKind::grants(AutonomyKind::levelOf($rule->params));
+        });
+        if ($held || AutonomyKind::grants(self::levelFrom($own))) {
             return [];
         }
 

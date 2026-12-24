@@ -14,13 +14,17 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\ApprovedTemplates;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
 
@@ -176,6 +180,29 @@ final readonly class TemplateDraft implements ApprovedTemplates
     public function outdated(string $companyId, string $proposalId, array $reply): bool
     {
         return $this->approved($companyId, $proposalId, $reply) === null;
+    }
+
+    /**
+     * Čekající karty se zprávou z některé ze šablon `$templates` o záznamu `$id` (druh tvrzení `$claim`), které zastaraly
+     * ({@see self::outdated()}): konzument logu, který ví, že se záznam změnil, je stáhne. Ve firmě z kontextu.
+     *
+     * @param  list<string>  $templates
+     * @return Collection<int, Proposal>
+     */
+    public function outdatedCards(string $companyId, array $templates, string $claim, string $id): Collection
+    {
+        return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
+            ->where('payload->command->type', CustomerReplyCommand::NAME)
+            ->whereIn('payload->command->input->reply->template', $templates)
+            // ID v kartě ukládá `RecordAddress::idOf()` malými písmeny, stejně jako je čte log z `uuid`.
+            ->where("payload->command->input->reply->ids->{$claim}", $id)
+            ->orderBy('created_at')->get()
+            ->filter(function (Proposal $card) use ($companyId): bool {
+                /** @var array<string, mixed> $reply dotaz výš hlídá odpověď se šablonou */
+                $reply = data_get($card->payload, 'command.input.reply');
+
+                return $this->outdated($companyId, $card->id, $reply);
+            });
     }
 
     /**

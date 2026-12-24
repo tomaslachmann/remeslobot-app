@@ -46,6 +46,7 @@ use Tests\Support\Rules;
  * | ID dohody jiné firmy | stejná odpověď jako neexistující, karta nevznikne |
  * | osobní dohodu převezme firemní „jednej sama“ | karta i výsledek: „Pak platí: „…““ |
  * | mezi osobní a firemní je dohoda pro zákazníky | převezme ta |
+ * | končí „nabídky připomínej“, platí zákaz o penězích | karta řekne zákaz o penězích; u samostatnosti povolení v penězích nic nepřevezme |
  * | končí dohoda skupiny, platí jiná dohoda pro roli | karta dodá, že u člena s jinou dohodou role nebo skupiny platí ta |
  * | zákazník „mluvím jen já“ | karta nic nepřevezme (brána mu nepovolí nic) |
  * | firemní výchozí dohoda bez obecnější | „Pak se zeptám.“ |
@@ -406,4 +407,38 @@ it('končí „zeptej se“ pro zákazníky a stálí mají vlastní dohodu o zp
     endCall($this->scene, [[], ['rule_version_id' => $asking]], 'Na peníze už se mě neptej.');
 
     expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('. Pak se zeptám. Kdo má jinou dohodu pro svou roli nebo skupinu, u toho platí ta.');
+});
+
+/** Dohoda „nikdy nezahajuj“ v oblasti `$topic`: zákaz, nebo jeho zrušení. */
+function endInitiation(Appointments $scene, string $scopeType, ?string $scopeId, bool $forbids, string $topic): string
+{
+    return Rules::id(Rules::agree($scene->company, 'never_initiate', $scopeType, $scopeId, Rules::COMPOSED, ['forbids' => $forbids, 'topic' => $topic]));
+}
+
+// Připomínání nabídek je i o penězích (#56): po konci výjimky o něm rozhodne zákaz o penězích.
+it('končí „nabídky připomínej“: karta řekne zákaz o penězích, který o nich začne platit', function () {
+    endInitiation($this->scene, 'company', null, true, 'money');
+    $exception = endInitiation($this->scene, 'company', null, false, 'quote_follow_ups');
+
+    endCall($this->scene, [[], ['rule_version_id' => $exception]], 'Nabídky už sama nepřipomínej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma. Pak platí: „Sama nezahajuj zprávy o penězích.“');
+});
+
+it('končí „nabídky připomínej“ pro stálé a zákazníci mají zákaz o penězích: karta řekne, že u nich platí ten', function () {
+    endInitiation($this->scene, 'role', 'customer', true, 'money');
+    $exception = endInitiation($this->scene, 'group', 'regular', false, 'quote_follow_ups');
+
+    endCall($this->scene, [[], ['rule_version_id' => $exception]], 'Stálým už nabídky sama nepřipomínej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Kdo má jinou dohodu pro svou roli nebo skupinu, u toho platí ta.');
+});
+
+it('končí samostatnost v připomínání nabídek: povolení v penězích ho nepřevezme, Bára se zeptá', function () {
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'money');
+    $own = endAutonomy($this->scene, 'company', null, 'do_and_tell', 'quote_follow_ups', 'default');
+
+    endCall($this->scene, [[], ['rule_version_id' => $own]], 'Na nabídky se mě zase ptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak se zeptám.');
 });

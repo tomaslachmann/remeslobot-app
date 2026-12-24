@@ -34,25 +34,20 @@ final class AreaAgreements
      */
     public static function onTopic(array $layers, string $topic): ?RuleInEffect
     {
-        return array_find($layers, fn (RuleInEffect $rule): bool => self::overlap(self::topicOf($rule->params), $topic));
+        return self::onTopics($layers, [$topic]);
     }
 
     /**
-     * Rozhodující dohoda z vrstev pro zprávu, o které mluví víc oblastí `$topics` od nejužší ({@see MessageAreas::covering()}):
-     * první, která mluví o kterékoli z nich, jako u {@see self::onTopic()}; na témž rozsahu má přednost dohoda přímo
-     * o nejužší („o penězích nepiš, ale nabídky připomínej“).
+     * Totéž pro zprávu, o které mluví víc oblastí `$topics` ({@see MessageAreas::covering()}): první dohoda z vrstev, která
+     * mluví o kterékoli z nich. Na témž rozsahu tak platí poslední slovo řemeslníka, ať je o užší, nebo o širší oblasti
+     * („o penězích nepiš, ale nabídky připomínej“ připomenutí pustí, pozdější „o penězích nepiš“ ho zase zastaví).
      *
      * @param  list<RuleInEffect>  $layers
      * @param  non-empty-list<string>  $topics
      */
     public static function onTopics(array $layers, array $topics): ?RuleInEffect
     {
-        $first = array_find($layers, fn (RuleInEffect $rule): bool => array_any($topics, fn (string $topic): bool => self::overlap(self::topicOf($rule->params), $topic)));
-
-        return $first === null || count($topics) === 1 ? $first : array_find(
-            $layers,
-            fn (RuleInEffect $rule): bool => $rule->scopeType === $first->scopeType && $rule->scopeId === $first->scopeId && self::topicOf($rule->params) === $topics[0],
-        ) ?? $first;
+        return array_find($layers, fn (RuleInEffect $rule): bool => array_any($topics, fn (string $topic): bool => self::overlap(self::topicOf($rule->params), $topic)));
     }
 
     /** Mluví dvě oblasti o téže věci? Dohoda bez oblasti mluví o všech. */
@@ -63,19 +58,21 @@ final class AreaAgreements
 
     /**
      * Stejná oblast (i obě bez oblasti) se nahrazuje. Nová dohoda bez oblasti, která starší dohodě s oblastí dává
-     * jinou hodnotu parametru `$value`, jí odporuje; ostatní platí vedle sebe.
+     * jinou hodnotu parametru `$value`, jí odporuje; stejně nová dohoda o oblasti z `$decides`: oblasti, které
+     * o věci starší dohody rozhodují taky ({@see DecidedByWiderAreas}). Ostatní platí vedle sebe.
      *
      * @param  array<mixed>  $new
      * @param  array<mixed>  $old
+     * @param  list<string>  $decides
      */
-    public static function relation(array $new, array $old, string $value): ?AgreementRelation
+    public static function relation(array $new, array $old, string $value, array $decides = []): ?AgreementRelation
     {
         $topic = self::topicOf($new);
         if ($topic === self::topicOf($old)) {
             return AgreementRelation::Replaces;
         }
 
-        return $topic === null && ($new[$value] ?? null) !== ($old[$value] ?? null) ? AgreementRelation::Contradicts : null;
+        return ($topic === null || in_array($topic, $decides, true)) && ($new[$value] ?? null) !== ($old[$value] ?? null) ? AgreementRelation::Contradicts : null;
     }
 
     /**

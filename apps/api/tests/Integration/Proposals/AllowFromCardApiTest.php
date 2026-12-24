@@ -257,6 +257,8 @@ it('výpis nabídne jen povolení, po kterém by se Bára opravdu neptala', func
     '„zeptej se“ jen u toho zákazníka' => [fn ($test) => allowAgreed($test, 'ask', 'messages', $test->scene->customerId), 'messages', ['customer']],
     'už povoleno' => [fn ($test) => allowAgreed($test, 'do_and_tell', 'messages'), 'messages', []],
     '„zeptej se“ v tématu zprávy' => [fn ($test) => allowAgreed($test, 'ask', 'appointments'), 'appointments', []],
+    '„zeptej se“ v širší oblasti tématu' => [fn ($test) => allowAgreed($test, 'ask', 'money'), 'quote_follow_ups', []],
+    'povolení v širší oblasti tématu' => [fn ($test) => allowAgreed($test, 'alone', 'money'), 'quote_follow_ups', ['customer', 'everyone']],
     '„zeptej se“ v jiném tématu' => [fn ($test) => allowAgreed($test, 'ask', 'appointments'), 'messages', ['customer', 'everyone']],
     'zákazník „mluvím jen já“' => [fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId), 'messages', []],
 ]);

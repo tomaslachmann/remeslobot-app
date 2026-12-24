@@ -40,7 +40,6 @@ use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Json\JsonObjects;
 use Carbon\CarbonImmutable;
-use Closure;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -173,13 +172,22 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
+        return $content instanceof GrantedContent && $content->grantedActions($input['reply']) !== []
+            ? $this->sendGranted($actor, $command, $content, $input['reply'])
+            : $this->send($actor, $command, $content, $input['reply']);
+    }
+
+    /** @param  array<string, mixed>  $reply  odpověď, jak má odejít */
+    private function send(Actor $actor, ApprovedCommand $command, ReplyContent $content, array $reply): Result
+    {
+        /** @var array{initiated_by: string, reply: array<string, mixed>, reply_to_input_id: string|null, channel?: string, content?: string} $input */
+        $input = $command->input;
         $turnId = Proposal::query()->find($command->proposalId)?->turn_id;
         $origin = $this->replyRoute->origin($input, $turnId) ?? InitiatedBy::Assistant;
-        $delivery = $content->delivery($command, $input['reply']);
+        $delivery = $content->delivery($command, $reply);
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
 
-        /** @param array<string, mixed> $reply */
-        $send = fn (array $reply): Result => $this->outbox->send(
+        return $this->outbox->send(
             $actor,
             $command->subject->id,
             new ApprovedReply($command->proposalId, $reply, $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
@@ -190,10 +198,6 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             reachableOnly: $via !== null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
         );
-
-        return $content instanceof GrantedContent && $content->grantedActions($input['reply']) !== []
-            ? $this->sendGranted($content, $command, $input['reply'], $send)
-            : $send($input['reply']);
     }
 
     /**
@@ -202,9 +206,8 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
      * jinak by platil, i když nic neodešlo (stejné pravidlo má {@see PortalMessages}).
      *
      * @param  array<string, mixed>  $reply  ověřená odpověď
-     * @param  Closure(array<string, mixed>): Result  $send
      */
-    private function sendGranted(GrantedContent $content, ApprovedCommand $command, array $reply, Closure $send): Result
+    private function sendGranted(Actor $actor, ApprovedCommand $command, GrantedContent $content, array $reply): Result
     {
         $passed = fn (Result $result): Result => $result->ok() ? $result
             : throw new Rejection($result->rejectionCode($result->outcome->value), $result->reason ?? 'Zpráva neodešla.', $result->data);
@@ -214,7 +217,7 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             foreach ($content->grantedActions($reply) as $at => $action) {
                 $passed(app(Actions::class)->run(Actor::onBehalfOfTradesman($command->companyId, $command->approvedBy), $action, "{$command->idempotencyKey}:granted:{$at}"));
             }
-            $sent = $passed($send($content->released($command, $reply)));
+            $sent = $passed($this->send($actor, $command, $content, $content->released($command, $reply)));
             DB::commit();
 
             return $sent;

@@ -268,13 +268,16 @@ it('zakázka přepsaná před výmazem na jiného zákazníka: zmizí jen tahy o
     $quote = (string) CompanyActions::run($scene->company, new CreateQuote($scene->jobId, Quotes::content()))->data['quote_id'];
     askAbout($scene, 'Co koupelna v Lipové?', ["jobs/{$scene->jobId}"], 'Koupelna v Lipové čeká na obklad.');
     askAbout($scene, 'A nabídka do Lipové?', ["quotes/{$quote}"], 'Nabídku do Lipové máš rozepsanou.');
+    // Volání, které nic nenašlo (ID zakázky pod špatným druhem), nese zakázku jen ve vstupu: rozhodne období.
+    askAbout($scene, 'Kdo je v Lipové?', ["people/{$scene->jobId}"], 'V Lipové jsem nikoho nenašla.');
     expect(Jobs::run($scene->company, new ChangeJobCustomer($scene->jobId, $other->customerId, Jobs::load($scene->company, $scene->jobId)->version))->ok())->toBeTrue();
     askAbout($scene, 'A teď ta koupelna?', ["jobs/{$scene->jobId}"], 'Koupelna je teď souseda.');
     askAbout($scene, 'A ta nabídka?', ["quotes/{$quote}"], 'Nabídka je teď pro souseda.');
+    askAbout($scene, 'A kdo tam je teď?', ["people/{$scene->jobId}"], 'Nikoho tam nevidím.');
 
     eraseFromTalk($scene);
 
-    expect(talkTexts($scene))->toBe(['A teď ta koupelna?', 'Koupelna je teď souseda.', 'A ta nabídka?', 'Nabídka je teď pro souseda.']);
+    expect(talkTexts($scene))->toBe(['A teď ta koupelna?', 'Koupelna je teď souseda.', 'A ta nabídka?', 'Nabídka je teď pro souseda.', 'A kdo tam je teď?', 'Nikoho tam nevidím.']);
 });
 
 it('zakázka, která k vymazanému přešla od jiného zákazníka: tahy o ní a o její nabídce z doby toho druhého zůstanou', function () {

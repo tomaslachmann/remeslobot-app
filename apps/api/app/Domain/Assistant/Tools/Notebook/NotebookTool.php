@@ -93,7 +93,7 @@ final readonly class NotebookTool implements TurnTool
     public const string NO_JOB = 'Nic se nezapsalo: zakázku ve firmě nenajdu. Pošli job_id zakázky z search_records, nebo zapiš bez zakázky (job_id null) a řekni to.';
 
     /** TODO(#746): text pro model bez evalu. */
-    public const string NO_PERSON = 'Nic se nezapsalo: někoho z person_ids ve firmě nenajdu. Pošli person_id z search_records (kinds people), nebo zapiš s prázdným person_ids.';
+    public const string NO_PERSON = 'Nic se nezapsalo: někoho z person_ids ve firmě nenajdu. Pošli person_id z search_records (kinds people), nebo zapiš bez person_ids.';
 
     /** Přidá se k odpovědi, když se k otevřenému záznamu doplnilo, o kom je. TODO(#746): text pro model bez evalu. */
     public const string PEOPLE_ADDED = 'K záznamu se jen doplnilo, o kom je (person_ids).';
@@ -101,7 +101,7 @@ final readonly class NotebookTool implements TurnTool
     /** TODO(#746): text pro model bez evalu. */
     private const string PERSON_IDS = 'Lidé z evidence, které záznam jmenuje nebo kterých se týká, i když má job_id: jejich person_id z kontextu nebo z výsledku nástroje. '
         .'Když ho nemáš, najdi člověka nejdřív přes search_records (kinds people). '
-        .'Prázdné pole, když záznam o nikom není, člověk v evidenci není nebo měníš stav.';
+        .'Vynech, když záznam o nikom není, člověk v evidenci není nebo měníš stav.';
 
     /** TODO(#746): text pro model bez evalu. */
     public const string NEW_IS_OPEN = 'Nic se nezapsalo: nový záznam má state open. Stav jde změnit jen u záznamu s entry_id.';
@@ -133,8 +133,8 @@ final readonly class NotebookTool implements TurnTool
             'state' => ['type' => 'string', 'enum' => NotebookEntry::STATES, 'description' => 'open nový nebo vrácený, done hotový, cancelled zrušený.'],
         ];
 
-        // Připomínka je nepovinná: pole času a opakování model posílá, jen když ho řemeslník řekl.
-        $required = array_values(array_diff(array_keys($properties), ['remind_at', 'repeat', 'repeat_every', 'repeat_day']));
+        // Připomínka a lidé jsou nepovinní: pole model posílá, jen když ho řemeslník řekl nebo záznam o někom je.
+        $required = array_values(array_diff(array_keys($properties), ['person_ids', 'remind_at', 'repeat', 'repeat_every', 'repeat_day']));
 
         // Nestriktní schéma jako `update_job_contact`: strict nástroje režimu řemeslník mají rozpočet nullable polí vyčerpaný.
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(['type' => 'object', 'properties' => $properties, 'required' => $required], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));

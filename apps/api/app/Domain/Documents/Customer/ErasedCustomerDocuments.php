@@ -3,6 +3,7 @@
 namespace App\Domain\Documents\Customer;
 
 use App\Domain\Documents\Document;
+use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +20,12 @@ final class ErasedCustomerDocuments
     public static function includes(Document $document): bool
     {
         return self::of(Document::query()->whereKey($document->id))->exists();
+    }
+
+    /** Jsou doklady zakázky nebo člověka `$owner` doklady vymazaného? Zakázka podle svého zákazníka. */
+    public static function ownedBy(Job|Person $owner): bool
+    {
+        return $owner instanceof Job ? JobCustomer::erased($owner->id) : $owner->erased_at !== null;
     }
 
     /**

@@ -10,10 +10,10 @@ use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Documents\Customer\CustomerDocuments;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Jobs\Job;
-use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -55,7 +55,7 @@ final class JobDocumentChoice
     public static function owner(ToolCall $call, AssistantTurn $turn, string $noJob, string $noOwner): Job|Person|ToolOutcome
     {
         $owner = self::identified($call, $turn, $noJob, $noOwner);
-        if ($owner instanceof ToolOutcome || ! self::erased($owner)) {
+        if ($owner instanceof ToolOutcome || ! ErasedCustomerDocuments::ownedBy($owner)) {
             return $owner;
         }
         $number = $call->input['document_number'] ?? null;
@@ -134,6 +134,24 @@ final class JobDocumentChoice
     }
 
     /**
+     * Vystavené doklady, se kterými volání smí pracovat ({@see issuedOf()}): u vymazaného zákazníka jen doklad, který
+     * řemeslník jmenoval číslem (#297, {@see owner()}), takže rada nástroje nevypíše čísla, zbytky ani platby jeho
+     * dalších dokladů.
+     *
+     * @return list<Document>
+     */
+    public static function reachable(Job|Person $owner, ToolCall $call, ?string $type = null): array
+    {
+        $issued = self::issuedOf($owner, $type);
+        if (! ErasedCustomerDocuments::ownedBy($owner)) {
+            return $issued;
+        }
+        $number = $call->input['document_number'] ?? null;
+
+        return array_values(array_filter($issued, fn (Document $document) => IssuedPayment::of($document)->documentNumber === $number));
+    }
+
+    /**
      * @param  Builder<Document>  $documents
      * @return list<Document>
      */
@@ -165,11 +183,6 @@ final class JobDocumentChoice
         }
 
         return null;
-    }
-
-    private static function erased(Job|Person $owner): bool
-    {
-        return $owner instanceof Job ? JobCustomer::erased($owner->id) : $owner->erased_at !== null;
     }
 
     /** Poslal model číslo dokladu? */

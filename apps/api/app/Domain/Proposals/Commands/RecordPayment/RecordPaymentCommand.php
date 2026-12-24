@@ -11,6 +11,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\ExactAmount;
@@ -37,7 +38,10 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
 {
     public const string NAME = 'record_payment';
 
-    private const string CARD = 'Zapsat platbu %s od %s k dokladu %s? %s';
+    private const string CARD = 'Zapsat platbu %s%s k dokladu %s? %s';
+
+    /** Od koho platba je, za částkou na kartě i ve zprávě o zápisu ({@see self::customer()}). */
+    public const string FROM = ' od %s';
 
     private const string REST = 'Zbude zaplatit %s.';
 
@@ -65,7 +69,10 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
         return 'zápis platby';
     }
 
-    /** „Zapsat platbu 1 000 Kč od Jan Novák, 777 123 456 k dokladu 2026000015? Zbude zaplatit 1 375 Kč.“ */
+    /**
+     * „Zapsat platbu 1 000 Kč od Jan Novák, 777 123 456 k dokladu 2026000015? Zbude zaplatit 1 375 Kč.“ U dokladu
+     * vymazaného zákazníka bez „od …“: „Zapsat platbu 1 000 Kč k dokladu 2026000015? Zbude zaplatit 1 375 Kč.“
+     */
     public function text(array $input): ?string
     {
         try {
@@ -76,13 +83,17 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
         }
         $payment = IssuedPayment::of($document);
 
-        return sprintf(self::CARD, SpokenAmount::of($amount, $payment->currency), self::customer($document), $payment->documentNumber, $rest === 0 ? self::PAID : sprintf(self::REST, SpokenAmount::of($rest, $payment->currency)));
+        return sprintf(self::CARD, SpokenAmount::of($amount, $payment->currency), self::customer($document, self::FROM), $payment->documentNumber, $rest === 0 ? self::PAID : sprintf(self::REST, SpokenAmount::of($rest, $payment->currency)));
     }
 
-    /** Zákazník dokladu, jak ho ukazují karty plateb (zápis i storno). */
-    public static function customer(Document $document): string
+    /**
+     * Zákazník dokladu, jak ho ukazují karty plateb (zápis i storno), dosazený do `$format`. U dokladu vymazaného
+     * zákazníka ({@see ErasedCustomerDocuments}, #297) nic: jeho jméno karta z dokladu neopisuje a „člověk bez jména“
+     * by nic neřekl, doklad určuje číslo.
+     */
+    public static function customer(Document $document, string $format): string
     {
-        return Person::query()->with('identifiers')->findOrFail(DocumentCustomer::of($document))->cardLabel();
+        return ErasedCustomerDocuments::includes($document) ? '' : sprintf($format, Person::query()->with('identifiers')->findOrFail(DocumentCustomer::of($document))->cardLabel());
     }
 
     public function validate(array $input, SubjectRef $subject): void

@@ -3,23 +3,35 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Context\Dossier\OpenItems\Documents\DocumentItems;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Jobs\FinishedJobItems;
 use App\Domain\Assistant\Tools\AssignDocumentToJob\AssignDocumentToJobTool;
+use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
+use App\Domain\Assistant\Tools\JobWorkBalance\JobWorkBalanceTool;
 use App\Domain\Assistant\Tools\ProposeCreditNote\ProposeCreditNoteTool;
+use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
+use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
+use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\ResendDocument\ResendDocumentTool;
+use App\Domain\Assistant\Tools\ReversePayment\ReversalTarget;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Documents\Actions\RecordManualPayment;
+use App\Domain\Documents\Document;
+use App\Domain\Drawer\Records\OfferedRecords;
 use App\Domain\Events\CueSubject;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
+use App\Domain\Jobs\Finances\JobWorkBalance;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -33,6 +45,7 @@ use Tests\Support\Conversations;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
+use Tests\Support\Documents\InvoiceReminders;
 use Tests\Support\Jobs;
 
 /*
@@ -48,6 +61,12 @@ use Tests\Support\Jobs;
  * | poslat doklad znovu | karta nevznikne, na kontakt se Bára neptá |
  * | přiřadit doklad k zakázce | rada, nic se nezmění |
  * | dokončená zakázka vymazaného ve složce | nic, ani „bez dokladu“ |
+ * | brána dohod u volání bez čísla | zákazníka dokladu zná dál (strop dohod platí pro něj) |
+ * | číslo zaplaceného dokladu, nebo `payment_id` platby na jiném dokladu | rada bez čísel, zbytků a plateb jeho dalších dokladů |
+ * | karta platby a storna | bez „od …“ a bez „člověk bez jména a kontaktu“: doklad určuje číslo |
+ * | nová faktura k jeho zakázce | nevznikne ani koncept; rada bez částek a bez výzvy uložit jméno |
+ * | `job_work_balance` u jeho zakázky | nic nespočítá a řekne, kolik dokladů v tom chybí; detail zakázky v aplikaci částky má dál |
+ * | upomínka k jeho nezaplacené faktuře | tah nad zakázkou se nespustí, složka fakturu nenese, nic nevznikne ani neodejde |
  */
 uses(CleanDatabase::class);
 
@@ -63,13 +82,15 @@ beforeEach(function () {
         BlindFake::knows($known, 'z přípravy testu; v rozhovoru ho Bára má z hledání číslem dokladu, test ten krok vynechává');
     }
     $this->asApp = Actor::tradesman($company->id, $this->scene->workerId);
+    $this->called = 0;
     $this->erase = function (): void {
         expect(CompanyActions::run($this->scene->company, new ErasePerson($this->person), actor: $this->asApp)->ok())->toBeTrue();
         Turns::drainEvents();
     };
     // Řemeslník napíše větu a Bára zavolá nástroje po sobě; vrátí výsledky [text, chyba].
     $this->say = function (string $said, array ...$calls): array {
-        $replies = array_map(fn (array $call, int $i) => Reply::withToolCall($call[0], $call[1], id: "call_erased_{$i}"), $calls, array_keys($calls));
+        // ID volání je jedinečné i přes víc tahů jednoho testu.
+        $replies = array_map(fn (array $call) => Reply::withToolCall($call[0], $call[1], id: 'call_erased_'.(++$this->called)), $calls);
         $model = FakeModel::swap([...$replies, Reply::withText('Hotovo.')]);
         Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => $said]);
         TradesmanTurns::run($this->scene);
@@ -90,7 +111,9 @@ it('bez čísla dokladu nebo s cizím číslem Bára k dokladům vymazaného nic
     [$name, $input] = $this->{$tool};
 
     expect(($this->say)('Vyřiď to u té staré zakázky.', [$name, [...$input, 'document_number' => $number]]))->toBe([[JobDocumentChoice::ERASED, true]])
-        ->and(($this->cards)())->toBe([]);
+        ->and(($this->cards)())->toBe([])
+        // Brána dohod zákazníka dokladu zná i bez čísla: strop jeho dohod platí dál.
+        ->and(JobDocumentChoice::customer(new ToolCall('call_gate', $name, json_encode([...$input, 'document_number' => $number], JSON_THROW_ON_ERROR)), Turns::first($this->scene->company)))->toBe($this->person);
 })->with(['platba' => 'payment', 'storno' => 'reversal', 'dobropis' => 'credit'])->with(['bez čísla' => [null], 'neznámé číslo' => ['2026000099']]);
 
 it('totéž přes person_id vymazaného', function () {
@@ -111,7 +134,8 @@ it('řemeslník řekne číslo: Bára doklad najde, navrhne platbu a jméno vyma
         ->and($error)->toBeFalse()
         ->and($paid)->toContain('k dokladu 2026000001')->not->toContain('Novák')
         ->and($cards)->toHaveCount(1)
-        ->and($cards[0])->toContain(RecordPaymentCommand::NAME)->toContain($this->invoice)->not->toContain('Nov');
+        ->and($cards[0])->toContain(RecordPaymentCommand::NAME)->toContain($this->invoice)->not->toContain('Nov')
+        ->and(json_decode($cards[0], true)['text'] ?? null)->toBe('Zapsat platbu 15 130 Kč k dokladu 2026000001? Doklad tím bude uhrazený.');
 });
 
 it('storno platby s číslem dokladu vymazaného: karta storna', function () {
@@ -121,8 +145,11 @@ it('storno platby s číslem dokladu vymazaného: karta storna', function () {
     [[, $error]] = ($this->say)('Platba k 2026000001 nepřišla.', [$this->reversal[0], [...$this->reversal[1], 'document_number' => '2026000001']]);
     $cards = ($this->cards)();
 
+    $paidOn = CompanyContext::run($this->scene->company->id, fn () => CarbonImmutable::parse((string) DB::table('payments')->value('paid_on'))->format('j. n. Y'));
+
     expect($error)->toBeFalse()->and($cards)->toHaveCount(1)
-        ->and($cards[0])->toContain(ReversePaymentCommand::NAME)->not->toContain('Nov');
+        ->and($cards[0])->toContain(ReversePaymentCommand::NAME)->not->toContain('Nov')
+        ->and(json_decode($cards[0], true)['text'] ?? null)->toBe("Stornovat platbu 1 000 Kč zaplacenou {$paidOn} (doklad 2026000001)? Doklad bude znovu k úhradě.");
 });
 
 it('doklad vymazaného znovu poslat nejde a na kontakt se Bára neptá', function () {
@@ -150,4 +177,59 @@ it('dokončená zakázka vymazaného ve složce není, ani jako zakázka bez dok
     ($this->erase)();
 
     expect($finished())->toBeNull();
+});
+
+it('po zadání čísla Bára nevypíše další doklady ani platby téhož vymazaného', function () {
+    $company = $this->scene->company;
+    $second = DocumentDrafts::create($company, job: $this->job);
+    GoldenDocuments::issue($company, $second, CreditNotes::INVOICE);
+    expect(CompanyActions::run($company, new RecordManualPayment($this->invoice, null), actor: $this->asApp)->ok())->toBeTrue();
+    $other = CompanyActions::string(CompanyActions::run($company, new RecordManualPayment($second, 100000), actor: $this->asApp)->data['payment_id'] ?? null, 'Platba se nezapsala.');
+    BlindFake::knows($other, 'platba z přípravy testu; Bára ji má z dřívějšího výpisu plateb');
+    ($this->erase)();
+
+    [[$paid, $paidError], [$reversed, $reversedError]] = ($this->say)('Faktura 2026000001 je zaplacená a ta druhá platba nepřišla.',
+        [$this->payment[0], [...$this->payment[1], 'document_number' => '2026000001']],
+        [$this->reversal[0], [...$this->reversal[1], 'document_number' => '2026000001', 'payment_id' => $other]]);
+
+    expect([$paid, $paidError])->toBe([PaymentTarget::PAID, true])
+        ->and($reversedError)->toBeTrue()
+        ->and($reversed)->toStartWith(ReversalTarget::NOT_REVERSED)->toContain('2026000001')->not->toContain('2026000002')
+        ->and(($this->cards)())->toBe([]);
+});
+
+it('novou fakturu k zakázce vymazaného Bára nezaloží, neříká vyfakturovanou částku a neradí uložit jméno', function () {
+    ($this->erase)();
+    $lines = [['name' => 'Práce', 'quantity' => '2', 'unit' => 'hour', 'unit_price' => 650, 'price_list_item_id' => null, 'vat_code' => null]];
+    $input = ['invoice_id' => null, 'version' => null, 'job_id' => $this->job, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null];
+
+    expect(($this->say)('Vyfakturuj mu ještě dvě hodiny.', [ProposeInvoiceTool::NAME, $input]))->toBe([[InvoiceJob::ERASED, true]])
+        ->and(InvoiceJob::ERASED)->not->toContain('Kč')->not->toContain('name_person')
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('documents')->where('state', Document::DRAFT)->count()))->toBe(0)
+        ->and(($this->cards)())->toBe([]);
+});
+
+it('zůstatek zakázky vymazaného Bára nespočítá a řekne, kolik dokladů v něm chybí; detail v aplikaci částky má dál', function () {
+    $ask = fn (): array => ($this->say)('Kolik mi u té zakázky zbývá na práci?', [JobWorkBalanceTool::NAME, ['job_id' => $this->job]]);
+    [[$before, $beforeError]] = $ask();
+    ($this->erase)();
+
+    expect($beforeError)->toBeFalse()->and($before)->toContain('15 130 Kč')
+        ->and($ask())->toBe([[JobWorkBalanceTool::ERASED.sprintf(OfferedRecords::HIDDEN, 1), true]])
+        ->and(CompanyContext::run($this->scene->company->id, fn () => JobWorkBalance::of($this->asApp, $this->job)->spoken()['invoiced']))->toBe('15 130 Kč');
+});
+
+it('upomínka k faktuře vymazaného nevznikne: tah nad jeho zakázkou se nespustí a složka fakturu nenese', function () {
+    $company = $this->scene->company;
+    $closed = fn (): bool => CompanyContext::run($company->id, fn () => app(JobTurnSubject::class)->closedWithoutOpenDocuments($this->job));
+    $open = fn (): array => array_column(Dossiers::of($company, CueSubject::JOB, $this->job, Appointments::at('2026-12-20 10:00'))['open_items'][DocumentItems::NAME] ?? [], 'document_id');
+    expect($closed())->toBeFalse()->and($open())->toBe([$this->invoice]);
+
+    ($this->erase)();
+    InvoiceReminders::thought($company, $this->job, $this->invoice);
+    Turns::drainEvents();
+
+    expect($closed())->toBeTrue()->and($open())->toBe([])
+        ->and(($this->cards)())->toBe([])
+        ->and(CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('direction', 'outbound')->count()))->toBe(0);
 });

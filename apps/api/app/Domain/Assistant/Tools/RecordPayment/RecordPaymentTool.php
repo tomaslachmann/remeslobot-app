@@ -55,7 +55,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
     private const string ALREADY_RECORDED = 'Tahle platba je z téže zprávy už zapsaná a řemeslník o ní zprávu má, nic dalšího se nezapsalo. %s';
 
     /** Zpráva řemeslníkovi u zápisu s povolením oblasti, složená z výsledku akce. */
-    private const string NOTICE = 'Platba %s od %s k dokladu %s je zapsaná bez ptaní (oblast peníze je povolená). %s';
+    private const string NOTICE = 'Platba %s%s k dokladu %s je zapsaná bez ptaní (oblast peníze je povolená). %s';
 
     public function __construct(private RecordPaymentCommand $command) {}
 
@@ -173,7 +173,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
             $issued = IssuedPayment::of($document);
             $amount = DB::table('payments')->where('id', $data['payment_id'] ?? null)->value('amount');
 
-            return sprintf(self::NOTICE, SpokenAmount::of(is_numeric($amount) ? (int) $amount : 0, $issued->currency), RecordPaymentCommand::customer($document), $issued->documentNumber, $rest);
+            return sprintf(self::NOTICE, SpokenAmount::of(is_numeric($amount) ? (int) $amount : 0, $issued->currency), RecordPaymentCommand::customer($document, RecordPaymentCommand::FROM), $issued->documentNumber, $rest);
         });
     }
 }

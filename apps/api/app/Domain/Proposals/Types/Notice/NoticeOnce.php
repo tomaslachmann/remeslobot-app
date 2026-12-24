@@ -6,6 +6,8 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\ConsumerActions;
 use App\Domain\Proposals\Actions\RaiseProposal;
+use App\Domain\Proposals\Subjects\Job\JobSubject;
+use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\TradesmanNotices;
 use Closure;
 
@@ -33,5 +35,16 @@ final readonly class NoticeOnce implements TradesmanNotices
 
         // Jméno v textu návrhu i ve vstupu `RaiseProposal` smaže výmaz člověka (`ProposalsErasureStep`, ADR 0040).
         $this->consumerActions->run($actor, new RaiseProposal(NoticeType::NAME, $subjectType, $subjectId, ['text' => $body], $key), $key);
+    }
+
+    public function forJobOrRoom(?string $jobId, ?string $roomId, string $text, string $key): ?RaiseProposal
+    {
+        $subject = match (true) {
+            $jobId !== null => [JobSubject::NAME, $jobId],
+            $roomId !== null => [RoomSubject::NAME, $roomId],
+            default => null,
+        };
+
+        return $subject === null ? null : new RaiseProposal(NoticeType::NAME, $subject[0], $subject[1], ['text' => $text], $key);
     }
 }

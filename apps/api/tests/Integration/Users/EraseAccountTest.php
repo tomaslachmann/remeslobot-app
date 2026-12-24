@@ -124,10 +124,12 @@ beforeEach(function () {
         $protocol = CompanyActions::run($company, new DraftHandoverProtocol($job, new HandoverContent('Obklad koupelny.', null)), actor: $tradesman)->data['protocol_id'];
         $signature = ($this->store)($company, $job, 'job', HandoverSignatureRetention::NAME, 'podpis');
         expect(CompanyActions::run($company, new SignHandoverProtocol($protocol, 1, $signature), actor: $tradesman)->ok())->toBeTrue();
-        // Podepsaný dokument s PDF: smazat ho smí jen výmaz účtu (podpis zapíše až #2289, zámek tu nastaví SQL).
+        // Podepsaný dokument s PDF a Wordem: smazat ho smí jen výmaz účtu (podpis zapíše až #2289, zámek tu nastaví SQL).
         $paper = (string) CompanyActions::run($company, new CreatePaper($job, null, 'Záruční list', [['type' => 'paragraph', 'slots' => ['text' => 'Záruka 24 měsíců.']]], ['customer']), actor: $tradesman)->data['paper_id'];
         $pdf = ($this->store)($company, $paper, PaperSubject::NAME, PaperPdfRetention::NAME, 'dokument');
         expect(CompanyActions::run($company, new RecordPaperRender($paper, 1, $pdf, hash('sha256', FileFixtures::png('dokument')), str_repeat('a', 64), 'fake'), actor: Actor::system($company->id))->ok())->toBeTrue();
+        $word = ($this->store)($company, $paper, PaperSubject::NAME, PaperPdfRetention::NAME, 'word');
+        expect(CompanyActions::run($company, new RecordPaperRender($paper, 1, $word, hash('sha256', FileFixtures::png('word')), str_repeat('a', 64), 'fake', 'docx'), actor: Actor::system($company->id))->ok())->toBeTrue();
         CompanyActions::run($company, new RunStatement('update papers set locked_at = now() where id = ?', [$paper]));
         Rooms::sms($company, '+420777000111');
         ($this->store)($company, $customer, 'person', 'communication', 'fotka');
@@ -333,6 +335,8 @@ it('po obnově ze zálohy se výmaz účtu ohlásí a zopakuje i s firmou, i kdy
     $this->artisan('erasures:copy')->assertSuccessful();
     expect(config('files.root')."/erasure-ledger/accounts/{$this->userId}.json")->toBeFile();
     DatabaseBackup::restore();
+    // Záloha mezi výmazem a odesláním by vrátila i čekající poslední e-mail; opakování ho zahodí.
+    $this->owner->table('account_erasure_follow_ups')->insert(['account_id' => $this->userId, 'kind' => 'last_email', 'payload' => 'ucet@example.com', 'erased_at' => now(), 'next_attempt_at' => now()]);
     File::ensureDirectoryExists(config('files.root')."/{$this->company->id}");
     Log::spy();
 

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals;
 
+use App\Domain\Proposals\Actions\RaiseProposal;
 use Closure;
 
 /**
@@ -17,4 +18,10 @@ interface TradesmanNotices
      * @param  Closure(): ?string  $text
      */
     public function raise(string $companyId, string $subjectType, string $subjectId, string $key, Closure $text): void;
+
+    /**
+     * Zpráva k věci, která patří zakázce, nebo jen člověku: u zakázky, bez ní v jeho místnosti (#1885). Vrátí ji
+     * nezaloženou; `null`, když věc nemá zakázku a člověk místnost, pak ji není kam dát.
+     */
+    public function forJobOrRoom(?string $jobId, ?string $roomId, string $text, string $key): ?RaiseProposal;
 }

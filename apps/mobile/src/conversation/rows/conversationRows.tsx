@@ -1,26 +1,19 @@
-import type { ReactElement, Ref } from 'react';
-import { Bubble } from '@/ui/conversation/bubble/Bubble';
-import { Widget } from '@/ui/conversation/widget/Widget';
 import type { ConversationBlock } from '@/conversation/blocks/blockModule';
 import { blockTexts } from '@/conversation/blocks/blockTexts';
-import { BlockView, isKnownBlock } from '@/conversation/blocks/conversationBlocks';
-import type { DetailRequest } from '@/calendar/detail/detailModule';
-import type { DrawerSectionName } from '@/drawer/sections/drawerSection';
+import { isKnownBlock } from '@/conversation/blocks/conversationBlocks';
 import type { ConversationDay, ConversationEntry } from '@/conversation/conversationSource';
-import { isKnownProposal, ProposalCard, type CardAnchor, type CardLinks, type CardReplyAttachment, type RoomOpening } from '@/conversation/proposals/conversationProposals';
+import { isKnownProposal } from '@/conversation/proposals/conversationProposals';
 import type { OpenProposal } from '@/conversation/proposals/proposalModule';
 import { issuedDocumentRow, issuedDocumentsOf, type IssuedDocumentRow } from '@/conversation/proposals/issued/issuedDocuments';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { supersededTraces, type SupersededTraceRow } from '@/conversation/proposals/superseded/supersededTraces';
 import type { ProposalCards } from '@/conversation/proposals/useProposals';
-import type { QuickReplyActions } from '@/conversation/quickReplies/QuickReplies';
 import { quickRepliesPlacement } from '@/conversation/quickReplies/quickRepliesPlacement';
 import type { Draft } from '@/conversation/stream/streamHandlers';
 import type { ThinkingStageRow, ThinkingTraceRow } from '@/conversation/thinking/placeThinking';
-import { ThinkingNow, ThinkingTook } from '@/conversation/thinking/AssistantThinking';
-import type { ReaderGender } from '@/session/useReaderGender';
 import { defaultAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
-import { AssistantRow } from './assistant/AssistantRow';
+import { rowsOfKind, type KindRow } from './kinds/entryKinds';
+import { onePlaceInARow } from './kinds/erased/erasedEntry';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
 import { sentencesBeforeBlocks } from './sentencesBeforeBlocks';
@@ -60,7 +53,7 @@ export type ProposalRow = RowBase & { readonly view: 'proposal'; readonly propos
 /** Karta pod větou svého tahu: nová počká, až Bára větu dořekne (`heldCards`). */
 export type CardRow = BlockRow | ProposalRow;
 
-export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | CardRow | ThinkingStageRow | ThinkingTraceRow | SupersededTraceRow | IssuedDocumentRow;
+export type ConversationRow = (RowBase & { readonly view: ConversationEntry['author'] }) | CardRow | ThinkingStageRow | ThinkingTraceRow | SupersededTraceRow | IssuedDocumentRow | KindRow;
 
 /** Řádky, které stojí pod větou svého tahu, i když se ta teprve píše. */
 const belowItsSentence: ReadonlySet<ConversationRow['view']> = new Set(['block', 'proposal']);
@@ -74,88 +67,8 @@ export const shownProposals = (rows: readonly ConversationRow[]): readonly OpenP
 export const waitingCards = (rows: readonly ConversationRow[], stateOf: ProposalCards['stateOf']): readonly ProposalRow[] =>
   rows.filter((row): row is ProposalRow => row.view === 'proposal' && !row.proposal.informs_only && stateOf(row.proposal.id).outcome === null);
 
-/** Co řádek potřebuje od obrazovky. `anchorCard`: odkaz na kartu, ať na ni přejde čtečka z připnutí. */
-export type RowActions = {
-  readonly onSpoken: (key: string, text: string) => void;
-  readonly proposals: ProposalCards;
-  readonly openRoom: (roomId: string, opening?: RoomOpening) => void;
-  /** Přihrádka šuplíku, kam vede blok (shrnutí toho, co se Bára naučila → Dohody). */
-  readonly openSection: (name: DrawerSectionName) => void;
-  /** Detail člověka v šuplíku, kam vede blok (návštěvy → zákazník). */
-  readonly openPerson: (personId: string) => void;
-  /** Odkaz pod kartou předávacího protokolu (#280). */
-  readonly protocolLink: (protocolId: string) => ReactElement;
-  /** Tlačítko PDF pod kartou dokumentu (#2286). */
-  readonly paperPdf: (paperId: string, title: string) => ReactElement;
-  /** Detail termínu nebo volného okna, kam vede klepnutí na kalendář v bloku (#606). */
-  readonly openDetail: (request: DetailRequest) => void;
-  readonly anchorCard: (key: string) => Ref<CardAnchor>;
-  /** Rod toho, kdo rozhovor čte: karty návrhů mluví o něm v jeho rodě (#992). */
-  readonly reader: ReaderGender;
-  /** Připojení karty návrhu k odpovědi z lišty (7j): co napíšeš, patří jí. */
-  readonly replyAttachment: (proposal: OpenProposal) => CardReplyAttachment;
-  /** Karty v rozhovoru, na které jiná karta odkazuje (#1726): předání po neúspěšném tahu na karty, které tah založil. */
-  readonly cardLinks: CardLinks;
-  /** Rychlé odpovědi pod větou Báry (#1817): `pending` je odpověď, která právě odchází (nabídka je skrytá). */
-  readonly quickReplies: QuickReplyActions;
-  /** „Otevřít PDF“ dokladu, který karta vystavila (#1508); `null`, když žádný nevystavila. */
-  readonly issuedPdf: (proposalId: string) => ReactElement | null;
-  /** Jméno k číslu na kartě z kontaktů telefonu (#238). */
-  readonly contactName: (phone: string) => ReactElement;
-};
-
 /** Klíč řádku karty návrhu: podle něj řádek najde posun i odkaz z jiné karty. */
 export const proposalRowKey = (proposalId: string) => `proposal-${proposalId}`;
-
-type RowView<View extends ConversationRow['view']> = (row: Extract<ConversationRow, { view: View }>, speaking: boolean, actions: RowActions) => ReactElement;
-
-/** Jak vypadá řádek podle pohledu. Nový pohled je nový záznam tady, seznam se podle něj nevětví. */
-const rowViews: { readonly [View in ConversationRow['view']]: RowView<View> } = {
-  tradesman: ({ text }) => <Bubble kind="toAssistant" text={text} />,
-  assistant: ({ key, text, complete, quickReplies }, speaking, { onSpoken, quickReplies: actions }) => (
-    <AssistantRow
-      text={text}
-      complete={complete}
-      speaking={speaking}
-      onDone={() => onSpoken(key, text)}
-      quickReplies={quickReplies && { replies: quickReplies, ...actions }}
-    />
-  ),
-  thinkingStage: ({ thought, words }) => <ThinkingNow thought={thought} words={words} />,
-  thinkingTrace: ({ thought, fresh }) => <ThinkingTook thought={thought} arriving={fresh} />,
-  block: ({ block, today, fresh }, _speaking, { openSection, openPerson, protocolLink, paperPdf, openDetail, quickReplies }) => (
-    <BlockView block={block} today={today} openSection={openSection} openPerson={openPerson} protocolLink={protocolLink} paperPdf={paperPdf} openDetail={openDetail} sendText={quickReplies.onReply} busy={quickReplies.busy} arriving={fresh} />
-  ),
-  proposal: ({ key, proposal, fresh }, _speaking, { proposals, openRoom, anchorCard, reader, replyAttachment, cardLinks, issuedPdf, contactName }) => (
-    <ProposalCard
-      proposal={proposal}
-      state={proposals.stateOf(proposal.id)}
-      arriving={fresh}
-      onChoose={proposals.choose}
-      onReviseLines={proposals.revise}
-      onOpenRoom={openRoom}
-      anchor={anchorCard(key)}
-      reader={reader}
-      reply={replyAttachment(proposal)}
-      cardLinks={cardLinks}
-      issuedPdf={issuedPdf(proposal.id)}
-      contactName={contactName}
-    />
-  ),
-  supersededTrace: () => <Widget kind="trace" content={{ text: proposalTexts.replaced }} />,
-  issuedDocument: ({ proposalId }, _speaking, { issuedPdf }) => issuedPdf(proposalId) ?? <></>,
-};
-
-/** Řádek pohledem z registru `rowViews`. */
-export function renderRow<View extends ConversationRow['view']>(
-  row: Extract<ConversationRow, { view: View }>,
-  speaking: boolean,
-  actions: RowActions,
-): ReactElement {
-  const view: RowView<View> = rowViews[row.view];
-
-  return view(row, speaking, actions);
-}
 
 /**
  * Stránky dnů od nejstaršího po dnešek: věta o změnách nad dneškem, pak záznamy s textem, bloky
@@ -241,7 +154,9 @@ export function conversationRows(
     complete: true,
     final: true,
   });
-  const entryRows = (entry: ConversationEntry, today: boolean): ConversationRow[] => {
+  const entryRows = (entry: ConversationEntry, today: boolean): readonly ConversationRow[] => {
+    const ownRows = rowsOfKind(entry);
+    if (ownRows) return ownRows;
     if (entry.text !== null) return [rowOf(entry, entry.text, today)];
     const proposal = entry.proposal_id === null ? undefined : shown.get(entry.proposal_id);
     if (proposal && today) {
@@ -294,5 +209,5 @@ export function conversationRows(
     : timeline;
   const newest = rows.findLastIndex((row) => row.arriving);
 
-  return rows.map((row, index) => (row.arriving && index !== newest ? { ...row, arriving: false } : row));
+  return onePlaceInARow(rows.map((row, index) => (row.arriving && index !== newest ? { ...row, arriving: false } : row)));
 }

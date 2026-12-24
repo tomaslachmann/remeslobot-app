@@ -1,0 +1,87 @@
+import type { TestInstance } from 'test-renderer';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { blockSamples } from '@/conversation/blocks/stories/blockSamples';
+import { entry, open, page, settle } from '@/testSupport/conversationScreen';
+import { resetNativeSystem } from '@/testSupport/nativeMock';
+import { buttonNamed, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import type { ConversationEntry } from './conversationSource';
+
+vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
+vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
+vi.mock('react-native-safe-area-context', async () => (await import('@/testSupport/nativeMock')).safeAreaMock);
+vi.mock('expo-router', async () => (await import('@/testSupport/nativeMock')).routerMock);
+vi.mock('@/ui/icon/Icon', async () => (await import('@/testSupport/nativeMock')).iconMock);
+vi.mock('@/services/ServicesContext', async () => (await import('@/testSupport/servicesMock')).servicesContextMock);
+
+beforeEach(() => resetNativeSystem());
+afterEach(unmountAll);
+
+const ERASED = 'Smazáno s údaji zákazníka.';
+const NAME = 'Vymazaná Testová';
+
+const erased = (seq: number, turn: string | null = null): ConversationEntry => ({ ...entry(seq, 'assistant', null, turn), kind: 'erased' });
+
+const world = (entries: ConversationEntry[]) =>
+  open((request) => ({ status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page(entries, { changes: null }) }));
+
+/** Smazaná místa, jak je přečte čtečka: jeden celek s popiskem. Seznam je do dojetí skrytý celý, proto se jeho skrytí nepočítá. */
+const places = (screen: TestInstance) => screen.queryAll((node) => node.props.accessible === true && node.props.accessibilityLabel === ERASED);
+
+it('smazané místo se ukáže větou, kterou čtečka přečte, a nejde na ně ťuknout', async () => {
+  const { screen } = await world([entry(1, 'tradesman', 'Co mám zítra?'), erased(2, 'turn-1')]);
+
+  expect(textsOf(screen)).toContain(ERASED);
+  expect(places(screen)).toHaveLength(1);
+  expect(buttonNamed(screen, ERASED)).toBeUndefined();
+});
+
+it('z původního záznamu se neukáže nic, ani kdyby ho server poslal s obsahem', async () => {
+  const { screen } = await world([{ ...erased(1, 'turn-1'), text: `${NAME} chce pátek.`, block: blockSamples.visits, quick_replies: [`Zavolej: ${NAME}`], proposal_id: 'p-1' }]);
+
+  expect(textsOf(screen).join(' ')).not.toContain(NAME);
+  expect(screen.queryAll((node) => String(node.props.accessibilityLabel ?? '').includes(NAME))).toHaveLength(0);
+  expect(places(screen)).toHaveLength(1);
+});
+
+it('místa hned za sebou jsou jedno, místa oddělená jinou zprávou zůstanou dvě', async () => {
+  const { screen } = await world([erased(1), erased(2, 'turn-1'), erased(3, 'turn-1'), entry(4, 'tradesman', 'A co pondělí?'), erased(5, 'turn-2')]);
+
+  expect(places(screen)).toHaveLength(2);
+});
+
+it('po vyřízení karty se rozhovor načte znovu a smazaný starší text z obrazovky zmizí', async () => {
+  const card = {
+    id: 'q1',
+    type: 'question',
+    status: 'pending',
+    payload: { kind: 'text', text: 'Vymazat zákazníka?' },
+    answer_options: [{ option: 'Ano' }],
+    free_text_field: 'text',
+    requires_signature: false,
+    created_at: '2026-11-06T09:05:00Z',
+    room_id: null,
+    turn_id: null,
+    appointments: [],
+  };
+  let answered = false;
+  const { screen } = await open(
+    (request) => {
+      if (request.method === 'POST') {
+        answered = true;
+
+        return { status: 200, body: {} };
+      }
+      const entries = [answered ? erased(1, 'turn-1') : entry(1, 'assistant', `${NAME} chce pátek.`, 'turn-1')];
+
+      return { status: 200, body: request.path.endsWith('/entries') ? { entries: [] } : page(entries, { changes: null }) };
+    },
+    () => ({ status: 200, body: { proposals: answered ? [] : [card] } }),
+  );
+  expect(places(screen)).toHaveLength(0);
+
+  await tap(buttonNamed(screen, 'Ano'));
+  await settle();
+
+  expect(places(screen)).toHaveLength(1);
+  expect(textsOf(screen).join(' ')).not.toContain(NAME);
+});

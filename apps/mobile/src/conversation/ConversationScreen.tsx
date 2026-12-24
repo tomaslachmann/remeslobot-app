@@ -41,7 +41,8 @@ import { useSignatureConfirmation } from './proposals/signature/useSignatureConf
 import { useSignaturePrompt, useSignatureSignals } from './proposals/signature/useSignaturePrompt';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
-import { conversationRows, proposalRowKey, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
+import { conversationRows, proposalRowKey, shownProposals, type ConversationRow } from './rows/conversationRows';
+import { renderRow } from './rows/renderRow';
 import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { useQuickReplies } from './quickReplies/useQuickReplies';
@@ -87,7 +88,7 @@ function Conversation({ userId, companyId }: Props) {
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const reader = useReaderGender();
-  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, reader);
+  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, refreshToday, reader);
   // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
   const reply = useCardReply(proposals, cards);
   // Schválení s podpisem zařízení nejdřív otevře potvrzovací list (#1784).

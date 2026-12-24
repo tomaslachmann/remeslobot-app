@@ -152,7 +152,9 @@ final readonly class ClaimCheck
 
         $output = $answer->outputObject();
 
-        return new CheckVerdict(self::parsed($output), self::answers($output, array_keys($questions)));
+        $found = self::found($output);
+
+        return new CheckVerdict(array_map(self::finding(...), $found), self::answers($output, array_keys($questions)), array_values(array_filter(array_map(self::quote(...), $found), fn (string $quote) => $quote !== '')));
     }
 
     /**
@@ -218,21 +220,17 @@ final readonly class ClaimCheck
     }
 
     /**
-     * Nálezy jako věty pro model, který text napsal: posouzená místa s `is_finding = true`. Odpověď bez seznamu
-     * posouzených míst text nepustí a místo bez rozhodnutí nebo mimo tvar je nález (fail-closed).
+     * Místa s nálezem: posouzená místa s `is_finding = true`. Odpověď bez seznamu posouzených míst text nepustí a místo
+     * bez rozhodnutí nebo mimo tvar je nález (fail-closed).
      *
      * @param  array<string, mixed>  $answer
-     * @return list<string>
+     * @return list<mixed>
      */
-    private static function parsed(array $answer): array
+    private static function found(array $answer): array
     {
         $checked = $answer['checked'] ?? null;
-        if (! is_array($checked)) {
-            return [self::UNSPECIFIED];
-        }
-        $findings = array_filter($checked, fn (mixed $place) => ! is_array($place) || ($place['is_finding'] ?? true) !== false);
 
-        return array_values(array_map(self::finding(...), $findings));
+        return is_array($checked) ? array_values(array_filter($checked, fn (mixed $place) => ! is_array($place) || ($place['is_finding'] ?? true) !== false)) : [null];
     }
 
     /**
@@ -252,9 +250,16 @@ final readonly class ClaimCheck
         return $answers;
     }
 
+    /** Citace místa s nálezem, nebo prázdný řetězec, když ji kontrola nenapsala. */
+    private static function quote(mixed $finding): string
+    {
+        return is_array($finding) && is_string($finding['quote'] ?? null) ? $finding['quote'] : '';
+    }
+
+    /** Nález jako věta pro model, který text napsal: citace a důvod. */
     private static function finding(mixed $finding): string
     {
-        $quote = is_array($finding) && is_string($finding['quote'] ?? null) ? $finding['quote'] : '';
+        $quote = self::quote($finding);
         $reason = is_array($finding) && is_string($finding['reason'] ?? null) ? $finding['reason'] : '';
 
         $parts = array_filter([$quote === '' ? '' : "„{$quote}“", $reason], fn (string $part) => $part !== '');

@@ -39,7 +39,8 @@ use LogicException;
  * čte {@see TradesmanStops}, zákazy {@see CustomerBans}. Diktuje-li z místnosti zákazníka, smí `room_id` mířit jen do ní ({@see DictationRoom}, #1212).
  *
  * Co mu Bára předává z jeho slov (cenu, termín, co slíbil), porovná kontrola tvrzení s jeho zprávami z tohoto rozhovoru,
- * které jí server dá jako podklad `tradesman_said` ({@see TradesmanSaid}); co v nich není, neodejde.
+ * které jí server dá jako podklad `tradesman_said` ({@see TradesmanSaid}); co v nich není, samo neodejde: znění s nálezem
+ * čeká na jeho ano ({@see InstructedMessageChannel::fallback()}, #2311).
  *
  * Tah zprávou nekončí: nejvýš jedna zpráva témuž zákazníkovi za tah, pak Bára řemeslníkovi řekne, co napsala; oznámení
  * navíc nevzniká. Když dohoda o zprávách říká „zeptej se“ (nebo žádná není) a když zpráva z vlastní iniciativy narazí na
@@ -55,18 +56,17 @@ final readonly class TradesmanWriting implements CustomerWriting
      * „sama“ (zakladatel 21. 12. 2026: „Karta se zněním (Doporučeno)“, výslovné přání jen zpřísní dohodu). Že to chce, pozná
      * model z jeho věty (ADR 0041); pole nic nepovolí, jen pošle zprávu ke schválení ({@see needsApproval()}).
      *
-     * Stejně se Bára ptá sama, jestli zprávu poslat (#2311): nabídka zprávy je čekající krok s přesným zněním (ADR 0049)
-     * a jeho „Ano.“ ho schválí větou jako každou kartu (`answer_card`). Jestli zprávu chtěl, pak kontrola z textu soudit
-     * nemusí: schválil právě tohle znění. Otázka jen v odpovědi Báry stav nemá a „Ano.“ na ni zůstává na úsudku kontroly
-     * ({@see InstructedMessageChannel::INSTRUCTED}).
+     * Totéž platí pro „co bys mu napsala?“ (#2311): znění je čekající krok (ADR 0049) a jeho „Ano.“ ho schválí větou jako
+     * každou kartu (`answer_card`), bez další kontroly. Že se Bára ptá sama od sebe, pole neřeší (živá zkouška: 0 ze 7);
+     * zprávu po jeho „Ano.“ na otázku jen v odpovědi posoudí kontrola a s nálezem čeká na jeho ano ({@see InstructedMessageChannel::fallback()}).
      */
     public const string SHOW_FIRST = 'show_first';
 
     /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
-    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Cenu, termín nebo slib ber z toho, co ti v tomhle rozhovoru sám napsal, i v dřívější zprávě: kontrola zprávu s jeho slovy porovná a co v nich není, neodejde. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Zpráva nemusí odejít hned a zákazník ji může číst jiný den, než kdy vznikla, proto den ve zprávě piš dnem v týdnu nebo datem (stačí jedno z nich), ne jen slovem „dnes“ nebo „zítra“. Den i hodinu napiš slovy: místo {time:1} tenhle nástroj nemá a kód by ho nevyplnil. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. Když má zpráva počkat na jeho ano, protože chce znění vidět, než odejde („ukaž mi to nejdřív“, „co bys mu napsala?“), nebo se ho sama chceš zeptat, jestli ji poslat, dej show_first: true a ptej se až nad připravenou zprávou: otázka jen v odpovědi žádnou zprávu nepřipraví, takže jeho ano na ni nemá co poslat. Výsledek ti řekne, jestli zpráva odešla, nebo čeká na jeho ano. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
+    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Cenu, termín nebo slib ber z toho, co ti v tomhle rozhovoru sám napsal, i v dřívější zprávě: kontrola zprávu s jeho slovy porovná a co v nich není, neodejde. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Zpráva nemusí odejít hned a zákazník ji může číst jiný den, než kdy vznikla, proto den ve zprávě piš dnem v týdnu nebo datem (stačí jedno z nich), ne jen slovem „dnes“ nebo „zítra“. Den i hodinu napiš slovy: místo {time:1} tenhle nástroj nemá a kód by ho nevyplnil. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. Když chce znění vidět, než odejde („ukaž mi to nejdřív“, „co bys mu napsala?“), dej show_first: true; výsledek ti řekne, jestli zpráva odešla, nebo čeká na jeho ano. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
 
     /** TODO(#746): nový text pro model bez evalu. */
-    public const string SHOW_FIRST_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. true, když má zpráva počkat na jeho ano: chce znění vidět, než odejde („ukaž mi to nejdřív“, „co bys mu napsala?“), nebo se ho sama chceš zeptat, jestli ji poslat. Zpráva se připraví s tímhle zněním, nic neodejde a pošle ji až jeho ano, i když ji dohoda dovoluje poslat hned. Jinak vynech.';
+    public const string SHOW_FIRST_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. true, když řemeslník chce znění vidět, než odejde („ukaž mi to nejdřív“, „co bys mu napsala?“): zpráva pak počká na jeho ano, i když ji dohoda dovoluje poslat hned. Jinak vynech.';
 
     /** Volání míří jinam než do místnosti, ze které řemeslník píše ({@see DictationRoom}). TODO(#746): text pro model bez evalu. */
     public const string ELSEWHERE = 'Nic neodešlo: room_id neodpovídá místnosti, ze které ti řemeslník píše. Pošli room_id z jeho zprávy; jinému člověku napiš přes person_id nebo jeho jméno.';

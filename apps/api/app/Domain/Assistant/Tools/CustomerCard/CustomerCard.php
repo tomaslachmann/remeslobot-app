@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\CustomerCard;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
@@ -66,6 +67,19 @@ final readonly class CustomerCard
     /** Věta karty: komu to půjde a jestli to takhle může odejít; ženský, mužský tvar. */
     private const array CARD = ['Komu: %s. Napsala bych takhle. Můžu to poslat?', 'Komu: %s. Napsal bych takhle. Můžu to poslat?'];
 
+    /**
+     * Věta karty se zněním, ve kterém kontrola našla údaj bez opory (#2311; zakladatel 24. 12. 2026: „Ano, nález ukázat na
+     * kartě (Doporučeno)“): druhé `%s` jsou místa zprávy, která kontrola označila, doslova a v uvozovkách. Důvody kontroly
+     * na kartě nejsou: psala je pro model.
+     */
+    private const array CARD_MARKED = ['Komu: %s. Napsala bych takhle, jen tohle si nemám podle čeho ověřit: %s. Můžu to i tak poslat?', 'Komu: %s. Napsal bych takhle, jen tohle si nemám podle čeho ověřit: %s. Můžu to i tak poslat?'];
+
+    /** Totéž, když kontrola žádné místo neoznačila doslova ze zprávy. */
+    private const array CARD_UNSURE = ['Komu: %s. Napsala bych takhle, jen si v tom nemám všechno podle čeho ověřit. Můžu to i tak poslat?', 'Komu: %s. Napsal bych takhle, jen si v tom nemám všechno podle čeho ověřit. Můžu to i tak poslat?'];
+
+    /** Co kontrola ve znění našla, za výsledkem pro model (že čeká na jeho ano, připojí jádro tahu): `%s` jsou nálezy kontroly s důvody. TODO(#746): text pro model bez evalu. */
+    public const string UNSUPPORTED = ' Tohle v ní nemá oporu: %s. Řekni mu, co si nemáš podle čeho ověřit.';
+
     /** Člověk bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
 
@@ -73,16 +87,23 @@ final readonly class CustomerCard
 
     /**
      * Věta karty firmy `$companyId`: příjemce z částí `$recipient` (jméno, kontakt; chybějící vynechá, bez žádné
-     * „zákazník“) a za ním `$via`, kudy zpráva půjde, když ji někdo určil.
+     * „zákazník“) a za ním `$via`, kudy zpráva půjde, když ji někdo určil. Znění s nálezem kontroly (`$marked` není `null`)
+     * věta řekne i s označenými místy; bez nich jen to, že ve zprávě něco ověřit nejde.
      *
      * @param  list<string|null>  $recipient
+     * @param  list<string>|null  $marked  místa zprávy, která kontrola označila; `null` = znění kontrolou prošlo
      */
-    public function sentence(string $companyId, array $recipient, ?string $via = null): string
+    public function sentence(string $companyId, array $recipient, ?string $via = null, ?array $marked = null): string
     {
         $gender = $this->personas->of($companyId)->gender;
         $parts = array_filter($recipient, fn (?string $part) => $part !== null);
+        $whom = implode(', ', array_filter([$parts === [] ? self::UNNAMED : implode(', ', $parts), $via]));
+        if ($marked === null) {
+            return sprintf($gender->pick(...self::CARD), $whom);
+        }
 
-        return sprintf($gender->pick(...self::CARD), implode(', ', array_filter([$parts === [] ? self::UNNAMED : implode(', ', $parts), $via])));
+        return $marked === [] ? sprintf($gender->pick(...self::CARD_UNSURE), $whom)
+            : sprintf($gender->pick(...self::CARD_MARKED), $whom, implode(', ', array_map(fn (string $place): string => "„{$place}“", $marked)));
     }
 
     /**
@@ -105,9 +126,12 @@ final readonly class CustomerCard
      * psala naposledy, místo zákazníka místnosti, #788), jak platí ve chvíli vzniku karty; dnešní adresu nese `recipient` karty, ať
      * řemeslník rozezná stejná jména a pozná zákazníka bez jména (#1996, #478); stejně jako dřív karta znění z věty řemeslníka.
      *
+     * Znění, ve kterém kontrola našla údaj bez opory (`$found`, #2311), prošlo jen formálně: věta karty označí místa, která
+     * kontrola opsala doslova ze zprávy (citaci, která v ní není, kód neukáže), a model dostane nálezy i s důvody.
+     *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
-    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic, CustomerWriting $writing): ToolOutcome
+    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic, CustomerWriting $writing, ?CheckVerdict $found = null): ToolOutcome
     {
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
@@ -123,11 +147,12 @@ final readonly class CustomerCard
         });
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($companyId, $recipient, $wish->words($call)),
+            $this->sentence($companyId, $recipient, $wish->words($call), $found === null ? null : array_values(array_unique(array_filter($found->quotes, fn (string $quote): bool => str_contains($text, $quote))))),
             $command,
         );
+        $why = $found === null ? '' : sprintf(self::UNSUPPORTED, implode('; ', $found->findings));
 
-        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $writing->pending($run, $recipientId), self::NOT_PENDING);
+        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $writing->pending($run, $recipientId).$why, self::NOT_PENDING);
     }
 
     /**

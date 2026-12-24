@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWritings;
@@ -51,8 +52,8 @@ use App\Support\Tenancy\CompanyContext;
  * jádro textu zákazníkovi ({@see CheckedText}) a šev odchozího textu ({@see OutgoingText}) s kontrolou zahajované zprávy
  * ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového neslibuje (doptání,
  * připomenutí bez nového údaje), a když to dohoda dovolí, odejde sám se stopou v deníku, bez karty (zakladatel 21. 11. 2026: „Odejde sama, stopa
- * v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy (zakladatel 7. 11. 2026 pro rozhovor): model dostane
- * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723). Oporou jsou i slova řemeslníka z karty, jejíž
+ * v deníku (Recommended)“). Slib nebo údaj bez opory sám neodejde nikdy (zakladatel 7. 11. 2026 pro rozhovor): model dostane
+ * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723); v rozhovoru s řemeslníkem pak znění s nálezem čeká na jeho ano (#2311). Oporou jsou i slova řemeslníka z karty, jejíž
  * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`), a v rozhovoru s řemeslníkem jeho zprávy z tohoto
  * rozhovoru, které kontrole dodá server (podklad `tradesman_said`, #2064 D2).
  *
@@ -204,14 +205,17 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             return $this->draft($call, $run, $writing, $target, $approval);
         });
 
-        return $verdict->draft === null || $target === null ? $verdict->outcome()
-            : $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $verdict->draft->text, 'claims' => $verdict->draft->claims, 'topic' => $this->topic($call), 'approval' => $approval], $verdict->answers);
+        // Záloha kanálu po nálezu kontroly je totéž znění: samo neodejde, čeká na ano řemeslníka i s tím, co kontrola nenašla (#2311).
+        $text = $verdict->draft?->text ?? $verdict->fallback;
+
+        return $text === null || $target === null ? $verdict->outcome()
+            : $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $text, 'claims' => $verdict->draft?->claims ?? [], 'topic' => $this->topic($call), 'approval' => $approval || $verdict->draft === null, 'found' => $verdict->found], $verdict->answers);
     }
 
     /**
      * Zpráva k odeslání, nebo při souhlasu řemeslníka týž text na kartě, nic neodchází (#2072).
      *
-     * @param  array{target: array{room_id: string, person_id: ?string, job_id: ?string}, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool}  $message
+     * @param  array{target: array{room_id: string, person_id: ?string, job_id: ?string}, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, found?: ?CheckVerdict}  $message
      * @param  array<string, bool>|null  $answers  odpovědi kontroly pro původ zprávy ({@see CustomerWriting::origin()})
      */
     private function handOver(ToolCall $call, ToolRun $run, CustomerWriting $writing, array $message, ?array $answers = null): ToolOutcome
@@ -221,7 +225,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         [$replyTo, $held] = CompanyContext::run($run->turn->companyId, fn (): array => [app(ContactThread::class)->inputOf($room, $person), $writing->held($call, $run, $message['target'], $answers)]);
 
         return $message['approval'] || $held
-            ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing)
+            ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing, $message['found'] ?? null)
             : new ToolOutcome(
                 $writing->queued($run, $person),
                 reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),

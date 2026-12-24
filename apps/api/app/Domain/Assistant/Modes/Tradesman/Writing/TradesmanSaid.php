@@ -58,6 +58,9 @@ final readonly class TradesmanSaid
      */
     public const string CUSTOMER = 'customer';
 
+    /** Pole podkladu příjemce: jména zákazníků, za které příjemce firmě píše; chybí, když za nikoho. */
+    public const string WRITES_FOR = 'writes_for';
+
     public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes) {}
 
     /**
@@ -80,7 +83,7 @@ final readonly class TradesmanSaid
                 $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$customer, self::CURRENT => $now]];
             }
 
-            return [...self::recipient($personId), ...$said];
+            return [...$this->recipient($personId), ...$said];
         });
     }
 
@@ -167,14 +170,20 @@ final readonly class TradesmanSaid
 
     /**
      * Komu zpráva jde, jak člověka Bára zná z nástrojů (jméno a identifikátory), s rolí zákazníka ({@see ClaimCheck::ROLE}),
-     * ať ho kontrola nesplete s řemeslníkem ze `speaks_for`; nic, když ho firma nemá.
+     * ať ho kontrola nesplete s řemeslníkem ze `speaks_for`; nic, když ho firma nemá. Když příjemce píše za zákazníky firmy
+     * (kontaktní osoba, {@see InboundRoutes::customersOf()}, #137), nese jejich jména ({@see self::WRITES_FOR}, #2311): kdo ke
+     * komu patří, ví firma, a kontrola bez toho „napiš jeho ženě“ přiřkla jiné zákaznici, o které byla řeč předtím.
      *
      * @return list<array{kind: string, content: array<string, mixed>}>
      */
-    private static function recipient(?string $personId): array
+    private function recipient(?string $personId): array
     {
         $person = $personId === null ? null : Person::query()->with('identifiers')->find($personId);
+        if ($person === null) {
+            return [];
+        }
+        $customers = Person::query()->with('identifiers')->findMany($this->routes->customersOf($person->id))->map(fn (Person $customer): ?string => $customer->shownName())->filter()->values()->all();
 
-        return $person === null ? [] : [['kind' => ClaimCheck::RECIPIENT, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_CUSTOMER, 'name' => $person->display_name, 'identifiers' => $person->shownIdentifiers()]]];
+        return [['kind' => ClaimCheck::RECIPIENT, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_CUSTOMER, 'name' => $person->display_name, 'identifiers' => $person->shownIdentifiers(), ...($customers === [] ? [] : [self::WRITES_FOR => $customers])]]];
     }
 }

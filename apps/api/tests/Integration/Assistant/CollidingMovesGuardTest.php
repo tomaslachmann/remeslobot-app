@@ -3,6 +3,7 @@
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerCheck;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\ChangesAppointments;
@@ -176,14 +177,19 @@ it('tah, který řemeslníkovi neodpověděl textem, kartu nevyřídí: čeká n
         ->and(($this->left)())->toBe([0, 0]);
 });
 
-it('odpověď, kterou kontrola částek nahradila, řemeslníkovi neřekla komu a kdy: karta čeká na něj a nic neodejde', function () {
-    TradesmanTurns::scriptedChecks();
-    $said = Reply::withText('Zapsala jsem to a Novákovi napíšu nový čas. Dluží ti 15 100 Kč.');
+it('odpověď, kterou kontrola nahradila svou větou, řemeslníkovi neřekla komu a kdy: karta čeká na něj a nic neodejde', function () {
+    // Kontrola odpovědi je tu nahrazená přímo: test hlídá jen, co konec tahu udělá s jejím verdiktem „odejde jiný text“.
+    app()->bind(AnswerCheck::class, fn () => new class {
+        public function sent(): string
+        {
+            return 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.';
+        }
+    });
 
-    $model = TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč. Kolik mi dluží Novák?', [($this->absence)(), $said, ReplyTurns::checkFinds('15 100 Kč'), $said, ReplyTurns::checkFinds('15 100 Kč')]);
-    Turns::drainEvents();
+    ($this->turn)('Od středy do pátku jsem pryč. Kolik mi dluží Novák?', ($this->absence)());
 
-    expect([$model->remaining(), array_column(($this->cards)(), 0), ($this->left)()])->toBe([0, [ProposalStatus::Pending], [0, 0]]);
+    expect(array_column(($this->cards)(), 0))->toBe([ProposalStatus::Pending])
+        ->and(($this->left)())->toBe([0, 0]);
 });
 
 it('v noci výsledek zápisu řekne, kdy zprávy odejdou, ne že je Bára píše teď', function () {

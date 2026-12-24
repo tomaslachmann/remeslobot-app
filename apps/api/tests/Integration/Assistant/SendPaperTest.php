@@ -23,6 +23,7 @@ use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Pdf\RenderPaperPdf;
 use App\Domain\Papers\Sending\AttachedPaper;
+use App\Domain\People\Actions\ErasePerson;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Execution\FailedSteps;
@@ -33,6 +34,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
@@ -64,6 +66,7 @@ use Tests\Support\Rules;
  * | dokument se po vzniku karty upraví / zahodí / zakázka dostane jiného zákazníka / PDF ještě není | po schválení nic neodejde, karta skončí „neprovedeno“ s důvodem |
  * | dokument jiného zákazníka, neexistující, s PDF, které se nepovedlo | odmítnuto s důvodem, karta nevznikne |
  * | zakázka po napsání dokumentu přešla na jiného zákazníka a dokument má jít tomu novému | odmítnuto s důvodem, i na kartě; dokument je psaný pro původního |
+ * | podepsaný dokument vymazaného zákazníka (#297) | jako neexistující, karta nevznikne |
  * | dokument psaný pro člověka, který se sloučil do příjemce | jde poslat |
  * | obnovený tah po odeslání dohodou | nic se nepošle podruhé, model se nevolá |
  */
@@ -294,4 +297,19 @@ it('dokument psaný pro člověka, který se sloučil do příjemce, poslat jde'
 
     expect(sendPaperTurn($this, $paper))->toStartWith(CustomerCard::PENDING)
         ->and(sendPaperCards($this))->toHaveCount(1);
+});
+
+it('dokument vymazaného zákazníka nejde přiložit: Bára ho dostane jako neexistující', function () {
+    Rules::messagesDefault($this->company);
+    $erased = People::create($this->company, 'Karel Malý', '+420602555777');
+    $paper = ($this->paper)(Jobs::create($this->company, $erased, 'Terasa'), rendered: false);
+    // Podepsaný dokument výmaz nechá (#297); zámek zapíše až podpis (#2289), tady přímý příkaz SQL.
+    CompanyActions::run($this->company, new RunStatement('update papers set locked_at = now() where id = ?', [$paper]));
+    $result = CompanyActions::run($this->company, new ErasePerson($erased), actor: $this->scene->tradesman());
+    expect($result->ok())->toBeTrue((string) $result->reason)
+        ->and(CompanyContext::run($this->company->id, fn () => Paper::query()->whereKey($paper)->exists()))->toBeTrue();
+
+    expect(sendPaperTurn($this, $paper))->toStartWith(PaperAttachment::NO_PAPER)
+        ->and(sendPaperCards($this))->toBe([])
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
 });

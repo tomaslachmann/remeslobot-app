@@ -3,9 +3,10 @@
 namespace App\Domain\Documents\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Documents\Customer\CustomerDocuments;
+use App\Domain\Documents\Document;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
-use App\Domain\Proposals\PersonErasure\References\Documents\DocumentReference;
 
 /**
  * Krok výmazu člověka pro doklady (#296, #297, ADR 0040): doklady samy zůstávají beze změny, zmizí jen důvod opravy ze vstupů
@@ -14,8 +15,6 @@ use App\Domain\Proposals\PersonErasure\References\Documents\DocumentReference;
  */
 final readonly class DocumentsErasureStep implements ErasureStep
 {
-    public function __construct(private DocumentReference $documents) {}
-
     public function name(): string
     {
         return 'documents';
@@ -23,6 +22,10 @@ final readonly class DocumentsErasureStep implements ErasureStep
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        CorrectionReasons::redact($context, $this->documents->idsOfPersons($personIds));
+        foreach ($personIds as $personId) {
+            /** @var list<string> $documents */
+            $documents = CustomerDocuments::of(Document::query(), $personId)->orderBy('id')->pluck('id')->all();
+            CorrectionReasons::redact($context, $documents);
+        }
     }
 }

@@ -47,6 +47,8 @@ uses(CleanDatabase::class);
 const CORRECTION_NAME = 'Účtováno Horákové o hodinu víc.';
 
 beforeEach(function () {
+    // Příkazy karet se tím sestaví znovu, už s falešným ověřovačem.
+    Proposals::registerTestModules();
     // Exekutor návrhů si ověřovač podpisů vezme při prvním použití, proto falešný hned na začátku.
     app()->bind(SignatureVerifier::class, AcceptSignatures::class);
     $this->company = Companies::create('Hájek');

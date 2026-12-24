@@ -5,6 +5,7 @@ namespace App\Domain\Proposals\PersonErasure;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Actions\InvocationPeriod;
+use App\Domain\Actions\Rejection;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Actions\AnswerInConversation;
@@ -20,7 +21,6 @@ use App\Domain\Proposals\Internal\Decisions;
 use App\Domain\Proposals\Internal\PayloadHash;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -57,7 +57,7 @@ final readonly class CardContentErasure
      * Podmínka nad návrhy pro `whereRaw`: jejich obsah nese některé z `$ids`.
      *
      * @param  list<string>  $ids
-     * @return array{string, list<string>}
+     * @return array{literal-string, list<string>}
      */
     public static function mentioning(array $ids): array
     {
@@ -68,6 +68,8 @@ final readonly class CardContentErasure
      * Karty dokladu `$documentId`, který byl právě vystaven vymazanému zákazníkovi: i ta, která ho vystavila, i dřívější
      * nahrazené, odmítnuté a stažené. Vyřízená karta nedostane značku `erased_at`: zůstává v rozhovoru i s PDF dokladu a
      * Bára po ní řekne, jak to dopadlo ({@see Proposal::erased()} by to zastavilo).
+     *
+     * @throws Rejection
      */
     public function afterIssue(ActionContext $context, string $documentId): void
     {
@@ -82,6 +84,8 @@ final readonly class CardContentErasure
      * značky neprovede, vyprázdněný obsah už neříká co. Vstupy ostatních příkazů k nim rediguje {@see self::redactInputs()}.
      *
      * @param  Collection<int, Proposal>  $proposals
+     *
+     * @throws Rejection
      */
     public function erase(ActionContext $context, Collection $proposals): void
     {

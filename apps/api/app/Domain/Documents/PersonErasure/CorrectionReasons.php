@@ -4,6 +4,7 @@ namespace App\Domain\Documents\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
+use App\Domain\Actions\Rejection;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
@@ -23,6 +24,8 @@ final readonly class CorrectionReasons
      * Po vystavení dobropisu `$credit`, v téže transakci: je-li jeho zákazník vymazaný, vyprázdní karty dobropisu a důvod
      * ve vstupech příkazů, i v tom, který právě běží. Volající drží zámek zákazníka, takže souběžný výmaz buď proběhl
      * a je tu vidět, nebo počká a vystavení najde.
+     *
+     * @throws Rejection
      */
     public function forgetIssued(ActionContext $context, Document $credit): void
     {

@@ -32,7 +32,8 @@ final class TurnReferences
     public function of(AssistantTurn $turn, ToolCall $call, ToolOutcome $outcome): ?array
     {
         $ids = [];
-        array_walk_recursive($call->input, function (mixed $value) use (&$ids): void {
+        $input = $call->input;
+        array_walk_recursive($input, function (mixed $value) use (&$ids): void {
             $id = is_string($value) ? RecordAddress::idOf($value) : null;
             if ($id !== null) {
                 $ids[] = $id;

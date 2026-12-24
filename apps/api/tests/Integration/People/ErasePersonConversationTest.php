@@ -43,7 +43,7 @@ use Tests\Support\Proposals;
  * | tah o jiném zákazníkovi, tah bez nástroje | beze změny |
  * | tah, který kartu vymazaného založil | místo bez obsahu, i bez ID v nástrojích |
  * | tah o zakázce z doby, kdy byla jeho, a tah o ní po přepsání na jiného zákazníka | první zmizí, druhý zůstane |
- * | místo karty vymazaného, výsledek té karty a odpověď Báry na něj | místo bez obsahu a bez odkazu na kartu |
+ * | místo karty vymazaného, věta řemeslníka k ní a odpověď Báry na ni | místo bez obsahu a bez odkazu na kartu |
  * | fotka poslaná v takovém tahu | záznam bez obsahu, soubor smazaný, obsah z úložiště po potvrzení |
  * | fotka z jiného tahu | zůstane |
  * | rozhovor kolegy z téže firmy | stejně jako rozhovor toho, kdo maže |
@@ -160,7 +160,7 @@ it('tah, kde nástroj ID nedostal, ale vymazaného vrátil ve výsledku, zmizí 
         ->and(array_unique(array_column(talk($scene->company, $scene->workerId), 'kind')))->toBe(['erased']);
 });
 
-it('místo karty vymazaného, její výsledek i odpověď Báry na něj zmizí; karta, která se ho netýká, zůstane na místě', function () {
+it('místo karty vymazaného, věta řemeslníka k ní i odpověď Báry na ni zmizí; karta, která se ho netýká, zůstane na místě', function () {
     $scene = $this->scene;
     $card = fn (string $type, array $payload): string => Proposals::id(Proposals::raise($scene->company, $type, $payload, $scene->workerId, subjectType: 'conversation'));
     $his = $card('notice', ['text' => 'Poptávka: Horáková, koupelna v Lipové.', 'job_id' => $scene->jobId]);
@@ -168,11 +168,12 @@ it('místo karty vymazaného, její výsledek i odpověď Báry na něj zmizí; 
     foreach ([$his, $own] as $proposalId) {
         expect(Conversations::append($scene->system(), $scene->workerId, 'proposal_ref', [], proposalId: $proposalId)->ok())->toBeTrue();
     }
-    expect(Conversations::append($scene->system(), $scene->workerId, 'proposal_outcome', ['starts_turn' => true], proposalId: $his)->ok())->toBeTrue();
+    // Řemeslník odpoví větou ke kartě: jeho zpráva kartu nese a Bára na ni odpoví v tahu bez nástroje.
+    expect(Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Tu poptávku od Horákové odlož.'], proposalId: $his)->ok())->toBeTrue();
     FakeModel::swap([Reply::withText('Poptávku Horákové jsem odložila.')]);
     TradesmanTurns::run($scene);
     Turns::drainEvents();
-    expect(talkTexts($scene))->toBe(['Poptávku Horákové jsem odložila.']);
+    expect(talkTexts($scene))->toBe(['Tu poptávku od Horákové odlož.', 'Poptávku Horákové jsem odložila.']);
 
     eraseFromTalk($scene);
 
@@ -186,7 +187,7 @@ it('místo karty vymazaného, její výsledek i odpověď Báry na něj zmizí; 
 it('tah, který kartu vymazaného založil, zmizí, i když žádný nástroj jeho ID nedostal', function () {
     $scene = $this->scene;
     ToolMemories::say($scene, 'Zapiš poptávku od Horákové z Lipové.');
-    $turnId = (string) collect(talk($scene->company, $scene->workerId))->last()['turn_id'];
+    $turnId = (string) collect(talk($scene->company, $scene->workerId))->pluck('turn_id')->filter()->last();
     $card = Proposals::make('notice', ['text' => 'Poptávka: Horáková, koupelna v Lipové.', 'job_id' => $scene->jobId], $scene->workerId, subjectType: 'conversation', turnId: $turnId);
     expect(Proposals::send($scene->company, $card)->ok())->toBeTrue();
     Turns::drainEvents();

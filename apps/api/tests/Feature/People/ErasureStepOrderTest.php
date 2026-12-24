@@ -30,7 +30,7 @@ it('soubory se mažou až po krocích, které smažou zprávy a dokumenty a zaho
 it('rozhovor řemeslníka s Bárou se maže až po kroku návrhů: karty vymazaného pozná podle jeho značky (#1569)', function () {
     $names = array_map(fn (ErasureStep $step): string => $step->name(), app(ErasureSteps::class)->all());
 
-    expect(array_search('conversation', $names, true))->toBeInt()->toBeGreaterThan((int) array_search('proposals', $names, true));
+    expect(array_search('assistant_conversation', $names, true))->toBeInt()->toBeGreaterThan((int) array_search('proposals', $names, true));
 });
 
 it('přepsané zakázky se zamykají dřív než dohody a záznamy Zápisníku, stejně jako u zápisu nového zákazníka (#1570)', function () {

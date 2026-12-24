@@ -83,7 +83,7 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
 
     public function name(): string
     {
-        return 'conversation';
+        return 'assistant_conversation';
     }
 
     public function lock(ActionContext $context, array $personIds): void
@@ -129,7 +129,7 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
                 /** @var array<string, string|null> $raisedIn tah, který kartu založil, podle ID karty */
                 $raisedIn = Proposal::query()->whereNotNull('erased_at')->orderBy('id')->pluck('turn_id', 'id')->all();
                 $cards = array_keys($raisedIn);
-                $work($this->entries($userId, [...$turns, ...array_filter($raisedIn), ...$this->references->turns($cards), ...$this->answering($userId, $cards)], $cards));
+                $work($this->entries($userId, [...$turns, ...array_values(array_filter($raisedIn)), ...$this->references->turns($cards), ...$this->answering($userId, $cards)], $cards));
             });
         }
     }
@@ -154,16 +154,16 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
                 $theirs->orWhere(fn (Builder $subject) => $subject->where('subject_type', $type)->whereIn('subject_id', $ids));
             }
         });
-        $things = array_merge(...array_values(array_map(fn (CardReference $reference): array => $reference->idsOfPersons($personIds), $this->cards->all())));
+        $things = array_merge(...array_map(fn (CardReference $reference): array => $reference->idsOfPersons($personIds), $this->cards->all()));
         // Mazání je nevratné, proto zakázka jen za dobu, kdy byla jeho: i ta současná až od chvíle, kdy k němu přešla.
         $tenures = $this->tenures->strictlyOfPersons($personIds);
         $jobs = array_merge(...array_map(fn (JobTenure $tenure): array => $tenure->jobIds, $tenures));
+        /** @var list<string> $found */
         $found = [...$over->pluck('id')->all(), ...$this->references->turns(array_values(array_diff([...$personIds, ...array_merge(...array_values($owned)), ...$things], $jobs)))];
         foreach ($tenures as $tenure) {
             $found = [...$found, ...$this->references->turns($tenure->jobIds, $tenure->period)];
         }
 
-        /** @var list<string> */
         return array_values(array_unique($found));
     }
 

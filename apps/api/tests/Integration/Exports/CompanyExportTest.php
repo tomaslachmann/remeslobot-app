@@ -14,6 +14,7 @@ use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Exports\Parts\ExportPart;
 use App\Domain\Exports\Parts\ExportParts;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\People\Actions\ErasePerson;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Events\QueryExecuted;
@@ -28,9 +29,11 @@ use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
+use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Http\IdempotencyKey;
+use Tests\Support\Jobs;
 
 uses(CleanDatabase::class);
 
@@ -245,6 +248,18 @@ it('poslední export firmy: napřed žádný, pak ten nejnovější', function (
 
     $latest = $this->withToken($this->token)->getJson($this->base)->assertOk()->assertJsonPath('latest.id', $newest);
     ApiContract::matches($latest, 'get', '/companies/{company}/exports');
+});
+
+it('vystavený doklad vymazaného zákazníka v exportu zůstává i s odběratelem', function () {
+    $job = DocumentDrafts::load($this->company, CreditNotes::invoice($this->company))->job_id;
+    ($this->render)();
+    $erased = CompanyActions::run($this->company, new ErasePerson(Jobs::load($this->company, $job)->customer_person_id), actor: Actor::tradesman($this->companyId, $this->user->id));
+    expect($erased->ok())->toBeTrue((string) $erased->reason);
+
+    $entries = ($this->entries)(($this->ready)()->assertJsonPath('missing', 0)->json('download_url'));
+
+    expect(preg_grep('~^documents/[0-9]{10}\.(isdoc|pdf)$~', array_keys($entries)))->toHaveCount(2)
+        ->and(implode('', array_filter($entries, fn (string $name) => str_ends_with($name, '.isdoc'), ARRAY_FILTER_USE_KEY)))->toContain('Jan Novák');
 });
 
 it('doklad bez PDF export nezastaví: ISDOC v něm je a PDF vyjmenuje missing.txt', function (Closure $lose) {

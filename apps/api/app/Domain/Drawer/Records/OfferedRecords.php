@@ -25,14 +25,14 @@ final class OfferedRecords
      * TODO(#746): změna textu pro model bez evalu.
      */
     public const string HIDDEN = 'Záznamy zákazníků s vymazanými osobními údaji sama nehledáš, nevypisuješ ani nesčítáš; tady jich chybí %d. '
-        .'Řekni řemeslníkovi, že tohle je bez nich a že je má v aplikaci: doklady u faktury nebo nabídky v dokladech, podepsané dokumenty v detailu zakázky nebo člověka; neříkej, že žádné nejsou.';
+        .'Řekni řemeslníkovi, že tohle je bez nich a že co z nich zůstalo, má v aplikaci: doklady u faktury nebo nabídky v dokladech, případné podepsané dokumenty v detailu zakázky nebo člověka; neříkej, že žádné nejsou.';
 
     /**
      * Věta pro model za radou hledání, které nic nenašlo, když dotaz míjí záznamy vymazaných: bez počtu, protože se
      * neví, jestli hledané slovo patří k nim (jméno se nečte). TODO(#746): změna textu pro model bez evalu.
      */
     public const string SEARCHED = 'Doklady zákazníků s vymazanými osobními údaji hledáš jen podle celého čísla; jestli řemeslník myslí takový, zeptej se ho na číslo dokladu. '
-        .'Jejich podepsané dokumenty nehledáš vůbec, ty má řemeslník v aplikaci v detailu zakázky nebo člověka.';
+        .'Podepsané dokumenty takových zákazníků nehledáš vůbec; jestli nějaké zůstaly, má je řemeslník v aplikaci v detailu zakázky nebo člověka.';
 
     /**
      * @param  RecordKind<Model>  $kind

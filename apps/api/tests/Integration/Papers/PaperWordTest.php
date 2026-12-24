@@ -162,11 +162,11 @@ it('když podklad nejde zapsat nebo pandoc selže, Word nevznikne a dočasná sl
 
         public function __construct(private readonly int $written) {}
 
-        public function append($path, $data, $lock = false): int
+        public function put($path, $contents, $lock = false): int
         {
             $this->root = dirname($path);
 
-            return $this->written === 0 ? 0 : strlen($data);
+            return $this->written === 0 ? 0 : strlen($contents);
         }
     };
 

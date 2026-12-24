@@ -148,6 +148,7 @@ it('výpis a hledání Báře řeknou, kolik záznamů vymazaných v nich chybí
         // Hledání počet nese, jen když nic nenašlo, a počítá ho z filtrů, ne ze shody se jménem.
         ->and([$unknown->items, $unknown->hidden])->toBe([[], 1])
         ->and(($this->search)('invoices', '2026000001', $this->bara)->hidden)->toBe(0)
+        ->and(($this->search)('invoices', '2026000002', $this->bara)->hidden)->toBe(0)
         ->and(($this->search)('invoices', 'Dvořák', $this->asApp)->hidden)->toBe(0)
         ->and(SourcedResult::page('list_records', $byJob, 'NIC TAKOVÉHO')->text)->toContain($fact)->not->toContain('NIC TAKOVÉHO')
         ->and(SourcedResult::page('list_records', $all, 'NIC TAKOVÉHO')->text)->toContain($fact, $this->other)

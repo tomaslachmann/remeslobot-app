@@ -254,6 +254,8 @@ function approvedActionClasses(): array
         'App\Domain\Papers\Actions\CreatePaper' => $people,
         'App\Domain\Papers\Actions\DiscardPaper' => $people,
         'App\Domain\Papers\Actions\EditPaper' => $people,
+        // Poslání dokumentu zákazníkovi (#2288): zakladatel 23. 12. 2026 „Napřed karta, dohodou lze povolit (Doporučeno)“; zákazník nikdy.
+        'App\Domain\Papers\Actions\ReleasePaper' => $settings,
         // Záznam renderu PDF dokumentu a jeho selhání (#2286, vzor nabídky #2008): zapisuje jen systém (`system_required`).
         'App\Domain\Papers\Actions\RecordPaperRender' => $untilGranted,
         'App\Domain\Papers\Actions\RecordPaperRenderFailure' => $untilGranted,

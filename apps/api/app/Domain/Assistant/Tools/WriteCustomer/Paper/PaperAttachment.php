@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Domain\Assistant\Tools\WriteCustomer\Paper;
+
+use App\Domain\Actions\Rejection;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\CustomerPortal\Messages\PortalMessageLink;
+use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Papers\Paper;
+use App\Domain\Papers\Papers;
+use App\Domain\Papers\PaperVersion;
+use App\Domain\Papers\Pdf\PaperRenders;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\AttachedPaper;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
+
+/**
+ * Dokument, který Bára posílá zákazníkovi se svou zprávou (`paper_id` nástroje `write_customer`, #2288): poslední verze
+ * dokumentu příjemce a odkaz do portálu, který kód přidá pod její text. Zákazník dostane verzi, kterou řemeslník viděl
+ * na kartě; po úpravě dokumentu se karta neprovede ({@see AttachedPaper::refusal()}).
+ */
+final readonly class PaperAttachment
+{
+    public const string FIELD = 'paper_id';
+
+    /** TODO(#746): texty pro model bez evalu. */
+    public const string DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. ID nebo adresa papers/… dokumentu, který má zákazník s touhle zprávou dostat („pošli mu ten záruční list“). Do text napiš krátkou průvodní zprávu; odkaz, na kterém si dokument otevře, pod ni přidá kód, ty ho nepiš. Co v dokumentu stojí, v ní neopakuj. Bez vaší dohody, že dokumenty posíláš sama, neodejde hned, až po jeho souhlasu. Jinak vynech.';
+
+    public const string NOT_HERE = 'Nic neodešlo: dokument jde poslat jen z rozhovoru s řemeslníkem.';
+
+    public const string NO_PAPER = 'Nic neodešlo: takový dokument ve firmě nenajdu. Najdi ho přes search_records (kinds papers) a pošli jeho paper_id.';
+
+    public const string OTHER_CUSTOMER = 'Nic neodešlo: ten dokument je pro jiného zákazníka, než komu píšeš. Zeptej se řemeslníka, komu ho poslat.';
+
+    public const string NO_PDF = 'Nic neodešlo: PDF dokumentu se nepodařilo vytvořit. Řekni to řemeslníkovi; když chce, zkus ho vytvořit znovu přes draft_paper jen s paper_id.';
+
+    public const string NO_LINK = 'Nic neodešlo: odkaz na dokument se nepodařilo připravit. Řekni to řemeslníkovi.';
+
+    /** Podklad kontroly: že zpráva dokument posílá, je doložené; co v něm stojí, si Bára napsala sama a nic nedokládá. */
+    private const string FACT = 'Tenhle dokument zákazník dostane s touhle zprávou jako odkaz pod textem. Že ho zpráva posílá, je doložené; co v něm stojí, doložené není.';
+
+    private function __construct(private Paper $paper, private PaperVersion $version, private string $customerId, private bool $ready) {}
+
+    /** Dokument z volání pro příjemce `$personId`; `null` bez dokumentu, jinak proč ho poslat nejde. Čte ve firmě tahu. */
+    public static function of(ToolCall $call, CustomerWriting $writing, ?string $personId): self|ToolOutcome|null
+    {
+        $given = $call->input[self::FIELD] ?? null;
+        if (! is_string($given) || trim($given) === '') {
+            return null;
+        }
+        if (! array_key_exists(self::FIELD, $writing->fields())) {
+            return ToolOutcome::error(self::NOT_HERE);
+        }
+        $paper = Papers::kept()->find(RecordAddress::idOf($given, Papers::RECORD_KIND));
+        if (! $paper instanceof Paper) {
+            return ToolOutcome::error(self::NO_PAPER);
+        }
+        $customer = $paper->customer();
+        if ($customer === null || $customer->id !== $personId) {
+            return ToolOutcome::error(self::OTHER_CUSTOMER);
+        }
+        $version = $paper->latestVersion();
+        $ready = PaperRenders::pdfOf($version->id) !== null;
+
+        return ! $ready && PaperRenders::failed($paper->id, $version->number, PaperRenders::PDF)
+            ? ToolOutcome::error(self::NO_PDF)
+            : new self($paper, $version, $customer->id, $ready);
+    }
+
+    public function title(): string
+    {
+        return $this->version->title;
+    }
+
+    /** Je PDF hotové? Bez něj dohoda kartu nevyřídí: čeká na řemeslníka a do jeho potvrzení se PDF dodělá. */
+    public function ready(): bool
+    {
+        return $this->ready;
+    }
+
+    /** @return list<array{kind: string, content: array<string, mixed>}> */
+    public function facts(): array
+    {
+        return [['kind' => 'attached_paper', 'content' => ['title' => $this->title(), 'note' => self::FACT]]];
+    }
+
+    /** Text zprávy s místem na odkaz pod ním. */
+    public static function withLink(string $text): string
+    {
+        return str_contains($text, PortalMessageLink::PLACEHOLDER) ? $text : rtrim($text)."\n\n".PortalMessageLink::PLACEHOLDER;
+    }
+
+    /**
+     * Dokument s vydaným odkazem do portálu; obnovený tah dostane týž odkaz. Volá se ve firmě tahu.
+     *
+     * @throws Rejection odkaz nejde vydat
+     */
+    public function attached(ToolRun $run): AttachedPaper
+    {
+        $link = app(PortalLinks::class)->issueLinked($run->actor(), $this->paper->job_id, $this->customerId, "{$run->idempotencyKey}:paper-link");
+
+        return new AttachedPaper($this->paper->id, $this->version->id, new MessageLinkRef(PortalMessageLink::NAME, $link));
+    }
+}

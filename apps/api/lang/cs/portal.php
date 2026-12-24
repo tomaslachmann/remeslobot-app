@@ -89,6 +89,9 @@ return [
         'signed' => 'Podepsáno :date.',
         'reservations' => 'Výhrady: :text',
     ],
+    'papers' => [
+        'title' => 'Dokumenty',
+    ],
     'rejection' => [
         'default' => 'Tenhle krok se nepodařil. Zkuste to prosím znovu, nebo napište řemeslníkovi.',
         'conflict' => 'Termín se mezitím změnil. Podívejte se prosím, jak vypadá teď.',

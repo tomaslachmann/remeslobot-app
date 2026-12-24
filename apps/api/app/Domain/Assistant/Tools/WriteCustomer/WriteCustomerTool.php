@@ -32,6 +32,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
+use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Rooms\Outbound\CheckedReply;
@@ -80,7 +81,6 @@ use App\Support\Tenancy\CompanyContext;
  * `MessageTemplate::topic()`, ne `area()`, která je oblast samostatnosti); zpráva ho nese a kontrola ověří, že s celým
  * textem sedí ({@see InitiatedMessageCheck}). Hodnoty jsou z registru oblastí ({@see TemplateAreas}). Dohoda „nikdy
  * nezahajuj“ podle něj zatím nerozhoduje: vlastní text drží jakýkoli zákaz (#260, {@see CustomerStop::agreementTopic()}).
- *
  * TODO(#746): popis nástroje a pole `topic` jsou nový text pro model, eval případ chybí.
  */
 final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
@@ -209,7 +209,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     }
 
     /**
-     * Zpráva k odeslání, nebo při souhlasu řemeslníka týž text na kartě, nic neodchází (#2072).
+     * Zpráva k odeslání, nebo při souhlasu řemeslníka týž text na kartě, nic neodchází (#2072). Zpráva s dokumentem (#2288) jde vždy kartou, kterou smí vyřídit dohoda o dokumentech, ledaže souhlas potřebuje už zpráva sama.
      *
      * @param  array{target: array{room_id: string, person_id: ?string, job_id: ?string}, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool}  $message
      */
@@ -219,8 +219,12 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         // Kontaktní osobě v místnosti zákazníka (#137) zpráva odpovídá na její vstup, ten určí příjemce.
         $replyTo = CompanyContext::run($run->turn->companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $person));
 
-        return $message['approval']
-            ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing)
+        $paper = CompanyContext::run($run->turn->companyId, fn (): PaperAttachment|ToolOutcome|null => PaperAttachment::of($call, $writing, $person));
+        if ($paper instanceof ToolOutcome) {
+            return $paper;
+        }
+        return $message['approval'] || $paper !== null
+            ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing, $paper, byAgreement: ! $message['approval'] && $paper->ready())
             : new ToolOutcome(
                 $writing->queued($run, $person),
                 reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),
@@ -261,14 +265,17 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             }
             $channel = ChannelWish::of($call) ?? $thread->channel($found['room_id'], $found['person_id']);
             $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], $found['person_id'], ChannelWish::of($call), $writing);
-
             if ($refusal !== null) {
                 return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
+            }
+            $paper = PaperAttachment::of($call, $writing, $found['person_id']);
+            if ($paper instanceof ToolOutcome) {
+                return $paper->failedAs(AttemptFailure::Refusal);
             }
             $target = $found;
             $approval = $writing->needsApproval($call, $run, $found, $this->topic($call));
 
-            return new CheckedTextScope($found['room_id'], true, $channel, $writing->facts($call, $run, $found), $thread->contact($found['room_id'], $found['person_id']));
+            return new CheckedTextScope($found['room_id'], true, $channel, [...$writing->facts($call, $run, $found), ...($paper?->facts() ?? [])], $thread->contact($found['room_id'], $found['person_id']));
         });
         if (! $scope instanceof CheckedTextScope) {
             return $scope;

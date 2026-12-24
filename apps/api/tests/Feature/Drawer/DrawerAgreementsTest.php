@@ -65,6 +65,7 @@ it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti fakt
         ['area' => 'messages', 'level' => 'do_and_tell', 'allows' => true],
         // Podklady pro účetní výchozí dohodu nemají (#1626).
         ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
+,
     ])
         // Výchozí dohody o samostatnosti ukazuje jen přehled, v pravidlech se neopakují. Dohoda o odpovědích zákazníkům (#1446) v nich je.
         ->and($agreements->json('rules.*.sentence'))->toBe(['Zákazníkům odpovídej rovnou, jen co potřebuje můj souhlas, mi napřed ukaž.'])
@@ -130,7 +131,7 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
 
     $agreements = drawerAgreements($this)->assertOk();
 
-    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['accountant_pack', 'appointments', 'invoice_facts', 'messages', 'money'])
+    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['accountant_pack', 'appointments', 'invoice_facts', 'messages', 'money', 'papers'])
         ->and(array_column(drawerOwnRules($agreements), 'rule_version_id'))->toBe([$general]);
 });
 

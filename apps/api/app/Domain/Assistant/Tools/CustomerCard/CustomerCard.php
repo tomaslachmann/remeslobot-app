@@ -3,16 +3,19 @@
 namespace App\Domain\Assistant\Tools\CustomerCard;
 
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\People\Identifiers\IdentifierTypes;
@@ -66,6 +69,9 @@ final readonly class CustomerCard
     /** Věta karty: komu to půjde a jestli to takhle může odejít; ženský, mužský tvar. */
     private const array CARD = ['Komu: %s. Napsala bych takhle. Můžu to poslat?', 'Komu: %s. Napsal bych takhle. Můžu to poslat?'];
 
+    /** Věta karty s dokumentem (#2288): `%2$s` je jeho název; ženský, mužský tvar. */
+    private const array PAPER_CARD = ['Poslat dokument „%2$s“? Komu: %1$s. Napsala bych k němu takhle.', 'Poslat dokument „%2$s“? Komu: %1$s. Napsal bych k němu takhle.'];
+
     /** Člověk bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
 
@@ -77,12 +83,12 @@ final readonly class CustomerCard
      *
      * @param  list<string|null>  $recipient
      */
-    public function sentence(string $companyId, array $recipient, ?string $via = null): string
+    public function sentence(string $companyId, array $recipient, ?string $via = null, ?PaperAttachment $paper = null): string
     {
         $gender = $this->personas->of($companyId)->gender;
         $parts = array_filter($recipient, fn (?string $part) => $part !== null);
 
-        return sprintf($gender->pick(...self::CARD), implode(', ', array_filter([$parts === [] ? self::UNNAMED : implode(', ', $parts), $via])));
+        return sprintf($gender->pick(...($paper === null ? self::CARD : self::PAPER_CARD)), implode(', ', array_filter([$parts === [] ? self::UNNAMED : implode(', ', $parts), $via])), $paper?->title());
     }
 
     /**
@@ -105,15 +111,23 @@ final readonly class CustomerCard
      * psala naposledy, místo zákazníka místnosti, #788), jak platí ve chvíli vzniku karty; dnešní adresu nese `recipient` karty, ať
      * řemeslník rozezná stejná jména a pozná zákazníka bez jména (#1996, #478); stejně jako dřív karta znění z věty řemeslníka.
      *
+     * S dokumentem `$paper` (#2288) karta nese i jeho verzi a pod textem odkaz do portálu; s `$byAgreement`
+     * ji smí hned vyřídit dohoda o posílání dokumentů ({@see CardByAgreement}), jinak čeká na řemeslníka.
+     *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
-    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic, CustomerWriting $writing): ToolOutcome
+    public function ownText(ToolCall $call, ToolRun $run, string $room, ?string $personId, string $text, ?string $topic, CustomerWriting $writing, ?PaperAttachment $paper = null, bool $byAgreement = false): ToolOutcome
     {
         $companyId = $run->turn->companyId;
         $wish = app(ChannelWish::class);
         // Kontaktní osoba v místnosti zákazníka (#137): příjemce nese vstup, na který zpráva odpovídá, i po schválení.
         $replyTo = CompanyContext::run($companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $personId));
-        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $text, ...($topic === null ? [] : ['topic' => $topic])], $replyTo, OwnTextReply::NAME, ChannelWish::of($call));
+        try {
+            $attached = $paper === null ? [] : CompanyContext::run($companyId, fn (): array => $paper->attached($run)->reply());
+        } catch (Rejection) {
+            return ToolOutcome::error(PaperAttachment::NO_LINK);
+        }
+        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...$attached], $replyTo, OwnTextReply::NAME, ChannelWish::of($call));
         [$recipientId, $recipient] = CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
             $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $run->turn->id, partOfConversation: false);
             $recipientId = $route?->recipient()->personId ?? $personId;
@@ -123,11 +137,13 @@ final readonly class CustomerCard
         });
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($companyId, $recipient, $wish->words($call)),
+            $this->sentence($companyId, $recipient, $wish->words($call), $paper),
             $command,
         );
 
-        return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $writing->pending($run, $recipientId), self::NOT_PENDING);
+        $raised = $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $writing->pending($run, $recipientId), self::NOT_PENDING);
+
+        return ($byAgreement && $paper !== null && $raised->proposalId !== null ? app(CardByAgreement::class)->decided($run, $raised->proposalId, $raised->actionInvocationId) : null) ?? $raised;
     }
 
     /**
@@ -161,9 +177,10 @@ final readonly class CustomerCard
     /** Karta s vlastním textem, kterou toto volání už založilo (obnovený tah), nebo `null`. */
     public function replayedOwnText(ToolRun $run, CustomerWriting $writing): ?ToolOutcome
     {
-        $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
+        $decided = app(CardByAgreement::class)->resumed($run);
+        $raised = $decided !== null ? null : $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);
 
-        return $raised === null ? null : $this->raised($run->turn->companyId, $raised, $writing->pending($run, null), self::NOT_PENDING);
+        return $raised === null ? $decided : $this->raised($run->turn->companyId, $raised, $writing->pending($run, null), self::NOT_PENDING);
     }
 
     /**

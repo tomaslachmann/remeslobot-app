@@ -10,11 +10,13 @@ use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedActions;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContents;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
+use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Commands\OffersMorning;
@@ -53,30 +55,23 @@ use Carbon\CarbonImmutable;
  * návrh ho jen nese a karta ho ukáže. Odejde jen jím, a jen když jím jde zprávu při odeslání doručit (`$reachableOnly`),
  * jinak hranice vrátí odmítnutí `unreachable_channel` a návrh skončí `failed`.
  *
- * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI
- * platí i pro schválenou odpověď. Vstup místnosti, na který odpověď odpovídá
- * (`reply_to_input_id`, z tahu, který návrh založil), určí kanál; `null` (Hlídač, diktát bez
- * vstupu zákazníka) = kanál poslední příchozí zprávy. Zmizí-li vstup do provedení (výmaz člověka,
- * #73), hranice vrátí odmítnutí `input_gone` (bez příchozí zprávy `no_reply_channel`) a návrh
- * skončí `failed`. Zpráva bez vstupu a bez kanálu jde člověku, který ještě nenapsal, na jeho zapsaný kontakt
- * ({@see PersonContact::firstChannel()}, #1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl
- * jinak.“), když její původ karta dokládá: za řemeslníka i od Hlídače (#1936, zakladatel: „Ano, stejná pravidla jako vždy (Doporučeno)“). Původ, který
- * karta nedoložila (text parťáka bez tahu, z tahu zákazníka nebo cizí firmy), první zprávu nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
+ * Zprávu předá stejnou hranicí jako tah ({@see CustomerOutbox}): kanál, persona a oznámení AI platí i pro schválenou odpověď. Vstup místnosti, na který odpověď odpovídá (`reply_to_input_id`, z tahu,
+ * který návrh založil), určí kanál; `null` (Hlídač, diktát bez vstupu zákazníka) = kanál poslední příchozí zprávy. Zmizí-li vstup do provedení (výmaz člověka, #73), hranice vrátí odmítnutí `input_gone`
+ * (bez příchozí zprávy `no_reply_channel`) a návrh skončí `failed`. Zpráva bez vstupu a bez kanálu jde člověku, který ještě nenapsal, na jeho zapsaný kontakt ({@see PersonContact::firstChannel()},
+ * #1926, zakladatel 11. 12. 2026: „vzdy poslat na kontakt to nedava smysl jinak.“), když její původ karta dokládá: za řemeslníka i od Hlídače (#1936, zakladatel: „Ano, stejná pravidla jako vždy
+ * (Doporučeno)“). Původ, který karta nedoložila (text parťáka bez tahu, z tahu zákazníka nebo cizí firmy), první zprávu nepošle. Odchozí zprávy (#36) v transakci exekutora zprávu jen zařadí, odešle ji
  * dispečer po commitu (kontrakt {@see DeferredCommand::execute()}).
  *
- * Co odpověď nese, je obsah z registru ({@see ReplyContents}, #227) podle nepovinného `content`; bez něj je to
- * napsaná odpověď (`written`), jak ji karta nesla vždy. Obsah ověří odpověď při vzniku karty a před odesláním
- * řekne, jestli to, o co se opírá, pořád platí: odpověď s tvrzeními (karta z `reply_customer`, #630) i zpráva ze
- * šablony z myšlení se ověří znovu. Když něco přestalo platit, zpráva neodejde, příkaz vrátí odmítnutí
- * `claims_changed` s důvodem, návrh skončí „neprovedeno“ a schvalujícímu se Bára ozve v jeho rozhovoru (#823).
- * Registr se bere z kontejneru až tady: ověření sahá na scoped služby a příkaz drží registr, který žije celý běh
- * workeru (`TurnToolsGraphTest`).
+ * Co odpověď nese, je obsah z registru ({@see ReplyContents}, #227) podle nepovinného `content`; bez něj je to napsaná odpověď (`written`), jak ji karta nesla vždy. Obsah ověří odpověď při vzniku karty
+ * a před odesláním řekne, jestli to, o co se opírá, pořád platí: odpověď s tvrzeními (karta z `reply_customer`, #630) i zpráva ze šablony z myšlení se ověří znovu. Když něco přestalo platit, zpráva
+ * neodejde, příkaz vrátí odmítnutí `claims_changed` s důvodem, návrh skončí „neprovedeno“ a schvalujícímu se Bára ozve v jeho rozhovoru (#823). Registr se bere z kontejneru až tady: ověření sahá na
+ * scoped služby a příkaz drží registr, který žije celý běh workeru (`TurnToolsGraphTest`).
  *
  * V noci nabídne vedle „Poslat“ i „Ráno v …“ ({@see OffersMorning}, #465): odpověď pak počká na začátek
  * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde
  * i když zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -169,6 +164,10 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $turnId = Proposal::query()->find($command->proposalId)?->turn_id;
         $origin = $this->replyRoute->origin($input, $turnId) ?? InitiatedBy::Assistant;
         $delivery = $content->delivery($command, $input['reply']);
+        $refused = GrantedActions::refused($command);
+        if ($refused !== null) {
+            return $refused;
+        }
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
 
         return $this->outbox->send(
@@ -254,6 +253,12 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         }
 
         return $facts;
+    }
+
+    /** O kartě smí rozhodnout dohoda, jen když obsah před zprávou provede akci (dokument #2288). */
+    public function grantedActions(array $input): array
+    {
+        return GrantedActions::of($input);
     }
 
     /** „Příště se neptat“ říká obsah odpovědi (#488). */

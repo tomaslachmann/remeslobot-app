@@ -238,13 +238,14 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
             ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
             ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
+,
         ])->and($overview(Rules::customer($this->scene->customerId)))->toBe(array_map(fn (string $area): array => [
             'area' => $area,
             'level' => 'ask',
             'allows' => false,
             // Úroveň z dohody jen pro zákazníka nese, pro koho platí (#1618); dohody firmy ne.
             'only_for' => CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($this->scene->customerId)->shownName()),
-        ], ['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack']));
+        ], ['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'papers']));
 });
 
 // Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz.

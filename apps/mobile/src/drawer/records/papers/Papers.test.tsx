@@ -1,9 +1,10 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
-import { act, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { documentPdfTexts, paperWordTexts } from '@/documents/pdf/documentPdfTexts';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
+import { until } from '@/testSupport/fakeClock';
 import type { Recorded } from '@/testSupport/fakeServer';
 import { fakeServices } from '@/testSupport/fakeServices';
 import { resetNativeSystem } from '@/testSupport/nativeMock';
@@ -124,16 +125,13 @@ it.each(['job', 'person'] as const)('detail (%s): „Stáhnout jako Word“ si u
   expect(touchableOf(shown.screen).map((node) => node.props.accessibilityLabel)).toContain(`${paperWordTexts.open}, Záruční list`);
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   await tap(buttonNamed(shown.screen, `${paperWordTexts.open}, Dopis o termínu`));
-  await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-
-  expect(wordCalls()).toEqual([['GET', path], ['PUT', path]]);
+  await until(() => expect(wordCalls()).toEqual([['GET', path], ['PUT', path]]));
   expect(shown.pdfs.shown).toHaveLength(0);
 
   ready = true;
-  await act(async () => void (await vi.advanceTimersByTimeAsync(2000)));
+  await until(() => expect(shown.pdfs.shown).toHaveLength(1), 500);
 
-  expect(wordCalls()).toHaveLength(3);
-  expect(shown.pdfs.shown).toHaveLength(1);
+  expect(wordCalls().filter(([method]) => method === 'PUT')).toHaveLength(1);
 });
 
 it('PDF, které ještě není, řekne obyčejnou větu a nic neotevře', async () => {

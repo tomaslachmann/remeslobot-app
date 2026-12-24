@@ -26,6 +26,12 @@ const downloadFailureText = (error: unknown, { texts }: DocumentFile) => {
 
 class ViewerFailure extends Error {}
 
+/**
+ * Platí poslední ťuknutí v celé aplikaci: starší otevření už nic neukáže ani neotevře. Prohlížeč před
+ * otevřením maže předchozí soubor, takže pozdě dočkaný Word by ho smazal pod otevřeným náhledem.
+ */
+let latestTap: AbortController | null = null;
+
 /** Nativní chyby Expo mají `code` i `message` jako odmítnutí serveru, proto se z prohlížeče převádějí hned. */
 async function showInViewer(viewer: PdfViewer, fileName: string, bytes: Uint8Array, file: DocumentFile) {
   try {
@@ -42,7 +48,7 @@ async function showInViewer(viewer: PdfViewer, fileName: string, bytes: Uint8Arr
  * Šuplík Doklady (#292) i věta po vystavení. Pro nabídku předá volající čtení konkrétní verze (`load`),
  * pro jiný formát než PDF i `file` (Word dokumentu, #2287). Obojí je stálá hodnota mimo komponentu.
  * Na soubor s `file.wait` se po vyžádání počká a otevře se sám. Odchod z obrazovky (`onScreen` false
- * nebo odpojení) čekání zruší: nic se už nečte ani neotevře.
+ * nebo odpojení) i další ťuknutí jinde otevření zruší: nic se už nečeká, neukáže ani neotevře.
  */
 export function useOpenDocumentPdf(companyId: string, documentId: string, load?: PdfRequest, file: DocumentFile = pdfFile, onScreen = true): OpenDocumentPdf {
   const { api, pdfViewer } = useServices();
@@ -59,18 +65,20 @@ export function useOpenDocumentPdf(companyId: string, documentId: string, load?:
     running.current = true;
     setBusy(true);
     setNotice(null);
-    const { signal } = (leaving.current = new AbortController());
+    latestTap?.abort();
+    const { signal } = (leaving.current = latestTap = new AbortController());
+    const tappedAt = Date.now();
     try {
       let pdf = await fetchDocumentPdf(api, companyId, documentId, load, file);
       if (pdf.status === 'preparing' && file.wait) {
         if (!signal.aborted) setWaiting(file.wait.label);
-        pdf = await waitForFile(() => readDocumentPdf(api, companyId, documentId, load, file), file.wait.timeoutMs, signal);
-        if (signal.aborted) return;
+        pdf = await waitForFile(() => readDocumentPdf(api, companyId, documentId, load, file), tappedAt + file.wait.timeoutMs, signal);
       }
+      if (signal.aborted) return;
       if (pdf.status === 'preparing') setNotice({ kind: 'preparing', text: file.texts.preparing });
       else await showInViewer(pdfViewer, pdf.fileName, pdf.bytes, file);
     } catch (error) {
-      if (file.wait && signal.aborted) return;
+      if (signal.aborted) return;
       setNotice({ kind: 'failed', text: error instanceof ViewerFailure ? file.texts.viewerFailed : downloadFailureText(error, file) });
     } finally {
       running.current = false;

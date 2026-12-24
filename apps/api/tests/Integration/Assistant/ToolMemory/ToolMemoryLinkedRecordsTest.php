@@ -66,7 +66,7 @@ use Tests\Support\Rules;
  * | čtení zakázky s konceptem (navázaná událost je novější než vlastní) | přejmenování zakázky (vlastní událost) | dřívější stav |
  * | čtení zakázky, `get_person_contact` (nesou dohodu jen pro zákazníka) | konec té dohody | dřívější stav |
  * | čtení zakázky | konec dohody jiného zákazníka | beze značky |
- * | výsledek `propose_invoice` („je už vyfakturováno…“) s čekající kartou | dobropis nebo další faktura zakázky | dřívější stav |
+ * | výsledek `propose_invoice` („je už vyfakturováno…“) s čekající kartou | dobropis, další faktura zakázky nebo koncept přiřazený k zakázce | dřívější stav |
  * | výsledek `propose_invoice` | nic | beze značky |
  */
 
@@ -265,12 +265,20 @@ it('čtení zakázky s konceptem zastará i jejím přejmenováním: vlastní ud
         ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
 });
 
+/** Koncept faktury vedený na zákazníka zakázky scény, bez zakázky; vrátí jeho ID. */
+function linkedPersonDraft(mixed $test): string
+{
+    DocumentDrafts::withDocumentDetails($test->company);
+    $created = CompanyActions::run($test->company, CreateDocumentDraft::forPerson(Jobs::load($test->company, $test->job)->customer_person_id, InvoiceType::NAME));
+
+    return CompanyActions::string($created->data['document_id'] ?? null, 'Koncept na člověka nevznikl.');
+}
+
 it('čtení zakázky bez konceptu zastará, když se k ní přiřadí koncept faktury vedený na zákazníka', function () {
-    DocumentDrafts::withDocumentDetails($this->company);
-    $created = CompanyActions::run($this->company, CreateDocumentDraft::forPerson(Jobs::load($this->company, $this->job)->customer_person_id, InvoiceType::NAME));
+    $draft = linkedPersonDraft($this);
     $read = linkedRead($this, GetRecordTool::NAME, ['address' => JobsRecordKind::NAME.'/'.$this->job]);
 
-    $assigned = CompanyActions::run($this->company, new AssignDocumentToJob(CompanyActions::string($created->data['document_id'] ?? null, 'Koncept na člověka nevznikl.'), $this->job));
+    $assigned = CompanyActions::run($this->company, new AssignDocumentToJob($draft, $this->job));
 
     expect($assigned->ok())->toBeTrue((string) $assigned->reason)
         ->and($read)->toContain($this->job)->not->toContain('"invoice_draft"')
@@ -314,18 +322,19 @@ function linkedProposal(mixed $test): array
         'without_job' => false, 'lines' => [$line], 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null])];
 }
 
-it('výsledek propose_invoice s větou o vyfakturovaném zastará dobropisem i další fakturou zakázky', function (string $change) {
+it('výsledek propose_invoice s větou o vyfakturovaném zastará dobropisem, další fakturou zakázky i přiřazením konceptu k ní (výsledek zákazníka nehlídá, jen zakázku)', function (string $change) {
     [$invoice, $proposed] = linkedProposal($this);
 
     $changed = match ($change) {
         'dobropis' => CompanyActions::run($this->company, new IssueDocumentContent(DocumentDrafts::create($this->company, CreditNoteType::NAME, $this->job, $invoice), lumpSum: 50000))->ok(),
         'další faktura' => CompanyActions::run($this->company, new IssueDocumentContent(DocumentDrafts::create($this->company, job: $this->job), lumpSum: 100000))->ok(),
+        'přiřazený koncept' => CompanyActions::run($this->company, new AssignDocumentToJob(linkedPersonDraft($this), $this->job))->ok(),
     };
 
     expect($changed)->toBeTrue()
         ->and($proposed)->toContain('je už vyfakturováno')
         ->and(linkedRemembered($this, ProposeInvoiceTool::NAME))->toStartWith(ToolMemoryBlock::STALE);
-})->with(['dobropis', 'další faktura']);
+})->with(['dobropis', 'další faktura', 'přiřazený koncept']);
 
 it('výsledek propose_invoice beze změny zakázky zůstane beze značky', function () {
     [, $proposed] = linkedProposal($this);

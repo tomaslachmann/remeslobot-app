@@ -51,6 +51,20 @@ final readonly class FilesErasureStep implements ErasureStep
                 $files += $this->filesOf($subject, $personIds);
             }
         }
+        self::removeAll($context, $files);
+    }
+
+    /**
+     * Smaže soubory `$files` stejnou cestou jako krok: soubor, který drží jiný záznam, zůstane, obsah po poslední vazbě
+     * jde z úložiště až po potvrzení výmazu. Volá ho i krok výmazu, který své soubory nenajde podle subjektu (soubory
+     * z rozhovoru řemeslníka, které patří firmě). Obsahy zamyká v pořadí podle ID.
+     *
+     * @param  array<string, string>  $files  ID obsahu podle ID souboru
+     *
+     * @throws FileRejected soubor přiložený ke zprávě, kterou výmaz nechává
+     */
+    public static function removeAll(ActionContext $context, array $files): void
+    {
         asort($files);
         $contents = [];
         foreach (array_keys($files) as $fileId) {

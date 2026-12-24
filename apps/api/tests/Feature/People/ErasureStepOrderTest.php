@@ -27,6 +27,12 @@ it('soubory se mažou až po krocích, které smažou zprávy a dokumenty a zaho
     expect($before)->toContain('rooms', 'papers', 'handover_protocols');
 });
 
+it('rozhovor řemeslníka s Bárou se maže až po kroku návrhů: karty vymazaného pozná podle jeho značky (#1569)', function () {
+    $names = array_map(fn (ErasureStep $step): string => $step->name(), app(ErasureSteps::class)->all());
+
+    expect(array_search('assistant_conversation', $names, true))->toBeInt()->toBeGreaterThan((int) array_search('proposals', $names, true));
+});
+
 it('nabídky zmizí dřív než soubory s jejich PDF a dřív, než krok návrhů hledá jejich karty (#1569)', function () {
     $names = array_map(fn (ErasureStep $step): string => $step->name(), app(ErasureSteps::class)->all());
     $quotes = array_search('quotes', $names, true);

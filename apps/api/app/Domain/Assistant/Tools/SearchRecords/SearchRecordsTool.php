@@ -179,7 +179,7 @@ final readonly class SearchRecordsTool implements Free, TurnTool
     /**
      * Výsledky druhů jako jedna stránka: nejvýš `$limit` řádků, rozdaných druhům postupně po
      * jednom, aby druh s hodně shodami nezakryl ostatní; řádky zůstanou pohromadě po druzích
-     * a v pořadí shody. Počet je součet všech shod.
+     * a v pořadí shody. Počet je součet všech shod, stejně jako počet záznamů, které se Báře nenabídly.
      *
      * @param  array<string, RecordPage>  $pages  druh => jeho nejlepší shody
      */
@@ -204,6 +204,6 @@ final readonly class SearchRecordsTool implements Free, TurnTool
             $items = [...$items, ...array_slice($page->items, 0, $take[$name])];
         }
 
-        return new RecordPage($items, array_sum(array_map(fn (RecordPage $page) => $page->count, $pages)));
+        return new RecordPage($items, array_sum(array_map(fn (RecordPage $page) => $page->count, $pages)), hidden: array_sum(array_map(fn (RecordPage $page) => $page->hidden, $pages)));
     }
 }

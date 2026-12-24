@@ -15,7 +15,7 @@ use App\Domain\People\Person;
  * odmítnou (rozhodnutí koordinátora 21. 11. 2026); data odmítnutí nesou výsledného člověka.
  * Záznam o tom, co už odešlo, se přesměruje ({@see self::shareCurrent()}).
  * Stejně se kódem `person_erased` odmítne zápis k člověku, jehož údaje se vymazaly (#296): schválená karta ani
- * souběžný zápis mu je nevrátí. Zápis, který ID člověka nenese a míří na jeho zakázku, hlídá volající přes zákazníka
+ * souběžný zápis mu je nevrátí; jen oprava jeho vystaveného dokladu projde ({@see self::shareEvenErased()}, #297). Zápis, který ID člověka nenese a míří na jeho zakázku, hlídá volající přes zákazníka
  * zakázky ({@see self::refuseErased()}).
  *
  * Zámek koliduje s `FOR NO KEY UPDATE`, kterým lidi zamyká {@see MergePersons}, takže zápis
@@ -58,6 +58,17 @@ final class UnmergedPerson
     public static function share(string $personId): Person
     {
         return self::unmerged(AggregateLookup::shared(Person::class, $personId));
+    }
+
+    /**
+     * {@see self::share()} pro zápis, který smí i k vymazanému, protože jeho údaje nezapisuje: oprava jeho vystaveného
+     * dokladu (#297). Sloučeného odmítne jako jindy.
+     *
+     * @throws Rejection
+     */
+    public static function shareEvenErased(string $personId): Person
+    {
+        return self::notMerged(AggregateLookup::shared(Person::class, $personId));
     }
 
     /**
@@ -130,7 +141,10 @@ final class UnmergedPerson
         }
     }
 
-    /** Odmítnutí zápisu k vymazanému člověku, i když po něm záznam, na který zápis míří, už není. */
+    /**
+     * Odmítnutí zápisu k vymazanému člověku, i když po něm záznam, na který zápis míří, už není. Jedinou výjimkou je
+     * oprava jeho vystaveného dokladu ({@see self::shareEvenErased()}, #297): ta jeho údaje nezapisuje.
+     */
     public static function erased(): Rejection
     {
         return new Rejection(self::ERASED, 'Údaje tohoto člověka jsou vymazané, nic k němu zapsat nejde.');

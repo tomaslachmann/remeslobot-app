@@ -24,7 +24,7 @@ use App\Domain\People\Merge\UnmergedPerson;
  * který to dovolí ({@see DocumentType::allowsWithoutJob()}, jinak `job_required`); sloučený člověk se odmítne kódem
  * `person_merged` jako u jiných zápisů přes člověka. Typ, který opravuje jiný doklad (dobropis), musí odkazovat na
  * vystavený doklad opravovaného typu se stejným zařazením (táž zakázka, nebo týž člověk); ostatní typy na nic
- * neodkazují.
+ * neodkazují. K vymazanému člověku (`person_erased`) jde založit jen koncept, který opravuje jeho vystavený doklad (#297).
  */
 final readonly class CreateDocumentDraft implements Action, CustomerNever, FreeForUser
 {
@@ -67,7 +67,8 @@ final readonly class CreateDocumentDraft implements Action, CustomerNever, FreeF
         if ($this->jobId !== null) {
             return ['job_id' => AggregateLookup::find(Job::class, $this->jobId)->id, 'person_id' => null];
         }
-        $person = UnmergedPerson::share((string) $this->personId);
+        // Opravit vystavený doklad jde i po výmazu zákazníka (#297): odběratele dá snímek opravovaného dokladu, ne člověk.
+        $person = $type->corrects() === null ? UnmergedPerson::share((string) $this->personId) : UnmergedPerson::shareEvenErased((string) $this->personId);
         if (! $type->allowsWithoutJob()) {
             throw new Rejection('job_required', 'Tenhle typ dokladu patří vždy k zakázce.');
         }

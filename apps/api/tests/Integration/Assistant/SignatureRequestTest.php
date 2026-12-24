@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -54,6 +55,8 @@ use Tests\Support\Signatures\DeviceKey;
  * | čekající karta s podpisem, „jo, pošli to“ | žádost s jeho slovy, výpis a stream; Bára dostane „Potvrď mi to ještě v telefonu.“; karta čeká, nic se neprovede |
  * | řemeslník podpis zruší (telefon nic nepošle) | karta dál čeká se žádostí, nic se neprovede |
  * | řemeslník pak podepíše dnešní cestou | karta schválená a příkaz provedený jako po ťuknutí; žádost zanikne |
+ * | po žádosti podpis zruší a řekne „Ne, nech to být.“ | karta odmítnutá napoprvé: po žádosti je dál na řadě (#2336) |
+ * | po žádosti přijde nová karta, „Ano.“ na novou | nic se nezapíše, Bára se napřed zeptá (#2336) |
  * | „ne, nakonec to neposílej“ | karta odmítnutá bez podpisu, žádost nevznikne |
  * | dvě karty s podpisem, nejasná věta | Bára se zeptá: bez volání nástroje se nezapíše nic; žádost jen u karty, kterou pak vybere |
  * | karta se změní nebo ji Bára stáhne | žádost zaniká |
@@ -176,6 +179,39 @@ it('„jo, pošli to“ u karty s podpisem: žádost s jeho slovy, karta čeká;
         ->and(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Approved)
         ->and(TestCommand::$executed)->not->toBe([])
         ->and(Proposals::load($this->company, $card)->signatureRequest())->toBeNull();
+});
+
+it('po žádosti o podpis je karta dál na řadě: zrušil Face ID a „Ne, nech to být.“ ji odmítne napoprvé (review #2336 kolo 3 S1)', function () {
+    $card = signatureRequestCard($this);
+    TestCommand::$executed = [];
+    signatureRequestTurn($this, 'Ano, vystav ji.', signatureRequestAnswer($card, 'Ano, vystav ji', 'approve'));
+
+    // Karta vznikla mimo jeho rozhovor a je starší než odpověď „Potvrď mi to ještě v telefonu.“: na řadě ji drží jen krok žádosti.
+    $this->travel(5)->seconds();
+    $results = signatureRequestTurn($this, 'Ne, nech to být.', signatureRequestAnswer($card, 'Ne, nech to být', 'decline'));
+    $declined = Proposals::load($this->company, $card);
+
+    expect($results[0][1])->toBeFalse()
+        ->and($declined->outcome)->toBe(SettlementOutcome::Declined)
+        ->and($declined->signatureRequest())->toBeNull()
+        ->and(TestCommand::$executed)->toBe([]);
+});
+
+it('po žádosti o podpis přijde nová karta: „Ano.“ na novou se nezapíše, karta s podpisem se vedle ní počítá (review #2336 kolo 3 S1)', function () {
+    $card = signatureRequestCard($this);
+    TestCommand::$executed = [];
+    signatureRequestTurn($this, 'Ano, vystav ji.', signatureRequestAnswer($card, 'Ano, vystav ji', 'approve'));
+    $this->travel(2)->seconds();
+    $arrived = Proposals::approval($this->company, $this->room);
+    $this->travel(2)->seconds();
+
+    $results = signatureRequestTurn($this, 'Ano.', Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $arrived, 'said' => 'Ano', 'answer' => ['decision' => 'approve']], id: 'call_new'));
+
+    expect($results)->toBe([[CardInReach::NOT_ALONE, true]])
+        ->and(Proposals::load($this->company, $arrived)->status)->toBe(ProposalStatus::Pending)
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
+        ->and(Proposals::load($this->company, $card)->signatureRequest())->not->toBeNull()
+        ->and(TestCommand::$executed)->toBe([]);
 });
 
 it('„ne, nakonec to neposílej“: karta s podpisem odmítnutá bez podpisu a bez žádosti', function () {

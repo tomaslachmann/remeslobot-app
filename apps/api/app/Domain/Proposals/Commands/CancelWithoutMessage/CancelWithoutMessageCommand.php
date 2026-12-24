@@ -128,6 +128,7 @@ final readonly class CancelWithoutMessageCommand extends AppointmentCommand impl
             ApprovalPayload::of($input['question'], $reply),
             "{$command->idempotencyKey}:notice",
             turnId: is_string($turnId) ? $turnId : null,
+            followsId: $command->proposalId,
         ));
         if (! $raised->ok()) {
             throw new Rejection($raised->rejectionCode('rejected'), "Termín se nezrušil, zprávu o zrušení nešlo připravit. {$raised->reason}");

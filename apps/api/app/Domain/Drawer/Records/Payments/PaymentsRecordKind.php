@@ -3,6 +3,7 @@
 namespace App\Domain\Drawer\Records\Payments;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Actions\RecordManualPayment;
@@ -15,6 +16,7 @@ use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\KeptFromAssistant;
 use App\Domain\Drawer\Records\OwnerOnly;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -43,9 +45,12 @@ use WeakMap;
  * Platby jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“, {@see OwnerOnly}); `excluded()` je pojistka.
  * TODO(#1527): platby z banky a párování, až zdroj `bank` bude zapisovat. TODO(#596): člen s právem na peníze.
  *
+ * Platba na doklad vymazaného zákazníka se Báře nenabízí jako faktura ({@see KeptFromAssistant}, #297).
+ *
+ * @implements KeptFromAssistant<Payment>
  * @implements RecordKind<Payment>
  */
-final readonly class PaymentsRecordKind implements CarriesMoney, OwnerOnly, RecordKind
+final readonly class PaymentsRecordKind implements CarriesMoney, KeptFromAssistant, OwnerOnly, RecordKind
 {
     public const string NAME = 'payments';
 
@@ -92,10 +97,10 @@ final readonly class PaymentsRecordKind implements CarriesMoney, OwnerOnly, Reco
 
     public function source(Actor $actor): Builder
     {
-        return Payment::query()->afterQuery(function (Collection $result): void {
+        return Payment::query()->afterQuery(function (Collection $result) use ($actor): void {
             /** @var list<Payment> $payments */
             $payments = array_values($result->all());
-            $facts = PaymentFacts::load($payments);
+            $facts = PaymentFacts::load($payments, namesErased: $actor->kind !== ActorKind::Assistant);
             foreach ($payments as $payment) {
                 $this->facts[$payment] = $facts[$payment->id] ?? new PaymentFacts([]);
             }
@@ -148,6 +153,14 @@ final readonly class PaymentsRecordKind implements CarriesMoney, OwnerOnly, Reco
     public function measures(): array
     {
         return [];
+    }
+
+    /** Bez plateb na doklady vymazaných ({@see DocumentFilter::offered()}), kromě plateb na doklad jmenovaný číslem. */
+    public function offered(Builder $records, ?TextQuery $named): Builder
+    {
+        $kept = Document::query()->whereNotIn('id', DocumentFilter::offered(Document::query(), $named)->select('id'));
+
+        return $records->whereNotIn('id', Payment::idsAllocatedTo($kept));
     }
 
     /** Pojistka za {@see OwnerOnly}: kdo není vlastník, nedostane žádnou platbu, ani kdyby registr odmítnutí minul. */

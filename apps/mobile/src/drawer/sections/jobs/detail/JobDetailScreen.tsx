@@ -12,6 +12,7 @@ import { colors, spacing, typography } from '@/ui/theme';
 import { drawerTexts } from '../../../drawerTexts';
 import type { RecordOrigin } from '../../../records/row/recordOrigin';
 import { useRecordExits, type RecordBack } from '../../../records/detail/useRecordExits';
+import { Papers } from '../../../records/papers/Papers';
 import { MemorySection, useMemories } from '../../../records/memories/MemorySection';
 import { useOpenRecord } from '../../../records/row/useOpenRecord';
 import type { RecordRow } from '../../../records/recordSource';
@@ -51,7 +52,7 @@ export function JobDetailScreen({ companyId, jobId, origin }: { companyId: strin
   const [now] = useState(() => new Date());
   const { back, openRoom } = useRecordExits(companyId, origin, jobsSection, texts.back);
 
-  return <JobDetailView state={state} memories={memories} costs={<JobCosts companyId={companyId} jobId={jobId} />} documents={documents} onOpenDocument={openDocument} onOpenProtocol={openProtocol} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
+  return <JobDetailView state={state} memories={memories} costs={<JobCosts companyId={companyId} jobId={jobId} />} documents={documents} papers={<Papers companyId={companyId} filters={{ 'filters[job_id]': jobId }} now={now} />} onOpenDocument={openDocument} onOpenProtocol={openProtocol} now={now} back={back} onOpenRoom={(room) => openRoom(room, jobId)} />;
 }
 
 type ViewProps = {
@@ -62,6 +63,8 @@ type ViewProps = {
   costs: ReactNode;
   /** Nabídky a faktury zakázky; faktury dávají i kroky. */
   documents: JobDocumentsState;
+  /** Dokumenty zakázky (#2286); bez dokumentů nekreslí nic. */
+  papers: ReactNode;
   /** Ťuknutí na řádek dokladu otevře jeho detail. */
   onOpenDocument: (row: RecordRow) => void;
   /** Otevře předávací protokol zakázky (#280). */
@@ -88,9 +91,9 @@ type ViewProps = {
  * „Zbývá na práci“ a náklady (#1548) jsou nad kroky, jen když server pošle `work_balance` (vlastník).
  * Dlaždice „Nabídka“ a „Zaplaceno“ (#1526, návrh 25b) jsou hned pod hlavičkou, jen když server pošle `money` (vlastník).
  * Předávací protokol (#280) otevře tlačítko nad kroky, jen když ho zakázka má: k podpisu, nebo podepsaný ke čtení.
- * Doklady zakázky (nabídky, faktury) jsou pod kroky a kroky z dokladů mezi nimi (`jobSteps`, #292); TODO(#940): fotky v tomtéž oddílu.
+ * Doklady zakázky (nabídky, faktury) jsou pod kroky a kroky z dokladů mezi nimi (`jobSteps`, #292); TODO(#940): fotky v tomtéž oddílu. Pod doklady jsou dokumenty (#2286).
  */
-export function JobDetailView({ state, memories, costs, documents, onOpenDocument, onOpenProtocol, now, back, onOpenRoom }: ViewProps) {
+export function JobDetailView({ state, memories, costs, documents, papers, onOpenDocument, onOpenProtocol, now, back, onOpenRoom }: ViewProps) {
   const { data: job, loading, failure, retry } = state;
   const roomId = job?.room_id ?? null;
   const protocol = job?.handover_protocol ?? null;
@@ -110,6 +113,7 @@ export function JobDetailView({ state, memories, costs, documents, onOpenDocumen
           {job.money === null ? null : <JobMoneyTiles money={job.money} />}
           {protocol === null ? null : <Button label={openProtocolLabel(protocol.signed)} variant="secondary" onPress={() => onOpenProtocol(protocol.id)} />}
           <JobBody job={job} year={now.getFullYear()} costs={costs} documents={documents} onOpenDocument={onOpenDocument} onOpenRoom={roomId === null ? undefined : () => onOpenRoom(roomId)} />
+          {papers}
           <MemorySection records={memories} now={now} />
         </>
       )}

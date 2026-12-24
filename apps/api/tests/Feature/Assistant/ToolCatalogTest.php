@@ -72,6 +72,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * (G4): návrh vzniká rozhodnutím brány „navrhni“, explicitní `propose_*` přijdou s doménami
  * (#1160, #48). Dohodu z věty řemeslníka navrhuje `propose_rule` (#261) v režimu řemeslník; s důkazem i Hlídač (#1214). Sloučení dvou záznamů téhož člověka navrhuje `propose_person_merge` (#1113) jen v režimu řemeslník. `reply_customer` (#623) je zatím jen v režimu zákazník: telefon přinese #632;
  * řemeslník píše zákazníkovi jediným nástrojem `write_customer` (#2064; odejde, nebo počká na jeho ano podle dohody) a paměť si zapisuje a zapomíná s ním (`remember`, #872; `forget_memory`, #905); drobnost, které si všimla sama, si zapíše i Hlídač (`remember`, #1221). `skip_customer_reply` (#827) projde jen v navazujícím tahu, stejně jako jiný čas podržení `suggest_other_time` (#1073). Nabídnutý čas na „ano“ zákazníka potvrdí `confirm_offered_time` (#1083), jen v režimu zákazník. Odvolaný podržený termín zákazníka uvolní `withdraw_held_time` (#1210), taky jen v režimu zákazník.
+ * Výmaz údajů člověka navrhne kartou s podpisem `propose_person_erasure` (#1568) jen v režimu řemeslník; zákazník o něj žádá přes `ask_tradesman`.
  * Zákaz kontaktu „nepište mi“ zapíše `refuse_contact` (#1038) v režimech zákazníka a telefonu.
  * Fakturační údaje zákazníka dohledá v registru firem `search_business_register` a zápis navrhne `propose_billing_details` (#48), jen v režimu řemeslník.
  * Údaje vlastní firmy navrhne kartou `propose_company_details` (#1474), jen v režimu řemeslník.
@@ -195,6 +196,7 @@ const MODE_TOOLS = [
         'propose_home_base',
         'propose_invoice',
         'propose_overage_cap',
+        'propose_person_erasure',
         'propose_person_merge',
         'propose_rule',
         'propose_rule_templates',

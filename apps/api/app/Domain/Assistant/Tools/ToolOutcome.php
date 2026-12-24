@@ -149,6 +149,8 @@ final readonly class ToolOutcome
          * ({@see ToolMemory}) se neuloží, co z něj odešlo, nese záznam odpovědi v historii, stejně jako u nástroje na odpověď režimu.
          */
         public bool $partOfAnswer = false,
+        /** @var list<string> čekající karty, které výsledek řemeslníkovi předkládá vedle {@see $waitingCardId}: chyba nad kartou ({@see about()}) nebo žádost o podpis karty, která dál čeká (`answer_card`) */
+        public array $presentedCardIds = [],
         /** @var list<RecordAddress> další záznamy, jejichž data výsledek nese ({@see watching()}); paměť se k nim nevybavuje */
         public array $watched = [],
     ) {}
@@ -176,22 +178,10 @@ final readonly class ToolOutcome
         return $this->isError ? $this : $this->copy(touched: array_values($addresses));
     }
 
-    /**
-     * Totéž s tím, že výsledek nese i data záznamů, jejichž adresy stojí v `$data` pod klíčem `address` (zákazník, návštěvy
-     * a dohody ve čtení zakázky, #1717): jejich změna snímek v paměti nástrojů zastará stejně jako změna dotčených. Text
-     * pod tím klíčem, který adresou záznamu není, se přeskočí.
-     *
-     * @param  array<array-key, mixed>  $data
-     */
+    /** @param  array<array-key, mixed>  $data  data výsledku; záznamy, které nese vložené ({@see WatchedAddresses}), snímek v paměti nástrojů zastarají stejně jako dotčené (#1717) */
     public function watching(array $data): self
     {
-        $found = [];
-        array_walk_recursive($data, function (mixed $value, int|string $key) use (&$found): void {
-            $parts = $key === 'address' && is_string($value) ? explode('/', trim($value)) : [];
-            $found = count($parts) === 2 && RecordAddress::idOf(implode('/', $parts)) !== null ? [...$found, new RecordAddress($parts[0], $parts[1])] : $found;
-        });
-
-        return $this->isError ? $this : $this->copy(watched: $found);
+        return $this->isError ? $this : $this->copy(watched: WatchedAddresses::in($data));
     }
 
     /** Totéž s tím, že se výsledek v paměti nástrojů nepřehraje, jen vstup volání se značkou ({@see $replaysInputOnly}). */
@@ -221,6 +211,15 @@ final readonly class ToolOutcome
     public function failedAs(AttemptFailure $kind): self
     {
         return $this->isError ? $this->copy(failure: $kind) : $this;
+    }
+
+    /**
+     * Chyba, která se týkala čekající karty `$cardId` (odmítnutá odpověď nebo pokus o stažení): krok tahu si ji zapíše
+     * jako kartu, o které Bára s řemeslníkem mluví, i když se s ní nic nestalo (`CardInReach`). Výsledek bez chyby se nemění.
+     */
+    public function about(string $cardId): self
+    {
+        return $this->isError ? $this->copy(presentedCardIds: [$cardId]) : $this;
     }
 
     /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */
@@ -262,9 +261,10 @@ final readonly class ToolOutcome
      * Odložené oznámení zůstane, jen `$keepsPendingNotice = false` ho odebere ({@see notified()}).
      *
      * @param  list<RecordAddress>|null  $touched
+     * @param  list<string>|null  $presentedCardIds
      * @param  list<RecordAddress>|null  $watched
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null, bool $partOfAnswer = false, ?array $watched = null): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null, bool $partOfAnswer = false, ?array $presentedCardIds = null, ?array $watched = null): self
     {
         return new self(
             text: $text ?? $this->text,
@@ -293,6 +293,7 @@ final readonly class ToolOutcome
             replyOrigin: $this->replyOrigin,
             replyNotSent: $this->replyNotSent,
             partOfAnswer: $partOfAnswer || $this->partOfAnswer,
+            presentedCardIds: $presentedCardIds ?? $this->presentedCardIds,
             watched: $watched ?? $this->watched,
         );
     }

@@ -77,9 +77,8 @@ final readonly class DocumentItems implements OpenItemSource
     }
 
     /**
-     * Vystavené doklady subjektu od nejdřívější splatnosti.
+     * Vystavené doklady subjektu od nejdřívější splatnosti, bez dokladů vymazaných zákazníků ({@see FocusDocuments}).
      *
-     * TODO(#297): doklad člověka s omezením zpracování vyřadit, až bude sloupec.
      * TODO(#119): u firmy čte všechny vystavené doklady, protože stav úhrady je odvozený, ne sloupec (jako `InvoiceBilling::onlyIn()`).
      *
      * @param  Focus  $focus

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\HeldMemoryRecall;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\JobOrCustomer;
 use App\Domain\Assistant\Tools\PersonTargets;
@@ -15,6 +16,8 @@ use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\Memories\MemorySubject;
+use App\Domain\Memories\Recall\Touched;
 use App\Domain\People\Person;
 
 /**
@@ -33,6 +36,16 @@ final class InvoiceJob
 
     /** Kolik naposledy dokončených zakázek nabídka nese vedle otevřených ({@see JobOrCustomer::OFFERED_OPEN}), ať to není celý archiv. */
     private const int OFFERED_COMPLETED = 3;
+
+    /**
+     * Zákazník faktury má vymazané osobní údaje (#297, zásady výmazu 24. 12. 2026): nová faktura by neměla odběratele,
+     * takže nevznikne ani koncept. Výsledek je fakt, ne příkaz (zakladatel 24. 12. 2026, „Nabídnout nového zákazníka“):
+     * co nejde a jaká cesta je, tedy nový zákazník z údajů, které řemeslník zadá znovu, a faktura bez zakázky. Údaje
+     * vymazaného Bára z dřívějška nedoplňuje. TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string ERASED = self::NOT_PROPOSED.'zákazník má vymazané osobní údaje a nová faktura na něj ani k jeho zakázce vystavit nejde, doklad by neměl odběratele. '
+        .'Vystavit jde faktura bez zakázky na nového zákazníka: toho založíš, až řemeslník zadá údaje odběratele znovu. '
+        .'Údaje vymazaného sama nedohledáváš ani nedoplňuješ z toho, co víš z dřívějška.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_PROPOSED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, nebo jméno zákazníka v name.';
@@ -123,6 +136,12 @@ final class InvoiceJob
         $waiting = Job::query()->where('customer_person_id', $draft->person_id)->whereIn('id', $drafted)->orderBy('created_at')->orderBy('id')->get()->map(fn (Job $job) => "„{$job->title}“")->all();
 
         return $waiting === [] ? '' : sprintf(self::JOB_DRAFT_WAITS, implode(', ', $waiting));
+    }
+
+    /** Výsledek `$told` nad konceptem `$draft` se týká i jeho zakázky: věta „už vyfakturováno“ je stav zakázky (#1717). Koncept bez zakázky ho nemění. */
+    public static function touching(Document $draft, ToolOutcome $told): ToolOutcome
+    {
+        return is_string($draft->job_id) ? $told->touching(...$told->touched, ...[HeldMemoryRecall::addressOf(new Touched(MemorySubject::Job, $draft->job_id))]) : $told;
     }
 
     /**

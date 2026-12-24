@@ -42,6 +42,32 @@ Další volby zakladatele z 6. 12. 2026, které zásady zpřesňují:
 
 Zakladatel 5. 11. 2026 (#275) rozhodl, že podepsané povolení oblasti nahradí podpis u faktury, a 25. 11. 2026, že ceník a mazání jdou „Vždy kartou s Face ID (Doporučeno)“. Zásada 7 proto má jednu výjimku: fakturu, o kterou si řemeslník v tahu řekne, schválí místo něj dohoda, kterou potvrdil Face ID nebo kódem telefonu. Karta vznikne stejně a provede ji týž vykonavatel (zásady 1 a 2). Má-li Bára otázku nebo upozornění, řemeslník o vystavení neřekl nebo dohoda neplatí, karta čeká a telefon si o podpis řekne ve chvíli, kdy čekat zůstane.
 
+## Dodatek 24. 12. 2026: věta platí pro kartu, která je na řadě
+
+K „uvidime a potom domyslime“ výše: živá zkouška (#2311, kolo 2) ukázala, že nesouvisející věta kartu zavřít umí. Bára se zeptala jen v odpovědi na zprávu pro jednu zákaznici, řemeslník řekl „Ano.“ a model ho zapsal na čekající kartu o jiné zákaznici, kterou mezitím založil Hlídač. Zásada 6 zůstává (kterou kartu myslí, posuzuje Bára) a kód k ní hlídá jednu hranici navíc, faktem rozhovoru, ne čtením slov (`CardInReach`).
+
+Rozhodnutí zakladatele 24. 12. 2026, doslova:
+
+- Otázka: „…věta jde zapsat jen na kartu, která je v rozhovoru ‚na řadě‘ (vznikla po poslední Bářině odpovědi, nebo se jí týkal tah, který tu odpověď napsal). U starší karty se Bára napřed zeptá, jestli myslíte ji – tedy o jednu otázku víc, i když starší kartu sám zmíníte. Jak to chcete?“ Odpověď: „Napřed se zeptat (Doporučeno)“.
+- Otázka: „Bára se Vás na něco zeptá (třeba ‚Mám napsat paní Svobodové, že…?‘), vzápětí do rozhovoru naskočí nová karta (třeba připomínka pro paní Tichou od Hlídače nebo žádost zákazníka) a Vy řeknete jen ‚Ano.‘. … Má se Bára v tom případě napřed zeptat, co z toho myslíte?“ Odpověď: „Ano, napřed se zeptat (Doporučeno)“ („‚Ano.‘ platí bez ptaní jen když je jasné, na co odpovídáte. … Ťuknutí na kartu funguje vždy hned.“).
+
+Jedna definice „na řadě“:
+
+- Před řemeslníkem stojí dvě skupiny čekajících karet: karty, které mu **předložil poslední tah Báry** (tah, který napsal její poslední odpověď v jeho rozhovoru), a karty, které **přišly až po té odpovědi**. Karta je na řadě, když patří do jedné skupiny a ve druhé nic nečeká.
+- Karta, která přišla po odpovědi, na řadě není ani tehdy, když se ho Bára v té odpovědi nástrojem (`ask_for_decision`) ptala na něco, co kartou není: jeho slova můžou patřit k její otázce.
+- „Předložil“ je fakt z dat, ne z textu odpovědi (`PresentedCards`): tah kartu založil; výsledek jeho nástroje o čekající kartě mluvil (i když tatáž už čekala); Bára se na ni zeptala otázkou s jejím id (`ask_for_decision` s `proposal_ids`, i na víc karet najednou: „kterou myslíš“) a ta otázka s odpovědí doopravdy odešla (záznam odpovědi ji nese jako `question_cards`; otázka z pokusu, který kontrola vrátila, ani z odpovědi nahrazené jinou větou se nepočítá); odmítnutí nad kartou bylo to poslední, co tah nástroji udělal (Bára po něm už nic nezařizovala, jen odpověděla, tedy se doptala; odmítnutí, po kterém tah zkusil cokoli dalšího, nepředkládá); výsledek jeho nástroje zapsal žádost o podpis karty, která po ní dál čeká („Potvrď mi to ještě v telefonu.“); nebo karta vznikla z provedení karty (`proposals.follows_id`), kterou ten tah vyřídil nebo jejíž výsledek dostal jako vstup („Zrušeno. Mám mu to napsat?“, „Poslat nabídku?“ po slevě, upomínka po vyřízení), a byla tu už ve chvíli té odpovědi (co vznikne až po ní, patří mezi karty, které přišly po odpovědi).
+- Na kartu, která na řadě není, se věta nezapíše. Bára řekne, o co v kartě jde, a zeptá se otázkou s jejím id; jeho další věta ji vyřídí. Ťuknutím jde vyřídit každá karta vždy.
+
+Známé okraje:
+
+- **Otázka jen textem.** Když se Bára zeptá jen textem (ne nástrojem) a vzápětí naskočí nová karta, pouhé „Ano.“ může pořád schválit tu novou: kód text číst nesmí (ADR 0041) a z faktů takovou otázku nepozná. Druhé rozhodnutí zakladatele je tedy splněné pro otázku položenou nástrojem a pro předložené karty, ne pro otázku psanou jen textem. Starší kartu otázka textem neotevírá; proto se Bára na čekající kartu ptá otázkou s jejím id (pokyn režimu a výsledek odmítnutí jí to říkají), jinak stojí odpověď o jednu otázku víc.
+- **Karta a jiná otázka v jednom tahu.** Když tah založí kartu a zároveň se nástrojem bez id zeptá na něco jiného, „Ano.“ kartu schválí: karta je předložená a otázka bez id ji neblokuje (nejčastěji se ptá právě na ni). Stejné jako před touto hranicí.
+- **Zpráva mezi tím.** Poslední odpovědí Báry je i poznámka Hlídače, hláška o útratě nebo ohlášení výsledku jiné karty. Karta, na kterou se Bára ptala těsně předtím, tím přestane být na řadě a „Ano.“ stojí otázku navíc. Stejně dvě karty z jednoho tahu: po větě „Tu první pošli.“ a odpovědi Báry stojí druhá otázku navíc.
+- Karta ze stejné sekundy jako odpověď Báry se za novější nebere (čas karty má celé sekundy).
+- **Místo po smazané odpovědi** (výmaz člověka, #1569) platí za poslední odpověď Báry a nepředkládá nic: karta starší odpovědi ani karta smazaného tahu se větou neotevře (otázka navíc). Karta, která přišla až po smazaném místě, je na řadě jako po zprávě od systému; na co se Bára ve smazané odpovědi ptala, se už neví.
+
+Cena definice: starší karta, souběh dvou skupin a karta po otázce nástrojem stojí větou o jednu otázku víc.
+
 ## Důsledky
 
 - Výsledek karty zapisuje systém jako záznam rozhovoru (`proposal_outcome`) s fakty o tom, co se provedlo a co ne, a je vstupem tahu. Větu za řemeslníka kód nepíše.

@@ -51,6 +51,9 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
     // Odklad v okně údržby (`release`) se do výjimek nepočítá, proto je `tries` vyšší.
     public int $tries = 10;
 
+    /** Jak dlouho platí značka vyžádání ({@see self::order()}): déle než všechny pokusy po sobě. Odklad v okně údržby ji prodlouží. */
+    private const int ORDER_SECONDS = 900;
+
     /** @var list<int> */
     public array $backoff = [60, 300];
 
@@ -85,8 +88,8 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
      */
     public static function order(string $companyId, PaperVersion $version, string $format): void
     {
-        // Značka vydrží déle než všechny pokusy; když úloha zmizí bez selhání, jde po ní požádat znovu.
-        if (PaperRenders::fileOf($version->id, $format) === null && Cache::add(self::orderKey($version->paper_id, $version->number, $format), true, now()->addMinutes(15))) {
+        // Když úloha zmizí bez selhání, jde po vypršení značky požádat znovu.
+        if (PaperRenders::fileOf($version->id, $format) === null && Cache::add(self::orderKey($version->paper_id, $version->number, $format), true, self::ORDER_SECONDS)) {
             dispatch(new self($companyId, $version->paper_id, $version->number, $format, (string) Str::uuid7()));
         }
     }
@@ -107,6 +110,10 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
     {
         $wait = $store->run($this, $formats->get($this->format)->render(...));
         if ($wait !== null) {
+            // Pokusy začnou až po odkladu, značka proto platí o něj déle: žádost mezitím druhou přípravu nepošle.
+            if (self::ordered($this->paperId, $this->number, $this->format)) {
+                Cache::put(self::orderKey($this->paperId, $this->number, $this->format), true, $wait + self::ORDER_SECONDS);
+            }
             $this->release($wait);
         }
     }

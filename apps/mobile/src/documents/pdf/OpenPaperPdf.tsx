@@ -16,7 +16,10 @@ const wordRequest: PdfRequest = (api: ApiClient, company: string, paper: string)
 
 type Props = { companyId: string; paperId: string; title: string };
 
-/** Otevření PDF dokumentu (#2286) a stažení Wordu (#2287) pod jeho kartou v rozhovoru. `title` uslyší čtečka v popisku tlačítek. */
+/**
+ * Otevření PDF dokumentu (#2286) a stažení Wordu (#2287) pod jeho kartou v rozhovoru a pod řádkem
+ * v detailu zakázky a člověka. `title` uslyší čtečka v popisku tlačítek.
+ */
 export function OpenPaperPdf(props: Props) {
   return (
     <View style={{ gap: spacing.s }}>

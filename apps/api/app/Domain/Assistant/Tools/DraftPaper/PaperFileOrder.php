@@ -5,20 +5,19 @@ namespace App\Domain\Assistant\Tools\DraftPaper;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Papers\Formats\PaperFormats;
 use App\Domain\Papers\Papers;
-use App\Domain\Papers\Pdf\PaperRenders;
 use App\Domain\Papers\Pdf\RenderPaperPdf;
 
 /**
  * Soubor dokumentu v jiném formátu než PDF, o který si řemeslník řekl („pošli mi to ve Wordu“, #2287): pole `format`
- * nástroje `draft_paper`. Formáty dává registr {@see PaperFormats}; PDF mezi nimi není, vzniká samo s každou verzí.
+ * nástroje `draft_paper`. Formáty dává registr {@see PaperFormats::onRequest()}.
  */
 final readonly class PaperFileOrder
 {
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string ASK = 'Když řemeslník chce dokument ve Wordu, pošli format docx, u hotového dokumentu jen s paper_id. Stejně to zkusíš znovu, když se Word nepodařilo vytvořit. ';
+    public const string ASK = 'Když řemeslník chce dokument ve Wordu, pošli format docx, u hotového dokumentu jen s paper_id; stejné volání ho připraví znovu, když se ho nepodařilo vytvořit a řemeslník ho pořád chce. ';
 
-    /** TODO(#746): změna textu pro model bez evalu. */
-    public const string SAID = ' Soubor %s téhle verze si řemeslník stáhne tady v rozhovoru pod kartou dokumentu; když ještě není hotový, bude za chvilku.';
+    /** TODO(#746): změna textu pro model bez evalu. TODO(#2287): s Excelem vzít jméno formátu z jeho modulu, i v popisech výš a níž. */
+    public const string SAID = ' Word téhle verze si řemeslník stáhne tady v rozhovoru; když ještě není hotový, bude za chvilku. Kdyby se ho nepodařilo vytvořit, řemeslník se to dozví a nový pokus vznikne, jen když ho bude chtít.';
 
     public function __construct(private PaperFormats $formats) {}
 
@@ -45,12 +44,12 @@ final readonly class PaperFileOrder
         }
         RenderPaperPdf::order($companyId, Papers::find($paperId)->latestVersion(), $format);
 
-        return sprintf(self::SAID, $format);
+        return self::SAID;
     }
 
     /** @return list<string> */
     private function names(): array
     {
-        return array_values(array_diff($this->formats->names(), [PaperRenders::PDF]));
+        return array_keys($this->formats->onRequest());
     }
 }

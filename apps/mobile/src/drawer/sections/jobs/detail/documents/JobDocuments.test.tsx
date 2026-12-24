@@ -11,6 +11,7 @@ import { buttonNamed, readableOf, renderNative, tap, textsOf, touchableOf, unmou
 import { provideServices } from '@/testSupport/servicesMock';
 import type { RecordPage, RecordRow } from '../../../../records/recordSource';
 import { memoryRecords } from '../../../../records/memories/memoryFixtures';
+import { drawerTexts } from '../../../../drawerTexts';
 import { JobDetailScreen } from '../JobDetailScreen';
 import { JobDocuments } from './JobDocuments';
 import type { Job } from '../useJob';
@@ -231,6 +232,19 @@ it('selžou oba výpisy: jedna chyba s jedním „Zkusit znovu“, které načte
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky', 'Doklady']);
   expect(stepsOf(shown)).toEqual(['Nabídka odeslána', 'Návštěva', 'Faktura 2026000042 vystavena']);
   expect(textsOf(shown.screen)).not.toContain(networkFailure.message);
+});
+
+it('během opakování po neúspěchu obou výpisů oddíl nezmizí a načítá se jednou za oba', async () => {
+  let down = true;
+  const never = () => new Promise<Reply>(() => undefined) as unknown as Reply;
+  const shown = await open({ quotes: () => (down ? 'network' : never()), invoices: () => (down ? 'network' : never()) });
+
+  down = false;
+  await tap(buttonNamed(shown.screen, 'Zkusit znovu'));
+  await settle();
+
+  expect(headers(shown)).toContain('Doklady');
+  expect(visibleToReaderOf(shown.screen).filter((node) => node.type === 'ActivityIndicator').map((node) => node.props.accessibilityLabel)).toEqual([drawerTexts.documents.loading]);
 });
 
 it('člen firmy (oba výpisy `records_owner_only`): věta serveru je jednou a „Zkusit znovu“ se nenabízí', async () => {

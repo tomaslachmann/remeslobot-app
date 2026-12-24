@@ -238,14 +238,14 @@ it('„pošli mi to ve Wordu“: Word hotového dokumentu se připraví jednou, 
     $results = ReplyTurns::results(paperTurn($this->scene, 'Pošli mi ten záruční list ve Wordu.', ['paper_id' => $paper->id, 'format' => 'docx'], ['paper_id' => $paper->id, 'format' => 'docx']));
 
     foreach ($results as [$text, $error]) {
-        expect($error)->toBeFalse()->and($text)->toEndWith(DraftPaperTool::UNCHANGED.sprintf(PaperFileOrder::SAID, 'docx'));
+        expect($error)->toBeFalse()->and($text)->toEndWith(DraftPaperTool::UNCHANGED.PaperFileOrder::SAID);
     }
     expect($words())->toBe([[$paper->id, 1]])
         ->and(($this->versions)())->toHaveCount(1)
         ->and(TradesmanTurns::lastBlock($this->scene))->toEqual(['type' => PaperBlock::NAME, 'slots' => ['paper_id' => $paper->id, 'title' => 'Záruční list']]);
 
     [[$text]] = ReplyTurns::results(paperTurn($this->scene, 'Přejmenuj ho na Záruku a dej mi ho ve Wordu.', ['paper_id' => $paper->id, 'title' => 'Záruka', 'format' => 'docx']));
-    expect($text)->toEndWith(DraftPaperTool::EDITED.sprintf(PaperFileOrder::SAID, 'docx'))
+    expect($text)->toEndWith(DraftPaperTool::EDITED.PaperFileOrder::SAID)
         ->and($words())->toBe([[$paper->id, 1], [$paper->id, 2]]);
 });
 

@@ -39,6 +39,11 @@ final readonly class WordFormat implements PaperFormat
         return self::NAME;
     }
 
+    public function rendersItself(): bool
+    {
+        return false;
+    }
+
     public function failureText(): string
     {
         return self::NOTICE;

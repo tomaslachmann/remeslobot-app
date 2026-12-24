@@ -25,6 +25,9 @@ interface PaperFormat extends Named
      */
     public function render(PdfSource $source): array;
 
+    /** Vzniká sám s každou verzí dokumentu (PDF)? Ostatní jen na žádost ({@see PaperFormats::onRequest()}). */
+    public function rendersItself(): bool;
+
     /** Věta řemeslníkovi v oznámení i při čtení, když soubor nevznikl ani po všech pokusech. */
     public function failureText(): string;
 }

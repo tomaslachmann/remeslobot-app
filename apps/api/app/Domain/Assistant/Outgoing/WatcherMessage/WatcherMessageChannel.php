@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Outgoing\WatcherMessage;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
 use App\Domain\Assistant\Outgoing\Malformed;
@@ -57,13 +58,13 @@ final readonly class WatcherMessageChannel implements OutgoingChannel
         return OutgoingText::rewrite(WriteCustomerTool::UNSENT);
     }
 
-    public function checks(AssistantTurn $turn, Draft $draft): bool
+    public function checks(RestoredTurn $restored, Draft $draft): bool
     {
         return true;
     }
 
     /** Podklady připravila cesta textu zákazníkovi (`CheckedText`) i s tématem, které Bára u zprávy označila (#260). */
-    public function evidence(AssistantTurn $turn, Draft $draft): array
+    public function evidence(RestoredTurn $restored, Draft $draft): array
     {
         return $draft->basis;
     }

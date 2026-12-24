@@ -192,12 +192,12 @@ it('tah, jehož krok nejde obnovit, se počítá jako čtení s penězi (raději
     $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->where('mode', AssistantMode::Tradesman)->sole()->turn());
     $fresh = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
 
-    expect(app(MeasuredReads::class)->in($turn))->toBeFalse()
-        ->and(app(MeasuredReads::class)->in($fresh))->toBeFalse();
+    expect(app(MeasuredReads::class)->in(app(TurnRestore::class)->turn($turn)))->toBeFalse()
+        ->and(app(MeasuredReads::class)->in(app(TurnRestore::class)->turn($fresh)))->toBeFalse();
 
     // Záznam volání mezitím zmizel (retence, výmaz): co tah přečetl, už nejde zjistit.
     DB::connection(Connections::RETENTION)->table('model_calls')->delete();
 
     expect(app(TurnRestore::class)->prompt($turn))->toBeNull()
-        ->and(app(MeasuredReads::class)->in($turn))->toBeTrue();
+        ->and(app(MeasuredReads::class)->in(app(TurnRestore::class)->turn($turn)))->toBeTrue();
 });

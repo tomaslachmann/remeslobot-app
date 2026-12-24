@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\ClaimChecks;
 
 use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Internal\TurnResults;
@@ -65,7 +66,7 @@ final readonly class CheckFacts
 
     /**
      * Co v tomto tahu vrátily nástroje (#1717): volání, která skončila bez chyby, se vstupem a výsledkem tak, jak ho
-     * model dostal ({@see TurnRestore::succeeded()}), i zápisové a návrhové (text karty s částkou, kterou spočítal kód).
+     * model dostal ({@see RestoredTurn::succeeded()}), i zápisové a návrhové (text karty s částkou, kterou spočítal kód).
      * Kód výsledek nečte, jen ho předá; co nástroje vrátily v dřívějších tazích, dává zvlášť {@see earlierResults()}.
      * Nástroje s vlastním zněním Báry ({@see OwnWording}: otázky řemeslníkovi, zápis do Zápisníku, text dokumentu a protokolu, zápis paměti a poptávky) tu
      * nejsou: znění napsala sama a nic nedokládá (review #1892 S2: nepodložená částka v otázce by jinak stála doslova
@@ -73,10 +74,10 @@ final readonly class CheckFacts
      *
      * @return list<array{tool: string, input: array<string, mixed>, result: string}>
      */
-    public function results(AssistantTurn $turn): array
+    public function results(RestoredTurn $restored): array
     {
         $own = $this->ownWording();
-        $evidencing = array_filter($this->restore->succeeded($turn), fn (array $pair): bool => ! in_array($pair[0]->name, $own, true));
+        $evidencing = array_filter($restored->succeeded(), fn (array $pair): bool => ! in_array($pair[0]->name, $own, true));
 
         return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content], $evidencing));
     }

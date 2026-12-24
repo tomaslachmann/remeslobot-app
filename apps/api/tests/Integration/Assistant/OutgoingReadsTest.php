@@ -74,7 +74,7 @@ function outgoingSelects(Closure $judge): array
     return $counts;
 }
 
-it('počítá čtení kroků a volání na jednu odpověď řemeslníkovi', function (string $branch, bool $checked) {
+it('načte kroky a volání jednou na hodnocenou odpověď řemeslníkovi', function (string $branch, bool $checked) {
     ['scene' => $scene] = DrawerTotals::scene();
     TradesmanTurns::install();
     TradesmanTurns::scriptedChecks();
@@ -110,9 +110,8 @@ it('počítá čtení kroků a volání na jednu odpověď řemeslníkovi', func
         expect($verdict->draft)->toBe($draft);
     });
 
-    $reads = $branch === 'money' ? 5 : 3;
     expect($model->prompts())->toHaveCount($checked ? 1 : 0)
-        ->and($counts)->toBe(['assistant_turn_steps' => $reads + 1, 'model_calls' => $reads]);
+        ->and($counts)->toBe(['assistant_turn_steps' => 1, 'model_calls' => 1]);
 })->with([
     'součet' => ['sum', true],
     'neobnovitelný krok' => ['missing', true],

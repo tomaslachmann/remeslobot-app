@@ -25,6 +25,11 @@ final readonly class TurnRestore
 {
     public function __construct(private TurnJournal $journal, private TurnTools $tools) {}
 
+    public function turn(AssistantTurn $turn): RestoredTurn
+    {
+        return new RestoredTurn($turn, $this->journal, fn (TurnSteps $steps): ?Prompt => $this->lastPrompt($turn, $steps));
+    }
+
     /**
      * Rozhovor a odpověď uloženého kroku, se kterými tah pokračuje.
      *
@@ -87,17 +92,7 @@ final readonly class TurnRestore
      */
     public function succeeded(AssistantTurn $turn): array
     {
-        $prompt = $this->prompt($turn);
-        $blocks = $prompt === null ? [] : array_merge([], ...array_map(fn ($message) => $message->content, $prompt->messages));
-        $results = [];
-        foreach ($blocks as $block) {
-            if ($block instanceof ToolResult && ! $block->isError) {
-                $results[$block->toolCallId] = $block;
-            }
-        }
-        $calls = array_filter($blocks, fn ($block) => $block instanceof ToolCall && isset($results[$block->id]));
-
-        return array_values(array_map(fn (ToolCall $call): array => [$call, $results[$call->id]], $calls));
+        return $this->turn($turn)->succeeded();
     }
 
     /**
@@ -106,7 +101,12 @@ final readonly class TurnRestore
      */
     public function prompt(AssistantTurn $turn): ?Prompt
     {
-        $last = $this->journal->steps($turn)->lastReply();
+        return $this->turn($turn)->prompt();
+    }
+
+    private function lastPrompt(AssistantTurn $turn, TurnSteps $steps): ?Prompt
+    {
+        $last = $steps->lastReply();
         try {
             return $last === null ? null : $this->restore($turn, (string) $last->model_call_id)[0];
         } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion) {

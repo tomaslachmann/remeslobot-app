@@ -319,5 +319,5 @@ it('rozhovor tahu, který nejde obnovit, kontrolu spustí i bez paměti nástroj
     $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
 
     expect(app(TurnRestore::class)->prompt($turn))->toBeNull()
-        ->and(app(TradesmanAnswerChannel::class)->checks($turn, new Draft('Dlužíš 500 Kč.', 'Dlužíš 500 Kč.')))->toBeTrue();
+        ->and(app(TradesmanAnswerChannel::class)->checks(app(TurnRestore::class)->turn($turn), new Draft('Dlužíš 500 Kč.', 'Dlužíš 500 Kč.')))->toBeTrue();
 });

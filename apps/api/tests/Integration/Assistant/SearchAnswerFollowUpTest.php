@@ -192,12 +192,12 @@ it('uložený krok, jehož rozhovor nejde obnovit, kontrolu spustí i u prvního
     $turnId = (string) DrawerSearches::of($scene, $id)->turn_id;
     $turn = new AssistantTurn($turnId, $scene->company->id, AssistantMode::DrawerSearch, DrawerSearchTurnSubject::NAME, $scene->workerId, null, $id, 'test-1', CarbonImmutable::now());
     $draft = new Draft('Adam je zákazník.', 'Adam je zákazník.', basis: ['records' => [], 'measured' => false, 'totals' => [], 'actor' => Actor::assistantFor($scene->company->id, $scene->workerId)]);
-    $before = app(SearchAnswerChannel::class)->checks($turn, $draft);
+    $before = app(SearchAnswerChannel::class)->checks(app(TurnRestore::class)->turn($turn), $draft);
     // Krok míří na záznam volání, který není: obnovit nejde, stejně jako u záznamu, který kodek nepřečte.
     DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('turn_id', $turnId)->where('kind', 'model_reply')->update(['model_call_id' => (string) Str::uuid7()]);
 
     expect($before)->toBeFalse()
         ->and(app(TurnRestore::class)->prompt($turn))->toBeNull()
-        ->and(app(SearchAnswerChannel::class)->checks($turn, $draft))->toBeTrue()
+        ->and(app(SearchAnswerChannel::class)->checks(app(TurnRestore::class)->turn($turn), $draft))->toBeTrue()
         ->and(app(SearchAnswerChannel::class)->checkKind())->toBe(SearchAnswerCheck::NAME);
 });

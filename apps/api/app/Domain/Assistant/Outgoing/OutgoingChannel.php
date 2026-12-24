@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Outgoing;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Support\Registry\Named;
 
 /**
@@ -35,14 +36,14 @@ interface OutgoingChannel extends Named
     public function replayed(): string;
 
     /** Běží nad návrhem kontrola tvrzení? Bez ní návrh projde rovnou. */
-    public function checks(AssistantTurn $turn, Draft $draft): bool;
+    public function checks(RestoredTurn $restored, Draft $draft): bool;
 
     /**
      * Data pro kontrolu ve tvaru, o kterém mluví instrukce druhu kontroly.
      *
      * @return array<string, mixed>
      */
-    public function evidence(AssistantTurn $turn, Draft $draft): array;
+    public function evidence(RestoredTurn $restored, Draft $draft): array;
 
     /** Text, který místo návrhu odejde, když pokusy došly na nálezu; `null` = jen výsledek, že došly. */
     public function fallback(AssistantTurn $turn, Draft $draft): ?string;

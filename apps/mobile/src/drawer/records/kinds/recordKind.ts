@@ -20,6 +20,8 @@ export type RecordKindModule = {
   readonly kind: string;
   /** Adresa detailu záznamu v aplikaci; `undefined`, když ji záznam nemá z čeho složit. Bez funkce řádek není tlačítko, jen se čte. */
   readonly detailHref?: (companyId: string, row: RecordRow) => Href | undefined;
+  /** Vede někam tenhle řádek? Jen u druhu, jehož některé řádky detail nemají; bez funkce rozhoduje `detailHref`. */
+  readonly opens?: (row: RecordRow) => boolean;
   /** Co řádek nese vlevo (avatar člověka); bez něj text začíná u okraje. */
   readonly leading?: (row: RecordRow) => ReactNode;
   /**

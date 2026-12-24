@@ -151,6 +151,8 @@ final readonly class ToolOutcome
         public bool $partOfAnswer = false,
         /** @var list<string> čekající karty, které výsledek řemeslníkovi předkládá vedle {@see $waitingCardId}: chyba nad kartou ({@see about()}) nebo žádost o podpis karty, která dál čeká (`answer_card`) */
         public array $presentedCardIds = [],
+        /** @var list<RecordAddress> další záznamy, jejichž data výsledek nese ({@see watching()}); paměť se k nim nevybavuje */
+        public array $watched = [],
     ) {}
 
     public static function error(string $text): self
@@ -174,6 +176,12 @@ final readonly class ToolOutcome
     public function touching(RecordAddress ...$addresses): self
     {
         return $this->isError ? $this : $this->copy(touched: array_values($addresses));
+    }
+
+    /** @param  array<array-key, mixed>  $data  data výsledku; záznamy, které nese vložené ({@see WatchedAddresses}), snímek v paměti nástrojů zastarají stejně jako dotčené (#1717) */
+    public function watching(array $data): self
+    {
+        return $this->isError ? $this : $this->copy(watched: WatchedAddresses::in($data));
     }
 
     /** Totéž s tím, že se výsledek v paměti nástrojů nepřehraje, jen vstup volání se značkou ({@see $replaysInputOnly}). */
@@ -254,8 +262,9 @@ final readonly class ToolOutcome
      *
      * @param  list<RecordAddress>|null  $touched
      * @param  list<string>|null  $presentedCardIds
+     * @param  list<RecordAddress>|null  $watched
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null, bool $partOfAnswer = false, ?array $presentedCardIds = null): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null, bool $partOfAnswer = false, ?array $presentedCardIds = null, ?array $watched = null): self
     {
         return new self(
             text: $text ?? $this->text,
@@ -285,6 +294,7 @@ final readonly class ToolOutcome
             replyNotSent: $this->replyNotSent,
             partOfAnswer: $partOfAnswer || $this->partOfAnswer,
             presentedCardIds: $presentedCardIds ?? $this->presentedCardIds,
+            watched: $watched ?? $this->watched,
         );
     }
 }

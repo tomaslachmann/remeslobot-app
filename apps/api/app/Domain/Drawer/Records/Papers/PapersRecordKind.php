@@ -148,7 +148,7 @@ final readonly class PapersRecordKind implements NothingToExclude, RecordKind
         return JobFilter::ofJob($records, $query);
     }
 
-    /** Titulek je název dokumentu, pod ním zákazník a zakázka. */
+    /** Titulek je název dokumentu, pod ním zákazník a zakázka. Vlastní detail dokument nemá: je v detailu zakázky, jinak člověka. */
     private function row(Paper $paper): RecordRow
     {
         return new RecordRow(
@@ -157,6 +157,8 @@ final readonly class PapersRecordKind implements NothingToExclude, RecordKind
             implode(' · ', array_filter([$paper->customer()?->shownName(), $paper->job?->title], is_string(...))) ?: null,
             $paper->created_at->setTimezone(Company::current()->timezone->name),
             $paper->state(),
+            // Dokument má právě jedno z `job_id` a `person_id` (`papers_owner_check`).
+            home: ($paper->job_id === null ? new RecordAddress(PeopleRecordKind::NAME, (string) $paper->person_id) : new RecordAddress(JobsRecordKind::NAME, $paper->job_id))->toString(),
         );
     }
 }

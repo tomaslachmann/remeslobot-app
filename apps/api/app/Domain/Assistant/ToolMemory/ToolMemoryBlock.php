@@ -68,8 +68,9 @@ final class ToolMemoryBlock
         $lines = [];
 
         foreach (array_reverse($records) as $record) {
-            $head = self::head($record, $timezone)."\n→ ".(isset($changed[$record->id]) ? self::STALE : '');
-            $full = $head.str_replace("\n", "\n".self::INDENT, ($record->is_error ? self::ERROR : '').$record->result);
+            $stale = isset($changed[$record->id]);
+            $head = self::head($record, $timezone)."\n→ ".($stale ? self::STALE : '');
+            $full = self::entry($record, $timezone, $stale);
             $replays = $record->replay === ToolRecord::REPLAY_FULL && mb_strlen($record->result) <= $policy->resultChars;
 
             if ($replays && mb_strlen($full) + 1 <= $budget) {
@@ -84,6 +85,16 @@ final class ToolMemoryBlock
         }
 
         return $lines === [] ? null : self::HEADER."\n".implode("\n", array_reverse($lines));
+    }
+
+    /**
+     * Záznam `$record` tak, jak ho blok přehraje celý: řádek volání a pod ním `→` s doslovným výsledkem, u záznamu,
+     * který se od té doby změnil (`$stale`), se značkou {@see STALE}. Podle téhož znění se pozná, že rozhovor záznam
+     * celý a beze značky nesl ({@see ToolMemory::unchangedIn()}): text výsledku se nečte, jen porovnává.
+     */
+    public static function entry(ToolRecord $record, Timezone $timezone, bool $stale = false): string
+    {
+        return self::head($record, $timezone)."\n→ ".($stale ? self::STALE : '').str_replace("\n", "\n".self::INDENT, ($record->is_error ? self::ERROR : '').$record->result);
     }
 
     /** `[úterý 10. 11. v 10:00] nástroj {vstup}`; vstup nad {@see INPUT_CHARS} se vynechá. */

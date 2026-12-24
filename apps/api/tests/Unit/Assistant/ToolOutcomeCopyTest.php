@@ -23,6 +23,7 @@ function outcomeCopySource(): ToolOutcome
         endsTurn: true,
         reachedTradesman: 'notified',
         touched: [new RecordAddress('person', '019a0000-0000-7000-8000-000000000003')],
+        watched: [new RecordAddress('agreements', '019a0000-0000-7000-8000-000000000007')],
         template: 'still_confirming',
         templateKey: 'call:key',
         noticeAfterHandOver: true,
@@ -50,6 +51,7 @@ it('kopírovací metody změní jen svoje pole, ID návrhu i odložené oznámen
     'saying' => [fn (ToolOutcome $o) => $o->saying('Jinak.'), ['text']],
     'touching' => [fn (ToolOutcome $o) => $o->touching(new RecordAddress('job', '019a0000-0000-7000-8000-000000000005')), ['touched']],
     'reached' => [fn (ToolOutcome $o) => $o->reached('asked'), ['reachedTradesman']],
+    'watching' => [fn (ToolOutcome $o) => $o->watching(['agreements' => [['address' => 'agreements/019a0000-0000-7000-8000-000000000008']]]), ['watched']],
 ]);
 
 it('notified() nastaví ID návrhu oznámení a odložené oznámení odebere; ostatní zůstane', function () {
@@ -59,6 +61,14 @@ it('notified() nastaví ID návrhu oznámení a odložené oznámení odebere; o
     expect($notified->proposalId)->toBe('019a0000-0000-7000-8000-000000000006')
         ->and($notified->pendingNotice)->toBeNull()
         ->and(outcomeCopyFields($notified, 'proposalId', 'pendingNotice'))->toEqual(outcomeCopyFields($source, 'proposalId', 'pendingNotice'));
+});
+
+it('watching() vezme z výsledku adresy záznamů pod klíčem address, nic jiného (#1717)', function () {
+    $watching = (new ToolOutcome('x'))->watching(['address' => 'jobs/019a0000-0000-7000-8000-000000000009', 'id' => '019a0000-0000-7000-8000-00000000000a',
+        'agreements' => [['address' => 'agreements/019a0000-0000-7000-8000-000000000008', 'sentence' => 'jobs/019a0000-0000-7000-8000-00000000000b']], 'customer' => ['address' => 'bez lomítka']]);
+
+    expect(array_map(fn (RecordAddress $address) => $address->toString(), $watching->watched))->toBe(['jobs/019a0000-0000-7000-8000-000000000009', 'agreements/019a0000-0000-7000-8000-000000000008'])
+        ->and(ToolOutcome::error('Nic.')->watching(['address' => 'jobs/019a0000-0000-7000-8000-000000000009'])->watched)->toBe([]);
 });
 
 it('příznak „součást odpovědi“ přežije každou kopii, i chyby (#1717)', function () {

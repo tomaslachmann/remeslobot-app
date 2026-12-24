@@ -235,7 +235,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         }
 
         // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
-        return $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): string {
+        return InvoiceJob::touching($draft, $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): string {
             $text = $outcome->text.InvoiceJob::aside($draft).$said.(InvoiceCards::answered($outcome) ? '' : $changed);
             if ($draft->refresh()->state !== Document::DRAFT) {
                 return $text;
@@ -244,7 +244,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
             $room = app(ToolMemory::class)->replayLimit($run->turn) - self::WAITING_NOTE - mb_strlen($text.$facts);
 
             return $text.UnbilledReceiptItems::said($draft, $before, $room).$facts;
-        }));
+        })));
     }
 
     /** Nově založený koncept faktury zakázky, nebo člověka bez zakázky (klíč z volání, takže obnovený tah nezaloží druhý). */

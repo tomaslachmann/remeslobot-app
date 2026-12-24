@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\HeldMemoryRecall;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\JobOrCustomer;
 use App\Domain\Assistant\Tools\PersonTargets;
@@ -15,6 +16,8 @@ use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Jobs\JobStatusPolicy;
+use App\Domain\Memories\MemorySubject;
+use App\Domain\Memories\Recall\Touched;
 use App\Domain\People\Person;
 
 /**
@@ -133,6 +136,12 @@ final class InvoiceJob
         $waiting = Job::query()->where('customer_person_id', $draft->person_id)->whereIn('id', $drafted)->orderBy('created_at')->orderBy('id')->get()->map(fn (Job $job) => "„{$job->title}“")->all();
 
         return $waiting === [] ? '' : sprintf(self::JOB_DRAFT_WAITS, implode(', ', $waiting));
+    }
+
+    /** Výsledek `$told` nad konceptem `$draft` se týká i jeho zakázky: věta „už vyfakturováno“ je stav zakázky (#1717). Koncept bez zakázky ho nemění. */
+    public static function touching(Document $draft, ToolOutcome $told): ToolOutcome
+    {
+        return is_string($draft->job_id) ? $told->touching(...$told->touched, ...[HeldMemoryRecall::addressOf(new Touched(MemorySubject::Job, $draft->job_id))]) : $told;
     }
 
     /**

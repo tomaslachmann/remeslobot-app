@@ -5,7 +5,7 @@ import { colors, spacing, textColorStyle, typography } from '@/ui/theme';
 import { pdfFile, type DocumentFile } from './documentFile';
 import type { DocumentPdfNotice } from './useOpenDocumentPdf';
 
-type Props = { onOpen: () => void; busy: boolean; notice: DocumentPdfNotice | null; title?: string | null; titleHidden?: boolean; file?: DocumentFile };
+type Props = { onOpen: () => void; busy: boolean; notice: DocumentPdfNotice | null; title?: string | null; titleHidden?: boolean; file?: DocumentFile; waiting?: string | null };
 
 /**
  * Tlačítko „Otevřít PDF“ a věta pod ním (#1508). Během stahování tlačítko pracuje a druhé ťuknutí
@@ -13,10 +13,11 @@ type Props = { onOpen: () => void; busy: boolean; notice: DocumentPdfNotice | nu
  * objeví, a stojí pod tlačítkem, takže je čte ve stejném pořadí jako oko. `title` (druh a číslo dokladu) stojí nad
  * tlačítkem a čtečka ho slyší i v popisku tlačítka („Otevřít PDF, Faktura 2026000018“), ať dvě tlačítka pod sebou rozliší.
  * `titleHidden`: co to je, už říká řádek nad tlačítkem, `title` zůstane jen v popisku pro čtečku. `file`: jiný formát
- * než PDF má vlastní texty (Word dokumentu, #2287).
+ * než PDF má vlastní texty (Word dokumentu, #2287). `waiting`: dokud se na soubor čeká, čtečka to slyší místo popisku.
  */
-export function DocumentPdfAction({ onOpen, busy, notice, title = null, titleHidden = false, file: { texts } = pdfFile }: Props) {
-  useAnnouncement(notice?.text);
+export function DocumentPdfAction({ onOpen, busy, notice, title = null, titleHidden = false, file: { texts } = pdfFile, waiting = null }: Props) {
+  useAnnouncement(waiting ?? notice?.text);
+  const spoken = waiting ?? texts.open;
 
   return (
     <View style={styles.action}>
@@ -27,7 +28,7 @@ export function DocumentPdfAction({ onOpen, busy, notice, title = null, titleHid
       )}
       <Button
         label={texts.open}
-        accessibilityLabel={title === null ? undefined : `${texts.open}, ${title}`}
+        accessibilityLabel={title === null ? spoken : `${spoken}, ${title}`}
         icon="receipt"
         variant="secondary"
         busy={busy}

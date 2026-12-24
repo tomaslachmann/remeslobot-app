@@ -21,6 +21,8 @@ use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Proposals\CardLines\CardLineEditors;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
@@ -62,7 +64,7 @@ use Tests\Support\Rules;
  * | koncept z `draft_quote` (snímek zápisu, bez adresy záznamu) a karta, pak úprava položek na kartě | koncept v paměti se značkou dřívějšího stavu, celý pod ní |
  * | čtení nabídky, nic se nezměnilo; další zpráva | výsledek beze značky, doslova jako dřív |
  * | koncept faktury s kartou (`propose_invoice`), pak úprava položek na kartě | volání v paměti se značkou dřívějšího stavu |
- * | kontrola odpovědi v tahu po úpravě | podklady nemají zastaralý snímek mezi výsledky (opora „teď“ je jen tento tah) |
+ * | kontrola odpovědi v tahu po úpravě | podklady nemají zastaralý snímek mezi výsledky tahu ani mezi dřívějšími výsledky (`earlier_results`) |
  * | týž `send_quote` v dalším tahu vrátí kartu založenou dřív (bez nové akce), pak úprava na kartě | oba výsledky `send_quote` se značkou |
  * | výpis nabídek (první stránka), pak úprava položek na kartě | výpis v paměti se značkou dřívějšího stavu |
  * | po čtení nabídky přijde otevření v portálu nebo vyrenderované PDF | beze značky: typ stav záznamu nemění (`LeavesRecordUnchanged`) |
@@ -207,6 +209,7 @@ it('kontrola odpovědi po úpravě na kartě nedostane zastaralé čtení mezi v
 
     expect(ToolMemories::system($model))->toContain(ToolMemoryBlock::STALE)
         ->and($subject['results'])->toBe([])
+        ->and($subject)->not->toHaveKey('earlier_results')
         ->and(json_encode($subject, JSON_UNESCAPED_UNICODE))->not->toContain(ToolMemoryBlock::HEADER);
 });
 
@@ -288,6 +291,22 @@ it('čtení zakázky, pak změna samotné zakázky: čtení zakázky je dřívě
     expect($read)->toContain($job)
         ->and(staleSnapshotRemembered($this, 'A co dál?', GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
 });
+
+it('čtení zakázky se zápisem poptávky, pak přepsání zápisu: čtení zakázky je dřívější stav, ať ho přepsala kterákoli strana; stejný text znovu ho nezmění', function (string $about, BriefSide $side, bool $stale) {
+    $job = (string) Quotes::load($this->company, $this->quote)->job_id;
+    expect(CompanyActions::run($this->company, new KeepEnquiryBrief($job, 'Vinyl do obýváku, domluveno 12 000 Kč.', '', BriefSide::Company))->ok())->toBeTrue();
+    [, $read] = staleSnapshotReadJob($this);
+    $this->travel(2)->minutes();
+
+    expect(CompanyActions::run($this->company, new KeepEnquiryBrief($job, $about, '', $side))->ok())->toBeTrue();
+
+    expect($read)->toContain('12 000 Kč')
+        ->and(staleSnapshotRemembered($this, 'A co dál?', GetRecordTool::NAME))->toBe(($stale ? ToolMemoryBlock::STALE : '').$read);
+})->with([
+    'přepsaný zápis' => ['Vinyl do obýváku, domluveno 14 000 Kč.', BriefSide::Company, true],
+    'zápis z rozhovoru se zákazníkem' => ['Zákaznice chce vinyl i do chodby.', BriefSide::Customer, true],
+    'stejný text' => ['Vinyl do obýváku, domluveno 12 000 Kč.', BriefSide::Company, false],
+]);
 
 it('selhání čtení logu při zápisu záznam paměti nezahodí: uloží se bez verze', function () {
     ToolMemories::say($this->scene, 'Kolik dělá ta nabídka?', $this->read);

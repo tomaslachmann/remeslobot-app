@@ -29,7 +29,8 @@ use Tests\Support\CleanDatabase;
 
 /*
  * Proveď a oznam skládá výsledek nástroje znovu, s oznámením řemeslníkovi jako návrhem: nic dalšího se cestou
- * neztratí, ani šablona zákazníkovi s tvrzeními, klíčem (#227) a odkazem (#1962), ani věta do rozhovoru (#1171).
+ * neztratí, ani šablona zákazníkovi s tvrzeními, klíčem (#227) a odkazem (#1962), ani věta do rozhovoru (#1171),
+ * ani záznamy, které výsledek hlídá pro paměť nástrojů (`watched`, #1717).
  */
 
 uses(CleanDatabase::class);
@@ -41,7 +42,7 @@ it('proveď a oznam předá výsledek nástroje celý, změní jen návrh (ozná
     $outcome = new ToolOutcome(
         'Hotovo.', actionInvocationId: 'invocation', notice: 'Provedeno bez ptaní.', pendingQuestion: 'otázka',
         block: new Block('day', ['date' => '2026-11-09']), reply: new CheckedReply('Odpověď.'), endsTurn: true, reachedTradesman: 'reached',
-        touched: [RecordAddress::parse('jobs/'.Str::uuid7())], template: 'šablona',
+        touched: [RecordAddress::parse('jobs/'.Str::uuid7())], watched: [RecordAddress::parse('agreements/'.Str::uuid7())], template: 'šablona',
         templateClaims: [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))],
         templateKey: 'klíč', conversationNote: 'Věta do rozhovoru.', replaysInputOnly: true,
         templateLink: new MessageLinkRef('portal', 'odkaz'),

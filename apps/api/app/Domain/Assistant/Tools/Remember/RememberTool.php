@@ -12,12 +12,12 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Watcher\WatcherMode;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\Memories\HeldMemoryAddress;
+use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubjects;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Company\BankAccounts\AccountNumberMentions;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
@@ -61,8 +61,10 @@ use App\Support\Tenancy\CompanyContext;
  * Obnovené volání vezme původní výsledek dřív, než cokoli hledá nebo zapisuje: když řemeslník
  * paměť mezitím nechal zapomenout ({@see ForgetMemory}), vstup příkazu je vyprázdněný a nový zápis
  * pod stejným klíčem by skončil jako cizí klíč (recenze #876).
+ *
+ * Znění paměti napsala Bára sama ({@see OwnWording}, #1717): volání částku v odpovědi nedokládá, v tahu zápisu ani později.
  */
-final readonly class RememberTool implements TurnTool
+final readonly class RememberTool implements OwnWording
 {
     public const string NAME = 'remember';
 

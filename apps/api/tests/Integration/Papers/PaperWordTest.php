@@ -35,7 +35,7 @@ use Tests\Support\People;
  * | Situace | Výsledek |
  * |---|---|
  * | každý druh bloku | je ve Wordu v pořadí jako nadpis, odstavec, seznam, tabulka, fotka |
- * | čeština, azbuka, značky HTML v textu | beze změny jako text |
+ * | čeština, azbuka, značky HTML kdekoli v dokumentu | beze změny jako text |
  * | stejný zdroj | stejné bajty |
  * | největší povolený dokument | vznikne v limitu |
  * | fotky nebo Word nad 20 MB, podklad nejde zapsat, pandoc selže | chyba k opakování, dočasná složka zmizí |
@@ -119,6 +119,22 @@ it('čeština, azbuka i značky HTML projdou jako text a na soubor serveru text 
         ->and($text)->toContain('Гарантія на плитку', 'příliš žluťoučký kůň', 'Матеріал', 'Клей їдкий 🙂', '/etc/hostname', 'alert(1)')
         ->and(($this->names)($docx))->not->toContain('word/media/');
 });
+
+it('značky HTML zůstanou textem i v nadpisu, seznamu, tabulce a u stran', function (Closure $place) {
+    $markup = '<img src="/etc/hostname"> & <b>tučně</b>';
+    [$blocks, $with] = $place($markup);
+
+    $docx = ($this->word)(($this->source)($blocks, $with));
+
+    expect(html_entity_decode(strip_tags(($this->part)($docx, 'word/document.xml')), ENT_QUOTES | ENT_XML1))->toContain($markup);
+})->with([
+    'nadpis' => [fn (string $markup): array => [[['type' => 'heading', 'slots' => ['text' => $markup, 'level' => 2]]], []]],
+    'položka seznamu' => [fn (string $markup): array => [[['type' => 'list', 'slots' => ['items' => [$markup], 'ordered' => false]]], []]],
+    'sloupec tabulky' => [fn (string $markup): array => [[['type' => 'table', 'slots' => ['columns' => [$markup], 'rows' => [['x']]]]], []]],
+    'buňka tabulky' => [fn (string $markup): array => [[['type' => 'table', 'slots' => ['columns' => ['x'], 'rows' => [[$markup]]]]], []]],
+    'jméno firmy' => [fn (string $markup): array => [[], ['company' => ['name' => $markup, 'street' => '', 'city' => '', 'country' => null, 'ico' => null, 'dic' => null]]]],
+    'adresa zákazníka' => [fn (string $markup): array => [[], ['customer' => ['name' => 'Jana', 'street' => $markup, 'city' => '', 'country' => null, 'ico' => null, 'dic' => null]]]],
+]);
 
 it('stejný zdroj dá stejné bajty a záznam ví, čím Word vznikl', function () {
     $source = ($this->source)([['type' => 'paragraph', 'slots' => ['text' => 'Záruka 24 měsíců.']]]);

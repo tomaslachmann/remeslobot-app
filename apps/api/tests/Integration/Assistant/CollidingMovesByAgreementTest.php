@@ -1,10 +1,15 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
@@ -13,18 +18,22 @@ use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool;
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnFailed;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Actions\EndRule;
 use App\Domain\Rules\Defaults\DefaultAgreements;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Scopes\Person\PersonScopeType;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
@@ -404,7 +413,12 @@ it('zápis bez pole `appointments_decided`: přesun se nenavrhne a zákazníkům
     ($this->defaults)();
     ($this->both)();
 
-    [$result] = ($this->turn)('Od středy do pátku jsem pryč.', Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14'], id: 'call_away'));
+    // Přímo, mimo tah: vstup bez povinného pole jinak odmítne už schéma odpovědi modelu.
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $result = app(RecordAbsenceTool::class)->run(
+        new ToolCall('call_away', RecordAbsenceTool::NAME, json_encode(['first_day' => '2026-11-11', 'return_date' => '2026-11-14'], JSON_THROW_ON_ERROR)),
+        new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->scene->company->id, $this->scene->workerId)),
+    )->text;
 
     expect(($this->cards)())->toBe([])
         ->and(($this->sent)())->toBe(0)

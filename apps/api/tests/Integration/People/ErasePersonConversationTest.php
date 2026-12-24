@@ -143,10 +143,11 @@ it('z rozhovoru zmizí tahy, ve kterých Bára pracovala s vymazaným nebo s jeh
     $shown = array_values(array_filter(TradesmanTurns::api($scene), fn (array $entry) => $entry['kind'] === 'erased'));
     expect(array_unique(array_map(fn (array $entry) => [$entry['author'], $entry['text'], $entry['block'], $entry['proposal_id'], $entry['step_id']], $shown), SORT_REGULAR))->toBe([['assistant', null, null, null, null]]);
     $model = ToolMemories::say($scene, 'A co dnes?');
-    // Slova bez diakritiky: historie může být v promptu jako JSON s escapovanými znaky. Při nálezu ukáže okolí.
+    // Slova jen ze smazaných zpráv a bez diakritiky (jména z testu jsou i v popisech nástrojů; historie může být JSON
+    // s escapovanými znaky). Při nálezu ukáže okolí.
     $seen = print_r($model->prompts(), true);
     $around = fn (string $word): string => ($at = strpos($seen, $word)) === false ? '' : substr($seen, max(0, $at - 300), 600);
-    expect([$around('Lipov'), $around('obklad'), $around('Porovnej')])->toBe(['', '', ''])
+    expect([$around('A co koupelna'), $around('obklad'), $around('Porovnej')])->toBe(['', '', ''])
         ->and($seen)->toContain('Souseda');
 });
 

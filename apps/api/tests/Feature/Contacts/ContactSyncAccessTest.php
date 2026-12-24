@@ -6,6 +6,7 @@ use App\Domain\AccessGrants\Actions\OfferAccess;
 use App\Domain\AccessGrants\Actions\RevokeAccess;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Contacts\Actions\SetContactPrivacy;
 use App\Domain\Contacts\Actions\SyncContacts;
 use App\Domain\Contacts\Contacts;
 use App\Support\Tenancy\CompanyContext;
@@ -104,4 +105,21 @@ it('přístup kolegy ani přístup téhož člena v jiné firmě se nepočítá'
     ($this->sync)('all', $other->id)->assertOk();
 
     expect(($this->stored)()['hashes'])->toBe(0)->and(($this->stored)($other->id)['hashes'])->toBe(1);
+});
+
+it('odmítnuté ruční označení nenechá otisk v záznamu příkazu a po synchronizaci ho jde se stejným klíčem zopakovat', function () {
+    ($this->sync)('none')->assertOk();
+    $hash = str_repeat('b', 64);
+    $headers = IdempotencyKey::header();
+    $mark = fn (): TestResponse => $this->withToken($this->token)->putJson("{$this->url}/privacy", ['hmac' => $hash, 'private' => true], $headers);
+
+    $mark()->assertUnprocessable()->assertJsonPath('code', 'contacts_access_required');
+
+    $inputs = CompanyContext::run($this->company, fn () => DB::table('action_invocations')->where('command_type', SetContactPrivacy::class)->pluck('input'));
+    expect($inputs)->toHaveCount(1)->and($inputs->first())->not->toContain($hash);
+
+    ContactQuestions::grantAccess($this->company, $this->user);
+    ($this->sync)()->assertOk();
+
+    $mark()->assertOk()->assertJsonPath('private', true);
 });

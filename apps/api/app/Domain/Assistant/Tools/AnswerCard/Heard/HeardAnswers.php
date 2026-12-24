@@ -44,7 +44,7 @@ final readonly class HeardAnswers
         }
         $turns = $seqs === [] ? [] : TurnRecord::query()->where('subject_type', ConversationTurnSubject::NAME)
             ->where('subject_id', UserContext::active())->whereIn('last_input_id', array_keys($seqs))->get()->all();
-        $answered = $this->answeredIn(array_map(fn (TurnRecord $turn): string => $turn->id, $turns));
+        $answered = $this->answeredIn(array_values(array_map(fn (TurnRecord $turn): string => $turn->id, $turns)));
         $after = $answered === [] ? [] : ConversationEntry::query()->whereKey(array_filter(array_map(fn (TurnRecord $turn) => $turn->after_input_id, $turns)))->pluck('seq', 'id')->all();
 
         $cards = [];
@@ -96,7 +96,7 @@ final readonly class HeardAnswers
 
         $answered = [];
         foreach ($steps as $step) {
-            $card = $cards[$step->proposal_id] ?? null;
+            $card = $cards[$step->proposal_id ?? ''] ?? null;
             if ($card !== null && Answer::messageOf($card->answer ?? []) !== null && ! in_array($card, $answered[$step->turn_id] ?? [], true)) {
                 $answered[$step->turn_id][] = $card;
             }

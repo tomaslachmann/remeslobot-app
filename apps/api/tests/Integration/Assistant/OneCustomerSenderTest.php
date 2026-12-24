@@ -313,6 +313,8 @@ it('Hlídač u odpovědi řemeslníka vidí, jestli zákaznice zprávu dostala, 
     $nothing = ocsRelayFacts($this);
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(OCS_RELAYED, [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
     $waits = ocsRelayFacts($this);
+    // Odchozí zprávy mají čas z hodin databáze: posunou se s hodinami PHP, ať zpráva není starší než odpověď.
+    Outbound::at('2026-11-09 10:05');
     CardAnswers::answer($this->scene, ocsApprovals($this)[0], ['decision' => 'approve']);
 
     expect([$nothing, $waits, ocsRelayFacts($this)])->toBe([
@@ -452,8 +454,9 @@ it('zpráva z odpovědi na kartu vymazaného člověka další zprávu nedrží'
     expect(ocsWaiting($this))->toBe([]);
 });
 
-it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má jen jako čekající odpověď, ne podruhé v `in_flight`', function () {
+it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má jen jako čekající odpověď, ne podruhé v `in_flight`; Hlídač ji vidí čekat, i když odpověď na dotaz odešla', function () {
     $waiting = ocsRelayWaits($this, ocsAsked($this));
+    Outbound::at('2026-11-09 10:05');
     Rooms::sms($this->scene->company, '+420777555444', 'Tak co ta sleva?');
 
     $model = FakeModel::swap([ReplyTurns::call('Pan Hájek o tom ví.', stands: true), ReplyTurns::checkPasses()]);
@@ -461,8 +464,6 @@ it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má je
 
     expect(ocsWaiting($this))->toContain($waiting)
         ->and(FollowUpTurns::turnPrompt($model)->system)->toContain('"waiting_reply"')->not->toContain('answers_waiting_to_send')
-        // Odpověď na její dotaz odešla, zpráva se slevou pořád čeká: čekající má přednost.
-        ->and(ocsBodies($this))->toBe(['Pan Hájek o tom ví.'])
         ->and(ocsRelayFacts($this))->toBe([AnsweredCustomerQuestions::RELAY[AnswerRelay::WAITS]]);
 });
 

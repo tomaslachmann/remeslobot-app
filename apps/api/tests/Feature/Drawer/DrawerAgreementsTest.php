@@ -2,6 +2,9 @@
 
 use App\Domain\Drawer\Sections\Agreements\Agreements;
 use App\Domain\Rooms\Outbound\Limits\Initiated\InitiatedLimit;
+use App\Domain\Rules\RuleInEffect;
+use App\Domain\Rules\RulesInEffect;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
@@ -129,7 +132,9 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
     $this->travelTo(now()->addMinutes(6));
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'accountant_pack']);
     $this->travelTo(now()->addMinutes(7));
-    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'papers']);
+    // Výchozí „zeptej se“ o dokumentech (#2288) obecné „zeptej se“ neukončilo, takže ji novější dohoda musí nahradit.
+    $default = array_find(CompanyContext::run($this->firm->id, fn () => app(RulesInEffect::class)->everything()), fn (RuleInEffect $rule): bool => ($rule->params['topic'] ?? null) === 'papers');
+    Rules::id(Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'papers'], supersedes: $default?->versionId));
 
     $agreements = drawerAgreements($this)->assertOk();
 

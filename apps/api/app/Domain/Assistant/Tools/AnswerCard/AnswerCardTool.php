@@ -10,6 +10,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\CardOutcomeWait;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\OutcomeDelivery;
 use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
@@ -81,6 +82,9 @@ final readonly class AnswerCardTool implements TurnTool
     /** Karta bez příkazu, jejíž odpověď se předává zákazníkovi ({@see RelayedAnswers::toCustomer()}): jestli a jak předání dopadne, tah neví (#1821). */
     public const string SETTLED_RELAYED = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Jeho slova jsou určená k předání zákazníkovi, ale jestli a jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala, a netvrď, že zákazník už něco dostal.';
 
+    /** Totéž, když odpověď předá navazující tah ({@see CustomerFollowUp::relaysNow()}) a nic mu nebrání: tah ví, kdo je odesílatel (#1819). Čeká na schválení zakladatele. */
+    public const string SETTLED_RELAYS = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Zákazníkovi ji podle jeho slov napíšeš hned po tomhle sama v samostatné zprávě: teď pro to nic dalšího nevolej a žádnou zprávu mu nepřipravuj. Jak to dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala a že to zákazníkovi předáš, a netvrď, že zákazník už něco dostal.';
+
     /** Výsledek do stropu čekání nepřišel: tah ho nezná a dostane ho až další tah (#1821). */
     public const string PENDING = 'Odpověď řemeslníka (%s) je zapsaná a tahle věc už na něj nečeká. Jak to dopadlo, zatím nevíš: ještě to probíhá a může se to nepovést. Řekni mu, co jsi zapsala, a netvrď, že se to provedlo. Výsledek dostaneš jako nový vstup, až přijde.';
 
@@ -116,6 +120,7 @@ final readonly class AnswerCardTool implements TurnTool
         private CardOutcomeWait $outcomes,
         private RelayedAnswers $relayed,
         private CardInReach $reach,
+        private CustomerFollowUp $followUp,
     ) {}
 
     /**
@@ -232,7 +237,7 @@ final readonly class AnswerCardTool implements TurnTool
      */
     private function settled(ToolRun $run, Proposal $card, string $answer): string
     {
-        [$command, $relayed] = CompanyContext::run($run->turn->companyId, function () use ($card): array {
+        [$command, $relayed, $relays] = CompanyContext::run($run->turn->companyId, function () use ($card): array {
             $card->refresh();
             try {
                 $command = $this->types->get($card->type)->settle($card)->command?->name;
@@ -240,11 +245,12 @@ final readonly class AnswerCardTool implements TurnTool
                 $command = null;
             }
 
-            return [$command, $this->relayed->toCustomer($card)];
+            return [$command, $this->relayed->toCustomer($card), $this->followUp->relaysNow($card, settled: false) && $this->followUp->obstacle($card, AssistantMode::Customer) === null];
         });
 
         return match (true) {
             $command !== null => sprintf(self::SETTLED, $answer, $command),
+            $relays => sprintf(self::SETTLED_RELAYS, $answer),
             $relayed => sprintf(self::SETTLED_RELAYED, $answer),
             default => sprintf(self::SETTLED_WITHOUT_COMMAND, $answer),
         };

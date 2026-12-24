@@ -21,6 +21,9 @@ final readonly class TurnFollowUps
     /** Podnět navazujícího tahu (CHECK ho znal od začátku). */
     public const string TRIGGER = 'proposal';
 
+    /** Pořadí kroku s vazbou: zapisuje se s tahem v jedné transakci jako jeho první krok. */
+    private const int BINDING_SEQ = 1;
+
     public function __construct(private TurnJournal $journal) {}
 
     /**
@@ -76,9 +79,7 @@ final readonly class TurnFollowUps
      */
     public function followedBy(string $companyId, string $turnId): ?string
     {
-        $proposalId = CompanyContext::run($companyId, fn () => TurnStepRecord::query()->where(['turn_id' => $turnId, 'kind' => TurnStepKind::Proposal])
-            ->whereIn('turn_id', TurnRecord::query()->where('trigger', self::TRIGGER)->select('id'))
-            ->orderBy('seq')->value('proposal_id'));
+        $proposalId = CompanyContext::run($companyId, fn () => $this->bindings(TurnRecord::query())->where('turn_id', $turnId)->value('proposal_id'));
 
         return is_string($proposalId) ? $proposalId : null;
     }
@@ -123,10 +124,22 @@ final readonly class TurnFollowUps
      */
     private function followUpAmong(string $companyId, string $proposalId, Builder $turns): bool
     {
-        return CompanyContext::run($companyId, fn () => TurnStepRecord::query()
-            ->where(['kind' => TurnStepKind::Proposal, 'proposal_id' => $proposalId])
-            ->whereIn('turn_id', $turns->where('trigger', self::TRIGGER)->select('id'))
-            ->exists());
+        return CompanyContext::run($companyId, fn () => $this->bindings($turns)->where('proposal_id', $proposalId)->exists());
+    }
+
+    /**
+     * Vazby navazujících tahů mezi `$turns` na návrh, na který navazují: jen první krok tahu ({@see self::start()}).
+     * Další kroky `proposal` téhož tahu jsou návrhy, které tah sám založil (záložní předání po selhání), a k těm
+     * navazující tah teprve vzniknout může: jinak by řemeslníkovo „pošli mu to“ na takové předání nikdo nepředal
+     * (živé přehrání PR #2361). Čte ve firmě z `CompanyContext::run()` volajícího.
+     *
+     * @param  Builder<TurnRecord>  $turns
+     * @return Builder<TurnStepRecord>
+     */
+    private function bindings(Builder $turns): Builder
+    {
+        return TurnStepRecord::query()->where(['kind' => TurnStepKind::Proposal, 'seq' => self::BINDING_SEQ])
+            ->whereIn('turn_id', $turns->where('trigger', self::TRIGGER)->select('id'));
     }
 
     /**

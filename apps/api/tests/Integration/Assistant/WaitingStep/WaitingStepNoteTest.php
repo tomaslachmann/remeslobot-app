@@ -103,6 +103,7 @@ it('sdílené věty pro model nemluví o mechanice karet', function (string $sen
     'odpověď větou vyřízená' => [AnswerCardTool::SETTLED],
     'odpověď větou bez příkazu' => [AnswerCardTool::SETTLED_WITHOUT_COMMAND],
     'odpověď větou k předání' => [AnswerCardTool::SETTLED_RELAYED],
+    'odpověď větou, předá ji sama' => [AnswerCardTool::SETTLED_RELAYS],
     'odpověď větou probíhá' => [AnswerCardTool::PENDING],
     'vzato zpátky' => [WithdrawProposalTool::WITHDRAWN],
     'zpráva nevznikla' => [TradesmanWriting::AFTER_CANDIDATES],

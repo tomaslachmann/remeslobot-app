@@ -45,10 +45,18 @@ final readonly class WaitingOwnText
     public const string WAITS = 'Nic neodešlo. Tomuhle zákazníkovi už je připravená zpráva „%1$s“ a ta ještě neodešla. %2$s Dokud se nevyřídí, další zpráva mu neodejde. %3$s';
 
     /**
-     * Odpověď řemeslníka se zákazníkovi teprve předává ({@see AnswerRelay::running()}); znění z review PR #2361, čeká na
-     * schválení zakladatele. Fakt pro tah řemeslníka i Hlídače. TODO(#746): bez evalu.
+     * Odpověď řemeslníka se zákazníkovi teprve předává ({@see AnswerRelay::running()}): fakt pro tah řemeslníka i Hlídače,
+     * že zpráva chybou nepropadla a odpověď má svého odesílatele (živě po „Nic neodešlo“ Bára řemeslníkovi tvrdila, že ji
+     * systém odmítl a neví proč). Znění čeká na schválení zakladatele. TODO(#746): bez evalu.
      */
-    public const string RELAYING = 'Nic neodešlo. Odpověď řemeslníka tomuhle zákazníkovi předáváš v samostatné zprávě podle jeho slov. Dokud se nevyřídí, jiná zpráva mu neodejde. Jestli mu řemeslník chtěl napsat ještě něco jiného, to neodešlo a samo neodejde.';
+    public const string RELAYING = 'Tahle zpráva neodešla a chyba to není: odpověď řemeslníka tomuhle zákazníkovi už předáváš sama v samostatné zprávě podle jeho slov, znovu ji psát netřeba. Dokud se to předání nevyřídí, jiná zpráva mu neodejde. Jestli mu řemeslník chtěl napsat ještě něco jiného, to neodešlo a samo neodejde.';
+
+    /**
+     * Čekající zpráva vznikla z odpovědi řemeslníka `%s` a nese ji zákazníkovi: fakt za {@see self::WAITS} (živě Bára
+     * o nabídce se slevou, kterou řemeslník ťukl, řekla „sleva v ní není“ a Hlídač se na tu slevu zeptal znovu). Znění čeká
+     * na schválení zakladatele. TODO(#746): bez evalu.
+     */
+    public const string FROM_ANSWER = 'Ta zpráva vznikla z odpovědi řemeslníka „%s“: co odpověděl, už v ní je a zákazník to dostane v ní.';
 
     public function __construct(private ContactThread $thread, private AnswerRelay $relay, private RelayedAnswers $answers) {}
 
@@ -110,9 +118,14 @@ final readonly class WaitingOwnText
         if ($this->relay->running($run->turn->companyId, $room, AssistantMode::Customer)) {
             return self::RELAYING;
         }
-        $card = $this->relay->waiting($run->turn->companyId, $room)[0]['card'] ?? null;
+        $waiting = $this->relay->waiting($run->turn->companyId, $room)[0] ?? null;
+        if ($waiting === null) {
+            return null;
+        }
+        $said = $waiting['answer']->answerWords();
 
-        return $card === null ? null : sprintf(self::WAITS, (string) $this->answers->messageOf($card), WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
+        return sprintf(self::WAITS, (string) $this->answers->messageOf($waiting['card']), WaitingStepNote::sentence($waiting['card']), sprintf(ToolOutcome::CARD_ID, $waiting['card']->id))
+            .($said === null ? '' : ' '.sprintf(self::FROM_ANSWER, $said));
     }
 
     /** Nejstarší čekající vlastní zpráva příjemci `$personId` v místnosti `$room`. */

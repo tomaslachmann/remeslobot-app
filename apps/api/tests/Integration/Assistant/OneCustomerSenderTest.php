@@ -9,6 +9,7 @@ use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -68,6 +69,10 @@ use Tests\Support\Rules;
  * | tichá zákaznice (navazující tah nevznikne), karta vymazaného člověka | nic se nepředává |
  * | karta z místnosti, která se k zákaznici přiřadila | předává se i pro dotaz starou místností; zpráva, která z ní čeká, taky drží |
  * | čeká zpráva z odpovědi na kartu vymazaného člověka | odejde |
+ * | navazující tah selhal a řemeslník na jeho záložní předání řekne „pošli jí to“ (živé přehrání #2361) | nic, týž fakt; odpověď předá nový navazující tah |
+ *
+ * Výsledek zápisu odpovědi větou tahu řekne, kdo je odesílatel: „napíšeš sama hned po tomhle“, jen když navazující tah
+ * vznikne. Fakt o čekající zprávě z odpovědi nese i slova té odpovědi.
  *
  * Zprávu navazujícího tahu, která čeká na řemeslníka, vidí tah zákaznice jen jednou, jako `waiting_reply`.
  */
@@ -179,12 +184,18 @@ function ocsDiscountTapped(mixed $test): Proposal
     return CompanyContext::run($company->id, fn () => Proposal::query()->where('follows_id', $handoff)->sole());
 }
 
-/** Fakt, který `write_customer` dostane, když zákaznici čeká zpráva z karty `$card`. */
-function ocsWaits(mixed $test, Proposal $card): string
+/** Fakt, který `write_customer` dostane, když zákaznici čeká zpráva z karty `$card`, která vznikla z odpovědi `$said`. */
+function ocsWaits(mixed $test, Proposal $card, string $said): string
 {
     $message = CompanyContext::run($test->scene->company->id, fn () => app(RelayedAnswers::class)->messageOf($card));
 
-    return sprintf(WaitingOwnText::WAITS, $message, WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
+    return sprintf(WaitingOwnText::WAITS, $message, WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id)).' '.sprintf(WaitingOwnText::FROM_ANSWER, $said);
+}
+
+/** Co model dostal jako výsledek prvního volání nástroje v tahu, bez dovětků. */
+function ocsFirstResult(FakeModel $model): string
+{
+    return explode("\n\n", ReplyTurns::results($model)[0][0])[0];
 }
 
 /** @return list<string> ID karet schválení firmy */
@@ -203,6 +214,8 @@ it('K4a: odpověď větou na kartu a zpráva zákaznici v témž tahu: zpráva n
     Turns::drainEvents();
 
     expect(ocsResult($model))->toBe(WaitingOwnText::RELAYING)
+        // Už zápis odpovědi tahu řekl, kdo ji zákaznici předá.
+        ->and(ocsFirstResult($model))->toBe(sprintf(AnswerCardTool::SETTLED_RELAYS, json_encode(['option' => OCS_YES], JSON_UNESCAPED_UNICODE)))
         ->and(count(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME)))->toBe(0)
         ->and(ocsApprovals($this))->toBe([])
         ->and(ocsBodies($this))->toBe([])
@@ -240,7 +253,7 @@ it('navazující tah dal zprávu řemeslníkovi ke schválení: další zpráva 
     // Zpráva drží podle stavu karty, ne podle hodin (review #2361 S3): odpověď je dvě hodiny stará a karta pořád čeká.
     DB::connection('pgsql_owner')->table('proposals')->where('id', $card)->update(['answered_at' => DB::raw("answered_at - interval '121 minutes'")]);
 
-    expect(ocsWrites($this))->toBe(sprintf(WaitingOwnText::WAITS, OCS_RELAYED, WaitingStepNote::BY_WORD, sprintf(ToolOutcome::CARD_ID, $waiting)))
+    expect(ocsWrites($this))->toBe(sprintf(WaitingOwnText::WAITS, OCS_RELAYED, WaitingStepNote::BY_WORD, sprintf(ToolOutcome::CARD_ID, $waiting)).' '.sprintf(WaitingOwnText::FROM_ANSWER, OCS_YES))
         ->and(ocsApprovals($this))->toBe([$waiting])
         ->and(ocsBodies($this))->toBe([]);
 
@@ -300,6 +313,50 @@ it('tichá zákaznice: navazující tah nevznikne, takže se jí odpověď nepř
 
     expect(ocsRelaying($this))->toBeFalse();
     FollowUpTurns::assertNoJob();
+});
+
+it('tichá zákaznice a odpověď větou: zápis odpovědi Báře neřekne, že ji zákaznici předá sama', function () {
+    $card = ocsAsked($this);
+    Outbound::silent($this->scene->company, $this->novakova['person']);
+
+    $model = TradesmanTurns::ask($this->scene, 'Ano, dej jí těch 10 %.', [
+        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Ano, dej jí těch 10 %.', 'answer' => ['option' => OCS_YES]], id: 'call_answer'),
+        Reply::withText('Slevu jsem zapsala.'),
+    ]);
+
+    expect(ocsFirstResult($model))->toBe(sprintf(AnswerCardTool::SETTLED_RELAYED, json_encode(['option' => OCS_YES], JSON_UNESCAPED_UNICODE)));
+});
+
+it('navazující tah selhal a řemeslník na jeho záložní předání řekne „pošli jí to“: odpověď předá nový navazující tah a do té doby zákaznici nic jiného neodejde', function () {
+    $company = $this->scene->company;
+    $card = ocsAsked($this);
+    CardAnswers::answer($this->scene, $card, ['option' => OCS_YES]);
+    // Navazující tah došel na strop kol: skončí zálohou a řemeslník dostane předání, které založil ten tah sám.
+    FollowUpTurns::run(new RunFollowUpTurn($company->id, 'room', $this->novakova['room'], AssistantMode::Customer, $card, RecoverAssistantTurn::ROUNDS), []);
+    [$failed] = FollowUpTurns::turns($company);
+    $fallback = CompanyContext::run($company->id, fn () => Proposal::query()->where('type', 'question')->where('turn_id', $failed->id)->sole()->id);
+    $this->travel(1)->seconds();
+
+    expect(ocsRelaying($this))->toBeFalse();
+
+    $model = TradesmanTurns::ask($this->scene, 'Ano, pošli jí to.', [
+        Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $fallback, 'said' => 'Ano, pošli jí to.', 'tell_customer' => true], id: 'call_close'),
+        ocsWrite($this), Reply::withText('Předám jí to.'),
+    ]);
+    Turns::drainEvents();
+    $jobs = Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $fallback);
+
+    expect($jobs)->toHaveCount(1)
+        ->and(ocsResult($model))->toBe(WaitingOwnText::RELAYING)
+        ->and(ocsRelaying($this))->toBeTrue()
+        ->and(ocsBodies($this))->toBe([]);
+
+    FollowUpTurns::run($jobs->sole(), [ReplyTurns::call('Slevu 10 % máte.'), ReplyTurns::checkPasses()]);
+
+    expect(FollowUpTurns::turns($company))->toHaveCount(2)
+        ->and(FollowUpTurns::turns($company)[1]->state)->toBe('done')
+        ->and(ocsBodies($this))->toBe(['Slevu 10 % máte.'])
+        ->and(ocsRelaying($this))->toBeFalse();
 });
 
 it('slíbené předání vymazaného člověka se nepředává', function () {
@@ -362,7 +419,7 @@ it('po slevě ťuknutím čeká karta „Poslat nabídku?“: tah řemeslníka z
     $send = ocsDiscountTapped($this);
     $before = ocsBodies($this);
 
-    expect(ocsWrites($this))->toBe(ocsWaits($this, $send))
+    expect(ocsWrites($this))->toBe(ocsWaits($this, $send, 'Po slevě 5 %: 6 650 Kč'))
         ->and(ocsApprovals($this))->toBe([$send->id])
         ->and(ocsBodies($this))->toBe($before);
     FollowUpTurns::assertNoJob();
@@ -382,7 +439,7 @@ it('po slevě ťuknutím čeká karta „Poslat nabídku?“: ani Hlídač záka
     $model = FakeModel::swap([Reply::withToolCall(WriteCustomerTool::NAME, ['text' => OCS_TEXT, 'topic' => 'messages'], id: 'call_write'), ReplyTurns::silent()]);
     Turns::run($company, $this->novakova['room'], AssistantMode::Watcher);
 
-    expect(ocsResult($model))->toBe(ocsWaits($this, $send))
+    expect(ocsResult($model))->toBe(ocsWaits($this, $send, 'Po slevě 5 %: 6 650 Kč'))
         ->and(ocsApprovals($this))->toBe([$send->id])
         ->and(ocsBodies($this))->toBe($before);
 });

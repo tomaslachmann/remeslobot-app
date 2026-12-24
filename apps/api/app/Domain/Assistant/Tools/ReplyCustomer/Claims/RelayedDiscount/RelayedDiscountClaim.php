@@ -21,6 +21,12 @@ final readonly class RelayedDiscountClaim extends RelayedWordsClaim implements A
         return self::NAME;
     }
 
+    /** Slevu z jeho slov smí Bára předat jen s tímhle tvrzením: to ji pošle na kartu. */
+    public function grants(): string
+    {
+        return 'discount';
+    }
+
     protected function description(): string
     {
         return 'Sleva, kterou tomuhle zákazníkovi dává řemeslník a máš ji předat nebo zopakovat: '.self::WHENCE.' Odpověď počká na jeho souhlas. Že slevu nedá, sem nepatří, to je tvrzení relayed_terms. Řekni to jeho slovy a nic nepřidávej.';

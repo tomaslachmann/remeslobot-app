@@ -6,12 +6,14 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedWordsClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -47,6 +49,7 @@ final readonly class CheckedText
         [$script, $claims] = $this->replyClaims->inRoom($call, $turn, $scope->roomId, $scope->channel);
         $phrases = [];
         $supports = [];
+        $granted = [];
         $facts = [...$this->facts->of($turn), ...$scope->facts];
         $delivered = array_column($facts, 'kind');
         $input = $call->input['text'] ?? null;
@@ -63,7 +66,9 @@ final readonly class CheckedText
             $phrase = CompanyContext::run($turn->companyId, fn () => $kind->phrase($claim, $script));
             $phrases[] = $phrase;
             $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
+            $granted = [...$granted, ...array_filter([$kind instanceof RelayedWordsClaim ? $kind->grants() : null])];
         }
+        $facts = self::granting($facts, array_values(array_unique($granted)));
         if ($scope->sends && $this->aboveGate($claims, $run, $scope->roomId)) {
             return new Draft($draft, $draft, aboveGate: true);
         }
@@ -102,6 +107,21 @@ final readonly class CheckedText
         }
 
         return new Malformed("Tvrzení {$number} nemá oporu, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.", "Tvrzení {$number} nemá oporu.");
+    }
+
+    /**
+     * Podklady se slovy řemeslníka s tím, co z nich Bára smí předat díky přiloženým tvrzením ({@see RelayedWordsClaim::GRANTED}):
+     * že tvrzení přiložila, ví kód, a kontrola ho proto v `claims` nehledá. Bez takového tvrzení se podklady nemění.
+     *
+     * @param  list<array{kind: string, content: array<string, mixed>}>  $facts
+     * @param  list<string>  $granted
+     * @return list<array{kind: string, content: array<string, mixed>}>
+     */
+    private static function granting(array $facts, array $granted): array
+    {
+        return $granted === [] ? $facts : array_map(fn (array $fact): array => $fact['kind'] === ClaimCheck::TRADESMAN_WORDS
+            ? [...$fact, 'content' => [...$fact['content'], RelayedWordsClaim::GRANTED => $granted]]
+            : $fact, $facts);
     }
 
     /**

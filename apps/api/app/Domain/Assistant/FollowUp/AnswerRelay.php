@@ -6,9 +6,11 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
+use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\RelayedAnswers;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomRedirect;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -38,11 +40,21 @@ final readonly class AnswerRelay
      */
     public const int MINUTES = 60;
 
+    /** Stav předání jedné odpovědi ({@see self::state()}): zpráva s ní čeká na souhlas řemeslníka. */
+    public const string WAITS = 'waits';
+
+    /** Stav předání: zákazníkovi od odpovědi odešla zpráva. */
+    public const string SENT = 'sent';
+
+    /** Stav předání: zákazník od odpovědi nic nedostal a nic z ní na řemeslníka nečeká. */
+    public const string NOTHING = 'nothing';
+
     public function __construct(
         private CustomerFollowUp $followUp,
         private TurnFollowUps $turns,
         private EventLog $events,
         private RelayedAnswers $answers,
+        private CustomerOutbox $outbox,
     ) {}
 
     /**
@@ -98,6 +110,36 @@ final readonly class AnswerRelay
         }
 
         return $waiting;
+    }
+
+    /**
+     * Jak je na tom předání odpovědi `$answer` zákazníkovi (#1819, zakladatel 24. 12. 2026 k tomu, jestli má Hlídač vidět,
+     * zda zákazník odpověď už dostal, čeká na ano řemeslníka, nebo nedostal nic: „Ano, ať to vidí (Doporučeno)“). Čekající
+     * zpráva má přednost: dokud čeká, zákazník odpověď nemá, i kdyby mu mezitím odešlo něco jiného.
+     */
+    public function state(Proposal $answer): string
+    {
+        $room = $this->followUp->room($answer);
+
+        return match (true) {
+            $room === null => self::NOTHING,
+            array_any($this->waiting($answer->company_id, $room), fn (array $waiting): bool => $waiting['answer']->id === $answer->id) => self::WAITS,
+            $this->sent($answer, $room) => self::SENT,
+            default => self::NOTHING,
+        };
+    }
+
+    /**
+     * Odešla zákazníkovi místnosti `$roomId` od odpovědi řemeslníka `$answer` zpráva, která pořád platí
+     * ({@see CustomerOutbox::sentSince()})? Jedna definice pro navazující tah, který smí mlčet (`skip_customer_reply`),
+     * i pro stav předání. Která zpráva to byla, neříká: počítá se i odpověď na jeho další dotaz.
+     */
+    public function sent(Proposal $answer, string $roomId): bool
+    {
+        // Čas události s mikrosekundami; `answered_at` má jen sekundy a vzal by i zprávu z téže sekundy před odpovědí.
+        $answered = $this->events->latest(ProposalAnswered::class, $answer->id)->occurredAt ?? $answer->answered_at;
+
+        return $answered !== null && $this->outbox->sentSince(RoomRedirect::resolve($roomId)->id, $answered);
     }
 
     /**

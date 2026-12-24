@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -9,6 +10,7 @@ use App\Domain\Assistant\Internal\TurnFollowUps;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Sources\FollowUp\FollowUpSource;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedWordsClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Events\EventConsumers;
@@ -93,6 +95,12 @@ function relayTapped(Appointments $scene, string $option): string
     return $room;
 }
 
+/** Obsah podkladu se slovy řemeslníka, jak ho dostala kontrola `$check`. @return array<string, mixed> */
+function relayWords(Prompt $check): array
+{
+    return collect(ReplyTurns::checkInput($check)['facts'])->firstWhere('kind', ClaimCheck::TRADESMAN_WORDS)['content'];
+}
+
 function relayAsk(): Reply
 {
     return Reply::withToolCall(AskTradesmanTool::NAME, ['topic_kind' => 'other', 'question' => 'Můžu nabídnout čtvrtek?'], id: 'call_ask');
@@ -121,7 +129,7 @@ it('2: cena a termín z ťuknutí odejdou rovnou s tvrzením relayed_terms, kart
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toBe(['kind' => 'relayed_terms', 'rests_on' => 'tradesman_words']);
 });
 
-it('2: relayed_terms u odpovědi bez ceny odejde taky, kontrola ví, že cena v ní být nemusí', function () {
+it('2: relayed_terms u odpovědi bez ceny odejde taky: co řekl, dokládají jeho slova sama a tvrzení kontrola neposuzuje', function () {
     $company = $this->scene->company;
     $room = relayTapped($this->scene, 'Ano');
     $before = FollowUpTurns::outbound($company, $room);
@@ -131,7 +139,8 @@ it('2: relayed_terms u odpovědi bez ceny odejde taky, kontrola ví, že cena v 
 
     expect(FollowUpTurns::outbound($company, $room))->toBe([...$before, $text])
         ->and(FollowUpTurns::cards($company))->toBe([])
-        ->and(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain('Tvrzení relayed_terms neznamená, že v odpovědi musí být cena nebo termín');
+        ->and(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain('Tvrzení relayed_terms a relayed_discount v claims nic nedokládají a neposuzuj je.')
+        ->and(relayWords(ReplyTurns::checkCalls($model)[0]))->not->toHaveKey(RelayedWordsClaim::GRANTED);
 });
 
 it('3: totéž s odpovědí, kterou řemeslník napsal vlastními slovy', function () {
@@ -191,9 +200,11 @@ it('5: sleva se správným tvrzením jde na kartu ke schválení', function () {
     $company = $this->scene->company;
     $room = relayAnswered($this->scene, FollowUpTurns::DISCOUNT);
 
-    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Slevu dostanete.', [RELAY_DISCOUNT]), ReplyTurns::checkPasses()]);
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Slevu dostanete.', [RELAY_DISCOUNT]), ReplyTurns::checkPasses()]);
 
     expect(FollowUpTurns::cards($company))->toHaveCount(1)
+        // Že Bára tvrzení přiložila, ví kód: slevu povolí přímo u jeho slov a kontrola tvrzení nehledá.
+        ->and(relayWords(ReplyTurns::checkCalls($model)[0])[RelayedWordsClaim::GRANTED])->toBe(['discount'])
         ->and(json_decode(FollowUpTurns::cards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Slevu dostanete.')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
@@ -224,10 +235,30 @@ it('6: sleva poslaná jako relayed_terms neodejde a další pokus se správným 
     expect(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ReplyTurns::results($model)[0][0])->toContain('relayed_discount')
         ->and(ReplyTurns::checkedClaims($check)[0]['kind'])->toBe('relayed_terms')
-        ->and($check->stablePrefix[0]->text)->toContain('slevu, kterou dává, jen spolu s tvrzením relayed_discount')
+        // Sleva bez tvrzení: kód ji u jeho slov nepovolil, takže ji kontrola nepustí, i když v nich je.
+        ->and(relayWords($check))->not->toHaveKey(RelayedWordsClaim::GRANTED)
+        ->and($check->stablePrefix[0]->text)->toContain('Slevu, kterou dává, dokládají, jen když je u nich content.granted s hodnotou discount: zapsal ji kód, jinde ji nehledej. Bez ní je sleva nález, i když v jeho slovech je, a do nálezu napiš, že sleva potřebuje tvrzení relayed_discount.')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(FollowUpTurns::cards($company))->toHaveCount(1);
 });
+
+// Vstupy kontroly, u kterých se v živém přehrání PR #2361 spletla (24. 12. 2026; jména a zakázky přepsané): u slevy
+// tvrdila, že přiložené tvrzení relayed_discount chybí (A2, D2), u „přijedu v úterý“ vytkla chybějící relayed_terms (V1).
+it('vstupy z živého přehrání #2361: co kód ví o přiloženém tvrzení, stojí u jeho slov a pokyn kontroly tvrzení hledat nechce', function (string $said, string $message, string $text, array $claims, ?array $granted) {
+    relayAnswered($this->scene, $said, $message);
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call($text, $claims), ReplyTurns::checkPasses()]);
+    $check = ReplyTurns::checkCalls($model)[0];
+    $words = relayWords($check);
+
+    expect([$words['said'], $words['message'], $words[RelayedWordsClaim::GRANTED] ?? null])->toBe([$said, $message, $granted])
+        ->and(ReplyTurns::checkInput($check)['reply'])->toBe($text)
+        ->and($check->stablePrefix[0]->text)->not->toContain('jen spolu s tvrzením')->not->toContain('U takové slevy bez relayed_discount');
+})->with([
+    'A2: sleva s tvrzením' => ['dej mu těch 10 %', 'Ano, dej mu těch 10 %.', 'Řemeslník souhlasí se slevou 10 % z nabídky na novou podlahu. Až se rozhodnete, dejte mi vědět.', [RELAY_DISCOUNT], ['discount']],
+    'D2: sleva s tvrzením' => ['těch 5 % mu dej', 'Jo, těch 5 % mu dej a napiš mu to.', 'Řemeslník souhlasí se slevou 5 % z ceny u nabídky na novou podlahu.', [RELAY_DISCOUNT], ['discount']],
+    'V1: termín bez tvrzení' => ['Řekni jí, že přijedu v úterý.', 'Řekni jí, že přijedu v úterý.', 'Dobrý den, řemeslník říká, že přijede v úterý.', [], null],
+]);
 
 // #1990, zakladatel 13. 12. 2026 k „Slevu jí nedávej“: „Rovnou napsat (Doporučeno)“; karta jen tam, kde se sleva dává.
 it('6: odmítnutí slevy z jeho pokynu odejde rovnou s relayed_terms, karta nevznikne', function () {
@@ -241,7 +272,7 @@ it('6: odmítnutí slevy z jeho pokynu odejde rovnou s relayed_terms, karta nevz
 
     expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT, $text])
         ->and(FollowUpTurns::cards($company))->toBe([])
-        ->and($prefix)->toContain('Že slevu nedá (třeba „slevu jí nedávej“), je jeho rozhodnutí, ne sleva: podpírá ho tvrzení relayed_terms')
+        ->and($prefix)->toContain('Cenu, termín, dostupnost i to, že slevu nedá (třeba „slevu jí nedávej“), dokládají jeho slova sama.')
         ->and($describe('relayed_terms'))->toContain('nebo to, že slevu nedá')
         ->and($describe('relayed_discount'))->toContain('Že slevu nedá, sem nepatří, to je tvrzení relayed_terms.');
 });

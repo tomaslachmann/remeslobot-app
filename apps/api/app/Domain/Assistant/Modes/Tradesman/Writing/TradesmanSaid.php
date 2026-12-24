@@ -8,6 +8,7 @@ use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInput;
+use App\Domain\Assistant\Tools\AnswerCard\Heard\HeardAnswers;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
@@ -37,7 +38,9 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *   prvním vstupem a vše po poslední vstup tahu, i odpověď na kartu, která tah nespustila). Co Bára v historii vidí
  *   a smí předat, kontrola dostane; vlastní strop počtu ani stáří tu není;
  * - co z každého: {@see TradesmanSaidClaim::said()} (jeho slova, i ťuknutá odpověď na kartu, a kdy to napsal s kalendářem
- *   dnů, {@see TradesmanWords::week()}). Text Báry je u nich jen jako otázka, na kterou odpovídal; jeho tvrzení to není;
+ *   dnů, {@see TradesmanWords::week()}). Text Báry je u nich jen jako otázka, na kterou odpovídal; jeho tvrzení to není.
+ *   Větu, kterou Bára zapsala jako odpověď na kartu, nese se zněním té karty ({@see HeardAnswers}, #1819): bez něj kontrola
+ *   dostala jeho „Ano, dej mu těch 10 %.“ jako odpověď na poslední zprávu Báry o něčem jiném (živé přehrání PR #2361);
  * - koho se týkal ({@see self::CUSTOMER}): zákazník místnosti, ze které to napsal, nebo karty, na kterou odpovídal, a jestli
  *   je to příjemce zprávy. Cena řečená v místnosti Dvořáka tak nepodepře zprávu Novákové (review #2254 S1);
  * - jestli je z tohoto tahu ({@see self::CURRENT}).
@@ -58,7 +61,7 @@ final readonly class TradesmanSaid
      */
     public const string CUSTOMER = 'customer';
 
-    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes) {}
+    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes, private HeardAnswers $heard) {}
 
     /**
      * Příjemce `$personId` (když ho firma má) a slova řemeslníka z okna rozhovoru, které dostal tah, od nejstarších.
@@ -109,11 +112,13 @@ final readonly class TradesmanSaid
         $cards = app(CardAnswers::class);
         $proposals = $cards->referenced($entries);
         $answers = $cards->of($entries, $proposals);
+        $heard = $this->heard->cards($entries);
         $supports = [];
         foreach ($entries as $entry) {
-            $support = $this->claim->said($entry, $answers[$entry->id] ?? null);
+            // Odpověděl-li větou na kartu, odpovídal na její znění, ne na poslední zprávu Báry před svou větou ({@see HeardAnswers}).
+            $support = $this->claim->said($entry, $answers[$entry->id] ?? $this->heard->answer($heard[$entry->id] ?? []));
             if ($support !== null) {
-                $supports[] = [$entry, $support, $proposals[$entry->proposal_id ?? ''] ?? null];
+                $supports[] = [$entry, $support, $proposals[$entry->proposal_id ?? ''] ?? $heard[$entry->id][0] ?? null];
             }
         }
 

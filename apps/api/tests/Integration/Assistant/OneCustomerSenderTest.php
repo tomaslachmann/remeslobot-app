@@ -4,11 +4,15 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQuestions\AnsweredCustomerQuestions;
 use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanSaid;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueSubject;
 use App\Domain\Assistant\RecoverAssistantTurn;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
@@ -32,6 +36,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardAnswers;
 use Tests\Support\Assistant\CardOutcomeWaits;
+use Tests\Support\Assistant\Dossiers;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -75,6 +80,11 @@ use Tests\Support\Rules;
  * vznikne. Fakt o čekající zprávě z odpovědi nese i slova té odpovědi.
  *
  * Zprávu navazujícího tahu, která čeká na řemeslníka, vidí tah zákaznice jen jednou, jako `waiting_reply`.
+ *
+ * Po živém přehrání PR #2361 (zakladatel 24. 12. 2026: „Ano, obě v tomto PR (Doporučeno)“, „Ano, ať to vidí (Doporučeno)“):
+ * větu, kterou Bára zapsala jako odpověď na kartu, dostane kontrola pozdější zprávy se zněním té karty, ne s poslední
+ * zprávou Báry o něčem jiném; Hlídač u odpovědi ve složce vidí, jestli zákaznice zprávu dostala, čeká se na souhlas
+ * řemeslníka, nebo nedostala nic.
  */
 
 uses(CleanDatabase::class);
@@ -157,6 +167,12 @@ function ocsRelayWaits(mixed $test, string $card): string
     [$waiting] = ocsApprovals($test);
 
     return $waiting;
+}
+
+/** @return list<string> fakt o předání u odpovědí řemeslníka, jak ho má Hlídač ve složce místnosti zákaznice */
+function ocsRelayFacts(mixed $test): array
+{
+    return array_column(Dossiers::of($test->scene->company, CueSubject::ROOM, $test->novakova['room'])['observations'][AnsweredCustomerQuestions::NAME], 'relay');
 }
 
 /** @return list<string> znění zpráv, které Bára zákazníkům napsala */
@@ -270,6 +286,38 @@ it('navazující tah odpověď poslal rovnou: další zpráva zákaznici odejde'
     ocsWrites($this);
 
     expect(ocsBodies($this))->toBe(['Ozveme se vám.', OCS_TEXT]);
+});
+
+it('věta zapsaná jako odpověď na kartu nese v podkladu pozdější kontroly znění té karty, ne poslední zprávu Báry o něčem jiném', function () {
+    // Živé přehrání #2361: mezi otázkou na kartě a jeho odpovědí Bára napsala něco jiného a kontrola pak jeho ano četla k tomu.
+    TradesmanTurns::ask($this->scene, 'Změň mi sídlo firmy.', [Reply::withText('Změna údajů firmy je hotová.')]);
+    $this->travel(1)->seconds();
+    $card = ocsAsked($this);
+    TradesmanTurns::ask($this->scene, 'Ano, dej jí těch 10 %.', [
+        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Ano, dej jí těch 10 %.', 'answer' => ['option' => OCS_YES]], id: 'call_answer'), Reply::withText('Zapsala jsem to.'),
+    ]);
+    Turns::drainEvents();
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Ozveme se vám.'), ReplyTurns::checkPasses()]);
+
+    $model = TradesmanTurns::ask($this->scene, 'Tak jí to pošli znovu.', [ocsWrite($this), ReplyTurns::checkPasses(), Reply::withText('Dobře.')]);
+    $check = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME))[0];
+    $said = collect(ReplyTurns::checkInput($check)['facts'])->where('kind', ClaimCheck::TRADESMAN_SAID)->pluck('content')->firstWhere('said', 'Ano, dej jí těch 10 %.');
+
+    expect($said['question'])->toBe(CardAnswers::QUESTION)
+        ->and($said[TradesmanSaid::CUSTOMER])->toBe(['name' => 'Jana Nováková', 'is_recipient' => true]);
+});
+
+it('Hlídač u odpovědi řemeslníka vidí, jestli zákaznice zprávu dostala, čeká se na jeho souhlas, nebo nedostala nic', function () {
+    $card = ocsAsked($this);
+    CardAnswers::answer($this->scene, $card, ['option' => OCS_YES]);
+    $nothing = ocsRelayFacts($this);
+    FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(OCS_RELAYED, [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
+    $waits = ocsRelayFacts($this);
+    CardAnswers::answer($this->scene, ocsApprovals($this)[0], ['decision' => 'approve']);
+
+    expect([$nothing, $waits, ocsRelayFacts($this)])->toBe([
+        [AnsweredCustomerQuestions::RELAY[AnswerRelay::NOTHING]], [AnsweredCustomerQuestions::RELAY[AnswerRelay::WAITS]], [AnsweredCustomerQuestions::RELAY[AnswerRelay::SENT]],
+    ]);
 });
 
 it('předání zavřené bez vzkazu nic nepředává: zpráva zákaznici odejde', function () {
@@ -421,10 +469,13 @@ it('po slevě ťuknutím čeká karta „Poslat nabídku?“: tah řemeslníka z
 
     expect(ocsWrites($this))->toBe(ocsWaits($this, $send, 'Po slevě 5 %: 6 650 Kč'))
         ->and(ocsApprovals($this))->toBe([$send->id])
-        ->and(ocsBodies($this))->toBe($before);
+        ->and(ocsBodies($this))->toBe($before)
+        // Hlídač ve složce vidí, že nabídka se slevou čeká na řemeslníka (v živém přehrání #2361 se na slevu zeptal znovu).
+        ->and(ocsRelayFacts($this))->toBe([AnsweredCustomerQuestions::RELAY[AnswerRelay::WAITS]]);
     FollowUpTurns::assertNoJob();
 
     CardAnswers::answer($this->scene, $send->id, ['decision' => 'decline']);
+    expect(ocsRelayFacts($this))->toBe([AnsweredCustomerQuestions::RELAY[AnswerRelay::NOTHING]]);
     ocsWrites($this, 'Tak jí aspoň napiš, že se jí ozvu.');
 
     expect(ocsBodies($this))->toBe([...$before, OCS_TEXT]);

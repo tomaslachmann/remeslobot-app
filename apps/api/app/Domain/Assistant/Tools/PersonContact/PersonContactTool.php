@@ -100,7 +100,9 @@ final readonly class PersonContactTool implements Free, TurnTool
             $person = count($people) > self::LIMIT
                 ? PersonTargets::unresolved(self::NAME, $shown, self::MORE_PEOPLE)
                 : PersonTargets::single(self::NAME, $people, self::ASK_NOBODY, $call, SearchRecordsTool::NAME);
-            $outcome = $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, $this->contact($person, $run->turn->startedAt));
+            $contact = $person instanceof ToolOutcome ? [] : $this->contact($person, $run->turn->startedAt);
+            // Kontakt nese i dohody člověka s adresou: jejich změna snímek v paměti nástrojů zastará (#1717). Otevřené zakázky nesou jen id, nehlídají se.
+            $outcome = $person instanceof ToolOutcome ? $person : SourcedResult::of(self::NAME, $contact)->watching($contact);
 
             // Čeho se výsledek týká, i kandidátů na výběr; co o nich Bára ví, přiloží jádro tahu (#933).
             return $outcome->touching(...PersonTargets::addresses($shown));

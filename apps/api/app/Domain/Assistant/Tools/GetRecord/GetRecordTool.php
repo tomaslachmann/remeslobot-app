@@ -94,7 +94,8 @@ final readonly class GetRecordTool implements Free, TurnTool
                 return ToolOutcome::error($rejection->getMessage());
             }
 
-            return SourcedResult::of(self::NAME, $record === null ? ['record' => null, 'hint' => self::MISSING] : ['record' => $record])->touching(...$touched);
+            // Čtení nese i data vložených záznamů (zákazník, návštěvy, dohody): jejich změna snímek v paměti nástrojů zastará (#1717).
+            return SourcedResult::of(self::NAME, $record === null ? ['record' => null, 'hint' => self::MISSING] : ['record' => $record])->touching(...$touched)->watching($record ?? []);
         });
     }
 }

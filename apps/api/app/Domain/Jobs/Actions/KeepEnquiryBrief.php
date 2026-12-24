@@ -10,6 +10,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
+use App\Domain\Jobs\Events\JobBriefKept;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatusPolicy;
 
@@ -19,6 +20,7 @@ use App\Domain\Jobs\JobStatusPolicy;
  * a na kom to stojí (prázdné = nic). Text se nepřipisuje, nahrazuje; předchozí znění zůstává ve vstupu záznamu
  * příkazu. Kód text nečte ani neověřuje (ADR 0041), hlídá jen hranice: zakázka je rozdělaná, `about` není
  * prázdné a obě části mají strop délky, protože obsah řídí zákazník přes model. Stejný text znovu nic nemění.
+ * Přepsání zapíše událost `job.brief_kept` bez textu ({@see JobBriefKept}): čtení zakázky v paměti nástrojů jí zastará (#1717).
  *
  * Zápis je podklad z rozhovoru: sám se nestane pamětí ani dohodou a cenu, čas ani slib nedokládá.
  * Zakázka jiného zákazníka pod stropem brány neprojde (`ConcernsCustomer`), zakázka jiné firmy je 404.
@@ -66,6 +68,7 @@ final readonly class KeepEnquiryBrief implements Action, ConcernsCustomer, Free,
             return ['job_id' => $job->id, 'version' => $brief->version];
         }
         $brief->fill(['about' => $about, 'open' => $open, 'version' => $brief->version + 1])->save();
+        $context->record(JobBriefKept::class, $job->id, ['side' => $this->side->value]);
 
         return ['job_id' => $job->id, 'version' => $brief->version];
     }

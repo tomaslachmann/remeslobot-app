@@ -2,6 +2,7 @@
 
 namespace App\Domain\Documents\Events;
 
+use App\Domain\Events\ChangesLinkedRecord;
 use App\Domain\Events\EventType;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
@@ -11,7 +12,7 @@ use App\Domain\Events\Schema\Field;
  * (událost je tak na časové ose zakázky) a `person_id` člověka, kterému doklad patřil dosud, typ dokladu a počet
  * opravných dokladů, které šly s ním. Dřívější události dokladu zůstávají, jak byly (log se jen připisuje).
  */
-final class DocumentAssignedToJob implements EventType, LinksAggregates
+final class DocumentAssignedToJob implements ChangesLinkedRecord, EventType, LinksAggregates
 {
     use BelongsToDocument;
 
@@ -23,5 +24,11 @@ final class DocumentAssignedToJob implements EventType, LinksAggregates
     public function payload(): array
     {
         return [...DocumentOwner::fields(), 'doc_type' => Field::code(), 'corrections' => Field::integer()];
+    }
+
+    /** Přiřazený koncept nese i čtení zakázky, ke které přibyl. */
+    public function linkedRecords(): array
+    {
+        return ['job_id'];
     }
 }

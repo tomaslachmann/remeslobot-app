@@ -18,7 +18,8 @@ use Carbon\CarbonImmutable;
  * Nepřijaté nabídky maže krok nabídek dřív, než krok návrhů karty hledá (#1569), a koncept smaže i řemeslník. Smazanou
  * nabídku proto řekne log událostí ({@see self::vanished()}).
  *
- * U zakázky, která přešla na jiného zákazníka, vezme koncept smazaný výmazem s sebou všechny své karty, i pozdější.
+ * U zakázky, která přešla na jiného zákazníka, vezme koncept smazaný výmazem s sebou všechny své karty, i z doby
+ * předchozího a dalšího zákazníka: stačí, že v době vymazaného vznikl nebo se upravil (každá událost nabídky).
  * Koncept, který zůstal nebo který smazal řemeslník ({@see QuoteDraftDeleted}), ne: jeho karty najde jen
  * {@see self::idsOfJobs()} a krok návrhů z nich vezme ty z doby vymazaného (#1570).
  */

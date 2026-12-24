@@ -36,7 +36,7 @@ use Tests\Support\Quotes;
  * |---|---|
  * | nad zakázkou nebo s jejím ID či ID její nabídky, založená, dokud byla jeho | bez textu, čekající stažená |
  * | táž karta založená před ním nebo až po přepsání | beze změny |
- * | karta nad konceptem nabídky, který výmaz smazal, protože má položky z jeho doby | bez textu |
+ * | karta nad konceptem nabídky, který výmaz smazal, protože má položky z jeho doby, i karta předchozího a dalšího zákazníka | bez textu |
  * | karta z jeho doby nad konceptem, který smazal řemeslník; pozdější karta nového zákazníka nad ním | bez textu; beze změny |
  * | nad termínem a připomínka záznamu Zápisníku z jeho doby, i když připomínka odešla až po přepsání | bez textu |
  * | odmítnuté založení karty nad zakázkou z jeho doby | obsah `null` |
@@ -115,17 +115,19 @@ it('karta s ID konceptu nabídky, který přešel se zakázkou a nový zákazní
         ->and(($this->state)($later))->toBe(($this->kept)('Poslat nabídku Malému?'));
 });
 
-it('karta nad konceptem, který vznikl před vymazaným a upravil se pro něj, přijde o text, i když koncept výmaz smazal', function () {
+it('karty nad konceptem, který vznikl před vymazaným a upravil se pro něj, přijdou o text všechny, protože koncept výmaz smazal', function () {
     $job = Jobs::create($this->company, $this->next);
     $quote = (string) ($this->ok)(new CreateQuote($job, Quotes::content()))['quote_id'];
+    $cards = [($this->quoteCard)('Poslat nabídku Malému?', $quote)];
     ($this->move)($job, $this->erased);
     ($this->ok)(new EditQuote($quote, 1, Quotes::content('Pokládka u Horákové')));
-    $hers = ($this->quoteCard)('Poslat nabídku Horákové?', $quote);
+    $cards[] = ($this->quoteCard)('Poslat nabídku Horákové?', $quote);
     ($this->move)($job, $this->next);
+    $cards[] = ($this->quoteCard)('Poslat nabídku Malému znovu?', $quote);
 
     ($this->erase)($this->erased);
 
-    expect(($this->state)($hers))->toBe($this->gone)
+    expect(array_map($this->state, $cards))->toBe([$this->gone, $this->gone, $this->gone])
         ->and(CompanyActions::count($this->company, 'quotes'))->toBe(0);
 });
 

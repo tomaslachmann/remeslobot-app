@@ -25,7 +25,7 @@ use Tests\Support\Users\SignIns;
  * | přihlášení bez kódu, server bez klíče, Apple kód odmítl nebo neodpověděl | přihlášení projde, token není |
  * | server bez klíče | navíc kritický záznam pro provoz |
  * | Apple odmítl náš klíč (`invalid_client`) nebo neodpověděl | ohlásí se a výměna se zkusí znovu, nejvýš třikrát |
- * | odmítnuté přihlášení | kód se nevymění |
+ * | odmítnuté přihlášení nového i existujícího uživatele | kód se nevymění |
  * | výmaz účtu | po výmazu se přihlášení u Applu zruší a token zmizí |
  * | Apple neodpovídá | účet je smazaný, zkouší se každou hodinu, za den se vzdá a ohlásí |
  * | účet bez tokenu | Apple se nevolá |
@@ -48,11 +48,11 @@ beforeEach(function () {
         AppleTokens::REVOKE_URL => fn () => Http::response(...$this->apple->revoke),
     ]);
     // Přihlášení přes Apple s kódem `$code`; vrátí odpověď.
-    $this->signIn = function (?string $code = 'code-1', array $consents = SignIns::CONSENTS) {
+    $this->signIn = function (?string $code = 'code-1', array $consents = SignIns::CONSENTS, ?array $device = null) {
         $nonce = (string) $this->postJson('/api/auth/nonce')->assertCreated()->json('nonce');
 
         return $this->postJson('/api/auth/apple', [
-            'id_token' => IdentityTokens::for('apple', 'apple-sub', $nonce), 'nonce' => $nonce, 'device' => SignIns::device(),
+            'id_token' => IdentityTokens::for('apple', 'apple-sub', $nonce), 'nonce' => $nonce, 'device' => $device ?? SignIns::device(),
             ...SignIns::acceptance($consents), ...($code === null ? [] : ['authorization_code' => $code]),
         ]);
     };
@@ -124,6 +124,10 @@ it('nepovedenou výměnu zkusí znovu za chvíli, potřetí už ne', function (i
 
 it('odmítnuté přihlášení kód nevymění', function () {
     ($this->signIn)('code-1', [])->assertStatus(422);
+    // Existující uživatel na zařízení, které patří někomu jinému.
+    ($this->signIn)(null)->assertCreated();
+    SignIns::phone($this, SignIns::freshPhone(), device: $device = SignIns::device())->assertCreated();
+    ($this->signIn)('code-2', [], $device)->assertStatus(409);
 
     expect(($this->calls)(AppleTokens::TOKEN_URL))->toBe([]);
 });

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Company\Company;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\Customer\ErasedCustomerDocuments;
@@ -22,6 +23,10 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
+use Tests\Support\Documents\GoldenTotals;
+use Tests\Support\Documents\PdfDocuments;
+use Tests\Support\Jobs;
+use Tests\Support\Pdf\Poppler;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 
@@ -37,14 +42,17 @@ use Tests\Support\Proposals;
  * | dobropis pod sloučeným člověkem | `person_merged` jako dřív |
  * | zákazník, který vymazaný není, se mezitím přejmenoval | odběratel dobropisu je dnešní jméno jako dřív |
  * | jiná firma | 404, nic nevznikne |
+ * | PDF dobropisu vystaveného po výmazu | vznikne, odběratel jako na faktuře |
+ * | faktura v přenesení daňové povinnosti (§ 92e), zákazník vymazaný | dobropis projde s DIČ odběratele ze snímku faktury |
  */
 uses(CleanDatabase::class);
 
 beforeEach(function () {
     $this->company = Companies::create('Hájek');
     $this->customerOf = fn (string $invoice): string => (string) CompanyContext::run($this->company->id, fn () => DB::table('jobs')->where('id', DocumentDrafts::load($this->company, $invoice)->job_id)->value('customer_person_id'));
-    $this->erase = function (string $person): void {
-        $result = CompanyActions::run($this->company, new ErasePerson($person), actor: Actor::tradesman($this->company->id, Proposals::tradesman($this->company)));
+    $this->erase = function (string $person, ?Company $company = null): void {
+        $company ??= $this->company;
+        $result = CompanyActions::run($company, new ErasePerson($person), actor: Actor::tradesman($company->id, Proposals::tradesman($company)));
         expect($result->ok())->toBeTrue($result->reason ?? '');
     };
     // Faktura u zakázky firmy s fakturačními údaji; vrátí fakturu a zákazníka.
@@ -134,4 +142,26 @@ it('jiná firma dobropis k faktuře vymazaného nezaloží a její doklady vymaz
     expect(fn () => CompanyActions::run($other, CreateDocumentDraft::forPerson($person, CreditNoteType::NAME, $invoice)))->toThrow(ModelNotFoundException::class)
         ->and(CompanyContext::run($other->id, fn () => ErasedCustomerDocuments::includes(DocumentDrafts::load($other, $foreign))))->toBeFalse()
         ->and(CompanyContext::run($this->company->id, fn () => ErasedCustomerDocuments::includes(DocumentDrafts::load($this->company, $invoice))))->toBeTrue();
+});
+
+it('PDF dobropisu vystaveného po výmazu vznikne a nese odběratele z faktury', function () {
+    [$company, $invoice] = PdfDocuments::issue(false, PdfDocuments::input('non-payer', 2));
+    ($this->erase)(Jobs::load($company, (string) $invoice->job_id)->customer_person_id, $company);
+
+    $text = Poppler::flat(Poppler::text(PdfDocuments::pdf($company, PdfDocuments::creditNote($company, $invoice))));
+
+    expect($text)->toContain('D2026000001', 'Opravuje fakturu č. 2026000001', 'Stavby Lipová s.r.o.');
+});
+
+it('dobropis v přenesení daňové povinnosti po výmazu projde s DIČ odběratele ze snímku faktury', function () {
+    [$company, $invoice] = PdfDocuments::issue(true, GoldenTotals::all()['reverse-charge-92e']['input']);
+    $customer = Jobs::load($company, (string) $invoice->job_id)->customer_person_id;
+    ($this->erase)($customer, $company);
+
+    $credit = PdfDocuments::creditNote($company, $invoice);
+
+    expect($credit->state)->toBe(Document::ISSUED)
+        ->and($credit->buyer_snapshot)->toEqual(DocumentDrafts::load($company, $invoice->id)->buyer_snapshot)
+        ->and($credit->buyer_snapshot['dic'] ?? null)->toBe('CZ08812349')
+        ->and(People::load($company, $customer)['person']->display_name)->toBeNull();
 });

@@ -6,6 +6,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Person;
@@ -56,9 +57,8 @@ final class Parties
      */
     public static function buyer(Document $document): array
     {
-        $customer = AggregateLookup::find(Person::class, DocumentCustomer::of($document));
-        if ($customer->erased_at === null || $document->original_document_id === null) {
-            return self::person($customer);
+        if ($document->original_document_id === null || ! ErasedCustomerDocuments::includes($document)) {
+            return self::person(AggregateLookup::find(Person::class, DocumentCustomer::of($document)));
         }
         /** @var array{person_id: string, name: string|null, ico: string|null, dic: string|null, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}} $sealed snímek téže metody z vystavení opravovaného dokladu */
         $sealed = AggregateLookup::find(Document::class, $document->original_document_id)->buyer_snapshot;

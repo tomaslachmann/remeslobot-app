@@ -50,7 +50,8 @@ use Carbon\CarbonImmutable;
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech.
  * TODO(#296): důvod opravy je volný text řemeslníka a může nést osobní údaje zákazníka; ve vstupu akce
  * (`action_invocations.input`) ho výmaz člověka musí redigovat. Na dokladu zůstává (archivace § 35 ZDPH).
- * TODO(#297): omezení zpracování dokladů se týká i kopie důvodu ve vstupu akce.
+ * TODO(#297): omezení zpracování dokladů se týká i kopie důvodu ve vstupu akce. Dobropis vystavený až po výmazu
+ * zákazníka žádný krok výmazu neprojde (opakovaný výmaz nic nedělá), takže důvod zapsaný po výmazu ve vstupu zůstane.
  *
  * @phpstan-import-type Correction from CreditNoteContent
  */

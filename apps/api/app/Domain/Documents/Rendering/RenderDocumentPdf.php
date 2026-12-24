@@ -14,7 +14,7 @@ use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Documents\Printing\DocumentPdf;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\JobOrRoomNotice;
+use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -113,7 +113,7 @@ final class RenderDocumentPdf implements PdfRenderTarget, ShouldQueue
         $personId = $failure['person_id'] ?? null;
         $roomId = is_string($personId) ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($personId)) : null;
 
-        return JobOrRoomNotice::proposal(is_string($jobId) ? $jobId : null, $roomId, RenderFailures::NOTICE, "document-pdf-failed:{$this->documentId}");
+        return app(TradesmanNotices::class)->forJobOrRoom(is_string($jobId) ? $jobId : null, $roomId, RenderFailures::NOTICE, "document-pdf-failed:{$this->documentId}");
     }
 
     public function failureLog(): array

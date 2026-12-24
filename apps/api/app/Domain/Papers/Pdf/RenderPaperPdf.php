@@ -17,7 +17,7 @@ use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\JobOrRoomNotice;
+use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -108,7 +108,7 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
         }
         $roomId = $paper->job_id === null && $paper->person_id !== null ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($paper->person_id)) : null;
 
-        return JobOrRoomNotice::proposal($paper->job_id, $roomId, self::NOTICE, "paper-pdf-failed:{$this->paperId}:{$this->number}");
+        return app(TradesmanNotices::class)->forJobOrRoom($paper->job_id, $roomId, self::NOTICE, "paper-pdf-failed:{$this->paperId}:{$this->number}");
     }
 
     public function failureLog(): array

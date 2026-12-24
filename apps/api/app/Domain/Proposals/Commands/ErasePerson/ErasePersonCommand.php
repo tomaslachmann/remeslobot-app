@@ -51,13 +51,14 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
     public const string DONE = 'Údaje jsou smazané, vystavené doklady zůstaly.';
 
     /**
-     * Co zmizí a co zůstane, musí sedět s kroky výmazu. Znění schválil zakladatel 23. 12. 2026: přijatá nabídka a soubory,
-     * které řemeslník poslal Báře sám, zůstávají (#1569), nepodepsané dokumenty zmizí (#2297). U zakázky
+     * Co zmizí a co zůstane, musí sedět s kroky výmazu. Znění schválil zakladatel 23. 12. 2026: přijatá nabídka zůstává
+     * (#1569), nepodepsané dokumenty zmizí (#2297). Od výmazu tahů rozhovoru mizí i části rozhovoru s Bárou, kde s údaji
+     * pracovala, včetně souborů z nich (zakladatel 24. 12. 2026: „Ano, takhle s #2351 (Doporučeno)“). U zakázky
      * s vystaveným dokladem zůstanou i odeslané nabídky, které zákazník nepřijal (`QuoteBasis`). Karta to neříká, zakladatel
      * 24. 12. 2026 rozhodl znění neměnit („Jak predtim“).
      */
-    private const string CARD = 'Smazat údaje: %s? Zmizí jméno, kontakty, zprávy i s fotkami, poznámky, nepřijaté nabídky a dokumenty psané pro něj. '
-        .'Zůstanou vystavené doklady, přijaté nabídky, účtenky, všechno podepsané a fotky a soubory z našeho rozhovoru. Budoucí termíny zruším.%s%s%s Vrátit se to nedá.';
+    private const string CARD = 'Smazat údaje: %s? Zmizí jméno, kontakty, zprávy i s fotkami, části našeho rozhovoru, kde jsem s jeho údaji pracovala, poznámky, nepřijaté nabídky a dokumenty psané pro něj. '
+        .'Zůstanou vystavené doklady, přijaté nabídky, účtenky a všechno podepsané. Budoucí termíny zruším.%s%s%s Vrátit se to nedá.';
 
     private const string OPEN = ' Otevřené zakázky uzavřu: %s.';
 

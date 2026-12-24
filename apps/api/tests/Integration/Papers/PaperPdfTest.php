@@ -61,6 +61,7 @@ use Tests\Support\Rooms;
  * | fotka čeká na kontrolu virů | render selže k opakování |
  * | pokusy došly | log, jedna událost a oznámení řemeslníkovi na verzi; čtení PDF odmítne s větou |
  * | pokusy došly u člověka s místností, bez zakázky | jedno oznámení v jeho místnosti |
+ * | selhal jen Word (#2287) | zapíše se událost; PDF není odmítnuté, oznámení ani nový pokus o PDF nevznikne |
  * | řemeslník chce zkusit znovu (`draft_paper` bez změny) | nový render; po dalším selhání další oznámení, opakování téže úlohy žádné; s hotovým PDF se nic neposílá |
  * | render zapíše | jen systém a jen soubor tohoto dokumentu se sedícím otiskem |
  * | dokument během renderu smazal výmaz člověka | zápis i uložení PDF se odmítne, oznámení nevznikne, čtení řekne, že dokument už není |
@@ -222,12 +223,12 @@ it('pokusy došly: log, jedna událost a jedno oznámení u zakázky na verzi, �
     $job->failed(new RenderFailed('Render PDF selhal (fake).'));
     $job->failed(new RenderFailed('Render PDF selhal (fake).'));
 
-    $failed = fn (int $number) => ['paper.pdf_render_failed', $id, ['job_id' => $this->job, 'person_id' => null, 'number' => $number, 'attempts' => 1, 'exception' => 'render_failed']];
+    $failed = fn (int $number) => ['paper.pdf_render_failed', $id, ['job_id' => $this->job, 'person_id' => null, 'number' => $number, 'attempts' => 1, 'exception' => 'render_failed', 'format' => 'pdf']];
     expect(($this->state)()['events'])->toEqual([$failed(1)])->and(($this->state)()['notices'])->toBe(1);
     $response = ($this->get)($id)->assertStatus(422)->assertJson(['code' => RenderedPaperPdf::FAILED, 'message' => RenderPaperPdf::NOTICE]);
     ApiContract::matches($response, 'get', '/companies/{company}/papers/{paper}/pdf');
-    Log::shouldHaveReceived('error')->with('PDF dokumentu nevzniklo ani po všech pokusech.', [
-        'company_id' => $this->company->id, 'paper_id' => $id, 'attempts' => 1, 'exception' => RenderFailed::class,
+    Log::shouldHaveReceived('error')->with('Soubor dokumentu nevznikl ani po všech pokusech.', [
+        'company_id' => $this->company->id, 'paper_id' => $id, 'format' => 'pdf', 'attempts' => 1, 'exception' => RenderFailed::class,
     ])->twice();
 
     ($this->edit)($id, 1, 'Záruka');
@@ -241,6 +242,12 @@ it('pokusy došly: log, jedna událost a jedno oznámení u zakázky na verzi, �
     expect(array_column(($this->state)()['events'], 0))->toBe(['paper.pdf_render_failed', 'paper.pdf_render_failed', 'paper.pdf_rendered'])
         ->and(($this->state)()['notices'])->toBe(2);
     ($this->get)($id)->assertOk();
+    // Word (#2287) téže verze má vlastní selhání, hotové ani neúspěšné PDF ho nezakryje.
+    foreach ([3, 3, 1] as $number) {
+        (new RenderPaperPdf($this->company->id, $id, $number, 'docx'))->failed(null);
+    }
+    expect(array_map(fn (array $event) => $event[2]['format'] ?? null, ($this->state)()['events']))->toBe(['pdf', 'pdf', null, 'docx', 'docx']);
+    expect(($this->state)()['notices'])->toBe(2);
 });
 
 it('selhání starší verze, kterou už nahradila nová, řemeslníkovi nic neřekne; bez zakázky a bez místnosti taky ne', function () {
@@ -254,6 +261,23 @@ it('selhání starší verze, kterou už nahradila nová, řemeslníkovi nic ne�
 
     expect(($this->state)()['notices'])->toBe(0);
     ($this->get)($personal)->assertStatus(422);
+});
+
+it('selhal jen Word: PDF se dál jen připravuje, oznámení ani nový pokus o PDF nevznikne; pozdější selhání PDF se zapíše a oznámí', function () {
+    $id = ($this->create)();
+    $boom = new RenderFailed('Render selhal (fake).');
+    $formats = fn () => array_map(fn (array $event) => $event[2]['format'], ($this->state)()['events']);
+
+    (new RenderPaperPdf($this->company->id, $id, 1, 'docx'))->failed($boom);
+
+    ($this->get)($id)->assertNotFound();
+    expect($formats())->toBe(['docx'])->and(($this->state)()['notices'])->toBe(0)
+        ->and(CompanyContext::run($this->company->id, fn () => RenderPaperPdf::retryFailed($this->company->id, $id, 'retry')))->toBeFalse();
+
+    (new RenderPaperPdf($this->company->id, $id, 1))->failed($boom);
+
+    ($this->get)($id)->assertStatus(422);
+    expect($formats())->toBe(['docx', 'pdf'])->and(($this->state)()['notices'])->toBe(1);
 });
 
 it('dokument bez zakázky u člověka s místností: oznámení jde jednou do jeho místnosti', function () {

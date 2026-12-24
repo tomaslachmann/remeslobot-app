@@ -52,7 +52,7 @@ final readonly class RenderedPaperPdf
             }
             $version = $paper->latestVersion();
             $fileId = PaperRenders::pdfOf($version->id);
-            if ($fileId === null && PaperRenders::failed($paper->id, $version->number)) {
+            if ($fileId === null && PaperRenders::failed($paper->id, $version->number, PaperRenders::PDF)) {
                 throw new Rejection(self::FAILED, RenderPaperPdf::NOTICE);
             }
 

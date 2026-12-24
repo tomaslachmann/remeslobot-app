@@ -14,25 +14,26 @@ use App\Domain\Papers\Events\PaperPdfRenderFailed;
 use App\Domain\Papers\Pdf\PaperRenders;
 
 /**
- * Záznam, že PDF verze dokumentu nevzniklo ani po všech pokusech (#2286, vzor `RecordQuoteRenderFailure` z #2008): událost
- * `paper.pdf_render_failed` pro ruční ověření. Zapisuje jen systém (job renderu). Verze s hotovým PDF, verze, která selhání
- * už má, ani dokument smazaný výmazem člověka událost nedostane.
+ * Záznam, že soubor verze dokumentu ve formátu `$format` nevznikl ani po všech pokusech (#2286, vzor
+ * `RecordQuoteRenderFailure` z #2008): událost `paper.pdf_render_failed` pro ruční ověření. Zapisuje jen systém (job
+ * renderu). Verze, která soubor v tom formátu má, nebo jeho selhání už zapsala, ani dokument smazaný výmazem člověka
+ * událost nedostane.
  */
 final readonly class RecordPaperRenderFailure implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {
     /** @param  string  $exception  druh výjimky bez textu ({@see RenderFailures::kind()}) */
-    public function __construct(public string $paperId, public int $number, public int $attempts, public string $exception) {}
+    public function __construct(public string $paperId, public int $number, public int $attempts, public string $exception, public string $format = PaperRenders::PDF) {}
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         if ($context->actor->kind !== ActorKind::System) {
-            throw new Rejection('system_required', 'Selhání renderu PDF zapisuje jen systém.');
+            throw new Rejection('system_required', 'Selhání renderu zapisuje jen systém.');
         }
-        // Zámek dokumentu seřadí souběžná selhání (`queue:retry`): událost je na verzi nejvýš jedna.
+        // Zámek dokumentu seřadí souběžná selhání (`queue:retry`): událost je na verzi a formát nejvýš jedna.
         $locked = PaperRenders::lock($this->paperId, $this->number);
-        if ($locked !== null && PaperRenders::pdfOf($locked[1]->id) === null && ! PaperRenders::failed($this->paperId, $this->number)) {
-            $locked[0]->recorded($context, PaperPdfRenderFailed::class, ['number' => $this->number, 'attempts' => $this->attempts, 'exception' => $this->exception]);
+        if ($locked !== null && PaperRenders::fileOf($locked[1]->id, $this->format) === null && ! PaperRenders::failed($this->paperId, $this->number, $this->format)) {
+            $locked[0]->recorded($context, PaperPdfRenderFailed::class, ['number' => $this->number, 'attempts' => $this->attempts, 'exception' => $this->exception, 'format' => $this->format]);
         }
 
         return ['paper_id' => $this->paperId, 'number' => $this->number];

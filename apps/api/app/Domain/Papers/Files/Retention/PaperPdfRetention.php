@@ -8,9 +8,10 @@ use App\Domain\Papers\Pdf\PaperRenders;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Uchování PDF dokumentu (#2286): soubor žije s verzí, ze které vznikl. Dokud na něj ukazuje vykreslení, nesmaže se;
- * vykreslení zmizí jen s verzí, a tu smaže jen výmaz člověka u nezamčeného dokumentu. Podepsaný dokument si tak PDF drží,
- * PDF smazané verze smaže krok souborů téhož výmazu ({@see PaperSubject::whereErased()}).
+ * Uchování souborů dokumentu, PDF (#2286) i Wordu (#2287): soubor žije s verzí, ze které vznikl. Dokud na něj ukazuje
+ * vykreslení, nesmaže se; vykreslení zmizí jen s verzí, a tu smaže jen výmaz člověka u nezamčeného dokumentu. Podepsaný
+ * dokument si tak soubory drží, soubory smazané verze smaže krok souborů téhož výmazu
+ * ({@see PaperSubject::whereErased()}).
  */
 final class PaperPdfRetention implements RetentionClass
 {

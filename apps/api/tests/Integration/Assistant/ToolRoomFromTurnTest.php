@@ -185,7 +185,8 @@ const TOOL_ARGUMENTS = [
     'propose_room_assignment' => ['clues'],
     // Jen režim řemeslníka (#261): člověka nebo zakázku rozsahu ověří kód ve firmě tahu; návrh jde do jeho rozhovoru.
     // `params.area` a `params.level` jsou oblast a úroveň dohody o samostatnosti (#1446); oblast ověří kód proti registru oblastí.
-    'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.area', 'params.evening', 'params.forbids', 'params.level', 'params.morning', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
+    // `params.show_first` je jen ano/ne dohody o odpovědích zákazníkům (#1446).
+    'propose_rule' => ['about_price_or_discount', 'basis', 'change', 'evidence', 'kind', 'params', 'params.area', 'params.evening', 'params.forbids', 'params.level', 'params.morning', 'params.show_first', 'params.topic', 'scope', 'scope_id', 'scopes', 'scopes.scope', 'scopes.scope_id', 'sentence', 'supersedes'],
     // Jen režim řemeslníka (#305): obor je klíč šablony dohod, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_rule_templates' => ['trade'],
     // Jen režim řemeslníka (#56): šablona zprávy a její znění pro firmu; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.

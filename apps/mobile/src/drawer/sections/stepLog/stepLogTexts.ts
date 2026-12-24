@@ -169,6 +169,8 @@ export const stepLogTexts = {
     initiation_closed: ({ reader, assistant }) => `jsi ${toAssistant(assistant)} psaní zákazníkům ${assistantAlone(assistant)} od sebe ${inGender(gendered('vypnula', 'vypnul'), reader)}`,
     room_unassigned: anyone('se zpráva vrátila do původní místnosti'),
     silent_mode: yours('jsi zákazníkovi zapnula „mluvím jen já“', 'jsi zákazníkovi zapnul „mluvím jen já“'),
+    /** Dohoda „odpovědi zákazníkům mi napřed ukaž“ (#1446): z odpovědi, která ještě čekala na odeslání, je karta. */
+    reply_shown_first: anyone('odpovědi zákazníkům chceš napřed vidět'),
     /** Zákaz kontaktu (#1038): zprávu od Báry dispečer stáhl, protože zákazník mezitím zprávy od ní zakázal. */
     contact_refused: ({ assistant }) => `zákazník nechce zprávy od ${assistant.forms.genitive}`,
   } as Readonly<Record<string, Said>>,

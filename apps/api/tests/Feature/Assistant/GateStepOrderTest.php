@@ -17,10 +17,11 @@ use App\Domain\Assistant\Gate\GateSteps;
  * - `risk_class` před tvrzeními: rozhoduje o volání, které ostatní kroky pustily;
  * - `claims` po nich (#625): scénář se čte a tvrzení se ptají na povolení oblasti jen u odpovědi,
  *   kterou brána už pustila v režimu, se vstupem podle schématu a v rozsahu zákazníka tahu;
- * - `silent_customer` poslední (#1071): „mluvím jen já“ odpověď jen pošle na kartu, nic neodmítá, takže na pořadí
- *   proti kroku tvrzení nezáleží (platí přísnější) a odpověď, kterou dřívější krok odmítl, se na něj neptá.
+ * - `silent_customer` po nich (#1071): „mluvím jen já“ odpověď jen pošle na kartu, nic neodmítá, takže na pořadí
+ *   proti kroku tvrzení nezáleží (platí přísnější) a odpověď, kterou dřívější krok odmítl, se na něj neptá;
+ * - `replies_on_card` poslední (#1446): dohoda „odpovědi mi napřed ukaž“ dělá totéž co předchozí krok, pořadí mezi nimi nerozhoduje.
  */
 
-it('kroky brány se ptají v pořadí allowlist režimu, zdroj tahu, vstup, znaková sada, rozsah zákazníka, třída rizika, tvrzení, mluvím jen já', function () {
-    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'turn_source', 'tool_input', 'charset', 'customer_scope', 'risk_class', 'claims', 'silent_customer']);
+it('kroky brány se ptají v pořadí allowlist režimu, zdroj tahu, vstup, znaková sada, rozsah zákazníka, třída rizika, tvrzení, mluvím jen já, odpovědi napřed na kartu', function () {
+    expect(app(GateSteps::class)->names())->toBe(['mode_allowlist', 'turn_source', 'tool_input', 'charset', 'customer_scope', 'risk_class', 'claims', 'silent_customer', 'replies_on_card']);
 });

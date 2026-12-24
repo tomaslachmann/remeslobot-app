@@ -103,7 +103,7 @@ final readonly class JobWorkBalanceTool implements Free, SumsMoney
 
             $hidden = ErasedCustomerDocuments::of(Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED))->count();
             if ($hidden > 0) {
-                return ToolOutcome::error(self::ERASED.OfferedRecords::notes($hidden)[0]);
+                return ToolOutcome::error(self::ERASED.sprintf(OfferedRecords::HIDDEN, $hidden));
             }
 
             try {

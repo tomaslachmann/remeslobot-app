@@ -173,7 +173,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
             $issued = IssuedPayment::of($document);
             $amount = DB::table('payments')->where('id', $data['payment_id'] ?? null)->value('amount');
 
-            return sprintf(self::NOTICE, SpokenAmount::of(is_numeric($amount) ? (int) $amount : 0, $issued->currency), RecordPaymentCommand::customer($document, RecordPaymentCommand::FROM), $issued->documentNumber, $rest);
+            return sprintf(self::NOTICE, SpokenAmount::of(is_numeric($amount) ? (int) $amount : 0, $issued->currency), RecordPaymentCommand::customer($document), $issued->documentNumber, $rest);
         });
     }
 }

@@ -244,7 +244,8 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
      * zakladatel 25. 11. 2026: „Nová verze a karta (Doporučeno)“). Volba se pozná podle textu, který jí dal kód
      * ({@see self::options()}), ne podle jazyka. Bez slevy, vlastní slova nebo předání bez verze nabídky příkaz nemá:
      * nabídka se nemění. Slevu se zapsanou verzí zákazník dostane nabídkou z karty „Poslat?“, kterou příkaz založil, a jinou
-     * zprávu o ní ne: jedna odpověď, jeden odesílatel (`RelayedAnswers::sentByCard()`, #1819).
+     * zprávu o ní ne: jedna odpověď, jeden odesílatel (`RelayedAnswers::sentByCard()`, #1819; volba agenta v PR #2361,
+     * čeká na schválení zakladatele).
      * Volba platby má příkaz svůj ({@see PaymentChoices::command()}).
      */
     public function command(array $payload, array $answer): ?CommandCall

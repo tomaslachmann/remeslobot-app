@@ -3,18 +3,32 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
+use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\RelayedAnswers;
+use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Rooms\Actions\AssignRoom;
+use App\Domain\Rooms\IncomingMessage;
 use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardAnswers;
 use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\FollowUpTurns;
@@ -23,27 +37,36 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
+use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Quotes;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
  * Jedna odpověď řemeslníka, jeden odesílatel k zákazníkovi (#1819; zakladatel 24. 12. 2026: „Ano, opravit hned jako jádro
- * (Doporučeno)“). Odpověď na otázku položenou kvůli zákazníkovi předává navazující tah; dokud ji předává, nebo dokud z ní
- * čeká zpráva na ano řemeslníka, `write_customer` témuž zákazníkovi nic nepřipraví ani nepošle (živé přehrání #2336, K4a:
- * k jedné slevě čekaly dvě skoro stejné zprávy). Sleva ťuknutím (K4c, K4d) je v `DiscountQuoteVersionTest`.
+ * (Doporučeno)“). Odpověď na otázku položenou kvůli zákazníkovi předává navazující tah; dokud se předává, nebo dokud z ní
+ * čeká zpráva na řemeslníka, `write_customer` témuž zákazníkovi nic nepřipraví ani nepošle (živé přehrání #2336, K4a:
+ * k jedné slevě čekaly dvě skoro stejné zprávy). Po slevě ťuknutím (K4c, K4d) je odesílatelem karta „Poslat nabídku?“
+ * z provedení: co drží a co vidí tah zákazníka, je i v `DiscountQuoteVersionTest`.
  *
  * | Situace | `write_customer` témuž zákazníkovi |
  * |---|---|
- * | odpověď větou na kartu a zpráva v témž tahu (K4a) | nic, fakt „už předáváš“; kontrola se neplatí; navazující tah jeden |
+ * | odpověď větou na kartu a zpráva v témž tahu (K4a) | nic, fakt „předáváš v samostatné zprávě“; kontrola se neplatí; navazující tah jeden |
  * | ťuknutí na kartu, navazující tah ještě neběžel | nic, týž fakt |
  * | předání zavřené v rozhovoru se vzkazem a zpráva v témž tahu | nic, týž fakt |
- * | navazující tah dal zprávu řemeslníkovi ke schválení | nic, fakt se zněním čekající zprávy a jejím id |
+ * | navazující tah dal zprávu řemeslníkovi ke schválení, i když čeká déle než hodinu | nic, fakt se zněním čekající zprávy a jejím id |
  * | tu zprávu řemeslník schválil | odejde |
  * | navazující tah odpověď poslal rovnou | odejde |
  * | předání zavřené bez vzkazu | odejde |
  * | jiný zákazník | odejde |
- * | odpověď starší než hodina, tah k ní neskončil | odejde |
+ * | odpověď starší než hodina, tah k ní nevznikl ani neskončil | odejde |
+ * | po slevě ťuknutím čeká karta „Poslat nabídku?“ (review #2361 S1) | nic z tahu řemeslníka ani Hlídače, fakt se zněním nabídky a id karty |
+ * | tu kartu řemeslník odmítl | odejde |
+ * | tichá zákaznice (navazující tah nevznikne), karta vymazaného člověka | nic se nepředává |
+ * | karta z místnosti, která se k zákaznici přiřadila | předává se i pro dotaz starou místností |
  */
 
 uses(CleanDatabase::class);
@@ -102,10 +125,45 @@ function ocsResult(FakeModel $model): string
     return explode("\n\n", ReplyTurns::lastResult(array_last(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))))[0];
 }
 
+/** Předává se zákaznici (nebo zákazníkovi místnosti `$room`) právě odpověď řemeslníka, jak to říká jediné místo rozhodnutí? */
+function ocsRelaying(mixed $test, ?string $room = null): bool
+{
+    $company = $test->scene->company->id;
+
+    return CompanyContext::run($company, fn () => app(AnswerRelay::class)->running($company, $room ?? $test->novakova['room'], AssistantMode::Customer));
+}
+
 /** @return list<string> znění zpráv, které Bára zákazníkům napsala */
 function ocsBodies(mixed $test): array
 {
     return array_map(fn (RoomMessage $message) => $message->body, WriteCustomerScene::sent($test->scene));
+}
+
+/**
+ * Zákaznice má odeslanou nabídku (`Quotes::content()`, 7 000 Kč), chce slevu a řemeslník ťukl na „Po slevě 5 %“: z provedení
+ * čeká karta „Poslat nabídku?“ v jeho rozhovoru. Vrátí tu kartu.
+ */
+function ocsDiscountTapped(mixed $test): Proposal
+{
+    $company = $test->scene->company;
+    $quote = CompanyActions::run($company, new CreateQuote(Jobs::create($company, $test->novakova['person']), Quotes::content()))->data['quote_id'];
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    BlindFake::knows($quote, 'nabídka z přípravy testu, tah je jeden; v rozhovoru je id z výsledku get_job_details');
+    FakeModel::swap([ReplyTurns::call('Zeptám se.', [['kind' => 'handoff', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => $quote]]), ReplyTurns::checkPasses()]);
+    Turns::run($company, $test->novakova['room']);
+    $handoff = CompanyContext::run($company->id, fn () => Proposal::query()->where('subject_id', $test->novakova['room'])->where('type', 'question')->sole()->id);
+    $test->travel(1)->seconds();
+    CardAnswers::answer($test->scene, $handoff, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+
+    return CompanyContext::run($company->id, fn () => Proposal::query()->where('follows_id', $handoff)->sole());
+}
+
+/** Fakt, který `write_customer` dostane, když zákaznici čeká zpráva z karty `$card`. */
+function ocsWaits(mixed $test, Proposal $card): string
+{
+    $message = CompanyContext::run($test->scene->company->id, fn () => app(RelayedAnswers::class)->messageOf($card));
+
+    return sprintf(WaitingOwnText::WAITS, $message, WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
 }
 
 /** @return list<string> ID karet schválení firmy */
@@ -133,7 +191,8 @@ it('K4a: odpověď větou na kartu a zpráva zákaznici v témž tahu: zpráva n
 it('ťuknutí na kartu, navazující tah ještě neběžel: další zpráva zákaznici nevznikne', function () {
     CardAnswers::answer($this->scene, ocsAsked($this), ['option' => OCS_YES]);
 
-    expect(ocsWrites($this))->toBe(WaitingOwnText::RELAYING)
+    expect(ocsRelaying($this))->toBeTrue()
+        ->and(ocsWrites($this))->toBe(WaitingOwnText::RELAYING)
         ->and(ocsApprovals($this))->toBe([])
         ->and(ocsBodies($this))->toBe([]);
 });
@@ -154,10 +213,13 @@ it('předání zavřené v rozhovoru se vzkazem a zpráva v témž tahu: zpráva
     Queue::assertPushed(RunFollowUpTurn::class, 1);
 });
 
-it('navazující tah dal zprávu řemeslníkovi ke schválení: další zpráva nevznikne, model dostane její znění a id; po jeho ano odejde', function () {
-    CardAnswers::answer($this->scene, ocsAsked($this), ['option' => OCS_YES]);
+it('navazující tah dal zprávu řemeslníkovi ke schválení: další zpráva nevznikne ani po dvou hodinách, model dostane její znění a id; po jeho ano odejde', function () {
+    $card = ocsAsked($this);
+    CardAnswers::answer($this->scene, $card, ['option' => OCS_YES]);
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(OCS_RELAYED, [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);
     [$waiting] = ocsApprovals($this);
+    // Zpráva drží podle stavu karty, ne podle hodin (review #2361 S3): odpověď je dvě hodiny stará a karta pořád čeká.
+    DB::connection('pgsql_owner')->table('proposals')->where('id', $card)->update(['answered_at' => DB::raw("answered_at - interval '121 minutes'")]);
 
     expect(ocsWrites($this))->toBe(sprintf(WaitingOwnText::WAITS, OCS_RELAYED, WaitingStepNote::BY_WORD, sprintf(ToolOutcome::CARD_ID, $waiting)))
         ->and(ocsApprovals($this))->toBe([$waiting])
@@ -209,4 +271,66 @@ it('odpověď starší než hodina, ke které navazující tah neskončil, dalš
     ocsWrites($this);
 
     expect(ocsBodies($this))->toBe([OCS_TEXT]);
+});
+
+it('tichá zákaznice: navazující tah nevznikne, takže se jí odpověď nepředává a nic nedrží', function () {
+    $card = ocsAsked($this);
+    Outbound::silent($this->scene->company, $this->novakova['person']);
+
+    CardAnswers::answer($this->scene, $card, ['option' => OCS_YES]);
+
+    expect(ocsRelaying($this))->toBeFalse();
+    FollowUpTurns::assertNoJob();
+});
+
+it('slíbené předání vymazaného člověka se nepředává', function () {
+    $handoff = FollowUpTurns::handoff($this->scene->company, $this->novakova['room']);
+    $this->travel(1)->seconds();
+    FollowUpTurns::close($this->scene, $handoff);
+
+    expect(ocsRelaying($this))->toBeTrue();
+    DB::connection('pgsql_owner')->table('proposals')->where('id', $handoff)->update(['erased_at' => now()]);
+
+    expect(ocsRelaying($this))->toBeFalse();
+});
+
+it('karta z místnosti, která se k zákaznici přiřadila: odpověď se předává, i když se na ni ptá stará místnost', function () {
+    $other = (string) Rooms::receive($this->scene->company, new IncomingMessage('sms', 'test', 'first', 'Dobrý den, píšu z jiného čísla.', conversationKey: 'other'))->roomId;
+    $card = CardAnswers::ask($this->scene->company, $other);
+    expect(CompanyActions::run($this->scene->company, new AssignRoom($other, $this->novakova['person']))->ok())->toBeTrue();
+    $this->travel(1)->seconds();
+
+    CardAnswers::answer($this->scene, $card, ['option' => CardAnswers::OPTION]);
+
+    expect(ocsRelaying($this, $other))->toBeTrue()
+        ->and(ocsRelaying($this))->toBeTrue();
+});
+
+it('po slevě ťuknutím čeká karta „Poslat nabídku?“: tah řemeslníka zákaznici nic dalšího nepřipraví; po odmítnutí karty zpráva odejde', function () {
+    $send = ocsDiscountTapped($this);
+    $before = ocsBodies($this);
+
+    expect(ocsWrites($this))->toBe(ocsWaits($this, $send))
+        ->and(ocsApprovals($this))->toBe([$send->id])
+        ->and(ocsBodies($this))->toBe($before);
+    FollowUpTurns::assertNoJob();
+
+    CardAnswers::answer($this->scene, $send->id, ['decision' => 'decline']);
+    ocsWrites($this, 'Tak jí aspoň napiš, že se jí ozvu.');
+
+    expect(ocsBodies($this))->toBe([...$before, OCS_TEXT]);
+});
+
+it('po slevě ťuknutím čeká karta „Poslat nabídku?“: ani Hlídač zákaznici nic dalšího nenapíše', function () {
+    $send = ocsDiscountTapped($this);
+    $before = ocsBodies($this);
+    $company = $this->scene->company;
+    CompanyActions::run($company, new RecordCue('room', $this->novakova['room'], CueKind::Event, (string) Str::uuid7(), now()->toIso8601ZuluString('microsecond'), (string) $company->timezone->localDate(now())));
+
+    $model = FakeModel::swap([Reply::withToolCall(WriteCustomerTool::NAME, ['text' => OCS_TEXT, 'topic' => 'messages'], id: 'call_write'), ReplyTurns::silent()]);
+    Turns::run($company, $this->novakova['room'], AssistantMode::Watcher);
+
+    expect(ocsResult($model))->toBe(ocsWaits($this, $send))
+        ->and(ocsApprovals($this))->toBe([$send->id])
+        ->and(ocsBodies($this))->toBe($before);
 });

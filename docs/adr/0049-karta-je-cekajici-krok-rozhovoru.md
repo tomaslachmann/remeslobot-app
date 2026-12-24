@@ -74,10 +74,11 @@ Cena definice: starší karta, souběh dvou skupin a karta po otázce nástrojem
 
 Kdo zákazníkovi po odpovědi řemeslníka píše, se rozhoduje z faktů, ne podle druhu karty:
 
-- Když provedení odpovědi samo založí kartu, která po souhlasu pošle zákazníkovi zprávu (`proposals.follows_id`, `CarriesMessageText`), je odesílatelem ta karta a navazující tah nevznikne (`CustomerFollowUp::relaysNow()`, `RelayedAnswers::sentByCard()`).
-- Jinak odpověď předá navazující tah. Dokud ji má předat a neskončil, nebo dokud z ní čeká zpráva na ano řemeslníka, vlastní zpráva Báry témuž zákazníkovi (`write_customer` z tahu řemeslníka i Hlídače) neodejde ani se nepřipraví a model dostane fakt proč (`AnswerRelay`, `WaitingOwnText`). S překážkou navazující tah nevznikne a zákazníkovi píše Bára z rozhovoru s řemeslníkem jako dřív.
+- Když provedení odpovědi samo založí kartu, která po souhlasu pošle zákazníkovi zprávu (`proposals.follows_id`, `CarriesMessageText`), je odesílatelem ta karta a navazující tah nevznikne (`CustomerFollowUp::relaysNow()`, `RelayedAnswers::sentByCard()`). Jinak odpověď předá navazující tah. S překážkou navazující tah nevznikne a zákazníkovi píše Bára z rozhovoru s řemeslníkem jako dřív.
+- Ať je odesílatelem kdokoli, jedno místo (`AnswerRelay`) říká, že zákazníkovi k odpovědi řemeslníka zpráva odchází nebo čeká: odpověď se teprve předává (navazující tah ji má předat a neskončil, nebo její příkaz ještě běží), nebo z ní čeká zpráva na řemeslníka (z navazujícího tahu i z provedení). Dokud to platí, vlastní zpráva Báry témuž zákazníkovi (`write_customer` z tahu řemeslníka i z myšlení) neodejde ani se nepřipraví a model dostane fakt proč (`WaitingOwnText`). Čekající zpráva drží podle stavu karty, ne podle hodin.
+- Tah zákazníka z téhož místa ví, že řemeslník odpověděl a zpráva čeká u něj na odeslání (`in_flight.answers_waiting_to_send`); co odpověděl a znění zprávy nedostane.
 
-Známé okraje: když tah řemeslníka zprávu zákazníkovi připraví dřív, než jeho odpověď na kartu zapíše, navazující tah ji nevidí a druhá zpráva vzniknout může; kartu „Poslat nabídku?“, kterou řemeslník odmítne, žádná zpráva o slevě nenahradí; navazující tah, který se do hodiny nedočká konce, další zprávu přestane držet.
+Známé okraje: když zákazníkovi už čeká vlastní zpráva Báry z rozhovoru s řemeslníkem (nebo ji tah řemeslníka připraví dřív, než jeho odpověď na kartu zapíše), navazující tah ji nevidí a druhá zpráva vzniknout může; kartu „Poslat nabídku?“, kterou řemeslník odmítne, žádná zpráva o slevě nenahradí; co chtěl řemeslník zákazníkovi napsat navíc v době, kdy se odpověď předává, neodejde a musí to říct znovu; navazující tah, který do hodiny od odpovědi nevznikne ani neskončí, další zprávu přestane držet.
 
 ## Důsledky
 

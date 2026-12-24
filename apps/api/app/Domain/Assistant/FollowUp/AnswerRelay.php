@@ -11,28 +11,31 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Rooms\RoomRedirect;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 /**
  * Jedna odpověď řemeslníka, jeden odesílatel k zákazníkovi (#1819; zakladatel 24. 12. 2026: „Ano, opravit hned jako jádro
- * (Doporučeno)“, „chce to vyresit duvod a ne lepit hot fix“). Kdo zákazníkovi po odpovědi řemeslníka píše, říkají dvě
- * místa nad stejnými fakty:
+ * (Doporučeno)“, „chce to vyresit duvod a ne lepit hot fix“). Kdo je odesílatelem, říká {@see CustomerFollowUp::relaysNow()}:
+ * navazující tah, ledaže zprávu zákazníkovi nese karta z provedení odpovědi ({@see RelayedAnswers::sentByCard()}).
  *
- * - {@see CustomerFollowUp::relaysNow()}: odpověď předá navazující tah, ledaže zprávu zákazníkovi nese karta z provedení
- *   odpovědi ({@see RelayedAnswers::sentByCard()}); pak je odesílatelem ta karta a tah nevznikne;
- * - tahle třída: odpověď, kterou navazující tah zákazníkovi místnosti předává (má ji předat a ještě neskončil), nebo
- *   kterou předal na kartu, jež čeká na ano řemeslníka. Dokud to trvá, nikdo jiný (tah řemeslníka, Hlídač) téhož zákazníka
- *   vlastní zprávou neosloví: jinak by k jedné odpovědi čekaly dvě karty a zákazník by dostal dvě podobné zprávy.
+ * Tahle třída je jediné místo, které říká druhou půlku: zákazníkovi místnosti už k odpovědi řemeslníka zpráva odchází,
+ * nebo čeká. Dokud to platí, nikdo jiný (tah řemeslníka, Hlídač) ho vlastní zprávou neosloví, ať je odesílatelem kdokoli:
  *
- * Navazující tah odpověď předá, když ji předává karta ({@see CustomerFollowUp::relaysNow()}), nebo když ji Bára slíbila
- * při zavření předání v rozhovoru (`AnswerRelayRequested`), a nic mu nebrání ({@see CustomerFollowUp::obstacle()}: s překážkou
- * tah nevznikne a zákazníkovi píše Bára z rozhovoru s řemeslníkem). Okno {@see self::MINUTES} minut od odpovědi: co je
- * starší a tah k tomu neskončil, předat nešlo a další zprávu to nedrží.
+ * - {@see self::running()}: odpověď se teprve předává. Navazující tah ji má předat a neskončil ({@see self::toRelay()}),
+ *   nebo je zapsaná a její příkaz ještě běží ({@see self::settling()}), takže odesílatel se teprve ukáže;
+ * - {@see self::waiting()}: zpráva z odpovědi čeká na řemeslníka, ať ji založil navazující tah, nebo provedení odpovědi
+ *   (po slevě ťuknutím karta „Poslat nabídku?“). Platí podle stavu karty, ne podle hodin: dokud čeká, drží.
  *
- * Režim navazujícího tahu (`$mode`) dává volající z modulu, jádro tahu režimy nezná. Čte ve firmě z `CompanyContext::run()`
- * volajícího.
+ * Stejný výběr čte tah zákazníka (`in_flight`: co mu ještě nikdo nepředal a co čeká na odeslání) i `write_customer`
+ * (`WaitingOwnText`). Režim navazujícího tahu (`$mode`) dává volající z modulu, jádro tahu režimy nezná. Čte ve firmě
+ * z `CompanyContext::run()` volajícího.
  */
 final readonly class AnswerRelay
 {
+    /**
+     * Jak dlouho od odpovědi se čeká na navazující tah, který ještě nevznikl nebo neskončil: co je starší, předat nešlo,
+     * řeší to předání řemeslníkovi a další zprávu to nedrží. Jediné číslo pro `in_flight` i pro `write_customer`.
+     */
     public const int MINUTES = 60;
 
     public function __construct(
@@ -42,41 +45,96 @@ final readonly class AnswerRelay
         private RelayedAnswers $answers,
     ) {}
 
-    /** Předává právě navazující tah režimu `$mode` zákazníkovi místnosti `$roomId` (i sloučených) odpověď řemeslníka: vznikne, nebo běží? */
-    public function running(string $companyId, string $roomId, AssistantMode $mode): bool
-    {
-        return array_any($this->relayed($roomId, $mode), fn (Proposal $answered): bool => ! $this->turns->ended($companyId, $answered->id));
-    }
-
     /**
-     * Nejstarší čekající karta se zprávou zákazníkovi, kterou založil navazující tah s odpovědí řemeslníka zákazníkovi
-     * místnosti `$roomId` (i sloučených); `null`, když žádná nečeká.
-     */
-    public function waitingCard(string $companyId, string $roomId, AssistantMode $mode): ?Proposal
-    {
-        $turns = array_merge([], ...array_map(fn (Proposal $answered): array => $this->turns->endedIds($companyId, $answered->id), $this->relayed($roomId, $mode)));
-
-        return $turns === [] ? null : Proposal::query()->whereIn('turn_id', $turns)->whereIn('status', ProposalStatus::open())
-            ->orderBy('created_at')->orderBy('id')->get()->first(fn (Proposal $card): bool => $this->answers->messageOf($card) !== null);
-    }
-
-    /**
-     * Odpovědi z posledních {@see self::MINUTES} minut, které zákazníkovi místnosti předává navazující tah. Čí zákazník
-     * to je, říká subjekt karty ({@see CustomerFollowUp::room()}, i po přesměrování místnosti).
+     * Odpovědi řemeslníka, které zákazníkovi místnosti `$roomId` (i sloučených) předá navazující tah režimu `$mode` a ten
+     * ještě neskončil; okno {@see self::MINUTES} minut před `$at`. Navazující tah odpověď předá, když ji předává karta
+     * ({@see CustomerFollowUp::relaysNow()}), nebo když ji Bára slíbila při zavření předání v rozhovoru
+     * (`AnswerRelayRequested`), a nic mu nebrání ({@see CustomerFollowUp::obstacle()}: s překážkou tah nevznikne a
+     * zákazníkovi píše Bára z rozhovoru s řemeslníkem).
      *
      * @return list<Proposal>
      */
-    private function relayed(string $roomId, AssistantMode $mode): array
+    public function toRelay(string $companyId, string $roomId, AssistantMode $mode, CarbonInterface $at): array
     {
-        $room = RoomRedirect::resolve($roomId)->id;
-        $answered = Proposal::query()
-            ->where('answered_at', '>=', CarbonImmutable::now()->utc()->subMinutes(self::MINUTES)->format('Y-m-d H:i:s.uP'))
-            ->orderBy('answered_at')->orderBy('id')->get()
-            ->filter(fn (Proposal $card): bool => $this->followUp->room($card) === $room)->values()->all();
-        $promised = $this->events->latestOf(AnswerRelayRequested::class, array_values(array_map(fn (Proposal $card): string => $card->id, $answered)));
+        $answered = $this->answered($roomId, $at);
+        $promised = $this->events->latestOf(AnswerRelayRequested::class, array_map(fn (Proposal $card): string => $card->id, $answered));
 
         return array_values(array_filter($answered, fn (Proposal $card): bool => ! $card->erased()
             && (isset($promised[$card->id]) || $this->followUp->relaysNow($card, settled: $this->followUp->waitsForCommand($card)))
-            && $this->followUp->obstacle($card, $mode) === null));
+            && $this->followUp->obstacle($card, $mode) === null
+            && ! $this->turns->ended($companyId, $card->id)));
+    }
+
+    /** Předává se právě zákazníkovi místnosti `$roomId` (i sloučených) odpověď řemeslníka a zpráva z ní ještě není? */
+    public function running(string $companyId, string $roomId, AssistantMode $mode): bool
+    {
+        $now = CarbonImmutable::now();
+
+        return $this->toRelay($companyId, $roomId, $mode, $now) !== []
+            || array_any($this->answered($roomId, $now), fn (Proposal $card): bool => $this->settling($card));
+    }
+
+    /**
+     * Zprávy zákazníkovi místnosti `$roomId` (i sloučených), které vznikly z odpovědi řemeslníka a čekají na něj, od
+     * nejstarší: `card` je čekající karta se zprávou, `answer` odpověď, ze které vznikla. Kartu založil buď navazující
+     * tah té odpovědi, nebo její provedení (`follows_id`), a pak jen u odpovědi, která se zákazníkovi předává
+     * ({@see RelayedAnswers::toCustomer()}). Karta bez zprávy zákazníkovi tu není.
+     *
+     * @return list<array{answer: Proposal, card: Proposal}>
+     */
+    public function waiting(string $companyId, string $roomId): array
+    {
+        $room = RoomRedirect::resolve($roomId)->id;
+        $cards = Proposal::query()->whereIn('status', ProposalStatus::open())
+            ->where(fn ($from) => $from->whereNotNull('follows_id')->orWhereNotNull('turn_id'))
+            ->orderBy('created_at')->orderBy('id')->get()
+            ->filter(fn (Proposal $card): bool => $this->answers->messageOf($card) !== null);
+        $waiting = [];
+        foreach ($cards as $card) {
+            $answer = $this->answerOf($companyId, $card);
+            if ($answer !== null && ! $answer->erased() && $this->followUp->room($answer) === $room) {
+                $waiting[] = ['answer' => $answer, 'card' => $card];
+            }
+        }
+
+        return $waiting;
+    }
+
+    /**
+     * Odpověď, kterou karta zákazníkovi předává, je zapsaná a její příkaz ještě neskončil: jestli ji předá navazující tah,
+     * karta z provedení, nebo nikdo (příkaz neprošel), se teprve ukáže.
+     */
+    private function settling(Proposal $answer): bool
+    {
+        return ! $answer->erased() && $answer->settled_at === null && $this->answers->toCustomer($answer) && $this->followUp->waitsForCommand($answer);
+    }
+
+    /** Odpověď řemeslníka, ze které karta `$card` vznikla: z jejího provedení, nebo z jejího navazujícího tahu; jinak `null`. */
+    private function answerOf(string $companyId, Proposal $card): ?Proposal
+    {
+        if ($card->follows_id !== null) {
+            $answer = Proposal::query()->find($card->follows_id);
+
+            return $answer !== null && $this->answers->toCustomer($answer) ? $answer : null;
+        }
+        $followed = $card->turn_id === null ? null : $this->turns->followedBy($companyId, $card->turn_id);
+
+        return $followed === null ? null : Proposal::query()->find($followed);
+    }
+
+    /**
+     * Karty zákazníka místnosti `$roomId` (i sloučených), na které řemeslník odpověděl v posledních {@see self::MINUTES}
+     * minutách před `$at`. Čí zákazník to je, říká subjekt karty ({@see CustomerFollowUp::room()}, i po přesměrování).
+     *
+     * @return list<Proposal>
+     */
+    private function answered(string $roomId, CarbonInterface $at): array
+    {
+        $room = RoomRedirect::resolve($roomId)->id;
+
+        return array_values(Proposal::query()
+            ->where('answered_at', '>=', $at->toImmutable()->utc()->subMinutes(self::MINUTES)->format('Y-m-d H:i:s.uP'))
+            ->orderBy('answered_at')->orderBy('id')->get()
+            ->filter(fn (Proposal $card): bool => $this->followUp->room($card) === $room)->all());
     }
 }

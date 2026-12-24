@@ -66,10 +66,18 @@ final readonly class TurnFollowUps
     /** Návrh, na který tah navazuje; `null` = běžný tah, nebo vazba chybí. */
     public function of(AssistantTurn $turn): ?string
     {
-        if ($turn->trigger !== self::TRIGGER) {
-            return null;
-        }
-        $proposalId = CompanyContext::run($turn->companyId, fn () => TurnStepRecord::query()->where(['turn_id' => $turn->id, 'kind' => TurnStepKind::Proposal])->orderBy('seq')->value('proposal_id'));
+        return $turn->trigger === self::TRIGGER ? $this->followedBy($turn->companyId, $turn->id) : null;
+    }
+
+    /**
+     * Návrh, na který navazuje tah `$turnId`; `null` = tah není navazující, nebo vazba chybí. Podle něj se pozná, ze které
+     * odpovědi řemeslníka je karta, kterou navazující tah založil.
+     */
+    public function followedBy(string $companyId, string $turnId): ?string
+    {
+        $proposalId = CompanyContext::run($companyId, fn () => TurnStepRecord::query()->where(['turn_id' => $turnId, 'kind' => TurnStepKind::Proposal])
+            ->whereIn('turn_id', TurnRecord::query()->where('trigger', self::TRIGGER)->select('id'))
+            ->orderBy('seq')->value('proposal_id'));
 
         return is_string($proposalId) ? $proposalId : null;
     }
@@ -87,20 +95,6 @@ final readonly class TurnFollowUps
     public function ended(string $companyId, string $proposalId): bool
     {
         return $this->followUpAmong($companyId, $proposalId, TurnRecord::query()->where('state', '!=', TurnState::Running));
-    }
-
-    /**
-     * ID skončených navazujících tahů k návrhu (obvykle jeden): podle nich se pozná karta, kterou navazující tah založil.
-     *
-     * @return list<string>
-     */
-    public function endedIds(string $companyId, string $proposalId): array
-    {
-        /** @var list<string> */
-        return CompanyContext::run($companyId, fn () => TurnStepRecord::query()
-            ->where(['kind' => TurnStepKind::Proposal, 'proposal_id' => $proposalId])
-            ->whereIn('turn_id', TurnRecord::query()->where('trigger', self::TRIGGER)->where('state', '!=', TurnState::Running)->select('id'))
-            ->orderBy('turn_id')->pluck('turn_id')->unique()->values()->all());
     }
 
     /**

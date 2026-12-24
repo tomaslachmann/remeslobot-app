@@ -30,8 +30,9 @@ final readonly class RelayedAnswers
     /**
      * Doručí odpověď zákazníkovi karta, která vznikla z jejího provedení (`follows_id`) a po souhlasu pošle zákazníkovi
      * zprávu ({@see CarriesMessageText}; po slevě ťuknutím karta „Poslat nabídku?“)? Pak je odesílatelem ta karta, ať ji
-     * řemeslník schválí, nebo ne, a nikdo jiný zákazníkovi totéž nepíše: jedna odpověď řemeslníka, jeden odesílatel
-     * (#1819, zakladatel 24. 12. 2026: „Ano, opravit hned jako jádro (Doporučeno)“). Karta, která zprávu nenese, ne.
+     * řemeslník schválí, nebo ne, a navazující tah nevznikne: jedna odpověď řemeslníka, jeden odesílatel (#1819, zakladatel
+     * 24. 12. 2026: „Ano, opravit hned jako jádro (Doporučeno)“). Dokud ta karta čeká, nepíše zákazníkovi ani nikdo jiný
+     * (`AnswerRelay::waiting()`). Karta, která zprávu nenese, odesílatelem není.
      */
     public function sentByCard(Proposal $proposal): bool
     {

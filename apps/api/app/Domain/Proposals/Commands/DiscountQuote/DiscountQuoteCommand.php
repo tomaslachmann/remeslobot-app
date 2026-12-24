@@ -28,7 +28,8 @@ use LogicException;
  * zakladatel 17. 12. 2026: „Snížit ceny položek (Doporučeno)“) a navrhne mu kartu „Poslat nabídku?“ s podpisem
  * ({@see DiscountSendCard}) v jeho rozhovoru. Zákazníkovi nic neodchází: verze je koncept a odeslání je až ta karta.
  * Slevu se zákazník dozví nabídkou z té karty a žádnou druhou zprávou: navazující tah po ťuknutí nevznikne
- * (`RelayedAnswers::sentByCard()`, #1819; zakladatel 24. 12. 2026: „Ano, opravit hned jako jádro (Doporučeno)“).
+ * (`RelayedAnswers::sentByCard()`, #1819). Že ji nese nabídka, a ne zvláštní zpráva, zvolil agent v PR #2361 a čeká to na
+ * schválení zakladatele; jeho rozhodnutí 24. 12. 2026 bylo jen opravit dvojí odesílání u kořene.
  *
  * Verze vznikne, jen když platí, co řemeslník viděl: verze z volby je pořád poslední odeslaná, nad ní není koncept (ten
  * by nová verze přepsala) a nová verze vyjde přesně na částku z volby. Zápis verze a karta k odeslání jsou jeden celek:

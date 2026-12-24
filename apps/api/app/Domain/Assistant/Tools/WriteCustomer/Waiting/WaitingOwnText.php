@@ -29,10 +29,11 @@ use Illuminate\Database\Eloquent\Builder;
  * by zůstala ke schválení. Platí bez ohledu na dohodu, režim i cestu: ptá se jí nový text ({@see WriteCustomerTool}) i nedoručená
  * zpráva jiným kanálem ({@see UndeliveredResend}), obě přes {@see refusal()}. Druhé volání v témž tahu hlídá modul psaní.
  *
- * Stejně ji zastaví odpověď řemeslníka, kterou zákazníkovi právě předává navazující tah, a zpráva, kterou z ní ten tah dal
- * řemeslníkovi ke schválení ({@see AnswerRelay}, #1819; zakladatel 24. 12. 2026: „Ano, opravit hned jako jádro (Doporučeno)“):
- * jedna odpověď řemeslníka má k zákazníkovi jednoho odesílatele. Živě k jedné slevě čekaly dvě skoro stejné zprávy, jedna
- * z tahu řemeslníka a druhá z navazujícího tahu.
+ * Stejně ji zastaví odpověď řemeslníka, která se zákazníkovi právě předává, a zpráva, která z ní čeká na řemeslníka, ať ji
+ * založil navazující tah, nebo provedení odpovědi (po slevě ťuknutím karta „Poslat nabídku?“): jedna odpověď řemeslníka má
+ * k zákazníkovi jednoho odesílatele a ostatní po tu dobu mlčí ({@see AnswerRelay}, #1819; zakladatel 24. 12. 2026: „Ano,
+ * opravit hned jako jádro (Doporučeno)“). Živě k jedné slevě čekaly dvě skoro stejné zprávy, jedna z tahu řemeslníka
+ * a druhá z navazujícího tahu, nebo zpráva „slevu udělá“ vedle karty s nabídkou.
  *
  * Zákazník a jeho kontaktní osoba v téže místnosti (#137) jsou dva příjemci: čekající zpráva jednoho druhého nezastaví.
  *
@@ -43,8 +44,11 @@ final readonly class WaitingOwnText
     /** `%1$s` je znění čekající zprávy, `%2$s` na co čeká ({@see WaitingStepNote::sentence()}), `%3$s` id. TODO(#746): bez evalu. */
     public const string WAITS = 'Nic neodešlo. Tomuhle zákazníkovi už je připravená zpráva „%1$s“ a ta ještě neodešla. %2$s Dokud se nevyřídí, další zpráva mu neodejde. %3$s';
 
-    /** Odpověď řemeslníka zákazníkovi předává navazující tah, který ještě neskončil ({@see AnswerRelay::running()}). TODO(#746): bez evalu. */
-    public const string RELAYING = 'Nic neodešlo. Odpověď řemeslníka tomuhle zákazníkovi už předáváš sama: napíšeš mu ji podle jeho slov hned po tomhle, teď pro to žádnou zprávu nepřipravuj. Řemeslníkovi řekni po pravdě, že mu to předáš. Další zpráva tomuhle zákazníkovi odejde, až bude tahle odpověď vyřízená.';
+    /**
+     * Odpověď řemeslníka se zákazníkovi teprve předává ({@see AnswerRelay::running()}); znění z review PR #2361, čeká na
+     * schválení zakladatele. Fakt pro tah řemeslníka i Hlídače. TODO(#746): bez evalu.
+     */
+    public const string RELAYING = 'Nic neodešlo. Odpověď řemeslníka tomuhle zákazníkovi předáváš v samostatné zprávě podle jeho slov. Dokud se nevyřídí, jiná zpráva mu neodejde. Jestli mu řemeslník chtěl napsat ještě něco jiného, to neodešlo a samo neodejde.';
 
     public function __construct(private ContactThread $thread, private AnswerRelay $relay, private RelayedAnswers $answers) {}
 
@@ -95,8 +99,8 @@ final readonly class WaitingOwnText
     }
 
     /**
-     * Fakt o odpovědi řemeslníka, kterou zákazníkovi místnosti `$room` předává navazující tah: běží, nebo z ní čeká zpráva
-     * na ano řemeslníka; `null`, když nic takového není. Kontaktní osobě v téže místnosti navazující tah nepíše, tu nedrží.
+     * Fakt o odpovědi řemeslníka zákazníkovi místnosti `$room`: teprve se předává, nebo z ní čeká zpráva na řemeslníka
+     * ({@see AnswerRelay}); `null`, když nic takového není. Kontaktní osobě v téže místnosti ta zpráva nejde, tu nedrží.
      */
     private function relayed(ToolRun $run, string $room, ?string $personId): ?string
     {
@@ -106,7 +110,7 @@ final readonly class WaitingOwnText
         if ($this->relay->running($run->turn->companyId, $room, AssistantMode::Customer)) {
             return self::RELAYING;
         }
-        $card = $this->relay->waitingCard($run->turn->companyId, $room, AssistantMode::Customer);
+        $card = $this->relay->waiting($run->turn->companyId, $room)[0]['card'] ?? null;
 
         return $card === null ? null : sprintf(self::WAITS, (string) $this->answers->messageOf($card), WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
     }

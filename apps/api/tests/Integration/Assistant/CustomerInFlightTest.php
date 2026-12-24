@@ -5,8 +5,8 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
-use App\Domain\Assistant\Modes\Customer\InFlight\AnswersToRelay;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
@@ -208,7 +208,7 @@ it('nepředá kartu, kterou zákazníkovi nepředává ani její navazující ta
     'odpověď starší než okno' => [function (mixed $test, string $room): string {
         $id = CardAnswers::ask($test->company, $room);
         CardAnswers::answer($test->scene, $id, ['text' => IN_FLIGHT_WORDS_A]);
-        DB::connection('pgsql_owner')->table('proposals')->where('id', $id)->update(['answered_at' => now()->subMinutes(AnswersToRelay::MINUTES + 1)]);
+        DB::connection('pgsql_owner')->table('proposals')->where('id', $id)->update(['answered_at' => now()->subMinutes(AnswerRelay::MINUTES + 1)]);
 
         return $id;
     }],

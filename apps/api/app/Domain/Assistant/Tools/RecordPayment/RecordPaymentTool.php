@@ -19,7 +19,6 @@ use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
-use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Proposal;
@@ -150,7 +149,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
 
         // Výsledek nese zůstatek dokladu: další platba, storno nebo dobropis ho v paměti nástrojů zastará (#1717).
         return (new ToolOutcome(sprintf(self::RECORDED, $rest), actionInvocationId: $result->invocationId, notice: $notice))
-            ->touching(new RecordAddress(InvoicesRecordKind::NAME, $payment['document_id']));
+            ->touching(new RecordAddress(Document::INVOICE_RECORD_KIND, $payment['document_id']));
     }
 
     /** Dostal už řemeslník v tomto rozhovoru zprávu `$notice`? */

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\DraftHandoverProtocol;
 
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\Briefs\EnquiryBrief;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 
@@ -21,14 +22,15 @@ final class HandoverSources
     public const int MAX_LINES = 100;
 
     /**
-     * Zápis a položky přijatých nabídek zakázky; `null`, když zakázka nemá ani jedno.
+     * Zápis a položky přijatých nabídek zakázky; `null`, když zakázka nemá ani jedno. Nabídky vymazaného zákazníka
+     * Bára nečte ani tudy (#297, {@see JobCustomer::erased()}).
      *
      * @return array{enquiry_brief?: array<string, mixed>, accepted_quote_lines?: list<array{name: mixed, quantity: mixed, unit: mixed}>, omitted_quote_lines?: int}|null
      */
     public static function of(string $jobId): ?array
     {
         $brief = EnquiryBrief::ofJob($jobId)?->forModel();
-        $revisions = array_values(array_map(fn (QuoteRevision $revision) => $revision->id, SentQuotes::acceptedOfJob($jobId)));
+        $revisions = JobCustomer::erased($jobId) ? [] : array_values(array_map(fn (QuoteRevision $revision) => $revision->id, SentQuotes::acceptedOfJob($jobId)));
         $lines = [];
         $byRevision = $revisions === [] ? [] : QuoteRevision::linesOf($revisions);
         foreach ($revisions as $revision) {

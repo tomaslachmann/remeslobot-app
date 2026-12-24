@@ -34,6 +34,16 @@ final class InvoiceJob
     /** Kolik naposledy dokončených zakázek nabídka nese vedle otevřených ({@see JobOrCustomer::OFFERED_OPEN}), ať to není celý archiv. */
     private const int OFFERED_COMPLETED = 3;
 
+    /**
+     * Zákazník faktury má vymazané osobní údaje (#297, zásady výmazu 24. 12. 2026): nová faktura by neměla odběratele,
+     * takže nevznikne ani koncept. Výsledek je fakt, ne příkaz (zakladatel 24. 12. 2026, „Nabídnout nového zákazníka“):
+     * co nejde a jaká cesta je, tedy nový zákazník z údajů, které řemeslník zadá znovu, a faktura bez zakázky. Údaje
+     * vymazaného Bára z dřívějška nedoplňuje. TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string ERASED = self::NOT_PROPOSED.'zákazník má vymazané osobní údaje a nová faktura na něj ani k jeho zakázce vystavit nejde, doklad by neměl odběratele. '
+        .'Vystavit jde faktura bez zakázky na nového zákazníka: toho založíš, až řemeslník zadá údaje odběratele znovu. '
+        .'Údaje vymazaného sama nedohledáváš ani nedoplňuješ z toho, co víš z dřívějška.';
+
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string NO_JOB = self::NOT_PROPOSED.'zakázku ve firmě nenajdu. Pošli job_id zakázky, nebo jméno zákazníka v name.';
 

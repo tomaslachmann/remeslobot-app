@@ -115,7 +115,7 @@ final class PaymentTarget
         if ($owner instanceof ToolOutcome) {
             return $owner;
         }
-        $document = self::document($owner, $call->input['document_number'] ?? null);
+        $document = self::document($owner, JobDocumentChoice::reachable($owner, $call), $call->input['document_number'] ?? null);
         if (! $document instanceof Document) {
             return $document;
         }
@@ -157,10 +157,14 @@ final class PaymentTarget
         return is_int($outstanding) && $outstanding > 0 ? sprintf(self::REST, SpokenAmount::of($outstanding)) : self::SETTLED;
     }
 
-    /** Doklad k úhradě zakázky nebo zákazníka: jediný, nebo ten s číslem `$number`; jinak rada modelu. */
-    private static function document(Job|Person $owner, mixed $number): Document|ToolOutcome
+    /**
+     * Doklad k úhradě z vystavených dokladů `$issued` zakázky nebo zákazníka ({@see JobDocumentChoice::reachable()}):
+     * jediný, nebo ten s číslem `$number`; jinak rada modelu.
+     *
+     * @param  list<Document>  $issued
+     */
+    private static function document(Job|Person $owner, array $issued, mixed $number): Document|ToolOutcome
     {
-        $issued = JobDocumentChoice::issuedOf($owner);
         if ($issued === []) {
             return ToolOutcome::error(JobDocumentChoice::withHint(self::NO_DOCUMENT, $owner));
         }

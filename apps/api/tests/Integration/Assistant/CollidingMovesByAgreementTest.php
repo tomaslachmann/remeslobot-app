@@ -338,5 +338,7 @@ it('když o termínech řekl něco sám jen u posledního zápisu odpovědi, dř
 
     expect(array_last(($this->cards)())->status)->toBe(ProposalStatus::Pending)
         ->and(MoveAppointmentsCommand::appointmentIds(array_last(($this->cards)())->payload['command']['input']))->toBe([$first])
+        // Čas, který poslední zápis zabral, karta dál nenavrhuje.
+        ->and(data_get(array_last(($this->cards)())->payload, 'command.input.items.0.message.starts_at'))->not->toStartWith($day)
         ->and(($this->sent)())->toBe(0);
 })->with(['den s termínem a navrženým časem' => ['2026-11-12'], 'den, který se návrhu netýká' => ['2026-11-20']]);

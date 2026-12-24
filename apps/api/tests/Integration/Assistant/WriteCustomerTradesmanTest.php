@@ -72,12 +72,12 @@ use Tests\Support\Rules;
  * | „ukaž mi to nejdřív“ (`show_first`) při dohodě „sama“ | týž text čeká na jeho ano, nic neodejde; po ano odejde přesně on |
  * | `show_first` false | jako bez něj: odejde hned |
  * | `show_first` u zákazu kontaktu, „nikdy nezahajuj“, „mluvím jen já“ | nic, jako bez něj (přání jen zpřísní) |
- * | kontrola najde údaj bez opory | nic neodejde, výsledek vede na otázku řemeslníkovi, tah nekončí |
+ * | kontrola najde údaj bez opory | nic neodejde, totéž znění čeká na jeho ano (#2311, `WriteCustomerFindingTest`), tah nekončí |
  * | odchozí zprávy zprávu po kontrole odmítnou | text pro tah řemeslníka (`NOT_SENT`, bez „nebo mlč“) |
  * | `room_id` cizí firmy / rozpor s jménem / dva lidé stejného jména / člověk bez kontaktu | `ROOM_NOBODY` / `CONFLICT` se zákazníkem místnosti / kandidáti / `UNREACHABLE` |
  * | odeslání | výsledek nese příjemce (`CustomerCard::RECIPIENT`), ať Bára netvrdí jiné jméno (živá zkouška #2142: S3) |
  * | obnovený tah po zařazení | `SENT`, tah nekončí, druhá zpráva nevznikne |
- * | představení, pak nález kontroly | odmítnutí cesty pokus nespotřebuje, po nálezu zbývá ještě jeden pokus |
+ * | představení, pak nález kontroly | odmítnutí cesty pokus nespotřebuje: druhé volání jde ke kontrole a nález nechá znění ke schválení |
  * | dva noví zákazníci v jednom tahu | každý po představení dostane svou zprávu |
  * | Hlídač s `person_id` jiného člověka, řemeslník Báře právě psal | argument cíle ani pokyn nebere, píše zákazníkovi subjektu tahu s původem `assistant` |
  */
@@ -213,24 +213,23 @@ it('zákazník, který ještě nic nedostal: Bára dostane větu o představení
         ->body->toBe("{$disclosure} {$withoutGreeting}");
 });
 
-it('odmítnutí cesty pokus nespotřebuje: po představení a nálezu kontroly má Bára ještě jeden pokus', function () {
+it('odmítnutí cesty pokus nespotřebuje: po představení jde druhé volání ke kontrole a její nález nechá znění ke schválení', function () {
     Rules::messagesDefault($this->scene->company);
     People::create($this->scene->company, 'Jana Nováková', '+420777555444');
-    $withoutGreeting = 'Pošlete nám prosím fotky koupelny, ať to pan Hájek může nacenit.';
 
     $model = wctAsk($this->scene, [
         wctWrite(),
         wctWrite('call_promise', ['text' => 'Pan Hájek přijde ve čtvrtek v 9.']), ReplyTurns::checkFinds('ve čtvrtek v 9'),
-        wctWrite('call_rewrite', ['text' => $withoutGreeting]), ReplyTurns::checkPasses(),
-        Reply::withText(WCT_ANSWER),
+        Reply::withText('Čtvrtek v 9 jsi mi neřekl, mám to tak poslat?'),
     ]);
     $results = ReplyTurns::results($model);
 
     expect($results[0][0])->toStartWith(Str::before(OpeningCheck::TEXT, '%s'))
-        ->and($results[1][1])->toBeTrue()
-        ->and($results[1][0])->toStartWith(WriteCustomerTool::UNSENT)->not->toContain(InstructedMessageChannel::NO_ATTEMPTS)
-        ->and($results[2])->toBe([wctSent(), false])
-        ->and(array_filter(wctOutbound($this->scene), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Tradesman))->toHaveCount(1);
+        ->and($results[1][1])->toBeFalse()
+        ->and($results[1][0])->toStartWith(CustomerCard::PENDING)->not->toContain(InstructedMessageChannel::NO_ATTEMPTS)
+        ->and(wctChecks($model))->toBe(1)
+        ->and(array_filter(Outbound::proposals($this->scene->company), fn (Proposal $card) => $card->type === 'approval'))->toHaveCount(1)
+        ->and(array_filter(wctOutbound($this->scene), fn (RoomMessage $message) => $message->initiated_by === InitiatedBy::Tradesman))->toBe([]);
 });
 
 it('dva noví zákazníci v jednom tahu: každý po představení dostane svou zprávu', function () {
@@ -348,14 +347,15 @@ it('„ukaž mi to nejdřív“ zákaz neobejde: zákaz kontaktu, „nikdy nezah
     '„mluvím jen já“' => [fn (Appointments $scene, string $person) => Outbound::silent($scene->company, $person), TradesmanWriting::SILENT],
 ]);
 
-it('kontrola najde údaj bez opory: nic neodejde, výsledek vede na otázku řemeslníkovi a tah pokračuje', function () {
+it('kontrola najde údaj bez opory: nic neodejde, totéž znění čeká na jeho ano a tah pokračuje', function () {
     Rules::messagesDefault($this->scene->company);
     $novakova = wctNovakova($this->scene);
 
     $model = wctAsk($this->scene, [wctWrite(input: ['text' => 'Dobrý den, pan Hájek přijde ve čtvrtek v 9.']), ReplyTurns::checkFinds('ve čtvrtek v 9'), Reply::withText('Čtvrtek v 9 jsi mi neřekl, platí?')]);
 
-    expect(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(WriteCustomerTool::UNSENT)->toEndWith(InstructedMessageChannel::INSTEAD)
+    expect(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(CustomerCard::PENDING)->toContain('„ve čtvrtek v 9“')
+        ->and(array_filter(Outbound::proposals($this->scene->company), fn (Proposal $card) => $card->type === 'approval'))->toHaveCount(1)
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toBe([])
         ->and(wctAnswer($this->scene))->toBe('Čtvrtek v 9 jsi mi neřekl, platí?');
 });

@@ -70,7 +70,7 @@ use Tests\Support\Rules;
  * | tah bez jeho slov (po neprovedené kartě) ve 21:00 / nad denním stropem | karta z téhož znění, nic neodešlo |
  * | tah bez jeho slov v okně zpráv a pod denním stropem | odejde hned s původem `assistant` |
  * | zákaz kontaktu / „nikdy nezahajuj“ / „mluvím jen já“ (i s dohodou „zeptej se“) | odmítnuto bez kontroly, karta nevznikne, text bez druhého nástroje |
- * | kontrola najde údaj bez opory | nic neodejde, karta nevznikne |
+ * | kontrola najde údaj bez opory | nic neodejde, totéž znění čeká na jeho ano s označeným místem (#2311) |
  * | druhé volání témuž zákazníkovi po kartě v tahu | `ALREADY_PENDING` (nic neodešlo, čeká na souhlas), druhá karta nevznikne |
  * | obnovený tah po kartě | `PENDING`, druhá karta nevznikne, model se nevolá |
  * | schválená karta, první kontakt (zákazník bez místnosti) | po představení z výsledku odejde přesně schválené znění s oznámením AI a firmou; autor parťák, původ `tradesman` |
@@ -287,15 +287,15 @@ it('zákaz kontaktu, „nikdy nezahajuj“ a „mluvím jen já“ i s dohodou �
     '„mluvím jen já“' => [fn (Appointments $scene, string $person) => Outbound::silent($scene->company, $person), TradesmanWriting::SILENT],
 ]);
 
-it('kontrola najde údaj bez opory: nic neodejde a karta nevznikne', function () {
+it('kontrola najde údaj bez opory: nic neodejde a totéž znění čeká na jeho ano s označeným místem', function () {
     wcaAsks($this->scene);
     wcaNovakova($this->scene);
 
     $model = wcaAsk($this->scene, [wcaWrite(input: ['text' => 'Dobrý den, pan Hájek přijde ve čtvrtek v 9.']), ReplyTurns::checkFinds('ve čtvrtek v 9'), Reply::withText('Kdy přesně přijdeš?')]);
 
-    expect(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(WriteCustomerTool::UNSENT)
-        ->and(wcaCards($this->scene))->toBe([])
+    expect(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(CustomerCard::PENDING)->toContain('„ve čtvrtek v 9“')
+        ->and(array_map(fn (Proposal $card) => $card->payload['text'], wcaCards($this->scene)))->toBe(['Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle, jen si nejsem jistá tímhle: „ve čtvrtek v 9“. Můžu to i tak poslat?'])
         ->and(wcaSent($this->scene))->toBe([]);
 });
 

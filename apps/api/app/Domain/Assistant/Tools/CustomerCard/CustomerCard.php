@@ -68,17 +68,24 @@ final readonly class CustomerCard
     private const array CARD = ['Komu: %s. Napsala bych takhle. Můžu to poslat?', 'Komu: %s. Napsal bych takhle. Můžu to poslat?'];
 
     /**
-     * Věta karty se zněním, ve kterém kontrola našla údaj bez opory (#2311; zakladatel 24. 12. 2026: „Ano, nález ukázat na
-     * kartě (Doporučeno)“): druhé `%s` jsou místa zprávy, která kontrola označila, doslova a v uvozovkách. Důvody kontroly
-     * na kartě nejsou: psala je pro model.
+     * Věta karty se zněním, ve kterém kontrola něco našla (#2311; zakladatel 24. 12. 2026: „Ano, nález ukázat na kartě
+     * (Doporučeno)“, znění „„jen si nejsem jistá tímhle“ (Doporučeno)“): druhé `%s` jsou místa zprávy, která kontrola
+     * označila, doslova a v uvozovkách. Věta platí pro každý nález, i pro údaj, který patří jinému zákazníkovi: „nemám podle
+     * čeho ověřit“ by řemeslníka u částky, kterou zná, svedlo kartu schválit. Důvody kontroly na kartě nejsou: psala je pro model.
      */
-    private const array CARD_MARKED = ['Komu: %s. Napsala bych takhle, jen tohle si nemám podle čeho ověřit: %s. Můžu to i tak poslat?', 'Komu: %s. Napsal bych takhle, jen tohle si nemám podle čeho ověřit: %s. Můžu to i tak poslat?'];
+    private const array CARD_MARKED = ['Komu: %s. Napsala bych takhle, jen si nejsem jistá tímhle: %s. Můžu to i tak poslat?', 'Komu: %s. Napsal bych takhle, jen si nejsem jistý tímhle: %s. Můžu to i tak poslat?'];
 
     /** Totéž, když kontrola žádné místo neoznačila doslova ze zprávy. */
-    private const array CARD_UNSURE = ['Komu: %s. Napsala bych takhle, jen si v tom nemám všechno podle čeho ověřit. Můžu to i tak poslat?', 'Komu: %s. Napsal bych takhle, jen si v tom nemám všechno podle čeho ověřit. Můžu to i tak poslat?'];
+    private const array CARD_UNSURE = ['Komu: %s. Napsala bych takhle, jen si v tom nejsem vším jistá. Můžu to i tak poslat?', 'Komu: %s. Napsal bych takhle, jen si v tom nejsem vším jistý. Můžu to i tak poslat?'];
 
-    /** Co kontrola ve znění našla, za výsledkem pro model (že čeká na jeho ano, připojí jádro tahu): `%s` jsou nálezy kontroly s důvody. TODO(#746): text pro model bez evalu. */
-    public const string UNSUPPORTED = ' Tohle v ní nemá oporu: %s. Řekni mu, co si nemáš podle čeho ověřit.';
+    /**
+     * Co kontrola ve znění našla, za výsledkem pro model (že čeká na jeho ano, připojí jádro tahu): `%s` jsou nálezy kontroly
+     * s důvody. Důvody psala kontrola a mluví jmény podkladů, proto „svými slovy“. TODO(#746): text pro model bez evalu.
+     */
+    public const string UNSURE = ' Kontrola si ve zprávě není jistá tímhle: %s. Řekni mu stručně a svými slovy, čím si nejsi jistá, hlavně když se ten údaj týká jiného zákazníka.';
+
+    /** Znaky, ze kterých samotných místo zprávy není: citaci jen z nich karta neukáže. */
+    private const string BLANK = " \t\n\r.,;:!?";
 
     /** Člověk bez jména i identifikátoru; v kartě stojí samostatně. */
     private const string UNNAMED = 'zákazník';
@@ -88,7 +95,7 @@ final readonly class CustomerCard
     /**
      * Věta karty firmy `$companyId`: příjemce z částí `$recipient` (jméno, kontakt; chybějící vynechá, bez žádné
      * „zákazník“) a za ním `$via`, kudy zpráva půjde, když ji někdo určil. Znění s nálezem kontroly (`$marked` není `null`)
-     * věta řekne i s označenými místy; bez nich jen to, že ve zprávě něco ověřit nejde.
+     * věta řekne i s označenými místy; bez nich jen to, že si ve zprávě není vším jistá.
      *
      * @param  list<string|null>  $recipient
      * @param  list<string>|null  $marked  místa zprávy, která kontrola označila; `null` = znění kontrolou prošlo
@@ -126,8 +133,8 @@ final readonly class CustomerCard
      * psala naposledy, místo zákazníka místnosti, #788), jak platí ve chvíli vzniku karty; dnešní adresu nese `recipient` karty, ať
      * řemeslník rozezná stejná jména a pozná zákazníka bez jména (#1996, #478); stejně jako dřív karta znění z věty řemeslníka.
      *
-     * Znění, ve kterém kontrola našla údaj bez opory (`$found`, #2311), prošlo jen formálně: věta karty označí místa, která
-     * kontrola opsala doslova ze zprávy (citaci, která v ní není, kód neukáže), a model dostane nálezy i s důvody.
+     * Znění, ve kterém kontrola něco našla (`$found`, #2311), prošlo jen formálně: věta karty označí místa, která
+     * kontrola opsala doslova ze zprávy ({@see marked()}), a model dostane nálezy i s důvody.
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
@@ -147,12 +154,26 @@ final readonly class CustomerCard
         });
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
-            $this->sentence($companyId, $recipient, $wish->words($call), $found === null ? null : array_values(array_unique(array_filter($found->quotes, fn (string $quote): bool => str_contains($text, $quote))))),
+            $this->sentence($companyId, $recipient, $wish->words($call), $found === null ? null : self::marked($text, $found)),
             $command,
         );
-        $why = $found === null ? '' : sprintf(self::UNSUPPORTED, implode('; ', $found->findings));
+        $why = $found === null ? '' : sprintf(self::UNSURE, implode('; ', $found->findings));
 
         return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $writing->pending($run, $recipientId).$why, self::NOT_PENDING);
+    }
+
+    /**
+     * Místa zprávy `$text`, která kontrola označila: citace bez mezer okolo, každá jednou. Citaci, která ve zprávě doslova
+     * není nebo je jen z mezer a interpunkce, karta neukáže (porovnání řetězců, text kód nečte).
+     *
+     * @return list<string>
+     */
+    private static function marked(string $text, CheckVerdict $found): array
+    {
+        return array_values(array_unique(array_filter(
+            array_map(trim(...), $found->quotes),
+            fn (string $quote): bool => trim($quote, self::BLANK) !== '' && str_contains($text, $quote),
+        )));
     }
 
     /**
@@ -183,7 +204,10 @@ final readonly class CustomerCard
         return sprintf(self::RECIPIENT, $name);
     }
 
-    /** Karta s vlastním textem, kterou toto volání už založilo (obnovený tah), nebo `null`. */
+    /**
+     * Karta s vlastním textem, kterou toto volání už založilo (obnovený tah), nebo `null`. Nálezy kontroly výsledek už
+     * nenese (kontrola se znovu nevolá); co si Bára není jistá, ukazuje karta.
+     */
     public function replayedOwnText(ToolRun $run, CustomerWriting $writing): ?ToolOutcome
     {
         $raised = $this->actions->completed($run->actor(), RaiseProposal::class, $run->idempotencyKey);

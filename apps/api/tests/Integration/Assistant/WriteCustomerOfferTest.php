@@ -37,7 +37,7 @@ use Tests\Support\Rules;
  * | Bára nabídne zprávu, i kdyby kontrola řekla „pokyn“ | nic neodejde, čeká přesné znění |
  * | „Ano.“ na nabídku | zpráva odejde hned s původem `tradesman`, kontrola se znovu nevolá |
  * | „Ano.“ na jinou otázku, zprávu Bára připraví až v tom tahu | „Ano.“ ji neschválí, nic neodejde, čeká |
- * | „Ano, ale napiš tam i…“ | nabídka se vezme zpět, nové znění jde znovu kontrolou; s nálezem neodejde nic |
+ * | „Ano, ale napiš tam i…“ | nabídka se vezme zpět, nové znění jde znovu kontrolou; s nálezem samo neodejde a čeká na jeho ano (#2311) |
  * | mezi nabídkou a „Pošli jí to.“ je tah o něčem jiném | nabídka čeká dál a pošle ji až jeho ano |
  * | otázka kontroly | před odpovědí ano/ne má její důvod |
  */
@@ -177,7 +177,7 @@ it('„Ano, ale napiš tam i…“: nabídka se vezme zpět a změněné znění
 })->with([
     'kontrola pozná pokyn: odejde nové znění' => [fn () => wofVerdict(true), [WOF_MORE], 0],
     'kontrola pokyn nepozná: nové znění čeká na jeho ano' => [fn () => wofVerdict(false), [], 1],
-    'kontrola má nález: neodejde nic' => [fn () => ReplyTurns::checkFinds('její rozměry'), [], 0],
+    'kontrola má nález: nové znění samo neodejde a čeká na jeho ano' => [fn () => ReplyTurns::checkFinds('její rozměry'), [], 1],
 ]);
 
 it('nabídka po tahu o něčem jiném čeká dál a pošle ji až jeho ano', function () {

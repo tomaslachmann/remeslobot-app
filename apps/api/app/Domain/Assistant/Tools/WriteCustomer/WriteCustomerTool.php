@@ -53,7 +53,7 @@ use App\Support\Tenancy\CompanyContext;
  * ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového neslibuje (doptání,
  * připomenutí bez nového údaje), a když to dohoda dovolí, odejde sám se stopou v deníku, bez karty (zakladatel 21. 11. 2026: „Odejde sama, stopa
  * v deníku (Recommended)“). Slib nebo údaj bez opory sám neodejde nikdy (zakladatel 7. 11. 2026 pro rozhovor): model dostane
- * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723); v rozhovoru s řemeslníkem pak znění s nálezem čeká na jeho ano (#2311). Oporou jsou i slova řemeslníka z karty, jejíž
+ * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723); v rozhovoru s řemeslníkem znění s nálezem hned čeká na jeho ano (#2311). Oporou jsou i slova řemeslníka z karty, jejíž
  * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`), a v rozhovoru s řemeslníkem jeho zprávy z tohoto
  * rozhovoru, které kontrole dodá server (podklad `tradesman_said`, #2064 D2).
  *
@@ -91,7 +91,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /**
      * Kolik neúspěšných volání jednoho druhu tah unese: nález a jeden další pokus (návrh §2.2), formální neúspěch (prázdný
      * text, porušený kontrakt) zvlášť se stejným stropem (#1716). Tah po nich nekončí: další volání už ke kontrole nejde
-     * (kanál odchozího textu modulu psaní, {@see CustomerWriting::channel()}).
+     * (kanál odchozího textu modulu psaní, {@see CustomerWriting::channel()}). Kanál zprávy z rozhovoru s řemeslníkem má
+     * strop nálezů vlastní: první nález nechá znění ke schválení (#2311).
      */
     public const int MAX_FAILED_CALLS = 2;
 
@@ -106,10 +107,10 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /** Jak šev odchozího textu říká zprávě, která neprošla ({@see OutgoingChannel::unsent()}). */
     public const string UNSENT = 'Zpráva neodešla';
 
-    /** Začátek popisu; věty k režimu dodají moduly psaní ({@see CustomerWriting::brief()}). */
+    /** Začátek popisu; věty k režimu dodají moduly psaní ({@see CustomerWriting::brief()}), i co se stane po nálezu kontroly (liší se kanálem, #2311). */
     private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu tvými slovy. '
         .'Smí to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho, připomenout mu, co se čeká od něj, a říct, co uděláš ty (že se zeptáš řemeslníka a ozveš se); to slib za řemeslníka není. '
-        .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
+        .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. '
         .'Zprávu napiš celou, i s pozdravem a oslovením (v rozhovoru s řemeslníkem pozdrav jen po delším tichu, viz níž); kód před ni přidá jen představení, a to jen když o něm máš větu v kontextu nebo ve výsledku nástroje (pak se řiď jí). Sama se nepředstavuj. ';
 
     /** Co dál, když kanál z volání nejde ({@see ChannelWish::refusal()}). TODO(#746): text pro model bez evalu. */
@@ -205,7 +206,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             return $this->draft($call, $run, $writing, $target, $approval);
         });
 
-        // Záloha kanálu po nálezu kontroly je totéž znění: samo neodejde, čeká na ano řemeslníka i s tím, co kontrola nenašla (#2311).
+        // Záloha kanálu po nálezu kontroly je totéž znění: samo neodejde, čeká na ano řemeslníka i s tím, co kontrola našla (#2311).
         $text = $verdict->draft->text ?? $verdict->fallback;
 
         return $text === null || $target === null ? $verdict->outcome()

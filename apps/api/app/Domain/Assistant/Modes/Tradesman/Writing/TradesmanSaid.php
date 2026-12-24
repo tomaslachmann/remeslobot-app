@@ -182,7 +182,8 @@ final readonly class TradesmanSaid
         if ($person === null) {
             return [];
         }
-        $customers = Person::query()->with('identifiers')->findMany($this->routes->customersOf($person->id))->map(fn (Person $customer): ?string => $customer->shownName())->filter()->values()->all();
+        // Seřazená: pořadí z databáze se mezi voláními může měnit a kontrola má dostat pokaždé stejný podklad.
+        $customers = Person::query()->with('identifiers')->findMany($this->routes->customersOf($person->id))->map(fn (Person $customer): ?string => $customer->shownName())->filter()->sort()->values()->all();
 
         return [['kind' => ClaimCheck::RECIPIENT, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_CUSTOMER, 'name' => $person->display_name, 'identifiers' => $person->shownIdentifiers(), ...($customers === [] ? [] : [self::WRITES_FOR => $customers])]]];
     }

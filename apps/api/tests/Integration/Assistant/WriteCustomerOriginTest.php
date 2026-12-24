@@ -44,7 +44,7 @@ use Tests\Support\Rules;
  * | vlastní iniciativa, i když v tahu psal | ve 21:00 / nad denním stropem | karta z téhož znění, nic neodejde |
  * | vlastní iniciativa, i když v tahu psal | v okně zpráv a pod stropem | odejde hned s původem `assistant` |
  * | vlastní iniciativa | zákazník čeká na odpověď po šabloně předání | čeká dál (review #2254 kolo 2 S2); po zprávě na pokyn ne |
- * | pokyn a nález | | nic neodejde, karta nevznikne |
+ * | pokyn a nález | | nic neodejde samo, totéž znění čeká na jeho ano (#2311) |
  * | nic, nebo něco jiného než ano | | vlastní iniciativa |
  * | | tah bez jeho slov, i když kontrola řekne pokyn | vlastní iniciativa (`WriteCustomerApprovalTest`) |
  * | | píše Hlídač | kontrola se na pokyn neptá, její schéma je beze změny |
@@ -154,13 +154,13 @@ it('zákazník, kterému šablona slíbila odpověď, na ni po vlastní iniciati
         ->and($awaits())->toBe(! $instructed);
 })->with(['vlastní iniciativa' => [false], 'pokyn' => [true]]);
 
-it('pokyn nález kontroly nepřebije: nic neodejde a karta nevznikne', function () {
+it('pokyn nález kontroly nepřebije: zpráva sama neodejde a totéž znění čeká na jeho ano', function () {
     $model = ($this->ask)(true, [['quote' => 'fotky koupelny', 'reason' => 'nemá oporu', 'is_finding' => true]]);
 
-    expect(ReplyTurns::results($model)[0][1])->toBeTrue()
-        ->and(ReplyTurns::results($model)[0][0])->toStartWith(WriteCustomerTool::UNSENT)
+    expect(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(CustomerCard::PENDING)->toContain('„fotky koupelny“')
         ->and(WriteCustomerScene::sent($this->scene))->toBe([])
-        ->and(($this->cards)())->toBe([]);
+        ->and(($this->cards)())->toHaveCount(1);
 });
 
 it('co kontrola neřekne jako ano, je ne; bez otázek je verdikt jen z nálezů', function (string $answer, array $questions, array $expected) {

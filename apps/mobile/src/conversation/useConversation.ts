@@ -9,6 +9,7 @@ import { useCatchUp } from './catchUp/useCatchUp';
 import { apiConversationSource, type ConversationEntry } from './conversationSource';
 import { conversationTexts } from './conversationTexts';
 import { proposalsKey } from './proposals/proposalSource';
+import { forgottenIds } from './rows/kinds/entryKinds';
 import { useSupersededToday } from './proposals/superseded/useSupersededToday';
 import { answered, closeDraft, handleStreamMessage, type Draft } from './stream/streamHandlers';
 import { useForegroundRound } from './stream/useForegroundRound';
@@ -65,7 +66,8 @@ export function useConversation(userId: string, companyId: string, onSignatureRe
   const liveTurns = useMemo(() => new Set([...streamedTurns].filter((turnId) => !endedTurns.has(turnId))), [endedTurns, streamedTurns]);
   const newestSeq = days.data ? (days.data.pages[0]?.entries.at(-1)?.seq ?? 0) : null;
   if (settledSeq === null && newestSeq !== null) setSettledSeq(newestSeq);
-  const { thinking, thinkingEvents } = useThinkingRound(days.data?.pages[0]?.entries ?? NO_ENTRIES, settledSeq, DRAFT_SILENCE_MS);
+  const forgotten = useMemo(() => forgottenIds(days.data?.pages ?? []), [days.data]);
+  const { thinking, thinkingEvents } = useThinkingRound(days.data?.pages[0]?.entries ?? NO_ENTRIES, settledSeq, DRAFT_SILENCE_MS, forgotten);
   // Dokud se přemýšlení přehrává, tah pro karty ještě neskončil: karta počká, až Bára domyslí.
   const playingTurn = thinking.round?.turnId ?? null;
   const shownEndedTurns = useMemo(() => (playingTurn === null ? endedTurns : new Set([...endedTurns].filter((turnId) => turnId !== playingTurn))), [endedTurns, playingTurn]);
@@ -170,12 +172,17 @@ export function useConversation(userId: string, companyId: string, onSignatureRe
   );
 
   const pages = useMemo(() => days.data?.pages ?? [], [days.data]);
-  const visibleDraft = draft && !answered(draft, pages[0]?.entries ?? []) ? draft : null;
+  // Koncept, který má záznam (nebo jehož tah byl smazán), se zahodí, ne jen skryje: po výmazu záznam text nemá
+  // a koncept by se s původním textem ukázal znovu (#1569).
+  const spent = draft !== null && (forgotten.has(draft.turnId) || answered(draft, pages[0]?.entries ?? []));
+  if (spent) setDraft(null);
 
   return {
     /** Stránky dnů od dneška po nejstarší načtený; `null`, dokud nic nedorazilo. */
     pages: days.data ? pages : null,
-    draft: visibleDraft,
+    draft: spent ? null : draft,
+    /** Tahy a záznamy, jejichž obsah z rozhovoru zmizel (`forgottenIds`). */
+    forgotten,
     settledSeq: settledSeq ?? 0,
     /** Nejnovější záznam dneška; `null`, dokud nic nedorazilo. */
     newestSeq,

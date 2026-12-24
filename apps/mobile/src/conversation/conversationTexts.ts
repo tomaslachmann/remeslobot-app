@@ -12,6 +12,8 @@ export const conversationTexts = {
   loading: 'Načítám rozhovor',
   retry: 'Zkusit znovu',
   stillSending: roomTexts.composer.stillSending,
+  /** Místo po zprávě smazané výmazem zákazníka (#1569); znění rozhodl zakladatel 24. 12. 2026. */
+  erased: 'Smazáno s údaji zákazníka.',
   /** Přemýšlení (#705, návrh 35): nápověda čtečky je volba agenta, návrh ji nemá. */
   thinking: {
     now: ({ name }: Assistant) => `${name} přemýšlí`,

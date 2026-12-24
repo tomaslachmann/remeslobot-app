@@ -41,7 +41,8 @@ import { useSignatureConfirmation } from './proposals/signature/useSignatureConf
 import { useSignaturePrompt, useSignatureSignals } from './proposals/signature/useSignaturePrompt';
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
-import { conversationRows, proposalRowKey, renderRow, shownProposals, type ConversationRow } from './rows/conversationRows';
+import { conversationRows, proposalRowKey, shownProposals, type ConversationRow } from './rows/conversationRows';
+import { renderRow } from './rows/renderRow';
 import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
 import { useQuickReplies } from './quickReplies/useQuickReplies';
@@ -77,7 +78,7 @@ function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
   const signals = useSignatureSignals(focused);
-  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
+  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, forgotten, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
   // Po každém odeslání (lišta, rychlá odpověď, „Shrň mi den“ z karty uprostřed historie) seznam sjede k odpovědi.
@@ -87,7 +88,7 @@ function Conversation({ userId, companyId }: Props) {
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
   const reader = useReaderGender();
-  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, reader);
+  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, refreshToday, forgotten, reader);
   // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
   const reply = useCardReply(proposals, cards);
   // Schválení s podpisem zařízení nejdřív otevře potvrzovací list (#1784).
@@ -103,6 +104,10 @@ function Conversation({ userId, companyId }: Props) {
     () => (pages ? placeThinking(conversationRows(pages, draft, settledSeq, proposals, isNew, liveTurns, assistant), pages, thinking) : []),
     [pages, draft, settledSeq, proposals, isNew, liveTurns, thinking, assistant],
   );
+  // Dořečená věta smazaného tahu v paměti nezůstane; klíč je `tah:pořadí`, mimo tah ID záznamu. Pozdní odpověď
+  // smazaného tahu, která řádek s textem má, si ji nechá, jinak by „mluvila“ pořád.
+  const gone = [...said.keys()].filter((key) => forgotten.has(key.split(':')[0] ?? key) && !allRows.some((row) => row.key === key && row.text !== ''));
+  if (gone.length > 0) setSaid(new Map([...said].filter(([key]) => !gone.includes(key))));
   const { rows, seenLimit, announcedCards } = useCardReveal(allRows, said, endedTurns, thinking.round?.turnId ?? null);
   const reportSeen = useReportSeen(seen, rows, seenLimit, focused);
   // Seznam je do dojetí k nejnovějšímu skrytý i čtečce.

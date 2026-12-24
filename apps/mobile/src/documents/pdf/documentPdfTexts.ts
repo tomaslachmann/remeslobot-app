@@ -4,7 +4,7 @@
  */
 export const documentPdfTexts = {
   open: 'Otevřít PDF',
-  openHint: 'Stáhne PDF dokladu a otevře ho v telefonu, odtud jde sdílet.',
+  openHint: 'Stáhne PDF a otevře ho v telefonu, odtud jde sdílet.',
   /** 404 u vystaveného dokladu: PDF se renderuje na pozadí po vystavení (#1453). Není to chyba. */
   preparing: 'PDF se ještě připravuje. Zkus to za chvilku.',
   offline: 'Bez připojení PDF nestáhnu. Zkus to, až budeš online.',

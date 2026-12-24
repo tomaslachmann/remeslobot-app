@@ -3,6 +3,8 @@
 namespace App\Domain\Papers\Pdf;
 
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Events\EventLog;
+use App\Domain\Papers\Events\PaperPdfRenderFailed;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\PaperVersion;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -24,6 +26,12 @@ final class PaperRenders
         $fileId = DB::table(self::TABLE)->where('version_id', $versionId)->where('format', self::PDF)->value('file_id');
 
         return is_string($fileId) ? $fileId : null;
+    }
+
+    /** Došly pokusy o PDF téhle verze (událost `paper.pdf_render_failed`). PDF, které vzniklo později, má přednost. */
+    public static function failed(string $paperId, int $number): bool
+    {
+        return app(EventLog::class)->matching(PaperPdfRenderFailed::class, ['number' => (string) $number], $paperId, 1) !== [];
     }
 
     /**

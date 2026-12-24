@@ -8,6 +8,7 @@ use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\EditPaper;
+use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\PaperOwner;
 use App\Domain\Papers\PaperVersion;
@@ -30,8 +31,8 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Zámky: člověk → zakázka → dokument, stejně jako u zápisu ({@see PaperOwner}), takže souběžná úprava počká a odmítne se.
  *
- * Fotky v blocích jsou jen odkazy na soubory zakázky, zprávy nebo firmy a vlastní soubor dokument zatím nemá.
- * TODO(#2286): PDF dokumentu smaž tady i s řádky `paper_renders`, záznam i obsah v úložišti.
+ * Fotky v blocích jsou jen odkazy na soubory zakázky, zprávy nebo firmy. Řádky `paper_renders` zmizí s verzemi,
+ * soubory PDF i s obsahem v úložišti po nich smaže krok souborů ({@see PaperSubject::whereErased()}).
  */
 final readonly class PapersErasureStep implements ErasureStep
 {

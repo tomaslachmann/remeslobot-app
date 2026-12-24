@@ -317,5 +317,7 @@ return [
         // Detail volného okna v kalendáři (#605).
         'starts_at' => 'začátek',
         'ends_at' => 'konec',
+        // Smazání účtu (#323).
+        'with_export' => 'stažení dat před smazáním účtu',
     ],
 ];

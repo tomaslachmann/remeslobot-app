@@ -44,6 +44,8 @@ const learned = gendered('naučila', 'naučil');
 /** Texty bloků kalendáře a návštěv v rozhovoru na jednom místě (návrh 7f). */
 export const blockTexts = {
   emptyDay: 'Nic v kalendáři',
+  /** Hlavička karty dokumentu (#2286). */
+  paper: 'Dokument',
   /** Odkud den je, vpravo v hlavičce (návrh 7f). */
   fromCalendar: 'z kalendáře',
   /** Mezera mezi termíny dne („Volno do večera“, „Volno do 12:00“); starší blok bez `extent` řekne do kdy. */
@@ -97,5 +99,6 @@ export const blockTexts = {
     learned_week: `Tady máš, co jsem se tento týden ${inAssistantGender(learned, assistant)}.`,
     assistant_pairs: 'Tady máš čtyři dvojice jméno a hlas.',
     handover_protocol: 'Tady máš předávací protokol.',
+    paper: 'Tady máš dokument.',
   } satisfies { readonly [Type in BlockType]: string }),
 };

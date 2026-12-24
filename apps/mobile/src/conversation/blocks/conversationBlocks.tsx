@@ -8,6 +8,7 @@ import { assistantPairsBlock } from './kinds/assistantPairs/assistantPairsBlock'
 import { freeTimeBlock } from './kinds/freeTime/freeTimeBlock';
 import { handoverProtocolBlock } from './kinds/handoverProtocol/handoverProtocolBlock';
 import { learnedWeekBlock } from './kinds/learnedWeek/learnedWeekBlock';
+import { paperBlock } from './kinds/paper/paperBlock';
 import { scheduleDayBlock } from './kinds/scheduleDay/scheduleDayBlock';
 import { scheduleMonthBlock } from './kinds/scheduleMonth/scheduleMonthBlock';
 import { scheduleWeekBlock } from './kinds/scheduleWeek/scheduleWeekBlock';
@@ -27,6 +28,7 @@ export const conversationBlocks: { readonly [Type in BlockType]: BlockModule<Typ
   learned_week: learnedWeekBlock,
   assistant_pairs: assistantPairsBlock,
   handover_protocol: handoverProtocolBlock,
+  paper: paperBlock,
 };
 
 /** Druh, který tahle verze aplikace zná; novější server může poslat i jiný, ten se přeskočí. */

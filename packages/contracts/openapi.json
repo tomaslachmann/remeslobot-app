@@ -5459,6 +5459,74 @@
                 "security": []
             }
         },
+        "/companies/{company}/papers/{paper}/pdf": {
+            "get": {
+                "operationId": "companies.papers.pdf",
+                "description": "\u010cte ho u\u017eivatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.\nPDF se p\u0159ipravuje na pozad\u00ed po zalo\u017een\u00ed a po ka\u017ed\u00e9 \u00faprav\u011b. Ne\u017e je hotov\u00e9, vrac\u00ed 404 stejn\u011b jako dokument, kter\u00fd ve\nfirm\u011b nikdy nebyl. Kdy\u017e se PDF posledn\u00ed verze nepoda\u0159ilo vytvo\u0159it ani po v\u0161ech pokusech, je to\nodm\u00edtnut\u00ed `paper_pdf_failed` s v\u011btou pro \u0159emesln\u00edka; u zahozen\u00e9ho nebo smazan\u00e9ho dokumentu `paper_gone`.",
+                "summary": "PDF dokumentu (#2286): ulo\u017een\u00fd soubor posledn\u00ed verze",
+                "tags": [
+                    "PaperPdf"
+                ],
+                "parameters": [
+                    {
+                        "name": "company",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "paper",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "headers": {
+                            "Transfer-Encoding": {
+                                "required": true,
+                                "schema": {
+                                    "type": "string",
+                                    "enum": [
+                                        "chunked"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFoundHttpException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "description": "Odm\u00edtnut\u00ed s k\u00f3dem (`code`).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Rejection"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/companies/{company}/people/{person}/room": {
             "post": {
                 "operationId": "companies.people.room.open",
@@ -8456,6 +8524,9 @@
                     },
                     {
                         "$ref": "#/components/schemas/HandoverProtocolBlock"
+                    },
+                    {
+                        "$ref": "#/components/schemas/PaperBlock"
                     }
                 ],
                 "discriminator": {
@@ -8468,7 +8539,8 @@
                         "visits": "#/components/schemas/VisitsBlock",
                         "learned_week": "#/components/schemas/LearnedWeekBlock",
                         "assistant_pairs": "#/components/schemas/AssistantPairsBlock",
-                        "handover_protocol": "#/components/schemas/HandoverProtocolBlock"
+                        "handover_protocol": "#/components/schemas/HandoverProtocolBlock",
+                        "paper": "#/components/schemas/PaperBlock"
                     }
                 },
                 "title": "ConversationBlock"
@@ -12270,6 +12342,13 @@
                     "nonce": {
                         "type": "string",
                         "maxLength": 128
+                    },
+                    "authorization_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 1024
                     }
                 },
                 "title": "IdentityRequest"
@@ -13667,6 +13746,9 @@
                                                     ],
                                                     "additionalProperties": false
                                                 }
+                                            },
+                                            "misses_travel": {
+                                                "type": "boolean"
                                             }
                                         },
                                         "required": [
@@ -14042,6 +14124,39 @@
                     "rejected"
                 ],
                 "title": "Outcome"
+            },
+            "PaperBlock": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "paper"
+                        ]
+                    },
+                    "slots": {
+                        "type": "object",
+                        "properties": {
+                            "paper_id": {
+                                "type": "string"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "paper_id",
+                            "title"
+                        ],
+                        "additionalProperties": false
+                    }
+                },
+                "required": [
+                    "type",
+                    "slots"
+                ],
+                "additionalProperties": false,
+                "title": "PaperBlock"
             },
             "PersonRole": {
                 "type": "string",
@@ -15221,6 +15336,13 @@
                     "nonce": {
                         "type": "string",
                         "maxLength": 128
+                    },
+                    "authorization_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 1024
                     },
                     "name": {
                         "type": [

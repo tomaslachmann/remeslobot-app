@@ -6,8 +6,9 @@
 // - jen obsah vyšší než celá strana se zlomí, aby nic nepřeteklo pod patičku (review #1469).
 //
 // Sloupec je slovník `(title, width, align, key)`, volitelně `strong: true`; hodnota je `row.at(key)`,
-// `none` dá prázdnou buňku. Šířky čísel jsou pevné, aby vnořená mřížka posledního řádku seděla
-// na sloupce tabulky; nezlomitelná čísla (#1449) se tak nezalomí, dlouhý název ano.
+// `none` dá prázdnou buňku. Záhlaví sází `column-label`, výchozí je `caption` (velká písmena).
+// Šířky čísel jsou pevné, aby vnořená mřížka posledního řádku seděla na sloupce tabulky;
+// nezlomitelná čísla (#1449) se tak nezalomí, dlouhý název ano.
 #import "theme.typ": *
 
 #let item-cell(column, row) = {
@@ -20,7 +21,7 @@
 
 // Pojistka: obsah vyšší než strana (řádek, nebo poslední řádek se součty) se smí zlomit, aby nic
 // nezmizelo pod patičkou. Běžný řádek je nedělitelný.
-#let items-table(columns, rows, tail: none) = layout(region => {
+#let items-table(columns, rows, tail: none, column-label: caption) = layout(region => {
   let widths = columns.map(column => column.width)
   let last-column = columns.len() - 1
   let inset = (x, y) => (
@@ -50,7 +51,7 @@
     stroke: none,
     inset: inset,
     table.header(
-      ..columns.map(column => align(column.align, caption(column.title))),
+      ..columns.map(column => align(column.align, column-label(column.title))),
       table.hline(stroke: 1pt + ink),
     ),
     ..rows.slice(0, calc.max(rows.len() - 1, 0)).map(row => (..row-cells(row), rule)).flatten(),

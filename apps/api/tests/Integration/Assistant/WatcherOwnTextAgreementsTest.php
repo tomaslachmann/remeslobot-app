@@ -92,7 +92,7 @@ afterEach(function () {
 });
 
 /**
- * Výchozí dohody nové firmy zapsané stejnou akcí jako při registraci; vrátí ID verzí podle oblasti.
+ * Výchozí dohody nové firmy zapsané stejnou akcí jako při registraci; vrátí ID verzí podle oblasti, u druhu bez oblasti podle druhu.
  *
  * @return array<string, string>
  */
@@ -100,7 +100,7 @@ function agreedOwnTextDefaults(Company $company): array
 {
     $ids = [];
     foreach (app(DefaultAgreements::class)->forNewCompany() as $agreement) {
-        $ids[(string) $agreement->params['area']] = Rules::id(CompanyActions::run($company, $agreement, actor: Rules::tradesman($company)));
+        $ids[(string) ($agreement->params['area'] ?? $agreement->kind)] = Rules::id(CompanyActions::run($company, $agreement, actor: Rules::tradesman($company)));
     }
 
     return $ids;

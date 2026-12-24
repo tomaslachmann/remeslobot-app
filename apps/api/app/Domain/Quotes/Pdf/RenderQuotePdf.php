@@ -19,6 +19,7 @@ use App\Domain\Quotes\QuoteRevision;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use LogicException;
 use Throwable;
 
 /**
@@ -47,6 +48,9 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
 
     /** @var list<int> */
     public array $backoff = [60, 300];
+
+    /** Zakázka nabídky, jak ji přečetl zdroj. */
+    private ?string $jobId = null;
 
     public function __construct(public string $companyId, public string $revisionId) {}
 
@@ -85,17 +89,16 @@ final class RenderQuotePdf implements PdfRenderTarget, ShouldQueue
                 return null;
             }
 
+            $this->jobId = Quote::query()->findOrFail($revision->quote_id)->job_id;
+
             return QuoteRenders::exists($revision->id) || QuoteRenders::erased($revision) ? null : QuotePdf::source($revision);
         });
     }
 
-    /** PDF je soubor zakázky nabídky. */
+    /** PDF je soubor zakázky nabídky; zná ji {@see self::source()}, nabídku mezitím mohl smazat výmaz zákazníka (#1569). */
     public function storedAs(): array
     {
-        $jobId = CompanyContext::run($this->companyId, fn (): string => Quote::query()
-            ->findOrFail(QuoteRevision::query()->findOrFail($this->revisionId)->quote_id)->job_id);
-
-        return [(new JobSubject)->name(), $jobId, QuotePdfRetention::NAME];
+        return [(new JobSubject)->name(), $this->jobId ?? throw new LogicException('Zdroj PDF se čte před uložením.'), QuotePdfRetention::NAME];
     }
 
     public function recordRender(string $fileId, string $sha256, string $templateVersion, string $rendererVersion): Action

@@ -15,6 +15,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
+use App\Domain\Rules\ReplyAgreements;
 use App\Domain\Rules\RuleTarget;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -53,7 +54,7 @@ final readonly class CustomerStop
         /** Modul otázky řemeslníkovi, kterou stažení zakládá, nebo `null`. */
         public ?string $ask,
         public string $text,
-        /** Kanonická věta dohody „nikdy nezahajuj“, která zprávu zastavila, nebo `null`. */
+        /** Kanonická věta dohody, která zprávu zastavila, nebo `null`. */
         public ?string $sentence = null,
         /** Čí zákaz to je: člověk místnosti, nebo někdo z `$also`; `null` u místnosti bez člověka. */
         public ?string $personId = null,
@@ -146,6 +147,42 @@ final readonly class CustomerStop
     public static function silencing(RoomMessage $message): ?self
     {
         return self::silent($message->room_id, $message->allowed_when_silent, app(StopPeople::class)->ofMessage($message));
+    }
+
+    /**
+     * Dohoda „odpovědi mi napřed ukaž“ (#1446) uzavřená, když odpověď už čekala ve frontě s původem `$origin`. Drží jen volnou
+     * odpověď Báry: šablonu, zprávu, kterou zahajuje sama, ani text, který řemeslník viděl na kartě (`allowed_when_silent`)
+     * nebo potvrdil („Poslat i tak“), ne.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function unshown(RoomMessage $message, MessageOrigin $origin): ?self
+    {
+        if (! $origin->answersCustomer() || $message->template !== null || $message->held_as_assistant || $message->allowed_when_silent || $message->confirmed_at !== null) {
+            return null;
+        }
+
+        return self::shownFirst($message->room_id, $message->reply_to_id);
+    }
+
+    /**
+     * Chce řemeslník Bářinu odpověď na vstup `$replyToId` v místnosti `$roomId` nejdřív vidět (#1446)? Jedna definice pro bránu
+     * tahu, která ji pošle na kartu, i pro frontu ({@see self::unshown()}). Stačí dohoda, která platí pro jednoho z nich: příjemce
+     * (kontaktní osobu, {@see StopPeople}), nebo zákazníka místnosti.
+     *
+     * @throws ModelNotFoundException
+     */
+    public static function shownFirst(string $roomId, ?string $replyToId): ?self
+    {
+        $also = app(StopPeople::class)->ofQueued($roomId, $replyToId, heldAsAssistant: false);
+        foreach ([...self::people($also), RoomCustomer::person($roomId)] as $person) {
+            $rule = app(ReplyAgreements::class)->shownFirst($person);
+            if ($rule !== null) {
+                return new self(ClaimMessage::REPLY_SHOWN_FIRST, ClaimMessage::REPLY_SHOWN_FIRST, "Odpověď chce řemeslník nejdřív vidět: {$rule->sentence}", $rule->sentence, $person?->id);
+            }
+        }
+
+        return null;
     }
 
     /**

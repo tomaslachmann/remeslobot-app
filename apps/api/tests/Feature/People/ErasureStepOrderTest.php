@@ -20,10 +20,28 @@ it('po kroku návrhů běží jen kroky, které své zámky berou předem', func
     expect(array_map(fn (ErasureStep $step): string => $step->name(), array_values($later)))->toBe([]);
 });
 
-it('soubory se mažou až po krocích, které smažou zprávy a zahodí nepodepsané protokoly (#1569)', function () {
+it('soubory se mažou až po krocích, které smažou zprávy a dokumenty a zahodí nepodepsané protokoly (#1569)', function () {
     $names = array_map(fn (ErasureStep $step): string => $step->name(), app(ErasureSteps::class)->all());
-    $files = array_search('files', $names, true);
+    $before = array_slice($names, 0, (int) array_search('files', $names, true));
 
-    expect($files)->toBeInt()->toBeGreaterThan((int) array_search('rooms', $names, true))
-        ->toBeGreaterThan((int) array_search('handover_protocols', $names, true));
+    expect($before)->toContain('rooms', 'papers', 'handover_protocols');
+});
+
+it('nabídky zmizí dřív než soubory s jejich PDF a dřív, než krok návrhů hledá jejich karty (#1569)', function () {
+    $names = array_map(fn (ErasureStep $step): string => $step->name(), app(ErasureSteps::class)->all());
+    $quotes = array_search('quotes', $names, true);
+
+    expect($quotes)->toBeInt()->toBeLessThan((int) array_search('files', $names, true))
+        ->toBeLessThan((int) array_search('proposals', $names, true));
+});
+
+it('přepsané zakázky se zamykají dřív než dohody a záznamy Zápisníku, stejně jako u zápisu nového zákazníka (#1570)', function () {
+    $locking = array_filter(app(ErasureSteps::class)->all(), fn (ErasureStep $step): bool => $step instanceof LocksBeforeErasure);
+    $names = array_values(array_map(fn (ErasureStep $step): string => $step->name(), $locking));
+
+    [$jobs, $rules, $notebook] = array_map(fn (string $step): int|false => array_search($step, $names, true), ['jobs', 'rules', 'notebook']);
+
+    expect($jobs)->toBeInt()
+        ->and($rules)->toBeInt()->toBeGreaterThan($jobs)
+        ->and($notebook)->toBeInt()->toBeGreaterThan($jobs);
 });

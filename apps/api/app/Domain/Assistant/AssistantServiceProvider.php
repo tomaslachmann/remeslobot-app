@@ -42,19 +42,8 @@ use App\Domain\Assistant\Fallbacks\UnrecoverableRecord\UnrecoverableRecordFallba
 use App\Domain\Assistant\FollowUp\LeftWaiting\CustomerLeftWaiting;
 use App\Domain\Assistant\FollowUp\LeftWaiting\OriginalStands\OriginalStandsTemplate;
 use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
-use App\Domain\Assistant\Gate\Charset\CharsetStep;
-use App\Domain\Assistant\Gate\Claims\ClaimsStep;
-use App\Domain\Assistant\Gate\CustomerScope\CustomerScopeStep;
+use App\Domain\Assistant\Gate\GateServiceProvider;
 use App\Domain\Assistant\Gate\GateStep;
-use App\Domain\Assistant\Gate\GateSteps;
-use App\Domain\Assistant\Gate\ModeAllowlist\ModeAllowlistStep;
-use App\Domain\Assistant\Gate\RiskClass\RiskClassStep;
-use App\Domain\Assistant\Gate\SilentCustomer\SilentCustomerStep;
-use App\Domain\Assistant\Gate\SilentCustomer\SilentModeQuestion;
-use App\Domain\Assistant\Gate\Source\SourceStep;
-use App\Domain\Assistant\Gate\Table\GateTable;
-use App\Domain\Assistant\Gate\ToolGate;
-use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
 use App\Domain\Assistant\Handoff\DoneWrites\CancelCost\CancelCostSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\ClarifyCost\ClarifyCostSummary;
 use App\Domain\Assistant\Handoff\DoneWrites\ForgetMemory\ForgetMemorySummary;
@@ -166,11 +155,11 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Modul tahu parťáka (#29): režimy, subjekty, nástroje, kroky a rozhodnutí brány a důvody zálohy
+ * Modul tahu parťáka (#29): režimy, subjekty, nástroje, rozhodnutí brány a důvody zálohy
  * jako moduly v registrech, spouštěče tahů z příchozích zpráv místnosti, ze zpráv řemeslníka
  * v rozhovoru (#219), věta o změnách z tahu `tradesman` (#461) a dočasné vrstvy kontextu, které nahradí #28
  * (scénář) a #69 (paměť). Podněty, stráže a rozhodnutí Hlídače registruje {@see WatcherServiceProvider},
- * nástroje a jejich registry {@see TurnToolsServiceProvider}.
+ * nástroje a jejich registry {@see TurnToolsServiceProvider}, kroky brány {@see GateServiceProvider}.
  */
 final class AssistantServiceProvider extends ServiceProvider
 {
@@ -248,7 +237,6 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([WatcherWriting::class, TradesmanWriting::class], self::CUSTOMER_WRITINGS);
         $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class, HeldAppointmentStep::class, CancelMistakenAppointmentStep::class, AgreedRescheduleStep::class, RecordPersonStep::class, CreateJobStep::class, ChangeJobStatusStep::class, ChangeJobStatusOnAnswerStep::class, DiscardDraftStep::class, UpdateJobStep::class, UpdateJobContactStep::class, RecordCostStep::class, ReadReceiptStep::class, ClarifyCostStep::class, CancelCostStep::class, NotebookStep::class], self::DIRECT_WRITE_STEPS);
         $this->app->tag([RecordCostSummary::class, CancelCostSummary::class, ClarifyCostSummary::class, ForgetMemorySummary::class, RememberSummary::class, RecordPaymentSummary::class, SaveCustomerContactSummary::class, SaveJobAddressSummary::class], self::WRITE_SUMMARIES);
-        $this->app->tag([ModeAllowlistStep::class, SourceStep::class, ToolInputStep::class, CharsetStep::class, CustomerScopeStep::class, RiskClassStep::class, ClaimsStep::class, SilentCustomerStep::class], self::GATE_STEPS);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);
         $this->app->tag([
             ToolLimitFallback::class, NoCustomerReplyFallback::class, NoDecisionFallback::class, UnrecoverableRecordFallback::class, RetriesExhaustedFallback::class, ResumeLimitFallback::class, InputsGoneFallback::class, NotStartedFallback::class, RetryLimitFallback::class,
@@ -260,7 +248,6 @@ final class AssistantServiceProvider extends ServiceProvider
 
         // Šablony zpráv tahu jsou moduly registru odchozích zpráv (#215).
         $this->app->tag([HandoffTemplate::class, ReplyPendingTemplate::class, PrincipalWillReplyTemplate::class, OriginalStandsTemplate::class, ReceiptConfirmationTemplate::class], RoomsServiceProvider::TEMPLATES);
-        $this->app->tag([SilentModeQuestion::class], RoomsServiceProvider::QUESTIONS);
         $this->app->bind(OpenJobDocuments::class, UnpaidJobDocuments::class);
 
         $this->app->singleton(TurnModes::class, fn (Application $app) => new TurnModes($app->tagged(self::MODES), $app->make(Channels::class), $app->make(Models::class)));
@@ -274,11 +261,9 @@ final class AssistantServiceProvider extends ServiceProvider
         TurnStarts::bind($this->app, self::STARTS);
         TurnSkips::bind($this->app, self::SKIPS);
         GateDecisions::bind($this->app, self::DECISIONS);
-        GateSteps::bind($this->app, self::GATE_STEPS);
         ChannelInstructionsRegistry::bind($this->app, self::CUSTOMER_CHANNEL_INSTRUCTIONS);
         $this->app->singleton(TurnFallbacks::class, fn (Application $app) => new TurnFallbacks($app->tagged(self::FALLBACKS)));
 
-        $this->app->bind(ToolGate::class, GateTable::class);
         $this->app->bind(Script::class, CompanyScript::class);
         $this->app->bind(MemoryRecall::class, HeldMemoryRecall::class);
         $this->app->bind(TurnOrigins::class, ModeTurnOrigins::class);

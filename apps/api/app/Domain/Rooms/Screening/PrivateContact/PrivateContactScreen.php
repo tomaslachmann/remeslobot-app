@@ -39,7 +39,6 @@ final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
     public function __construct(
         private ContactClassifier $contacts,
         private Actions $actions,
-        private Proposals $proposals,
         private PhoneContactQuestion $question,
     ) {}
 
@@ -73,7 +72,8 @@ final readonly class PrivateContactScreen implements HoldsMessage, SenderScreen
         if (! is_string($heldId) || $this->question->asked($phone)) {
             return;
         }
-        $card = $this->proposals->raise(Actor::assistant($companyId), $this->question->card($ask, $phone, $heldId));
+        // Karty až tady: filtr se sestavuje s každou příchozí zprávou a s nimi by se sestavily i registry karet, příkazů a tahů.
+        $card = app(Proposals::class)->raise(Actor::assistant($companyId), $this->question->card($ask, $phone, $heldId));
         if (! $card->ok() && RaiseProposal::pendingId($card) === null) {
             // Bez karty by zpráva zůstala zadržená a nikdo by o ní nevěděl: transakce se vrátí a poskytovatel ji pošle znovu.
             throw new RuntimeException("Otázku na číslo z kontaktů nejde založit: {$card->rejectionCode('')}.");

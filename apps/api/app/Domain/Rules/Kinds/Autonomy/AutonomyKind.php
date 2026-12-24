@@ -137,7 +137,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     {
         return 'Kolik smíš udělat sama bez ptaní (level) v jedné oblasti (area: '
             .implode(', ', array_map(fn (string $area) => "{$area} = věci {$this->areas->autonomyAbout($area)}", $this->areas->names()))
-            .') nebo ve všem. Patří sem i „na tohle se mě vždycky zeptej“.';
+            .') nebo ve všem. Patří sem i „na tohle se mě vždycky zeptej“. Tvých odpovědí na zprávy zákazníků se samostatnost netýká, ty řídí customer_replies.';
     }
 
     /**

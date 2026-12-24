@@ -99,6 +99,10 @@ function byAgreementScene(string $agreements = 'defaults'): Appointments
     test()->travel(1)->minutes();
     $ended = in_array($agreements, ['ended', 'other_customer', 'this_customer'], true);
     foreach ($ended || $agreements === 'forbidden' ? $agreed : [] as $id => $agreement) {
+        // Úroveň mají jen dohody o samostatnosti, dohoda o odpovědích zákazníkům (#1446) ne.
+        if (! $ended && $agreement->kind !== AutonomyKind::NAME) {
+            continue;
+        }
         Appointments::ok($ended
             ? CompanyActions::run($scene->company, new EndRule($id), actor: $scene->tradesman())
             : Rules::agree($scene->company, $agreement->kind, 'company', null, Rules::COMPOSED, [...$agreement->params, 'level' => AutonomyKind::ASK], supersedes: $id));

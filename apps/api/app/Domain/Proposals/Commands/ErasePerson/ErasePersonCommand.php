@@ -36,8 +36,8 @@ use Illuminate\Support\Str;
  * Text karty nese jméno a názvy zakázek; po výmazu ho s ostatními kartami vyprázdní krok návrhů. Věta o výsledku proto
  * nikoho nejmenuje.
  *
- * TODO(#297): vystavené doklady vymazaného Bára dál najde a dobropis k jeho faktuře už nevystaví. TODO(#1569): z nepřijaté
- * nabídky zmizí PDF a důvod odmítnutí ve vstupu příkazu, položky a důvod v nabídce samé ještě ne.
+ * TODO(#297): vystavené doklady vymazaného Bára dál najde a dobropis k jeho faktuře už nevystaví. TODO(#1569): až výmaz
+ * smaže i tahy rozhovoru o vymazaném s jejich soubory, nebude pravda, že fotky a soubory z rozhovoru zůstanou.
  */
 final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, LabelsKind, ReportsOutcome
 {
@@ -52,7 +52,9 @@ final readonly class ErasePersonCommand implements ComposesText, ErasesOwnCard, 
 
     /**
      * Co zmizí a co zůstane, musí sedět s kroky výmazu. Znění schválil zakladatel 23. 12. 2026: přijatá nabídka a soubory,
-     * které řemeslník poslal Báře sám, zůstávají (#1569), nepodepsané dokumenty zmizí (#2297).
+     * které řemeslník poslal Báře sám, zůstávají (#1569), nepodepsané dokumenty zmizí (#2297). U zakázky
+     * s vystaveným dokladem zůstanou i odeslané nabídky, které zákazník nepřijal (`QuoteBasis`). Karta to neříká, zakladatel
+     * 24. 12. 2026 rozhodl znění neměnit („Jak predtim“).
      */
     private const string CARD = 'Smazat údaje: %s? Zmizí jméno, kontakty, zprávy i s fotkami, poznámky, nepřijaté nabídky a dokumenty psané pro něj. '
         .'Zůstanou vystavené doklady, přijaté nabídky, účtenky, všechno podepsané a fotky a soubory z našeho rozhovoru. Budoucí termíny zruším.%s%s%s Vrátit se to nedá.';

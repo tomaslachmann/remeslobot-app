@@ -1633,6 +1633,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/{company}/papers/{paper}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * PDF dokumentu (#2286): uložený soubor poslední verze
+         * @description Čte ho uživatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.
+         *     PDF se připravuje na pozadí po založení a po každé úpravě. Než je hotové, vrací 404 stejně jako dokument, který ve
+         *     firmě nikdy nebyl. Když se PDF poslední verze nepodařilo vytvořit ani po všech pokusech, je to
+         *     odmítnutí `paper_pdf_failed` s větou pro řemeslníka; u zahozeného nebo smazaného dokumentu `paper_gone`.
+         */
+        get: operations["companies.papers.pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/{company}/people/{person}/room": {
         parameters: {
             query?: never;
@@ -2470,7 +2493,7 @@ export interface components {
          * ConversationBlock
          * @description Blok v rozhovoru; druh je `type`, tvar `slots` určuje modul druhu.
          */
-        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"] | components["schemas"]["AssistantPairsBlock"] | components["schemas"]["HandoverProtocolBlock"];
+        ConversationBlock: components["schemas"]["ScheduleDayBlock"] | components["schemas"]["ScheduleWeekBlock"] | components["schemas"]["ScheduleMonthBlock"] | components["schemas"]["FreeTimeBlock"] | components["schemas"]["VisitsBlock"] | components["schemas"]["LearnedWeekBlock"] | components["schemas"]["AssistantPairsBlock"] | components["schemas"]["HandoverProtocolBlock"] | components["schemas"]["PaperBlock"];
         /** ConversationDayResource */
         ConversationDayResource: {
             date: string;
@@ -3483,6 +3506,7 @@ export interface components {
             code?: string;
             id_token?: string;
             nonce?: string;
+            authorization_code?: string | null;
         };
         /**
          * JobStatus
@@ -3848,6 +3872,7 @@ export interface components {
                     /** Format: date-time */
                     ends_at: string;
                 }[];
+                misses_travel?: boolean;
             } | {
                 /** @enum {string} */
                 kind: "collision_resolution";
@@ -3962,6 +3987,18 @@ export interface components {
          * @enum {string}
          */
         Outcome: "pending" | "ok" | "rejected_hard_limit" | "rejected_signature" | "conflict" | "rejected";
+        /** PaperBlock */
+        PaperBlock: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "paper";
+            slots: {
+                paper_id: string;
+                title: string;
+            };
+        };
         /**
          * PersonRole
          * @description V jakém vztahu je člověk k řemeslníkovi (CONTEXT: Role). Člověk může mít víc rolí najednou. Stejné hodnoty hlídá CHECK `person_roles_role_check`. Role je zatím jen hodnota bez chování, proto enum (schválil zakladatel). Až role dostanou chování, ve kterém by se jádro větvilo podle role, převedou se na moduly za rozhraním v registru: issue #132.
@@ -4311,6 +4348,7 @@ export interface components {
             code?: string;
             id_token?: string;
             nonce?: string;
+            authorization_code?: string | null;
             /** @description Jméno posílá Apple jen při prvním přihlášení. */
             name?: string | null;
             gender?: components["schemas"]["AccountGender"] | null;
@@ -7322,6 +7360,40 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    "companies.papers.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company: string;
+                paper: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    "Transfer-Encoding": "chunked";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            404: components["responses"]["NotFoundHttpException"];
+            /** @description Odmítnutí s kódem (`code`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rejection"];
+                };
+            };
         };
     };
     "companies.people.room.open": {

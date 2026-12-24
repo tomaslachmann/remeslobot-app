@@ -12,6 +12,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\RoomMessage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\CardAnswers;
@@ -200,8 +201,10 @@ it('jinému zákazníkovi zpráva odejde, i když se zákaznici odpověď před�
 });
 
 it('odpověď starší než hodina, ke které navazující tah neskončil, další zprávu nedrží', function () {
-    CardAnswers::answer($this->scene, ocsAsked($this), ['option' => OCS_YES]);
-    Outbound::at('2026-11-09 11:02');
+    $card = ocsAsked($this);
+    CardAnswers::answer($this->scene, $card, ['option' => OCS_YES]);
+    // Hodiny testu stojí: odpověď se posune do minulosti místo skoku času, který by v tahu přidal další volání modelu.
+    DB::connection('pgsql_owner')->table('proposals')->where('id', $card)->update(['answered_at' => DB::raw("answered_at - interval '61 minutes'")]);
 
     ocsWrites($this);
 

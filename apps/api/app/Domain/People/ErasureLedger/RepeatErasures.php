@@ -57,9 +57,10 @@ final readonly class RepeatErasures
     {
         $this->accounts->afterRestore();
         $repeated = $failed = 0;
+        $erasedCompanies = $this->copy->erasedCompanies();
         foreach ($this->waitingAccounts() as $userId) {
             try {
-                $repeated += $this->accounts->repeat($userId) ? 1 : 0;
+                $repeated += $this->accounts->repeat($userId, $erasedCompanies) ? 1 : 0;
             } catch (Throwable $error) {
                 report($error);
                 $failed++;

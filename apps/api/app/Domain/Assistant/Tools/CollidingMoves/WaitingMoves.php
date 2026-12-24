@@ -12,7 +12,9 @@ use App\Domain\Proposals\Types\Approval\PendingApprovals;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\IsoTimeRange;
+use App\Support\Time\SpokenTime;
 use App\Support\Time\TimeRange;
+use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
 
 /**
@@ -92,6 +94,20 @@ final readonly class WaitingMoves
         }
 
         return $moves;
+    }
+
+    /**
+     * Řádek o jedné položce karty ({@see MoveAppointmentsCommand::item()}): kdo, kdy má termín teď, jaký čas mu Bára navrhne
+     * a co mu napíše. Jedno znění pro kartu i pro výsledek zápisu ({@see MoveResult}).
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function row(array $item, Timezone $timezone): string
+    {
+        $text = fn (string $key, string $missing = ''): string => is_string($value = data_get($item, $key)) ? $value : $missing;
+        $at = fn (string $parts): string => SpokenTime::of(CarbonImmutable::parse($text("propose.{$parts}.0.starts_at")), $timezone);
+
+        return $text('customer', 'zákazník beze jména')." ({$text('job')}): teď {$at('previous_parts')}, navrhnu {$at('parts')}. Napíšu: „{$text('message.text')}“";
     }
 
     /** Zasahuje některá z částí `$parts` (z obsahu karty) do času `$range`? */

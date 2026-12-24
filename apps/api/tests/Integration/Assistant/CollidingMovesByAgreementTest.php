@@ -144,7 +144,7 @@ it('s dohodou „udělej a dej vědět“ výsledek zápisu řekne, komu a jaký
         ->and([($this->movedTo)($first), ($this->movedTo)($second)])->toBe(['2026-11-16 08:00', '2026-11-18 08:00'])
         ->and($this->scene->load($first)->state)->toBe(AppointmentState::Agreed)
         ->and(($this->sent)())->toBe(2)
-        ->and($result)->toContain('Nepřítomnost je zapsaná.')->toContain('Po téhle odpovědi to zákazníkům podle dohody o termínech napíšu.')
+        ->and($result)->toContain('Nepřítomnost je zapsaná.')->toContain('podle dohody o termínech píšu sama, na ano řemeslníka se nečeká')->toContain('Zprávy odejdou hned po téhle odpovědi.')
         ->toContain('navrhnu pondělí 16. 11. v 8:00')->toContain('navrhnu středa 18. 11. v 8:00')->toContain('Domluvené termíny platí, dokud zákazník nový nepotvrdí.')
         // O schvalování ani o tom, na co se čeká, výsledek nemluví (zakladatel 9. 12. 2026: Bára mluví o výsledku).
         ->not->toContain('ať se rozhodne')->not->toContain('schválil')->not->toContain('Čeká to na ano');
@@ -159,7 +159,7 @@ it('bez dohody, která přesun každého z nich povolí, karta čeká na řemesl
     expect(array_map(fn (Proposal $card) => $card->status, ($this->cards)()))->toBe([ProposalStatus::Pending])
         ->and([($this->movedTo)($first), ($this->movedTo)($second)])->toBe([null, null])
         ->and(($this->sent)())->toBe(0)
-        ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo')->toContain('ať se rozhodne')->not->toContain('podle dohody o termínech napíšu');
+        ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo')->toContain('ať se rozhodne')->not->toContain('podle dohody o termínech píšu sama');
 })->with([
     'žádná dohoda' => [fn () => null],
     'ukončená dohoda' => [fn ($test) => Appointments::ok(CompanyActions::run($test->scene->company, new EndRule(($test->defaults)()), actor: $test->scene->tradesman()))],
@@ -179,7 +179,7 @@ it('dohoda „nikdy mu sama nepiš“: tomu zákazníkovi nic neodejde a Bára �
 
     expect([($this->movedTo)($first), ($this->movedTo)($second)])->toBe(['2026-11-16 08:00', null])
         ->and(($this->sent)())->toBe(1)
-        ->and($result)->toContain('podle dohody o termínech napíšu')->toContain('Bez návrhu zůstávají')->toContain('sama nepíšeš');
+        ->and($result)->toContain('podle dohody o termínech píšu sama')->toContain('Bez návrhu zůstávají')->toContain('sama nepíšeš');
 });
 
 it('„ve středu a ve čtvrtek mám obsazeno“: o přesunech se rozhodne až po odpovědi a každý zákazník dostane jednu zprávu', function () {
@@ -191,8 +191,8 @@ it('„ve středu a ve čtvrtek mám obsazeno“: o přesunech se rozhodne až p
     expect(array_map(fn (Proposal $card) => $card->status, ($this->cards)()))->toBe([ProposalStatus::Withdrawn, ProposalStatus::Answered])
         ->and([($this->movedTo)($first), ($this->movedTo)($second)])->toBe(['2026-11-13 08:00', '2026-11-16 08:00'])
         ->and(($this->sent)())->toBe(2)
-        ->and($held)->toContain('zákazníkům nic neodešlo')->not->toContain('ať se rozhodne')
-        ->and($last)->toContain('podle dohody o termínech napíšu')->toContain('navrhnu pátek 13. 11. v 8:00')->toContain('navrhnu pondělí 16. 11. v 8:00')->not->toContain('ať se rozhodne');
+        ->and($held)->toContain('podle dohody o termínech píšu sama')->not->toContain('ať se rozhodne')
+        ->and($last)->toContain('podle dohody o termínech píšu sama')->toContain('Místo časů z dřívějšího zápisu platí tyhle.')->toContain('navrhnu pátek 13. 11. v 8:00')->toContain('navrhnu pondělí 16. 11. v 8:00')->not->toContain('ať se rozhodne');
 });
 
 it('další zápis, který se přesunů netýká, je nechá vyřídit dohodou', function () {
@@ -271,7 +271,7 @@ it('obnovený tah: druhá karta nevznikne a zákazníkům odejde každému jedna
         ->and($answers)->toBe(1)
         ->and(($this->sent)())->toBe(2)
         // Termín, který na kartu nešel (jiná délka), obnovený tah vidí dál mezi termíny v zapsaném čase.
-        ->and(ReplyTurns::results($model)[0][0])->toContain('Přesun už je navržený')->toContain('podle dohody o termínech napíšu')->toContain('2026-11-13T09:00');
+        ->and(ReplyTurns::results($model)[0][0])->toContain('podle dohody o termínech píšu sama')->not->toContain('Můžu to poslat?')->toContain('2026-11-13T09:00');
 });
 
 it('když zápis selže a Bára ho v další odpovědi opraví, rozhodne se až po odpovědi nad oběma zápisy', function () {
@@ -320,7 +320,7 @@ it('„zákazníkům to řeknu sám“: nepřítomnost se zapíše, i s dohodou 
         ->and([($this->movedTo)($first), ($this->movedTo)($second)])->toBe([null, null])
         ->and(($this->sent)())->toBe(0)
         ->and($result)->toContain('Nepřítomnost je zapsaná.')->toContain($first)->toContain($second)->toContain(CollidingMoves::HIS)
-        ->not->toContain('podle dohody o termínech napíšu');
+        ->not->toContain('podle dohody o termínech píšu sama');
 });
 
 it('„s Novákem už jsem domluvený na pátek“ v téže odpovědi: platí domluvený čas a zákazníkovi nic neodejde', function () {
@@ -401,7 +401,7 @@ it('po „Novákovi to řeknu sám“ zbylý návrh nevyřídí dohodou ani dal�
         ->and(MoveAppointmentsCommand::appointmentIds($waiting[0]->payload['command']['input']))->toBe([$second])
         ->and(($this->movedTo)($second))->toBeNull()
         ->and(($this->sent)())->toBe(0)
-        ->and(implode(' ', array_column(ReplyTurns::results($model), 0)))->toContain('ať se rozhodne')->not->toContain('podle dohody o termínech napíšu');
+        ->and(implode(' ', array_column(ReplyTurns::results($model), 0)))->toContain('ať se rozhodne')->not->toContain('podle dohody o termínech píšu sama');
 })->with([
     'zápis, který se návrhu netýká' => [fn ($test): Reply => ($test->busy)('2026-11-23', 'call_next')],
     'zápis, který zabere navržený čas' => [fn ($test): Reply => ($test->busy)('2026-11-16', 'call_next')],
@@ -429,7 +429,7 @@ it('zápis s `false` a v téže odpovědi přesun nebo zrušení termínu: karta
 
     expect(array_map(fn (Proposal $card) => $card->status, ($this->cards)()))->toBe([ProposalStatus::Pending])
         ->and(($this->sent)())->toBe(0)
-        ->and(ReplyTurns::results($model)[0][0])->toContain('ať se rozhodne')->not->toContain('podle dohody o termínech napíšu')
+        ->and(ReplyTurns::results($model)[0][0])->toContain('ať se rozhodne')->not->toContain('podle dohody o termínech píšu sama')
         ->and(($this->his)())->toBe([true])
         ->and($agreed?->state)->toBe($tool === RecordAgreedRescheduleTool::NAME ? AppointmentState::Agreed : null);
 })->with([

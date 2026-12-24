@@ -38,7 +38,7 @@ use Carbon\CarbonImmutable;
  * termíny čekající karty se dohoda už neptá ({@see CommandCall::$askedDespiteAgreement}). Na řemeslníka čeká i karta ze
  * zprávy, ve které některého zákazníka jmenoval ({@see self::NAMED}), z tahu, který sáhl na některý termín, a karta, která
  * nahradila kartu z dřívějšího tahu. Jinak ji s platnou dohodou o termínech vyřídí dohoda, ale až po odpovědi řemeslníkovi
- * nad celým deníkem tahu ({@see MovesByAgreement}); výsledek zápisu Báře řekne, komu a jaký čas pak napíše.
+ * nad celým deníkem tahu ({@see MovesByAgreement}); výsledek zápisu Báře řekne, komu a jaký čas píše ({@see MoveResult}).
  *
  * TODO(#746): texty pro model bez evalu.
  *
@@ -67,17 +67,14 @@ final readonly class CollidingMoves
     public const string HIS = ' Co s nimi, řekl řemeslník sám. Kvůli tomuhle zápisu jsem jejich zákazníkům nic nenapsala. Řekni mu, kterých termínů se zápis týká. Když chtěl některý zapsat na domluvený čas, přesunout nebo zrušit, udělej to teď příslušným nástrojem; když jim to řekne sám, nic dalšího nedělej. O termínu, o kterém nic neřekl, se zeptej, co s ním.';
 
     /** Konec výsledku, po kterém je rozhodnutí na řemeslníkovi: karta čeká, nebo nevznikla. */
-    private const string CHOOSE = ' Termíny zůstávají, jak jsou; řekni to řemeslníkovi, ať se rozhodne.';
-
-    /** Místo {@see self::CHOOSE}, když kartu po odpovědi vyřídí dohoda ({@see MovesByAgreement::afterAnswer()}): fakta o výsledku, bez slov o schvalování. */
-    private const string SENDS = ' Domluvené termíny platí, dokud zákazník nový nepotvrdí. Když v tomhle tahu ještě některý termín zapíšeš, nabídneš, přesuneš nebo zrušíš, neodejde nic a návrh počká na řemeslníka.';
+    public const string CHOOSE = ' Termíny zůstávají, jak jsou; řekni to řemeslníkovi, ať se rozhodne.';
 
     /** Nadpis a konec věty karty; mezi nimi je řádek na každý termín i se zněním zprávy. */
     private const string CARD = "Přesun termínů z času, který je teď zabraný:\n%s\nDomluvené termíny platí, dokud zákazník nový nepotvrdí. ".OfferedTimeText::DEADLINE_NOTE.' Můžu to poslat?';
 
     private const string OVER_LIMIT = 'nad počet termínů, které jde navrhnout najednou.';
 
-    public function __construct(private CalendarCollisions $collisions, private MoveOffer $offers, private Proposals $proposals, private MovesByAgreement $agreement, private WaitingMoves $waiting, private RunningOffers $running) {}
+    public function __construct(private CalendarCollisions $collisions, private MoveOffer $offers, private Proposals $proposals, private MovesByAgreement $agreement, private WaitingMoves $waiting, private RunningOffers $running, private MoveResult $results) {}
 
     /**
      * Výsledek zápisu záznamu `$entryId` na čas `$during`: `$text` nástroje, termíny v tom čase a návrh jejich přesunu.
@@ -171,9 +168,8 @@ final readonly class CollidingMoves
             return $recorded->saying($recorded->text.' Přesun kvůli tomuhle zápisu už jsem jednou navrhla, znovu ho nenavrhuju.');
         }
         $this->waiting->withdraw($run, array_filter($waiting, fn (Proposal $card): bool => $card->id !== $raised->id && $card->created_at <= $raised->created_at));
-        $text = $raised->payload['text'] ?? '';
 
-        return $this->pending($run, $recorded->saying($recorded->text.' Přesun už je navržený: '.(is_string($text) ? $text : '')), $raised->id, WaitingMoves::byAgreement($run->turn, [$raised]) === [], $timezone, ' Zákazníkům zatím nic neodešlo.');
+        return $this->results->of($run, $recorded, $raised, WaitingMoves::byAgreement($run->turn, [$raised]) === [], $timezone, repeated: true);
     }
 
     /**
@@ -205,29 +201,9 @@ final readonly class CollidingMoves
         // Obnovený tah mezi čekajícími najde i kartu, kterou založil před pádem: tu nestahuje.
         $this->waiting->withdraw($run, array_filter($older, fn (Proposal $card): bool => $card->id !== $cardId));
 
-        $told = new ToolOutcome(
-            $recorded->text.' Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo'.($older === [] ? '' : '; nahrazuje dřívější návrh').'. '.implode(' ', $rows).self::left($left),
-            actionInvocationId: $recorded->actionInvocationId,
-            proposalId: $cardId,
-        );
+        $card = CompanyContext::run($run->turn->companyId, fn (): Proposal => Proposal::query()->findOrFail($cardId));
 
-        return $this->pending($run, $told, $cardId, $tradesmanDecides, $timezone);
-    }
-
-    /**
-     * Výsledek `$told` s kartou `$cardId`, která teď čeká: buď je rozhodnutí na řemeslníkovi, nebo ji po odpovědi vyřídí
-     * dohoda a Bára už teď ví, komu a jaký čas napíše a kdy to odejde (`$sends` a {@see self::SENDS}).
-     */
-    private function pending(ToolRun $run, ToolOutcome $told, string $cardId, bool $tradesmanDecides, Timezone $timezone, string $sends = ''): ToolOutcome
-    {
-        if ($tradesmanDecides || $this->agreement->touched($run->turn, $run->laterTools) || ! $this->agreement->allows($run, $cardId)) {
-            return $told->saying($told->text.self::CHOOSE)->waitingCard($cardId);
-        }
-        // V noci zprávy čekají na ráno: čas odeslání zná už zápis, stejně jako potom příkaz karty.
-        $at = CompanyContext::run($run->turn->companyId, fn (): ?CarbonImmutable => MoveAppointmentsCommand::messagesAt($run->turn->companyId));
-        $sends .= $at === null ? ' Po téhle odpovědi to zákazníkům podle dohody o termínech napíšu.' : ' Zákazníkům to podle dohody o termínech odejde '.SpokenTime::on($at, $timezone).', teď je mimo dobu, kdy jim píšu.';
-
-        return $told->saying($told->text.$sends.self::SENDS.' '.sprintf(ToolOutcome::CARD_ID, $cardId));
+        return $this->results->of($run, new ToolOutcome($recorded->text, actionInvocationId: $recorded->actionInvocationId, proposalId: $cardId), $card, $tradesmanDecides, $timezone, self::left($left), $older !== []);
     }
 
     /**
@@ -250,10 +226,10 @@ final readonly class CollidingMoves
 
                 continue;
             }
-            [$item, $start, $text] = $offer;
+            [$item, $start] = $offer;
             $items[] = $item;
             $days[] = (string) $timezone->localDate($start);
-            $rows[] = "{$who}: teď {$was}, navrhnu ".SpokenTime::of($start, $timezone).". Napíšu: „{$text}“";
+            $rows[] = WaitingMoves::row($item, $timezone);
         }
 
         return [$items, $rows, $left];

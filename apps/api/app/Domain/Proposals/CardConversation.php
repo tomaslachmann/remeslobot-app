@@ -6,6 +6,7 @@ use App\Domain\Actions\ActorKind;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\ErasesOwnCard;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
 
@@ -114,6 +115,10 @@ final readonly class CardConversation
      * Spustí vyřízení karty tah v rozhovoru řemeslníka? Selhání, když má výsledek příjemce a kartu nevyřídil kolega z cizího rozhovoru (#777); u karty z tahu diktátu nebo hledání příjemce není a zůstává podnět Hlídače. Vstupem je výsledek od systému s důvodem, věta za něj
      * potřeba není (#1828), takže i karta, jejíž odpověď zprávou není, neselže potichu (#1819). Jinak jen karta z jeho
      * rozhovoru s odpovědí řečí; úspěch karty bez místa v rozhovoru zůstává bez tahu (#802, „Stav na kartě, žádná bublina“).
+     * Odpověď dohody jeho odpověď řečí není ({@see Answer::byAgreement()}, #1613 část C): úspěch karty, kterou vyřídila
+     * dohoda, sám tah nespustí. Čeká-li na něj tah, který kartu založil, vezme si ho přes {@see self::awaitedInTurn()};
+     * jinak Bára řekla, co dohoda udělá, už v odpovědi, po které dohoda rozhodla (#1611: druhá odpověď jen opakovala první
+     * a z „Schváleno“ ve výsledku dělala schválení řemeslníkem, které nebylo).
      */
     public function startsTurn(Proposal $proposal): bool
     {
@@ -127,7 +132,7 @@ final readonly class CardConversation
             && (! $proposal->erased() || $this->erasedByOwnCommand($proposal))
             && $type !== null
             && ! $this->byColleague($proposal, $userId)
-            && ($failed || ($type instanceof SpokenAnswerType && $type->spokenAnswer($proposal) !== null));
+            && ($failed || ($type instanceof SpokenAnswerType && ! Answer::byAgreement($proposal->answer ?? []) && $type->spokenAnswer($proposal) !== null));
     }
 
     /** Vyprázdnil kartu výmaz, který sama úspěšně provedla ({@see ErasesOwnCard})? Jméno příkazu v obsahu po výmazu zůstává. */

@@ -172,7 +172,7 @@ final readonly class AnswerCardTool implements TurnTool
         // Odpověď je objekt (brána ověřila schéma); prázdný objekt jsou jeho vlastní slova. Seznam místo objektu není žádná z nabízených.
         $answer = $call->input['answer'] ?? null;
         $choice = is_array($answer) && $answer !== [] ? array_filter($answer, is_string(...), ARRAY_FILTER_USE_KEY) : null;
-        $said = $call->input['said'] ?? null;
+        $said = is_string($call->input['said'] ?? null) ? trim($call->input['said']) : '';
         $card = $this->visibleCard($run, $call->input['proposal_id'] ?? null);
         if ($card === null) {
             return ToolOutcome::error(self::NOT_FOUND);
@@ -186,20 +186,21 @@ final readonly class AnswerCardTool implements TurnTool
         if (! in_array($card->status, ProposalStatus::open(), true)) {
             return ToolOutcome::error(sprintf(self::NOT_WAITING, $this->state($run, $card)));
         }
-        $heard = is_string($said) ? $this->words->heard($run, trim($said)) : null;
-        if (! is_string($said) || $heard === null) {
-            return ToolOutcome::error(self::NOT_HIS_WORDS);
-        }
-        $beyond = $this->reach->refusal($run, $card, $heard['at']);
-        if ($beyond !== null) {
+        $heard = $this->words->heard($run, $said);
+        $beyond = $heard === null ? null : $this->reach->refusal($run, $card, $heard['at']);
+        if ($heard === null || $beyond !== null) {
             // Odmítnutí nese kartu: když se Bára hned po něm jen doptá, je jeho další věta odpověď na ni ({@see CardInReach}).
-            return ToolOutcome::error($beyond)->about($card->id);
+            $refused = $beyond === null ? ToolOutcome::error(self::NOT_HIS_WORDS) : ToolOutcome::error($beyond)->about($card->id);
+
+            // Obě odmítnutí platí jen o slovech tohoto tahu, proto se do paměti nástrojů neuloží: přehrané v dalším tahu by
+            // tvrdilo o nové otázce, že kartu nepředložila, a o nové větě, že ji neřekl (živě #2311 k6: „Ano.“ už nezapsala).
+            return $refused->inAnswer();
         }
 
-        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $heard['messages'], awaitedInTurn: true), $run->idempotencyKey);
+        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, $said, $heard['messages'], awaitedInTurn: true), $run->idempotencyKey);
         if ($result->rejectionCode('') === 'signature_required') {
             // Klíč jednoho volání nejde použít pro jinou akci, ani po odmítnutí: žádost má odvozený.
-            $result = $this->actions->run($run->actor(), new RequestSignature($card->id, trim($said)), $run->idempotencyKey.':signature');
+            $result = $this->actions->run($run->actor(), new RequestSignature($card->id, $said), $run->idempotencyKey.':signature');
 
             // Karta po žádosti dál čeká a Bára o ní právě mluví: zůstává na řadě ({@see CardInReach}, review #2336 kolo 3 S1).
             return $result->ok() ? new ToolOutcome(self::SIGNATURE_REQUESTED, actionInvocationId: $result->invocationId, proposalId: $card->id, presentedCardIds: [$card->id]) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result))->about($card->id);

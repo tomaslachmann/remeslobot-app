@@ -23,7 +23,7 @@ use stdClass;
  * přepsaný koncept, přijetí v portálu), snímek už neplatí. Čeho se týká, říká výsledek sám, bez větvení podle
  * nástroje nebo druhu záznamu: záznamy, kterých se dotkl ({@see ToolOutcome::$touched}), záznamy, jejichž data nese vložená
  * ({@see ToolOutcome::$watched}: zákazník, návštěvy a dohody ve čtení zakázky, zakázky a dohody ve čtení člověka), čekající
- * karta, o které mluví ({@see ToolOutcome::$waitingCardId}), a agregáty, které zapsala jeho akce
+ * karta, o které mluví ({@see ToolOutcome::$waitingCardId}, u odmítnutí nad kartou {@see ToolOutcome::$presentedCardIds}), a agregáty, které zapsala jeho akce
  * ({@see ToolOutcome::$actionInvocationId}, příčina událostí; tak i karta, kterou volání založilo).
  *
  * Verze záznamu je pořadí poslední události v logu (`domain_events.seq`), která jeho stav mění: událost jeho vlastního
@@ -49,7 +49,7 @@ final class SnapshotVersions
      */
     public static function of(ToolOutcome $outcome): array
     {
-        $ids = [...array_map(fn (RecordAddress $address): string => self::aggregate($address)->id, [...$outcome->touched, ...$outcome->watched]), $outcome->waitingCardId];
+        $ids = [...array_map(fn (RecordAddress $address): string => self::aggregate($address)->id, [...$outcome->touched, ...$outcome->watched]), $outcome->waitingCardId, ...$outcome->presentedCardIds];
         if ($outcome->actionInvocationId !== null) {
             $ids = [...$ids, ...DB::table('domain_events')->where('causation_id', $outcome->actionInvocationId)->distinct()->pluck('aggregate_id')->all()];
         }

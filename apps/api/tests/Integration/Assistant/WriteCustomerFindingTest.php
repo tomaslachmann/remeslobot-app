@@ -166,8 +166,10 @@ it('první nález v tahu: zpráva sama neodejde, totéž znění čeká na jeho 
     expect($results)->toHaveCount(1)
         ->and($results[0][1])->toBeFalse()
         ->and($results[0][0])->toStartWith(CustomerCard::PENDING)
-        ->toContain(sprintf(CustomerCard::UNSURE, WCF_TEXT, '„v 7:00“: '.WCF_REASON))->not->toContain('Kontrola ')
+        ->toContain(sprintf(CustomerCard::UNSURE, WCF_TEXT, '„v 7:00“: '.WCF_REASON))
         ->not->toContain(InstructedMessageChannel::NO_ATTEMPTS)
+        // Ani zákaz mluvit o kontrole: model ji pak jmenuje (živé přehrání k6).
+        ->and(mb_strtolower($results[0][0]))->not->toContain('kontrol')
         ->and(wcfChecks($model))->toHaveCount(1)
         ->and(wcfBodies($this->scene))->toBe([])
         ->and($cards)->toHaveCount(1)
@@ -385,7 +387,7 @@ it('údaj, který patří jinému zákazníkovi: karta neříká, že ho nejde o
     expect(WriteCustomerScene::cardText($card))->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle, jen si nejsem jistá tímhle: „5 000 Kč“. Můžu to i tak poslat?')
         ->and(ReplyTurns::results($model)[0][0])->toContain("„5 000 Kč“: {$reason}")
         ->toContain('zní přesně takhle: „Paní Nováková, bude to 5 000 Kč.“ Řemeslník to znění vidí u sebe celé, tak mu ho neopakuj a jiné mu nenavrhuj.')
-        ->toContain('Řekni mu jednou větou a svými slovy, čím si nejsi jistá (hlavně když se ten údaj týká jiného zákazníka)')
+        ->toContain('jednou větou a svými slovy, který údaj nevíš jistě a proč (hlavně když se týká jiného zákazníka)')
         ->not->toContain('nemáš podle čeho ověřit')
         ->and(wcfBodies($this->scene))->toBe([]);
 });

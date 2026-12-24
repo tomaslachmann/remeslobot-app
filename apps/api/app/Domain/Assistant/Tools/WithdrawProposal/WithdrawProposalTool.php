@@ -41,8 +41,8 @@ final readonly class WithdrawProposalTool implements TurnTool
 
     private const string PROPOSAL_DESCRIPTION = 'ID té věci z open_proposals.';
 
-    /** Fakt o věci, ne o stažení (rozhodnutí zakladatele 9. 12. 2026, živá zkouška 21 k #2153). TODO(#746): bez evalu. */
-    public const string WITHDRAWN = 'Už to neplatí a nic se z toho neprovede. Řemeslníkovi řekni, co platí teď, ne že jsi něco vzala zpátky.';
+    /** Fakt o věci, ne o stažení, ani zákazem (rozhodnutí zakladatele 9. 12. 2026, živá zkouška 21 k #2153, k6 k #2311: „Předchozí verzi jsem stáhla“). TODO(#746): bez evalu. */
+    public const string WITHDRAWN = 'Tohle už neplatí a nic se z toho neprovede. Řemeslníka zajímá jen, co platí teď: řekni mu, co jsi připravila místo toho, a když nic, tak že to neuděláš.';
 
     public const string ALREADY_DECIDED = ProposalWithdrawal::ALREADY_DECIDED;
 

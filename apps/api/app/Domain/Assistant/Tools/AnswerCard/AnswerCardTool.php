@@ -193,7 +193,9 @@ final readonly class AnswerCardTool implements TurnTool
         $beyond = $this->reach->refusal($run, $card, $heard['at']);
         if ($beyond !== null) {
             // Odmítnutí nese kartu: když se Bára hned po něm jen doptá, je jeho další věta odpověď na ni ({@see CardInReach}).
-            return ToolOutcome::error($beyond)->about($card->id);
+            // Platí jen o slovech tohoto tahu a na co se Bára po něm ptá, nese její odpověď, proto se do paměti nástrojů neuloží:
+            // přehrané v dalším tahu by o nové otázce tvrdilo, že kartu nepředložila (živě #2311 k6: „Ano.“ už nezapsala).
+            return ToolOutcome::error($beyond)->about($card->id)->inAnswer();
         }
 
         $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, trim($said), $heard['messages'], awaitedInTurn: true), $run->idempotencyKey);

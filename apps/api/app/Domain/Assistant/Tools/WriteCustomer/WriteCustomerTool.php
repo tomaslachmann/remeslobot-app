@@ -111,7 +111,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /** Začátek popisu; věty k režimu dodají moduly psaní ({@see CustomerWriting::brief()}), i co se stane po nálezu kontroly (liší se kanálem, #2311). */
     private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu tvými slovy. '
         .'Smí to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho, připomenout mu, co se čeká od něj, a říct, co uděláš ty (že se zeptáš řemeslníka a ozveš se); to slib za řemeslníka není. '
-        .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. '
+        .'Cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. '
         .'Zprávu napiš celou, i s pozdravem a oslovením (v rozhovoru s řemeslníkem pozdrav jen po delším tichu, viz níž); kód před ni přidá jen představení, a to jen když o něm máš větu v kontextu nebo ve výsledku nástroje (pak se řiď jí). Sama se nepředstavuj. ';
 
     /** Co dál, když kanál z volání nejde ({@see ChannelWish::refusal()}). TODO(#746): text pro model bez evalu. */
@@ -121,7 +121,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     private const string CHANNEL = 'Kanál, kterým zprávu poslat, jen když má jít jinudy než obvykle (kdy, říká popis nástroje). Jinak vynech a zpráva půjde, kudy mu obvykle píšeme. Kudy mu teď zpráva nedojde, tudy neodejde a dostaneš důvod.';
 
     /** Konec popisu: téma zprávy. */
-    private const string TOPIC = 'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
+    private const string TOPIC = 'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; topic musí sedět s celým textem.';
 
     public function __construct(private CustomerOutbox $outbox, private TemplateAreas $areas, private CustomerWritings $writings, private ChannelWish $wish) {}
 
@@ -270,7 +270,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], $found['person_id'], ChannelWish::of($call), $writing);
 
             if ($refusal !== null) {
-                return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
+                return $refusal instanceof ToolOutcome ? $refusal : ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
             }
             $target = $found;
             $approval = $writing->needsApproval($call, $run, $found, $this->topic($call));

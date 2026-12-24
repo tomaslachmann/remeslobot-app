@@ -82,9 +82,9 @@ final readonly class CustomerCard
      * Za výsledkem pro model, když kontrola ve znění něco našla (že čeká na jeho ano, připojí jádro tahu): `%1$s` je přesné
      * znění, které čeká, `%2$s` nálezy kontroly s důvody. Živá zkouška k3: Bára navrhla v odpovědi jiné znění, než čekalo
      * (jeho „Ano.“ pak poslalo to čekající), a řemeslníkovi říkala „Kontrola ji zastavila“; proto znění jako fakt a nic
-     * o kontrole. Živá zkouška k4: celé znění opsala do odpovědi 12 z 20; má ho na kartě, proto ho neopakuje. Důvody mluví jmény podkladů, proto „svými slovy“. TODO(#746): text pro model bez evalu.
+     * o kontrole (živá zkouška k6: i zákaz o ní mluvit ji jmenoval a Bára pak řekla „kontrola zprávy nechce, abych ji poslala“; text mluví jen o její nejistotě). Živá zkouška k4: celé znění opsala do odpovědi 12 z 20; má ho na kartě, proto ho neopakuje. Důvody mluví jmény podkladů, proto „svými slovy“. TODO(#746): text pro model bez evalu.
      */
-    public const string UNSURE = ' Připravená zpráva zní přesně takhle: „%1$s“ Řemeslník to znění vidí u sebe celé, tak mu ho neopakuj a jiné mu nenavrhuj. Nejsi si v ní jistá tímhle: %2$s. Řekni mu jednou větou a svými slovy, čím si nejsi jistá (hlavně když se ten údaj týká jiného zákazníka), a zeptej se, jestli ji máš i tak poslat. O kontrole ani o tom, že zpráva něčím neprošla, mu nic neříkej.';
+    public const string UNSURE = ' Připravená zpráva zní přesně takhle: „%1$s“ Řemeslník to znění vidí u sebe celé, tak mu ho neopakuj a jiné mu nenavrhuj. Sama si v ní nejsi jistá tímhle: %2$s. Je to tvoje nejistota o věci, tak ji tak řekni: jednou větou a svými slovy, který údaj nevíš jistě a proč (hlavně když se týká jiného zákazníka), a zeptej se, jestli zprávu máš i tak poslat.';
 
     /** Znaky, ze kterých samotných místo zprávy není: citaci jen z nich karta neukáže. */
     private const string BLANK = " \t\n\r.,;:!?";

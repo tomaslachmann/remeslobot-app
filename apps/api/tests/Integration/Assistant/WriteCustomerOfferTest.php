@@ -7,6 +7,7 @@ use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
+use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -40,6 +41,8 @@ use Tests\Support\Rules;
  * | „Ano.“ na jinou otázku, zprávu Bára připraví až v tom tahu | „Ano.“ ji neschválí, nic neodejde, čeká |
  * | „Ano, ale napiš tam i…“ | nabídka se vezme zpět, nové znění jde znovu kontrolou; s nálezem samo neodejde a čeká na jeho ano (#2311) |
  * | mezi nabídkou a „Pošli jí to.“ je tah o něčem jiném | nabídka čeká dál, Bára se napřed zeptá (#2336) a pošle ji až jeho další ano |
+ * | další zpráva téže zákaznici, dokud nabídka čeká | neodejde, ale Bára tím nabídku znovu předloží: „Ano.“ hned potom ji pošle napoprvé (živé přehrání k6: třikrát ano a nic) |
+ * | „Ne, napiš jí to jinak.“ | první znění neodejde nikdy, nové čeká a „Ano.“ ho pošle napoprvé |
  * | otázka kontroly | před odpovědí ano/ne má její důvod |
  */
 
@@ -195,12 +198,58 @@ it('nabídka po tahu o něčem jiném čeká dál: na „Pošli jí to.“ se B�
     $between = [wofBodies($this->scene), wofWaiting($this->scene)];
 
     wofLater(3);
-    TradesmanTurns::ask($this->scene, 'Ano.', [wofYes($card, 'Ano.', 'call_again'), Reply::withText('Odesláno.')]);
+    $again = TradesmanTurns::ask($this->scene, 'Ano.', [wofYes($card, 'Ano.', 'call_again'), Reply::withText('Odesláno.')]);
     Turns::drainEvents();
 
     expect(ReplyTurns::results($model)[0])->toBe([CardInReach::notAsked(true), true])
+        // Odmítnutí platilo jen o slovech toho tahu: v dalším, kdy se Bára na nabídku už zeptala, by nebylo pravda (živé přehrání k6).
+        ->and($again->prompts()[0]->system)->toContain(ToolMemoryBlock::HEADER)->not->toContain(CardInReach::NOT_ASKED)
         ->and($between)->toBe([[], [$card]])
         ->and(wofBodies($this->scene))->toBe([WOF_TEXT])
+        ->and(wofWaiting($this->scene))->toBe([]);
+});
+
+it('další zprávu zastaví čekající nabídka a Bára se na ni znovu zeptá: jeho „Ano.“ ji pošle napoprvé (živé přehrání k6)', function () {
+    $card = wofOffered($this->scene);
+
+    // Tenhle tah nabídku nezaložil ani se na ni neptá nástrojem: předloží ji jen odmítnutí další zprávy.
+    wofLater(1);
+    $refused = TradesmanTurns::ask($this->scene, 'A ještě jí napiš, že přijedu ve středu v devět.', [
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => 'Pan Hájek přijede ve středu v devět.'], 'call_wednesday'),
+        Reply::withText('Napřed ta zpráva o fotkách koupelny. Mám ji poslat?'),
+    ]);
+    Turns::drainEvents();
+    expect(ReplyTurns::results($refused)[0][1])->toBeTrue()->and(wofBodies($this->scene))->toBe([]);
+
+    wofLater(2);
+    $model = TradesmanTurns::ask($this->scene, 'Ano.', [wofYes($card, 'Ano.'), Reply::withText('Odesláno.')]);
+    Turns::drainEvents();
+
+    expect(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(wofBodies($this->scene))->toBe([WOF_TEXT])
+        ->and(wofWaiting($this->scene))->toBe([]);
+});
+
+it('nabídku odmítne a Bára připraví nové znění: jeho „Ano.“ pošle napoprvé to nové, odmítnuté nikdy', function () {
+    $card = wofOffered($this->scene);
+
+    wofLater(1);
+    TradesmanTurns::ask($this->scene, 'Ne, takhle ne. Napiš jí i o rozměry a ukaž mi to.', [
+        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'Ne, takhle ne.', 'answer' => ['decision' => 'decline']], id: 'call_no'),
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => WOF_MORE, TradesmanWriting::SHOW_FIRST => true], 'call_more'),
+        wofVerdict(true),
+        Reply::withText('Napsala bych jí o fotky i rozměry. Mám to poslat?'),
+    ]);
+    Turns::drainEvents();
+    [$new] = wofWaiting($this->scene);
+
+    wofLater(2);
+    $model = TradesmanTurns::ask($this->scene, 'Ano.', [wofYes($new, 'Ano.'), Reply::withText('Odesláno.')]);
+    Turns::drainEvents();
+
+    expect($new)->not->toBe($card)
+        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
+        ->and(wofBodies($this->scene))->toBe([WOF_MORE])
         ->and(wofWaiting($this->scene))->toBe([]);
 });
 

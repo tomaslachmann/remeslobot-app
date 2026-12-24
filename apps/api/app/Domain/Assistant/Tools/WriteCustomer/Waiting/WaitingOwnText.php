@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\WriteCustomer\Waiting;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
@@ -30,6 +31,8 @@ use Illuminate\Database\Eloquent\Builder;
  * Zákazník a jeho kontaktní osoba v téže místnosti (#137) jsou dva příjemci: čekající zpráva jednoho druhého nezastaví.
  *
  * Model dostane fakt: co čeká, na co a id, kterým to vyřídí (jeho odpověď, nebo stažení); potom další zpráva projde.
+ * Odmítnutí čekající zprávu řemeslníkovi předkládá ({@see ToolOutcome::about()}): Bára po něm mluví o ní, takže jeho „Ano.“
+ * v další větě patří jí. Živé přehrání #2311 k6: bez toho „Ano.“ odmítla hranice odpovědi větou a řemeslník souhlasil třikrát.
  */
 final readonly class WaitingOwnText
 {
@@ -40,13 +43,15 @@ final readonly class WaitingOwnText
 
     /**
      * Proč zpráva příjemci `$target` neodejde ani se nepřipraví: pojistky a dohoda modulu psaní `$writing`, pak čekající
-     * zpráva; `null`, když smí. Čte ve firmě tahu.
+     * zpráva; `null`, když smí. Čte ve firmě tahu. Pokus odmítnutí nespotřebuje ({@see AttemptFailure::Refusal}).
      *
      * @param  array{room_id: string, person_id: ?string, job_id: ?string}  $target
      */
-    public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
+    public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic): ?ToolOutcome
     {
-        return $writing->refusal($call, $run, $target, $topic) ?? $this->waiting($target['room_id'], $target['person_id']);
+        $refusal = $writing->refusal($call, $run, $target, $topic);
+
+        return $refusal === null ? $this->waiting($target['room_id'], $target['person_id']) : ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
     }
 
     /**
@@ -83,7 +88,7 @@ final readonly class WaitingOwnText
      * Fakt o nejstarší čekající vlastní zprávě příjemci `$personId` v místnosti `$room` (i v místnostech s ní sloučených),
      * u kontaktní osoby i v její vlastní, nebo `null`.
      */
-    private function waiting(string $room, ?string $personId): ?string
+    private function waiting(string $room, ?string $personId): ?ToolOutcome
     {
         $own = $this->thread->contact($room, $personId) === null ? null : RoomCustomer::roomIdOfPerson((string) $personId);
         $card = $this->oldest($room, $personId) ?? ($own === null ? null : $this->oldest($own, $personId));
@@ -93,7 +98,8 @@ final readonly class WaitingOwnText
         /** @var array{command: array{input: array{reply: array{text: string}}}} $payload tvar hlídá {@see OwnTextReply::validate()} */
         $payload = $card->payload;
 
-        return sprintf(self::WAITS, $payload['command']['input']['reply']['text'], WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
+        return ToolOutcome::error(sprintf(self::WAITS, $payload['command']['input']['reply']['text'], WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id)))
+            ->failedAs(AttemptFailure::Refusal)->about($card->id);
     }
 
     /** Nejstarší čekající vlastní zpráva příjemci `$personId` v místnosti `$room`. */

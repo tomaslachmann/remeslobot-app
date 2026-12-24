@@ -1,10 +1,12 @@
 <?php
 
+use App\Domain\Actions\ActionContext;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Openings\PortalOpenings;
 use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpening;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Events\EventLog;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
@@ -105,6 +107,17 @@ it('odkaz na člověka bez zakázky nabídky neukazuje, tak je neotevírá', fun
 
     expect(quoteOpenings($company, $id))->toBe([])
         ->and(CompanyContext::run($company->id, fn () => (new QuoteOpening)->shown(app(PortalLinks::class)->open($token))))->toBe([]);
+});
+
+it('nabídku, kterou mezi vykreslením stránky a zápisem smazal výmaz zákazníka, zápis přeskočí (#1569)', function () {
+    [$company, , $job, $customer] = quoteOpeningScene();
+    $token = app(PortalLinks::class)->issue(Rules::tradesman($company), $job, $customer);
+    $actor = CompanyContext::run($company->id, fn () => app(PortalLinks::class)->actor(app(PortalLinks::class)->open($token)));
+    $deleted = (string) Str::uuid7();
+
+    InsideAction::run($company->id, fn () => (new QuoteOpening)->record(new ActionContext($actor, (string) Str::uuid7(), app(EventLog::class)), $deleted));
+
+    expect(quoteOpenings($company, $deleted))->toBe([]);
 });
 
 it('druh nabídky je v registru vedle dokladu a po otevření ho registr nehlásí jako neotevřený', function () {

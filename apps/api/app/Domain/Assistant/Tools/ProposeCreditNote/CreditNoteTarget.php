@@ -58,7 +58,7 @@ final class CreditNoteTarget
             return $owner;
         }
         $type = app(CreditNoteType::class)->corrects();
-        $issued = JobDocumentChoice::issuedOf($owner, $type);
+        $issued = JobDocumentChoice::reachable($owner, $call, $type);
         if ($issued === []) {
             return ToolOutcome::error(JobDocumentChoice::of($owner)->where('doc_type', $type)->where('state', Document::DRAFT)->exists() ? self::DRAFT : JobDocumentChoice::withHint(self::NO_INVOICE, $owner));
         }

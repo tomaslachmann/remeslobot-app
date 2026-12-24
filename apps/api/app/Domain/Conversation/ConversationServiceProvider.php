@@ -20,6 +20,7 @@ use App\Domain\Conversation\Kinds\AppAction\AppActionKind;
 use App\Domain\Conversation\Kinds\Block\BlockKind;
 use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
+use App\Domain\Conversation\Kinds\Erased\ErasedKind;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention;
 use App\Domain\Conversation\Kinds\FileUser\FileUserKind;
 use App\Domain\Conversation\Kinds\LearnedWeek\LearnedWeekKind;
@@ -53,7 +54,7 @@ final class ConversationServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->tag([TextUserKind::class, FileUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, ProposalOutcomeKind::class, StepRefKind::class, LearnedWeekKind::class, AppActionKind::class], self::KINDS);
+        $this->app->tag([TextUserKind::class, FileUserKind::class, TextAssistantKind::class, BlockKind::class, ProposalRefKind::class, ProposalOutcomeKind::class, StepRefKind::class, LearnedWeekKind::class, AppActionKind::class, ErasedKind::class], self::KINDS);
         EntryKinds::bind($this->app, self::KINDS);
         $this->app->tag([ConversationFileRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         $this->app->tag([ScheduleDayBlock::class, ScheduleWeekBlock::class, ScheduleMonthBlock::class, FreeTimeBlock::class, VisitsBlock::class, LearnedWeekBlock::class, AssistantPairsBlock::class, HandoverProtocolBlock::class, PaperBlock::class], self::BLOCK_TYPES);

@@ -56,7 +56,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
     private const string ALREADY_RECORDED = 'Tahle platba je z téže zprávy už zapsaná a řemeslník o ní zprávu má, nic dalšího se nezapsalo. %s';
 
     /** Zpráva řemeslníkovi u zápisu s povolením oblasti, složená z výsledku akce. */
-    private const string NOTICE = 'Platba %s od %s k dokladu %s je zapsaná bez ptaní (oblast peníze je povolená). %s';
+    private const string NOTICE = 'Platba %s%s k dokladu %s je zapsaná bez ptaní (oblast peníze je povolená). %s';
 
     public function __construct(private RecordPaymentCommand $command) {}
 

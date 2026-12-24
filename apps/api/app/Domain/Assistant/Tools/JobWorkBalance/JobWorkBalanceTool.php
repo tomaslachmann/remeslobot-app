@@ -15,6 +15,9 @@ use App\Domain\Assistant\Tools\SumsMoney;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\CompanyRoles;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
+use App\Domain\Documents\Document;
+use App\Domain\Drawer\Records\OfferedRecords;
 use App\Domain\Jobs\Finances\JobWorkBalance;
 use App\Support\Tenancy\CompanyContext;
 
@@ -24,7 +27,8 @@ use App\Support\Tenancy\CompanyContext;
  * čte i detail zakázky), Bára nic nepřepočítává; částky dostane jen ve tvaru k vyslovení a odpověď jde přes kontrolu
  * částek ({@see SumsMoney}). Výsledek říká použitý základ (u plátce bez DPH, jinak celkem), příznak „nic nevyfakturováno“
  * a neúplnost; věty o tom si Bára formuluje sama. Náklady vidí jen vlastník; zakázku z `job_id` ověřuje
- * {@see JobPerson::knownJobId()}. Jen režim řemeslník, zákazník nástroj nemá.
+ * {@see JobPerson::knownJobId()}. Jen režim řemeslník, zákazník nástroj nemá. U zakázky vymazaného zákazníka s doklady
+ * nic nespočítá (#297, {@see self::ERASED}); detail zakázky v aplikaci čte {@see JobWorkBalance} dál celý.
  */
 final readonly class JobWorkBalanceTool implements Free, SumsMoney
 {
@@ -45,6 +49,12 @@ final readonly class JobWorkBalanceTool implements Free, SumsMoney
         .'Přehled je pro řemeslníka, ne pro daně; daně řeší účetní.';
 
     public const string NOT_OWNER = 'Náklady a peníze zakázky vidí jen vlastník firmy, nic se nespočítalo. Řekni řemeslníkovi, že tohle vidí jen vlastník; neříkej, že nic není.';
+
+    /**
+     * Zakázka vymazaného zákazníka (#297): doklady Bára sama nesčítá, takže zůstatek nespočítá a řekne, kolik dokladů
+     * v něm chybí ({@see OfferedRecords::HIDDEN}); řemeslník má čísla v detailu zakázky. TODO(#746): text pro model bez evalu.
+     */
+    public const string ERASED = 'Zůstatek zakázky se nespočítal, protože by byl bez jejích dokladů; řemeslník ho má v aplikaci v detailu zakázky. ';
 
     private const string SCHEMA = '{"type":"object","properties":{'
         .'"job_id":{"type":"string","description":"ID zakázky z search_records nebo list_records nad druhem jobs."}'
@@ -89,6 +99,11 @@ final readonly class JobWorkBalanceTool implements Free, SumsMoney
             }
             if (! CompanyRoles::ownerActs($run->actor())) {
                 return ToolOutcome::error(self::NOT_OWNER);
+            }
+
+            $hidden = ErasedCustomerDocuments::of(Document::query()->where('job_id', $jobId)->where('state', Document::ISSUED))->count();
+            if ($hidden > 0) {
+                return ToolOutcome::error(self::ERASED.sprintf(OfferedRecords::HIDDEN, $hidden));
             }
 
             try {

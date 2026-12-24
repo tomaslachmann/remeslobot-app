@@ -3,9 +3,11 @@
 namespace App\Domain\Drawer\Records\CreditNotes;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Payment\IssuedPayment;
@@ -16,6 +18,7 @@ use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\KeptFromAssistant;
 use App\Domain\Drawer\Records\OwnerOnly;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -45,9 +48,12 @@ use Illuminate\Support\Arr;
  * věty chybí), základ, daň a celkem, cena za jednotku u položek. Položky jsou z {@see DocumentLines::priced()}, které
  * sdílí s nástroji Báry (#292); detail z nich ukazuje sazbu DPH, cenu celé položky ne.
  *
+ * Dobropis vymazaného zákazníka se Báře nenabízí jako faktura ({@see KeptFromAssistant}, #297).
+ *
+ * @implements KeptFromAssistant<Document>
  * @implements RecordKind<Document>
  */
-final readonly class CreditNotesRecordKind implements CarriesMoney, OwnerOnly, RecordKind
+final readonly class CreditNotesRecordKind implements CarriesMoney, KeptFromAssistant, OwnerOnly, RecordKind
 {
     public const string NAME = 'credit_notes';
 
@@ -71,7 +77,9 @@ final readonly class CreditNotesRecordKind implements CarriesMoney, OwnerOnly, R
 
     public function source(Actor $actor): Builder
     {
-        return Document::query()->where('state', Document::ISSUED)->where('doc_type', CreditNoteType::NAME);
+        $credits = Document::query()->where('state', Document::ISSUED)->where('doc_type', CreditNoteType::NAME);
+
+        return $actor->kind === ActorKind::Assistant ? ErasedCustomerDocuments::unnamed($credits) : $credits;
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
@@ -122,6 +130,11 @@ final readonly class CreditNotesRecordKind implements CarriesMoney, OwnerOnly, R
     public function measures(): array
     {
         return [];
+    }
+
+    public function offered(Builder $records, ?TextQuery $named): Builder
+    {
+        return DocumentFilter::offered($records, $named);
     }
 
     /** Pojistka za {@see OwnerOnly}: kdo není vlastník, nedostane žádný doklad, ani kdyby registr odmítnutí minul. */

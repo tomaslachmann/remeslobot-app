@@ -132,12 +132,18 @@ final readonly class ProposalEntries implements Consumer
         $this->appendOutcome($event, $proposal, $userId, [SystemInput::STARTS_TURN => true]);
     }
 
+    /** ID věty o vyřízení karty `$proposalId` kolegou: záznam odkaz na kartu nenese, najde ho podle něj výmaz člověka (#1569). */
+    public static function colleagueNoticeId(string $proposalId): string
+    {
+        return EntryIds::derived("proposal_colleague_notice:{$proposalId}");
+    }
+
     private function colleagueNotice(StoredEvent $event, Proposal $proposal, SpokenAnswerType $type, string $decider, string $userId): void
     {
         $text = $type->colleagueNotice($proposal, TradesmanProfile::accountName($decider) ?? self::UNNAMED_COLLEAGUE);
 
         if ($text !== null) {
-            $this->append($proposal, Actor::system($event->companyId), new AppendEntry(EntryIds::derived("proposal_colleague_notice:{$proposal->id}"), $userId, TextAssistantKind::NAME, ['text' => $text]));
+            $this->append($proposal, Actor::system($event->companyId), new AppendEntry(self::colleagueNoticeId($proposal->id), $userId, TextAssistantKind::NAME, ['text' => $text]));
         }
     }
 

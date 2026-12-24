@@ -100,6 +100,8 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
         public ?string $ruleSubjectId = null,
         /** Rozhodne o kartě hned dohoda (#1617)? Žádost o podpis pak založí volající, až karta zůstane čekat. */
         public bool $agreementFirst = false,
+        /** Karta, z jejíhož provedení tahle vznikla (`ApprovedCommand::$proposalId`): fakt, že na ni navazuje. */
+        public ?string $followsId = null,
     ) {}
 
     public static function personalInput(): array
@@ -173,6 +175,7 @@ final readonly class RaiseProposal implements Action, ForgettableRecordInput, Fr
             'follow_up_at' => $dueAt,
             'reminded_at' => $prior->reminded_at ?? $remindedAt,
             'supersedes_id' => $prior?->id,
+            'follows_id' => $this->followsId,
             'group_key' => $groupKey,
             'idempotency_key' => $this->idempotencyKey,
             'turn_id' => $this->turnId,

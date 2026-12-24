@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ProposeCreditNote\CreditNoteSending;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -21,6 +22,7 @@ use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -81,6 +83,14 @@ final readonly class ResendDocumentTool implements TurnTool
 
     /** Zákazník kontakt má, ale teď na něj psát nejde (#2035). TODO(#746): změna textu pro model bez evalu. */
     public const string UNREACHABLE = self::NOT_PROPOSED.'zákazník kontakt má, ale teď na něj doklad poslat nejde. Řekni to řemeslníkovi.'.PortalLinkSharing::SAY;
+
+    /**
+     * Zákazník má vymazané údaje (#297): není kam poslat a kontakt k němu zapsat nejde. Kde doklad je, říká jedna věta
+     * pro oba druhy bez větvení: fakturu ukazuje seznam dokladů, dobropis jen vyřízená karta ({@see CreditNoteSending::PDF_AT_CARD}).
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string ERASED = self::NOT_PROPOSED.'zákazník má vymazané osobní údaje, takže mu doklad poslat nejde. Řekni to řemeslníkovi; na kontakt ani jméno se neptej. '
+        .'Fakturu má v aplikaci v dokladech; '.CreditNoteSending::PDF_AT_CARD;
 
     /** Proč karta bez kanálu nevznikla, podle kódu {@see PortalMessages::unsentReason()}; jiný kód je {@see self::NO_CONTACT}. */
     private const array UNSENT = [
@@ -158,6 +168,9 @@ final readonly class ResendDocumentTool implements TurnTool
         // Koncept poslat nejde vůbec: důvod dřív než zákaz kontaktu nebo chybějící kanál.
         if ($document->state !== Document::ISSUED) {
             return ToolOutcome::error(self::NOT_PROPOSED.ResendDocumentCommand::DRAFT.self::HINTS['document_draft']);
+        }
+        if (ErasedCustomerDocuments::includes($document)) {
+            return new ToolOutcome(self::ERASED);
         }
         $recipient = PortalMessageRecipient::ofDocument($document);
         if (RoomCustomer::personRefused($recipient->personId)) {

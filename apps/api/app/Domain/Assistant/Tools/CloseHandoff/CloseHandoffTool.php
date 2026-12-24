@@ -171,7 +171,8 @@ final readonly class CloseHandoffTool implements TurnTool
             return ToolOutcome::fromAction($result, $this->closed($run, $id, $tell, $obstacle));
         }
 
-        return ToolOutcome::fromAction($result, $result->rejectionCode('') === 'not_closable_in_conversation' ? self::NOT_CLOSABLE : $this->notWaiting($run, $id));
+        // Karta, kterou takhle zavřít nejde, čeká dál: tah s ní jednal a jeho další věta na ni smí odpovědět ({@see ToolOutcome::about()}).
+        return $result->rejectionCode('') === 'not_closable_in_conversation' ? ToolOutcome::fromAction($result, self::NOT_CLOSABLE)->about($id) : ToolOutcome::fromAction($result, $this->notWaiting($run, $id));
     }
 
     /** Proč věc nečeká: nahradil ji tah zákazníka (odpověď patří na kartu nástupce), nebo je vyřízená. */

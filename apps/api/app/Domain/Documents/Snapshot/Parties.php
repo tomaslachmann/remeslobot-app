@@ -6,6 +6,7 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\BusinessRegister\BusinessAddress;
 use App\Domain\Company\Company;
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\People\Billing\BillingDetails;
 use App\Domain\People\Person;
@@ -49,11 +50,20 @@ final class Parties
      * má v okamžiku vystavení. Jméno odběratele je fakturační název (obchodní firma, na kterou si zákazník nechá
      * fakturovat); bez něj jméno člověka (`display_name`), které u OSVČ i u firmy jako člověka sedí.
      *
+     * Oprava dokladu vymazaného zákazníka (dobropis, #297) má odběratele ze zapečetěného snímku opravovaného dokladu:
+     * ten je neměnný a na opravě musí být týž, kdežto člověk už údaje nemá a nic se mu nevrací.
+     *
      * @return array{person_id: string, name: string|null, ico: string|null, dic: string|null, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}}
      */
     public static function buyer(Document $document): array
     {
-        return self::person(AggregateLookup::find(Person::class, DocumentCustomer::of($document)));
+        if ($document->original_document_id === null || ! ErasedCustomerDocuments::includes($document)) {
+            return self::person(AggregateLookup::find(Person::class, DocumentCustomer::of($document)));
+        }
+        /** @var array{person_id: string, name: string|null, ico: string|null, dic: string|null, address: array{street: string|null, building_number: string|null, city: string|null, postal_code: string|null, country: string|null}} $sealed snímek téže metody z vystavení opravovaného dokladu */
+        $sealed = AggregateLookup::find(Document::class, $document->original_document_id)->buyer_snapshot;
+
+        return $sealed;
     }
 
     /**

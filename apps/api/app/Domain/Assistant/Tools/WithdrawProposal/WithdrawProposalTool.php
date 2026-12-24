@@ -110,12 +110,12 @@ final readonly class WithdrawProposalTool implements TurnTool
             return ToolOutcome::error(self::NOT_FOUND);
         }
         if (! CompanyContext::run($run->turn->companyId, fn (): bool => $this->cards->raisedInConversationOf($card, $run->actor()->id))) {
-            return ToolOutcome::error(self::NOT_YOURS);
+            return ToolOutcome::error(self::NOT_YOURS)->about($card->id);
         }
 
         $result = $this->withdrawal->withdraw($run, $card);
 
-        return ToolOutcome::fromAction($result, $result->ok() ? self::WITHDRAWN : $this->withdrawal->refused($result));
+        return ToolOutcome::fromAction($result, $result->ok() ? self::WITHDRAWN : $this->withdrawal->refused($result))->about($card->id);
     }
 
     /** Karta, kterou řemeslník tahu ve své firmě vidí; rozhodnutá taky, ať se Bára dozví, jak to dopadlo. */

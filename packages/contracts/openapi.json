@@ -5462,7 +5462,7 @@
         "/companies/{company}/papers/{paper}/files/{format}": {
             "get": {
                 "operationId": "companies.papers.files.show",
-                "description": "\u010cte ho u\u017eivatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.<format>`. Word (`docx`)\nvznik\u00e1, a\u017e kdy\u017e o n\u011bj n\u011bkdo po\u017e\u00e1d\u00e1 (`PUT` na stejnou adresu). Ne\u017e je hotov\u00fd, vrac\u00ed 404 stejn\u011b jako dokument, kter\u00fd\nve firm\u011b nikdy nebyl, a nezn\u00e1m\u00fd form\u00e1t. Kdy\u017e se ho nepoda\u0159ilo vytvo\u0159it ani po v\u0161ech pokusech, je to odm\u00edtnut\u00ed\n`paper_docx_failed` s v\u011btou pro \u0159emesln\u00edka; u zahozen\u00e9ho nebo smazan\u00e9ho dokumentu `paper_gone`.",
+                "description": "\u010cte ho u\u017eivatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.<format>`. Word (`docx`)\nvznik\u00e1, a\u017e kdy\u017e o n\u011bj n\u011bkdo po\u017e\u00e1d\u00e1 (`PUT` na stejnou adresu). Ne\u017e je hotov\u00fd, vrac\u00ed 404 stejn\u011b jako dokument, kter\u00fd\nve firm\u011b nikdy nebyl, a nezn\u00e1m\u00fd form\u00e1t; PDF m\u00e1 vlastn\u00ed adresu a tady je nezn\u00e1m\u00e9. Kdy\u017e se ho nepoda\u0159ilo vytvo\u0159it ani po v\u0161ech pokusech, je to odm\u00edtnut\u00ed\n`paper_docx_failed` s v\u011btou pro \u0159emesln\u00edka; u zahozen\u00e9ho nebo smazan\u00e9ho dokumentu `paper_gone`.",
                 "summary": "Soubor dokumentu ve form\u00e1tu `format` (#2287): ulo\u017een\u00fd soubor posledn\u00ed verze",
                 "tags": [
                     "PaperFile"
@@ -5542,7 +5542,7 @@
             },
             "put": {
                 "operationId": "companies.papers.files.order",
-                "description": "Soubor posledn\u00ed verze se p\u0159iprav\u00ed na pozad\u00ed, st\u00e1hne ho `GET` na stejn\u00e9 adrese. Opakovan\u00e1 \u017e\u00e1dost nic nezdvoj\u00ed:\nhotov\u00fd soubor ani b\u011b\u017e\u00edc\u00ed p\u0159\u00edpravu nepust\u00ed znovu, ne\u00fasp\u011b\u0161nou ano. Nezn\u00e1m\u00fd dokument i form\u00e1t je 404, zahozen\u00fd nebo\nsmazan\u00fd dokument odm\u00edtnut\u00ed `paper_gone`.",
+                "description": "Soubor posledn\u00ed verze se p\u0159iprav\u00ed na pozad\u00ed, st\u00e1hne ho `GET` na stejn\u00e9 adrese. Opakovan\u00e1 \u017e\u00e1dost nic nezdvoj\u00ed:\nhotov\u00fd soubor ani b\u011b\u017e\u00edc\u00ed p\u0159\u00edpravu nepust\u00ed znovu, ne\u00fasp\u011b\u0161nou ano. Nezn\u00e1m\u00fd dokument i form\u00e1t je 404 (i PDF,\nto vznik\u00e1 samo), zahozen\u00fd nebo smazan\u00fd dokument odm\u00edtnut\u00ed `paper_gone`.",
                 "summary": "Vy\u017e\u00e1d\u00e1 soubor dokumentu ve form\u00e1tu `format` (#2287)",
                 "tags": [
                     "PaperFile"

@@ -1644,15 +1644,15 @@ export interface paths {
          * Soubor dokumentu ve formátu `format` (#2287): uložený soubor poslední verze
          * @description Čte ho uživatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.<format>`. Word (`docx`)
          *     vzniká, až když o něj někdo požádá (`PUT` na stejnou adresu). Než je hotový, vrací 404 stejně jako dokument, který
-         *     ve firmě nikdy nebyl, a neznámý formát. Když se ho nepodařilo vytvořit ani po všech pokusech, je to odmítnutí
+         *     ve firmě nikdy nebyl, a neznámý formát; PDF má vlastní adresu a tady je neznámé. Když se ho nepodařilo vytvořit ani po všech pokusech, je to odmítnutí
          *     `paper_docx_failed` s větou pro řemeslníka; u zahozeného nebo smazaného dokumentu `paper_gone`.
          */
         get: operations["companies.papers.files.show"];
         /**
          * Vyžádá soubor dokumentu ve formátu `format` (#2287)
          * @description Soubor poslední verze se připraví na pozadí, stáhne ho `GET` na stejné adrese. Opakovaná žádost nic nezdvojí:
-         *     hotový soubor ani běžící přípravu nepustí znovu, neúspěšnou ano. Neznámý dokument i formát je 404, zahozený nebo
-         *     smazaný dokument odmítnutí `paper_gone`.
+         *     hotový soubor ani běžící přípravu nepustí znovu, neúspěšnou ano. Neznámý dokument i formát je 404 (i PDF,
+         *     to vzniká samo), zahozený nebo smazaný dokument odmítnutí `paper_gone`.
          */
         put: operations["companies.papers.files.order"];
         post?: never;

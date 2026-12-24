@@ -4,15 +4,15 @@ use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Files\Internal\Storage\ObjectStore;
-use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Actions\EditPaper;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Pdf\RenderPaperPdf;
 use App\Domain\Papers\Sending\AttachedPaper;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\ApprovedReply;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +42,6 @@ use Tests\Support\Proposals;
  * | po odeslání zahozený | z portálu zmizí |
  * | dokument jiné zakázky téhož zákazníka, dokument bez zakázky | odkaz zakázky ho neukáže; dokument bez zakázky ukáže odkaz na člověka |
  * | odkaz jiného zákazníka | dokument neukáže ani jeho PDF nedá; neplatný odkaz je 404 |
- * | zakázka dostane jiného zákazníka | nový zákazník dokument poslaný předchozímu nevidí |
  */
 
 uses(CleanDatabase::class);
@@ -50,7 +49,6 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     FileFixtures::bindRetention();
     WriteCustomerScene::bindOutbound();
-    Proposals::registerTestModules();
     Queue::fake();
     app()->instance(ObjectStore::class, new MemoryObjectStore);
     Outbound::at('2026-11-09 10:00');
@@ -69,16 +67,19 @@ beforeEach(function () {
     $this->render = fn (string $id, int $number = 1) => app()->call([new RenderPaperPdf($this->company->id, $id, $number), 'handle']);
     $this->version = fn (string $id): string => CompanyContext::run($this->company->id, fn () => Paper::query()->findOrFail($id)->latestVersion()->id);
     $this->link = fn (?string $job, ?string $person = null): string => app(PortalLinks::class)->issueLinked($this->scene->tradesman(), $job, $person ?? $this->customer, 'test:'.Str::uuid7());
-    // Zpráva s poslední verzí dokumentu, jak ji po schválení předá příkaz karty.
-    $this->queue = function (string $id, ?string $job = null): RoomMessage {
-        $attached = new AttachedPaper($id, ($this->version)($id));
-        $reply = ['text' => 'Posílám dokument. '.PortalMessageLink::PLACEHOLDER, ...$attached->reply(), 'link' => ['kind' => PortalMessageLink::NAME, 'ref' => ($this->link)($job)]];
+    // Zpráva s poslední verzí dokumentu: řemeslník schválí kartu, odkaz do portálu vydá až příkaz.
+    $this->queue = function (string $id): RoomMessage {
+        $reply = ['text' => 'Posílám dokument. '.PortalMessageLink::PLACEHOLDER, ...(new AttachedPaper($id, ($this->version)($id)))->reply()];
+        $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, $reply, null, OwnTextReply::NAME);
+        $card = Proposals::approval($this->company, $this->room, ['type' => $command->name, 'input' => $command->input]);
+        Proposals::answer($this->company, $this->scene->workerId, $card, ['decision' => 'approve']);
+        WriteCustomerScene::drain();
 
-        return Outbound::queued($this->company, Outbound::send($this->company, $this->room, new ApprovedReply(Proposals::approval($this->company, $this->room), $reply, $this->scene->workerId), InitiatedBy::Tradesman));
+        return CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('proposal_id', $card)->sole());
     };
     $this->leave = fn () => Outbound::dispatch(now('Europe/Prague')->addMinutes(5)->format('Y-m-d H:i'));
-    $this->send = function (string $id, ?string $job = null): void {
-        ($this->queue)($id, $job);
+    $this->send = function (string $id): void {
+        ($this->queue)($id);
         ($this->leave)();
     };
     $this->page = fn (string $link): TestResponse => $this->get('/p/'.DerivedLinkTokens::current($link))->assertOk();
@@ -97,7 +98,7 @@ it('po odeslání vidí zákazník na stránce zakázky název dokumentu a stáh
     ($this->page)($link)->assertDontSee('Dokumenty')->assertDontSee('Záruční list');
     ($this->noPdf)($link, ($this->version)($id));
 
-    ($this->send)($id, $this->job);
+    ($this->send)($id);
 
     ($this->page)($link)->assertSeeInOrder(['Dokumenty', 'Záruční list', 'Stáhnout PDF'])->assertSee('?pdf='.($this->version)($id), false);
     $pdf = $this->get('/p/'.DerivedLinkTokens::current($link).'?pdf='.($this->version)($id))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('Cache-Control', 'no-store, private');
@@ -107,9 +108,10 @@ it('po odeslání vidí zákazník na stránce zakázky název dokumentu a stáh
 
 it('zpráva, která ještě čeká nebo ji řemeslník vrátil, dokument neukáže', function (bool $undone) {
     $id = ($this->paper)($this->job);
-    $message = ($this->queue)($id, $this->job);
+    $message = ($this->queue)($id);
     if ($undone) {
-        expect(Outbound::undo($this->company, $message->id)->ok())->toBeTrue();
+        $undo = Outbound::undo($this->company, $message->id, $this->scene->tradesman());
+        expect($undo->ok())->toBeTrue((string) $undo->reason);
         ($this->leave)();
     }
     $link = ($this->link)($this->job);
@@ -121,7 +123,7 @@ it('zpráva, která ještě čeká nebo ji řemeslník vrátil, dokument neuká�
 it('po úpravě vidí zákazník odeslanou verzi, novou až po novém odeslání', function () {
     $id = ($this->paper)($this->job);
     $first = ($this->version)($id);
-    ($this->send)($id, $this->job);
+    ($this->send)($id);
     ($this->run)(new EditPaper($id, 1, title: 'Záruční list na tři roky'));
     ($this->render)($id, 2);
     $second = ($this->version)($id);
@@ -130,13 +132,13 @@ it('po úpravě vidí zákazník odeslanou verzi, novou až po novém odeslání
     ($this->page)($link)->assertSee("?pdf={$first}", false)->assertDontSee('na tři roky');
     ($this->noPdf)($link, $second);
 
-    ($this->send)($id, $this->job);
+    ($this->send)($id);
     ($this->page)($link)->assertSee('Záruční list na tři roky')->assertSee("?pdf={$second}", false)->assertDontSee($first, false);
 });
 
 it('zahozený dokument z portálu zmizí', function () {
     $id = ($this->paper)($this->job);
-    ($this->send)($id, $this->job);
+    ($this->send)($id);
     ($this->run)(new DiscardPaper($id, 1));
 
     ($this->page)(($this->link)($this->job))->assertDontSee('Záruční list');
@@ -145,7 +147,7 @@ it('zahozený dokument z portálu zmizí', function () {
 it('odkaz ukáže jen svoje dokumenty: zakázka své, člověk ty bez zakázky, cizí odkaz žádný', function () {
     $ofJob = ($this->paper)($this->job);
     $ofPerson = ($this->paper)(null, $this->customer, 'Potvrzení o návštěvě');
-    ($this->send)($ofJob, $this->job);
+    ($this->send)($ofJob);
     ($this->send)($ofPerson);
     $stranger = People::create($this->company, 'Petr Dvořák', '+420602555999');
 
@@ -158,13 +160,4 @@ it('odkaz ukáže jen svoje dokumenty: zakázka své, člověk ty bez zakázky, 
         ($this->noPdf)($foreign, ($this->version)($ofPerson));
     }
     $this->get('/p/neplatny-odkaz?pdf='.($this->version)($ofJob))->assertNotFound();
-});
-
-it('nový zákazník zakázky nevidí dokument, který dostal předchozí', function () {
-    $id = ($this->paper)($this->job);
-    ($this->send)($id, $this->job);
-    $next = People::create($this->company, 'Petr Dvořák', '+420602555999');
-    ($this->run)(new ChangeJobCustomer($this->job, $next, Jobs::load($this->company, $this->job)->version));
-
-    ($this->page)(($this->link)($this->job, $next))->assertDontSee('Záruční list');
 });

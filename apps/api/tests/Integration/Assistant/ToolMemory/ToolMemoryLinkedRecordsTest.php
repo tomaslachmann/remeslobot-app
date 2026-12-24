@@ -5,19 +5,27 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
+use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Documents\Actions\AssignDocumentToJob;
+use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Actions\ReversePayment;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
+use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\Actions\RenameJob;
+use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Rules\Actions\EndRule;
 use Tests\Support\Actions\IssueDocumentContent;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TimeTravel;
@@ -28,7 +36,10 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Jobs;
 use Tests\Support\Memories;
+use Tests\Support\People;
+use Tests\Support\PriceList;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rules;
 
@@ -51,6 +62,12 @@ use Tests\Support\Rules;
  * | výpis dohod, hledání dohod (řádek je verze dohody) | konec dohody (událost dohody) | dřívější stav |
  * | čtení zakázky s konceptem faktury | úprava položek, vystavení nebo smazání konceptu | dřívější stav |
  * | čtení zakázky bez konceptu | vznikne koncept faktury zakázky | dřívější stav |
+ * | čtení zakázky bez konceptu | přiřadí se k ní koncept faktury vedený na zákazníka | dřívější stav |
+ * | čtení zakázky s konceptem (navázaná událost je novější než vlastní) | přejmenování zakázky (vlastní událost) | dřívější stav |
+ * | čtení zakázky, `get_person_contact` (nesou dohodu jen pro zákazníka) | konec té dohody | dřívější stav |
+ * | čtení zakázky | konec dohody jiného zákazníka | beze značky |
+ * | výsledek `propose_invoice` („je už vyfakturováno…“) s čekající kartou | dobropis nebo další faktura zakázky | dřívější stav |
+ * | výsledek `propose_invoice` | nic | beze značky |
  */
 
 uses(CleanDatabase::class);
@@ -155,16 +172,22 @@ it('platba na jinou fakturu: výpis s oběma fakturami zastará, čtení té prv
         ->and(ToolMemories::remembered($model->prompts()[0], GetRecordTool::NAME)['result'])->toBe($read);
 });
 
-it('výsledek record_payment se zůstatkem dokladu zastará další platbou téhož dokladu', function () {
+it('výsledek record_payment se zůstatkem dokladu zastará další platbou, stornem dřívější platby i dobropisem téhož dokladu', function (string $change) {
     GrantedAreas::install(true, onlyType: RecordManualPayment::class);
     $invoice = linkedInvoice($this);
+    $earlier = linkedPayment($this, $invoice, 10000);
     $recorded = linkedRead($this, RecordPaymentTool::NAME, ['document_number' => null, 'amount' => 1000, 'another_instalment' => false, 'job_id' => $this->job]);
 
-    linkedPayment($this, $invoice, 50000);
+    $changed = match ($change) {
+        'platba' => linkedPayment($this, $invoice, 50000) !== '',
+        'storno' => CompanyActions::run($this->company, new ReversePayment($earlier), actor: $this->scene->tradesman())->ok(),
+        'dobropis' => CompanyActions::run($this->company, new IssueDocumentContent(DocumentDrafts::create($this->company, CreditNoteType::NAME, $this->job, $invoice), lumpSum: 50000))->ok(),
+    };
 
-    expect($recorded)->toContain('Na dokladu zbývá zaplatit 1 375 Kč.')
+    expect($changed)->toBeTrue()
+        ->and($recorded)->toContain('Na dokladu zbývá zaplatit 1 275 Kč.')
         ->and(linkedRemembered($this, RecordPaymentTool::NAME))->toStartWith(ToolMemoryBlock::STALE);
-});
+})->with(['platba', 'storno', 'dobropis']);
 
 it('výsledek record_payment bez další změny dokladu zůstane beze značky', function () {
     GrantedAreas::install(true, onlyType: RecordManualPayment::class);
@@ -230,4 +253,83 @@ it('čtení zakázky bez konceptu zastará, když koncept faktury zakázky vznik
 
     expect($read)->toContain($this->job)->not->toContain('"invoice_draft"')
         ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
+});
+
+it('čtení zakázky s konceptem zastará i jejím přejmenováním: vlastní událost novější než navázaná rozhoduje', function () {
+    DocumentDrafts::create($this->company, job: $this->job);
+    $read = linkedRead($this, GetRecordTool::NAME, ['address' => JobsRecordKind::NAME.'/'.$this->job]);
+
+    expect(CompanyActions::run($this->company, new RenameJob($this->job, 'Koupelna po přejmenování', Jobs::load($this->company, $this->job)->version), actor: $this->scene->tradesman())->ok())->toBeTrue();
+
+    expect($read)->toContain('"invoice_draft"')
+        ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
+});
+
+it('čtení zakázky bez konceptu zastará, když se k ní přiřadí koncept faktury vedený na zákazníka', function () {
+    DocumentDrafts::withDocumentDetails($this->company);
+    $created = CompanyActions::run($this->company, CreateDocumentDraft::forPerson(Jobs::load($this->company, $this->job)->customer_person_id, InvoiceType::NAME));
+    $read = linkedRead($this, GetRecordTool::NAME, ['address' => JobsRecordKind::NAME.'/'.$this->job]);
+
+    $assigned = CompanyActions::run($this->company, new AssignDocumentToJob(CompanyActions::string($created->data['document_id'] ?? null, 'Koncept na člověka nevznikl.'), $this->job));
+
+    expect($assigned->ok())->toBeTrue((string) $assigned->reason)
+        ->and($read)->toContain($this->job)->not->toContain('"invoice_draft"')
+        ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
+});
+
+it('čtení zakázky i kontakt člověka zastarají koncem dohody, kterou nesou vloženou', function (string $tool) {
+    $customer = Jobs::load($this->company, $this->job)->customer_person_id;
+    BlindFake::knows($customer, 'zákazník zakázky z přípravy testu');
+    $version = Rules::id(Rules::agree($this->company, 'free', 'person', $customer, 'Panu Novákovi účtuji 650 Kč na hodinu.'));
+    $read = linkedRead($this, $tool, $tool === GetRecordTool::NAME ? ['address' => JobsRecordKind::NAME.'/'.$this->job] : ['name' => 'Jan Novák', 'person_id' => $customer]);
+
+    expect(CompanyActions::run($this->company, new EndRule($version), actor: Rules::tradesman($this->company))->ok())->toBeTrue();
+
+    expect($read)->toContain('650 Kč')->toContain(AgreementsRecordKind::NAME.'/'.$version)
+        ->and(linkedRemembered($this, $tool))->toBe(ToolMemoryBlock::STALE.$read);
+})->with([GetRecordTool::NAME, PersonContactTool::NAME]);
+
+it('čtení zakázky nezastará koncem dohody jiného zákazníka', function () {
+    $other = People::create($this->company, 'Petr Svoboda', '777299001');
+    $version = Rules::id(Rules::agree($this->company, 'free', 'person', $other, 'Panu Svobodovi účtuji 700 Kč na hodinu.'));
+    $read = linkedRead($this, GetRecordTool::NAME, ['address' => JobsRecordKind::NAME.'/'.$this->job]);
+
+    expect(CompanyActions::run($this->company, new EndRule($version), actor: Rules::tradesman($this->company))->ok())->toBeTrue();
+
+    expect($read)->toContain($this->job)->not->toContain('700 Kč')
+        ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe($read);
+});
+
+/** Bára navrhne další fakturu zakázky, která už jednu vystavenou má; vrátí první fakturu a výsledek `propose_invoice` z paměti. */
+function linkedProposal(mixed $test): array
+{
+    // Příkazy karet si ověřovač podpisů berou při prvním použití registru: falešný napřed, registr znovu.
+    PriceList::acceptSignatures();
+    app()->forgetInstance(DeferredCommands::class);
+    $invoice = linkedInvoice($test);
+    CompanyActions::run($test->company, new RunStatement("update companies set registry_entry = 'Zapsáno v živnostenském rejstříku.' where id = ?", [$test->company->id]));
+    $line = ['name' => 'Práce', 'quantity' => '1', 'unit' => 'lump_sum', 'unit_price' => 12000, 'price_list_item_id' => null, 'vat_code' => null];
+
+    return [$invoice, linkedRead($test, ProposeInvoiceTool::NAME, ['invoice_id' => null, 'version' => null, 'job_id' => $test->job, 'name' => null, 'person_id' => null, 'quote_id' => null,
+        'without_job' => false, 'lines' => [$line], 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null])];
+}
+
+it('výsledek propose_invoice s větou o vyfakturovaném zastará dobropisem i další fakturou zakázky', function (string $change) {
+    [$invoice, $proposed] = linkedProposal($this);
+
+    $changed = match ($change) {
+        'dobropis' => CompanyActions::run($this->company, new IssueDocumentContent(DocumentDrafts::create($this->company, CreditNoteType::NAME, $this->job, $invoice), lumpSum: 50000))->ok(),
+        'další faktura' => CompanyActions::run($this->company, new IssueDocumentContent(DocumentDrafts::create($this->company, job: $this->job), lumpSum: 100000))->ok(),
+    };
+
+    expect($changed)->toBeTrue()
+        ->and($proposed)->toContain('je už vyfakturováno')
+        ->and(linkedRemembered($this, ProposeInvoiceTool::NAME))->toStartWith(ToolMemoryBlock::STALE);
+})->with(['dobropis', 'další faktura']);
+
+it('výsledek propose_invoice beze změny zakázky zůstane beze značky', function () {
+    [, $proposed] = linkedProposal($this);
+
+    expect($proposed)->toContain('je už vyfakturováno')
+        ->and(linkedRemembered($this, ProposeInvoiceTool::NAME))->not->toStartWith(ToolMemoryBlock::STALE);
 });

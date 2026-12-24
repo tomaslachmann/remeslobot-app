@@ -149,6 +149,8 @@ final readonly class ToolOutcome
          * ({@see ToolMemory}) se neuloží, co z něj odešlo, nese záznam odpovědi v historii, stejně jako u nástroje na odpověď režimu.
          */
         public bool $partOfAnswer = false,
+        /** @var list<RecordAddress> další záznamy, jejichž data výsledek nese ({@see watching()}); paměť se k nim nevybavuje */
+        public array $watched = [],
     ) {}
 
     public static function error(string $text): self
@@ -172,6 +174,24 @@ final readonly class ToolOutcome
     public function touching(RecordAddress ...$addresses): self
     {
         return $this->isError ? $this : $this->copy(touched: array_values($addresses));
+    }
+
+    /**
+     * Totéž s tím, že výsledek nese i data záznamů, jejichž adresy stojí v `$data` pod klíčem `address` (zákazník, návštěvy
+     * a dohody ve čtení zakázky, #1717): jejich změna snímek v paměti nástrojů zastará stejně jako změna dotčených. Text
+     * pod tím klíčem, který adresou záznamu není, se přeskočí.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public function watching(array $data): self
+    {
+        $found = [];
+        array_walk_recursive($data, function (mixed $value, int|string $key) use (&$found): void {
+            $parts = $key === 'address' && is_string($value) ? explode('/', trim($value)) : [];
+            $found = count($parts) === 2 && RecordAddress::idOf(implode('/', $parts)) !== null ? [...$found, new RecordAddress($parts[0], $parts[1])] : $found;
+        });
+
+        return $this->isError ? $this : $this->copy(watched: $found);
     }
 
     /** Totéž s tím, že se výsledek v paměti nástrojů nepřehraje, jen vstup volání se značkou ({@see $replaysInputOnly}). */
@@ -242,8 +262,9 @@ final readonly class ToolOutcome
      * Odložené oznámení zůstane, jen `$keepsPendingNotice = false` ho odebere ({@see notified()}).
      *
      * @param  list<RecordAddress>|null  $touched
+     * @param  list<RecordAddress>|null  $watched
      */
-    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null, bool $partOfAnswer = false): self
+    private function copy(?string $text = null, ?string $reachedTradesman = null, ?array $touched = null, ?string $proposalId = null, bool $keepsPendingNotice = true, bool $replaysInputOnly = false, ?string $waitingCardId = null, ?AttemptFailure $failure = null, bool $partOfAnswer = false, ?array $watched = null): self
     {
         return new self(
             text: $text ?? $this->text,
@@ -272,6 +293,7 @@ final readonly class ToolOutcome
             replyOrigin: $this->replyOrigin,
             replyNotSent: $this->replyNotSent,
             partOfAnswer: $partOfAnswer || $this->partOfAnswer,
+            watched: $watched ?? $this->watched,
         );
     }
 }

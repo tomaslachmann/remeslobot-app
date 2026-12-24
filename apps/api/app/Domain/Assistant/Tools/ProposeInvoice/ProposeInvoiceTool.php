@@ -30,6 +30,8 @@ use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Drafts\Sources\KeptSources;
 use App\Domain\Documents\Issuance\PaymentTerms;
 use App\Domain\Documents\Totals\PaymentMethod;
+use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
@@ -234,7 +236,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         }
 
         // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
-        return $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): string {
+        $told = $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): string {
             $text = $outcome->text.InvoiceJob::aside($draft).$said.(InvoiceCards::answered($outcome) ? '' : $changed);
             if ($draft->refresh()->state !== Document::DRAFT) {
                 return $text;
@@ -244,6 +246,9 @@ final readonly class ProposeInvoiceTool implements TurnTool
 
             return $text.UnbilledReceiptItems::said($draft, $before, $room).$facts;
         }));
+
+        // Věta o vyfakturovaném je stav zakázky: její další faktura nebo dobropis výsledek v paměti nástrojů zastará (#1717).
+        return is_string($draft->job_id) ? $told->touching(...$told->touched, ...[new RecordAddress(JobsRecordKind::NAME, $draft->job_id)]) : $told;
     }
 
     /** Nově založený koncept faktury zakázky, nebo člověka bez zakázky (klíč z volání, takže obnovený tah nezaloží druhý). */

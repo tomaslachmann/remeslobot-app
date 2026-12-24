@@ -40,6 +40,8 @@ use Tests\Support\People;
  * | na vymazaném člověku, u jeho zakázky | nevypíše, nenajde názvem ani zakázkou, nepřečte podle adresy; výsledek řekne, že chybí | všechno |
  * | napsaný pro vymazaného, zakázka pak přešla na jiného | totéž | všechno |
  * | napsaný pro něj, po přesunu zakázky přepsaný pro jiného zákazníka | vidí | vidí |
+ * | napsaný pro jiného, jeho zakázka pak přešla na vymazaného | nevidí | vidí |
+ * | na vymazaném člověku, i když poslední verze jmenuje jiného (stav nastaven přímo v databázi) | nevidí | vidí |
  * | jiného zákazníka | vidí | vidí |
  *
  * | Volání Báry s ID z dřívějška | Výsledek |
@@ -126,6 +128,22 @@ it('u zakázky, která přešla na jiného zákazníka, rozhoduje, pro koho je p
 
     expect(($this->ids)(($this->list)($this->bara)))->toBe([$rewritten])
         ->and(($this->ids)(($this->list)($this->asApp)))->toBe([$rewritten, $theirs]);
+});
+
+it('dokument vymazaného je i ten, který mu patří jen zakázkou nebo jen vazbou na člověka', function () {
+    $job = Jobs::create($this->company, $this->dvorak, 'Plot');
+    $byJob = ($this->paper)('Smlouva o plotu', $job);
+    $byPerson = ($this->paper)('Potvrzení', null, $this->dvorak);
+    $other = ($this->paper)('Záruční list', null, $this->dvorak);
+    ($this->run)(new ChangeJobCustomer($job, $this->novak, Jobs::load($this->company, $job)->version));
+    // Obě verze jmenují Dvořáka; vazbu na člověka přepíše přímý příkaz SQL.
+    CompanyActions::run($this->company, new RunStatement('update papers set person_id = ? where id = ?', [$this->novak, $byPerson]));
+    array_map($this->lock, [$byJob, $byPerson, $other]);
+
+    ($this->erase)();
+
+    expect(($this->ids)(($this->list)($this->bara)))->toBe([$other])
+        ->and(($this->ids)(($this->list)($this->asApp)))->toBe([$other, $byPerson, $byJob]);
 });
 
 it('ID dokumentu z dřívějška Báře obsah nevydá: draft_paper ho nezná, čtení a hledání ho nenesou', function () {

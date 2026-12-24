@@ -147,10 +147,10 @@ function followUpQuote(Company $company, string $job, string $person, bool $mess
     return $quote;
 }
 
-/** Řemeslník pošle verzi 2 (25 m², 8 750 Kč) i se zprávou s odkazem. */
-function followUpSecondRevision(Company $company, string $job, string $person, string $quote): void
+/** Řemeslník pošle verzi 2 (25 m², 8 750 Kč; `$quantity` jinak) i se zprávou s odkazem. */
+function followUpSecondRevision(Company $company, string $job, string $person, string $quote, string $quantity = '25.000'): void
 {
-    $content = new QuoteContent([new QuoteLine('Pokládka vinylu', '25.000', Unit::SquareMetre, 35000, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05');
+    $content = new QuoteContent([new QuoteLine('Pokládka vinylu', $quantity, Unit::SquareMetre, 35000, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05');
     expect(CompanyActions::run($company, new EditQuote($quote, 2, $content))->ok())->toBeTrue()
         ->and(Quotes::run($company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
     followUpPortalMessage($company, $job, $person, $quote);
@@ -423,16 +423,16 @@ it('bez povolení v dohodě o připomínání nabídek: karta s textem a odkazem
     'řemeslník dohodu zrušil' => [fn (Company $company, array $agreed) => expect(CompanyActions::run($company, new EndRule($agreed['quote_follow_ups']), actor: Rules::tradesman($company))->ok())->toBeTrue()],
 ]);
 
-it('karta čeká a nabídka mezitím dostane novou verzi: schválení nic nepošle a řekne proč', function () {
+it('karta čeká a nabídka mezitím dostane novou verzi: schválení nic nepošle, ani když částka zůstala', function (string $quantity) {
     $quote = followUpQuote($this->company, $this->job, $this->novak);
     followUpAgree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']);
     followUpThought($this->company, $this->job, $quote);
     Outbound::at('2026-11-23 10:10');
-    followUpSecondRevision($this->company, $this->job, $this->novak, $quote);
+    followUpSecondRevision($this->company, $this->job, $this->novak, $quote, $quantity);
 
     expect(followUpApprove($this->company)->outcome)->toBe(SettlementOutcome::Failed)
         ->and(followUps($this->company, $this->room))->toBe([]);
-});
+})->with(['jiná částka' => ['25.000'], 'stejná částka, jiný odkaz' => ['20.000']]);
 
 // Zakladatel 17. 12. 2026: zákaz dohody zastaví i schválenou zprávu čekající ve frontě.
 it('schválené „Ráno v …“ a řemeslník mezitím připomínání zakáže: ráno neodejde', function (string $topic) {

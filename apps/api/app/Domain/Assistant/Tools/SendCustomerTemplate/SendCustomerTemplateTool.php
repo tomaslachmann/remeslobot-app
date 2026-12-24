@@ -190,7 +190,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
             return $already;
         }
 
-        return CompanyContext::run($turn->companyId, function () use ($run, $turn, $offer, $ids, $key): ToolOutcome {
+        return CompanyContext::run($turn->companyId, function () use ($run, $offer, $ids, $key): ToolOutcome {
             $draft = $this->draft($run, $offer, $ids);
 
             return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true, templateLink: $draft['link'], pendingNotice: $this->pending($run, $offer, $key));

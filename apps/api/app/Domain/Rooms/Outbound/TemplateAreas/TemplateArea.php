@@ -4,7 +4,6 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas;
 
 use App\Domain\Actions\Risk\ActionArea;
 use App\Domain\Actions\Risk\AreaPermissions;
-use App\Domain\Rooms\Outbound\TemplateAreas\QuoteFollowUps\QuoteFollowUpsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 
 /**
@@ -22,8 +21,8 @@ interface TemplateArea extends ActionArea
     /**
      * Jméno oblasti v nastavení samostatnosti (`work_kind`) a v registru oblastí akcí. Modul oblasti sám značku oblasti
      * nenese: šablona, o které brána rozhoduje třídou oblasti (`MessageTemplate::area()`), oblast akce nemá a povolení
-     * oblasti nedostane, šablona z myšlení jde dál na kartu. Výjimkou je připomenutí nabídky ({@see QuoteFollowUpsArea},
-     * #56), které dohoda pouští.
+     * oblasti nedostane, šablona z myšlení jde dál na kartu. Výjimkou je připomenutí nabídky (oblast
+     * `quote_follow_ups`, #56), které dohoda pouští.
      */
     public function name(): string;
 

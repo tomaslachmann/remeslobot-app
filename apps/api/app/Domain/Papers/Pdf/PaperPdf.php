@@ -10,6 +10,7 @@ use App\Domain\Documents\Printing\PrintedParty;
 use App\Domain\Documents\Printing\Typeset;
 use App\Domain\Files\Files;
 use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
+use App\Domain\Papers\Formats\PaperFormat;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\PaperOwner;
 use App\Domain\Papers\Papers;
@@ -18,9 +19,9 @@ use App\Support\Tenancy\CompanyContext;
 use DateTimeImmutable;
 
 /**
- * Zdroj PDF verze dokumentu (#2286) pro stávající render dokladů (port `PdfRenderer`, #1448): obecná šablona
- * `resources/typst/paper`. Jak se tiskne který druh bloku, ví modul šablony `blocks/<druh>.typ`; tady se podle druhu nic
- * nevětví. Strany, název i bloky jsou ze snímku verze a čas vzniku PDF je čas verze, takže se PDF po změně údajů firmy
+ * Zdroj tisku verze dokumentu (#2286) pro PDF stávajícím renderem dokladů (port `PdfRenderer`, #1448, šablona
+ * `resources/typst/paper`) i pro další formáty ({@see PaperFormat}, #2287). Jak se tiskne který druh bloku,
+ * ví modul šablony `blocks/<druh>.typ`; tady se podle druhu nic nevětví. Strany, název i bloky jsou ze snímku verze a čas vzniku PDF je čas verze, takže se PDF po změně údajů firmy
  * nebo zákazníka nemění.
  *
  * Kdo má podepsat (`signers`), dostane na konci místo na podpis. Samotný podpis a záznam o něm přidá TODO(#2289).
@@ -33,21 +34,21 @@ final readonly class PaperPdf
     public function __construct(private Files $files, private PaperBlockTypes $types) {}
 
     /**
-     * Zdroj PDF verze `$number`, nebo `null`, když se nemá vykreslit: dokument je zahozený nebo smazaný, verzi už nahradila
-     * novější, nebo PDF má.
+     * Zdroj souboru verze `$number` ve formátu `$format`, nebo `null`, když se nemá vykreslit: dokument je
+     * zahozený nebo smazaný, verzi už nahradila novější, nebo soubor v tom formátu má.
      *
      * @throws RenderFailed fotka ještě čeká na kontrolu virů nebo převod, nebo nejde přečíst
      */
-    public function source(string $companyId, string $paperId, int $number): ?PdfSource
+    public function source(string $companyId, string $paperId, int $number, string $format): ?PdfSource
     {
-        $printed = CompanyContext::run($companyId, function () use ($paperId, $number): ?array {
+        $printed = CompanyContext::run($companyId, function () use ($paperId, $number, $format): ?array {
             $paper = Papers::kept()->find($paperId);
             if (! $paper instanceof Paper) {
                 return null;
             }
             $version = $paper->latestVersion();
 
-            return $version->number !== $number || PaperRenders::pdfOf($version->id) !== null ? null : $this->printed($version);
+            return $version->number !== $number || PaperRenders::fileOf($version->id, $format) !== null ? null : $this->printed($version);
         });
         if ($printed === null) {
             return null;

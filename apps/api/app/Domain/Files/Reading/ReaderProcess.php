@@ -6,7 +6,7 @@ use App\Support\Text\Shortened;
 use RuntimeException;
 
 /**
- * Nástroj, který čte cizí (nedůvěryhodný) soubor (#2284): běží ve vlastním procesu s mezí času, paměti a délky výstupu
+ * Nástroj, který čte cizí (nedůvěryhodný) soubor (#2284) nebo píše Word dokumentu (#2287): běží ve vlastním procesu s mezí času, paměti a délky výstupu
  * a s prázdným prostředím (`env -i`), takže nevidí klíče aplikace. Argumenty jsou pole, žádný shell; chybový výstup se zahazuje.
  */
 final class ReaderProcess
@@ -15,10 +15,10 @@ final class ReaderProcess
     private const int TIMEOUT = 30;
 
     /** Nejvíc paměti jednoho čtení: u pandocu halda, u ostatních nástrojů adresní prostor. */
-    private const int MEMORY_BYTES = 1024 * 1024 * 1024;
+    public const int MEMORY_BYTES = 1024 * 1024 * 1024;
 
     /** Adresní prostor pandocu: běhové prostředí Haskellu si ho rezervuje víc, než kolik paměti smí použít. */
-    private const int PANDOC_ADDRESS_SPACE = 4 * self::MEMORY_BYTES;
+    public const int PANDOC_ADDRESS_SPACE = 4 * self::MEMORY_BYTES;
 
     /** Víc výstupu se nečte a nástroj se zastaví: do textu pro model se vejde zlomek ({@see FileText::MAX_CHARS}). */
     private const int OUTPUT_BYTES = 2 * 1024 * 1024;

@@ -13,13 +13,15 @@ use App\Domain\Papers\Actions\RecordPaperRender;
 use App\Domain\Papers\Actions\RecordPaperRenderFailure;
 use App\Domain\Papers\Files\Retention\PaperPdfRetention;
 use App\Domain\Papers\Files\Subject\PaperSubject;
+use App\Domain\Papers\Formats\PaperFormats;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 /**
- * Render PDF jedné verze dokumentu ve frontě `default` (#2286) stejným společným krokem jako doklady, nabídky a protokoly
+ * Render jedné verze dokumentu do PDF, nebo do jiného formátu z registru (`$format`, #2287), ve frontě
+ * `default` (#2286) stejným společným krokem jako doklady, nabídky a protokoly
  * ({@see StoreRenderedPdf}). Posílá ho konzument založení a úpravy ({@see RenderWrittenPapers}); zápis dokumentu na něj
  * nečeká. Vykreslí se jen poslední verze nezahozeného dokumentu ({@see PaperPdf}), takže rychlé úpravy za sebou nerenderují
  * verze, které už nikdo neotevře.
@@ -40,12 +42,12 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
     /** @var list<int> */
     public array $backoff = [60, 300];
 
-    public function __construct(public string $companyId, public string $paperId, public int $number) {}
+    public function __construct(public string $companyId, public string $paperId, public int $number, public string $format = PaperRenders::PDF) {}
 
     /** @throws RenderFailed|Rejection */
-    public function handle(StoreRenderedPdf $store): void
+    public function handle(StoreRenderedPdf $store, PaperFormats $formats): void
     {
-        $wait = $store->run($this);
+        $wait = $store->run($this, $formats->get($this->format)->render(...));
         if ($wait !== null) {
             $this->release($wait);
         }
@@ -63,7 +65,7 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
 
     public function source(): ?PdfSource
     {
-        return app(PaperPdf::class)->source($this->companyId, $this->paperId, $this->number);
+        return app(PaperPdf::class)->source($this->companyId, $this->paperId, $this->number, $this->format);
     }
 
     public function storedAs(): array
@@ -73,17 +75,17 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
 
     public function recordRender(string $fileId, string $sha256, string $templateVersion, string $rendererVersion): Action
     {
-        return new RecordPaperRender($this->paperId, $this->number, $fileId, $sha256, $templateVersion, $rendererVersion);
+        return new RecordPaperRender($this->paperId, $this->number, $fileId, $sha256, $templateVersion, $rendererVersion, $this->format);
     }
 
     public function recordKey(): string
     {
-        return "paper_render:{$this->paperId}:{$this->number}";
+        return "paper_render:{$this->paperId}:{$this->number}:{$this->format}";
     }
 
     public function recordFailure(int $attempts, string $kind): Action
     {
-        return new RecordPaperRenderFailure($this->paperId, $this->number, $attempts, $kind);
+        return new RecordPaperRenderFailure($this->paperId, $this->number, $attempts, $kind, $this->format);
     }
 
     /** Řemeslníkovi se nic nehlásí, stejně jako u nabídky (#2009): selhání je v logu a v události pro administraci. */
@@ -94,6 +96,6 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
 
     public function failureLog(): array
     {
-        return ['PDF dokumentu nevzniklo ani po všech pokusech.', ['paper_id' => $this->paperId]];
+        return ['Soubor dokumentu nevznikl ani po všech pokusech.', ['paper_id' => $this->paperId, 'format' => $this->format]];
     }
 }

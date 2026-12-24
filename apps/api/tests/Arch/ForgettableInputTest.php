@@ -133,7 +133,7 @@ const TEXT_WITHOUT_PERSON = [
         'Files\Internal\RecordScan' => ['signature'], 'Files\Internal\ReserveFile' => ['sha256'],
         'HandoverProtocols\EditHandoverProtocol' => ['photoFileIds'],
         'HandoverProtocols\RecordHandoverRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'HandoverProtocols\RecordHandoverRenderFailure' => ['exception'],
-        'Papers\RecordPaperRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Papers\RecordPaperRenderFailure' => ['exception'],
+        'Papers\RecordPaperRender' => ['sha256', 'templateVersion', 'rendererVersion', 'format'], 'Papers\RecordPaperRenderFailure' => ['exception', 'format'],
         'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'],
         'Proposals\RaiseProposal' => ['idempotencyKey', 'agentVersion'],
         'Quotes\RecordQuoteRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Quotes\RecordQuoteRenderFailure' => ['exception'],

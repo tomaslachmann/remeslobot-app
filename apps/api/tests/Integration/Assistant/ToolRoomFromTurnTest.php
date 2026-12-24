@@ -133,6 +133,7 @@ const TOOL_ARGUMENTS = [
     // Jen Hlídač (#1157): text oznámení; subjekt je vždy ten tahu.
     // Jen režim řemeslníka (#299): zakázku ověří kód ve firmě tahu (RLS), záznam `entry_id` čte akce ve firmě tahu; zákazníka ani místnost neurčuje.
     // Připomínka (#300) je čas a opakování záznamu, žádný člověk ani místnost.
+    // `person_ids` (#1569) říká, o kom záznam je: lidi ověří kód ve firmě tahu, zákazníka ani místnost neurčují.
     'notebook' => ['entry_id', 'from_quote', 'job_id', 'list', 'person_ids', 'quantity', 'remind_at', 'repeat', 'repeat_day', 'repeat_every', 'state', 'text', 'unit'],
     'notify_tradesman' => ['text'],
     // Jen režim řemeslníka (#1599): zakázku ověří kód ve firmě tahu, zákazníka i místnost karty určí zakázka, ne model.

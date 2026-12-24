@@ -181,6 +181,10 @@ final readonly class NotebookTool implements TurnTool
         if ($people === null) {
             return ToolOutcome::error(self::NO_PERSON);
         }
+        // Dřív než příkaz: výmaz hledá ve vstupu jen prvních `PEOPLE_LIMIT` lidí, delší seznam se do něj nesmí uložit.
+        if (count($people) > AddNotebookEntry::PEOPLE_LIMIT) {
+            return ToolOutcome::error('Nic se nezapsalo. '.AddNotebookEntry::TOO_MANY_PEOPLE);
+        }
         $quantity = $input['quantity'] ?? null;
         $remindAt = IsoTimeRange::instant($input['remind_at'] ?? null);
         if (($input['remind_at'] ?? null) !== null && $remindAt === null) {

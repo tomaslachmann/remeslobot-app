@@ -5,9 +5,11 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Tools\Notebook\NotebookTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\InsertRow;
@@ -328,4 +330,17 @@ it('člověk jiné firmy, vymyšlené ID nebo jméno místo ID: nic se nezapíš
         expect($error)->toBeTrue()->and($text)->toStartWith(NotebookTool::NO_PERSON);
     }
     expect(($this->entries)())->toBe([]);
+});
+
+it('víc lidí, než záznam unese: nástroj odmítne dřív, než se pokus uloží', function () {
+    $people = array_map(fn (int $i): string => People::create($this->scene->company, "Člověk {$i}", '+4207770008'.sprintf('%02d', $i)), range(0, AddNotebookEntry::PEOPLE_LIMIT));
+    foreach ($people as $id) {
+        BlindFake::knows($id, 'člověk z přípravy testu; Bára ho má z hledání, test ten krok vynechává');
+    }
+
+    [$text, $error] = ($this->call)(['text' => 'schůzka všech sousedů', 'person_ids' => $people]);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toContain(AddNotebookEntry::TOO_MANY_PEOPLE)
+        ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', AddNotebookEntry::class)->count()))->toBe(0);
 });

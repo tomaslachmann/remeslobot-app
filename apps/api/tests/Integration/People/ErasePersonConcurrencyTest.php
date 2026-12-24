@@ -45,6 +45,7 @@ use Tests\Support\Rules;
  * | odmítnutí nabídky, které neprojde a zákazníka samo nezamyká, během výmazu | počká a důvod se do vstupu příkazu neuloží |
  * | úprava dokumentu během výmazu zákazníka | počká a skončí `person_erased`, název se do vstupu příkazu neuloží |
  * | záznam Zápisníku o člověku během výmazu | počká a skončí `person_erased`, text se do vstupu příkazu neuloží |
+ * | výmaz, zatímco se k záznamu o člověku doplňuje další | počká a smaže záznam i s oběma vazbami |
  * | přesun termínu, který vznikne, zatímco výmaz čeká na původní termín | výmaz ho uvidí a uvolní |
  * | nabídka otázky ke kontaktu, zatímco výmaz drží člověka | nečeká (deadlock), otázku nenabídne |
  * | ukončení dohody člověka během výmazu | výmaz počká na jeho zámek a dohodu smaže |
@@ -378,4 +379,26 @@ it('záznam Zápisníku o člověku souběžný s výmazem počká a odmítne se
     expect(array_column($results, 'code'))->toBe(['person_erased'])
         ->and(storedInput(AddNotebookEntry::class)['text'])->toBeNull()
         ->and(DB::connection(Connections::OWNER)->table('notebook_entries')->count())->toBe(0);
+});
+
+it('výmaz počká na zápis, který k témuž záznamu Zápisníku právě doplňuje dalšího člověka, a smaže záznam i s vazbami', function () {
+    [$company] = Companies::two();
+    $id = People::create($company, 'Jana Horáková', '+420777000111');
+    $neighbour = People::create($company, 'Petr Soused', '+420777000222');
+    $member = Companies::user();
+    Companies::addMember($company, $member);
+    $entry = CompanyActions::string(CompanyActions::run($company, new AddNotebookEntry('Nápady', 'Horáková chce plot', null, null, null, 'conversation', personIds: [$id]),
+        actor: Actor::tradesman($company->id, (string) $member->id))->data['entry_id'] ?? null, 'Záznam nevznikl.');
+
+    // Rozběhnutý zápis téže věci o sousedovi drží záznam a jeho vazbu ještě nikdo nevidí. Bez zámku záznamu by ji výmaz
+    // nesmazal a spadl by na cizím klíči.
+    $results = erasureRace($company->id, $id, ['erase'], function ($owner) use ($company, $entry, $neighbour): void {
+        $owner->select('select id from notebook_entries where id = ? for update', [$entry]);
+        $owner->table('notebook_entry_people')->insert(['id' => (string) Str::uuid7(), 'company_id' => $company->id, 'entry_id' => $entry, 'person_id' => $neighbour]);
+    });
+
+    $owner = DB::connection(Connections::OWNER);
+    expect($results)->toBe([['outcome' => 'ok', 'code' => null, 'erased' => true]])
+        ->and($owner->table('notebook_entries')->count())->toBe(0)
+        ->and($owner->table('notebook_entry_people')->count())->toBe(0);
 });

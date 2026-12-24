@@ -55,6 +55,8 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
     /** O kolika lidech nejvýš jeden záznam je. */
     public const int PEOPLE_LIMIT = 10;
 
+    public const string TOO_MANY_PEOPLE = 'Záznam může být nejvýš o '.self::PEOPLE_LIMIT.' lidech.';
+
     /** Nejvzdálenější čas připomínky: o víc let dopředu je to spíš chyba v roce než připomínka. */
     public const int MAX_YEARS_AHEAD = 5;
 
@@ -89,15 +91,17 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
     public function handle(ActionContext $context): array
     {
         CompanyRoles::requireOwner($context);
-        $list = trim($this->list);
-        $text = trim($this->text);
-        $this->assertValues($list, $text);
-        $recurrence = $this->recurrence();
+        // Lidé a zakázka napřed, hodnoty až po nich: odmítnutí kvůli hodnotě by text o vymazaném nechalo ve vstupu příkazu
+        // napořád, po `person_erased` se rediguje (#1569).
         $personIds = $this->lockPeople();
         if ($this->jobId !== null) {
             // Text jsou volná slova: k zakázce vymazaného zákazníka nepřibude (#1569).
             JobCustomer::shareForText($this->jobId);
         }
+        $list = trim($this->list);
+        $text = trim($this->text);
+        $this->assertValues($list, $text);
+        $recurrence = $this->recurrence();
         $known = NotebookEntry::inList(DB::table('notebook_entries'), $list)->orderBy('created_at')->value('list');
         $list = is_string($known) ? $known : $list;
         $existing = $this->openEntry($list, $text);
@@ -140,7 +144,7 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
             return [];
         }
         if (count($this->personIds) > self::PEOPLE_LIMIT) {
-            throw new Rejection('too_many_people', 'Záznam může být nejvýš o '.self::PEOPLE_LIMIT.' lidech.');
+            throw new Rejection('too_many_people', self::TOO_MANY_PEOPLE);
         }
         $people = UnmergedPerson::shareCurrentMany([...$this->personIds, ...($this->jobId === null ? [] : [JobCustomer::of($this->jobId)])]);
         $ids = [];

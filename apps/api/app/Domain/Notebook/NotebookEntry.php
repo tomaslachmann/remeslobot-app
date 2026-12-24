@@ -96,8 +96,8 @@ final class NotebookEntry extends Model
 
     /**
      * Záznamy, které patří lidem `$personIds`: u jejich zakázek a ty, které o nich jsou. Jediná definice toho, co ze
-     * Zápisníku smaže výmaz člověka. Záznam o víc lidech sem patří, i když ostatní vymazaní nejsou: smaže se celý
-     * (návrh ke schválení zakladatelem). Kdyby měl zůstat, omezí se podmínka nad `people` tady a nikde jinde.
+     * Zápisníku smaže výmaz člověka. Záznam o víc lidech sem patří, i když ostatní vymazaní nejsou: smaže se celý,
+     * protože volný text se při výmazu nedělí (zásady výmazu, zakladatel 24. 12. 2026).
      *
      * @param  list<string>  $personIds
      * @return Builder<self>

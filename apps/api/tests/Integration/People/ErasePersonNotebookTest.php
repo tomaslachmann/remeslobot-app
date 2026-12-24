@@ -31,7 +31,8 @@ use Tests\Support\People;
  * | o vymazaném a ještě o někom | smazaný celý |
  * | o vymazaném u zakázky jiného zákazníka, nebo u zakázky, která na jiného přešla | smazaný |
  * | o jiném člověku, o nikom, jiná firma | beze změny |
- * | nový záznam o vymazaném | `person_erased`, text ve vstupu nezůstane |
+ * | nový záznam o vymazaném nebo k jeho zakázce, i s chybnou hodnotou | `person_erased`, text ve vstupu nezůstane |
+ * | odmítnutý pokus o něm; tatáž věc zapsaná znovu jen o jiném | text ze vstupu zmizí |
  */
 
 uses(CleanDatabase::class);
@@ -148,6 +149,31 @@ it('k vymazanému se nic nezapíše a text ve vstupu příkazu nezůstane; cizí
     }
     expect(($this->entries)())->toBe([])
         ->and(($this->add)('plot', array_fill(0, AddNotebookEntry::PEOPLE_LIMIT + 1, $this->neighbour))->rejectionCode(''))->toBe('too_many_people');
+});
+
+it('zápis o vymazaném nebo k jeho zakázce s chybnou hodnotou skončí na vymazaném a text ve vstupu nezůstane', function (bool $byJob) {
+    $job = $byJob ? Jobs::create($this->company, $this->novak, 'Plot') : null;
+    ($this->erase)($this->novak);
+
+    $result = ($this->run)(new AddNotebookEntry('Nápady', 'Novák chce plot', null, null, $job, 'conversation', now()->subHour()->toImmutable(), personIds: $byJob ? [] : [$this->novak]));
+
+    expect($result->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
+        ->and(($this->inputs)())->toContain('"text":null')->not->toContain('Novák');
+})->with(['člověk' => false, 'zakázka' => true]);
+
+it('výmaz najde vstup odmítnutého pokusu podle lidí a vstup opakovaného zápisu o jiném člověku podle záznamu', function () {
+    // Jen podle lidí: pokus neprošel, žádný záznam nemá, a vymazaný je v něm až druhý.
+    $refused = ($this->run)(new AddNotebookEntry('Nápady', 'Novák chce vrata', null, null, null, 'conversation', now()->subHour()->toImmutable(), personIds: [$this->neighbour, $this->novak]));
+    expect($refused->rejectionCode(''))->toBe('reminder_in_past');
+    // Jen podle záznamu: druhý zápis téže věci jmenuje jen souseda.
+    $entry = ($this->note)('Novák chce plot', [$this->novak]);
+    expect(($this->add)('Novák chce plot', [$this->neighbour])->data)->toMatchArray(['entry_id' => $entry, 'outcome' => AddNotebookEntry::ALREADY_OPEN]);
+    ($this->note)('Soused chce pergolu', [$this->neighbour]);
+    expect(substr_count(($this->inputs)(), 'chce plot'))->toBe(2)->and(($this->inputs)())->toContain('chce vrata');
+
+    ($this->erase)($this->novak);
+
+    expect(($this->inputs)())->not->toContain('chce vrata')->not->toContain('chce plot')->toContain('Soused chce pergolu');
 });
 
 it('tatáž otevřená věc o dalším člověku: záznam zůstane jeden a je o obou, potřetí se nic nezmění', function () {

@@ -5,6 +5,7 @@ use App\Domain\Actions\ActionsServiceProvider;
 use App\Domain\Ai\AiServiceProvider;
 use App\Domain\Appointments\AppointmentsServiceProvider;
 use App\Domain\Assistant\AssistantServiceProvider;
+use App\Domain\Assistant\Gate\GateServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\TemplateOffersServiceProvider;
 use App\Domain\Assistant\Modes\Watcher\WatcherServiceProvider;
 use App\Domain\Assistant\PersonErasure\AssistantErasureServiceProvider;
@@ -85,6 +86,7 @@ return [
     MemoriesServiceProvider::class,
     NotebookServiceProvider::class,
     AssistantServiceProvider::class,
+    GateServiceProvider::class,
     AssistantErasureServiceProvider::class,
     TurnToolsServiceProvider::class,
     TurnToolOperationsServiceProvider::class,

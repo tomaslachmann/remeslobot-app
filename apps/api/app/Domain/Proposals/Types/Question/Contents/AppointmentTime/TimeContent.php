@@ -16,6 +16,7 @@ use App\Domain\Proposals\Types\Question\Contents\AppointmentRequest\RequestConte
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Domain\Proposals\Types\RoomReturn;
+use App\Domain\Proposals\Types\WarnsTradesman;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
@@ -26,19 +27,27 @@ use Carbon\CarbonImmutable;
  * potvrdí, nebo opraví vlastními slovy. `{"kind": "appointment_time", "appointment_id": …, "version": …,
  * "parts": [{"starts_at": …, "ends_at": …}, …], "held_parts": […]}`; verze je verze podržení v době otázky a
  * `held_parts` jeho čas v té době: po potvrzení ho termín už nemá, a navazující tah ho zákazníkovi říká jako
- * původní (#1184). Větu složí aplikace.
+ * původní (#1184). Větu složí aplikace. Nepovinné `misses_travel: true` nese jen čas, který řekl sám řemeslník a na který
+ * podle výpočtu nestihne cestu: jeho čas platí, karta ho jen upozorní (#143, zakladatel 23. 12. 2026).
  *
  * `confirm` podržení přesune na nový čas za řemeslníka a termín čeká na zákazníka
- * ({@see ProposeAppointmentTimeCommand}). Čas vybrala Bára (kartu zakládá jen `suggest_other_time` v jejím tahu), takže
- * příkaz nese `chosen_by: assistant` a čas se po souhlasu ověří znovu z kalendáře jako každý čas od Báry (#1709); po provedení ho Bára zákazníkovi nabídne navazujícím tahem. Vlastní slova
+ * ({@see ProposeAppointmentTimeCommand}). Čas na kartu dala Bára (zakládá ji jen `suggest_other_time` v jejím tahu), takže
+ * příkaz nese `chosen_by: assistant` a čas se po souhlasu ověří znovu z kalendáře jako každý čas od Báry (#1709). `assistant` posílá i u času, který řekl
+ * sám řemeslník, právě aby se kalendář ověřil znovu; po provedení ho Bára zákazníkovi nabídne navazujícím tahem. Vlastní slova
  * kód neprovede: dostane je Bára v navazujícím tahu a navrhne podle nich jiný čas novou kartou. Řemeslník smí odpovědět
  * i větou v rozhovoru a Bára ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1604).
  */
-final readonly class TimeContent extends QuestionContentModule implements AnsweredBySentence, ConfirmsOfferedTime
+final readonly class TimeContent extends QuestionContentModule implements AnsweredBySentence, ConfirmsOfferedTime, WarnsTradesman
 {
     public const string NAME = 'appointment_time';
 
+    /** Řemeslník na svůj čas podle výpočtu nestihne cestu; chybí, když ji stihne nebo ji neznáme. */
+    private const string MISSES_TRAVEL = 'misses_travel';
+
     private const string CONFIRM = 'confirm';
+
+    /** Totéž říká karta v mobilu (`proposalTexts.appointmentTime.missesTravel`). */
+    private const string TRAVEL_NOTE = 'Podle výpočtu v tomhle čase nestihneš cestu k zákazníkovi nebo od něj.';
 
     public function name(): string
     {
@@ -53,7 +62,7 @@ final readonly class TimeContent extends QuestionContentModule implements Answer
             'version' => PayloadSchema::COUNT,
             'parts' => PayloadSchema::listOf(self::part()),
             'held_parts' => PayloadSchema::listOf(self::part()),
-        ]);
+        ], [self::MISSES_TRAVEL => ['type' => 'boolean']]);
     }
 
     /**
@@ -71,6 +80,9 @@ final readonly class TimeContent extends QuestionContentModule implements Answer
         PayloadSchema::only($payload, $this->shape(), $code);
         PayloadFields::id($payload, 'appointment_id', $code);
         PayloadFields::count($payload, 'version', $code);
+        if (array_key_exists(self::MISSES_TRAVEL, $payload)) {
+            PayloadFields::flag($payload, self::MISSES_TRAVEL, $code);
+        }
         foreach (['parts', 'held_parts'] as $field) {
             $parts = is_array($payload[$field]) ? $payload[$field] : [];
             if (IsoTimeRange::listFromFields($parts) === null) {
@@ -133,13 +145,26 @@ final readonly class TimeContent extends QuestionContentModule implements Answer
 
     /**
      * Pro řemeslníka a kontrolu: na jaký čas se Bára ptala, česky v pásmu, které karta nese, bez pokynu pro Báru
-     * (#1235). Zprávou v rozhovoru řemeslníka odpověď není, ani když příkaz selže (review #1081, S2).
+     * (#1235). O cestě neříká nic: tohle znění čte i tah, který píše zákazníkovi ({@see self::warnedQuestion()}).
+     * Zprávou v rozhovoru řemeslníka odpověď není, ani když příkaz selže (review #1081, S2).
      */
     public function plainQuestion(array $payload): ?string
     {
+        return self::asked($payload, '');
+    }
+
+    /** Totéž s upozorněním, že na ten čas nestihne cestu (#143); jen do oznámení řemeslníkovi. */
+    public function warnedQuestion(array $payload): ?string
+    {
+        return ($payload[self::MISSES_TRAVEL] ?? false) === true ? self::asked($payload, ' '.self::TRAVEL_NOTE) : null;
+    }
+
+    /** @param  array<string, mixed>  $payload */
+    private static function asked(array $payload, string $note): ?string
+    {
         $sentence = self::sentence($payload, SpokenTime::written(...));
 
-        return $sentence === null ? null : "{$sentence} Potvrdíš ho, nebo napíšeš jiný?";
+        return $sentence === null ? null : "{$sentence}{$note} Potvrdíš ho, nebo napíšeš jiný?";
     }
 
     /**

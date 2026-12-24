@@ -297,9 +297,9 @@ it('nový pokus na žádost řemeslníka pošle render znovu a po dalším selh�
     $boom = new RenderFailed('Render PDF selhal (fake).');
     (new RenderPaperPdf($this->company->id, $id, 1))->failed($boom);
     ($this->pushed)();
-    $turn = new AssistantTurn((string) Str::uuid7(), $this->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, (string) $this->tradesman->id, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
-    /** Volání `draft_paper`; vrátí text výsledku a rendery, které přibyly ve frontě. */
-    $ask = function (int $index, array $input) use ($turn, $id): array {
+    /** Volání `draft_paper` v novém tahu; vrátí text výsledku a rendery, které přibyly ve frontě. */
+    $ask = function (int $index, array $input) use ($id): array {
+        $turn = new AssistantTurn((string) Str::uuid7(), $this->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, (string) $this->tradesman->id, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
         $before = count(Queue::pushed(RenderPaperPdf::class));
         $run = new ToolRun($turn, TurnKey::call($turn->id, 1, $index), Actor::assistantFor($turn->companyId, (string) $this->tradesman->id));
         $call = new ToolCall("call_retry_{$index}", DraftPaperTool::NAME, (string) json_encode(['paper_id' => $id, ...$input]));
@@ -308,7 +308,7 @@ it('nový pokus na žádost řemeslníka pošle render znovu a po dalším selh�
     };
 
     [$text, $jobs] = $ask(0, []);
-    expect($text)->toEndWith(PaperPdfRetry::SAID)->and($jobs)->toHaveCount(1)->and($jobs[0]->number)->toBe(1);
+    expect($text)->toEndWith(DraftPaperTool::UNCHANGED.PaperPdfRetry::SAID)->and($jobs)->toHaveCount(1)->and($jobs[0]->number)->toBe(1);
     $jobs[0]->failed($boom);
     $jobs[0]->failed($boom);
     expect(($this->state)()['notices'])->toBe(2)->and(($this->state)()['events'])->toHaveCount(1);
@@ -394,4 +394,8 @@ it('cizí firma, cizí dokument a dokument bez PDF jsou stejná 404 a řádek re
     $notFound(($this->get)('0193a0b4-0000-7000-8000-000000000000'));
     expect(CompanyContext::run($other, fn () => DB::table('paper_renders')->count()))->toBe(0);
     ($this->get)($id)->assertOk();
+    // Zahozený dokument řekne „už tu není“ jen své firmě; cizí se o něm nedozví.
+    expect(CompanyActions::run($this->company, new DiscardPaper($id, 1), actor: $this->tradesman)->ok())->toBeTrue();
+    $notFound($this->withToken($stranger)->withHeader('Accept', 'application/json')->get("/api/companies/{$other}/papers/{$id}/pdf"));
+    ($this->get)($id)->assertStatus(422);
 });

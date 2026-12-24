@@ -17,9 +17,12 @@ final class PaperPdfRetry
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string SAID = ' PDF téhle verze se dřív nepodařilo vytvořit, teď ho zkouším vytvořit znovu; hotové ještě není.';
 
-    /** Věta k výsledku, když pokus odešel, jinak nic. Klíč volání odliší vyžádaný pokus od opakování úlohy ve frontě. */
-    public static function sentence(string $paperId, ToolRun $run): string
+    /**
+     * Text výsledku volání, které nic nezapsalo: `$plain`, a když pro tenhle tah odešel nový pokus, `UNCHANGED` se
+     * {@see self::SAID} (bez výzvy posílat něco dalšího). Žádost je tah: další volání v něm nic nepošle.
+     */
+    public static function after(string $plain, string $paperId, ToolRun $run): string
     {
-        return RenderPaperPdf::retryFailed($run->turn->companyId, $paperId, $run->idempotencyKey) ? self::SAID : '';
+        return RenderPaperPdf::retryFailed($run->turn->companyId, $paperId, $run->turn->id) ? DraftPaperTool::UNCHANGED.self::SAID : $plain;
     }
 }

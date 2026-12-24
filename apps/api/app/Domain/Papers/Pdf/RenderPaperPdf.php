@@ -22,6 +22,7 @@ use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -50,12 +51,12 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
     /** @var list<int> */
     public array $backoff = [60, 300];
 
-    /** @param  string|null  $request  klíč vyžádaného pokusu; `null` u renderu po zápisu verze */
+    /** @param  string|null  $request  žádost řemeslníka (tah), na kterou pokus odešel; `null` u renderu po zápisu verze */
     public function __construct(public string $companyId, public string $paperId, public int $number, public string $format = PaperRenders::PDF, public ?string $request = null) {}
 
     /**
-     * Na žádost řemeslníka pošle znovu render PDF poslední verze, kterému došly pokusy; `false`, když taková není. Volá se
-     * v kontextu firmy.
+     * Na žádost řemeslníka pošle znovu render PDF poslední verze, kterému došly pokusy; `false`, když taková není. Na
+     * jednu žádost `$request` odejde jeden pokus, další volání jen vrátí `true`. Volá se v kontextu firmy.
      */
     public static function retryFailed(string $companyId, string $paperId, string $request): bool
     {
@@ -64,7 +65,10 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
         if ($version === null || PaperRenders::pdfOf($version->id) !== null || ! PaperRenders::failed($paperId, $version->number, PaperRenders::PDF)) {
             return false;
         }
-        dispatch(new self($companyId, $paperId, $version->number, request: $request));
+        // Úložiště `database` je na stejném spojení: vrácená transakce vrátí i značku, takže obnovený tah pokus pošle.
+        if (Cache::add("paper-pdf-retry:{$request}:{$paperId}:{$version->number}", true, now()->addDay())) {
+            dispatch(new self($companyId, $paperId, $version->number, request: $request));
+        }
 
         return true;
     }

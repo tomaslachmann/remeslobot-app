@@ -207,7 +207,7 @@ final readonly class DraftPaperTool implements TurnTool
         $signers = self::signers($call);
 
         return $title === null && $blocks === null && $signers === null
-            ? $this->described($paper->id, self::NOTHING.PaperPdfRetry::sentence($paper->id, $run), $run)
+            ? $this->described($paper->id, PaperPdfRetry::after(self::NOTHING, $paper->id, $run), $run)
             : new EditPaper($paper->id, $paper->version, $title, $blocks, $signers);
     }
 
@@ -225,7 +225,7 @@ final readonly class DraftPaperTool implements TurnTool
         $id = is_string($result->data['paper_id'] ?? null) ? $result->data['paper_id'] : '';
         $text = match (true) {
             $created => self::DRAFTED,
-            ($result->data['unchanged'] ?? false) === true => self::UNCHANGED.PaperPdfRetry::sentence($id, $run),
+            ($result->data['unchanged'] ?? false) === true => PaperPdfRetry::after(self::UNCHANGED, $id, $run),
             default => self::EDITED.DroppedBlocks::sentence($result),
         };
 

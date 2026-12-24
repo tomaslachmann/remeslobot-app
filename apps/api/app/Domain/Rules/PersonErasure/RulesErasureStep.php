@@ -25,7 +25,9 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  * stejný rozsah: nahrazení jiný nedovolí a sloučení převede člověka na výsledného. Odkazy karet na verzi se napřed
  * odpojí ({@see AgreementCitations}). Platná dohoda skončí událostí `rule.ended`. Věta a parametry zmizí i ze vstupů
  * příkazů, které dohodu zapsaly nebo o to jen přišly požádat (#1570). U zakázky, která mezitím přešla na
- * jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}); její dohoda zůstane.
+ * jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}), a dohoda, jejíž poslední verze je z té
+ * doby. Dohoda, kterou od té doby někdo nahradil, zůstane celá, i se staršími verzemi: verze na předchozí odkazuje
+ * a změnit ji nejde.
  *
  * Potvrzení i nahrazení dohody člověka drží člověka zamčeného (`PersonScopeType::scopeId()`), během výmazu žádná
  * nepřibude. Ukončení dohody člověka nezamyká, počká na zámku dohody.
@@ -77,7 +79,8 @@ final readonly class RulesErasureStep implements ErasureStep, LocksBeforeErasure
     }
 
     /**
-     * Dohody s rozsahem, který patří k vymazávaným lidem; které rozsahy to jsou, říkají jejich moduly.
+     * Dohody s rozsahem, který patří k vymazávaným lidem; které rozsahy to jsou, říkají jejich moduly. K nim dohody
+     * přepsaných zakázek, jejichž poslední verze vznikla, dokud zakázka byla vymazávaného.
      *
      * @param  list<string>  $personIds
      * @return list<string>
@@ -90,6 +93,10 @@ final readonly class RulesErasureStep implements ErasureStep, LocksBeforeErasure
             $found = RuleVersion::query()->where('scope_type', $scope)->whereIn('scope_id', $scopeIds)->pluck('rule_id')->all();
             $ids = [...$ids, ...$found];
         }
+        /** @var list<string> $former */
+        $former = JobTenures::writtenDuring(RuleVersion::query(), $this->tenures->formerOfPersons($personIds), 'scope_id')
+            ->whereNotIn('id', RuleVersion::query()->whereNotNull('supersedes_id')->select('supersedes_id'))->pluck('rule_id')->all();
+        $ids = [...$ids, ...$former];
 
         return array_values(array_unique($ids));
     }

@@ -4,7 +4,7 @@ namespace App\Domain\Proposals\Subjects\Notebook;
 
 use App\Domain\Actions\AggregateLookup;
 use App\Domain\Events\CueSubject;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Notebook\PersonErasure\NotebookErasureStep;
 use App\Domain\Proposals\Proposal;
@@ -55,14 +55,13 @@ final readonly class NotebookEntrySubject implements SubjectsOfPersons
     }
 
     /**
-     * Záznamy u zakázek člověka a záznamy, které už neexistují: záznam maže jen výmaz člověka ({@see NotebookErasureStep})
+     * Záznamy, které výmaz smaže ({@see NotebookErasureStep::entries()}), a záznamy, které už neexistují: záznam maže jen výmaz člověka ({@see NotebookErasureStep})
      * a na pořadí kroků výmazu nezáleží, takže oznámení o připomínce smazaného záznamu (`notice` s jeho textem) patří
      * vymazanému, ať krok Zápisníku běžel dřív, nebo později.
      */
     public function idsOfPersons(array $personIds): array
     {
-        $jobs = Job::query()->whereIn('customer_person_id', $personIds)->select('id');
-        $entries = NotebookEntry::query()->whereIn('job_id', $jobs)->get(['id'])->map(fn (NotebookEntry $entry): string => $entry->id)->all();
+        $entries = NotebookErasureStep::entries(app(JobTenures::class)->ofPersons($personIds))->get(['id'])->map(fn (NotebookEntry $entry): string => $entry->id)->all();
         $orphaned = Proposal::query()->where('subject_type', self::NAME)->whereNotIn('subject_id', NotebookEntry::query()->select('id'))
             ->get(['subject_id'])->map(fn (Proposal $proposal): string => $proposal->subject_id)->all();
 

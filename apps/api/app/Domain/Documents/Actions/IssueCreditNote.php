@@ -9,6 +9,7 @@ use App\Domain\Actions\AggregateVersion;
 use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\ExpectsVersion;
 use App\Domain\Actions\LockedAggregate;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\RequiresSignature;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
@@ -23,6 +24,8 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Issuance\DocumentContent;
 use App\Domain\Documents\Issuance\Issuance;
 use App\Domain\Documents\Issuance\PaymentTerms;
+use App\Domain\Documents\PersonErasure\CorrectionReasons;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Support\Json\CanonicalJson;
 use App\Support\Time\LocalDate;
@@ -48,14 +51,15 @@ use Carbon\CarbonImmutable;
  * Z věty řemeslníka („U Svobody jsem účtoval o hodinu víc“) ho navrhuje nástroj `propose_credit_note`; zákazníkovi
  * ho po vystavení pošle příkaz karty (#1447), tato akce nic neposílá.
  * TODO(#487): do kontroly účetní se vystavení nespouští na skutečných dokladech.
- * TODO(#296): důvod opravy je volný text řemeslníka a může nést osobní údaje zákazníka; ve vstupu akce
- * (`action_invocations.input`) ho výmaz člověka musí redigovat. Na dokladu zůstává (archivace § 35 ZDPH).
- * TODO(#297): omezení zpracování dokladů se týká i kopie důvodu ve vstupu akce. Dobropis vystavený až po výmazu
- * zákazníka žádný krok výmazu neprojde (opakovaný výmaz nic nedělá), takže důvod zapsaný po výmazu ve vstupu zůstane.
+ * Důvod opravy je volný text řemeslníka a může nést osobní údaj zákazníka. Na dokladu zůstává (archivace § 35 ZDPH), ze
+ * vstupu akce ({@see PersonalInput}) a z karty ho vyprázdní výmaz zákazníka; u zákazníka vymazaného už dřív
+ * ({@see CorrectionReasons::forgetIssued()}, #297) hned vystavení.
+ *
+ * Zámky: zákazník sdíleně, pak dobropis, jako u sloučení a výmazu (člověk před svými věcmi).
  *
  * @phpstan-import-type Correction from CreditNoteContent
  */
-final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer, CustomerNever, ExpectsVersion, RequiresSignature, WithoutArea
+final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer, CustomerNever, ExpectsVersion, PersonalInput, RequiresSignature, WithoutArea
 {
     /**
      * @param  list<Correction>  $corrections  opravené položky faktury ({@see CreditNoteContent::of()})
@@ -100,15 +104,22 @@ final readonly class IssueCreditNote implements AlwaysConfirm, ConcernsCustomer,
         return DocumentCustomer::of(AggregateLookup::find(Document::class, $this->documentId));
     }
 
+    public static function personalInput(): array
+    {
+        return ['reason'];
+    }
+
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
+        UnmergedPerson::shareCurrent($this->customerId());
         $document = LockedAggregate::find(Document::class, $this->documentId);
         AggregateVersion::expect($document, $this->expectedVersion);
         // Jeden okamžik vystavení pro den opravy i rok řady; sloupec `issued_at` drží celé sekundy.
         $issuedAt = CarbonImmutable::instance(now())->startOfSecond();
         [$invoice, $content] = self::prepared($document, $this->corrections, $this->payable, $this->reason, $this->dueDays, Company::current()->timezone->localDate($issuedAt));
         $issued = Issuance::issue($context, $document, $content, $issuedAt);
+        app(CorrectionReasons::class)->forgetIssued($context, $document);
 
         return [...$issued, 'invoice_outstanding' => DocumentBilling::outstanding($invoice)];
     }

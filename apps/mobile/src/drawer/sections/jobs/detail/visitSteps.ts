@@ -27,6 +27,6 @@ export function timedVisitSteps({ visits }: Pick<Job, 'visits'>, year: number, o
  * k nim přidává detail zakázky (`jobSteps`).
  * Ťuknutí na krok (návrh 25) otevře rozhovor u té věci (`onPress`): dnes u návštěvy místnost
  * zákazníka zúženou na zakázku. Bez místnosti jsou kroky jen čtené, ne tlačítka.
- * TODO(#596): čí návštěvy smí kdo vidět, rozhodnou role; TODO(#297): omezení zpracování.
+ * TODO(#596): čí návštěvy smí kdo vidět, rozhodnou role.
  */
 export const visitSteps = (job: Pick<Job, 'visits'>, year: number, onPress: (() => void) | undefined): readonly ChapterStep[] => timedVisitSteps(job, year, onPress).map(({ step }) => step);

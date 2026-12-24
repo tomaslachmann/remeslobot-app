@@ -337,7 +337,7 @@ it('formální chyba má dál druhý pokus: po prázdném textu jde opravená zp
 
 it('obnovený tah po založení karty s nálezem: karta zůstane jedna a kontrola se nevolá', function () {
     Outbound::at('2026-11-09 11:00');
-    wcfFound($this->scene);
+    TradesmanTurns::ask($this->scene, WCF_SAID, [wcfWrite($this->scene), wcfVerdict(), Reply::withText('Mám ji poslat?')]);
     $turn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->sole()->turn());
     [$key] = app(TurnJournal::class)->steps($turn)->callKeys(WriteCustomerTool::NAME);
     $model = FakeModel::swap([wcfVerdict()]);

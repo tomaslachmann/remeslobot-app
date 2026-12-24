@@ -16,7 +16,6 @@ use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
-use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Proposals\Actions\RaiseProposal;
 
 /**
@@ -73,7 +72,7 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
     public function definition(): Tool
     {
         return new Tool(self::NAME, self::DESCRIPTION, '{"type":"object","properties":{'.TextQuestion::properties(self::QUESTION_DESCRIPTION)
-            .',"proposal_ids":{"type":"array","maxItems":'.QuickReplies::MAX.',"items":{"type":"string"},"description":"'.self::CARDS_DESCRIPTION.'"}},"required":["question","topic_kind"]}');
+            .',"proposal_ids":{"type":"array","maxItems":'.TextQuestion::MAX_OPTIONS.',"items":{"type":"string"},"description":"'.self::CARDS_DESCRIPTION.'"}},"required":["question","topic_kind"]}');
     }
 
     public function riskType(): string

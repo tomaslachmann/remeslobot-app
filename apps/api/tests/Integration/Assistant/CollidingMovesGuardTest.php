@@ -180,11 +180,10 @@ it('odpověď, kterou kontrola částek nahradila, řemeslníkovi neřekla komu 
     TradesmanTurns::scriptedChecks();
     $said = Reply::withText('Zapsala jsem to a Novákovi napíšu nový čas. Dluží ti 15 100 Kč.');
 
-    TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč. Kolik mi dluží Novák?', [($this->absence)(), $said, ReplyTurns::checkFinds('15 100 Kč'), $said, ReplyTurns::checkFinds('15 100 Kč')]);
+    $model = TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč. Kolik mi dluží Novák?', [($this->absence)(), $said, ReplyTurns::checkFinds('15 100 Kč'), $said, ReplyTurns::checkFinds('15 100 Kč')]);
     Turns::drainEvents();
 
-    expect(array_column(($this->cards)(), 0))->toBe([ProposalStatus::Pending])
-        ->and(($this->left)())->toBe([0, 0]);
+    expect([$model->remaining(), array_column(($this->cards)(), 0), ($this->left)()])->toBe([0, [ProposalStatus::Pending], [0, 0]]);
 });
 
 it('v noci výsledek zápisu řekne, kdy zprávy odejdou, ne že je Bára píše teď', function () {

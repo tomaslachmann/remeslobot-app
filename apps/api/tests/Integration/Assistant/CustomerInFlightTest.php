@@ -290,7 +290,8 @@ it('předání zavřené v rozhovoru se vzkazem: tah zákazníka slíbenou odpov
     expect($relay)->toHaveCount(1)
         ->and($relay[0])->toMatchArray(['id' => $handoff, 'said' => FollowUpTurns::PLAIN])
         ->and($sent)->toContain('Pan Novák si to projde a ozve se.')
-        ->and(inFlightResults($followUp)[0] ?? null)->toBe([SkipCustomerReplyTool::SKIPPED, false])
+        // „Už odešlo“ prošlo a tah ukončilo: model se podruhé nezavolal ({@see SkipCustomerReplyTool::sent()}).
+        ->and($followUp->prompts())->toHaveCount(1)
         ->and(FollowUpTurns::outbound($this->company, $room))->toBe($sent)
         ->and(FollowUpTurns::turns($this->company)[0]->state)->toBe('done');
 });

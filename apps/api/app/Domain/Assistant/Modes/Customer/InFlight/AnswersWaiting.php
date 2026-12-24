@@ -8,7 +8,7 @@ use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Types\Question\DecisionTopic;
+use App\Domain\Proposals\RelayedAnswers;
 
 /**
  * Odpovědi řemeslníka na věci tohoto zákazníka, ze kterých zpráva zákazníkovi čeká na rozhodnutí řemeslníka a tah ji jinak
@@ -18,7 +18,7 @@ use App\Domain\Proposals\Types\Question\DecisionTopic;
  *
  * Výběr je týž, který zastaví jinou zprávu zákazníkovi ({@see AnswerRelay::waiting()}), z něj jen karty z provedení odpovědi
  * (`follows_id`): zprávu, kterou dal ke schválení navazující tah, vidí tah jako `waiting_reply`. Tah zákazníka dostane jen
- * fakt, že odpověď je a čeká: které věci se týká (id, téma předání {@see DecisionTopic}, u otázky `ask_tradesman` její znění;
+ * fakt, že odpověď je a čeká: které věci se týká (id, téma rozhodnutí `topic_kind`, u otázky `ask_tradesman` její znění;
  * obojí zvolil tah zákazníka sám) a kdy řemeslník odpověděl. Co odpověděl, ani znění čekající zprávy ne: psal je řemeslníkovi
  * kód z údajů firmy a jestli je zákazník dostane, rozhodne řemeslník.
  *
@@ -32,7 +32,7 @@ final readonly class AnswersWaiting
      */
     public const string STATUS = 'Řemeslník už odpověděl. Zpráva s jeho odpovědí zákazníkovi ještě neodešla: jestli a kdy odejde, rozhodne řemeslník.';
 
-    public function __construct(private AnswerRelay $relay, private CustomerFollowUp $followUp) {}
+    public function __construct(private AnswerRelay $relay, private CustomerFollowUp $followUp, private RelayedAnswers $answers) {}
 
     /**
      * @return list<array{id: string, topic_kind?: string, question?: string, answered?: array{date: string, weekday: string, time: string}, status: string}>
@@ -49,13 +49,13 @@ final readonly class AnswersWaiting
      */
     private function view(Proposal $answer): array
     {
-        $topic = DecisionTopic::of($answer->payload);
+        $topic = $this->answers->topic($answer);
         $question = $this->followUp->question($answer);
         $answered = TradesmanWords::answered($answer, TurnClock::timezone());
 
         return [
             'id' => $answer->id,
-            ...($topic === null ? [] : [DecisionTopic::FIELD => $topic]),
+            ...($topic === null ? [] : ['topic_kind' => $topic]),
             ...($question === null ? [] : ['question' => $question]),
             ...($answered === null ? [] : ['answered' => $answered]),
             'status' => self::STATUS,

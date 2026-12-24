@@ -47,6 +47,14 @@ final readonly class RelayedAnswers
         return $type instanceof CarriesMessageText ? $type->messageText($card->payload) : null;
     }
 
+    /** O čem řemeslník odpověděl, jak to říká obsah karty ({@see RelayedAnswerType::relayedTopic()}); `null` = téma karta nemá. */
+    public function topic(Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof RelayedAnswerType ? $type->relayedTopic($proposal) : null;
+    }
+
     /** Založila návrh Bára v tahu se zákazníkem (režim `customer`)? Návrh bez tahu ne. */
     public function fromCustomerTurn(Proposal $proposal): bool
     {

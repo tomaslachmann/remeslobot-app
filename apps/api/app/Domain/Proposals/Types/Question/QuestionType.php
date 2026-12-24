@@ -225,6 +225,12 @@ final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakes
         return $this->contents->tryOf($proposal->payload)?->relayedQuestion($proposal->payload);
     }
 
+    /** Téma říká obsah otázky; obsah, který registr nezná, téma nemá. */
+    public function relayedTopic(Proposal $proposal): ?string
+    {
+        return $this->contents->tryOf($proposal->payload)?->decisionTopic($proposal->payload);
+    }
+
     /** Potvrzený čas říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, žádný (fail-closed). */
     public function confirmedTime(array $payload, array $answer): ?array
     {

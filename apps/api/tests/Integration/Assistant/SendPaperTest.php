@@ -25,6 +25,7 @@ use App\Domain\Papers\Pdf\RenderPaperPdf;
 use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
@@ -141,6 +142,12 @@ function sendPaperApprove(object $test, Proposal $card): Proposal
     return Proposals::load($test->company, $card->id);
 }
 
+/** Proč karta `$card` nic neposlala, jak to dostane Bára a řemeslník. */
+function sendPaperReason(object $test, string $card): ?string
+{
+    return CompanyContext::run($test->company->id, fn () => app(FailedSteps::class)->reasons([$card])[$card]['failure_reason'] ?? null);
+}
+
 it('bez dohody o dokumentech: karta s dokumentem, po schválení zpráva s odkazem a dokument v portálu', function (bool $asks) {
     Rules::messagesDefault($this->company);
     $asks ? sendPaperAgrees($this, 'papers', 'ask') : null;
@@ -181,6 +188,7 @@ it('s dohodou „sama“ dokument odejde bez čekání na řemeslníka, po návr
     $model = FakeModel::swap([]);
     $replayed = app(WriteCustomerTool::class)->run(new ToolCall('call_paper', WriteCustomerTool::NAME, json_encode(sendPaperInput($paper), JSON_THROW_ON_ERROR)), new ToolRun($turn, $key, Actor::assistantFor($this->company->id, $this->scene->workerId)));
     expect($replayed)->toBeInstanceOf(ToolOutcome::class)->isError->toBeFalse()->proposalId->toBe(sendPaperCards($this)[0]->id)
+        ->text->toStartWith('Kartu jsi podle vaší dohody schválila sama')
         ->and($model->prompts())->toBe([])
         ->and(WriteCustomerScene::sent($this->scene))->toHaveCount(1);
 
@@ -215,7 +223,7 @@ it('dohoda o dokumentech kartu nevyřídí, když se Bára má ptát na zprávy 
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
 })->with(['zprávy „zeptej se“' => [true], 'PDF se připravuje' => [false]]);
 
-it('co se po vzniku karty změnilo, zákazníkovi neodejde: karta skončí neprovedená', function (string $change) {
+it('co se po vzniku karty změnilo, zákazníkovi neodejde: karta skončí neprovedená', function (string $change, string $reason) {
     Rules::messagesDefault($this->company);
     $paper = ($this->paper)(rendered: $change !== 'not_rendered');
     sendPaperTurn($this, $paper);
@@ -227,9 +235,16 @@ it('co se po vzniku karty změnilo, zákazníkovi neodejde: karta skončí nepro
         'not_rendered' => null,
     };
 
-    expect(sendPaperApprove($this, sendPaperCards($this)[0])->outcome)->toBe(SettlementOutcome::Failed)
+    $card = sendPaperCards($this)[0];
+    expect(sendPaperApprove($this, $card)->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(sendPaperReason($this, $card->id))->toBe($reason)
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
-})->with(['upravený' => ['edited'], 'zahozený' => ['discarded'], 'jiný zákazník zakázky' => ['customer'], 'PDF není hotové' => ['not_rendered']]);
+})->with([
+    'upravený' => ['edited', 'Dokument se mezitím změnil, tak zákazníkovi nic neodešlo.'],
+    'zahozený' => ['discarded', 'Dokument už tu není, tak zákazníkovi nic neodešlo.'],
+    'jiný zákazník zakázky' => ['customer', 'Dokument teď patří jinému zákazníkovi, tak nic neodešlo.'],
+    'PDF není hotové' => ['not_rendered', 'PDF dokumentu ještě není hotové, tak zákazníkovi nic neodešlo.'],
+]);
 
 it('dokument, který poslat nejde, kartu nezaloží a Bára dostane důvod', function (string $case, string $reason) {
     Rules::messagesDefault($this->company);
@@ -267,6 +282,7 @@ it('po převodu zakázky nejde dokument psaný pro původního zákazníka posla
     $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => 'Posílám dokument. '.PortalMessageLink::PLACEHOLDER, ...(new AttachedPaper($paper, $version))->reply()], null, OwnTextReply::NAME);
     $card = Proposals::approval($this->company, $dvorak['room'], ['type' => $command->name, 'input' => $command->input]);
     expect(sendPaperApprove($this, Proposals::load($this->company, $card))->outcome)->toBe(SettlementOutcome::Failed)
+        ->and(sendPaperReason($this, $card))->toBe('Dokument je psaný pro jiného zákazníka, tak nic neodešlo.')
         ->and(CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('proposal_id', $card)->exists()))->toBeFalse();
 });
 

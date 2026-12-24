@@ -84,7 +84,7 @@ const TOOL_ARGUMENTS = [
     'draft_handover_protocol' => ['job_id', 'photo_file_ids', 'reservations', 'work'],
     // Jen režim řemeslníka (#2286): dokument z `paper_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich člověka
     // (`name`, `person_id`) určí jistě jako `draft_quote`; osoba je zákazník dokumentu nebo zakázky, místnost žádná, nic neodchází.
-    'draft_paper' => ['blocks', 'blocks.id', 'blocks.slots', 'blocks.type', 'job_id', 'name', 'paper_id', 'person_id', 'signers', 'title'],
+    'draft_paper' => ['blocks', 'blocks.id', 'blocks.slots', 'blocks.type', 'format', 'job_id', 'name', 'paper_id', 'person_id', 'signers', 'title'],
     // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
     // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
     'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],

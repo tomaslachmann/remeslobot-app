@@ -1,7 +1,7 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { documentPdfTexts } from '@/documents/pdf/documentPdfTexts';
+import { documentPdfTexts, paperWordTexts } from '@/documents/pdf/documentPdfTexts';
 import { createQueryClient } from '@/query/createQueryClient';
 import { COMPANY, settle } from '@/testSupport/conversationScreen';
 import type { Recorded } from '@/testSupport/fakeServer';
@@ -57,9 +57,10 @@ const page = (items: RecordRow[], next_cursor: string | null = null): RecordPage
 
 type Reply = { status: number; body?: unknown; text?: string } | 'network';
 
-async function open(screenOf: 'job' | 'person', papers: (request: Recorded) => Reply | Promise<Reply>, pdf: Reply = { status: 200, text: '%PDF' }) {
+async function open(screenOf: 'job' | 'person', papers: (request: Recorded) => Reply | Promise<Reply>, pdf: Reply = { status: 200, text: '%PDF' }, word: (request: Recorded) => Reply = () => ({ status: 404, body: {} })) {
   const reply = (request: Recorded): Reply | Promise<Reply> => {
     if (request.path.endsWith('/pdf')) return pdf;
+    if (request.path.includes('/files/')) return word(request);
     if (request.path === RECORDS_PATH) return request.query.kind === 'papers' ? papers(request) : { status: 200, body: page([]) };
 
     return { status: 200, body: screenOf === 'job' ? job : person };
@@ -107,6 +108,32 @@ it('„Otevřít PDF“ stáhne PDF toho dokumentu a ukáže ho; nápovědu čte
   await settle();
 
   expect(shown.server.requests.filter(({ path }) => path.endsWith('/pdf')).map(({ path }) => path)).toEqual([`/companies/${COMPANY}/papers/w-1/pdf`]);
+  expect(shown.pdfs.shown).toHaveLength(1);
+});
+
+it.each(['job', 'person'] as const)('detail (%s): „Stáhnout jako Word“ si u druhého řádku vyžádá Word toho dokumentu a hotový ho stáhne', async (screenOf) => {
+  let ready = false;
+  const shown = await open(screenOf, listed([warranty, letter]), undefined, ({ method }) => {
+    if (method === 'PUT') return { status: 204 };
+
+    return ready ? { status: 200, text: 'PK word' } : { status: 404, body: {} };
+  });
+  const wordCalls = () => shown.server.requests.filter(({ path }) => path.includes('/files/')).map(({ method, path }) => [method, path]);
+  const path = `/companies/${COMPANY}/papers/l-1/files/docx`;
+
+  expect(touchableOf(shown.screen).map((node) => node.props.accessibilityLabel)).toContain(`${paperWordTexts.open}, Záruční list`);
+  await tap(buttonNamed(shown.screen, `${paperWordTexts.open}, Dopis o termínu`));
+  await settle();
+
+  expect(wordCalls()).toEqual([['GET', path], ['PUT', path]]);
+  expect(textsOf(shown.screen)).toContain(paperWordTexts.preparing);
+  expect(shown.pdfs.shown).toHaveLength(0);
+
+  ready = true;
+  await tap(buttonNamed(shown.screen, `${paperWordTexts.open}, Dopis o termínu`));
+  await settle();
+
+  expect(wordCalls()).toHaveLength(3);
   expect(shown.pdfs.shown).toHaveLength(1);
 });
 

@@ -45,7 +45,7 @@ use Carbon\CarbonImmutable;
  *
  * TODO(#746): texty pro model bez evalu.
  *
- * @phpstan-type Move array{appointment_id: string, customer: string|null, job: string, entry_id: string, start: CarbonImmutable, after: CarbonImmutable}
+ * @phpstan-type Move array{appointment_id: string, customer: string|null, job: string, entry_id: string, start: CarbonImmutable, after: CarbonImmutable, his_words?: string}
  */
 final readonly class CollidingMoves
 {
@@ -85,14 +85,17 @@ final readonly class CollidingMoves
         if (! is_string($entryId)) {
             return $recorded;
         }
+        $items = WaitingMoves::itemsOf($waiting);
+        $earlier = WaitingMoves::moves($items);
         $colliding = [];
         foreach ($parts as $part) {
             $colliding[$part['appointment_id']] ??= [
                 'appointment_id' => $part['appointment_id'], 'customer' => $part['customer'], 'job' => $part['job'],
                 'entry_id' => $entryId, 'start' => CarbonImmutable::parse($part['start']), 'after' => $during->end,
+                // Co o něm řekl dřív, platí i po novém výpočtu času.
+                ...array_intersect_key($earlier[$part['appointment_id']] ?? [], [MoveAppointmentsCommand::HIS_WORDS => true]),
             ];
         }
-        $items = WaitingMoves::itemsOf($waiting);
         $taken = array_any($items, fn (array $item): bool => WaitingMoves::within(data_get($item, 'propose.parts'), $during));
         // Chybějící pole je bezpečná strana: zákazníkům nic neodejde.
         if (($call->input[self::DECIDED] ?? null) !== false) {
@@ -110,7 +113,7 @@ final readonly class CollidingMoves
             return $recorded;
         }
 
-        return $this->replan($call, $run, $recorded, $group, [...WaitingMoves::moves($items), ...$colliding], $waiting, $timezone);
+        return $this->replan($call, $run, $recorded, $group, [...$earlier, ...$colliding], $waiting, $timezone);
     }
 
     /**
@@ -190,7 +193,7 @@ final readonly class CollidingMoves
     private function replan(ToolCall $call, ToolRun $run, ToolOutcome $recorded, string $group, array $moves, array $older, Timezone $timezone, bool $tradesmanDecides = false): ToolOutcome
     {
         $tradesmanDecides = $tradesmanDecides || $this->agreement->touched($run->turn, $run->laterTools) || count(WaitingMoves::byAgreement($run->turn, $older)) !== count($older);
-        [$items, $rows, $left] = $this->offers($call, $run, $moves, $timezone);
+        [$items, $left] = $this->offers($call, $run, $moves, $timezone);
         if ($items === []) {
             $this->waiting->withdraw($run, $older);
 
@@ -199,8 +202,11 @@ final readonly class CollidingMoves
         $allowed = ! $tradesmanDecides && $this->agreement->allows($run, self::command($items));
         $held = $allowed && $this->agreement->held($run);
         $spoken = $allowed && ! $held ? $this->about->of($run, $items, $timezone) : null;
+        foreach ($spoken ?? [] as $index => $words) {
+            $items[$index][MoveAppointmentsCommand::HIS_WORDS] = $words;
+        }
         $subject = CompanyContext::run($run->turn->companyId, fn () => app(TurnSubjects::class)->proposalSubjectOf($run->turn));
-        $deferral = new Deferral($subject, sprintf(self::CARD, implode("\n", $rows)), self::command($items, $tradesmanDecides || $spoken !== null));
+        $deferral = new Deferral($subject, sprintf(self::CARD, implode("\n", array_map(fn (array $item): string => WaitingMoves::row($item, $timezone), $items))), self::command($items, $tradesmanDecides || $spoken !== null));
         $raised = $this->proposals->raise($run->actor(), $run->approval($call, $deferral, $group));
         $cardId = RaisedProposal::id($raised);
         if ($cardId === null) {
@@ -222,17 +228,17 @@ final readonly class CollidingMoves
     }
 
     /**
-     * Položky karty, jejich řádky a termíny, které na ni nejdou, s důvodem. Každý termín dostane jiný den, ať se návrhy
+     * Položky karty a termíny, které na ni nejdou, s důvodem. Každý termín dostane jiný den, ať se návrhy
      * nepřekrývají. Čas na hledání cest je jeden pro celou kartu; po něm se další časy berou jen z kalendáře.
      *
      * @param  array<string, Move>  $moves
-     * @return array{list<array<string, mixed>>, list<string>, list<string>}
+     * @return array{list<array<string, mixed>>, list<string>}
      */
     private function offers(ToolCall $call, ToolRun $run, array $moves, Timezone $timezone): array
     {
         uasort($moves, fn (array $one, array $other): int => $one['start'] <=> $other['start']);
         $lookupUntil = WindowTravel::lookupUntil();
-        $items = $rows = $left = $days = [];
+        $items = $left = $days = [];
         foreach ($moves as $move) {
             [$who, $was] = self::spoken($move, $timezone);
             $offer = count($items) < MoveAppointmentsCommand::MAX_ITEMS ? $this->offers->of($call, $run, $move, $days, $items === [] || microtime(true) < $lookupUntil, $timezone) : self::OVER_LIMIT;
@@ -242,12 +248,11 @@ final readonly class CollidingMoves
                 continue;
             }
             [$item, $start] = $offer;
-            $items[] = $item;
+            $items[] = [...$item, ...array_intersect_key($move, [MoveAppointmentsCommand::HIS_WORDS => true])];
             $days[] = (string) $timezone->localDate($start);
-            $rows[] = WaitingMoves::row($item, $timezone);
         }
 
-        return [$items, $rows, $left];
+        return [$items, $left];
     }
 
     /**

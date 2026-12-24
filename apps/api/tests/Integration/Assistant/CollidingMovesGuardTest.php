@@ -57,7 +57,9 @@ use Tests\Support\Proposals;
  * | co se stalo (zápis vždy s `appointments_decided: false`) | výsledek |
  * |---|---|
  * | volání stranou: o nikom nic neřekl | zprávy jdou oběma už při zápisu, druhý tah kvůli výsledku nevznikne |
- * | volání stranou: něco řekl o jednom zákazníkovi (A2, A12: „s Novákem už jsem domluvený na pátek“) | čeká celá karta, neodejde nic ani druhému; výsledek řekne o kom |
+ * | volání stranou: něco řekl o jednom zákazníkovi (A2, A12: „s Novákem už jsem domluvený na pátek“) | čeká celá karta, neodejde nic ani druhému; karta i výsledek u jeho termínu ukážou, co řekl |
+ * | totéž a v dalším tahu zapíše další čas | nově spočítaná karta jeho slova u termínu drží |
+ * | volání stranou slova neopíše doslova | karta řekne jen, že k tomu už něco zaznělo |
  * | volání stranou: něco řekl o všech najednou („napiš jim, že se ozvu“) | čeká celá karta |
  * | volání stranou selže, je useknuté nebo verdikt o některém termínu chybí | čeká celá karta a výsledek netvrdí, že něco řekl |
  * | jméno padlo v dřívější zprávě rozhovoru | volání stranou ji dostane vedle zprávy tohoto tahu |
@@ -114,6 +116,9 @@ beforeEach(function () {
     $this->cards = fn (): array => CompanyContext::run($company->id, fn () => Proposal::query()
         ->where('payload->command->type', MoveAppointmentsCommand::NAME)->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (Proposal $card): array => [$card->status, ($card->payload['command'][CommandCall::ASKED_DESPITE_AGREEMENT] ?? false) === true])->all());
+    /** @return list<string> řádky termínů na poslední kartě přesunů, jak je vidí řemeslník */
+    $this->rows = fn (): array => array_slice(explode("\n", CompanyContext::run($company->id, fn () => Proposal::query()
+        ->where('payload->command->type', MoveAppointmentsCommand::NAME)->orderByDesc('created_at')->orderByDesc('id')->firstOrFail()->payload['text'])), 1, -1);
     /** @return list<Prompt> volání stranou nad slovy řemeslníka v posledním tahu */
     $this->asked = fn (): array => array_values(array_filter($this->model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose === SpokenAbout::PURPOSE));
     /** Kolikrát zavolá model další tah nad jeho rozhovorem. */
@@ -143,20 +148,26 @@ it('„Příští týden jsem pryč.“: o nikom nic neřekl, zprávy jdou oběm
         ->not->toContain('Navrhla jsem přesun')->not->toContain('nic neodešlo')->not->toContain('ať se rozhodne')->not->toContain('Id pro nástroje');
 });
 
-it('„s Novákem už jsem domluvený na pátek“: řekl něco o jednom zákazníkovi, čeká celá karta a neodejde nic ani druhému', function (string $said, array $earlier) {
+it('„s Novákem už jsem domluvený na pátek“: řekl něco o jednom zákazníkovi, čeká celá karta a neodejde nic ani druhému', function (string $said, array $earlier, string $words) {
     foreach ($earlier as $before) {
         TradesmanTurns::ask($this->scene, $before, [Reply::withText('Dobře.')]);
     }
-    ($this->spoken)(ReplyTurns::spokenAbout(false, 1));
+    ($this->spoken)(ReplyTurns::spokenAbout(false, $words, 1));
 
     [$result] = ($this->turn)($said, ($this->absence)());
+    [$novak, $other] = ($this->rows)();
     $subject = ($this->asked)()[0]->messages[0]->content[0]->text;
 
     expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
         ->and(($this->left)())->toBe([0, 0])
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('absences')->count()))->toBe(1)
         ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo')->toContain('ať se rozhodne')
-        ->toContain('Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano')->toMatch('/Řekl to o: [^,.]+\./u')
+        ->toContain('Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano')->toContain('Pouhé ano pošle nový čas i těm, o kterých něco řekl.')
+        // Co řekl, stojí na kartě i ve výsledku přímo u jeho termínu, u druhého nic.
+        ->toContain($novak)
+        ->and($novak)->toContain('teď středa 11. 11. v 9:00')->toEndWith(" K tomu už tu zaznělo: „{$words}“ Pouhé ano i tak pošle tenhle nový čas.")
+        ->and($other)->toContain('teď čtvrtek 12. 11. v 10:00')->not->toContain('zaznělo')
+        ->and($result)
         // Čeká jeden návrh pro oba, ne jen pro jmenovaného (živá zkouška 24. 12. 2026, P1).
         ->toContain('Je to jeden návrh pro všechny tyhle termíny dohromady (celkem 2)')->toContain('nebo jeho navržený čas někdo zabere, přeskočí se jen ten')
         ->not->toContain('už napsala')
@@ -166,13 +177,34 @@ it('„s Novákem už jsem domluvený na pátek“: řekl něco o jednom zákazn
         ->and(array_filter($earlier, fn (string $before): bool => ! str_contains($subject, $before)))->toBe([])
         ->and(str_contains($subject, '"current":false'))->toBe($earlier !== []);
 })->with([
-    'jméno v téže zprávě' => ['Od středy do pátku mám dovolenou, s Novákem už jsem domluvený na pátek.', []],
-    'jméno v dřívější zprávě' => ['Od středy do pátku jsem pryč.', ['S Novákem jsem domluvený na pátek.']],
+    'jméno v téže zprávě' => ['Od středy do pátku mám dovolenou, s Novákem už jsem domluvený na pátek.', [], 's Novákem už jsem domluvený na pátek'],
+    'jméno v dřívější zprávě' => ['Od středy do pátku jsem pryč.', ['S Novákem jsem domluvený na pátek.'], 'S Novákem jsem domluvený na pátek.'],
 ]);
+
+it('co o zákazníkovi řekl, drží u jeho termínu i karta, kterou přepočítal zápis z dalšího tahu', function (string $day) {
+    ($this->spoken)(ReplyTurns::spokenAbout(false, 's Novákem už jsem domluvený', 1));
+    ($this->turn)('Od středy do pátku jsem pryč, s Novákem už jsem domluvený.', ($this->absence)());
+
+    ($this->turn)('A ještě tenhle den mám obsazeno.', Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => $day, 'all_day' => true, 'from_time' => null, 'to_time' => null, CollidingMoves::DECIDED => false], id: 'call_busy'));
+    [$novak, $other] = ($this->rows)();
+
+    expect(($this->cards)())->toBe([[ProposalStatus::Withdrawn, true], [ProposalStatus::Pending, true]])
+        ->and($novak)->toContain('teď středa 11. 11. v 9:00')->toContain('K tomu už tu zaznělo: „s Novákem už jsem domluvený“')
+        ->and($other)->not->toContain('zaznělo')
+        ->and(($this->left)())->toBe([0, 0]);
+})->with(['den navrženého času' => ['2026-11-16'], 'den jeho termínu' => ['2026-11-11']]);
+
+it('slova, která řemeslník doslova nenapsal, karta v uvozovkách neukáže', function () {
+    ($this->spoken)(ReplyTurns::spokenAbout(false, 'S Novákem je domluvený sám.', 1));
+
+    ($this->turn)('Od středy do pátku jsem pryč, s Novákem už jsem domluvený.', ($this->absence)());
+
+    expect(($this->rows)()[0])->toEndWith('K tomuhle zákazníkovi nebo termínu už tu něco zaznělo. Pouhé ano i tak pošle tenhle nový čas.')->not->toContain('domluvený sám');
+});
 
 it('zpráva z místnosti zákazníka: volání stranou ví, čí místnost to byla, a pokyn mu to vysvětlí', function () {
     TradesmanTurns::ask($this->scene, 'S ní už jsem domluvený na pátek.', [Reply::withText('Dobře.')], HoldTurns::room($this->scene));
-    ($this->spoken)(ReplyTurns::spokenAbout(false, 1));
+    ($this->spoken)(ReplyTurns::spokenAbout(false, 'S ní už jsem domluvený na pátek.', 1));
 
     ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
     [$prompt] = ($this->asked)();
@@ -188,13 +220,14 @@ it('zpráva z místnosti zákazníka: volání stranou ví, čí místnost to by
 });
 
 it('„napiš jim, že se ozvu“: řekl něco o všech najednou, čeká celá karta', function () {
-    ($this->spoken)(ReplyTurns::spokenAbout(true));
+    ($this->spoken)(ReplyTurns::spokenAbout(true, 'napiš jim, že se ozvu'));
 
     [$result] = ($this->turn)('Od středy do pátku jsem nemocný, napiš jim, že se ozvu.', ($this->absence)());
 
     expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
         ->and(($this->left)())->toBe([0, 0])
-        ->and($result)->toContain('Řekl to o: '.SpokenAbout::EVERYONE.'.')->toContain('ať se rozhodne')->not->toContain('už napsala');
+        ->and(($this->rows)())->each->toContain('K tomu už tu zaznělo: „napiš jim, že se ozvu“')
+        ->and($result)->toContain('celý přesun čeká na jeho ano, protože o některém z těch zákazníků')->toContain('ať se rozhodne')->not->toContain('už napsala');
 });
 
 it('volání stranou neřekne jasné „o nikom nic neřekl“: čeká celá karta a výsledek netvrdí, že řemeslník něco řekl', function (Reply $verdict) {
@@ -205,7 +238,7 @@ it('volání stranou neřekne jasné „o nikom nic neřekl“: čeká celá kar
     expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
         ->and(($this->left)())->toBe([0, 0])
         ->and($result)->toContain('nepovedlo se mi ověřit, jestli o některém z těch zákazníků neřekl něco sám')->toContain('ať se rozhodne')
-        ->not->toContain('Řekl to o')->not->toContain('už napsala');
+        ->not->toContain('řekl řemeslník něco sám; co')->not->toContain('zaznělo')->not->toContain('už napsala');
 })->with([
     'useknutá odpověď' => [fn () => new Reply([new Text('{"about_all":')], StopReason::MaxTokens)],
     'odpověď mimo schéma' => [fn () => Reply::withText('Nevím.')],

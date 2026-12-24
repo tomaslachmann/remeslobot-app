@@ -60,6 +60,12 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
 
     private const string MESSAGE = 'message';
 
+    /**
+     * Nepovinné pole položky: co o zákazníkovi nebo jeho termínu řemeslník řekl sám, doslova; prázdné, když se ví jen to, že
+     * něco řekl. Je na kartě u termínu, protože pouhé ano pošle nový čas i jemu (živá zkouška 24. 12. 2026).
+     */
+    public const string HIS_WORDS = 'his_words';
+
     /** Termín se od vzniku karty změnil: konflikt verze nebo chybějící termín mají jen technickou zprávu. */
     public const string CHANGED = 'Termín se mezitím změnil nebo zrušil.';
 
@@ -113,10 +119,13 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
                 throw new Rejection(self::CODE, 'Termín karty musí být objekt.');
             }
             /** @var array<string, mixed> $item */
-            PayloadFields::only($item, ['room_id', 'customer', 'job', 'entry_id', 'after', self::PROPOSE, self::MESSAGE], [], self::CODE);
+            PayloadFields::only($item, ['room_id', 'customer', 'job', 'entry_id', 'after', self::PROPOSE, self::MESSAGE], [self::HIS_WORDS], self::CODE);
             $room = new SubjectRef(RoomSubject::NAME, (string) PayloadFields::id($item, 'room_id', self::CODE));
             PayloadFields::nullableText($item, 'customer', self::CODE);
             PayloadFields::text($item, 'job', self::CODE);
+            if (isset($item[self::HIS_WORDS])) {
+                PayloadFields::nullableText($item, self::HIS_WORDS, self::CODE);
+            }
             PayloadFields::id($item, 'entry_id', self::CODE);
             if (IsoTimeRange::instant($item['after']) === null) {
                 throw new Rejection(self::CODE, 'Konec zapsaného času potřebuje ISO 8601 s posunem.');

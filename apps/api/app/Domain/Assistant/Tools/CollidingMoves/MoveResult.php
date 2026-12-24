@@ -40,8 +40,8 @@ final readonly class MoveResult
 
     private const string PROPOSED_BEFORE = ' Přesun už je navržený: ';
 
-    /** Karta čeká, protože o některém zákazníkovi řekl řemeslník něco sám; `%s` jsou jména od kódu. */
-    private const string SPOKEN = ' Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano, protože o některém z těch zákazníků nebo o jeho termínu řekl řemeslník něco sám. Řekl to o: %s.';
+    /** Karta čeká, protože o některém zákazníkovi řekl řemeslník něco sám; co, stojí v řádku jeho termínu ({@see WaitingMoves::row()}). */
+    private const string SPOKEN = ' Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano, protože o některém z těch zákazníků nebo o jeho termínu řekl řemeslník něco sám; co, stojí u toho termínu. Pouhé ano pošle nový čas i těm, o kterých něco řekl.';
 
     /**
      * Karta s víc termíny je jeden návrh: na jeho ano čekají všechny, ne jen zákazník, o kterém něco řekl. V živé zkoušce
@@ -100,7 +100,7 @@ final readonly class MoveResult
      *
      * @param  string  $left  věta o termínech, které na kartu nejdou
      * @param  bool  $replaces  karta nahradila dřívější návrh
-     * @param  list<string>|null  $spoken  o kom řekl něco sám ({@see SpokenAbout\SpokenAbout::of()}); `null`, když čeká z jiného důvodu
+     * @param  array<int, string>|null  $spoken  o kterých termínech řekl něco sám ({@see SpokenAbout\SpokenAbout::of()}); `null`, když čeká z jiného důvodu
      */
     public function waiting(ToolOutcome $recorded, Proposal $card, Timezone $timezone, string $left = '', bool $replaces = false, ?array $spoken = null): ToolOutcome
     {
@@ -108,7 +108,7 @@ final readonly class MoveResult
         $why = match (true) {
             $spoken === null => '',
             $spoken === [] => self::UNSURE,
-            default => sprintf(self::SPOKEN, implode(', ', $spoken)),
+            default => self::SPOKEN,
         };
 
         return $recorded->saying($recorded->text.sprintf(self::PROPOSED, $replaces ? '; nahrazuje dřívější návrh' : '').self::rows($card, $timezone).($count > 1 ? sprintf(self::TOGETHER, $count) : '').$left.$why.CollidingMoves::CHOOSE)->waitingCard($card->id);

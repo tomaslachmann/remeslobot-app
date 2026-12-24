@@ -5,7 +5,7 @@ namespace App\Domain\Contacts\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
-use App\Domain\Actions\ForgettableInput;
+use App\Domain\Actions\ForgetsRefusedInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\FreeForUser\FreeForUser;
@@ -21,7 +21,7 @@ use App\Domain\People\Person;
  * který už žádné označené číslo nemá; u čísla, které je pořád v kontaktech a nemá ve firmě člověka, se
  * Bára u další zprávy zeptá, jestli je to zákazník ({@see ContactClassifier}, #238).
  */
-final readonly class SetContactPrivacy implements Action, CustomerNever, ForgettableInput, FreeForUser
+final readonly class SetContactPrivacy implements Action, CustomerNever, ForgetsRefusedInput, FreeForUser
 {
     public function __construct(public string $hmac, public bool $private) {}
 

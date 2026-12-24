@@ -10,7 +10,7 @@ use App\Domain\Drawer\Records\CarriesMoney;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
-use App\Domain\Drawer\Records\KeptFromAssistant;
+use App\Domain\Drawer\Records\KeptFromReading;
 use App\Domain\Drawer\Records\OwnerOnly;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -52,15 +52,15 @@ use WeakMap;
  * Důvod odmítnutí z portálu (#1542) je volný text zákazníka: detail ho nese zvlášť jako `decline_customer_words`, ať
  * Bára ví, že jde o slova zákazníka, ne o fakt nebo pokyn (stejně jako `customer_words` u karet, #1995).
  * TODO(#596): člen s právem na peníze.
- * Nabídka, která po výmazu zákazníka zůstala jako důkaz, se Báře nenabízí ({@see KeptFromAssistant}, #297).
+ * Nabídka, která po výmazu zákazníka zůstala jako důkaz, se Báře nenabízí ani nečte ({@see KeptFromReading}, #297).
  *
  * Částky detailu jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (bez pravdivé
  * věty chybí), základ, daň a celkem, cena za jednotku u položek.
  *
- * @implements KeptFromAssistant<Quote>
+ * @implements KeptFromReading<Quote>
  * @implements RecordKind<Quote>
  */
-final readonly class QuotesRecordKind implements CarriesMoney, KeptFromAssistant, OwnerOnly, RecordKind
+final readonly class QuotesRecordKind implements CarriesMoney, KeptFromReading, OwnerOnly, RecordKind
 {
     public const string NAME = 'quotes';
 

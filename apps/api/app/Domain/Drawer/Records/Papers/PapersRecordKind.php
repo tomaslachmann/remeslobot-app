@@ -7,6 +7,7 @@ use App\Domain\Company\Company;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\KeptFromReading;
 use App\Domain\Drawer\Records\NothingToExclude;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -30,11 +31,15 @@ use Illuminate\Database\Eloquent\Model;
  * Detail nese poslední verzi: bloky i s jejich `id`, která opíše úprava (`draft_paper`), a stav ({@see Paper::state()}).
  * Částky v dokumentu jsou slova, ne účetní údaj, proto druh nemá míry ani značku peněz.
  *
+ * Podepsaný dokument, který po výmazu zákazníka zůstal jako důkaz, se Báře nenabízí ani nečte ({@see KeptFromReading},
+ * #297), takže ho nevezme ani za vzor; řemeslník ho má v aplikaci dál.
+ *
  * TODO(#1516): hledání řadí od nejnovějšího, ne podle shody (stejně jako u nabídek).
  *
+ * @implements KeptFromReading<Paper>
  * @implements RecordKind<Paper>
  */
-final readonly class PapersRecordKind implements NothingToExclude, RecordKind
+final readonly class PapersRecordKind implements KeptFromReading, NothingToExclude, RecordKind
 {
     public const string NAME = Papers::RECORD_KIND;
 
@@ -113,10 +118,12 @@ final readonly class PapersRecordKind implements NothingToExclude, RecordKind
         return [];
     }
 
-    /**
-     * TODO(#297): podepsaný (zamčený) dokument vymazaného zákazníka po výmazu zůstává jako důkaz a Bára ho dál najde,
-     * přečte i vezme za vzor; má se jí nenabízet stejně jako doklady (značka druhu `KeptFromAssistant`).
-     */
+    /** Bez dokumentů vymazaných zákazníků; dokument číslo nemá, takže text hledání nic nevrátí. */
+    public function offered(Builder $records, ?TextQuery $named): Builder
+    {
+        return Papers::withoutErased($records);
+    }
+
     public function excluded(Builder $query, Actor $actor): Builder
     {
         return $query;

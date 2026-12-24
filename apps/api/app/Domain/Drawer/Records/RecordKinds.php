@@ -19,7 +19,7 @@ use Throwable;
  * Registr druhů záznamů šuplíku (pod {@see DrawerServiceProvider::RECORD_KINDS}) a jediná cesta,
  * kudy se záznamy čtou a sčítají: {@see search()}, {@see list()}, {@see read()}, {@see row()}
  * a {@see total()} najdou druh podle jména, jeho zdrojový dotaz zúží o pevnou hranici
- * {@see RecordKind::excluded()} (hledání, výpis a součet i o to, co se Báře nenabízí, {@see OfferedRecords}) a teprve pak ho druhu podají. Obecné čtení (#843) se podle druhu
+ * {@see RecordKind::excluded()} (a o to, co se Báře nenabízí, {@see OfferedRecords}) a teprve pak ho druhu podají. Obecné čtení (#843) se podle druhu
  * nevětví: schéma výpisu skládá z {@see names()} a {@see RecordKind::filters()}, takže nový druh
  * stačí zaregistrovat.
  *
@@ -129,7 +129,7 @@ final class RecordKinds extends NamedRegistry
         $address = RecordAddress::parse($address);
         $kind = $this->known($address->kind);
 
-        $record = $this->records($kind, $actor)->find($address->id);
+        $record = OfferedRecords::readable($kind, $this->records($kind, $actor), $actor)->find($address->id);
 
         return $record === null ? null : $kind->rowOf($record);
     }
@@ -264,7 +264,7 @@ final class RecordKinds extends NamedRegistry
     {
         $address = RecordAddress::parse($address);
         $kind = $this->known($address->kind);
-        $record = $kind->read($this->records($kind, $actor), $address, $actor);
+        $record = $kind->read(OfferedRecords::readable($kind, $this->records($kind, $actor), $actor), $address, $actor);
 
         return $record === null ? null : $view($record);
     }

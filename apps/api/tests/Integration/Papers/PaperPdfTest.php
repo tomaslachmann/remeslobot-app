@@ -34,6 +34,7 @@ use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
 use Tests\Support\People;
+use Tests\Support\Rooms;
 
 /*
  * PDF dokumentu (#2286) společným renderem dokladů (`StoreRenderedPdf`). Render je tu fake (phpunit.xml), šablonu se
@@ -44,13 +45,14 @@ use Tests\Support\People;
  * | dokument vznikne | konzument pošle jeden render, PDF jde stáhnout; zdroj je snímek verze |
  * | dokument se upraví | staré PDF se už nevydá, po renderu jde stáhnout nové; render nahrazené verze se přeskočí |
  * | firma se po zápisu přejmenuje | PDF nese údaje ze snímku verze |
- * | zahozený dokument | nic se nerenderuje, PDF je 404 |
+ * | zahozený dokument | nic se nerenderuje, čtení PDF odmítne větou, že dokument už není; oznámení nevznikne |
  * | opakovaný job | nic se nezdvojí |
  * | fotka, kterou PDF vložit neumí, nebo už není | PDF vznikne s poznámkou |
  * | fotka čeká na kontrolu virů | render selže k opakování |
  * | pokusy došly | log, jedna událost a oznámení řemeslníkovi na verzi; čtení PDF odmítne s větou |
+ * | pokusy došly u člověka s místností, bez zakázky | jedno oznámení v jeho místnosti |
  * | render zapíše | jen systém a jen soubor tohoto dokumentu se sedícím otiskem |
- * | dokument během renderu smazal výmaz člověka | zápis i uložení PDF se odmítne |
+ * | dokument během renderu smazal výmaz člověka | zápis i uložení PDF se odmítne, oznámení nevznikne, čtení řekne, že dokument už není |
  * | řádek renderu | nejde změnit; u zamčeného dokumentu ani smazat; s dokumentem zmizí a soubor pak jde smazat |
  * | cizí firma | 404, řádek nevidí |
  */
@@ -172,8 +174,10 @@ it('opakovaný job nic nezdvojí a zahozený dokument se nerenderuje ani nevydá
         expect(CompanyActions::run($this->company, new DiscardPaper($paper, 1), actor: $this->tradesman)->ok())->toBeTrue();
     }
     ($this->render)($discarded);
-    ($this->get)($id)->assertNotFound();
-    expect($this->fake->rendered)->toHaveCount(1);
+    (new RenderPaperPdf($this->company->id, $discarded, 1))->failed(null);
+    $response = ($this->get)($id)->assertStatus(422)->assertJson(['code' => RenderedPaperPdf::GONE, 'message' => RenderedPaperPdf::GONE_NOTICE]);
+    ApiContract::matches($response, 'get', '/companies/{company}/papers/{paper}/pdf');
+    expect($this->fake->rendered)->toHaveCount(1)->and(($this->state)()['notices'])->toBe(0);
 });
 
 it('fotku, kterou PDF vložit neumí nebo už není, nahradí poznámka; fotka čekající na kontrolu virů render odloží', function () {
@@ -241,6 +245,18 @@ it('selhání starší verze, kterou už nahradila nová, řemeslníkovi nic ne�
     ($this->get)($personal)->assertStatus(422);
 });
 
+it('dokument bez zakázky u člověka s místností: oznámení jde jednou do jeho místnosti', function () {
+    $room = Rooms::sms($this->company, '+420602555111')->roomId;
+    $job = new RenderPaperPdf($this->company->id, ($this->create)(onJob: false), 1);
+
+    $job->failed(new RenderFailed('Render PDF selhal (fake).'));
+    $job->failed(new RenderFailed('Render PDF selhal (fake).'));
+
+    $notices = CompanyContext::run($this->company->id, fn () => DB::table('proposals')->where('type', 'notice')
+        ->get(['subject_type', 'subject_id'])->map(fn ($row) => [$row->subject_type, $row->subject_id])->all());
+    expect($notices)->toBe([['room', $room]]);
+});
+
 it('render zapíše jen systém a jen soubor tohoto dokumentu se sedícím otiskem; druhý zápis vrátí první', function () {
     $id = ($this->create)();
     $own = ($this->file)('%PDF-ruční', 'paper', $id);
@@ -271,7 +287,8 @@ it('dokument, který během renderu smazal výmaz člověka, PDF nedostane a sel
 
     expect($result->rejectionCode(''))->toBe('person_erased')
         ->and(fn () => ($this->file)('%PDF-po výmazu', 'paper', $id))->toThrow(RejectedMissingAggregate::class)
-        ->and($this->fake->rendered)->toBe([])->and(($this->state)()['events'])->toBe([]);
+        ->and($this->fake->rendered)->toBe([])->and(($this->state)()['events'])->toBe([])->and(($this->state)()['notices'])->toBe(0);
+    ($this->get)($id)->assertStatus(422)->assertJson(['code' => RenderedPaperPdf::GONE]);
 });
 
 it('řádek renderu nejde změnit; s dokumentem zmizí a soubor pak jde smazat, u zamčeného dokumentu nezmizí nic', function () {

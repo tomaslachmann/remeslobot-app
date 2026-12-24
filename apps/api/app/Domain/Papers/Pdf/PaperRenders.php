@@ -28,7 +28,7 @@ final class PaperRenders
         return is_string($fileId) ? $fileId : null;
     }
 
-    /** Došly pokusy o PDF téhle verze (událost `paper.pdf_render_failed`). PDF, které vzniklo později, má přednost. */
+    /** Došly pokusy o PDF téhle verze (událost `paper.pdf_render_failed`). Volající se nejdřív ptá {@see self::pdfOf()}. */
     public static function failed(string $paperId, int $number): bool
     {
         return app(EventLog::class)->matching(PaperPdfRenderFailed::class, ['number' => (string) $number], $paperId, 1) !== [];

@@ -5462,7 +5462,7 @@
         "/companies/{company}/papers/{paper}/pdf": {
             "get": {
                 "operationId": "companies.papers.pdf",
-                "description": "\u010cte ho u\u017eivatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.\nPDF se p\u0159ipravuje na pozad\u00ed po zalo\u017een\u00ed a po ka\u017ed\u00e9 \u00faprav\u011b. Ne\u017e je hotov\u00e9, vrac\u00ed 404 stejn\u011b jako zahozen\u00fd dokument\nnebo dokument, kter\u00fd ve firm\u011b nen\u00ed. Kdy\u017e se PDF posledn\u00ed verze nepoda\u0159ilo vytvo\u0159it ani po v\u0161ech pokusech, je to\nodm\u00edtnut\u00ed `paper_pdf_failed` s v\u011btou pro \u0159emesln\u00edka.",
+                "description": "\u010cte ho u\u017eivatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.\nPDF se p\u0159ipravuje na pozad\u00ed po zalo\u017een\u00ed a po ka\u017ed\u00e9 \u00faprav\u011b. Ne\u017e je hotov\u00e9, vrac\u00ed 404 stejn\u011b jako dokument, kter\u00fd ve\nfirm\u011b nikdy nebyl. Kdy\u017e se PDF posledn\u00ed verze nepoda\u0159ilo vytvo\u0159it ani po v\u0161ech pokusech, je to\nodm\u00edtnut\u00ed `paper_pdf_failed` s v\u011btou pro \u0159emesln\u00edka; u zahozen\u00e9ho nebo smazan\u00e9ho dokumentu `paper_gone`.",
                 "summary": "PDF dokumentu (#2286): ulo\u017een\u00fd soubor posledn\u00ed verze",
                 "tags": [
                     "PaperPdf"

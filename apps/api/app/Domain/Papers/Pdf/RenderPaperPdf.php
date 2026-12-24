@@ -29,8 +29,9 @@ use Throwable;
  * nečeká. Vykreslí se jen poslední verze nezahozeného dokumentu ({@see PaperPdf}), takže rychlé úpravy za sebou nerenderují
  * verze, které už nikdo neotevře.
  *
- * Opakování nic nezdvojí. Když pokusy dojdou, řemeslník dostane oznámení. V nočním okně údržby kontroly virů počká, selhání zopakuje; když pokusy dojdou, zapíše
- * {@see self::failed()} chybu do logu a událost `paper.pdf_render_failed` k ručnímu ověření.
+ * Opakování nic nezdvojí. V nočním okně údržby kontroly virů počká a selhání zopakuje. Když pokusy dojdou,
+ * {@see self::failed()} zapíše chybu do logu a událost `paper.pdf_render_failed` k ručnímu ověření a řemeslník
+ * dostane oznámení.
  * Obnova: job je idempotentní, jde pustit znovu (`php artisan queue:retry <uuid>`).
  */
 final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue

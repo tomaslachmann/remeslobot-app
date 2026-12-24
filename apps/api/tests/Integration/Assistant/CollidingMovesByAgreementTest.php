@@ -190,7 +190,7 @@ it('dohoda „nikdy mu sama nepiš“: tomu zákazníkovi nic neodejde a Bára �
 
     expect([($this->movedTo)($first), ($this->movedTo)($second)])->toBe(['2026-11-16 08:00', null])
         ->and(($this->sent)())->toBe(1)
-        ->and($result)->toContain('už napsala návrh nového času')->toContain('Bez návrhu zůstávají')->toContain('sama nepíšeš')
+        ->and($result)->toContain('Některým z těchto zákazníků jsem podle dohody o termínech už napsala návrh nového času')->toContain('Bez návrhu zůstávají')->toContain('sama nepíšeš')
         // Termín bez návrhu vyřízený není (review kolo 8 L1).
         ->toContain('O termínech bez návrhu rozhodne on: zeptej se ho, co s nimi.')->not->toContain('Je to vyřízené');
 });

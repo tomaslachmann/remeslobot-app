@@ -138,7 +138,7 @@ it('„Příští týden jsem pryč.“: o nikom nic neřekl, zprávy jdou oběm
         // Výsledek karty dostal tentýž tah jako vstup, další kvůli němu nevznikne.
         ->and(TradesmanTurns::outcomeAnswer($this->scene))->toStartWith(ApprovalWords::BY_AGREEMENT.' Je to hotové. Zpráva s novým časem jde těmto zákazníkům: ')
         ->and(($this->next)())->toBe(0)
-        ->and($result)->toContain('jsem podle dohody o termínech už napsala návrh nového času')->toContain('Je to vyřízené')
+        ->and($result)->toContain('Zákazníkům těchto termínů jsem podle dohody o termínech už napsala návrh nového času')->toContain('Je to vyřízené')
         // Hotová věc: o návrhu, čekání ani o kartě výsledek nemluví (živé zkoušky 24. 12. 2026, D).
         ->not->toContain('Navrhla jsem přesun')->not->toContain('nic neodešlo')->not->toContain('ať se rozhodne')->not->toContain('Id pro nástroje');
 });
@@ -158,7 +158,7 @@ it('„s Novákem už jsem domluvený na pátek“: řekl něco o jednom zákazn
         ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo')->toContain('ať se rozhodne')
         ->toContain('Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano')->toMatch('/Řekl to o: [^,.]+\./u')
         // Čeká jeden návrh pro oba, ne jen pro jmenovaného (živá zkouška 24. 12. 2026, P1).
-        ->toContain('Je to jeden návrh pro všechny tyhle termíny dohromady (celkem 2)')
+        ->toContain('Je to jeden návrh pro všechny tyhle termíny dohromady (celkem 2)')->toContain('nebo jeho navržený čas někdo zabere, přeskočí se jen ten')
         ->not->toContain('už napsala')
         // Volání dostalo slova řemeslníka z okna rozhovoru, i dřívější zprávu, ve které jméno padlo.
         ->and(($this->asked)())->toHaveCount(1)
@@ -183,7 +183,7 @@ it('zpráva z místnosti zákazníka: volání stranou ví, čí místnost to by
     expect($inRoom)->toMatchArray(['said' => 'S ní už jsem domluvený na pátek.', 'current' => false, 'customer' => '+420 777 123 456'])
         ->and($now)->toMatchArray(['said' => 'Od středy do pátku jsem pryč.', 'current' => true])->not->toHaveKey('customer')
         ->and($data)->not->toContain('is_recipient')
-        ->and($prompt->stablePrefix[0]->text)->toContain('customer má jen zpráva napsaná z místnosti nebo u karty toho zákazníka')
+        ->and($prompt->stablePrefix[0]->text)->toContain('customer má jen zpráva napsaná z místnosti nebo u karty toho zákazníka: „s ní“ nebo „jemu“ v ní bez jména znamená tohoto zákazníka.')
         ->and(($this->left)())->toBe([0, 0]);
 });
 

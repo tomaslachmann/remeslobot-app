@@ -13,6 +13,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 
 /**
  * Co výsledek zápisu řekne Báře o kartě přesunů z {@see CollidingMoves} (#1611): fakta, ze kterých řemeslníkovi odpoví.
@@ -46,16 +47,21 @@ final readonly class MoveResult
      * Karta s víc termíny je jeden návrh: na jeho ano čekají všechny, ne jen zákazník, o kterém něco řekl. V živé zkoušce
      * 24. 12. 2026 Bára řekla, že na ano čeká jen jmenovaný (P1), a kvůli jednomu termínu stáhla návrh všem (M1). `%d` je počet.
      */
-    private const string TOGETHER = ' Je to jeden návrh pro všechny tyhle termíny dohromady (celkem %d): jeho ano ho pošle každému z těch zákazníků, bez něj nedostane nic nikdo. Termín, který se do té doby změní nebo zruší, se přeskočí a pro ostatní návrh platí dál.';
+    private const string TOGETHER = ' Je to jeden návrh pro všechny tyhle termíny dohromady (celkem %d): jeho ano ho pošle každému z těch zákazníků, bez něj nedostane nic nikdo. Když se do té doby některý termín změní nebo zruší, nebo jeho navržený čas někdo zabere, přeskočí se jen ten a ostatním návrh po jeho ano odejde.';
 
     /** Karta čeká, protože se nepovedlo zjistit, jestli o některém zákazníkovi něco neřekl. */
     private const string UNSURE = ' Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano: nepovedlo se mi ověřit, jestli o některém z těch zákazníků neřekl něco sám.';
 
-    /** Kartu vyřídila dohoda a zprávy odešly; za dvojtečkou řádky zákazníků, kterým se nový čas navrhl. */
-    private const string WROTE = ' Zákazníkům těchto termínů jsem podle dohody o termínech už napsala návrh nového času: ';
+    /** Komu návrh jde: všem, jejichž termíny do zapsaného času padají, nebo jen některým (review kolo 9 L1). */
+    private const string TO_ALL = 'zákazníkům těchto termínů';
 
-    /** Totéž mimo dobu zpráv; `%s` je den a čas, kdy zprávy odejdou. */
-    private const string WROTE_LATER = ' Zákazníkům těchto termínů jsem podle dohody o termínech připravila zprávu s návrhem nového času, odejde %s (teď je mimo dobu, kdy zákazníkům píšu): ';
+    private const string TO_SOME = 'některým z těchto zákazníků';
+
+    /** Kartu vyřídila dohoda a zprávy odešly; `%s` je komu, za dvojtečkou řádky zákazníků, kterým se nový čas navrhl. */
+    private const string WROTE = ' %s jsem podle dohody o termínech už napsala návrh nového času: ';
+
+    /** Totéž mimo dobu zpráv; druhé `%s` je den a čas, kdy zprávy odejdou. */
+    private const string WROTE_LATER = ' %s jsem podle dohody o termínech připravila zprávu s návrhem nového času, odejde %s (teď je mimo dobu, kdy zákazníkům píšu): ';
 
     /** Termíny, které se při provedení přeskočily; za dvojtečkou s důvodem. */
     private const string SKIPPED = ' Těmhle zákazníkům návrh neodešel: ';
@@ -63,8 +69,8 @@ final readonly class MoveResult
     /** Neprošel žádný přesun; `%s` je důvod z provedení. */
     private const string FAILED = ' Návrh nového času jsem chtěla zákazníkům podle dohody o termínech poslat, ale nepovedlo se to: %s';
 
-    /** Výsledek ještě není: nic hotového se netvrdí. */
-    private const string SENDING = ' Návrh nového času zákazníkům těchto termínů podle dohody o termínech ještě posílám a nemusí se to povést: ';
+    /** Výsledek ještě není: nic hotového se netvrdí; `%s` je komu. */
+    private const string SENDING = ' Návrh nového času %s podle dohody o termínech ještě posílám a nemusí se to povést: ';
 
     private const string TELL_SENDING = ' Řekni mu, že se to ještě dělá, a netvrď, že zprávy odešly. Jak to dopadlo, dostaneš jako nový vstup, až to doběhne.';
 
@@ -133,7 +139,7 @@ final readonly class MoveResult
         return $recorded->saying($recorded->text.match (true) {
             $data !== null => self::wrote($data, $card, $timezone, $left, $replaces),
             $card->outcome === SettlementOutcome::Failed => sprintf(self::FAILED, $reason ?? MoveAppointmentsCommand::NOT_MOVED).$left.self::ASK.self::ONCE,
-            default => self::SENDING.self::rows($card, $timezone).$left.($left === '' ? '' : self::ASK).self::TELL_SENDING,
+            default => sprintf(self::SENDING, $left === '' ? self::TO_ALL : self::TO_SOME).self::rows($card, $timezone).($replaces ? self::INSTEAD : '').$left.($left === '' ? '' : self::ASK).self::TELL_SENDING,
         });
     }
 
@@ -157,8 +163,9 @@ final readonly class MoveResult
         $at = $data['messages_at_unix'];
         $when = $at === null ? '' : ' a kdy zprávy odejdou';
         $all = $skipped === [] && $left === '';
+        $whom = Str::ucfirst($all ? self::TO_ALL : self::TO_SOME);
 
-        return ($at === null ? self::WROTE : sprintf(self::WROTE_LATER, SpokenTime::on(CarbonImmutable::createFromTimestampUTC($at), $timezone)))
+        return ($at === null ? sprintf(self::WROTE, $whom) : sprintf(self::WROTE_LATER, $whom, SpokenTime::on(CarbonImmutable::createFromTimestampUTC($at), $timezone)))
             .implode(' ', $sent).($replaces ? self::INSTEAD : '').self::HOLDS
             .($skipped === [] ? '' : self::SKIPPED.implode(' ', $skipped)).$left
             .sprintf($all ? self::TELL : self::TELL_PARTLY, $when).($all ? '' : self::ASK).self::ONCE;

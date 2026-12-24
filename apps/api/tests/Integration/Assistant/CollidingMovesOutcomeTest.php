@@ -2,6 +2,7 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\Tools\CollidingMoves\CollidingMoves;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
@@ -38,6 +39,7 @@ use Tests\Support\Outbound;
  * | jeden z navržených časů mezitím někdo zabral | komu Bára napsala, komu ne a proč; „vyřízené“ netvrdí |
  * | zabrané jsou oba | nepovedlo se to a proč, nic neodešlo; stejně to řekne i obnovený tah |
  * | vykonavatel do stropu čekání nedoběhne | „ještě posílám“, nic hotového; výsledek i s přeskočeným termínem spustí další tah |
+ * | totéž u zápisu, který nahradil návrh z dřívějšího zápisu téže odpovědi | i to, že časy z dřívějšího zápisu neplatí |
  * | druhý den zapsaný až v další odpovědi, první zprávy už odešly | zákazník, jehož nabídnutý čas zabral, dostane druhou zprávu (známý okraj) |
  * | totéž, ale první přesun se ještě neprovedl | zabraný čas zákazníkovi neodejde a řemeslník se to dozví |
  */
@@ -102,7 +104,7 @@ it('navržený čas mezitím zabral jiný termín: ten se přeskočí i se zprá
 
     expect(($this->offered)())->toBe([null, '2026-11-18 08:00'])
         ->and(($this->sent)())->toBe(1)
-        ->and($result)->toContain('už napsala návrh nového času')->toContain('navrhla jsem středa 18. 11. v 8:00')
+        ->and($result)->toContain('Některým z těchto zákazníků jsem podle dohody o termínech už napsala návrh nového času')->toContain('navrhla jsem středa 18. 11. v 8:00')
         ->not->toContain('navrhla jsem pondělí 16. 11.')
         ->toMatch('/Těmhle zákazníkům návrh neodešel: .+, středa 11\. 11\. v 9:00: \S/u')
         ->toContain('O termínech bez návrhu rozhodne on')->not->toContain('Je to vyřízené')
@@ -139,12 +141,21 @@ it('vykonavatel do stropu čekání nedoběhne: výsledek nic hotového netvrdí
     ($this->take)('2026-11-16 08:00');
     Turns::drainEvents();
 
-    expect($result)->toContain('ještě posílám a nemusí se to povést')->toContain('netvrď, že zprávy odešly')
+    expect($result)->toContain('Návrh nového času zákazníkům těchto termínů podle dohody o termínech ještě posílám a nemusí se to povést')->toContain('netvrď, že zprávy odešly')
         ->not->toContain('už napsala')->not->toContain('Je to vyřízené')->not->toContain('navrhla jsem')->not->toContain('ať se rozhodne')
         ->and($sentInTurn)->toBe(0)
         ->and(($this->sent)())->toBe(1)
         ->and(TradesmanTurns::outcomeAnswer($this->scene))->toStartWith(ApprovalWords::BY_AGREEMENT.' Je to hotové. ')->toContain('Beze změny zůstaly: ')
         ->and(($this->next)())->toBe(1);
+});
+
+it('vykonavatel nedoběhne a zápis nahradil návrh z dřívějšího zápisu téže odpovědi: výsledek řekne, které časy platí', function () {
+    CardOutcomeWaits::stalled();
+
+    $together = new Reply([...($this->busy)('2026-11-11', 'call_wed')->content, ...($this->busy)('2026-11-12', 'call_thu')->content], StopReason::ToolCall);
+    [, $last] = array_column(ReplyTurns::results(TradesmanTurns::ask($this->scene, 'Ve středu a ve čtvrtek mám obsazeno.', [$together, Reply::withText('Hotovo.')])), 0);
+
+    expect($last)->toContain('ještě posílám a nemusí se to povést')->toContain('Místo časů z dřívějšího zápisu platí tyhle.')->not->toContain('už napsala');
 });
 
 it('druhý den zapsaný až v další odpovědi: zákazník s už nabídnutým časem dostane druhou zprávu (známý okraj)', function () {

@@ -4,6 +4,7 @@ import { visitRecordKind } from '../../sections/days/record/visitRecordKind';
 import { jobRecordKind } from '../../sections/jobs/record/jobRecordKind';
 import { personRecordKind } from '../../sections/people/record/personRecordKind';
 import { priceListRecordKind } from '../../sections/priceList/record/priceListRecordKind';
+import { paperRecordKind } from '../papers/paperRecordKind';
 import type { RecordKindModule } from './recordKind';
 
 /**
@@ -13,7 +14,7 @@ import type { RecordKindModule } from './recordKind';
  * Druh `documents` (pohled „Vše“) modul nemá: jeho řádky nesou adresu faktury nebo nabídky a kreslí je modul toho druhu.
  * TODO(#292): dobropisy a platby jako další druhy dokladů.
  */
-const modules: readonly RecordKindModule[] = [invoiceRecordKind, jobRecordKind, personRecordKind, priceListRecordKind, quoteRecordKind, visitRecordKind];
+const modules: readonly RecordKindModule[] = [invoiceRecordKind, jobRecordKind, paperRecordKind, personRecordKind, priceListRecordKind, quoteRecordKind, visitRecordKind];
 
 const byKind: ReadonlyMap<string, RecordKindModule> = new Map(modules.map((module) => [module.kind, module]));
 

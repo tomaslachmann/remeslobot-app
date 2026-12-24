@@ -18,7 +18,9 @@ use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
+use Tests\Support\People;
 
 /*
  * Zápisník z rozhovoru, nástroj `notebook` celou cestou tahu řemeslníka (#299, story #70 UC-1, UC-2, UC-3, UC-5).
@@ -33,6 +35,7 @@ beforeEach(function () {
     TradesmanTurns::install();
     Queue::fake();
     $this->scene = Appointments::scene();
+    BlindFake::knows($this->scene->customerId, 'zákazník scény z přípravy testu; Bára ho má z hledání, test ten krok vynechává');
     BlindFake::knows($this->scene->jobId, 'zakázka scény z přípravy testu; Bára ji má z hledání, test ten krok vynechává');
 
     /** Jeden tah řemeslníka s voláním nástroje; vrátí [text, chyba] výsledku. Každý tah má jinou větu: klíč zápisu je z věty. */
@@ -296,4 +299,33 @@ it('vrácení záznamu do open Báře řekne, že je bez připomínky', function
 
     expect($reopened)->toStartWith('Stav záznamu je změněný.')->toContain(NotebookTool::REOPENED_WITHOUT_REMINDER)->not->toContain('"remind_at"')
         ->and($done)->not->toContain(NotebookTool::REOPENED_WITHOUT_REMINDER);
+});
+
+it('o kom záznam je, pošle model jako person_id nebo adresu z hledání; Bára lidi u záznamu vidí a při druhém zápisu se doplní', function () {
+    $company = $this->scene->company;
+    $novak = People::create($company, 'Karel Novák', '+420777000777');
+    $soused = People::create($company, 'Petr Soused', '+420777000778');
+    foreach ([$novak, $soused] as $id) {
+        BlindFake::knows($id, 'člověk z přípravy testu; Bára ho má z hledání, test ten krok vynechává');
+    }
+
+    [$text, $error] = ($this->call)(['text' => 'Novák chce na jaře plot', 'person_ids' => ["people/{$novak}", $novak]], 'Zapiš si, že Novák chce na jaře plot.');
+    [$again] = ($this->call)(['text' => 'Novák chce na jaře plot', 'person_ids' => [$soused]]);
+    [$nobody] = ($this->call)(['text' => 'silikon', 'person_ids' => []]);
+
+    expect($error)->toBeFalse()
+        ->and($text)->toStartWith('Zapsáno.')->toContain('"person_ids":["'.$novak.'"]')
+        ->and($again)->toStartWith('Tahle věc už v seznamu otevřená je')->toContain($novak)->toContain($soused)->toContain(NotebookTool::PEOPLE_ADDED)
+        ->and($nobody)->toStartWith('Zapsáno.')->not->toContain('person_ids')->not->toContain(NotebookTool::PEOPLE_ADDED);
+});
+
+it('člověk jiné firmy, vymyšlené ID nebo jméno místo ID: nic se nezapíše a Bára dostane radu', function () {
+    $foreign = People::create(Companies::create('Cizí firma'), 'Karel Novák', '+420777000777');
+    BlindFake::knows($foreign, 'cizí člověk schválně: test ověřuje, že ho nástroj nenajde');
+
+    foreach ([$foreign, 'Karel Novák', ''] as $id) {
+        [$text, $error] = ($this->call)(['text' => 'Novák chce plot', 'person_ids' => [$this->scene->customerId, $id]]);
+        expect($error)->toBeTrue()->and($text)->toStartWith(NotebookTool::NO_PERSON);
+    }
+    expect(($this->entries)())->toBe([]);
 });

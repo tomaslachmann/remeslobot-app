@@ -46,6 +46,7 @@ final readonly class AnsweredQuestion
     /**
      * Druhy, které v řeči drží místo, ale model je v historii nedostane (místo po smazané zprávě, #1569): co tam stálo,
      * se neví, takže jeho zpráva za takovým místem na starší zprávu Báry nenavazuje.
+     * TODO(#1569): {@see QuickReplies::lastSeqs()} smazané místo nezná a u starší otázky může možnosti nabídnout znovu.
      *
      * @return list<string>
      */

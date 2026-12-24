@@ -3,6 +3,7 @@
 namespace App\Domain\Conversation\Kinds\Erased;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\References\TurnReferences;
 use App\Domain\Company\Membership;
 use App\Domain\Conversation\EntryAuthor;
@@ -11,6 +12,7 @@ use App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention;
 use App\Domain\Conversation\Kinds\FileUser\FileUserKind;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Conversation\Kinds\SystemInput;
+use App\Domain\Documents\Document;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\PersonErasure\FilesErasureStep;
 use App\Domain\Jobs\PersonErasure\JobTenure;
@@ -40,10 +42,11 @@ use Illuminate\Support\Facades\DB;
  * Tah pracoval s vymazaným, když to říká fakt z dat; text se nečte (ADR 0041):
  * - stojí nad jeho subjektem (jeho místnost, zakázka, termín; {@see SubjectsOfPersons}, stejná definice jako u návrhů),
  * - založil kartu, kterou krok návrhů označil za jeho (`proposals.erased_at`, {@see ProposalsErasureStep}), nebo na takovou
- *   kartu odpovídal (karta je mezi jeho vstupy),
+ *   kartu odpovídal (karta je mezi jeho vstupy); která karta je jeho, rozhoduje jen krok návrhů, takže s kartou jeho
+ *   současné zakázky zmizí i tah z doby, kdy zakázka patřila jinému (karta sama mizí taky),
  * - některé jeho volání nástroje neslo ID člověka, jeho subjektu nebo jiné jeho věci ({@see CardReference}: nabídka, doklad,
- *   platba) ve vstupu, ve výsledku nebo v bloku ({@see TurnReferences}); u zakázky a její nabídky jen volání z doby, kdy
- *   byla jeho, ať ji potom dostal jiný zákazník, nebo k němu od jiného přešla ({@see JobTenures::strictlyOfPersons()}).
+ *   platba) ve vstupu, ve výsledku nebo v bloku ({@see TurnReferences}); u zakázky, její nabídky, termínu a dokladu jen
+ *   volání z doby, kdy byla jeho, ať ji potom dostal jiný zákazník, nebo k němu od jiného přešla ({@see JobTenures::strictlyOfPersons()}).
  *
  * Z tahu zmizí všechno, co do rozhovoru zapsal, a zprávy řemeslníka, na které odpovídal (jeho vstupy). Volný text se
  * nedělí: tah, ve kterém šla řeč i o jiném zákazníkovi, zmizí celý, i přehled dne nebo týdne s termínem vymazaného.
@@ -169,8 +172,8 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
             }
         });
         $things = array_merge(...array_map(fn (CardReference $reference): array => $reference->idsOfPersons($personIds), $this->cards->all()));
-        // Mazání je nevratné, proto zakázka i její věci (nabídka) jen za dobu, kdy byla jeho: i ta současná až od chvíle,
-        // kdy k němu přešla. Zakázka, která nepřecházela, období nemá.
+        // Mazání je nevratné, proto zakázka i její věci (nabídka, termín, doklad) jen za dobu, kdy byla jeho: i ta současná
+        // až od chvíle, kdy k němu přešla. Zakázka, která nepřecházela, období nemá.
         $tenures = array_map(fn (JobTenure $tenure): array => [$this->withThings($tenure->jobIds), $tenure->period], $this->tenures->strictlyOfPersons($personIds));
         $timed = array_merge(...array_column($tenures, 0));
         /** @var list<string> $found */
@@ -183,7 +186,8 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
     }
 
     /**
-     * Zakázky `$jobIds` a věci, které s nimi přecházejí na jiného zákazníka ({@see ReferencesOfJobs}), stejně jako u návrhů.
+     * Zakázky `$jobIds` a věci, které s nimi přecházejí na jiného zákazníka: nabídky ({@see ReferencesOfJobs}, stejně jako
+     * u návrhů), termíny a doklady zakázky.
      *
      * @param  list<string>  $jobIds
      * @return list<string>
@@ -191,8 +195,12 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
     private function withThings(array $jobIds): array
     {
         $things = array_map(fn (CardReference $reference): array => $reference instanceof ReferencesOfJobs ? $reference->idsOfJobs($jobIds) : [], $this->cards->all());
+        /** @var list<string> $appointments */
+        $appointments = Appointment::query()->whereIn('job_id', $jobIds)->orderBy('id')->pluck('id')->all();
+        /** @var list<string> $documents */
+        $documents = Document::query()->whereIn('job_id', $jobIds)->orderBy('id')->pluck('id')->all();
 
-        return array_merge($jobIds, ...$things);
+        return array_merge($jobIds, $appointments, $documents, ...$things);
     }
 
     /**

@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Čeho se volání nástroje týkalo (#1569): `record_ids` je seznam ID záznamů ze vstupu volání a z jeho výsledku (dotčené
- * záznamy, čekající karta, agregáty zapsané jeho akcí). Jen ID, žádný text (ADR 0040), takže zůstává s kostrou kroku
+ * Čeho se volání nástroje týkalo (#1569): `record_ids` je seznam ID záznamů ze vstupu volání, z jeho výsledku
+ * pro model, z bloku do rozhovoru a z toho, čeho se výsledek týká (dotčené záznamy, čekající karta, agregáty zapsané jeho akcí). Jen ID, žádný text (ADR 0040), takže zůstává s kostrou kroku
  * i po retenci `model_calls` a paměti nástrojů. Podle něj výmaz člověka pozná tahy rozhovoru řemeslníka, ve kterých Bára
  * s vymazaným pracovala. Starší kroky ho nemají a nedoplňují se.
  */

@@ -13,10 +13,11 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Se kterými záznamy tah pracoval (#1569): jediné místo, které tuhle stopu zapisuje i čte, stejně pro každý nástroj.
- * U každého volání zůstane v kroku tahu seznam ID (`assistant_turn_steps.record_ids`): ID ze vstupu volání, ze
- * strukturovaného výsledku (JSON, který nástroj vrátil modelu), z bloku, který šel do rozhovoru, a to, čeho se výsledek
- * týká podle {@see SnapshotVersions::of()} (dotčené záznamy, čekající karta, agregáty zapsané akcí volání). ID je holé
- * UUID nebo adresa záznamu `druh/uuid` jako hodnota v datech ({@see RecordAddress::idOf()}); věty se nečtou (ADR 0041).
+ * U každého volání zůstane v kroku tahu seznam ID (`assistant_turn_steps.record_ids`): ID ze vstupu volání, každé UUID
+ * z výsledku, který nástroj vrátil modelu (JSON, JSON s větou za ním i věta s adresou `druh/uuid`), z bloku, který šel
+ * do rozhovoru, a to, čeho se výsledek týká podle {@see SnapshotVersions::of()} (dotčené záznamy, čekající karta,
+ * agregáty zapsané akcí volání). UUID je strukturovaný identifikátor a pozná se podle tvaru; slova se nečtou (ADR 0041).
+ * Ve vstupu a bloku je ID hodnota: holé UUID nebo adresa záznamu ({@see RecordAddress::idOf()}).
  * Jen ID, takže zůstanou s kostrou kroku i po retenci volání modelu a paměti nástrojů (ADR 0040).
  *
  * Podle ní výmaz člověka najde tahy rozhovoru řemeslníka, ve kterých Bára pracovala s vymazaným nebo s jeho věcí: i
@@ -25,17 +26,19 @@ use Illuminate\Support\Facades\DB;
  */
 final class TurnReferences
 {
+    /** Tvar UUID kdekoli v textu výsledku. */
+    private const string UUID = '/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i';
+
     /**
      * Stopa volání `$call` s výsledkem `$outcome` pro krok tahu, malými písmeny a bez opakování; `null`, když volání
-     * žádné ID nenese. Výsledek, který není JSON, je věta pro model a nečte se. Odmítnuté volání má stopu ze vstupu:
-     * model s tím ID pracoval, i když se nic neprovedlo.
+     * žádné ID nenese. Odmítnuté volání má stopu ze vstupu: model s tím ID pracoval, i když se nic neprovedlo.
      *
      * @return non-empty-list<string>|null
      */
     public function of(AssistantTurn $turn, ToolCall $call, ToolOutcome $outcome): ?array
     {
-        $result = json_decode($outcome->text, true);
-        $ids = self::idsIn([$call->input, is_array($result) ? $result : [], $outcome->block === null ? [] : $outcome->block->slots]);
+        preg_match_all(self::UUID, $outcome->text, $inResult);
+        $ids = [...self::idsIn([$call->input, $outcome->block === null ? [] : $outcome->block->slots]), ...$inResult[0]];
         $about = CompanyContext::run($turn->companyId, fn (): array => array_keys(SnapshotVersions::of($outcome)));
         $ids = array_values(array_unique(array_map(strtolower(...), [...$ids, ...$about])));
 

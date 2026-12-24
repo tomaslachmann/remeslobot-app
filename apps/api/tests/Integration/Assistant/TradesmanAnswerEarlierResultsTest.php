@@ -10,10 +10,12 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Outgoing\TradesmanAnswer\OwnMessages;
 use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
+use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\Calculate\CalculateTool;
 use App\Domain\Assistant\Tools\DraftHandoverProtocol\DraftHandoverProtocolTool;
@@ -25,6 +27,7 @@ use App\Domain\Assistant\Tools\Notebook\NotebookTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
 use App\Domain\Documents\Actions\RecordManualPayment;
@@ -35,6 +38,7 @@ use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Rules\Actions\EndRule;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -51,11 +55,13 @@ use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
+use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
+use Tests\Support\Outbound;
 use Tests\Support\PriceList;
 use Tests\Support\Rules;
 
@@ -76,7 +82,9 @@ use Tests\Support\Rules;
  * | tentýž záznam s verzí | v `earlier_results` je |
  * | chyba nástroje s verzí | v `earlier_results` není |
  * | výsledek s verzí delší než strop paměti (Bára má jen značku) | v `earlier_results` není |
- * | otázka řemeslníkovi, zápis do Zápisníku, text dokumentu a předávacího protokolu, `remember`, `update_job_brief` (znění Báry, `OwnWording`) s verzí | v `earlier_results` není |
+ * | cena z ceníku o tah dřív, teď ve vlastní zprávě zákazníkovi, která kvůli nálezu čeká na kartě (#2311) | výpis je v `earlier_results`, zpráva zvlášť v `own_messages`, mezi výsledky ne |
+ * | další tah po té zprávě (paměť nástrojů volání `write_customer` nese celé) | v `earlier_results` je dál jen výpis ceníku, `write_customer` ne; `own_messages` chybí |
+ * | otázka řemeslníkovi, vlastní zpráva zákazníkovi, zápis do Zápisníku, text dokumentu a předávacího protokolu, `remember`, `update_job_brief` (znění Báry, `OwnWording`) s verzí | v `earlier_results` není |
  * | záznam jiné firmy nad rozhovorem téhož člověka | tah ho v paměti nemá a kontrola ho nedostane, ani s rozhovorem, který by ho nesl |
  * | výpis faktur se zůstatkem, pak platba na fakturu (událost jiného záznamu, `ChangesLinkedRecord`) | v `earlier_results` není |
  * | výpis pamětí se sazbou, pak oprava paměti | v `earlier_results` není |
@@ -89,7 +97,10 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-afterEach(fn () => Turns::repairInserts());
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
 
 beforeEach(function () {
     PriceList::acceptSignatures();
@@ -176,6 +187,42 @@ it('cenu z ceníku přečteného o tah dřív Bára řekne bez nového čtení: 
         ->and(array_last(earlierAnswers($this->scene)))->toBe('Vinyl máš za 350 Kč na metr.');
 });
 
+it('cena z ceníku přečteného o tah dřív ve vlastní zprávě s nálezem: kontrola má výpis v earlier_results a zprávu zvlášť v own_messages, o tah později zpráva mezi podklady není', function () {
+    WriteCustomerScene::install();
+    Outbound::at('2026-11-09 09:30');
+    WriteCustomerScene::introduced($this->scene, 'Karel Dvořák', '+420777555111');
+    Turns::drainEvents();
+    TimeTravel::to($this, '2026-11-09 10:00');
+    earlierPriceListRead($this);
+    $text = 'Pane Dvořáku, pokládka vinylu vyjde na 350 Kč za metr.';
+
+    $writing = TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, kolik stojí metr vinylu.', [
+        WriteCustomerScene::write($this->scene, ['name' => 'Karel Dvořák', 'text' => $text]),
+        ReplyTurns::checkFinds('350 Kč'),
+        Reply::withText('Zprávu pro pana Dvořáka mám připravenou, jen si nejsem jistá cenou 350 Kč za metr. Mám ji poslat?'),
+        ReplyTurns::checkPasses(),
+    ]);
+    Turns::drainEvents();
+    [$subject] = earlierSubjects($writing);
+
+    TimeTravel::to($this, '2026-11-09 10:08');
+    [$turn, $prompt] = earlierTurnNow($this->scene);
+    $unchanged = CompanyContext::run($this->scene->company->id, fn (): array => array_map(fn (ToolRecord $record): string => $record->tool_name, app(ToolMemory::class)->unchangedIn($turn, $prompt)));
+    $asking = TradesmanTurns::ask($this->scene, 'Kolik že za ten metr beru?', [Reply::withText('Vinyl máš za 350 Kč na metr.'), ReplyTurns::checkPasses()]);
+    [$later] = earlierSubjects($asking);
+
+    expect($writing->remaining())->toBe(0)
+        ->and($subject['results'])->toBe([])
+        ->and(array_column($subject[TradesmanAnswerChannel::EARLIER], 'tool'))->toBe([ListRecordsTool::NAME])
+        ->and($subject[OwnMessages::KEY])->toBe([['text' => $text, 'to' => 'Karel Dvořák', 'state' => ProposalStatus::Pending->value]])
+        // Paměť nástrojů zprávu nese celou a beze změny: mezi podklady ji nepustí jen značka vlastního znění.
+        ->and($unchanged)->toBe([ListRecordsTool::NAME, WriteCustomerTool::NAME])
+        ->and($asking->remaining())->toBe(0)
+        ->and(array_column($later[TradesmanAnswerChannel::EARLIER], 'tool'))->toBe([ListRecordsTool::NAME])
+        ->and($later)->not->toHaveKey(OwnMessages::KEY)
+        ->and(array_last(earlierAnswers($this->scene)))->toBe('Vinyl máš za 350 Kč na metr.');
+});
+
 it('po změně ceny v ceníku dřívější výpis oporu nedává: kontrola ho nedostane, Bára po nálezu čte znovu', function () {
     earlierPriceListRead($this);
     expect(PriceList::changePrice($this->scene->company, $this->item, 38000)->ok())->toBeTrue();
@@ -239,7 +286,7 @@ it('částka, kterou žádný nástroj nepřečetl a řemeslník neřekl, v podk
         ->and(array_last(earlierAnswers($this->scene)))->toContain('s jistotou neřekn')->not->toContain('90');
 });
 
-it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chyba ani její vlastní znění (otázka, Zápisník, dokument, protokol, paměť, zápis poptávky)', function () {
+it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chyba ani její vlastní znění (otázka, zpráva zákazníkovi, Zápisník, dokument, protokol, paměť, zápis poptávky)', function () {
     $company = $this->scene->company;
     $worker = $this->scene->workerId;
     earlierRecord($company, $worker, CalculateTool::NAME, 'Bez verze: 111 Kč');
@@ -251,6 +298,7 @@ it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chy
     earlierRecord($company, $worker, RememberTool::NAME, 'Paměť: 888 Kč', ['about' => earlierVersion()]);
     earlierRecord($company, $worker, UpdateJobBriefTool::NAME, 'Zápis: 999 Kč', ['about' => earlierVersion()]);
     earlierRecord($company, $worker, DraftHandoverProtocolTool::NAME, 'Protokol: 1 234 Kč', ['about' => earlierVersion()]);
+    earlierRecord($company, $worker, WriteCustomerTool::NAME, 'Zpráva: 4 321 Kč', ['about' => earlierVersion()]);
     $limit = app(TurnModes::class)->of(AssistantMode::Tradesman)->toolMemory()->resultChars;
     earlierRecord($company, $worker, CalculateTool::NAME, 'Dlouhý: 555 Kč'.str_repeat('ř', $limit), ['about' => earlierVersion()]);
     TimeTravel::to($this, '2026-11-09 10:04');
@@ -258,7 +306,7 @@ it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chy
     [$turn, $prompt] = earlierTurnNow($this->scene);
     $earlier = app(CheckFacts::class)->earlierResults($turn, $prompt);
 
-    expect($prompt->system)->toContain('111 Kč')->toContain('222 Kč')->toContain('333 Kč')->toContain('444 Kč')->toContain('666 Kč')->toContain('777 Kč')->toContain('888 Kč')->toContain('999 Kč')->toContain('1 234 Kč')->not->toContain('555 Kč')
+    expect($prompt->system)->toContain('111 Kč')->toContain('222 Kč')->toContain('333 Kč')->toContain('444 Kč')->toContain('666 Kč')->toContain('777 Kč')->toContain('888 Kč')->toContain('999 Kč')->toContain('1 234 Kč')->toContain('4 321 Kč')->not->toContain('555 Kč')
         ->and(array_column($earlier, 'result'))->toBe(['S verzí: 222 Kč'])
         ->and(array_column($earlier, 'tool'))->toBe([CalculateTool::NAME])
         ->and($earlier[0]['input'])->toBe([]);

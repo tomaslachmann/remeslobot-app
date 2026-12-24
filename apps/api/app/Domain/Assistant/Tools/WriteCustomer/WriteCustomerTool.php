@@ -8,6 +8,7 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWritings;
@@ -18,6 +19,7 @@ use App\Domain\Assistant\Outgoing\OutgoingChannel;
 use App\Domain\Assistant\Outgoing\OutgoingChannels;
 use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Tools\AttemptFailure;
+use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
@@ -25,6 +27,7 @@ use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
+use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
@@ -52,8 +55,8 @@ use App\Support\Tenancy\CompanyContext;
  * jádro textu zákazníkovi ({@see CheckedText}) a šev odchozího textu ({@see OutgoingText}) s kontrolou zahajované zprávy
  * ({@see InitiatedMessageCheck}). V téhle části text tvrzení nemá: smí jen to, co nic nového neslibuje (doptání,
  * připomenutí bez nového údaje), a když to dohoda dovolí, odejde sám se stopou v deníku, bez karty (zakladatel 21. 11. 2026: „Odejde sama, stopa
- * v deníku (Recommended)“). Slib nebo údaj bez opory neodejde nikdy (zakladatel 7. 11. 2026 pro rozhovor): model dostane
- * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723). Oporou jsou i slova řemeslníka z karty, jejíž
+ * v deníku (Recommended)“). Slib nebo údaj bez opory sám neodejde nikdy (zakladatel 7. 11. 2026 pro rozhovor): model dostane
+ * důvod a údaj si nejdřív přečte nástrojem znovu, když to jde (#1723); v rozhovoru s řemeslníkem znění s nálezem hned čeká na jeho ano (#2311). Oporou jsou i slova řemeslníka z karty, jejíž
  * odpověď tah Hlídače probudila (A3, `CueSource::checkFacts()`), a v rozhovoru s řemeslníkem jeho zprávy z tohoto
  * rozhovoru, které kontrole dodá server (podklad `tradesman_said`, #2064 D2).
  *
@@ -84,14 +87,15 @@ use App\Support\Tenancy\CompanyContext;
  *
  * TODO(#746): popis nástroje a pole `topic` jsou nový text pro model, eval případ chybí.
  */
-final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
+final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage, OwnWording
 {
     public const string NAME = 'write_customer';
 
     /**
      * Kolik neúspěšných volání jednoho druhu tah unese: nález a jeden další pokus (návrh §2.2), formální neúspěch (prázdný
      * text, porušený kontrakt) zvlášť se stejným stropem (#1716). Tah po nich nekončí: další volání už ke kontrole nejde
-     * (kanál odchozího textu modulu psaní, {@see CustomerWriting::channel()}).
+     * (kanál odchozího textu modulu psaní, {@see CustomerWriting::channel()}). Kanál zprávy z rozhovoru s řemeslníkem má
+     * strop nálezů vlastní: první nález nechá znění ke schválení (#2311).
      */
     public const int MAX_FAILED_CALLS = 2;
 
@@ -106,10 +110,10 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /** Jak šev odchozího textu říká zprávě, která neprošla ({@see OutgoingChannel::unsent()}). */
     public const string UNSENT = 'Zpráva neodešla';
 
-    /** Začátek popisu; věty k režimu dodají moduly psaní ({@see CustomerWriting::brief()}). */
+    /** Začátek popisu; věty k režimu dodají moduly psaní ({@see CustomerWriting::brief()}), i co se stane po nálezu kontroly (liší se kanálem, #2311). */
     private const string DESCRIPTION = 'Napíše zákazníkovi tvou vlastní zprávu tvými slovy. '
         .'Smí to, co zákazníkovi nic nového neříká ani neslibuje: doptat se ho, připomenout mu, co se čeká od něj, a říct, co uděláš ty (že se zeptáš řemeslníka a ozveš se); to slib za řemeslníka není. '
-        .'Před odesláním proběhne kontrola: cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. Když kontrola něco najde, dostaneš důvod a máš jeden další pokus. '
+        .'Cena, termín, sleva, slib, dostupnost ani stav věci bez opory neodejdou. '
         .'Zprávu napiš celou, i s pozdravem a oslovením (v rozhovoru s řemeslníkem pozdrav jen po delším tichu, viz níž); kód před ni přidá jen představení, a to jen když o něm máš větu v kontextu nebo ve výsledku nástroje (pak se řiď jí). Sama se nepředstavuj. ';
 
     /** Co dál, když kanál z volání nejde ({@see ChannelWish::refusal()}). TODO(#746): text pro model bez evalu. */
@@ -119,7 +123,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     private const string CHANNEL = 'Kanál, kterým zprávu poslat, jen když má jít jinudy než obvykle (kdy, říká popis nástroje). Jinak vynech a zpráva půjde, kudy mu obvykle píšeme. Kudy mu teď zpráva nedojde, tudy neodejde a dostaneš důvod.';
 
     /** Konec popisu: téma zprávy. */
-    private const string TOPIC = 'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního, i zprávy, se kterou posíláš dokument. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; kontrola ověří, že topic sedí s celým textem.';
+    private const string TOPIC = 'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního, i zprávy, se kterou posíláš dokument. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; topic musí sedět s celým textem.';
 
     public function __construct(private CustomerOutbox $outbox, private TemplateAreas $areas, private CustomerWritings $writings, private ChannelWish $wish) {}
 
@@ -206,33 +210,44 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             return $this->draft($call, $run, $writing, $target, $paper, $approval);
         });
 
-        return $verdict->draft === null || $target === null ? $verdict->outcome()
-            : $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $verdict->draft->text, 'claims' => $verdict->draft->claims, 'topic' => $this->topic($call), 'approval' => $approval], $paper);
+        // Záloha kanálu po nálezu kontroly je totéž znění: samo neodejde, čeká na ano řemeslníka i s tím, co kontrola našla (#2311).
+        $text = $verdict->draft->text ?? $verdict->fallback;
+
+        return $text === null || $target === null ? $verdict->outcome()
+            : $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $text, 'claims' => $verdict->draft->claims ?? [], 'topic' => $this->topic($call), 'approval' => $approval || $verdict->draft === null, 'found' => $verdict->found, 'paper' => $paper], $verdict->answers);
     }
 
     /**
      * Zpráva k odeslání, nebo při souhlasu řemeslníka týž text na kartě, nic neodchází (#2072). Zpráva s dokumentem (#2288)
      * jde vždy kartou, kterou smí vyřídit dohoda o dokumentech, ledaže souhlas potřebuje už zpráva sama.
      *
-     * @param  array{target: array{room_id: string, person_id: ?string, job_id: ?string}, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool}  $message
+     * @param  array{target: array{room_id: string, person_id: ?string, job_id: ?string}, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, found?: ?CheckVerdict, paper?: ?PaperAttachment}  $message
+     * @param  array<string, bool>|null  $answers  odpovědi kontroly pro původ zprávy ({@see CustomerWriting::origin()})
      */
-    private function handOver(ToolCall $call, ToolRun $run, CustomerWriting $writing, array $message, ?PaperAttachment $paper = null): ToolOutcome
+    private function handOver(ToolCall $call, ToolRun $run, CustomerWriting $writing, array $message, ?array $answers = null): ToolOutcome
     {
         ['room_id' => $room, 'person_id' => $person] = $message['target'];
         // Kontaktní osobě v místnosti zákazníka (#137) zpráva odpovídá na její vstup, ten určí příjemce.
-        $replyTo = CompanyContext::run($run->turn->companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $person));
-
-        return $message['approval'] || $paper !== null
-            ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing, $paper, byAgreement: ! $message['approval'] && $paper->ready())
-            : new ToolOutcome(
+        [$replyTo, $held] = CompanyContext::run($run->turn->companyId, fn (): array => [app(ContactThread::class)->inputOf($room, $person), $writing->held($call, $run, $message['target'], $answers)]);
+        $paper = $message['paper'] ?? null;
+        $approval = $message['approval'] || $held;
+        if (! $approval && $paper === null) {
+            return new ToolOutcome(
                 $writing->queued($run, $person),
                 reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),
                 endsTurn: $writing->endsTurn(),
                 pendingNotice: $writing->notice($call, $run, $message['topic']),
                 replyRoom: $room,
-                replyOrigin: $writing->origin($call, $run),
+                replyOrigin: $writing->origin($call, $run, $answers),
                 replyNotSent: $writing->notSent(),
             );
+        }
+        $card = app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing, $message['found'] ?? null, $paper);
+        // O kartě s dokumentem smí rozhodnout dohoda o dokumentech, jen když souhlas nepotřebuje už zpráva sama a PDF je hotové.
+        $decided = $card->proposalId !== null && ! $approval && $paper->ready()
+            ? app(CardByAgreement::class)->decided($run, $card->proposalId, $card->actionInvocationId) : null;
+
+        return $decided ?? $card;
     }
 
     /**
@@ -266,7 +281,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], $found['person_id'], ChannelWish::of($call), $writing);
 
             if ($refusal !== null) {
-                return ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
+                return $refusal instanceof ToolOutcome ? $refusal : ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
             }
             $attached = PaperAttachment::of($call, $writing, $found['person_id']);
             if ($attached instanceof ToolOutcome) {

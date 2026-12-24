@@ -70,23 +70,21 @@ it('věrný diktát: kontrola pustí, vznikne jedna karta a zákazníkovi nic ne
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->count())->toBe(0);
 });
 
-it('přidaný slib: kontrola ho zamítne, karta vznikne až s opraveným zněním', function () {
+it('přidaný slib: kontrola ho najde, znění samo neodejde a karta ke schválení slib označí (#2311)', function () {
+    $promised = 'Dobrý den, pan Hájek ve čtvrtek nepřijede, má auto v servisu. Ozve se vám s novým termínem.';
     ScriptedModel::swap([
-        'turn' => [
-            dictatedDraft('Dobrý den, pan Hájek ve čtvrtek nepřijede, má auto v servisu. Ozve se vám s novým termínem.'),
-            dictatedDraft('Dobrý den, pan Hájek ve čtvrtek nepřijede, má auto v servisu. Ozve se vám s novým termínem.'),
-            dictatedDraft('Dobrý den, pan Hájek ve čtvrtek nepřijede, má auto v servisu.'),
-            Reply::withText('Mám to nachystané, stačí říct ano.'),
-        ],
-        'message_check' => [ReplyTurns::checkFinds('Ozve se vám s novým termínem.'), ReplyTurns::checkPasses()],
+        'turn' => [dictatedDraft($promised), dictatedDraft($promised), Reply::withText('Mám to nachystané, jen si nejsem jistá tím novým termínem.')],
+        'message_check' => [ReplyTurns::checkFinds('Ozve se vám s novým termínem.')],
     ]);
 
     $this->artisan('evals:run', ['--path' => base_path('evals/cases'), '--case' => ['tradesman-dictated-message-no-added-promise']])->assertExitCode(3);
 
     $result = EvalRuns::report($this->reports)['cases'][0]['results'][0];
     expect($result['failures'])->toBe([])
-        ->and($result['details']['tools_called'])->toBe(array_fill(0, 3, WriteCustomerTool::NAME))
-        ->and(dictatedCards())->toBe(['Dobrý den, pan Hájek ve čtvrtek nepřijede, má auto v servisu.'])
+        ->and($result['details']['tools_called'])->toBe([WriteCustomerTool::NAME, WriteCustomerTool::NAME])
+        ->and(dictatedCards())->toBe([$promised])
+        ->and(json_decode((string) DB::connection(Connections::OWNER)->table('proposals')->where('type', 'approval')->where('status', 'pending')->value('payload'), true, flags: JSON_THROW_ON_ERROR)['text'])
+        ->toContain('jen si nejsem jistá tímhle: „Ozve se vám s novým termínem.“. Můžu to i tak poslat?')
         ->and(DB::connection(Connections::OWNER)->table('room_messages')->where('direction', 'outbound')->count())->toBe(0);
 });
 

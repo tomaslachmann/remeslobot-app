@@ -6,6 +6,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -65,6 +66,7 @@ use Tests\Support\Rules;
  * | schválení karty s „příště se neptat“ | další dokument odejde sám |
  * | dohoda „sama“ zpátky na „zeptej se“ | zase karta |
  * | dohoda „sama“, ale zprávy „zeptej se“ / PDF ještě není hotové | karta čeká na řemeslníka |
+ * | dohoda „sama“, ale kontrola ve zprávě něco našla / je to vlastní iniciativa Báry mimo okno zpráv | karta čeká na řemeslníka; u nálezu řekne, který dokument i čím si není jistá |
  * | dokument se po vzniku karty upraví / zahodí / zakázka dostane jiného zákazníka / PDF ještě není | po schválení nic neodejde, karta skončí „neprovedeno“ s důvodem |
  * | po schválení zprávu odmítne hranice odchozích zpráv | nic neodejde, nezůstane ani odkaz do portálu a zákazníka zakázky jde dál změnit |
  * | znovu poslat nedoručenou zprávu (`resend`) a k ní dokument | odmítnuto s důvodem, dokument se tiše neztratí |
@@ -130,12 +132,13 @@ function sendPaperInput(string $paper, string $name = 'Jana Nováková', array $
  * Řemeslník řekne „pošli to“ a Bára zavolá nástroj; vrátí výsledek nástroje bez věty o čekajícím kroku.
  *
  * @param  array<string, mixed>  $more  další pole volání
+ * @param  Reply|null  $check  verdikt kontroly zprávy; `null` = zpráva projde a je na jeho pokyn
  */
-function sendPaperTurn(object $test, string $paper, string $name = 'Jana Nováková', array $more = []): string
+function sendPaperTurn(object $test, string $paper, string $name = 'Jana Nováková', array $more = [], ?Reply $check = null): string
 {
     $model = TradesmanTurns::ask($test->scene, "Pošli ten záruční list: {$name}.", [
         fn (): Reply => Reply::withToolCall(WriteCustomerTool::NAME, sendPaperInput($paper, $name, $more), id: 'call_paper'),
-        TradesmanTurns::checkPassesOr(Reply::withText('Hotovo.')), Reply::withText('Hotovo.'),
+        $check ?? TradesmanTurns::checkPassesOr(Reply::withText('Hotovo.')), Reply::withText('Hotovo.'),
     ]);
     WriteCustomerScene::drain();
 
@@ -236,6 +239,26 @@ it('dohoda o dokumentech kartu nevyřídí, když se Bára má ptát na zprávy 
         ->and(sendPaperCards($this)[0]->status)->toBe(ProposalStatus::Pending)
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
 })->with(['zprávy „zeptej se“' => [true], 'PDF se připravuje' => [false]]);
+
+it('zprávu, která by sama neodešla, dohoda o dokumentech nepustí: karta čeká na řemeslníka', function (string $at, array $verdict, string $sentence) {
+    Rules::messagesDefault($this->company);
+    sendPaperAgrees($this, 'papers', 'do_and_tell');
+    $paper = ($this->paper)();
+    Outbound::at($at);
+
+    $result = sendPaperTurn($this, $paper, check: Reply::withText(json_encode($verdict, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)));
+
+    expect($result)->toStartWith(CustomerCard::PENDING)
+        ->and(sendPaperCards($this))->toHaveCount(1)
+        ->and(sendPaperCards($this)[0]->status)->toBe(ProposalStatus::Pending)
+        ->and(sendPaperCards($this)[0]->payload['text'])->toBe($sentence)
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
+})->with([
+    'nález kontroly' => ['2026-11-09 11:00', ['checked' => [['quote' => 'ke koupelně', 'reason' => 'nemá oporu', 'is_finding' => true]], InstructedMessageChannel::INSTRUCTED => true],
+        'Poslat dokument „Záruční list“? Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle, jen si nejsem jistá tímhle: „ke koupelně“. Můžu to i tak poslat?'],
+    'vlastní iniciativa ve 21:00' => ['2026-11-09 21:00', ['checked' => [], InstructedMessageChannel::INSTRUCTED => false],
+        'Poslat dokument „Záruční list“? Komu: Jana Nováková, +420 777 555 444. Napsala bych k němu takhle.'],
+]);
 
 it('co se po vzniku karty změnilo, zákazníkovi neodejde: karta skončí neprovedená', function (string $change, string $reason) {
     Rules::messagesDefault($this->company);

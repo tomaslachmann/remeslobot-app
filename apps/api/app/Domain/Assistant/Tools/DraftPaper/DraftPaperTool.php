@@ -224,14 +224,14 @@ final readonly class DraftPaperTool implements TurnTool
 
             return ToolOutcome::fromAction($result, sprintf($created ? self::NOT_DRAFTED : self::NOT_EDITED, (string) $result->reason).($photos === [] ? '' : sprintf(self::PHOTOS, implode(', ', $photos))));
         }
+        $id = is_string($result->data['paper_id'] ?? null) ? $result->data['paper_id'] : '';
         $text = match (true) {
             $created => self::DRAFTED,
-            ($result->data['unchanged'] ?? false) === true => self::UNCHANGED.PaperPdfRetry::sentence((string) ($result->data['paper_id'] ?? ''), $run),
+            ($result->data['unchanged'] ?? false) === true => self::UNCHANGED.PaperPdfRetry::sentence($id, $run),
             default => self::EDITED.DroppedBlocks::sentence($result),
         };
-        $id = $result->data['paper_id'] ?? null;
 
-        return $this->described(is_string($id) ? $id : '', $text, $run, $result->invocationId);
+        return $this->described($id, $text, $run, $result->invocationId);
     }
 
     /** Dokument jako záznam šuplíku se zdrojem a pod ním věta pro model; výsledek se týká i jeho zakázky nebo zákazníka. */

@@ -19,6 +19,7 @@ use App\Domain\Documents\Actions\AssignDocumentToJob;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 
@@ -37,6 +38,9 @@ final readonly class AssignDocumentToJobTool implements TurnTool
 
     /** TODO(#746): text pro model bez evalu. */
     public const string NO_JOB = self::NOT_ASSIGNED.JobPerson::NOT_FOUND;
+
+    /** Zákazník zakázky má vymazané údaje (#297): jeho doklady Bára sama nepoužívá. TODO(#746): text pro model bez evalu. */
+    public const string ERASED = self::NOT_ASSIGNED.'zákazník téhle zakázky má vymazané osobní údaje a jeho doklady už nepřiřazuješ. Řekni to řemeslníkovi.';
 
     /** TODO(#746): text pro model bez evalu. */
     public const string NONE = self::NOT_ASSIGNED.'zákazník téhle zakázky nemá žádný vystavený doklad bez zakázky. Řekni to řemeslníkovi.';
@@ -115,6 +119,9 @@ final readonly class AssignDocumentToJobTool implements TurnTool
         $jobId = JobPerson::knownJobId($call, $run->turn);
         if ($jobId === null) {
             return ToolOutcome::error(self::NO_JOB);
+        }
+        if (JobCustomer::erased($jobId)) {
+            return ToolOutcome::error(self::ERASED);
         }
         $candidates = array_values(array_filter(
             JobDocumentChoice::issuedOf(Person::query()->findOrFail(Job::query()->findOrFail($jobId)->customer_person_id)),

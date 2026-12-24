@@ -13,6 +13,7 @@ use App\Domain\Documents\Customer\CustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Person;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,11 +42,33 @@ final class JobDocumentChoice
     public const string PERSON_HINT = ' Má-li zákazník doklad bez zakázky, zavolej znovu s job_id null a jeho person_id.';
 
     /**
+     * Doklady vymazaného zákazníka (#297): Bára je sama nehledá, pracuje jen s tím, který řemeslník jmenoval číslem.
+     *
+     * TODO(#746): změna textu pro model bez evalu.
+     */
+    public const string ERASED = 'Nic se nezapsalo ani nenavrhlo: zákazník má vymazané osobní údaje a jeho doklady sama nehledáš. Zeptej se řemeslníka na číslo dokladu a pošli ho v document_number; na jméno ani kontakt se neptej.';
+
+    /**
+     * Čí doklady volání myslí ({@see identified()}). U vymazaného zákazníka jen s číslem jeho vystaveného dokladu, jinak
+     * rada {@see ERASED}: žádný výpis čísel ani výběr jediného dokladu.
+     */
+    public static function owner(ToolCall $call, AssistantTurn $turn, string $noJob, string $noOwner): Job|Person|ToolOutcome
+    {
+        $owner = self::identified($call, $turn, $noJob, $noOwner);
+        if ($owner instanceof ToolOutcome || ! self::erased($owner)) {
+            return $owner;
+        }
+        $number = $call->input['document_number'] ?? null;
+
+        return self::named($number) && self::pick(self::issuedOf($owner), $number) !== null ? $owner : ToolOutcome::error(self::ERASED);
+    }
+
+    /**
      * Čí doklady volání myslí: zakázka z `job_id` (vyplněné `job_id`, které zakázku neurčí, je `$noJob`, ne přechod na
      * zákazníka, jako u {@see JobOrCustomer}), jinak zákazník z `person_id`, jinak `$noOwner`. Staré ID sloučeného
      * člověka vede na výsledného ({@see PersonTargets::byId()}) a ten má po sloučení i jeho doklady (#1882).
      */
-    public static function owner(ToolCall $call, AssistantTurn $turn, string $noJob, string $noOwner): Job|Person|ToolOutcome
+    private static function identified(ToolCall $call, AssistantTurn $turn, string $noJob, string $noOwner): Job|Person|ToolOutcome
     {
         $given = $call->input['job_id'] ?? null;
         if (is_string($given) && trim($given) !== '') {
@@ -64,7 +87,7 @@ final class JobDocumentChoice
     public static function customer(ToolCall $call, AssistantTurn $turn): ?string
     {
         return CompanyContext::run($turn->companyId, function () use ($call, $turn): ?string {
-            $owner = self::owner($call, $turn, '', '');
+            $owner = self::identified($call, $turn, '', '');
 
             if ($owner instanceof ToolOutcome) {
                 return null;
@@ -142,6 +165,11 @@ final class JobDocumentChoice
         }
 
         return null;
+    }
+
+    private static function erased(Job|Person $owner): bool
+    {
+        return $owner instanceof Job ? JobCustomer::erased($owner->id) : $owner->erased_at !== null;
     }
 
     /** Poslal model číslo dokladu? */

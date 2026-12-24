@@ -95,7 +95,7 @@ const serving =
   (person: Person | 'network', notes: RecordPage = memories([dog, vinyl])) =>
   (request: Recorded): Reply => {
     if (request.path === PERSON_PATH) return person === 'network' ? person : { status: 200, body: person };
-    if (request.path === RECORDS_PATH) return { status: 200, body: notes };
+    if (request.path === RECORDS_PATH) return { status: 200, body: request.query.kind === 'papers' ? memories([]) : notes };
 
     return { status: 200, body: floor };
   };

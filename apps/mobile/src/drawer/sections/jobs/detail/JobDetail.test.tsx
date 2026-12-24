@@ -108,6 +108,8 @@ it('čte zakázku ze serveru a ukáže nad názvem odznak stavu s datem založen
     // Doklady zakázky dvěma existujícími výpisy s filtrem zakázky.
     { method: 'GET', path: RECORDS_PATH, query: { kind: 'quotes', 'filters[job_id]': JOB } },
     { method: 'GET', path: RECORDS_PATH, query: { kind: 'invoices', 'filters[job_id]': JOB } },
+    // Dokumenty zakázky (#2286).
+    { method: 'GET', path: RECORDS_PATH, query: { kind: 'papers', 'filters[job_id]': JOB } },
     // Bez `work_balance` se náklady nečtou.
   ]);
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Kroky']);
@@ -352,8 +354,8 @@ it('bez `work_balance` (kdo náklady nevidí) není dlaždice ani náklady', asy
 it('ukáže vyfakturováno, náklady a zbývá částkami ze serveru bez přepočtu; čtečka přečte výsledek jednou větou', async () => {
   const shown = await owned(balanceOf(), costs);
 
-  expect(shown.server.requests.map(({ query }) => query.kind)).toEqual([undefined, 'memories', 'quotes', 'invoices', 'costs']);
-  expect(shown.server.requests.at(-1)?.query).toEqual({ kind: 'costs', 'filters[job_id]': JOB });
+  expect(shown.server.requests.map(({ query }) => query.kind)).toEqual([undefined, 'memories', 'quotes', 'invoices', 'costs', 'papers']);
+  expect(shown.server.requests.find(({ query }) => query.kind === 'costs')?.query).toEqual({ kind: 'costs', 'filters[job_id]': JOB });
   expect(headers(shown)).toEqual(['Podlaha 2026', 'Zbývá na práci', 'Náklady zakázky', 'Kroky']);
   expect(textsOf(shown.screen)).toEqual(
     expect.arrayContaining([`61${NBSP}550${NBSP}Kč`, 'Vyfakturováno', `85${NBSP}000${NBSP}Kč`, 'Náklady', `23${NBSP}450${NBSP}Kč`, 'Částky jsou s DPH. Přehled je pro řemeslníka, ne pro daně; daně řeší účetní.']),

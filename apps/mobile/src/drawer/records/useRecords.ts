@@ -30,6 +30,9 @@ export type RecordsState<Row = RecordRow> = {
   readonly loadMore: () => void;
 };
 
+/** Výpis, který ještě nic neřekl (první čtení běží), a výpis bez řádků: oddíl detailu z něj nic nekreslí, ani nadpis. */
+export const hasNothingToShow = ({ rows, failure }: RecordsState) => (rows === null ? failure === null : rows.length === 0);
+
 /** Výpis záznamů druhu `kind` firmy `companyId` po stránkách; `filters` jsou součást klíče a porovnávají se obsahem. */
 export function useRecords(companyId: string, kind: string, filters: RecordFilters): RecordsState {
   const { api } = useServices();

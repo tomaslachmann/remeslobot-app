@@ -7,7 +7,7 @@ import { useOpenDocumentPdf } from './useOpenDocumentPdf';
 const paperRequest: PdfRequest = (api: ApiClient, company: string, paper: string) =>
   api.GET('/companies/{company}/papers/{paper}/pdf', { params: { path: { company, paper } }, parseAs: 'arrayBuffer' });
 
-/** Otevření PDF dokumentu (#2286) pod jeho kartou v rozhovoru. `title` uslyší čtečka v popisku tlačítka. */
+/** Otevření PDF dokumentu (#2286) pod jeho kartou v rozhovoru a pod řádkem v detailu zakázky a člověka. `title` uslyší čtečka v popisku tlačítka. */
 export function OpenPaperPdf({ companyId, paperId, title }: { companyId: string; paperId: string; title: string }) {
   const { open, busy, notice } = useOpenDocumentPdf(companyId, paperId, paperRequest);
 

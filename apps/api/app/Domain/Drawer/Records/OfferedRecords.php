@@ -47,6 +47,9 @@ final class OfferedRecords
      * @param  (Closure(Builder<Model>): RecordPage)|null  $read  čtení místo výpisu (hledání)
      *
      * @throws Rejection kurzor není z předchozí stránky tohoto dotazu
+     *
+     * @param-immediately-invoked-callable $list
+     * @param-immediately-invoked-callable $read
      */
     public static function page(RecordKind $kind, Builder $all, Actor $actor, RecordQuery $query, Closure $list, ?Closure $read = null, ?TextQuery $named = null): RecordPage
     {

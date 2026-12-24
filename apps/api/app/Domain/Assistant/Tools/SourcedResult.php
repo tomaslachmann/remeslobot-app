@@ -61,8 +61,10 @@ final class SourcedResult
      * Nejlepší shody hledání textem (#843): řádky s adresou a počet všech shod. Hledání kurzor
      * nemá; když je shod víc než řádků, ke zbytku vede užší dotaz.
      *
-     * @param  string  $emptyHint  co zkusit jinak, když se nic nenašlo; když se některé záznamy Báře nenabídly, řekne se místo
-     *                            ní to ({@see OfferedRecords::HIDDEN}), ne že nic takového není
+     * Když se nic nenašlo a některé záznamy se Báře nenabídly ({@see RecordPage::$hidden}, #297), řekne se místo rady
+     * to ({@see OfferedRecords::HIDDEN}), ne že nic takového není.
+     *
+     * @param  string  $emptyHint  co zkusit jinak, když se nic nenašlo
      * @param  array<string, mixed>  $extra  co nástroj k výsledku přidá (počty po druzích, přeskočené druhy)
      */
     public static function matches(string $source, RecordPage $page, string $emptyHint, array $extra = []): ToolOutcome

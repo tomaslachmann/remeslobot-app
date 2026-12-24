@@ -121,7 +121,8 @@ function reachCard(mixed $test, ?string $turn = null, bool $requiresSignature = 
         $follows !== null => new RaiseProposal('approval', 'room', $test->room, $payload, "proposal:{$follows}:next", followsId: $follows),
         // Soukromá karta v rozhovoru kolegy: řemeslník scény ji nevidí.
         $owner !== null => new RaiseProposal('approval', ConversationSubject::NAME, $owner, $payload, 'colleague:'.Str::uuid7()),
-        default => Proposals::make('approval', $payload, $test->room, requiresSignature: $requiresSignature, turnId: $turn),
+        // Vlastní klíč: jeden tah smí v testu založit víc karet.
+        default => Proposals::make('approval', $payload, $test->room, $turn === null ? null : 'reach:'.Str::uuid7(), $requiresSignature, turnId: $turn),
     };
 
     return Proposals::id(Proposals::send($test->company, $raise));

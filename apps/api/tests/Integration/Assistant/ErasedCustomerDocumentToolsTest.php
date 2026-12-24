@@ -164,6 +164,9 @@ it('doklad vymazaného znovu poslat nejde a na kontakt se Bára neptá', functio
     ($this->erase)();
 
     expect(($this->say)('Pošli mu ji znovu.', [ResendDocumentTool::NAME, ['document_id' => $this->invoice]]))->toBe([[ResendDocumentTool::ERASED, false]])
+        // Kde doklad je, platí pro fakturu i dobropis: seznam dokladů v aplikaci dobropisy neukazuje.
+        ->and(ResendDocumentTool::ERASED)->toBe('Karta k opětovnému poslání dokladu nevznikla: zákazník má vymazané osobní údaje, takže mu doklad poslat nejde. '
+            .'Řekni to řemeslníkovi; na kontakt ani jméno se neptej. Fakturu má v aplikaci v dokladech; PDF dobropisu otevře tady v rozhovoru u vyřízené karty.')
         ->and(($this->cards)())->toBe([]);
 });
 

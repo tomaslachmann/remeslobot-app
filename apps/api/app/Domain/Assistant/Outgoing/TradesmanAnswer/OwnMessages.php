@@ -7,7 +7,6 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -16,7 +15,8 @@ use App\Support\Tenancy\CompanyContext;
  * Zprávy zákazníkům, které Bára v tomhle tahu sama napsala (`write_customer`), jako fakt pro kontrolu odpovědi
  * řemeslníkovi (review #2311 kolo 4 S1): znění a stav z databáze (čeká na jeho ano, vzatá zpátky, odešla), bez výsledku
  * nástroje a bez důvodů kontroly zprávy. Nic nedokládají ({@see OwnWording}): kontrola z nich jen pozná, že částka
- * v odpovědi je citace toho, co ve zprávě stojí. Hledá podle klíčů volání tahu, text nečte.
+ * v odpovědi je citace toho, co ve zprávě stojí. Hledá podle klíčů volání tahu (karta s klíčem volání `write_customer`
+ * je karta té zprávy), text nečte.
  */
 final readonly class OwnMessages
 {
@@ -39,7 +39,7 @@ final readonly class OwnMessages
 
         return CompanyContext::run($turn->companyId, function () use ($keys): array {
             $own = [];
-            foreach (Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('idempotency_key', $keys)->orderBy('created_at')->orderBy('id')->get() as $card) {
+            foreach (Proposal::query()->whereIn('idempotency_key', $keys)->orderBy('created_at')->orderBy('id')->get() as $card) {
                 $text = data_get($card->payload, 'command.input.reply.text');
                 if (is_string($text)) {
                     $own[] = ['text' => $text, 'state' => $card->status->value];

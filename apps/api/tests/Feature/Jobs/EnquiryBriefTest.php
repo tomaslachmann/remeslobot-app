@@ -80,7 +80,21 @@ it('stejný text znovu zápis nemění ani jeho verzi', function () {
         ->and(enquiryBriefOf($company->id, $jobId)['version'])->toBe(1);
 });
 
-it('hranice zápisu: prázdné „o co jde“, přes strop délky a uzavřená zakázka se odmítnou a nic se nezapíše', function (Closure $brief, string $reason) {
+it('přepsání zápisu zapíše na zakázku událost bez textu se stranou zápisu; stejný text znovu žádnou (#1717)', function () {
+    $company = Companies::create('Hájek podlahy');
+    $jobId = Jobs::create($company, People::create($company, 'Jana Horáková', '777123456'));
+
+    Jobs::run($company, new KeepEnquiryBrief($jobId, 'Vinyl do obýváku za 12 000 Kč.', 'Podklad.', BriefSide::Customer));
+    Jobs::run($company, new KeepEnquiryBrief($jobId, 'Vinyl do obýváku za 12 000 Kč.', 'Podklad.', BriefSide::Customer));
+    Jobs::run($company, new KeepEnquiryBrief($jobId, 'Zákazník spěchá.', '', BriefSide::Company));
+
+    expect(Jobs::events($company, 'job.brief_kept'))->toBe([
+        ['type' => 'job.brief_kept', 'aggregate_id' => $jobId, 'payload' => ['side' => 'customer']],
+        ['type' => 'job.brief_kept', 'aggregate_id' => $jobId, 'payload' => ['side' => 'company']],
+    ]);
+});
+
+it('hranice zápisu: prázdné „o co jde“, přes strop délky a uzavřená zakázka se odmítnou a nic se nezapíše, ani událost', function (Closure $brief, string $reason) {
     $company = Companies::create('Hájek podlahy');
     $jobId = Jobs::create($company, People::create($company, 'Jana Horáková', '777123456'));
 
@@ -88,7 +102,8 @@ it('hranice zápisu: prázdné „o co jde“, přes strop délky a uzavřená z
 
     expect($result->ok())->toBeFalse()
         ->and($result->reason)->toStartWith($reason)
-        ->and(enquiryBriefOf($company->id, $jobId))->toBeNull();
+        ->and(enquiryBriefOf($company->id, $jobId))->toBeNull()
+        ->and(Jobs::events($company, 'job.brief_kept'))->toBe([]);
 })->with([
     'prázdné o co jde' => [fn ($company, string $jobId) => new KeepEnquiryBrief($jobId, '   ', 'Něco.', BriefSide::Customer), 'Zápis poptávky musí říct'],
     'dlouhé o co jde' => [fn ($company, string $jobId) => new KeepEnquiryBrief($jobId, str_repeat('a', KeepEnquiryBrief::MAX_LENGTH + 1), '', BriefSide::Customer), 'Zápis poptávky musí říct'],

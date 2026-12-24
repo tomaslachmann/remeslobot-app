@@ -17,8 +17,7 @@ use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
-use App\Domain\Conversation\Blocks\Block;
-use App\Domain\Conversation\Blocks\Paper\PaperBlock;
+use App\Domain\Conversation\Blocks\PaperCard;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Jobs\Job;
@@ -41,7 +40,7 @@ use LogicException;
  * Text píše model jako bloky; kód mu nerozumí a neskládá ho (ADR 0041), druhy bloků a jejich sloty jdou do popisu
  * z registru {@see PaperBlockTypes}. Úprava posílá seznam bloků celý, ale blok, který se nemění, jen jako `id`: jeho
  * obsah opíše kód ({@see blocks()}); vynechané bloky vyjmenuje {@see DroppedBlocks}. Výsledek je týž záznam, jaký dává
- * `get_record` (`papers/…`), a nese blok {@see PaperBlock}, pod kterým řemeslník otevře PDF.
+ * `get_record` (`papers/…`), a nese kartu {@see PaperCard}, pod kterou řemeslník otevře PDF.
  * Schéma není strict: strict nástroje režimu hlídá {@see SchemaBudget}, vstup ověří akce ({@see PaperContent::checked()}).
  *
  * TODO(#2286): Šuplík; kdyby v mobilu šel dokument upravit, verzi musí poslat Bára. TODO(#2288): odeslání.
@@ -97,7 +96,7 @@ final readonly class DraftPaperTool implements TurnTool
         .'Hlavičku firmy, údaje zákazníka ani místo na podpis do bloků nepiš. '
         .'PDF dokumentu vzniká samo a řemeslník si ho otevře tady v rozhovoru. Poslat dokument zákazníkovi ani z něj udělat Word nebo Excel zatím nejde; když to řemeslník chce, řekni mu to na rovinu.';
 
-    public function __construct(private Actions $actions, private PaperBlockTypes $types, private RecordKinds $records) {}
+    public function __construct(private Actions $actions, private PaperBlockTypes $types, private RecordKinds $records, private PaperCard $cards) {}
 
     public function name(): string
     {
@@ -243,7 +242,7 @@ final readonly class DraftPaperTool implements TurnTool
             throw new LogicException('Uložený dokument nejde přečíst jako záznam.', previous: $rejection);
         }
         $body = $record === null ? '' : SourcedResult::of(self::NAME, $record)->text."\n\n";
-        $block = is_string($record['title'] ?? null) ? new Block(PaperBlock::NAME, ['paper_id' => $paperId, 'title' => $record['title']]) : null;
+        $block = is_string($record['title'] ?? null) ? $this->cards->card($paperId, $record['title']) : null;
 
         return (new ToolOutcome($body.$text, actionInvocationId: $invocationId, block: $block))->touching(...$touched);
     }

@@ -59,6 +59,7 @@ final readonly class RecordBusyTimeTool implements TurnTool
             'from_time' => ['type' => ['string', 'null'], 'description' => 'Začátek HH:MM v pásmu firmy, jen když all_day je false.'],
             'to_time' => ['type' => ['string', 'null'], 'description' => 'Konec HH:MM v pásmu firmy po začátku (24:00 je konec dne), jen když all_day je false.'],
             CollidingMoves::DECIDED => ['type' => 'boolean', 'description' => CollidingMoves::DECIDED_DESCRIPTION],
+            CollidingMoves::NAMED => ['type' => 'boolean', 'description' => CollidingMoves::NAMED_DESCRIPTION],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 

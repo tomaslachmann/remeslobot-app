@@ -14,6 +14,7 @@ use App\Domain\Appointments\Actions\RecordAgreedReschedule;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
+use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\AgreedParts;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
@@ -22,7 +23,6 @@ use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Rooms\Outbound\ReachableRoom;
 use App\Support\Tenancy\CompanyContext;
@@ -42,7 +42,7 @@ use Carbon\CarbonImmutable;
  * {@see MovableAppointment::agreed()} (minulý čas projde, zpětný zápis jde). Obsazený čas má věty zápisu domluveného
  * termínu ({@see RecordAgreedAppointmentTool}). Jen režim řemeslníka. TODO(#746): texty bez evalu.
  */
-final readonly class RecordAgreedRescheduleTool implements TurnTool
+final readonly class RecordAgreedRescheduleTool implements ChangesAppointments
 {
     public const string NAME = 'record_agreed_reschedule';
 

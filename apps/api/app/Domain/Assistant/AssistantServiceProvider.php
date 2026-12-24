@@ -62,6 +62,8 @@ use App\Domain\Assistant\Modes\Customer\CustomerMode;
 use App\Domain\Assistant\Modes\Dictation\DictationMode;
 use App\Domain\Assistant\Modes\DrawerSearch\DrawerSearchMode;
 use App\Domain\Assistant\Modes\Origins\ModeTurnOrigins;
+use App\Domain\Assistant\Modes\Tradesman\Answer\AfterAnswer;
+use App\Domain\Assistant\Modes\Tradesman\Answer\TradesmanFinish;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceModel;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceTrigger;
 use App\Domain\Assistant\Modes\Tradesman\Changes\TurnChangeSentence;
@@ -137,6 +139,7 @@ use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\Calculate\Operations\CalculationOperations;
+use App\Domain\Assistant\Tools\CollidingMoves\MovesByAgreement;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\WithdrawAssignedRoomCards;
 use App\Domain\Assistant\Tools\Remember\Subjects\RememberSubject;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
@@ -174,6 +177,9 @@ final class AssistantServiceProvider extends ServiceProvider
 
     /** Starty tahu podle podnětu ({@see TurnStart}). */
     public const string STARTS = 'assistant.starts';
+
+    /** Kroky po odpovědi řemeslníkovi ({@see AfterAnswer}). */
+    public const string AFTER_TRADESMAN_ANSWER = 'assistant.after_tradesman_answer';
 
     /** Nástroje parťáka ({@see TurnTool}); katalog v1 přinese #104. */
     public const string TOOLS = 'assistant.tools';
@@ -235,6 +241,8 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([CustomerReplyCheck::class, SearchAnswerCheck::class, ConversationAnswerCheck::class, InitiatedMessageCheck::class], self::CHECK_KINDS);
         $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, InstructedMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
         $this->app->tag([WatcherWriting::class, TradesmanWriting::class], self::CUSTOMER_WRITINGS);
+        $this->app->tag([MovesByAgreement::class], self::AFTER_TRADESMAN_ANSWER);
+        $this->app->when(TradesmanFinish::class)->needs('$afterAnswer')->giveTagged(self::AFTER_TRADESMAN_ANSWER);
         $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class, HeldAppointmentStep::class, CancelMistakenAppointmentStep::class, AgreedRescheduleStep::class, RecordPersonStep::class, CreateJobStep::class, ChangeJobStatusStep::class, ChangeJobStatusOnAnswerStep::class, DiscardDraftStep::class, UpdateJobStep::class, UpdateJobContactStep::class, RecordCostStep::class, ReadReceiptStep::class, ClarifyCostStep::class, CancelCostStep::class, NotebookStep::class], self::DIRECT_WRITE_STEPS);
         $this->app->tag([RecordCostSummary::class, CancelCostSummary::class, ClarifyCostSummary::class, ForgetMemorySummary::class, RememberSummary::class, RecordPaymentSummary::class, SaveCustomerContactSummary::class, SaveJobAddressSummary::class], self::WRITE_SUMMARIES);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);

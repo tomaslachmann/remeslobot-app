@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\CollidingMoves;
 
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
@@ -25,10 +26,10 @@ final readonly class WaitingMoves
     public function __construct(private Proposals $proposals) {}
 
     /** @return list<Proposal> čekající karty přesunů v rozhovoru řemeslníka, od nejstarší */
-    public function of(ToolRun $run): array
+    public function of(AssistantTurn $turn): array
     {
-        return CompanyContext::run($run->turn->companyId, fn (): array => array_values(
-            PendingApprovals::ofCommand(app(TurnSubjects::class)->proposalSubjectOf($run->turn), MoveAppointmentsCommand::NAME, [])->all(),
+        return CompanyContext::run($turn->companyId, fn (): array => array_values(
+            PendingApprovals::ofCommand(app(TurnSubjects::class)->proposalSubjectOf($turn), MoveAppointmentsCommand::NAME, [])->all(),
         ));
     }
 
@@ -48,6 +49,18 @@ final readonly class WaitingMoves
     public static function tradesmanDecides(array $cards): bool
     {
         return array_any($cards, fn (Proposal $card): bool => data_get($card->payload, 'command.'.CommandCall::ASKED_DESPITE_AGREEMENT) === true);
+    }
+
+    /**
+     * Karty z `$cards`, o kterých po odpovědi tahu `$turn` smí rozhodnout dohoda: založil je tenhle tah a nerozhoduje
+     * o nich jen řemeslník. Karta z dřívějšího tahu čeká na něj.
+     *
+     * @param  list<Proposal>  $cards
+     * @return list<Proposal>
+     */
+    public static function byAgreement(AssistantTurn $turn, array $cards): array
+    {
+        return array_values(array_filter($cards, fn (Proposal $card): bool => $card->turn_id === $turn->id && ! self::tradesmanDecides([$card])));
     }
 
     /**

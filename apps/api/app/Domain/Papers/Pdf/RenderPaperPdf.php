@@ -16,6 +16,7 @@ use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\Papers\Formats\PaperFormats;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
+use App\Domain\Papers\PaperVersion;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\TradesmanNotices;
@@ -23,6 +24,7 @@ use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -33,7 +35,8 @@ use Throwable;
  *
  * Opakování nic nezdvojí. V nočním okně údržby kontroly virů počká a selhání zopakuje. Když pokusy dojdou,
  * {@see self::failed()} zapíše chybu do logu a událost `paper.pdf_render_failed` k ručnímu ověření a řemeslník
- * dostane oznámení. Nový pokus, o který řekne ({@see self::retryFailed()}), po dalším selhání oznámí znovu.
+ * dostane oznámení. Nový pokus, o který řekne ({@see self::retryFailed()}, {@see self::order()}), po dalším selhání
+ * oznámí znovu.
  * Obnova: job je idempotentní, jde pustit znovu (`php artisan queue:retry <uuid>`).
  */
 final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
@@ -48,10 +51,16 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
     // Odklad v okně údržby (`release`) se do výjimek nepočítá, proto je `tries` vyšší.
     public int $tries = 10;
 
+    /** Jak dlouho platí značka vyžádání ({@see self::order()}): déle než všechny pokusy po sobě. Odklad v okně údržby ji prodlouží. */
+    private const int ORDER_SECONDS = 900;
+
     /** @var list<int> */
     public array $backoff = [60, 300];
 
-    /** @param  string|null  $request  žádost řemeslníka (tah), na kterou pokus odešel; `null` u renderu po zápisu verze */
+    /**
+     * @param  string|null  $request  žádost řemeslníka (tah, nebo ID z {@see self::order()}), na kterou pokus odešel;
+     *                                `null` u renderu po zápisu verze
+     */
     public function __construct(public string $companyId, public string $paperId, public int $number, public string $format = PaperRenders::PDF, public ?string $request = null) {}
 
     /**
@@ -73,17 +82,45 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
         return true;
     }
 
+    /**
+     * Vyžádá soubor verze ve formátu, který sám nevzniká (Word, #2287). Hotový soubor ani pokus, který ještě běží, se
+     * neposílá znovu; po selhání ano. Volá se v kontextu firmy.
+     */
+    public static function order(string $companyId, PaperVersion $version, string $format): void
+    {
+        // Když úloha zmizí bez selhání, jde po vypršení značky požádat znovu.
+        if (PaperRenders::fileOf($version->id, $format) === null && Cache::add(self::orderKey($version->paper_id, $version->number, $format), true, self::ORDER_SECONDS)) {
+            dispatch(new self($companyId, $version->paper_id, $version->number, $format, (string) Str::uuid7()));
+        }
+    }
+
+    /** Běží vyžádaný pokus ({@see self::order()}) o soubor téhle verze? */
+    public static function ordered(string $paperId, int $number, string $format): bool
+    {
+        return Cache::has(self::orderKey($paperId, $number, $format));
+    }
+
+    private static function orderKey(string $paperId, int $number, string $format): string
+    {
+        return "paper-file-order:{$paperId}:{$number}:{$format}";
+    }
+
     /** @throws RenderFailed|Rejection */
     public function handle(StoreRenderedPdf $store, PaperFormats $formats): void
     {
         $wait = $store->run($this, $formats->get($this->format)->render(...));
         if ($wait !== null) {
+            // Pokusy začnou až po odkladu, značka proto platí o něj déle: žádost mezitím druhou přípravu nepošle.
+            if (self::ordered($this->paperId, $this->number, $this->format)) {
+                Cache::put(self::orderKey($this->paperId, $this->number, $this->format), true, $wait + self::ORDER_SECONDS);
+            }
             $this->release($wait);
         }
     }
 
     public function failed(?Throwable $exception): void
     {
+        Cache::forget(self::orderKey($this->paperId, $this->number, $this->format));
         app(RenderFailures::class)->record($this, $this->attempts(), $exception);
     }
 
@@ -118,20 +155,21 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
     }
 
     /**
-     * Oznámení u zakázky dokumentu, u dokumentu bez zakázky v místnosti jeho člověka (jako u dokladu), na verzi a formát jedno;
-     * text dává formát. `null`, když ho formát nemá, dokument mezitím zmizel nebo má novější verzi, soubor přece vznikl,
-     * nebo člověk místnost nemá: selhání pak zůstává v logu, v události a u tlačítka PDF. Vyžádaný pokus má oznámení vlastní; opakování
-     * téže úlohy ve frontě (`queue:retry`) druhé nezaloží.
+     * Oznámení u zakázky dokumentu, u dokumentu bez zakázky v místnosti jeho člověka (jako u dokladu), na verzi a formát
+     * jedno; text dává formát. `null`, když dokument mezitím zmizel nebo má novější verzi, soubor přece vznikl, nebo
+     * člověk místnost nemá: selhání pak zůstává v logu, v události a u čtení souboru. Vyžádaný pokus má oznámení vlastní;
+     * opakování téže úlohy ve frontě (`queue:retry`) druhé nezaloží.
      */
     public function failureNotice(array $failure): ?RaiseProposal
     {
         $paper = Papers::kept()->find($this->paperId);
         $version = $paper instanceof Paper ? $paper->latestVersion() : null;
-        $text = app(PaperFormats::class)->get($this->format)->failureText();
-        if ($text === null || $version === null || $version->number !== $this->number || PaperRenders::fileOf($version->id, $this->format) !== null) {
+        if ($version === null || $version->number !== $this->number || PaperRenders::fileOf($version->id, $this->format) !== null) {
             return null;
         }
         $roomId = $paper->job_id === null && $paper->person_id !== null ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($paper->person_id)) : null;
+
+        $text = app(PaperFormats::class)->get($this->format)->failureText();
 
         return app(TradesmanNotices::class)->forJobOrRoom($paper->job_id, $roomId, $text, implode(':', array_filter(["paper-{$this->format}-failed", $this->paperId, (string) $this->number, $this->request])));
     }

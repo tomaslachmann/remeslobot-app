@@ -19,6 +19,7 @@ use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Commands\RecordPayment\RecordPaymentCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Types\CommandCall;
@@ -55,7 +56,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
     private const string ALREADY_RECORDED = 'Tahle platba je z téže zprávy už zapsaná a řemeslník o ní zprávu má, nic dalšího se nezapsalo. %s';
 
     /** Zpráva řemeslníkovi u zápisu s povolením oblasti, složená z výsledku akce. */
-    private const string NOTICE = 'Platba %s od %s k dokladu %s je zapsaná bez ptaní (oblast peníze je povolená). %s';
+    private const string NOTICE = 'Platba %s%s k dokladu %s je zapsaná bez ptaní (oblast peníze je povolená). %s';
 
     public function __construct(private RecordPaymentCommand $command) {}
 
@@ -146,7 +147,9 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
             return new ToolOutcome(sprintf(self::ALREADY_RECORDED, $rest), isError: true, actionInvocationId: $result->invocationId);
         }
 
-        return new ToolOutcome(sprintf(self::RECORDED, $rest), actionInvocationId: $result->invocationId, notice: $notice);
+        // Výsledek nese zůstatek dokladu: další platba, storno nebo dobropis ho v paměti nástrojů zastará (#1717).
+        return (new ToolOutcome(sprintf(self::RECORDED, $rest), actionInvocationId: $result->invocationId, notice: $notice))
+            ->touching(new RecordAddress(Document::INVOICE_RECORD_KIND, $payment['document_id']));
     }
 
     /** Dostal už řemeslník v tomto rozhovoru zprávu `$notice`? */

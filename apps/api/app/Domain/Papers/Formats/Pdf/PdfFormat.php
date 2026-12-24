@@ -23,6 +23,11 @@ final readonly class PdfFormat implements PaperFormat
         return $this->pdf->render($source);
     }
 
+    public function rendersItself(): bool
+    {
+        return true;
+    }
+
     public function failureText(): string
     {
         return RenderPaperPdf::NOTICE;

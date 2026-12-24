@@ -109,7 +109,7 @@ it('„Novák to nezaplatil“: z volání je karta storna s datem platby, záka
     [$paidOn, $customer, $number] = CompanyContext::run($this->scene->company->id, function () use ($document, $payment) {
         $loaded = DocumentDrafts::load($this->scene->company, $document);
 
-        return [CarbonImmutable::parse((string) DB::table('payments')->where('id', $payment)->value('paid_on'))->format('j. n. Y'), RecordPaymentCommand::customer($loaded), IssuedPayment::of($loaded)->documentNumber];
+        return [CarbonImmutable::parse((string) DB::table('payments')->where('id', $payment)->value('paid_on'))->format('j. n. Y'), RecordPaymentCommand::customer($loaded, '%s'), IssuedPayment::of($loaded)->documentNumber];
     });
     expect($paidOn)->toMatch('/^\d{1,2}\. \d{1,2}\. 20\d\d$/');
 

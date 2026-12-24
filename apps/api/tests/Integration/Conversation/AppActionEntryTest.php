@@ -363,7 +363,7 @@ it('víc úkonů je v seznamu od nejstaršího; kdo záznam píše, se nemění'
         ->and($kinds->stored('app_action')->author())->toBe(EntryAuthor::Assistant)
         ->and($kinds->writtenBy(EntryAuthor::Tradesman))->not->toContain('app_action')
         ->and($kinds->systemInputs())->not->toContain('app_action')
-        ->and($kinds->outsideHistory())->toBe(['app_action']);
+        ->and($kinds->outsideHistory())->toBe(['app_action', 'erased']);
 });
 
 it('úkon nejsou jeho slova: nejsou v nich v tomto tahu ani v dřívějších', function () {

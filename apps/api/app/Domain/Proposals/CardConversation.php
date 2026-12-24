@@ -3,6 +3,8 @@
 namespace App\Domain\Proposals;
 
 use App\Domain\Actions\ActorKind;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\ErasesOwnCard;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\SpokenAnswerType;
@@ -34,6 +36,7 @@ final readonly class CardConversation
         private ProposalSubjects $subjects,
         private ProposalTypes $types,
         private WithdrawnBy $withdrawnBy,
+        private DeferredCommands $commands,
     ) {}
 
     /** Čí rozhovor je místem návrhu: uživatel soukromého subjektu, jinak rozhovor tahu, který návrh založil. */
@@ -118,12 +121,21 @@ final readonly class CardConversation
         $userId = $this->owner($proposal) ?? ($failed ? $this->outcomeRecipient($proposal) : null);
         $type = $this->types->find($proposal->type);
 
-        // Karta vymazaného člověka (#296) tah nespouští: vyprázdněná karta řemeslníkovi nemá co říct.
+        // Karta vymazaného člověka (#296) tah nespouští: vyprázdněná karta řemeslníkovi nemá co říct. Karta, která výmaz
+        // sama provedla (#1568), ano: Bára mu řekne, že je hotovo.
         return $userId !== null
-            && ! $proposal->erased()
+            && (! $proposal->erased() || $this->erasedByOwnCommand($proposal))
             && $type !== null
             && ! $this->byColleague($proposal, $userId)
             && ($failed || ($type instanceof SpokenAnswerType && $type->spokenAnswer($proposal) !== null));
+    }
+
+    /** Vyprázdnil kartu výmaz, který sama úspěšně provedla ({@see ErasesOwnCard})? Jméno příkazu v obsahu po výmazu zůstává. */
+    private function erasedByOwnCommand(Proposal $proposal): bool
+    {
+        $command = data_get($proposal->payload, 'command.type');
+
+        return $proposal->outcome === SettlementOutcome::Approved && is_string($command) && $this->commands->find($command) instanceof ErasesOwnCard;
     }
 
     /**

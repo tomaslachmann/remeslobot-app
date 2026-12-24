@@ -19,7 +19,7 @@ use Throwable;
  * Registr druhů záznamů šuplíku (pod {@see DrawerServiceProvider::RECORD_KINDS}) a jediná cesta,
  * kudy se záznamy čtou a sčítají: {@see search()}, {@see list()}, {@see read()}, {@see row()}
  * a {@see total()} najdou druh podle jména, jeho zdrojový dotaz zúží o pevnou hranici
- * {@see RecordKind::excluded()} a teprve pak ho druhu podají. Obecné čtení (#843) se podle druhu
+ * {@see RecordKind::excluded()} (hledání, výpis a součet i o to, co se Báře nenabízí, {@see OfferedRecords}) a teprve pak ho druhu podají. Obecné čtení (#843) se podle druhu
  * nevětví: schéma výpisu skládá z {@see names()} a {@see RecordKind::filters()}, takže nový druh
  * stačí zaregistrovat.
  *
@@ -77,7 +77,7 @@ final class RecordKinds extends NamedRegistry
     {
         $kind = $this->known($query->kind);
 
-        return $kind->search($this->records($kind, $actor), $text, $query);
+        return OfferedRecords::page($kind, $this->records($kind, $actor), $actor, $query, $kind->list(...), fn (Builder $records) => $kind->search($records, $text, $query), $text);
     }
 
     /**
@@ -89,7 +89,7 @@ final class RecordKinds extends NamedRegistry
     {
         $kind = $this->known($query->kind);
 
-        return $kind->list($this->records($kind, $actor), $query);
+        return OfferedRecords::page($kind, $this->records($kind, $actor), $actor, $query, $kind->list(...));
     }
 
     /**
@@ -170,10 +170,13 @@ final class RecordKinds extends NamedRegistry
         $module = $this->known($kind);
         $summed = Measure::named($module, $measure);
         $query = $this->query($kind, $filters);
-        $records = $this->records($module, $actor);
+        $all = $this->records($module, $actor);
+        $records = OfferedRecords::of($module, $all->clone(), $actor);
         $amounts = $summed->amounts($records->clone(), $query);
+        $hidden = OfferedRecords::keeps($module, $actor) ? count($summed->amounts($all, $query)) - count($amounts) : 0;
+        $notes = [...$summed->notes($records, $query), ...OfferedRecords::notes($hidden)];
 
-        return new RecordTotal($kind, $measure, $query->filters, ExactAmount::sum($amounts), $summed->currencyFor($query), count($amounts), $summed->notes($records, $query));
+        return new RecordTotal($kind, $measure, $query->filters, ExactAmount::sum($amounts), $summed->currencyFor($query), count($amounts), $notes);
     }
 
     /**

@@ -41,7 +41,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim hledání v šuplíku (#845): adresy v `refs` čte registr ve firmě tahu za toho, kdo se ptá.
     // Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
     'answer_search' => ['refs', 'text', 'totals'],
-    'ask_for_decision' => ['options', 'question', 'topic_kind'],
+    'ask_for_decision' => ['options', 'proposal_ids', 'question', 'topic_kind'],
     'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
     // Jen režim řemeslníka (#1882): zákazníka dává zakázka z `job_id` ověřená ve firmě tahu, doklad vybere kód z jejích kandidátů.
     'assign_document_to_job' => ['document_number', 'job_id'],
@@ -84,7 +84,7 @@ const TOOL_ARGUMENTS = [
     'draft_handover_protocol' => ['job_id', 'photo_file_ids', 'reservations', 'work'],
     // Jen režim řemeslníka (#2286): dokument z `paper_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich člověka
     // (`name`, `person_id`) určí jistě jako `draft_quote`; osoba je zákazník dokumentu nebo zakázky, místnost žádná, nic neodchází.
-    'draft_paper' => ['blocks', 'blocks.id', 'blocks.slots', 'blocks.type', 'job_id', 'name', 'paper_id', 'person_id', 'signers', 'title'],
+    'draft_paper' => ['blocks', 'blocks.id', 'blocks.slots', 'blocks.type', 'format', 'job_id', 'name', 'paper_id', 'person_id', 'signers', 'title'],
     // Jen režim řemeslníka (#1529): nabídku z `quote_id` a zakázku z `job_id` ověří kód ve firmě tahu, bez nich zákazníka
     // (`name`, `person_id`) určí jistě jako `propose_invoice`; osoba je zákazník zakázky, místnost žádná, nic neodchází.
     'draft_quote' => ['job_id', 'lines', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.unit', 'lines.unit_price', 'lines.vat_code', 'name', 'person_id', 'quote_id', 'valid_days'],
@@ -178,6 +178,9 @@ const TOOL_ARGUMENTS = [
     'propose_invoice' => ['bank_account_id', 'due_days', 'intent', 'invoice_id', 'job_id', 'lines', 'lines.cost_id', 'lines.name', 'lines.price_list_item_id', 'lines.quantity', 'lines.receipt_item', 'lines.unit', 'lines.unit_price', 'lines.unit_price_with_vat', 'lines.vat_code', 'name', 'payment_method', 'person_id', 'quote_id', 'said', 'version', 'without_job'],
     // Jen režim řemeslníka (#1637): strop doplatku vlastní firmy, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_overage_cap' => ['overage_cap'],
+    // Jen režim řemeslníka (#1568): člověka z ID nebo adresy `people/…` čte `PersonTargets::byId` ve firmě tahu, místnost ani
+    // zákazníka neurčuje; karta jde do rozhovoru tahu a smaže až řemeslník po schválení s podpisem.
+    'propose_person_erasure' => ['person_id'],
     // Jen režim řemeslníka (#1113): oba lidé jsou ID nebo adresy `people/…`, které `PersonTargets::byId` čte ve firmě
     // tahu (cizí firma pod RLS nikoho neurčí, staré ID sloučeného vede na výsledného); místnost ani zákazníka neurčují
     // (`person()` vrací `null`), karta jde do rozhovoru tahu a sloučí až řemeslník po schválení.

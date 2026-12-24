@@ -3,11 +3,13 @@
 namespace App\Domain\Drawer\Records\Invoices;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\ActorKind;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\CustomerPortal\Page\PortalDocument;
 use App\Domain\Documents\Billing\BillingState;
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\Payment;
 use App\Domain\Documents\Totals\SpokenAmount;
@@ -15,6 +17,7 @@ use App\Domain\Drawer\Records\AppOnly;
 use App\Domain\Drawer\Records\Documents\DocumentFilter;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\KeptFromAssistant;
 use App\Domain\Drawer\Records\Measure;
 use App\Domain\Drawer\Records\OwnerOnly;
 use App\Domain\Drawer\Records\Payments\PaymentsRecordKind;
@@ -41,14 +44,18 @@ use LogicException;
  * Finance vidí jen vlastník (zakladatel 9. 11. 2026: „Finance jen majitel“): členovi i Hlídači registr čtení
  * odmítne s důvodem ({@see OwnerOnly}); `excluded()` je pojistka. Druh se sčítá, proto tah, který fakturu přečetl,
  * jde přes kontrolu částek i bez `get_total` (`MeasuredReads`, #850). TODO(#1516): hledání řadí od nejnovější, ne
- * podle shody. TODO(#297): doklad s omezením zpracování a doklad anonymizovaného člověka vyřadit, až budou sloupce.
+ * podle shody.
  * TODO(#596): člen s právem na peníze.
  *
+ * Doklad vymazaného zákazníka Bára sama nenajde ani nesečte a podle čísla ho čte bez jména odběratele (#297,
+ * {@see KeptFromAssistant}); aplikace řemeslníka ho ukazuje celý.
+ *
+ * @implements KeptFromAssistant<Document>
  * @implements RecordKind<Document>
  */
-final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
+final readonly class InvoicesRecordKind implements KeptFromAssistant, OwnerOnly, RecordKind
 {
-    public const string NAME = 'invoices';
+    public const string NAME = Document::INVOICE_RECORD_KIND;
 
     public const string AMOUNT_DUE = 'amount_due';
 
@@ -87,7 +94,9 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
 
     public function source(Actor $actor): Builder
     {
-        return $this->billing->attach(InvoiceBilling::issued());
+        $invoices = $this->billing->attach(InvoiceBilling::issued());
+
+        return $actor->kind === ActorKind::Assistant ? ErasedCustomerDocuments::unnamed($invoices) : $invoices;
     }
 
     public function search(Builder $records, TextQuery $text, RecordQuery $query): RecordPage
@@ -188,6 +197,11 @@ final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
     {
         /** @var Builder<Document> $records */
         return array_values($this->filtered($records, $query)->get()->map(fn (Document $document) => $this->billing->outstanding($document))->all());
+    }
+
+    public function offered(Builder $records, ?TextQuery $named): Builder
+    {
+        return DocumentFilter::offered($records, $named);
     }
 
     /** Pojistka za {@see OwnerOnly}: kdo není vlastník, nedostane žádný doklad, ani kdyby registr odmítnutí minul. */

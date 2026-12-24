@@ -9,6 +9,7 @@ use App\Domain\Documents\Billing\DocumentBilling;
 use App\Domain\Events\EventLog;
 use App\Domain\Jobs\Events\JobStatusChanged;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
@@ -22,7 +23,8 @@ use Carbon\CarbonImmutable;
  * dívá jen na doklady zakázky; doklady zákazníka bez zakázky ({@see DocumentBilling::issuedFactsForPerson()}) jsou zvlášť
  * v `customer_documents_without_job`. Jen fakta, žádné pravidlo
  * „po 24 hodinách“: jestli a kdy se řemeslníka na doklad zeptat, posoudí Bára sama (ADR 0044). Otevřená zakázka nemá nic.
- * Jen složka zakázky: složka člověka čte jeho otevřené zakázky, dokončená v ní není.
+ * Jen složka zakázky: složka člověka čte jeho otevřené zakázky, dokončená v ní není. Zakázka vymazaného zákazníka
+ * nemá nic: jeho doklady Bára sama nepoužívá (#297) a „bez dokladu“ by nebyla pravda.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -41,7 +43,7 @@ final readonly class FinishedJobItems implements OpenItemSource
     {
         $jobId = $focus['job_id'];
         $job = $jobId === null ? null : Job::query()->find($jobId);
-        if ($job === null || $job->status !== JobStatus::Completed) {
+        if ($job === null || $job->status !== JobStatus::Completed || JobCustomer::erased($job->id)) {
             return [];
         }
         $timezone = Company::current()->timezone;

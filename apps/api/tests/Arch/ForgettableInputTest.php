@@ -132,6 +132,8 @@ const TEXT_WITHOUT_PERSON = [
         'Exports\FinishExport' => ['items'],
         'Files\Internal\RecordScan' => ['signature'], 'Files\Internal\ReserveFile' => ['sha256'],
         'HandoverProtocols\EditHandoverProtocol' => ['photoFileIds'],
+        // ID člověka a otisk schválené karty; obojí drží i sám návrh.
+        'People\EraseSignedPerson' => ['erasure', 'approvedMessage'],
         'HandoverProtocols\RecordHandoverRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'HandoverProtocols\RecordHandoverRenderFailure' => ['exception'],
         'Notebook\AddNotebookEntry' => ['personIds'],
         'Papers\RecordPaperRender' => ['sha256', 'templateVersion', 'rendererVersion', 'format'], 'Papers\RecordPaperRenderFailure' => ['exception', 'format'],

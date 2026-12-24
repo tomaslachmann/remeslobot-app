@@ -34,7 +34,10 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, 
 {
     public const string NAME = 'reverse_payment';
 
-    private const string CARD = 'Stornovat platbu %s zaplacenou %s (%s, doklad %s)? Doklad bude znovu k úhradě.';
+    private const string CARD = 'Stornovat platbu %s zaplacenou %s (%sdoklad %s)? Doklad bude znovu k úhradě.';
+
+    /** Zákazník před číslem dokladu v závorce karty ({@see RecordPaymentCommand::customer()}). */
+    private const string CUSTOMER = '%s, ';
 
     private const string OUTCOME = 'Doklad %s je znovu k úhradě, zbývá zaplatit %s.';
 
@@ -50,7 +53,10 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, 
         return 'storno platby';
     }
 
-    /** „Stornovat platbu 1 000 Kč zaplacenou 23. 11. 2026 (Jan Novák, 777 123 456, doklad 2026000015)? Doklad bude znovu k úhradě.“ */
+    /**
+     * „Stornovat platbu 1 000 Kč zaplacenou 23. 11. 2026 (Jan Novák, 777 123 456, doklad 2026000015)? Doklad bude znovu
+     * k úhradě.“ U dokladu vymazaného zákazníka (#297) jen „(doklad 2026000015)“.
+     */
     public function text(array $input): ?string
     {
         try {
@@ -64,7 +70,7 @@ final readonly class ReversePaymentCommand implements ComposesText, LabelsKind, 
         }
         $issued = IssuedPayment::of($document);
 
-        return sprintf(self::CARD, SpokenAmount::of((int) $payment->amount, $issued->currency), CarbonImmutable::parse($payment->paid_on)->format('j. n. Y'), RecordPaymentCommand::customer($document), $issued->documentNumber);
+        return sprintf(self::CARD, SpokenAmount::of((int) $payment->amount, $issued->currency), CarbonImmutable::parse($payment->paid_on)->format('j. n. Y'), RecordPaymentCommand::customer($document, self::CUSTOMER), $issued->documentNumber);
     }
 
     /** „Doklad 2026000015 je znovu k úhradě, zbývá zaplatit 2 375 Kč.“ z výsledku storna. */

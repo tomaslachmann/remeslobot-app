@@ -21,8 +21,8 @@ beforeEach(function () {
     $this->assistant = Actor::assistantFor($this->company->id, $this->userId);
 });
 
-it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh, výsledek karty, odkaz na krok, týdenní shrnutí a úkon v aplikaci', function () {
-    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'file_user', 'text_assistant', 'block', 'proposal_ref', 'proposal_outcome', 'step_ref', 'learned_week', 'app_action']);
+it('registr zná text řemeslníka, text parťáka, blok, odkaz na návrh, výsledek karty, odkaz na krok, týdenní shrnutí, úkon v aplikaci a místo po smazaném záznamu', function () {
+    expect(app(EntryKinds::class)->names())->toBe(['text_user', 'file_user', 'text_assistant', 'block', 'proposal_ref', 'proposal_outcome', 'step_ref', 'learned_week', 'app_action', 'erased']);
 });
 
 it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (string $kind, array $body, bool $proposal, bool $step) {
@@ -56,6 +56,7 @@ it('neplatný obsah nebo odkazy jsou odmítnutí invalid_entry', function (strin
     'úkon s ID mimo tvar' => ['app_action', ['event_id' => 'pes'], false, false],
     'úkon s obsahem navíc' => ['app_action', ['event_id' => (string) Str::uuid7(), 'text' => 'x'], false, false],
     'úkon s odkazem na návrh' => ['app_action', ['event_id' => (string) Str::uuid7()], true, false],
+    'smazaný záznam' => ['erased', [], false, false],
     'shrnutí bez pamětí' => ['learned_week', ['memory_ids' => []], false, false],
     'shrnutí s ID mimo tvar' => ['learned_week', ['memory_ids' => ['pes']], false, false],
     'shrnutí s textem paměti' => ['learned_week', ['memory_ids' => [(string) Str::uuid7()], 'text' => 'Zvonit dvakrát.'], false, false],

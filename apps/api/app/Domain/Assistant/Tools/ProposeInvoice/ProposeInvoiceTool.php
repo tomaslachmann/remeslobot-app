@@ -24,6 +24,7 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\ReviseInvoiceDraft;
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Drafts\DraftLine;
 use App\Domain\Documents\Drafts\DraftLines;
@@ -184,8 +185,8 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return $target;
         }
         $owner = $quote->job ?? CompanyContext::run($company, fn () => $target === null ? InvoiceJob::of($call, $run->turn) : InvoiceDraftTarget::owner($target, $call, $run->turn));
-        if ($owner instanceof ToolOutcome) {
-            return $owner;
+        if ($owner instanceof ToolOutcome || CompanyContext::run($company, fn () => ErasedCustomerDocuments::ownedBy($owner))) {
+            return $owner instanceof ToolOutcome ? $owner : ToolOutcome::error(InvoiceJob::ERASED);
         }
         // Položky i podmínky se ověří dřív, než se cokoli zapíše.
         $said = $call->input['lines'] ?? null;
@@ -234,7 +235,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
         }
 
         // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
-        return $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): string {
+        return InvoiceJob::touching($draft, $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): string {
             $text = $outcome->text.InvoiceJob::aside($draft).$said.(InvoiceCards::answered($outcome) ? '' : $changed);
             if ($draft->refresh()->state !== Document::DRAFT) {
                 return $text;
@@ -243,7 +244,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
             $room = app(ToolMemory::class)->replayLimit($run->turn) - self::WAITING_NOTE - mb_strlen($text.$facts);
 
             return $text.UnbilledReceiptItems::said($draft, $before, $room).$facts;
-        }));
+        })));
     }
 
     /** Nově založený koncept faktury zakázky, nebo člověka bez zakázky (klíč z volání, takže obnovený tah nezaloží druhý). */

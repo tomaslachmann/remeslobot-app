@@ -16,6 +16,7 @@ use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\Calculate\CalculateTool;
+use App\Domain\Assistant\Tools\DraftHandoverProtocol\DraftHandoverProtocolTool;
 use App\Domain\Assistant\Tools\DraftPaper\DraftPaperTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
@@ -75,7 +76,7 @@ use Tests\Support\Rules;
  * | tentýž záznam s verzí | v `earlier_results` je |
  * | chyba nástroje s verzí | v `earlier_results` není |
  * | výsledek s verzí delší než strop paměti (Bára má jen značku) | v `earlier_results` není |
- * | otázka řemeslníkovi, zápis do Zápisníku, text dokumentu, `remember`, `update_job_brief` (znění Báry, `OwnWording`) s verzí | v `earlier_results` není |
+ * | otázka řemeslníkovi, zápis do Zápisníku, text dokumentu a předávacího protokolu, `remember`, `update_job_brief` (znění Báry, `OwnWording`) s verzí | v `earlier_results` není |
  * | záznam jiné firmy nad rozhovorem téhož člověka | tah ho v paměti nemá a kontrola ho nedostane, ani s rozhovorem, který by ho nesl |
  * | výpis faktur se zůstatkem, pak platba na fakturu (událost jiného záznamu, `ChangesLinkedRecord`) | v `earlier_results` není |
  * | výpis pamětí se sazbou, pak oprava paměti | v `earlier_results` není |
@@ -238,7 +239,7 @@ it('částka, kterou žádný nástroj nepřečetl a řemeslník neřekl, v podk
         ->and(array_last(earlierAnswers($this->scene)))->toContain('s jistotou neřekn')->not->toContain('90');
 });
 
-it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chyba ani její vlastní znění (otázka, Zápisník, dokument, paměť, zápis poptávky)', function () {
+it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chyba ani její vlastní znění (otázka, Zápisník, dokument, protokol, paměť, zápis poptávky)', function () {
     $company = $this->scene->company;
     $worker = $this->scene->workerId;
     earlierRecord($company, $worker, CalculateTool::NAME, 'Bez verze: 111 Kč');
@@ -249,6 +250,7 @@ it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chy
     earlierRecord($company, $worker, DraftPaperTool::NAME, 'Dokument: 777 Kč', ['about' => earlierVersion()]);
     earlierRecord($company, $worker, RememberTool::NAME, 'Paměť: 888 Kč', ['about' => earlierVersion()]);
     earlierRecord($company, $worker, UpdateJobBriefTool::NAME, 'Zápis: 999 Kč', ['about' => earlierVersion()]);
+    earlierRecord($company, $worker, DraftHandoverProtocolTool::NAME, 'Protokol: 1 234 Kč', ['about' => earlierVersion()]);
     $limit = app(TurnModes::class)->of(AssistantMode::Tradesman)->toolMemory()->resultChars;
     earlierRecord($company, $worker, CalculateTool::NAME, 'Dlouhý: 555 Kč'.str_repeat('ř', $limit), ['about' => earlierVersion()]);
     TimeTravel::to($this, '2026-11-09 10:04');
@@ -256,7 +258,7 @@ it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chy
     [$turn, $prompt] = earlierTurnNow($this->scene);
     $earlier = app(CheckFacts::class)->earlierResults($turn, $prompt);
 
-    expect($prompt->system)->toContain('111 Kč')->toContain('222 Kč')->toContain('333 Kč')->toContain('444 Kč')->toContain('666 Kč')->toContain('777 Kč')->toContain('888 Kč')->toContain('999 Kč')->not->toContain('555 Kč')
+    expect($prompt->system)->toContain('111 Kč')->toContain('222 Kč')->toContain('333 Kč')->toContain('444 Kč')->toContain('666 Kč')->toContain('777 Kč')->toContain('888 Kč')->toContain('999 Kč')->toContain('1 234 Kč')->not->toContain('555 Kč')
         ->and(array_column($earlier, 'result'))->toBe(['S verzí: 222 Kč'])
         ->and(array_column($earlier, 'tool'))->toBe([CalculateTool::NAME])
         ->and($earlier[0]['input'])->toBe([]);

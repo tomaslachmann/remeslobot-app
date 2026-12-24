@@ -140,12 +140,12 @@ final readonly class CardInReach
      */
     private function waitingBeside(Proposal $card, CarbonImmutable $saidAt, ?string $userId, array $presented, ConversationEntry $reply): array
     {
-        return Proposal::query()->whereKeyNot($card->id)->whereIn('status', ProposalStatus::open())
+        $waiting = Proposal::query()->whereKeyNot($card->id)->whereIn('status', ProposalStatus::open())
             ->where(fn (Builder $query) => $query->whereIn('id', $presented)->orWhere('created_at', '>', $reply->created_at->format('Y-m-d H:i:s.uP')))
-            ->orderBy('created_at')->orderBy('id')->get()
-            ->filter(fn (Proposal $other): bool => self::seen($other, $saidAt)
-                && $this->subjects->visibleTo($other->subject_type, $other->subject_id, $userId)
-                && $this->types->sentenceAnswersOf($other) !== null)
-            ->values()->all();
+            ->orderBy('created_at')->orderBy('id')->get()->all();
+
+        return array_values(array_filter($waiting, fn (Proposal $other): bool => self::seen($other, $saidAt)
+            && $this->subjects->visibleTo($other->subject_type, $other->subject_id, $userId)
+            && $this->types->sentenceAnswersOf($other) !== null));
     }
 }

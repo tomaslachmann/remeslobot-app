@@ -14,7 +14,6 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\HoldTurns;
@@ -129,16 +128,18 @@ it('„Ano.“ na otázku z Bářiny odpovědi neschválí starší kartu o ně�
 
 it('odmítnutý pokus kartu neotevře, když Bára po něm v tahu zkusila ještě něco jiného (review #2336 S1)', function () {
     $card = reachCard($this);
+    $other = reachCard($this);
     $this->travel(2)->seconds();
     reachAskedElsewhere($this);
 
-    // Po odmítnutí Bára nástrojem zkusí jinou věc a pak se zeptá jen textem: na co, kód neví.
-    $first = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano', 'call_card'), reachAnswer((string) Str::uuid7(), 'Ano', 'call_other'));
+    // Po odmítnutí Bára nástrojem zkusí jinou věc a pak se zeptá jen textem: na co, kód neví. Otevřená je nejvýš ta poslední.
+    $first = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano', 'call_card'), reachAnswer($other, 'Ano', 'call_other'));
     $second = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano', 'call_again'));
 
-    expect($first)->toBe([[CardInReach::NOT_ASKED, true], [AnswerCardTool::NOT_FOUND, true]])
+    expect($first)->toBe([[CardInReach::NOT_ASKED, true], [CardInReach::NOT_ASKED, true]])
         ->and($second)->toBe([[CardInReach::NOT_ASKED, true]])
         ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
+        ->and(Proposals::load($this->company, $other)->status)->toBe(ProposalStatus::Pending)
         ->and(TestCommand::$executed)->toBe([]);
 });
 

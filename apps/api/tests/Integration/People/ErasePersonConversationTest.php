@@ -1,19 +1,28 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\PersonErasure\EraseTurnLog;
+use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
+use App\Domain\Assistant\Tools\DaySchedule\DayScheduleTool;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Company\Company;
+use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
 use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\DeleteErasedContent;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Quotes\Actions\CreateQuote;
+use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\UserContext;
 use App\Support\Time\DatabaseClock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -31,6 +40,8 @@ use Tests\Support\Files\FileFixtures;
 use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
 use Tests\Support\Proposals;
+use Tests\Support\Quotes;
+use Tests\Support\Rooms;
 
 /*
  * Výmaz člověka a rozhovor řemeslníka s Bárou (#1569; zakladatel 24. 12. 2026: „Ano, smazat“). Tahy běží celé se slepým
@@ -42,7 +53,10 @@ use Tests\Support\Proposals;
  * | tah, kde nástroj ID nedostal, ale vrátil člověka ve výsledku (hledání podle jména) | místo bez obsahu |
  * | tah, kde šla řeč o vymazaném i o jiném zákazníkovi | zmizí celý (volný text se nedělí) |
  * | tah o jiném zákazníkovi, tah bez nástroje | beze změny |
- * | tah, který kartu vymazaného založil | místo bez obsahu, i bez ID v nástrojích |
+ * | tah, který kartu vymazaného založil | místo bez obsahu, i bez ID v nástrojích; místo karty jiného v něm zůstane |
+ * | přehled dne s jeho termínem (nástroj dostal jen datum) | zmizí celý i s blokem |
+ * | „Ano.“ za smazaným místem | nenaváže na starší otázku Báry |
+ * | fotka z takového tahu přiložená ke zprávě jiného zákazníka | soubor zůstane |
  * | tah o zakázce z doby, kdy byla jeho, a tah o ní po přepsání na jiného zákazníka | první zmizí, druhý zůstane |
  * | místo karty vymazaného, věta řemeslníka k ní a odpověď Báry na ni | místo bez obsahu a bez odkazu na kartu |
  * | fotka poslaná v takovém tahu | záznam bez obsahu, soubor smazaný, obsah z úložiště po potvrzení |
@@ -190,31 +204,80 @@ it('místo karty vymazaného, věta řemeslníka k ní i odpověď Báry na ni z
         ->and(array_count_values(array_column($after, 'kind'))['erased'])->toBeGreaterThanOrEqual(3);
 });
 
-it('tah, který kartu vymazaného založil, zmizí, i když žádný nástroj jeho ID nedostal', function () {
+it('tah, který kartu vymazaného založil, zmizí, i když žádný nástroj jeho ID nedostal; místo karty, která mu nepatří, v něm zůstane', function () {
     $scene = $this->scene;
-    ToolMemories::say($scene, 'Zapiš poptávku od Horákové z Lipové.');
+    ToolMemories::say($scene, 'Zapiš poptávku od Horákové z Lipové a ráno mi připomeň nákup.');
     $turnId = (string) collect(talk($scene->company, $scene->workerId))->pluck('turn_id')->filter()->last();
-    $card = Proposals::make('notice', ['text' => 'Poptávka: Horáková, koupelna v Lipové.', 'job_id' => $scene->jobId], $scene->workerId, subjectType: 'conversation', turnId: $turnId);
-    expect(Proposals::send($scene->company, $card)->ok())->toBeTrue();
+    $raise = fn (string $type, array $payload, int $index): string => Proposals::id(Proposals::send($scene->company, Proposals::make($type, $payload, $scene->workerId, key: TurnKey::call($turnId, 1, $index), subjectType: 'conversation', turnId: $turnId)));
+    $his = $raise('notice', ['text' => 'Poptávka: Horáková, koupelna v Lipové.', 'job_id' => $scene->jobId], 0);
+    $own = $raise('question', ['kind' => 'text', 'text' => 'Mám ti ráno připomenout nákup?', 'options' => ['ano']], 1);
     Turns::drainEvents();
-    expect(talkTexts($scene))->toBe(['Zapiš poptávku od Horákové z Lipové.', 'Hotovo.']);
+    $refs = fn (): array => array_column(array_filter(talk($scene->company, $scene->workerId), fn (array $entry) => $entry['proposal_id'] !== null), 'kind', 'proposal_id');
+    expect($refs())->toBe([$his => 'proposal_ref', $own => 'proposal_ref']);
 
     eraseFromTalk($scene);
 
+    // Karta, která vymazanému nepatří, čeká dál na svém místě; text tahu je pryč celý.
     expect(talkTexts($scene))->toBe([])
-        ->and(array_unique(array_column(talk($scene->company, $scene->workerId), 'kind')))->toBe(['erased']);
+        ->and($refs())->toBe([$own => 'proposal_ref'])
+        ->and(Proposals::load($scene->company, $own)->erased())->toBeFalse();
 });
 
-it('zakázka přepsaná před výmazem na jiného zákazníka: zmizí jen tahy z doby, kdy byla jeho', function () {
+it('„Ano.“ za smazaným místem nenaváže na starší otázku Báry', function () {
     $scene = $this->scene;
-    $other = $scene->otherCustomer();
-    askAbout($scene, 'Co koupelna v Lipové?', ["jobs/{$scene->jobId}"], 'Koupelna v Lipové čeká na obklad.');
-    expect(Jobs::run($scene->company, new ChangeJobCustomer($scene->jobId, $other->customerId, Jobs::load($scene->company, $scene->jobId)->version))->ok())->toBeTrue();
-    askAbout($scene, 'A teď ta koupelna?', ["jobs/{$scene->jobId}"], 'Koupelna je teď souseda.');
+    Conversations::assistantText($scene->company, $scene->workerId, 'Mám sousedovi napsat, že přijedeš později?');
+    askAbout($scene, 'Co víš o Horákové z Lipové?', ["people/{$scene->customerId}"], 'Mám Horákové z Lipové zavolat?');
+    $yes = (string) Str::uuid7();
+    expect(Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Ano.'], entryId: $yes)->ok())->toBeTrue();
+    $answered = fn (): ?string => UserContext::run($scene->workerId, fn () => CompanyContext::run($scene->company->id, fn () => app(AnsweredQuestion::class)->of(ConversationEntry::query()->findOrFail($yes), null)));
+    expect($answered())->toBe('Mám Horákové z Lipové zavolat?');
 
     eraseFromTalk($scene);
 
-    expect(talkTexts($scene))->toBe(['A teď ta koupelna?', 'Koupelna je teď souseda.']);
+    expect($answered())->toBeNull();
+});
+
+it('přehled dne s termínem vymazaného zmizí, i když nástroj dostal jen datum: ID je v bloku a ve výsledku', function () {
+    $this->travelTo(Appointments::at('2026-11-09 10:00'));
+    $scene = $this->scene;
+    $scene->agreed(Appointments::slot('2026-11-10 09:00'));
+    TradesmanTurns::ask($scene, 'Co mám zítra?', [Reply::withToolCall(DayScheduleTool::NAME, ['date' => '2026-11-10']), Reply::withText('Zítra máš zaměření.')]);
+    Turns::drainEvents();
+    expect(array_column(talk($scene->company, $scene->workerId), 'kind'))->toContain('block');
+
+    eraseFromTalk($scene);
+
+    expect(array_unique(array_column(talk($scene->company, $scene->workerId), 'kind')))->toBe(['erased']);
+});
+
+it('zakázka přepsaná před výmazem na jiného zákazníka: zmizí jen tahy o ní a o její nabídce z doby, kdy byla jeho', function () {
+    $scene = $this->scene;
+    $other = $scene->otherCustomer();
+    $quote = (string) CompanyActions::run($scene->company, new CreateQuote($scene->jobId, Quotes::content()))->data['quote_id'];
+    askAbout($scene, 'Co koupelna v Lipové?', ["jobs/{$scene->jobId}"], 'Koupelna v Lipové čeká na obklad.');
+    askAbout($scene, 'A nabídka do Lipové?', ["quotes/{$quote}"], 'Nabídku do Lipové máš rozepsanou.');
+    expect(Jobs::run($scene->company, new ChangeJobCustomer($scene->jobId, $other->customerId, Jobs::load($scene->company, $scene->jobId)->version))->ok())->toBeTrue();
+    askAbout($scene, 'A teď ta koupelna?', ["jobs/{$scene->jobId}"], 'Koupelna je teď souseda.');
+    askAbout($scene, 'A ta nabídka?', ["quotes/{$quote}"], 'Nabídka je teď pro souseda.');
+
+    eraseFromTalk($scene);
+
+    expect(talkTexts($scene))->toBe(['A teď ta koupelna?', 'Koupelna je teď souseda.', 'A ta nabídka?', 'Nabídka je teď pro souseda.']);
+});
+
+it('zakázka, která k vymazanému přešla od jiného zákazníka: tahy o ní a o její nabídce z doby toho druhého zůstanou', function () {
+    $scene = $this->scene;
+    $other = $scene->otherCustomer();
+    $quote = (string) CompanyActions::run($scene->company, new CreateQuote($other->jobId, Quotes::content()))->data['quote_id'];
+    askAbout($scene, 'Co kuchyň u souseda?', ["jobs/{$other->jobId}"], 'Kuchyň u souseda čeká.');
+    askAbout($scene, 'A jeho nabídka?', ["quotes/{$quote}"], 'Nabídku pro souseda máš rozepsanou.');
+    expect(Jobs::run($scene->company, new ChangeJobCustomer($other->jobId, $scene->customerId, Jobs::load($scene->company, $other->jobId)->version))->ok())->toBeTrue();
+    askAbout($scene, 'A teď ta kuchyň?', ["jobs/{$other->jobId}"], 'Kuchyň je teď Horákové.');
+    askAbout($scene, 'A ta nabídka teď?', ["quotes/{$quote}"], 'Nabídka je teď pro Horákovou.');
+
+    eraseFromTalk($scene);
+
+    expect(talkTexts($scene))->toBe(['Co kuchyň u souseda?', 'Kuchyň u souseda čeká.', 'A jeho nabídka?', 'Nabídku pro souseda máš rozepsanou.']);
 });
 
 it('fotka poslaná v tahu o vymazaném zmizí i ze souborů a z úložiště; fotka z jiného tahu zůstane', function () {
@@ -232,13 +295,18 @@ it('fotka poslaná v tahu o vymazaném zmizí i ze souborů a z úložiště; fo
     BlindFake::knows($scene->jobId, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání');
     FakeModel::swap([Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$scene->jobId}"]), Reply::withText('Fotku jsem si prohlédla.')]);
     TradesmanTurns::run($scene);
+    // Třetí fotku z tahu o vymazaném Bára přiložila ke zprávě souseda: patří k ní a výmaz ji nechá.
+    $sent = $photo('soused', 'Fotka pro Horákovou i pro souseda.');
+    FakeModel::swap([Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$scene->jobId}"]), Reply::withText('Tu jsem poslala sousedovi.')]);
+    TradesmanTurns::run($scene);
     Turns::drainEvents();
-    $files = fn (): array => DB::connection(Connections::OWNER)->table('files')->where('company_id', $scene->company->id)->whereIn('id', [$kept, $gone])->pluck('id')->all();
-    expect($files())->toEqualCanonicalizing([$kept, $gone]);
+    app(Files::class)->attach(Actor::system($scene->company->id), (string) Rooms::sms($scene->company, '+420777000222', 'Chci plot.')->messageId, $sent);
+    $files = fn (): array => DB::connection(Connections::OWNER)->table('files')->where('company_id', $scene->company->id)->whereIn('id', [$kept, $gone, $sent])->orderBy('id')->pluck('id')->all();
+    expect($files())->toBe([$kept, $gone, $sent]);
 
     eraseFromTalk($scene);
 
-    expect($files())->toBe([$kept])
+    expect($files())->toBe([$kept, $sent])
         ->and(talkTexts($scene))->toBe(['Účtenku mám.'])
         ->and(array_column(array_filter(talk($scene->company, $scene->workerId), fn (array $entry) => $entry['kind'] === 'file_user'), 'body'))->toHaveCount(1);
     Queue::assertPushed(DeleteErasedContent::class, 1);

@@ -20,6 +20,7 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\PersonErasure\ProposalsErasureStep;
 use App\Domain\Proposals\PersonErasure\References\CardReference;
 use App\Domain\Proposals\PersonErasure\References\CardReferences;
+use App\Domain\Proposals\PersonErasure\References\ReferencesOfJobs;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectsOfPersons;
@@ -40,12 +41,16 @@ use Illuminate\Support\Facades\DB;
  * - založil kartu, kterou krok návrhů označil za jeho (`proposals.erased_at`, {@see ProposalsErasureStep}), nebo na takovou
  *   kartu odpovídal (karta je mezi jeho vstupy),
  * - některé jeho volání nástroje neslo ID člověka, jeho subjektu nebo jiné jeho věci ({@see CardReference}: nabídka, doklad,
- *   platba) ve vstupu nebo ve výsledku ({@see TurnReferences}); u zakázky jen volání z doby, kdy byla jeho, ať ji potom
- *   dostal jiný zákazník, nebo k němu od jiného přešla ({@see JobTenures::strictlyOfPersons()}).
+ *   platba) ve vstupu, ve výsledku nebo v bloku ({@see TurnReferences}); u zakázky a její nabídky jen volání z doby, kdy
+ *   byla jeho, ať ji potom dostal jiný zákazník, nebo k němu od jiného přešla ({@see JobTenures::strictlyOfPersons()}).
  *
  * Z tahu zmizí všechno, co do rozhovoru zapsal, a zprávy řemeslníka, na které odpovídal (jeho vstupy). Volný text se
- * nedělí: tah, ve kterém šla řeč i o jiném zákazníkovi, zmizí celý. Zmizí i záznam, který je místem nebo výsledkem karty
- * vymazaného, i když z tahu není. Tah, který vymazaného jen jmenoval slovy a žádné ID nenesl, se nepozná a zůstane.
+ * nedělí: tah, ve kterém šla řeč i o jiném zákazníkovi, zmizí celý, i přehled dne nebo týdne s termínem vymazaného.
+ * Rozdělaný stav jiného zákazníka ale přežije: místo karty, která vymazanému nepatří, její výsledek a místo kroku v tahu
+ * zůstanou (jsou to odkazy bez textu). Zmizí i záznam, který je místem nebo výsledkem karty vymazaného, i když z tahu
+ * není. Tah, který vymazaného jen jmenoval slovy a žádné ID nenesl, se nepozná a zůstane.
+ * TODO(#1569): místo kroku, který Bára udělala pro vymazaného, v tahu zůstává s krokem (texty kroků `assistant_steps`
+ * výmaz zatím nemaže), stejně jako věta o vyřízení karty kolegou, která není z tahu ani nenese odkaz na kartu.
  * Shrnutí rozhovoru maže krok `assistant_derived_texts` a další záznam ho složí z toho, co zůstalo; paměť nástrojů a
  * záznamy volání modelu maže po výmazu `EraseTurnLog`. Opakovaný výmaz (po obnově ze zálohy) najde totéž podle týchž faktů.
  *
@@ -72,6 +77,13 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
         and (entry.kind = any(cast(? as text[])) or (entry.kind = any(cast(? as text[])) and entry.body @> cast(? as jsonb)))
         and entry.seq <= (select seq from conversation_entries where id = t.last_input_id)
         and (t.after_input_id is null or entry.seq > (select seq from conversation_entries where id = t.after_input_id))';
+
+    /**
+     * Záznam `entry` není jen odkaz na věc, která žije dál: odkaz na kartu nebo krok bez vlastního textu (místo karty,
+     * její výsledek, místo kroku) se smazaným tahem nemizí. Co je za ním, říkají data karty a kroku, ne text tahu: karta
+     * jiného zákazníka čeká dál a krok zůstává v přehledu toho, co Bára udělala. Kartu vymazaného bere dotaz zvlášť.
+     */
+    private const string NOT_A_KEPT_REFERENCE = "not ((entry.proposal_id is not null or entry.step_id is not null) and not jsonb_exists(entry.body, 'text'))";
 
     public function __construct(
         private ProposalSubjects $subjects,
@@ -155,16 +167,30 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
             }
         });
         $things = array_merge(...array_map(fn (CardReference $reference): array => $reference->idsOfPersons($personIds), $this->cards->all()));
-        // Mazání je nevratné, proto zakázka jen za dobu, kdy byla jeho: i ta současná až od chvíle, kdy k němu přešla.
-        $tenures = $this->tenures->strictlyOfPersons($personIds);
-        $jobs = array_merge(...array_map(fn (JobTenure $tenure): array => $tenure->jobIds, $tenures));
+        // Mazání je nevratné, proto zakázka i její věci (nabídka) jen za dobu, kdy byla jeho: i ta současná až od chvíle,
+        // kdy k němu přešla. Zakázka, která nepřecházela, období nemá.
+        $tenures = array_map(fn (JobTenure $tenure): array => [$this->withThings($tenure->jobIds), $tenure->period], $this->tenures->strictlyOfPersons($personIds));
+        $timed = array_merge(...array_column($tenures, 0));
         /** @var list<string> $found */
-        $found = [...$over->pluck('id')->all(), ...$this->references->turns(array_values(array_diff([...$personIds, ...array_merge(...array_values($owned)), ...$things], $jobs)))];
-        foreach ($tenures as $tenure) {
-            $found = [...$found, ...$this->references->turns($tenure->jobIds, $tenure->period)];
+        $found = [...$over->pluck('id')->all(), ...$this->references->turns(array_values(array_diff([...$personIds, ...array_merge(...array_values($owned)), ...$things], $timed)))];
+        foreach ($tenures as [$ids, $period]) {
+            $found = [...$found, ...$this->references->turns($ids, $period)];
         }
 
         return array_values(array_unique($found));
+    }
+
+    /**
+     * Zakázky `$jobIds` a věci, které s nimi přecházejí na jiného zákazníka ({@see ReferencesOfJobs}), stejně jako u návrhů.
+     *
+     * @param  list<string>  $jobIds
+     * @return list<string>
+     */
+    private function withThings(array $jobIds): array
+    {
+        $things = array_map(fn (CardReference $reference): array => $reference instanceof ReferencesOfJobs ? $reference->idsOfJobs($jobIds) : [], $this->cards->all());
+
+        return array_merge($jobIds, ...$things);
     }
 
     /**
@@ -192,13 +218,14 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
      */
     private function entries(string $userId, array $turns, array $cards): Builder
     {
-        $turns = self::uuids($turns);
+        [$turns, $cards] = [self::uuids($turns), self::uuids($cards)];
 
         return DB::table('conversation_entries as entry')->where('entry.company_id', CompanyContext::active())->where('entry.user_id', $userId)
             ->where('entry.kind', '<>', ErasedKind::NAME)
-            ->where(fn (Builder $theirs) => $theirs->whereRaw('entry.turn_id = any(cast(? as uuid[]))', [$turns])
-                ->orWhereRaw('entry.proposal_id = any(cast(? as uuid[]))', [self::uuids($cards)])
-                ->orWhereExists(fn (Builder $turn) => $turn->from('assistant_turns as t')->whereRaw('t.id = any(cast(? as uuid[]))', [$turns])->whereRaw(self::INPUT_OF_TURN, $this->inputKinds())))
+            ->where(fn (Builder $theirs) => $theirs->whereRaw('entry.proposal_id = any(cast(? as uuid[]))', [$cards])
+                ->orWhere(fn (Builder $ofTurn) => $ofTurn->whereRaw(self::NOT_A_KEPT_REFERENCE)
+                    ->where(fn (Builder $either) => $either->whereRaw('entry.turn_id = any(cast(? as uuid[]))', [$turns])
+                        ->orWhereExists(fn (Builder $turn) => $turn->from('assistant_turns as t')->whereRaw('t.id = any(cast(? as uuid[]))', [$turns])->whereRaw(self::INPUT_OF_TURN, $this->inputKinds())))))
             ->orderBy('entry.id')->lockForUpdate();
     }
 

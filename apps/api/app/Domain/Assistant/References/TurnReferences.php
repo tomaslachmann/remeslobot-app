@@ -12,37 +12,53 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Se kterými záznamy tah pracoval (#1569): jediné místo, které tuhle stopu zapisuje i čte. U každého volání nástroje
- * zůstane v kroku tahu seznam ID (`assistant_turn_steps.record_ids`): ID ze vstupu volání (holé UUID i adresa záznamu
- * `druh/uuid`) a to, čeho se týká výsledek ({@see SnapshotVersions::of()}: dotčené záznamy, čekající karta, agregáty
- * zapsané akcí volání). Jsou to fakta z dat, text se nečte (ADR 0041). Jen ID, takže zůstanou s kostrou kroku i po
- * retenci volání modelu a paměti nástrojů (ADR 0040).
+ * Se kterými záznamy tah pracoval (#1569): jediné místo, které tuhle stopu zapisuje i čte, stejně pro každý nástroj.
+ * U každého volání zůstane v kroku tahu seznam ID (`assistant_turn_steps.record_ids`): ID ze vstupu volání, ze
+ * strukturovaného výsledku (JSON, který nástroj vrátil modelu), z bloku, který šel do rozhovoru, a to, čeho se výsledek
+ * týká podle {@see SnapshotVersions::of()} (dotčené záznamy, čekající karta, agregáty zapsané akcí volání). ID je holé
+ * UUID nebo adresa záznamu `druh/uuid` jako hodnota v datech ({@see RecordAddress::idOf()}); věty se nečtou (ADR 0041).
+ * Jen ID, takže zůstanou s kostrou kroku i po retenci volání modelu a paměti nástrojů (ADR 0040).
  *
- * Podle ní výmaz člověka najde tahy rozhovoru řemeslníka, ve kterých Bára pracovala s vymazaným nebo s jeho věcí.
- * Krok starší než tato stopa ji nemá a jeho tah se podle ní nenajde (data se nedoplňují).
+ * Podle ní výmaz člověka najde tahy rozhovoru řemeslníka, ve kterých Bára pracovala s vymazaným nebo s jeho věcí: i
+ * přehled dne nebo týdne, ve kterém měl termín, a výpis, ve kterém byl. Krok starší než tato stopa ji nemá a jeho tah
+ * se podle ní nenajde (data se nedoplňují).
  */
 final class TurnReferences
 {
     /**
      * Stopa volání `$call` s výsledkem `$outcome` pro krok tahu, malými písmeny a bez opakování; `null`, když volání
-     * žádné ID nenese. Odmítnuté volání má stopu ze vstupu: model s tím ID pracoval, i když se nic neprovedlo.
+     * žádné ID nenese. Výsledek, který není JSON, je věta pro model a nečte se. Odmítnuté volání má stopu ze vstupu:
+     * model s tím ID pracoval, i když se nic neprovedlo.
      *
      * @return non-empty-list<string>|null
      */
     public function of(AssistantTurn $turn, ToolCall $call, ToolOutcome $outcome): ?array
     {
+        $result = json_decode($outcome->text, true);
+        $ids = self::idsIn([$call->input, is_array($result) ? $result : [], $outcome->block === null ? [] : $outcome->block->slots]);
+        $about = CompanyContext::run($turn->companyId, fn (): array => array_keys(SnapshotVersions::of($outcome)));
+        $ids = array_values(array_unique(array_map(strtolower(...), [...$ids, ...$about])));
+
+        return $ids === [] ? null : $ids;
+    }
+
+    /**
+     * ID mezi hodnotami dat `$data` v jakékoli hloubce: holé UUID nebo adresa záznamu.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return list<string>
+     */
+    private static function idsIn(array $data): array
+    {
         $ids = [];
-        $input = $call->input;
-        array_walk_recursive($input, function (mixed $value) use (&$ids): void {
+        array_walk_recursive($data, function (mixed $value) use (&$ids): void {
             $id = is_string($value) ? RecordAddress::idOf($value) : null;
             if ($id !== null) {
                 $ids[] = $id;
             }
         });
-        $about = CompanyContext::run($turn->companyId, fn (): array => array_keys(SnapshotVersions::of($outcome)));
-        $ids = array_values(array_unique(array_map(strtolower(...), [...$ids, ...$about])));
 
-        return $ids === [] ? null : $ids;
+        return $ids;
     }
 
     /**

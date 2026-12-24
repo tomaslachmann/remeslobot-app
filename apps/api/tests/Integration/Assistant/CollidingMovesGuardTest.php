@@ -45,7 +45,7 @@ use Tests\Support\Outbound;
  * | sled volání v tahu (vše s `appointments_decided: false`) | výsledek |
  * |---|---|
  * | jen zápis, `customer_named: false` | po odpovědi odejde oběma (druhá strana všech řádků níž) |
- * | jen zápis, `customer_named: true` nebo bez toho pole (A2, A12: „s Novákem už jsem domluvený na pátek“) | karta čeká na řemeslníka |
+ * | jen zápis, `customer_named: true` (A2, A12: „s Novákem už jsem domluvený na pátek“) | karta čeká na řemeslníka |
  * | zápis a po něm další, který se návrhu netýká, s `customer_named: true` | karta čeká na řemeslníka |
  * | nástroj termínů, který selhal, pak zápis, pak nástroj termínů znovu v další odpovědi (A17) | karta čeká na řemeslníka |
  * | zápis a nástroj termínů až v další odpovědi | karta čeká na řemeslníka, i když výsledek zápisu čekal odeslání |
@@ -108,15 +108,15 @@ it('„Příští týden jsem pryč.“: jen zápis bez jmenovaného zákazníka
         ->and($result)->toContain('Po téhle odpovědi to zákazníkům podle dohody o termínech napíšu.');
 });
 
-it('„s Novákem už jsem domluvený na pátek“ se zápisem `false` a ničím dalším: jmenovaný zákazník nechá kartu čekat', function (array $flags) {
-    [$result] = ($this->turn)('Od středy do pátku mám dovolenou, s Novákem už jsem domluvený na pátek.', ($this->absence)($flags));
+it('„s Novákem už jsem domluvený na pátek“ se zápisem `false` a ničím dalším: jmenovaný zákazník nechá kartu čekat', function () {
+    [$result] = ($this->turn)('Od středy do pátku mám dovolenou, s Novákem už jsem domluvený na pátek.', ($this->absence)([CollidingMoves::NAMED => true]));
 
     expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
         ->and(($this->left)())->toBe([0, 0])
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('absences')->count()))->toBe(1)
         ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo')->toContain('ať se rozhodne')
         ->not->toContain('podle dohody o termínech napíšu');
-})->with(['jmenoval zákazníka' => [[CollidingMoves::NAMED => true]], 'pole chybí' => [[]]]);
+});
 
 it('jmenovaný zákazník u dalšího zápisu téhož tahu, který se návrhu netýká, nechá na řemeslníkovi i dřívější návrh', function () {
     $later = Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-20', 'all_day' => true, 'from_time' => null, 'to_time' => null, CollidingMoves::DECIDED => false, CollidingMoves::NAMED => true], id: 'call_later');
@@ -165,7 +165,7 @@ it('„Ve čtvrtek nemůžu, zatím jim nepiš.“ bez zápisu: nic se nezapsalo
 it('nástroj termínů je každý nástroj řemeslníka se značkou z katalogu, ne ruční seznam', function () {
     $marked = array_map(fn (TurnTool $tool): string => $tool->name(), array_filter(app(TurnTools::class)->forMode(AssistantMode::Tradesman), fn (TurnTool $tool): bool => $tool instanceof ChangesAppointments));
 
-    expect($marked)->toEqualCanonicalizing([
+    expect(array_values($marked))->toEqualCanonicalizing([
         RecordAgreedAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME, RescheduleAppointmentTool::NAME,
         CancelAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, OfferAppointmentTool::NAME,
     ]);

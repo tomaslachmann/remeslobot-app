@@ -109,7 +109,7 @@ final readonly class CollidingMoves
         if ($raised !== null) {
             return $this->repeated($run, $recorded, $raised, $waiting);
         }
-        // Chybějící pole je i tady bezpečná strana: návrh počká na řemeslníka.
+        // Pole je ve schématu povinné; bez něj (volání mimo tah) platí bezpečná strana a návrh počká na řemeslníka.
         $named = ($call->input[self::NAMED] ?? null) !== false;
         // Zápis, který se čekající karty netýká (nepadá do něj termín ani navržený čas), ji nechá být; se jmenovaným
         // zákazníkem ale kartu tohoto tahu nenechá na dohodě.

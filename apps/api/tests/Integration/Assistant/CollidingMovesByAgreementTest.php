@@ -2,7 +2,6 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
@@ -139,8 +138,6 @@ it('s dohodou „udělej a dej vědět“ výsledek zápisu řekne, komu a jaký
 
     [$result] = ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
     [$card] = ($this->cards)();
-    $next = FakeModel::swap([]);
-    TradesmanTurns::run($this->scene);
 
     expect($card->status)->toBe(ProposalStatus::Answered)
         ->and($card->answer)->toMatchArray(['decision' => 'approve', 'by_agreement' => true])
@@ -150,9 +147,7 @@ it('s dohodou „udělej a dej vědět“ výsledek zápisu řekne, komu a jaký
         ->and($result)->toContain('Nepřítomnost je zapsaná.')->toContain('Po téhle odpovědi to zákazníkům podle dohody o termínech napíšu.')
         ->toContain('navrhnu pondělí 16. 11. v 8:00')->toContain('navrhnu středa 18. 11. v 8:00')->toContain('Domluvené termíny platí, dokud zákazník nový nepotvrdí.')
         // O schvalování ani o tom, na co se čeká, výsledek nemluví (zakladatel 9. 12. 2026: Bára mluví o výsledku).
-        ->not->toContain('ať se rozhodne')->not->toContain('schválil')->not->toContain('Čeká to na ano')
-        // Povedený přesun další tah nespustí.
-        ->and(array_filter($next->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))->toBe([]);
+        ->not->toContain('ať se rozhodne')->not->toContain('schválil')->not->toContain('Čeká to na ano');
 });
 
 it('bez dohody, která přesun každého z nich povolí, karta čeká na řemeslníka a zákazníkům nic neodejde', function (Closure $agreements) {

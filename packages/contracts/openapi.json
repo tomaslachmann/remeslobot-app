@@ -12341,6 +12341,13 @@
                     "nonce": {
                         "type": "string",
                         "maxLength": 128
+                    },
+                    "authorization_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 1024
                     }
                 },
                 "title": "IdentityRequest"
@@ -15328,6 +15335,13 @@
                     "nonce": {
                         "type": "string",
                         "maxLength": 128
+                    },
+                    "authorization_code": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 1024
                     },
                     "name": {
                         "type": [

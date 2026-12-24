@@ -12,11 +12,12 @@ use Illuminate\Support\Facades\Schema;
  *
  * Firma, ve které je ještě někdo další, zůstává i s doklady a termíny; zmizí jen účet a řádky, které nesou `user_id`,
  * `membership_id` nebo jeho diktát (zprávy rozhovoru, paměť o něm, kontakty, přístupy, kalendář). Termíny a exporty na
- * členství odkazují, proto z něj zbyde kostra bez údajů ve stavu `erased`: jen ID.
+ * členství odkazují, proto z něj zbyde kostra bez údajů ve stavu `erased`: jen ID. Na `users` pak odkazuje jen živé
+ * členství, přes generovaný sloupec `account_id`.
  *
  * TODO(#582): v takové firmě zatím zůstávají texty odešlého člena v tabulkách bez těchto sloupců: vstupy příkazů
  * (`action_invocations.input`: zprávy, shrnutí, otázky hledání, oslovení, adresa) a návrhy a tahy nad jeho rozhovorem a
- * hledáním. Smazat je, než půjde pozvat druhého člověka; do té doby firma s dalším člověkem nastat nemůže. Na `users` pak odkazuje jen živé členství, přes generovaný sloupec `account_id`.
+ * hledáním. Smazat je, než půjde pozvat druhého člověka; do té doby firma s dalším člověkem nastat nemůže.
  *
  * Údaj, který je potřeba ještě po výmazu (adresa pro poslední e-mail), přepíše táž transakce do
  * `account_erasure_follow_ups`. Řádek zmizí, jakmile je hotovo, nejpozději do dne (`ErasureFollowUps`).

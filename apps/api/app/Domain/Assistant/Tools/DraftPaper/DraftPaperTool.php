@@ -42,7 +42,6 @@ use LogicException;
  * obsah opíše kód ({@see blocks()}); vynechané bloky vyjmenuje {@see DroppedBlocks}. Výsledek je týž záznam, jaký dává
  * `get_record` (`papers/…`), a nese kartu {@see PaperCard}, pod kterou řemeslník otevře PDF.
  * Schéma není strict: strict nástroje režimu hlídá {@see SchemaBudget}, vstup ověří akce ({@see PaperContent::checked()}).
- *
  * Výsledek je text dokumentu, který napsala Bára sama ({@see OwnWording}, #1717): částku v odpovědi nedokládá, ani v dalších tazích.
  * TODO(#2286): Šuplík; kdyby v mobilu šel dokument upravit, verzi musí poslat Bára. TODO(#2288): odeslání.
  */

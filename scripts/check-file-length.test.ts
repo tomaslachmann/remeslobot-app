@@ -15,101 +15,101 @@ function fixture(t: TestContext) {
 
 test('hranice řádků a cesty s mezerami', (t) => {
   const { write, run } = fixture(t);
-  write('apps/api/app/Boundary.php', 'line\n'.repeat(300));
-  write('apps/api/tests/Boundary.php', 'line\n'.repeat(500));
+  write('apps/api/app/Boundary.php', 'line\n'.repeat(600));
+  write('apps/api/tests/Boundary.php', 'line\n'.repeat(1000));
   assert.equal(run().status, 0);
-  write('apps/api/app/Boundary.php', 'line\n'.repeat(300) + 'line');
-  write('apps/api/tests/Boundary.php', 'line\n'.repeat(501));
-  write('packages/contracts/src/moje slozka/big file.tsx', 'line\n'.repeat(301));
+  write('apps/api/app/Boundary.php', 'line\n'.repeat(600) + 'line');
+  write('apps/api/tests/Boundary.php', 'line\n'.repeat(1001));
+  write('packages/contracts/src/moje slozka/big file.tsx', 'line\n'.repeat(601));
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Boundary\.php: 301 řádků/);
-  assert.match(result.stderr, /Boundary\.php: 501 řádků/);
-  assert.match(result.stderr, /moje slozka\/big file\.tsx: 301 řádků/);
+  assert.match(result.stderr, /Boundary\.php: 601 řádků/);
+  assert.match(result.stderr, /Boundary\.php: 1001 řádků/);
+  assert.match(result.stderr, /moje slozka\/big file\.tsx: 601 řádků/);
 });
 
 test('kontroly ve scripts/ a nástroje v docs/fable/ mají stejné limity', (t) => {
   const { write, run } = fixture(t);
-  write('scripts/check-boundary.ts', 'line\n'.repeat(300));
-  write('scripts/check-boundary.test.ts', 'line\n'.repeat(500));
-  write('docs/fable/tool.ts', 'line\n'.repeat(300));
-  write('docs/fable/tool.test.ts', 'line\n'.repeat(500));
-  write('docs/fable/sub/nested.ts', 'line\n'.repeat(300));
+  write('scripts/check-boundary.ts', 'line\n'.repeat(600));
+  write('scripts/check-boundary.test.ts', 'line\n'.repeat(1000));
+  write('docs/fable/tool.ts', 'line\n'.repeat(600));
+  write('docs/fable/tool.test.ts', 'line\n'.repeat(1000));
+  write('docs/fable/sub/nested.ts', 'line\n'.repeat(600));
   write('docs/fable/notes.md', 'line\n'.repeat(700));
   assert.equal(run().status, 0);
-  write('scripts/shared/helper.ts', 'line\n'.repeat(301));
-  write('scripts/check-boundary.test.ts', 'line\n'.repeat(501));
-  write('docs/fable/tool.ts', 'line\n'.repeat(301));
-  write('docs/fable/tool.test.ts', 'line\n'.repeat(501));
-  write('docs/fable/sub/nested.ts', 'line\n'.repeat(301));
+  write('scripts/shared/helper.ts', 'line\n'.repeat(601));
+  write('scripts/check-boundary.test.ts', 'line\n'.repeat(1001));
+  write('docs/fable/tool.ts', 'line\n'.repeat(601));
+  write('docs/fable/tool.test.ts', 'line\n'.repeat(1001));
+  write('docs/fable/sub/nested.ts', 'line\n'.repeat(601));
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /scripts\/shared\/helper\.ts: 301 řádků \(limit 300\)/);
-  assert.match(result.stderr, /scripts\/check-boundary\.test\.ts: 501 řádků \(limit 500\)/);
-  assert.match(result.stderr, /docs\/fable\/tool\.ts: 301 řádků \(limit 300\)/);
-  assert.match(result.stderr, /docs\/fable\/tool\.test\.ts: 501 řádků \(limit 500\)/);
-  assert.match(result.stderr, /docs\/fable\/sub\/nested\.ts: 301 řádků \(limit 300\)/);
+  assert.match(result.stderr, /scripts\/shared\/helper\.ts: 601 řádků \(limit 600\)/);
+  assert.match(result.stderr, /scripts\/check-boundary\.test\.ts: 1001 řádků \(limit 1000\)/);
+  assert.match(result.stderr, /docs\/fable\/tool\.ts: 601 řádků \(limit 600\)/);
+  assert.match(result.stderr, /docs\/fable\/tool\.test\.ts: 1001 řádků \(limit 1000\)/);
+  assert.match(result.stderr, /docs\/fable\/sub\/nested\.ts: 601 řádků \(limit 600\)/);
   assert.doesNotMatch(result.stderr, /notes\.md/);
 });
 
 test('testy PHP a TS se rozpoznávají bez výjimky pro produkční soubory', (t) => {
   const { write, run } = fixture(t);
   for (const path of ['apps/api/tests/Example.php', 'packages/billing/tests/Unit/BillingTest.php', 'apps/mobile/demo.test.ts', 'packages/x/demo.spec.tsx', 'apps/mobile/__tests__/demo.ts']) {
-    write(path, 'line\n'.repeat(500));
+    write(path, 'line\n'.repeat(1000));
   }
-  write('apps/api/app/Domain/Test/Runner.php', 'line\n'.repeat(450));
-  write('apps/api/app/Domain/LatestTest.php', 'line\n'.repeat(450));
-  write('apps/api/app/Domain/tests/Fixture.php', 'line\n'.repeat(450));
+  write('apps/api/app/Domain/Test/Runner.php', 'line\n'.repeat(900));
+  write('apps/api/app/Domain/LatestTest.php', 'line\n'.repeat(900));
+  write('apps/api/app/Domain/tests/Fixture.php', 'line\n'.repeat(900));
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Test\/Runner\.php: 450/);
-  assert.match(result.stderr, /LatestTest\.php: 450/);
-  assert.match(result.stderr, /Domain\/tests\/Fixture\.php: 450/);
+  assert.match(result.stderr, /Test\/Runner\.php: 900/);
+  assert.match(result.stderr, /LatestTest\.php: 900/);
+  assert.match(result.stderr, /Domain\/tests\/Fixture\.php: 900/);
   assert.doesNotMatch(result.stderr, /Example\.php|BillingTest\.php|demo/);
 });
 
 test('kontroluje se celé repo, ne jen vyjmenované složky, v indexu i mimo něj', (t) => {
   const { git, write, run } = fixture(t);
   const paths = ['docs/vize/tool.ts', 'docker/x.php', '.github/scripts/ci.ts', '.scratch/pokus.tsx', 'tool.mts', 'docs/vize/tool.test.ts'];
-  for (const path of paths) write(path, 'line\n'.repeat(path.includes('.test.') ? 500 : 300));
+  for (const path of paths) write(path, 'line\n'.repeat(path.includes('.test.') ? 1000 : 600));
   // Polovina v indexu gitu (jako v CI po checkoutu), polovina nesledovaná (lokální nový soubor).
   git('add', '--', 'docs/vize/tool.ts', 'docker/x.php', 'docs/vize/tool.test.ts');
   assert.equal(run().status, 0);
-  for (const path of paths) write(path, 'line\n'.repeat(path.includes('.test.') ? 501 : 301));
+  for (const path of paths) write(path, 'line\n'.repeat(path.includes('.test.') ? 1001 : 601));
   const result = run();
   assert.equal(result.status, 1);
   for (const path of paths) assert.ok(result.stderr.includes(`${path}: `), path);
-  assert.match(result.stderr, /docs\/vize\/tool\.test\.ts: 501 řádků \(limit 500\)/);
+  assert.match(result.stderr, /docs\/vize\/tool\.test\.ts: 1001 řádků \(limit 1000\)/);
 });
 
-test('šablona Typstu má limit 300 řádků i ve složce tests/', (t) => {
+test('šablona Typstu má limit 600 řádků i ve složce tests/', (t) => {
   const { write, run } = fixture(t);
-  write('apps/api/resources/typst/document.typ', 'line\n'.repeat(300));
-  write('apps/api/tests/Fixtures/Typst/sample/main.typ', 'line\n'.repeat(300));
+  write('apps/api/resources/typst/document.typ', 'line\n'.repeat(600));
+  write('apps/api/tests/Fixtures/Typst/sample/main.typ', 'line\n'.repeat(600));
   assert.equal(run().status, 0);
-  write('apps/api/resources/typst/document.typ', 'line\n'.repeat(301));
-  write('apps/api/tests/Fixtures/Typst/sample/main.typ', 'line\n'.repeat(301));
+  write('apps/api/resources/typst/document.typ', 'line\n'.repeat(601));
+  write('apps/api/tests/Fixtures/Typst/sample/main.typ', 'line\n'.repeat(601));
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /resources\/typst\/document\.typ: 301 řádků \(limit 300\)/);
-  assert.match(result.stderr, /Fixtures\/Typst\/sample\/main\.typ: 301 řádků \(limit 300\)/);
+  assert.match(result.stderr, /resources\/typst\/document\.typ: 601 řádků \(limit 600\)/);
+  assert.match(result.stderr, /Fixtures\/Typst\/sample\/main\.typ: 601 řádků \(limit 600\)/);
 });
 
 test('přípony se poznají bez ohledu na velikost písmen', (t) => {
   const { git, write, run } = fixture(t);
-  write('apps/mobile/Tool.TS', 'line\n'.repeat(300));
-  write('docker/Big.PHP', 'line\n'.repeat(300));
-  write('apps/mobile/Tool.Test.TSX', 'line\n'.repeat(500));
+  write('apps/mobile/Tool.TS', 'line\n'.repeat(600));
+  write('docker/Big.PHP', 'line\n'.repeat(600));
+  write('apps/mobile/Tool.Test.TSX', 'line\n'.repeat(1000));
   git('add', '--', 'apps/mobile/Tool.TS');
   assert.equal(run().status, 0);
-  write('apps/mobile/Tool.TS', 'line\n'.repeat(301));
-  write('docker/Big.PHP', 'line\n'.repeat(301));
-  write('apps/mobile/Tool.Test.TSX', 'line\n'.repeat(501));
+  write('apps/mobile/Tool.TS', 'line\n'.repeat(601));
+  write('docker/Big.PHP', 'line\n'.repeat(601));
+  write('apps/mobile/Tool.Test.TSX', 'line\n'.repeat(1001));
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /apps\/mobile\/Tool\.TS: 301 řádků \(limit 300\)/);
-  assert.match(result.stderr, /docker\/Big\.PHP: 301 řádků \(limit 300\)/);
-  assert.match(result.stderr, /apps\/mobile\/Tool\.Test\.TSX: 501 řádků \(limit 500\)/);
+  assert.match(result.stderr, /apps\/mobile\/Tool\.TS: 601 řádků \(limit 600\)/);
+  assert.match(result.stderr, /docker\/Big\.PHP: 601 řádků \(limit 600\)/);
+  assert.match(result.stderr, /apps\/mobile\/Tool\.Test\.TSX: 1001 řádků \(limit 1000\)/);
 });
 
 test('docs/design/, node_modules a apps/api/vendor/ se nekontrolují ani v gitu, jiné složky design a vendor ano', (t) => {
@@ -119,12 +119,12 @@ test('docs/design/, node_modules a apps/api/vendor/ se nekontrolují ani v gitu,
     git('add', '-f', '--', path);
   }
   assert.equal(run().status, 0);
-  write('docs/designer/app.tsx', 'line\n'.repeat(301));
-  write('apps/mobile/src/vendor/lib.ts', 'line\n'.repeat(301));
+  write('docs/designer/app.tsx', 'line\n'.repeat(601));
+  write('apps/mobile/src/vendor/lib.ts', 'line\n'.repeat(601));
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /docs\/designer\/app\.tsx: 301 řádků/);
-  assert.match(result.stderr, /src\/vendor\/lib\.ts: 301 řádků/);
+  assert.match(result.stderr, /docs\/designer\/app\.tsx: 601 řádků/);
+  assert.match(result.stderr, /src\/vendor\/lib\.ts: 601 řádků/);
   assert.doesNotMatch(result.stderr, /docs\/design\/|node_modules|apps\/api\/vendor/);
 });
 
@@ -140,8 +140,8 @@ test('výjimky z file-length-exceptions.json a ignorované soubory se nekontrolu
     write(path, 'line\n'.repeat(700));
   }
   assert.equal(run().status, 0);
-  write('apps/api/app/New.php', 'line\n'.repeat(301));
-  assert.match(run().stderr, /New\.php: 301/);
+  write('apps/api/app/New.php', 'line\n'.repeat(601));
+  assert.match(run().stderr, /New\.php: 601/);
 });
 
 test('výjimka pro migrace platí jen pro migrace Laravelu', (t) => {
@@ -149,22 +149,22 @@ test('výjimka pro migrace platí jen pro migrace Laravelu', (t) => {
   write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/database/migrations/': 'Důvod' }));
   write('apps/api/database/migrations/large.php', 'line\n'.repeat(700));
   assert.equal(run().status, 0);
-  write('scripts/migrations/large.ts', 'line\n'.repeat(301));
-  write('apps/api/app/Domain/Migrations/migrations/Large.php', 'line\n'.repeat(301));
+  write('scripts/migrations/large.ts', 'line\n'.repeat(601));
+  write('apps/api/app/Domain/Migrations/migrations/Large.php', 'line\n'.repeat(601));
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /scripts\/migrations\/large\.ts: 301 řádků/);
-  assert.match(result.stderr, /Migrations\/migrations\/Large\.php: 301 řádků/);
+  assert.match(result.stderr, /scripts\/migrations\/large\.ts: 601 řádků/);
+  assert.match(result.stderr, /Migrations\/migrations\/Large\.php: 601 řádků/);
   assert.doesNotMatch(result.stderr, /database\/migrations/);
 });
 
 test('bez výjimky v seznamu spadnou i migrace, konfigurace a generované schéma', (t) => {
   const { write, run } = fixture(t);
   const paths = ['apps/api/database/migrations/large.php', 'apps/api/config/large.php', 'packages/contracts/src/schema.ts'];
-  for (const path of paths) write(path, 'line\n'.repeat(301));
+  for (const path of paths) write(path, 'line\n'.repeat(601));
   const result = run();
   assert.equal(result.status, 1);
-  for (const path of paths) assert.ok(result.stderr.includes(`${path}: 301 řádků`), path);
+  for (const path of paths) assert.ok(result.stderr.includes(`${path}: 601 řádků`), path);
 });
 
 test('vzor adresáře kryje soubory pod ním a nikam jinam', (t) => {
@@ -173,12 +173,12 @@ test('vzor adresáře kryje soubory pod ním a nikam jinam', (t) => {
   write('apps/api/generated/Large.php', 'line\n'.repeat(700));
   write('apps/api/generated/sub/Nested.php', 'line\n'.repeat(700));
   assert.equal(run().status, 0);
-  write('apps/api/generated-other/Large.php', 'line\n'.repeat(301));
-  write('packages/apps/api/generated/Large.php', 'line\n'.repeat(301));
+  write('apps/api/generated-other/Large.php', 'line\n'.repeat(601));
+  write('packages/apps/api/generated/Large.php', 'line\n'.repeat(601));
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /apps\/api\/generated-other\/Large\.php: 301 řádků/);
-  assert.match(result.stderr, /packages\/apps\/api\/generated\/Large\.php: 301 řádků/);
+  assert.match(result.stderr, /apps\/api\/generated-other\/Large\.php: 601 řádků/);
+  assert.match(result.stderr, /packages\/apps\/api\/generated\/Large\.php: 601 řádků/);
   assert.doesNotMatch(result.stderr, /^apps\/api\/generated\//m);
 });
 
@@ -192,34 +192,34 @@ test('adresářová výjimka není nepoužitá, když pod ní nic limit nepřekr
 test('adresářová výjimka bez důvodu je chyba a soubory pod ní se znovu nehlásí', (t) => {
   const { write, run } = fixture(t);
   write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/generated/': '' }));
-  write('apps/api/generated/Large.php', 'line\n'.repeat(301));
+  write('apps/api/generated/Large.php', 'line\n'.repeat(601));
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Výjimka apps\/api\/generated\/ nemá důvod/);
-  assert.doesNotMatch(result.stderr, /301 řádků/);
+  assert.doesNotMatch(result.stderr, /601 řádků/);
 });
 
 test('nově dlouhý soubor mimo výjimky spadne, i když jiné výjimky platí', (t) => {
   const { write, run } = fixture(t);
   write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/generated/': 'Důvod', 'apps/api/app/Known.php': 'Důvod' }));
-  write('apps/api/app/Known.php', 'line\n'.repeat(301));
+  write('apps/api/app/Known.php', 'line\n'.repeat(601));
   assert.equal(run().status, 0);
-  write('apps/api/app/New.php', 'line\n'.repeat(301));
+  write('apps/api/app/New.php', 'line\n'.repeat(601));
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /apps\/api\/app\/New\.php: 301 řádků/);
+  assert.match(result.stderr, /apps\/api\/app\/New\.php: 601 řádků/);
   assert.doesNotMatch(result.stderr, /Known\.php/);
 });
 
 test('výjimka vyžaduje důvod a musí být skutečně použitá', (t) => {
   const { write, run } = fixture(t);
-  write('apps/api/app/Long.php', 'line\n'.repeat(301));
+  write('apps/api/app/Long.php', 'line\n'.repeat(601));
   write('apps/api/app/Short.php', 'line\n'.repeat(20));
   write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/app/Long.php': ' ' }));
   const invalid = run();
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /nemá důvod/);
-  assert.doesNotMatch(invalid.stderr, /301 řádků/);
+  assert.doesNotMatch(invalid.stderr, /601 řádků/);
   write('scripts/file-length-exceptions.json', JSON.stringify({ 'apps/api/app/Long.php': 'Důvod' }));
   assert.equal(run().status, 0);
   for (const path of ['apps/api/app/Missing.php', 'apps/api/app/Short.php', 'packages/contracts/src/schema.ts', './apps/api/app/Long.php']) {
@@ -230,4 +230,16 @@ test('výjimka vyžaduje důvod a musí být skutečně použitá', (t) => {
   }
   write('scripts/file-length-exceptions.json', '[]');
   assert.match(run().stderr, /Nelze načíst výjimky/);
+});
+
+test('nad signálem jen upozorní a PR neshodí', (t) => {
+  const { write, run } = fixture(t);
+  write('apps/api/app/Long.php', 'line\n'.repeat(301));
+  write('apps/api/tests/LongTest.php', 'line\n'.repeat(501));
+  write('apps/api/app/Short.php', 'line\n'.repeat(300));
+  const result = run();
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /apps\/api\/app\/Long\.php: 301 řádků/);
+  assert.match(result.stdout, /apps\/api\/tests\/LongTest\.php: 501 řádků/);
+  assert.doesNotMatch(result.stdout, /Short\.php/);
 });

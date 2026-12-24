@@ -15,8 +15,6 @@ use App\Domain\Conversation\Kinds\OutsideHistory;
  * zůstává kvůli pořadí rozhovoru a kurzorům tahů, obsah ani odkazy na kartu a krok už nemá. Zapsat ho nejde, vzniká
  * jen z jiného záznamu při výmazu. Není to věc dne ({@see NotAThing}) a model ho nedostane v historii, ve shrnutí ani
  * vedle nich ({@see OutsideHistory} bez faktů): Bára o smazaném neví. Vstupem tahu není.
- *
- * TODO(#1569): aplikace záznam bez textu, bloku a karty přeskočí; místo „Smazáno“ v historii je mobilní díl.
  */
 final readonly class ErasedKind implements NotAThing, OutsideHistory
 {

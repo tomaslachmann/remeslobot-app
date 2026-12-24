@@ -1,0 +1,94 @@
+# Engineering principles
+
+Cílem je software, který bude snadné měnit i za několik let.
+Každá změna se posuzuje také podle výsledného stavu systému.
+
+## 1. Understand the system
+
+Před změnou pochop skutečnou cestu vykonání od vstupu
+po výstup, vlastníky dat a existující mechanismy.
+
+Ticket popisuje požadovaný výsledek. Navržené technické
+řešení lze zpochybnit, pokud existuje jednodušší cesta
+respektující přijatá rozhodnutí a doménové invarianty.
+
+## 2. Prefer simplicity
+
+Hledej nejjednodušší dostatečné řešení.
+
+Před přidáním nového mechanismu zvaž odstranění duplicity,
+využití existujícího řešení nebo jeho zjednodušení.
+
+Každá abstrakce musí mít konkrétní současnou odpovědnost.
+Nevytvářej infrastrukturu pro hypotetické požadavky.
+
+## 3. Fix causes
+
+Při opravě chyby zjisti, proč ji současný návrh umožňuje.
+
+Před přidáním další výjimky, příznaku, volitelného
+parametru nebo následné kontroly posuď datový model
+a rozdělení odpovědností.
+
+Opakované výjimky jsou důvodem přehodnotit návrh.
+
+## 4. Preserve information
+
+Informace má jedno odpovědné místo.
+
+Již získaná data předávej dál ve strukturované podobě.
+Zachovej jejich identitu, původ a význam.
+
+Nevytvářej text za účelem jeho pozdějšího rozebírání.
+Nerekonstruuj informaci, která byla dostupná dříve.
+
+Opakované získání dat musí mít důvod, například ověření
+aktuálnosti, oprávnění, izolace nebo obnovu po pádu.
+
+## 5. Keep changes local
+
+Nová doménová funkcionalita má měnit především svůj modul.
+
+Pokud přidání další varianty vyžaduje zásahy do několika
+nesouvisejících částí jádra, přehodnoť hranice odpovědností.
+
+Sdílej skutečně společná pravidla. Podobnost kódu
+sama o sobě společnou abstrakci nevyžaduje.
+
+## 6. Consider runtime cost
+
+Posuzuj cenu celé cesty vykonání.
+
+Sleduj opakovanou práci, databázové dotazy, růst
+s objemem dat a počtem variant, volání modelu,
+velikost kontextu a latenci.
+
+Nová funkcionalita nemá bez doloženého důvodu
+zdražovat všechny existující scénáře.
+
+U důležitých cest ověř dopad měřením.
+
+## 7. Protect behavior
+
+Testy chrání požadované chování, kontrakty, doménové
+invarianty a důležité provozní vlastnosti.
+
+Změna vnitřní implementace má být možná
+bez přepisování nesouvisejících testů.
+
+Každé zjednodušení musí zachovat požadovanou správnost,
+bezpečnost, izolaci, oprávnění a obnovitelnost.
+
+## 8. Review the resulting system
+
+Před dokončením posuď výsledný kód jako celek.
+
+Odstraň nepotřebnou logiku, nahrazené mechanismy
+a duplicity vzniklé změnou.
+
+Zvaž, zda bys při znalosti všech nalezených problémů
+navrhl dnešní výsledné řešení znovu stejným způsobem.
+
+Pokud ne, přehodnoť návrh před další opravou.
+
+Neprováděj nesouvisející refaktory mimo rozsah práce.

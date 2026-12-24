@@ -4,6 +4,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\RecordQuoteRenderFailure;
@@ -36,6 +37,7 @@ use Tests\Support\Quotes;
  * | koncept psaný pro vymazaného u zakázky, která přešla na jiného | zmizí |
  * | tentýž koncept, který řemeslník po přepsání upravil nebo odeslal novému zákazníkovi | zůstane |
  * | koncept psaný pro předchozího zákazníka u zakázky, která přešla k vymazanému | zůstane, upravený pro vymazaného zmizí |
+ * | úprava konceptu, který u zakázky vymazaného zůstal | `person_erased`, text se nezapíše |
  * | nabídka předchozího zákazníka odeslaná až vymazanému | zmizí |
  * | odeslaná verze čekající nebo přijaté nabídky mimo výmaz | smazat nejde, drží ji databáze |
  */
@@ -116,9 +118,10 @@ it('koncept zakázky přepsané na jiného zmizí, jen dokud je psaný pro vymaz
 });
 
 it('u zakázky, která k vymazanému přešla, zůstane jen koncept psaný pro předchozího zákazníka', function () {
+    $quotes = [];
     foreach (['nedotčený', 'upravený', 'odeslaný'] as $what) {
         $job = Jobs::create($this->company, $this->petr);
-        $quote = ($this->quote)($job, "Pro Malého {$what}");
+        $quotes[$what] = $quote = ($this->quote)($job, "Pro Malého {$what}");
         ($this->move)($job, $this->jana);
         match ($what) {
             'upravený' => ($this->edit)($quote, 'Pro Horákovou'),
@@ -130,6 +133,11 @@ it('u zakázky, která k vymazanému přešla, zůstane jen koncept psaný pro p
     ($this->ok)(new ErasePerson($this->jana));
 
     expect(quoteLineNames($this))->toBe(['Pro Malého nedotčený']);
+
+    // Nový text k zakázce vymazaného se nezapíše ani úpravou konceptu, který u ní zůstal.
+    $edited = Quotes::run($this->company, new EditQuote($quotes['nedotčený'], 1, Quotes::content('Pro Horákovou po výmazu')));
+    expect($edited->rejectionCode(''))->toBe(UnmergedPerson::ERASED)
+        ->and(quoteLineNames($this))->toBe(['Pro Malého nedotčený']);
 });
 
 it('selhání PDF smazané nabídky se nezapíše a neskončí chybou', function () {

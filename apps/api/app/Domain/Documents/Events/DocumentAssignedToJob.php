@@ -24,4 +24,10 @@ final class DocumentAssignedToJob implements EventType, LinksAggregates
     {
         return [...DocumentOwner::fields(), 'doc_type' => Field::code(), 'corrections' => Field::integer()];
     }
+
+    /** Přiřazený koncept nese i čtení zakázky, ke které přibyl. */
+    public function linkedRecords(): array
+    {
+        return ['job_id'];
+    }
 }

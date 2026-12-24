@@ -32,3 +32,14 @@ it('rozhovor řemeslníka s Bárou se maže až po kroku návrhů: karty vymazan
 
     expect(array_search('conversation', $names, true))->toBeInt()->toBeGreaterThan((int) array_search('proposals', $names, true));
 });
+
+it('přepsané zakázky se zamykají dřív než dohody a záznamy Zápisníku, stejně jako u zápisu nového zákazníka (#1570)', function () {
+    $locking = array_filter(app(ErasureSteps::class)->all(), fn (ErasureStep $step): bool => $step instanceof LocksBeforeErasure);
+    $names = array_values(array_map(fn (ErasureStep $step): string => $step->name(), $locking));
+
+    [$jobs, $rules, $notebook] = array_map(fn (string $step): int|false => array_search($step, $names, true), ['jobs', 'rules', 'notebook']);
+
+    expect($jobs)->toBeInt()
+        ->and($rules)->toBeInt()->toBeGreaterThan($jobs)
+        ->and($notebook)->toBeInt()->toBeGreaterThan($jobs);
+});

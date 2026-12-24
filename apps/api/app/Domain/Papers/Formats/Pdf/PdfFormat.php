@@ -6,6 +6,7 @@ use App\Domain\Documents\Pdf\PdfSource;
 use App\Domain\Documents\Rendering\StoreRenderedPdf;
 use App\Domain\Papers\Formats\PaperFormat;
 use App\Domain\Papers\Pdf\PaperRenders;
+use App\Domain\Papers\Pdf\RenderPaperPdf;
 
 /** PDF dokumentu (#2286) stejným renderem jako doklady, šablona `resources/typst/paper`. */
 final readonly class PdfFormat implements PaperFormat
@@ -20,5 +21,10 @@ final readonly class PdfFormat implements PaperFormat
     public function render(PdfSource $source): array
     {
         return $this->pdf->render($source);
+    }
+
+    public function failureText(): string
+    {
+        return RenderPaperPdf::NOTICE;
     }
 }

@@ -11,8 +11,7 @@ return new class extends Migration
 {
     /**
      * Základ pro zdroje obsazených časů a nepřítomností (#311–314), oba patří členství téže firmy.
-     * TODO(#73): při výmazu účtu zachovat členství a jeho firemní data; memberships.user_id má
-     * dnes RESTRICT a termíny stále odkazují na (company_id, user_id). Vyřešit obě vazby společně.
+     * Výmaz účtu (#1627) je smaže podle členství; ve firmě, která běží dál, z něj nechá jen kostru.
      */
     public function up(): void
     {

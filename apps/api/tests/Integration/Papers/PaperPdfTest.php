@@ -221,10 +221,11 @@ it('pokusy došly: log a jedna událost na verzi, řemeslníkovi se nic nehlás�
     ($this->render)($id, 3);
     (new RenderPaperPdf($this->company->id, $id, 3))->failed(null);
     expect(array_column(($this->state)()['events'], 0))->toBe(['paper.pdf_render_failed', 'paper.pdf_render_failed', 'paper.pdf_rendered']);
-    // Word (#2287) téže verze má vlastní selhání, hotové PDF ho nezakryje.
-    (new RenderPaperPdf($this->company->id, $id, 3, 'docx'))->failed(null);
-    (new RenderPaperPdf($this->company->id, $id, 3, 'docx'))->failed(null);
-    expect(array_map(fn (array $event) => $event[2]['format'] ?? null, ($this->state)()['events']))->toBe(['pdf', 'pdf', null, 'docx']);
+    // Word (#2287) téže verze má vlastní selhání, hotové ani neúspěšné PDF ho nezakryje.
+    foreach ([3, 3, 1] as $number) {
+        (new RenderPaperPdf($this->company->id, $id, $number, 'docx'))->failed(null);
+    }
+    expect(array_map(fn (array $event) => $event[2]['format'] ?? null, ($this->state)()['events']))->toBe(['pdf', 'pdf', null, 'docx', 'docx']);
 });
 
 it('render zapíše jen systém a jen soubor tohoto dokumentu se sedícím otiskem; druhý zápis vrátí první', function () {

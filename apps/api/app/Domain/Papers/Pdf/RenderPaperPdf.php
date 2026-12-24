@@ -20,11 +20,10 @@ use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 /**
- * Render jedné verze dokumentu do PDF, nebo do jiného formátu z registru (`$format`, #2287), ve frontě
- * `default` (#2286) stejným společným krokem jako doklady, nabídky a protokoly
- * ({@see StoreRenderedPdf}). Posílá ho konzument založení a úpravy ({@see RenderWrittenPapers}); zápis dokumentu na něj
- * nečeká. Vykreslí se jen poslední verze nezahozeného dokumentu ({@see PaperPdf}), takže rychlé úpravy za sebou nerenderují
- * verze, které už nikdo neotevře.
+ * Render jedné verze dokumentu do PDF, nebo do jiného formátu z registru (`$format`, #2287), ve frontě `default`
+ * (#2286) stejným společným krokem jako doklady, nabídky a protokoly ({@see StoreRenderedPdf}). Posílá ho konzument
+ * založení a úpravy ({@see RenderWrittenPapers}); zápis dokumentu na něj nečeká. Vykreslí se jen poslední verze
+ * nezahozeného dokumentu ({@see PaperPdf}), takže rychlé úpravy za sebou nerenderují verze, které už nikdo neotevře.
  *
  * Opakování nic nezdvojí. V nočním okně údržby kontroly virů počká, selhání zopakuje; když pokusy dojdou, zapíše
  * {@see self::failed()} chybu do logu a událost `paper.pdf_render_failed` k ručnímu ověření.

@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Documents\Pdf\PdfSource;
+use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
@@ -12,9 +13,11 @@ use App\Domain\Papers\Content\Blocks\PaperBlockTypes;
 use App\Domain\Papers\Content\PaperContent;
 use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\Papers\Formats\PaperFormats;
+use App\Domain\Papers\Formats\Word\WordFormat;
 use App\Domain\Papers\Pdf\RenderPaperPdf;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\QueryException;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Actions\RunStatement;
@@ -35,6 +38,7 @@ use Tests\Support\People;
  * | čeština, azbuka, značky HTML v textu | beze změny jako text |
  * | stejný zdroj | stejné bajty |
  * | největší povolený dokument | vznikne v limitu |
+ * | fotky nebo Word nad 20 MB, podklad nejde zapsat, pandoc selže | chyba k opakování, dočasná složka zmizí |
  * | Word verze | soubor dokumentu vedle PDF, opakovaný job nic nezdvojí, úprava má vlastní Word |
  * | řádek vykreslení | nejde změnit, u zamčeného dokumentu ani smazat |
  */
@@ -51,22 +55,26 @@ beforeEach(function () {
         ], $attachments, new DateTimeImmutable('2026-12-12 15:30:00'));
     };
     $this->word = fn (PdfSource $source): string => app(PaperFormats::class)->get('docx')->render($source)[0];
-    // Text Wordu v Markdownu, nebo výpis souborů v balíku.
-    $this->read = function (string $docx, bool $names = false): string {
+    // `$read` dostane cestu k Wordu na disku.
+    $onDisk = function (string $docx, Closure $read): string {
         $path = (string) tempnam(sys_get_temp_dir(), 'word');
         try {
             file_put_contents($path, $docx);
-            if (! $names) {
-                return (string) ReaderProcess::pandoc('docx', $path);
-            }
-            $zip = new ZipArchive;
-            expect($zip->open($path))->toBeTrue();
 
-            return implode("\n", array_map(fn (int $index): string => (string) $zip->getNameIndex($index), range(0, $zip->numFiles - 1)));
+            return (string) $read($path);
         } finally {
             unlink($path);
         }
     };
+    // Text Wordu v Markdownu (bez názvu, ten je pro pandoc vlastnost dokumentu), jména souborů v balíku a jeden z nich.
+    $this->read = fn (string $docx): string => $onDisk($docx, fn (string $path) => ReaderProcess::pandoc('docx', $path));
+    $this->part = fn (string $docx, string $name): string => $onDisk($docx, fn (string $path) => file_get_contents("zip://{$path}#{$name}"));
+    $this->names = fn (string $docx): string => $onDisk($docx, function (string $path): string {
+        $zip = new ZipArchive;
+        expect($zip->open($path))->toBeTrue();
+
+        return implode("\n", array_map(fn (int $index): string => (string) $zip->getNameIndex($index), range(0, $zip->numFiles - 1)));
+    });
 });
 
 it('každý druh bloku má svou šablonu a je ve Wordu v pořadí, i se stranami', function () {
@@ -93,7 +101,8 @@ it('každý druh bloku má svou šablonu a je ve Wordu v pořadí, i se stranami
         expect($found)->not->toBeFalse("Chybí nebo je mimo pořadí: {$expected}\n{$text}");
         $position = (int) $found;
     }
-    expect(($this->read)($docx, names: true))->toContain('word/media/')->not->toContain('vbaProject');
+    expect(($this->names)($docx))->toContain('word/media/')->not->toContain('vbaProject')
+        ->and(($this->part)($docx, 'word/document.xml'))->toContain('Záruční list');
 });
 
 it('čeština, azbuka i značky HTML projdou jako text a na soubor serveru text neukáže', function () {
@@ -103,11 +112,12 @@ it('čeština, azbuka i značky HTML projdou jako text a na soubor serveru text 
         ['type' => 'paragraph', 'slots' => ['text' => $markup]],
         ['type' => 'list', 'slots' => ['items' => ['příliš žluťoučký kůň'], 'ordered' => false]],
         ['type' => 'table', 'slots' => ['columns' => ['Матеріал'], 'rows' => [['Клей їдкий 🙂']]]],
-    ], ['title' => 'Гарантійний лист']));
+    ], ['title' => 'Гарантійний лист <b>&amp;</b>']));
 
     $text = ($this->read)($docx);
-    expect($text)->toContain('Гарантія на плитку', 'příliš žluťoučký kůň', 'Матеріал', 'Клей їдкий 🙂', '/etc/hostname', 'alert(1)')
-        ->and(($this->read)($docx, names: true))->not->toContain('word/media/');
+    expect(strip_tags(($this->part)($docx, 'word/document.xml')))->toContain('Гарантійний лист &lt;b&gt;&amp;amp;&lt;/b&gt;')
+        ->and($text)->toContain('Гарантія на плитку', 'příliš žluťoučký kůň', 'Матеріал', 'Клей їдкий 🙂', '/etc/hostname', 'alert(1)')
+        ->and(($this->names)($docx))->not->toContain('word/media/');
 });
 
 it('stejný zdroj dá stejné bajty a záznam ví, čím Word vznikl', function () {
@@ -118,6 +128,7 @@ it('stejný zdroj dá stejné bajty a záznam ví, čím Word vznikl', function 
     sleep(2);
 
     expect($format->render($source))->toBe($first)
+        ->and(($this->part)($first[0], 'docProps/core.xml'))->toContain('2026-12-12T15:30:00Z')->not->toContain('1970')
         ->and($first[1])->toMatch('/^[0-9a-f]{64}$/')
         ->and($first[2])->toStartWith('pandoc ');
 });
@@ -133,6 +144,36 @@ it('největší povolený dokument vznikne v limitu', function () {
 
     expect(($this->word)(($this->source)($blocks)))->toStartWith('PK');
 });
+
+it('fotky do 20 MB projdou, Word nad 20 MB nevznikne', function () {
+    $photo = fn (int $bytes): PdfSource => ($this->source)([['type' => 'photos', 'slots' => ['file_ids' => ['a']]]],
+        ['images' => ['a' => ['file' => 'photo-01.png', 'note' => null]]], ['photo-01.png' => FileFixtures::png(random_bytes($bytes - strlen(FileFixtures::png())))]);
+
+    expect(strlen(($this->word)($photo(19_900_000))))->toBeGreaterThan(19_900_000)
+        ->and(fn () => ($this->word)($photo(20_000_000)))->toThrow(RenderFailed::class, 'Word dokumentu je větší než 20 MB.')
+        ->and(fn () => ($this->word)($photo(20_000_001)))->toThrow(RenderFailed::class, 'Fotky dokumentu jsou pro Word moc velké');
+});
+
+it('když podklad nejde zapsat nebo pandoc selže, Word nevznikne a dočasná složka zmizí', function (int $written, string $message) {
+    // Disk, na který se nic nezapíše: buď to přizná, nebo pandoc vstup nenajde.
+    $disk = new class($written) extends Filesystem
+    {
+        public string $root = '';
+
+        public function __construct(private readonly int $written) {}
+
+        public function append($path, $data, $lock = false): int
+        {
+            $this->root = dirname($path);
+
+            return $this->written === 0 ? 0 : strlen($data);
+        }
+    };
+
+    expect(fn () => (new WordFormat($disk))->render(($this->source)([['type' => 'paragraph', 'slots' => ['text' => 'Záruka']]])))->toThrow(RenderFailed::class, $message)
+        ->and($disk->root)->toContain('/word-')
+        ->and(is_dir($disk->root))->toBeFalse();
+})->with([[0, 'Podklad pro Word nejde zapsat'], [1, 'Pandoc Word nevytvořil']]);
 
 it('Word verze se uloží vedle PDF jako soubor dokumentu, nezdvojí se a nejde změnit; úprava má vlastní', function () {
     FileFixtures::bindRetention();

@@ -20,9 +20,9 @@ use DateTimeImmutable;
 
 /**
  * Zdroj tisku verze dokumentu (#2286) pro PDF stávajícím renderem dokladů (port `PdfRenderer`, #1448, šablona
- * `resources/typst/paper`) i pro další formáty ({@see PaperFormat}, #2287). Jak se tiskne který druh bloku,
- * ví modul šablony `blocks/<druh>.typ`; tady se podle druhu nic nevětví. Strany, název i bloky jsou ze snímku verze a čas vzniku PDF je čas verze, takže se PDF po změně údajů firmy
- * nebo zákazníka nemění.
+ * `resources/typst/paper`) i pro další formáty ({@see PaperFormat}, #2287). Jak se tiskne který druh bloku, ví modul
+ * šablony `blocks/<druh>.typ`; tady se podle druhu nic nevětví. Strany, název i bloky jsou ze snímku verze a čas vzniku
+ * souboru je čas verze, takže se soubor po změně údajů firmy nebo zákazníka nemění.
  *
  * Kdo má podepsat (`signers`), dostane na konci místo na podpis. Samotný podpis a záznam o něm přidá TODO(#2289).
  */
@@ -34,8 +34,8 @@ final readonly class PaperPdf
     public function __construct(private Files $files, private PaperBlockTypes $types) {}
 
     /**
-     * Zdroj souboru verze `$number` ve formátu `$format`, nebo `null`, když se nemá vykreslit: dokument je
-     * zahozený nebo smazaný, verzi už nahradila novější, nebo soubor v tom formátu má.
+     * Zdroj souboru verze `$number` ve formátu `$format`, nebo `null`, když se nemá vykreslit: dokument je zahozený
+     * nebo smazaný, verzi už nahradila novější, nebo soubor v tom formátu má.
      *
      * @throws RenderFailed fotka ještě čeká na kontrolu virů nebo převod, nebo nejde přečíst
      */

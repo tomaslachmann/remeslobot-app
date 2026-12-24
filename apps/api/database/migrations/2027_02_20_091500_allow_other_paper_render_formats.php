@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Vykreslení verze dokumentu i do Wordu (#2287). Které formáty jsou, ví registr `PaperFormats`; databáze hlídá jen tvar
- * jména, takže další formát migraci nepotřebuje. Neměnnost a mazání s verzí se nemění.
+ * jména, takže další formát se jménem do 20 znaků (délka sloupce) migraci nepotřebuje. Neměnnost a mazání s verzí se nemění.
  */
 return new class extends Migration
 {

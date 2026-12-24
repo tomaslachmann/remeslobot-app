@@ -16,8 +16,9 @@ use App\Domain\Papers\Pdf\PaperRenders;
 
 /**
  * Záznam, že soubor verze dokumentu ve formátu `$format` nevznikl ani po všech pokusech (#2286, vzor
- * `RecordQuoteRenderFailure` z #2008): událost `paper.pdf_render_failed` pro ruční ověření. Zapisuje jen systém (job renderu). Verze, která
- * soubor v tom formátu má, nebo jeho selhání už zapsala, ani dokument smazaný výmazem člověka událost nedostane.
+ * `RecordQuoteRenderFailure` z #2008): událost `paper.pdf_render_failed` pro ruční ověření. Zapisuje jen systém (job
+ * renderu). Verze, která soubor v tom formátu má, nebo jeho selhání už zapsala, ani dokument smazaný výmazem člověka
+ * událost nedostane.
  */
 final readonly class RecordPaperRenderFailure implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {

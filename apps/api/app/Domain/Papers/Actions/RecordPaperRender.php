@@ -18,11 +18,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Záznam renderu verze dokumentu do PDF, nebo jiného formátu `$format` (#2286, #2287, vzor `RecordQuoteRender`
- * z #2008): uložený soubor, jeho otisk a čím vznikl. Zapisuje jen systém (job renderu) a jen soubor tohoto dokumentu s otiskem jeho obsahu. Verze má v každém
- * formátu nejvýš jeden soubor: druhý zápis vrátí ten první a událost `paper.pdf_rendered` nezdvojí (formát je v řádku
- * `render_id`, podle události najde soubor každého formátu výmaz). Dokument, který během renderu smazal výmaz člověka,
- * soubor nedostane (`person_erased`).
+ * Záznam renderu verze dokumentu do PDF, nebo jiného formátu `$format` (#2286, #2287, vzor `RecordQuoteRender` z
+ * #2008): uložený soubor, jeho otisk a čím vznikl. Zapisuje jen systém (job renderu) a jen soubor tohoto dokumentu s
+ * otiskem jeho obsahu. Verze má v každém formátu nejvýš jeden soubor: druhý zápis vrátí ten první a událost
+ * `paper.pdf_rendered` nezdvojí (formát je v řádku `render_id`, podle události najde soubor každého formátu výmaz).
+ * Dokument, který během renderu smazal výmaz člověka, soubor nedostane (`person_erased`).
  */
 final readonly class RecordPaperRender implements Action, ConcernsNoCustomer, ConfirmUntilGranted, WithoutArea
 {

@@ -6,8 +6,9 @@ use App\Support\Text\Shortened;
 use RuntimeException;
 
 /**
- * Nástroj, který čte cizí (nedůvěryhodný) soubor (#2284) nebo píše Word dokumentu (#2287): běží ve vlastním procesu s mezí času, paměti a délky výstupu
- * a s prázdným prostředím (`env -i`), takže nevidí klíče aplikace. Argumenty jsou pole, žádný shell; chybový výstup se zahazuje.
+ * Nástroj, který čte cizí (nedůvěryhodný) soubor (#2284) nebo píše Word dokumentu (#2287): běží ve vlastním procesu s
+ * mezí času, paměti a délky výstupu a s prázdným prostředím (`env -i`), takže nevidí klíče aplikace. Argumenty jsou
+ * pole, žádný shell; chybový výstup se zahazuje.
  */
 final class ReaderProcess
 {

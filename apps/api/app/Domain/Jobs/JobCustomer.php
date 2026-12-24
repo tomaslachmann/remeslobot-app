@@ -26,7 +26,17 @@ final class JobCustomer
     /** Je zákazník zakázky vymazaný (#296)? Jen pro čtení, bez zámku; zakázka, která ve firmě není, ne. */
     public static function erased(string $jobId): bool
     {
-        return Job::query()->whereKey($jobId)->whereHas('customer', fn (Builder $customer) => $customer->whereNotNull('erased_at'))->exists();
+        return self::jobsOfErased()->whereKey($jobId)->exists();
+    }
+
+    /**
+     * Zakázky vymazaných zákazníků (#296, #297), jen pro čtení ve firmě z kontextu volajícího.
+     *
+     * @return Builder<Job>
+     */
+    public static function jobsOfErased(): Builder
+    {
+        return Job::query()->whereHas('customer', fn (Builder $customer) => $customer->whereNotNull('erased_at'));
     }
 
     /**

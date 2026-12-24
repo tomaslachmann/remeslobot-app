@@ -10,6 +10,7 @@ use App\Domain\Drawer\Records\CarriesMoney;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
+use App\Domain\Drawer\Records\KeptFromAssistant;
 use App\Domain\Drawer\Records\OwnerOnly;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -19,6 +20,7 @@ use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\RecordRow;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\PersonSearch;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
@@ -49,14 +51,16 @@ use WeakMap;
  * TODO(#1516): hledání řadí od nejnovější, ne podle shody (stejně jako u faktur).
  * Důvod odmítnutí z portálu (#1542) je volný text zákazníka: detail ho nese zvlášť jako `decline_customer_words`, ať
  * Bára ví, že jde o slova zákazníka, ne o fakt nebo pokyn (stejně jako `customer_words` u karet, #1995).
- * TODO(#596): člen s právem na peníze. TODO(#297): nabídku anonymizovaného člověka vyřadit, až bude sloupec.
+ * TODO(#596): člen s právem na peníze.
+ * Nabídka, která po výmazu zákazníka zůstala jako důkaz, se Báře nenabízí ({@see KeptFromAssistant}, #297).
  *
  * Částky detailu jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (bez pravdivé
  * věty chybí), základ, daň a celkem, cena za jednotku u položek.
  *
+ * @implements KeptFromAssistant<Quote>
  * @implements RecordKind<Quote>
  */
-final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, RecordKind
+final readonly class QuotesRecordKind implements CarriesMoney, KeptFromAssistant, OwnerOnly, RecordKind
 {
     public const string NAME = 'quotes';
 
@@ -173,6 +177,12 @@ final readonly class QuotesRecordKind implements CarriesMoney, OwnerOnly, Record
     public function measures(): array
     {
         return [];
+    }
+
+    /** Bez nabídek vymazaných zákazníků; nabídka číslo k vyslovení nemá, takže text hledání nic nevrátí. */
+    public function offered(Builder $records, ?TextQuery $named): Builder
+    {
+        return $records->whereNotIn('job_id', JobCustomer::jobsOfErased()->select('id'));
     }
 
     /** Pojistka za {@see OwnerOnly}: kdo není vlastník, nedostane žádnou nabídku, ani kdyby registr odmítnutí minul. */

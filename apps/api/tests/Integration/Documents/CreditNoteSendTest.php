@@ -153,7 +153,7 @@ it('zákazník kontakt má, ale teď na něj psát nejde: karta, Bára ani věta
 
     expect($raised->payload['text'] ?? null)->toBe('Vystavit dobropis na -650 Kč k faktuře 2026000001 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“? Zákazníkovi ho teď nemám kudy poslat, i když kontakt má.')
         ->and([$raised->payload['command']['input']['channel'], $raised->payload['command']['input']['preview']['unsent']])->toBe([null, 'unreachable'])
-        ->and(CreditNoteSending::said($raised->payload['command']['input']))->toBe(' Zákazník kontakt má, ale teď na něj dobropis poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má.')
+        ->and(CompanyContext::run($this->company->id, fn () => CreditNoteSending::said(DocumentDrafts::load($this->company, $this->invoice), $raised->payload['command']['input'])))->toBe(' Zákazník kontakt má, ale teď na něj dobropis poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi. Na kontakt se neptej, zapsaný už má.')
         ->and(DocumentDrafts::load($this->company, $this->credit)->state)->toBe(Document::ISSUED)
         ->and([InvoiceMessages::sent($this->company), InvoiceMessages::portalLinks($this->company)])->toBe([[], 0])
         ->and(($this->spoken)($proposal))->toBe(CREDIT_SEND_ISSUED.' Zákazníkovi neodešel: kontakt má, ale teď na něj poslat nejde.');

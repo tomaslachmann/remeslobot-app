@@ -107,7 +107,7 @@ final readonly class CollidingMoves
         $group = "colliding_moves:{$entryId}";
         $raised = CompanyContext::run($run->turn->companyId, fn (): ?Proposal => Proposal::query()->where('group_key', $group)->orderByDesc('created_at')->first());
         if ($raised !== null) {
-            return $this->repeated($run, $recorded, $raised, $waiting);
+            return $this->repeated($run, $recorded, $raised, $waiting, $timezone);
         }
         // Pole je ve schématu povinné; bez něj (volání mimo tah) platí bezpečná strana a návrh počká na řemeslníka.
         $named = ($call->input[self::NAMED] ?? null) !== false;
@@ -165,7 +165,7 @@ final readonly class CollidingMoves
      *
      * @param  list<Proposal>  $waiting
      */
-    private function repeated(ToolRun $run, ToolOutcome $recorded, Proposal $raised, array $waiting): ToolOutcome
+    private function repeated(ToolRun $run, ToolOutcome $recorded, Proposal $raised, array $waiting, Timezone $timezone): ToolOutcome
     {
         if (! in_array($raised->status, ProposalStatus::open(), true)) {
             return $recorded->saying($recorded->text.' Přesun kvůli tomuhle zápisu už jsem jednou navrhla, znovu ho nenavrhuju.');
@@ -173,7 +173,7 @@ final readonly class CollidingMoves
         $this->waiting->withdraw($run, array_filter($waiting, fn (Proposal $card): bool => $card->id !== $raised->id && $card->created_at <= $raised->created_at));
         $text = $raised->payload['text'] ?? '';
 
-        return $this->pending($run, $recorded->saying($recorded->text.' Přesun už je navržený: '.(is_string($text) ? $text : '')), $raised->id, WaitingMoves::byAgreement($run->turn, [$raised]) === [], ' Zákazníkům zatím nic neodešlo; po téhle odpovědi jim to podle dohody o termínech napíšu.');
+        return $this->pending($run, $recorded->saying($recorded->text.' Přesun už je navržený: '.(is_string($text) ? $text : '')), $raised->id, WaitingMoves::byAgreement($run->turn, [$raised]) === [], $timezone, ' Zákazníkům zatím nic neodešlo.');
     }
 
     /**
@@ -211,15 +211,19 @@ final readonly class CollidingMoves
             proposalId: $cardId,
         );
 
-        return $this->pending($run, $told, $cardId, $tradesmanDecides, ' Po téhle odpovědi to zákazníkům podle dohody o termínech napíšu.');
+        return $this->pending($run, $told, $cardId, $tradesmanDecides, $timezone);
     }
 
     /**
      * Výsledek `$told` s kartou `$cardId`, která teď čeká: buď je rozhodnutí na řemeslníkovi, nebo ji po odpovědi vyřídí
-     * dohoda a Bára už teď ví, komu a jaký čas napíše (`$sends` a {@see self::SENDS}).
+     * dohoda a Bára už teď ví, komu a jaký čas napíše a kdy to odejde (`$sends` a {@see self::SENDS}).
      */
-    private function pending(ToolRun $run, ToolOutcome $told, string $cardId, bool $tradesmanDecides, string $sends): ToolOutcome
+    private function pending(ToolRun $run, ToolOutcome $told, string $cardId, bool $tradesmanDecides, Timezone $timezone, string $sends = ''): ToolOutcome
     {
+        // V noci zprávy čekají na ráno: čas odeslání zná už zápis, stejně jako potom příkaz karty.
+        $at = MoveAppointmentsCommand::messagesAt($run->turn->companyId);
+        $sends .= $at === null ? ' Po téhle odpovědi to zákazníkům podle dohody o termínech napíšu.' : ' Zákazníkům to podle dohody o termínech odejde '.SpokenTime::on($at, $timezone).', teď je mimo dobu, kdy jim píšu.';
+
         return $tradesmanDecides || $this->agreement->touched($run->turn, $run->laterTools) || ! $this->agreement->allows($run, $cardId)
             ? $told->saying($told->text.self::CHOOSE)->waitingCard($cardId)
             : $told->saying($told->text.$sends.self::SENDS.' '.sprintf(ToolOutcome::CARD_ID, $cardId));

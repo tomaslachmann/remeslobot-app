@@ -39,7 +39,7 @@ final readonly class TradesmanFinish
      * další pokus neprojde, dostane řemeslník větu bez částky. Tah, který sečetl peníze ({@see TotalsCheck}, #923)
      * nebo vrátil odpověď k přepsání (#1717), ji předá bez přemýšlení (mohlo by nést částku bez opory; {@see TurnThinking::kept()}). Po zaznamenané odpovědi
      * označí otázky „soukromý i zákazník“, které tah dostal ({@see ContactQuestionBrief::raise()}, #1571), a proběhne, co
-     * čeká na konec tahu ({@see AfterAnswer}).
+     * čeká na konec tahu ({@see AfterAnswer}); po odpovědi nahrazené kontrolou ne.
      */
     public function finish(TurnEnd $end): TurnFinish
     {
@@ -63,8 +63,11 @@ final readonly class TradesmanFinish
         }
         $this->delivery->append($turn, TurnKey::final($turn->id), TextAssistantKind::NAME, $answer->of($end, $text, $sent));
         $this->contactQuestions->raise($turn);
-        foreach ($this->afterAnswer as $step) {
-            $step->afterAnswer($turn);
+        // Odpověď nahrazená kontrolou řemeslníkovi neřekla, co tah chystá: co čeká na konec tahu, počká na něj.
+        if ($sent === $text) {
+            foreach ($this->afterAnswer as $step) {
+                $step->afterAnswer($turn);
+            }
         }
 
         return TurnFinish::done();

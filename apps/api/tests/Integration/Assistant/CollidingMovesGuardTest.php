@@ -14,6 +14,7 @@ use App\Domain\Assistant\Tools\RecordAgreedReschedule\RecordAgreedRescheduleTool
 use App\Domain\Assistant\Tools\RecordBusyTime\RecordBusyTimeTool;
 use App\Domain\Assistant\Tools\RescheduleAppointment\RescheduleAppointmentTool;
 use App\Domain\Assistant\Tools\TurnTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
@@ -50,6 +51,9 @@ use Tests\Support\Outbound;
  * | nástroj termínů, který selhal, pak zápis, pak nástroj termínů znovu v další odpovědi (A17) | karta čeká na řemeslníka |
  * | zápis a nástroj termínů až v další odpovědi | karta čeká na řemeslníka, i když výsledek zápisu čekal odeslání |
  * | nástroj termínů v dřívějším tahu, zápis v dalším | dohodu nezastaví |
+ * | vlastní zpráva zákazníkovi (`write_customer`) a zápis v témž tahu („napiš jim, že se ozvu“) | karta čeká na řemeslníka |
+ * | tah bez textu odpovědi nebo s odpovědí nahrazenou kontrolou částek | karta čeká na řemeslníka |
+ * | zápis v noci | výsledek řekne, kdy zprávy odejdou |
  * | žádný zápis („Ve čtvrtek nemůžu, zatím jim nepiš.“, A3, A13) | nic se nezapíše a nic neodejde; kód tu fakt nemá |
  */
 
@@ -152,6 +156,45 @@ it('nástroj termínů v dřívějším tahu dohodu nezastaví', function () {
 
     expect(($this->cards)())->toBe([[ProposalStatus::Answered, false]])
         ->and(($this->left)())->toBe([2, 2]);
+});
+
+it('„Příští týden jsem nemocný, napiš jim, že se ozvu.“: vlastní zpráva zákazníkovi v tahu nechá kartu čekat, i když neodešla', function () {
+    $write = Reply::withToolCall(WriteCustomerTool::NAME, ['name' => 'Zákazník, kterého evidence nezná', 'text' => 'Jsem nemocný, ozvu se vám.', 'topic' => 'messages'], id: 'call_write');
+
+    $results = ($this->turn)('Od středy do pátku jsem nemocný, napiš jim, že se ozvu.', $write, ($this->absence)());
+
+    expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
+        ->and(($this->left)())->toBe([0, 0])
+        ->and($results[1])->toContain('ať se rozhodne')->not->toContain('podle dohody o termínech napíšu');
+});
+
+it('tah, který řemeslníkovi neodpověděl textem, kartu nevyřídí: čeká na něj a nic neodejde', function () {
+    TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč.', [($this->absence)(), ...array_fill(0, 6, Reply::withText(''))]);
+    Turns::drainEvents();
+
+    expect(array_column(($this->cards)(), 0))->toBe([ProposalStatus::Pending])
+        ->and(($this->left)())->toBe([0, 0]);
+});
+
+it('odpověď, kterou kontrola částek nahradila, řemeslníkovi neřekla komu a kdy: karta čeká na něj a nic neodejde', function () {
+    TradesmanTurns::scriptedChecks();
+    $said = Reply::withText('Zapsala jsem to a Novákovi napíšu nový čas. Dluží ti 15 100 Kč.');
+
+    TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč. Kolik mi dluží Novák?', [($this->absence)(), $said, ReplyTurns::checkFinds('15 100 Kč'), $said, ReplyTurns::checkFinds('15 100 Kč')]);
+    Turns::drainEvents();
+
+    expect(array_column(($this->cards)(), 0))->toBe([ProposalStatus::Pending])
+        ->and(($this->left)())->toBe([0, 0]);
+});
+
+it('v noci výsledek zápisu řekne, kdy zprávy odejdou, ne že je Bára píše teď', function () {
+    Outbound::at('2026-11-09 22:30');
+
+    [$result] = ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
+
+    expect(array_column(($this->cards)(), 0))->toBe([ProposalStatus::Answered])
+        ->and($result)->toContain('Zákazníkům to podle dohody o termínech odejde ')->toContain('teď je mimo dobu, kdy jim píšu')
+        ->not->toContain('Po téhle odpovědi to zákazníkům');
 });
 
 it('„Ve čtvrtek nemůžu, zatím jim nepiš.“ bez zápisu: nic se nezapsalo, karta nevznikla a nic neodešlo', function () {

@@ -9,6 +9,7 @@ use App\Domain\Assistant\Modes\Tradesman\Answer\AfterAnswer;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\ChangesAppointments;
+use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -21,8 +22,9 @@ use App\Domain\Proposals\TurnKey;
  * na řemeslníka. Dohoda ale kartu nevyřizuje uprostřed tahu: rozhodne se až po odpovědi řemeslníkovi nad celým deníkem tahu
  * ({@see self::afterAnswer()}). Živá zkouška 24. 12. 2026 ukázala, že příznak od modelu jako jediná pojistka nestačí
  * („s Malou už jsem domluvený na pátek“: zápis s `false` a termín zapsaný jiným nástrojem před ním i po něm), takže
- * rozhoduje fakt z deníku: když tah kdykoli zavolal nástroj termínů ({@see ChangesAppointments}, i neúspěšně), řemeslník
- * o některém termínu něco řekl a karta čeká na něj celá. Při pochybnosti nic neodejde; omyl stojí jednu otázku.
+ * rozhoduje fakt z deníku: když tah kdykoli zavolal nástroj termínů ({@see ChangesAppointments}, i neúspěšně) nebo sám
+ * psal zákazníkovi ({@see InitiatesCustomerMessage}), řemeslník o některém termínu nebo zákazníkovi něco řekl a karta čeká
+ * na něj celá. Při pochybnosti nic neodejde; omyl stojí jednu otázku.
  *
  * Karta, která čeká z dřívějšího tahu, je řemeslníkova: po odpovědi se vyřizuje jen karta tohoto tahu a nová karta, která
  * dřívější nahradí, čeká na něj taky ({@see CollidingMoves}).
@@ -35,7 +37,7 @@ final readonly class MovesByAgreement implements AfterAnswer
     public function __construct(private CardByAgreement $agreement, private Actions $actions, private TurnJournal $journal, private WaitingMoves $waiting) {}
 
     /**
-     * Zavolal tah nástroj termínů: dřív v tahu (podle rozhodnutí brány v deníku, tedy i volání, které neprošlo nebo
+     * Zavolal tah nástroj termínů nebo vlastní zprávu zákazníkovi: dřív v tahu (podle rozhodnutí brány v deníku, tedy i volání, které neprošlo nebo
      * selhalo), nebo ho zavolá v téže odpovědi modelu za tímhle voláním (`$laterTools`)? Jestli šlo o termín z karty, se
      * nezkoumá: zakázku volání model mohl opsat špatně a termín pak z volání poznat nejde.
      *
@@ -72,7 +74,8 @@ final readonly class MovesByAgreement implements AfterAnswer
     }
 
     /**
-     * Jména nástrojů termínů v režimu tahu, z katalogu nástrojů. Katalog se bere až tady: nástroje zápisu na téhle třídě
+     * Jména nástrojů termínů a nástrojů, kterými tah sám píše zákazníkovi ({@see InitiatesCustomerMessage}: po „napiš jim,
+     * že se ozvu“ by týž zákazník dostal dvě různé zprávy), v režimu tahu, z katalogu nástrojů. Katalog se bere až tady: nástroje zápisu na téhle třídě
      * závisí a v konstruktoru by to byl kruh.
      *
      * @return list<string>
@@ -81,7 +84,7 @@ final readonly class MovesByAgreement implements AfterAnswer
     {
         return array_values(array_map(
             fn (TurnTool $tool): string => $tool->name(),
-            array_filter(app(TurnTools::class)->forMode($turn->mode), fn (TurnTool $tool): bool => $tool instanceof ChangesAppointments),
+            array_filter(app(TurnTools::class)->forMode($turn->mode), fn (TurnTool $tool): bool => $tool instanceof ChangesAppointments || $tool instanceof InitiatesCustomerMessage),
         ));
     }
 }

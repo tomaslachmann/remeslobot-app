@@ -78,7 +78,7 @@ function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
   const signals = useSignatureSignals(focused);
-  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
+  const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, forgotten, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
   const [now] = useState(() => new Date());
   // Po každém odeslání (lišta, rychlá odpověď, „Shrň mi den“ z karty uprostřed historie) seznam sjede k odpovědi.
@@ -87,8 +87,11 @@ function Conversation({ userId, companyId }: Props) {
   // Věty, které už Bára dořekla: po návratu do seznamu se nepřehrávají znovu a koule už mlčí.
   const [said, setSaid] = useState<ReadonlyMap<string, string>>(new Map());
   const onSpoken = useCallback((key: string, spoken: string) => setSaid((current) => new Map(current).set(key, spoken.trim())), []);
+  // Dořečená věta smazaného tahu v paměti nezůstane; klíč je `tah:pořadí`, mimo tah ID záznamu.
+  const gone = [...said.keys()].filter((key) => forgotten.has(key.split(':')[0] ?? key));
+  if (gone.length > 0) setSaid(new Map([...said].filter(([key]) => !gone.includes(key))));
   const reader = useReaderGender();
-  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, refreshToday, reader);
+  const { proposals, isNew, cards, noteShown, error: proposalsError } = useProposals(userId, companyId, newestSeq, pages?.[0]?.date ?? null, focused, supersededToday, refreshToday, forgotten, reader);
   // Karta, ke které se odpovídá (7j): text z lišty je odpověď na ni, jinak zpráva Báře.
   const reply = useCardReply(proposals, cards);
   // Schválení s podpisem zařízení nejdřív otevře potvrzovací list (#1784).

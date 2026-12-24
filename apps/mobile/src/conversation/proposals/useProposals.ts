@@ -58,9 +58,9 @@ const revisedOutcome = ({ blockers }: RevisedCard) => (blockers.length === 0 ? p
  * opakuje jen rozběhnuté odeslání přerušené výpadkem (`interruptedWriteRetry`), nic nečeká ve frontě
  * (ADR 0043). `focused`: rozhovor je vidět; pod místností čtečka o návrzích mlčí a výsledek i neúspěch řekne po návratu. `supersededToday`: nahrazené otázky a karty vyřízené dneška
  * ze serveru, odpověď na to, proč zmizel návrh, na který výpis neukazuje. `onExecuted`: karta vyřízená odsud doběhla; její
- * provedení mohlo přepsat i starší záznamy (výmaz člověka, #1569), které dočítání po `seq` nevidí.
+ * provedení mohlo přepsat i starší záznamy (výmaz člověka, #1569), které dočítání po `seq` nevidí. `forgotten`: tahy se smazaným obsahem.
  */
-export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null, focused: boolean, supersededToday: () => Promise<DayTraces>, onExecuted: () => void, reader: ReaderGender = null) {
+export function useProposals(userId: string, companyId: string, newestSeq: number | null, today: string | null, focused: boolean, supersededToday: () => Promise<DayTraces>, onExecuted: () => void, forgotten: ReadonlySet<string>, reader: ReaderGender = null) {
   const { api, newUuid, signer, signingKey, sha256Hex, biometricLock } = useServices();
   const client = useQueryClient();
   const source = useMemo(() => apiProposalSource(api, companyId, { signer, signingKey, sha256Hex, biometricLock }), [api, companyId, signer, signingKey, sha256Hex, biometricLock]);
@@ -78,6 +78,12 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
   if (today !== null && today !== keptDay) {
     setKeptDay(today);
     setKept((current) => new Map([...current].filter(([id]) => (states.get(id) ?? IDLE).outcome === null || open.data?.some((proposal) => proposal.id === id))));
+  }
+  // Karta smazaného tahu (#1569) si tu nenechá obsah ani stopu s odpovědí.
+  const erased = [...kept.values()].filter(({ turn_id: turnId }) => turnId !== null && forgotten.has(turnId)).map(({ id }) => id);
+  if (erased.length > 0) {
+    setKept((current) => new Map([...current].filter(([id]) => !erased.includes(id))));
+    setStates((current) => new Map([...current].filter(([id]) => !erased.includes(id))));
   }
   const pending = useRef(new Map<string, PendingChoice>());
   const verdicts = useRef(new Map<string, string>());
@@ -160,7 +166,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     const replaced = new Set(open.data.flatMap(({ supersedes_id: supersedesId }) => supersedesId ?? []));
     const unexplained: OpenProposal[] = [];
     lastOpen.current
-      .filter(({ id }) => !still.has(id) && !kept.has(id) && (states.get(id) ?? IDLE).outcome === null)
+      .filter(({ id, turn_id: turnId }) => !still.has(id) && !kept.has(id) && (states.get(id) ?? IDLE).outcome === null && !(turnId !== null && forgotten.has(turnId)))
       .forEach((proposal) => {
         // Oznámení, které jen informuje, nikdo nevyřizuje: zestárlo nebo zmizelo jinde, o tom se nemluví (#1825).
         if (proposal.informs_only) return;
@@ -172,7 +178,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
     if (unexplained.length === 0) return;
     unexplained.forEach(keep);
     explainVanished(unexplained);
-  }, [explainVanished, keep, kept, open.data, settle, states]);
+  }, [explainVanished, forgotten, keep, kept, open.data, settle, states]);
 
   const decide = useCallback(
     async (proposal: OpenProposal, { label, send, answer }: ProposalChoice, { outcomeOf = () => proposalTexts.answered(label), conflict }: DecideOptions = {}): Promise<boolean> => {

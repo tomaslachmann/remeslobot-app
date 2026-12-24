@@ -12,8 +12,7 @@ import { quickRepliesPlacement } from '@/conversation/quickReplies/quickRepliesP
 import type { Draft } from '@/conversation/stream/streamHandlers';
 import type { ThinkingStageRow, ThinkingTraceRow } from '@/conversation/thinking/placeThinking';
 import { defaultAssistant, type Assistant } from '@/ui/identity/assistant/assistantIdentity';
-import { rowsOfKind, type KindRow } from './kinds/entryKinds';
-import { onePlaceInARow } from './kinds/erased/erasedEntry';
+import { arrangedByKind, rowsOfKind, type KindRow } from './kinds/entryKinds';
 import { placeByTime, type Timed } from './placeByTime';
 import { placeUnderTurn } from './placeUnderTurn';
 import { sentencesBeforeBlocks } from './sentencesBeforeBlocks';
@@ -209,5 +208,5 @@ export function conversationRows(
     : timeline;
   const newest = rows.findLastIndex((row) => row.arriving);
 
-  return onePlaceInARow(rows.map((row, index) => (row.arriving && index !== newest ? { ...row, arriving: false } : row)));
+  return arrangedByKind(rows.map((row, index) => (row.arriving && index !== newest ? { ...row, arriving: false } : row)));
 }

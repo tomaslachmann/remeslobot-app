@@ -60,12 +60,6 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
 
     private const string MESSAGE = 'message';
 
-    /**
-     * Nepovinné pole položky: co o zákazníkovi nebo jeho termínu řemeslník řekl sám, doslova; prázdné, když se ví jen to, že
-     * něco řekl. Je na kartě u termínu, protože pouhé ano pošle nový čas i jemu (živá zkouška 24. 12. 2026).
-     */
-    public const string HIS_WORDS = 'his_words';
-
     /** Termín se od vzniku karty změnil: konflikt verze nebo chybějící termín mají jen technickou zprávu. */
     public const string CHANGED = 'Termín se mezitím změnil nebo zrušil.';
 
@@ -81,15 +75,17 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
 
     /**
      * Položka karty: jediné místo, kde se skládá. `customer` a `job` jsou pro kartu (kdo a co), `entry_id` je zápis,
-     * kvůli kterému se termín přesouvá, a `after` jeho konec; podle nich se karta počítá znovu. Přesun ani zpráva je nečtou.
+     * kvůli kterému se termín přesouvá, a `after` jeho konec; podle nich se karta počítá znovu. `his_words` je, co
+     * o zákazníkovi nebo jeho termínu řemeslník řekl sám (prázdné, když se ví jen to, že něco řekl): karta to u termínu ukáže,
+     * protože pouhé ano pošle nový čas i jemu (živá zkouška 24. 12. 2026). Přesun ani zpráva je nečtou.
      *
      * @param  array<string, mixed>  $propose  vstup {@see ProposeAppointmentTimeCommand}
      * @param  array<string, string>  $message  vstup {@see OfferedTimeMessageCommand}
-     * @return array{room_id: string, customer: string|null, job: string, entry_id: string, after: string, propose: array<string, mixed>, message: array<string, string>}
+     * @return array{room_id: string, customer: string|null, job: string, entry_id: string, after: string, propose: array<string, mixed>, message: array<string, string>, his_words: string|null}
      */
-    public static function item(string $roomId, ?string $customer, string $job, string $entryId, string $after, array $propose, array $message): array
+    public static function item(string $roomId, ?string $customer, string $job, string $entryId, string $after, array $propose, array $message, ?string $hisWords): array
     {
-        return ['room_id' => $roomId, 'customer' => $customer, 'job' => $job, 'entry_id' => $entryId, 'after' => $after, self::PROPOSE => $propose, self::MESSAGE => $message];
+        return ['room_id' => $roomId, 'customer' => $customer, 'job' => $job, 'entry_id' => $entryId, 'after' => $after, self::PROPOSE => $propose, self::MESSAGE => $message, 'his_words' => $hisWords];
     }
 
     /**
@@ -119,12 +115,12 @@ final readonly class MoveAppointmentsCommand implements CarriesMessageText, Gran
                 throw new Rejection(self::CODE, 'Termín karty musí být objekt.');
             }
             /** @var array<string, mixed> $item */
-            PayloadFields::only($item, ['room_id', 'customer', 'job', 'entry_id', 'after', self::PROPOSE, self::MESSAGE], [self::HIS_WORDS], self::CODE);
+            PayloadFields::only($item, ['room_id', 'customer', 'job', 'entry_id', 'after', self::PROPOSE, self::MESSAGE], ['his_words'], self::CODE);
             $room = new SubjectRef(RoomSubject::NAME, (string) PayloadFields::id($item, 'room_id', self::CODE));
             PayloadFields::nullableText($item, 'customer', self::CODE);
             PayloadFields::text($item, 'job', self::CODE);
-            if (isset($item[self::HIS_WORDS])) {
-                PayloadFields::nullableText($item, self::HIS_WORDS, self::CODE);
+            if (array_key_exists('his_words', $item)) {
+                PayloadFields::nullableText($item, 'his_words', self::CODE);
             }
             PayloadFields::id($item, 'entry_id', self::CODE);
             if (IsoTimeRange::instant($item['after']) === null) {

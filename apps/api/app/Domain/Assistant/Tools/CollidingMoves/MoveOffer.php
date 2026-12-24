@@ -110,6 +110,7 @@ final readonly class MoveOffer
                 // Čas vybral kód z kalendáře: `chosen_by` ho nechá při schválení ověřit znovu.
                 PreviousTime::with(['appointment_id' => $appointment->id, 'version' => $appointment->version, 'parts' => [IsoTimeRange::toFieldsIn($new, $timezone)], 'chosen_by' => ActorKind::Assistant->value], $appointment, $timezone),
                 OfferedTimeMessageCommand::input($appointment->job_id, IsoTimeRange::instantIn($new->start, $timezone), $draft, $text),
+                $move['his_words'],
             ), $new->start, $text];
         });
     }

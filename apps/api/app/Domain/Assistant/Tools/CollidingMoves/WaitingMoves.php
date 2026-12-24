@@ -92,12 +92,12 @@ final readonly class WaitingMoves
     {
         $moves = [];
         foreach ($items as $item) {
-            /** @var array{customer: string|null, job: string, entry_id: string, after: string, his_words?: string, propose: array{appointment_id: string, previous_parts: non-empty-list<array{starts_at: string}>}} $item */
+            /** @var array{customer: string|null, job: string, entry_id: string, after: string, his_words?: string|null, propose: array{appointment_id: string, previous_parts: non-empty-list<array{starts_at: string}>}} $item */
             $id = $item['propose']['appointment_id'];
             $moves[$id] = [
                 'appointment_id' => $id, 'customer' => $item['customer'], 'job' => $item['job'], 'entry_id' => $item['entry_id'],
                 'start' => CarbonImmutable::parse($item['propose']['previous_parts'][0]['starts_at']), 'after' => CarbonImmutable::parse($item['after']),
-                ...array_intersect_key($item, [MoveAppointmentsCommand::HIS_WORDS => true]),
+                'his_words' => $item['his_words'] ?? null,
             ];
         }
 
@@ -106,7 +106,7 @@ final readonly class WaitingMoves
 
     /**
      * Řádek o jedné položce karty ({@see MoveAppointmentsCommand::item()}): kdo, kdy má termín teď, jaký čas mu Bára navrhne
-     * a co mu napíše, u zákazníka, o kterém řekl řemeslník něco sám, i co ({@see MoveAppointmentsCommand::HIS_WORDS});
+     * a co mu napíše, u zákazníka, o kterém řekl řemeslník něco sám, i co (`his_words`);
      * s `$sent` totéž jako hotová věc, když kartu vyřídila dohoda. Jedno místo pro kartu i pro výsledek zápisu
      * ({@see MoveResult}).
      *
@@ -119,11 +119,11 @@ final readonly class WaitingMoves
         $new = SpokenTime::of(CarbonImmutable::parse($text('propose.parts.0.starts_at')), $timezone);
         [$offer, $message] = $sent ? ['navrhla jsem', 'Zpráva'] : ['navrhnu', 'Napíšu'];
 
-        $said = $sent ? null : $item[MoveAppointmentsCommand::HIS_WORDS] ?? null;
+        $said = $sent ? null : $item['his_words'] ?? null;
         $note = match ($said) {
             null => '',
             '' => self::HE_SAID_SOMETHING,
-            default => sprintf(self::HE_SAID, $text(MoveAppointmentsCommand::HIS_WORDS)),
+            default => sprintf(self::HE_SAID, $text('his_words')),
         };
 
         return "{$who}: teď {$was}, {$offer} {$new}. {$message}: „{$text('message.text')}“{$note}";

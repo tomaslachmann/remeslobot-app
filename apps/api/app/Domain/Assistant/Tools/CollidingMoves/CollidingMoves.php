@@ -45,7 +45,7 @@ use Carbon\CarbonImmutable;
  *
  * TODO(#746): texty pro model bez evalu.
  *
- * @phpstan-type Move array{appointment_id: string, customer: string|null, job: string, entry_id: string, start: CarbonImmutable, after: CarbonImmutable, his_words?: string}
+ * @phpstan-type Move array{appointment_id: string, customer: string|null, job: string, entry_id: string, start: CarbonImmutable, after: CarbonImmutable, his_words: string|null}
  */
 final readonly class CollidingMoves
 {
@@ -93,7 +93,7 @@ final readonly class CollidingMoves
                 'appointment_id' => $part['appointment_id'], 'customer' => $part['customer'], 'job' => $part['job'],
                 'entry_id' => $entryId, 'start' => CarbonImmutable::parse($part['start']), 'after' => $during->end,
                 // Co o něm řekl dřív, platí i po novém výpočtu času.
-                ...array_intersect_key($earlier[$part['appointment_id']] ?? [], [MoveAppointmentsCommand::HIS_WORDS => true]),
+                'his_words' => $earlier[$part['appointment_id']]['his_words'] ?? null,
             ];
         }
         $taken = array_any($items, fn (array $item): bool => WaitingMoves::within(data_get($item, 'propose.parts'), $during));
@@ -203,7 +203,7 @@ final readonly class CollidingMoves
         $held = $allowed && $this->agreement->held($run);
         $spoken = $allowed && ! $held ? $this->about->of($run, $items, $timezone) : null;
         foreach ($spoken ?? [] as $index => $words) {
-            $items[$index][MoveAppointmentsCommand::HIS_WORDS] = $words;
+            $items[$index]['his_words'] = $words;
         }
         $subject = CompanyContext::run($run->turn->companyId, fn () => app(TurnSubjects::class)->proposalSubjectOf($run->turn));
         $deferral = new Deferral($subject, sprintf(self::CARD, implode("\n", array_map(fn (array $item): string => WaitingMoves::row($item, $timezone), $items))), self::command($items, $tradesmanDecides || $spoken !== null));
@@ -248,7 +248,7 @@ final readonly class CollidingMoves
                 continue;
             }
             [$item, $start] = $offer;
-            $items[] = [...$item, ...array_intersect_key($move, [MoveAppointmentsCommand::HIS_WORDS => true])];
+            $items[] = $item;
             $days[] = (string) $timezone->localDate($start);
         }
 

@@ -5,7 +5,8 @@ namespace App\Domain\Quotes\PersonErasure;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationInput;
 use App\Domain\Jobs\CustomerChange\SentQuoteBlocker;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\PersonErasure\JobTenure;
 use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
@@ -13,15 +14,26 @@ use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Quotes\JobStatus\DeclineQuotesOfLostJob;
 use App\Domain\Quotes\Pdf\QuoteRenders;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\QuoteBasis;
+use App\Domain\Quotes\QuoteRevision;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Krok výmazu člověka pro nabídky jeho zakázek (#296): odeslaná nabídka, která čeká na odpověď, se odmítne a zařazený
- * odkaz na ni stáhne, stejně jako u ztracené zakázky ({@see DeclineQuotesOfLostJob}). Platí i pro zakázku, kterou výmaz
- * zruší, a pro dokončenou: přijetí v portálu by zrušenou zakázku vymazaného znovu otevřelo (#2050). Koncept, přijatá ani
- * jinak uzavřená nabídka se nemění, jen PDF odeslaných verzí zmizí; PDF přijaté verze zůstane ({@see QuoteRenders}).
- * Zakázku s odeslanou nabídkou na jiného zákazníka přepsat nejde ({@see SentQuoteBlocker}), PDF tedy stačí hledat
- * u současných zakázek. Důvod, proč zákazník nabídku odmítl, zmizí ze vstupu příkazu (#1570), i u zakázky, která od něj
- * mezitím přešla na jiného zákazníka ({@see JobTenures}).
+ * Krok výmazu člověka pro nabídky jeho zakázek (#296, #1569; zakladatel 23. 12. 2026: „Smazat, přijatou nabídku nechat“,
+ * „Doplnit výmaz, text nechat“): nepřijatá nabídka zmizí celá, se všemi verzemi, položkami i důvodem odmítnutí, ať je to
+ * koncept, čekající, odmítnutá, nebo stažená. Zůstane nabídka, která je podkladem ({@see QuoteBasis}): přijatá, a u zakázky
+ * s vystaveným dokladem každá, která odešla. Zmizí z ní důvod odmítnutí (slova zákazníka), rozepsaná úprava, kterou
+ * zákazník nikdy neviděl, a PDF ostatních verzí ({@see QuoteRenders}).
+ *
+ * Čekající nabídka se napřed odmítne a zařazený odkaz na ni stáhne, stejně jako u ztracené zakázky
+ * ({@see DeclineQuotesOfLostJob}). Platí i pro zakázku, kterou výmaz zruší, a pro dokončenou.
+ *
+ * Zakázku s nabídkou, která už odešla, na jiného zákazníka přepsat nejde ({@see SentQuoteBlocker}), taková nabídka tedy
+ * patří současnému zákazníkovi. Koncept se zakázkou přejít může: patří tomu, komu zakázka patřila, když se psaly jeho
+ * položky ({@see JobTenures::strictlyOfPersons()}, stejně jako soubory). Koncept, který řemeslník po přepsání upravil nebo
+ * odeslal novému zákazníkovi, zůstane.
+ *
+ * Důvod odmítnutí zmizí i ze vstupu příkazu (#1570), i u zakázky, která od něj mezitím přešla na jiného zákazníka.
  *
  * Zakázka se zamyká před nabídkou, jako u odeslání a přijetí nabídky.
  */
@@ -36,15 +48,59 @@ final readonly class QuotesErasureStep implements ErasureStep
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        $jobs = Job::query()->whereIn('customer_person_id', $personIds)->orderBy('id')->lock('for no key update')->get();
-        foreach ($jobs as $job) {
-            DeclineQuotesOfLostJob::declineSent($context, $job->id);
+        $jobIds = JobCustomer::lockJobsOf($personIds);
+        foreach ($jobIds as $jobId) {
+            DeclineQuotesOfLostJob::declineSent($context, $jobId);
         }
-        QuoteRenders::erase(array_values($jobs->map(fn (Job $job): string => $job->id)->all()));
+        // Vstupy se hledají podle ID nabídek, proto dřív, než nabídky zmizí.
         foreach ($this->tenures->ofPersons($personIds) as $tenure) {
             /** @var list<string> $quoteIds */
             $quoteIds = Quote::query()->whereIn('job_id', $tenure->jobIds)->orderBy('id')->pluck('id')->all();
             InvocationInput::redact($context, DeclineQuote::class, ['quoteId' => $quoteIds], during: $tenure->period);
         }
+        $this->eraseQuotes($jobIds, $personIds);
+    }
+
+    /**
+     * @param  list<string>  $jobIds  současné zakázky člověka
+     * @param  non-empty-list<string>  $personIds
+     */
+    private function eraseQuotes(array $jobIds, array $personIds): void
+    {
+        $tenures = $this->tenures->strictlyOfPersons($personIds);
+        $quotes = Quote::query()
+            ->whereIn('job_id', array_unique([...$jobIds, ...array_merge(...array_map(fn (JobTenure $tenure): array => $tenure->jobIds, $tenures))]))
+            ->orderBy('id')->lock('for no key update')->get();
+        // Podklad se čte jednou pro nabídky i jejich PDF: doklad vystavený mezi dvěma čteními by nechal nabídku bez PDF.
+        $basis = QuoteBasis::revisionsOf($quotes);
+        QuoteRenders::erase($quotes->whereInStrict('job_id', $jobIds), $basis);
+        foreach ($quotes as $quote) {
+            // Položky se čtou až pod zámkem nabídky: souběžná úprava konceptu je zapisuje znovu.
+            $theirs = $quote->state === Quote::DRAFT ? self::writtenDuring($tenures, $quote) : in_array($quote->job_id, $jobIds, true);
+            if (! $theirs) {
+                continue;
+            }
+            if (isset($basis[$quote->id])) {
+                $quote->decline_reason = null;
+                $quote->save();
+                $quote->deleteUnsentRevision();
+            } else {
+                $quote->deleteWithRevisions();
+            }
+        }
+    }
+
+    /**
+     * Psaly se položky konceptu, dokud zakázka patřila vymazávanému? Každá úprava konceptu je zapisuje všechny znovu
+     * ({@see QuoteRevision::write()}).
+     *
+     * @param  list<JobTenure>  $tenures
+     */
+    private static function writtenDuring(array $tenures, Quote $quote): bool
+    {
+        $revisions = QuoteRevision::query()->where('quote_id', $quote->id)->select('id');
+
+        return array_any($tenures, fn (JobTenure $tenure): bool => in_array($quote->job_id, $tenure->jobIds, true)
+            && DB::table('quote_lines')->whereIn('revision_id', $revisions)->whereRaw(...$tenure->period->condition())->exists());
     }
 }

@@ -31,8 +31,7 @@ final class AppleTokens
 
     /**
      * Token, kterým jde přihlášení později zrušit, nebo `null`, když Apple kód odmítl (vypršel, už se použil).
-     *
-     * @throws RuntimeException Apple neodpověděl, nebo chybí nastavení
+     * Když Apple neodpoví nebo chybí nastavení, vyhodí `RuntimeException`.
      */
     public function exchange(string $clientId, string $code): ?string
     {
@@ -46,9 +45,8 @@ final class AppleTokens
     }
 
     /**
-     * Zruší přihlášení; už zrušený token Apple přijme znovu.
-     *
-     * @throws RuntimeException Apple zrušení nepotvrdil, nebo chybí nastavení
+     * Zruší přihlášení; už zrušený token Apple přijme znovu. Když Apple zrušení nepotvrdí nebo chybí nastavení,
+     * vyhodí `RuntimeException`.
      */
     public function revoke(string $clientId, string $refreshToken): void
     {

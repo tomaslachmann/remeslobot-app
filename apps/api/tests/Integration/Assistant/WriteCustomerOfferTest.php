@@ -78,6 +78,7 @@ function wofVerdict(bool $instructed): Reply
 /** Tah 1: řemeslník se zeptá, co by Bára napsala, a ta zprávu nabídne; vrátí ID čekající nabídky. */
 function wofOffered(Appointments $scene): string
 {
+    wofLater(0);
     TradesmanTurns::ask($scene, 'Nováková mi ještě neposlala fotky koupelny. Co bys jí napsala?', [
         WriteCustomerScene::write($scene, ['name' => 'Jana Nováková', 'text' => WOF_TEXT, TradesmanWriting::SHOW_FIRST => true]),
         // I kdyby kontrola v jeho otázce viděla pokyn, nabídka čeká: o cestě rozhodlo `show_first`.
@@ -108,10 +109,15 @@ function wofChecks(FakeModel $model): array
     return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
 }
 
-/** Řemeslník píše o minutu později než v `$minute` minutě po deváté večer: hodiny PHP i databáze, ať nabídku mohl vidět. */
+/**
+ * Řemeslník píše v `$minute` minutě po deváté večer: hodiny PHP i databáze, ať nabídku mohl vidět. Ve stejný čas začne
+ * i tah: podle začátků tahů se přehrává paměť nástrojů a výchozí čas řádku tahu zmrazené hodiny neberou.
+ */
 function wofLater(int $minute): void
 {
-    Outbound::at(sprintf('2026-11-09 21:%02d', $minute));
+    $at = Outbound::at(sprintf('2026-11-09 21:%02d', $minute));
+    Turns::repairInserts();
+    Turns::startAt($at);
 }
 
 /** Volání `answer_card` se souhlasem a jeho slovy `$said`. */

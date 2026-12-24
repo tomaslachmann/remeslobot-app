@@ -38,6 +38,7 @@ use Tests\Support\Quotes;
  * | hledání jménem ze snímku faktury | nic | registr najde (aplikace takové hledání nemá) |
  * | hledání celým číslem dokladu | najde ho i s platbou, bez jména odběratele | najde, se jménem |
  * | přečtení podle adresy z hledání | bez jména odběratele | se jménem |
+ * | přečtení nabídky podle adresy z dřívějška (číslo nemá) | nic | přečte |
  * | součet `amount_due` | bez vymazaného a s toutéž větou o počtu | úplný, bez poznámky |
  * | součet, do kterého by záznam vymazaného nevstoupil | bez poznámky | bez poznámky |
  * | jiná firma | číslem nic nenajde | nic nevidí |
@@ -120,6 +121,13 @@ it('doklad přečtený podle adresy nese pro Báru zakázku a zákazníka, ale n
     expect($read($this->bara))->toMatchArray(['buyer' => null, 'job' => "jobs/{$this->job}", 'customer' => "people/{$this->customer}"])
         ->and($read($this->asApp)['buyer'] ?? null)->toBe('Jan Novák');
 })->with(['invoices', 'credit_notes']);
+
+it('nabídku vymazaného Bára nepřečte ani podle adresy z dřívějška, aplikace ano', function () {
+    $read = fn (Actor $as): array => ($this->in)(fn (RecordKinds $kinds) => [$kinds->read("quotes/{$this->quote}", $as)['address'] ?? null, $kinds->row("quotes/{$this->quote}", $as)?->address->id]);
+
+    expect($read($this->bara))->toBe([null, null])
+        ->and($read($this->asApp))->toBe(["quotes/{$this->quote}", $this->quote]);
+});
 
 it('součet pro Báru vymazaného nepočítá a řekne to, aplikace ho má celý', function () {
     $bara = ($this->total)($this->bara);

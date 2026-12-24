@@ -3,11 +3,15 @@
 namespace App\Domain\Papers;
 
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Jobs\Job;
+use App\Domain\Jobs\JobCustomer;
 use App\Domain\People\Merge\PersonMerge;
+use App\Domain\People\Person;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * Čtení dokumentů firmy z aktivního kontextu pro ostatní moduly. Obsah je v {@see Paper::latestVersion()}, starší znění
@@ -69,5 +73,34 @@ final class Papers
     public static function kept(): Builder
     {
         return Paper::query()->whereNull('discarded_at');
+    }
+
+    /** @return Builder<Paper> nezahozené dokumenty, se kterými Bára smí pracovat ({@see self::withoutErased()}) */
+    public static function offered(): Builder
+    {
+        return self::withoutErased(self::kept());
+    }
+
+    /**
+     * `$papers` bez dokumentů vymazaných zákazníků (#297, ADR 0040); jediná definice toho pojmu, vzor
+     * {@see ErasedCustomerDocuments}. Dokument vymazaného patří člověku s `erased_at` nebo jeho zakázce, anebo je pro něj
+     * psaná poslední verze a zakázka mezitím přešla na jiného zákazníka. Zůstávají jen podepsané, ostatní výmaz smazal.
+     *
+     * @param  Builder<Paper>  $papers
+     * @return Builder<Paper>
+     */
+    public static function withoutErased(Builder $papers): Builder
+    {
+        $erased = Person::query()->whereNotNull('erased_at');
+        // ID zákazníka je ve snímku verze text, ne uuid.
+        $written = PaperVersion::query()->whereIn('parties->customer->person_id', $erased->clone()->selectRaw('id::text'))
+            ->whereNotExists(fn (QueryBuilder $newer) => $newer->from('paper_versions as newer')
+                ->whereColumn('newer.paper_id', 'paper_versions.paper_id')->whereColumn('newer.number', '>', 'paper_versions.number'));
+
+        return $papers->whereNotIn('id', Paper::query()
+            ->whereIn('job_id', JobCustomer::jobsOfErased()->select('id'))
+            ->orWhereIn('person_id', $erased->select('id'))
+            ->orWhereIn('id', $written->select('paper_id'))
+            ->select('id'));
     }
 }

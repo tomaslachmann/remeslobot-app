@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Co z druhu se nabídne tomu, kdo čte (#297): Báře v kterémkoli režimu bez záznamů, které si druh nechává
  * ({@see KeptFromAssistant}), všem ostatním (aplikace řemeslníka) všechno. Jediné místo, kde se to podle čtoucího
- * rozhoduje; volá ho jen registr {@see RecordKinds} u hledání, výpisu a součtu. Co se nenabídlo, se nezamlčí: výsledek
+ * rozhoduje; volá ho jen registr {@see RecordKinds} u hledání, výpisu, součtu a čtení podle adresy ({@see readable()}). Co se nenabídlo, se nezamlčí: výsledek
  * nese počet takových záznamů a jedinou větu o nich ({@see notes()}), stejnou pro výpis i součet. Hledání textem
  * bez nálezu neví, jestli se ho skryté záznamy týkají, a nese jen větu, jak se k nim Bára dostane ({@see SEARCHED}).
  */
@@ -20,17 +20,19 @@ final class OfferedRecords
 {
     /**
      * Fakt pro model, když ve výsledku chybí záznamy vymazaných zákazníků: kolik jich je a co s tím; žádné jméno ani
-     * částka. Seznam dokladů v aplikaci ukazuje faktury a nabídky; dobropis a platba jsou u své faktury.
+     * částka. Seznam dokladů v aplikaci ukazuje faktury a nabídky; dobropis a platba jsou u své faktury, dokument v detailu
+     * zakázky nebo člověka. Věta je jedna pro všechny druhy, protože hledání je spojuje.
      * TODO(#746): změna textu pro model bez evalu.
      */
     public const string HIDDEN = 'Záznamy zákazníků s vymazanými osobními údaji sama nehledáš, nevypisuješ ani nesčítáš; tady jich chybí %d. '
-        .'Řekni řemeslníkovi, že tohle je bez nich a že je má v aplikaci u faktury nebo nabídky v dokladech; neříkej, že žádné nejsou.';
+        .'Řekni řemeslníkovi, že tohle je bez nich a že co z nich zůstalo, má v aplikaci: doklady u faktury nebo nabídky v dokladech, případné podepsané dokumenty v detailu zakázky nebo člověka; neříkej, že žádné nejsou.';
 
     /**
      * Věta pro model za radou hledání, které nic nenašlo, když dotaz míjí záznamy vymazaných: bez počtu, protože se
      * neví, jestli hledané slovo patří k nim (jméno se nečte). TODO(#746): změna textu pro model bez evalu.
      */
-    public const string SEARCHED = 'Doklady zákazníků s vymazanými osobními údaji hledáš jen podle celého čísla; jestli řemeslník myslí takový, zeptej se ho na číslo dokladu.';
+    public const string SEARCHED = 'Doklady zákazníků s vymazanými osobními údaji hledáš jen podle celého čísla; jestli řemeslník myslí takový, zeptej se ho na číslo dokladu. '
+        .'Podepsané dokumenty takových zákazníků nehledáš vůbec; jestli nějaké zůstaly, má je řemeslník v aplikaci v detailu zakázky nebo člověka.';
 
     /**
      * @param  RecordKind<Model>  $kind
@@ -41,6 +43,19 @@ final class OfferedRecords
     public static function of(RecordKind $kind, Builder $records, Actor $actor, ?TextQuery $named = null): Builder
     {
         return $actor->kind === ActorKind::Assistant && $kind instanceof KeptFromAssistant ? $kind->offered($records, $named) : $records;
+    }
+
+    /**
+     * Záznamy druhu, které čtoucí přečte podle adresy: všechny, jen Báře u druhu bez čísla ({@see KeptFromReading}) ne ty,
+     * které se jí nenabízejí.
+     *
+     * @param  RecordKind<Model>  $kind
+     * @param  Builder<Model>  $records  záznamy druhu už s pevnou hranicí
+     * @return Builder<Model>
+     */
+    public static function readable(RecordKind $kind, Builder $records, Actor $actor): Builder
+    {
+        return $kind instanceof KeptFromReading ? self::of($kind, $records, $actor) : $records;
     }
 
     /**

@@ -242,7 +242,8 @@ final class AssistantServiceProvider extends ServiceProvider
         $this->app->tag([CustomerReplyChannel::class, WatcherMessageChannel::class, InstructedMessageChannel::class, SearchAnswerChannel::class, DictatedChannel::class, TradesmanAnswerChannel::class], self::OUTGOING_CHANNELS);
         $this->app->tag([WatcherWriting::class, TradesmanWriting::class], self::CUSTOMER_WRITINGS);
         $this->app->tag([MovesByAgreement::class], self::AFTER_TRADESMAN_ANSWER);
-        $this->app->when(TradesmanFinish::class)->needs('$afterAnswer')->giveTagged(self::AFTER_TRADESMAN_ANSWER);
+        // Líně (ne `giveTagged`): krok po odpovědi smí záviset na tom, co samo potřebuje režimy tahu.
+        $this->app->when(TradesmanFinish::class)->needs('$afterAnswer')->give(fn (Application $app): iterable => $app->tagged(self::AFTER_TRADESMAN_ANSWER));
         $this->app->tag([BusyTimeStep::class, AbsenceStep::class, CancelEntryStep::class, AgreedAppointmentStep::class, HeldAppointmentStep::class, CancelMistakenAppointmentStep::class, AgreedRescheduleStep::class, RecordPersonStep::class, CreateJobStep::class, ChangeJobStatusStep::class, ChangeJobStatusOnAnswerStep::class, DiscardDraftStep::class, UpdateJobStep::class, UpdateJobContactStep::class, RecordCostStep::class, ReadReceiptStep::class, ClarifyCostStep::class, CancelCostStep::class, NotebookStep::class], self::DIRECT_WRITE_STEPS);
         $this->app->tag([RecordCostSummary::class, CancelCostSummary::class, ClarifyCostSummary::class, ForgetMemorySummary::class, RememberSummary::class, RecordPaymentSummary::class, SaveCustomerContactSummary::class, SaveJobAddressSummary::class], self::WRITE_SUMMARIES);
         $this->app->tag([ExecuteDecision::class, ExecuteAndNotifyDecision::class, ProposeDecision::class, RejectDecision::class], self::DECISIONS);

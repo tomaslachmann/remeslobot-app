@@ -119,11 +119,16 @@ final readonly class SettledCards
         return (new RecordAddress(self::REF_KIND, $card->id))->toString();
     }
 
-    /** @return Builder<Proposal> */
+    /**
+     * Bez karet, které vyprázdnil výmaz člověka ({@see Proposal::erased()}): co po něm zůstalo, Bára nepoužívá (#1570).
+     *
+     * @return Builder<Proposal>
+     */
     private static function settled(?CarbonImmutable $since): Builder
     {
         return Proposal::query()
             ->whereNotNull('settled_at')
+            ->whereNull('erased_at')
             ->when($since !== null, fn (Builder $query) => $query->where('settled_at', '>=', $since?->format('Y-m-d H:i:s.uP')))
             ->orderByDesc('settled_at')->orderByDesc('id');
     }

@@ -23,4 +23,7 @@ interface PaperFormat extends Named
      * @throws RenderFailed
      */
     public function render(PdfSource $source): array;
+
+    /** Věta oznámení řemeslníkovi, když soubor nevznikl ani po všech pokusech; `null` = bez oznámení. */
+    public function failureText(): ?string;
 }

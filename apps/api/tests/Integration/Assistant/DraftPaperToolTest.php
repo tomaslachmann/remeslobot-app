@@ -10,6 +10,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\DraftPaper\DraftPaperTool;
 use App\Domain\Assistant\Tools\DraftPaper\DroppedBlocks;
+use App\Domain\Assistant\Tools\DraftPaper\PaperPdfRetry;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -21,6 +22,7 @@ use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\DiscardPaper;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\PaperVersion;
+use App\Domain\Papers\Pdf\RenderPaperPdf;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -56,6 +58,7 @@ use Tests\Support\People;
  * | po doptání `person_id` jednoho z nich | dokument vznikne jen u něj |
  * | fotka jiného zákazníka | odmítnuto s ID fotky |
  * | neznámý, zahozený a cizí dokument, zakázka cizí firmy | odmítnuto, nic se nezmění |
+ * | PDF verze se nepovedlo a řemeslník ho chce znovu | jeden nový pokus a jedno oznámení na tah, i když Bára volá dvakrát; nic ji nevybízí poslat změny |
  * | obnovený tah / souběžná změna | nic znovu, totéž / CONFLICT |
  */
 
@@ -198,6 +201,28 @@ it('volání jen s paper_id hotový dokument ukáže i s kartou, pod kterou jde 
 
     expect(TradesmanTurns::lastBlock($this->scene))->toEqual(['type' => PaperBlock::NAME, 'slots' => ['paper_id' => $paper->id, 'title' => 'Záruční list']])
         ->and(($this->versions)())->toHaveCount(1);
+});
+
+it('nepovedené PDF: dvě volání v jednom tahu pošlou jeden nový pokus, nová žádost řemeslníka další', function () {
+    Queue::fake([RenderPaperPdf::class]);
+    $paper = ($this->existing)();
+    (new RenderPaperPdf($this->scene->company->id, $paper->id, 1))->failed(null);
+    $retries = fn (): array => Queue::pushed(RenderPaperPdf::class, fn (RenderPaperPdf $job) => $job->request !== null)->values()->all();
+    $notices = fn (): int => ($this->in)(fn () => DB::table('proposals')->where('type', 'notice')->count());
+
+    $results = ReplyTurns::results(paperTurn($this->scene, 'Zkus to PDF znovu.', ['paper_id' => $paper->id], ['paper_id' => $paper->id]));
+
+    expect($retries())->toHaveCount(1)->and($notices())->toBe(1);
+    foreach ($results as [$text]) {
+        expect($text)->toEndWith(DraftPaperTool::UNCHANGED.PaperPdfRetry::SAID);
+    }
+    $retries()[0]->failed(null);
+    $retries()[0]->failed(null);
+    expect($notices())->toBe(2);
+
+    paperTurn($this->scene, 'Zkus to ještě jednou.', ['paper_id' => $paper->id]);
+
+    expect($retries())->toHaveCount(2);
 });
 
 it('„udělej to jako u Nováka“: Bára si dřívější dokument přečte a napíše nový jinému zákazníkovi', function () {

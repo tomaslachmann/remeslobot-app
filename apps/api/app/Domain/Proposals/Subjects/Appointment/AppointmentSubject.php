@@ -6,8 +6,8 @@ use App\Domain\Actions\AggregateLookup;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\AppointmentCustomer;
 use App\Domain\Events\CueSubject;
-use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobCustomerRoom;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\Proposals\Subjects\SubjectsOfPersons;
 
 /**
@@ -58,11 +58,14 @@ final readonly class AppointmentSubject implements SubjectsOfPersons
         return [$id];
     }
 
-    /** Termíny zakázek, jejichž zákazníkem člověk je. */
+    /**
+     * Termíny zakázek, jejichž zákazníkem člověk je, a termíny, které u přepsané zakázky vznikly, dokud byla jeho ({@see JobTenures}):
+     * zakázku s termínem, který drží čas, přepsat nejde, takže jsou to jen uvolněné a zrušené.
+     */
     public function idsOfPersons(array $personIds): array
     {
-        $jobs = Job::query()->whereIn('customer_person_id', $personIds)->select('id');
+        $theirs = JobTenures::writtenDuring(Appointment::query(), app(JobTenures::class)->ofPersons($personIds));
 
-        return array_values(Appointment::query()->whereIn('job_id', $jobs)->orderBy('id')->get(['id'])->map(fn (Appointment $appointment): string => $appointment->id)->all());
+        return array_values($theirs->orderBy('id')->get(['id'])->map(fn (Appointment $appointment): string => $appointment->id)->all());
     }
 }

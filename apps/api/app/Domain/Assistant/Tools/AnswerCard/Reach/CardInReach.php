@@ -34,7 +34,7 @@ use Illuminate\Database\Eloquent\Builder;
  *
  * Co je „předložil“, ví kód z deníku tahu, ne z textu odpovědi: tah kartu založil (`proposals.turn_id`), výsledek jeho
  * nástroje o čekající kartě mluvil ({@see ToolOutcome::$waitingCardId}: založená, nebo tatáž už čekala), karta navázala
- * na kartu, kterou tah vyřídil ({@see self::followingOn()}), Bára se na ni
+ * na kartu, kterou řemeslník právě vyřídil ({@see self::followingOn()}), Bára se na ni
  * zeptala otázkou s jejím id ({@see ToolOutcome::presenting()}, `ask_for_decision`), nebo bylo
  * odmítnutí nad kartou ({@see ToolOutcome::about()}) to poslední, co tah nástroji udělal: Bára po něm už nic nezařizovala
  * a jen odpověděla, tedy se doptala. Odmítnutí, po kterém tah zkusil cokoli dalšího, kartu nepředkládá (review #2336 S1).
@@ -89,7 +89,7 @@ final readonly class CardInReach
         if ($reply === null) {
             return null;
         }
-        $presented = $this->presentedBy($reply);
+        $presented = array_values(array_unique([...$this->presentedBy($reply), ...$this->followingOn($saidAt)]));
         $beside = $this->waitingBeside($card, $saidAt, $userId, $presented, $reply);
         $isPresented = fn (Proposal $other): bool => in_array(strtolower($other->id), $presented, true);
         $cameAfter = fn (Proposal $other): bool => self::cameAfter($other, $reply);
@@ -128,9 +128,6 @@ final readonly class CardInReach
             if (! $step->is_error || $step === $last) {
                 $ids = [...$ids, ...array_map(strtolower(...), $step->presented_proposal_ids ?? [])];
             }
-            if (! $step->is_error && $step->proposal_id !== null) {
-                $ids = [...$ids, ...$this->followingOn($step->proposal_id)];
-            }
         }
         foreach (Proposal::query()->where('turn_id', $reply->turn_id)->get() as $raised) {
             $ids[] = strtolower($raised->id);
@@ -140,21 +137,23 @@ final readonly class CardInReach
     }
 
     /**
-     * Karty, které navázaly na kartu `$cardId` vyřízenou v tahu: mají s ní společný původní tah (`proposals.turn_id`, karta
-     * z provedení příkazu ho dědí) a vznikly až po odpovědi na ni. Vzniknou ještě před odpovědí Báry, která o nich
-     * řemeslníkovi řekne („Zrušeno. Mám mu to napsat?“), takže by jinak na řadě nebyly. Karta bez původního tahu nic nenavazuje.
+     * Karty, které navázaly na kartu, kterou řemeslník právě vyřídil: mají s ní společný původní tah (`proposals.turn_id`,
+     * karta z provedení příkazu ho dědí), vznikly až po jeho odpovědi na ni a od té odpovědi do `$saidAt` nic dalšího
+     * nenapsal. Vzniknou dřív, než mu Bára o výsledku řekne („Zrušeno. Mám mu to napsat?“), takže by jinak na řadě
+     * nebyly. Karta bez původního tahu nic nenavazuje.
      *
      * @return list<string>
      */
-    private function followingOn(string $cardId): array
+    private function followingOn(CarbonImmutable $saidAt): array
     {
-        $settled = Proposal::query()->find($cardId);
-        if ($settled === null || $settled->turn_id === null || $settled->answered_at === null) {
-            return [];
-        }
+        $since = $this->asked->lastOwnBefore($saidAt)?->created_at;
+        $settled = Proposal::query()->whereNotNull('turn_id')->whereNotNull('answered_at')
+            ->when($since !== null, fn (Builder $query) => $query->where('answered_at', '>=', $since?->format('Y-m-d H:i:s.uP')))->get();
         $ids = [];
-        foreach (Proposal::query()->where('turn_id', $settled->turn_id)->whereKeyNot($settled->id)->where('created_at', '>=', $settled->answered_at->startOfSecond()->format('Y-m-d H:i:s.uP'))->get() as $next) {
-            $ids[] = strtolower($next->id);
+        foreach ($settled as $answered) {
+            foreach (Proposal::query()->where('turn_id', $answered->turn_id)->whereKeyNot($answered->id)->where('created_at', '>=', $answered->answered_at?->startOfSecond()->format('Y-m-d H:i:s.uP'))->get() as $next) {
+                $ids[] = strtolower($next->id);
+            }
         }
 
         return $ids;

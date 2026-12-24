@@ -68,7 +68,7 @@ beforeEach(function () {
     WriteCustomerScene::install();
     Outbound::at('2026-11-09 10:00');
     $this->scene = Appointments::scene();
-    Rules::messagesDefault($this->scene->company);
+    $this->default = Rules::messagesDefault($this->scene->company);
     // Představení dostal ve dne; kdy se píše, říká každý test.
     $this->room = WriteCustomerScene::introduced($this->scene, 'Karel Dvořák', WCF_PHONE)['room'];
 });
@@ -148,7 +148,7 @@ it('první nález v tahu: nic neodejde, nic nečeká a Bára má další pokus',
 
 it('druhý nález v tahu: zpráva sama neodejde, totéž znění čeká na jeho ano a karta označí místo bez opory', function (string $at, Closure $agreement, array $input) {
     Outbound::at($at);
-    $agreement($this->scene);
+    $agreement($this);
 
     $model = wcfFoundTwice($this->scene, $input);
     $results = ReplyTurns::results($model);
@@ -167,7 +167,7 @@ it('druhý nález v tahu: zpráva sama neodejde, totéž znění čeká na jeho 
 })->with([
     've 21:00, dohoda „sama“' => ['2026-11-09 21:00', fn () => null, []],
     'v okně zpráv na jeho pokyn' => ['2026-11-09 11:00', fn () => null, []],
-    'dohoda „zeptej se“' => ['2026-11-09 11:00', fn (Appointments $scene) => WriteCustomerScene::asks($scene), []],
+    'dohoda „zeptej se“' => ['2026-11-09 11:00', fn (object $test) => Rules::id(Rules::agree($test->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages'], supersedes: $test->default)), []],
     'chce znění vidět' => ['2026-11-09 11:00', fn () => null, [TradesmanWriting::SHOW_FIRST => true]],
 ]);
 

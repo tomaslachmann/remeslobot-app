@@ -206,10 +206,10 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         });
 
         // Záloha kanálu po nálezu kontroly je totéž znění: samo neodejde, čeká na ano řemeslníka i s tím, co kontrola nenašla (#2311).
-        $text = $verdict->draft?->text ?? $verdict->fallback;
+        $text = $verdict->draft->text ?? $verdict->fallback;
 
         return $text === null || $target === null ? $verdict->outcome()
-            : $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $text, 'claims' => $verdict->draft?->claims ?? [], 'topic' => $this->topic($call), 'approval' => $approval || $verdict->draft === null, 'found' => $verdict->found], $verdict->answers);
+            : $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $text, 'claims' => $verdict->draft->claims ?? [], 'topic' => $this->topic($call), 'approval' => $approval || $verdict->draft === null, 'found' => $verdict->found], $verdict->answers);
     }
 
     /**

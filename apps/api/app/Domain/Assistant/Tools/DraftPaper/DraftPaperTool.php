@@ -250,12 +250,12 @@ final readonly class DraftPaperTool implements OwnWording
         return (new ToolOutcome($body.$text.$this->files->place($call, $run->turn->companyId, $paperId), actionInvocationId: $invocationId, block: $block))->touching(...$touched);
     }
 
-    /** Nezahozený dokument z `paper_id` ve firmě tahu, nebo `null`. */
+    /** Nezahozený dokument z `paper_id` ve firmě tahu, nebo `null`; dokument vymazaného zákazníka Bára nedostane (#297). */
     private static function paper(ToolCall $call): ?Paper
     {
         $id = RecordAddress::idOf(self::given($call, 'paper_id') ?? '', Papers::RECORD_KIND);
 
-        return $id === null ? null : Papers::kept()->find($id);
+        return $id === null ? null : Papers::offered()->find($id);
     }
 
     /**

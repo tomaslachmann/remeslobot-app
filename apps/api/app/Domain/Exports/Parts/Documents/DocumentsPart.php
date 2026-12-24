@@ -20,7 +20,7 @@ use LogicException;
  * chybějícího. Vystavený doklad se nemění, takže by jinak zkazil i každý příští export.
  *
  * Doklad pod omezením zpracování v exportu být musí (ADR 0040: „jen export“), proto se tu podle něj nic nevyřazuje.
- * TODO(#297): až omezení vznikne a čtení dokladů začne vyřazovat, export ho musí obejít.
+ * Omezení drží jen čtení Báry v registru šuplíku (`KeptFromAssistant`); export čte doklady přímo.
  */
 final readonly class DocumentsPart implements ExportPart
 {

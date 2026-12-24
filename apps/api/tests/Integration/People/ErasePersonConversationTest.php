@@ -7,6 +7,7 @@ use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Files\Internal\Jobs\DeleteErasedContent;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -96,6 +98,9 @@ function talkMentions(Company $company): int
 /** Řemeslník scény něco napíše a Bára se v tahu podívá na záznamy `$addresses`, než odpoví `$answer`. */
 function askAbout(Appointments $scene, string $said, array $addresses, string $answer): void
 {
+    foreach ($addresses as $address) {
+        BlindFake::knows((string) RecordAddress::idOf($address), 'záznam z přípravy testu; v rozhovoru ho Bára má z hledání, test ten krok vynechává');
+    }
     TradesmanTurns::ask($scene, $said, [...array_map(fn (string $address) => Reply::withToolCall(GetRecordTool::NAME, ['address' => $address]), $addresses), Reply::withText($answer)]);
     Turns::drainEvents();
 }
@@ -106,6 +111,8 @@ function eraseFromTalk(Appointments $scene, ?string $personId = null): void
 
     expect($result->ok())->toBeTrue($result->reason ?? '')->and($result->data['erased'])->toBeTrue();
     Turns::drainEvents();
+    // Paměť nástrojů a záznamy volání modelu maže po potvrzeném výmazu job, který konzument zařadil.
+    Queue::pushed(EraseTurnLog::class)->each(fn (EraseTurnLog $job) => app()->call([$job, 'handle']));
 }
 
 it('z rozhovoru zmizí tahy, ve kterých Bára pracovala s vymazaným nebo s jeho zakázkou; tah o obou zákaznících celý, ostatní zůstanou', function () {
@@ -136,8 +143,11 @@ it('z rozhovoru zmizí tahy, ve kterých Bára pracovala s vymazaným nebo s jeh
     $shown = array_values(array_filter(TradesmanTurns::api($scene), fn (array $entry) => $entry['kind'] === 'erased'));
     expect(array_unique(array_map(fn (array $entry) => [$entry['author'], $entry['text'], $entry['block'], $entry['proposal_id'], $entry['step_id']], $shown), SORT_REGULAR))->toBe([['assistant', null, null, null, null]]);
     $model = ToolMemories::say($scene, 'A co dnes?');
-    // Slova bez diakritiky: historie může být v promptu jako JSON s escapovanými znaky.
-    expect(print_r($model->prompts(), true))->not->toContain('Lipov')->not->toContain('obklad')->not->toContain('Porovnej')->toContain('Souseda');
+    // Slova bez diakritiky: historie může být v promptu jako JSON s escapovanými znaky. Při nálezu ukáže okolí.
+    $seen = print_r($model->prompts(), true);
+    $around = fn (string $word): string => ($at = strpos($seen, $word)) === false ? '' : substr($seen, max(0, $at - 300), 600);
+    expect([$around('Lipov'), $around('obklad'), $around('Porovnej')])->toBe(['', '', ''])
+        ->and($seen)->toContain('Souseda');
 });
 
 it('tah, kde nástroj ID nedostal, ale vymazaného vrátil ve výsledku, zmizí taky; stopa volání jsou jen ID', function () {
@@ -218,6 +228,7 @@ it('fotka poslaná v tahu o vymazaném zmizí i ze souborů a z úložiště; fo
     FakeModel::swap([Reply::withText('Účtenku mám.')]);
     TradesmanTurns::run($scene);
     $gone = $photo('lipova', 'Fotka koupelny u Horákové v Lipové.');
+    BlindFake::knows($scene->jobId, 'zakázka z přípravy testu; v rozhovoru ji Bára má z hledání');
     FakeModel::swap([Reply::withToolCall(GetRecordTool::NAME, ['address' => "jobs/{$scene->jobId}"]), Reply::withText('Fotku jsem si prohlédla.')]);
     TradesmanTurns::run($scene);
     Turns::drainEvents();
@@ -255,7 +266,6 @@ it('výmaz puštěný znovu po obnově ze zálohy smaže totéž: stopa, podle k
     $owner = DB::connection(Connections::OWNER);
     $backup = $owner->table('conversation_entries')->where('company_id', $scene->company->id)->get(['id', 'kind', 'body', 'step_id'])->all();
     eraseFromTalk($scene);
-    Queue::pushed(EraseTurnLog::class)->each(fn (EraseTurnLog $job) => app()->call([$job, 'handle']));
     $erased = talk($scene->company, $scene->workerId);
     expect(talkMentions($scene->company))->toBe(0);
 

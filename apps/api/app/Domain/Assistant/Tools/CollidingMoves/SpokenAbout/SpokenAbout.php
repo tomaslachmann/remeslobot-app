@@ -50,7 +50,7 @@ final readonly class SpokenAbout
      */
     public function of(ToolRun $run, array $items, Timezone $timezone): ?array
     {
-        $at = fn (array $item, string $parts): string => SpokenTime::of(CarbonImmutable::parse((string) data_get($item, "propose.{$parts}.0.starts_at")), $timezone);
+        $at = fn (array $item, string $parts): ?string => is_string($start = data_get($item, "propose.{$parts}.0.starts_at")) ? SpokenTime::of(CarbonImmutable::parse($start), $timezone) : null;
         $moves = array_map(
             fn (array $item, int $index): array => ['n' => $index + 1, 'customer' => $item['customer'] ?? null, 'job' => $item['job'] ?? null, 'appointment_now' => $at($item, 'previous_parts'), 'proposed' => $at($item, 'parts')],
             $items,
@@ -79,7 +79,7 @@ final readonly class SpokenAbout
                 return [];
             }
             if ($himself) {
-                $named[] = $move['customer'] ?? 'zákazník beze jména';
+                $named[] = is_string($move['customer']) ? $move['customer'] : 'zákazník beze jména';
             }
         }
 

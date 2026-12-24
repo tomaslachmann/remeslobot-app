@@ -77,7 +77,7 @@ final class RecordKinds extends NamedRegistry
     {
         $kind = $this->known($query->kind);
 
-        return $kind->search(OfferedRecords::of($kind, $this->records($kind, $actor), $actor, $text), $text, $query);
+        return OfferedRecords::page($kind, $this->records($kind, $actor), $actor, $query, $kind->list(...), fn (Builder $records) => $kind->search($records, $text, $query), $text);
     }
 
     /**
@@ -89,7 +89,7 @@ final class RecordKinds extends NamedRegistry
     {
         $kind = $this->known($query->kind);
 
-        return $kind->list(OfferedRecords::of($kind, $this->records($kind, $actor), $actor), $query);
+        return OfferedRecords::page($kind, $this->records($kind, $actor), $actor, $query, $kind->list(...));
     }
 
     /**
@@ -173,11 +173,10 @@ final class RecordKinds extends NamedRegistry
         $all = $this->records($module, $actor);
         $records = OfferedRecords::of($module, $all->clone(), $actor);
         $amounts = $summed->amounts($records->clone(), $query);
-        $sum = ExactAmount::sum($amounts);
-        $partial = OfferedRecords::keeps($module, $actor) && ExactAmount::sum($summed->amounts($all, $query)) !== $sum;
-        $notes = [...$summed->notes($records, $query), ...($partial ? [OfferedRecords::NOT_IN_TOTAL] : [])];
+        $hidden = OfferedRecords::keeps($module, $actor) ? count($summed->amounts($all, $query)) - count($amounts) : 0;
+        $notes = [...$summed->notes($records, $query), ...OfferedRecords::notes($hidden)];
 
-        return new RecordTotal($kind, $measure, $query->filters, $sum, $summed->currencyFor($query), count($amounts), $notes);
+        return new RecordTotal($kind, $measure, $query->filters, ExactAmount::sum($amounts), $summed->currencyFor($query), count($amounts), $notes);
     }
 
     /**

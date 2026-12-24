@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Conversation\Blocks\Block;
+use App\Domain\Drawer\Records\OfferedRecords;
 use App\Domain\Drawer\Records\RecordPage;
 use App\Domain\Drawer\Records\RecordRow;
 
@@ -29,6 +30,9 @@ final class SourcedResult
      * další stránky. Spolu s {@see matches()} jediné místo, kde se čtení šuplíku pro model ořezává:
      * Bára nikdy nedostane celý seznam, jen stránku a větu, jak se dostat ke zbytku.
      *
+     * Když se Báře některé záznamy dotazu nenabídly ({@see RecordPage::$hidden}, #297), výsledek to řekne
+     * ({@see OfferedRecords::HIDDEN}): u prázdné stránky místo rady, že nic takového není.
+     *
      * Jestli výpis pokračuje, říká jen kurzor: počet je za celý dotaz, ne za to, co zbývá, takže
      * poslední stránka (bez kurzoru) je konec výpisu, i když je na ní řádků míň než `count`.
      *
@@ -38,11 +42,12 @@ final class SourcedResult
      */
     public static function page(string $source, RecordPage $page, string $emptyHint, bool $continued = false): ToolOutcome
     {
+        $hidden = OfferedRecords::notes($page->hidden);
         if ($page->items === []) {
-            return self::of($source, ['items' => [], 'hint' => $continued ? self::NO_FURTHER : $emptyHint]);
+            return self::of($source, ['items' => [], 'hint' => $continued ? self::NO_FURTHER : ($hidden[0] ?? $emptyHint)]);
         }
 
-        $body = self::rows($page);
+        $body = [...self::rows($page), ...($hidden === [] ? [] : ['hidden' => $hidden[0]])];
 
         if ($page->nextCursor !== null) {
             $body['next_cursor'] = $page->nextCursor;
@@ -56,13 +61,14 @@ final class SourcedResult
      * Nejlepší shody hledání textem (#843): řádky s adresou a počet všech shod. Hledání kurzor
      * nemá; když je shod víc než řádků, ke zbytku vede užší dotaz.
      *
-     * @param  string  $emptyHint  co zkusit jinak, když se nic nenašlo
+     * @param  string  $emptyHint  co zkusit jinak, když se nic nenašlo; když se některé záznamy Báře nenabídly, řekne se místo
+     *                            ní to ({@see OfferedRecords::HIDDEN}), ne že nic takového není
      * @param  array<string, mixed>  $extra  co nástroj k výsledku přidá (počty po druzích, přeskočené druhy)
      */
     public static function matches(string $source, RecordPage $page, string $emptyHint, array $extra = []): ToolOutcome
     {
         if ($page->items === []) {
-            return self::of($source, ['items' => [], 'hint' => $emptyHint, ...$extra]);
+            return self::of($source, ['items' => [], 'hint' => OfferedRecords::notes($page->hidden)[0] ?? $emptyHint, ...$extra]);
         }
 
         $body = self::rows($page);

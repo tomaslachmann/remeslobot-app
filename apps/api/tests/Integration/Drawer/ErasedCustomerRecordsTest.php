@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Drawer\Records\OfferedRecords;
 use App\Domain\Drawer\Records\RecordKinds;
@@ -20,20 +21,25 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\GoldenDocuments;
+use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\Quotes;
 
 /*
  * Doklady, platby a nabídky vymazaného zákazníka v šuplíku (#297, zásada „co zůstalo, Bára sama nepoužívá“): řemeslník je
- * v aplikaci vidí dál, Bára je sama nenajde. Rozhoduje výmaz zákazníka, ne text dokladu.
+ * v aplikaci vidí dál, Bára je sama nenajde. Rozhoduje výmaz zákazníka, ne text dokladu. Testy čtou registr šuplíku za
+ * Báru a za řemeslníka; aplikace přes něj záznamy jen vypisuje (hledání v Šuplíku je tah Báry a seznam dokladů hledání
+ * nemá), takže řemeslník doklad vymazaného dohledá procházením seznamu, ne jménem.
  *
- * | Situace | Bára | Aplikace řemeslníka |
+ * | Situace | Bára | Registr za řemeslníka (aplikace) |
  * |---|---|---|
  * | výpis faktur, dobropisů, plateb a nabídek (i podle zakázky a zákazníka) | bez vymazaného | všechno |
- * | hledání jménem ze snímku faktury | nic | najde |
+ * | výpis nebo hledání, ve kterém záznamy vymazaného chybí | výsledek nese jejich počet a větu místo „nic takového není“ | počet 0 |
+ * | doklad přímo na vymazaného člověka (bez zakázky) | nevypíše | vypíše |
+ * | hledání jménem ze snímku faktury | nic | registr najde (aplikace takové hledání nemá) |
  * | hledání celým číslem dokladu | najde ho i s platbou, bez jména odběratele | najde, se jménem |
  * | přečtení podle adresy z hledání | bez jména odběratele | se jménem |
- * | součet `amount_due` | bez vymazaného a s poznámkou | úplný, bez poznámky |
- * | součet, který vymazaný nemění | bez poznámky | bez poznámky |
+ * | součet `amount_due` | bez vymazaného a s toutéž větou o počtu | úplný, bez poznámky |
+ * | součet, do kterého by záznam vymazaného nevstoupil | bez poznámky | bez poznámky |
  * | jiná firma | číslem nic nenajde | nic nevidí |
  */
 uses(CleanDatabase::class);
@@ -83,7 +89,7 @@ it('Bára záznamy vymazaného nevypíše ani podle zakázky a zákazníka, apli
         ->and(($this->list)($kind, $this->asApp, ['job_id' => $this->job]))->toBe([$this->own[$kind]]);
 })->with(ERASED_RECORD_KINDS);
 
-it('jménem ze snímku dokladu Bára nic vymazaného nenajde, aplikace ano', function (string $kind) {
+it('jménem ze snímku dokladu Bára nic vymazaného nenajde, registr za řemeslníka ano', function (string $kind) {
     expect(($this->ids)(($this->search)($kind, 'Novák', $this->bara)))->not->toContain($this->own[$kind])
         ->and(($this->ids)(($this->search)($kind, 'Novák', $this->asApp)))->toContain($this->own[$kind]);
 })->with(['invoices', 'credit_notes', 'payments']);
@@ -119,10 +125,42 @@ it('součet pro Báru vymazaného nepočítá a řekne to, aplikace ho má celý
     $bara = ($this->total)($this->bara);
     $app = ($this->total)($this->asApp);
 
-    expect([$bara->value, $bara->count, $bara->notes])->toBe([1513000, 1, [OfferedRecords::NOT_IN_TOTAL]])
+    expect([$bara->value, $bara->count, $bara->notes])->toBe([1513000, 1, [sprintf(OfferedRecords::HIDDEN, 1)]])
         ->and([$app->value, $app->count, $app->notes])->toBe([1513000 + 1348000, 2, []])
-        // Součet, který by se s vymazaným nezměnil, poznámku nemá.
+        // Součet, do kterého by žádný záznam vymazaného nevstoupil, poznámku nemá.
         ->and(($this->total)($this->bara, ['billing_state' => 'paid'])->notes)->toBe([]);
+});
+
+it('výpis a hledání Báře řeknou, kolik záznamů vymazaných v nich chybí, místo že nic takového není', function () {
+    $page = fn (string $kind, array $filters, Actor $as): RecordPage => ($this->in)(fn (RecordKinds $kinds) => $kinds->list($kinds->query($kind, $filters), $as));
+    $byJob = $page('invoices', ['job_id' => $this->job], $this->bara);
+    $payments = $page('payments', ['document_id' => $this->invoice], $this->bara);
+    $all = $page('invoices', [], $this->bara);
+    $others = $page('invoices', ['job_id' => DocumentDrafts::load($this->company, $this->other)->job_id], $this->bara);
+    $unknown = ($this->search)('invoices', 'Dvořák', $this->bara);
+    $fact = sprintf(OfferedRecords::HIDDEN, 1);
+
+    expect([$byJob->items, $byJob->hidden])->toBe([[], 1])
+        ->and([$payments->items, $payments->hidden])->toBe([[], 1])
+        ->and([($this->ids)($all), $all->hidden])->toBe([[$this->other], 1])
+        ->and([($this->ids)($others), $others->hidden])->toBe([[$this->other], 0])
+        ->and($page('invoices', ['job_id' => $this->job], $this->asApp)->hidden)->toBe(0)
+        // Hledání počet nese, jen když nic nenašlo, a počítá ho z filtrů, ne ze shody se jménem.
+        ->and([$unknown->items, $unknown->hidden])->toBe([[], 1])
+        ->and(($this->search)('invoices', '2026000001', $this->bara)->hidden)->toBe(0)
+        ->and(($this->search)('invoices', 'Dvořák', $this->asApp)->hidden)->toBe(0)
+        ->and(SourcedResult::page('list_records', $byJob, 'NIC TAKOVÉHO')->text)->toContain($fact)->not->toContain('NIC TAKOVÉHO')
+        ->and(SourcedResult::page('list_records', $all, 'NIC TAKOVÉHO')->text)->toContain($fact, $this->other)
+        ->and(SourcedResult::page('list_records', $others, 'NIC TAKOVÉHO')->text)->not->toContain('vymazan')
+        ->and(SourcedResult::matches('search_records', $unknown, 'NIC TAKOVÉHO')->text)->toContain($fact)->not->toContain('NIC TAKOVÉHO');
+});
+
+it('doklad přímo na vymazaného člověka Bára nevypíše, registr za řemeslníka ano', function () {
+    PersonDocuments::move($this->company, $this->invoice, $this->customer);
+
+    expect(($this->list)('invoices', $this->bara))->toBe([$this->other])
+        ->and(($this->list)('invoices', $this->bara, ['person_id' => $this->customer]))->toBe([])
+        ->and(($this->list)('invoices', $this->asApp, ['person_id' => $this->customer]))->toBe([$this->invoice]);
 });
 
 it('jiná firma číslem dokladu vymazaného nic nenajde', function () {

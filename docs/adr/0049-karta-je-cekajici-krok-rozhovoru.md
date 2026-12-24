@@ -54,10 +54,17 @@ Rozhodnutí zakladatele 24. 12. 2026, doslova:
 Jedna definice „na řadě“:
 
 - Před řemeslníkem stojí dvě skupiny čekajících karet: karty, které mu **předložil poslední tah Báry** (tah, který napsal její poslední odpověď v jeho rozhovoru), a karty, které **přišly až po té odpovědi**. Karta je na řadě, když patří do jedné skupiny a ve druhé nic nečeká.
-- „Předložil“ je fakt z deníku tahu, ne z textu odpovědi: tah kartu založil, výsledek jeho nástroje o čekající kartě mluvil (i když tatáž už čekala), karta navázala na kartu, kterou řemeslník právě vyřídil (vznikla z jejího provedení a on od své odpovědi nic dalšího nenapsal: „Zrušeno. Mám mu to napsat?“), Bára se na ni zeptala otázkou, která nese její id (`ask_for_decision` s `proposal_ids`, i na víc karet najednou: „kterou myslíš“), nebo bylo odmítnutí nad kartou to poslední, co tah nástroji udělal (Bára po něm už nic nezařizovala, jen odpověděla, tedy se doptala). Odmítnutí, po kterém tah zkusil cokoli dalšího, kartu nepředkládá.
-- Na kartu, která na řadě není, se věta nezapíše. Bára řekne, o co v kartě jde, a zeptá se; jeho další věta ji vyřídí. Ťuknutím jde vyřídit každá karta vždy.
+- Karta, která přišla po odpovědi, na řadě není ani tehdy, když se ho Bára v té odpovědi nástrojem (`ask_for_decision`) ptala na něco, co kartou není: jeho slova můžou patřit k její otázce.
+- „Předložil“ je fakt z dat, ne z textu odpovědi (`PresentedCards`): tah kartu založil; výsledek jeho nástroje o čekající kartě mluvil (i když tatáž už čekala); Bára se na ni zeptala otázkou s jejím id (`ask_for_decision` s `proposal_ids`, i na víc karet najednou: „kterou myslíš“) a ta otázka s odpovědí doopravdy odešla (záznam odpovědi ji nese jako `question_cards`; otázka z pokusu, který kontrola vrátila, ani z odpovědi nahrazené jinou větou se nepočítá); odmítnutí nad kartou bylo to poslední, co tah nástroji udělal (Bára po něm už nic nezařizovala, jen odpověděla, tedy se doptala; odmítnutí, po kterém tah zkusil cokoli dalšího, nepředkládá); nebo karta vznikla z provedení karty (`proposals.follows_id`), kterou ten tah vyřídil nebo jejíž výsledek dostal jako vstup („Zrušeno. Mám mu to napsat?“, „Poslat nabídku?“ po slevě, upomínka po vyřízení).
+- Na kartu, která na řadě není, se věta nezapíše. Bára řekne, o co v kartě jde, a zeptá se otázkou s jejím id; jeho další věta ji vyřídí. Ťuknutím jde vyřídit každá karta vždy.
 
-Co definice nepokrývá, protože to kód bez čtení textu neví (ADR 0041): otázku, kterou Bára položí jen textem. Taková otázka kartu, která přijde po ní, neblokuje (model ji smí vyřídit) a starší kartu neotevírá; proto se Bára na čekající kartu ptá otázkou s jejím id (pokyn režimu a výsledek odmítnutí jí to říkají). Když to neudělá, stojí odpověď na starší kartu o jednu otázku víc. Cena definice: starší karta a souběh dvou skupin stojí větou o jednu otázku víc.
+Známé okraje:
+
+- **Otázka jen textem.** Když se Bára zeptá jen textem (ne nástrojem) a vzápětí naskočí nová karta, pouhé „Ano.“ může pořád schválit tu novou: kód text číst nesmí (ADR 0041) a z faktů takovou otázku nepozná. Druhé rozhodnutí zakladatele je tedy splněné pro otázku položenou nástrojem a pro předložené karty, ne pro otázku psanou jen textem. Starší kartu otázka textem neotevírá; proto se Bára na čekající kartu ptá otázkou s jejím id (pokyn režimu a výsledek odmítnutí jí to říkají), jinak stojí odpověď o jednu otázku víc.
+- **Zpráva mezi tím.** Poslední odpovědí Báry je i poznámka Hlídače, hláška o útratě nebo ohlášení výsledku jiné karty. Karta, na kterou se Bára ptala těsně předtím, tím přestane být na řadě a „Ano.“ stojí otázku navíc. Stejně dvě karty z jednoho tahu: po větě „Tu první pošli.“ a odpovědi Báry stojí druhá otázku navíc.
+- Karta ze stejné sekundy jako odpověď Báry se za novější nebere (čas karty má celé sekundy).
+
+Cena definice: starší karta, souběh dvou skupin a karta po otázce nástrojem stojí větou o jednu otázku víc.
 
 ## Důsledky
 

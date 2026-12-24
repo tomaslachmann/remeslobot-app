@@ -149,7 +149,7 @@ final readonly class ToolOutcome
          * ({@see ToolMemory}) se neuloží, co z něj odešlo, nese záznam odpovědi v historii, stejně jako u nástroje na odpověď režimu.
          */
         public bool $partOfAnswer = false,
-        /** @var list<string> čekající karty, které výsledek řemeslníkovi předkládá vedle {@see $waitingCardId} ({@see about()}, {@see presenting()}) */
+        /** @var list<string> čekající karty, které výsledek řemeslníkovi předkládá vedle {@see $waitingCardId} ({@see about()}) */
         public array $presentedCardIds = [],
     ) {}
 
@@ -212,12 +212,6 @@ final readonly class ToolOutcome
     public function about(string $cardId): self
     {
         return $this->isError ? $this->copy(presentedCardIds: [$cardId]) : $this;
-    }
-
-    /** Totéž s tím, že se výsledek řemeslníka ptá na čekající karty `$cardIds` (`ask_for_decision`); chyba se nemění. */
-    public function presenting(string ...$cardIds): self
-    {
-        return $this->isError ? $this : $this->copy(presentedCardIds: array_values($cardIds));
     }
 
     /** Totéž s textem pro model `$text`; odkazy zůstanou (režim doplní, co sám předal, #1171). */

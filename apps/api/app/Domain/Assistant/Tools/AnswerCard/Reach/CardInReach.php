@@ -2,16 +2,14 @@
 
 namespace App\Domain\Assistant\Tools\AnswerCard\Reach;
 
-use App\Domain\Assistant\Internal\TurnStepKind;
-use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
-use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Conversation\ConversationEntry;
+use App\Domain\Conversation\Kinds\QuestionCards;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
@@ -28,32 +26,39 @@ use Illuminate\Database\Eloquent\Builder;
  * 1. Viděl ji ({@see self::seen()}): karta vznikla dřív, než to napsal.
  * 2. Je na řadě ({@see self::offTable()}), jedna definice (zakladatel 24. 12. 2026: „‚Ano.‘ platí bez ptaní jen když je
  *    jasné, na co odpovídáte“). Před ním stojí dvě skupiny čekajících karet: ty, které mu **předložil poslední tah Báry**
- *    (tah, který napsal její poslední odpověď v jeho rozhovoru, {@see self::presentedBy()}), a ty, které **přišly až po té
- *    odpovědi**. Karta je na řadě, když patří do jedné z nich a druhá je prázdná. Starší karta na řadě není
- *    ({@see self::NOT_ASKED}); když něco čeká v obou skupinách, není jasné, na co odpovídá ({@see self::NOT_ALONE}).
+ *    (tah, který napsal její poslední odpověď v jeho rozhovoru, {@see PresentedCards}), a ty, které **přišly až po té
+ *    odpovědi**. Karta je na řadě, když patří do jedné z nich a druhá je prázdná; karta, která přišla po odpovědi, navíc
+ *    jen když se ho Bára v té odpovědi nástrojem neptala na něco, co kartou není ({@see QuestionCards}). Starší karta na
+ *    řadě není ({@see self::notAsked()}); když něco čeká v obou skupinách, není jasné, na co odpovídá
+ *    ({@see self::NOT_ALONE}); po otázce, která kartou není, taky ne ({@see self::AFTER_QUESTION}).
  *
- * Co je „předložil“, ví kód z deníku tahu, ne z textu odpovědi: tah kartu založil (`proposals.turn_id`), výsledek jeho
- * nástroje o čekající kartě mluvil ({@see ToolOutcome::$waitingCardId}: založená, nebo tatáž už čekala), karta navázala
- * na kartu, kterou řemeslník právě vyřídil ({@see self::followingOn()}), Bára se na ni
- * zeptala otázkou s jejím id ({@see ToolOutcome::presenting()}, `ask_for_decision`), nebo bylo
- * odmítnutí nad kartou ({@see ToolOutcome::about()}) to poslední, co tah nástroji udělal: Bára po něm už nic nezařizovala
- * a jen odpověděla, tedy se doptala. Odmítnutí, po kterém tah zkusil cokoli dalšího, kartu nepředkládá (review #2336 S1).
  * Otázka položená jen textem stav nemá: na tu kód nevidí (ADR 0041) a kartu neblokuje ani neotevírá.
- *
  * Kartu, která na řadě není, vyřídí věta o jednu otázku později; ťuknutím jde vyřídit vždy.
  */
 final readonly class CardInReach
 {
-    /** Starší karta, kterou poslední tah Báry nepředložil. Fakta a další krok, žádné tvrzení o tom, na co se ptala. TODO(#746): text pro model bez evalu. */
-    public const string NOT_ASKED = 'Nic se nezapsalo: tahle věc na něj čeká déle a tvoje poslední odpověď mu ji nepředložila, takže jeho slova k ní nejde s jistotou přiřadit. Když myslí ji, zeptej se ho na ni přes '.AskForDecisionTool::NAME.' s jejím id v proposal_ids (krátce řekni, o co v ní jde); jeho odpověď pak zapíšeš napoprvé. Neříkej mu, že ses na ni neptala, ani jak se jeho slova přiřazují.';
+    /** Starší karta, kterou poslední tah Báry nepředložil: fakt. TODO(#746): texty pro model bez evalu. */
+    public const string NOT_ASKED = 'Nic se nezapsalo: tahle věc na něj čeká déle a tvoje poslední odpověď mu ji nepředložila, takže jeho slova k ní nejde s jistotou přiřadit.';
 
     /** Fakt k {@see self::NOT_ASKED}, když poslední tah Báry nepředložil žádnou čekající kartu (živé přehrání #2336: po odmítnutí Bára nikdy nezařídila, na co se ptala). */
-    public const string ANSWERS_LAST_REPLY = 'Tvoje poslední odpověď mu žádnou čekající věc nepředložila: nejspíš odpovídá na to, co jsi mu v ní psala. Jestli ses ho v ní na něco ptala, zařiď to.';
+    public const string NOTHING_PRESENTED = 'Tvoje poslední odpověď mu nepředložila žádnou čekající věc. Jestli ses ho v ní na něco ptala a jeho slova na to odpovídají, zařiď napřed to.';
 
-    /** Čeká něco z toho, co mu Bára předložila, i něco, co přišlo po její odpovědi. TODO(#746): text pro model bez evalu. */
-    public const string NOT_ALONE = 'Nic se nezapsalo: čeká na něj věc, kterou jsi mu naposledy předložila, a po tvé odpovědi mu přibyla další, takže není jasné, ke které jeho slova patří. Zeptej se ho přes '.AskForDecisionTool::NAME.', kterou myslí, s id obou v proposal_ids (krátce řekni, o co v nich jde); jeho odpověď pak zapíšeš napoprvé. Neříkej mu, jak se jeho slova přiřazují.';
+    /** Další krok k {@see self::NOT_ASKED}. */
+    public const string ASK_ABOUT_IT = 'Když myslí tuhle věc, zeptej se ho na ni přes '.AskForDecisionTool::NAME.' s jejím id v proposal_ids a řekni mu jen, o co v ní jde; jeho odpověď pak zapíšeš napoprvé.';
 
-    public function __construct(private AnsweredQuestion $asked, private ProposalSubjects $subjects, private ProposalTypes $types) {}
+    /** Čeká něco z toho, co mu Bára předložila, i něco, co přišlo po její odpovědi. */
+    public const string NOT_ALONE = 'Nic se nezapsalo: čeká na něj věc, kterou jsi mu naposledy předložila, a po tvé odpovědi mu přibylo něco dalšího, takže není jasné, ke které věci jeho slova patří. Zeptej se ho přes '.AskForDecisionTool::NAME.', kterou myslí, s id všech, mezi kterými vybírá, v proposal_ids a řekni mu jen, o co v nich jde; jeho odpověď pak zapíšeš napoprvé.';
+
+    /** Karta přišla po odpovědi, ve které se ho Bára nástrojem ptala na něco, co kartou není (zakladatel 24. 12. 2026: „Ano, napřed se zeptat“). */
+    public const string AFTER_QUESTION = 'Nic se nezapsalo: tahle věc mu přišla až po tvé poslední odpovědi a v té ses ho ptala na něco jiného, takže není jasné, jestli jeho slova patří k tvé otázce, nebo k téhle věci. Jestli odpovídá na tvou otázku, zařiď to. Jinak se ho zeptej přes '.AskForDecisionTool::NAME.', co z toho myslí, s id téhle věci v proposal_ids a řekni mu jen, o co v ní jde; jeho odpověď pak zapíšeš napoprvé.';
+
+    public function __construct(private AnsweredQuestion $asked, private PresentedCards $presented, private ProposalSubjects $subjects, private ProposalTypes $types) {}
+
+    /** Odmítnutí starší karty: fakt, co poslední odpověď předložila (`$nothingPresented`: žádnou čekající kartu), a další krok. */
+    public static function notAsked(bool $nothingPresented): string
+    {
+        return implode(' ', [self::NOT_ASKED, ...($nothingPresented ? [self::NOTHING_PRESENTED] : []), self::ASK_ABOUT_IT]);
+    }
 
     /** Proč jeho slova z `$saidAt` ({@see HisWordsInTurn::heard()}) na kartu `$card` zapsat nejde, nebo `null`. */
     public function refusal(ToolRun $run, Proposal $card, CarbonImmutable $saidAt): ?string
@@ -89,15 +94,19 @@ final readonly class CardInReach
         if ($reply === null) {
             return null;
         }
-        $presented = array_values(array_unique([...$this->presentedBy($reply), ...$this->followingOn($saidAt)]));
+        $presented = $this->presented->by($reply);
         $beside = $this->waitingBeside($card, $saidAt, $userId, $presented, $reply);
         $isPresented = fn (Proposal $other): bool => in_array(strtolower($other->id), $presented, true);
         $cameAfter = fn (Proposal $other): bool => self::cameAfter($other, $reply);
+        $presentedWaits = array_filter($beside, $isPresented) !== [];
 
         return match (true) {
             $isPresented($card) => array_filter($beside, fn (Proposal $other): bool => ! $isPresented($other) && $cameAfter($other)) === [] ? null : self::NOT_ALONE,
-            $cameAfter($card) => array_filter($beside, $isPresented) === [] ? null : self::NOT_ALONE,
-            default => $presented === [] ? self::NOT_ASKED."\n\n".self::ANSWERS_LAST_REPLY : self::NOT_ASKED,
+            ! $cameAfter($card) => self::notAsked(! $presentedWaits),
+            $presentedWaits => self::NOT_ALONE,
+            // Otázka nástrojem, která o žádné kartě není: jeho slova můžou patřit k ní.
+            QuestionCards::stored($reply->body) === [] => self::AFTER_QUESTION,
+            default => null,
         };
     }
 
@@ -108,52 +117,6 @@ final readonly class CardInReach
     private static function cameAfter(Proposal $card, ConversationEntry $reply): bool
     {
         return $card->created_at !== null && $card->created_at->greaterThan($reply->created_at);
-    }
-
-    /**
-     * Karty, které mu předložil tah, jenž napsal odpověď `$reply` (malými písmeny); odpověď bez tahu (zpráva od systému)
-     * nepředkládá nic. Odmítnutí nad kartou se počítá, jen když je posledním výsledkem nástroje v tahu.
-     *
-     * @return list<string>
-     */
-    private function presentedBy(ConversationEntry $reply): array
-    {
-        if ($reply->turn_id === null) {
-            return [];
-        }
-        $results = TurnStepRecord::query()->where('turn_id', $reply->turn_id)->where('kind', TurnStepKind::ToolResult)->orderBy('seq')->get();
-        $last = $results->last();
-        $ids = [];
-        foreach ($results as $step) {
-            if (! $step->is_error || $step === $last) {
-                $ids = [...$ids, ...array_map(strtolower(...), $step->presented_proposal_ids ?? [])];
-            }
-        }
-        foreach (Proposal::query()->where('turn_id', $reply->turn_id)->get() as $raised) {
-            $ids[] = strtolower($raised->id);
-        }
-
-        return array_values(array_unique($ids));
-    }
-
-    /**
-     * Karty, které navázaly na kartu, kterou řemeslník už vyřídil: mají s ní společný původní tah (`proposals.turn_id`,
-     * karta z provedení příkazu ho dědí) a vznikly až po tom, co naposledy něco napsal. Vzniknou dřív, než mu Bára
-     * o výsledku řekne („Zrušeno. Mám mu to napsat?“), takže by jinak na řadě nebyly; jakmile napíše cokoli dalšího,
-     * navazující být přestanou. Porovnávají se jen časy z hodin aplikace (`created_at` karty a jeho záznamu):
-     * `answered_at` je z hodin databáze. `created_at` karty má jen celé sekundy, proto se jeho záznam bere od začátku
-     * své sekundy. Karta bez původního tahu nic nenavazuje.
-     *
-     * @return list<string>
-     */
-    private function followingOn(CarbonImmutable $saidAt): array
-    {
-        $since = $this->asked->lastOwnBefore($saidAt)?->created_at->startOfSecond();
-        $settled = Proposal::query()->whereNotNull('turn_id')->where('status', ProposalStatus::Answered)->pluck('turn_id')->unique()->all();
-        $next = Proposal::query()->whereIn('turn_id', $settled)->whereIn('status', ProposalStatus::open())
-            ->when($since !== null, fn (Builder $query) => $query->where('created_at', '>=', $since?->format('Y-m-d H:i:s.uP')))->get();
-
-        return array_values(array_map(fn (Proposal $card): string => strtolower($card->id), $next->all()));
     }
 
     /**

@@ -217,6 +217,8 @@ it('zákaz od řemeslníka u zrušení: nejdřív jen schválení zrušení bez 
         ->and($notice->payload['command']['input']['content'])->toBe(EndedTimeNoticeReply::NAME)
         ->and($notice->payload['text'])->toContain('je zrušený')
         ->and($notice->turn_id)->toBe($cards[0]->turn_id)
+        // Karta ví, ze které vznikla: podle toho je po zrušení v rozhovoru na řadě (#2336).
+        ->and($notice->follows_id)->toBe($cards[0]->id)
         ->and($notice->outcome)->toBeNull()
         ->and(TradesmanTurns::outcomeAnswer($this->scene))->toContain(CancelWithoutMessageCommand::NOTE)
         ->and(bansCardsAndSent($this))->toBe([2, 0]);
@@ -245,7 +247,7 @@ it('„ano, napiš mu“: odejde právě ta jedna Bářina zpráva a další wri
         ->and(Outbound::outgoing($this->scene->company, $notice->subject_id))->toHaveCount(1);
 })->with('tradesman bans');
 
-it('otázka na zprávu navazuje jen na jeho právě danou odpověď: po další jeho větě o něčem jiném ji „Ano.“ nezapíše (#2336)', function () {
+it('otázka na zprávu je na řadě jen hned po zrušení: po další jeho větě a odpovědi Báry o něčem jiném ji „Ano.“ nezapíše (#2336)', function () {
     $notice = bansCancelled($this, fn ($test) => Outbound::silent($test->scene->company, $test->scene->customerId));
     $this->travel(1)->minutes();
     TradesmanTurns::ask($this->scene, 'Kolik mám zítra zakázek?', [Reply::withText('Dvě.')]);

@@ -36,13 +36,6 @@ final readonly class AnsweredQuestion
             ->where('created_at', '<', $before->format('Y-m-d H:i:s.uP'))->orderByDesc('seq')->first();
     }
 
-    /** Poslední záznam, který do rozhovoru uživatele z kontextu napsal on sám, zapsaný před `$before`; `null`, když žádný není. */
-    public function lastOwnBefore(CarbonImmutable $before): ?ConversationEntry
-    {
-        return ConversationEntry::query()->where('user_id', UserContext::active())->whereIn('kind', $this->kinds->writtenBy(EntryAuthor::Tradesman))
-            ->where('created_at', '<', $before->format('Y-m-d H:i:s.uP'))->orderByDesc('seq')->first();
-    }
-
     /**
      * Otázka, na kterou odpovídá jeho záznam `$entry`; `$card` je jeho odpověď na kartu z {@see CardAnswers::answers()},
      * když nějaká je. `null`, když na nic neodpovídá (záznam není jeho zpráva, nebo před ní žádná zpráva Báry není).

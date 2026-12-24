@@ -100,8 +100,7 @@ final readonly class AskForDecisionTool implements TradesmanQuestionTool
         if (! $this->modes->of($run->turn->mode) instanceof AsksInAnswer) {
             return $this->question->ask($call, $run, self::ASKED);
         }
-        $cards = $this->cards->waiting($call, $run);
-
-        return $cards === null ? ToolOutcome::error(self::NOT_WAITING)->inAnswer() : $this->inAnswer->ask($call, $run)->presenting(...$cards);
+        // Na co se otázka ptá, se z kroku nečte: nese to záznam odpovědi, se kterou otázka doopravdy odešla ({@see QuestionInAnswer::of()}).
+        return $this->cards->waiting($call, $run) === null ? ToolOutcome::error(self::NOT_WAITING)->inAnswer() : $this->inAnswer->ask($call, $run);
     }
 }

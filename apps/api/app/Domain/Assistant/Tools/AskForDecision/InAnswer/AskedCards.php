@@ -10,8 +10,8 @@ use App\Domain\Proposals\Subjects\ProposalSubjects;
 
 /**
  * Čekající karty, na které se Bára otázkou v odpovědi ptá (`proposal_ids` u `ask_for_decision`, ADR 0049 dodatek): id od
- * modelu se ověří stejně jako u odpovědi větou (karta firmy tahu, řemeslník ji vidí a čeká). Otázka je tím fakt deníku
- * tahu, ne jen text: `CardInReach` podle ní pozná, že mu Bára kartu předložila.
+ * modelu se ověří stejně jako u odpovědi větou (karta firmy tahu, řemeslník ji vidí a čeká). Otázka je tím fakt, ne jen
+ * text: když s odpovědí odejde, nese ji záznam odpovědi (`QuestionCards`) a `CardInReach` podle ní pozná, že mu Bára kartu předložila.
  */
 final readonly class AskedCards
 {

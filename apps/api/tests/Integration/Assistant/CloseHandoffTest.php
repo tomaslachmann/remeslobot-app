@@ -133,8 +133,12 @@ function expectNotClosable(Appointments $scene, string $id, string $said = 'Mů�
 {
     $model = TradesmanTurns::ask($scene, $said, [closeHandoffCall($id, $said), Reply::withText('Dobře.')]);
 
+    $presented = CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turn_steps')->where('kind', 'tool_result')->where('tool_name', CloseHandoffTool::NAME)->orderByDesc('created_at')->value('presented_proposal_ids'));
+
     expect(closeResults($model))->toBe([[CloseHandoffTool::NOT_CLOSABLE, true]])
-        ->and(readProposal($scene->company, $id)->status)->toBe(ProposalStatus::Pending);
+        ->and(readProposal($scene->company, $id)->status)->toBe(ProposalStatus::Pending)
+        // Krok nese kartu, se kterou tah jednal: jeho další věta na ni smí odpovědět (#2336).
+        ->and(json_decode((string) $presented, true))->toBe([$id]);
 }
 
 it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a dozví se, že to zákazníkovi předá', function () {

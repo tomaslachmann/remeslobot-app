@@ -44,6 +44,9 @@ final class Document extends Model
 {
     use BelongsToCompany, HasUuids;
 
+    /** Druh záznamu šuplíku, pod kterým jde vystavená faktura číst; adresa je `invoices/{id}`. */
+    public const string INVOICE_RECORD_KIND = 'invoices';
+
     /** Rozpracovaný doklad bez čísla (CONTEXT: Koncept). */
     public const string DRAFT = 'draft';
 

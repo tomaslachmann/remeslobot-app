@@ -2,8 +2,8 @@
 
 namespace App\Domain\Assistant\ToolMemory;
 
-use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Actions\Rejection;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\WritesOnOtherAggregate;

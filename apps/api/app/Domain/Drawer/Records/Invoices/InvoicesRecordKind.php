@@ -48,7 +48,7 @@ use LogicException;
  */
 final readonly class InvoicesRecordKind implements OwnerOnly, RecordKind
 {
-    public const string NAME = 'invoices';
+    public const string NAME = Document::INVOICE_RECORD_KIND;
 
     public const string AMOUNT_DUE = 'amount_due';
 

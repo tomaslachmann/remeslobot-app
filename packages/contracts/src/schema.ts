@@ -1644,7 +1644,8 @@ export interface paths {
          * PDF dokumentu (#2286): uložený soubor poslední verze
          * @description Čte ho uživatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.pdf`.
          *     PDF se připravuje na pozadí po založení a po každé úpravě. Než je hotové, vrací 404 stejně jako zahozený dokument
-         *     nebo dokument, který ve firmě není.
+         *     nebo dokument, který ve firmě není. Když se PDF poslední verze nepodařilo vytvořit ani po všech pokusech, je to
+         *     odmítnutí `paper_pdf_failed` s větou pro řemeslníka.
          */
         get: operations["companies.papers.pdf"];
         put?: never;

@@ -15,11 +15,9 @@ use App\Domain\Papers\Files\Retention\PaperPdfRetention;
 use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
-use App\Domain\People\PersonMerge;
+use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\Subjects\Job\JobSubject;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
-use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Proposals\JobOrRoomNotice;
 use App\Domain\Rooms\RoomCustomer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -109,14 +107,8 @@ final class RenderPaperPdf implements PdfRenderTarget, ShouldQueue
             return null;
         }
         $roomId = $paper->job_id === null && $paper->person_id !== null ? RoomCustomer::roomIdOfPerson(PersonMerge::currentId($paper->person_id)) : null;
-        $subject = match (true) {
-            $paper->job_id !== null => [JobSubject::NAME, $paper->job_id],
-            $roomId !== null => [RoomSubject::NAME, $roomId],
-            default => null,
-        };
 
-        return $subject === null ? null
-            : new RaiseProposal(NoticeType::NAME, $subject[0], $subject[1], ['text' => self::NOTICE], "paper-pdf-failed:{$this->paperId}:{$this->number}");
+        return JobOrRoomNotice::proposal($paper->job_id, $roomId, self::NOTICE, "paper-pdf-failed:{$this->paperId}:{$this->number}");
     }
 
     public function failureLog(): array

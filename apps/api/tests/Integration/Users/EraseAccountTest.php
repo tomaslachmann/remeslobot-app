@@ -233,6 +233,18 @@ it('po výmazu odejde na adresu účtu jeden poslední e-mail a adresa nikde nez
         ->and($this->owner->table('account_erasure_follow_ups')->count())->toBe(0);
 });
 
+it('bez zapnutého odesílání e-mailů výmaz projde a provoz dostane varování bez adresy', function () {
+    app()->instance(EmailDriver::class, Mockery::mock(EmailDriver::class, ['delivers' => false]));
+    app()->forgetInstance(ErasureFollowUps::class);
+    ($this->requested)($this->userId);
+    Log::spy();
+
+    $this->artisan('accounts:erase')->assertSuccessful();
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context = []) => str_contains($message, 'není zapnuté') && $context === []);
+    expect($this->owner->table('account_erasure_follow_ups')->count())->toBe(0);
+});
+
 it('e-mail, který neodešel, výmaz nezdrží a zkusí se za hodinu', function (DispatchResult $result) {
     $address = (string) $this->owner->table('user_emails')->where('user_id', $this->userId)->value('email');
     ($this->requested)($this->userId);

@@ -128,6 +128,8 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'invoice_facts']);
     $this->travelTo(now()->addMinutes(6));
     Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'accountant_pack']);
+    $this->travelTo(now()->addMinutes(7));
+    Rules::agree($this->firm, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask', 'area' => 'papers']);
 
     $agreements = drawerAgreements($this)->assertOk();
 
@@ -180,13 +182,13 @@ it('„Čeká na tvoje ano“ nese jen čekající návrhy dohod; po odpovědi o
 it('dlaždice přihrádky nese počet platných dohod', function () {
     $tile = fn (): mixed => collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'agreements');
 
-    // Výchozí dohody registrace (#1791, #1930, #2023, #1446).
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 4]);
+    // Výchozí dohody registrace (#1791, #1930, #2023, #1446, #2288).
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 5]);
 
     Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.');
     Rules::agree($this->firm, 'never_initiate', 'person', People::create($this->firm, 'Jan Novák', '777123456'), 'Novákovi sama nepiš.', ['forbids' => true]);
 
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 6]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 7]);
 });
 
 it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte', function () {

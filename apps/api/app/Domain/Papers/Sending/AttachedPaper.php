@@ -5,13 +5,13 @@ namespace App\Domain\Papers\Sending;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Papers\Actions\ReleasePaper;
-use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
+use App\Domain\Papers\Papers;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Json\JsonObjects;
 
 /**
- * Dokument, který jde zákazníkovi s vlastním textem Báry (#2288): verze a odkaz do portálu, pod kterým si ji otevře.
- * Verze je tvrzení zprávy (`claims`), takže u ní zůstane i po odeslání a portál z ní ví, kterou verzi zákazník dostal.
+ * Dokument, který jde zákazníkovi se zprávou Báry (#2288). Verze je tvrzení zprávy (`claims`), takže u ní zůstane i po
+ * odeslání a portál z ní ví, kterou verzi zákazník dostal.
  */
 final readonly class AttachedPaper
 {
@@ -20,43 +20,47 @@ final readonly class AttachedPaper
 
     private const string CODE = 'invalid_payload';
 
-    public function __construct(public string $paperId, public string $versionId, public MessageLinkRef $link) {}
+    public function __construct(public string $paperId, public string $versionId) {}
 
-    /** @return array{claims: list<array{kind: string, paper_id: string, version_id: string}>, link: array{kind: string, ref: string}} části odpovědi na kartě */
+    /** @return array{claims: list<array{kind: string, paper_id: string, version_id: string}>} část odpovědi na kartě */
     public function reply(): array
     {
-        return [
-            'claims' => [['kind' => self::CLAIM, 'paper_id' => $this->paperId, 'version_id' => $this->versionId]],
-            'link' => ['kind' => $this->link->kind, 'ref' => $this->link->ref],
-        ];
+        return ['claims' => [['kind' => self::CLAIM, 'paper_id' => $this->paperId, 'version_id' => $this->versionId]]];
     }
 
     /**
-     * Dokument odpovědi `$reply`; `null`, když jde o samotný text.
+     * Ověří tvrzení odpovědi `$reply` při vzniku karty: žádné, nebo právě jeden dokument.
      *
      * @param  array<string, mixed>  $reply
      *
      * @throws Rejection
      */
-    public static function in(array $reply): ?self
+    public static function validate(array $reply): void
     {
-        if (! array_key_exists('claims', $reply) && ! array_key_exists('link', $reply)) {
-            return null;
+        if (! array_key_exists('claims', $reply)) {
+            return;
         }
-        $claims = JsonObjects::listed($reply['claims'] ?? null);
+        $claims = JsonObjects::listed($reply['claims']);
         if (count($claims) !== 1) {
             throw new Rejection(self::CODE, 'Vlastní text nese nejvýš jeden dokument.');
         }
         PayloadFields::only($claims[0], ['kind', 'paper_id', 'version_id'], [], self::CODE);
         PayloadFields::oneOf($claims[0], 'kind', [self::CLAIM], self::CODE);
-        $link = PayloadFields::object($reply, 'link', self::CODE);
-        PayloadFields::only($link, ['kind', 'ref'], [], self::CODE);
+        PayloadFields::id($claims[0], 'paper_id', self::CODE);
+        PayloadFields::id($claims[0], 'version_id', self::CODE);
+    }
 
-        return new self(
-            (string) PayloadFields::id($claims[0], 'paper_id', self::CODE),
-            (string) PayloadFields::id($claims[0], 'version_id', self::CODE),
-            new MessageLinkRef(PayloadFields::text($link, 'kind', self::CODE), PayloadFields::text($link, 'ref', self::CODE)),
-        );
+    /**
+     * Dokument ověřené odpovědi `$reply`; `null`, když jde o samotný text.
+     *
+     * @param  array<string, mixed>  $reply
+     */
+    public static function in(array $reply): ?self
+    {
+        $claim = array_find(JsonObjects::listed($reply['claims'] ?? null), fn (array $claim): bool => ($claim['kind'] ?? null) === self::CLAIM);
+        [$paper, $version] = [$claim['paper_id'] ?? null, $claim['version_id'] ?? null];
+
+        return is_string($paper) && is_string($version) ? new self($paper, $version) : null;
     }
 
     /** Proč dokument do místnosti `$roomId` už poslat nejde ({@see ReleasePaper::refusal()}, nebo patří jinému zákazníkovi); jinak `null`. */
@@ -74,5 +78,11 @@ final readonly class AttachedPaper
     public function release(): ReleasePaper
     {
         return new ReleasePaper($this->paperId, $this->versionId);
+    }
+
+    /** Zakázka dokumentu; `null` u dokumentu bez zakázky. Volá se po {@see self::release()}, dokument tedy je. */
+    public function jobId(): ?string
+    {
+        return Papers::kept()->find($this->paperId)?->job_id;
     }
 }

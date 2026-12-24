@@ -2,8 +2,11 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText;
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
+use App\Domain\CustomerPortal\Messages\PortalMessageLink;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
@@ -13,6 +16,7 @@ use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
+use App\Domain\Rooms\RoomCustomer;
 
 /**
  * Vlastní text Báry ke schválení (`write_customer`, když dohoda říká „zeptej se“, z rozhovoru s řemeslníkem #2072 i ze zamyšlení #1281): `text` je
@@ -45,19 +49,15 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
 
     public function validate(array $reply, ?string $replyTo): void
     {
-        PayloadFields::only($reply, ['text'], ['topic', 'claims', 'link'], 'invalid_payload');
+        PayloadFields::only($reply, ['text'], ['topic', 'claims'], 'invalid_payload');
         PayloadFields::text($reply, 'text', 'invalid_payload');
         if (array_key_exists('topic', $reply)) {
             PayloadFields::text($reply, 'topic', 'invalid_payload');
         }
-        AttachedPaper::in($reply);
+        AttachedPaper::validate($reply);
     }
 
-    /**
-     * Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru.
-     *
-     * @throws Rejection
-     */
+    /** Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru. */
     public function refusal(ApprovedCommand $command, array $reply, ?string $replyTo): ?string
     {
         $topic = is_string($reply['topic'] ?? null) ? $reply['topic'] : null;
@@ -71,16 +71,25 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
         )->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
     }
 
-    /**
-     * Dohoda smí pustit jen text s dokumentem; samotný text ke schválení čeká vždy na řemeslníka.
-     *
-     * @throws Rejection
-     */
+    /** Dohoda smí pustit jen text s dokumentem; samotný text ke schválení čeká vždy na řemeslníka. */
     public function grantedActions(array $reply): array
     {
         $paper = AttachedPaper::in($reply);
 
         return $paper === null ? [] : [$paper->release()];
+    }
+
+    /** S dokumentem nese zpráva odkaz do portálu; vydá se až tady, po souhlasu, a za řemeslníka, který ho dal. */
+    public function released(ApprovedCommand $command, array $reply): array
+    {
+        $paper = AttachedPaper::in($reply);
+        if ($paper === null) {
+            return $reply;
+        }
+        $customer = RoomCustomer::of($command->subject->id) ?? throw new Rejection('no_customer', 'Místnost nemá zákazníka, tak dokument neodešel.');
+        $link = app(PortalLinks::class)->issueLinked(Actor::onBehalfOfTradesman($command->companyId, $command->approvedBy), $paper->jobId(), $customer, "{$command->idempotencyKey}:paper-link");
+
+        return [...$reply, 'link' => ['kind' => PortalMessageLink::NAME, 'ref' => $link]];
     }
 
     /** Vlastní text jde pod klíčem příkazu, platí stále a zahajuje ho Bára: pravidla zákazníka ho drží až do odeslání. */
@@ -92,8 +101,6 @@ final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
     /**
      * S dohodou o zprávách by Bára vlastní text poslala bez karty, ledaže se má ptát v jeho tématu (#488). Šablony ji nemají:
      * dohoda je nepouští (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“).
-     *
-     * @throws Rejection
      */
     public function offeredAutonomy(array $input): array
     {

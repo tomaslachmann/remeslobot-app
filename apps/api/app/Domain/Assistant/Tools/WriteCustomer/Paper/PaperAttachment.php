@@ -2,24 +2,20 @@
 
 namespace App\Domain\Assistant\Tools\WriteCustomer\Paper;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Tools\ToolOutcome;
-use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
-use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
 use App\Domain\Papers\PaperVersion;
 use App\Domain\Papers\Pdf\PaperRenders;
 use App\Domain\Papers\Sending\AttachedPaper;
-use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 
 /**
  * Dokument, který Bára posílá zákazníkovi se svou zprávou (`paper_id` nástroje `write_customer`, #2288): poslední verze
- * dokumentu příjemce a odkaz do portálu, který kód přidá pod její text. Zákazník dostane verzi, kterou řemeslník viděl
+ * dokumentu příjemce a pod jejím textem místo na odkaz do portálu, který se vydá až po souhlasu. Zákazník dostane verzi, kterou řemeslník viděl
  * na kartě; po úpravě dokumentu se karta neprovede ({@see AttachedPaper::refusal()}).
  */
 final readonly class PaperAttachment
@@ -37,12 +33,10 @@ final readonly class PaperAttachment
 
     public const string NO_PDF = 'Nic neodešlo: PDF dokumentu se nepodařilo vytvořit. Řekni to řemeslníkovi; když chce, zkus ho vytvořit znovu přes draft_paper jen s paper_id.';
 
-    public const string NO_LINK = 'Nic neodešlo: odkaz na dokument se nepodařilo připravit. Řekni to řemeslníkovi.';
-
     /** Podklad kontroly: že zpráva dokument posílá, je doložené; co v něm stojí, si Bára napsala sama a nic nedokládá. */
     private const string FACT = 'Tenhle dokument zákazník dostane s touhle zprávou jako odkaz pod textem. Že ho zpráva posílá, je doložené; co v něm stojí, doložené není.';
 
-    private function __construct(private Paper $paper, private PaperVersion $version, private string $customerId, private bool $ready) {}
+    private function __construct(private Paper $paper, private PaperVersion $version, private bool $ready) {}
 
     /** Dokument z volání pro příjemce `$personId`; `null` bez dokumentu, jinak proč ho poslat nejde. Čte ve firmě tahu. */
     public static function of(ToolCall $call, CustomerWriting $writing, ?string $personId): self|ToolOutcome|null
@@ -67,7 +61,7 @@ final readonly class PaperAttachment
 
         return ! $ready && PaperRenders::failed($paper->id, $version->number, PaperRenders::PDF)
             ? ToolOutcome::error(self::NO_PDF)
-            : new self($paper, $version, $customer->id, $ready);
+            : new self($paper, $version, $ready);
     }
 
     public function title(): string
@@ -93,15 +87,8 @@ final readonly class PaperAttachment
         return str_contains($text, PortalMessageLink::PLACEHOLDER) ? $text : rtrim($text)."\n\n".PortalMessageLink::PLACEHOLDER;
     }
 
-    /**
-     * Dokument s vydaným odkazem do portálu; obnovený tah dostane týž odkaz. Volá se ve firmě tahu.
-     *
-     * @throws Rejection odkaz nejde vydat
-     */
-    public function attached(ToolRun $run): AttachedPaper
+    public function attached(): AttachedPaper
     {
-        $link = app(PortalLinks::class)->issueLinked($run->actor(), $this->paper->job_id, $this->customerId, "{$run->idempotencyKey}:paper-link");
-
-        return new AttachedPaper($this->paper->id, $this->version->id, new MessageLinkRef(PortalMessageLink::NAME, $link));
+        return new AttachedPaper($this->paper->id, $this->version->id);
     }
 }

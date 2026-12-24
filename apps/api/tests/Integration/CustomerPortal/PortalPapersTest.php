@@ -13,7 +13,6 @@ use App\Domain\Papers\Pdf\RenderPaperPdf;
 use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\ApprovedReply;
-use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +28,7 @@ use Tests\Support\Files\MemoryObjectStore;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 
 /*
  * Odeslané dokumenty v portálu (tabulka chování #2288): zákazník vidí jen verzi, kterou mu odnesla zpráva. Render PDF je
@@ -50,6 +50,7 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     FileFixtures::bindRetention();
     WriteCustomerScene::bindOutbound();
+    Proposals::registerTestModules();
     Queue::fake();
     app()->instance(ObjectStore::class, new MemoryObjectStore);
     Outbound::at('2026-11-09 10:00');
@@ -70,10 +71,10 @@ beforeEach(function () {
     $this->link = fn (?string $job, ?string $person = null): string => app(PortalLinks::class)->issueLinked($this->scene->tradesman(), $job, $person ?? $this->customer, 'test:'.Str::uuid7());
     // Zpráva s poslední verzí dokumentu, jak ji po schválení předá příkaz karty.
     $this->queue = function (string $id, ?string $job = null): RoomMessage {
-        $attached = new AttachedPaper($id, ($this->version)($id), new MessageLinkRef(PortalMessageLink::NAME, ($this->link)($job)));
-        $reply = ['text' => 'Posílám dokument. '.PortalMessageLink::PLACEHOLDER, ...$attached->reply()];
+        $attached = new AttachedPaper($id, ($this->version)($id));
+        $reply = ['text' => 'Posílám dokument. '.PortalMessageLink::PLACEHOLDER, ...$attached->reply(), 'link' => ['kind' => PortalMessageLink::NAME, 'ref' => ($this->link)($job)]];
 
-        return Outbound::queued($this->company, Outbound::send($this->company, $this->room, new ApprovedReply((string) Str::uuid7(), $reply, $this->scene->workerId), InitiatedBy::Tradesman));
+        return Outbound::queued($this->company, Outbound::send($this->company, $this->room, new ApprovedReply(Proposals::approval($this->company, $this->room), $reply, $this->scene->workerId), InitiatedBy::Tradesman));
     };
     $this->leave = fn () => Outbound::dispatch(now('Europe/Prague')->addMinutes(5)->format('Y-m-d H:i'));
     $this->send = function (string $id, ?string $job = null): void {

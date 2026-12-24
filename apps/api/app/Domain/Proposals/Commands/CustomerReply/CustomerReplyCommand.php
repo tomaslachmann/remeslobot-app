@@ -164,16 +164,16 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         $turnId = Proposal::query()->find($command->proposalId)?->turn_id;
         $origin = $this->replyRoute->origin($input, $turnId) ?? InitiatedBy::Assistant;
         $delivery = $content->delivery($command, $input['reply']);
-        $refused = GrantedActions::refused($command);
-        if ($refused !== null) {
-            return $refused;
+        $reply = GrantedActions::released($command);
+        if ($reply instanceof Result) {
+            return $reply;
         }
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
 
         return $this->outbox->send(
             $actor,
             $command->subject->id,
-            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
+            new ApprovedReply($command->proposalId, $reply, $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
             $origin,
             $delivery['key'],
             $input['reply_to_input_id'],

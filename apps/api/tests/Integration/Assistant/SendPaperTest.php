@@ -14,7 +14,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\CustomerPortal\Messages\DerivedLinkTokens;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
-use App\Domain\Documents\Rendering\RenderFailed;
+use App\Domain\Documents\Pdf\RenderFailed;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Papers\Actions\CreatePaper;
@@ -149,13 +149,13 @@ it('bez dohody o dokumentech: karta s dokumentem, po schválení zpráva s odkaz
         ->and($reply['text'])->toBe(SEND_PAPER_TEXT."\n\n".PortalMessageLink::PLACEHOLDER)
         ->and($reply['claims'][0]['paper_id'])->toBe($paper)
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
-    $token = DerivedLinkTokens::current($reply['link']['ref']);
-    $this->get("/p/{$token}")->assertOk()->assertDontSee('Záruční list');
 
     expect(sendPaperApprove($this, $card)->outcome)->toBe(SettlementOutcome::Approved);
     Outbound::dispatch(now('Europe/Prague')->addMinutes(5)->format('Y-m-d H:i'));
 
-    expect(WriteCustomerScene::sent($this->scene))->toHaveCount(1);
+    [$sent] = WriteCustomerScene::sent($this->scene);
+    expect($sent->link_kind)->toBe(PortalMessageLink::NAME);
+    $token = DerivedLinkTokens::current((string) $sent->link_ref);
     $this->get("/p/{$token}")->assertOk()->assertSeeInOrder(['Dokumenty', 'Záruční list', 'Stáhnout PDF']);
     $this->get("/p/{$token}?pdf={$reply['claims'][0]['version_id']}")->assertOk()->assertHeader('Content-Type', 'application/pdf');
 })->with(['firma bez dohody' => [false], 'dohoda „zeptej se“' => [true]]);

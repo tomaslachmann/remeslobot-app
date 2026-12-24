@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\Tools\CustomerCard;
 
 use App\Domain\Actions\Actions;
-use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
@@ -111,7 +110,7 @@ final readonly class CustomerCard
      * psala naposledy, místo zákazníka místnosti, #788), jak platí ve chvíli vzniku karty; dnešní adresu nese `recipient` karty, ať
      * řemeslník rozezná stejná jména a pozná zákazníka bez jména (#1996, #478); stejně jako dřív karta znění z věty řemeslníka.
      *
-     * S dokumentem `$paper` (#2288) karta nese i jeho verzi a pod textem odkaz do portálu; s `$byAgreement`
+     * S dokumentem `$paper` (#2288) karta nese i jeho verzi a pod textem místo na odkaz do portálu; s `$byAgreement`
      * ji smí hned vyřídit dohoda o posílání dokumentů ({@see CardByAgreement}), jinak čeká na řemeslníka.
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
@@ -122,12 +121,7 @@ final readonly class CustomerCard
         $wish = app(ChannelWish::class);
         // Kontaktní osoba v místnosti zákazníka (#137): příjemce nese vstup, na který zpráva odpovídá, i po schválení.
         $replyTo = CompanyContext::run($companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $personId));
-        try {
-            $attached = $paper === null ? [] : CompanyContext::run($companyId, fn (): array => $paper->attached($run)->reply());
-        } catch (Rejection) {
-            return ToolOutcome::error(PaperAttachment::NO_LINK);
-        }
-        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...$attached], $replyTo, OwnTextReply::NAME, ChannelWish::of($call));
+        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($paper?->attached()->reply() ?? [])], $replyTo, OwnTextReply::NAME, ChannelWish::of($call));
         [$recipientId, $recipient] = CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
             $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $run->turn->id, partOfConversation: false);
             $recipientId = $route?->recipient()->personId ?? $personId;

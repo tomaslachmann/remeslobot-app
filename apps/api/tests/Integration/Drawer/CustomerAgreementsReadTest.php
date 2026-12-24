@@ -86,7 +86,7 @@ it('člověk s dohodou jen pro něj: `autonomy` ukazuje jeho úroveň s `only_fo
         ]);
 });
 
-it('nejhorší stav: všech pět oblastí jen pro člověka s dlouhým jménem, `only_for` bez kontaktu, do 620 znaků', function () {
+it('nejhorší stav: všech šest oblastí jen pro člověka s dlouhým jménem, `only_for` bez kontaktu, do 740 znaků', function () {
     $scene = Appointments::scene();
     $name = 'Ing. Mgr. Marie Josefa Nováková-Procházková';
     CompanyActions::run($scene->company, new RunStatement('update persons set display_name = ? where id = ?', [$name, $scene->customerId]));
@@ -97,8 +97,8 @@ it('nejhorší stav: všech pět oblastí jen pro člověka s dlouhým jménem, 
     $autonomy = customerRead($scene, "people/{$scene->customerId}")['autonomy'];
 
     expect(array_unique(array_column($autonomy, 'only_for')))->toBe([$name])
-        ->and($autonomy)->toHaveCount(5)
-        ->and(mb_strlen(json_encode($autonomy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)))->toBeLessThanOrEqual(620);
+        ->and($autonomy)->toHaveCount(6)
+        ->and(mb_strlen(json_encode($autonomy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)))->toBeLessThanOrEqual(740);
 });
 
 it('dohody role a skupiny o samostatnosti přebité dohodou člověka nejsou v `agreements`, úroveň je jen v `autonomy`', function () {

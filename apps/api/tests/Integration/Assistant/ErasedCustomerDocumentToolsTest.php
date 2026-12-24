@@ -259,7 +259,9 @@ it('rozdělaný koncept faktury ani položky přijaté nabídky zakázky vymazan
     expect($read())->toBe([['invoice_draft'], true]);
 
     ($this->erase)();
-    $input = ['invoice_id' => $draft, 'version' => null, 'job_id' => null, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => null, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null];
+    // Úprava se starou verzí by jinak vrátila položky konceptu a radu poslat ho znovu.
+    $lines = [['name' => 'Práce', 'quantity' => '2', 'unit' => 'hour', 'unit_price' => 650, 'price_list_item_id' => null, 'vat_code' => null]];
+    $input = ['invoice_id' => $draft, 'version' => 999, 'job_id' => null, 'name' => null, 'person_id' => null, 'quote_id' => null, 'without_job' => false, 'lines' => $lines, 'due_days' => null, 'payment_method' => null, 'bank_account_id' => null];
 
     expect($read())->toBe([[], false])
         ->and(($this->say)('Co je v té rozdělané faktuře?', [ProposeInvoiceTool::NAME, $input]))->toBe([[InvoiceJob::ERASED, true]])

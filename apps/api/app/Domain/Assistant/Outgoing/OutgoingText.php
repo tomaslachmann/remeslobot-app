@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Outgoing;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Tools\AttemptFailure;
@@ -101,7 +102,7 @@ final readonly class OutgoingText
 
     /**
      * Návrh nad stropem brány je nález bez kontroly. Jinak kontrola, když ji kanál pro návrh chce; slova nálezu dává
-     * kanál ({@see OutgoingChannel::finding()}).
+     * kanál ({@see OutgoingChannel::finding()}). Na co se kanál ptá navíc ({@see AsksCheck}), odpoví totéž volání.
      */
     private function checked(OutgoingChannel $channel, AssistantTurn $turn, Draft $draft): Verdict
     {
@@ -109,12 +110,14 @@ final readonly class OutgoingText
             // Bez návrhu: text nad stropem brány má zástupná místa nedoplněná a do zálohy kanálu nesmí.
             return $this->failed($channel, $turn, AttemptFailure::Finding, new Malformed(self::rewrite($channel->unsent()), "{$channel->unsent()}."));
         }
-        $findings = $channel->checks($turn, $draft) ? $this->check->findings($turn->companyId, $channel->checkKind(), $channel->evidence($turn, $draft)) : [];
-        if ($findings === []) {
+        if (! $channel->checks($turn, $draft)) {
             return Verdict::pass($draft);
         }
+        $verdict = $this->check->verdict($turn->companyId, $channel->checkKind(), $channel->evidence($turn, $draft), $channel instanceof AsksCheck ? $channel->questions() : []);
 
-        return $this->failed($channel, $turn, AttemptFailure::Finding, $channel->finding(implode('; ', $findings)), $draft);
+        return $verdict->findings === []
+            ? Verdict::pass($draft, $verdict->answers)
+            : $this->failed($channel, $turn, AttemptFailure::Finding, $channel->finding(implode('; ', $verdict->findings)), $draft, $verdict);
     }
 
     /**
@@ -137,9 +140,9 @@ final readonly class OutgoingText
     /**
      * Neúspěch druhu `$failure`: dokud pokus zbývá, dostane Bára výtku `$failed->retry` (i s tím, jestli vrací jen
      * jmenovaná tvrzení). S posledním dostane větu o vyčerpaných pokusech a `$failed->reason`, bez výzvy, kterou by už
-     * nikdo neplnil. Krok tahu uloží druh.
+     * nikdo neplnil; záloha kanálu k návrhu `$draft` jde do verdiktu i s tím, co kontrola našla (`$found`). Krok tahu uloží druh.
      */
-    private function failed(OutgoingChannel $channel, AssistantTurn $turn, AttemptFailure $failure, Malformed $failed, ?Draft $draft = null): Verdict
+    private function failed(OutgoingChannel $channel, AssistantTurn $turn, AttemptFailure $failure, Malformed $failed, ?Draft $draft = null, ?CheckVerdict $found = null): Verdict
     {
         $limits = $channel->limits();
         if ($channel->tally()->count($turn, $failure) + 1 < $limits->of($failure)) {
@@ -147,7 +150,7 @@ final readonly class OutgoingText
         }
         $fallback = $draft === null ? null : $channel->fallback($turn, $draft);
 
-        return Verdict::spent($this->ending($limits, trim("{$limits->spent} {$failed->reason}"))->failedAs($failure), $fallback);
+        return Verdict::spent($this->ending($limits, trim("{$limits->spent} {$failed->reason}"))->failedAs($failure), $fallback, $found);
     }
 
     /** Došly pokusy na nálezy, nebo formální? */

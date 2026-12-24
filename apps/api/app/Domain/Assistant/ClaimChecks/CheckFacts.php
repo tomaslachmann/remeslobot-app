@@ -67,9 +67,10 @@ final readonly class CheckFacts
      * Co v tomto tahu vrátily nástroje (#1717): volání, která skončila bez chyby, se vstupem a výsledkem tak, jak ho
      * model dostal ({@see TurnRestore::succeeded()}), i zápisové a návrhové (text karty s částkou, kterou spočítal kód).
      * Kód výsledek nečte, jen ho předá; co nástroje vrátily v dřívějších tazích, dává zvlášť {@see earlierResults()}.
-     * Nástroje s vlastním zněním Báry ({@see OwnWording}: otázky řemeslníkovi, zápis do Zápisníku, text dokumentu a protokolu, zápis paměti a poptávky) tu
-     * nejsou: znění napsala sama a nic nedokládá (review #1892 S2: nepodložená částka v otázce by jinak stála doslova
-     * v podkladech; review #2352 kolo 2 S2: totéž u textu, který si sama uložila).
+     * Nástroje s vlastním zněním Báry ({@see OwnWording}: otázky řemeslníkovi, vlastní zpráva zákazníkovi, zápis do
+     * Zápisníku, text dokumentu a protokolu, zápis paměti a poptávky) tu nejsou: znění napsala sama a nic nedokládá
+     * (review #1892 S2: nepodložená částka v otázce by jinak stála doslova v podkladech; review #2352 kolo 2 S2: totéž
+     * u textu, který si sama uložila).
      *
      * @return list<array{tool: string, input: array<string, mixed>, result: string}>
      */

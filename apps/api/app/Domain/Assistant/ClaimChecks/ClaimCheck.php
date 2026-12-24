@@ -48,8 +48,8 @@ final readonly class ClaimCheck
     public const string TRADESMAN_WORDS = 'tradesman_words';
 
     /**
-     * Podklad kontroly: co řemeslník Báře v tomhle tahu sám napsal a ona to zákazníkovi předává zprávou z rozhovoru
-     * s ním (`write_customer`, #1997). Dodává ho kód jen z jeho zpráv tohoto tahu, na které volání odkázalo (`TradesmanSaid`);
+     * Podklad kontroly: co řemeslník Báře sám napsal v rozhovoru, ze kterého zákazníkovi píše (`write_customer`, #1997,
+     * nástroje termínů). Dodává ho kód z okna rozhovoru, které dostal tah (`TradesmanSaid`, #2064 D2);
      * model ho neposílá a není to druh tvrzení.
      */
     public const string TRADESMAN_SAID = 'tradesman_said';
@@ -105,16 +105,21 @@ final readonly class ClaimCheck
      */
     public const string SAVED_IN_TURN = 'saved_in_turn';
 
+    /** Přípona pole s důvodem odpovědi na otázku volajícího ({@see self::asked()}). */
+    public const string REASON_SUFFIX = '_reason';
+
+    /** Popis pole s důvodem; `%s` je jméno otázky. TODO(#746): nový text pro model bez evalu. */
+    public const string ANSWER_REASON = 'Krátce, z čeho v podkladech plyne odpověď na %s; napiš to dřív, než ji dáš.';
+
     /** Nález, který model nevypsal (výstup mimo schéma): text dál nesmí. */
     private const string UNSPECIFIED = 'nález bez upřesnění';
 
     public function __construct(private Model $model, private CheckKinds $kinds, private TurnModes $modes) {}
 
     /**
-     * Co v textu nemá oporu; prázdné = text smí dál.
+     * Co v textu nemá oporu; prázdné = text smí dál. {@see verdict()} bez otázek navíc.
      *
-     * @param  string  $kind  jméno druhu kontroly z registru ({@see CheckKinds})
-     * @param  array<string, mixed>  $subject  co kontrola posuzuje, ve tvaru, o kterém mluví instrukce druhu
+     * @param  array<string, mixed>  $subject
      * @return list<string>
      *
      * @throws ModelFailed když volání selže
@@ -122,26 +127,47 @@ final readonly class ClaimCheck
      */
     public function findings(string $companyId, string $kind, array $subject): array
     {
-        $prompt = $this->prompt($this->kinds->get($kind), $subject);
+        return $this->verdict($companyId, $kind, $subject)->findings;
+    }
+
+    /**
+     * Nálezy a k nim odpovědi na otázky `$questions` z téhož volání ({@see CheckVerdict}). Otázka je pole ano/ne ve schématu
+     * odpovědi za posouzenými místy; bez otázek je volání stejné jako dřív. Co kontrola neřekla jako `true`, je `false`.
+     *
+     * @param  string  $kind  jméno druhu kontroly z registru ({@see CheckKinds})
+     * @param  array<string, mixed>  $subject  co kontrola posuzuje, ve tvaru, o kterém mluví instrukce druhu
+     * @param  array<string, string>  $questions  jméno pole a popis, kdy je odpověď `true`
+     *
+     * @throws ModelFailed když volání selže
+     * @throws OffSchemaReply když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
+     */
+    public function verdict(string $companyId, string $kind, array $subject, array $questions = []): CheckVerdict
+    {
+        $prompt = $this->prompt($this->kinds->get($kind), $subject, $questions);
         $answer = CompanyContext::actingFor($companyId, fn (): Reply => $this->model->reply($prompt));
 
         if ($answer->stopReason !== StopReason::EndTurn) {
             throw new OffSchemaReply("Kontrola tvrzení neodpověděla podle schématu (stop_reason {$answer->stopReason->value}).");
         }
 
-        return self::parsed($answer->outputObject());
+        $output = $answer->outputObject();
+
+        $found = self::found($output);
+
+        return new CheckVerdict(array_map(self::finding(...), $found), self::answers($output, array_keys($questions)), array_values(array_filter(array_map(self::quote(...), $found), fn (string $quote) => $quote !== '')));
     }
 
     /**
      * @param  array<string, mixed>  $subject
+     * @param  array<string, string>  $questions
      */
-    private function prompt(CheckKind $kind, array $subject): Prompt
+    private function prompt(CheckKind $kind, array $subject, array $questions): Prompt
     {
         return new Prompt(
             system: '',
             messages: [Message::user($kind->heading()."\n".json_encode($subject, StrictSchema::JSON_FLAGS))],
             purpose: $kind->name(),
-            outputSchema: new OutputSchema('claim_check', json_encode(self::verdict(), StrictSchema::JSON_FLAGS)),
+            outputSchema: new OutputSchema('claim_check', json_encode(self::schema($questions), StrictSchema::JSON_FLAGS)),
             // Levná třída nastavení: kontrola jen hledá tvrzení bez opory, přemýšlení nepotřebuje.
             effort: $this->modes->sideCallEffort(),
             thinking: $this->modes->sideCallThinking(),
@@ -152,11 +178,13 @@ final readonly class ClaimCheck
 
     /**
      * Schéma verdiktu: posouzená místa, každé s citací, důvodem a rozhodnutím, jestli je to nález. Rozhodnutí
-     * je až za důvodem: skutečný model do seznamu psal i místa, o kterých sám napsal, že nález nejsou.
+     * je až za důvodem: skutečný model do seznamu psal i místa, o kterých sám napsal, že nález nejsou. Za nimi otázky
+     * volajícího, každá také s důvodem před odpovědí ({@see self::asked()}).
      *
+     * @param  array<string, string>  $questions
      * @return array<string, mixed>
      */
-    private static function verdict(): array
+    private static function schema(array $questions): array
     {
         return StrictSchema::object([
             'checked' => [
@@ -168,30 +196,70 @@ final readonly class ClaimCheck
                     'is_finding' => ['type' => 'boolean', 'description' => 'true = oporu nemá a text kvůli tomu nesmí dál; false = z důvodu plyne, že oporu má nebo ji nepotřebuje.'],
                 ]),
             ],
+            ...self::asked($questions),
         ]);
     }
 
     /**
-     * Nálezy jako věty pro model, který text napsal: posouzená místa s `is_finding = true`. Odpověď bez seznamu
-     * posouzených míst text nepustí a místo bez rozhodnutí nebo mimo tvar je nález (fail-closed).
+     * Pole otázek volajícího: před každou odpovědí ano/ne její důvod, stejně jako u posouzených míst. Odpověď bez důvodu
+     * skutečný model nad týmž vstupem střídal (živá zkouška #2311: „Ano.“ na otázku Báry 9× z 25 ano), ač v důvodech
+     * míst souhlas řemeslníka sám popsal. Důvod kód nečte.
      *
-     * @param  array<string, mixed>  $answer
-     * @return list<string>
+     * @param  array<string, string>  $questions
+     * @return array<string, array<string, string>>
      */
-    private static function parsed(array $answer): array
+    private static function asked(array $questions): array
     {
-        $checked = $answer['checked'] ?? null;
-        if (! is_array($checked)) {
-            return [self::UNSPECIFIED];
+        $fields = [];
+        foreach ($questions as $name => $description) {
+            $fields[$name.self::REASON_SUFFIX] = ['type' => 'string', 'description' => sprintf(self::ANSWER_REASON, $name)];
+            $fields[$name] = ['type' => 'boolean', 'description' => $description];
         }
-        $findings = array_filter($checked, fn (mixed $place) => ! is_array($place) || ($place['is_finding'] ?? true) !== false);
 
-        return array_values(array_map(self::finding(...), $findings));
+        return $fields;
     }
 
+    /**
+     * Místa s nálezem: posouzená místa s `is_finding = true`. Odpověď bez seznamu posouzených míst text nepustí a místo
+     * bez rozhodnutí nebo mimo tvar je nález (fail-closed).
+     *
+     * @param  array<string, mixed>  $answer
+     * @return list<mixed>
+     */
+    private static function found(array $answer): array
+    {
+        $checked = $answer['checked'] ?? null;
+
+        return is_array($checked) ? array_values(array_filter($checked, fn (mixed $place) => ! is_array($place) || ($place['is_finding'] ?? true) !== false)) : [null];
+    }
+
+    /**
+     * Odpovědi na otázky volajícího; cokoli jiného než `true` je `false`.
+     *
+     * @param  array<string, mixed>  $output
+     * @param  list<string>  $names
+     * @return array<string, bool>
+     */
+    private static function answers(array $output, array $names): array
+    {
+        $answers = [];
+        foreach ($names as $name) {
+            $answers[$name] = ($output[$name] ?? false) === true;
+        }
+
+        return $answers;
+    }
+
+    /** Citace místa s nálezem, nebo prázdný řetězec, když ji kontrola nenapsala. */
+    private static function quote(mixed $finding): string
+    {
+        return is_array($finding) && is_string($finding['quote'] ?? null) ? $finding['quote'] : '';
+    }
+
+    /** Nález jako věta pro model, který text napsal: citace a důvod. */
     private static function finding(mixed $finding): string
     {
-        $quote = is_array($finding) && is_string($finding['quote'] ?? null) ? $finding['quote'] : '';
+        $quote = self::quote($finding);
         $reason = is_array($finding) && is_string($finding['reason'] ?? null) ? $finding['reason'] : '';
 
         $parts = array_filter([$quote === '' ? '' : "„{$quote}“", $reason], fn (string $part) => $part !== '');

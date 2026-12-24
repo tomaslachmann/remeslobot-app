@@ -39,7 +39,7 @@ use App\Support\Tenancy\CompanyContext;
 final readonly class WatcherWriting implements CustomerWriting
 {
     /** TODO(#746): věty popisu přesunuté z popisu nástroje, upravená je jen první. */
-    public const string BRIEF = 'Při zamyšlení píšeš zákazníkovi zamyšlení, když se nehodí žádná šablona (send_customer_template); room_id, person_id ani name nevyplňuj. Pošleš mu nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. '
+    public const string BRIEF = 'Při zamyšlení píšeš zákazníkovi zamyšlení, když se nehodí žádná šablona (send_customer_template); room_id, person_id ani name nevyplňuj. Pošleš mu nejvýš jednu zprávu za zamyšlení (i dohromady se send_customer_template) a tím zamyšlení končí. Když v ní něco nemá oporu, dostaneš důvod a máš jeden další pokus. '
         .'Smíš předat i to, co ti řemeslník právě odpověděl na tvou otázku (vstup zamyšlení je jeho odpověď na tvou kartu): vlastními slovy, nic nepřidávej a slevu takhle nepředávej. Co má slíbit, potvrdit nebo rozhodnout řemeslník, nepiš a zeptej se ho (ask_for_decision). '
         .'Zpráva ze zamyšlení nemusí odejít hned (večer a v noci čeká do rána), proto v ní nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem. Den z odpovědi řemeslníka převeď podle toho, kdy odpověděl (answered u jeho odpovědi v settled_cards). '
         .'Zprávu, která zákazníkovi nedošla (undelivered_message ve složce), pošleš sama znovu jiným kanálem: resend s jejím message_id a channel, text nepiš.';
@@ -116,6 +116,12 @@ final readonly class WatcherWriting implements CustomerWriting
         return app(OwnTextAgreement::class)->refusal($run, $target['room_id'], $target['person_id'], $topic) !== null;
     }
 
+    /** Okno zpráv a strop drží zprávu z myšlení v odchozích zprávách, karta z nich nevzniká. */
+    public function held(ToolCall $call, ToolRun $run, array $target, ?array $answers): bool
+    {
+        return false;
+    }
+
     /** Slova řemeslníka z karty dostane kontrola od zdroje tahu (`CueSource`); jeho slova z rozhovoru (`TradesmanSaid`) Hlídač nedostává. */
     public function facts(ToolCall $call, ToolRun $run, array $target): array
     {
@@ -123,7 +129,7 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /** Zpráva z myšlení je vždy z vlastní iniciativy: drží ji strop a tiché hodiny. */
-    public function origin(ToolCall $call, ToolRun $run): InitiatedBy
+    public function origin(ToolCall $call, ToolRun $run, ?array $answers = null): InitiatedBy
     {
         return InitiatedBy::Assistant;
     }

@@ -133,9 +133,9 @@ final readonly class TurnFollowUps
      * navazující tah teprve vzniknout může: jinak by řemeslníkovo „pošli mu to“ na takové předání nikdo nepředal
      * (živé přehrání PR #2361). Čte ve firmě z `CompanyContext::run()` volajícího.
      *
-     * TODO(#1819): když zpráva s jeho odpovědí kontrolou oprávněně neprojde, nemá po vyčerpaných pokusech vzniknout nové
+     * TODO(#2380): když zpráva s jeho odpovědí kontrolou oprávněně neprojde, nemá po vyčerpaných pokusech vzniknout nové
      * předání k věci, kterou už rozhodl, ale zpráva má jít k němu na kartu s nálezem (zakladatel 24. 12. 2026: „Zpráva jde
-     * ke mně na kartu (Doporučeno)“); mechanismus karty s nálezem přinese PR #2311.
+     * ke mně na kartu (Doporučeno)“). Nezávislé opakování kontroly nálezu je #2381.
      *
      * @param  Builder<TurnRecord>  $turns
      * @return Builder<TurnStepRecord>

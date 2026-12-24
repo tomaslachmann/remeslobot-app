@@ -12,7 +12,6 @@ use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanSaid;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
-use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
 use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
@@ -65,8 +64,8 @@ use Tests\Support\Users\NamedMembers;
  * | odpověď na kartu, která se neprovedla (L1) | jeho slova to nejsou v tom tahu ani později |
  * | zpráva, která přišla za běhu tahu a tah ji ještě nevzal | v opoře není |
  * | v rozhovoru jiné firmy, kolegy nebo od Báry | mezi jeho slovy to není |
- * | kontrola najde údaj, který v jeho slovech není | nic neodejde, výsledek vede na otázku řemeslníkovi |
- * | termín řekl o jiném zákazníkovi, než kterého Bára vybrala | kontrola příjemce ověřuje, její nález zprávu zastaví |
+ * | kontrola najde údaj, který v jeho slovech není | nic neodejde, totéž znění čeká na jeho ano (#2311) |
+ * | termín řekl o jiném zákazníkovi, než kterého Bára vybrala | kontrola příjemce ověřuje, po jejím nálezu zpráva sama neodejde |
  * | ťukl „Ano“ na otázku Báry | kontrola dostane jeho odpověď i otázku |
  * | píše Hlídač | kontrola podklad `tradesman_said` nedostane, zpráva odejde |
  * | táž věta přes `write_customer`, zrušení a nabídku termínu (#2064) | jedna kontrola, jeden pokyn, stejná jeho slova s časem a kalendářem, příjemce u všech |
@@ -180,28 +179,29 @@ it('místo {time:1}, které write_customer nevyplňuje: kontrola neběží, nic 
         ->and(array_map(fn (RoomMessage $message) => $message->body, wcsSent($this->scene, $this->room)))->toBe([WCS_TEXT]);
 });
 
-it('údaj, který v jeho slovech není: kontrola ho najde, nic neodejde a výsledek vede na otázku řemeslníkovi', function () {
+it('údaj, který v jeho slovech není: kontrola ho najde, nic neodejde a totéž znění čeká na jeho ano (#2311)', function () {
     $model = TradesmanTurns::ask($this->scene, WCS_SAID, [
         wcsWrite('Dobrý den, pan Hájek přijde zítra, v úterý 10. 11. v 8:00, práce bude stát 5 000 Kč.'),
         ReplyTurns::checkFinds('5 000 Kč'), Reply::withText('Cenu jsi neřekl, kolik to bude?'),
     ]);
     [[$result, $error]] = ReplyTurns::results($model);
 
-    expect($error)->toBeTrue()
-        ->and($result)->toStartWith(WriteCustomerTool::UNSENT)->toContain(InstructedMessageChannel::INSTEAD)->not->toContain('draft_customer_message')
+    expect($error)->toBeFalse()
+        ->and($result)->toStartWith(CustomerCard::PENDING)->toContain('„5 000 Kč“')->not->toContain('draft_customer_message')
+        ->and(wcsFacts($model))->toHaveCount(1)
         ->and(wcsSaid(wcsFacts($model)[0]))->toHaveCount(1)
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 
-it('termín řekl o Dvořákovi, ale Bára vybrala Novákovou: kontrola dostane obě jména s pokynem příjemce ověřit a její nález zprávu zastaví', function () {
+it('termín řekl o Dvořákovi, ale Bára vybrala Novákovou: kontrola dostane obě jména s pokynem příjemce ověřit a po jejím nálezu zpráva sama neodejde', function () {
     $model = TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, že přijdu zítra v osm.', [
         wcsWrite(), ReplyTurns::checkFinds('pan Hájek k vám přijde zítra'), Reply::withText('Spletla jsem si zákazníka.'),
     ]);
     [[$result, $error]] = ReplyTurns::results($model);
     $facts = array_column(wcsFacts($model)[0], 'content', 'kind');
 
-    expect($error)->toBeTrue()
-        ->and($result)->toStartWith(WriteCustomerTool::UNSENT)
+    expect($error)->toBeFalse()
+        ->and($result)->toStartWith(CustomerCard::PENDING)->toContain(CustomerCard::recipientNamed('Jana Nováková'))
         ->and($facts[ClaimCheck::RECIPIENT]['name'])->toBe('Jana Nováková')
         ->and($facts[ClaimCheck::TRADESMAN_SAID]['said'])->toContain('Dvořákovi')
         // Zákazníka vybírá model: kontrola to musí vědět, jinak by záměnu brala za ověřenou (review #2164 S2).
@@ -404,8 +404,8 @@ it('táž věta řemeslníka přes write_customer, zrušení i nabídku termínu
     Turns::drainEvents();
     BlindFake::knows($agreed, 'termín z přípravy testu; čtení dne, ze kterého by ho Bára měla, test vynechává');
     BlindFake::knows($this->scene->jobId, 'zakázka z přípravy testu; vyhledání, ze kterého by ji Bára měla, test vynechává');
+    // `write_customer` jde poslední: jeho nález nechá zprávu ke schválení (#2311) a ta by stála v rozhovoru dalších kol.
     $calls = [
-        WriteCustomerTool::NAME => wcsWrite(),
         CancelAppointmentTool::NAME => fn () => Reply::withToolCall(CancelAppointmentTool::NAME, [
             'said' => 'přijdu zítra v osm', 'appointment_id' => $agreed, 'text' => 'Pan Hájek {time:1} bohužel nestihne, termín ruší.',
         ], id: 'call_cancel'),
@@ -414,6 +414,7 @@ it('táž věta řemeslníka přes write_customer, zrušení i nabídku termínu
             'parts' => [['date' => '2026-11-10', 'from_time' => '08:00', 'to_time' => null]],
             'text' => 'Dobrý den, pan Hájek by k vám přišel {time:1}.',
         ], id: 'call_offer'),
+        WriteCustomerTool::NAME => wcsWrite(),
     ];
     $checks = [];
     foreach ($calls as $tool => $call) {
@@ -428,7 +429,7 @@ it('táž věta řemeslníka přes write_customer, zrušení i nabídku termínu
     $kinds = fn (Prompt $check): array => collect(ReplyTurns::checkInput($check)['facts'])->pluck('kind')->unique()->sort()->values()->all();
 
     expect(array_map(fn (array $prompts) => count($prompts), $checks))->toBe(array_fill_keys(array_keys($calls), 1))
-        ->and(array_unique(array_map(fn (array $prompts) => $prompts[0]->stablePrefix[0]->text, $checks)))->toBe([WriteCustomerTool::NAME => (new InitiatedMessageCheck)->instructions()])
+        ->and(array_unique(array_map(fn (array $prompts) => $prompts[0]->stablePrefix[0]->text, $checks)))->toBe([CancelAppointmentTool::NAME => (new InitiatedMessageCheck)->instructions()])
         ->and($words($checks[CancelAppointmentTool::NAME][0]))->toBe($words($checks[WriteCustomerTool::NAME][0]))
         ->and($words($checks[OfferAppointmentTool::NAME][0]))->toBe($words($checks[WriteCustomerTool::NAME][0]))
         ->and($kinds($checks[WriteCustomerTool::NAME][0]))->toContain(ClaimCheck::SPEAKS_FOR, ClaimCheck::RECIPIENT)

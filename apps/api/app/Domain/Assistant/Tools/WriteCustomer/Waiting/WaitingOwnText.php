@@ -6,6 +6,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
+use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
@@ -21,6 +22,7 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -38,6 +40,8 @@ use Illuminate\Database\Eloquent\Builder;
  * Zákazník a jeho kontaktní osoba v téže místnosti (#137) jsou dva příjemci: čekající zpráva jednoho druhého nezastaví.
  *
  * Model dostane fakt: co čeká, na co a id, kterým to vyřídí (jeho odpověď, nebo stažení); potom další zpráva projde.
+ * Odmítnutí čekající zprávu řemeslníkovi předkládá ({@see ToolOutcome::about()}): Bára po něm mluví o ní, takže jeho „Ano.“
+ * v další větě patří jí. Živé přehrání #2311 k6: bez toho „Ano.“ odmítla hranice odpovědi větou a řemeslník souhlasil třikrát.
  */
 final readonly class WaitingOwnText
 {
@@ -62,13 +66,17 @@ final readonly class WaitingOwnText
 
     /**
      * Proč zpráva příjemci `$target` neodejde ani se nepřipraví: pojistky a dohoda modulu psaní `$writing`, pak čekající
-     * zpráva; `null`, když smí. Čte ve firmě tahu.
+     * zpráva; `null`, když smí. Čte ve firmě tahu. Pokus odmítnutí nespotřebuje ({@see AttemptFailure::Refusal}).
      *
      * @param  array{room_id: string, person_id: ?string, job_id: ?string}  $target
      */
-    public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic): ?string
+    public function refusal(CustomerWriting $writing, ToolCall $call, ToolRun $run, array $target, ?string $topic): ?ToolOutcome
     {
-        return $writing->refusal($call, $run, $target, $topic) ?? $this->waiting($target['room_id'], $target['person_id']) ?? $this->relayed($run, $target['room_id'], $target['person_id']);
+        $refusal = $writing->refusal($call, $run, $target, $topic);
+
+        return $refusal === null
+            ? $this->waiting($target['room_id'], $target['person_id']) ?? $this->relayed($run, $target['room_id'], $target['person_id'])
+            : ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
     }
 
     /**
@@ -90,10 +98,22 @@ final readonly class WaitingOwnText
     }
 
     /**
+     * Nejnovější karta s vlastním textem Báry příjemci `$personId` v místnosti `$room`, čekající i vyřízená, která splní
+     * `$which`; `null`, když taková není.
+     *
+     * @param  Closure(Proposal): bool  $which
+     */
+    public function latest(string $room, ?string $personId, Closure $which): ?Proposal
+    {
+        return self::ownTexts($room)->orderByDesc('created_at')->orderByDesc('id')->get()
+            ->first(fn (Proposal $card): bool => $which($card) && $this->thread->goesTo($room, self::replyTo($card), $personId));
+    }
+
+    /**
      * Fakt o nejstarší čekající vlastní zprávě příjemci `$personId` v místnosti `$room` (i v místnostech s ní sloučených),
      * u kontaktní osoby i v její vlastní, nebo `null`.
      */
-    private function waiting(string $room, ?string $personId): ?string
+    private function waiting(string $room, ?string $personId): ?ToolOutcome
     {
         $own = $this->thread->contact($room, $personId) === null ? null : RoomCustomer::roomIdOfPerson((string) $personId);
         $card = $this->oldest($room, $personId) ?? ($own === null ? null : $this->oldest($own, $personId));
@@ -103,20 +123,21 @@ final readonly class WaitingOwnText
         /** @var array{command: array{input: array{reply: array{text: string}}}} $payload tvar hlídá {@see OwnTextReply::validate()} */
         $payload = $card->payload;
 
-        return sprintf(self::WAITS, $payload['command']['input']['reply']['text'], WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id));
+        return ToolOutcome::error(sprintf(self::WAITS, $payload['command']['input']['reply']['text'], WaitingStepNote::sentence($card), sprintf(ToolOutcome::CARD_ID, $card->id)))
+            ->failedAs(AttemptFailure::Refusal)->about($card->id);
     }
 
     /**
      * Fakt o odpovědi řemeslníka zákazníkovi místnosti `$room`: teprve se předává, nebo z ní čeká zpráva na řemeslníka
      * ({@see AnswerRelay}); `null`, když nic takového není. Kontaktní osobě v téže místnosti ta zpráva nejde, tu nedrží.
      */
-    private function relayed(ToolRun $run, string $room, ?string $personId): ?string
+    private function relayed(ToolRun $run, string $room, ?string $personId): ?ToolOutcome
     {
         if ($this->thread->contact($room, $personId) !== null) {
             return null;
         }
         if ($this->relay->running($run->turn->companyId, $room, AssistantMode::Customer)) {
-            return self::RELAYING;
+            return ToolOutcome::error(self::RELAYING)->failedAs(AttemptFailure::Refusal);
         }
         $waiting = $this->relay->waiting($run->turn->companyId, $room)[0] ?? null;
         if ($waiting === null) {
@@ -124,8 +145,10 @@ final readonly class WaitingOwnText
         }
         $said = $waiting['answer']->answerWords();
 
-        return sprintf(self::WAITS, (string) $this->answers->messageOf($waiting['card']), WaitingStepNote::sentence($waiting['card']), sprintf(ToolOutcome::CARD_ID, $waiting['card']->id))
+        $fact = sprintf(self::WAITS, (string) $this->answers->messageOf($waiting['card']), WaitingStepNote::sentence($waiting['card']), sprintf(ToolOutcome::CARD_ID, $waiting['card']->id))
             .($said === null ? '' : ' '.sprintf(self::FROM_ANSWER, $said));
+
+        return ToolOutcome::error($fact)->failedAs(AttemptFailure::Refusal)->about($waiting['card']->id);
     }
 
     /** Nejstarší čekající vlastní zpráva příjemci `$personId` v místnosti `$room`. */

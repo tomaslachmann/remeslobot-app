@@ -14,6 +14,7 @@ use App\Domain\Company\CompanyRoles;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Notebook\NotebookEntry;
 use App\Domain\Notebook\Reminders\Recurrence;
+use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Units\Unit;
 use App\Support\Time\IsoTimeRange;
 use Carbon\CarbonImmutable;
@@ -34,6 +35,10 @@ use Illuminate\Support\Str;
  * záznam bez času (i po odeslané jednorázové připomínce) čas dostane. Bez času ve větě se připomínka záznamu nemění.
  * Bára zapisuje sama na výslovný pokyn; nic nejde ven.
  *
+ * O kom záznam je (`personIds`, #1569), určil model; akce lidi jen ověří a uloží vedle textu, ať záznam najde výmaz
+ * člověka i bez zakázky. K vymazanému člověku se nic nezapíše (`person_erased`). Když tatáž otevřená věc o někom z nich
+ * ještě nebyla, k dosavadnímu záznamu se jen doplní (`people_added`).
+ *
  * Připomínka (#300) je vlastnost záznamu, ne zvláštní druh: čas `remindAt` (okamžik v budoucnu, předal ho model v ISO 8601)
  * a volitelné opakování (četnost, krok, den v měsíci). V čas upozornění pošle plánovač ({@see FireNotebookReminder}).
  */
@@ -47,12 +52,16 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
 
     public const int TEXT_LIMIT = 300;
 
+    /** O kolika lidech nejvýš jeden záznam je. */
+    public const int PEOPLE_LIMIT = 10;
+
     /** Nejvzdálenější čas připomínky: o víc let dopředu je to spíš chyba v roce než připomínka. */
     public const int MAX_YEARS_AHEAD = 5;
 
     /** Největší množství, které sloupec `quantity` (12, 3) unese. */
     public const float MAX_QUANTITY = 999999999.999;
 
+    /** @param  list<string>  $personIds  ID lidí, o kterých záznam je */
     public function __construct(
         public string $list,
         public string $text,
@@ -64,6 +73,7 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
         public ?string $repeat = null,
         public int $repeatEvery = 1,
         public ?int $repeatDay = null,
+        public array $personIds = [],
     ) {}
 
     public static function personalInput(): array
@@ -72,26 +82,29 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
     }
 
     /**
-     * @throws Rejection i `person_erased` u zakázky vymazaného zákazníka
+     * @throws Rejection i `person_erased` u zakázky vymazaného zákazníka a záznamu o vymazaném člověku
      * @throws ConflictException zakázka mezitím přešla na jiného zákazníka
-     * @throws ModelNotFoundException cizí nebo neexistující zakázka (404)
+     * @throws ModelNotFoundException cizí nebo neexistující zakázka nebo člověk (404)
      */
     public function handle(ActionContext $context): array
     {
         CompanyRoles::requireOwner($context);
-        $list = trim($this->list);
-        $text = trim($this->text);
-        $this->assertValues($list, $text);
-        $recurrence = $this->recurrence();
+        // Lidé a zakázka napřed, hodnoty až po nich: odmítnutí kvůli hodnotě by text o vymazaném nechalo ve vstupu příkazu
+        // napořád, po `person_erased` se rediguje (#1569).
+        $personIds = $this->lockPeople();
         if ($this->jobId !== null) {
             // Text jsou volná slova: k zakázce vymazaného zákazníka nepřibude (#1569).
             JobCustomer::shareForText($this->jobId);
         }
+        $list = trim($this->list);
+        $text = trim($this->text);
+        $this->assertValues($list, $text);
+        $recurrence = $this->recurrence();
         $known = NotebookEntry::inList(DB::table('notebook_entries'), $list)->orderBy('created_at')->value('list');
         $list = is_string($known) ? $known : $list;
         $existing = $this->openEntry($list, $text);
         if ($existing !== null) {
-            return $this->alreadyOpen($existing, $recurrence);
+            return $this->alreadyOpen($existing, $recurrence, $personIds);
         }
 
         $id = (string) Str::uuid7();
@@ -107,21 +120,62 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
             // Souběžný tah zapsal tutéž otevřenou věc mezi kontrolou a vložením (index `notebook_entries_open_unique`).
             $existing = $this->openEntry($list, $text) ?? throw $race;
 
-            return $this->alreadyOpen($existing, $recurrence);
+            return $this->alreadyOpen($existing, $recurrence, $personIds);
         }
+        $this->linkPeople($id, $personIds);
 
         return ['entry_id' => $id, 'outcome' => self::ADDED];
     }
 
     /**
-     * Otevřený záznam téhož seznamu, textu (bez ohledu na velikost písmen) a zakázky, jinak `null`.
+     * Lidé, o kterých záznam je, zamčení `FOR SHARE` do konce transakce, takže souběžný výmaz i sloučení počkají; ID
+     * sloučeného vede na výsledného. Se zákazníkem zakázky se zamykají najednou v pořadí podle ID, jako při sloučení.
+     *
+     * @return list<string> ID výsledných lidí bez opakování
+     *
+     * @throws ModelNotFoundException
+     * @throws Rejection
+     */
+    private function lockPeople(): array
+    {
+        if ($this->personIds === []) {
+            return [];
+        }
+        if (count($this->personIds) > self::PEOPLE_LIMIT) {
+            throw new Rejection('too_many_people', 'Záznam může být nejvýš o '.self::PEOPLE_LIMIT.' lidech.');
+        }
+        $people = UnmergedPerson::shareCurrentMany([...$this->personIds, ...($this->jobId === null ? [] : [JobCustomer::of($this->jobId)])]);
+        $ids = [];
+        foreach ($this->personIds as $personId) {
+            $person = $people[strtolower($personId)];
+            UnmergedPerson::refuseErased($person);
+            $ids[] = $person->id;
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    /**
+     * @param  list<string>  $personIds
+     * @return int kolik lidí u záznamu přibylo
+     */
+    private function linkPeople(string $entryId, array $personIds): int
+    {
+        return DB::table('notebook_entry_people')->insertOrIgnore(array_map(fn (string $personId): array => [
+            'id' => (string) Str::uuid7(), 'company_id' => Company::current()->id, 'entry_id' => $entryId, 'person_id' => $personId,
+        ], $personIds));
+    }
+
+    /**
+     * Otevřený záznam téhož seznamu, textu (bez ohledu na velikost písmen) a zakázky, jinak `null`. Zamkne ho: záznam, který právě maže
+     * výmaz člověka, tak zápis po čekání nenajde a založí nový.
      *
      * @return array{id: string, quantity: string|null, unit: string|null, remind_at: string|null, recurrence: string|null}|null
      */
     private function openEntry(string $list, string $text): ?array
     {
         $row = NotebookEntry::inList(DB::table('notebook_entries'), $list)->whereRaw('lower(text) = lower(?)', [$text])
-            ->where('job_id', $this->jobId)->where('state', NotebookEntry::OPEN)->first(['id', 'quantity', 'unit', 'remind_at', 'recurrence']);
+            ->where('job_id', $this->jobId)->where('state', NotebookEntry::OPEN)->lockForUpdate()->first(['id', 'quantity', 'unit', 'remind_at', 'recurrence']);
         /** @var array{id: string, quantity: string|null, unit: string|null, remind_at: string|null, recurrence: string|null}|null $found */
         $found = $row === null ? null : (array) $row;
 
@@ -134,13 +188,18 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
      * řemeslník řekl a liší se (`reminder_changed`, co bylo v `previous_reminder`).
      *
      * @param  array{id: string, quantity: string|null, unit: string|null, remind_at: string|null, recurrence: string|null}  $existing
-     * @return array{entry_id: string, outcome: string, amount_differs: bool, reminder_changed: bool, previous_reminder?: array{remind_at: string|null, repeat: array<string, mixed>|null}}
+     * @param  list<string>  $personIds
+     * @return array{entry_id: string, outcome: string, amount_differs: bool, reminder_changed: bool, people_added?: true, previous_reminder?: array{remind_at: string|null, repeat: array<string, mixed>|null}}
      */
-    private function alreadyOpen(array $existing, ?Recurrence $recurrence): array
+    private function alreadyOpen(array $existing, ?Recurrence $recurrence, array $personIds): array
     {
         $requested = $this->quantity === null ? null : number_format($this->quantity, 3, '.', '');
         $differs = $requested !== null && ($requested !== number_format((float) $existing['quantity'], 3, '.', '') || $this->unit?->value !== $existing['unit']);
-        $result = ['entry_id' => $existing['id'], 'outcome' => self::ALREADY_OPEN, 'amount_differs' => $differs, 'reminder_changed' => false];
+        $peopleAdded = $this->linkPeople($existing['id'], $personIds) > 0;
+        if ($peopleAdded) {
+            DB::table('notebook_entries')->where('id', $existing['id'])->update(['updated_at' => now(), 'version' => DB::raw('version + 1')]);
+        }
+        $result = ['entry_id' => $existing['id'], 'outcome' => self::ALREADY_OPEN, 'amount_differs' => $differs, 'reminder_changed' => false, ...($peopleAdded ? ['people_added' => true] : [])];
 
         /** @var array<string, mixed>|null $storedRepeat */
         $storedRepeat = $existing['recurrence'] === null ? null : json_decode($existing['recurrence'], true, 512, JSON_THROW_ON_ERROR);

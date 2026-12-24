@@ -18,7 +18,7 @@ final readonly class AppleMethod implements SignInMethod
 {
     public const string KEYS_URL = 'https://appleid.apple.com/auth/keys';
 
-    public function __construct(private OidcSignIn $oidc, private AppleTokens $tokens) {}
+    public function __construct(private OidcSignIn $oidc) {}
 
     public function name(): string
     {
@@ -47,7 +47,7 @@ final readonly class AppleMethod implements SignInMethod
             $result = $then($subject);
             $code = $credentials['authorization_code'] ?? null;
             $clientId = self::clientId($credentials['id_token'] ?? null);
-            if (is_string($code) && $code !== '' && $clientId !== null && $this->tokens->configured()) {
+            if (is_string($code) && $code !== '' && $clientId !== null) {
                 KeepAppleToken::dispatch($subject, $clientId, $code)->afterCommit();
             }
 

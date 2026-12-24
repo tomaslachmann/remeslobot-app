@@ -31,17 +31,17 @@ final class AppleTokens
 
     /**
      * Token, kterým jde přihlášení později zrušit, nebo `null`, když Apple kód odmítl (vypršel, už se použil).
-     * Když Apple neodpoví nebo chybí nastavení, vyhodí `RuntimeException`.
+     * Cokoli jiného (Apple neodpověděl, `invalid_client` při špatném klíči či ID) vyhodí `RuntimeException`.
      */
     public function exchange(string $clientId, string $code): ?string
     {
         $response = $this->post(self::TOKEN_URL, $clientId, ['code' => $code, 'grant_type' => 'authorization_code']);
-        if ($response->status() === 400) {
+        if ($response->status() === 400 && $response->json('error') === 'invalid_grant') {
             return null;
         }
         $token = $response->successful() ? $response->json('refresh_token') : null;
 
-        return is_string($token) && $token !== '' ? $token : throw new RuntimeException("Apple nevydal token, stav {$response->status()}.");
+        return is_string($token) && $token !== '' ? $token : throw self::refused('Apple nevydal token', $response);
     }
 
     /**
@@ -52,8 +52,16 @@ final class AppleTokens
     {
         $response = $this->post(self::REVOKE_URL, $clientId, ['token' => $refreshToken, 'token_type_hint' => 'refresh_token']);
         if (! $response->ok()) {
-            throw new RuntimeException("Apple nezrušil přihlášení, stav {$response->status()}.");
+            throw self::refused('Apple nezrušil přihlášení', $response);
         }
+    }
+
+    /** Chyba se stavem a kódem od Applu (`invalid_client`), bez zbytku odpovědi. */
+    private static function refused(string $what, Response $response): RuntimeException
+    {
+        $code = $response->json('error');
+
+        return new RuntimeException("{$what}, stav {$response->status()}, chyba ".(is_string($code) ? mb_substr($code, 0, 40) : 'neznámá').'.');
     }
 
     /** @param  array<string, string>  $fields */

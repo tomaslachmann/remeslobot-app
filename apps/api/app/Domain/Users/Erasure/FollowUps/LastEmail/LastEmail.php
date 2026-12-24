@@ -6,6 +6,7 @@ use App\Domain\Email\Drivers\EmailDriver;
 use App\Domain\Email\EmailMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Users\Erasure\FollowUps\ErasureFollowUp;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
@@ -30,6 +31,8 @@ final readonly class LastEmail implements ErasureFollowUp
     public function complete(string $payload): void
     {
         if (! $this->driver->delivers()) {
+            Log::warning('Poslední e-mail o smazaném účtu neodešel: odesílání e-mailů není zapnuté.');
+
             return;
         }
         $result = $this->driver->send(EmailMessage::system($payload, self::SUBJECT, self::TEXT));

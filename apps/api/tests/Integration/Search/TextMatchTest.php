@@ -131,8 +131,8 @@ it('indexy existují a f_unaccent je IMMUTABLE', function () {
     $volatility = DB::selectOne("select provolatile from pg_proc where proname = 'f_unaccent'")->provolatile;
 
     expect($indexes)->toEqualCanonicalizing([
-        'jobs_job_site_address_trgm_idx', 'jobs_title_trgm_idx', 'memories_text_trgm_idx', 'persons_display_name_trgm_idx', 'persons_short_name_trgm_idx',
-        'rule_versions_sentence_trgm_idx',
+        'jobs_job_site_address_trgm_idx', 'jobs_title_trgm_idx', 'memories_text_trgm_idx', 'papers_title_trgm_idx', 'persons_display_name_trgm_idx',
+        'persons_short_name_trgm_idx', 'rule_versions_sentence_trgm_idx',
     ])->and($volatility)->toBe('i');
 });
 
@@ -158,5 +158,5 @@ it('migrace jde pustit znovu nad naplněnou databází', function () {
     }
 
     $count = $owner->selectOne("select count(*) c from pg_indexes where indexname like '%\\_trgm\\_idx'")->c;
-    expect($count)->toBe(6)->and($schema())->toEqual($before);
+    expect($count)->toBe(7)->and($schema())->toEqual($before);
 });

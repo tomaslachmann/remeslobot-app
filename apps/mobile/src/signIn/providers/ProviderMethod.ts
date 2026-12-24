@@ -1,7 +1,10 @@
 import type { ComponentType } from 'react';
 
-/** ID token od poskytovatele; jméno posílá jen Apple a jen při prvním přihlášení. */
-export type ProviderCredential = { idToken: string; name: string | null };
+/**
+ * ID token od poskytovatele; jméno posílá jen Apple a jen při prvním přihlášení. Jednorázový kód
+ * posílá taky jen Apple: server si díky němu může při výmazu účtu přihlášení u Applu zrušit (#1627).
+ */
+export type ProviderCredential = { idToken: string; name: string | null; authorizationCode?: string | null };
 
 /** Stav tlačítka poskytovatele: stisk, „pracuju“ a vypnuté (běží jiný způsob přihlášení). */
 export type ProviderButtonProps = { onPress: () => void; busy: boolean; disabled: boolean };

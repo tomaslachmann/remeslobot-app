@@ -117,8 +117,7 @@ final readonly class CardConversation
      * rozhovoru s odpovědí řečí; úspěch karty bez místa v rozhovoru zůstává bez tahu (#802, „Stav na kartě, žádná bublina“).
      * Odpověď dohody jeho odpověď řečí není ({@see Answer::byAgreement()}, #1613 část C): úspěch karty, kterou vyřídila
      * dohoda, sám tah nespustí. Čeká-li na něj tah, který kartu založil, vezme si ho přes {@see self::awaitedInTurn()};
-     * jinak Bára řekla, co dohoda udělá, už v odpovědi, po které dohoda rozhodla (#1611: druhá odpověď jen opakovala první
-     * a z „Schváleno“ ve výsledku dělala schválení řemeslníkem, které nebylo).
+     * jinak Bára řekla, co dohoda udělala, už v tahu, ve kterém dohoda rozhodla (#1611: druhá odpověď jen opakovala první).
      */
     public function startsTurn(Proposal $proposal): bool
     {

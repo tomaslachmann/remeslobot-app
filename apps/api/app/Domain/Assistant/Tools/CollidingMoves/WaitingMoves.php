@@ -54,8 +54,9 @@ final readonly class WaitingMoves
     }
 
     /**
-     * Karty z `$cards`, o kterých po odpovědi tahu `$turn` smí rozhodnout dohoda: založil je tenhle tah a nerozhoduje
-     * o nich jen řemeslník. Karta z dřívějšího tahu čeká na něj.
+     * Karty z `$cards`, o kterých v tahu `$turn` ještě smí rozhodnout dohoda: založil je tenhle tah a nerozhoduje o nich
+     * jen řemeslník (čekají na další zápis téže odpovědi, {@see MovesByAgreement::held()}, nebo je dohoda nepovolila).
+     * Karta z dřívějšího tahu čeká na něj.
      *
      * @param  list<Proposal>  $cards
      * @return list<Proposal>
@@ -98,16 +99,18 @@ final readonly class WaitingMoves
 
     /**
      * Řádek o jedné položce karty ({@see MoveAppointmentsCommand::item()}): kdo, kdy má termín teď, jaký čas mu Bára navrhne
-     * a co mu napíše. Jedno znění pro kartu i pro výsledek zápisu ({@see MoveResult}).
+     * a co mu napíše; s `$sent` totéž jako hotová věc, když kartu vyřídila dohoda. Jedno místo pro kartu i pro výsledek
+     * zápisu ({@see MoveResult}).
      *
      * @param  array<string, mixed>  $item
      */
-    public static function row(array $item, Timezone $timezone): string
+    public static function row(array $item, Timezone $timezone, bool $sent = false): string
     {
         $text = fn (string $key, string $missing = ''): string => is_string($value = data_get($item, $key)) ? $value : $missing;
         $at = fn (string $parts): string => SpokenTime::of(CarbonImmutable::parse($text("propose.{$parts}.0.starts_at")), $timezone);
+        [$offer, $message] = $sent ? ['navrhla jsem', 'Zpráva'] : ['navrhnu', 'Napíšu'];
 
-        return $text('customer', 'zákazník beze jména')." ({$text('job')}): teď {$at('previous_parts')}, navrhnu {$at('parts')}. Napíšu: „{$text('message.text')}“";
+        return $text('customer', 'zákazník beze jména')." ({$text('job')}): teď {$at('previous_parts')}, {$offer} {$at('parts')}. {$message}: „{$text('message.text')}“";
     }
 
     /** Zasahuje některá z částí `$parts` (z obsahu karty) do času `$range`? */

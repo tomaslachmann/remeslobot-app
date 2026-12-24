@@ -177,3 +177,9 @@ Nový druh tvrzení nevznikl kvůli stropu gramatiky strict schémat. S jednou v
 - Pokyn řemeslníka je odkaz na jeho zprávu z tahu (`tradesman_message_ids`), ne tvrzení modelu.
 - Jeho slova kontroluje jedna kontrola (`initiated_message_check`) pro zprávu i nástroje termínů (#2168).
 - Zatím neuděláno (#2064): oporu dodá server bez id od modelu a tím začnou platit i jeho dřívější zprávy (rozhodnutí 17. 12.), a čas ve `write_customer` se povede jako údaj, který vypíše kód.
+
+**Dodatek (#1611, 24. 12. 2026): druhé volání vedle jedné kontroly slov řemeslníka.** U přesunů termínů z nepřítomnosti a obsazeného času čte jeho slova samostatné malé volání stranou (`absence_moves_check`, modul `SpokenAbout`) s jedinou otázkou: řekl o některém z dotčených zákazníků nebo o jeho termínu něco sám? Rozhodnutí zakladatele 24. 12. 2026, volby doslova: „Ano, samostatné volání (Doporučeno)“, „Celá karta počká (Doporučeno)“, „Odeslat hned při zápisu (Doporučeno)“.
+
+- Jedna kontrola (`initiated_message_check`) se ptá, jestli jeho slova zprávu podpírají; tady jeho slova zprávu zastavují. Na téhle otázce stávající kontrola v měření propadla (30 z 54), samostatné volání zadrželo jmenovaného zákazníka 100× ze 100 a zbytečně čekalo 1× z 86.
+- Pole, které o tomtéž vyplňoval jednající model sám o sobě (`customer_named`), je zrušené.
+- Kód čte jen verdikt. Nález, selhání volání i neúplný verdikt znamenají, že čeká celá karta přesunů; bez nálezu zprávy podle dohody o termínech odejdou hned při zápisu. S dohodou „zeptej se“ se volání přeskočí.

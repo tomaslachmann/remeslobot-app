@@ -177,7 +177,7 @@ it('oprava času je zrušení a nový zápis přes record_busy_time', function (
     ($this->known)($this->busy);
     ($this->say)([
         ($this->cancelCall)($this->busy),
-        Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'customer_named' => false, 'date' => '2026-11-16', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30'], id: 'call_new'),
+        Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-16', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30'], id: 'call_new'),
     ], 'Ne v pátek, doktora mám až v pondělí.');
 
     $rows = CompanyContext::run($this->scene->company->id, fn () => DB::table('busy_times')->selectRaw("to_char(lower(during) at time zone 'Europe/Prague', 'YYYY-MM-DD HH24:MI') as starts")->pluck('starts')->all());

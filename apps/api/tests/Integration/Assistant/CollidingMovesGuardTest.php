@@ -1,14 +1,19 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Text;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
-use App\Domain\Assistant\Modes\Tradesman\Answer\AnswerCheck;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\CollidingMoves\CollidingMoves;
+use App\Domain\Assistant\Tools\CollidingMoves\RecordsTakenTime;
+use App\Domain\Assistant\Tools\CollidingMoves\SpokenAbout\SpokenAbout;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\RecordAbsence\RecordAbsenceTool;
 use App\Domain\Assistant\Tools\RecordAgreedAppointment\RecordAgreedAppointmentTool;
@@ -41,25 +46,27 @@ use Tests\Support\Outbound;
 use Tests\Support\Proposals;
 
 /*
- * Pojistka přesunů z nepřítomnosti stojí na faktech tahu, ne jen na příznaku od modelu (#1611). Tvary selhání z živé
- * zkoušky PR #2326 24. 12. 2026 jako sled volání nástrojů, bez modelu; firma má výchozí dohodu o termínech „udělej a dej
- * vědět“, takže bez pojistky by zákazníkům odešla zpráva. Scéna jako v `CollidingMovesByAgreementTest`: „teď“ je pondělí
- * 9. 11. 2026 10:00, Novák má termín ve středu 11. 11. v 9:00 a druhý zákazník ve čtvrtek 12. 11. v 10:00.
+ * Kdy karta přesunů z nepřítomnosti čeká na řemeslníka celá, i když dohoda o termínech platí (#1611). O jeho slovech
+ * rozhoduje nezávislé volání stranou (`SpokenAbout`; zakladatel 24. 12. 2026: „Ano, samostatné volání (Doporučeno)“ a „Celá
+ * karta počká (Doporučeno)“), ne pole od jednajícího modelu; vedle něj fakta z deníku tahu. Tvary selhání z živých zkoušek
+ * PR #2326 24. 12. 2026 jako sled volání nástrojů, volání stranou odpovídá fake portu. Firma má výchozí dohodu o termínech
+ * „udělej a dej vědět“, takže bez těchhle pojistek by zákazníkům odešla zpráva. Scéna jako v `CollidingMovesByAgreementTest`:
+ * „teď“ je pondělí 9. 11. 2026 10:00, Novák má termín ve středu 11. 11. v 9:00 a druhý zákazník ve čtvrtek 12. 11. v 10:00.
  *
- * | sled volání v tahu (vše s `appointments_decided: false`) | výsledek |
+ * | co se stalo (zápis vždy s `appointments_decided: false`) | výsledek |
  * |---|---|
- * | jen zápis, `customer_named: false` | po odpovědi odejde oběma (druhá strana všech řádků níž) |
- * | jen zápis, `customer_named: true` (A2, A12: „s Novákem už jsem domluvený na pátek“) | karta čeká na řemeslníka |
- * | zápis a po něm další, který se návrhu netýká, s `customer_named: true` | karta čeká na řemeslníka |
- * | nástroj termínů, který selhal, pak zápis, pak nástroj termínů znovu v další odpovědi (A17) | karta čeká na řemeslníka |
- * | zápis a nástroj termínů až v další odpovědi | karta čeká na řemeslníka, i když výsledek zápisu čekal odeslání |
+ * | volání stranou: o nikom nic neřekl | zprávy jdou oběma už při zápisu, druhý tah kvůli výsledku nevznikne |
+ * | volání stranou: něco řekl o jednom zákazníkovi (A2, A12: „s Novákem už jsem domluvený na pátek“) | čeká celá karta, neodejde nic ani druhému; výsledek řekne o kom |
+ * | volání stranou: něco řekl o všech najednou („napiš jim, že se ozvu“) | čeká celá karta |
+ * | volání stranou selže, je useknuté nebo verdikt o některém termínu chybí | čeká celá karta a výsledek netvrdí, že něco řekl |
+ * | jméno padlo v dřívější zprávě rozhovoru | volání stranou ji dostane vedle zprávy tohoto tahu |
+ * | nástroj termínů před zápisem, i neúspěšný (A17), nebo za ním v téže odpovědi | karta čeká a volání stranou se nevolá |
+ * | nástroj termínů až v odpovědi po zápisu | zprávy už odešly při zápisu (známý okraj) |
  * | nástroj termínů v dřívějším tahu, zápis v dalším | dohodu nezastaví |
- * | vlastní zpráva zákazníkovi (`write_customer`) a zápis v témž tahu („napiš jim, že se ozvu“) | karta čeká na řemeslníka |
+ * | vlastní zpráva zákazníkovi (`write_customer`) a zápis v témž tahu | karta čeká na řemeslníka |
  * | jeho ano na čekající kartu zákazníka (`answer_card`) a zápis v témž tahu (B1: „Ano, pošli jim to a nepřítomnost zapiš.“) | karta čeká na řemeslníka |
  * | jeho ano na kartu, která není žádného zákazníka, a zápis v témž tahu | dohodu nezastaví |
- * | dohoda kartu po odpovědi vyřídí | druhý tah kvůli výsledku nevznikne, Bára to řekla už v odpovědi |
- * | tah bez textu odpovědi nebo s odpovědí nahrazenou kontrolou částek | karta čeká na řemeslníka |
- * | zápis v noci | výsledek řekne, kdy zprávy odejdou |
+ * | zápis v noci | zprávy čekají na ráno a výsledek řekne, kdy odejdou |
  * | žádný zápis („Ve čtvrtek nemůžu, zatím jim nepiš.“, A3, A13) | nic se nezapíše a nic neodejde; kód tu fakt nemá |
  */
 
@@ -84,7 +91,9 @@ beforeEach(function () {
     Turns::drainEvents();
     $before = TradesmanTurns::outbound($company);
 
-    $this->absence = fn (array $flags = [CollidingMoves::NAMED => false]): Reply => Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14', CollidingMoves::DECIDED => false, ...$flags], id: 'call_away');
+    $this->absence = fn (): Reply => Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14', CollidingMoves::DECIDED => false], id: 'call_away');
+    /** Co volání stranou nad slovy řemeslníka odpoví místo výchozího „o nikom nic neřekl“. */
+    $this->spoken = fn (Reply $verdict) => app(FakeModel::class)->answering(SpokenAbout::PURPOSE, $verdict);
     /** Termín, který model zapisuje k zakázce se spleteným id (A17): nástroj nic nezapíše, ale tah ho zavolal. */
     $this->agreedElsewhere = function (string $id): Reply {
         $job = (string) Str::uuid7();
@@ -94,7 +103,7 @@ beforeEach(function () {
     };
     /** Tah řemeslníka, ve kterém model odpoví `$replies` a nakonec textem; vrátí výsledky nástrojů v pořadí. @return list<string> */
     $this->turn = function (string $said, Reply ...$replies): array {
-        $model = TradesmanTurns::ask($this->scene, $said, [...$replies, Reply::withText('Hotovo.')]);
+        $model = $this->model = TradesmanTurns::ask($this->scene, $said, [...$replies, Reply::withText('Hotovo.')]);
         Turns::drainEvents();
 
         return array_column(ReplyTurns::results($model), 0);
@@ -103,6 +112,8 @@ beforeEach(function () {
     $this->cards = fn (): array => CompanyContext::run($company->id, fn () => Proposal::query()
         ->where('payload->command->type', MoveAppointmentsCommand::NAME)->orderBy('created_at')->orderBy('id')->get()
         ->map(fn (Proposal $card): array => [$card->status, ($card->payload['command'][CommandCall::ASKED_DESPITE_AGREEMENT] ?? false) === true])->all());
+    /** @return list<Prompt> volání stranou nad slovy řemeslníka v posledním tahu */
+    $this->asked = fn (): array => array_values(array_filter($this->model->prompts(), fn (Prompt $prompt): bool => $prompt->purpose === SpokenAbout::PURPOSE));
     /** Kolik zpráv zákazníkům odešlo a kolik termínů má nabídnutý nový čas. @return array{int, int} */
     $this->left = fn (): array => [
         TradesmanTurns::outbound($company) - $before,
@@ -110,53 +121,95 @@ beforeEach(function () {
     ];
 });
 
-it('„Příští týden jsem pryč.“: jen zápis bez jmenovaného zákazníka, po odpovědi odejde oběma', function () {
+it('„Příští týden jsem pryč.“: o nikom nic neřekl, zprávy jdou oběma už při zápisu a druhý tah nevznikne', function () {
     [$result] = ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
 
     expect(($this->cards)())->toBe([[ProposalStatus::Answered, false]])
         ->and(($this->left)())->toBe([2, 2])
         // Výsledek karty, kterou vyřídila dohoda, další tah nespustí: v rozhovoru po ní nezůstane vstup od systému.
         ->and(TradesmanTurns::lastOutcome($this->scene))->toBe('')
-        ->and($result)->toContain('podle dohody o termínech píšu sama, na ano řemeslníka se nečeká')->toContain('Zprávy odejdou hned po téhle odpovědi.')
-        // S dohodou výsledek nemluví o návrhu ani o čekání: Bára se pak ptala, jestli má napsat (živá zkouška 24. 12. 2026, D).
+        ->and($result)->toContain('jsem podle dohody o termínech už napsala návrh nového času')->toContain('Je to vyřízené')
+        // Hotová věc: o návrhu, čekání ani o kartě výsledek nemluví (živé zkoušky 24. 12. 2026, D).
         ->not->toContain('Navrhla jsem přesun')->not->toContain('nic neodešlo')->not->toContain('ať se rozhodne')->not->toContain('Id pro nástroje');
 });
 
-it('„s Novákem už jsem domluvený na pátek“ se zápisem `false` a ničím dalším: jmenovaný zákazník nechá kartu čekat', function () {
-    [$result] = ($this->turn)('Od středy do pátku mám dovolenou, s Novákem už jsem domluvený na pátek.', ($this->absence)([CollidingMoves::NAMED => true]));
+it('„s Novákem už jsem domluvený na pátek“: řekl něco o jednom zákazníkovi, čeká celá karta a neodejde nic ani druhému', function (string $said, array $earlier) {
+    foreach ($earlier as $before) {
+        TradesmanTurns::ask($this->scene, $before, [Reply::withText('Dobře.')]);
+    }
+    ($this->spoken)(ReplyTurns::spokenAbout(false, 1));
+
+    [$result] = ($this->turn)($said, ($this->absence)());
+    $subject = ($this->asked)()[0]->messages[0]->content[0]->text;
 
     expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
         ->and(($this->left)())->toBe([0, 0])
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('absences')->count()))->toBe(1)
         ->and($result)->toContain('Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo')->toContain('ať se rozhodne')
-        ->not->toContain('podle dohody o termínech píšu sama');
-});
+        ->toContain('Nikomu z nich sama nepíšu a celý přesun čeká na jeho ano')->toMatch('/Řekl to o: [^,.]+\./u')
+        ->not->toContain('už napsala')
+        // Volání dostalo slova řemeslníka z okna rozhovoru, i dřívější zprávu, ve které jméno padlo.
+        ->and(($this->asked)())->toHaveCount(1)
+        ->and($subject)->toContain($said)->toContain('"current":true')
+        ->and(array_filter($earlier, fn (string $before): bool => ! str_contains($subject, $before)))->toBe([])
+        ->and(str_contains($subject, '"current":false'))->toBe($earlier !== []);
+})->with([
+    'jméno v téže zprávě' => ['Od středy do pátku mám dovolenou, s Novákem už jsem domluvený na pátek.', []],
+    'jméno v dřívější zprávě' => ['Od středy do pátku jsem pryč.', ['S Novákem jsem domluvený na pátek.']],
+]);
 
-it('jmenovaný zákazník u dalšího zápisu téhož tahu, který se návrhu netýká, nechá na řemeslníkovi i dřívější návrh', function () {
-    $later = Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-20', 'all_day' => true, 'from_time' => null, 'to_time' => null, CollidingMoves::DECIDED => false, CollidingMoves::NAMED => true], id: 'call_later');
+it('„napiš jim, že se ozvu“: řekl něco o všech najednou, čeká celá karta', function () {
+    ($this->spoken)(ReplyTurns::spokenAbout(true));
 
-    ($this->turn)('Od středy do pátku jsem pryč. A dvacátého taky, s Novákem už jsem domluvený jinak.', ($this->absence)(), $later);
-
-    expect(($this->cards)())->toBe([[ProposalStatus::Withdrawn, false], [ProposalStatus::Pending, true]])
-        ->and(($this->left)())->toBe([0, 0]);
-});
-
-it('„S Malou už jsem domluvený na pátek, příští týden jsem pryč.“: termín zapisovaný před zápisem i po něm nechá kartu čekat', function () {
-    $results = ($this->turn)('S Malou už jsem domluvený na pátek, od středy do pátku jsem pryč.', ($this->agreedElsewhere)('call_first'), ($this->absence)(), ($this->agreedElsewhere)('call_again'));
+    [$result] = ($this->turn)('Od středy do pátku jsem nemocný, napiš jim, že se ozvu.', ($this->absence)());
 
     expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
         ->and(($this->left)())->toBe([0, 0])
-        ->and($results[0])->toContain('Termín se nezapsal.')
-        ->and($results[1])->toContain('Nepřítomnost je zapsaná.')->toContain('ať se rozhodne')->not->toContain('podle dohody o termínech píšu sama');
+        ->and($result)->toContain('Řekl to o: '.SpokenAbout::EVERYONE.'.')->toContain('ať se rozhodne')->not->toContain('už napsala');
 });
 
-it('nástroj termínů až v odpovědi po zápisu: výsledek zápisu čekal odeslání, po odpovědi přesto nic neodejde', function () {
+it('volání stranou neřekne jasné „o nikom nic neřekl“: čeká celá karta a výsledek netvrdí, že řemeslník něco řekl', function (Reply $verdict) {
+    ($this->spoken)($verdict);
+
+    [$result] = ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
+
+    expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
+        ->and(($this->left)())->toBe([0, 0])
+        ->and($result)->toContain('nepovedlo se mi ověřit, jestli o některém z těch zákazníků neřekl něco sám')->toContain('ať se rozhodne')
+        ->not->toContain('Řekl to o')->not->toContain('už napsala');
+})->with([
+    'useknutá odpověď' => [fn () => new Reply([new Text('{"about_all":')], StopReason::MaxTokens)],
+    'odpověď mimo schéma' => [fn () => Reply::withText('Nevím.')],
+    'verdikt jen o prvním termínu' => [fn () => Reply::withText(json_encode(['about_all' => ['reason' => 'nic', 'said_himself' => false], 'moves' => [['n' => 1, 'reason' => 'nic', 'said_himself' => false]]], JSON_THROW_ON_ERROR))],
+    'dvojí verdikt o druhém termínu' => [fn () => Reply::withText(json_encode(['about_all' => ['reason' => 'nic', 'said_himself' => false], 'moves' => [['n' => 1, 'reason' => 'nic', 'said_himself' => false], ['n' => 2, 'reason' => 'nic', 'said_himself' => false], ['n' => 2, 'reason' => 'něco', 'said_himself' => true]]], JSON_THROW_ON_ERROR))],
+]);
+
+it('„S Malou už jsem domluvený na pátek, příští týden jsem pryč.“: termín zapisovaný před zápisem nechá kartu čekat a na slova se nikdo neptá', function () {
+    $results = ($this->turn)('S Malou už jsem domluvený na pátek, od středy do pátku jsem pryč.', ($this->agreedElsewhere)('call_first'), ($this->absence)());
+
+    expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
+        ->and(($this->left)())->toBe([0, 0])
+        ->and(($this->asked)())->toBe([])
+        ->and($results[0])->toContain('Termín se nezapsal.')
+        ->and($results[1])->toContain('Nepřítomnost je zapsaná.')->toContain('ať se rozhodne')->not->toContain('už napsala')->not->toContain('Nikomu z nich sama nepíšu');
+});
+
+it('nástroj termínů za zápisem v téže odpovědi nechá kartu čekat', function () {
+    $together = new Reply([...($this->absence)()->content, ...($this->agreedElsewhere)('call_after')->content], StopReason::ToolCall);
+
+    ($this->turn)('Od středy do pátku jsem pryč, s Malou už jsem domluvený na pátek.', $together);
+
+    expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
+        ->and(($this->left)())->toBe([0, 0])
+        ->and(($this->asked)())->toBe([]);
+});
+
+it('nástroj termínů až v odpovědi po zápisu: zprávy odešly už při zápisu (známý okraj, o jeho slovech rozhodlo volání stranou)', function () {
     $results = ($this->turn)('Od středy do pátku jsem pryč, s Malou už jsem domluvený na pátek.', ($this->absence)(), ($this->agreedElsewhere)('call_after'));
 
-    expect(($this->cards)())->toBe([[ProposalStatus::Pending, false]])
-        ->and(($this->left)())->toBe([0, 0])
-        // Co se stane, když tah na termín ještě sáhne, řekl Báře už výsledek zápisu.
-        ->and($results[0])->toContain('podle dohody o termínech píšu sama')->toContain('neodejde nic a počká to na jeho ano');
+    expect(($this->cards)())->toBe([[ProposalStatus::Answered, false]])
+        ->and(($this->left)())->toBe([2, 2])
+        ->and($results[0])->toContain('už napsala návrh nového času');
 });
 
 it('nástroj termínů v dřívějším tahu dohodu nezastaví', function () {
@@ -175,7 +228,7 @@ it('„Příští týden jsem nemocný, napiš jim, že se ozvu.“: vlastní zp
 
     expect(($this->cards)())->toBe([[ProposalStatus::Pending, true]])
         ->and(($this->left)())->toBe([0, 0])
-        ->and($results[1])->toContain('ať se rozhodne')->not->toContain('podle dohody o termínech píšu sama');
+        ->and($results[1])->toContain('ať se rozhodne')->not->toContain('už napsala');
 });
 
 it('„Ano, pošli jim to a nepřítomnost zapiš.“: jeho ano na čekající kartu zákazníka nechá kartu přesunů čekat', function (bool $ofCustomer, array $cards, array $left) {
@@ -195,44 +248,22 @@ it('„Ano, pošli jim to a nepřítomnost zapiš.“: jeho ano na čekající k
         ->and(($this->cards)())->toBe($cards)
         ->and(($this->left)())->toBe($left)
         ->and(str_contains($results[1], 'ať se rozhodne'))->toBe($ofCustomer)
-        ->and(str_contains($results[1], 'podle dohody o termínech píšu sama'))->toBe(! $ofCustomer);
+        ->and(str_contains($results[1], 'už napsala návrh nového času'))->toBe(! $ofCustomer);
 })->with([
     'karta zákazníka' => [true, [[ProposalStatus::Pending, true]], [0, 0]],
     'karta bez zákazníka' => [false, [[ProposalStatus::Answered, false]], [2, 2]],
 ]);
 
-it('tah, který řemeslníkovi neodpověděl textem, kartu nevyřídí: čeká na něj a nic neodejde', function () {
-    TradesmanTurns::ask($this->scene, 'Od středy do pátku jsem pryč.', [($this->absence)(), ...array_fill(0, 6, Reply::withText(''))]);
-    Turns::drainEvents();
-
-    expect(array_column(($this->cards)(), 0))->toBe([ProposalStatus::Pending])
-        ->and(($this->left)())->toBe([0, 0]);
-});
-
-it('odpověď, kterou kontrola nahradila svou větou, řemeslníkovi neřekla komu a kdy: karta čeká na něj a nic neodejde', function () {
-    // Kontrola odpovědi je tu nahrazená přímo: test hlídá jen, co konec tahu udělá s jejím verdiktem „odejde jiný text“.
-    app()->bind(AnswerCheck::class, fn () => new class
-    {
-        public function sent(): string
-        {
-            return 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.';
-        }
-    });
-
-    ($this->turn)('Od středy do pátku jsem pryč. Kolik mi dluží Novák?', ($this->absence)());
-
-    expect(array_column(($this->cards)(), 0))->toBe([ProposalStatus::Pending])
-        ->and(($this->left)())->toBe([0, 0]);
-});
-
-it('v noci výsledek zápisu řekne, kdy zprávy odejdou, ne že je Bára píše teď', function () {
+it('v noci zprávy čekají na ráno a výsledek zápisu řekne, kdy odejdou, ne že je Bára už napsala', function () {
     Outbound::at('2026-11-09 22:30');
 
     [$result] = ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
 
-    expect(array_column(($this->cards)(), 0))->toBe([ProposalStatus::Answered])
-        ->and($result)->toContain('podle dohody o termínech píšu sama')->toContain('Zprávy odejdou ')->toContain(', teď je mimo dobu, kdy zákazníkům píšu.')
-        ->not->toContain('hned po téhle odpovědi');
+    expect(($this->cards)())->toBe([[ProposalStatus::Answered, false]])
+        ->and(($this->left)()[1])->toBe(2)
+        ->and($result)->toContain('připravila zprávu s návrhem nového času, odejde v úterý 10. listopadu v 8:00 (teď je mimo dobu, kdy zákazníkům píšu)')
+        ->toContain('navrhla jsem pondělí 16. 11. v 8:00')->toContain('řekni mu, komu jsem jaký čas navrhla a kdy zprávy odejdou.')
+        ->not->toContain('už napsala')->not->toContain('ať se rozhodne');
 });
 
 it('„Ve čtvrtek nemůžu, zatím jim nepiš.“ bez zápisu: nic se nezapsalo, karta nevznikla a nic neodešlo', function () {
@@ -243,11 +274,11 @@ it('„Ve čtvrtek nemůžu, zatím jim nepiš.“ bez zápisu: nic se nezapsalo
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('absences')->count() + DB::table('busy_times')->count()))->toBe(0);
 });
 
-it('nástroj termínů je každý nástroj řemeslníka se značkou z katalogu, ne ruční seznam', function () {
-    $marked = array_map(fn (TurnTool $tool): string => $tool->name(), array_filter(app(TurnTools::class)->forMode(AssistantMode::Tradesman), fn (TurnTool $tool): bool => $tool instanceof ChangesAppointments));
+it('nástroje termínů a zápisu času jsou nástroje řemeslníka se značkou z katalogu, ne ruční seznam', function () {
+    $marked = fn (string $marker): array => array_values(array_map(fn (TurnTool $tool): string => $tool->name(), array_filter(app(TurnTools::class)->forMode(AssistantMode::Tradesman), fn (TurnTool $tool): bool => $tool instanceof $marker)));
 
-    expect(array_values($marked))->toEqualCanonicalizing([
+    expect($marked(ChangesAppointments::class))->toEqualCanonicalizing([
         RecordAgreedAppointmentTool::NAME, RecordAgreedRescheduleTool::NAME, RescheduleAppointmentTool::NAME,
         CancelAppointmentTool::NAME, CancelMistakenAppointmentTool::NAME, OfferAppointmentTool::NAME,
-    ]);
+    ])->and($marked(RecordsTakenTime::class))->toEqualCanonicalizing([RecordAbsenceTool::NAME, RecordBusyTimeTool::NAME]);
 });

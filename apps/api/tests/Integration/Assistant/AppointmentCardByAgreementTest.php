@@ -18,6 +18,7 @@ use App\Domain\Proposals\Actions\AnswerCardByAgreement;
 use App\Domain\Proposals\Commands\CancelWithoutMessage\CancelWithoutMessageCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\Types\Approval\ApprovalWords;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rules\Actions\EndRule;
@@ -378,7 +379,7 @@ it('dohoda schválí kartu v noci: úkon proběhne hned, zpráva zákazníkovi p
         ->and(HoldTurns::appointments($scene)[0]->state)->toBe($state)
         ->and($sent)->toHaveCount(1)
         ->and($sent[0]->held_until?->setTimezone(Appointments::TIMEZONE)->format('Y-m-d H:i'))->toBe('2026-11-11 08:00')
-        ->and($arrived[0]['outcome'])->toMatchArray(['answered_via' => 'agreement', 'result' => 'approved', 'answer' => 'Schváleno: zpráva zákazníkovi čeká a odejde ve středu 11. listopadu v 8:00.']);
+        ->and($arrived[0]['outcome'])->toMatchArray(['answered_via' => 'agreement', 'result' => 'approved', 'answer' => ApprovalWords::BY_AGREEMENT.' Zpráva zákazníkovi čeká a odejde ve středu 11. listopadu v 8:00.']);
 })->with(['nabídka času' => ['offer', AppointmentState::AwaitingCustomer], 'zrušení termínu' => ['cancel', AppointmentState::Cancelled]]);
 
 /** Kolikrát byla karta `$card` zodpovězena. */

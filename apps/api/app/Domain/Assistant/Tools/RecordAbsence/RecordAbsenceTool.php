@@ -11,12 +11,12 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CollidingMoves\CollidingMoves;
+use App\Domain\Assistant\Tools\CollidingMoves\RecordsTakenTime;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Actions\RecordAbsence;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -28,7 +28,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * a nezapisuje. Zapisuje se rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele). Domluvené termíny
  * v těch dnech se samy nepřesouvají ani neruší: nástroj je vrátí modelu a jejich přesun navrhne kartou ({@see CollidingMoves}, #1611).
  */
-final readonly class RecordAbsenceTool implements TurnTool
+final readonly class RecordAbsenceTool implements RecordsTakenTime
 {
     public const string NAME = 'record_absence';
 
@@ -53,7 +53,6 @@ final readonly class RecordAbsenceTool implements TurnTool
             'first_day' => ['type' => 'string', 'description' => 'První den nepřítomnosti, RRRR-MM-DD.'],
             'return_date' => ['type' => 'string', 'description' => 'První den, kdy je řemeslník zpátky (den po posledním dni pryč), RRRR-MM-DD.'],
             CollidingMoves::DECIDED => ['type' => 'boolean', 'description' => CollidingMoves::DECIDED_DESCRIPTION],
-            CollidingMoves::NAMED => ['type' => 'boolean', 'description' => CollidingMoves::NAMED_DESCRIPTION],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 

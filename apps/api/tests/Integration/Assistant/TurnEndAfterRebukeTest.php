@@ -184,7 +184,7 @@ it('druhý pokus po výtce projde: přemýšlení se nepřiloží, otázku nese 
 it('vrácená odpověď v tahu se zápisem nepřítomnosti: výtka řekne, co zůstává, a nese krok tahu z deníku', function () {
     $scene = turnEndScene($this);
     $model = TradesmanTurns::ask($scene, 'Jsem pryč od středy do pátku. Kolik mi dluží Adam?', [
-        Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'customer_named' => false, 'first_day' => '2026-09-02', 'return_date' => '2026-09-05'], id: 'call_absence'),
+        Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-09-02', 'return_date' => '2026-09-05'], id: 'call_absence'),
         Reply::withText('Zapsala jsem, že jsi pryč od středy 2. do pátku 4. září. Adam ti dluží 15 100 Kč.'),
         ReplyTurns::checkFinds('15 100 Kč'),
         Reply::withText('Zapsala jsem, že jsi pryč od středy 2. do pátku 4. září. Adam ti pořád dluží.'),
@@ -204,7 +204,7 @@ it('vrácená odpověď v tahu se zápisem nepřítomnosti: výtka řekne, co z�
 it('výčet nese jen kroky tohoto tahu a částku nákladu ve tvaru k vyslovení, ne v haléřích', function () {
     $scene = turnEndScene($this);
     $earlier = TradesmanTurns::ask($scene, 'Jsem pryč od 10. do 11. září.', [
-        Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'customer_named' => false, 'first_day' => '2026-09-10', 'return_date' => '2026-09-12'], id: 'call_earlier'),
+        Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-09-10', 'return_date' => '2026-09-12'], id: 'call_earlier'),
         Reply::withText('Zapsala jsem, že jsi pryč od 10. do 11. září.'),
         ReplyTurns::checkPasses(),
     ]);
@@ -231,7 +231,7 @@ it('výčet nese jen kroky tohoto tahu a částku nákladu ve tvaru k vyslovení
 it('useknutá odpověď v tahu se zápisem jde zpět s výtkou beze změny: vrací celou odpověď, nic se nepřidá', function () {
     $scene = turnEndScene($this);
     $model = TradesmanTurns::ask($scene, 'Jsem pryč od středy do pátku.', [
-        Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'customer_named' => false, 'first_day' => '2026-09-02', 'return_date' => '2026-09-05'], id: 'call_absence'),
+        Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-09-02', 'return_date' => '2026-09-05'], id: 'call_absence'),
         new Reply([new Text('Zapsala jsem, že jsi pryč od')], StopReason::MaxTokens),
         Reply::withText('Zapsala jsem, že jsi pryč od středy 2. do pátku 4. září.'),
         ReplyTurns::checkPasses(),

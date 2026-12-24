@@ -11,13 +11,13 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CollidingMoves\CollidingMoves;
+use App\Domain\Assistant\Tools\CollidingMoves\RecordsTakenTime;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\InputTimes;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Actions\RecordBusyTime;
 use App\Support\Time\LocalDate;
 use App\Support\Time\TimeRange;
@@ -32,7 +32,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * ven. Zrušení a oprava je `cancel_calendar_entry` (#1478), id záznamu nese výsledek zápisu. Domluvené termíny v tom čase se
  * samy nepřesouvají: nástroj je vrátí modelu a jejich přesun navrhne kartou ({@see CollidingMoves}, #1611).
  */
-final readonly class RecordBusyTimeTool implements TurnTool
+final readonly class RecordBusyTimeTool implements RecordsTakenTime
 {
     public const string NAME = 'record_busy_time';
 
@@ -59,7 +59,6 @@ final readonly class RecordBusyTimeTool implements TurnTool
             'from_time' => ['type' => ['string', 'null'], 'description' => 'Začátek HH:MM v pásmu firmy, jen když all_day je false.'],
             'to_time' => ['type' => ['string', 'null'], 'description' => 'Konec HH:MM v pásmu firmy po začátku (24:00 je konec dne), jen když all_day je false.'],
             CollidingMoves::DECIDED => ['type' => 'boolean', 'description' => CollidingMoves::DECIDED_DESCRIPTION],
-            CollidingMoves::NAMED => ['type' => 'boolean', 'description' => CollidingMoves::NAMED_DESCRIPTION],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 

@@ -19,6 +19,7 @@ use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Commands\MoveAppointments\MoveAppointmentsCommand;
 use Closure;
 use LogicException;
 use Tests\Support\Rooms;
@@ -142,6 +143,17 @@ final class ReplyTurns
         $findings = array_map(fn (string $quote) => ['quote' => $quote, 'reason' => self::FINDING_REASON, 'is_finding' => true], $quotes);
 
         return Reply::withText(json_encode(['checked' => $findings], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * Verdikt volání stranou nad slovy řemeslníka u přesunů termínů (`SpokenAbout`, #1611): o všech zákaznících najednou
+     * (`$all`), jinak o termínech karty s pořadím `$named` (od 1); bez nich „o nikom nic neřekl“.
+     */
+    public static function spokenAbout(bool $all = false, int ...$named): Reply
+    {
+        $moves = array_map(fn (int $n): array => ['n' => $n, 'reason' => 'verdikt z testu', 'said_himself' => in_array($n, $named, true)], range(1, MoveAppointmentsCommand::MAX_ITEMS));
+
+        return Reply::withText(json_encode(['about_all' => ['reason' => 'verdikt z testu', 'said_himself' => $all], 'moves' => $moves], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     public static function room(Company $company): string

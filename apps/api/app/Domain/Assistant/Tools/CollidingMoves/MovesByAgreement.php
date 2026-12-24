@@ -7,45 +7,45 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnStepRecord;
 use App\Domain\Assistant\Internal\TurnSteps;
-use App\Domain\Assistant\Modes\Tradesman\Answer\AfterAnswer;
-use App\Domain\Assistant\Modes\TurnModes;
-use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Proposals\Actions\AnswerCardByAgreement;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
-use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Support\Tenancy\CompanyContext;
+use Closure;
 
 /**
  * Kartu přesunů z {@see CollidingMoves} vyřídí dohoda o termínech stejně jako přesun jednoho termínu (#1611; zakladatel
  * 23. 12. 2026: „Řídí dohoda o termínech (Doporučeno)“): s platnou dohodou Bára zákazníkům napíše sama, bez ní karta čeká
- * na řemeslníka. Dohoda ale kartu nevyřizuje uprostřed tahu: rozhodne se až po odpovědi řemeslníkovi nad celým deníkem tahu
- * ({@see self::afterAnswer()}). Živá zkouška 24. 12. 2026 ukázala, že příznak od modelu jako jediná pojistka nestačí
- * („s Malou už jsem domluvený na pátek“: zápis s `false` a termín zapsaný jiným nástrojem před ním i po něm), takže
- * rozhoduje fakt z deníku: když tah kdykoli zavolal nástroj termínů ({@see ChangesAppointments}, i neúspěšně), sám psal
- * zákazníkovi ({@see InitiatesCustomerMessage}) nebo jednal o kartě některého zákazníka ({@see self::customerCards()}:
- * i když na ni jen zapsal řemeslníkovo ano), řemeslník o některém termínu nebo zákazníkovi něco řekl a karta čeká na něj
- * celá. Při pochybnosti nic neodejde; omyl stojí jednu otázku.
+ * na řemeslníka. Rozhoduje se hned při zápisu (zakladatel 24. 12. 2026: „Odeslat hned při zápisu (Doporučeno)“), takže
+ * výsledek zápisu nese hotovou věc, ne slib; dokud dohoda odpovídala až po odpovědi řemeslníkovi, Bára o zprávách mluvila
+ * v budoucím čase a ptala se na ně (živá zkouška 24. 12. 2026: správně 1 ze 4).
  *
- * Karta, která čeká z dřívějšího tahu, je řemeslníkova: po odpovědi se vyřizuje jen karta tohoto tahu a nová karta, která
- * dřívější nahradí, čeká na něj taky ({@see CollidingMoves}).
+ * Dohoda kartu nevyřídí a karta čeká na řemeslníka celá, když:
+ * - o některém zákazníkovi nebo termínu řekl něco sám: jeho slova čte nezávislé volání stranou ({@see SpokenAbout\SpokenAbout});
+ * - tah už před zápisem nebo v téže odpovědi sáhl na termín, sám psal zákazníkovi nebo jednal o kartě některého zákazníka
+ *   ({@see self::touched()}): fakt z deníku tahu, který na modelu nestojí.
+ * Při pochybnosti nic neodejde; omyl stojí jednu otázku. Co tah udělá až po zápisu, už odeslané zprávy nezastaví.
  */
-final readonly class MovesByAgreement implements AfterAnswer
+final readonly class MovesByAgreement
 {
-    /** Klíč odpovědi dohodou za klíčem tahu: obnovený konec tahu ji nezapíše podruhé. */
-    private const string KEY = 'moves-by-agreement:';
+    /** Klíč odpovědi dohodou za klíčem volání: obnovený tah ji nezapíše podruhé. */
+    private const string KEY = ':moves-by-agreement';
 
-    public function __construct(private CardByAgreement $agreement, private Actions $actions, private TurnJournal $journal, private WaitingMoves $waiting, private Proposals $proposals) {}
+    public function __construct(private Actions $actions, private TurnJournal $journal, private Proposals $proposals, private DeferredCommands $commands) {}
 
     /**
-     * Rozhodl tah o některém termínu nebo zákazníkovi jinak než zápisem času? Zavolal nástroj termínů nebo vlastní zprávu
-     * zákazníkovi: dřív v tahu (podle rozhodnutí brány v deníku, tedy i volání, které neprošlo nebo selhalo), nebo ho zavolá
-     * v téže odpovědi modelu za tímhle voláním (`$laterTools`); nebo jednal o kartě některého zákazníka
+     * Sáhl tah na některý termín nebo zákazníka jinak než zápisem času? Zavolal nástroj termínů ({@see ChangesAppointments})
+     * nebo vlastní zprávu zákazníkovi ({@see InitiatesCustomerMessage}: po „napiš jim, že se ozvu“ by týž zákazník dostal dvě
+     * různé zprávy): dřív v tahu (podle rozhodnutí brány v deníku, tedy i volání, které neprošlo nebo selhalo), nebo ho
+     * zavolá v téže odpovědi modelu za tímhle voláním (`$laterTools`); nebo jednal o kartě některého zákazníka
      * ({@see self::customerCards()}). Jestli šlo o termín nebo zákazníka z karty přesunů, se nezkoumá: zakázku volání model
      * mohl opsat špatně a termín pak z volání poznat nejde.
      *
@@ -54,8 +54,9 @@ final readonly class MovesByAgreement implements AfterAnswer
     public function touched(AssistantTurn $turn, array $laterTools = []): bool
     {
         $steps = $this->journal->steps($turn);
+        $tools = self::tools($turn, fn (TurnTool $tool): bool => $tool instanceof ChangesAppointments || $tool instanceof InitiatesCustomerMessage);
 
-        return array_any(self::appointmentTools($turn), fn (string $tool): bool => in_array($tool, $laterTools, true) || $steps->callKeys($tool) !== [])
+        return array_any($tools, fn (string $tool): bool => in_array($tool, $laterTools, true) || $steps->callKeys($tool) !== [])
             || $this->customerCards($turn, $steps);
     }
 
@@ -73,41 +74,49 @@ final readonly class MovesByAgreement implements AfterAnswer
         return $ids !== [] && CompanyContext::run($turn->companyId, fn (): bool => $this->proposals->customerRoomsOf(array_values(Proposal::query()->whereKey($ids)->get()->all())) !== []);
     }
 
-    /** Povolí dohoda, aby Bára zákazníkům z karty `$card` napsala sama? Jen čte; odejde to až po odpovědi ({@see self::afterAnswer()}). */
-    public function allows(ToolRun $run, string $card): bool
-    {
-        return $this->agreement->wouldDecide($run, $card);
-    }
-
     /**
-     * Po odpovědi řemeslníkovi: kartu přesunů, kterou tah založil a o které smí rozhodnout dohoda, dohoda vyřídí, jen když
-     * tah o žádném termínu ani zákazníkovi nerozhodl jinak ({@see self::touched()}). Jinak karta čeká na řemeslníka, stejně jako když ji dohoda nepovolí. Na výsledek se
-     * nečeká: když se přesun nepovede, dozví se to řemeslník jako u každé neprovedené karty.
+     * Rozhodne o přesunech až další zápis téže odpovědi modelu ({@see RecordsTakenTime})? Karta do něj čeká a on její
+     * termíny převezme ({@see WaitingMoves::byAgreement()}).
      */
-    public function afterAnswer(AssistantTurn $turn): void
+    public function held(ToolRun $run): bool
     {
-        $cards = WaitingMoves::byAgreement($turn, $this->waiting->of($turn));
-        if ($cards === [] || $this->touched($turn)) {
-            return;
-        }
-        $actor = app(TurnModes::class)->of($turn->mode)->actor($turn);
-        foreach ($cards as $card) {
-            $this->actions->run($actor, new AnswerCardByAgreement($card->id), TurnKey::ofTurn($turn->id).self::KEY.$card->id);
-        }
+        return array_intersect(self::tools($run->turn, fn (TurnTool $tool): bool => $tool instanceof RecordsTakenTime), $run->laterTools) !== [];
     }
 
     /**
-     * Jména nástrojů termínů a nástrojů, kterými tah sám píše zákazníkovi ({@see InitiatesCustomerMessage}: po „napiš jim,
-     * že se ozvu“ by týž zákazník dostal dvě různé zprávy), v režimu tahu, z katalogu nástrojů. Katalog se bere až tady: nástroje zápisu na téhle třídě
-     * závisí a v konstruktoru by to byl kruh.
+     * Povolí dohoda, aby Bára zákazníkům napsala sama, co provede příkaz karty `$call`? Jen čte, stejným pravidlem jako
+     * odpověď dohodou ({@see AnswerCardByAgreement::grants()}: akce řekne příkaz, {@see GrantedByAgreement}); ví se to už
+     * před založením karty, takže u dohody „zeptej se“ se na slova řemeslníka nikdo neptá.
+     */
+    public function allows(ToolRun $run, CommandCall $call): bool
+    {
+        $command = $this->commands->find($call->name);
+
+        return $command instanceof GrantedByAgreement
+            && CompanyContext::run($run->turn->companyId, fn (): bool => AnswerCardByAgreement::grants($run->actor(), $command->grantedActions($call->input)));
+    }
+
+    /**
+     * Odpověď dohody na kartu `$cardId`: zprávy zákazníkům tím jdou k odeslání (v noci čekají na ráno). `false`, když ji
+     * dohoda nakonec nepovolila a karta čeká na řemeslníka. Na výsledek se nečeká: když se přesun nepovede, dozví se to
+     * řemeslník jako u každé neprovedené karty.
+     */
+    public function answer(ToolRun $run, string $cardId): bool
+    {
+        $key = $run->idempotencyKey.self::KEY;
+
+        return ($this->actions->completed($run->actor(), AnswerCardByAgreement::class, $key) ?? $this->actions->run($run->actor(), new AnswerCardByAgreement($cardId), $key))->ok();
+    }
+
+    /**
+     * Jména nástrojů režimu tahu, které splní `$is`, z katalogu nástrojů. Katalog se bere až tady: nástroje zápisu na téhle
+     * třídě závisí a v konstruktoru by to byl kruh.
      *
+     * @param  Closure(TurnTool): bool  $is
      * @return list<string>
      */
-    private static function appointmentTools(AssistantTurn $turn): array
+    private static function tools(AssistantTurn $turn, Closure $is): array
     {
-        return array_values(array_map(
-            fn (TurnTool $tool): string => $tool->name(),
-            array_filter(app(TurnTools::class)->forMode($turn->mode), fn (TurnTool $tool): bool => $tool instanceof ChangesAppointments || $tool instanceof InitiatesCustomerMessage),
-        ));
+        return array_values(array_map(fn (TurnTool $tool): string => $tool->name(), array_filter(app(TurnTools::class)->forMode($turn->mode), $is)));
     }
 }

@@ -41,7 +41,7 @@ beforeEach(function () {
     Turns::drainEvents();
 
     $this->say = fn (array $input, string $said = 'V pátek mám doktora.'): FakeModel => TradesmanTurns::ask($this->scene, $said, [
-        Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'customer_named' => false, 'date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30', ...$input]),
+        Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30', ...$input]),
         Reply::withText('Zapsala jsem to.'),
     ]);
 
@@ -98,7 +98,7 @@ it('celý den je od půlnoci do půlnoci pásma firmy a okno se v něm nenabídn
 });
 
 it('opakované volání z téže zprávy nevytvoří duplicitu, jiná zpráva zapíše zvlášť', function () {
-    $call = Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'customer_named' => false, 'date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30']);
+    $call = Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30']);
     $model = TradesmanTurns::ask($this->scene, 'V pátek mám doktora.', [
         new Reply([...$call->content, ...$call->content], StopReason::ToolCall, $call->usage),
         Reply::withText('Zapsala jsem to.'),
@@ -197,8 +197,8 @@ it('strict schéma obsazení se vejde bez neodhadovaných omezení a patří jen
 });
 
 it('dvě různá obsazení v jedné odpovědi modelu se zapíšou obě', function () {
-    $friday = Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'customer_named' => false, 'date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30'], id: 'call_friday');
-    $monday = Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'customer_named' => false, 'date' => '2026-11-16', 'all_day' => true, 'from_time' => null, 'to_time' => null], id: 'call_monday');
+    $friday = Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30'], id: 'call_friday');
+    $monday = Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-16', 'all_day' => true, 'from_time' => null, 'to_time' => null], id: 'call_monday');
     $model = TradesmanTurns::ask($this->scene, 'V pátek mám doktora a v pondělí jsem pryč.', [
         new Reply([...$friday->content, ...$monday->content], StopReason::ToolCall, $friday->usage),
         Reply::withText('Zapsala jsem pátek i pondělí.'),

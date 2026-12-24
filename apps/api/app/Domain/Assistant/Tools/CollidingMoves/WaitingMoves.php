@@ -40,6 +40,16 @@ final readonly class WaitingMoves
     }
 
     /**
+     * Rozhoduje o některé z karet jen řemeslník ({@see MoveAppointmentsCommand::TRADESMAN_DECIDES})?
+     *
+     * @param  list<Proposal>  $cards
+     */
+    public static function tradesmanDecides(array $cards): bool
+    {
+        return array_any($cards, fn (Proposal $card): bool => data_get($card->payload, 'command.input.'.MoveAppointmentsCommand::TRADESMAN_DECIDES) === true);
+    }
+
+    /**
      * @param  list<Proposal>  $cards
      * @return list<array<string, mixed>>
      */

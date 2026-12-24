@@ -34,7 +34,8 @@ use Carbon\CarbonImmutable;
  * termíny z karty vezme zpět ({@see self::cancelled()}). Opakované volání téhož zápisu další kartu nezaloží (`group_key`
  * podle ID záznamu), ani když ji řemeslník odmítl. Termín, který na kartu nejde, dostane model s důvodem.
  *
- * Když o termínech řemeslník něco řekl sám ({@see self::DECIDED}), karta nevznikne a zákazníkům nic neodejde. Jinak
+ * Když o termínech řemeslník něco řekl sám ({@see self::DECIDED}), karta nevznikne a zákazníkům nic neodejde; na zbylé
+ * termíny čekající karty se dohoda už neptá ({@see MoveAppointmentsCommand::TRADESMAN_DECIDES}). Jinak
  * s platnou dohodou o termínech kartu hned schválí dohoda a Bára zákazníkům napíše sama, bez ní karta čeká na řemeslníka
  * ({@see MovesByAgreement}).
  *
@@ -53,13 +54,13 @@ final readonly class CollidingMoves
     public const string GUIDE = 'Termíny v tom čase se zápisem samy nepřesunou ani nezruší. Když o nich řemeslník něco řekl sám, dej '.self::DECIDED.': true a zákazníkům kvůli zápisu nic neodejde. Jinak výsledek termíny ukáže a řekne, na kdy je navrhuje přesunout a jestli to čeká na jeho ano, nebo to podle dohody o termínech zákazníkům píšeš sama. Řekni řemeslníkovi obojí; jen když to čeká, zeptej se, jestli to tak má zákazníkům odejít. Navržený přesun už sama nevolej.';
 
     /** Výsledek zápisu, u kterého o termínech rozhodl řemeslník sám. */
-    public const string HIS = ' Co s nimi, řekl řemeslník sám: zákazníkům jsem nic nenapsala a přesun jsem nenavrhla. Řekni mu, kterých termínů se zápis týká. Když chtěl některý zapsat na domluvený čas, přesunout nebo zrušit, udělej to teď příslušným nástrojem; když jim to řekne sám, nic dalšího nedělej. O termínu, o kterém nic neřekl, se zeptej, co s ním.';
+    public const string HIS = ' Co s nimi, řekl řemeslník sám. Kvůli tomuhle zápisu jsem jejich zákazníkům nic nenapsala. Řekni mu, kterých termínů se zápis týká. Když chtěl některý zapsat na domluvený čas, přesunout nebo zrušit, udělej to teď příslušným nástrojem; když jim to řekne sám, nic dalšího nedělej. O termínu, o kterém nic neřekl, se zeptej, co s ním.';
 
     /** Konec výsledku, po kterém je rozhodnutí na řemeslníkovi: karta čeká, nebo nevznikla. */
     private const string CHOOSE = ' Termíny zůstávají, jak jsou; řekni to řemeslníkovi, ať se rozhodne.';
 
     /** Místo {@see self::CHOOSE}, když o kartě rozhodne až další zápis téže odpovědi. */
-    private const string HELD = ' Jestli to podle dohody odejde hned, řekne výsledek dalšího zápisu.';
+    private const string HELD = ' Jestli to podle dohody odejde hned, řekne výsledek dalšího zápisu; jinak to čeká na jeho rozhodnutí.';
 
     /** Nadpis a konec věty karty; mezi nimi je řádek na každý termín i se zněním zprávy. */
     private const string CARD = "Přesun termínů z času, který je teď zabraný:\n%s\nDomluvené termíny platí, dokud zákazník nový nepotvrdí. ".OfferedTimeText::DEADLINE_NOTE.' Můžu to poslat?';
@@ -93,7 +94,8 @@ final readonly class CollidingMoves
         }
         $items = WaitingMoves::itemsOf($waiting);
         $taken = array_any($items, fn (array $item): bool => WaitingMoves::within(data_get($item, 'propose.parts'), $during));
-        if (($call->input[self::DECIDED] ?? null) === true) {
+        // Chybějící pole je bezpečná strana: zákazníkům nic neodejde.
+        if (($call->input[self::DECIDED] ?? null) !== false) {
             return $this->decidedByHim($call, $run, $recorded, $entryId, $colliding, $taken, $waiting, $timezone);
         }
         $group = "colliding_moves:{$entryId}";
@@ -112,7 +114,8 @@ final readonly class CollidingMoves
     /**
      * Řemeslník o termínech v zapsaném čase řekl něco sám ({@see self::DECIDED}; zakladatel 23. 12. 2026 k „zákazníkům to
      * řeknu sám“: „Ano, doplnit před sloučením (Doporučeno)“): přesun se nenavrhne, z čekající karty jeho termíny zmizí
-     * a dohoda se neptá ani na zbylé, takže tímhle zápisem zákazníkům nic neodejde. Přání jen zpřísní, nic nepovolí.
+     * a dohoda se neptá ani na zbylé: ani teď, ani u dalšího zápisu nebo zrušení (review #2326 S1). Karta, kterou tenhle tah
+     * nechal na dohodě, se proto nahradí i beze změny termínů. Přání jen zpřísní, nic nepovolí.
      *
      * @param  array<string, Move>  $colliding
      * @param  bool  $taken  zápis zabral čas navržený čekající kartou, její časy se musí spočítat znovu
@@ -124,8 +127,8 @@ final readonly class CollidingMoves
         $moves = WaitingMoves::moves(WaitingMoves::itemsOf($waiting));
         $kept = array_diff_key($moves, $colliding);
 
-        return count($kept) === count($moves) && ! $taken ? $told
-            : $this->replan($call, $run, $told, "colliding_moves:{$entryId}:others", $kept, $waiting, $timezone, byAgreement: false);
+        return count($kept) === count($moves) && ! $taken && MovesByAgreement::ofTurn($run, $waiting) === null ? $told
+            : $this->replan($call, $run, $told, "colliding_moves:{$entryId}:others", $kept, $waiting, $timezone, tradesmanDecides: true);
     }
 
     /**
@@ -166,20 +169,21 @@ final readonly class CollidingMoves
         $text = $raised->payload['text'] ?? '';
 
         return $this->agreement->decided($run, $recorded, $raised->id)
-            ?? $recorded->saying($recorded->text.' Přesun už je navržený: '.(is_string($text) ? $text : '').$this->ending($run))->waitingCard($raised->id);
+            ?? $recorded->saying($recorded->text.' Přesun už je navržený: '.(is_string($text) ? $text : '').$this->ending($run, WaitingMoves::tradesmanDecides([$raised])))->waitingCard($raised->id);
     }
 
     /**
      * Karta s termíny `$moves` a nově spočítanými časy místo čekajících karet `$older`. Ty se stáhnou až po založení nové,
      * aby při neúspěchu nezbyla žádná; kartu, kterou řemeslník mezitím vyřídil, stáhnout nejde a její termíny pak nová
-     * podle verze přeskočí.
+     * podle verze přeskočí. Rozhoduje-li o některé z nahrazených karet jen řemeslník, platí to i pro novou.
      *
      * @param  array<string, Move>  $moves
      * @param  list<Proposal>  $older
-     * @param  bool  $byAgreement  smí o kartě rozhodnout dohoda; jinak čeká na řemeslníka
+     * @param  bool  $tradesmanDecides  o kartě rozhoduje jen řemeslník, dohoda ji nevyřídí
      */
-    private function replan(ToolCall $call, ToolRun $run, ToolOutcome $recorded, string $group, array $moves, array $older, Timezone $timezone, bool $byAgreement = true): ToolOutcome
+    private function replan(ToolCall $call, ToolRun $run, ToolOutcome $recorded, string $group, array $moves, array $older, Timezone $timezone, bool $tradesmanDecides = false): ToolOutcome
     {
+        $tradesmanDecides = $tradesmanDecides || $this->agreement->tradesmanDecides($run) || WaitingMoves::tradesmanDecides($older);
         [$items, $rows, $left] = $this->offers($call, $run, $moves, $timezone);
         if ($items === []) {
             $this->waiting->withdraw($run, $older);
@@ -187,16 +191,17 @@ final readonly class CollidingMoves
             return $left === [] ? $recorded : $recorded->saying($recorded->text.' Přesun jsem nenavrhla žádný.'.self::left($left).self::CHOOSE);
         }
         $subject = CompanyContext::run($run->turn->companyId, fn () => app(TurnSubjects::class)->proposalSubjectOf($run->turn));
-        $deferral = new Deferral($subject, sprintf(self::CARD, implode("\n", $rows)), new CommandCall(MoveAppointmentsCommand::NAME, ['items' => $items]));
+        $deferral = new Deferral($subject, sprintf(self::CARD, implode("\n", $rows)), new CommandCall(MoveAppointmentsCommand::NAME, ['items' => $items, ...($tradesmanDecides ? [MoveAppointmentsCommand::TRADESMAN_DECIDES => true] : [])]));
         $raised = $this->proposals->raise($run->actor(), $run->approval($call, $deferral, $group));
         $cardId = RaisedProposal::id($raised);
         if ($cardId === null) {
             return $recorded->saying("{$recorded->text} Přesun termínů se nepodařilo připravit: {$raised->reason}".($older === [] ? '' : ' Dřív navržený přesun čeká beze změny.').self::CHOOSE);
         }
-        $this->waiting->withdraw($run, $older);
+        // Obnovený tah mezi čekajícími najde i kartu, kterou založil před pádem: tu nestahuje.
+        $this->waiting->withdraw($run, array_filter($older, fn (Proposal $card): bool => $card->id !== $cardId));
 
-        return ($byAgreement ? $this->agreement->decided($run, $recorded, $cardId, self::left($left)) : null) ?? (new ToolOutcome(
-            $recorded->text.' Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo'.($older === [] ? '' : '; nahrazuje dřívější návrh').'. '.implode(' ', $rows).self::left($left).($byAgreement ? $this->ending($run) : self::CHOOSE),
+        return $this->agreement->decided($run, $recorded, $cardId, self::left($left)) ?? (new ToolOutcome(
+            $recorded->text.' Navrhla jsem přesun, zatím se nic nezměnilo a zákazníkům nic neodešlo'.($older === [] ? '' : '; nahrazuje dřívější návrh').'. '.implode(' ', $rows).self::left($left).$this->ending($run, $tradesmanDecides),
             actionInvocationId: $recorded->actionInvocationId,
             proposalId: $cardId,
         ))->waitingCard();
@@ -232,9 +237,9 @@ final readonly class CollidingMoves
     }
 
     /** Kdo rozhodne o čekající kartě: řemeslník, nebo ještě další zápis téže odpovědi. */
-    private function ending(ToolRun $run): string
+    private function ending(ToolRun $run, bool $tradesmanDecides): string
     {
-        return $this->agreement->held($run) ? self::HELD : self::CHOOSE;
+        return ! $tradesmanDecides && ! $this->agreement->tradesmanDecides($run) && $this->agreement->held($run) ? self::HELD : self::CHOOSE;
     }
 
     /**

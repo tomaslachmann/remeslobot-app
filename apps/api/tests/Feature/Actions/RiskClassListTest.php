@@ -262,6 +262,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\CreatePerson' => $people,
         // Výmaz osobních údajů (#296, zakladatel 25. 11. 2026: „Bára kartou s Face ID“): vždy potvrzení řemeslníka, zákazník nikdy.
         'App\Domain\People\Actions\ErasePerson' => ['always_confirm', 'customer_never'],
+        // Totéž ze schválené karty (#1568); „na povolení“ plyne z podpisu, platí přísnější.
+        'App\Domain\People\Actions\EraseSignedPerson' => ['always_confirm', 'confirm_until_granted', 'customer_never'],
         // Sloučení lidí (#1110, #240): vždy potvrzení řemeslníka, zákazník nikdy.
         'App\Domain\People\Actions\MergePersons' => ['always_confirm', 'customer_never'],
         'App\Domain\People\Actions\NamePerson' => $people,

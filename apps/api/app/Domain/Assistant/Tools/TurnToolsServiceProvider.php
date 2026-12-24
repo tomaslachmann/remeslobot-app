@@ -77,6 +77,7 @@ use App\Domain\Assistant\Tools\ProposeDeviceSignOut\ProposeDeviceSignOutTool;
 use App\Domain\Assistant\Tools\ProposeHomeBase\ProposeHomeBaseTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ProposeOverageCap\ProposeOverageCapTool;
+use App\Domain\Assistant\Tools\ProposePersonErasure\ProposePersonErasureTool;
 use App\Domain\Assistant\Tools\ProposePersonMerge\ProposePersonMergeTool;
 use App\Domain\Assistant\Tools\ProposeRoomAssignment\ProposeRoomAssignmentTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
@@ -207,6 +208,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             ForgetMemoryTool::class,
             ProposeRuleTool::class,
             EndRuleTool::class,
+            ProposePersonErasureTool::class,
             ProposePersonMergeTool::class,
             RecordCostTool::class,
             RecordBusyTimeTool::class,

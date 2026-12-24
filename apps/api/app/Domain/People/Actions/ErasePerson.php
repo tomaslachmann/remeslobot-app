@@ -50,8 +50,8 @@ use Carbon\CarbonImmutable;
  * ID vymazaného i sloučených zapíše do {@see ErasureLedger}, aby šel výmaz zopakovat po obnově ze zálohy
  * ({@see RepeatErasures}).
  *
- * Návrhy člověka stáhne a vyprázdní krok návrhů (`ProposalsErasureStep`, díl C). Akci zatím volá jen opakování po
- * obnově ze zálohy: kartu výmazu přidá #1568.
+ * Návrhy člověka stáhne a vyprázdní krok návrhů (`ProposalsErasureStep`, díl C). Akci volá schválená karta
+ * výmazu přes {@see EraseSignedPerson} (#1568) a opakování po obnově ze zálohy.
  */
 final readonly class ErasePerson implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {

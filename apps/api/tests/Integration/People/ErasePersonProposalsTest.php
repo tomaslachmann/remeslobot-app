@@ -256,3 +256,18 @@ it('neprovedená karta z rozhovoru řemeslníka spouští tah, po výmazu člov�
 
     expect($startsTurn())->toBeFalse();
 });
+
+it('jiná karta provedená těsně před výmazem člověka po něm tah nespustí', function () {
+    $done = ($this->card)('approval', ['text' => 'Zavolat Horákové?', 'command' => ['type' => 'test_command', 'input' => []]], $this->tradesman, 'conversation');
+    expect(Proposals::answer($this->company, $this->tradesman, $done, ['decision' => 'approve'])->ok())->toBeTrue();
+    $owner = DB::connection(Connections::OWNER);
+    $at = now();
+    $owner->table('proposals')->where('id', $done)->update(['outcome' => 'approved', 'settled_at' => $at]);
+    $startsTurn = fn (): bool => CompanyContext::run($this->company->id, fn () => app(CardConversation::class)->startsTurn(Proposals::load($this->company, $done)));
+    expect($startsTurn())->toBeTrue();
+
+    // Táž sekunda jako vyřízení: na pořadí časů se nespoléhá.
+    $owner->table('proposals')->where('id', $done)->update(['erased_at' => $at]);
+
+    expect($startsTurn())->toBeFalse();
+});

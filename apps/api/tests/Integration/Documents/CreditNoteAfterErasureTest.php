@@ -15,6 +15,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Actions\IssueDocumentContent;
+use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
@@ -116,7 +117,7 @@ it('dobropis pod starým ID sloučeného člověka se dál odmítne', function (
 
 it('zákazník, který vymazaný není, má na dobropisu dnešní jméno', function () {
     [$invoice, $person] = ($this->personInvoice)();
-    CompanyContext::run($this->company->id, fn () => DB::table('persons')->where('id', $person)->update(['display_name' => 'Petr Nový']));
+    CompanyActions::run($this->company, new RunStatement('update persons set display_name = ? where id = ?', ['Petr Nový', $person]));
 
     $result = ($this->issue)(($this->draft)($invoice));
 

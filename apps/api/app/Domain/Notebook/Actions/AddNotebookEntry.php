@@ -55,8 +55,6 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
     /** O kolika lidech nejvýš jeden záznam je. */
     public const int PEOPLE_LIMIT = 10;
 
-    public const string TOO_MANY_PEOPLE = 'Záznam může být nejvýš o '.self::PEOPLE_LIMIT.' lidech.';
-
     /** Nejvzdálenější čas připomínky: o víc let dopředu je to spíš chyba v roce než připomínka. */
     public const int MAX_YEARS_AHEAD = 5;
 
@@ -144,7 +142,7 @@ final readonly class AddNotebookEntry implements Action, CustomerNever, FreeForU
             return [];
         }
         if (count($this->personIds) > self::PEOPLE_LIMIT) {
-            throw new Rejection('too_many_people', self::TOO_MANY_PEOPLE);
+            throw new Rejection('too_many_people', 'Záznam může být nejvýš o '.self::PEOPLE_LIMIT.' lidech.');
         }
         $people = UnmergedPerson::shareCurrentMany([...$this->personIds, ...($this->jobId === null ? [] : [JobCustomer::of($this->jobId)])]);
         $ids = [];

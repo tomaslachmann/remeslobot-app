@@ -332,7 +332,7 @@ it('člověk jiné firmy, vymyšlené ID nebo jméno místo ID: nic se nezapíš
     expect(($this->entries)())->toBe([]);
 });
 
-it('víc lidí, než záznam unese: nástroj odmítne dřív, než se pokus uloží', function () {
+it('víc lidí, než záznam unese: volání se odmítne dřív, než se pokus uloží, takže výmaz v něm nemá co přehlédnout', function () {
     $people = array_map(fn (int $i): string => People::create($this->scene->company, "Člověk {$i}", '+4207770008'.sprintf('%02d', $i)), range(0, AddNotebookEntry::PEOPLE_LIMIT));
     foreach ($people as $id) {
         BlindFake::knows($id, 'člověk z přípravy testu; Bára ho má z hledání, test ten krok vynechává');
@@ -341,6 +341,6 @@ it('víc lidí, než záznam unese: nástroj odmítne dřív, než se pokus ulo�
     [$text, $error] = ($this->call)(['text' => 'schůzka všech sousedů', 'person_ids' => $people]);
 
     expect($error)->toBeTrue()
-        ->and($text)->toContain(AddNotebookEntry::TOO_MANY_PEOPLE)
+        ->and($text)->toContain('/person_ids')
         ->and(CompanyContext::run($this->scene->company->id, fn () => DB::table('action_invocations')->where('command_type', AddNotebookEntry::class)->count()))->toBe(0);
 });

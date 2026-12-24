@@ -53,6 +53,7 @@ final readonly class NotebookErasureStep implements ErasureStep, LocksBeforeEras
     {
         /** @var list<string> $entryIds */
         $entryIds = NotebookEntry::ofPersons($personIds)->orderBy('id')->pluck('id')->all();
+        // Víc lidí ve vstupu být nemůže: delší `person_ids` odmítne brána nástrojů podle schématu dřív, než příkaz vznikne.
         $about = [];
         foreach (range(0, AddNotebookEntry::PEOPLE_LIMIT - 1) as $position) {
             $about["personIds.{$position}"] = $personIds;

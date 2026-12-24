@@ -5,10 +5,12 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanSaid;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
@@ -228,6 +230,31 @@ it('„Ano, ale…“: připravená zpráva se vezme zpět a změněné znění 
     'kontrola v něm zase něco najde: čeká nové znění' => [fn () => wcfVerdict(), [], 1],
 ]);
 
+it('kartu s nálezem vezme Bára v témž tahu zpátky a napíše znovu: nové znění jde kontrolou a odejde, nic nečeká', function () {
+    Outbound::at('2026-11-09 11:00');
+    $model = TradesmanTurns::ask($this->scene, WCF_SAID, [
+        wcfWrite($this->scene), wcfVerdict(),
+        fn (): Reply => Reply::withToolCall(WithdrawProposalTool::NAME, ['proposal_id' => (string) wcfWaiting($this->scene)[0]['id']], id: 'call_withdraw'),
+        wcfWrite($this->scene, 'call_more', ['text' => WCF_MORE]), wcfVerdict([]),
+        Reply::withText('Napsala jsem mu.'),
+    ]);
+    Turns::drainEvents();
+
+    expect(wcfChecks($model))->toHaveCount(2)
+        ->and(ReplyTurns::results($model)[2][1])->toBeFalse()
+        ->and(wcfBodies($this->scene))->toBe([WCF_MORE])
+        ->and(wcfWaiting($this->scene))->toBe([]);
+});
+
+it('vlastní zpráva není podklad kontroly odpovědi řemeslníkovi: její znění ani důvody její kontroly tam nejsou', function () {
+    Outbound::at('2026-11-09 11:00');
+    wcfFound($this->scene);
+    $turn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->sole()->turn());
+
+    expect(app(TurnRestore::class)->succeededCalls($turn, WriteCustomerTool::NAME))->toHaveCount(1)
+        ->and(app(CheckFacts::class)->results($turn))->toBe([]);
+});
+
 it('„Ne.“: nic neodejde a nic nečeká', function (bool $tapped) {
     Outbound::at('2026-11-09 21:00');
     wcfFound($this->scene);
@@ -295,8 +322,8 @@ it('údaj, který patří jinému zákazníkovi: karta neříká, že ho nejde o
 
     expect(WriteCustomerScene::cardText($card))->toBe('Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle, jen si nejsem jistá tímhle: „5 000 Kč“. Můžu to i tak poslat?')
         ->and(ReplyTurns::results($model)[0][0])->toContain("„5 000 Kč“: {$reason}")
-        ->toContain('jiné znění mu nenavrhuj: „Paní Nováková, bude to 5 000 Kč.“')
-        ->toContain('Řekni mu věcně a svými slovy, čím si nejsi jistá (hlavně když se ten údaj týká jiného zákazníka)')
+        ->toContain('zní přesně takhle: „Paní Nováková, bude to 5 000 Kč.“ Řemeslník to znění vidí u sebe celé, tak mu ho neopakuj a jiné mu nenavrhuj.')
+        ->toContain('Řekni mu jednou větou a svými slovy, čím si nejsi jistá (hlavně když se ten údaj týká jiného zákazníka)')
         ->not->toContain('nemáš podle čeho ověřit')
         ->and(wcfBodies($this->scene))->toBe([]);
 });

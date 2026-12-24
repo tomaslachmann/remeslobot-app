@@ -26,6 +26,7 @@ use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
+use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
@@ -84,7 +85,7 @@ use App\Support\Tenancy\CompanyContext;
  *
  * TODO(#746): popis nástroje a pole `topic` jsou nový text pro model, eval případ chybí.
  */
-final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
+final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage, OwnWording
 {
     public const string NAME = 'write_customer';
 

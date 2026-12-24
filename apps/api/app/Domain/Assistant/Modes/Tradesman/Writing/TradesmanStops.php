@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -93,7 +94,7 @@ final readonly class TradesmanStops
      * Čím je příjemce `$personId` v místnosti `$room` (zákazník, nebo jeho kontaktní osoba, #137) v tahu už obsloužený z jiného volání `write_customer`: odchozí zprávy přijaly
      * zprávu ({@see self::HANDED_MESSAGE}), nebo vznikla karta se zprávou do ní, která čeká na souhlas
      * ({@see self::HANDED_CARD}, #2072); jinak `null`. Karta se zprávou z jiného nástroje se
-     * nepočítá.
+     * nepočítá, ani karta, kterou Bára v tahu vzala zpátky: po ní nic nečeká a nové znění smí jít (živě #2311 kolo 4).
      */
     public function handedTo(ToolRun $run, string $room, ?string $personId): ?string
     {
@@ -108,7 +109,8 @@ final readonly class TradesmanStops
             return self::HANDED_MESSAGE;
         }
 
-        return Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', $rooms)->whereIn('idempotency_key', $earlier)->get()
+        return Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', $rooms)->whereIn('idempotency_key', $earlier)
+            ->where('status', '!=', ProposalStatus::Withdrawn)->get()
             ->contains(fn (Proposal $card): bool => $this->thread->goesTo($room, WaitingOwnText::replyTo($card), $personId)) ? self::HANDED_CARD : null;
     }
 

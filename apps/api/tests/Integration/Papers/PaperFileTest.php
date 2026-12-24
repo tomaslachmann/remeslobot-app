@@ -32,10 +32,11 @@ use Tests\Support\People;
  * |---|---|
  * | nikdo o Word neřekl | 404, nic se nepřipravuje |
  * | vyžádání | jedna příprava, i když přijde dvakrát; hotový jde stáhnout a znovu se nepřipravuje |
+ * | vyžádání v noční údržbě | příprava počká na její konec a další žádost druhou nepošle |
  * | úprava dokumentu | starý Word se nevydá, nový se musí vyžádat |
  * | Word nevznikl | jedno oznámení, čtení to řekne; nové vyžádání ho zkusí znovu a další selhání oznámí znovu |
  * | zahozený dokument | „už tu není“, nic se nepřipravuje |
- * | cizí a neznámý dokument, neznámý formát | 404, nic se nepřipravuje |
+ * | cizí a neznámý dokument, neznámý formát, PDF | 404, nic se nepřipravuje |
  */
 
 uses(CleanDatabase::class);
@@ -122,13 +123,33 @@ it('když příprava zmizí bez selhání, jde o Word po čase požádat znovu',
     expect(($this->jobs)())->toHaveCount(2);
 });
 
+it('příprava, která čeká na konec noční údržby, zůstane jediná', function () {
+    $timezone = config()->string('app.timezone');
+    config(['files.maintenance.enabled' => true, 'files.maintenance.start' => now($timezone)->format('H:i'), 'files.maintenance.minutes' => 30, 'files.maintenance.timezone' => $timezone]);
+    ($this->call)('PUT')->assertNoContent();
+    app()->call([($this->jobs)()[0], 'handle']);
+
+    // Uprostřed údržby a krátce po ní, kdy odložená příprava teprve přijde na řadu.
+    foreach ([20, 16] as $minutes) {
+        $this->travel($minutes)->minutes();
+        ($this->call)('PUT')->assertNoContent();
+        ($this->call)('GET')->assertNotFound();
+    }
+    expect(($this->jobs)())->toHaveCount(1);
+
+    app()->call([($this->jobs)()[0], 'handle']);
+    ($this->call)('GET')->assertOk();
+});
+
 it('zahozený dokument řekne, že už tu není; cizí, neznámý dokument i formát jsou 404 a nic se nepřipravuje', function () {
     ['token' => $stranger, 'company' => $other] = CompanyDetailsApi::owner($this);
     foreach (['GET', 'PUT'] as $method) {
         ($this->call)($method, token: $stranger)->assertNotFound();
         ApiContract::matches(($this->call)($method, company: $other, token: $stranger)->assertNotFound(), $method, PAPER_FILE_PATH);
         ($this->call)($method, '0193a0b4-0000-7000-8000-000000000000')->assertNotFound();
-        ($this->call)($method, format: 'odt')->assertNotFound();
+        foreach (['odt', 'pdf'] as $format) {
+            ($this->call)($method, format: $format)->assertNotFound();
+        }
     }
     expect(CompanyActions::run($this->company, new DiscardPaper($this->paper, 1), actor: $this->tradesman)->ok())->toBeTrue();
     foreach (['GET', 'PUT'] as $method) {

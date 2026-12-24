@@ -16,7 +16,7 @@ use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-/** Soubor dokumentu v jiném formátu než PDF (#2287); `format` je jméno z registru {@see PaperFormats}, třeba `docx`. */
+/** Soubor dokumentu ve formátu, který vzniká jen na žádost (#2287); `format` je jméno z {@see PaperFormats::onRequest()}, třeba `docx`. */
 final class PaperFileController extends Controller
 {
     public function __construct(private readonly RenderedPaperPdf $files, private readonly PaperFormats $formats, private readonly ContentFormats $contents) {}
@@ -26,7 +26,7 @@ final class PaperFileController extends Controller
      *
      * Čte ho uživatel firmy dokumentu; `Content-Disposition` je `inline; filename=dokument-<id>.<format>`. Word (`docx`)
      * vzniká, až když o něj někdo požádá (`PUT` na stejnou adresu). Než je hotový, vrací 404 stejně jako dokument, který
-     * ve firmě nikdy nebyl, a neznámý formát. Když se ho nepodařilo vytvořit ani po všech pokusech, je to odmítnutí
+     * ve firmě nikdy nebyl, a neznámý formát; PDF má vlastní adresu a tady je neznámé. Když se ho nepodařilo vytvořit ani po všech pokusech, je to odmítnutí
      * `paper_docx_failed` s větou pro řemeslníka; u zahozeného nebo smazaného dokumentu `paper_gone`.
      *
      * @throws NotFoundHttpException
@@ -47,8 +47,8 @@ final class PaperFileController extends Controller
      * Vyžádá soubor dokumentu ve formátu `format` (#2287)
      *
      * Soubor poslední verze se připraví na pozadí, stáhne ho `GET` na stejné adrese. Opakovaná žádost nic nezdvojí:
-     * hotový soubor ani běžící přípravu nepustí znovu, neúspěšnou ano. Neznámý dokument i formát je 404, zahozený nebo
-     * smazaný dokument odmítnutí `paper_gone`.
+     * hotový soubor ani běžící přípravu nepustí znovu, neúspěšnou ano. Neznámý dokument i formát je 404 (i PDF,
+     * to vzniká samo), zahozený nebo smazaný dokument odmítnutí `paper_gone`.
      *
      * @throws NotFoundHttpException
      * @throws Rejection
@@ -62,6 +62,6 @@ final class PaperFileController extends Controller
 
     private function format(string $name): PaperFormat
     {
-        return $this->formats->find($name) ?? throw new NotFoundHttpException;
+        return $this->formats->onRequest()[$name] ?? throw new NotFoundHttpException;
     }
 }

@@ -43,7 +43,7 @@ use LogicException;
  * `get_record` (`papers/…`), a nese kartu {@see PaperCard}, pod kterou řemeslník otevře PDF.
  * Schéma není strict: strict nástroje režimu hlídá {@see SchemaBudget}, vstup ověří akce ({@see PaperContent::checked()}).
  *
- * TODO(#2286): Šuplík; kdyby v mobilu šel dokument upravit, verzi musí poslat Bára. TODO(#2288): odeslání.
+ * Kdyby v mobilu šel dokument upravit, verzi musí poslat Bára. TODO(#2288): odeslání.
  */
 final readonly class DraftPaperTool implements TurnTool
 {

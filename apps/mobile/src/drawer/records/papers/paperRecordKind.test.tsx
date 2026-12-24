@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { COMPANY } from '@/testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
-import { buttonNamed, readableOf, renderNative, tap, unmountAll } from '@/testSupport/renderNative';
+import { buttonNamed, readableOf, renderNative, tap, touchableOf, unmountAll } from '@/testSupport/renderNative';
 import { SearchRecords } from '../../search/result/records/SearchRecords';
 import type { RecordRow } from '../recordSource';
 import { useOpenRecord } from '../row/useOpenRecord';
@@ -40,7 +40,6 @@ it.each([
 it('dokument z odpovědi uložené dřív (bez místa) se jen přečte a nikam nevede', async () => {
   const screen = await renderNative(<Results row={paper()} />);
   expect(readableOf(screen).map((node) => node.props.accessibilityLabel)).toEqual([LABEL]);
-  await tap(buttonNamed(screen, LABEL));
-
-  expect(nativeSystem.navigations).toEqual([]);
+  expect(buttonNamed(screen, LABEL)).toBeUndefined();
+  expect(touchableOf(screen).filter((node) => node.props.onPress !== undefined)).toEqual([]);
 });

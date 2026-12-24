@@ -452,6 +452,15 @@ it('příjemce, který píše za zákazníky firmy: kontrola dostane jména vše
     WriteCustomerScene::greeted($this->scene, $room);
     expect((string) Rooms::sms($this->scene->company, '+420777555222', 'Tady Eva, řeším to za manžela.', roomPersonId: $this->scene->customerId)->roomId)->toBe($room);
     WriteCustomerScene::drain();
+    app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, ReplyTurns::checkPasses());
+    $toEva = fn (string $said): FakeModel => TradesmanTurns::ask($this->scene, $said, [
+        WriteCustomerScene::write($this->scene, ['person_id' => $eva, 'text' => 'Paní Dvořáková, klíče nechám u souseda.'], 'call_a'),
+        WriteCustomerScene::write($this->scene, ['person_id' => $eva, 'text' => 'Paní Dvořáková, klíče nechám u souseda.'], 'call_b'),
+        Reply::withText('Hotovo.'),
+    ]);
+    // Zpráva jí je v místnosti zákazníka: komu šla, říká vstup, na který odpovídá, ne místnost.
+    $toEva('Napiš jeho ženě, že klíče nechám u souseda.');
+    $hersTurn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->where('subject_id', $this->scene->workerId)->sole()->turn());
     // Kontaktní osoba dvou zákazníků téže firmy; v jiné firmě je člověk s týmž číslem kontaktem jejího zákazníka.
     $second = $this->scene->otherCustomer();
     expect(Jobs::run($this->scene->company, new AddJobContact($second->jobId, $eva))->ok())->toBeTrue();
@@ -459,15 +468,9 @@ it('příjemce, který píše za zákazníky firmy: kontrola dostane jména vše
     expect(Jobs::run($foreign->company, new AddJobContact($foreign->jobId, People::create($foreign->company, 'Eva Dvořáková', '+420777555222', roles: [])))->ok())->toBeTrue();
     $customers = CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findMany([$this->scene->customerId, $second->customerId])->map(fn (Person $person) => $person->shownName())->all());
     sort($customers);
-    app(FakeModel::class)->answering(InitiatedMessageCheck::NAME, ReplyTurns::checkPasses());
     $recipient = fn (FakeModel $model): array => array_column(ReplyTurns::checkInput(wcfChecks($model)[0])['facts'], 'content', 'kind')[ClaimCheck::RECIPIENT];
 
-    $hers = $recipient(TradesmanTurns::ask($this->scene, 'Napiš jeho ženě, že klíče nechám u souseda.', [
-        WriteCustomerScene::write($this->scene, ['person_id' => $eva, 'text' => 'Paní Dvořáková, klíče nechám u souseda.'], 'call_a'),
-        WriteCustomerScene::write($this->scene, ['person_id' => $eva, 'text' => 'Paní Dvořáková, klíče nechám u souseda.'], 'call_b'),
-        Reply::withText('Hotovo.'),
-    ]));
-    $hersTurn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->where('subject_id', $this->scene->workerId)->sole()->turn());
+    $hers = $recipient($toEva('Napiš jeho ženě ještě jednou, že klíče nechám u souseda.'));
     $his = $recipient(TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, ať pošle fotky.', [wcfWrite($this->scene, input: ['text' => 'Pane Dvořáku, pošlete nám prosím fotky.']), Reply::withText('Hotovo.')]));
 
     expect($hers['name'])->toBe('Eva Dvořáková')

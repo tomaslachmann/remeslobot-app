@@ -21,6 +21,8 @@ use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\Actions\KeepEnquiryBrief;
+use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Proposals\CardLines\CardLineEditors;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
@@ -288,6 +290,21 @@ it('čtení zakázky, pak změna samotné zakázky: čtení zakázky je dřívě
     expect($read)->toContain($job)
         ->and(staleSnapshotRemembered($this, 'A co dál?', GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
 });
+
+it('čtení zakázky se zápisem poptávky, pak přepsání zápisu: čtení zakázky je dřívější stav; stejný text znovu ho nezmění', function (string $about, bool $stale) {
+    $job = (string) Quotes::load($this->company, $this->quote)->job_id;
+    expect(CompanyActions::run($this->company, new KeepEnquiryBrief($job, 'Vinyl do obýváku, domluveno 12 000 Kč.', '', BriefSide::Company))->ok())->toBeTrue();
+    [, $read] = staleSnapshotReadJob($this);
+    $this->travel(2)->minutes();
+
+    expect(CompanyActions::run($this->company, new KeepEnquiryBrief($job, $about, '', BriefSide::Company))->ok())->toBeTrue();
+
+    expect($read)->toContain('12 000 Kč')
+        ->and(staleSnapshotRemembered($this, 'A co dál?', GetRecordTool::NAME))->toBe(($stale ? ToolMemoryBlock::STALE : '').$read);
+})->with([
+    'přepsaný zápis' => ['Vinyl do obýváku, domluveno 14 000 Kč.', true],
+    'stejný text' => ['Vinyl do obýváku, domluveno 12 000 Kč.', false],
+]);
 
 it('selhání čtení logu při zápisu záznam paměti nezahodí: uloží se bez verze', function () {
     ToolMemories::say($this->scene, 'Kolik dělá ta nabídka?', $this->read);

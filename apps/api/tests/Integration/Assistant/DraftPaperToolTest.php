@@ -191,6 +191,15 @@ it('bez změny ukáže, jak dokument vypadá, a stejný obsah novou verzi nezalo
         ->and(($this->versions)())->toHaveCount(1);
 });
 
+it('volání jen s paper_id hotový dokument ukáže i s kartou, pod kterou jde otevřít PDF', function () {
+    $paper = ($this->existing)();
+
+    paperTurn($this->scene, 'Ukaž mi ten záruční list.', ['paper_id' => $paper->id]);
+
+    expect(TradesmanTurns::lastBlock($this->scene))->toEqual(['type' => PaperBlock::NAME, 'slots' => ['paper_id' => $paper->id, 'title' => 'Záruční list']])
+        ->and(($this->versions)())->toHaveCount(1);
+});
+
 it('„udělej to jako u Nováka“: Bára si dřívější dokument přečte a napíše nový jinému zákazníkovi', function () {
     $paper = ($this->existing)();
     $dvorak = People::create($this->scene->company, 'Petr Dvořák', '+420602555222');

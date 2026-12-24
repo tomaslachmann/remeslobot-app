@@ -41,7 +41,7 @@ const TOOL_ARGUMENTS = [
     // Jen režim hledání v šuplíku (#845): adresy v `refs` čte registr ve firmě tahu za toho, kdo se ptá.
     // Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
     'answer_search' => ['refs', 'text', 'totals'],
-    'ask_for_decision' => ['options', 'question', 'topic_kind'],
+    'ask_for_decision' => ['options', 'proposal_ids', 'question', 'topic_kind'],
     'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
     // Jen režim řemeslníka (#1882): zákazníka dává zakázka z `job_id` ověřená ve firmě tahu, doklad vybere kód z jejích kandidátů.
     'assign_document_to_job' => ['document_number', 'job_id'],

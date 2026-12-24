@@ -78,7 +78,7 @@ final readonly class NeverInitiateKind implements ChangesNothing, DecidedByWider
     public function paramsSchema(): array
     {
         return [
-            'forbids' => ['type' => 'boolean', 'description' => 'never_initiate: true = sama zprávy nezahajuješ, false = zrušení zákazu pro konkrétnější rozsah („Novákovi piš“).'],
+            'forbids' => ['type' => 'boolean', 'description' => 'never_initiate: true = sama zprávy nezahajuješ, false = zrušení zákazu pro konkrétnější rozsah („Novákovi piš“) nebo užší oblast („o penězích nepiš, ale nabídky připomínej“).'],
             'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'never_initiate: jen zprávy jedné oblasti; když věta oblast neříká, vynech.'],
         ];
     }
@@ -114,7 +114,7 @@ final readonly class NeverInitiateKind implements ChangesNothing, DecidedByWider
     /** Popis druhu v katalogu `propose_rule` (#260 b3). TODO(#746): změna textu pro model bez evalu. */
     public function guide(): string
     {
-        return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah (forbids false); '
+        return 'Zákaz, abys na rozsahu sama zahajovala zprávy zákazníkům (forbids true), nebo jeho zrušení pro konkrétnější rozsah nebo užší oblast (forbids false); '
             .'volitelně jen v jedné oblasti (topic: '.implode(', ', array_map(fn (string $area) => "{$area} = zprávy {$this->areas->about($area)}", $this->areas->names())).'). '
             .'Odpovědí na zprávy zákazníků se netýká.';
     }

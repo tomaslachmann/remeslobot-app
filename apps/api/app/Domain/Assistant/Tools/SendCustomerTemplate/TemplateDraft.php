@@ -239,11 +239,17 @@ final readonly class TemplateDraft implements ApprovedTemplates
             $template = $reply['template'] ?? null;
             $offer = is_string($template) ? $this->offers->find($template) : null;
             $focus = $this->cardFocus($companyId, $proposalId);
+            if ($offer === null || $focus === null) {
+                return null;
+            }
             /** @var array<string, string> $ids TemplateReply::validate() hlídá objekt s řetězci */
             $ids = $reply['ids'] ?? [];
-            $draft = $offer === null || $focus === null ? null : $this->compose($companyId, $offer, $ids, $focus);
+            $draft = $this->compose($companyId, $offer, $ids, $focus);
+            if (is_string($draft) || $draft['text'] !== ($reply['text'] ?? null) || $draft['link']?->ref !== data_get($reply, 'link.ref')) {
+                return null;
+            }
 
-            return $offer !== null && $focus !== null && is_array($draft) && $draft['text'] === ($reply['text'] ?? null) && $draft['link']?->ref === (is_array($reply['link'] ?? null) ? $reply['link']['ref'] ?? null : null) ? ['offer' => $offer, 'ids' => $ids, 'focus' => $focus, 'valid_until' => $draft['valid_until']] : null;
+            return ['offer' => $offer, 'ids' => $ids, 'focus' => $focus, 'valid_until' => $draft['valid_until']];
         });
     }
 

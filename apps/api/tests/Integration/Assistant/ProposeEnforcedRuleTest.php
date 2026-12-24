@@ -24,6 +24,7 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Rules\Kinds\BriefingTime\BriefingTimeKind;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateKind;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RulesInEffect;
 use App\Domain\Rules\RuleTarget;
@@ -65,6 +66,7 @@ use Tests\Support\Rules;
  * | platí zákaz peněz i termínů; „piš“ bez oblasti, po „ano“ | karta jmenuje oba, skončí oba |
  * | platí „o penězích tu neplatí“; zákaz bez oblasti, po „ano“ | zrušení peněz skončí |
  * | platí „nabídky připomínej“; zákaz peněz, po „ano“ | karta jmenuje výjimku a ta skončí |
+ * | platí zákaz peněz; „nabídky ale připomínej“, pak znovu tentýž zákaz | výjimka platí vedle zákazu, nový zákaz nahradí starý a výjimku ukončí |
  * | platí zákaz bez oblasti i zákaz peněz; „piš“ nahradí zákaz bez oblasti | karta řekne nahrazení i ukončení, po „ano“ platí jen nová |
  * | karta „piš“ ukončí zákaz termínů, před „ano“ přibyl zákaz peněz | `rule_contradicted_changed`, oba zákazy platí |
  * | karta „piš“ ukončí zákaz peněz, ten před „ano“ zanikl | zápis projde |
@@ -105,9 +107,11 @@ beforeEach(function () {
     };
     // Karty dohod firmy.
     $this->cards = fn (): array => CompanyContext::run($company->id, fn () => DB::table('proposals')->whereRaw("payload->'command'->>'type' = ?", [AgreeRuleCommand::NAME])->orderBy('created_at')->get()
-        ->map(fn (object $card) => ['id' => $card->id, 'payload' => json_decode($card->payload, true)])->all());
+        ->map(fn (object $card) => ['id' => $card->id, 'status' => $card->status, 'payload' => json_decode($card->payload, true)])->all());
+    // „Ano“ k nejstarší kartě, která ještě čeká.
     $this->approve = function (): void {
-        Proposals::answer($this->scene->company, $this->scene->workerId, ($this->cards)()[0]['id'], ['decision' => 'approve']);
+        $waiting = array_find(($this->cards)(), fn (array $card): bool => $card['status'] === 'pending');
+        Proposals::answer($this->scene->company, $this->scene->workerId, $waiting['id'], ['decision' => 'approve']);
         Turns::drainEvents();
     };
     // Tah rozhovoru s řemeslníkem pro volání mimo schéma vstupu.
@@ -325,6 +329,28 @@ it('odporující dohody: karta je jmenuje a po „ano“ skončí všechny, plat
         'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.'],
 ]);
 
+// Nejběžnější pořadí (review #2367 kolo 2 S1 a L1): výjimku Bára navrhne, jen když nějaký zákaz platí.
+it('zákaz peněz, „nabídky ale připomínej“ a znovu tentýž zákaz: pokaždé platí poslední slovo', function () {
+    $followUps = fn (): ?string => CompanyContext::run($this->scene->company->id, fn () => app(NeverInitiateRules::class)->forbidding(Rules::customer($this->scene->customerId), 'quote_follow_ups')?->sentence);
+    $ban = ($this->moneyBan)();
+
+    ($this->call)('Nabídky ale připomínej.', ['kind' => 'never_initiate', 'sentence' => 'Nabídky připomínej.', 'scope' => 'company', 'params' => ['forbids' => false, 'topic' => 'quote_follow_ups']]);
+    ($this->approve)();
+    $afterException = $followUps();
+    ($this->replace)('O penězích už zase nepiš.', ['kind' => 'never_initiate', 'sentence' => 'O penězích nepiš.', 'scope' => 'company', 'params' => ['forbids' => true, 'topic' => 'money']]);
+    $texts = array_map(fn (array $card): string => $card['payload']['text'], ($this->cards)());
+    $replaced = ($this->cards)()[1]['payload']['command']['input']['supersedes'];
+    ($this->approve)();
+
+    expect($texts)->toBe([
+        'Mám se tím řídit? „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.',
+        'Mám se tím řídit? „Sama nezahajuj zprávy o penězích.“ Nahradí dohodu „Sama nezahajuj zprávy o penězích.“ Ukončí dohodu „Zákaz zahajovat zprávy o připomínání odeslaných nabídek zákazníkům tu neplatí.“ Platí pro: celá firma.',
+    ])->and($replaced)->toBe($ban)
+        ->and($afterException)->toBeNull()
+        ->and($followUps())->toBe('Sama nezahajuj zprávy o penězích.')
+        ->and(Rules::allInEffect($this->scene->company, 'never_initiate', new RuleTarget))->toBe([['company', 'Sama nezahajuj zprávy o penězích.', 'agreement']]);
+});
+
 it('nahrazení zákazu bez oblasti ukončí i odporující zákaz s oblastí', function () {
     $general = Rules::id(Rules::agree($this->scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true]));
     ($this->moneyBan)();
@@ -421,7 +447,9 @@ it('schéma nabízí params s vlastnostmi obou druhů a pokynem doptat se; porad
     expect(array_keys($schema['properties']['params']['properties']))->toBe(['forbids', 'topic', 'level', 'area', 'morning', 'evening', 'show_first'])
         ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups'])
         ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, briefing_time, customer_replies')->toContain('zeptej se ho')
-        ->and($schema['properties']['kind']['description'])->toContain('money = zprávy o penězích')->toContain('jen pro celou firmu (scope company)')->toContain('ráno v 07:00 a večer v 18:00');
+        // „Nabídky ale připomínej“ po zákazu o penězích: bez užší oblasti by model sáhl po jiném druhu dohody (#56).
+        ->and($schema['properties']['params']['properties']['forbids']['description'])->toContain('nebo užší oblast')
+        ->and($schema['properties']['kind']['description'])->toContain('nebo užší oblast (forbids false)')->toContain('money = zprávy o penězích')->toContain('jen pro celou firmu (scope company)')->toContain('ráno v 07:00 a večer v 18:00');
 });
 
 // Živé zkoušení 11. 12. 2026 (#1930): s výčtem „jen termíny“ Bára navrhla dohodu o faktuře jako volnou větu. Výčet je

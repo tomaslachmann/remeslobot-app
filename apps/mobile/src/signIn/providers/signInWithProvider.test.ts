@@ -44,6 +44,19 @@ describe('přihlášení přes poskytovatele', () => {
     expect(api.requests[1]?.body).toMatchObject({ id_token: 'id-token', nonce: 'raw-nonce', name: 'František Hájek' });
   });
 
+  it('jednorázový kód od poskytovatele pošle serveru, bez kódu pole vynechá', async () => {
+    const { server: api, deps } = signInDeps(server);
+    const withCode = provider(async () => ({ idToken: 'id-token', name: null, authorizationCode: 'code-1' }));
+    const withoutCode = provider(async () => ({ idToken: 'id-token', name: null, authorizationCode: null }));
+
+    await signInWithProvider({ ...deps, sha256Hex }, withCode.method, key(), nothingHeld());
+    await signInWithProvider({ ...deps, sha256Hex }, withoutCode.method, key(), nothingHeld());
+
+    const sent = api.requests.filter((request) => request.path === '/auth/apple').map((request) => request.body);
+    expect(sent[0]).toMatchObject({ authorization_code: 'code-1' });
+    expect(sent[1]).not.toHaveProperty('authorization_code');
+  });
+
   it('zrušené přihlášení u poskytovatele nic neodešle', async () => {
     const { server: api, deps } = signInDeps(server);
 

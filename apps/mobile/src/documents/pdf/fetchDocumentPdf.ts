@@ -25,8 +25,8 @@ export type PdfRequest = typeof documentRequest;
 export const quoteRevisionRequest: PdfRequest = (api: ApiClient, company: string, revision: string) =>
   api.GET('/companies/{company}/quote-revisions/{revision}/pdf', { params: { path: { company, revision } }, parseAs: 'arrayBuffer' });
 
-/** Společné stažení souboru `file` autorizovaným klientem. Při 404 ještě není dostupný; který sám nevzniká, ten si vyžádá. */
-export async function fetchDocumentPdf(api: ApiClient, companyId: string, documentId: string, load = documentRequest, file: DocumentFile = pdfFile): Promise<DocumentPdf> {
+/** Jedno čtení souboru `file` autorizovaným klientem; 404 znamená, že ještě není dostupný. */
+export async function readDocumentPdf(api: ApiClient, companyId: string, documentId: string, load = documentRequest, file: DocumentFile = pdfFile): Promise<DocumentPdf> {
   const request = load(api, companyId, documentId);
   try {
     const bytes = await answer(request);
@@ -35,8 +35,15 @@ export async function fetchDocumentPdf(api: ApiClient, companyId: string, docume
     return { status: 'ready', bytes: new Uint8Array(bytes), fileName: fileNameOf(response, documentId, file.extension) };
   } catch (error) {
     if (!isRejection(error) || error.status !== 404) throw error;
-    await file.order?.(api, companyId, documentId);
 
     return { status: 'preparing' };
   }
+}
+
+/** Společné stažení: čtení, a když soubor ještě není a sám nevzniká, vyžádání. */
+export async function fetchDocumentPdf(api: ApiClient, companyId: string, documentId: string, load = documentRequest, file: DocumentFile = pdfFile): Promise<DocumentPdf> {
+  const result = await readDocumentPdf(api, companyId, documentId, load, file);
+  if (result.status === 'preparing') await file.order?.(api, companyId, documentId);
+
+  return result;
 }

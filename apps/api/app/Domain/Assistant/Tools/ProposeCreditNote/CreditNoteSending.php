@@ -6,6 +6,7 @@ use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Proposals\Commands\IssueCreditNote\IssueCreditNoteCommand;
 use App\Domain\Proposals\Commands\Outcome\PortalMessageWording;
@@ -31,6 +32,9 @@ final class CreditNoteSending
     /** Zákazník kontakt má, ale teď na něj psát nejde (#2035, {@see PortalLinkSharing}). TODO(#746): změna textu pro model bez evalu. */
     public const string UNREACHABLE = ' Zákazník kontakt má, ale teď na něj dobropis poslat nejde, takže se po souhlasu jen vystaví: řekni to řemeslníkovi.'.PortalLinkSharing::SAY;
 
+    /** Zákazník faktury má vymazané údaje (#297): kontakt nemá a nový k němu zapsat nejde. TODO(#746): změna textu pro model bez evalu. */
+    public const string ERASED = ' Zákazník má vymazané osobní údaje, takže se dobropis po souhlasu jen vystaví a neodejde mu: řekni to řemeslníkovi. Na kontakt ani na jméno se neptej, dobropis najde v dokladech.';
+
     /** Co Bára řekne o kartě bez kanálu podle kódu `preview.unsent`; jiný kód je {@see self::UNSENT}. */
     private const array UNSENT_BY_CODE = [
         PortalMessageOutcome::CUSTOMER_REFUSED => self::REFUSED,
@@ -53,12 +57,16 @@ final class CreditNoteSending
     }
 
     /**
-     * Věta pro Báru podle vstupu karty `$card`: kudy dobropis po souhlasu odejde, nebo proč neodejde.
+     * Věta pro Báru podle vstupu karty `$card` dobropisu k faktuře `$invoice`: kudy dobropis po souhlasu odejde, nebo
+     * proč neodejde. Čte ve firmě z kontextu volajícího.
      *
      * @param  array<array-key, mixed>  $card
      */
-    public static function said(array $card): string
+    public static function said(Document $invoice, array $card): string
     {
+        if (ErasedCustomerDocuments::includes($invoice)) {
+            return self::ERASED;
+        }
         $wording = new PortalMessageWording(self::SENDS, self::UNSENT_BY_CODE, self::UNSENT);
 
         return $wording->phrase(app(Channels::class), $card['channel'] ?? null, data_get($card, 'preview.unsent')) ?? self::UNSENT;

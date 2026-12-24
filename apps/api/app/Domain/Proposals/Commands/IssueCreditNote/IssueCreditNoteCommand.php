@@ -14,6 +14,7 @@ use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\Documents\Actions\IssueCreditNote;
 use App\Domain\Documents\CreditNotes\Corrections;
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Messages\Issued\CreditNoteIssuedTemplate;
 use App\Domain\Documents\Payment\IssuedPayment;
@@ -67,8 +68,11 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
     /** Pole vstupu karty; `preview` nese jen `unsent`, proč dobropis bez kanálu neodejde (týž tvar jako karta faktury). */
     public const array FIELDS = ['document_id', 'expected_version', 'corrections', 'payable', 'reason', 'due_days', 'channel', 'preview'];
 
-    /** Text karty bez konce: částka, faktura, odběratel a důvod opravy. */
-    private const string TEXT = 'Vystavit dobropis na %s k faktuře %s (%s) s důvodem opravy „%s“';
+    /** Text karty bez konce: částka, faktura s odběratelem ({@see self::BUYER}) a důvod opravy. */
+    private const string TEXT = 'Vystavit dobropis na %s k faktuře %s%s s důvodem opravy „%s“';
+
+    /** Odběratel za číslem faktury; u dokladu vymazaného chybí, jeho jméno zůstává jen na dokladu (#297). */
+    private const string BUYER = ' (%s)';
 
     /** Konec textu karty s kanálem, kterým dobropis po vystavení odejde (slovo kanálu z modulu kanálu). */
     private const string TEXT_SENDS = ' a poslat ho zákazníkovi %s?';
@@ -121,7 +125,8 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
     /**
      * „Vystavit dobropis na -650 Kč k faktuře 2026000015 (Jan Novák) s důvodem opravy „Účtováno o hodinu víc.“ a poslat
      * ho zákazníkovi SMS?“ Částka, důvod a kanál ze vstupu, číslo faktury a odběratel z její pečeti; bez kanálu řekne,
-     * proč dobropis neodejde (`preview.unsent`). Neznámý kanál nebo důvod text nemá.
+     * proč dobropis neodejde (`preview.unsent`). Neznámý kanál nebo důvod text nemá. U dokladu vymazaného zákazníka
+     * ({@see ErasedCustomerDocuments}) karta odběratele nejmenuje.
      */
     public function text(array $input): ?string
     {
@@ -136,8 +141,9 @@ final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMis
             return null;
         }
         $payment = IssuedPayment::of($invoice);
+        $named = ErasedCustomerDocuments::includes($invoice) ? '' : sprintf(self::BUYER, $buyer);
 
-        return sprintf(self::TEXT, SpokenAmount::of($payable, $payment->currency), $payment->documentNumber, $buyer, $reason).$ending;
+        return sprintf(self::TEXT, SpokenAmount::of($payable, $payment->currency), $payment->documentNumber, $named, $reason).$ending;
     }
 
     /**

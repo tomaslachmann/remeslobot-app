@@ -61,6 +61,17 @@ final class UnmergedPerson
     }
 
     /**
+     * {@see self::share()} pro zápis, který smí i k vymazanému, protože jeho údaje nezapisuje: oprava jeho vystaveného
+     * dokladu (#297). Sloučeného odmítne jako jindy.
+     *
+     * @throws Rejection
+     */
+    public static function shareEvenErased(string $personId): Person
+    {
+        return self::notMerged(AggregateLookup::shared(Person::class, $personId));
+    }
+
+    /**
      * Člověk bez zámku, sloučený odmítnutý: jen tam, kde akce o sloučení ví už z jiného zámku, a zámek člověka by
      * tak jen obrátil pořadí „člověk před místností“. Místnost sloučeného přesměrovává jen sloučení pod zámkem téže
      * místnosti, takže po jejím zámku je sloučení potvrzené (`UnassignRoom`).

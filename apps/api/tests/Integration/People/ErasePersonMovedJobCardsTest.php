@@ -11,6 +11,7 @@ use App\Domain\Proposals\Proposals as DomainProposals;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\DeleteQuoteDraft;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,8 @@ use Tests\Support\Quotes;
  * |---|---|
  * | nad zakázkou nebo s jejím ID či ID její nabídky, založená, dokud byla jeho | bez textu, čekající stažená |
  * | táž karta založená před ním nebo až po přepsání | beze změny |
+ * | karta nad konceptem nabídky, který výmaz smazal, protože má položky z jeho doby | bez textu |
+ * | karta z jeho doby nad konceptem, který smazal řemeslník; pozdější karta nového zákazníka nad ním | bez textu; beze změny |
  * | nad termínem a připomínka záznamu Zápisníku z jeho doby, i když připomínka odešla až po přepsání | bez textu |
  * | odmítnuté založení karty nad zakázkou z jeho doby | obsah `null` |
  * | stažená nebo schválená a neprovedená karta z jeho doby | nebudí Báru nad zakázkou a ve složce není |
@@ -61,6 +64,13 @@ beforeEach(function () {
     $this->erase = fn (string $person) => ($this->ok)(new ErasePerson($person));
     $this->notice = fn (string $text, string $subjectId, string $subjectType = 'job', array $payload = []): string => Proposals::id(Proposals::raise($this->company, 'notice', ['text' => $text, ...$payload], $subjectId, subjectType: $subjectType));
     $this->inTalk = fn (string $text, array $payload): string => ($this->notice)($text, $this->tradesman, 'conversation', $payload);
+    // Kartu nabídky v rozhovoru řemeslníka pozná krok jen podle `quote_id` v obsahu.
+    $this->quoteCard = function (string $text, string $quote): string {
+        $id = ($this->inTalk)($text, []);
+        DB::connection(Connections::OWNER)->table('proposals')->where('id', $id)->update(['payload' => json_encode(['text' => $text, 'quote_id' => $quote])]);
+
+        return $id;
+    };
     $this->state = function (string $id): array {
         $card = Proposals::load($this->company, $id);
 
@@ -93,18 +103,40 @@ it('karty nad přepsanou zakázkou z doby vymazaného se stáhnou a přijdou o t
 it('karta s ID konceptu nabídky, který přešel se zakázkou a nový zákazník ho má přepsaný, přijde o text jen z doby vymazaného', function () {
     $job = Jobs::create($this->company, $this->erased);
     $quote = (string) ($this->ok)(new CreateQuote($job, Quotes::content()))['quote_id'];
-    // Kartu nabídky v rozhovoru řemeslníka pozná krok jen podle `quote_id` v obsahu.
-    $card = function (string $text) use ($quote): string {
-        $id = ($this->inTalk)($text, []);
-        DB::connection(Connections::OWNER)->table('proposals')->where('id', $id)->update(['payload' => json_encode(['text' => $text, 'quote_id' => $quote])]);
-
-        return $id;
-    };
-    $hers = $card('Poslat nabídku Horákové?');
+    $hers = ($this->quoteCard)('Poslat nabídku Horákové?', $quote);
     ($this->move)($job, $this->next);
     // Nepřepsaný koncept by výmaz smazal i s pozdějšími kartami (#1569, `ErasePersonProposalReferencesTest`).
     ($this->ok)(new EditQuote($quote, 1, Quotes::content('Pokládka u Malého')));
-    $later = $card('Poslat nabídku Malému?');
+    $later = ($this->quoteCard)('Poslat nabídku Malému?', $quote);
+
+    ($this->erase)($this->erased);
+
+    expect(($this->state)($hers))->toBe($this->gone)
+        ->and(($this->state)($later))->toBe(($this->kept)('Poslat nabídku Malému?'));
+});
+
+it('karta nad konceptem, který vznikl před vymazaným a upravil se pro něj, přijde o text, i když koncept výmaz smazal', function () {
+    $job = Jobs::create($this->company, $this->next);
+    $quote = (string) ($this->ok)(new CreateQuote($job, Quotes::content()))['quote_id'];
+    ($this->move)($job, $this->erased);
+    ($this->ok)(new EditQuote($quote, 1, Quotes::content('Pokládka u Horákové')));
+    $hers = ($this->quoteCard)('Poslat nabídku Horákové?', $quote);
+    ($this->move)($job, $this->next);
+
+    ($this->erase)($this->erased);
+
+    expect(($this->state)($hers))->toBe($this->gone)
+        ->and(CompanyActions::count($this->company, 'quotes'))->toBe(0);
+});
+
+it('koncept, který po přepsání upravil a smazal řemeslník: zmizí text jen kartě z doby vymazaného', function () {
+    $job = Jobs::create($this->company, $this->erased);
+    $quote = (string) ($this->ok)(new CreateQuote($job, Quotes::content()))['quote_id'];
+    $hers = ($this->quoteCard)('Poslat nabídku Horákové?', $quote);
+    ($this->move)($job, $this->next);
+    ($this->ok)(new EditQuote($quote, 1, Quotes::content('Pokládka u Malého')));
+    $later = ($this->quoteCard)('Poslat nabídku Malému?', $quote);
+    ($this->ok)(new DeleteQuoteDraft($quote, Quotes::load($this->company, $quote)->version));
 
     ($this->erase)($this->erased);
 

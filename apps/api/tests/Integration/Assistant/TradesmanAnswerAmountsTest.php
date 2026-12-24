@@ -40,13 +40,14 @@ use Tests\TestCase;
 
 /*
  * Částky v odpovědi řemeslníkovi z paměti nástrojů (#1717, zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti
- * (Doporučeno)“): částka musí mít oporu ve výsledku nástroje z téhož tahu, nebo ji řekl řemeslník. První zpráva
+ * (Doporučeno)“): částka musí mít oporu ve výsledku nástroje, nebo ji řekl řemeslník. Od 24. 12. 2026 ji doloží
+ * i výsledek z dřívějšího tahu, jehož záznam se nezměnil ({@see TradesmanAnswerEarlierResultsTest}). První zpráva
  * přečte výpis dlužníků (`list_records`), ten se do druhé zprávy přehraje pamětí nástrojů; kontrola proto ve druhé
  * zprávě běží, i když tah nesčítal.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „Kolik mi ještě dluží?“, Bára výpis přečte znovu a řekne částku z něj | odejde po kontrole, oporou je výsledek z tohoto tahu |
+ * | „Kolik mi ještě dluží?“, Bára výpis přečte znovu a řekne částku z něj | odejde po kontrole; ta má výsledek z tohoto tahu i nezměněný výpis z dřívějšího |
  * | Bára řekne částku z výsledku nástroje v tomto tahu | odejde jako dnes |
  * | Bára zopakuje částku, kterou řemeslník právě řekl | odejde; kontrola má jeho slova |
  * | Bára použije částku, kterou řemeslník řekl o pár zpráv dřív | odejde; kontrola má jeho dřívější slova, ne odpovědi Báry |
@@ -110,7 +111,7 @@ function amountsAnswers(Appointments $scene): array
     return array_values(array_map(fn (array $entry) => $entry[1]['text'], array_filter(TradesmanTurns::entries($scene), fn (array $entry) => $entry[0] === TextAssistantKind::NAME)));
 }
 
-it('výpis jen v paměti: Bára ho přečte znovu, řekne částku z něj a odpověď odejde po kontrole s výsledkem z tohoto tahu', function () {
+it('výpis v paměti: Bára ho přečte znovu, řekne částku z něj a kontrola má výsledek z tohoto tahu i nezměněný výpis z dřívějšího', function () {
     $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'Kolik mi ještě dluží?', [amountsList('call_again'), Reply::withText('Adam ti dluží 12 100 Kč.'), ReplyTurns::checkPasses()]);
 
@@ -118,19 +119,21 @@ it('výpis jen v paměti: Bára ho přečte znovu, řekne částku z něj a odpo
     $subject = amountsSubject($check);
 
     expect($model->remaining())->toBe(0)
-        ->and(array_keys($subject))->toBe(['text', 'today', 'results', 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
+        ->and(array_keys($subject))->toBe(['text', 'today', 'results', TradesmanAnswerChannel::EARLIER, 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
         ->and(array_column($subject['results'], 'tool'))->toBe([ListRecordsTool::NAME])
+        ->and(array_column($subject[TradesmanAnswerChannel::EARLIER], 'tool'))->toBe([ListRecordsTool::NAME])
         ->and($subject['results'][0]['result'])->toContain('Adam Novák')
         ->and(amountsAnswers($scene))->toBe(['Dluží ti Adam a Bedřich.', 'Adam ti dluží 12 100 Kč.']);
 });
 
-it('částka z výsledku nástroje v tomto tahu odejde a oporou je jen jeho výsledek, ne výpis z dřívější zprávy', function () {
+it('částka z výsledku nástroje v tomto tahu odejde: mezi výsledky tahu je jen jeho volání, výpis z dřívější zprávy je zvlášť', function () {
     $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'A kolik dluží Bedřich?', [amountsList('call_now'), Reply::withText('Bedřich ti dluží 3 000 Kč.'), ReplyTurns::checkPasses()]);
 
     $subject = amountsSubject(amountsChecks($model)[0]);
 
     expect($subject['results'])->toHaveCount(1)
+        ->and($subject[TradesmanAnswerChannel::EARLIER])->toHaveCount(1)
         ->and(amountsAnswers($scene)[1])->toBe('Bedřich ti dluží 3 000 Kč.');
 });
 

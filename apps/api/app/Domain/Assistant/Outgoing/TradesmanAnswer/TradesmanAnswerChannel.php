@@ -29,10 +29,12 @@ use App\Support\Tenancy\CompanyContext;
  * odpovědi tahu ({@see ReturnTally}): nález a jeden další pokus ({@see TurnFinish::retry()}), pak řemeslník dostane
  * větu bez částky.
  *
- * Částka peněz v odpovědi musí mít oporu ve výsledku nástroje z téhož tahu, ve slovech řemeslníka z rozhovoru, který
- * tah dostal, ve znění karet, o kterých tah ví (i nahrazených, jako dřívější znění; #1717), nebo ve stálé paměti Báry
- * (zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti“). Paměť nástrojů
- * z dřívějších tahů ani dřívější odpovědi Báry oporou nejsou. Jestli věta částku nese, pozná kontrola, kód číslice
+ * Částka peněz v odpovědi musí mít oporu ve výsledku nástroje z téhož tahu, ve výsledku nástroje z dřívějšího tahu,
+ * který tah dostal v paměti nástrojů a jehož záznam se od té doby nezměnil ({@see CheckFacts::earlierResults()};
+ * zakladatel 24. 12. 2026: „Ano, i z dřívějšího tahu (Doporučeno)“, mění rozhodnutí z 1. 12. 2026), ve slovech řemeslníka
+ * z rozhovoru, který tah dostal, ve znění karet, o kterých tah ví (i nahrazených, jako dřívější znění; #1717), nebo ve
+ * stálé paměti Báry (zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti“). Zastaralý snímek v paměti nástrojů, záznam
+ * bez verze ani dřívější odpovědi Báry oporou nejsou. Jestli věta částku nese, pozná kontrola, kód číslice
  * nečte (ADR 0041). Kontrola běží v tahu, který sečetl peníze ({@see TotalsCheck::summed()}), v tahu, který přečetl
  * záznam s penězi ({@see MeasuredReads}, #850: částku z faktury může zopakovat špatně), a v tahu, jehož rozhovor nesl
  * blok paměti nástrojů ({@see ToolMemory}): tam může mít Bára částku, kterou si v tahu nepřečetla. Paměť
@@ -49,11 +51,14 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     /** Klíč podkladu, pod kterým režim předá vstupy tahu ({@see TurnInputs}); slova řemeslníka z nich složí až {@see evidence()}. */
     public const string INPUTS = 'inputs';
 
+    /** Klíč podkladu s výsledky nástrojů z dřívějších tahů, které platí dodnes ({@see CheckFacts::earlierResults()}); bez nich chybí. */
+    public const string EARLIER = 'earlier_results';
+
     /**
      * Výtka nálezu. Vrací jen jmenované částky, takže co zůstává a že o kontrole se nemluví, přidá jádro
      * ({@see Malformed::$namedOnly}, {@see ReturnedAnswer}).
      */
-    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory ve výsledcích nástrojů z tohoto tahu, ve slovech řemeslníka, ve znění karet, o kterých v rozhovoru víš, ani ve tvé stálé paměti: %s. Řemeslník zatím nic nedostal. Paměť z dřívějších tahů oporu nedává: když částku umíš zjistit nástrojem, přečti si ji teď znovu a řiď se výsledkem. Součet řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku. Jinak částku vynech. Pak mu odpověď napiš znovu.';
+    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory ve výsledcích nástrojů z tohoto tahu, ve výsledcích z dřívějších tahů, které platí dodnes, ve slovech řemeslníka, ve znění karet, o kterých v rozhovoru víš, ani ve tvé stálé paměti: %s. Řemeslník zatím nic nedostal. Výsledek z dřívějšího tahu, jehož záznam se od té doby změnil nebo který už celý nemáš, oporu nedává: když částku umíš zjistit nástrojem, přečti si ji teď znovu a řiď se výsledkem. Součet řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku. Jinak částku vynech. Pak mu odpověď napiš znovu.';
 
     public function __construct(
         private TotalsCheck $totals,
@@ -108,7 +113,8 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     }
 
     /**
-     * Text odpovědi, dnešek, výsledky čtecích nástrojů tahu ({@see CheckFacts::results()}), co řemeslník napsal v tahu
+     * Text odpovědi, dnešek, výsledky čtecích nástrojů tahu ({@see CheckFacts::results()}), výsledky z dřívějších tahů,
+     * které tah dostal v paměti nástrojů a platí dodnes ({@see EARLIER}, jen když nějaké jsou), co řemeslník napsal v tahu
      * i dřív v rozhovoru a karty, o kterých tah ví ({@see TradesmanWords}, ze vstupů od režimu), a stálá paměť Báry, jak ji tah dostal
      * (`standing_memory`, prázdná bez ní).
      */
@@ -116,11 +122,13 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     {
         $inputs = $draft->basis[self::INPUTS] ?? null;
         $prompt = $this->restore->prompt($turn);
+        $earlier = $prompt === null ? [] : $this->facts->earlierResults($turn, $prompt);
 
         return [
             'text' => $draft->text,
             'today' => CompanyContext::run($turn->companyId, fn (): string => TurnClock::now()->format('Y-m-d')),
             'results' => $this->facts->results($turn),
+            ...($earlier === [] ? [] : [self::EARLIER => $earlier]),
             ...($inputs instanceof TurnInputs ? $this->words->of($turn, $inputs) : ['tradesman_said' => [], 'tradesman_earlier' => []]),
             'standing_memory' => $prompt === null ? '' : TurnContext::standingMemoryOf($prompt),
         ];

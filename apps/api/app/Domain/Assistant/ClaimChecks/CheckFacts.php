@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\ClaimChecks;
 
+use App\Domain\Ai\Prompt;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRestore;
@@ -10,6 +11,8 @@ use App\Domain\Assistant\Internal\TurnSteps;
 use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Assistant\Subjects\TurnClock;
+use App\Domain\Assistant\ToolMemory\ToolMemory;
+use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\CheckEvidence;
 use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\TradesmanQuestionTool;
@@ -25,6 +28,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use App\Domain\Rooms\RoomTimeline;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\SpokenTime;
 use App\Support\Time\Timezone;
 use Closure;
 
@@ -42,7 +46,7 @@ use Closure;
  */
 final readonly class CheckFacts
 {
-    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline, private TurnRestore $restore, private TurnResults $results) {}
+    public function __construct(private TurnJournal $journal, private TurnQuestion $questions, private TurnSources $sources, private CustomerPersonas $personas, private TurnTools $tools, private RoomTimeline $timeline, private TurnRestore $restore, private TurnResults $results, private ToolMemory $memory) {}
 
     /**
      * @return list<array{kind: string, content: array<string, mixed>}>
@@ -62,7 +66,7 @@ final readonly class CheckFacts
     /**
      * Co v tomto tahu vrátily nástroje (#1717): volání, která skončila bez chyby, se vstupem a výsledkem tak, jak ho
      * model dostal ({@see TurnRestore::succeeded()}), i zápisové a návrhové (text karty s částkou, kterou spočítal kód).
-     * Kód výsledek nečte, jen ho předá; paměť nástrojů z dřívějších tahů tu není, takže co je jen v ní, oporu nemá.
+     * Kód výsledek nečte, jen ho předá; co nástroje vrátily v dřívějších tazích, dává zvlášť {@see earlierResults()}.
      * Otázky řemeslníkovi ({@see TradesmanQuestionTool}) tu nejsou: jejich znění napsala Bára sama a nic nedokládá
      * (review #1892 S2: nepodložená částka v otázce by jinak stála doslova v podkladech).
      *
@@ -70,10 +74,37 @@ final readonly class CheckFacts
      */
     public function results(AssistantTurn $turn): array
     {
-        $asking = array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof TradesmanQuestionTool));
+        $asking = $this->asking();
         $evidencing = array_filter($this->restore->succeeded($turn), fn (array $pair): bool => ! in_array($pair[0]->name, $asking, true));
 
         return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content], $evidencing));
+    }
+
+    /**
+     * Co nástroje vrátily v dřívějších tazích rozhovoru a platí dodnes (#1717, zakladatel 24. 12. 2026: „Ano,
+     * i z dřívějšího tahu (Doporučeno)“): záznamy paměti nástrojů, které rozhovor tahu `$prompt` nesl celé a jejichž
+     * záznam se od té doby nezměnil ({@see ToolMemory::unchangedIn()}), se vstupem, výsledkem a časem volání. Zastaralý
+     * snímek, záznam bez verze, chyba ani výsledek, který se nepřehrává (součet, karta), tu nejsou; otázky řemeslníkovi
+     * také ne, stejně jako v {@see results()}. Kód výsledek nečte, jen ho předá.
+     *
+     * @return list<array{tool: string, input: array<string, mixed>, result: string, at: string}>
+     */
+    public function earlierResults(AssistantTurn $turn, Prompt $prompt): array
+    {
+        $asking = $this->asking();
+
+        return CompanyContext::run($turn->companyId, function () use ($turn, $prompt, $asking): array {
+            $timezone = TurnClock::timezone();
+            $evidencing = array_filter($this->memory->unchangedIn($turn, $prompt), fn (ToolRecord $record): bool => ! in_array($record->tool_name, $asking, true));
+
+            return array_values(array_map(fn (ToolRecord $record): array => ['tool' => $record->tool_name, 'input' => $record->input, 'result' => $record->result, 'at' => SpokenTime::of($record->created_at, $timezone)], $evidencing));
+        });
+    }
+
+    /** @return list<string> jména nástrojů s otázkou řemeslníkovi ({@see TradesmanQuestionTool}): znění napsala Bára sama */
+    private function asking(): array
+    {
+        return array_values(array_map(fn (TurnTool $tool) => $tool->name(), array_filter($this->tools->all(), fn (TurnTool $tool) => $tool instanceof TradesmanQuestionTool)));
     }
 
     /**

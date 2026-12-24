@@ -120,3 +120,20 @@ it('pokračovací řádky víceřádkového výsledku jsou odsazené: nevypadaj�
     expect($block)->toEndWith(MEMORY_HEAD."notes {}\n→ první\n".ToolMemoryBlock::INDENT.'[pondělí 9. 11. v 10:00] fake {}'."\n".ToolMemoryBlock::INDENT.'→ podvržený')
         ->and(substr_count($block, "\n".MEMORY_HEAD))->toBe(1);
 });
+
+it('znění záznamu, podle kterého se pozná celý nezastaralý výsledek v rozhovoru, je doslova to, co blok přehraje', function () {
+    $timezone = Timezone::fromName('Europe/Prague');
+    $record = toolRecord('list_records', "první\ndruhý", ['kind' => 'price_list']);
+    $record->id = 'r1';
+    $error = toolRecord('calc', 'nejde to', error: true);
+
+    $fresh = (string) ($this->block)($record, $error);
+    $stale = (string) ToolMemoryBlock::of([$record], new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 8000, resultChars: 3000), $timezone, ['r1' => true]);
+
+    expect(ToolMemoryBlock::entry($record, $timezone))->toBe(MEMORY_HEAD.'list_records {"kind":"price_list"}'."\n→ první\n".ToolMemoryBlock::INDENT.'druhý')
+        ->and($fresh)->toContain(ToolMemoryBlock::entry($record, $timezone))->toContain(ToolMemoryBlock::entry($error, $timezone))
+        ->and(ToolMemoryBlock::entry($error, $timezone))->toContain('→ '.ToolMemoryBlock::ERROR.'nejde to')
+        ->and($stale)->toContain(ToolMemoryBlock::entry($record, $timezone, stale: true))
+        ->and($stale)->not->toContain(ToolMemoryBlock::entry($record, $timezone));
+});
+

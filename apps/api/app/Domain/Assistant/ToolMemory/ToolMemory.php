@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\ToolMemory;
 
+use App\Domain\Ai\Prompt;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\TurnContext;
@@ -137,6 +138,45 @@ final readonly class ToolMemory
         if (! $mode instanceof RemembersToolResults) {
             return null;
         }
+        $records = $this->records($turn, $mode);
+
+        return ToolMemoryBlock::of($records, $mode->toolMemory(), TurnClock::timezone(), SnapshotVersions::changed($records));
+    }
+
+    /**
+     * Záznamy paměti, o které se smí opřít částka v odpovědi tahu `$turn` (#1717, zakladatel 24. 12. 2026: „Ano,
+     * i z dřívějšího tahu (Doporučeno)“): rozhovor `$prompt` je nesl celé a beze značky dřívějšího stavu
+     * ({@see ToolMemoryBlock::entry()}), nejsou chyba, nesou, čeho se týkají a v jaké verzi, a ten záznam se dodnes
+     * nezměnil ({@see SnapshotVersions::changed()}). Záznam bez verze se nikdy nezastará, proto oporou není: nástroj,
+     * který neříká, čeho se jeho výsledek týká ({@see ToolOutcome::touching()}), dává oporu jen v tahu, kdy běžel.
+     * Záznam, který mezitím někdo smazal („zapomeň“), tu není. Režim bez paměti nemá nic. Čte ve firmě tahu
+     * z `CompanyContext::run()` volajícího; text výsledku nečte.
+     *
+     * @return list<ToolRecord> od nejstaršího
+     */
+    public function unchangedIn(AssistantTurn $turn, Prompt $prompt): array
+    {
+        $mode = app(TurnModes::class)->of($turn->mode);
+        if (! $mode instanceof RemembersToolResults || ! ToolMemoryBlock::in($prompt)) {
+            return [];
+        }
+        $records = $this->records($turn, $mode);
+        $changed = SnapshotVersions::changed($records);
+        $timezone = TurnClock::timezone();
+
+        return array_values(array_filter($records, fn (ToolRecord $record): bool => ! $record->is_error
+            && ($record->about ?? []) !== []
+            && ! isset($changed[$record->id])
+            && str_contains($prompt->system."\n", ToolMemoryBlock::entry($record, $timezone)."\n")));
+    }
+
+    /**
+     * Záznamy paměti, které tah `$turn` v režimu `$mode` přehrává, od nejstaršího (tvrdá pravidla viz třída).
+     *
+     * @return list<ToolRecord>
+     */
+    private function records(AssistantTurn $turn, TurnMode&RemembersToolResults $mode): array
+    {
         $policy = $mode->toolMemory();
         $reach = $mode->toolMemoryReach($turn);
         $earlier = fn () => DB::table('assistant_turns as t')
@@ -159,9 +199,7 @@ final readonly class ToolMemory
             ->orderBy('t.created_at')->orderBy('t.id')->orderBy('reply_seq')->orderBy('tool_index')
             ->get()->all();
 
-        $records = array_values($records);
-
-        return ToolMemoryBlock::of($records, $policy, TurnClock::timezone(), SnapshotVersions::changed($records));
+        return array_values($records);
     }
 
     /**

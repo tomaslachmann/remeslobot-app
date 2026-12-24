@@ -1,0 +1,228 @@
+<?php
+
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
+use App\Domain\Ai\Text;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\Calculate\CalculateTool;
+use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Company\Company;
+use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
+use App\Domain\Events\EventConsumers;
+use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
+use Tests\Support\Assistant\ToolMemories;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\PriceList;
+
+/*
+ * Částka z dřívějšího tahu jako opora odpovědi řemeslníkovi (#1717; zakladatel 24. 12. 2026: „Ano, i z dřívějšího tahu
+ * (Doporučeno)“, mění rozhodnutí z 1. 12. 2026). Živé přehrání #2311: cenu, kterou Bára přečetla z ceníku o tah dřív,
+ * brala kontrola jako nedoloženou a řemeslník dostal „Tu částku ti teď s jistotou neřeknu…“. Kontrola teď dostane
+ * `earlier_results`: výsledky z paměti nástrojů, které tah měl celé, nesou verzi záznamu a ten se od té doby nezměnil.
+ * Ceník: Pokládka vinylu 350 Kč/m². Model se nevolá, fake; co kontrola rozhodne, skriptuje test, zkouší se podklady.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | ceník přečtený o tah dřív, cena se nezměnila; Bára cenu řekne bez nového čtení | kontrola má výpis v `earlier_results`, odpověď odejde |
+ * | po čtení se cena položky změní (350 → 380 Kč) | výpis je v paměti dřívější stav, v `earlier_results` není; nález, Bára čte znovu |
+ * | cena se změní až za běhu tahu (rozhovor nese výpis beze značky) | v `earlier_results` není: rozhoduje stav záznamu při kontrole |
+ * | částka, kterou žádný nástroj nepřečetl a řemeslník neřekl | v podkladech není; po dvou nálezech dostane větu bez částky jako dřív |
+ * | záznam paměti bez verze (nástroj neřekl, čeho se týká) | Bára ho v paměti má, `earlier_results` ne |
+ * | tentýž záznam s verzí | v `earlier_results` je |
+ * | chyba nástroje s verzí | v `earlier_results` není |
+ * | výsledek s verzí delší než strop paměti (Bára má jen značku) | v `earlier_results` není |
+ * | otázka řemeslníkovi (znění Báry) s verzí | v `earlier_results` není |
+ * | záznam jiné firmy nad rozhovorem téhož člověka | tah ho v paměti nemá a kontrola ho nedostane |
+ */
+
+uses(CleanDatabase::class);
+
+afterEach(fn () => Turns::repairInserts());
+
+beforeEach(function () {
+    PriceList::acceptSignatures();
+    TradesmanTurns::install();
+    TimeTravel::to($this, '2026-11-09 10:00');
+    $this->scene = Appointments::scene();
+    $this->item = PriceList::confirmedItem($this->scene->company);
+    Turns::drainEvents();
+});
+
+/** První zpráva přečte ceník; do další ho přehraje paměť nástrojů. Další zprávy kontrolu skriptují samy. */
+function earlierPriceListRead(mixed $test): void
+{
+    ToolMemories::say($test->scene, 'Kolik beru za vinyl?', Reply::withToolCall(ListRecordsTool::NAME, ['kind' => PriceListRecordKind::NAME], id: 'call_prices'));
+    TradesmanTurns::scriptedChecks();
+    TimeTravel::to($test, '2026-11-09 10:04');
+}
+
+/**
+ * Dřívější tah rozhovoru řemeslníka firmy `$company` s jedním záznamem paměti `$tool` → `$result`; `$set` přepíše
+ * sloupce záznamu (verze `about`, chyba).
+ *
+ * @param  array<string, mixed>  $set
+ */
+function earlierRecord(Company $company, string $workerId, string $tool, string $result, array $set = []): void
+{
+    $turn = ToolMemories::recordedTurn($company, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $workerId, null, $tool, $result);
+    if ($set !== []) {
+        CompanyContext::run($company->id, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->where('turn_id', $turn)->update($set), Connections::LOG);
+    }
+}
+
+/** Verze záznamu, který se od zápisu nezměnil: agregát bez události v logu. */
+function earlierVersion(): string
+{
+    return json_encode([(string) Str::uuid7() => 0], JSON_THROW_ON_ERROR);
+}
+
+/** @return list<array<string, mixed>> podklady kontrolních volání odpovědi řemeslníkovi */
+function earlierSubjects(FakeModel $model): array
+{
+    $checks = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
+
+    return array_map(function (Prompt $check): array {
+        $message = ReplyTurns::firstMessage($check);
+
+        return json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 32, JSON_THROW_ON_ERROR);
+    }, $checks);
+}
+
+/** @return list<string> */
+function earlierAnswers(Appointments $scene): array
+{
+    return array_values(array_map(fn (array $entry) => $entry[1]['text'], array_filter(TradesmanTurns::entries($scene), fn (array $entry) => $entry[0] === TextAssistantKind::NAME)));
+}
+
+it('cenu z ceníku přečteného o tah dřív Bára řekne bez nového čtení: kontrola má výpis mezi dřívějšími výsledky a odpověď odejde', function () {
+    earlierPriceListRead($this);
+
+    $model = TradesmanTurns::ask($this->scene, 'A kolik to dělá na metr?', [Reply::withText('Vinyl máš za 350 Kč na metr.'), ReplyTurns::checkPasses()]);
+    [$subject] = earlierSubjects($model);
+
+    expect($model->remaining())->toBe(0)
+        ->and(array_keys($subject))->toBe(['text', 'today', 'results', TradesmanAnswerChannel::EARLIER, 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
+        ->and($subject['results'])->toBe([])
+        ->and($subject[TradesmanAnswerChannel::EARLIER])->toHaveCount(1)
+        ->and(array_keys($subject[TradesmanAnswerChannel::EARLIER][0]))->toBe(['tool', 'input', 'result', 'at'])
+        ->and($subject[TradesmanAnswerChannel::EARLIER][0]['tool'])->toBe(ListRecordsTool::NAME)
+        ->and($subject[TradesmanAnswerChannel::EARLIER][0]['input'])->toBe(['kind' => PriceListRecordKind::NAME])
+        ->and($subject[TradesmanAnswerChannel::EARLIER][0]['result'])->toContain('Pokládka vinylu')
+        ->and(array_last(earlierAnswers($this->scene)))->toBe('Vinyl máš za 350 Kč na metr.');
+});
+
+it('po změně ceny v ceníku dřívější výpis oporu nedává: kontrola ho nedostane, Bára po nálezu čte znovu', function () {
+    earlierPriceListRead($this);
+    expect(PriceList::changePrice($this->scene->company, $this->item, 38000)->ok())->toBeTrue();
+    app(EventConsumers::class)->run();
+    Turns::drainEvents();
+
+    $model = TradesmanTurns::ask($this->scene, 'A kolik to dělá na metr?', [
+        Reply::withText('Vinyl máš za 350 Kč na metr.'),
+        ReplyTurns::checkFinds('350 Kč'),
+        Reply::withToolCall(ListRecordsTool::NAME, ['kind' => PriceListRecordKind::NAME], id: 'call_again'),
+        Reply::withText('Vinyl máš za 380 Kč na metr.'),
+        ReplyTurns::checkPasses(),
+    ]);
+    $subjects = earlierSubjects($model);
+    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
+    $rebuke = array_last($turn[1]->messages)->content[0];
+
+    expect($model->remaining())->toBe(0)
+        ->and(ToolMemories::system($model))->toContain(ToolMemoryBlock::STALE)
+        ->and($subjects[0])->not->toHaveKey(TradesmanAnswerChannel::EARLIER)
+        ->and($subjects[0]['results'])->toBe([])
+        ->and($rebuke)->toBeInstanceOf(Text::class)
+        ->and($rebuke->text)->toContain('jehož záznam se od té doby změnil')->toContain('přečti si ji teď znovu')
+        ->and($subjects[1])->not->toHaveKey(TradesmanAnswerChannel::EARLIER)
+        ->and(array_column($subjects[1]['results'], 'tool'))->toBe([ListRecordsTool::NAME])
+        ->and(array_last(earlierAnswers($this->scene)))->toBe('Vinyl máš za 380 Kč na metr.');
+});
+
+it('cena změněná až za běhu tahu: rozhovor nese výpis beze značky, ale kontrola ho mezi dřívějšími výsledky nedostane', function () {
+    earlierPriceListRead($this);
+
+    $model = TradesmanTurns::ask($this->scene, 'A kolik to dělá na metr?', [function (): Reply {
+        expect(PriceList::changePrice($this->scene->company, $this->item, 38000)->ok())->toBeTrue();
+        app(EventConsumers::class)->run();
+
+        return Reply::withText('Vinyl máš za 350 Kč na metr.');
+    }, ReplyTurns::checkPasses()]);
+    [$subject] = earlierSubjects($model);
+
+    expect(ToolMemories::system($model))->toContain('Pokládka vinylu')->not->toContain(ToolMemoryBlock::STALE)
+        ->and($subject)->not->toHaveKey(TradesmanAnswerChannel::EARLIER);
+});
+
+it('částka, kterou žádný nástroj nepřečetl a řemeslník neřekl, v podkladech není: po dvou nálezech dostane větu bez částky', function () {
+    earlierPriceListRead($this);
+
+    $model = TradesmanTurns::ask($this->scene, 'A lišty?', [
+        Reply::withText('Lišty máš za 90 Kč na metr.'),
+        ReplyTurns::checkFinds('90 Kč'),
+        Reply::withText('Lišty děláš za 90 Kč.'),
+        ReplyTurns::checkFinds('90 Kč'),
+    ]);
+    $subjects = earlierSubjects($model);
+    $evidence = fn (array $subject): string => json_encode(array_diff_key($subject, ['text' => true]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+
+    expect($model->remaining())->toBe(0)
+        ->and($subjects)->toHaveCount(2)
+        ->and($subjects[0][TradesmanAnswerChannel::EARLIER])->toHaveCount(1)
+        ->and($evidence($subjects[0]))->not->toContain('90 Kč')
+        ->and($evidence($subjects[1]))->not->toContain('90 Kč')
+        ->and(array_last(earlierAnswers($this->scene)))->toContain('s jistotou neřekn')->not->toContain('90');
+});
+
+it('oporou je jen záznam paměti s verzí, který Bára měla celý a není chyba ani otázka řemeslníkovi', function () {
+    $company = $this->scene->company;
+    $worker = $this->scene->workerId;
+    earlierRecord($company, $worker, CalculateTool::NAME, 'Bez verze: 111 Kč');
+    earlierRecord($company, $worker, CalculateTool::NAME, 'S verzí: 222 Kč', ['about' => earlierVersion()]);
+    earlierRecord($company, $worker, CalculateTool::NAME, 'Chyba: 333 Kč', ['about' => earlierVersion(), 'is_error' => true]);
+    earlierRecord($company, $worker, AskTradesmanTool::NAME, 'Otázka: 444 Kč', ['about' => earlierVersion()]);
+    $limit = app(TurnModes::class)->of(AssistantMode::Tradesman)->toolMemory()->resultChars;
+    earlierRecord($company, $worker, CalculateTool::NAME, 'Dlouhý: 555 Kč'.str_repeat('ř', $limit), ['about' => earlierVersion()]);
+    TradesmanTurns::scriptedChecks();
+    TimeTravel::to($this, '2026-11-09 10:04');
+
+    $model = TradesmanTurns::ask($this->scene, 'Kolik to bylo?', [Reply::withText('Bylo to 222 Kč.'), ReplyTurns::checkPasses()]);
+    [$subject] = earlierSubjects($model);
+
+    expect(ToolMemories::system($model))->toContain('111 Kč')->toContain('222 Kč')->toContain('333 Kč')->toContain('444 Kč')->not->toContain('555 Kč')
+        ->and(array_column($subject[TradesmanAnswerChannel::EARLIER], 'result'))->toBe(['S verzí: 222 Kč'])
+        ->and(array_column($subject[TradesmanAnswerChannel::EARLIER], 'tool'))->toBe([CalculateTool::NAME]);
+});
+
+it('záznam paměti jiné firmy nad rozhovorem téhož člověka tah nedostane a kontrola ho mezi podklady nemá', function () {
+    [$other] = RecordTools::otherCompany($this->scene);
+    TimeTravel::to($this, '2026-11-09 10:00');
+    earlierRecord($other->company, $this->scene->workerId, CalculateTool::NAME, 'Cizí firma: 999 Kč', ['about' => earlierVersion()]);
+    earlierRecord($this->scene->company, $this->scene->workerId, CalculateTool::NAME, 'Naše firma: 222 Kč', ['about' => earlierVersion()]);
+    TradesmanTurns::scriptedChecks();
+    TimeTravel::to($this, '2026-11-09 10:04');
+
+    $model = TradesmanTurns::ask($this->scene, 'Kolik to bylo?', [Reply::withText('Bylo to 222 Kč.'), ReplyTurns::checkPasses()]);
+    [$subject] = earlierSubjects($model);
+
+    expect(ToolMemories::system($model))->toContain('222 Kč')->not->toContain('999 Kč')
+        ->and(array_column($subject[TradesmanAnswerChannel::EARLIER], 'result'))->toBe(['Naše firma: 222 Kč'])
+        ->and(json_encode($subject, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('999 Kč');
+});

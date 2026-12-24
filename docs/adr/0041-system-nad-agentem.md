@@ -177,3 +177,10 @@ Nový druh tvrzení nevznikl kvůli stropu gramatiky strict schémat. S jednou v
 - Pokyn řemeslníka je odkaz na jeho zprávu z tahu (`tradesman_message_ids`), ne tvrzení modelu.
 - Jeho slova kontroluje jedna kontrola (`initiated_message_check`) pro zprávu i nástroje termínů (#2168).
 - Zatím neuděláno (#2064): oporu dodá server bez id od modelu a tím začnou platit i jeho dřívější zprávy (rozhodnutí 17. 12.), a čas ve `write_customer` se povede jako údaj, který vypíše kód.
+
+**Dodatek (#1717, 24. 12. 2026): částku v odpovědi řemeslníkovi smí doložit i výsledek nástroje z dřívějšího tahu.** Mění rozhodnutí z 1. 12. 2026 (#1717, #1723: „Kód hlídá i částky z paměti (Doporučeno)“), podle kterého oporu dával jen výsledek nástroje z téhož tahu. Živé přehrání #2311 (24. 12. 2026): v 5 z 37 tahů dostal řemeslník místo odpovědi větu „Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.“, ve 4 z nich kvůli ceně, kterou Bára přečetla z ceníku o tah dřív. Rozhodnutí zakladatele 24. 12. 2026, otázka: „Smí být oporou i částka, kterou Bára přečetla nástrojem v dřívějším tahu, pokud se záznam od té doby nezměnil?“, volba doslova: „Ano, i z dřívějšího tahu (Doporučeno)“.
+
+- Kód kontrole odpovědi řemeslníkovi (`conversation_answer_check`) předá výsledky z paměti nástrojů (`earlier_results`), které tah v rozhovoru opravdu měl celé a jejichž záznam se od té doby nezměnil. Text výsledku kód nečte.
+- Oporou není: snímek se značkou dřívějšího stavu, záznam bez verze (nástroj neřekl, čeho se výsledek týká, takže by nikdy nezastaral), chyba, výsledek, který se nepřehrává (součet, karta), otázka řemeslníkovi a záznam, který mezitím smazalo „zapomeň“.
+- Částky dál hlídá kód: co žádný nástroj nepřečetl a řemeslník neřekl, neodejde.
+- Kanály textu zákazníkovi se nemění: tam oporu dál dává jen výsledek z téhož tahu (`OutgoingText::REREAD`).

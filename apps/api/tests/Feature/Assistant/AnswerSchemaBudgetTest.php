@@ -55,8 +55,9 @@ it('reply_customer má jako schéma odpovědi své parametry a vejde se v obou r
         // Otisk velikosti vynucené odpovědi, ne strop: ten hlídá violations() proti MAX_SCHEMA_SIZE. 61 = navíc druh
         // tvrzení `invoice_lines` (#635, PR #2099), který zvětšil i katalog režimu customer na živě ověřených 87.
         // 62 = navíc téma `payment` ve výčtu `topic_kind` (#1522, PR #2218), katalog režimu customer 88.
+        // Katalog režimu customer na stropu být nemusí (#2331: `suggest_other_time` už není strict), přes strop nesmí.
         ->and($forced->schemaSize)->toBe(62)
         ->and($forced->violations())->toBe([])
-        ->and($customer->schemaSize)->toBe(SchemaBudget::MAX_SCHEMA_SIZE)
+        ->and($customer->schemaSize)->toBeLessThanOrEqual(SchemaBudget::MAX_SCHEMA_SIZE)
         ->and($customer->violations())->toBe([]);
 });

@@ -15,9 +15,10 @@ use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Query\Builder as FilesQuery;
 
 /**
- * Dokument jako vlastník souboru (#2286, vzor `DocumentSubject` z #1452): PDF patří dokumentu, ne zakázce, protože dokument
- * může patřit přímo člověku a ten se může sloučit s jiným. K dokumentu, který smazal výmaz člověka, se soubor už neuloží
- * ({@see self::exists()}); zakázku ani zákazníka takový dokument nemá (`null`), aby jeho PDF šlo smazat.
+ * Dokument jako vlastník souboru (#2286, vzor `DocumentSubject` z #1452): PDF i Word (#2287) patří dokumentu, ne
+ * zakázce, protože dokument může patřit přímo člověku a ten se může sloučit s jiným. K dokumentu, který smazal výmaz
+ * člověka, se soubor už neuloží ({@see self::exists()}); zakázku ani zákazníka takový dokument nemá (`null`), aby jeho
+ * PDF šlo smazat.
  */
 final class PaperSubject implements ErasedWithPerson
 {
@@ -55,7 +56,8 @@ final class PaperSubject implements ErasedWithPerson
 
     /**
      * Volá se po kroku dokumentů: dokument, který už neexistuje, smazal výmaz, jiný důvod není. Nezamčenému dokumentu
-     * zakázky, která změnila zákazníka, mohl krok smazat jen některé verze. Z jeho PDF patří vymazanému:
+     * zakázky, která změnila zákazníka, mohl krok smazat jen některé verze. Z jeho souborů (dál PDF, pro Word platí
+     * totéž) patří vymazanému:
      *
      * - zapsané ({@see PaperPdfRendered}), i když se vykreslilo až po změně zákazníka: řádek vykreslení zmizí jen se
      *   smazanou verzí, PDF s řádkem nechá {@see self::keptByRetention()};

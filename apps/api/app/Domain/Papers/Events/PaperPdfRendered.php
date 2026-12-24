@@ -7,7 +7,10 @@ use App\Domain\Events\LeavesRecordUnchanged;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
-/** PDF verze dokumentu je vykreslené a uložené (#2286): jen vazby na soubor a řádek `paper_renders` ({@see BelongsToPaper}). */
+/**
+ * Soubor verze dokumentu je vykreslený a uložený, PDF (#2286) i Word (#2287): jen vazby na soubor a řádek
+ * `paper_renders` ({@see BelongsToPaper}). Formát je v tom řádku; jméno události zůstalo z doby, kdy bylo jen PDF.
+ */
 final class PaperPdfRendered implements EventType, LeavesRecordUnchanged, LinksAggregates
 {
     use BelongsToPaper;

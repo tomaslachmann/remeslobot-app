@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
  * Krok výmazu člověka pro nabídky jeho zakázek (#296, #1569; zakladatel 23. 12. 2026: „Smazat, přijatou nabídku nechat“,
  * „Doplnit výmaz, text nechat“): nepřijatá nabídka zmizí celá, se všemi verzemi, položkami i důvodem odmítnutí, ať je to
  * koncept, čekající, odmítnutá, nebo stažená. Zůstane nabídka, která je podkladem ({@see QuoteBasis}): přijatá, a u zakázky
- * s vystaveným dokladem každá, která odešla. Zmizí z ní důvod odmítnutí (slova zákazníka), rozepsaná úprava, kterou
+ * s vystaveným dokladem bez přijaté nabídky každá, která odešla. Zmizí z ní důvod odmítnutí (slova zákazníka), rozepsaná úprava, kterou
  * zákazník nikdy neviděl, a PDF ostatních verzí ({@see QuoteRenders}).
  *
  * Čekající nabídka se napřed odmítne a zařazený odkaz na ni stáhne, stejně jako u ztracené zakázky

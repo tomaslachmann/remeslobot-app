@@ -38,8 +38,9 @@ use Tests\Support\Quotes;
  * | koncept, čekající, odmítnutá (i s důvodem), stažená a prošlá, i s rozpracovanou úpravou | zmizí celá |
  * | nabídka člověka, který se do vymazaného sloučil | zmizí celá |
  * | přijatá, i se starší odeslanou verzí | beze změny |
- * | odeslaná a jakkoli uzavřená u zakázky s vystaveným dokladem (zakladatel 24. 12.: „Nechat nabídku, když je k zakázce faktura“) | zůstane, čekající je odmítnutá, důvod odmítnutí zmizí |
- * | víc odeslaných nabídek u zakázky s vystaveným dokladem, i když jednu zákazník přijal | zůstanou všechny |
+ * | odeslaná a jakkoli uzavřená u zakázky s vystaveným dokladem bez přijaté nabídky (zakladatel 24. 12.: „Nechat nabídku, když je k zakázce faktura“) | zůstane, čekající je odmítnutá, důvod odmítnutí zmizí |
+ * | víc odeslaných nabídek u zakázky s vystaveným dokladem, žádná přijatá | zůstanou všechny |
+ * | odeslaná a jakkoli uzavřená vedle přijaté, i u zakázky s vystaveným dokladem (zásady výmazu, zakladatel 24. 12.) | zmizí celá, zůstane jen přijatá |
  * | rozepsaná úprava, která neodešla, u ponechané nabídky (i přijaté) | zmizí, odeslané verze zůstanou |
  * | faktura vystavená na zákazníka bez zakázky | nabídku nedrží, dokud ji řemeslník nepřiřadí k zakázce |
  * | faktura celá dobropisovaná | nabídku drží dál |
@@ -138,26 +139,39 @@ it('nabídka, která odešla, zůstane u zakázky s vystaveným dokladem, koncep
     'prošlá' => [Quote::EXPIRED, Quote::EXPIRED],
 ]);
 
-it('u vyfakturované zakázky zůstanou všechny odeslané nabídky, zmizí jen úpravy, které zákazník neviděl', function () {
-    $invoiced = Jobs::create($this->company, $this->jana);
-    $other = Jobs::create($this->company, $this->jana);
+it('u vyfakturované zakázky zůstane jen přijatá nabídka, bez přijaté všechny odeslané, a vždy bez úprav, které neodešly', function () {
+    $accepted = Jobs::create($this->company, $this->jana);
+    $undecided = Jobs::create($this->company, $this->jana);
+    $notInvoiced = Jobs::create($this->company, $this->jana);
     $quotes = [];
-    foreach ([[Quote::ACCEPTED, $invoiced], [Quote::SENT, $invoiced], [Quote::WITHDRAWN, $invoiced], [Quote::DECLINED, $other], [Quote::ACCEPTED, $other]] as $i => [$state, $job]) {
-        $quotes[$i] = $quote = ($this->quote)($job, "Odeslaná {$i}");
+    foreach ([
+        'přijatá' => [Quote::ACCEPTED, $accepted],
+        'čekající vedle přijaté' => [Quote::SENT, $accepted],
+        'odmítnutá vedle přijaté' => [Quote::DECLINED, $accepted],
+        'stažená vedle přijaté' => [Quote::WITHDRAWN, $accepted],
+        'prošlá vedle přijaté' => [Quote::EXPIRED, $accepted],
+        'čekající' => [Quote::SENT, $undecided],
+        'stažená' => [Quote::WITHDRAWN, $undecided],
+        'odmítnutá bez faktury' => [Quote::DECLINED, $notInvoiced],
+        'přijatá bez faktury' => [Quote::ACCEPTED, $notInvoiced],
+    ] as $what => [$state, $job]) {
+        $quotes[$what] = $quote = ($this->quote)($job, $what);
         ($this->send)($quote);
-        ($this->edit)($quote, "Rozepsaná {$i}");
+        ($this->edit)($quote, "Rozepsaná {$what}");
         Quotes::setState($this->company, $quote, $state);
     }
-    DocumentDrafts::issue($this->company, DocumentDrafts::create($this->company, job: $invoiced));
+    foreach ([$accepted, $undecided] as $job) {
+        DocumentDrafts::issue($this->company, DocumentDrafts::create($this->company, job: $job));
+    }
 
     ($this->ok)(new ErasePerson($this->jana));
 
-    // Nabídka 3 podklad není a zmizí celá, přijatá 4 zůstane i bez faktury.
-    expect(quoteLineNames($this))->toBe(['Odeslaná 0', 'Odeslaná 1', 'Odeslaná 2', 'Odeslaná 4'])
+    expect(quoteLineNames($this))->toBe(['přijatá', 'čekající', 'stažená', 'přijatá bez faktury'])
         ->and(CompanyActions::count($this->company, 'quotes'))->toBe(4)
         ->and(CompanyActions::count($this->company, 'quote_revisions'))->toBe(4)
-        ->and(Quotes::load($this->company, $quotes[0])->state)->toBe(Quote::ACCEPTED)
-        ->and(Quotes::revision($this->company, $quotes[0])->sent_at)->not->toBeNull();
+        ->and(Quotes::load($this->company, $quotes['přijatá'])->state)->toBe(Quote::ACCEPTED)
+        ->and(Quotes::load($this->company, $quotes['čekající'])->state)->toBe(Quote::DECLINED)
+        ->and(Quotes::revision($this->company, $quotes['přijatá'])->sent_at)->not->toBeNull();
 });
 
 it('faktura na zákazníka drží nabídku, až když je přiřazená k zakázce', function (bool $assigned) {

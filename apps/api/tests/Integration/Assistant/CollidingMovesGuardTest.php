@@ -177,9 +177,10 @@ it('zpráva z místnosti zákazníka: volání stranou ví, čí místnost to by
     ($this->turn)('Od středy do pátku jsem pryč.', ($this->absence)());
     [$prompt] = ($this->asked)();
     [, $data] = explode("\n", $prompt->messages[0]->content[0]->text, 2);
-    ['moves' => $moves, 'tradesman_said' => [$inRoom, $now]] = json_decode($data, true, flags: JSON_THROW_ON_ERROR);
+    ['tradesman_said' => [$inRoom, $now]] = json_decode($data, true, flags: JSON_THROW_ON_ERROR);
 
-    expect($inRoom)->toMatchArray(['said' => 'S ní už jsem domluvený na pátek.', 'current' => false, 'customer' => $moves[0]['customer']])
+    // Zákazník scény nemá jméno: pozná se podle čísla, jak ho Bára ukazuje.
+    expect($inRoom)->toMatchArray(['said' => 'S ní už jsem domluvený na pátek.', 'current' => false, 'customer' => '+420 777 123 456'])
         ->and($now)->toMatchArray(['said' => 'Od středy do pátku jsem pryč.', 'current' => true])->not->toHaveKey('customer')
         ->and($data)->not->toContain('is_recipient')
         ->and($prompt->stablePrefix[0]->text)->toContain('customer má jen zpráva napsaná z místnosti nebo u karty toho zákazníka')

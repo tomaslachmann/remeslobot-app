@@ -105,7 +105,7 @@ final readonly class MoveResult
             default => sprintf(self::SPOKEN, implode(', ', $spoken)),
         };
 
-        return $recorded->saying($recorded->text.sprintf(self::PROPOSED, $replaces ? '; nahrazuje dřívější návrh' : '').self::rows($card, $timezone).$left.$why.($count > 1 ? sprintf(self::TOGETHER, $count) : '').CollidingMoves::CHOOSE)->waitingCard($card->id);
+        return $recorded->saying($recorded->text.sprintf(self::PROPOSED, $replaces ? '; nahrazuje dřívější návrh' : '').self::rows($card, $timezone).($count > 1 ? sprintf(self::TOGETHER, $count) : '').$left.$why.CollidingMoves::CHOOSE)->waitingCard($card->id);
     }
 
     /** Kartu `$card` založilo už dřívější volání téhož zápisu a čeká na řemeslníka dál. */

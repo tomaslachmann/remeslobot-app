@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Context\Dossier\OpenItems\Documents;
 
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Documents\Customer\CustomerDocuments;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -17,7 +18,8 @@ use Illuminate\Database\Eloquent\Builder;
 final class FocusDocuments
 {
     /**
-     * `$documents` zúžené na ohnisko; `null`, když se doklady ohniska netýkají (místnost bez člověka).
+     * `$documents` zúžené na ohnisko, bez dokladů vymazaných zákazníků ({@see ErasedCustomerDocuments}, #297: Bára je
+     * sama nepřipomíná ani z nich nic nenavrhuje); `null`, když se doklady ohniska netýkají (místnost bez člověka).
      *
      * @param  Focus  $focus
      * @param  Builder<Document>  $documents
@@ -25,6 +27,7 @@ final class FocusDocuments
      */
     public static function of(array $focus, Builder $documents): ?Builder
     {
+        $documents = ErasedCustomerDocuments::without($documents);
         if ($focus['job_id'] !== null) {
             return $documents->where('job_id', $focus['job_id']);
         }

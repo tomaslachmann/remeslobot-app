@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\AnswerCard\Reach;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Internal\TurnStepKind;
 use App\Domain\Assistant\Internal\TurnStepRecord;
+use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryKinds;
@@ -28,16 +29,16 @@ use App\Domain\Proposals\Proposal;
  *   s `proposal_id` má i karta, kterou tah jen založil, a co z ní vznikne až po odpovědi, předložené není (patří mezi
  *   karty, které přišly po odpovědi, kolo 3 L1).
  *
- * Odpověď bez tahu (zpráva od systému) nepředkládá nic. Čte v rozhovoru a firmě z kontextu volajícího.
+ * Odpověď bez tahu (zpráva od systému) nepředkládá nic, místo po smazané odpovědi ({@see AnsweredQuestion::speaks()}) taky ne. Čte v rozhovoru a firmě z kontextu volajícího.
  */
 final readonly class PresentedCards
 {
-    public function __construct(private EntryKinds $kinds) {}
+    public function __construct(private EntryKinds $kinds, private AnsweredQuestion $asked) {}
 
     /** @return list<string> ID karet malými písmeny */
     public function by(ConversationEntry $reply): array
     {
-        if ($reply->turn_id === null) {
+        if ($reply->turn_id === null || ! $this->asked->speaks($reply)) {
             return [];
         }
         $results = TurnStepRecord::query()->where('turn_id', $reply->turn_id)->where('kind', TurnStepKind::ToolResult)->orderBy('seq')->get();

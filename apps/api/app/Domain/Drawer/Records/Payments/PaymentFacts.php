@@ -3,6 +3,7 @@
 namespace App\Domain\Drawer\Records\Payments;
 
 use App\Domain\Documents\Customer\DocumentCustomer;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Payment\Payment;
@@ -21,18 +22,20 @@ final readonly class PaymentFacts
     public function __construct(public array $documents) {}
 
     /**
-     * Fakta plateb ve firmě z `CompanyContext::run()` (RLS).
+     * Fakta plateb ve firmě z `CompanyContext::run()` (RLS); pro Báru (`$namesErased = false`) bez jména vymazaného
+     * odběratele ({@see ErasedCustomerDocuments::unnamed()}, #297).
      *
      * @param  list<Payment>  $payments
      * @return array<string, self> podle ID platby
      */
-    public static function load(array $payments): array
+    public static function load(array $payments, bool $namesErased = true): array
     {
         if ($payments === []) {
             return [];
         }
         $allocations = Payment::allocationsOf(array_map(fn (Payment $payment) => $payment->id, $payments));
-        $documents = Document::query()->whereIn('id', $allocations->pluck('document_id')->unique()->values()->all())->get()->keyBy('id');
+        $query = Document::query()->whereIn('id', $allocations->pluck('document_id')->unique()->values()->all());
+        $documents = ($namesErased ? $query : ErasedCustomerDocuments::unnamed($query))->get()->keyBy('id');
         $customers = DocumentCustomer::ofMany($documents);
         $byPayment = [];
         foreach ($allocations as $allocation) {

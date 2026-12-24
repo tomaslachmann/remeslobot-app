@@ -8,6 +8,7 @@ use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Conversation\Kinds\Erased\ErasedKind;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\ProposalStatus;
@@ -15,6 +16,7 @@ use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -130,6 +132,14 @@ function reachSpokeOf(mixed $test, string $turn, string $card, bool $raised = fa
 {
     $record = CompanyContext::run($test->company->id, fn () => TurnRecord::query()->whereKey($turn)->firstOrFail()->turn());
     app(ToolStepJournal::class)->recordResult($record, 99, 0, new ToolCall('call_same', 'record_payment', '{}'), (new ToolOutcome('Čeká.', proposalId: $raised ? $card : null))->waitingCard($card), 0);
+}
+
+/** Výmaz člověka smazal z rozhovoru, co zapsal tah `$turn`: na místě odpovědi Báry zůstane řádek bez obsahu (`ConversationErasureStep`). */
+function reachErased(mixed $test, string $turn): void
+{
+    $erased = UserContext::run($test->scene->workerId, fn () => CompanyContext::run($test->company->id, fn () => DB::table('conversation_entries')->where('turn_id', $turn)
+        ->update(['kind' => ErasedKind::NAME, 'body' => '{}', 'proposal_id' => null, 'step_id' => null])));
+    expect($erased)->toBeGreaterThan(0);
 }
 
 /** @return list<array{0: list<string>|null, 1: string|null, 2: bool}> kroky s výsledkem `answer_card`: předložené karty, karta kroku, chyba */
@@ -370,6 +380,20 @@ it('karta z provedení karty, kterou poslední tah jen založil, předložená n
         ->and(Proposals::load($this->company, $second)->status)->toBe(ProposalStatus::Pending)
         ->and(TestCommand::$executed)->toBe([]);
 });
+
+it('místo po smazané odpovědi Báry je její poslední odpověď a nic nepředkládá: „Ano.“ neotevře kartu starší odpovědi ani kartu smazaného tahu (souběh s #2351)', function (bool $ofErasedTurn) {
+    $this->travel(5)->seconds();
+    $older = reachAskedElsewhere($this);
+    $this->travel(2)->seconds();
+    $last = reachAskedElsewhere($this);
+    // Karta jiného zákazníka výmaz přežije; odpověď tahu, který s vymazaným pracoval, ne.
+    $card = reachCard($this, $ofErasedTurn ? $last : $older);
+    reachErased($this, $last);
+
+    expect(reachTurn($this, 'Ano.', reachAnswer($card, 'Ano')))->toBe([[CardInReach::notAsked(true), true]])
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
+        ->and(TestCommand::$executed)->toBe([]);
+})->with(['karta, kterou předložila starší odpověď' => [false], 'karta, kterou založil smazaný tah' => [true]]);
 
 it('vedle předložené karty se nepočítá karta, kterou nevidí, ani karta, která přišla až po jeho větě', function (string $beside) {
     $this->travel(5)->seconds();

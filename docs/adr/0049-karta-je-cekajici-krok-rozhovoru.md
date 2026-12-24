@@ -64,6 +64,7 @@ Známé okraje:
 - **Karta a jiná otázka v jednom tahu.** Když tah založí kartu a zároveň se nástrojem bez id zeptá na něco jiného, „Ano.“ kartu schválí: karta je předložená a otázka bez id ji neblokuje (nejčastěji se ptá právě na ni). Stejné jako před touto hranicí.
 - **Zpráva mezi tím.** Poslední odpovědí Báry je i poznámka Hlídače, hláška o útratě nebo ohlášení výsledku jiné karty. Karta, na kterou se Bára ptala těsně předtím, tím přestane být na řadě a „Ano.“ stojí otázku navíc. Stejně dvě karty z jednoho tahu: po větě „Tu první pošli.“ a odpovědi Báry stojí druhá otázku navíc.
 - Karta ze stejné sekundy jako odpověď Báry se za novější nebere (čas karty má celé sekundy).
+- **Místo po smazané odpovědi** (výmaz člověka, #1569) platí za poslední odpověď Báry a nepředkládá nic: karta starší odpovědi ani karta smazaného tahu se větou neotevře (otázka navíc). Karta, která přišla až po smazaném místě, je na řadě jako po zprávě od systému; na co se Bára ve smazané odpovědi ptala, se už neví.
 
 Cena definice: starší karta, souběh dvou skupin a karta po otázce nástrojem stojí větou o jednu otázku víc.
 

@@ -3,9 +3,11 @@
 namespace App\Domain\Drawer\Records\Documents;
 
 use App\Domain\Documents\Customer\CustomerDocuments;
+use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
+use App\Domain\Drawer\Records\KeptFromAssistant;
 use App\Domain\Drawer\Records\RecordQuery;
 use App\Domain\Drawer\Records\TextQuery;
 use App\Domain\People\Person;
@@ -51,6 +53,20 @@ final class DocumentFilter
             ->orWhereIn('person_id', $text->apply(Person::query(), PersonSearch::COLUMNS)->select('id'))
             ->orWhereIn('id', $text->apply($buyers, ['buyer_name'])->select('id'))
             ->orWhereIn('id', self::numbered($text)));
+    }
+
+    /**
+     * Doklady, které se nabídnou Báře ({@see KeptFromAssistant}): bez dokladů vymazaných, s textem `$named` i ten
+     * doklad vymazaného, jehož celé číslo text je.
+     *
+     * @param  Builder<Document>  $documents
+     * @return Builder<Document>
+     */
+    public static function offered(Builder $documents, ?TextQuery $named): Builder
+    {
+        $numbered = $named === null ? [] : self::numbered($named);
+
+        return $documents->where(fn (Builder $offered) => ErasedCustomerDocuments::without($offered)->orWhereIn('id', $numbered));
     }
 
     /**

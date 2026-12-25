@@ -6,6 +6,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Internal\TurnStepKind;
+use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use Closure;
@@ -20,7 +21,7 @@ use Tests\Support\ModelCallRecords;
 
 /**
  * Měří jeden tah řemeslníka se slepým fake modelem (#2386). Dotazy jsou všechny dotazy spojení aplikace, rozdělené
- * do úseků podle toho, co tah právě udělal: zavolal model, zapsal krok. Zápis `model_calls` jde jiným spojením.
+ * do úseků podle toho, co tah právě udělal: zavolal model, zapsal krok. Zápis kroků a `model_calls` jde jiným spojením.
  *
  * | Úsek | Od | Do |
  * |---|---|---|
@@ -28,6 +29,9 @@ use Tests\Support\ModelCallRecords;
  * | `tool` | krok s rozhodnutím brány | krok s výsledkem volání |
  * | `check` | krok s poslední odpovědí modelu | volání kontroly odpovědi |
  * | `delivery` | volání kontroly | konec běhu |
+ *
+ * Kontrola běží, jen když má proti čemu ({@see TradesmanAnswerChannel::checks()}); bez ní je `check` prázdný
+ * a `delivery` začíná krokem s poslední odpovědí.
  */
 final class TurnMeter
 {
@@ -38,10 +42,12 @@ final class TurnMeter
 
     private int $sinceReply = 0;
 
+    private bool $checked = false;
+
     private bool $running = false;
 
     /**
-     * Řemeslník scény napíše zprávu, model odpoví `$replies` a nakonec projde kontrola odpovědi.
+     * Řemeslník scény napíše zprávu a model odpoví `$replies`; případná kontrola odpovědi projde.
      *
      * @param  list<Reply>  $replies
      * @return array{TurnCost, FakeModel}
@@ -70,7 +76,11 @@ final class TurnMeter
         $duration = (hrtime(true) - $start) / 1_000_000;
         $meter->running = false;
 
-        expect($model->remaining())->toBe(0);
+        expect($model->remaining())->toBe($meter->checked ? 0 : 1);
+        if (! $meter->checked) {
+            $meter->queries['delivery'] = $meter->sinceReply;
+            $meter->queries['other'] -= $meter->sinceReply;
+        }
         $calls = ModelCallRecords::all()->whereNotIn('id', $callsBefore)->values();
         $turns = Turns::all($scene->company);
         $turn = end($turns);
@@ -108,23 +118,25 @@ final class TurnMeter
         $this->queries['check'] = $this->sinceReply;
         $this->queries['other'] -= $this->sinceReply;
         $this->phase = 'delivery';
+        $this->checked = true;
     }
 
+    /** Kroky tahu zapisuje spojení logu: úsek se pozná ze všech spojení, počítají se jen dotazy spojení aplikace. */
     private function record(QueryExecuted $query): void
     {
-        if (! $this->running || $query->connectionName !== Connections::APP) {
+        if (! $this->running) {
             return;
         }
-        $step = str_contains($query->sql, 'insert into "assistant_turn_steps"');
-        if ($step && $this->phase === 'tool' && in_array(TurnStepKind::ToolResult->value, $query->bindings, true)) {
-            $this->phase = 'other';
-        }
-        $this->queries[$this->phase]++;
-        $this->sinceReply++;
-        if ($step && in_array(TurnStepKind::ModelReply->value, $query->bindings, true)) {
+        $step = fn (TurnStepKind $kind): bool => str_contains($query->sql, 'insert into "assistant_turn_steps"') && in_array($kind->value, $query->bindings, true);
+        if ($step(TurnStepKind::ModelReply)) {
             $this->sinceReply = 0;
-        } elseif ($step && in_array(TurnStepKind::GateDecision->value, $query->bindings, true)) {
+        } elseif ($step(TurnStepKind::GateDecision)) {
             $this->phase = 'tool';
+        } elseif ($step(TurnStepKind::ToolResult)) {
+            $this->phase = 'other';
+        } elseif ($query->connectionName === Connections::APP) {
+            $this->queries[$this->phase]++;
+            $this->sinceReply++;
         }
     }
 }

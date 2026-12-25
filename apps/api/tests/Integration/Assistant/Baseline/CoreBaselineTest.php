@@ -64,7 +64,7 @@ function baselineCall(string $tool, string $job, string $invoice): Reply
     }, id: 'call_measured');
 }
 
-it('změří tah řemeslníka', function (string $scenario, ?string $tool, ?string $earlier) {
+it('změří tah řemeslníka', function (string $scenario, ?string $tool, ?string $earlier, int $checks) {
     [$scene, $job, $invoice] = baselineScene($this);
     // Testovací druh s mírou a svolení k platbě jen tam, kde je scénář potřebuje: jinde by zvětšovaly prompt.
     if ($tool === GetTotalTool::NAME) {
@@ -85,9 +85,9 @@ it('změří tah řemeslníka', function (string $scenario, ?string $tool, ?stri
 
     $rounds = count($replies);
     expect($cost->rounds)->toBe($rounds)
-        ->and($cost->purposes)->toBe([...array_fill(0, $rounds, Prompt::PURPOSE_TURN), ConversationAnswerCheck::NAME])
+        ->and($cost->purposes)->toBe([...array_fill(0, $rounds, Prompt::PURPOSE_TURN), ...array_fill(0, $checks, ConversationAnswerCheck::NAME)])
         ->and($cost->contextQueries)->toBeGreaterThan(0)
-        ->and($cost->checkQueries)->toBeGreaterThan(0)
+        ->and($cost->checkQueries > 0)->toBe($checks > 0)
         ->and($cost->toolQueries > 0)->toBe($tool !== null);
     if ($tool !== null) {
         // Druhé volání modelu nese výsledek nástroje: chyba by znamenala, že se měřila jiná cesta.
@@ -97,10 +97,10 @@ it('změří tah řemeslníka', function (string $scenario, ?string $tool, ?stri
 
     fwrite(STDERR, "\n".$cost->row($scenario)."\n");
 })->with([
-    'bez nástroje' => ['bez nástroje', null, null],
-    'čtení záznamu' => ['čtení záznamu', GetRecordTool::NAME, null],
-    'výpis' => ['výpis', ListRecordsTool::NAME, null],
-    'součet' => ['součet (`get_total`)', GetTotalTool::NAME, null],
-    'zápis akcí' => ['zápis akcí (`record_payment`)', RecordPaymentTool::NAME, null],
-    'další tah s pamětí' => ['další tah po čtení záznamu', null, GetRecordTool::NAME],
+    'bez nástroje' => ['bez nástroje', null, null, 0],
+    'čtení záznamu' => ['čtení záznamu', GetRecordTool::NAME, null, 1],
+    'výpis' => ['výpis', ListRecordsTool::NAME, null, 1],
+    'součet' => ['součet (`get_total`)', GetTotalTool::NAME, null, 1],
+    'zápis akcí' => ['zápis akcí (`record_payment`)', RecordPaymentTool::NAME, null, 0],
+    'další tah s pamětí' => ['další tah po čtení záznamu', null, GetRecordTool::NAME, 1],
 ]);

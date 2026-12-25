@@ -44,6 +44,8 @@ use Tests\Support\Quotes;
  * | volná slova zapsaná, dokud zakázka patřila jemu nebo sloučenému do něj, i u neprovedených pokusů | pole `null` |
  * | ID, částka, stav, výsledek a důvod odmítnutí téhož vstupu | beze změny |
  * | totéž zapsané před tím, než zakázka přešla k němu, nebo až po přepsání na jiného | beze změny |
+ * | dohoda z karty z doby vymazaného, schválená nebo odmítnutá až po přepsání | pole `null` |
+ * | dohoda z karty jiného zákazníka, schválená v době vymazaného | beze změny |
  * | náklad, který od zakázky odešel, dokud byla jeho | popis `null` ve vstupech z té doby, pozdější oprava zůstane |
  * | náklad, který k zakázce přišel až po přepsání, i když zase odešel | beze změny |
  * | jiná firma | beze změny |
@@ -220,4 +222,35 @@ it('u přepsané zakázky zmizí popis nákladů, které u ní v té době byly,
     expect(array_values($texts))->toBe([null, null, null, null, 'beton Malého', 'písek Malého', 'štěrk Malého', 'nafta Malého', 'spára Malého', null, null, null, null])
         // Náklad patří zakázce nového zákazníka: řádek nákladu výmaz původního nemění.
         ->and(CompanyContext::run($a->id, fn () => DB::table('costs')->where('id', $leftLater)->value('description')))->toBe('spára Malého');
+});
+
+it('vstup příkazu z karty se počítá do doby, kdy vznikla karta, i u odmítnutého podepsaného pokusu', function () {
+    [$a] = Companies::two();
+    $owner = movedJobOwner($a);
+    $next = People::create($a, 'Petr Malý', '+420777000333');
+    $erased = People::create($a, 'Jana Horáková', '+420777000111');
+    $job = Jobs::create($a, $next, 'Plot');
+    /** Schválení karty `$card` nepodepsané (projde) i podepsané bez platného podpisu (odmítne se); vrátí ID záznamů. */
+    $approve = function (string $card, string $sentence) use ($a, $owner, $job): array {
+        $before = movedJobInvocations($a);
+        $rule = new AgreeRule('free', 'job', $job, $sentence, 'sentence', [], originRef: $card);
+        $approved = new ApprovedCommand($a->id, (string) $owner->id, $card, hash('sha256', 'karta'), new SubjectRef('room', (string) Str::uuid7()), [], ['decision' => 'approve'], 'klic');
+        movedJobOk($a, $owner, $rule);
+        expect(CompanyActions::run($a, AgreeSignedRule::fromApproved($approved, $rule), actor: $owner)->outcome)->toBe(Outcome::RejectedSignature);
+
+        return array_keys(array_diff_key(movedJobInvocations($a), $before));
+    };
+    $earlier = (string) Str::uuid7();
+    moveJobTo($a, $owner, $job, $erased);
+    $hers = (string) Str::uuid7();
+    $approve($earlier, 'Malému tykej.');
+    moveJobTo($a, $owner, $job, $next);
+    $written = $approve($hers, 'Horákové vykej.');
+    $approve((string) Str::uuid7(), 'Malému volej ráno.');
+    $before = movedJobInvocations($a);
+
+    movedJobOk($a, $owner, new ErasePerson($erased));
+
+    expect($written)->toHaveCount(2);
+    expectOnlyRedacted($before, movedJobInvocations($a), $written);
 });

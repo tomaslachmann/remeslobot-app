@@ -5,8 +5,8 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
-use App\Domain\Assistant\Modes\Customer\InFlight\AnswersToRelay;
 use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
@@ -208,7 +208,7 @@ it('nepředá kartu, kterou zákazníkovi nepředává ani její navazující ta
     'odpověď starší než okno' => [function (mixed $test, string $room): string {
         $id = CardAnswers::ask($test->company, $room);
         CardAnswers::answer($test->scene, $id, ['text' => IN_FLIGHT_WORDS_A]);
-        DB::connection('pgsql_owner')->table('proposals')->where('id', $id)->update(['answered_at' => now()->subMinutes(AnswersToRelay::MINUTES + 1)]);
+        DB::connection('pgsql_owner')->table('proposals')->where('id', $id)->update(['answered_at' => now()->subMinutes(AnswerRelay::MINUTES + 1)]);
 
         return $id;
     }],
@@ -273,6 +273,27 @@ it('vidí odpověď z karty místnosti, která se k zákazníkovi přiřadila', 
     Turns::run($this->company, $room);
 
     expect(array_column(inFlightOf(FollowUpTurns::turnPrompt($model))['answers_to_relay'] ?? [], 'id'))->toBe([$card]);
+});
+
+it('předání zavřené v rozhovoru se vzkazem: tah zákazníka slíbenou odpověď vidí a řekne, navazující tah pak už nic nepíše (#1819)', function () {
+    $room = FollowUpTurns::room($this->company);
+    $handoff = FollowUpTurns::handoff($this->company, $room);
+    FollowUpTurns::close($this->scene, $handoff, FollowUpTurns::PLAIN);
+    Rooms::sms($this->company, '+420602111222', 'Tak co, víte už něco?');
+
+    $model = FakeModel::swap([ReplyTurns::call('Pan Novák si to projde a ozve se.'), ReplyTurns::checkPasses()]);
+    Turns::run($this->company, $room);
+    $relay = inFlightOf(FollowUpTurns::turnPrompt($model))['answers_to_relay'] ?? [];
+    $sent = FollowUpTurns::outbound($this->company, $room);
+    $followUp = FollowUpTurns::run(FollowUpTurns::job(), [inFlightSkip(), Reply::withText('Tohle se už nezavolá.')]);
+
+    expect($relay)->toHaveCount(1)
+        ->and($relay[0])->toMatchArray(['id' => $handoff, 'said' => FollowUpTurns::PLAIN])
+        ->and($sent)->toContain('Pan Novák si to projde a ozve se.')
+        // „Už odešlo“ prošlo a tah ukončilo: model se podruhé nezavolal ({@see SkipCustomerReplyTool::sent()}).
+        ->and($followUp->prompts())->toHaveCount(1)
+        ->and(FollowUpTurns::outbound($this->company, $room))->toBe($sent)
+        ->and(FollowUpTurns::turns($this->company)[0]->state)->toBe('done');
 });
 
 it('„už odešlo“ bez zprávy od odpovědi řemeslníka neprojde a Bára mu odpoví', function () {

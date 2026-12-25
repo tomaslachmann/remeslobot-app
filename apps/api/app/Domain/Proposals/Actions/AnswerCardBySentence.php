@@ -37,6 +37,8 @@ final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer,
         public ?string $message = null,
         /** Čeká na výsledek karty tah, který odpověď zapsal (`answer_card`, #1821)? Říká to volající. */
         public bool $awaitedInTurn = false,
+        /** Záznam rozhovoru, ve kterém `said` řekl: podle něj kontrola pozdější zprávy ví, na co ta věta odpovídala (#1819). */
+        public ?string $entryId = null,
     ) {}
 
     public static function personalInput(): array
@@ -55,14 +57,14 @@ final readonly class AnswerCardBySentence implements Action, ConcernsNoCustomer,
         if ($choice === null) {
             $field = $answers->freeTextField ?? throw new Rejection('invalid_answer', 'Tenhle návrh vlastní slova jako odpověď nebere.');
 
-            return Decisions::answerForUser($context, $proposal->id, [$field => $this->said], $this->message, awaitedInTurn: $this->awaitedInTurn);
+            return Decisions::answerForUser($context, $proposal->id, [$field => $this->said], $this->message, awaitedInTurn: $this->awaitedInTurn, entryId: $this->entryId);
         }
         // Shoda klíčů i hodnot bez ohledu na pořadí klíčů; hodnoty přísně (`"morning": "ano"` není `true`).
         if (! array_any($answers->choices, fn (array $offered): bool => self::sameChoice($offered, $choice))) {
             throw new Rejection('invalid_answer', 'Takovou odpověď návrh nenabízí.');
         }
 
-        return Decisions::answerForUser($context, $proposal->id, $choice, $this->message, $this->said, $this->awaitedInTurn);
+        return Decisions::answerForUser($context, $proposal->id, $choice, $this->message, $this->said, $this->awaitedInTurn, $this->entryId);
     }
 
     /**

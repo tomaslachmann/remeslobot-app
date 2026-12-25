@@ -153,15 +153,15 @@ final readonly class CloseHandoffTool implements TurnTool
         if (! is_string($id) || ! is_string($said) || ! $this->waiting($run, strtolower($id))) {
             return ToolOutcome::error(is_string($id) ? $this->notWaiting($run, strtolower($id)) : self::NOT_WAITING);
         }
-        $message = $this->words->messages($run, trim($said));
-        if ($message === null) {
+        $heard = $this->words->heard($run, trim($said));
+        if ($heard === null) {
             return ToolOutcome::error(self::NOT_HIS_WORDS);
         }
 
         // Slib se dává podle stavu před zavřením: známá překážka žádnou událost nezapíše, Bára ji řekne hned.
         $obstacle = $this->obstacle($run, strtolower($id));
 
-        return $this->outcome($run, strtolower($id), $tell, $obstacle, $this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said), $tell && $obstacle === null, $message), $run->idempotencyKey));
+        return $this->outcome($run, strtolower($id), $tell, $obstacle, $this->actions->run($run->actor(), new AnswerInConversation(strtolower($id), trim($said), $tell && $obstacle === null, $heard['messages'], $heard['entry_id']), $run->idempotencyKey));
     }
 
     /** @param  Blocked|null  $obstacle */

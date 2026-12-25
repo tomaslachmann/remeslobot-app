@@ -35,26 +35,26 @@ final readonly class HisWordsInTurn
     }
 
     /**
-     * Řekl to? `null` = ne. Jinak všechny jeho zprávy tohoto tahu za sebou a kdy napsal poslední z nich, ve které `$said`
-     * je. `$said` musí být v některé z nich jako celá slova; mezery a zalomení řádků se neporovnávají doslova. Hlídá to
+     * Řekl to? `null` = ne. Jinak všechny jeho zprávy tohoto tahu za sebou a poslední z nich, ve které `$said` je: její
+     * záznam (`entry_id`) a kdy ji napsal. `$said` musí být v některé z nich jako celá slova; mezery a zalomení řádků se neporovnávají doslova. Hlídá to
      * jen, že jsou to jeho slova, ne že patří k téhle věci: to posuzuje Bára (ADR 0041), proto i krátké „ne“ z jiné věty
      * projde. Čas je čas zápisu zprávy do rozhovoru (`created_at` záznamu, hodiny aplikace jako `created_at` karty):
      * karta, která vznikla až po něm, nemohla být to, na co odpovídal (#1809).
      *
-     * @return array{messages: string, at: CarbonImmutable}|null
+     * @return array{messages: string, entry_id: string, at: CarbonImmutable}|null
      */
     public function heard(ToolRun $run, string $said): ?array
     {
         $words = Str::squish($said);
         $own = mb_strlen($words) < self::MIN_LENGTH ? [] : $this->inputs($run);
-        $at = null;
+        $in = null;
         foreach ($own as $input) {
-            if (self::containsWholeWords(Str::squish($input->body), $words) && ($at === null || $input->receivedAt->greaterThan($at))) {
-                $at = $input->receivedAt;
+            if (self::containsWholeWords(Str::squish($input->body), $words) && ($in === null || $input->receivedAt->greaterThan($in->receivedAt))) {
+                $in = $input;
             }
         }
 
-        return $at === null ? null : ['messages' => implode("\n", array_map(fn (TurnInput $input): string => $input->body, $own)), 'at' => $at];
+        return $in === null ? null : ['messages' => implode("\n", array_map(fn (TurnInput $input): string => $input->body, $own)), 'entry_id' => $in->id, 'at' => $in->receivedAt];
     }
 
     /**

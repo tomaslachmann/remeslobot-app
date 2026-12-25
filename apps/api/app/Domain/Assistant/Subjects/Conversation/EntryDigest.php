@@ -11,6 +11,8 @@ use App\Domain\Conversation\Kinds\OutsideHistory;
 use App\Domain\Conversation\Kinds\SystemInput;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\Types\PayloadForModel;
+use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Text\Shortened;
 
 /**
@@ -23,7 +25,7 @@ final readonly class EntryDigest
     /** Kolik znaků věty před nástrojem nese historie (moje volba, #806). */
     private const int THINKING_LENGTH = 200;
 
-    public function __construct(private EntryKinds $kinds, private CardAnswers $answers, private CardOutcomes $outcomes, private BlockTypes $blocks) {}
+    public function __construct(private EntryKinds $kinds, private CardAnswers $answers, private CardOutcomes $outcomes, private BlockTypes $blocks, private ProposalTypes $types) {}
 
     /**
      * Záznamy historie tahu: text, nebo výtah bloku ({@see BlockTypes::brief()}, #806), s větou, kterou
@@ -239,7 +241,8 @@ final readonly class EntryDigest
     }
 
     /**
-     * Návrh pro model: druh, stav, kdy vznikl a obsah (data, ne pokyny).
+     * Návrh pro model: druh, stav, kdy vznikl a obsah (data, ne pokyny), který si pro model skládá druh sám
+     * ({@see PayloadForModel}).
      *
      * @return array<string, mixed>
      */
@@ -249,7 +252,7 @@ final readonly class EntryDigest
             'type' => $proposal->type,
             'status' => $proposal->status->value,
             'at' => CardAnswers::raisedAt($proposal, $timezone),
-            'payload' => $proposal->payload,
+            'payload' => $this->types->payloadForModelOf($proposal),
         ];
     }
 

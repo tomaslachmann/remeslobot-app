@@ -17,6 +17,7 @@ use App\Domain\Proposals\Types\ConfirmsOfferedTime;
 use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\ExplainsChoice;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RaisedOutsideTurnType;
 use App\Domain\Proposals\Types\RelayedAnswerType;
@@ -35,7 +36,7 @@ use App\Domain\Proposals\Types\WarnsTradesman;
  * (`QuestionContent::command`). Bez odpovědi se jednou připomene. Odpověď na otázku, kterou položil Hlídač, ho probudí
  * ({@see AnswerCuesThinkingType}, #1178); odpověď na jinou jen tehdy, když to řekne její obsah ({@see AnswerWakesThinking}, #1522).
  */
-final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakesThinking, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, ExplainsChoice, RaisedOutsideTurnType, RelayedAnswerType, SpokenAnswerType, SupersedableType, WarnsTradesman
+final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakesThinking, CarriesCustomerWords, ClosableInConversationType, ConfirmsOfferedTime, CustomerLeftWaitingType, DecisionCardType, ExplainsChoice, PayloadForModel, RaisedOutsideTurnType, RelayedAnswerType, SpokenAnswerType, SupersedableType, WarnsTradesman
 {
     public const string NAME = 'question';
 
@@ -225,6 +226,12 @@ final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakes
         return $this->contents->tryOf($proposal->payload)?->relayedQuestion($proposal->payload);
     }
 
+    /** Téma říká obsah otázky; obsah, který registr nezná, téma nemá. */
+    public function relayedTopic(Proposal $proposal): ?string
+    {
+        return $this->contents->tryOf($proposal->payload)?->decisionTopic($proposal->payload);
+    }
+
     /** Potvrzený čas říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, žádný (fail-closed). */
     public function confirmedTime(array $payload, array $answer): ?array
     {
@@ -263,6 +270,14 @@ final readonly class QuestionType implements AnswerCuesThinkingType, AnswerWakes
         $content = $this->contents->tryOf($payload);
 
         return $content instanceof ExplainsChoice ? $content->choiceMeaning($payload, $answer, $done) : null;
+    }
+
+    /** Říká obsah otázky, který tu schopnost má; ostatní obsahy a obsah, který registr nezná, jdou, jak jsou uložené. */
+    public function payloadForModel(array $payload): array
+    {
+        $content = $this->contents->tryOf($payload);
+
+        return $content instanceof PayloadForModel ? $content->payloadForModel($payload) : $payload;
     }
 
     /** Co se stane, říká obsah; neznámý obsah se zavře jako každá jiná otázka. */

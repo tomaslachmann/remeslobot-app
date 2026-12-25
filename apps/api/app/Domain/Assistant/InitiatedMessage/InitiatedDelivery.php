@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Log;
  * denně, tichými hodinami, zdí a zákazem kontaktu. Zpráva na výslovný pokyn řemeslníka nese původ `tradesman` a odejde hned
  * (#1997, zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“). Oznámení AI přidají odchozí zprávy oběma
  * (#36). Obojí ověřil nástroj a jde mimo bránu se stropem verdiktu nastaveným výslovně ({@see VerdictCeiling::explicit()}), stejně jako v režimu zákazník. Klíč šablony je
- * odvozený z klíče volání ({@see TurnKey::template()}, s ID termínu, když ho nabídka určí: {@see ToolOutcome::$templateKey}),
+ * odvozený z klíče volání ({@see TurnKey::template()}, s ID termínu, když ho nabídka určí: `ToolOutcome::$handover->template->key`),
  * klíč vlastního textu je klíč volání; po pádu tahu se nic neposílá podruhé. Zpráva jde jako zahajovaná (`initiated()`):
  * do místnosti v režimu „mluvím jen já“ neodejde, ani když ho řemeslník zapne až po zařazení, a není odpovědí tahu
  * v rozhovoru. Zákazníkovi, který ještě nenapsal, jde jako první zpráva na jeho zapsaný kontakt
@@ -46,13 +46,14 @@ final readonly class InitiatedDelivery
      */
     public function handOver(Actor $actor, AssistantTurn $turn, string $room, string $callKey, ToolOutcome $outcome, InitiatedBy $origin = InitiatedBy::Assistant, string $notSent = self::NOT_SENT): ToolOutcome
     {
-        $reply = $outcome->reply;
-        if ($outcome->template === null && $reply === null) {
+        $reply = $outcome->handover->reply;
+        $template = $outcome->handover->template;
+        if ($reply === null && $template === null) {
             return $outcome;
         }
         [$content, $key] = $reply !== null
             ? [$reply->initiated(), $callKey]
-            : [$this->templates->renderWith((string) $outcome->template, $outcome->templateLink, ...$outcome->templateClaims)->initiated(), $outcome->templateKey ?? TurnKey::template($callKey)];
+            : [$this->templates->renderWith($template->name, $template->link, ...$template->claims)->initiated(), $template->key ?? TurnKey::template($callKey)];
         // Zpráva kontaktní osobě odpovídá na její vstup: příjemce i kanál určí on, ne člověk místnosti (#137).
         $replyTo = $reply?->replyTo;
         $via = $reply->via ?? ($replyTo !== null ? null : CompanyContext::run($turn->companyId, fn (): ?string => $this->contact->firstChannel($room)));
@@ -61,7 +62,7 @@ final readonly class InitiatedDelivery
         if ($result->ok()) {
             return $outcome;
         }
-        Log::warning('Odchozí zprávy odmítly zprávu, kterou Bára zahajuje.', ['turn_id' => $turn->id, 'template' => $outcome->template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+        Log::warning('Odchozí zprávy odmítly zprávu, kterou Bára zahajuje.', ['turn_id' => $turn->id, 'template' => $template?->name, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
 
         return ToolOutcome::error(sprintf($notSent, (string) $result->reason));
     }

@@ -231,7 +231,7 @@ it('druhé volání odpovědi z tahu, který ji už poslal: neodejde, kontrola s
     expect($outcome->text)->toBe(ReplyCustomerTool::ALREADY_SENT)
         ->and($outcome->isError)->toBeTrue()
         ->and($outcome->endsTurn)->toBeTrue()
-        ->and($outcome->reply)->toBeNull()
+        ->and($outcome->handover->reply)->toBeNull()
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1);
 });
 

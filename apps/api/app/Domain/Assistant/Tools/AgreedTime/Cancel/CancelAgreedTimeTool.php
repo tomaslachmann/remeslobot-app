@@ -12,6 +12,7 @@ use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Events\AppointmentCancelled;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\AgreedTime\AgreedTimeOfTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HoldAppointment\EndedReachDetails;
@@ -124,6 +125,6 @@ final readonly class CancelAgreedTimeTool implements ReachDetails
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o zrušeném termínu', new SubjectRef(AppointmentSubject::NAME, $id));
         $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return new ToolOutcome(self::CANCELLED."\n".$facts, false, $result->invocationId, $proposalId, $text, reachedTradesman: self::REACHED);
+        return new ToolOutcome(self::CANCELLED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
     }
 }

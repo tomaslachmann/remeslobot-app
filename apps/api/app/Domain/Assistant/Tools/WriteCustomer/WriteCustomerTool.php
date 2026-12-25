@@ -13,6 +13,8 @@ use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageChec
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWritings;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Outcome\ReplyDestination;
+use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
@@ -64,7 +66,7 @@ use App\Support\Tenancy\CompanyContext;
  * jde (Hlídač zákazníkovi ze složky subjektu, řemeslník podle `room_id`, `person_id` nebo jména), pojistky a dohoda
  * o zprávách ({@see OwnTextAgreement}), kolik zpráv tah unese, jestli jím tah končí, kanál odchozího textu a oznámení
  * řemeslníkovi ({@see PendingNotice}). Nástroj zprávu jen ověří, pošle ji režim ({@see TurnMode::handOver()}) do místnosti
- * z výsledku ({@see ToolOutcome::$replyRoom}) s původem modulu ({@see CustomerWriting::origin()}): z vlastní iniciativy
+ * z výsledku (`ToolOutcome::$handover->destination->room`) s původem modulu ({@see CustomerWriting::origin()}): z vlastní iniciativy
  * `assistant` (strop 3 zahájených zpráv denně, tiché hodiny), na výslovný pokyn řemeslníka `tradesman` (odejde hned;
  * zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“). Věty popisu k režimu i pole navíc dodá modul.
  * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}: dohoda „zeptej se“ v obou režimech, v tahu
@@ -234,12 +236,12 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         if (! $approval && $paper === null) {
             return new ToolOutcome(
                 $writing->queued($run, $person),
-                reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),
                 endsTurn: $writing->endsTurn(),
                 pendingNotice: $writing->notice($call, $run, $message['topic']),
-                replyRoom: $room,
-                replyOrigin: $writing->origin($call, $run, $answers),
-                replyNotSent: $writing->notSent(),
+                handover: new ToolHandover(
+                    reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),
+                    destination: new ReplyDestination($room, $writing->origin($call, $run, $answers), $writing->notSent()),
+                ),
             );
         }
         $card = app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing, $message['found'] ?? null, $paper);

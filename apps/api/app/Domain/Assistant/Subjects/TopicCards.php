@@ -100,7 +100,7 @@ final readonly class TopicCards
 
     /**
      * Druh otázky k tématu `$topic`, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat
-     * ({@see ToolOutcome::$pendingQuestion}, {@see QuestionContent::raisedOutsideTurn()}:
+     * (`ToolOutcome::$cards->pendingQuestion`, {@see QuestionContent::raisedOutsideTurn()}:
      * návrh řešení srážky z myšlení po podržení), nebo `null`. Podle tématu modulu obsahu. Odkaz kroku na existující kartu
      * (odmítnutí pravidlem jedna karta k tématu, `waiting_for`, čekající karta řešení srážky `ALREADY_PROPOSED`) se
      * nepočítá: když ji řemeslník mezitím vyřídil, otázka smí vzniknout, a obnova volání složí výsledek ze stejných dat.

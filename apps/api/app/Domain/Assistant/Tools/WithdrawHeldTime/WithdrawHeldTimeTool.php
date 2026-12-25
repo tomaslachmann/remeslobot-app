@@ -15,6 +15,7 @@ use App\Domain\Appointments\Events\AppointmentReleased;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Customer\EnquiryCard\TurnEnquiryCards;
+use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
@@ -210,6 +211,6 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
         $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $advice = $original === null ? WithdrawHeldTimeTexts::WITHDRAWN : WithdrawHeldTimeTexts::WITHDRAWN.' '.sprintf(WithdrawHeldTimeTexts::ORIGINAL_STAYS, $original);
 
-        return new ToolOutcome($advice."\n".$facts, false, $result->invocationId, $proposalId, $text, reachedTradesman: self::REACHED);
+        return new ToolOutcome($advice."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
     }
 }

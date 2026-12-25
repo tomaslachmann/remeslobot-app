@@ -10,6 +10,10 @@ use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Decisions\ExecuteAndNotify\ExecuteAndNotifyDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Outcome\ToolCards;
+use App\Domain\Assistant\Outcome\ToolHandover;
+use App\Domain\Assistant\Outcome\ToolNotice;
+use App\Domain\Assistant\Outcome\ToolTemplate;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -28,7 +32,7 @@ use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 
 /*
- * Proveď a oznam skládá výsledek nástroje znovu, s oznámením řemeslníkovi jako návrhem: nic dalšího se cestou
+ * Proveď a oznam vrací kopii výsledku s oznámením řemeslníkovi jako návrhem: nic dalšího se cestou
  * neztratí, ani šablona zákazníkovi s tvrzeními, klíčem (#227) a odkazem (#1962), ani věta do rozhovoru (#1171),
  * ani záznamy, které výsledek hlídá pro paměť nástrojů (`watched`, #1717).
  */
@@ -39,14 +43,22 @@ const NOTIFIED_TOOL = 'notified_tool';
 
 it('proveď a oznam předá výsledek nástroje celý, změní jen návrh (oznámení řemeslníkovi)', function () {
     $scene = Appointments::scene();
-    $outcome = new ToolOutcome(
-        'Hotovo.', actionInvocationId: 'invocation', notice: 'Provedeno bez ptaní.', pendingQuestion: 'otázka',
-        block: new Block('day', ['date' => '2026-11-09']), reply: new CheckedReply('Odpověď.'), endsTurn: true, reachedTradesman: 'reached',
-        touched: [RecordAddress::parse('jobs/'.Str::uuid7())], watched: [RecordAddress::parse('agreements/'.Str::uuid7())], template: 'šablona',
-        templateClaims: [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))],
-        templateKey: 'klíč', conversationNote: 'Věta do rozhovoru.', replaysInputOnly: true,
-        templateLink: new MessageLinkRef('portal', 'odkaz'),
-    );
+    $outcome = (new ToolOutcome(
+        'Hotovo.',
+        actionInvocationId: 'invocation',
+        endsTurn: true,
+        notice: new ToolNotice('Provedeno bez ptaní.'),
+        handover: new ToolHandover(
+            block: new Block('day', ['date' => '2026-11-09']),
+            conversationNote: 'Věta do rozhovoru.',
+            reply: new CheckedReply('Odpověď.'),
+            template: new ToolTemplate('šablona', [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))], 'klíč', new MessageLinkRef('portal', 'odkaz')),
+        ),
+        cards: new ToolCards(pendingQuestion: 'otázka'),
+        reachedTradesman: 'reached',
+    ))->touching(RecordAddress::parse('jobs/'.Str::uuid7()))
+        ->watching(['address' => 'agreements/'.Str::uuid7()])
+        ->inputOnly();
     app()->instance('test.notified_tool', new class($outcome) implements Free, TurnTool
     {
         public function __construct(private ToolOutcome $outcome) {}
@@ -94,6 +106,9 @@ it('proveď a oznam předá výsledek nástroje celý, změní jen návrh (ozná
     $notified = app(ExecuteAndNotifyDecision::class)->apply(new ToolCall('call_1', NOTIFIED_TOOL, '{}'), $run, new GateVerdict(ExecuteAndNotifyDecision::NAME));
 
     expect($notified->proposalId)->not->toBeNull()
+        ->and($notified->notice)->toBeNull()
+        ->and($outcome->proposalId)->toBeNull()
+        ->and($outcome->notice?->text)->toBe('Provedeno bez ptaní.')
         ->and(array_diff_key(get_object_vars($notified), ['proposalId' => true, 'notice' => true]))
         ->toEqual(array_diff_key(get_object_vars($outcome), ['proposalId' => true, 'notice' => true]));
 });

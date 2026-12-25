@@ -5,6 +5,8 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\Outcome\ToolHandover;
+use App\Domain\Assistant\Outcome\ToolTemplate;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\QuoteToAccept;
 use App\Domain\Assistant\Tools\QuoteAcceptanceLink\SendQuoteAcceptanceLinkTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -173,7 +175,7 @@ it('zákazník, který nabídku bere, dostane poděkování s tímtéž odkazem 
 it('odkaz šablony nese i kopie výsledku nástroje', function () {
     $link = new MessageLinkRef(PortalMessageLink::NAME, 'odkaz');
 
-    expect((new ToolOutcome('text', template: QuoteAcceptLinkTemplate::NAME, templateLink: $link))->saying('jiný text')->templateLink)->toBe($link);
+    expect((new ToolOutcome('text', handover: new ToolHandover(template: new ToolTemplate(QuoteAcceptLinkTemplate::NAME, link: $link))))->saying('jiný text')->handover->template?->link)->toBe($link);
 });
 
 it('zákazníkovi, který řekl „nepište mi“, odkaz odejde: je to odpověď na jeho zprávu', function () {

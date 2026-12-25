@@ -22,6 +22,7 @@ use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\PayloadForModel;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
@@ -34,7 +35,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * zavolal nástroj dvakrát, tah se obnovil) zapíšou platbu jednou. Táž částka z jiné zprávy je nová platba.
  * Podpis zařízení se nežádá (zakladatel 23. 11. 2026: „Ne, stačí potvrzení“).
  */
-final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
+final readonly class RecordPaymentCommand implements ComposesText, LabelsKind, PayloadForModel
 {
     public const string NAME = 'record_payment';
 
@@ -94,6 +95,12 @@ final readonly class RecordPaymentCommand implements ComposesText, LabelsKind
     public static function customer(Document $document, string $format = self::FROM): string
     {
         return ErasedCustomerDocuments::includes($document) ? '' : sprintf($format, Person::query()->with('identifiers')->findOrFail(DocumentCustomer::of($document))->cardLabel());
+    }
+
+    /** Částka platby v korunách; `null` (celý zbytek) zůstane. */
+    public function payloadForModel(array $payload): array
+    {
+        return SpokenAmount::fields($payload, ['amount']);
     }
 
     public function validate(array $input, SubjectRef $subject): void

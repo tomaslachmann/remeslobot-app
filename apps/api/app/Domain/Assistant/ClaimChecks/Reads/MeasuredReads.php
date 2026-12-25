@@ -29,44 +29,60 @@ final readonly class MeasuredReads
         if ($restored->prompt() === null) {
             return $restored->steps()->lastReply() !== null;
         }
-        foreach ($restored->succeeded() as [, $result]) {
-            if ($this->carriesMoney($result)) {
-                return true;
-            }
-        }
 
-        return false;
+        return $this->money($this->addresses($restored));
+    }
+
+    /**
+     * Adresy záznamů, které tahu vrátily nástroje, i vnořené v řádcích výpisu.
+     *
+     * @return list<RecordAddress>
+     */
+    public function addresses(RestoredTurn $restored): array
+    {
+        return array_merge([], ...array_map(fn (array $pair): array => self::addressesIn($pair[1]), $restored->succeeded()));
+    }
+
+    /** @param  list<RecordAddress>  $addresses */
+    public function money(array $addresses): bool
+    {
+        return array_any($addresses, fn (RecordAddress $address): bool => $this->kinds->carriesMoney($address->kind));
     }
 
     /**
      * Vědomá mez: výsledek, ke kterému nástroj sám připojil větu za JSON (`draft_quote`, `remember`…), se tu nepřečte.
      * Žádný takový dnes adresu záznamu s penězi nevrací. Nástroj, který ji vracet začne, musí vrátit čistý JSON, jinak
      * se kvůli němu kontrola částek nespustí.
+     *
+     * @return list<RecordAddress>
      */
-    private function carriesMoney(ToolResult $result): bool
+    private static function addressesIn(ToolResult $result): array
     {
         try {
             $decoded = json_decode($result->content, true, 64, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
-            return false;
+            return [];
         }
         if (! is_array($decoded)) {
-            return false;
+            return [];
         }
-        $money = false;
-        array_walk_recursive($decoded, function (mixed $value, int|string $key) use (&$money): void {
-            $money = $money || ($key === self::ADDRESS && is_string($value) && $this->moneyAddress($value));
+        $addresses = [];
+        array_walk_recursive($decoded, function (mixed $value, int|string $key) use (&$addresses): void {
+            $address = $key === self::ADDRESS && is_string($value) ? self::address($value) : null;
+            if ($address !== null) {
+                $addresses[] = $address;
+            }
         });
 
-        return $money;
+        return $addresses;
     }
 
-    private function moneyAddress(string $address): bool
+    private static function address(string $value): ?RecordAddress
     {
         try {
-            return $this->kinds->carriesMoney(RecordAddress::parse($address)->kind);
+            return RecordAddress::parse($value);
         } catch (Rejection) {
-            return false;
+            return null;
         }
     }
 }

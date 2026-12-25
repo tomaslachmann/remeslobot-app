@@ -232,7 +232,7 @@ it('v navazujícím tahu se smí zeptat řemeslníka, otázka bránou projde', f
         ->and(ReplyTurns::results($model)[0][0])->not->toContain(FollowUpSource::NOT_HERE);
 });
 
-it('kontrola neprojde ani podruhé: druhá šablona nepřijde a řemeslník ví, že se k zákazníkovi nic nedostalo', function () {
+it('kontrola neprojde ani podruhé: druhá šablona nepřijde a odpověď čeká na kartě místo nového předání (#2380)', function () {
     $company = $this->scene->company;
     $room = FollowUpTurns::room($company);
     FollowUpTurns::close($this->scene, FollowUpTurns::handoff($company, $room), FollowUpTurns::PLAIN);
@@ -240,8 +240,8 @@ it('kontrola neprojde ani podruhé: druhá šablona nepřijde a řemeslník ví,
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Přijede v úterý.'), ReplyTurns::checkFinds('v úterý'), ReplyTurns::call('Přijede v úterý.'), ReplyTurns::checkFinds('v úterý')]);
 
     expect(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
-        ->and(Turns::handoffs($company))->toHaveCount(2)
-        ->and(Turns::handoffs($company)[1]['payload']['customer_notified'])->toBeFalse();
+        ->and(Turns::handoffs($company))->toHaveCount(1)
+        ->and(FollowUpTurns::cards($company))->toHaveCount(1);
 });
 
 it('když tah selže, zákazník druhou šablonu nedostane a řemeslník ví, že se k němu nic nedostalo', function () {

@@ -4,6 +4,9 @@ use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Crystallization\Values\ValueKind;
 use App\Domain\Crystallization\Values\ValueKinds;
+use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\Commands\DeferredCommands;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Units\Money\MoneyInput;
 use Tests\Support\Arch\PhpFiles;
 use Tests\TestCase;
@@ -15,6 +18,8 @@ use Tests\TestCase;
  *   bez přípony). Haléře pod neutrálním jménem (`amount`, `totals`) ani pokyny v `.md` tenhle test nechytí;
  * - vstup: číselné pole schématu nástroje, jehož popis mluví o haléřích nebo nejmenší jednotce měny, je stará
  *   jednotka. Je to kontrola našich vlastních popisů, ne rozbor češtiny (ADR 0041).
+ * Vstup příkazu čekající karty je uložený v haléřích, protože se podle něj příkaz provede; pro model ho skládá příkaz
+ * sám ({@see PayloadForModel}).
  */
 
 uses(TestCase::class);
@@ -28,6 +33,19 @@ const HELLER_KEY_EXCEPTIONS = [
 /** Nástroje, které mají vstup s částkou ještě ve staré jednotce, a jejich pole. Seznam se jen zkracuje. */
 const OLD_UNIT_TOOL_FIELDS = [
 ];
+
+/** Příkazy karet, které s penězi pracují, ale jejich vstup, který model čte v `payload.command.input`, částku nenese, a proč. */
+const COMMANDS_WITHOUT_MONEY_INPUT = [
+    'confirm_price_list_item' => 'vstup nese položku, verzi a sazbu DPH kódem; cenu čte text karty z ceníku',
+    'confirm_price_list_items' => 'vstup nese fotku, položky s verzí a kódem sazby a základ ceny kódem; ceny čte text karty z ceníku',
+    'discount_quote' => 'vnitřní příkaz volby předání: vzniká až z odpovědi, v obsahu karty ke schválení nikdy není',
+    'retire_price_list_item' => 'vstup nese jen položku a verzi; cenu čte text karty z ceníku',
+    'reverse_payment' => 'vstup nese jen ID platby; částku čte text karty z platby',
+    'withdraw_quote' => 'vstup nese jen nabídku a verzi; částku čte text karty z nabídky',
+];
+
+/** Kód příkazu, který pracuje s částkou: znění pro člověka, náhled dokladu nebo pole vstupu s částkou či setinami procenta. */
+const COMMAND_MONEY = '/SpokenAmount|spokenPrice|spokenUnitPrice|spokenPayable|DocumentCardPreview|[\'"](amount|payable|unit_price|[a-z_]+_bp)[\'"]/';
 
 /** Popis pole, který mluví o staré jednotce částky; věta {@see MoneyInput::UNIT} s protipříkladem („nikdy ne v haléřích“) se nepočítá. */
 const OLD_MONEY_UNIT = '/haléř|nejmenší jednot/iu';
@@ -98,6 +116,19 @@ test('hodnota výstupu diktátu nemá částku ve staré jednotce (haléře)', f
     }
 
     expect($found)->toBe([]);
+});
+
+test('příkaz karty, který pracuje s penězi, říká, jak jeho vstup uvidí model, nebo má výjimku s důvodem', function () {
+    $raw = [];
+    foreach (app(DeferredCommands::class)->all() as $command) {
+        /** @var DeferredCommand $command */
+        $code = PhpFiles::withoutComments((string) file_get_contents((string) new ReflectionClass($command)->getFileName()));
+        if (preg_match(COMMAND_MONEY, $code) === 1 && ! $command instanceof PayloadForModel) {
+            $raw[] = $command->name();
+        }
+    }
+
+    expect($raw)->toEqualCanonicalizing(array_keys(COMMANDS_WITHOUT_MONEY_INPUT));
 });
 
 test('kontrola staré jednotky umí selhat: číslo s haléři v popisu najde i ve vnořené položce', function () {

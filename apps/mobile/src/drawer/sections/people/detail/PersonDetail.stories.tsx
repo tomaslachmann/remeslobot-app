@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
+import type { ComponentProps } from 'react';
 import { networkFailure } from '@/api/rejection';
 import { memoryRecords as records, memoryRow as memory } from '../../../records/memories/memoryFixtures';
 import { paperRow } from '../../../records/papers/paperFixtures';
@@ -64,11 +65,16 @@ const idle: WriteToPerson = { run: noop, disabled: false, busy: false, failure: 
 
 const settled = { loading: false, failure: null, retry: noop } satisfies Partial<PersonState>;
 
-const papersOf = (rows: Parameters<typeof records>[0]) => <PapersList companyId="storybook" now={new Date(2026, 10, 10)} records={records(rows)} />;
+type Props = Omit<ComponentProps<typeof PersonDetailView>, 'papers'> & { papers: ReturnType<typeof records> };
+
+/** Dokumenty jsou v `args` jako data a prvek Reactu vzniká až tady: prvky v `args` Storybook neumí přenést. */
+function Detail({ papers, ...props }: Props) {
+  return <PersonDetailView {...props} papers={<PapersList companyId={props.companyId} now={props.now} records={papers} />} />;
+}
 
 const meta = {
   title: 'Obrazovky/Šuplík · detail člověka',
-  component: PersonDetailView,
+  component: Detail,
   parameters: { layout: 'fullscreen' },
   args: {
     companyId: 'storybook',
@@ -79,16 +85,16 @@ const meta = {
     OpenChapter: StoryOpenChapter,
     state: { ...settled, data: horakova },
     memories: records(remembered),
-    papers: papersOf([]),
+    papers: records([]),
   },
-} satisfies Meta<typeof PersonDetailView>;
+} satisfies Meta<typeof Detail>;
 
 export default meta;
 
 type Story = StoryObj<typeof meta>;
 
 export const Customer: Story = { name: 'Zákaznice s kapitolami a pamětí' };
-export const WithPapers: Story = { name: 'S dokumenty', args: { papers: papersOf([paperRow('1', 'Smlouva o dílo', '2026-11-05T10:00:00+01:00')]) } };
+export const WithPapers: Story = { name: 'S dokumenty', args: { papers: records([paperRow('1', 'Smlouva o dílo', '2026-11-05T10:00:00+01:00')]) } };
 export const ManyJobs: Story = { name: 'Víc zakázek, než server poslal', args: { state: { ...settled, data: { ...horakova, jobs_count: 12 } } } };
 export const MoreMemories: Story = { name: 'Paměť na víc stránek', args: { memories: records(remembered, { hasMore: true }) } };
 export const ToldByWomen: Story = { name: 'Paměť od kolegyně a řemeslnice', args: { memories: records(toldByWomen) } };

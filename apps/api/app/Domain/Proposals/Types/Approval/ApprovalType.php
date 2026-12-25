@@ -26,6 +26,7 @@ use App\Domain\Proposals\Types\DecisionCardType;
 use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\IssuesDocumentType;
 use App\Domain\Proposals\Types\KindedType;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\RefusableType;
 use App\Domain\Proposals\Types\RoomReturn;
@@ -46,7 +47,7 @@ use App\Domain\Proposals\Types\WordedFromData;
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
  * Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
  */
-final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, RefusableType, SupersedableType, WordedFromData
+final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, PayloadForModel, RefusableType, SupersedableType, WordedFromData
 {
     public const string NAME = 'approval';
 
@@ -90,6 +91,16 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
     public function isWordedFromData(Proposal $proposal): bool
     {
         return ComposedText::composedFromData($proposal->payload, $this->commands);
+    }
+
+    /** Vstup příkazu pro model skládá příkaz, který tu schopnost má; ostatní a obsah, který dnešní tvar nepřečte, jdou, jak jsou uložené. */
+    public function payloadForModel(array $payload): array
+    {
+        [$command, $call] = $this->stored($payload) ?? [null, null];
+
+        return $command instanceof PayloadForModel && $call !== null
+            ? [...$payload, 'command' => [...(array) $payload['command'], 'input' => $command->payloadForModel($call->input)]]
+            : $payload;
     }
 
     public function payloadSchema(string $object): string

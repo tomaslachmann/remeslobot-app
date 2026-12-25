@@ -8,6 +8,7 @@ use App\Domain\Assistant\FollowUp\UnsentMessages;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
 use App\Support\Time\IsoTimeRange;
@@ -60,6 +61,8 @@ final readonly class DossierSettledCards
             'settled_at' => IsoTimeRange::instantIn($card->settled_at ?? $since, $timezone),
             ...Dossier::shortened('text', $this->wording->of($card)),
             ...Dossier::shortened('answer', $this->wording->answer($card)),
+            // Co k ní řekl v rozhovoru, když odpověď sama jeho slova nenese („Ne, zavolám jí“ u zamítnuté karty, #1819).
+            ...Dossier::shortened('said', $card->answerWords() === null ? Answer::ownWords($card->answer ?? []) : null),
             // Kdy odpověděl vlastními slovy nebo volbou: zpráva zákazníkovi může odejít až další den a „zítra“ z jeho
             // odpovědi model převede na den podle tohohle času; stejnou hodnotu dostane kontrola (#1281 A3).
             'answered' => $card->answerWords() === null ? null : TradesmanWords::answered($card, $timezone),

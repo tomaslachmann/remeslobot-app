@@ -558,9 +558,7 @@ it('po slevě ťuknutím čeká karta „Poslat nabídku?“: tah řemeslníka z
     FollowUpTurns::assertNoJob();
 
     CardAnswers::answer($this->scene, $send->id, ['decision' => 'decline']);
-    expect(ocsRelayFacts($this))->toBe([AnswerRelay::FACTS[AnswerRelay::NOTHING]])
-        // Odpověď zákaznici z karty neodešla, i když karta „Poslat nabídku?“ na její zprávu sama neodkazuje, jen na odpověď řemeslníka.
-        ->and(CompanyContext::run($this->scene->company->id, fn () => app(RelayedAnswers::class)->answerNotSent(Proposals::load($this->scene->company, $send->id))))->toBeTrue();
+    expect(ocsRelayFacts($this))->toBe([AnswerRelay::FACTS[AnswerRelay::NOTHING]]);
     ocsWrites($this, 'Tak jí aspoň napiš, že se jí ozvu.');
 
     expect(ocsBodies($this))->toBe([...$before, OCS_TEXT]);

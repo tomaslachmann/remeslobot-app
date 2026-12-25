@@ -33,11 +33,12 @@ final class CustomerReplyCards
     }
 
     /**
-     * Karta čeká na řemeslníka.
+     * Karta čeká na řemeslníka. Tvrzení `$claims` ověří až schválení.
      *
+     * @param  list<array<string, mixed>>  $claims
      * @return array{card: string, room: string, input: string}
      */
-    public static function raised(Company $company, string $customerText, string $reply, string $phone = '+420731000111', ?string $dictatedBy = null): array
+    public static function raised(Company $company, string $customerText, string $reply, string $phone = '+420731000111', ?string $dictatedBy = null, array $claims = []): array
     {
         $person = People::create($company, 'Jan Novák', $phone);
         $received = Rooms::receive($company, new IncomingMessage('storefront', 'storefront', (string) Str::uuid7(), $customerText, senderPersonId: $person));
@@ -47,7 +48,7 @@ final class CustomerReplyCards
             ? Turns::finished($company, AssistantMode::Customer, $room)
             : Turns::finished($company, AssistantMode::Tradesman, $dictatedBy, 'conversation');
         $command = $dictatedBy === null
-            ? ['initiated_by' => 'reply', 'reply' => ['text' => $reply], 'reply_to_input_id' => $input]
+            ? ['initiated_by' => 'reply', 'reply' => ['text' => $reply, ...($claims === [] ? [] : ['claims' => $claims])], 'reply_to_input_id' => $input]
             : ['initiated_by' => 'tradesman', 'reply' => ['text' => $reply], 'reply_to_input_id' => null];
         $card = Proposals::id(Proposals::send($company, Proposals::make('approval', ['text' => 'Poslat odpověď?', 'command' => ['type' => 'customer_reply', 'input' => $command]], $room, turnId: $turn)));
         self::drain();

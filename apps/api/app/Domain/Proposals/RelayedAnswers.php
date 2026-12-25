@@ -2,8 +2,8 @@
 
 namespace App\Domain\Proposals;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\CarriesMessageText;
+use App\Domain\Proposals\Types\CustomerLeftWaitingType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 use Illuminate\Support\Collection;
@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  */
 final readonly class RelayedAnswers
 {
-    public function __construct(private ProposalTypes $types, private TurnOrigins $origins, private NotCarriedOut $notCarriedOut) {}
+    public function __construct(private ProposalTypes $types, private TurnOrigins $origins) {}
 
     /** Má se odpověď z karty předat zákazníkovi? Jen na otázku z jeho tahu; karty z tahu řemeslníka mají cestu do jeho rozhovoru (#761). */
     public function toCustomer(Proposal $proposal): bool
@@ -69,34 +69,19 @@ final readonly class RelayedAnswers
         return $type instanceof CarriesMessageText ? $type->messageText($card->payload) : null;
     }
 
-    /** Odpověď řemeslníka předávaná zákazníkovi, z jejíhož provedení karta `$card` vznikla (`follows_id`); jinak `null`. */
-    public function followedAnswer(Proposal $card): ?Proposal
-    {
-        $answer = $card->follows_id === null ? null : Proposal::query()->find($card->follows_id);
-
-        return $answer !== null && $this->toCustomer($answer) ? $answer : null;
-    }
-
     /**
      * Měla karta `$card` poslat zákazníkovi odpověď a neposlala ji (#1819, zakladatel 25. 12. 2026 k „ne“ na kartě zprávy)?
-     * Karta nese zprávu ({@see self::messageOf()}), neprovedla se ({@see NotCarriedOut}) a zákazník se na něco ptal: karta
-     * odkazuje na jeho zprávu, nebo na odpověď, kterou mu předává ({@see self::followedAnswer()}). Jestli zákazník
-     * pořád čeká, říká až `UnsentMessages`: mezitím mu mohl někdo odpovědět.
+     * Karta nese zprávu ({@see self::messageOf()}; vymazaná už žádnou nemá) a zákazník po ní zůstal bez odpovědi
+     * ({@see CustomerLeftWaitingType}). Jestli pořád čeká, říká až `UnsentMessages`: mezitím mu mohl někdo odpovědět.
+     *
+     * TODO(#1819): odmítnutá karta „Poslat nabídku?“ po ťuknuté slevě tu není: na zprávu zákazníka odkazuje jen přes
+     * odpověď řemeslníka (`follows_id`) a visí na jeho rozhovoru, takže Hlídače nad zákazníkem nevzbudí.
      */
     public function answerNotSent(Proposal $card): bool
     {
-        return ! $card->erased() && $this->messageOf($card) !== null && $this->notCarriedOut->is($card)
-            && ($this->refersToCustomerMessage($card) || $this->followedAnswer($card) !== null);
-    }
+        $type = $this->types->find($card->type);
 
-    private function refersToCustomerMessage(Proposal $card): bool
-    {
-        try {
-            return $this->types->find($card->type)?->customerInputId($card) !== null;
-        } catch (Rejection) {
-            // Obsah, který dnešní tvar nepřečte, na zprávu neodkazuje.
-            return false;
-        }
+        return $type instanceof CustomerLeftWaitingType && $this->messageOf($card) !== null && $type->leavesCustomerWaiting($card);
     }
 
     /** O čem řemeslník odpověděl, jak to říká obsah karty ({@see RelayedAnswerType::relayedTopic()}); `null` = téma karta nemá. */

@@ -193,12 +193,12 @@ it('dlaždice přihrádky nese počet platných dohod', function () {
     $tile = fn (): mixed => collect($this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer")->assertOk()->json('sections'))->firstWhere('name', 'agreements');
 
     // Výchozí dohody registrace (#1791, #1930, #2023, #1446, #56, #2288).
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 6]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 7]);
 
     Rules::agree($this->firm, 'tone', 'company', null, 'Zákazníkům vykám.');
     Rules::agree($this->firm, 'never_initiate', 'person', People::create($this->firm, 'Jan Novák', '777123456'), 'Novákovi sama nepiš.', ['forbids' => true]);
 
-    expect($tile())->toBe(['name' => 'agreements', 'count' => 8]);
+    expect($tile())->toBe(['name' => 'agreements', 'count' => 9]);
 });
 
 it('firma A nevidí dohody, paměť ani návrhy firmy B a cizí firmu nepřečte', function () {

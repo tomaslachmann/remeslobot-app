@@ -116,6 +116,13 @@ function receiptCards(Company $company): array
     return array_values(array_map(fn (Proposal $card): ProposalStatus => $card->status, $cards));
 }
 
+/** Karta s potvrzením čeká. Konzument, který karty stahuje, čte log až od svého prvního běhu, proto log doběhne teď. */
+function receiptPendingCard(Company $company): void
+{
+    Turns::drainEvents();
+    expect(receiptCards($company))->toBe([ProposalStatus::Pending]);
+}
+
 /** @return list<RoomMessage> potvrzení přijetí v místnosti */
 function receiptMessages(Company $company, string $room): array
 {
@@ -230,6 +237,7 @@ it('potvrzení schválené v noci na ráno: když ho řemeslník mezitím zaká�
 it('karta s potvrzením, které už nemá co potvrdit, se stáhne a další zpráva zákazníka dostane vlastní', function (Closure $meanwhile) {
     receiptAgree($this->company, 'ask', 'receipts', $this->agreed['receipts']);
     receiptThinking($this->company, $this->customer['room']);
+    receiptPendingCard($this->company);
     receiptMinuteLater();
     $meanwhile($this);
     Turns::drainEvents();
@@ -252,6 +260,7 @@ it('odpověď jinému zákazníkovi a na jeho otázku platnou kartu s potvrzení
     $question = Proposals::question($this->company, $other['room']);
     receiptAgree($this->company, 'ask', 'receipts', $this->agreed['receipts']);
     receiptThinking($this->company, $this->customer['room']);
+    receiptPendingCard($this->company);
     receiptMinuteLater();
 
     Proposals::answer($this->company, $this->tradesman, $question, ['text' => 'V pátek.']);

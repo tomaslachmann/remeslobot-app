@@ -44,6 +44,7 @@ use App\Domain\Assistant\Tools\EditPriceListItem\EditPriceListItemTool;
 use App\Domain\Assistant\Tools\EndRule\EndRuleTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\EnquiryBrief\Tradesman\UpdateJobBriefTool;
+use App\Domain\Assistant\Tools\ExportCompanyData\ExportCompanyDataTool;
 use App\Domain\Assistant\Tools\ForgetMemory\ForgetMemoryTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\FreeTime\FreeTimeTool;
@@ -67,6 +68,7 @@ use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\Tools\OpenJobs\OpenJobsTool;
 use App\Domain\Assistant\Tools\OpenPersonRoom\OpenPersonRoomTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
+use App\Domain\Assistant\Tools\PrepareAccountantPack\PrepareAccountantPackTool;
 use App\Domain\Assistant\Tools\ProposeAccountDeletion\ProposeAccountDeletionTool;
 use App\Domain\Assistant\Tools\ProposeAccountNameForms\ProposeAccountNameFormsTool;
 use App\Domain\Assistant\Tools\ProposeBankAccount\ProposeBankAccountTool;
@@ -102,6 +104,7 @@ use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Assistant\Tools\RemindInvoice\RemindInvoiceTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\WithdrawStaleDiscountCards;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\Outdated\OutdatedPriceNotices;
 use App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport\LostSupportRecheck;
@@ -244,7 +247,10 @@ final class TurnToolsServiceProvider extends ServiceProvider
             DraftQuoteTool::class,
             SendQuoteTool::class,
             ResendDocumentTool::class,
+            RemindInvoiceTool::class,
             SendAccountantPackTool::class,
+            PrepareAccountantPackTool::class,
+            ExportCompanyDataTool::class,
             WithdrawQuoteTool::class,
             SendQuoteAcceptanceLinkTool::class,
             DraftHandoverProtocolTool::class,

@@ -16,10 +16,12 @@ use App\Domain\Assistant\Tools\ProposeInvoice\InvoiceJob;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
+use App\Domain\Assistant\Tools\RemindInvoice\RemindInvoiceTool;
 use App\Domain\Assistant\Tools\ResendDocument\ResendDocumentTool;
 use App\Domain\Assistant\Tools\ReversePayment\ReversalTarget;
 use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\RequestedInvoiceReminder;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Document;
 use App\Domain\Drawer\Records\Jobs\JobAcceptedQuotes;
@@ -66,6 +68,7 @@ use Tests\Support\Quotes;
  * | hledání číslem a pak platba s číslem | karta platby, jméno vymazaného nikde |
  * | storno platby s číslem dokladu | karta storna |
  * | poslat doklad znovu | karta nevznikne, na kontakt se Bára neptá |
+ * | připomenout fakturu na pokyn (#53) | karta nevznikne, nic neodejde, na kontakt se Bára neptá |
  * | přiřadit doklad k zakázce | rada, nic se nezmění |
  * | dokončená zakázka vymazaného ve složce | nic, ani „bez dokladu“ |
  * | brána dohod u volání bez čísla | zákazníka dokladu zná dál (strop dohod platí pro něj) |
@@ -169,6 +172,14 @@ it('doklad vymazaného znovu poslat nejde a na kontakt se Bára neptá', functio
         ->and(ResendDocumentTool::ERASED)->toBe('Karta k opětovnému poslání dokladu nevznikla: zákazník má vymazané osobní údaje, takže mu doklad poslat nejde. '
             .'Řekni to řemeslníkovi; na kontakt ani jméno se neptej. Fakturu má v aplikaci v dokladech; PDF dobropisu otevře tady v rozhovoru u vyřízené karty.')
         ->and(($this->cards)())->toBe([]);
+});
+
+it('nezaplacenou fakturu vymazaného Bára nepřipomene a na kontakt se neptá (#53)', function () {
+    ($this->erase)();
+
+    expect(($this->say)('Připomeň mu tu fakturu.', [RemindInvoiceTool::NAME, ['document_id' => $this->invoice]]))->toBe([[sprintf(RequestedInvoiceReminder::REFUSED, RemindInvoiceTool::ERASED), true]])
+        ->and(($this->cards)())->toBe([])
+        ->and(TradesmanTurns::outbound($this->scene->company))->toBe(0);
 });
 
 it('doklad vymazaného Bára k zakázce nepřiřadí', function () {

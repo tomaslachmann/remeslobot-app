@@ -94,6 +94,8 @@ const TOOL_ARGUMENTS = [
     'edit_price_list_item' => ['name', 'price_basis', 'price_list_item_id', 'unit', 'unit_price', 'vat_code'],
     // Jen režim řemeslníka (#1616): ID platné dohody firmy tahu (RLS); místnost ani zákazníka neurčuje, karta jde do rozhovoru tahu.
     'end_rule' => ['rule_version_id'],
+    // Jen režim řemeslníka (#1624): všechna data firmy tahu, žádný člověk, místnost ani zákazník; ven nic nejde.
+    'export_company_data' => ['rebuild'],
     // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.
     'forget_memory' => ['address'],
     // Jen režim řemeslníka (#1631): účet firmy tahu, argument žádný.
@@ -146,6 +148,8 @@ const TOOL_ARGUMENTS = [
     'offer_assistant_pairs' => [],
     // Jen režim řemeslníka (#1992): člověka určí volání, místnost jeho zapsaný kontakt, ne model.
     'open_person_room' => ['name', 'person_id'],
+    // Jen režim řemeslníka (#1624): měsíc podkladů firmy tahu, žádný člověk, místnost ani zákazník; ven nic nejde.
+    'prepare_accountant_pack' => ['month', 'rebuild'],
     // Jen režim řemeslníka (#323): účet řemeslníka tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_account_deletion' => ['with_export'],
     // Jen režim řemeslníka (#1651): krátké jméno, iniciála a pády jména řemeslníka; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.
@@ -231,6 +235,8 @@ const TOOL_ARGUMENTS = [
     'relay_customer_note' => ['about_money', 'text'],
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'origin', 'person_id', 'replaces', 'subject', 'text'],
+    // Jen režim řemeslníka (#53): fakturu ověří kód ve firmě tahu, zákazníka a jeho místnost určí faktura, ne model.
+    'remind_invoice' => ['document_id', 'show_first'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['channel', 'claims', 'text', 'waiting_reply_stands'],
     // Jen režim řemeslníka (#1601): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.

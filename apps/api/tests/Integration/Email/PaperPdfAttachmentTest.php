@@ -147,6 +147,7 @@ it('dokument zahozený dřív, než zpráva odejde, se nepřiloží', function (
 
 it('cizí dokument se nepřiloží: jiný zákazník, jiná firma ani verze jiného dokumentu', function () {
     $own = paperPdfCreate($this->company, $this->job);
+    $second = paperPdfCreate($this->company, $this->job);
     $neighbour = paperPdfCreate($this->company, Jobs::create($this->company, People::create($this->company, 'Petr Dvořák', '+420602555999'), 'Kuchyň Dvořák'));
     $other = Companies::create('Cizí firma');
     $foreign = paperPdfCreate($other, Jobs::create($other, People::create($other, 'Karel Malý', '+420602555777'), 'Terasa'));
@@ -159,5 +160,5 @@ it('cizí dokument se nepřiloží: jiný zákazník, jiná firma ani verze jin�
 
     expect($of($neighbour))->toBeNull()
         ->and($of($foreign))->toBeNull()
-        ->and($of(new AttachedPaper($own->paperId, $neighbour->versionId)))->toBeNull();
+        ->and($of(new AttachedPaper($own->paperId, $second->versionId)))->toBeNull();
 });

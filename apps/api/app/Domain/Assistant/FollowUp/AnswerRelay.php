@@ -226,7 +226,10 @@ final readonly class AnswerRelay
         if ($card->follows_id !== null) {
             $answer = Proposal::query()->find($card->follows_id);
 
-            return $answer !== null && $this->answers->toCustomer($answer) ? $answer : null;
+            // Vlastní slova u předání se sama nepředávají (#616), ale karta se zprávou, která z nich vznikla (sleva řečená větou), je předává.
+            $conveyed = $answer !== null && ($this->answers->toCustomer($answer) || (isset($answer->answer['text']) && $this->answers->fromCustomerTurn($answer)));
+
+            return $conveyed ? $answer : null;
         }
         $followed = $card->turn_id === null ? null : $this->turns->followedBy($companyId, $card->turn_id);
 

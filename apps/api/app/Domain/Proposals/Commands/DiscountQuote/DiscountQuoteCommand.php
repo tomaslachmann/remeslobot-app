@@ -10,6 +10,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\InternalCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
+use App\Domain\Proposals\QuoteDiscounts\DiscountSendCard;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Quotes\Actions\EditQuote;
@@ -96,7 +97,8 @@ final readonly class DiscountQuoteCommand implements InternalCommand, LabelsKind
             return Transaction::run(function () use ($actor, $command): Result {
                 $edited = $this->actions->completed($actor, EditQuote::class, $command->idempotencyKey) ?? $this->edit($actor, $command);
                 if ($edited->ok()) {
-                    $this->card->raise($command, self::edited($edited));
+                    $bara = Actor::assistantFor($command->companyId, $command->approvedBy);
+                    $this->card->raise($bara, "{$command->idempotencyKey}:send_card", self::edited($edited), $command->proposalId);
                 }
 
                 return $edited;

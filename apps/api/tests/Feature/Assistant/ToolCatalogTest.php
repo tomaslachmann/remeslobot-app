@@ -105,6 +105,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Dobropis z věty řemeslníka navrhne `propose_credit_note` (#54) jen v režimu řemeslník.
  * Fakturu z věty řemeslníka navrhne kartou `propose_invoice` (#1506) jen v režimu řemeslník; zákazník doklady nezakládá.
  * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
+ * Slevu řečenou větou zapíše do nové verze nabídky `discount_quote` (#47) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Kartu k odeslání nabídky založí `send_quote` (#1531) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Kartu „Poslat znovu?“ k vystavenému dokladu založí `resend_document` (#1512) jen v režimu řemeslník; zákazník se ptá přes `ask_tradesman`.
  * Podklady pošle účetní `send_accountant_pack` (#1626) jen v režimu řemeslník; o kartě, nebo odeslání rozhoduje dohoda.
@@ -160,6 +161,7 @@ const MODE_TOOLS = [
         'close_handoff',
         'create_job',
         'discard_draft',
+        'discount_quote',
         'draft_handover_protocol',
         'draft_paper',
         'draft_quote',

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
+import type { ComponentProps } from 'react';
 import { networkFailure } from '@/api/rejection';
 import { memoryRecords, memoryRow } from '../../../records/memories/memoryFixtures';
 import { balanceOf, costRow } from './balance/balanceFixtures';
@@ -57,14 +58,20 @@ const spent = [
   costRow(1, 'Vinyl 24 m²', 2_100_000, 'complete'),
 ];
 
-const papersOf = (rows: Parameters<typeof memoryRecords>[0]) => <PapersList companyId="company-1" now={new Date(2026, 10, 10)} records={memoryRecords(rows)} />;
+type Records = ReturnType<typeof memoryRecords>;
+type Props = Omit<ComponentProps<typeof JobDetailView>, 'costs' | 'papers'> & { costs: Records; papers: Records };
+
+/** Náklady a dokumenty jsou v `args` jako data a prvky Reactu vznikají až tady: prvky v `args` Storybook neumí přenést. */
+function Detail({ costs, papers, ...props }: Props) {
+  return <JobDetailView {...props} costs={<CostsList costs={costs} />} papers={<PapersList companyId="company-1" now={props.now} records={papers} />} />;
+}
 
 const meta = {
   title: 'Obrazovky/Šuplík · detail zakázky',
-  component: JobDetailView,
+  component: Detail,
   parameters: { layout: 'fullscreen' },
-  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: <CostsList costs={memoryRecords([])} />, documents: { companyId: 'company-1', quotes: memoryRecords([]), invoices: memoryRecords([]) }, papers: papersOf([]), onOpenDocument: noop, onOpenProtocol: noop },
-} satisfies Meta<typeof JobDetailView>;
+  args: { now: new Date(2026, 10, 10), back: { label: 'Zpět na zakázky', title: 'Zakázky', onPress: noop }, onOpenRoom: noop, state: { ...settled, data: floor }, memories: memoryRecords([]), costs: memoryRecords([]), documents: { companyId: 'company-1', quotes: memoryRecords([]), invoices: memoryRecords([]) }, papers: memoryRecords([]), onOpenDocument: noop, onOpenProtocol: noop },
+} satisfies Meta<typeof Detail>;
 
 export default meta;
 
@@ -73,7 +80,7 @@ type Story = StoryObj<typeof meta>;
 const storyOf = (name: string, state: JobState): Story => ({ name, args: { state } });
 
 export const Open: Story = { name: 'Rozdělaná s návštěvami' };
-export const WithPapers: Story = { name: 'S dokumenty', args: { papers: papersOf([paperRow('1', 'Záruční list', '2026-11-05T10:00:00+01:00')]) } };
+export const WithPapers: Story = { name: 'S dokumenty', args: { papers: memoryRecords([paperRow('1', 'Záruční list', '2026-11-05T10:00:00+01:00')]) } };
 export const Remembered: Story = { name: 'S pamětí zakázky i zákaznice', args: { memories: memoryRecords(remembered) } };
 export const MoreRemembered: Story = { name: 'Paměť na víc stránek', args: { memories: memoryRecords(remembered, { hasMore: true }) } };
 export const WaitingOnCustomer = storyOf('Čeká na zákaznici', { ...settled, data: { ...floor, status: 'quoted', sentence: 'waiting_on_customer', quoted_at: '2026-10-29T16:00:00+01:00' } });
@@ -93,7 +100,7 @@ export const LastYear = storyOf('Loňská', { ...settled, data: { ...floor, stat
 export const Loading = storyOf('Načítá', { ...settled, data: null, loading: true });
 export const Failed = storyOf('Chyba čtení', { ...settled, data: null, failure: networkFailure.message });
 
-const owned = (work_balance: Job['work_balance'], costs = memoryRecords(spent)): Story => ({ args: { state: { ...settled, data: { ...floor, work_balance } }, costs: <CostsList costs={costs} /> } });
+const owned = (work_balance: Job['work_balance'], costs = memoryRecords(spent)): Story => ({ args: { state: { ...settled, data: { ...floor, work_balance } }, costs } });
 
 export const Balance: Story = { name: 'Zbývá na práci a náklady', ...owned(balanceOf()) };
 export const BalanceNoCosts: Story = { name: 'Zbývá na práci, zatím bez nákladů (návrh ke schválení)', ...owned(balanceOf({ costs_hellers: 0, remaining_hellers: 8_500_000 }), memoryRecords([])) };

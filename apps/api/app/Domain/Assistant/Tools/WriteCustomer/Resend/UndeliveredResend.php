@@ -22,7 +22,6 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\People\Person;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
@@ -54,7 +53,7 @@ use Carbon\CarbonImmutable;
  *
  * Že tatáž zpráva jinudy ještě nešla, se tu čte jen proto, aby se za odmítnutou zprávu neplatila kontrola. Kontrola trvá
  * vteřiny a Hlídač s řemeslníkem ji mohou poslat naráz, proto totéž pravidlo rozhodne ještě jednou zařazení pod zámkem
- * místnosti ({@see CheckedReply}, `resendOf`).
+ * místnosti ({@see UndeliveredMessages::resent()}, v odchozích zprávách `resendOf`).
  *
  * TODO(#746): texty pro model bez evalu.
  *

@@ -35,8 +35,9 @@ Mapa pro každý PR do `Assistant/Internal`, `Assistant/Context`, `Assistant/Too
 | rada režimu, připomínka zápisu, useknutá odpověď | `ToolResult::$notes` s původem `core` | jádro |
 
 Text pro model (`content` a poznámky oddělené prázdným řádkem) skládá `ToolResult::text()`,
-berou ho odtud překladače providerů i podklady kontroly. Anotace providerovi neposílá. Je to tatáž dvojice jako `for_prompt_annotated` →
-`for_prompt` v Codexu: jeden výběr, dvě čtení.
+berou ho odtud překladače providerů i podklady kontroly. Anotace se providerovi
+neposílají. Je to tatáž dvojice jako `for_prompt_annotated` → `for_prompt` v Codexu:
+jeden výběr, dvě čtení.
 
 > Anotace popisují původ a podobu obsahu předaného modelu. Doménový stav, rozhodnutí
 > a obchodní pravidla zůstávají mimo ně.

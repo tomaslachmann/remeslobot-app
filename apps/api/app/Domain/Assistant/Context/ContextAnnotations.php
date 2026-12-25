@@ -3,13 +3,17 @@
 namespace App\Domain\Assistant\Context;
 
 use App\Domain\Ai\Prompt;
+use App\Domain\Assistant\Subjects\SubjectDescription;
 use stdClass;
 
 /** Jen původ a podoba obsahu předaného modelu. Platnost záznamů se posuzuje až při kontrole. */
 final readonly class ContextAnnotations
 {
-    /** @param  list<PresentedRecord>  $toolMemory  v pořadí v bloku */
-    public function __construct(public array $toolMemory = [], public bool $includesSearchHistory = false) {}
+    /**
+     * @param  list<PresentedRecord>  $toolMemory  v pořadí v bloku
+     * @param  list<string>  $subjectParts  části, které subjekt vložil do svého popisu ({@see SubjectDescription::$parts})
+     */
+    public function __construct(public array $toolMemory = [], public array $subjectParts = []) {}
 
     public function encode(): stdClass
     {
@@ -18,17 +22,24 @@ final readonly class ContextAnnotations
                 'id' => $record->id,
                 'shown' => $record->shown->value,
             ], $this->toolMemory),
-            'includes_search_history' => $this->includesSearchHistory,
+            'subject_parts' => $this->subjectParts,
         ];
     }
 
-    /** Starý tah bez anotací má neznámý obsah. Prázdný seznam naopak dokládá, že blok nebyl. */
+    /** Starý tah bez anotací nebo bez některého údaje má neznámý obsah. Prázdný seznam naopak dokládá, že nic vloženo nebylo. */
     public static function from(Prompt $prompt): ?self
     {
         $records = $prompt->annotations->tool_memory ?? null;
-        $history = $prompt->annotations->includes_search_history ?? false;
-        if (! is_array($records) || ! is_bool($history)) {
+        $parts = $prompt->annotations->subject_parts ?? null;
+        if (! is_array($records) || ! is_array($parts)) {
             return null;
+        }
+        $names = [];
+        foreach ($parts as $part) {
+            if (! is_string($part)) {
+                return null;
+            }
+            $names[] = $part;
         }
         $presented = [];
         foreach ($records as $record) {
@@ -41,6 +52,6 @@ final readonly class ContextAnnotations
             $presented[] = new PresentedRecord($id, $shown);
         }
 
-        return new self($presented, $history);
+        return new self($presented, $names);
     }
 }

@@ -17,7 +17,7 @@ use App\Support\Tenancy\UserContext;
  * Rozhoduje, co tah opravdu dostal: rozhovor posledního uloženého kroku ({@see RestoredTurn::prompt()}) nese historii
  * ({@see ContextAnnotations}). Před prvním uloženým krokem (proud prvního volání) rozhovor obnovit nejde; tehdy
  * rozhoduje historie, ze které se rozhovor právě složil ({@see DrawerSearchTurnSubject::describe()}). Uložený krok,
- * jehož rozhovor nejde obnovit, se bere jako navazující (raději kontrola navíc než bez ní).
+ * jehož rozhovor nejde obnovit nebo nemá anotace, se bere jako navazující (raději kontrola navíc než bez ní).
  */
 final readonly class DrawerSearchFollowUp
 {
@@ -28,7 +28,8 @@ final readonly class DrawerSearchFollowUp
             return CompanyContext::run($turn->companyId, fn (): bool => UserContext::run($turn->subjectId, fn (): bool => DrawerSearchThread::history($turn, $turn->lastInput()) !== []));
         }
         $prompt = $restored->prompt();
+        $annotations = $prompt === null ? null : ContextAnnotations::from($prompt);
 
-        return $prompt === null || ContextAnnotations::from($prompt)?->includesSearchHistory !== false;
+        return $annotations === null || in_array(DrawerSearchThread::KEY, $annotations->subjectParts, true);
     }
 }

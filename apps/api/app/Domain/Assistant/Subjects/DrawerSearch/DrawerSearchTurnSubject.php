@@ -78,7 +78,7 @@ final readonly class DrawerSearchTurnSubject implements TurnSubject
             ...($section === null ? [] : ['section' => $section, 'section_kinds' => array_map(fn (RecordKind $kind) => $kind->name(), $here)]),
         ]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
 
-        return new SubjectDescription($text, includesSearchHistory: $history !== []);
+        return new SubjectDescription($text, $history === [] ? [] : [DrawerSearchThread::KEY]);
     }
 
     /**

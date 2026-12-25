@@ -4,6 +4,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Context\ContextAnnotations;
+use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchThread;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Assistant\DrawerSearches;
@@ -64,8 +65,8 @@ it('odpověď bez peněz se přehrává větou jako dřívější odpověď', fu
     $second = FakeModel::swap([DrawerTotals::answer('Bedřich je taky zákazník.'), ReplyTurns::checkPasses()]);
     DrawerSearches::runTurn($scene);
 
-    expect(ContextAnnotations::from($first->prompts()[0])?->includesSearchHistory)->toBeFalse()
-        ->and(ContextAnnotations::from($second->prompts()[0])?->includesSearchHistory)->toBeTrue()
+    expect(ContextAnnotations::from($first->prompts()[0])?->subjectParts)->toBe([])
+        ->and(ContextAnnotations::from($second->prompts()[0])?->subjectParts)->toBe([DrawerSearchThread::KEY])
         ->and($second->prompts()[0]->system)->toContain('"earlier_answer": "Adam je zákazník."')->not->toContain('had_amount');
 });
 

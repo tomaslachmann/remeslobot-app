@@ -62,7 +62,7 @@ final readonly class ToolMemory
             'result' => $outcome->replaysInputOnly ? self::cardAddress($outcome) : $outcome->text,
             'is_error' => $outcome->isError,
             'about' => $about === null ? null : json_encode($about, JSON_THROW_ON_ERROR),
-            'created_at' => CarbonImmutable::now(),
+            'created_at' => self::instant(CarbonImmutable::now()),
         ];
 
         try {

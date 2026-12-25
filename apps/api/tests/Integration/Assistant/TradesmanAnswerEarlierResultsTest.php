@@ -440,8 +440,9 @@ it('samotná značka kontrolu spustí, částku ale nedoloží', function () {
         ->and(earlierSubjects($model)[0])->not->toHaveKey(TradesmanAnswerChannel::EARLIER);
 });
 
-it('opora přežije změnu textového formátu a obnovu, nepřežije výmaz ani přepsání týmž výsledkem', function (bool $erase) {
+it('opora přežije změnu textového formátu a obnovu, nepřežije výmaz ani přepsání týmž výsledkem', function (?string $rewrittenAt) {
     earlierPriceListRead($this);
+    TimeTravel::to($this, '2026-11-09 10:04:00.200');
     [$turn, $prompt] = earlierTurnNow($this->scene);
     $reformatted = new Prompt('Jiný formát.', $prompt->messages, $prompt->purpose, annotations: ContextAnnotations::from($prompt)->encode());
     $restored = Codec::promptFromCanonical(Codec::toCanonical($reformatted));
@@ -449,7 +450,7 @@ it('opora přežije změnu textového formátu a obnovu, nepřežije výmaz ani 
     $before = $facts->earlierResults($turn, $prompt);
     expect($before)->toHaveCount(1)->and($facts->earlierResults($turn, $restored))->toBe($before);
 
-    if ($erase) {
+    if ($rewrittenAt === null) {
         app(ToolMemoryErasure::class)->company($turn->companyId);
     } else {
         $company = $this->scene->company;
@@ -457,7 +458,7 @@ it('opora přežije změnu textového formátu a obnovu, nepřežije výmaz ani 
         $source = Turns::first($company);
         $mode = app(TurnModes::class)->of($source->mode);
         $call = new ToolCall('call_prices', $record->tool_name, json_encode($record->input, JSON_THROW_ON_ERROR));
-        TimeTravel::to($this, '2026-11-09 10:05');
+        TimeTravel::to($this, $rewrittenAt);
         app(ToolMemory::class)->record($source, $mode, $record->reply_seq, $record->tool_index, $call, new ToolOutcome($record->result), $record->about);
 
         $records = ToolMemories::records($company);
@@ -469,4 +470,4 @@ it('opora přežije změnu textového formátu a obnovu, nepřežije výmaz ani 
     }
 
     expect($facts->earlierResults($turn, $restored))->toBe([]);
-})->with(['zapomeň' => true, 'obnovené volání' => false]);
+})->with(['zapomeň' => null, 'obnovené volání' => '2026-11-09 10:05', 'obnovené volání v téže vteřině' => '2026-11-09 10:04:00.900']);

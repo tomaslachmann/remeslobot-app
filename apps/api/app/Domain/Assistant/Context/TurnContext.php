@@ -216,12 +216,12 @@ final readonly class TurnContext
         $tone = array_filter([$this->tone->person($inputs->personId, $turn->startedAt)], 'is_string');
         $description = $subject->describe($turn, $inputs);
         if (is_string($description)) {
-            $description = new SubjectDescription($description, includesSearchHistory: false);
+            $description = new SubjectDescription($description);
         }
         $memory = array_filter([$block?->text], 'is_string');
         $system = implode("\n\n", [...$tone, ...$context->beforeSubject, $description->text, ...$memory, ...$context->afterSubject]);
 
-        return [$system, new ContextAnnotations($block->records ?? [], $description->includesSearchHistory)];
+        return [$system, new ContextAnnotations($block->records ?? [], $description->parts)];
     }
 
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */

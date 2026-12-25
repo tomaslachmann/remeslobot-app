@@ -211,8 +211,9 @@ it('e-mail nese dokument v příloze ve schválené verzi; odkaz v textu zůstá
 // Zakladatel 25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“.
 it('dokument schválený večer a v noci změněný ráno neodejde a Bára to řemeslníkovi jednou řekne', function (string $channel, Closure $overnight, string $text) {
     Outbound::at('2026-11-09 22:30');
-    $queued = paperPdfQueue($this, paperPdfCreate($this->company, $this->job), $channel, morning: true);
-    $overnight($this, AttachedPaper::in(['claims' => $queued->claims]));
+    $paper = paperPdfCreate($this->company, $this->job);
+    $queued = paperPdfQueue($this, $paper, $channel, morning: true);
+    $overnight($this, $paper);
     $before = count(Outbound::sms());
 
     Outbound::dispatch('2026-11-10 08:00');
@@ -222,7 +223,8 @@ it('dokument schválený večer a v noci změněný ráno neodejde a Bára to ř
         ->and(Outbound::sms())->toHaveCount($before)
         ->and(paperPdfNotices($this))->toBe($told = [['job', $this->job, sprintf($text, 'Záruční list', '')]]);
 
-    // Konzument tutéž událost zpracuje znovu, jako po pádu před posunem.
+    // Konzument tutéž událost zpracuje znovu, jako po pádu před posunem, a upravený dokument mezitím někdo zahodil: text by byl jiný.
+    CompanyActions::run($this->company, new DiscardPaper($paper->paperId, 2), actor: $this->scene->tradesman());
     CompanyContext::run($this->company->id, function () use ($queued) {
         $id = DB::table('domain_events')->where('type', 'room.message_status_changed')->where('aggregate_id', $queued->id)->orderByDesc('seq')->value('id');
         app(OutdatedPaperNotices::class)->handle(app(EventLog::class)->findById((string) $id) ?? throw new LogicException('Stažení v logu není.'));

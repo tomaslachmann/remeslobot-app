@@ -2,6 +2,9 @@
 
 namespace App\Domain\Papers\Sending\Outdated;
 
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\ConsumerActions;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -9,8 +12,7 @@ use App\Domain\Papers\Paper;
 use App\Domain\Papers\PaperVersion;
 use App\Domain\Papers\Rechecks\StillCurrent\PaperStillCurrentRecheck;
 use App\Domain\Papers\Sending\AttachedPaper;
-use App\Domain\Proposals\Subjects\Job\JobSubject;
-use App\Domain\Proposals\Subjects\Room\RoomSubject;
+use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\TradesmanNotices;
 use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
 use App\Domain\Rooms\Outbound\Events\MessageStatusChanged;
@@ -31,7 +33,7 @@ final readonly class OutdatedPaperNotices implements Consumer
     /** Totéž, když dokument někdo zahodil: novou verzi poslat nejde. */
     public const string DISCARDED = 'Dokument „%s“ je mezitím zahozený, tak zákazníkovi zpráva s ním %sneodešla. Napiš mi, co mu mám říct.';
 
-    public function __construct(private TradesmanNotices $notices) {}
+    public function __construct(private TradesmanNotices $notices, private Actions $actions, private ConsumerActions $consumerActions) {}
 
     public function name(): string
     {
@@ -56,8 +58,17 @@ final readonly class OutdatedPaperNotices implements Consumer
         if ($message === null || $approved === null || $paper === null) {
             return;
         }
-        [$subject, $subjectId] = $paper->job_id === null ? [RoomSubject::NAME, $message->room_id] : [JobSubject::NAME, $paper->job_id];
-        $this->notices->raise($event->companyId, $subject, $subjectId, "outdated_paper:{$event->id}", fn (): ?string => $this->text($message, $approved, $paper));
+        $key = "outdated_paper:{$event->id}";
+        $actor = Actor::system($event->companyId);
+        // Text je z dnešního stavu dokumentu: stejný klíč s jiným textem by byl konflikt a zasekl konzumenta.
+        if ($this->actions->completed($actor, RaiseProposal::class, $key) !== null) {
+            return;
+        }
+        $text = $this->text($message, $approved, $paper);
+        $notice = $text === null ? null : $this->notices->forJobOrRoom($paper->job_id, $message->room_id, $text, $key);
+        if ($notice !== null) {
+            $this->consumerActions->run($actor, $notice, $key);
+        }
     }
 
     private function text(RoomMessage $message, PaperVersion $approved, Paper $paper): ?string

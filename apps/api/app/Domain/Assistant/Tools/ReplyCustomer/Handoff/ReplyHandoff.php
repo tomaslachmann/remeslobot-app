@@ -25,7 +25,6 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Proposals\TurnKey;
-use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -157,7 +156,9 @@ final readonly class ReplyHandoff
             return $this->questions->waiting($call, $run, $waiting, ReplyCustomerTool::HANDED_OFF);
         }
 
-        return $this->answered($call, $run->turn, $topic) ? $this->questions->customerBack($call, $run, HandoffContent::NAME, ReplyCustomerTool::HANDED_OFF) : null;
+        $answered = $this->answered($call, $run->turn, $topic);
+
+        return $answered === null ? null : $this->questions->customerBack($call, $run, $answered, ReplyCustomerTool::HANDED_OFF);
     }
 
     /**
@@ -165,13 +166,20 @@ final readonly class ReplyHandoff
      * přehrání PR #2361)? Na „tak co ta sleva?“ Bára předávala znovu, i když čekající zprávu viděla, a řemeslník dostal otázku,
      * na kterou odpověděl; hrozila druhá sleva. Navazující tah sem nepatří: neptá se zákazník, ale Bára na odpověď, kterou
      * předává. Ani odpověď, kterou model čekající zprávu ruší: řemeslník by pak neměl ani zprávu, ani otázku.
+     * Vrátí druh té zodpovězené otázky, nebo `null`.
      *
      * @param  array<string, mixed>  $topic
      */
-    private function answered(ToolCall $call, AssistantTurn $turn, array $topic): bool
+    private function answered(ToolCall $call, AssistantTurn $turn, array $topic): ?string
     {
-        return ! $this->sources->of($turn)->followsUp() && ! WaitingReplyStands::withdrawsWaiting($call)
-            && array_any(CompanyContext::run($turn->companyId, fn (): array => $this->relay->waiting($turn->companyId, $turn->subjectId)), fn (array $waiting): bool => TurnHandoff::asksSame($waiting['answer'], $topic));
+        if ($this->sources->of($turn)->followsUp() || WaitingReplyStands::withdrawsWaiting($call)) {
+            return null;
+        }
+        $waiting = CompanyContext::run($turn->companyId, fn (): array => $this->relay->waiting($turn->companyId, $turn->subjectId));
+        $same = array_find($waiting, fn (array $waits): bool => TurnHandoff::asksSame($waits['answer'], $topic));
+        $kind = $same === null ? null : $same['answer']->payload['kind'] ?? null;
+
+        return is_string($kind) ? $kind : null;
     }
 
     /**

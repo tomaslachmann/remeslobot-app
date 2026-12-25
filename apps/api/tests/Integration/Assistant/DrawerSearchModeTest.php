@@ -4,6 +4,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
+use App\Domain\Ai\Stream\Restarted;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Ai\ToolCall;
@@ -251,6 +252,12 @@ it('stav hledání je to, co Bára napsala před posledním nástrojem na hledá
 
     expect(DrawerSearches::of($scene, $id)->status_text)->toBe('A teď návštěvy.')
         ->and($status())->toBe('A teď návštěvy.');
+
+    // Volání se přerušilo a začíná znovu (#83): kus věty z přerušeného pokusu ve stavu nezůstane.
+    $stream(new TextDelta('A ještě fak'));
+    $stream(new Restarted);
+
+    expect($status('A ještě faktury.'))->toBe('A ještě faktury.');
 });
 
 it('Bára smí v jedné odpovědi sáhnout po víc nástrojích naráz', function () {

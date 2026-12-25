@@ -131,15 +131,21 @@ it('po posledním dni platnosti v pásmu firmy se nabídka nepřijme, v posledn�
     'poslední den platnosti večer' => ['2026-12-05 23:30', Outcome::Ok, Quote::ACCEPTED],
 ]);
 
-it('rozpracovaný koncept přijetí odeslané verze nebrání, zastaralá verze agregátu ano', function () {
+// Zakladatel 25. 12. 2026: „Ne, kdykoli čeká jakákoli novější verze“ (dřív koncept přijetí nebránil, #274).
+it('dokud čeká novější verze, odeslanou zákazník nepřijme a novou jde odeslat a přijmout', function () {
     [$company, $id, $job, $customer] = acceptanceScene();
     $sent = Quotes::revision($company, $id)->id;
     expect(Quotes::run($company, new EditQuote($id, 2, Quotes::content('Rozpracovaná')))->ok())->toBeTrue();
     $actor = acceptanceActor($company, $job, $customer);
 
     expect(acceptanceRun($actor, new AcceptQuote($id, $sent, 2))->outcome)->toBe(Outcome::Conflict)
-        ->and(acceptanceRun($actor, new AcceptQuote($id, $sent))->outcome)->toBe(Outcome::Ok)
-        ->and(Quotes::load($company, $id)->accepted_revision_id)->toBe($sent);
+        ->and(acceptanceRun($actor, new AcceptQuote($id, $sent))->data['code'] ?? null)->toBe(AcceptQuote::NEWER_VERSION)
+        ->and(Quotes::load($company, $id)->state)->toBe(Quote::SENT)
+        ->and(Quotes::run($company, SendQuote::direct($id, 3))->ok())->toBeTrue();
+    $new = Quotes::revision($company, $id)->id;
+
+    expect(acceptanceRun($actor, new AcceptQuote($id, $new))->outcome)->toBe(Outcome::Ok)
+        ->and(Quotes::load($company, $id)->accepted_revision_id)->toBe($new)->not->toBe($sent);
 });
 
 it('kontaktní osoba zakázky přes svůj odkaz nabídku přijme', function () {

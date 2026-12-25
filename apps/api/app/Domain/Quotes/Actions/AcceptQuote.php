@@ -16,11 +16,14 @@ use App\Domain\Quotes\CustomerAnswer\CustomerAnswer;
 use App\Domain\Quotes\Events\QuoteAccepted;
 use App\Domain\Quotes\JobStatus\QuoteJobStatus;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\SentQuotes;
 
 /**
  * Zákazník přijme verzi nabídky, kterou viděl (ADR 0006, #274): přijetí ukazuje na tu verzi. Když mezitím
- * odešla novější verze, je to konflikt, ne přijetí jiné ceny. Rozpracovaný koncept nad odeslanou verzí
- * přijetí nebrání, zákazník ho nevidí; proto je verze agregátu nepovinná a vazbu hlídá ID verze.
+ * odešla novější verze, je to konflikt, ne přijetí jiné ceny. Dokud nad odeslanou verzí čeká novější neodeslaná,
+ * přijmout ji nejde (zakladatel 25. 12. 2026: „Ne, kdykoli čeká jakákoli novější verze“): po přijetí by novou verzi už
+ * nešlo odeslat a třeba schválená sleva by propadla. Odmítnutí nová verze nebrání, odeslat ji jde i po něm. Zákazník
+ * verzi agregátu nezná, proto je nepovinná a vazbu hlídá ID verze.
  *
  * Přijme jen zákazník přes odkaz, a to zákazník nebo kontaktní osoba zakázky (`Job::involves`, jako strana
  * termínů `CustomerLinkParty`); zakázku odkazu hlídá strop aktéra (`ConcernsJob`, ADR 0047). Parťák nabídku
@@ -38,6 +41,9 @@ final readonly class AcceptQuote implements ConcernsCustomer, ConcernsJob, Confi
 
     /** Nabídka na přijetí nečeká (koncept, už přijatá, odmítnutá, prošlá i po uplynutí `valid_until`). */
     public const string NOT_AWAITING = CustomerAnswer::NOT_AWAITING;
+
+    /** Nad odeslanou verzí čeká novější, ještě neodeslaná: starou zákazník nepřijme. */
+    public const string NEWER_VERSION = 'quote_newer_version_waiting';
 
     public function __construct(
         public string $quoteId,
@@ -60,6 +66,9 @@ final readonly class AcceptQuote implements ConcernsCustomer, ConcernsJob, Confi
     {
         $job = QuoteJobStatus::lockJob($this->quoteId);
         [$quote, $seen] = CustomerAnswer::open($context, $this->quoteId, $this->revisionId, $this->expectedVersion);
+        if (SentQuotes::withNewerVersion([$quote->id]) !== []) {
+            throw new Rejection(self::NEWER_VERSION, 'Řemeslník nabídku upravuje, na odeslání čeká novější verze.');
+        }
         $quote->state = Quote::ACCEPTED;
         $quote->accepted_revision_id = $seen->id;
         $quote->accepted_at = now()->toImmutable();

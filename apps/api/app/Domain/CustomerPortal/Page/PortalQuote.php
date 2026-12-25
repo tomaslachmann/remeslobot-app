@@ -5,6 +5,7 @@ namespace App\Domain\CustomerPortal\Page;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
+use App\Domain\Quotes\SentQuotes;
 use App\Domain\Units\Quantity\Quantity;
 use App\Domain\Units\Unit;
 use App\Support\Json\JsonObjects;
@@ -24,6 +25,9 @@ use Illuminate\Support\Str;
  * žádnou částku nepotvrzuje. Odmítnutá nabídka má vlastní stav `declined` (odmítl ji zákazník, nebo řemeslník zakázku
  * uzavřel jako ztracenou, #1534); stažená a prošlá jsou `closed`. Mimo čekání se nenabízí ani přijetí, ani odmítnutí.
  *
+ * Když řemeslník nabídku upravuje a novější verze ještě neodešla (`updating`, {@see SentQuotes::withNewerVersion()}),
+ * stránka to řekne a přijetí nenabídne (zakladatel 25. 12. 2026); odmítnout ji jde dál.
+ *
  * Texty jsou v `lang/cs/portal.php` pod `portal.quote.`; stav je klíč jejich textu.
  *
  * @phpstan-type Line array{name: string, quantity: string, amount: string|null}
@@ -33,7 +37,7 @@ final readonly class PortalQuote
     /**
      * @param  list<Line>  $lines
      * @param  string|null  $total  částka k úhradě s větou o dani; `null`, když o ní nejde říct pravdu
-     * @param  string|null  $state  `accepted`, `lapsed`, `declined` nebo `closed`; `null` = čeká na zákazníka
+     * @param  string|null  $state  `accepted`, `lapsed`, `declined`, `closed` nebo `updating`; `null` = čeká na zákazníka
      * @param  string|null  $acceptKey  klíč formuláře přijetí; `null` = přijetí se nenabízí
      * @param  string|null  $declineKey  klíč formuláře odmítnutí; `null` = odmítnutí se nenabízí
      * @param  bool  $pdfReady  PDF zobrazené verze je hotové; jinak (render čeká nebo selhal) stránka nic nenabízí a o PDF
@@ -54,8 +58,9 @@ final readonly class PortalQuote
 
     /**
      * @param  list<array<string, mixed>>  $lines  položky verze ({@see QuoteRevision::linesOf()})
+     * @param  bool  $newerWaiting  nad ukázanou verzí čeká novější, ještě neodeslaná
      */
-    public static function of(Quote $quote, QuoteRevision $revision, array $lines, LocalDate $today, bool $pdfReady = false): self
+    public static function of(Quote $quote, QuoteRevision $revision, array $lines, LocalDate $today, bool $pdfReady = false, bool $newerWaiting = false): self
     {
         $until = $revision->validUntil();
         $state = match (QuoteRevision::customerState($quote->state, $until, $today)) {
@@ -65,6 +70,8 @@ final readonly class PortalQuote
             Quote::SENT => null,
             default => 'closed',
         };
+        $declinable = $state === null;
+        $state = $declinable && $newerWaiting ? 'updating' : $state;
         $total = $revision->spokenPayable();
         $acceptable = $state === null && $total !== null;
         $computed = JsonObjects::listed($revision->totals['lines'] ?? null);
@@ -80,7 +87,7 @@ final readonly class PortalQuote
             $state,
             (string) Str::uuid7(),
             $acceptable ? (string) Str::uuid7() : null,
-            $state === null ? (string) Str::uuid7() : null,
+            $declinable ? (string) Str::uuid7() : null,
             $pdfReady,
         );
     }

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\TextQuestion;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\FollowUp\AnsweredRequest;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Subjects\PendingQuestions;
@@ -32,6 +33,9 @@ use App\Support\Tenancy\CompanyContext;
  * Otázka, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat (návrh řešení srážky z myšlení po
  * podržení), se počítá také ({@see TopicCards::securedInTurn()}).
  *
+ * Totéž platí pro žádost, na kterou řemeslník už odpověděl a zpráva s odpovědí čeká na jeho souhlas ({@see AnsweredRequest::of()},
+ * #1819): model dostane fakt, že odpověděl, a řemeslník oznámení. Shoda musí být přesná, jinak otázka vznikne.
+ *
  * TODO(#1200): karta zatím nenese zakázku, takže „stejná zakázka“ je subjekt tahu (místnost zákazníka); až karty
  * dostanou `job_id`, klíč bude zakázka a téma. Kontrola a založení nejsou pod jedním zámkem: tahy jedné místnosti
  * řadí `SubjectLock`, ale spojená místa mají vlastní zámek, takže dva souběžné tahy nad spojenými místy můžou
@@ -44,6 +48,9 @@ final readonly class OneCardPerTopic
 
     /** Pro model, když otázku k tématu už v tahu zajistilo jiné volání a karta ještě nevznikla (návrh řešení srážky z myšlení). */
     public const string ASKED_IN_TURN = 'K tomuhle tématu už řemeslník z tohoto tahu otázku dostane. Druhou nezakládej, odpověď přijde z ní.';
+
+    /** Pro model, když řemeslník na tutéž žádost už odpověděl a zpráva s odpovědí čeká na jeho souhlas. TODO(#746): bez evalu. */
+    public const string ALREADY_ANSWERED = AnsweredRequest::FACT.' Nová otázka nevznikla.';
 
     /** Rada k {@see self::ALREADY_DECIDING} jen u karty, kterou tah vidí a smí nahradit (`replaceable`). */
     public const string REPLACES_HINT = ' Když zákazník k téže věci přinesl něco nového a karta má v pending_questions replaceable, nahraď ji přes replaces.';
@@ -59,7 +66,7 @@ final readonly class OneCardPerTopic
 
     /**
      * Výsledek pro model s čekající kartou tématu obsahu `$content`, nebo `null`, když otázka smí vzniknout
-     * (obsah téma nemá, nebo k němu nic nečeká). Karta `$replaces` se nepočítá: tu otázka nahrazuje.
+     * (obsah téma nemá, nebo k němu nic nečeká a na tutéž žádost řemeslník neodpověděl). Karta `$replaces` se nepočítá: tu otázka nahrazuje.
      *
      * @param  array<string, mixed>  $content
      */
@@ -77,7 +84,13 @@ final readonly class OneCardPerTopic
         }
         $secured = $this->cards->securedInTurn($run->turn, $topic);
 
-        return $secured === null ? null : new ToolOutcome(self::ASKED_IN_TURN, cards: new ToolCards(pendingQuestion: $secured));
+        if ($secured !== null) {
+            return new ToolOutcome(self::ASKED_IN_TURN, cards: new ToolCards(pendingQuestion: $secured));
+        }
+        // Z kontejneru až tady: předání odpovědí vede přes režimy zpět k nástrojům tahu.
+        $answered = $replaces === null ? app(AnsweredRequest::class)->of($run->turn, $content) : null;
+
+        return $answered === null ? null : $this->question->customerBack($call, $run, $answered, self::ALREADY_ANSWERED);
     }
 
     /** Karta k tématu čeká: model dostane její ID a znění, řemeslník u karty, kterou nahradit nejde, oznámení. */

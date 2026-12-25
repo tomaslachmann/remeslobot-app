@@ -142,6 +142,46 @@ export const cancelCard = (): ProposalOf<'approval'> =>
     { type: 'ended_time_message', input: { appointment_id: 'a-1', text: `Dobrý den, termín v pondělí musím zrušit, omlouvám se.${SIGNATURE}` } },
   ]);
 
+/** Termín na kartě přesunů ve tvaru `MoveAppointmentsCommand::item()` na serveru; časy jsou v pásmu firmy. */
+const move = (id: string, customer: string | null, job: string, was: readonly [string, string], offered: readonly [string, string], text: string): ProposalAnswer => ({
+  room_id: `r-${id}`,
+  customer,
+  job,
+  entry_id: 'e-1',
+  after: '2026-11-07T00:00:00+01:00',
+  propose: {
+    appointment_id: id,
+    version: 1,
+    parts: [{ starts_at: `${offered[0]}:00+01:00`, ends_at: `${offered[1]}:00+01:00` }],
+    previous_parts: [{ starts_at: `${was[0]}:00+01:00`, ends_at: `${was[1]}:00+01:00` }],
+    chosen_by: 'assistant',
+  },
+  message: { job_id: `j-${id}`, starts_at: `${offered[0]}:00+01:00`, draft: 'Hodí se vám to {time:1}?', text },
+});
+
+/** Přesun termínů z nepřítomnosti (#1611, 26a): dva zákazníci na jedné kartě, bez místnosti; věta ze serveru vypisuje totéž. */
+export const movesCard = (): ProposalOf<'approval'> => ({
+  ...base,
+  id: 'p-moves',
+  type: 'approval',
+  payload: {
+    text: 'Přesun termínů z času, který je teď zabraný:\nEva Kučerová (Obhlídka): teď úterý 3. 11. v 9:00, navrhnu pondělí 9. 11. v 8:00.\nJan Novák (Lišty): teď čtvrtek 5. 11. v 13:00, navrhnu úterý 10. 11. v 8:00.\nMůžu to poslat?',
+    command: {
+      type: 'move_appointments',
+      input: {
+        items: [
+          move('a-1', 'Eva Kučerová', 'Obhlídka', ['2026-11-03T09:00', '2026-11-03T10:00'], ['2026-11-09T08:00', '2026-11-09T09:00'], 'Domluvený termín 3. listopadu potřebujeme přesunout. Nově by to šlo v pondělí 9. listopadu v 8:00. Hodí se vám to?'),
+          move('a-2', 'Jan Novák', 'Lišty', ['2026-11-05T13:00', '2026-11-05T15:00'], ['2026-11-10T08:00', '2026-11-10T10:00'], 'Domluvený termín 5. listopadu potřebujeme přesunout. Nově by to šlo v úterý 10. listopadu v 8:00. Hodí se vám to?'),
+        ],
+      },
+    },
+  },
+  answer_options: [{ decision: 'approve' }, { decision: 'decline' }],
+});
+
+/** Karta přesunů s jinými termíny; zbytek zůstává jako ze serveru. */
+export const withMoves = (proposal: ProposalOf<'approval'>, items: ProposalAnswer[]): ProposalOf<'approval'> => ({ ...proposal, payload: { ...proposal.payload, command: { type: 'move_appointments', input: { items } } } });
+
 /** Položky, součty a znění zprávy z náhledu karty nabídky a opětovného poslání (`DocumentCardPreview` na serveru): plátce, 21 %, 9 075 Kč. */
 const documentPreview = (estimated: boolean, recipient: string, message: string) => ({
   payable: 907500,

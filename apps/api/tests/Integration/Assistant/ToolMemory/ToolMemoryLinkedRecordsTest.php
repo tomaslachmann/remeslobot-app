@@ -497,6 +497,8 @@ it('čtení zakázky nezastará odmítnutou nabídkou ani novým termínem jiné
 });
 
 it('nový termín zakázky označí i další výsledky, které zakázku nesou; ty, které ji jen jmenují, ne', function (Closure $call, bool $stale) {
+    // Zákazník téhle zakázky má jméno, bez něj fakturu vystavit nejde.
+    $this->scene = new Appointments($this->company, $this->scene->workerId, Jobs::load($this->company, $this->job)->customer_person_id, $this->job);
     [$tool, $input] = $call($this);
     $read = linkedRead($this, $tool, $input);
 

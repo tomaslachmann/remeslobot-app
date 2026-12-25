@@ -21,14 +21,27 @@ use App\Domain\Jobs\Job;
  */
 final class JobInvoiced
 {
+    /** Samotný fakt, i pro volání, ze kterého faktura nevznikla. TODO(#746): změna textu pro model bez evalu. */
+    private const string FACT = ' Na zakázce „%s“ je už vyfakturováno %s po dobropisech, vystavených faktur: %d.';
+
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string SAID = ' Na zakázce „%s“ je už vyfakturováno %s po dobropisech, vystavených faktur: %d. Řekni to řemeslníkovi jednou větou; na nic se neptej, další faktura na zakázku je v pořádku.';
+    public const string SAID = self::FACT.self::TELL;
+
+    private const string TELL = ' Řekni to řemeslníkovi jednou větou; na nic se neptej, další faktura na zakázku je v pořádku.';
 
     /**
      * Věta o vyfakturovaném, nebo prázdný text. Doklad `$except` se nepočítá: obnovený tah po vystavení karty tak řekne
      * totéž, co původní tah.
      */
     public static function sentence(Job $job, ?string $except = null): string
+    {
+        $fact = self::fact($job, $except);
+
+        return $fact === '' ? '' : $fact.self::TELL;
+    }
+
+    /** Kolik je na zakázce už vyfakturováno, bez pokynu, co s tím; prázdný text bez vystavené faktury. Doklad `$except` se nepočítá. */
+    public static function fact(Job $job, ?string $except = null): string
     {
         $invoices = array_values(array_filter(JobDocumentChoice::issued($job->id, InvoiceType::NAME), fn (Document $invoice) => $invoice->id !== $except));
         if ($invoices === []) {
@@ -39,10 +52,10 @@ final class JobInvoiced
             $credited = InvoiceCredits::credited(array_map(fn (Document $invoice) => $invoice->id, $invoices));
             $net = ExactAmount::sum([...array_map(fn (IssuedPayment $payment) => $payment->payable, $payments), ...array_values($credited)]);
         } catch (Rejection) {
-            // Součet mimo `bigint`: karta už stojí, věta je jen informace, tak se vynechá.
+            // Součet mimo `bigint`: věta je jen informace, tak se vynechá.
             return '';
         }
 
-        return sprintf(self::SAID, $job->title, SpokenAmount::of($net, $payments[0]->currency), count($invoices));
+        return sprintf(self::FACT, $job->title, SpokenAmount::of($net, $payments[0]->currency), count($invoices));
     }
 }

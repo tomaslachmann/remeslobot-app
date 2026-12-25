@@ -46,8 +46,8 @@ final readonly class QuoteInvoice
     /** Věta do výsledku: odkud jsou položky. TODO(#746): změna textu pro model bez evalu. */
     public const string SENTENCE = ' Položky jsou z verze nabídky, kterou zákazník přijal, i s jejími cenami.';
 
-    /** Bez položek, ale zakázka přijatou nabídku má: čím fakturu poslat. TODO(#746): změna textu pro model bez evalu. */
-    public const string ACCEPTED = InvoiceJob::NOT_PROPOSED.'nepřišly položky ani quote_id. Zákazník ale k zakázce přijal nabídku, quote_id: %s. '
+    /** Bez položek, ale zakázka přijatou nabídku má: čím fakturu poslat a co už je vyfakturováno ({@see JobInvoiced::fact()}). TODO(#746): změna textu pro model bez evalu. */
+    public const string ACCEPTED = InvoiceJob::NOT_PROPOSED.'nepřišly položky ani quote_id. Zákazník ale k zakázce přijal nabídku, quote_id: %s.%s '
         .'Má-li faktura být podle ní, pošli propose_invoice znovu s jejím quote_id a s lines null, položky i ceny se vezmou z ní; je-li jich víc a není jasné, kterou řemeslník myslí, zeptej se ho. Jinak pošli lines se všemi položkami.';
 
     /** @param  non-empty-list<DraftLine>  $lines */
@@ -93,12 +93,16 @@ final readonly class QuoteInvoice
         return new self($job, $lines);
     }
 
-    /** Co poslat, když volání nemá položky, nabídku ani čekající koncept: přijaté nabídky zakázky, jinak položky. */
+    /** Co poslat, když volání nemá položky ani nabídku a čekající koncept není nebo je prázdný: přijaté nabídky zakázky, jinak položky. */
     public static function missingLines(Job|Person $owner): ToolOutcome
     {
         $accepted = $owner instanceof Job ? array_keys(SentQuotes::acceptedOfJob($owner->id)) : [];
+        if (! $owner instanceof Job || $accepted === []) {
+            return ToolOutcome::error(ProposeInvoiceTool::LINES_REQUIRED);
+        }
 
-        return ToolOutcome::error($accepted === [] ? ProposeInvoiceTool::LINES_REQUIRED : sprintf(self::ACCEPTED, implode(', ', $accepted)));
+        // Vystavit fakturu může hned dohoda a vrátit to nejde: dřívější fakturu má Bára znát, než nabídku pošle.
+        return ToolOutcome::error(sprintf(self::ACCEPTED, implode(', ', $accepted), JobInvoiced::fact($owner)));
     }
 
     /** Zákazník zakázky nabídky z `quote_id` pro bránu (`TurnTool::person()`), nebo `null` bez nabídky. */

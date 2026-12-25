@@ -65,7 +65,8 @@ use Tests\Support\Quotes;
  * | nabídka cizí firmy | nic nevidí, nic nezaloží |
  * | „vystav fakturu“, Bára čte zakázku | záznam zakázky v každém stavu nese přijaté nabídky s částkou; s adresou z něj vznikne koncept |
  * | odeslaná, ale nepřijatá nabídka, nebo čtenář bez uživatele (Hlídač) | záznam zakázky přijaté nabídky nenese |
- * | `job_id` bez položek i `quote_id` u zakázky s přijatými nabídkami | nic se nezaloží; Bára dostane jejich quote_id a co poslat |
+ * | `job_id` bez položek (`lines` null i prázdné, i nad prázdným konceptem) a bez `quote_id` u zakázky s přijatými nabídkami | nic se nezaloží; Bára dostane jejich quote_id a co poslat |
+ * | totéž, když už na zakázce faktura je | Bára k tomu dostane, kolik je už vyfakturováno |
  */
 
 uses(CleanDatabase::class);
@@ -292,10 +293,33 @@ it('záznam zakázky nepřijatou nabídku nenese a čtenáři bez uživatele ned
         ->and($read(Actor::assistant($company->id)))->not->toHaveKey('accepted_quotes');
 });
 
-it('zakázka bez položek i quote_id: nic se nezaloží a Bára dostane quote_id přijatých nabídek, ne jen žádost o položky', function () {
+it('zakázka bez položek i quote_id: nic se nezaloží a Bára dostane quote_id přijatých nabídek, ne jen žádost o položky', function (?array $lines) {
     $first = ($this->quote)($this->job);
     $second = ($this->quote)($this->job);
     ($this->quote)($this->job, accepted: false);
 
-    ($this->nothing)(($this->call)(['job_id' => $this->job]), sprintf(QuoteInvoice::ACCEPTED, "{$first}, {$second}"));
+    ($this->nothing)(($this->call)(['job_id' => $this->job, 'lines' => $lines]), sprintf(QuoteInvoice::ACCEPTED, "{$first}, {$second}", ''));
+})->with(['lines null' => [null], 'lines prázdné' => [[]]]);
+
+it('prázdný koncept zakázky bez položek z volání: Bára dostane tutéž radu o přijaté nabídce', function () {
+    $draft = DocumentDrafts::create($this->scene->company, job: $this->job);
+    $quote = ($this->quote)($this->job);
+
+    expect(($this->call)(['job_id' => $this->job]))->toBe([sprintf(QuoteInvoice::ACCEPTED, $quote, ''), true])
+        ->and(($this->cards)())->toBe([])
+        ->and(CompanyContext::run($this->scene->company->id, fn () => Document::query()->where('state', Document::DRAFT)->pluck('id')->all()))->toBe([$draft]);
+});
+
+it('přijatá nabídka už vyfakturovaná a volání bez položek: rada o nabídce řekne i to, kolik je na zakázce vyfakturováno', function () {
+    $company = $this->scene->company;
+    $quote = ($this->quote)($this->job);
+    ($this->call)(['quote_id' => $quote]);
+    $first = CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::DRAFT)->value('id'));
+    expect(Issuing::run($company, Issuing::action($company, $first))->ok())->toBeTrue();
+
+    [$text, $error] = ($this->call)(['job_id' => $this->job]);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toBe(sprintf(QuoteInvoice::ACCEPTED, $quote, ' Na zakázce „Koupelna Nováková“ je už vyfakturováno 18 000 Kč po dobropisech, vystavených faktur: 1.'))
+        ->and(($this->drafts)())->toBe([]);
 });

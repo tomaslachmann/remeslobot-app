@@ -71,7 +71,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
     private const string FAILED = 'Karta faktury nešla založit';
 
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string LINES_REQUIRED = InvoiceJob::NOT_PROPOSED.'koncept faktury zatím není, pošli lines se všemi položkami.';
+    public const string LINES_REQUIRED = InvoiceJob::NOT_PROPOSED.'faktura zatím nemá žádné položky, pošli lines se všemi položkami.';
 
     /** Čím zrušit „jen náklad“ (#1466), za důvodem odmítnuté položky; bez zdroje by nákup šel přeúčtovat podruhé. TODO(#746): text pro model bez evalu. */
     public const string REOPEN_COST = ' Volbu zruší clarify_cost s cost_id a billing rebill; pak pošli propose_invoice znovu a u té položky zase cost_id a receipt_item. Bez cost_id ji neposílej, jinak by ji šlo přeúčtovat podruhé.';
@@ -192,15 +192,18 @@ final readonly class ProposeInvoiceTool implements TurnTool
         $said = $call->input['lines'] ?? null;
         $subject = app(TurnSubjects::class)->proposalSubjectOf($run->turn);
         try {
-            [$existing, $lines, $terms] = CompanyContext::run($company, function () use ($call, $owner, $target, $quote, $said, $subject): array {
+            [$existing, $lines, $terms, $missing] = CompanyContext::run($company, function () use ($call, $owner, $target, $quote, $said, $subject): array {
                 $existing = $target ?? InvoiceJob::draft($owner);
+                // Žádné položky z volání, z nabídky ani v konceptu: `lines` null i prázdné znamená totéž.
+                $missing = $quote === null && ($said === null || $said === []) && ($existing === null || DraftLines::of($existing) === []);
+                $lines = $quote->lines ?? ($said === null || $missing ? null : SaidInvoiceLines::from($said));
 
-                return [$existing, $quote->lines ?? ($said === null ? null : SaidInvoiceLines::from($said)), SaidPaymentTerms::of($call, $subject, $existing, InvoiceJob::customerId($owner))];
+                return [$existing, $lines, SaidPaymentTerms::of($call, $subject, $existing, InvoiceJob::customerId($owner)), $missing];
             });
         } catch (Rejection $rejection) {
             return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage());
         }
-        if ($lines === null && $existing === null) {
+        if ($missing) {
             return CompanyContext::run($company, fn () => QuoteInvoice::missingLines($owner));
         }
         // Zákazník s dohodami: podmínky, které by kód doplnil sám, napřed podle dohody (#1876); nic se nezapíše.

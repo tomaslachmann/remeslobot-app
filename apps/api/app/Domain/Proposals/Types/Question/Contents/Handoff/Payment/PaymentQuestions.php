@@ -50,9 +50,10 @@ final class PaymentQuestions implements CustomerPaymentQuestions
     public function lastConfirmedPaid(string $roomId, string $documentId): bool
     {
         $last = self::aboutPayment(RoomSubject::in($roomId))->orderByDesc('created_at')->orderByDesc('id')->first();
+        $onCard = $last === null ? null : data_get($last->payload, self::FIELD.'.invoice.document_id');
 
         return $last !== null && $last->outcome === SettlementOutcome::Answered && ($last->answer['option'] ?? null) === PaymentChoices::PAID
-            && Str::lower((string) data_get($last->payload, self::FIELD.'.invoice.document_id')) === Str::lower($documentId);
+            && is_string($onCard) && Str::lower($onCard) === Str::lower($documentId);
     }
 
     public function waitingOn(string $documentId): Builder

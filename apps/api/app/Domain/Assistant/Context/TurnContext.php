@@ -27,6 +27,8 @@ use App\Domain\Company\Membership;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Domain\Company\Profile\TradesmanProfile;
+use App\Domain\Memories\Recall\Recalled;
+use App\Domain\Memories\Recall\Recollection;
 use App\Support\Tenancy\CompanyContext;
 use LogicException;
 
@@ -85,7 +87,8 @@ final readonly class TurnContext
 
     private function prompt(TurnMode $mode, ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): Prompt
     {
-        [$system, $annotations] = $this->subject($context, $turn, $subject, $inputs, $mode);
+        $standing = $this->memory->standing($turn);
+        [$system, $annotations] = $this->subject($context, $turn, $subject, $inputs, $mode, $standing);
 
         return new Prompt(
             system: $system,
@@ -99,7 +102,7 @@ final readonly class TurnContext
                 PrefixSegment::short(self::constitution()),
                 PrefixSegment::short($this->modeLayer($mode)),
                 PrefixSegment::long($this->company($context, $turn, $mode->actor($turn)->id)),
-                ...$this->standingMemory($turn),
+                ...$this->standingMemory($turn, $standing),
             ],
             mode: $mode->name(),
             annotations: $annotations->encode(),
@@ -190,9 +193,9 @@ final readonly class TurnContext
      *
      * @return list<PrefixSegment>
      */
-    private function standingMemory(AssistantTurn $turn): array
+    private function standingMemory(AssistantTurn $turn, Recollection $standing): array
     {
-        $brief = $this->briefs->of($turn->companyId, $this->memory->standing($turn));
+        $brief = $this->briefs->of($turn->companyId, $standing);
 
         return $brief === null ? [] : [PrefixSegment::short($brief)];
     }
@@ -209,7 +212,7 @@ final readonly class TurnContext
      *
      * @return array{string, ContextAnnotations}
      */
-    private function subject(ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, TurnMode $mode): array
+    private function subject(ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, TurnMode $mode, Recollection $standing): array
     {
         $block = $this->toolMemory->for($turn, $mode);
         $tone = array_filter([$this->tone->person($inputs->personId, $turn->startedAt)], 'is_string');
@@ -220,7 +223,7 @@ final readonly class TurnContext
         $memory = array_filter([$block?->text], 'is_string');
         $system = implode("\n\n", [...$tone, ...$context->beforeSubject, $description->text, ...$memory, ...$context->afterSubject]);
 
-        return [$system, new ContextAnnotations($block->records ?? [], $description->parts)];
+        return [$system, new ContextAnnotations($block->records ?? [], $description->parts, array_map(fn (Recalled $recalled): string => $recalled->id, $standing->items))];
     }
 
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */

@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\CustomerCard;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Result;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -28,6 +29,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\ReachableChannels;
@@ -37,7 +39,7 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Karta se zprávou zákazníkovi, kterou Bára napsala v rozhovoru s řemeslníkem nebo v zamyšlení (#1281 A4): věta, komu
  * zpráva půjde, a výsledek založení pro model. Jedno místo pro karty se zprávou zákazníkovi, ať zní a chovají se stejně; dnes vlastní text Báry ke schválení (`write_customer`,
- * #2072, od #2064 jediný nástroj zprávy z rozhovoru s řemeslníkem).
+ * #2072, od #2064 jediný nástroj zprávy z rozhovoru s řemeslníkem) a věta karty s odpovědí, kterou zastavila kontrola ({@see unsure()}, #2380).
  *
  * Vlastní text ke schválení ({@see ownText()}, návrh #2064 díl 1): když modul psaní řekne, že zpráva potřebuje souhlas
  * řemeslníka ({@see CustomerWriting::needsApproval()}), vznikne karta z textu, který už prošel kontrolou tvrzení. Druhé
@@ -160,13 +162,7 @@ final readonly class CustomerCard
         // Kontaktní osoba v místnosti zákazníka (#137): příjemce nese vstup, na který zpráva odpovídá, i po schválení.
         $replyTo = CompanyContext::run($companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $personId));
         $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($paper?->attached()->reply() ?? [])], $replyTo, OwnTextReply::NAME, $paper === null ? ChannelWish::of($call) : $paper->channel);
-        [$recipientId, $recipient] = CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
-            $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $run->turn->id, partOfConversation: false);
-            $recipientId = $route?->recipient()->personId ?? $personId;
-            $person = $recipientId === null ? null : Person::query()->find($recipientId);
-
-            return [$recipientId, $person === null ? [] : [$person->display_name, $route === null ? null : $this->contact($route)]];
-        });
+        [$recipientId, $recipient] = $this->addressee($run->turn, $room, $personId, $command);
         $deferral = new Deferral(
             new SubjectRef(RoomSubject::NAME, $room),
             $this->sentence($companyId, $recipient, $wish->words($call), $found === null ? null : self::marked($text, $found), $paper),
@@ -175,6 +171,32 @@ final readonly class CustomerCard
         $why = $found === null ? '' : sprintf(self::UNSURE, $text, implode('; ', $found->findings));
 
         return $this->raised($companyId, $this->proposals->raise($run->actor(), $run->approval($call, $deferral)), $writing->pending($run, $recipientId).$why, self::NOT_PENDING);
+    }
+
+    /**
+     * Věta karty, na kterou jde zpráva `$text` příkazu `$command` s nálezem kontroly `$found` mimo {@see ownText()}: odpověď, která
+     * zákazníkovi předává slova řemeslníka (`reply_customer`, #2380). Stejná věta, příjemce i označená místa jako u vlastního
+     * textu (#2311); `$via` je kanál na přání slovy.
+     */
+    public function unsure(AssistantTurn $turn, string $room, CommandCall $command, string $text, CheckVerdict $found, ?string $via): string
+    {
+        return $this->sentence($turn->companyId, $this->addressee($turn, $room, null, $command)[1], $via, self::marked($text, $found));
+    }
+
+    /**
+     * Komu by příkaz `$command` z tahu `$turn` zprávu do místnosti `$room` poslal: ID (jinak `$personId`) a jméno s kontaktem pro větu karty.
+     *
+     * @return array{string|null, list<string|null>}
+     */
+    private function addressee(AssistantTurn $turn, string $room, ?string $personId, CommandCall $command): array
+    {
+        return CompanyContext::run($turn->companyId, function () use ($turn, $room, $personId, $command): array {
+            $route = app(ReplyRoute::class)->chosen($command->input, $turn->companyId, $room, $turn->id, partOfConversation: false);
+            $recipientId = $route?->recipient()->personId ?? $personId;
+            $person = $recipientId === null ? null : Person::query()->find($recipientId);
+
+            return [$recipientId, $person === null ? [] : [$person->display_name, $route === null ? null : $this->contact($route)]];
+        });
     }
 
     /**

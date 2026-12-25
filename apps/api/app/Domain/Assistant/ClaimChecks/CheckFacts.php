@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\ClaimChecks;
 
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
@@ -73,14 +74,26 @@ final readonly class CheckFacts
      * (review #1892 S2: nepodložená částka v otázce by jinak stála doslova v podkladech; review #2352 kolo 2 S2: totéž
      * u textu, který si sama uložila).
      *
-     * @return list<array{tool: string, input: array<string, mixed>, result: string}>
+     * `result` je jen to, co vrátil nástroj. Co se k němu Báře vybavilo z paměti, je zvlášť v `recalled` s větou o původu
+     * u každé vzpomínky (#2378): paměť není výsledek nástroje a její opora záleží na tom, kdo to řekl. Rady jádra nic
+     * nedokládají, kontrola je nedostává.
+     *
+     * @return list<array{tool: string, input: array<string, mixed>, result: string, recalled?: string}>
      */
     public function results(RestoredTurn $restored): array
     {
         $own = $this->ownWording();
         $evidencing = array_filter($restored->succeeded(), fn (array $pair): bool => ! in_array($pair[0]->name, $own, true));
 
-        return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->text()], $evidencing));
+        return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content, ...self::recalled($pair[1])], $evidencing));
+    }
+
+    /** @return array{recalled?: string} */
+    private static function recalled(ToolResult $result): array
+    {
+        $recalled = array_column(array_filter($result->notes, fn (array $note): bool => $note['origin'] === ToolResult::RECALLED), 'text');
+
+        return $recalled === [] ? [] : ['recalled' => implode("\n", $recalled)];
     }
 
     /**

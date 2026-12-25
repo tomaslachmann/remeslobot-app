@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Draft;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
@@ -30,6 +31,8 @@ use Closure;
  * s {@see ReplyHandoff} ({@see compose()}). Vrátí hotovou odpověď, nebo výsledek pro model.
  * Hotová odpověď je `text` s doplněnými frázemi (zákazník ho dostane a řemeslník ho na kartě vidí),
  * `draft` (text modelu se zástupnými místy `{claim:n}`) a `claims` (tvrzení, jak je poslal model).
+ * Odpověď, kterou kontrola zastavila a kanál k ní má zálohu ({@see CustomerReplyChannel::fallback()}, #2380), nese navíc
+ * `found`, co v ní kontrola našla: ta samostatně neodejde, jen na kartu.
  *
  * Bere se z kontejneru až při volání (registr rozhodnutí brány závisí na nástrojích).
  */
@@ -47,7 +50,7 @@ final readonly class ReplyDraft
      * odejde hned a nesmí slibovat víc, než pustila brána; na kartu jde odpověď pod stropem „navrhni“,
      * nic neposílá a schválí ji řemeslník. Kanál na přání mimo nabídku místnosti je formální neúspěch s důvodem (#1593).
      *
-     * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
+     * @return array{text: string, draft: string, claims: list<array<string, mixed>>, found?: CheckVerdict}|ToolOutcome
      */
     public function compose(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
@@ -57,7 +60,7 @@ final readonly class ReplyDraft
         $reply = match (true) {
             count($topics) > 1 => $this->judged($run, new Malformed(ReplyCustomerTool::ONE_HANDOFF)),
             $wish !== null => $this->judged($run, new Malformed($wish)),
-            default => $this->refusal($run->turn, $sends) ?? $this->judged($run, fn () => $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, $sends))),
+            default => $this->refusal($run->turn, $sends) ?? $this->judged($run, fn () => $this->text->of($call, $run, new CheckedTextScope($run->turn->subjectId, $sends)), keepsStopped: $topics === []),
         };
 
         if (count($topics) === 1) {
@@ -92,14 +95,30 @@ final readonly class ReplyDraft
 
     /**
      * Verdikt švu nad formální chybou, nebo nad návrhem, který se složí, jen když volání má pokus a není přehrávané.
+     * Zastavený návrh, ke kterému má kanál zálohu, vrátí i s nálezem, jen když `$keepsStopped`: odpověď, která něco nechává na
+     * řemeslníkovi, jde dál jen otázkou předání (na jednu zprávu jedna karta, #1990).
      *
      * @param  Malformed|Closure(): (Draft|Malformed|ToolOutcome)  $draft
-     * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
+     * @return array{text: string, draft: string, claims: list<array<string, mixed>>, found?: CheckVerdict}|ToolOutcome
      */
-    private function judged(ToolRun $run, Malformed|Closure $draft): array|ToolOutcome
+    private function judged(ToolRun $run, Malformed|Closure $draft, bool $keepsStopped = false): array|ToolOutcome
     {
-        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get(CustomerReplyChannel::NAME), $run, $draft);
+        $composed = null;
+        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get(CustomerReplyChannel::NAME), $run, $draft instanceof Malformed ? $draft : function () use ($draft, &$composed): Draft|Malformed|ToolOutcome {
+            return $composed = $draft();
+        });
+        if ($verdict->draft !== null) {
+            return self::reply($verdict->draft);
+        }
 
-        return $verdict->draft === null ? $verdict->outcome() : ['text' => $verdict->draft->text, 'draft' => $verdict->draft->written, 'claims' => $verdict->draft->claims];
+        return $keepsStopped && $verdict->fallback !== null && $verdict->found !== null && $composed instanceof Draft
+            ? [...self::reply($composed), 'found' => $verdict->found]
+            : $verdict->outcome();
+    }
+
+    /** @return array{text: string, draft: string, claims: list<array<string, mixed>>} */
+    private static function reply(Draft $draft): array
+    {
+        return ['text' => $draft->text, 'draft' => $draft->written, 'claims' => $draft->claims];
     }
 }

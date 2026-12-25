@@ -5,11 +5,13 @@ namespace Tests\Support\Evals;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\Changes\ChangeSentenceWriter;
 use Closure;
 use LogicException;
+use Tests\Support\Assistant\ReplyTurns;
 
 /**
  * Fake model pro testy `evals:run`, který odpovídá podle toho, kdo se ptá: tah parťáka,
@@ -22,6 +24,10 @@ final class ScriptedModel
     {
         $queues = $script + ['turn' => [], 'check' => [], 'customer' => [], 'sentence' => [], 'message_check' => []];
         $answer = function (Prompt $prompt) use (&$queues): Reply {
+            // Kontrola částek v rozhovoru s řemeslníkem (i u zápisu řečené částky, #2378) projde, scénáře evalů ji neskriptují.
+            if ($prompt->purpose === ConversationAnswerCheck::NAME) {
+                return ReplyTurns::checkPasses();
+            }
             $who = match (true) {
                 $prompt->purpose === Prompt::PURPOSE_TURN => 'turn',
                 $prompt->purpose === CustomerReplyCheck::NAME => 'check',

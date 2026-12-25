@@ -24,6 +24,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomsServiceProvider;
@@ -43,6 +44,7 @@ use Tests\Support\Companies;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\MoneyTopicTemplate;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 use Tests\Support\Rules;
@@ -255,6 +257,7 @@ it('po odmítnuté šabloně v témže tahu neodejde ani vlastní text (review #
 });
 
 it('připomenutí domluveného termínu podle tématu šablony: zákaz peněz ho pustí, zákaz termínů ne', function (string $area, array $sent) {
+    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     $scene = bannedScene($area);
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));

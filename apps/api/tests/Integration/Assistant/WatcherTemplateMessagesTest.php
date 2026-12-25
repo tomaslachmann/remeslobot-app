@@ -26,6 +26,7 @@ use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\AiDisclosure;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
@@ -42,18 +43,19 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 use Tests\Support\Rooms\RecordingOutbound;
 
 /*
- * Myšlení píše zákazníkovi jen šablonou (#227 část 1/2, ADR 0044; zakladatel 5. 11. 2026: „Neutrální šablony
- * sama (Recommended)“), šev 3 s fake modelem nad podnětem místnosti a šev 1 (odchozí zprávy jako záznam):
+ * Myšlení píše zákazníkovi šablonou (#227 část 1/2, ADR 0044) s povolenou oblastí termínů, šev 3 s fake modelem
+ * nad podnětem místnosti a šev 1 (odchozí zprávy jako záznam):
  *
  * | Situace | Výsledek |
  * |---|---|
- * | neutrální šablona připomenutí s tvrzením domluveného termínu | jedna zpráva přes `CustomerOutbox`, `initiated_by = assistant`, s oznámením AI, bez ptaní |
- * | neutrální šablona s tvrzením termínu, který není domluvený (nebo je cizí) | odmítnuto, zákazníkovi nic |
- * | neutrální šablona o přijetí zprávy, řemeslníka se tah zeptal | zpráva odejde bez ptaní |
+ * | připomenutí s tvrzením domluveného termínu | jedna zpráva přes `CustomerOutbox`, `initiated_by = assistant`, s oznámením AI, bez ptaní |
+ * | připomenutí s tvrzením termínu, který není domluvený (nebo je cizí) | odmítnuto, zákazníkovi nic |
+ * | šablona o přijetí zprávy, řemeslníka se tah zeptal | zpráva odejde bez ptaní |
  * | potvrzení přijetí, o kterém řemeslník neví (nečeká karta ani otázka) | odmítnuto (`TRADESMAN_UNAWARE`) |
  * | zákazník napíše znovu po slibu, otázka nad zakázkou pořád čeká | druhé potvrzení neodejde (`NOTHING_TO_CONFIRM`) |
  * | tvrzení chybí nebo je dvakrát | odmítnuto (`CLAIMS`) |
@@ -79,6 +81,7 @@ beforeEach(function () {
     $this->travelTo(Appointments::at('2026-11-09 10:00'));
     Queue::fake([RunAssistantTurn::class]);
     RecordingOutbound::reset();
+    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
 });
 
 /** Podnět `event` nad místností `$room` a myslící tah s odpověďmi `$replies`; vrátí model tahu. @param list<Reply|\Closure(Prompt): Reply> $replies */
@@ -114,7 +117,7 @@ function templateCards(Company $company): array
     return CompanyContext::run($company->id, fn () => Proposal::query()->orderBy('created_at')->get()->all());
 }
 
-it('neutrální připomenutí domluveného termínu: jedna zpráva s původem assistant a oznámením AI, bez ptaní; řemeslník dostane oznámení (#56)', function () {
+it('připomenutí domluveného termínu: jedna zpráva s původem assistant a oznámením AI, bez ptaní; řemeslník dostane oznámení (#56)', function () {
     $scene = Appointments::scene();
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
     $room = sceneRoom($scene);
@@ -144,7 +147,7 @@ function refusedReminder(Appointments $scene, string $appointment): void
         ->and(RecordingOutbound::$sent)->toBe([]);
 }
 
-it('neutrální šablona s termínem, který není domluvený termín zákazníka: odmítnuto a zákazníkovi nic', function (string $case) {
+it('připomenutí s termínem, který není domluvený termín zákazníka: odmítnuto a zákazníkovi nic', function (string $case) {
     $scene = Appointments::scene();
     $appointment = match ($case) {
         'nabídnutý' => $scene->held($scene->tradesman(), Appointments::slot('2026-11-10 09:00')),
@@ -157,7 +160,7 @@ it('neutrální šablona s termínem, který není domluvený termín zákazník
     refusedReminder($scene, $appointment);
 })->with(['nabídnutý', 'cizí zákazník']);
 
-it('neutrální šablona s domluveným termínem, který už začal: odmítnuto a zákazníkovi nic', function (string $now) {
+it('připomenutí s domluveným termínem, který už začal: odmítnuto a zákazníkovi nic', function (string $now) {
     $scene = Appointments::scene();
     $appointment = $scene->agreed(Appointments::slot('2026-11-09 11:00'));
     $this->travelTo(Appointments::at($now));
@@ -165,7 +168,7 @@ it('neutrální šablona s domluveným termínem, který už začal: odmítnuto 
     refusedReminder($scene, $appointment);
 })->with(['začíná právě teď' => '2026-11-09 11:00', 'běží půl hodiny' => '2026-11-09 11:30']);
 
-it('neutrální zpráva o přijetí: zákazník napsal, tah se zeptal řemeslníka a zpráva odejde bez ptaní, s oznámením (#56)', function () {
+it('zpráva o přijetí: zákazník napsal, tah se zeptal řemeslníka a zpráva odejde bez ptaní, s oznámením (#56)', function () {
     $company = Companies::create('Hájek podlahy');
     $room = ReplyTurns::room($company);
 

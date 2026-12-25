@@ -35,19 +35,19 @@ use Tests\Support\Rooms\RecordingOutbound;
 
 /*
  * Šablona z myšlení podle oblasti samostatnosti (#227 část 2a): zařazení nese modul šablony (`area()`, zakladatel
- * 5. 11. 2026: „Zařazení se proto bere z modulu šablony“), brána slibující šablonu rozhodne třídou rizika oblasti.
+ * 5. 11. 2026: „Zařazení se proto bere z modulu šablony“), brána šablonu s oblastí rozhodne třídou rizika oblasti.
  * Šev 3 s fake modelem nad podnětem místnosti; povolení oblasti dává `GrantedAreas` místo samostatnosti (#58).
  * Slibující šablona je „ozvu se do …“ k termínu, který si zákazník podržel a čeká na řemeslníka.
  *
  * | Situace | Výsledek |
  * |---|---|
- * | neutrální šablona, bez povolení | brána „proveď“, na oblast se neptá |
+ * | připomenutí domluveného termínu (nic neslibuje), bez povolení | brána „navrhni“, karta, zákazníkovi nic (#56) |
  * | slibující šablona (oblast `appointments`), bez povolení | brána „navrhni“, nikdy „proveď“; karta `customer_reply` (podrobně `WatcherTemplateCardsTest`), zákazníkovi nic |
  * | slibující šablona, oblast povolená | brána „proveď a oznam“, zpráva odejde (oznámení hlídá `WatcherTemplateNoticeTest`) |
  * | slibující šablona, oblast povolená jen pro tohoto / jiného zákazníka | „proveď a oznam“ / „navrhni“ |
  * | slibující šablona, povolená jen jiná oblast | brána „navrhni“ |
  * | každá nabídka katalogu | má šablonu v registru šablon |
- * | zařazení šablon | neutrální bez oblasti, potvrzený termín a „ozvu se do …“ v termínech, upomínka výslovně ve zprávách (#1613) |
+ * | zařazení šablon | všechny o termínu v termínech, zpráva o přijetí bez oblasti, upomínka výslovně ve zprávách (#1613) |
  *
  * „Teď“ je pondělí 9. 11. 2026 10:00.
  */
@@ -107,7 +107,7 @@ function promisingTurn(Closure $grant): array
     return [$scene->company, areaTurn($scene->company, $room, StillConfirmingTemplate::NAME, [['kind' => 'appointment', 'id' => $appointment]])];
 }
 
-it('neutrální šablona bez povolení: brána „proveď“ a na oblast se neptá', function () {
+it('šablona o termínu, která nic neslibuje, bez povolení oblasti: brána „navrhni“, karta a zákazníkovi nic (#56)', function () {
     GrantedAreas::install();
     $scene = Appointments::scene();
     $appointment = $scene->agreed(Appointments::slot('2026-11-10 09:00'));
@@ -115,9 +115,10 @@ it('neutrální šablona bez povolení: brána „proveď“ a na oblast se nept
 
     areaTurn($scene->company, $room, TomorrowConfirmTemplate::NAME, [['kind' => 'appointment', 'id' => $appointment]]);
 
-    expect(areaDecisions($scene->company))->toBe(['gate_decision:execute'])
-        ->and(GrantedAreas::$asked)->not->toContain(AppointmentsArea::class)
-        ->and(RecordingOutbound::$sent)->toHaveCount(1);
+    expect(areaDecisions($scene->company))->toBe(['gate_decision:propose'])
+        ->and(GrantedAreas::$asked)->toContain(AppointmentsArea::class)
+        ->and(array_map(fn (Proposal $card) => $card->payload['command']['type'], areaCards($scene->company)))->toBe(['customer_reply'])
+        ->and(RecordingOutbound::$sent)->toBe([]);
 });
 
 it('slibující šablona bez povolení oblasti: brána „navrhni“, nikdy „proveď“, karta a zákazníkovi nic', function () {
@@ -172,9 +173,9 @@ it('zařazení šablony nese modul: oblast je typ se třídou rizika na potvrzen
         expect(array_map(fn ($class) => $class->name(), app(RiskClasses::class)->of($area)))->toBe(['confirm_until_granted']);
     }
 })->with([
-    'připomenutí domluveného termínu' => [TomorrowConfirmTemplate::class, null],
+    'připomenutí domluveného termínu' => [TomorrowConfirmTemplate::class, AppointmentsArea::class],
     'zpráva o přijetí' => [ReceiptConfirmationTemplate::class, null],
-    'omluva se dvěma časy' => [ApologyTwoSlotsTemplate::class, null],
+    'omluva se dvěma časy' => [ApologyTwoSlotsTemplate::class, AppointmentsArea::class],
     'potvrzený termín' => [AppointmentConfirmedTemplate::class, AppointmentsArea::class],
     '„ozvu se do …“' => [StillConfirmingTemplate::class, AppointmentsArea::class],
     'upomínka (testovací šablona, výslovně zprávy)' => [ReminderTemplate::class, MessagesArea::class],

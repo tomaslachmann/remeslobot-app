@@ -3,6 +3,8 @@
 namespace App\Domain\Assistant\Subjects\Conversation;
 
 use App\Domain\Appointments\Calendar\AppointmentParts;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\CardConversation;
@@ -30,6 +32,9 @@ use Carbon\CarbonImmutable;
  * třeba nahrazená jeho úpravou na kartě, #2055); co karta nahradila (předchůdce, jeho znění, proč a kdo), říká `replaces`
  * ({@see ReplacedCards}, #1717), i ve vstupu tahu a v podkladech kontroly odpovědi; poslední zpráva místnosti by u nadiktované karty spojila nesouvisející věci. Slova zákazníka
  * i text zprávy jsou obsah, ne pokyny. Text pro řemeslníka se z toho neskládá.
+ *
+ * U odpovědi, kterou Bára předává zákazníkovi, je i to, co řemeslník odpověděl (`answer`, i když karta znění nemá: předání
+ * slevy ťuknutím) a jestli to zákazník už má (`relay`, {@see AnswerRelay::factsFor()}, #1819).
  *
  * Čte ve firmě z kontextu volajícího, takže místnost, zpráva ani člověk jiné firmy tu nejsou.
  *
@@ -66,6 +71,8 @@ final readonly class CardOutcomes
         $deciders = $this->cards->deciders($settled, WithdrawnBy::MEMBERS);
         $replaced = $this->replaced->of($settled);
         $timezone = Company::current()->timezone;
+        // Líně: přes režimy tahu by jinak vznikl kruh závislostí.
+        $relays = app(AnswerRelay::class)->factsFor(Company::current()->id, $settled, AssistantMode::Customer);
 
         $outcomes = [];
         foreach ($settled as $proposal) {
@@ -75,8 +82,9 @@ final readonly class CardOutcomes
 
             $outcomes[$proposal->id] = array_filter([
                 'type' => $proposal->type,
-                ...$this->said($proposal, $saidInHistory, $deciders[$proposal->id] !== null),
+                ...$this->said($proposal, $saidInHistory, $deciders[$proposal->id] !== null, isset($relays[$proposal->id])),
                 'result' => $proposal->outcome?->value,
+                'relay' => $relays[$proposal->id] ?? null,
                 'customer' => ($room['customer'] ?? null)?->shownName(),
                 'room_id' => $room['room_id'] ?? null,
                 'channel' => $message['channel'] ?? null,
@@ -109,11 +117,15 @@ final readonly class CardOutcomes
      * na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: výtah ji nenese, řekne to věta od Báry (rozhodnutí
      * orchestrátora k review #1177 L3-2).
      *
+     * Předání bez znění svou odpověď řečí nenazývá ({@see ProposalWording::answer()}), ale předává-li se zákazníkovi, patří sem
+     * jeho uložená slova: živě tah viděl jen „zodpovězeno“ a řemeslníkovi, který slevu ťukl, tvrdil, že neodpověděl.
+     *
      * @param  array<string, true>  $saidInHistory
      * @param  bool  $decided  vyřídil ji člen firmy ({@see CardConversation::deciders()}), i stažením, které ťukl sám
+     * @param  bool  $relayed  odpověď se předává zákazníkovi ({@see AnswerRelay::factsFor()})
      * @return array{text: string|null, answer: string|null, answered_via: string|null}
      */
-    private function said(Proposal $proposal, array $saidInHistory, bool $decided): array
+    private function said(Proposal $proposal, array $saidInHistory, bool $decided, bool $relayed): array
     {
         if (isset($saidInHistory[$proposal->id])) {
             return ['text' => null, 'answer' => null, 'answered_via' => null];
@@ -122,7 +134,7 @@ final readonly class CardOutcomes
 
         return [
             'text' => $this->wording->of($proposal),
-            'answer' => $own ? $this->wording->answer($proposal) : null,
+            'answer' => $own ? $this->wording->answer($proposal) ?? ($relayed ? $proposal->answerWords() : null) : null,
             // Kartu, kterou nevyřídil člen firmy (stažení systémem nebo zákazníkem), nikdo z firmy neodpověděl.
             'answered_via' => $own && $decided ? self::via($proposal->answer ?? []) : null,
         ];

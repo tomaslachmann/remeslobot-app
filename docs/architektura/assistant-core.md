@@ -80,19 +80,16 @@ Ostatní sklady pravdu o kontextu nedrží:
 
 ## Nález kontroly ověří opakování
 
-Jedno pravidlo na jednom místě (`ClaimCheck::verdict()`, #2381): najde-li kontrola nález, zavolá se ještě jednou s týmž
-vstupem a platí verdikt druhého volání celý, nálezy i odpovědi na otázky volajícího. Bez nálezu text projde; s nálezem jde
-dosavadní cestou volajícího (další pokus, karta, záloha).
+Jedno pravidlo na jednom místě (`ClaimCheck::verdict()`, #2381, rozhodnutí v ADR 0041): mají-li všechny nálezy kontroly
+`about_money: false`, zavolá se kontrola ještě jednou s týmž vstupem a platí její druhý verdikt celý, nálezy i odpovědi na otázky
+volajícího. Jediný nález o penězích (i chybějící údaj) platí rovnou. S nálezem jde text dosavadní cestou volajícího.
 
-- U peněz se nález neopakuje a platí rovnou: rozpor by stejně skončil nálezem (zakladatel 25. 12. 2026: „U peněz rozpor =
-  karta (Doporučeno)“). Peníze pozná kód ze značky `StatesMoney` na druhu tvrzení a na oblasti, kterou Bára zprávu označí,
-  `CheckedText` ji dá do `Draft::$money`; částka zapisovaná do paměti jako řečená (`SaidAmount`) je o penězích vždy. Z textu se
-  nic nečte, takže cenu řečenou bez takového tvrzení nebo označení pravidlo nepokrývá.
-- Opakování běží jen po nálezu a nejvýš jednou na posouzený text. Podklady se podruhé neskládají.
-- První nález nedostane: posuzuje nezávisle. Bára o vyvráceném nálezu neví.
+- **Počet volání:** bez nálezu a u nálezu o penězích jedno, mimo peníze po nálezu dvě. Víc jich na jeden posouzený text není.
+- Co je o penězích, posoudí kontrola, ne kód z druhu tvrzení, tématu nebo textu. Nový druh tvrzení ani kanál nic nenastavuje.
+- První nález opakování nedostane: posuzuje nezávisle. Bára o vyvráceném nálezu neví.
 - Nález, který zná kód (návrh nad stropem brány, nevyplněné místo), se modelem neověřuje.
-- Soustavný omyl opakování nespraví (měření v #2361 se starším pokynem kontroly a bez částek: ze 40 oprávněných
-  nálezů potvrdilo 40, z 15 omylů vyvrátilo 6). Chyba podkladu se opravuje v podkladu.
+- Částka do paměti jako řečená (`SaidAmount`) volá `findings()`, které se neopakuje nikdy.
+- Soustavný omyl opakování nespraví. Chyba podkladu se opravuje v podkladu.
 
 ## Garance čerstvosti částek
 

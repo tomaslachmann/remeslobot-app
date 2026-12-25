@@ -14,7 +14,6 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InInvoiceFactsArea;
-use App\Domain\Units\Money\StatesMoney;
 use App\Domain\Units\Quantity\Quantity;
 use App\Domain\Units\Unit;
 use Illuminate\Support\Arr;
@@ -38,7 +37,7 @@ use Illuminate\Support\Arr;
  * neměnný, položky se platbami nemění. Dlouhý doklad zkrátí na {@see self::MAX_SPOKEN} položek a dovětek {@see self::MORE}.
  * Fráze je celá samostatná věta z kódu i s číslem dokladu („Na faktuře 2026000013 je: …“), stejně jako u `invoice`.
  */
-final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim, StatesMoney
+final readonly class InvoiceLinesClaim implements ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
 {
     public const string NAME = 'invoice_lines';
 

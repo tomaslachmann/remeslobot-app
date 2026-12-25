@@ -4,7 +4,6 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount;
 
 use App\Domain\Actions\Risk\AlwaysPropose\AlwaysPropose;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedWordsClaim;
-use App\Domain\Units\Money\StatesMoney;
 
 /**
  * Tvrzení `relayed_discount` (#830): sleva z toho, co řemeslník řekl. Na rozdíl od ceny a termínu jde přes
@@ -13,7 +12,7 @@ use App\Domain\Units\Money\StatesMoney;
  * se neptá, a na rozdíl od `AlwaysConfirm` tah za zákazníka neodmítne, ale založí kartu pro řemeslníka. Jen sleva, kterou
  * dává: že ji nedá, předá Bára rovnou tvrzením `relayed_terms` (zakladatel 13. 12. 2026: „Rovnou napsat (Doporučeno)“).
  */
-final readonly class RelayedDiscountClaim extends RelayedWordsClaim implements AlwaysPropose, StatesMoney
+final readonly class RelayedDiscountClaim extends RelayedWordsClaim implements AlwaysPropose
 {
     public const string NAME = 'relayed_discount';
 

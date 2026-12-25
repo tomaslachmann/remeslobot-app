@@ -14,7 +14,6 @@ use App\Domain\Documents\VatModes\VatMode;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
-use App\Domain\Units\Money\StatesMoney;
 use App\Support\Time\SpokenTime;
 use Illuminate\Support\Str;
 
@@ -43,7 +42,7 @@ use Illuminate\Support\Str;
  * zákazník dostal, je známý údaj ({@see known()}, #1990) a třída o odpovědi nerozhoduje; když na odeslání čeká její
  * novější verze, rozhoduje a odpověď jde řemeslníkovi na kartu.
  */
-final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, KnownToCustomer, SingleIdClaim, StatesMoney
+final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, KnownToCustomer, SingleIdClaim
 {
     public const string NAME = 'quote';
 

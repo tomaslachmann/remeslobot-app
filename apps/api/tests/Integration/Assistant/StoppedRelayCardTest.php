@@ -8,7 +8,6 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
-use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardAnswers;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
@@ -90,8 +89,6 @@ it('druhý nález: nic neodejde, čeká karta se zněním a označeným místem 
 });
 
 it('s povolenými cenami vznikne táž jedna karta a oznámení, že odpověď odešla, ne', function () {
-    // Nález u peněz se neopakuje (#2381): druhé volání kontroly by skript posunulo.
-    BlindFake::scriptedRepeats();
     $price = PriceList::replyClaim($this->scene->company, $this->scene->tradesman());
     GrantedAreas::install(true);
 
@@ -105,7 +102,6 @@ it('s povolenými cenami vznikne táž jedna karta a oznámení, že odpověď o
 });
 
 it('sleva, která jde na kartu vždy: jedna karta, jen její věta řekne, čím si Bára není jistá', function () {
-    BlindFake::scriptedRepeats();
     stoppedRelay($this, FollowUpTurns::DISCOUNT, 'Slevu vám dá, přijede v úterý.', [['kind' => 'relayed_discount']]);
 
     expect(Turns::steps($this->scene->company))->toContain('gate_decision:propose')

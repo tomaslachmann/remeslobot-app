@@ -6,14 +6,13 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\AsksAboutOwnTexts;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
 use App\Domain\Rooms\Outbound\TemplateAreas\SignsAutonomy;
-use App\Domain\Units\Money\StatesMoney;
 
 /**
  * Oblast peněz: šablona, která zákazníkovi slibuje nebo potvrzuje něco o penězích. Žádná taková šablona zatím není;
  * oblast už ale jde jmenovat v dohodě „nikdy nezahajuj“ (#260: oblast `appointments`, `money`, `messages`). Na potvrzení,
  * dokud řemeslník oblast nepovolí, jako ostatní oblasti; povolení peněz ale platí jen podepsané ({@see SignsAutonomy}, #1617).
  */
-final readonly class MoneyArea implements AsksAboutOwnTexts, ConfirmUntilGranted, DescribesAutonomy, SignsAutonomy, StatesMoney
+final readonly class MoneyArea implements AsksAboutOwnTexts, ConfirmUntilGranted, DescribesAutonomy, SignsAutonomy
 {
     public const string NAME = 'money';
 

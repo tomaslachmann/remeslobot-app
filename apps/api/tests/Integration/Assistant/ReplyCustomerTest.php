@@ -24,7 +24,6 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
-use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -158,34 +157,6 @@ it('„20 % sleva“ bez tvrzení: kontrola zastaví, druhý pokus taky a tah jd
         ->and(Turns::handoffs($a))->toEqual([Turns::handoff($turn, FallbackReason::NoCustomerReply->value, true)]);
 });
 
-it('nález, který opakování kontroly nepotvrdí: odpověď odejde beze změny, Bára o něm neví a předání nevznikne (#2381)', function () {
-    BlindFake::scriptedRepeats();
-    $a = Companies::create('Hájek instalatérství');
-    $room = ReplyTurns::room($a);
-    $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkFinds('Kde to je'), ReplyTurns::checkPasses()]);
-
-    Turns::run($a, $room);
-
-    expect(array_column(Turns::outbound($a, $room), 'body'))->toBe(['Kde to je?'])
-        ->and($model->remaining())->toBe(0)
-        ->and(Turns::steps($a))->toBe(['model_reply', 'gate_decision:execute', 'tool_result'])
-        ->and(Turns::handoffs($a))->toBe([]);
-});
-
-it('nejhorší případ odpovědi zákazníkovi: oba pokusy s potvrzeným nálezem stojí čtyři volání kontroly, bez opakování dvě (#2381)', function () {
-    BlindFake::scriptedRepeats();
-    $a = Companies::create('Hájek instalatérství');
-    $room = ReplyTurns::room($a);
-    $finds = fn () => [ReplyTurns::checkFinds('slevu'), ReplyTurns::checkFinds('slevu')];
-    $model = FakeModel::swap([ReplyTurns::call('Dám vám 20 % slevu.'), ...$finds(), ReplyTurns::call('Dám vám slevu.', [], 'call_second'), ...$finds()]);
-
-    Turns::run($a, $room);
-
-    expect(ReplyTurns::checkCalls($model))->toHaveCount(4)
-        ->and($model->remaining())->toBe(0)
-        ->and(array_column(Turns::outbound($a, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
-});
-
 it('nález a pak čistý druhý pokus: odejde jen druhý', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = ReplyTurns::room($a);
@@ -294,15 +265,13 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
             return 'Věta a záznamy:';
         }
     };
-    // Nález ověří opakování téže kontroly (#2381), proto dvě stejná volání.
-    $model = new FakeModel([ReplyTurns::checkFinds('pět tisíc'), ReplyTurns::checkFinds('pět tisíc')]);
+    $model = new FakeModel([ReplyTurns::checkFinds('pět tisíc')]);
     $check = new ClaimCheck($model, new CheckKinds([$kind]), app(TurnModes::class));
 
     expect($check->findings($a->id, 'test_check', ['sentence' => 'Dluží ti pět tisíc.']))->toBe(['„pět tisíc“: '.ReplyTurns::FINDING_REASON]);
-    [$prompt, $repeat] = $model->prompts();
+    [$prompt] = $model->prompts();
 
     expect($prompt->purpose)->toBe('test_check')
-        ->and($repeat)->toEqual($prompt)
         // Instrukce nese jen druh: kontrola k nim nic vlastního nepřidává.
         ->and(ReplyTurns::checkInstructions($prompt))->toBe('Hledej, co nemá oporu.')
         // Pokyny patří do části pro cache, ne do proměnné části systému.
@@ -311,7 +280,7 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
         ->and($prompt->outputSchema?->name)->toBe('claim_check')
         ->and($prompt->tools)->toBe([])
         ->and(fn () => $check->findings($a->id, CustomerReplyCheck::NAME, []))->toThrow(LogicException::class)
-        ->and($model->prompts())->toHaveCount(2);
+        ->and($model->prompts())->toHaveCount(1);
 });
 
 /** Druh tvrzení s frází jen pro test kontraktu, volný a s dalším pokusem; skutečná cena je `PriceClaim` (#625). */

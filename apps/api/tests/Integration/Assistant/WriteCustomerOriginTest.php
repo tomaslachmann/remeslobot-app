@@ -21,7 +21,6 @@ use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
-use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -46,8 +45,8 @@ use Tests\Support\Rules;
  * | vlastní iniciativa, i když v tahu psal | v okně zpráv a pod stropem | odejde hned s původem `assistant` |
  * | vlastní iniciativa | zákazník čeká na odpověď po šabloně předání | čeká dál (review #2254 kolo 2 S2); po zprávě na pokyn ne |
  * | pokyn a nález | | nic neodejde samo, totéž znění čeká na jeho ano (#2311) |
- * | nález, který opakování kontroly nepotvrdí (#2381) | v okně zpráv | odejde bez karty; o pokynu platí odpověď téhož opakování |
- * | totéž u zprávy označené jako zpráva o penězích (#2381) | | kontrola se neopakuje; nic neodejde samo, čeká na jeho ano i s tím, co kontrola našla |
+ * | nález mimo peníze, který opakování kontroly nepotvrdí (#2381) | v okně zpráv | odejde bez karty; o pokynu platí odpověď opakování |
+ * | nález o penězích, i že téma nesedí (#2381) | | platí bez opakování: neodejde samo, čeká na jeho ano |
  * | nic, nebo něco jiného než ano | | vlastní iniciativa |
  * | | tah bez jeho slov, i když kontrola řekne pokyn | vlastní iniciativa (`WriteCustomerApprovalTest`) |
  * | | píše Hlídač | kontrola se na pokyn neptá, její schéma je beze změny |
@@ -76,7 +75,7 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-/** Verdikt kontroly s odpovědí na otázku po pokynu. @param list<array{quote: string, reason: string, is_finding: bool}> $findings */
+/** Verdikt kontroly s odpovědí na otázku po pokynu. @param list<array{quote: string, reason: string, is_finding: bool, about_money: bool}> $findings */
 function wcoVerdict(bool $instructed, array $findings = []): Reply
 {
     return Reply::withText(json_encode(['checked' => $findings, InstructedMessageChannel::INSTRUCTED => $instructed], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
@@ -133,33 +132,6 @@ it('vlastní iniciativa v tahu, kde řemeslník něco napsal: mimo okno zpráv a
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
 })->with('wco_held');
 
-it('nález, který opakování kontroly nepotvrdí: zpráva odejde bez karty a o pokynu platí odpověď opakování (#2381)', function (bool $first, bool $repeat, InitiatedBy $origin) {
-    BlindFake::scriptedRepeats();
-    TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [
-        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => WCO_TEXT]),
-        wcoVerdict($first, [['quote' => 'fotky koupelny', 'reason' => 'nemá oporu', 'is_finding' => true]]), wcoVerdict($repeat),
-        Reply::withText('Hotovo.'),
-    ]);
-    $sent = WriteCustomerScene::sent($this->scene);
-
-    expect($sent)->toHaveCount(1)
-        ->and($sent[0])->initiated_by->toBe($origin)->body->toBe(WCO_TEXT)
-        ->and(($this->cards)())->toBe([]);
-})->with(['pokyn' => [false, true, InitiatedBy::Tradesman], 'vlastní iniciativa' => [true, false, InitiatedBy::Assistant]]);
-
-it('zpráva označená jako o penězích: po nálezu se kontrola neopakuje a zpráva čeká na jeho ano (#2381)', function (string $topic) {
-    BlindFake::scriptedRepeats();
-    $model = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [
-        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => WCO_TEXT, 'topic' => $topic]),
-        wcoVerdict(true, [['quote' => 'fotky koupelny', 'reason' => 'nemá oporu', 'is_finding' => true]]),
-        Reply::withText('Hotovo.'),
-    ]);
-
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(CustomerCard::PENDING)->toContain('„fotky koupelny“')
-        ->and(WriteCustomerScene::sent($this->scene))->toBe([])
-        ->and(($this->cards)())->toHaveCount(1);
-})->with(['peníze' => ['money'], 'vystavená faktura' => ['invoice_facts'], 'připomenutí nabídky, část peněz' => ['quote_follow_ups']]);
-
 it('vlastní iniciativa v okně zpráv a pod stropem odejde hned, ale jako Bářina, ne na jeho pokyn', function () {
     $model = ($this->ask)(false);
     $sent = WriteCustomerScene::sent($this->scene);
@@ -185,13 +157,38 @@ it('zákazník, kterému šablona slíbila odpověď, na ni po vlastní iniciati
 })->with(['vlastní iniciativa' => [false], 'pokyn' => [true]]);
 
 it('pokyn nález kontroly nepřebije: zpráva sama neodejde a totéž znění čeká na jeho ano', function () {
-    $model = ($this->ask)(true, [['quote' => 'fotky koupelny', 'reason' => 'nemá oporu', 'is_finding' => true]]);
+    $model = ($this->ask)(true, [ReplyTurns::finding('fotky koupelny')]);
 
     expect(ReplyTurns::results($model)[0][1])->toBeFalse()
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(CustomerCard::PENDING)->toContain('„fotky koupelny“')
         ->and(WriteCustomerScene::sent($this->scene))->toBe([])
         ->and(($this->cards)())->toHaveCount(1);
 });
+
+it('nález mimo peníze, který opakování nepotvrdí: zpráva odejde bez karty a o pokynu platí odpověď opakování (#2381)', function (bool $first, bool $repeat, InitiatedBy $origin) {
+    TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => WCO_TEXT]),
+        wcoVerdict($first, [ReplyTurns::finding('fotky koupelny', aboutMoney: false)]), wcoVerdict($repeat),
+        Reply::withText('Hotovo.'),
+    ]);
+    $sent = WriteCustomerScene::sent($this->scene);
+
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0])->initiated_by->toBe($origin)->body->toBe(WCO_TEXT)
+        ->and(($this->cards)())->toBe([]);
+})->with(['pokyn' => [false, true, InitiatedBy::Tradesman], 'vlastní iniciativa' => [true, false, InitiatedBy::Assistant]]);
+
+it('cena pod tématem termínů nebo ostatního: nález u ceny i nález, že téma nesedí, platí bez opakování a zpráva čeká na jeho ano (#2381)', function (string $topic, string $reason) {
+    $model = TradesmanTurns::ask($this->scene, 'Napiš Novákové, že to bude za 5 000 Kč.', [
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => 'Dobrý den, pan Hájek to udělá za 5 000 Kč.', 'topic' => $topic]),
+        wcoVerdict(true, [ReplyTurns::finding('za 5 000 Kč', $reason)]),
+        ReplyTurns::repeatWouldPass(Reply::withText('Hotovo.')),
+    ]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(CustomerCard::PENDING)->toContain('„za 5 000 Kč“')
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([])
+        ->and(($this->cards)())->toHaveCount(1);
+})->with(['messages' => ['messages'], 'appointments' => ['appointments']])->with(['cena bez opory' => ['nemá oporu'], 'téma nesedí' => ['oblast nesedí: zpráva je i o penězích']]);
 
 it('co kontrola neřekne jako ano, je ne; bez otázek je verdikt jen z nálezů', function (string $answer, array $questions, array $expected) {
     $check = new ClaimCheck(new FakeModel([Reply::withText($answer)]), app(CheckKinds::class), app(TurnModes::class));

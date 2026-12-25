@@ -105,9 +105,6 @@ final readonly class ClaimCheck
      */
     public const string SAVED_IN_TURN = 'saved_in_turn';
 
-    /** Jméno schématu verdiktu, stejné pro všechny druhy kontroly. */
-    public const string SCHEMA = 'claim_check';
-
     /** Přípona pole s důvodem odpovědi na otázku volajícího ({@see self::asked()}). */
     public const string REASON_SUFFIX = '_reason';
 
@@ -120,53 +117,50 @@ final readonly class ClaimCheck
     public function __construct(private Model $model, private CheckKinds $kinds, private TurnModes $modes) {}
 
     /**
-     * Co v textu nemá oporu; prázdné = text smí dál. {@see verdict()} bez otázek navíc.
+     * Co v textu nemá oporu; prázdné = text smí dál. Jediné volání bez opakování a bez otázek navíc: pro volajícího,
+     * u kterého jde o peníze vždy (částka do paměti, `SaidAmount`), takže nález platí rovnou.
      *
      * @param  array<string, mixed>  $subject
-     * @param  bool  $money  text je o penězích ({@see verdict()})
      * @return list<string>
      *
      * @throws ModelFailed když volání selže
      * @throws OffSchemaReply když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
      */
-    public function findings(string $companyId, string $kind, array $subject, bool $money = false): array
+    public function findings(string $companyId, string $kind, array $subject): array
     {
-        return $this->verdict($companyId, $kind, $subject, money: $money)->findings;
+        return self::read($this->ask($companyId, $this->prompt($this->kinds->get($kind), $subject, [])), [])->findings;
     }
 
     /**
      * Nálezy a k nim odpovědi na otázky `$questions` z téhož volání ({@see CheckVerdict}). Otázka je pole ano/ne ve schématu
      * odpovědi za posouzenými místy; bez otázek je volání stejné jako dřív. Co kontrola neřekla jako `true`, je `false`.
      *
-     * Nález ověří nezávislé opakování téže kontroly nad týmž vstupem (#2381, zakladatel 24. 12. 2026: „je to v podstate
-     * kontrola proti spatne kontrole“, „pro vse“). Rozhoduje jeho verdikt celý, nálezy i odpovědi. Text bez nálezu se podruhé
-     * neověřuje a opakování je nejvýš jedno.
-     *
-     * U peněz (`$money`) se nález neopakuje a platí rovnou: rozpor by stejně skončil nálezem (zakladatel 25. 12. 2026:
-     * „U peněz rozpor = karta (Doporučeno)“). Kam text po nálezu jde (karta, další pokus, předání), říká cesta volajícího.
+     * Nález mimo peníze ověří jedno nezávislé opakování s týmž vstupem a platí jeho verdikt celý (ADR 0041, #2381).
      *
      * @param  string  $kind  jméno druhu kontroly z registru ({@see CheckKinds})
      * @param  array<string, mixed>  $subject  co kontrola posuzuje, ve tvaru, o kterém mluví instrukce druhu
      * @param  array<string, string>  $questions  jméno pole a popis, kdy je odpověď `true`
-     * @param  bool  $money  text je o penězích: nález platí bez opakování
      *
      * @throws ModelFailed když volání selže
      * @throws OffSchemaReply když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
      */
-    public function verdict(string $companyId, string $kind, array $subject, array $questions = [], bool $money = false): CheckVerdict
+    public function verdict(string $companyId, string $kind, array $subject, array $questions = []): CheckVerdict
     {
         $prompt = $this->prompt($this->kinds->get($kind), $subject, $questions);
-        $verdict = $this->ask($companyId, $prompt, array_keys($questions));
+        $output = $this->ask($companyId, $prompt);
+        if (self::repeats(self::found($output))) {
+            $output = $this->ask($companyId, $prompt);
+        }
 
-        return $money || $verdict->findings === [] ? $verdict : $this->ask($companyId, $prompt, array_keys($questions));
+        return self::read($output, array_keys($questions));
     }
 
     /**
-     * Jedno volání kontroly a přečtený verdikt.
+     * Jedno volání kontroly.
      *
-     * @param  list<string>  $questions  jména otázek volajícího
+     * @return array<string, mixed>
      */
-    private function ask(string $companyId, Prompt $prompt, array $questions): CheckVerdict
+    private function ask(string $companyId, Prompt $prompt): array
     {
         $answer = CompanyContext::actingFor($companyId, fn (): Reply => $this->model->reply($prompt));
 
@@ -174,8 +168,25 @@ final readonly class ClaimCheck
             throw new OffSchemaReply("Kontrola tvrzení neodpověděla podle schématu (stop_reason {$answer->stopReason->value}).");
         }
 
-        $output = $answer->outputObject();
+        return $answer->outputObject();
+    }
 
+    /**
+     * Ověří nálezy opakování? Jen když o každém kontrola řekla, že není o penězích; chybějící nebo jiný údaj jsou peníze.
+     *
+     * @param  list<mixed>  $found
+     */
+    private static function repeats(array $found): bool
+    {
+        return $found !== [] && array_all($found, fn (mixed $place): bool => is_array($place) && ($place['about_money'] ?? true) === false);
+    }
+
+    /**
+     * @param  array<string, mixed>  $output
+     * @param  list<string>  $questions  jména otázek volajícího
+     */
+    private static function read(array $output, array $questions): CheckVerdict
+    {
         $found = self::found($output);
 
         return new CheckVerdict(array_map(self::finding(...), $found), self::answers($output, $questions), array_values(array_filter(array_map(self::quote(...), $found), fn (string $quote) => $quote !== '')));
@@ -191,7 +202,7 @@ final readonly class ClaimCheck
             system: '',
             messages: [Message::user($kind->heading()."\n".json_encode($subject, StrictSchema::JSON_FLAGS))],
             purpose: $kind->name(),
-            outputSchema: new OutputSchema(self::SCHEMA, json_encode(self::schema($questions), StrictSchema::JSON_FLAGS)),
+            outputSchema: new OutputSchema('claim_check', json_encode(self::schema($questions), StrictSchema::JSON_FLAGS)),
             // Levná třída nastavení: kontrola jen hledá tvrzení bez opory, přemýšlení nepotřebuje.
             effort: $this->modes->sideCallEffort(),
             thinking: $this->modes->sideCallThinking(),
@@ -218,6 +229,8 @@ final readonly class ClaimCheck
                     'quote' => ['type' => 'string', 'description' => 'Věta nebo její část, doslova z posuzovaného textu.'],
                     'reason' => ['type' => 'string', 'description' => 'Krátce, proč oporu má, nebo proč ji nemá a co by ji dalo.'],
                     'is_finding' => ['type' => 'boolean', 'description' => 'true = oporu nemá a text kvůli tomu nesmí dál; false = z důvodu plyne, že oporu má nebo ji nepotřebuje.'],
+                    // Podle něj kód pozná, jestli nález smí ověřit opakování ({@see self::repeats()}).
+                    'about_money' => ['type' => 'boolean', 'description' => 'true = místo nebo důvod se týká peněz (částka, cena, sleva, DPH, platba), i bez čísla; jinak false.'],
                 ]),
             ],
             ...self::asked($questions),

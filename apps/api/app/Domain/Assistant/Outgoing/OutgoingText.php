@@ -104,8 +104,6 @@ final readonly class OutgoingText
     /**
      * Návrh nad stropem brány je nález bez kontroly. Jinak kontrola, když ji kanál pro návrh chce; slova nálezu dává
      * kanál ({@see OutgoingChannel::finding()}). Na co se kanál ptá navíc ({@see AsksCheck}), odpoví totéž volání.
-     * Nález tu už je ověřený opakováním, u textu o penězích ({@see Draft::$money}) platí bez něj
-     * ({@see ClaimCheck::verdict()}); do pokusů se počítá jednou.
      */
     private function checked(OutgoingChannel $channel, AssistantTurn $turn, Draft $draft): Verdict
     {
@@ -117,7 +115,7 @@ final readonly class OutgoingText
         if (! $channel->checks($restored, $draft)) {
             return Verdict::pass($draft);
         }
-        $verdict = $this->check->verdict($turn->companyId, $channel->checkKind(), $channel->evidence($restored, $draft), $channel instanceof AsksCheck ? $channel->questions() : [], $draft->money);
+        $verdict = $this->check->verdict($turn->companyId, $channel->checkKind(), $channel->evidence($restored, $draft), $channel instanceof AsksCheck ? $channel->questions() : []);
 
         return $verdict->findings === []
             ? Verdict::pass($draft, $verdict->answers)

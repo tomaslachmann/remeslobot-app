@@ -2,10 +2,12 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
+use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
@@ -64,7 +66,7 @@ afterEach(fn () => Turns::repairInserts());
 /** Verdikt kontroly s jedním nálezem. */
 function verdictFinding(string $quote, string $reason): Reply
 {
-    return Reply::withText(json_encode(['checked' => [['quote' => $quote, 'reason' => $reason, 'is_finding' => true]]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    return Reply::withText(json_encode(['checked' => [ReplyTurns::finding($quote, $reason)]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 }
 
 it('prázdný seznam nálezů je schváleno: odpověď odejde', function () {
@@ -78,7 +80,7 @@ it('prázdný seznam nálezů je schváleno: odpověď odejde', function () {
 
 it('místo, o kterém kontrola sama rozhodne, že nález není, odpověď nezastaví (dřív „nález nevzniká“ a přesto zamítnuto)', function () {
     $room = HoldTurns::room($this->scene);
-    $verdict = ['checked' => [['quote' => 'Přesnou cenu vám řekne pan Hájek.', 'reason' => 'oznámení, jak to chodí, oporu nepotřebuje', 'is_finding' => false]]];
+    $verdict = ['checked' => [['quote' => 'Přesnou cenu vám řekne pan Hájek.', 'reason' => 'oznámení, jak to chodí, oporu nepotřebuje', 'is_finding' => false, 'about_money' => true]]];
     FakeModel::swap([ReplyTurns::call('Přesnou cenu vám řekne pan Hájek.'), Reply::withText(json_encode($verdict, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))]);
 
     Turns::run($this->scene->company, $room);
@@ -97,14 +99,87 @@ it('nález s citací a důvodem odpověď zastaví a Bára dostane obojí', func
         ->and(array_column(Turns::outbound($this->scene->company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
 });
 
+/** Verdikt kontroly `$checked` s odpovědí na otázku `asked`. @param list<mixed> $checked */
+function verdictOf(array $checked, bool $asked = false): Reply
+{
+    return Reply::withText(json_encode(['checked' => $checked, 'asked' => $asked], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+}
+
+/** Verdikt skutečné kontroly nad skriptem `$model`. */
+function verdictFrom(FakeModel $model, string $companyId): CheckVerdict
+{
+    return (new ClaimCheck($model, app(CheckKinds::class), app(TurnModes::class)))
+        ->verdict($companyId, CustomerReplyCheck::NAME, ['reply' => 'Přijedeme zítra.', 'claims' => [], 'facts' => []], ['asked' => 'popis']);
+}
+
+it('nálezy mimo peníze ověří jedno opakování s týmž vstupem a platí jeho verdikt celý, nálezy i odpověď (#2381)', function (array $repeat, array $findings) {
+    $doubt = ReplyTurns::finding('zítra', aboutMoney: false);
+    // Místo o penězích, které nález není, opakování nebrání.
+    $model = new FakeModel([verdictOf([$doubt, [...ReplyTurns::finding('500 Kč'), 'is_finding' => false]]), verdictOf($repeat, asked: true), verdictOf([])]);
+
+    $verdict = verdictFrom($model, $this->scene->company->id);
+    [$first, $second] = $model->prompts();
+
+    expect($verdict->findings)->toBe($findings)
+        ->and($verdict->answers)->toBe(['asked' => true])
+        ->and($second)->toEqual($first)
+        // Opakování je nejvýš jedno.
+        ->and($model->remaining())->toBe(1);
+})->with([
+    'nepotvrdí' => [[], []],
+    'najde jiné místo' => [[ReplyTurns::finding('Přijedeme', aboutMoney: false)], ['„Přijedeme“: nemá oporu']],
+    'najde peníze' => [[ReplyTurns::finding('Přijedeme')], ['„Přijedeme“: nemá oporu']],
+]);
+
+it('nález o penězích platí bez opakování; chybějící nebo nečitelný údaj jsou peníze (#2381)', function (array $checked) {
+    $model = new FakeModel([verdictOf($checked), verdictOf([])]);
+
+    expect(verdictFrom($model, $this->scene->company->id)->findings)->toHaveCount(count($checked))
+        ->and($model->remaining())->toBe(1);
+})->with([
+    'peníze' => [[ReplyTurns::finding('500 Kč')]],
+    'peníze vedle jiného nálezu' => [[ReplyTurns::finding('zítra', aboutMoney: false), ReplyTurns::finding('500 Kč')]],
+    'údaj chybí' => [[['quote' => 'zítra', 'reason' => 'bez opory', 'is_finding' => true]]],
+    'údaj není ano ani ne' => [[[...ReplyTurns::finding('zítra'), 'about_money' => 'ne']]],
+    'místo není objekt' => [['zítra']],
+]);
+
+it('opakování selže: výjimka jako u první kontroly (#2381)', function () {
+    $model = new FakeModel([verdictOf([ReplyTurns::finding('zítra', aboutMoney: false)]), fn () => throw ModelFailed::because('Výpadek poskytovatele.')]);
+
+    expect(fn () => verdictFrom($model, $this->scene->company->id))->toThrow(ModelFailed::class);
+});
+
+it('nález mimo peníze, který opakování nepotvrdí: odpověď odejde a předání nevznikne (#2381)', function () {
+    $room = HoldTurns::room($this->scene);
+    $model = FakeModel::swap([ReplyTurns::call('Přijedeme zítra.'), ReplyTurns::checkDoubts('zítra'), ReplyTurns::checkPasses()]);
+
+    Turns::run($this->scene->company, $room);
+
+    expect(array_column(Turns::outbound($this->scene->company, $room), 'body'))->toBe(['Přijedeme zítra.'])
+        ->and($model->remaining())->toBe(0)
+        ->and(Turns::handoffs($this->scene->company))->toBe([]);
+});
+
+it('nejhorší případ odpovědi zákazníkovi: dva pokusy s potvrzeným nálezem mimo peníze stojí čtyři volání kontroly (#2381)', function () {
+    $room = HoldTurns::room($this->scene);
+    $doubts = fn (): array => [ReplyTurns::checkDoubts('zítra'), ReplyTurns::checkDoubts('zítra')];
+    $model = FakeModel::swap([ReplyTurns::call('Přijedeme zítra.'), ...$doubts(), ReplyTurns::call('Zítra přijedeme.', [], 'call_second'), ...$doubts()]);
+
+    Turns::run($this->scene->company, $room);
+
+    expect(ReplyTurns::checkCalls($model))->toHaveCount(4)
+        ->and($model->remaining())->toBe(0)
+        ->and(array_column(Turns::outbound($this->scene->company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
+
 it('odpověď kontroly mimo schéma odpověď nepustí: záznam volání ji odmítne a kdyby prošla, je to nález', function (string $answer, array $findings) {
     $room = HoldTurns::room($this->scene);
     FakeModel::swap([ReplyTurns::call('Přijedeme zítra.'), Reply::withText($answer)]);
 
     expect(fn () => Turns::run($this->scene->company, $room))->toThrow(TurnFailed::class);
 
-    // Nález ověří opakování téže kontroly (#2381), proto odpověď dvakrát.
-    $check = new ClaimCheck(new FakeModel([Reply::withText($answer), Reply::withText($answer)]), app(CheckKinds::class), app(TurnModes::class));
+    $check = new ClaimCheck(new FakeModel([Reply::withText($answer)]), app(CheckKinds::class), app(TurnModes::class));
 
     expect(Turns::outbound($this->scene->company, $room))->toBe([])
         ->and($check->findings($this->scene->company->id, CustomerReplyCheck::NAME, ['reply' => 'Přijedeme zítra.', 'claims' => [], 'facts' => [], 'customer_said' => []]))->toBe($findings);

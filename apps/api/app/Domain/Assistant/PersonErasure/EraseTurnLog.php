@@ -3,7 +3,6 @@
 namespace App\Domain\Assistant\PersonErasure;
 
 use App\Domain\Ai\Calls\ModelCallErasure;
-use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Merge\PersonMerge;
@@ -45,13 +44,16 @@ final class EraseTurnLog implements ShouldQueue
     {
         CompanyContext::run($this->companyId, function () use ($subjects, $turns, $tenures): void {
             $personIds = [$this->personId, ...PersonMerge::mergedInto($this->personId)];
+            $former = $tenures->formerOfPersons($personIds);
             foreach ($subjects->all() as $subject) {
-                if ($subject instanceof SubjectsOfPersons) {
-                    $turns->subjects($this->companyId, $subject->name(), $subject->idsOfPersons($personIds));
+                if (! $subject instanceof SubjectsOfPersons) {
+                    continue;
                 }
-            }
-            foreach ($tenures->formerOfPersons($personIds) as $tenure) {
-                $turns->subjects($this->companyId, JobTurnSubject::NAME, $tenure->jobIds, $tenure->period);
+                $turns->subjects($this->companyId, $subject->name(), $subject->idsOfPersons($personIds));
+                // ID zakázky má jen tah nad zakázkou, takže se podle druhu subjektu nevětví.
+                foreach ($former as $tenure) {
+                    $turns->subjects($this->companyId, $subject->name(), $tenure->jobIds, $tenure->period);
+                }
             }
         });
         $modelCalls->company($this->companyId, $turns->readByRunningTurn(...));

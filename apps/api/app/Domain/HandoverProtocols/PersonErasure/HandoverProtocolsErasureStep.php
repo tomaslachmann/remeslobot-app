@@ -64,7 +64,7 @@ final readonly class HandoverProtocolsErasureStep implements ErasureStep
     {
         $edits = array_filter(
             $this->events->matching(HandoverProtocolEdited::class, aggregateId: $protocol->id),
-            fn (StoredEvent $edit): bool => array_intersect(['work', 'reservations'], (array) $edit->payload['fields']) !== [],
+            fn (StoredEvent $edit): bool => array_any((array) $edit->payload['fields'], fn (mixed $field): bool => in_array($field, ['work', 'reservations'], true)),
         );
         $written = end($edits) ?: $this->events->latest(HandoverProtocolDrafted::class, $protocol->id);
 

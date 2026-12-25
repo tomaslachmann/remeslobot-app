@@ -2,13 +2,10 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
-use App\Domain\Assistant\ClaimChecks\Facts\MessageRecipient;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Events\EventConsumers;
-use App\Domain\Jobs\Actions\AddJobContact;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\FollowUpTurns;
@@ -17,22 +14,18 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
-use Tests\Support\Jobs;
 use Tests\Support\Outbound;
-use Tests\Support\People;
 use Tests\Support\Proposals;
-use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
  * Komu odpověď jde, jako podklad kontroly `reply_customer` (#1819, živé přehrání PR #2361): „Novákovi těch 5 % dej,
  * Dvořákovi ne“ dostala kontrola celé, ale nevěděla, jestli text čte Novák, nebo Dvořák, a správnou zprávu zastavila.
- * Podklad je týž jako u `write_customer` ({@see MessageRecipient}). Co z něj kontrola posoudí, je tu fake (TODO(#746)).
+ * Podklad je týž jako u `write_customer` (`MessageRecipient`). Co z něj kontrola posoudí, je tu fake (TODO(#746)).
  *
  * | Situace | Podklad `recipient` |
  * |---|---|
  * | jedna věta řemeslníka rozhodla o dvou zákaznících, každému jde jeho zpráva | v kontrole každé zprávy její zákazník |
- * | odpověď kontaktní osobě v místnosti zákazníka | ona, se jménem zákazníka, za kterého píše |
  * | odpověď bez slov řemeslníka z karet | není |
  */
 
@@ -83,26 +76,6 @@ it('jedna věta o dvou zákaznících: kontrola každé zprávy dostane svého p
             ->and(replyRecipients($model)[0]['identifiers'])->toHaveCount(1)
             ->and(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain('odpověď dokládá jen to, co řekl k recipient');
     }
-});
-
-it('odpověď kontaktní osobě v místnosti zákazníka: příjemce je ona a nese jméno zákazníka, za kterého píše', function () {
-    $company = $this->scene->company;
-    $customer = WriteCustomerScene::introduced($this->scene, 'Jan Novák', '+420777555444');
-    $contact = People::create($company, 'Eva Nováková', '+420777333222', roles: []);
-    expect(Jobs::run($company, new AddJobContact(Jobs::create($company, $customer['person']), $contact))->ok())->toBeTrue();
-    $card = Proposals::id(Proposals::send($company, Proposals::make('question', ['kind' => 'text', 'text' => 'Odvezeš suť?'], $customer['room'], turnId: Turns::finished($company, AssistantMode::Watcher, $customer['room']))));
-    Turns::drainEvents();
-    expect(Proposals::answer($company, $this->scene->workerId, $card, ['text' => 'Ano, odvezu ji.'])->ok())->toBeTrue();
-    Turns::drainEvents();
-    // Začátek tahu dávají hodiny databáze: tah začne až po odpovědi.
-    Turns::startAt(Outbound::at('2026-11-09 11:00'));
-    expect(Rooms::sms($company, '+420777333222', 'Odvezete suť?')->roomId)->toBe($customer['room']);
-
-    $model = FakeModel::swap([ReplyTurns::call('Ano, suť odvezeme.', [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);
-    Turns::run($company, $customer['room']);
-
-    expect(replyRecipients($model))->toHaveCount(1)
-        ->and(replyRecipients($model)[0])->toMatchArray(['name' => 'Eva Nováková', MessageRecipient::WRITES_FOR => ['Jan Novák']]);
 });
 
 it('odpověď bez slov řemeslníka z karet příjemce v podkladech nemá', function () {

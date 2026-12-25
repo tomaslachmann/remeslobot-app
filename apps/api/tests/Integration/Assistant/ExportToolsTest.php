@@ -49,6 +49,7 @@ use Tests\Support\Exports\AccountantPacks;
  * | hotový export | kdy vznikl, kde a do kdy ho stáhne; po vypršení nebo na přání znovu se připraví nový |
  * | „balík za září“ | balík září; export všech dat a jiný měsíc na sebe nečekají |
  * | hotový balík, ve kterém něco chybí | výsledek řekne u kterého záznamu a co |
+ * | neposlaný balík vypršel | připraví se nový |
  * | balík z běžícího měsíce | výsledek to řekne; po konci měsíce se připraví nový |
  * | budoucí, prázdný a neplatný měsíc | nic nevznikne a výsledek řekne proč |
  * | obnovený tah, export mezitím doběhl | druhý nevznikne, výsledek řekne, že je hotový |
@@ -152,6 +153,14 @@ it('hotový balík řekne, co v něm chybí, a nový nezačne', function () {
     expect($complete)->toBe([PACK_READY, false])
         ->and(($this->pack)())->toBe([PACK_READY.' Co v podkladech není úplné: náklad '.SpokenAmount::of(20005, 'CZK').', Parkovné, 2. října: chybí fotka.', false])
         ->and(($this->exports)())->toHaveCount(1);
+});
+
+it('neposlaný balík, který vypršel, se připraví znovu', function () {
+    AccountantPacks::ready($this->company);
+    TimeTravel::to($this, '2026-11-04 10:01');
+
+    expect(($this->pack)())->toBe([sprintf(PrepareAccountantPackTool::STARTED, 'říjen 2026'), false])
+        ->and(($this->exports)())->toHaveCount(2);
 });
 
 it('balík z běžícího měsíce to řekne a po konci měsíce se připraví nový', function () {

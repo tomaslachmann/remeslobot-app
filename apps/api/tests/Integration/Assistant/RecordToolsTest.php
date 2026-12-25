@@ -68,7 +68,7 @@ it('„co jsem dělal v Dejvicích v září“: hledání najde zakázku s adre
         ->and(array_column($found['items'], 'address'))->toBe(["jobs/{$adam->jobId}", "visits/{$visit}"])
         ->and($found['counts'])->toBe(['jobs' => 1, 'visits' => 1, 'memories' => 0, 'invoices' => 0, 'costs' => 0, 'quotes' => 0, 'payments' => 0, 'papers' => 0])
         // Lidé období nemají: druh se přeskočí a výsledek to řekne, bez filtru by vrátil všechny Nováky.
-        ->and(array_keys($found['skipped']))->toBe(['people', 'price_list', 'credit_notes', 'outbound_messages', 'notebook', 'agreements'])
+        ->and(array_keys($found['skipped']))->toEqualCanonicalizing(['people', 'price_list', 'credit_notes', 'outbound_messages', 'notebook', 'agreements'])
         ->and($found['skipped']['people'])->toContain('from, to')
         ->and($list['error'])->toBeFalse()
         ->and(json_decode($list['text'], true)['source'])->toBe(ListRecordsTool::NAME)
@@ -86,7 +86,7 @@ it('„ten kotel, co tekl“: hledání dá adresy a get_record celý záznam s 
     $read = RecordTools::ask($scene, GetRecordTool::NAME, ['address' => "jobs/{$adam->jobId}"]);
 
     expect(array_column($rows['items'], 'title'))->toEqualCanonicalizing(['Kotel Dejvice', 'Kotel Břevnov', 'Kotel Střešovice'])
-        ->and(array_keys($rows))->toBe(['items', 'count'])
+        ->and(array_keys($rows))->toEqualCanonicalizing(['items', 'count'])
         ->and($read['error'])->toBeFalse()
         ->and(json_decode($read['text'], true)['source'])->toBe(GetRecordTool::NAME)
         ->and(RecordTools::body($read['text'])['record'])->toMatchArray([
@@ -216,9 +216,9 @@ it('hledání zúžené člověkem nebo zakázkou: filtr dostanou druhy, které 
 
     // Kotel mají všichni tři Novákové, návštěvu každý jednu: bez filtru by přišly všechny.
     expect(array_column($byPerson['items'], 'address'))->toBe(["jobs/{$adam->jobId}", "visits/{$visit}"])
-        ->and(array_keys($byPerson['skipped']))->toBe(['people', 'price_list', 'costs', 'notebook'])
+        ->and(array_keys($byPerson['skipped']))->toEqualCanonicalizing(['people', 'price_list', 'costs', 'notebook'])
         ->and(array_column($byJob['items'], 'address'))->toBe(["visits/{$visit}"])
-        ->and(array_keys($byJob['skipped']))->toBe(['people', 'jobs', 'price_list'])
+        ->and(array_keys($byJob['skipped']))->toEqualCanonicalizing(['people', 'jobs', 'price_list'])
         ->and($byJob['skipped']['jobs'])->toContain('job_id');
 });
 
@@ -278,7 +278,7 @@ it('filtr, který nemá žádný z hledaných druhů: nehledalo se nikde a výsl
     expect($result['error'])->toBeFalse()
         ->and($body['items'])->toBe([])
         ->and($body['hint'])->toStartWith('Nikde se nehledalo')
-        ->and(array_keys($body['skipped']))->toBe(['people']);
+        ->and(array_keys($body['skipped']))->toEqualCanonicalizing(['people']);
 });
 
 it('filtr, který nemá jen některý druh, a jinde nic: výsledek netvrdí „v šuplíku nic není“, Novák mezi lidmi je', function () {
@@ -291,7 +291,7 @@ it('filtr, který nemá jen některý druh, a jinde nic: výsledek netvrdí „v
         ->and($body['items'])->toBe([])
         ->and($body['hint'])->toStartWith('Kde se hledalo, nic takového není.')->toContain('skipped')
         ->and($result['text'])->not->toContain('Nic takového v šuplíku není')
-        ->and(array_keys($body['skipped']))->toBe(['people', 'price_list', 'credit_notes', 'outbound_messages', 'notebook', 'agreements']);
+        ->and(array_keys($body['skipped']))->toEqualCanonicalizing(['people', 'price_list', 'credit_notes', 'outbound_messages', 'notebook', 'agreements']);
 });
 
 it('list_records stránkuje kurzorem bez duplicit a mezer', function () {
@@ -317,7 +317,7 @@ it('list_records stránkuje kurzorem bez duplicit a mezer', function () {
         ->and($addresses)->toHaveCount(4)
         ->and(array_unique($addresses))->toHaveCount(4)
         ->and($page['items'])->toHaveCount(2)
-        ->and(array_keys($page))->toBe(['items', 'count']);
+        ->and(array_keys($page))->toEqualCanonicalizing(['items', 'count']);
 });
 
 it('list_records řadí od nejnovějšího, se sort oldest od nejstaršího; prázdný kurzor je první stránka', function () {

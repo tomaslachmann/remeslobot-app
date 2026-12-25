@@ -2,7 +2,6 @@
 
 use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
@@ -36,23 +35,15 @@ uses(CleanDatabase::class);
 
 beforeEach(fn () => Turns::registerTestModules());
 
-/** Výsledek nástroje, který model dostal v druhém promptu tahu (po první odpovědi). */
-function toolResultsSeen(FakeModel $model): Message
-{
-    return $model->prompts()[1]->messages[2];
-}
-
 it('neplatný vstup nestrict nástroje vrátí modelu porušení schématu a nástroj se neprovede', function () {
     $a = Companies::create('Hájek instalatérství');
     $room = (string) Rooms::sms($a, '+420777123456', 'Zapište si to.')->roomId;
     $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 5], id: 'call_bad'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
-    [$result] = toolResultsSeen($model)->content;
+    $result = ReplyTurns::toolResult($model, 'call_bad');
 
     expect(WriteNote::$executed)->toBe([])
-        ->and($result)->toBeInstanceOf(ToolResult::class)
-        ->and($result->toolCallId)->toBe('call_bad')
         ->and($result->isError)->toBeTrue()
         ->and($result->content)->toStartWith(ToolInputStep::INVALID_INPUT.' /text: ')
         ->and(Turns::steps($a))->toContain('gate_decision:reject');
@@ -78,8 +69,7 @@ it('nástroj, který režim nemá, dostane se špatným vstupem „tu ho nemáš
     Turns::run($a, $room);
 
     expect(WriteNote::$executed)->toBe([])
-        ->and(toolResultsSeen($model))->toEqual(Message::toolResults(new ToolResult('call_foreign', 'Nástroj write_note tu nemáš. Pokračuj bez něj.', true),
-        ));
+        ->and(ReplyTurns::toolResults($model))->toEqual([new ToolResult('call_foreign', 'Nástroj write_note tu nemáš. Pokračuj bez něj.', true)]);
 });
 
 it('strop jádra (jedno volání na odpověď) odmítne volání dřív, než brána ověří jeho vstup', function () {
@@ -91,7 +81,7 @@ it('strop jádra (jedno volání na odpověď) odmítne volání dřív, než br
     Turns::run($a, $room);
 
     expect(CountingGate::$decided)->toBe(['call_1'])
-        ->and(toolResultsSeen($model)->content[1])->toEqual(Message::toolResults(new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true))->content[0]);
+        ->and(ReplyTurns::toolResult($model, 'call_2'))->toEqual(new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true));
 });
 
 it('vstup se ověří před rozsahem zákazníka: nástroj, který čte zákazníka z argumentu, dostane se špatným vstupem porušení schématu', function () {
@@ -102,7 +92,7 @@ it('vstup se ověří před rozsahem zákazníka: nástroj, který čte zákazn�
     $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'x', 'customer_id' => 5], id: 'call_bad'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
-    [$result] = toolResultsSeen($model)->content;
+    $result = ReplyTurns::toolResult($model, 'call_bad');
 
     expect(WriteNote::$executed)->toBe([])
         ->and($result->content)->toStartWith(ToolInputStep::INVALID_INPUT.' /customer_id: ')
@@ -127,7 +117,7 @@ it('NUL v argumentu neprovede nástroj, tah pokračuje a volání se započítá
 
     expect(Turns::all($company)[0]->state)->toBe('done')
         ->and(WriteNote::$executed)->toBe([])
-        ->and(toolResultsSeen($model))->toEqual(Message::toolResults(new ToolResult('call_nul', ToolCalls::UNSAFE_INPUT, true)))
+        ->and(ReplyTurns::toolResults($model))->toEqual([new ToolResult('call_nul', ToolCalls::UNSAFE_INPUT, true)])
         // Bez útraty je i vynucená odpověď (#1070) mimo schéma.
         ->and(ModelCallRecords::all()->pluck('cost_microusd')->sort()->values()->all())->toBe([0, 0, 200])
         ->and($restored->inputRejected)->toBeTrue()
@@ -163,7 +153,7 @@ it('lookup s NUL se neprovede ani po obnově tahu před rozhodnutím brány', fu
 
     expect(LookupTool::$runs)->toBe([])
         ->and($model->prompts())->toHaveCount(3)
-        ->and(toolResultsSeen($model))->toEqual(Message::toolResults(new ToolResult('lookup_nul', ToolCalls::UNSAFE_INPUT, true)))
+        ->and(ReplyTurns::toolResults($model))->toEqual([new ToolResult('lookup_nul', ToolCalls::UNSAFE_INPUT, true)])
         ->and(Turns::all($company)[0]->state)->toBe('done');
 })->with([
     'první běh' => [false],

@@ -58,7 +58,7 @@ function holdCrashed(Appointments $scene, array $input, string $table, ?string $
     Turns::run($scene->company, $room);
     $output = RecordingDecision::output('call_hold');
 
-    expect(array_last($model->prompts()[1]->messages)->content[0]->content)->toStartWith($output->text);
+    expect(ReplyTurns::toolResult($model, 'call_hold')->content)->toStartWith($output->text);
 
     return $output;
 }

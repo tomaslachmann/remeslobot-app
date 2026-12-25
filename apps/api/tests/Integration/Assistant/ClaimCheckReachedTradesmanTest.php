@@ -339,7 +339,7 @@ it('kontrola: instrukce říká, co podklad dokládá a co nepodpírá', functio
 
     Turns::run($a, ReplyTurns::room($a));
 
-    expect(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain(
+    expect(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain(
         'Oporu potřebuje, co říká, že už se stalo (že to předal, že se zeptal, že podržel), a slib za řemeslníka (že se ozve, potvrdí, napíše, přijede).',
         'že mu to parťák předal a že se parťák nebo řemeslník ozve, bez určení kdy.',
         'Cenu, slevu, termín ani dostupnost nepodpírá.',

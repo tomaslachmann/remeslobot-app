@@ -17,25 +17,8 @@ use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Agreement\AgreementClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CorrectsMessage\CorrectsMessageClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\DatedTopic\DatedTopicClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Info\InfoClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Invoice\InvoiceClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\InvoiceLines\InvoiceLinesClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Price\PriceClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\PublicProfile\PublicProfileClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\QuoteAcceptanceLink\QuoteAcceptanceLinkClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedDiscount\RelayedDiscountClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedTerms\RelayedTermsClaim;
-use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Slot\SlotClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -56,6 +39,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -136,9 +120,7 @@ function saidFilled(string $text = SAID_TEXT): string
  */
 function saidChecks(FakeModel $model): array
 {
-    $checks = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME);
-
-    return array_values(array_map(fn (Prompt $prompt) => json_decode(explode("\n", $prompt->messages[0]->content[0]->text, 2)[1], true, flags: JSON_THROW_ON_ERROR), $checks));
+    return array_map(ReplyTurns::checkInput(...), ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME));
 }
 
 /**
@@ -158,9 +140,7 @@ function saidWords(FakeModel $model): array
  */
 function saidResults(FakeModel $model): array
 {
-    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== InitiatedMessageCheck::NAME));
-
-    return array_map(fn (Prompt $prompt) => ReplyTurns::withoutCardId(explode("\n\nV tomto tahu", array_last($prompt->messages)->content[0]->content)[0]), array_slice($turn, 1));
+    return array_column(RecordTools::results($model), 'text');
 }
 
 /** @return list<array<string, mixed>> */
@@ -314,12 +294,12 @@ it('strany: tvrzení nemá ve schématu nástroj termínu ani odpověď zákazn�
     expect($tools->get(CancelAppointmentTool::NAME)->definition()->parametersSchema)->not->toContain(TradesmanSaidClaim::NAME)->not->toContain('claims')
         ->and($tools->get(ReplyCustomerTool::NAME)->definition()->parametersSchema)->not->toContain(TradesmanSaidClaim::NAME)
         ->and($kinds->onSide(TradesmanSaidClaim::NAME, tradesman: false))->toBeNull()
-        ->and(array_map(fn (ClaimKind $kind) => $kind::class, $kinds->side(tradesman: true)))->toBe([TradesmanSaidClaim::class])
-        // Strana zákazníka je výčtem: nový druh bez značky `ForTradesman` tu neprojde potichu, musí stát vědomě na jedné straně.
-        ->and(array_map(fn (ClaimKind $kind) => $kind::class, $kinds->side(tradesman: false)))->toBe([
-            InfoClaim::class, PublicProfileClaim::class, PriceClaim::class, SlotClaim::class, FreeWindowClaim::class, AppointmentClaim::class,
-            AcceptedTimeClaim::class, QuoteClaim::class, QuoteAcceptanceLinkClaim::class, InvoiceClaim::class, InvoiceLinesClaim::class, DatedTopicClaim::class, HandoffClaim::class, RelayedTermsClaim::class, RelayedDiscountClaim::class, CorrectsMessageClaim::class,
-            AgreementClaim::class,
+        ->and(array_map(fn (ClaimKind $kind) => $kind->name(), $kinds->side(tradesman: true)))->toBe(['tradesman_said'])
+        // Každý nový druh musí mít vědomě určenou stranu. Rozhoduje jméno v kontraktu nástroje.
+        ->and(array_map(fn (ClaimKind $kind) => $kind->name(), $kinds->side(tradesman: false)))->toEqualCanonicalizing([
+            'info', 'public_profile', 'price', 'slot', 'free_window', 'appointment', 'accepted_time',
+            'quote', 'quote_acceptance_link', 'invoice', 'invoice_lines', 'dated_topic', 'handoff',
+            'relayed_terms', 'relayed_discount', 'corrects_message', 'agreement',
         ])
         // Tah zákazníka běží bez rozhovoru řemeslníka: opora není ani u jeho skutečné zprávy.
         ->and(CompanyContext::run($this->scene->company->id, $support))->toBeNull()

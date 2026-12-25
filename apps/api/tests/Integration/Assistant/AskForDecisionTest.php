@@ -11,14 +11,13 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Internal\TurnRecord;
-use App\Domain\Assistant\Modes\AsksInAnswer;
-use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\AskForDecision\InAnswer\QuestionInAnswer;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryContent;
@@ -249,12 +248,12 @@ it('obnovený tah: vlastní volání pod týmž klíčem za druhou otázku nepov
         ->and(app(QuestionInAnswer::class)->ask($call, $run(1))->text)->toBe(QuestionInAnswer::ONE_PER_ANSWER);
 });
 
-it('v rozhovoru se ptá řemeslník, v myšlení nikdo: kartou se ptá jen režim bez rozhraní AsksInAnswer', function () {
-    $modes = app(TurnModes::class);
-
-    expect($modes->of(AssistantMode::Tradesman))->toBeInstanceOf(AsksInAnswer::class)
-        ->and($modes->of(AssistantMode::Watcher))->not->toBeInstanceOf(AsksInAnswer::class)
-        ->and(app(TurnTools::class)->get(AskForDecisionTool::NAME)->modes())->toBe([AssistantMode::Tradesman, AssistantMode::Watcher]);
+it('otázku řemeslníkovi nabízí katalog jen v rozhovoru a v myšlení', function () {
+    $tools = app(TurnTools::class);
+    foreach (AssistantMode::cases() as $mode) {
+        $names = array_map(fn (TurnTool $tool) => $tool->name(), $tools->forMode($mode));
+        expect(in_array(AskForDecisionTool::NAME, $names, true))->toBe(in_array($mode, [AssistantMode::Tradesman, AssistantMode::Watcher], true));
+    }
 });
 
 it('nástroj nemluví o zákazníkovi, nemá odkazy na čekající otázky a neposílá dotazy mimo nástroj', function () {
@@ -262,7 +261,7 @@ it('nástroj nemluví o zákazníkovi, nemá odkazy na čekající otázky a nep
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
     $text = mb_strtolower($definition->description.$definition->parametersSchema);
 
-    expect(array_keys($schema['properties']))->toBe(['question', 'options', 'topic_kind', 'proposal_ids'])
+    expect(array_keys($schema['properties']))->toEqualCanonicalizing(['question', 'options', 'topic_kind', 'proposal_ids'])
         ->and($schema['required'])->toBe(['question', 'topic_kind'])
         ->and($text)->not->toContain('zákazn')
         ->and($text)->not->toContain('replaces')

@@ -33,7 +33,7 @@ final readonly class DeclineStep implements PortalStep
         if ($revision === null) {
             return null;
         }
-        // Verze agregátu se nehlídá jako u přijetí: koncept nad odeslanou verzí odmítnutí nebrání, vazbu drží ID verze.
+        // Verze agregátu se nehlídá, vazbu drží ID verze. Rozepsaná novější verze odmítnutí nebrání (přijetí ano).
         $result = $this->actions->run($actor, new DeclineQuote($revision->quote_id, $input->subject, $input->reason), $input->key);
 
         return AnsweredRevision::conflictAsChanged($result);

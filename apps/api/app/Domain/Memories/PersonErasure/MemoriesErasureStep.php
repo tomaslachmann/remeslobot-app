@@ -3,7 +3,6 @@
 namespace App\Domain\Memories\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Jobs\Job;
 use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Memory;
@@ -68,8 +67,7 @@ final readonly class MemoriesErasureStep implements ErasureStep, LocksBeforeEras
     {
         /** @var list<string> */
         return Memory::query()->where(fn (Builder $about) => $about->whereIn('person_id', $personIds)
-            ->orWhereIn('job_id', Job::query()->whereIn('customer_person_id', $personIds)->select('id'))
-            ->orWhere(fn (Builder $former) => JobTenures::writtenDuring($former, $this->tenures->formerOfPersons($personIds))))
+            ->orWhere(fn (Builder $jobs) => JobTenures::writtenDuring($jobs, $this->tenures->ofPersons($personIds))))
             ->orderByDesc('id')->pluck('id')->all();
     }
 }

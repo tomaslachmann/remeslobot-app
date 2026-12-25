@@ -124,6 +124,7 @@ final class InvocationInput
      * @param  array<string, list<string>>  $byInput
      * @param  array<string, list<string>>  $byResult
      * @param  list<string>  $result
+     * @param  literal-string|null  $source
      */
     public static function redact(ActionContext $context, string $type, array $byInput, array $byResult = [], array $result = [], bool $unlinked = false, InvocationPeriod $during = new InvocationPeriod, ?string $source = null): void
     {
@@ -143,11 +144,7 @@ final class InvocationInput
             $which[] = 'outcome = any(cast(? as text[])) and not jsonb_exists_any(result, cast(? as text[]))';
             array_push($ids, '{'.implode(',', self::rejected()).'}', '{'.implode(',', array_keys($byResult)).'}');
         }
-        [$within, $bounds] = $during->condition();
-        if ($source !== null) {
-            $within = "exists (select 1 from (select coalesce(cast(input#>>cast(? as text[]) as uuid), {$owner->invocationTable}.id) as id) as written where {$within})";
-            array_unshift($bounds, '{'.str_replace('.', ',', $source).'}');
-        }
+        [$within, $bounds] = $during->condition($source === null ? 'id' : "coalesce(cast(input#>>string_to_array('{$source}', '.') as uuid), id)");
         // Jen pole, která výsledek má: odmítnutý pokus je nemá a jeho výsledek se nemění. Prázdný výsledek je v databázi
         // pole `[]`, ne objekt, a sloučení by do něj přidalo prvek.
         $kept = "case when jsonb_typeof(result) = 'object' then result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb) else result end";

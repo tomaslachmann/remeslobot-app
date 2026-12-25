@@ -108,6 +108,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Slevu řečenou větou zapíše do nové verze nabídky `discount_quote` (#47) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Kartu k odeslání nabídky založí `send_quote` (#1531) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Kartu „Poslat znovu?“ k vystavenému dokladu založí `resend_document` (#1512) jen v režimu řemeslník; zákazník se ptá přes `ask_tradesman`.
+ * Export všech dat firmy spustí `export_company_data` a podklady pro účetní připraví `prepare_accountant_pack` (#1624) jen v režimu řemeslník; ven nic nejde.
  * Podklady pošle účetní `send_accountant_pack` (#1626) jen v režimu řemeslník; o kartě, nebo odeslání rozhoduje dohoda.
  * Kartu ke stažení odeslané nabídky založí `withdraw_quote` (#1541) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
@@ -167,6 +168,7 @@ const MODE_TOOLS = [
         'draft_quote',
         'edit_price_list_item',
         'end_rule',
+        'export_company_data',
         'forget_memory',
         'get_account_overview',
         'get_day_schedule',
@@ -188,6 +190,7 @@ const MODE_TOOLS = [
         'offer_appointment',
         'offer_assistant_pairs',
         'open_person_room',
+        'prepare_accountant_pack',
         'propose_account_deletion',
         'propose_account_name_forms',
         'propose_bank_account',

@@ -96,6 +96,8 @@ const TOOL_ARGUMENTS = [
     'edit_price_list_item' => ['name', 'price_basis', 'price_list_item_id', 'unit', 'unit_price', 'vat_code'],
     // Jen režim řemeslníka (#1616): ID platné dohody firmy tahu (RLS); místnost ani zákazníka neurčuje, karta jde do rozhovoru tahu.
     'end_rule' => ['rule_version_id'],
+    // Jen režim řemeslníka (#1624): všechna data firmy tahu, žádný člověk, místnost ani zákazník; ven nic nejde.
+    'export_company_data' => ['rebuild'],
     // Jen režim řemeslníka (#905): adresa ukazuje na paměť, kterou Bára před ním drží ve firmě tahu.
     'forget_memory' => ['address'],
     // Jen režim řemeslníka (#1631): účet firmy tahu, argument žádný.
@@ -148,6 +150,8 @@ const TOOL_ARGUMENTS = [
     'offer_assistant_pairs' => [],
     // Jen režim řemeslníka (#1992): člověka určí volání, místnost jeho zapsaný kontakt, ne model.
     'open_person_room' => ['name', 'person_id'],
+    // Jen režim řemeslníka (#1624): měsíc podkladů firmy tahu, žádný člověk, místnost ani zákazník; ven nic nejde.
+    'prepare_accountant_pack' => ['month', 'rebuild'],
     // Jen režim řemeslníka (#323): účet řemeslníka tahu, žádný člověk, místnost ani zákazník; karta jde do rozhovoru tahu.
     'propose_account_deletion' => ['with_export'],
     // Jen režim řemeslníka (#1651): krátké jméno, iniciála a pády jména řemeslníka; žádný člověk, místnost ani zákazník, karta jde do rozhovoru tahu.

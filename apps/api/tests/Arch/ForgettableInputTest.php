@@ -141,6 +141,8 @@ const TEXT_WITHOUT_PERSON = [
         'People\RecordIdentifierComplaint' => ['fingerprint'], 'PriceList\RecordPricePhoto' => ['sha256'],
         'Proposals\RaiseProposal' => ['idempotencyKey', 'agentVersion'],
         'Quotes\RecordQuoteRender' => ['sha256', 'templateVersion', 'rendererVersion'], 'Quotes\RecordQuoteRenderFailure' => ['exception'],
+        // ID termínu s novým začátkem, u přeskočeného stálá věta z kódu; jména zákazníků v nich nejsou (#1611).
+        'Proposals\RecordAppointmentMoves' => ['moved', 'skipped'],
         'Rooms\Outbound\QueueMessage' => ['idempotencyKey', 'approvedBy', 'linkRef'], 'Rooms\Outbound\RefuseOutbound' => ['replyTo'],
         'Rules\AgreeRule' => ['originRef', 'supersedes', 'ends'],
     ],

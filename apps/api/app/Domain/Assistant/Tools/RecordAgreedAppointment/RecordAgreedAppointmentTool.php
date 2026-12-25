@@ -12,6 +12,7 @@ use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Kinds\AppointmentKinds;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\JobPerson;
@@ -19,7 +20,6 @@ use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Jobs\Job;
 use App\Support\Tenancy\CompanyContext;
@@ -46,7 +46,7 @@ use Illuminate\Support\Str;
  * ({@see self::ASKING}).
  * Jen režim řemeslníka: řemeslník a zákazník nesdílejí nástroje (`ToolModeSidesTest`).
  */
-final readonly class RecordAgreedAppointmentTool implements TurnTool
+final readonly class RecordAgreedAppointmentTool implements ChangesAppointments
 {
     public const string NAME = 'record_agreed_appointment';
 

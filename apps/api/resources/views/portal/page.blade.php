@@ -122,6 +122,20 @@
                 @endif
             </section>
         @endforeach
+        {{-- Dokumenty, které zákazníkovi odnesla zpráva (#2288): název a PDF odeslané verze, stejným dotazem jako u dokladu. --}}
+        @if ($page->papers !== [])
+            <section>
+                <h2>{{ __('portal.papers.title') }}</h2>
+                @foreach ($page->papers as $paper)
+                    <h3>{{ $paper->title }}</h3>
+                    @if ($paper->pdfReady)
+                        <p><a href="?pdf={{ $paper->versionId }}" download>{{ __('portal.document.pdf') }}</a></p>
+                    @else
+                        <p>{{ __('portal.document.pdf_pending') }}</p>
+                    @endif
+                @endforeach
+            </section>
+        @endif
         <p>{{ $page->assistantSignature }}</p>
     </main>
     <footer>Remeslobot</footer>

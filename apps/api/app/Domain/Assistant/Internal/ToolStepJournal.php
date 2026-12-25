@@ -35,11 +35,12 @@ final readonly class ToolStepJournal
     /**
      * @param  Recall|null  $recalled  co se Báře u výsledku vybavilo, jen odkazy ({@see TouchedMemories})
      * @param  string|null  $resultHash  otisk výsledku volání, které se provedlo ({@see Fingerprint::result()}); odmítnuté ho nemá
+     * @param  list<string>  $recordIds  záznamy, kterých se výsledek týká (`SnapshotVersions::about()`), pro stopu kroku
      */
-    public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null, ?string $resultHash = null): void
+    public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null, ?string $resultHash = null, array $recordIds = []): void
     {
         $presented = array_values(array_filter([$outcome->waitingCardId, ...$outcome->presentedCardIds]));
-        $touched = $this->references->of($turn, $call, $outcome);
+        $touched = $this->references->of($call, $outcome, $recordIds);
         $this->journal->append($turn, TurnStepKind::ToolResult, [
             ...$this->call($replySeq, $index, $call),
             'action_invocation_id' => $outcome->actionInvocationId,

@@ -35,7 +35,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $result
  * @property bool $is_error
  * @property string $replay
- * @property array<string, int>|null $about čeho se výsledek týká: id agregátu → seq jeho poslední události při zápisu ({@see SnapshotVersions})
+ * @property array{boundary: string, ids: non-empty-list<string>, actions: list<string>}|null $about čeho se výsledek týká: hranice čtení, ID záznamů a ID akcí volání ({@see SnapshotVersions::about()}); `null` = ničeho
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $retain_until
  */

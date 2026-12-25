@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Outgoing\CustomerReply;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
 use App\Domain\Assistant\Outgoing\Malformed;
@@ -58,13 +59,13 @@ final readonly class CustomerReplyChannel implements OutgoingChannel
         return OutgoingText::rewrite(ReplyCustomerTool::UNSENT);
     }
 
-    public function checks(AssistantTurn $turn, Draft $draft): bool
+    public function checks(RestoredTurn $restored, Draft $draft): bool
     {
         return true;
     }
 
     /** Podklady připravila cesta textu zákazníkovi (`CheckedText`). */
-    public function evidence(AssistantTurn $turn, Draft $draft): array
+    public function evidence(RestoredTurn $restored, Draft $draft): array
     {
         return $draft->basis;
     }

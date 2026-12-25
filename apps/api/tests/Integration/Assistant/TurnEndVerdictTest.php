@@ -5,6 +5,7 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
@@ -100,12 +101,12 @@ function turnEndChannel(int $returned): OutgoingChannel
             return 'Přehráno.';
         }
 
-        public function checks(AssistantTurn $turn, Draft $draft): bool
+        public function checks(RestoredTurn $restored, Draft $draft): bool
         {
             return true;
         }
 
-        public function evidence(AssistantTurn $turn, Draft $draft): array
+        public function evidence(RestoredTurn $restored, Draft $draft): array
         {
             return ['text' => $draft->text];
         }

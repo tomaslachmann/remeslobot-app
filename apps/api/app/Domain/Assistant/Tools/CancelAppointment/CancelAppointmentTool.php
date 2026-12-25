@@ -15,6 +15,7 @@ use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CancelMistakenAppointment\CancelMistakenAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
+use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
@@ -62,7 +63,7 @@ use App\Support\Time\SpokenTime;
  *
  * Věta nad kartou říká jen komu a který termín; znění zprávy a čas rušeného termínu ukáže karta (#1600, #1978).
  */
-final readonly class CancelAppointmentTool implements OwnAttemptLimit
+final readonly class CancelAppointmentTool implements ChangesAppointments, OwnAttemptLimit
 {
     public const string NAME = 'cancel_appointment';
 

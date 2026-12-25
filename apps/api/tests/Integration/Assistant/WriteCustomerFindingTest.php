@@ -309,7 +309,7 @@ it('vlastní zpráva není podklad kontroly odpovědi řemeslníkovi: kontrola m
         Reply::withText('Nejsem si jistá cenou 5 000 Kč, mám to poslat?'),
     ]);
     $turn = CompanyContext::run($this->scene->company->id, fn () => TurnRecord::query()->sole()->turn());
-    $evidence = app(TradesmanAnswerChannel::class)->evidence($turn, new Draft('x', 'x'));
+    $evidence = app(TradesmanAnswerChannel::class)->evidence(app(TurnRestore::class)->turn($turn), new Draft('x', 'x'));
 
     expect(app(TurnRestore::class)->succeededCalls($turn, WriteCustomerTool::NAME))->toHaveCount(2)
         ->and(array_column($evidence['results'], 'tool'))->toBe([SearchRecordsTool::NAME])
@@ -479,7 +479,7 @@ it('příjemce, který píše za zákazníky firmy: kontrola dostane jména vše
     $his = $recipient(TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, ať pošle fotky.', [wcfWrite($this->scene, input: ['text' => 'Pane Dvořáku, pošlete nám prosím fotky.']), Reply::withText('Hotovo.')]));
 
     expect($hers['name'])->toBe('Eva Dvořáková')
-        ->and(array_column(app(OwnMessages::class)->of($hersTurn), 'to'))->toBe(['Eva Dvořáková'])
+        ->and(array_column(app(OwnMessages::class)->of(app(TurnRestore::class)->turn($hersTurn)), 'to'))->toBe(['Eva Dvořáková'])
         ->and($hers[TradesmanSaid::WRITES_FOR])->toBe($customers)->toHaveCount(2)
         ->and($his['name'])->toBe('Karel Dvořák')
         ->and($his)->not->toHaveKey(TradesmanSaid::WRITES_FOR)

@@ -22,7 +22,8 @@ final readonly class ApprovedMessages
     public const int MAX_LENGTH = 300;
 
     /**
-     * Nejnovější odchozí zpráva každého návrhu z `$proposalIds`.
+     * Odchozí zpráva každého návrhu z `$proposalIds`, u víc pokusů do téže místnosti nejnovější. Návrh se zprávami víc
+     * zákazníkům (přesun víc termínů jednou kartou, #1611) ve výsledku chybí: stav jedné by se četl jako stav všech.
      *
      * @param  list<string>  $proposalIds  malými písmeny, jak je vrací databáze
      * @return array<string, array{channel: string, text: string, truncated: bool, status: string|null, why_not_sent: string|null}> podle ID návrhu; návrh bez zprávy chybí
@@ -33,12 +34,14 @@ final readonly class ApprovedMessages
             return [];
         }
         $messages = [];
+        $rooms = [];
         $query = RoomMessage::query()->whereIn('proposal_id', $proposalIds)->where('direction', MessageDirection::Outbound->value)->orderBy('created_at')->orderBy('id');
         foreach ($query->get() as $message) {
             $messages[(string) $message->proposal_id] = [...self::brief($message), 'status' => $message->status?->value, 'why_not_sent' => StopFacts::why($message->status_reason)];
+            $rooms[(string) $message->proposal_id][$message->room_id] = true;
         }
 
-        return $messages;
+        return array_filter($messages, fn (string $id): bool => count($rooms[$id]) === 1, ARRAY_FILTER_USE_KEY);
     }
 
     /**

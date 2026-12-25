@@ -7,7 +7,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Reads\MeasuredReads;
-use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
 use App\Domain\Assistant\Outgoing\Malformed;
@@ -48,7 +48,6 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
 
     public function __construct(
         private RecordKinds $kinds,
-        private TurnJournal $journal,
         private AssistantPersonas $personas,
         private DrawerSearchFollowUp $followUp,
         private MeasuredReads $measuredReads,
@@ -96,9 +95,9 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
      * přečetl záznam s penězi, {@see MeasuredReads}, #850), nebo hledání navazuje na dřívější odpověď ve vlákně ({@see DrawerSearchFollowUp}). První hledání bez peněz
      * jde bez kontroly.
      */
-    public function checks(AssistantTurn $turn, Draft $draft): bool
+    public function checks(RestoredTurn $restored, Draft $draft): bool
     {
-        return $draft->basis['measured'] || $draft->basis['totals'] !== [] || $this->journal->steps($turn)->succeeded(GetTotalTool::NAME) || $this->measuredReads->in($turn) || $this->followUp->of($turn);
+        return $draft->basis['measured'] || $draft->basis['totals'] !== [] || $restored->steps()->succeeded(GetTotalTool::NAME) || $this->measuredReads->in($restored) || $this->followUp->of($restored);
     }
 
     /**
@@ -106,13 +105,13 @@ final readonly class SearchAnswerChannel implements OutgoingChannel
      * říct. Kontrola dostane záznam tak, jak ho četla Bára ({@see RecordKinds::readForModel()}), za toho, kdo se ptá.
      * Navazující hledání ({@see DrawerSearchFollowUp}) má navíc `follow_up`; historie ani paměť v podkladech nejsou.
      */
-    public function evidence(AssistantTurn $turn, Draft $draft): array
+    public function evidence(RestoredTurn $restored, Draft $draft): array
     {
         /** @var Actor $actor */
         $actor = $draft->basis['actor'];
-        $followUp = $this->followUp->of($turn);
+        $followUp = $this->followUp->of($restored);
 
-        return CompanyContext::run($turn->companyId, fn (): array => [
+        return CompanyContext::run($restored->turn->companyId, fn (): array => [
             'sentence' => $draft->written,
             'today' => TurnClock::now()->format('Y-m-d'),
             'totals' => $draft->basis['totals'],

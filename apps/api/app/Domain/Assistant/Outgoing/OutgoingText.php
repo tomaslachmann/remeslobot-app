@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -42,7 +43,7 @@ final readonly class OutgoingText
     /** Důvod za větou o vyčerpaných pokusech k {@see self::UNFILLED}. */
     public const string UNFILLED_REASON = '%1$s: v textu zůstalo nevyplněné místo %2$s.';
 
-    public function __construct(private ClaimCheck $check, private TurnJournal $journal) {}
+    public function __construct(private ClaimCheck $check, private TurnJournal $journal, private TurnRestore $restore) {}
 
     /**
      * Verdikt nad návrhem volání `$at`, nebo textu na konci tahu `$at` (#1717: odpověď v rozhovoru není volání nástroje,
@@ -110,10 +111,11 @@ final readonly class OutgoingText
             // Bez návrhu: text nad stropem brány má zástupná místa nedoplněná a do zálohy kanálu nesmí.
             return $this->failed($channel, $turn, AttemptFailure::Finding, new Malformed(self::rewrite($channel->unsent()), "{$channel->unsent()}."));
         }
-        if (! $channel->checks($turn, $draft)) {
+        $restored = $this->restore->turn($turn);
+        if (! $channel->checks($restored, $draft)) {
             return Verdict::pass($draft);
         }
-        $verdict = $this->check->verdict($turn->companyId, $channel->checkKind(), $channel->evidence($turn, $draft), $channel instanceof AsksCheck ? $channel->questions() : []);
+        $verdict = $this->check->verdict($turn->companyId, $channel->checkKind(), $channel->evidence($restored, $draft), $channel instanceof AsksCheck ? $channel->questions() : []);
 
         return $verdict->findings === []
             ? Verdict::pass($draft, $verdict->answers)

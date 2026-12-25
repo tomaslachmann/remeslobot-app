@@ -2,20 +2,20 @@
 
 namespace App\Domain\Assistant\ToolMemory;
 
+use App\Domain\Actions\InvocationTrail;
 use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Drawer\Records\WritesOnOtherAggregate;
 use App\Domain\Events\ChangesLinkedRecord;
+use App\Domain\Events\EventLog;
 use App\Domain\Events\EventType;
 use App\Domain\Events\EventTypes;
 use App\Domain\Events\LeavesRecordUnchanged;
-use App\Domain\Events\LinksAggregates;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use stdClass;
 
 /**
  * Platnost snímku v paměti nástrojů (#1717, varianta B; zakladatel 18. 12. 2026: „Hned po opravách A“): výsledek nástroje
@@ -26,37 +26,64 @@ use stdClass;
  * karta, o které mluví ({@see ToolOutcome::$waitingCardId}, u odmítnutí nad kartou {@see ToolOutcome::$presentedCardIds}), a agregáty, které zapsala jeho akce
  * ({@see ToolOutcome::$actionInvocationId}, příčina událostí; tak i karta, kterou volání založilo).
  *
- * Verze záznamu je pořadí poslední události v logu (`domain_events.seq`), která jeho stav mění: událost jeho vlastního
- * agregátu, nebo událost jiného agregátu, jejíž typ říká, že mění i tenhle záznam ({@see ChangesLinkedRecord}: platba,
- * storno a dobropis u faktury, oprava u paměti, koncept dokladu u zakázky). Události, jejichž typ stav záznamu nemění
- * ({@see LeavesRecordUnchanged}: PDF, otevření v portálu, připomínka karty), se nepočítají. Záznam, jehož události patří
- * jinému agregátu (dohoda a její verze, {@see WritesOnOtherAggregate}), se hlídá podle toho agregátu, ať ho nástroj
- * přečetl jakkoli.
+ * Verze snímku není pořadí v logu (`seq` se commituje mimo pořadí), ale hranice čtení (#2373, důkaz
+ * v `docs/architektura/assistant-core.md`, „Jak se pozná změna“): před během nástroje se zachytí hranice transakcí
+ * ({@see open()}) a s výsledkem se uloží hranice, ID záznamů a ID všech akcí, které volání provedlo ({@see about()}).
+ * Snímek je změněný, když v logu existuje událost s transakcí od hranice výš, kterou neprovedlo volání samo a která stav
+ * některého z těch záznamů mění ({@see changed()}): událost jeho vlastního agregátu, nebo událost jiného agregátu,
+ * jejíž typ říká, že mění i tenhle záznam ({@see ChangesLinkedRecord}: platba, storno a dobropis u faktury, oprava
+ * u paměti, koncept dokladu u zakázky). Události, jejichž typ stav záznamu nemění ({@see LeavesRecordUnchanged}: PDF,
+ * otevření v portálu, připomínka karty), se nepočítají. Záznam, jehož události patří jinému agregátu (dohoda a její verze,
+ * {@see WritesOnOtherAggregate}), se hlídá podle toho agregátu, ať ho nástroj přečetl jakkoli.
  *
  * Co se nehlídá: navázaný záznam bez značky na typu události a bez adresy ve výsledku (vazba přes `job_id` naplošno
  * dávala falešné značky), záznam, který po čtení teprve přibyl, a zápis, který na agregátu událost nezapíše.
  *
- * Čte ve firmě z `CompanyContext::run()` volajícího (RLS logu), při složení bloku paměti i při zápisu každého výsledku,
- * který nese adresu, kartu nebo zapsaný agregát ({@see ToolMemory::record()}).
+ * Při zápisu výsledku se log nečte, jen u akce jedním dotazem (které agregáty zapsala); verze se počítá až při čtení
+ * (blok paměti, opora částek), jedním dotazem za všechny záznamy. Čte ve firmě z `CompanyContext::run()` volajícího (RLS logu).
+ *
+ * @phpstan-type Snapshot array{boundary: string, ids: non-empty-list<string>, actions: list<string>}
  */
-final class SnapshotVersions
+final readonly class SnapshotVersions
 {
+    /** Hranice volání s uloženým výsledkem (obnovené, přehraná akce): každá cizí událost jeho záznamů je novější. */
+    private const string NO_BOUNDARY = '0';
+
+    public function __construct(private EventLog $events, private InvocationTrail $trail) {}
+
     /**
-     * Čeho se výsledek `$outcome` týká a v jaké verzi: `{id agregátu: seq poslední události}`, agregát bez události má 0.
-     * Výsledek bez agregátu vrátí prázdné pole, takový snímek se pak přehrává jako dřív.
+     * Před během nástroje, dřív než cokoli přečte: hranice čtení a značka akcí procesu. Volání, které obnovený tah
+     * provádí podruhé (`$resumed`), hranici nedostane: jeho výsledek může nést stav z prvního provedení, starší než
+     * hranice zachycená teď, a nová hranice by ho vydávala za čerstvý.
      *
-     * @return array<string, int>
+     * @return array{boundary: string, mark: int, replays: int}
      */
-    public static function of(ToolOutcome $outcome): array
+    public function open(bool $resumed): array
+    {
+        return ['boundary' => $resumed ? self::NO_BOUNDARY : $this->events->boundary(), 'mark' => $this->trail->mark(), 'replays' => $this->trail->replays()];
+    }
+
+    /**
+     * Čeho se výsledek `$outcome` volání otevřeného jako `$opened` týká: hranice, ID záznamů a ID akcí, které volání
+     * provedlo. Výsledek bez záznamu vrátí `null`, takový snímek se nikdy nezastará a oporou z dřívějšího tahu není.
+     * Volání, kterému některá akce vrátila uložený výsledek (klíč ze zprávy, druhé volání z téže zprávy), hranici
+     * nedostane stejně jako obnovené: uložený výsledek je starší než každá hranice zachycená teď.
+     *
+     * @param  array{boundary: string, mark: int, replays: int}  $opened
+     * @return Snapshot|null
+     */
+    public function about(array $opened, ToolOutcome $outcome): ?array
     {
         $ids = [...array_map(fn (RecordAddress $address): string => self::aggregate($address)->id, [...$outcome->touched, ...$outcome->watched]), $outcome->waitingCardId, ...$outcome->presentedCardIds];
         if ($outcome->actionInvocationId !== null) {
             $ids = [...$ids, ...DB::table('domain_events')->where('causation_id', $outcome->actionInvocationId)->distinct()->pluck('aggregate_id')->all()];
         }
-        $ids = array_values(array_unique(array_filter($ids, fn (mixed $id): bool => is_string($id))));
-        $latest = self::latest($ids);
+        $ids = array_values(array_unique(array_filter($ids, fn (mixed $id): bool => is_string($id) && Str::isUuid($id))));
+        $actions = array_values(array_unique(array_filter([...$this->trail->since($opened['mark']), $outcome->actionInvocationId])));
 
-        return array_combine($ids, array_map(fn (string $id): int => $latest[$id] ?? 0, $ids));
+        $boundary = $this->trail->replays() > $opened['replays'] ? self::NO_BOUNDARY : $opened['boundary'];
+
+        return $ids === [] ? null : ['boundary' => $boundary, 'ids' => $ids, 'actions' => $actions];
     }
 
     /**
@@ -73,92 +100,70 @@ final class SnapshotVersions
     }
 
     /**
-     * Záznamy paměti `$records`, jejichž některý agregát má od zápisu novější událost: `{id záznamu paměti: true}`.
-     * Záznam bez `about` se nikdy nezastará.
+     * Záznamy paměti `$records`, jejichž snímek se změnil: `{id záznamu paměti: true}`. Záznam bez verze se nikdy
+     * nezastará. Jeden dotaz za všechny záznamy: větev pro vlastní agregát (index `(company_id, aggregate_id, seq)`)
+     * a větev na každé pole payloadu, kterým typ události jmenuje navázaný záznam ({@see ChangesLinkedRecord}; platby
+     * a storna podle dokladu čte částečný index `domain_events_payment_document`). Hranice vyšší než transakce, které
+     * databáze zná (obnova ze zálohy), znamená změněný.
+     * TODO(#2386): `job_id`, `original_document_id` a `supersedes_id` index nad výrazem nemají a čtou události firmy daného typu.
      *
      * @param  list<ToolRecord>  $records
      * @return array<string, true>
      */
-    public static function changed(array $records): array
+    public function changed(array $records): array
     {
-        $about = array_map(fn (ToolRecord $record): array => $record->about ?? [], $records);
-        $latest = self::latest(array_values(array_unique(array_merge(...array_map(array_keys(...), $about)))));
-        $changed = [];
-        foreach ($records as $i => $record) {
-            foreach ($about[$i] as $id => $seq) {
-                if (($latest[$id] ?? 0) > $seq) {
-                    $changed[$record->id] = true;
-                }
+        $watched = [];
+        foreach ($records as $record) {
+            $about = $record->about;
+            foreach ($about === null ? [] : $about['ids'] as $id) {
+                $watched[] = ['rid' => $record->id, 'boundary' => $about['boundary'] ?? self::NO_BOUNDARY, 'actions' => $about['actions'] ?? [], 'id' => $id];
             }
         }
-
-        return $changed;
-    }
-
-    /**
-     * Pořadí poslední události, která mění některý ze záznamů `$ids`, u záznamů, které v logu nějakou mají: událost jeho
-     * vlastního agregátu mimo typy {@see LeavesRecordUnchanged} (jeden dotaz nad indexem `(company_id, aggregate_id, seq)`)
-     * a událost, která ho mění jako navázaný záznam ({@see linked()}).
-     *
-     * @param  list<string>  $ids
-     * @return array<string, int>
-     */
-    private static function latest(array $ids): array
-    {
-        if ($ids === []) {
+        if ($watched === []) {
             return [];
         }
-        $unchanged = array_values(array_map(fn (EventType $type): string => $type->name(), array_filter(app(EventTypes::class)->all(), fn (EventType $type): bool => $type instanceof LeavesRecordUnchanged)));
-        $rows = DB::table('domain_events')->where('company_id', CompanyContext::active())->whereIn('aggregate_id', $ids)->whereNotIn('type', $unchanged)
-            ->groupBy('aggregate_id')->selectRaw('aggregate_id, max(seq) as seq')->get();
-
-        $latest = [];
-        foreach ([...$rows->all(), ...self::linked($ids)] as $row) {
-            if (is_string($row->aggregate_id) && is_numeric($row->seq)) {
-                $latest[$row->aggregate_id] = max($latest[$row->aggregate_id] ?? 0, (int) $row->seq);
-            }
+        $company = CompanyContext::active();
+        $foreign = 'e.tx_id >= w.boundary::xid8 and not coalesce(jsonb_exists(w.actions, e.causation_id::text), false)';
+        $unchanged = array_map(fn (EventType $type): string => $type->name(), array_filter(app(EventTypes::class)->all(), fn (EventType $type): bool => $type instanceof LeavesRecordUnchanged));
+        $branches = [
+            'select w.rid from watched w where w.boundary::xid8 > pg_snapshot_xmax(pg_current_snapshot())',
+            "select w.rid from watched w join domain_events e on e.company_id = ? and e.aggregate_id = w.id::uuid where e.type <> all(?::text[]) and {$foreign}",
+        ];
+        $bindings = [json_encode($watched, JSON_THROW_ON_ERROR), $company, self::names($unchanged)];
+        foreach (self::linked() as $field => $names) {
+            $branches[] = "select w.rid from watched w join domain_events e on e.company_id = ? and e.type = any(?::text[]) and e.payload->>'{$field}' = w.id where {$foreign}";
+            array_push($bindings, $company, self::names($names));
         }
+        $rows = DB::select('with watched as materialized (select * from jsonb_to_recordset(?::jsonb) as w(rid text, boundary text, actions jsonb, id text)) '.implode(' union ', $branches), $bindings);
 
-        return $latest;
+        return array_fill_keys(array_filter(array_column($rows, 'rid'), is_string(...)), true);
     }
 
     /**
-     * Poslední události, které mění některý ze záznamů `$ids` jako navázaný záznam: typ {@see ChangesLinkedRecord} říká,
-     * které pole payloadu jeho ID nese. Jeden dotaz na pole. Pole, které typ zapisuje i jako typovanou vazbu
-     * ({@see LinksAggregates}, `job_id`), se čte ze sloupce s indexem `(company_id, job_id, seq)`; platby a storna podle
-     * dokladu čte částečný index `domain_events_payment_document`.
-     * TODO(#1717): `original_document_id` a `supersedes_id` index nad výrazem nemají a čtou události firmy daného typu.
+     * Typy událostí, které mění navázaný záznam, podle pole payloadu, které jeho ID nese: `{pole: [typy]}`. Pole říká
+     * typ sám ({@see ChangesLinkedRecord::linkedRecords()}) a čte se z payloadu, kam ho log vždy zapisuje.
      *
-     * @param  list<string>  $ids
-     * @return list<stdClass> řádky `aggregate_id` (ID navázaného záznamu) a `seq`
+     * @return array<string, list<string>>
      */
-    private static function linked(array $ids): array
+    private static function linked(): array
     {
         $types = [];
         foreach (app(EventTypes::class)->all() as $type) {
             foreach ($type instanceof ChangesLinkedRecord ? $type->linkedRecords() : [] as $field) {
-                $types[self::column($type, $field)][] = $type->name();
+                $types[$field][] = $type->name();
             }
         }
-        $rows = [];
-        foreach ($types as $linked => $names) {
-            $rows = [...$rows, ...DB::table('domain_events')->where('company_id', CompanyContext::active())->whereIn('type', $names)->whereIn($linked, $ids)
-                ->groupBy($linked)->select($linked.' as aggregate_id')->selectRaw('max(seq) as seq')->get()->all()];
-        }
 
-        return $rows;
+        return $types;
     }
 
     /**
-     * Kde log nese pole payloadu `$field` typu `$type`: typovaný sloupec vazby stejného jména, když ho typ plní z payloadu
-     * ({@see LinksAggregates::links()} ho pro payload se zkušební hodnotou ve všech polích vrátí s ní, ne s ID agregátu),
-     * jinak pole payloadu.
+     * Jména typů událostí jako pole textů pro Postgres.
+     *
+     * @param  array<array-key, string>  $names
      */
-    private static function column(EventType $type, string $field): string
+    private static function names(array $names): string
     {
-        $probe = (string) Str::uuid7();
-        $links = $type instanceof LinksAggregates ? $type->links((string) Str::uuid7(), array_fill_keys(array_keys($type->payload()), $probe)) : [];
-
-        return ($links[$field] ?? null) === $probe ? $field : 'payload->'.$field;
+        return '{'.implode(',', $names).'}';
     }
 }

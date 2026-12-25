@@ -38,9 +38,6 @@ final readonly class CardConcern
     public static function of(Proposal $proposal, array $answer): ?self
     {
         [$command, $call] = self::settled($proposal, $answer);
-        if ($call?->askedDespiteAgreement === true) {
-            return null;
-        }
         if ($command instanceof OffersAutonomy && $call !== null) {
             $offered = $command->offeredAutonomy($call->input);
 
@@ -65,7 +62,7 @@ final readonly class CardConcern
 
     /**
      * Akce, které by karta po odpovědi `$answer` provedla a o kterých rozhoduje dohoda; `[]`, když po ní karta žádný
-     * příkaz hlásící se k dohodě ({@see GrantedByAgreement}) neprovede.
+     * příkaz hlásící se k dohodě ({@see GrantedByAgreement}) neprovede, nebo se na ni Bára ptá i s dohodou.
      *
      * @param  array<string, mixed>  $answer  přijatá odpověď ve tvaru, jak by se uložila
      * @return list<Action>
@@ -101,7 +98,8 @@ final readonly class CardConcern
     }
 
     /**
-     * Příkaz, který by karta po odpovědi provedla, a jeho volání.
+     * Příkaz, který by karta po odpovědi provedla, a jeho volání; nic u karty, na kterou se Bára ptá i s dohodou
+     * ({@see CommandCall::$askedDespiteAgreement}): dohoda ji nevyřídí, nenabídne se na ní ani se z ní nedokládá.
      *
      * @param  array<string, mixed>  $answer
      * @return array{DeferredCommand|null, CommandCall|null}
@@ -114,6 +112,6 @@ final readonly class CardConcern
         $probe->answer = $answer;
         $call = app(ProposalTypes::class)->get($proposal->type)->settle($probe)->command;
 
-        return [$call === null ? null : app(DeferredCommands::class)->find($call->name), $call];
+        return $call === null || $call->askedDespiteAgreement ? [null, null] : [app(DeferredCommands::class)->find($call->name), $call];
     }
 }

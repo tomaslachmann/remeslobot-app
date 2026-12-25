@@ -7,8 +7,8 @@ use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Reads\MeasuredReads;
 use App\Domain\Assistant\Context\TurnContext;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\ReturnedAnswer;
-use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
@@ -63,7 +63,6 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     public function __construct(
         private TotalsCheck $totals,
         private AssistantPersonas $personas,
-        private TurnRestore $restore,
         private CheckFacts $facts,
         private TradesmanWords $words,
         private MeasuredReads $measuredReads,
@@ -106,11 +105,11 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
         return new Malformed(sprintf(self::REBUKE, $listed), namedOnly: true);
     }
 
-    public function checks(AssistantTurn $turn, Draft $draft): bool
+    public function checks(RestoredTurn $restored, Draft $draft): bool
     {
-        $prompt = $this->restore->prompt($turn);
+        $prompt = $restored->prompt();
 
-        return $this->totals->summed($turn) || $prompt === null || ToolMemoryBlock::in($prompt) || $this->measuredReads->in($turn);
+        return $this->totals->summedIn($restored->steps()) || $prompt === null || ToolMemoryBlock::in($prompt) || $this->measuredReads->in($restored);
     }
 
     /**
@@ -120,17 +119,18 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
      * (`standing_memory`, prázdná bez ní). Zprávy zákazníkům, které Bára v tahu sama napsala, jsou zvlášť jako fakt, ne
      * jako podklad ({@see OwnMessages}; bez nich klíč chybí).
      */
-    public function evidence(AssistantTurn $turn, Draft $draft): array
+    public function evidence(RestoredTurn $restored, Draft $draft): array
     {
+        $turn = $restored->turn;
         $inputs = $draft->basis[self::INPUTS] ?? null;
-        $prompt = $this->restore->prompt($turn);
+        $prompt = $restored->prompt();
         $earlier = $prompt === null ? [] : $this->facts->earlierResults($turn, $prompt);
-        $own = $this->ownMessages->of($turn);
+        $own = $this->ownMessages->of($restored);
 
         return [
             'text' => $draft->text,
             'today' => CompanyContext::run($turn->companyId, fn (): string => TurnClock::now()->format('Y-m-d')),
-            'results' => $this->facts->results($turn),
+            'results' => $this->facts->results($restored),
             ...($earlier === [] ? [] : [self::EARLIER => $earlier]),
             ...($inputs instanceof TurnInputs ? $this->words->of($turn, $inputs) : ['tradesman_said' => [], 'tradesman_earlier' => []]),
             'standing_memory' => $prompt === null ? '' : TurnContext::standingMemoryOf($prompt),

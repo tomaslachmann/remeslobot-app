@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Modes\Tradesman\Totals;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnSteps;
 use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
 use App\Domain\Assistant\Tools\SumsMoney;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -35,8 +36,11 @@ final readonly class TotalsCheck
     /** Sečetl tah peníze? Pak odpověď nejde řemeslníkovi bez kontroly a přemýšlení vůbec. */
     public function summed(AssistantTurn $turn): bool
     {
-        $steps = $this->journal->steps($turn);
+        return $this->summedIn($this->journal->steps($turn));
+    }
 
+    public function summedIn(TurnSteps $steps): bool
+    {
         return array_any($this->tools(), fn (string $tool): bool => $steps->succeeded($tool));
     }
 }

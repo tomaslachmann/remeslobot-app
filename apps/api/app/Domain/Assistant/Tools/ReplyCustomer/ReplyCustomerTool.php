@@ -180,13 +180,14 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
 
     /**
      * Tatáž karta pro odpověď z volání `$call`, která prošla a zařadila se, ale převzetí ji zastavilo, protože řemeslník
-     * mezitím zapnul „mluvím jen já“ (#1175). Nese text `$text`, který zákazník měl dostat, a tvrzení volání: schválení je
-     * ověří znovu (#630).
+     * mezitím zapnul „mluvím jen já“ (#1175). Nese text `$text`, který zákazník měl dostat, a tvrzení `$claims` uložená u ní:
+     * schválení je ověří znovu (#630).
+     *
+     * @param  list<array<string, mixed>>  $claims
      */
-    public function cardFor(AssistantTurn $turn, ToolCall $call, string $text): Deferral
+    public function cardFor(AssistantTurn $turn, ToolCall $call, string $text, array $claims): Deferral
     {
         $draft = $call->input['text'] ?? null;
-        $claims = ReplyClaims::internalClaims($call, $this->kinds);
 
         return $this->card($turn, ['text' => $text, 'draft' => is_string($draft) ? $draft : '', 'claims' => $claims], $call);
     }

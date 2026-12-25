@@ -4,6 +4,7 @@ namespace App\Domain\Drawer\Searches\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\LockedAggregate;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
@@ -26,13 +27,14 @@ use App\Domain\Drawer\Searches\DrawerSearchState;
  *
  * Věta, text stavu i řádky záznamů můžou jmenovat lidi a jako vstup příkazu jsou i v
  * `action_invocations.input`, bez vazby na člověka (ADR 0040).
- * Výmaz člověka smaže hledání celé firmy i s odpověďmi (krok `assistant_derived_texts`, #298).
- * TODO(#296): výmaz rediguje i vstupy téhle akce.
+ * Výmaz člověka smaže hledání celé firmy i s odpověďmi a vyprázdní vstupy téhle akce (krok
+ * `assistant_derived_texts`, #298, #1570). Odpověď, která přijde až po smazání hledání, hledání nenajde a její
+ * záznam příkazu zmizí s transakcí `UserContext`, ve které akce běží.
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do šuplíku řemeslníka nesahá
  * nikdy (`CustomerNever`).
  */
-final readonly class AdvanceDrawerSearch implements Action, CustomerNever, Free
+final readonly class AdvanceDrawerSearch implements Action, CustomerNever, ForgettableInput, Free
 {
     /** Věta, když to Bára nedohledala (rozhodnutí manažera k #896: jedna pro všechny důvody), v jejím rodě. */
     private const array NOT_FOUND = ['Teď jsem to nedohledala,', 'Teď jsem to nedohledal,'];

@@ -3,9 +3,12 @@
 namespace App\Domain\Conversation\Kinds\Erased;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\InvocationInput;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\References\TurnReferences;
 use App\Domain\Company\Membership;
+use App\Domain\Conversation\Actions\AppendEntry;
+use App\Domain\Conversation\Actions\AttachEntryThinking;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention;
@@ -37,7 +40,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Krok výmazu člověka pro rozhovor řemeslníka s Bárou (#1569, ADR 0040; zakladatel 24. 12. 2026: „Ano, smazat“): z rozhovoru
  * každého člena firmy zmizí záznamy tahů, ve kterých Bára s vymazaným pracovala, i se soubory, které v nich řemeslník
- * poslal. Na místě záznamu zůstane řádek {@see ErasedKind} bez obsahu a bez odkazu na kartu a krok.
+ * poslal. Na místě záznamu zůstane řádek {@see ErasedKind} bez obsahu a bez odkazu na kartu a krok. Obsah smazaných záznamů
+ * a přemýšlení u nich zmizí i ze vstupů příkazů, které je zapsaly ({@see AppendEntry}, {@see AttachEntryThinking}, #1570);
+ * odmítnutý zápis záznamu žádný záznam nemá a nejde z něj poznat, čí slova nese, takže přijde o obsah vždy.
  *
  * Tah pracoval s vymazaným, když to říká fakt z dat; text se nečte (ADR 0041):
  * - stojí nad jeho subjektem (jeho místnost, zakázka, termín; {@see SubjectsOfPersons}, stejná definice jako u návrhů),
@@ -69,7 +74,6 @@ use Illuminate\Support\Facades\DB;
  * jinak zamyká jen doplnění přemýšlení, které při tom na nic z výmazu nečeká.
  *
  * TODO(#1569): tah, který při výmazu běží, zapíše svou odpověď až po něm a ta zůstane.
- * TODO(#1570): text smazaných záznamů zůstává ve vstupech příkazů `AppendEntry` a `AttachEntryThinking`.
  */
 final readonly class ConversationErasureStep implements ErasureStep, LocksBeforeErasure
 {
@@ -111,10 +115,11 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
     /** @throws FileRejected */
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        $fileIds = [];
-        $this->asEachMember($personIds, function (Builder $entries) use (&$fileIds): void {
+        $fileIds = $erased = [];
+        $this->asEachMember($personIds, function (Builder $entries) use (&$fileIds, &$erased): void {
             /** @var array<string, string> $bodies */
             $bodies = $entries->pluck('entry.body', 'entry.id')->all();
+            $erased = [...$erased, ...array_keys($bodies)];
             foreach ($bodies as $body) {
                 $fileIds[] = ((array) json_decode($body, true, flags: JSON_THROW_ON_ERROR))[FileUserKind::FILE] ?? null;
             }
@@ -122,6 +127,8 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
                 DB::table('conversation_entries')->whereIn('id', $entryIds)->update(['kind' => ErasedKind::NAME, 'body' => '{}', 'proposal_id' => null, 'step_id' => null]);
             }
         });
+        InvocationInput::redact($context, AppendEntry::class, ['entryId' => $erased], ['entry_id' => $erased], unlinked: true);
+        InvocationInput::redact($context, AttachEntryThinking::class, ['entryId' => $erased]);
         /** @var array<string, string> $files */
         $files = DB::table('files')->whereIn('id', array_filter($fileIds, is_string(...)))->where('retention_class', ConversationFileRetention::NAME)
             // Soubor přiložený ke zprávě, kterou výmaz nechal (šla jinému zákazníkovi), patří k ní a zůstane.

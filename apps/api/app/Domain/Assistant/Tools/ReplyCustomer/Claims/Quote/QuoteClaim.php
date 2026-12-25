@@ -122,6 +122,18 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, ExplainsLostSupp
         return self::updating($this->shownTo($claim, $script)) ? self::UPDATING : self::UNKNOWN;
     }
 
+    public function stated(array $support): array
+    {
+        return ['total' => $support['total'], 'valid_until' => $support['valid_until']];
+    }
+
+    /** Stejná částka a platnost, i když je v nové verzi. U schválené nabídky o platnost už nejde ({@see phrase()}). */
+    public function stillStated(array $stated, array $support): bool
+    {
+        return ($stated['total'] ?? null) === $support['total']
+            && ($support['state'] === Quote::ACCEPTED || ($stated['valid_until'] ?? null) === $support['valid_until']);
+    }
+
     public function lostSupport(array $claim, ScriptContent $script): ?string
     {
         return self::updating($this->shownTo($claim, $script)) ? self::OUTDATED : null;

@@ -35,10 +35,13 @@ final readonly class PreparedSentences
         return $this->run(new ReserveChangeSentence(UserContext::active(), (string) $today, $limit))->ok();
     }
 
-    /** Uloží větu složenou nad `$changes`, jak je řemeslník uvidí dne `$today`. */
-    public function keep(ChangesSince $changes, LocalDate $today, string $sentence): Result
+    /**
+     * Uloží větu složenou nad `$changes`, jak je řemeslník uvidí dne `$today`. `$erasuresBefore` je počet výmazů firmy před
+     * čtením podkladu: po dalším výmazu se věta odmítne.
+     */
+    public function keep(ChangesSince $changes, LocalDate $today, string $sentence, int $erasuresBefore): Result
     {
-        return $this->run(new KeepChangeSentence(UserContext::active(), $changes->fingerprint($today), $sentence));
+        return $this->run(new KeepChangeSentence(UserContext::active(), $changes->fingerprint($today), $sentence, $erasuresBefore));
     }
 
     private function run(ReserveChangeSentence|KeepChangeSentence $action): Result

@@ -12,6 +12,15 @@ Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, ostatní část
 - `member` je jméno člena firmy, nebo `null`, když ho účet nemá.
 - Jen data firmy. Nejsou tu volání modelu, tahy, návrhy, přístupové údaje ani ID uživatelů.
 
+## Co do exportu patří
+
+Rozhodnutí zakladatele 25. 12. 2026, platí i pro nové části:
+
+- **Jen platné a odeslané:** export obsahuje to, co platí nebo někomu odešlo; rozpracované a zahozené věci ne.
+- **Rozhovor s Bárou jen tomu, komu patří:** patří členovi, ne firmě, takže u firmy s více členy v exportu firmy není.
+
+Pravidlo zatím neplní tři části, opravit zbývá v #1622: rozepsané předávací protokoly (`handover_protocols.json`), dokumenty ve stavu `draft` (`papers.json`) a koncepty nabídek (`quotes.json`).
+
 ## Soubory
 
 | Soubor | Co obsahuje | Klíče |
@@ -47,7 +56,7 @@ Tvar souborů `*.json` v archivu „Odnes si všechno“ (#1621, ostatní část
 ## Co v souborech není
 
 - **Vymazaný člověk (#296):** zůstává jen kostra v `people.json` (`erased_at`, druh, role, zákaz kontaktu), aby na ni odkazy ze zakázek vedly. Jeho údaje, texty jeho zakázek, paměť a dohody výmaz z databáze odstranil, takže v exportu nejsou. Důvod odmítnutí nabídky (`decline_reason`) výmaz z databáze zatím nemaže (#1569), proto ho u nabídek zakázek vymazaného zákazníka nevydá sama část nabídek. Položky nabídky a platby zůstávají. Název položky je volný text a může nést jméno; výmaz ho zatím nemění (#1569), takže v exportu je tak, jak ho drží databáze. Zprávy z jeho místnosti výmaz smazal a v místnosti někoho jiného po nich a po odpovědích na ně zůstal řádek bez textu (#1569); část zpráv tyhle řádky i jeho prázdnou místnost vynechá, a s nimi i zprávy k jeho zakázkám, které výmaz nemění. Zpráva ze skrytého čísla v exportu zůstane, ke člověku ji nic neváže. Záznamy Zápisníku u jeho zakázek a ty, u kterých je uložené, že jsou o něm, výmaz smazal; záznam bez zakázky i vazby na člověka zůstává a jeho jméno v něm může být dál. Archiv hotový nebo skládaný před výmazem jeho texty nese až do konce platnosti (24 hodin); zahodit ho má výmaz (#1569).
-- **Koncepty faktur a dobropisů:** v exportu jsou jen vystavené doklady, i když rozepsané nabídky, protokoly a dokumenty v něm jsou.
+- **Koncepty faktur a dobropisů:** v exportu jsou jen vystavené doklady.
 - **Schválená znění zpráv firmy** (`template_wordings`).
 - **Vrácená zpráva:** co řemeslník vrátil dřív, než to odešlo, v exportu není, stejně jako v historii rozhovoru v aplikaci.
 - **Odkaz do portálu ve zprávě:** `body` odchozí zprávy nese zástupné místo, ne adresu; ta by otevřela portál zákazníka. Příchozí e-mail je celý tak, jak přišel: když zákazník v odpovědi cituje zprávu s odkazem, je adresa v citaci.

@@ -160,7 +160,8 @@ it('vymazaný člověk: tahy, ve kterých s ním Bára pracovala, v exportu nejs
 
     ($this->run)(new ErasePerson($this->scene->customerId));
 
-    expect(($this->archive)(ConversationPart::class)['conversation.json'])->not->toContain('Horákov')->not->toContain('erased');
+    // Po vymazaných záznamech nezůstane ani prázdné místo.
+    expect(array_column(($this->records)(ConversationPart::class, 'conversation.json'), 'text'))->toBe(['Dnes nepřijdu.']);
 });
 
 it('protokoly: podepsaný se záznamem a PDF, i po výmazu zákazníka; rozepsaný jen v záznamech a po výmazu nikde', function () {

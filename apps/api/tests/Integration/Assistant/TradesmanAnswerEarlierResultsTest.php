@@ -423,15 +423,15 @@ it('bez bloku se nekontroluje, u starého uloženého tahu bez anotací se kontr
     $draft = new Draft('Ahoj.', 'Ahoj.');
 
     expect(earlierSubjects($model))->toBe([])
-        ->and($channel->checks($turn, $draft))->toBeFalse();
+        ->and($channel->checks(app(TurnRestore::class)->turn($turn), $draft))->toBeFalse();
 
     $last = app(TurnJournal::class)->steps($turn)->lastReply();
     $legacy = new Prompt('Původní rozhovor.', [Message::user('{}')], Prompt::PURPOSE_TURN);
     DB::connection(Connections::OWNER)->table('model_calls')->where('id', $last->model_call_id)->update(['request' => Codec::toCanonical($legacy)]);
-    $restored = app(TurnRestore::class)->prompt($turn);
+    $restored = app(TurnRestore::class)->turn($turn)->prompt();
 
     expect($restored?->system)->toBe($legacy->system)
-        ->and($channel->checks($turn, $draft))->toBeTrue()
+        ->and($channel->checks(app(TurnRestore::class)->turn($turn), $draft))->toBeTrue()
         ->and(app(CheckFacts::class)->earlierResults($turn, $restored))->toBe([]);
 });
 
@@ -465,11 +465,12 @@ it('opora přežije změnu textového formátu a obnovu, nepřežije výmaz ani 
         $mode = app(TurnModes::class)->of($source->mode);
         $call = new ToolCall('call_prices', $record->tool_name, json_encode($record->input, JSON_THROW_ON_ERROR));
         $result = (new ToolOutcome($record->result))->touching(new RecordAddress(PriceListRecordKind::NAME, $this->item));
+        TimeTravel::to($this, '2026-11-09 10:05');
         app(ToolMemory::class)->record($source, $mode, $record->reply_seq, $record->tool_index, $call, $result);
 
         $records = ToolMemories::records($company);
         expect($records)->toHaveCount(1)
-            ->and($records[0]->id)->not->toBe($record->id)
+            ->and($records[0]->id)->toBe($record->id)
             ->and($records[0]->result)->toBe($record->result);
         [$next, $fresh] = earlierTurnNow($this->scene);
         expect($facts->earlierResults($next, $fresh))->toHaveCount(1);

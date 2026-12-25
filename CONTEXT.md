@@ -4,6 +4,8 @@ Remeslobot je provozní vrstva mezi řemeslníkem a jeho zákazníky. Řemeslní
 
 Pojmy v UI jsou česky. V kódu se používá anglický název uvedený u každého pojmu (_Kód_).
 
+Jak orchestrátor agentů hledá pravidlo za ticketem, rozděluje práci a předkládá rozhodnutí zakladateli, popisuje `docs/agents/orchestrator.md`.
+
 ## Firma a předplatné
 
 **Firma**:

@@ -121,7 +121,7 @@ final readonly class UndeliveredResend
             if ($message->author_kind !== AuthorKind::Assistant || $message->link_kind !== null || $this->undelivered->resent($message, RoomRedirect::merged($target['room_id']), $text)) {
                 return $refusal(self::NOT_RESENDABLE);
             }
-            $lost = app(ReplyClaims::class)->lostSupport($run->turn->companyId, $target['room_id'], $message->channel, $text, $message->claims ?? []);
+            $lost = app(ReplyClaims::class)->lostSupport($run->turn->companyId, $target['room_id'], $message->channel, $message->claims ?? []);
             if ($lost !== null) {
                 return $refusal(sprintf(self::OUTDATED, $lost));
             }

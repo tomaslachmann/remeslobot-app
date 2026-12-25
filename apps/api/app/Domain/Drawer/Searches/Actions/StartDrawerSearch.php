@@ -4,6 +4,7 @@ namespace App\Domain\Drawer\Searches\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Assistant\AssistantMode;
@@ -21,13 +22,13 @@ use Illuminate\Support\Facades\Bus;
  *
  * Otázka může jmenovat lidi a jako vstup příkazu je i v `action_invocations.input`, bez vazby na
  * člověka (ADR 0040).
- * Výmaz člověka smaže hledání celé firmy i s otázkami (krok `assistant_derived_texts`, #298).
- * TODO(#296): výmaz rediguje i vstupy téhle akce.
+ * Výmaz člověka smaže hledání celé firmy i s otázkami a vyprázdní vstupy téhle akce (krok
+ * `assistant_derived_texts`, #298, #1570).
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka se do šuplíku řemeslníka neptá
  * nikdy (`CustomerNever`).
  */
-final readonly class StartDrawerSearch implements Action, CustomerNever, Free
+final readonly class StartDrawerSearch implements Action, CustomerNever, ForgettableInput, Free
 {
     public function __construct(
         public string $userId,

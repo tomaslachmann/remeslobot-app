@@ -5,6 +5,7 @@ namespace App\Domain\Conversation\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\AggregateLookup;
+use App\Domain\Actions\PersonalInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
@@ -32,10 +33,13 @@ use stdClass;
  * záznamy uživatele nepředbíhají. Volající běží v `UserContext` vlastníka rozhovoru (tah #219,
  * konzument události), jinak je to chyba volajícího, ne odmítnutí.
  *
+ * Obsah záznamu je i ve vstupu příkazu; výmaz člověka ho tam vyprázdní spolu se záznamem (krok
+ * `assistant_conversation`, #1570).
+ *
  * Třída rizika: zápis bez dopadu ven (`Free`), ale do rozhovoru řemeslníka nikdy nepíše strana
  * zákazníka (`CustomerNever`: odkaz z portálu ani parťák, který nejedná za uživatele).
  */
-final readonly class AppendEntry implements Action, CustomerNever, Free
+final readonly class AppendEntry implements Action, CustomerNever, Free, PersonalInput
 {
     private const string LOCK_SCOPE = 'conversation';
 
@@ -53,6 +57,11 @@ final readonly class AppendEntry implements Action, CustomerNever, Free
         public ?string $stepId = null,
         public ?string $turnId = null,
     ) {}
+
+    public static function personalInput(): array
+    {
+        return ['body'];
+    }
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array

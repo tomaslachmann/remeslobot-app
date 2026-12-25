@@ -186,6 +186,34 @@ veličin se stanoví až z naměřených čísel.
 Žádná nová infrastruktura: jeden test počítající dotazy a jeden uložený dotaz nad `model_calls`,
 `assistant_turns` a `assistant_turn_steps`, puštěný po každé živé zkoušce.
 
+### Výchozí čísla
+
+Jeden tah řemeslníka se slepým fake modelem (bez klíčů a útraty), měřeno 25. 12. 2026 nad `main` `b082b656c`
+v CI. Zopakuje ho jeden příkaz, řádky tabulky vypíše na chybový výstup:
+
+`docker compose run --rm test vendor/bin/pest tests/Integration/Assistant/Baseline`
+
+| Scénář | volání modelu: tah + kontrola | dotazy celkem | před prvním voláním modelu | během nástroje | před kontrolou | po kontrole | znaky požadavků tahu | znaky požadavku kontroly | harness | nástroj |
+|---|---|---|---|---|---|---|---|---|---|---|
+| bez nástroje | 1 + 0 | 201 | 132 | 0 | 0 | 69 | 186313 | 0 | 238 ms | 0 ms |
+| čtení záznamu | 2 + 1 | 277 | 132 | 19 | 41 | 54 | 373375 | 6005 | 248 ms | 20 ms |
+| výpis | 2 + 1 | 288 | 132 | 30 | 41 | 54 | 373208 | 5790 | 253 ms | 26 ms |
+| součet (`get_total`) | 2 + 1 | 263 | 132 | 11 | 41 | 48 | 374673 | 5709 | 303 ms | 10 ms |
+| zápis akcí (`record_payment`) | 2 + 0 | 325 | 132 | 87 | 0 | 69 | 373024 | 0 | 278 ms | 60 ms |
+| další tah po čtení záznamu | 1 + 1 | 230 | 133 | 0 | 43 | 54 | 187462 | 6132 | 182 ms | 0 ms |
+
+- **Dotazy** jsou všechny dotazy spojení aplikace během běhu tahu, i nastavení firmy na spojení (`set_config`);
+  zápis kroků a `model_calls` jde jiným spojením a nepočítá se. „Před prvním voláním modelu“ je převzetí tahu
+  a sestavení kontextu dohromady, „před kontrolou“ a „po kontrole“ se dělí voláním kontroly odpovědi (bez kontroly
+  je všechno od poslední odpovědi modelu „po kontrole“). Zbytek do „celkem“ leží mezi voláními modelu mimo nástroj.
+- **Znaky** jsou délka uloženého kanonického požadavku (`model_calls.request`), součet přes volání tahu. Jsou to
+  znaky, ne tokeny, a nejsou totéž, co posílá překladač providera: slouží k porovnání před a po.
+- **Harness** je doba běhu tahu minus latence jeho volání modelu (volání jdou po sobě), **nástroj** je
+  `assistant_turn_steps.latency_ms`. Obojí je jeden běh na runneru GitHubu a mezi stroji i běhy kolísá;
+  dotazy a kola vyšly ve dvou bězích nad `ae87e28ee` stejně, znaky se lišily nejvýš o 16.
+- **Neměřeno**, protože to bez živého modelu nejde: vstupní tokeny, čtení a zápis cache, cena tahu i scénáře,
+  latence modelu, doba do prvního textu a P50 a P95 do první odpovědi.
+
 ## Čtyři otázky pro review jádra
 
 1. Potřebujeme tu schopnost? (odkaz na rozhodnutí nebo ADR)

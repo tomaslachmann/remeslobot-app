@@ -46,13 +46,15 @@ use Tests\Support\Exports\AccountantPacks;
  * |---|---|
  * | „pošli mi všechna data“ | export se připravuje; hotový má v deníku jeden krok |
  * | export už běží | druhý nevznikne, „už ho chystám“ |
- * | hotový export | kde a do kdy ho stáhne; po vypršení nebo na přání znovu se připraví nový |
+ * | hotový export | kdy vznikl, kde a do kdy ho stáhne; po vypršení nebo na přání znovu se připraví nový |
  * | „balík za září“ | balík září; export všech dat a jiný měsíc na sebe nečekají |
  * | hotový balík, ve kterém něco chybí | výsledek řekne u kterého záznamu a co |
  * | balík z běžícího měsíce | výsledek to řekne; po konci měsíce se připraví nový |
  * | budoucí, prázdný a neplatný měsíc | nic nevznikne a výsledek řekne proč |
  * | obnovený tah, export mezitím doběhl | druhý nevznikne, výsledek řekne, že je hotový |
  * | nové sestavení nad čekající kartou poslání | karta starých podkladů se stáhne |
+ * | nové sestavení nad čekající kartou, ale měsíc už nemá co balit | nový nevznikne, výsledek řekne proč i že staré podklady neodejdou |
+ * | balík už účetní odešel | `SendAccountantPackToolTest` |
  * | režim zákazníka a Hlídač | nástroje nemají (`ToolCatalogTest`) |
  */
 
@@ -90,7 +92,7 @@ afterEach(function () {
     Turns::repairInserts();
 });
 
-const PACK_READY = 'Podklady za říjen 2026 jsou připravené. V aplikaci si je řemeslník zatím otevřít ani stáhnout nemůže, tak mu to neslibuj; můžeš mu nabídnout, že je pošleš účetní.';
+const PACK_READY = 'Podklady za říjen 2026 jsou připravené, vznikly v úterý 3. listopadu v 10:00. V aplikaci si je řemeslník zatím otevřít ani stáhnout nemůže, tak mu to neslibuj; můžeš mu nabídnout, že je pošleš účetní.';
 
 it('„pošli mi všechna data“ spustí export jednou a hotový řekne, kde a do kdy ho stáhne', function () {
     $first = ($this->data)();
@@ -103,7 +105,7 @@ it('„pošli mi všechna data“ spustí export jednou a hotový řekne, kde a 
 
     AccountantPacks::build($this->company, ($this->exports)()[0]->id);
 
-    expect(($this->data)())->toBe([sprintf(ExportCompanyDataTool::READY, 've středu 4. listopadu v 10:00'), false])
+    expect(($this->data)())->toBe([sprintf(ExportCompanyDataTool::READY, 'v úterý 3. listopadu v 10:00', 've středu 4. listopadu v 10:00'), false])
         ->and(($this->exports)())->toHaveCount(1);
     // Krok v deníku zapíše hotový export, nástroj druhý nepřidá; zákazníkovi ani účetní nic neodešlo.
     CompanyContext::run($this->company->id, fn () => expect(DB::table('assistant_steps')->where('result->change', 'data_exported')->count())->toBe(1)
@@ -190,7 +192,7 @@ it('obnovený tah, jehož export mezitím doběhl, druhý nespustí a řekne, ž
         ->and($resumed->text)->toBe($ready)
         ->and(($this->exports)())->toHaveCount(1);
 })->with([
-    'všechna data' => [ExportCompanyDataTool::class, ['rebuild' => true], sprintf(ExportCompanyDataTool::READY, 've středu 4. listopadu v 10:00')],
+    'všechna data' => [ExportCompanyDataTool::class, ['rebuild' => true], sprintf(ExportCompanyDataTool::READY, 'v úterý 3. listopadu v 10:00', 've středu 4. listopadu v 10:00')],
     'balík' => [PrepareAccountantPackTool::class, ['month' => '2026-10', 'rebuild' => true], PACK_READY],
 ]);
 
@@ -208,4 +210,14 @@ it('nové sestavení stáhne čekající kartu, která by poslala staré podklad
     expect(($this->pack)(['rebuild' => true]))->toBe([sprintf(PrepareAccountantPackTool::STARTED, 'říjen 2026').' '.PrepareAccountantPackTool::REPLACED, false])
         ->and($cards())->toBe([ProposalStatus::Withdrawn])
         ->and(($this->exports)())->toHaveCount(2);
+});
+
+it('když měsíc mezitím nemá co balit, řekne to i s tím, že čekající staré podklady neodejdou', function () {
+    AccountantPacks::accountant($this->company);
+    $export = AccountantPacks::ready($this->company);
+    ($this->say)(SendAccountantPackTool::NAME, ['month' => '2026-10']);
+    ($this->change)('update costs set cancelled_at = now() where company_id = (select company_id from company_exports where id = ?)', $export);
+
+    expect(($this->pack)(['rebuild' => true]))->toBe([PrepareAccountantPackTool::NOT_PREPARED.'Za říjen 2026 nejsou žádné vystavené doklady ani náklady, balík pro účetní by byl prázdný. '.PrepareAccountantPackTool::WITHDRAWN, true])
+        ->and(($this->exports)())->toHaveCount(1);
 });

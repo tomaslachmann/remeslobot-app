@@ -71,7 +71,7 @@ final readonly class AccountantPack implements ExportKind
         $month = self::monthOf($export);
         $early = CompanyContext::run($export->company_id, fn (): bool => PackClaim::of($export)->beforeMonthEnd);
 
-        return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Stáhnout si ho můžeš 24 hodin.'
+        return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Když mi řekneš, pošlu ho účetní.'
             .($early ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
             .($export->missing > 0 ? ' Něco se do něj nedostalo, seznam je přiložený v balíku.' : '');
     }

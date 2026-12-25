@@ -21,8 +21,8 @@ use App\Support\Time\SpokenTime;
 
 /**
  * „Pošli mi všechna data“ `export_company_data(rebuild?)` (#1624, UC-2 story #72): spustí export všech dat firmy, nebo
- * řekne, že se už připravuje, a u hotového, kde a do kdy ho řemeslník stáhne. Ven nic nejde: archiv si stáhne jen člen
- * firmy v aplikaci. Krok v deníku a oznámení zapíše hotový export sám. Jen v režimu řemeslník.
+ * řekne, že se už připravuje, a u hotového, kdy vznikl, kde a do kdy ho řemeslník stáhne. Ven nic nejde: archiv si
+ * stáhne jen člen firmy v aplikaci. Krok v deníku a oznámení zapíše hotový export sám. Jen v režimu řemeslník.
  */
 final readonly class ExportCompanyDataTool implements TurnTool
 {
@@ -43,7 +43,7 @@ final readonly class ExportCompanyDataTool implements TurnTool
     public const string RUNNING = 'Data se už připravují, podruhé se to nespustilo. Až budou hotová, řemeslníkovi přijde zpráva a stáhne si je v Šuplíku dole u „Odnes si všechno“. Řekni mu, že je už chystáš.';
 
     /** TODO(#746): text pro model bez evalu. */
-    public const string READY = 'Data jsou připravená. Řemeslník si je stáhne v Šuplíku dole u „Odnes si všechno“; ke stažení přestanou být %s.';
+    public const string READY = 'Data jsou připravená, vznikla %s. Řemeslník si je stáhne v Šuplíku dole u „Odnes si všechno“; ke stažení přestanou být %s.';
 
     /** TODO(#746): text pro model bez evalu. */
     public const string NOT_STARTED = 'Data se nepřipravují: ';
@@ -104,8 +104,8 @@ final readonly class ExportCompanyDataTool implements TurnTool
         return CompanyContext::run($run->turn->companyId, function (): ?string {
             $export = CompanyExport::newest();
 
-            return $export?->expires_at !== null && $export->downloadable()
-                ? sprintf(self::READY, SpokenTime::on($export->expires_at, Company::current()->timezone)).($export->missing > 0 ? AnnounceExport::READY_INCOMPLETE : '')
+            return $export?->ready_at !== null && $export->expires_at !== null && $export->downloadable()
+                ? sprintf(self::READY, SpokenTime::on($export->ready_at, Company::current()->timezone), SpokenTime::on($export->expires_at, Company::current()->timezone)).($export->missing > 0 ? AnnounceExport::READY_INCOMPLETE : '')
                 : null;
         });
     }

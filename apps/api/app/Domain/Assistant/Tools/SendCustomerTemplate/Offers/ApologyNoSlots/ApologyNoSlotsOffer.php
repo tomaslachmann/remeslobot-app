@@ -11,7 +11,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Company\Company;
 
 /**
- * Omluva bez jiných časů z myšlení ({@see ApologyNoSlotsTemplate}, neutrální, #231 část 4): termín zákazníka nevyšel
+ * Omluva bez jiných časů z myšlení ({@see ApologyNoSlotsTemplate}, #231 část 4): termín zákazníka nevyšel
  * ({@see ReleasedAppointment}) a dva jiné volné časy kalendář nemá. Jiný čas zákazníkovi domluví řemeslník. Věta „ozve se
  * vám s jiným časem“ slibuje za něj, proto odejde, jen když o věci ví: u něj čeká karta nebo otázka, na kterou se ještě
  * neozval ({@see WaitingForTradesman::cardWaits()}, stejně jako u {@see ReceiptConfirmationOffer}, review #1349 S1).

@@ -221,7 +221,7 @@ final readonly class AnswerRelay
     }
 
     /** Odpověď řemeslníka, ze které karta `$card` vznikla: z jejího provedení, nebo z jejího navazujícího tahu; jinak `null`. */
-    private function answerOf(string $companyId, Proposal $card): ?Proposal
+    public function answerOf(string $companyId, Proposal $card): ?Proposal
     {
         if ($card->follows_id !== null) {
             $answer = Proposal::query()->find($card->follows_id);

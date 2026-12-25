@@ -100,7 +100,7 @@ const WCF_REASON = 'v tradesman_said je jen „v sedm“';
 /** Verdikt kontroly: nález u každé citace z `$quotes` a odpověď na otázku po pokynu; bez citací zpráva projde. */
 function wcfVerdict(array $quotes = ['v 7:00'], bool $instructed = true, string $reason = WCF_REASON): Reply
 {
-    $checked = array_map(fn (string $quote): array => ['quote' => $quote, 'reason' => $reason, 'is_finding' => true], $quotes);
+    $checked = array_map(fn (string $quote): array => ReplyTurns::finding($quote, $reason), $quotes);
 
     return Reply::withText(json_encode(['checked' => $checked, InstructedMessageChannel::INSTRUCTED => $instructed], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 }

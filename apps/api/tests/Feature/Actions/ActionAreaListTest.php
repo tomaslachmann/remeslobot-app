@@ -83,9 +83,8 @@ test('typ bez deklarace nebo výslovně bez oblasti oblast nemá, ani akce s pen
     // Zakladatel 8. 12. 2026: ruční platba „Vždy kartou (Doporučeno)“, i po dohodě o penězích.
     'ruční platba' => RecordManualPayment::class,
     'testovací závazek bez deklarace' => UndeclaredCommit::class,
-    // Brána rozhoduje o šabloně z myšlení třídou její oblasti (`MessageTemplate::area()`): modul oblasti značku nenese,
-    // takže šablona povolení oblasti nedostane a jde dál na kartu.
-    'šablona termínů' => AppointmentsArea::class,
+    // Brána rozhoduje o šabloně z myšlení třídou její oblasti (`MessageTemplate::area()`): modul těchto oblastí značku
+    // nenese, takže šablona povolení oblasti nedostane a jde dál na kartu.
     'šablona o penězích' => MoneyArea::class,
     'šablona o částce a splatnosti faktury' => InvoiceFactsArea::class,
     'šablona zpráv' => MessagesArea::class,
@@ -93,10 +92,14 @@ test('typ bez deklarace nebo výslovně bez oblasti oblast nemá, ani akce s pen
     'šablona dokumentů' => PapersArea::class,
 ]);
 
-// Zakladatel 17. 12. 2026 (#56): „Obojí řídí dohoda (Doporučeno)“; jediná oblast, jejíž šablonu dohoda pouští.
-test('šablona připomenutí nabídky povolení své oblasti dostane', function () {
-    expect(app(ActionAreas::class)->of(QuoteFollowUpsArea::class)?->name())->toBe('quote_follow_ups');
-});
+test('šablona povolení své oblasti dostane jen v oblastech, kde to zakladatel rozhodl', function (string $area, string $name) {
+    expect(app(ActionAreas::class)->of($area)?->name())->toBe($name);
+})->with([
+    // Zakladatel 17. 12. 2026 (#56): „Obojí řídí dohoda (Doporučeno)“.
+    'připomenutí nabídky' => [QuoteFollowUpsArea::class, 'quote_follow_ups'],
+    // Zakladatel 25. 12. 2026 (#56): „i neutralni sablony ma ridit dohoda“, „vsechny akce jsou rizene dohodou“.
+    'termíny' => [AppointmentsArea::class, 'appointments'],
+]);
 
 test('klíče oblastí akcí jsou jména oblastí šablon (jeden seznam)', function () {
     expect(app(ActionAreas::class)->names())->toEqualCanonicalizing(app(TemplateAreas::class)->names());

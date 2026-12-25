@@ -15,7 +15,8 @@ Mapa pro každý PR do `Assistant/Internal`, `Assistant/Context`, `Assistant/Too
 3. **Nástroje** (`ToolCalls`): brána, krok s rozhodnutím, provedení, krok s výsledkem. Výsledek jde
    modelu jako `ToolResult` a (čistý text) do paměti nástrojů pro další tahy.
 4. **Další volání modelu** s prodlouženým rozhovorem, dokud model volá nástroje.
-5. **Odpověď** (`OutgoingText`): formální kontrakt, kontrola tvrzení, pak odeslání nebo karta.
+5. **Odpověď** (`OutgoingText`): formální kontrakt, kontrola tvrzení, po nálezu mimo peníze její nezávislé opakování, pak
+   odeslání nebo karta.
 6. **Karta** je čekající krok rozhovoru (ADR 0049): tah na člověka nečeká, akci provede
    vykonavatel mimo tah a stav ověří kód při provedení.
 
@@ -76,6 +77,19 @@ Ostatní sklady pravdu o kontextu nedrží:
 > Informace, kterou jádro jednou získalo nebo vytvořilo, se předává dál ve strukturované podobě.
 > Každé její nové načítání, dopočítávání nebo zpětná rekonstrukce z textu musí mít konkrétní
 > důvod, napsaný v PR.
+
+## Nález kontroly ověří opakování
+
+Jedno pravidlo na jednom místě (`ClaimCheck::verdict()`, #2381, rozhodnutí v ADR 0041): mají-li všechny nálezy kontroly
+`about_money: false`, zavolá se kontrola ještě jednou s týmž vstupem a platí její druhý verdikt celý, nálezy i odpovědi na otázky
+volajícího. Jediný nález o penězích (i chybějící údaj) platí rovnou. S nálezem jde text dosavadní cestou volajícího.
+
+- **Počet volání:** bez nálezu a u nálezu o penězích jedno, mimo peníze po nálezu dvě. Víc jich na jeden posouzený text není.
+- Co je o penězích, posoudí kontrola, ne kód z druhu tvrzení, tématu nebo textu. Nový druh tvrzení ani kanál nic nenastavuje.
+- První nález opakování nedostane: posuzuje nezávisle. Bára o vyvráceném nálezu neví.
+- Nález, který zná kód (návrh nad stropem brány, nevyplněné místo), se modelem neověřuje.
+- Částka do paměti jako řečená (`SaidAmount`) volá `findings()`, které se neopakuje nikdy.
+- Soustavný omyl opakování nespraví. Chyba podkladu se opravuje v podkladu.
 
 ## Garance čerstvosti částek
 

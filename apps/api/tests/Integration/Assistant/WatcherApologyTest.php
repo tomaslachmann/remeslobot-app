@@ -55,8 +55,9 @@ use Tests\Support\Risk\GrantedAreas;
 /*
  * Omluva po termínu, který nevyšel (#231 část 4): po `appointment.released(expired)` i `released(lost_collision)` se
  * Bára zamyslí a zákazníkovi pošle omluvu se dvěma jinými časy z kalendáře (`apology_two_slots`), nebo bez nich
- * (`apology_no_slots`, rozhodnutí orchestrátora čekající na potvrzení zakladatele). Obě jsou neutrální: odejdou bez
- * povolené oblasti. Šev 3 s fake modelem nad podnětem, skutečná fronta odchozích zpráv s hodinami databáze. „Teď“ je
+ * (`apology_no_slots`, rozhodnutí orchestrátora čekající na potvrzení zakladatele). Oblast termínů je povolená; co udělá
+ * jiná dohoda, hlídá `AppointmentTemplatesAgreementTest` (#56). Šev 3 s fake modelem nad podnětem,
+ * skutečná fronta odchozích zpráv s hodinami databáze. „Teď“ je
  * pondělí 9. 11. 2026 10:00, lhůta na potvrzení úterý 10. 11. 12:00. Jiné časy začínají až dnem, jehož večer před
  * (18:00) je ještě v budoucnu: v úterý 12:01 od středy.
  *
@@ -88,8 +89,7 @@ beforeEach(function () {
     Outbound::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
-    // Nic nepovoleno: omluvy jsou neutrální a odejdou i tak.
-    GrantedAreas::install();
+    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
     // Zpráva zákazníka ze scény musí být před zprávami Báry, jinak se zahájená zpráva stáhne (`customer_wrote`).
     Outbound::at('2026-11-09 10:00');
 });
@@ -157,7 +157,6 @@ function expiredHold(Appointments $scene, ?Closure $whileWaiting = null): string
 }
 
 it('po slibu „ještě ověřuju“ a vypršelém podržení Bára pošle omluvu se dvěma jinými časy', function () {
-    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
     $scene = Appointments::scene();
     $id = expiredHold($scene, function (string $id) use ($scene): void {
         apologyThought($scene, apologyCall(StillConfirmingTemplate::NAME, $id, 'call_still'));

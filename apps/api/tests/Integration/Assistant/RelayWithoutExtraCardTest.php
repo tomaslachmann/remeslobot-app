@@ -197,6 +197,17 @@ it('4: text přidá cenu, kterou neřekl: kontrola zastaví, zákazníkovi nic a
         ->and(FollowUpTurns::cards($company))->toBe([]);
 });
 
+it('4: přidaná cena neodejde, ani když by ji opakování kontroly nenašlo: u peněz platí první nález (#2381)', function () {
+    $company = $this->scene->company;
+    $room = relayAnswered($this->scene);
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(RELAY_PRICE, [RELAY_TERMS]), ReplyTurns::checkFinds('500 Kč'), ReplyTurns::repeatWouldPass(Reply::withText('Zeptám se ho.'))]);
+
+    expect(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and(FollowUpTurns::cards($company))->toBe([]);
+});
+
 it('5: sleva se správným tvrzením jde na kartu ke schválení', function () {
     $company = $this->scene->company;
     $room = relayAnswered($this->scene, FollowUpTurns::DISCOUNT);

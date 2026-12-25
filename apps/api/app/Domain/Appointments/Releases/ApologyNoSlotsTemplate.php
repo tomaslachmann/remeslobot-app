@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\Releases;
 use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Support\Time\SpokenTime;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
  * potvrzení změní jen tady.
  *
  * Pevný text z kódu, uvolněný čas z tvrzení {@see AppointmentTime}, zastupovaný člen z persony (#1061). Neslibuje čas
- * ani lhůtu, proto patří mezi neutrální šablony ({@see area()}); proč termín nevyšel, neříká. Drží se okna firmy
+ * ani lhůtu; proč termín nevyšel, neříká. Drží se okna firmy
  * (výchozí) a platí do začátku uvolněného termínu: potom „nakonec nevyjde“ zákazníkovi nic neřekne.
  *
  * TODO(#746): eval znění omluvy bez časů (nic neslibuje, ozve se řemeslník).
@@ -33,14 +34,8 @@ final readonly class ApologyNoSlotsTemplate extends MessageTemplate
         return self::NAME;
     }
 
-    /** Omluva bez času nic neslibuje ani nepotvrzuje, šablona je neutrální jako `apology_two_slots` (rozhodnutí orchestrátora). */
-    public function area(): ?string
-    {
-        return null;
-    }
-
-    /** Je o termínu, který nevyšel: drží ji zákaz zahajovat zprávy o termínech (#260). */
-    public function topic(): string
+    /** @return class-string<TemplateArea> */
+    public function area(): string
     {
         return AppointmentsArea::class;
     }

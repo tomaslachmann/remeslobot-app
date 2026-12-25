@@ -208,7 +208,7 @@ final readonly class AnthropicTranslator implements Translator
         return match (true) {
             $block instanceof Text => ['type' => 'text', 'text' => $block->text],
             $block instanceof ToolCall => ['type' => 'tool_use', 'id' => $block->id, 'name' => $block->name, 'input' => JsonObject::decode($block->inputJson, 'Vstup nástroje')],
-            $block instanceof ToolResult => ['type' => 'tool_result', 'tool_use_id' => $block->toolCallId, 'content' => $block->content, 'is_error' => $block->isError],
+            $block instanceof ToolResult => ['type' => 'tool_result', 'tool_use_id' => $block->toolCallId, 'content' => $block->text(), 'is_error' => $block->isError],
             $block instanceof Image => ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $block->mediaType, 'data' => $this->images->base64($block)]],
             // Blok jiného formátu by poskytovatel odmítl; co cílový model neumí číst, zahodí API samo.
             $block instanceof OpaqueBlock => $block->belongsTo(self::FORMAT) ? JsonObject::decode($block->json, 'Blok odpovědi') : null,

@@ -71,7 +71,7 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
     /** Po odmítnutí: úprava je pryč ({@see self::refused()}). */
     private const string DISCARDED = 'Úprava nabídky, která ještě neodešla, je zahozená.';
 
-    /** Co po zahozené úpravě zůstalo: částka, komu a platnost odeslané verze; konec podle zprávy s ní ({@see self::reached()}). */
+    /** Co po zahozené úpravě zůstalo: částka, komu a platnost odeslané verze; konec podle zprávy s ní ({@see self::keptEnding()}). */
     private const string KEPT = ' Zůstává nabídka na %s (%s)%s';
 
     /** Konec {@see self::KEPT}, když zpráva s odkazem na verzi k zákazníkovi odešla. */
@@ -268,7 +268,7 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
         return $this->actions->run($actor, new DiscardQuoteEdit($quote->id, $quote->version), $refused->idempotencyKey);
     }
 
-    /** „Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, 777 123 456) s platností do 5. prosince, kterou už zákazník dostal.“ Když zpráva s ní čeká nebo neodešla, místo „kterou už zákazník dostal“ to řekne věta o odkazu ({@see QuoteSentMessage::note()}). Když odeslaná verze mezitím prošla, jen první věta. */
+    /** „Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, 777 123 456) s platností do 5. prosince, kterou už zákazník dostal.“ Když zpráva s ní čeká nebo neodešla, místo „kterou už zákazník dostal“ to řekne věta o odkazu ({@see QuoteSentMessage::note()}); když se neví, jestli odešla, nic. Když odeslaná verze mezitím prošla, jen první věta. */
     public function refusalNote(Result $result): string
     {
         $kept = self::revision($result);
@@ -278,13 +278,22 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
         }
 
         return self::DISCARDED.sprintf(self::KEPT, ...$about)
-            .(self::reached($kept) ? self::KEPT_REACHED : '.'.$this->message->note(Company::current()->id, $result));
+            .$this->keptEnding($kept, $result);
     }
 
-    /** Odešla zákazníkovi zpráva s odkazem na verzi `$revision`? Čekající na ráno, stažená, nedoručená ani žádná ne. */
-    private static function reached(QuoteRevision $revision): bool
+    /**
+     * Konec věty o verzi `$kept` podle zprávy s odkazem na ni. O zprávě, která možná odešla
+     * ({@see RoomMessage::mayHaveLeft()}), netvrdí nic: ani že ji zákazník dostal, ani že odchází nebo neodešla.
+     */
+    private function keptEnding(QuoteRevision $kept, Result $result): string
     {
-        return RoomMessage::query()->where('idempotency_key', QuoteSentMessage::key($revision->id))->whereIn('status', OutboundStatus::reached())->exists();
+        $message = RoomMessage::query()->where('idempotency_key', QuoteSentMessage::key($kept->id))->first();
+
+        return match (true) {
+            $message !== null && in_array($message->status, OutboundStatus::reached(), true) => self::KEPT_REACHED,
+            $message !== null && $message->mayHaveLeft() => '.',
+            default => '.'.$this->message->note(Company::current()->id, $result),
+        };
     }
 
     public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection

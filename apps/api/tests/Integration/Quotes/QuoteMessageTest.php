@@ -75,7 +75,7 @@ use Tests\Support\Quotes;
  * | podpis v noci, pak řemeslník nabídku upraví a novou verzi nepošle | ráno se zpráva stáhne (`quote_not_awaiting`) a Bára řemeslníkovi u zakázky řekne, že zpráva odejde až s novou verzí |
  * | totéž při opakování zprávy, o které se neví, jestli došla | nic neodejde a Bára řekne, že původní neodešla znovu |
  * | podpis v noci, zákazník do rána nabídku přijme | zpráva neodejde a nic se neříká |
- * | karta k odeslání úpravy odmítnutá | „kterou už zákazník dostal“ jen když zpráva odešla; stažená nebo čekající řekne svůj stav |
+ * | karta k odeslání úpravy odmítnutá | „kterou už zákazník dostal“ jen když zpráva odešla; stažená nebo čekající řekne svůj stav; když se neví, jestli došla, o odkazu se nic netvrdí |
  * | podpis v noci, úprava, kterou řemeslník do rána zahodil | zpráva ráno odejde |
  * | podpis v noci, pak řemeslník pošle novou verzi | ráno odejde jen zpráva s novou cenou, o staré se nic neříká |
  * | podpis v noci, pak je zakázka ztracená (#1534) | nabídka odmítnutá, zpráva čekající na ráno se stáhne (`quote_job_lost`) |
@@ -363,6 +363,15 @@ it('odmítnutá karta s úpravou: Bára řekne, že zákazník původní nabídk
         Outbound::dispatch('2026-11-24 08:00');
     }, '. Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.'],
     'zpráva ještě čeká na ráno' => [fn (object $test) => ($test->editedOvernight)(), '. Odkaz na ni odejde zákazníkovi SMS v úterý 24. listopadu v 8:00.'],
+    'neví se, jestli zpráva došla' => [function (object $test) {
+        $queued = ($test->editedOvernight)();
+        CompanyActions::run($test->company, new RunStatement("update room_messages set status = 'unknown' where id = ?", [$queued->id]));
+    }, '.'],
+    'stáhl se opakovaný pokus, o prvním se neví, jestli došel' => [function (object $test) {
+        $queued = ($test->editedOvernight)();
+        CompanyActions::run($test->company, new RunStatement('update room_messages set attempt = 2, retries_unknown = true where id = ?', [$queued->id]));
+        Outbound::dispatch('2026-11-24 08:00');
+    }, '.'],
 ]);
 
 it('podpis v noci a úprava, kterou řemeslník do rána zahodil: zpráva ráno odejde a nic se neoznamuje', function () {

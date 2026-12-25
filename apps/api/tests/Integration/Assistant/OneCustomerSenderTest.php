@@ -80,7 +80,8 @@ use Tests\Support\Rules;
  * Výsledek zápisu odpovědi větou tahu řekne, kdo je odesílatel: „napíšeš sama hned po tomhle“, jen když navazující tah
  * vznikne. Fakt o čekající zprávě z odpovědi nese i slova té odpovědi.
  *
- * Zprávu navazujícího tahu, která čeká na řemeslníka, vidí tah zákaznice jen jednou, jako `waiting_reply`.
+ * Zprávu navazujícího tahu, která čeká na řemeslníka, vidí tah zákaznice jako `waiting_reply` a vedle ní fakt, že řemeslník
+ * už odpověděl a na co (`answers_waiting_to_send`), bez znění.
  *
  * Po živém přehrání PR #2361 (zakladatel 24. 12. 2026: „Ano, obě v tomto PR (Doporučeno)“, „Ano, ať to vidí (Doporučeno)“):
  * větu, kterou Bára zapsala jako odpověď na kartu, dostane kontrola pozdější zprávy se zněním té karty, ne s poslední
@@ -533,7 +534,7 @@ it('zpráva z odpovědi na kartu vymazaného člověka další zprávu nedrží'
     expect(ocsWaiting($this))->toBe([]);
 });
 
-it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má jen jako čekající odpověď, ne podruhé v `in_flight`; Hlídač ji vidí čekat, i když odpověď na dotaz odešla', function () {
+it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má jako čekající odpověď i s faktem, že řemeslník odpověděl; Hlídač ji vidí čekat, i když odpověď na dotaz odešla', function () {
     $waiting = ocsRelayWaits($this, ocsAsked($this));
     Rooms::sms($this->scene->company, '+420777555444', 'Tak co ta sleva?');
 
@@ -541,7 +542,7 @@ it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má je
     Turns::run($this->scene->company, $this->novakova['room']);
 
     expect(ocsWaiting($this))->toContain($waiting)
-        ->and(FollowUpTurns::turnPrompt($model)->system)->toContain('"waiting_reply"')->not->toContain('answers_waiting_to_send')
+        ->and(FollowUpTurns::turnPrompt($model)->system)->toContain('"waiting_reply"')->toContain('answers_waiting_to_send')
         ->and(ocsRelayFacts($this))->toBe([AnswerRelay::FACTS[AnswerRelay::WAITS]]);
 });
 

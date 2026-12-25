@@ -59,10 +59,12 @@ final readonly class TextQuestion
     }
 
     /**
-     * Položí otázku z `question`, `options` a `topic_kind`, případně místo čekající otázky `$replaces`; model dostane
-     * `$asked`, nebo ID karty, která k tématu už čeká.
+     * Položí otázku z `question`, `options` a `topic_kind`, s ověřenou slevou a nabídkou, o kterou zákazníkovi jde
+     * (`$request`), případně místo čekající otázky `$replaces`; model dostane `$asked`, nebo ID karty, která k tématu už čeká.
+     *
+     * @param  array<string, mixed>  $request
      */
-    public function ask(ToolCall $call, ToolRun $run, string $asked, ?string $replaces = null): ToolOutcome
+    public function ask(ToolCall $call, ToolRun $run, string $asked, ?string $replaces = null, array $request = []): ToolOutcome
     {
         $question = $call->input['question'] ?? null;
         if (! is_string($question)) {
@@ -74,7 +76,7 @@ final readonly class TextQuestion
         if (! is_string($topic) || ! in_array($topic, DecisionTopic::TOPICS, true)) {
             return ToolOutcome::error(self::NO_TOPIC);
         }
-        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options]), DecisionTopic::FIELD => $topic];
+        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options]), DecisionTopic::FIELD => $topic, ...$request];
 
         return $this->topics->refusal($call, $run, $content, $replaces) ?? $this->question->ask($call, $run, $content, $asked, replaces: $replaces);
     }

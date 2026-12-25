@@ -3,9 +3,14 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Facts\MessageRecipient;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\Actions\AddJobContact;
+use App\Domain\People\Person;
+use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\FollowUpTurns;
@@ -14,8 +19,11 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
 /*
@@ -26,6 +34,7 @@ use Tests\Support\Rules;
  * | Situace | Podklad `recipient` |
  * |---|---|
  * | jedna věta řemeslníka rozhodla o dvou zákaznících, každému jde jeho zpráva | v kontrole každé zprávy její zákazník |
+ * | příjemce je správce, kontaktní osoba dvou zákazníků, a řemeslník mluvil o jednom z nich | správce i se jmény obou |
  * | odpověď bez slov řemeslníka z karet | není |
  */
 
@@ -74,8 +83,29 @@ it('jedna věta o dvou zákaznících: kontrola každé zprávy dostane svého p
             ->and(replyRecipients($model))->toHaveCount(1)
             ->and(replyRecipients($model)[0])->toMatchArray([ClaimCheck::ROLE => ClaimCheck::ROLE_CUSTOMER, 'name' => $name])
             ->and(replyRecipients($model)[0]['identifiers'])->toHaveCount(1)
-            ->and(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain('odpověď dokládá jen to, co řekl k recipient');
+            ->and(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]))->toContain('odpověď má oporu jen v tom, co řekl o recipient nebo o někom z jeho writes_for');
     }
+});
+
+it('správce dvou zákazníků: kontrola odpovědi ve vlastní místnosti dostane jeho i jména obou, za které píše', function () {
+    $second = $this->scene->otherCustomer();
+    $manager = People::create($this->scene->company, 'Eva Malá', '+420777555222', roles: []);
+    foreach ([$this->scene->jobId, $second->jobId] as $jobId) {
+        expect(Jobs::run($this->scene->company, new AddJobContact($jobId, $manager))->ok())->toBeTrue();
+    }
+    $room = (string) Rooms::sms($this->scene->company, '+420777555222', FollowUpTurns::ASKED)->roomId;
+    expect(CompanyContext::run($this->scene->company->id, fn () => RoomCustomer::of($room)))->toBe($manager);
+    $customers = CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findMany([$this->scene->customerId, $second->customerId])->map(fn (Person $person) => $person->shownName())->all());
+    sort($customers);
+    $handoff = FollowUpTurns::handoff($this->scene->company, $room);
+    $this->travel(1)->seconds();
+    FollowUpTurns::close($this->scene, $handoff, 'Novákovi dej 5 %.');
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Pan Hájek mi odpověděl.', [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);
+
+    expect(replyRecipients($model))->toHaveCount(1)
+        ->and(replyRecipients($model)[0])->toMatchArray(['name' => 'Eva Malá', MessageRecipient::WRITES_FOR => $customers])
+        ->and($customers)->toHaveCount(2);
 });
 
 it('odpověď bez slov řemeslníka z karet příjemce v podkladech nemá', function () {

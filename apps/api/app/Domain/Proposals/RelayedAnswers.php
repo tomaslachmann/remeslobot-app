@@ -2,7 +2,6 @@
 
 namespace App\Domain\Proposals;
 
-use App\Domain\Actions\Rejection;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
@@ -67,26 +66,6 @@ final readonly class RelayedAnswers
         $type = $this->types->find($card->type);
 
         return $type instanceof CarriesMessageText ? $type->messageText($card->payload) : null;
-    }
-
-    /**
-     * Karta z tahu se zákazníkem, na jejíž věc zpráva z karty `$card` zákazníkovi odpovídá (#1819): karta sama, když odpovídá
-     * na jeho zprávu, nebo odpověď, která se mu předává a z jejíhož provedení karta vznikla (`follows_id`, po slevě ťuknutím
-     * „Poslat nabídku?“; ta visí na zakázce, zákazníka zná jen odpověď). `null` = zákazník na zprávu nečeká: začal ji
-     * řemeslník nebo myšlení. Obsah, který dnešní tvar nepřečte, na zprávu neodkazuje.
-     */
-    public function answeredToCustomer(Proposal $card): ?Proposal
-    {
-        if ($card->follows_id !== null) {
-            $answer = Proposal::query()->find($card->follows_id);
-
-            return $answer !== null && $this->toCustomer($answer) ? $answer : null;
-        }
-        try {
-            return $this->types->find($card->type)?->customerInputId($card) !== null && $this->fromCustomerTurn($card) ? $card : null;
-        } catch (Rejection) {
-            return null;
-        }
     }
 
     /** O čem řemeslník odpověděl, jak to říká obsah karty ({@see RelayedAnswerType::relayedTopic()}); `null` = téma karta nemá. */

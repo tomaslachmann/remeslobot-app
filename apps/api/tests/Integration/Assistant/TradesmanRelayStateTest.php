@@ -116,7 +116,7 @@ it('kartu „Poslat nabídku?“ odmítl: tah ví, co předtím odklikl a že z�
     expect(trsOutcome($this))->toMatchArray(['choice' => TRS_TAP, 'relay' => AnswerRelay::FACTS[AnswerRelay::NOTHING]]);
     // Sama odmítnutá karta: zpráva s nabídkou neodešla a zákaznice na odpověď o slevě pořád čeká.
     $declined = CompanyContext::run($this->company->id, fn () => app(CardOutcomes::class)->of([$send->id => $send->refresh()])[$send->id]);
-    expect($declined)->toMatchArray(['result' => 'declined', 'customer_waiting' => true])
+    expect($declined)->toMatchArray(['result' => 'declined', 'customer_waiting' => true, 'customer_waiting_since' => '2026-11-09T10:00:00+01:00'])
         ->and($declined['message']['status'])->toBe(UnsentMessages::NOT_SENT);
 });
 

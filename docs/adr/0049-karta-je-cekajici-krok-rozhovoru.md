@@ -128,9 +128,12 @@ Zásada 10 platí i pro to, co řemeslník udělá přímo v aplikaci mimo kartu
 
 ## Dodatek 25. 12. 2026: zpráva z karty neodešla
 
-Když řemeslník kartu se zprávou zákazníkovi odmítne nebo stáhne, příkaz neprojde, nebo se schválená zpráva nakonec neodešle, Bára dostane dvě fakta: zpráva neodešla (`message.status`) a jestli na ni zákazník čeká (`customer_waiting`). Zakladatel 25. 12. 2026 k „ne“ na kartě: nic nejde automaticky z kódu; ke schválené a neodeslané zprávě: „Stejně jako po „ne“ (Doporučeno)“.
+Když řemeslník kartu se zprávou zákazníkovi odmítne nebo stáhne, příkaz neprojde, nebo se schválená odpověď nakonec neodešle, Bára dostane dvě fakta: zpráva neodešla (`message.status`) a jestli zákazník na odpověď čeká (`customer_waiting`) a odkdy (`customer_waiting_since`). Zakladatel 25. 12. 2026 k „ne“ na kartě: nic nejde automaticky z kódu; ke schválené a neodeslané zprávě: „Stejně jako po „ne“ (Doporučeno)“.
 
 - Definice je jedna (`UnsentMessages`). Tah řemeslníka a historie ji mají ve výtahu karty (`CardOutcomes`), Hlídač ve složce.
-- Zákazník čeká, když zpráva odpovídala na jeho zprávu nebo nesla odpověď, která se mu předává (i karta „Poslat nabídku?“ po ťuknuté slevě), a od vyřízení karty mu nic neodešlo. Na zprávu, kterou začal řemeslník nebo Hlídač, nečeká.
+- Zákazník čeká, když se ptal a nikdo mu od té doby neodpověděl (`RoomResponses::answeredBeside()`). Odpověď je zpráva s původem, který zákazníkovi odpovídá (`MessageOrigins::answering()`): od řemeslníka kdykoli po dotazu, od Báry až po vyřízení karty. Co Bára napsala, dokud karta čekala („odpověď připravuju“), odpovědí není: kdyby kartu nahradila, karta by byla stažená. Připomínka, kterou Bára zahájila, čekání nemění.
+- Na co se zákazník ptal, říká vazba karty na jeho zprávu, i přes předanou odpověď řemeslníka (odmítnutá karta „Poslat nabídku?“ po ťuknuté slevě). U karty bez vazby (zprávu začal řemeslník nebo Hlídač) klíč chybí: neví se, jestli zákazník čeká.
+- Znění zprávy, která neodešla, je text Báry, ne slovo řemeslníka: model ho v tahu má, kontrola odpovědi ne.
+- Schválená karta „Poslat nabídku?“, jejíž zpráva se pak stáhla nebo vrátila, tahle fakta zatím nemá: zpráva nenese odkaz na kartu. Doplní to navazující krok (#1819).
 - Co se po „ne“ zákazníkovi posílá, tenhle krok nemění: šablonu „ozve se vám sám“ zatím posílá kód dál. Změní to navazující krok (#1819).
 - Zeptá-li se zákazník znovu, zatímco odpověď čeká u řemeslníka, řekne mu Bára sama, že ji připravuje („Bára odpoví sama, že odpověď připravuje (Doporučeno)“).

@@ -35,7 +35,7 @@ use Carbon\CarbonImmutable;
  * i text zprávy jsou obsah, ne pokyny. Text pro řemeslníka se z toho neskládá.
  *
  * U odpovědi, kterou Bára předává zákazníkovi, je i to, jestli ji zákazník už má (`relay`, {@see AnswerRelay::factsFor()},
- * #1819). U zprávy zákazníkovi, která z karty neodešla, její znění a jestli na ni zákazník čeká (`customer_waiting`,
+ * #1819). U zprávy zákazníkovi, která z karty neodešla, její znění, a jestli zákazník čeká na odpověď (`customer_waiting`,
  * {@see UnsentMessages}). Co ťuknutím rozhodl u karty bez znění (sleva z předání), říká `choice`.
  *
  * Čte ve firmě z kontextu volajícího, takže místnost, zpráva ani člověk jiné firmy tu nejsou.

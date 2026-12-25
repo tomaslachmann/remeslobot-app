@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\TextQuestion;
 
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Subjects\PendingQuestions;
@@ -32,6 +33,9 @@ use App\Support\Tenancy\CompanyContext;
  * Otázka, kterou volání tahu zajistilo mimo tah a která ještě nemusí existovat (návrh řešení srážky z myšlení po
  * podržení), se počítá také ({@see TopicCards::securedInTurn()}).
  *
+ * Totéž platí pro žádost, na kterou řemeslník už odpověděl a zpráva s odpovědí čeká na jeho souhlas ({@see AnswerRelay::answerTo()},
+ * #1819): model dostane fakt, že odpověděl, a řemeslník oznámení. Pozná se jen podle téhož procenta slevy.
+ *
  * TODO(#1200): karta zatím nenese zakázku, takže „stejná zakázka“ je subjekt tahu (místnost zákazníka); až karty
  * dostanou `job_id`, klíč bude zakázka a téma. Kontrola a založení nejsou pod jedním zámkem: tahy jedné místnosti
  * řadí `SubjectLock`, ale spojená místa mají vlastní zámek, takže dva souběžné tahy nad spojenými místy můžou
@@ -59,7 +63,7 @@ final readonly class OneCardPerTopic
 
     /**
      * Výsledek pro model s čekající kartou tématu obsahu `$content`, nebo `null`, když otázka smí vzniknout
-     * (obsah téma nemá, nebo k němu nic nečeká). Karta `$replaces` se nepočítá: tu otázka nahrazuje.
+     * (obsah téma nemá, nebo k němu nic nečeká a na tutéž žádost řemeslník neodpověděl). Karta `$replaces` se nepočítá: tu otázka nahrazuje.
      *
      * @param  array<string, mixed>  $content
      */
@@ -77,7 +81,13 @@ final readonly class OneCardPerTopic
         }
         $secured = $this->cards->securedInTurn($run->turn, $topic);
 
-        return $secured === null ? null : new ToolOutcome(self::ASKED_IN_TURN, cards: new ToolCards(pendingQuestion: $secured));
+        if ($secured !== null) {
+            return new ToolOutcome(self::ASKED_IN_TURN, cards: new ToolCards(pendingQuestion: $secured));
+        }
+        // Z kontejneru až tady: předání odpovědí vede přes režimy zpět k nástrojům tahu.
+        $answered = $replaces === null ? app(AnswerRelay::class)->answerTo($run->turn, $content) : null;
+
+        return $answered === null ? null : $this->question->customerBack($call, $run, $answered, AnswerRelay::ANSWERED);
     }
 
     /** Karta k tématu čeká: model dostane její ID a znění, řemeslník u karty, kterou nahradit nejde, oznámení. */

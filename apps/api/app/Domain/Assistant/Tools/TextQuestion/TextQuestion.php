@@ -59,8 +59,8 @@ final readonly class TextQuestion
     }
 
     /**
-     * Položí otázku z `question`, `options` a `topic_kind`, případně místo čekající otázky `$replaces`; model dostane
-     * `$asked`, nebo ID karty, která k tématu už čeká.
+     * Položí otázku z `question`, `options`, `topic_kind` a `requested_discount_bp` (má ho jen `ask_tradesman`), případně
+     * místo čekající otázky `$replaces`; model dostane `$asked`, nebo ID karty, která k tématu už čeká.
      */
     public function ask(ToolCall $call, ToolRun $run, string $asked, ?string $replaces = null): ToolOutcome
     {
@@ -74,7 +74,8 @@ final readonly class TextQuestion
         if (! is_string($topic) || ! in_array($topic, DecisionTopic::TOPICS, true)) {
             return ToolOutcome::error(self::NO_TOPIC);
         }
-        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options]), DecisionTopic::FIELD => $topic];
+        $discount = $call->input['requested_discount_bp'] ?? null;
+        $content = ['kind' => TextContent::NAME, 'text' => $question, ...($options === [] ? [] : ['options' => $options]), DecisionTopic::FIELD => $topic, ...($discount === null ? [] : ['requested_discount_bp' => $discount])];
 
         return $this->topics->refusal($call, $run, $content, $replaces) ?? $this->question->ask($call, $run, $content, $asked, replaces: $replaces);
     }

@@ -25,11 +25,7 @@ use App\Domain\Proposals\RelayedAnswers;
  */
 final readonly class AnswersWaiting
 {
-    /**
-     * Fakt pro model, ne pokyn: zpráva odejít nemusí, řemeslník ji může odmítnout, takže z ní nejde nic slíbit. Znění
-     * z review PR #2361, čeká na schválení zakladatele. TODO(#746): bez evalu.
-     */
-    public const string STATUS = 'Řemeslník už odpověděl. Zpráva s jeho odpovědí zákazníkovi ještě neodešla: jestli a kdy odejde, rozhodne řemeslník.';
+    public const string STATUS = AnswerRelay::ANSWERED;
 
     public function __construct(private AnswerRelay $relay, private CustomerFollowUp $followUp, private RelayedAnswers $answers) {}
 

@@ -64,7 +64,7 @@ final readonly class WaitingReplyStands
             return null;
         }
 
-        return $call !== null && self::withdrawsWaiting($call) ? $waiting : null;
+        return $call !== null && self::of($call) === false ? $waiting : null;
     }
 
     /** Nahradí karta z volání `$call` čekající odpověď? Ne, jen když model řekl, že čekající pořád platí. */
@@ -73,10 +73,10 @@ final readonly class WaitingReplyStands
         return self::of($call) !== true;
     }
 
-    /** Řekl model, že čekající odpověď už neplatí? Bez rozhodnutí čeká dál. */
-    public static function withdrawsWaiting(ToolCall $call): bool
+    /** Čekající odpověď, kterou odpověď z volání `$call` ruší; jiné čekající karty (třeba „Poslat nabídku?“) čekají dál. */
+    public function withdrawn(ToolCall $call, AssistantTurn $turn): ?string
     {
-        return self::of($call) === false;
+        return self::of($call) === false ? $this->waiting($turn) : null;
     }
 
     private static function of(ToolCall $call): ?bool

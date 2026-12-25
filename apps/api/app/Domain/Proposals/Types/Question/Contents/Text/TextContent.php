@@ -4,18 +4,21 @@ namespace App\Domain\Proposals\Types\Question\Contents\Text;
 
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\AnsweredBySentence;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 
 /**
- * Otázka větou parťáka: `{"kind": "text", "text": …, "options"?: […], "topic_kind"?: …}`. Řemeslník vybere
+ * Otázka větou parťáka: `{"kind": "text", "text": …, "options"?: […], "topic_kind"?: …, "requested_discount_bp"?: …}`. Řemeslník vybere
  * jednu z nabídnutých možností, nebo odpoví vlastními slovy. Téma rozhodnutí (`topic_kind`, {@see DecisionTopic})
- * určil model voláním nástroje (#1181); otázka bez tématu žádné nemá. Řemeslník smí odpovědět i větou v rozhovoru a Bára
+ * určil model voláním nástroje (#1181); otázka bez tématu žádné nemá. Sleva, kterou zákazník chce, je tentýž údaj jako
+ * u předání ({@see HandoffContent}, #1819) a chybí, když procento neřekl. Řemeslník smí odpovědět i větou v rozhovoru a Bára
  * ji zapíše jako ťuknutí ({@see AnsweredBySentence}, #1809).
  */
-final readonly class TextContent extends QuestionContentModule implements AnsweredBySentence
+final readonly class TextContent extends QuestionContentModule implements AnsweredBySentence, PayloadForModel
 {
     public const string NAME = 'text';
 
@@ -28,7 +31,7 @@ final readonly class TextContent extends QuestionContentModule implements Answer
     {
         return PayloadSchema::object(
             ['kind' => PayloadSchema::names($this->name()), 'text' => PayloadSchema::TEXT],
-            ['options' => PayloadSchema::listOf(PayloadSchema::TEXT), DecisionTopic::FIELD => PayloadSchema::names(...DecisionTopic::TOPICS)],
+            ['options' => PayloadSchema::listOf(PayloadSchema::TEXT), DecisionTopic::FIELD => PayloadSchema::names(...DecisionTopic::TOPICS), 'requested_discount_bp' => HandoffContent::REQUESTED_DISCOUNT],
         );
     }
 
@@ -43,6 +46,12 @@ final readonly class TextContent extends QuestionContentModule implements Answer
         if (array_key_exists(DecisionTopic::FIELD, $payload)) {
             PayloadFields::oneOf($payload, DecisionTopic::FIELD, DecisionTopic::TOPICS, $code);
         }
+        HandoffContent::validateDiscount($payload, $code);
+    }
+
+    public function payloadForModel(array $payload): array
+    {
+        return HandoffContent::spokenDiscount($payload);
     }
 
     public function options(array $payload): array

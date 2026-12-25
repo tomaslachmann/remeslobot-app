@@ -141,19 +141,20 @@ final readonly class TurnQuestion
         // Otázku z tohoto tahu (nástupce nahrazeného předání, #221) řemeslník právě dostal: oznámení by byl šum.
         return $question->turn_id === $turn->id
             ? new ToolOutcome($known, cards: new ToolCards(pendingQuestion: $kind))
-            : $this->customerBack($call, $run, $kind, $known);
+            : $this->customerBack($call, $run, $question, $known);
     }
 
     /**
-     * Věc druhu `$kind` u řemeslníka už je a zákazník se k ní ozval znovu: žádná nová otázka, jen oznámení
+     * Otázku `$question` řemeslník už má a zákazník se k ní ozval znovu: žádná nová otázka, jen oznámení
      * {@see self::CUSTOMER_BACK}. Pro otázku, která čeká ({@see self::waiting()}), i pro zodpovězenou, jejíž zpráva
      * zákazníkovi čeká na schválení (#1819).
      */
-    public function customerBack(ToolCall $call, ToolRun $run, string $kind, string $known): ToolOutcome
+    public function customerBack(ToolCall $call, ToolRun $run, Proposal $question, string $known): ToolOutcome
     {
+        $kind = $question->payload['kind'] ?? null;
         $notice = $this->noticeCustomerBack($call, $run, $this->subjects->proposalSubjectOf($run->turn));
 
-        return new ToolOutcome($known, proposalId: $notice, cards: new ToolCards(pendingQuestion: $kind));
+        return new ToolOutcome($known, proposalId: $notice, cards: new ToolCards(pendingQuestion: is_string($kind) ? $kind : null));
     }
 
     /**

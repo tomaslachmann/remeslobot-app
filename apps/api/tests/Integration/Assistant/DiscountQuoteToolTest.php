@@ -7,6 +7,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\DiscountQuote\DiscountQuoteTool;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
@@ -101,7 +102,16 @@ function discountToolInput(string $quote, int|float $percent, string $said, ?str
     return ['quote_id' => $quote, 'discount_percent' => $percent, 'said' => $said, 'from' => $from];
 }
 
-/** Textová otázka z tahu zákazníka v místnosti `$room` (jako z `ask_tradesman`). */
+/** Otázka na slevu, kterou v tahu zákazníka položí `ask_tradesman`: odpověď slovy by jinak předal navazující tah. */
+function discountToolAsked(object $test): string
+{
+    FakeModel::swap([Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákazník chce slevu. Dáte mu ji?', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000, 'quote_id' => $test->quote], id: 'call_ask'), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+    Turns::run($test->company, $test->room);
+
+    return CompanyContext::run($test->company->id, fn () => Proposal::query()->where('type', 'question')->sole()->id);
+}
+
+/** Textová otázka z tahu zákazníka v místnosti `$room`, bez údaje o nabídce. */
 function discountToolQuestion(object $test, string $room, string $topic = 'discount'): string
 {
     return Proposals::id(Proposals::send($test->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Dáte slevu?', 'topic_kind' => $topic], $room, turnId: Turns::finished($test->company, AssistantMode::Customer, $room))));
@@ -150,7 +160,7 @@ it('sleva řečená větou na otázku zákazníka: nová verze, karta k odeslán
     Queue::assertNotPushed(RunFollowUpTurn::class);
 })->with([
     'předání z odpovědi zákazníkovi' => [fn (object $test) => ($test->handoff)()],
-    'otázka textem' => [fn (object $test) => discountToolQuestion($test, $test->room)],
+    'otázka z ask_tradesman' => [fn (object $test) => discountToolAsked($test)],
 ]);
 
 it('sleva řečená sama od sebe: nová verze a karta k odeslání', function (int|float $percent, int $payable) {

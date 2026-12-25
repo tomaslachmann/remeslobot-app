@@ -14,6 +14,8 @@ export type CommandName = components['schemas']['CommandName'];
  */
 export type CommandFace = {
   readonly sentence?: string;
+  /** Věta, když ji návrh nenese; s větou návrhu platí ta. */
+  readonly fallback?: string;
   readonly preview?: string;
   readonly card?: Pick<CardContent, 'lead' | 'text' | 'rows' | 'total'> & { readonly spoken?: string };
   readonly unavailable?: string;

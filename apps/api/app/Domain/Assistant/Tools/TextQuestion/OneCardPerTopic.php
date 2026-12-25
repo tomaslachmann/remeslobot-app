@@ -34,7 +34,7 @@ use App\Support\Tenancy\CompanyContext;
  * podržení), se počítá také ({@see TopicCards::securedInTurn()}).
  *
  * Totéž platí pro žádost, na kterou řemeslník už odpověděl a zpráva s odpovědí čeká na jeho souhlas ({@see AnsweredRequest::of()},
- * #1819): model dostane fakt, že odpověděl, a řemeslník oznámení. Shoda musí být přesná včetně verze nabídky, jinak otázka vznikne; otázka bez nabídky je proto vždy nová.
+ * #1819): model dostane fakt, že odpověděl, a řemeslník oznámení. Shoda musí být přesná, jinak otázka vznikne.
  *
  * TODO(#1200): karta zatím nenese zakázku, takže „stejná zakázka“ je subjekt tahu (místnost zákazníka); až karty
  * dostanou `job_id`, klíč bude zakázka a téma. Kontrola a založení nejsou pod jedním zámkem: tahy jedné místnosti

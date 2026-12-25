@@ -3825,6 +3825,10 @@ export interface components {
                 /** @enum {string} */
                 topic_kind?: "discount" | "complaint" | "work_date" | "payment" | "other";
                 requested_discount_bp?: number | null;
+                /** Format: uuid */
+                quote_id?: string | null;
+                /** Format: uuid */
+                quote_revision_id?: string | null;
             } | {
                 /** @enum {string} */
                 kind: "customer_note";

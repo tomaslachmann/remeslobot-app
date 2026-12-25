@@ -13,8 +13,8 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Na rozdíl od otázky, která teprve čeká, vyřízená novou věc nepokryje: další tah po ní už nevznikne. Proto platí jen
  * přesná shoda a každá pochybnost vede k nové otázce: totéž téma, totéž procento slevy v obou žádostech a tatáž verze téže
- * nabídky. Bez procenta („a pátek by šel?“, sleva v korunách) nebo bez nabídky (sleva na jinou práci, otázka
- * z `ask_tradesman`) je žádost vždy nová: čeho se týká, kód neodhaduje. Text nečte (ADR 0041).
+ * nabídky. Bez procenta („a pátek by šel?“, sleva v korunách) nebo bez nabídky (sleva na jinou práci) je
+ * žádost vždy nová: čeho se týká, kód neodhaduje. Text kód nečte (ADR 0041) a druh první otázky nerozhoduje.
  */
 final readonly class AnsweredRequest
 {

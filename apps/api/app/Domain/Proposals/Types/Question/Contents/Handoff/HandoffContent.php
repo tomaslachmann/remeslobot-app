@@ -57,8 +57,12 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
 
     private const int MAX_DISCOUNT_BP = 10000;
 
-    /** Tvar pole `requested_discount_bp`; tentýž údaj nese i otázka z `ask_tradesman` ({@see TextContent}, #1819). */
-    public const array REQUESTED_DISCOUNT = ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => self::MAX_DISCOUNT_BP];
+    /** Tvar polí, o jakou slevu z jaké verze nabídky zákazníkovi jde; tytéž údaje nese i otázka z `ask_tradesman` ({@see TextContent}, #1819). */
+    public const array REQUEST = [
+        'requested_discount_bp' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => self::MAX_DISCOUNT_BP],
+        'quote_id' => PayloadSchema::NULLABLE_ID,
+        'quote_revision_id' => PayloadSchema::NULLABLE_ID,
+    ];
 
     public function name(): string
     {
@@ -76,9 +80,7 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
             'customer_notified' => ['type' => 'boolean'],
         ], [
             'topic_kind' => PayloadSchema::names(...self::TOPICS),
-            'requested_discount_bp' => self::REQUESTED_DISCOUNT,
-            'quote_id' => PayloadSchema::NULLABLE_ID,
-            'quote_revision_id' => PayloadSchema::NULLABLE_ID,
+            ...self::REQUEST,
             self::DISCOUNT_OPTIONS => PayloadSchema::listOf(self::discountOption()),
             PaymentChoices::FIELD => PaymentChoices::shape(),
             'done_writes' => PayloadSchema::listOf(PayloadSchema::TEXT),
@@ -108,14 +110,21 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
     }
 
     /**
+     * Pole {@see self::REQUEST}, když je obsah nese.
+     *
      * @param  array<string, mixed>  $payload
      *
      * @throws Rejection
      */
-    public static function validateDiscount(array $payload, string $code): void
+    public static function validateRequest(array $payload, string $code): void
     {
         if (! self::validDiscount($payload['requested_discount_bp'] ?? null)) {
             throw new Rejection($code, 'Sleva je celé číslo v setinách procenta od 1 do 10000, nebo null.');
+        }
+        foreach (['quote_id', 'quote_revision_id'] as $field) {
+            if (array_key_exists($field, $payload)) {
+                PayloadFields::id($payload, $field, $code, nullable: true);
+            }
         }
     }
 
@@ -183,11 +192,6 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
         if (array_key_exists('topic_kind', $payload)) {
             PayloadFields::oneOf($payload, 'topic_kind', self::TOPICS, $code);
         }
-        foreach (['quote_id', 'quote_revision_id'] as $field) {
-            if (array_key_exists($field, $payload)) {
-                PayloadFields::id($payload, $field, $code, nullable: true);
-            }
-        }
         foreach (['done_writes', 'waiting_cards'] as $field) {
             if (array_key_exists($field, $payload)) {
                 $items = PayloadFields::texts($payload, $field, $code, distinct: $field !== 'done_writes');
@@ -197,7 +201,7 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
             }
         }
         PaymentChoices::validate($payload, $code);
-        self::validateDiscount($payload, $code);
+        self::validateRequest($payload, $code);
         $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
         if (! is_array($options) || ! array_is_list($options)) {
             throw new Rejection($code, 'Volby slevy jsou seznam.');

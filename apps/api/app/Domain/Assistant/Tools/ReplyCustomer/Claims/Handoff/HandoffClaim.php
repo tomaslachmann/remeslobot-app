@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff;
 
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Ai\Schemas\StrictSchema;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Script\ScriptContent;
@@ -18,6 +19,8 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
+use App\Domain\Rooms\RoomCustomer;
+use App\Support\Tenancy\CompanyContext;
 
 /**
  * Tvrzení `handoff` (návrh §2.2, #629): o tomhle musí rozhodnout řemeslník, Bára mu to předá a nic
@@ -59,6 +62,9 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     /** Popis pole `requested_discount_bp`; tentýž údaj s týmž rozsahem nese otázka `ask_tradesman` (#1819). TODO(#746): bez evalu. */
     public const string DISCOUNT_DESCRIPTION = 'Kolik slevy zákazník chce, v setinách procenta (20 % = 2000), ať to řemeslník vidí přesně. Když žádné procento neřekl, třeba chce slevu v korunách, null.';
 
+    /** Popis pole `quote_id`; tentýž údaj s týmž ověřením nese otázka `ask_tradesman` (#1819). */
+    public const string QUOTE_DESCRIPTION = 'id odeslané nabídky tohoto zákazníka, které se věc týká, třeba sleva z nabídky. Když se žádné nabídky netýká, null.';
+
     public function __construct(private QuoteClaim $quotes, private HandoffTopics $topics) {}
 
     public function name(): string
@@ -84,7 +90,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
             ],
             'quote_id' => [
                 'type' => ['string', 'null'],
-                'description' => 'id odeslané nabídky tohoto zákazníka, které se věc týká, třeba sleva z nabídky. Když se žádné nabídky netýká, null.',
+                'description' => self::QUOTE_DESCRIPTION,
             ],
         ]);
     }
@@ -162,6 +168,26 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
         ];
     }
 
+    /**
+     * Sleva a nabídka ze vstupu `ask_tradesman` jako pole obsahu otázky ({@see HandoffContent::REQUEST}): nabídku ověří
+     * {@see QuoteClaim::shownTo()} pro zákazníka místnosti tahu a verzi dá modul tématu, stejně jako u tvrzení. Neřečené
+     * nebo neověřené pole chybí. Ověření ze scénáře čte jen zákazníka, ceny ani texty se kvůli otázce neskládají.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function requestOf(array $input, AssistantTurn $turn): array
+    {
+        return CompanyContext::run($turn->companyId, function () use ($input, $turn): array {
+            $quote = isset($input['quote_id'])
+                ? $this->quotes->shownTo($input, new ScriptContent([], [], [], [], [], RoomCustomer::of($turn->subjectId)))
+                : null;
+            $topic = $this->topic(['topic_kind' => null, ...$input], $quote === null ? [] : ['content' => ['quote_id' => $quote->id]]);
+
+            return array_filter(array_intersect_key($topic, HandoffContent::REQUEST), fn (mixed $value): bool => $value !== null);
+        });
+    }
+
     /** Téma, které registr nezná, text Báry nepustí: bezpečnější je jen šablona. */
     public function withholdsReply(array $claim): bool
     {
@@ -181,11 +207,11 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     }
 
     /**
-     * Sleva, kterou zákazník chce, z tvrzení nebo ze vstupu `ask_tradesman`; mimo rozsah se bere jako neřečená.
+     * Sleva, kterou zákazník chce, z tvrzení nebo ze vstupu `ask_tradesman` ({@see self::requestOf()}); mimo rozsah se bere jako neřečená.
      *
      * @param  array<string, mixed>  $claim
      */
-    public static function discount(array $claim): ?int
+    private static function discount(array $claim): ?int
     {
         $discount = $claim['requested_discount_bp'] ?? null;
 

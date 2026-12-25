@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Modes\Customer\InFlight\AnswersWaiting;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\ProposalStatus;
@@ -48,7 +49,8 @@ use Tests\Support\Rules;
  * | táž sleva z téže verze téže nabídky, zákaznice má i jinou odeslanou nabídku | jen „Znovu píše zákazník.“ |
  * | totéž procento z jiné nabídky nebo z její nové verze | novou otázku |
  * | totéž procento na jinou zakázku bez nabídky, i když nabídku nenesla ani první otázka | novou otázku |
- * | totéž procento, jedna z otázek šla přes `ask_tradesman`, který nabídku nenese | novou otázku |
+ * | táž sleva z téže nabídky, první, druhá nebo obě otázky přes `ask_tradesman` s nabídkou | jen „Znovu píše zákazník.“; Bára po `ask_tradesman` dostane fakt, že řemeslník odpověděl |
+ * | totéž přes `ask_tradesman`, ale bez nabídky, z jiné nabídky, s jiným procentem, nebo s nabídkou jiného zákazníka | novou otázku |
  * | táž sleva, ale čekající zprávu nová odpověď ruší | novou otázku, čekající se stáhne |
  * | táž sleva, nová odpověď ruší čekající odpověď, ale čeká karta „Poslat nabídku?“ | jen „Znovu píše zákazník.“, karta čeká dál |
  * | táž sleva, zprávu už řemeslník schválil | novou otázku |
@@ -82,10 +84,10 @@ afterEach(function () {
     Outbound::resetClock();
 });
 
-/** Odeslaná nabídka zákaznice; vrátí její ID. */
-function aroQuote(mixed $test): string
+/** Odeslaná nabídka zákaznice, nebo člověka `$person`; vrátí její ID. */
+function aroQuote(mixed $test, ?string $person = null): string
 {
-    $quote = CompanyActions::run($test->company, new CreateQuote(Jobs::create($test->company, $test->customer), Quotes::content()))->data['quote_id'];
+    $quote = CompanyActions::run($test->company, new CreateQuote(Jobs::create($test->company, $person ?? $test->customer), Quotes::content()))->data['quote_id'];
     expect(Quotes::run($test->company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     BlindFake::knows($quote, 'nabídka z přípravy testu; v rozhovoru je id z výsledku get_job_details');
 
@@ -104,10 +106,10 @@ function aroNoQuote(mixed $test): array
     return ['quote_id' => null, ...array_diff_key(aroHandoff($test), ['quote_id' => true])];
 }
 
-/** Volání `ask_tradesman` na slevu 10 %. */
-function aroAsk(): Reply
+/** Volání `ask_tradesman` na slevu `$discount` z nabídky `$quote`; `null` = Bára ji neřekla. */
+function aroAsk(?string $quote, ?int $discount = 1000): Reply
 {
-    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákaznice chce slevu 10 %. Dáš jí ji?', 'topic_kind' => 'discount', 'requested_discount_bp' => 1000], id: 'call_ask');
+    return Reply::withToolCall(AskTradesmanTool::NAME, ['question' => 'Zákaznice chce slevu. Dáš jí ji?', 'topic_kind' => 'discount', 'requested_discount_bp' => $discount, 'quote_id' => $quote], id: 'call_ask');
 }
 
 /**
@@ -139,14 +141,14 @@ function aroBack(mixed $test): array
 
 /**
  * Bára se zeptala na slevu 10 %, řemeslník ji dal a zpráva s ní čeká na jeho schválení; vrátí ID čekající karty.
- * `$how`: ťuknutí nebo věta k předání `$claim`, nebo odpověď na otázku z `ask_tradesman`.
+ * `$how`: ťuknutí nebo věta k předání `$claim`, nebo odpověď na otázku `$ask` z `ask_tradesman`.
  *
  * @param  array<string, mixed>|null  $claim
  */
-function aroAnswered(mixed $test, string $how, ?array $claim = null): string
+function aroAnswered(mixed $test, string $how, ?array $claim = null, ?Reply $ask = null): string
 {
     if ($how === 'ask_tradesman') {
-        CardAnswers::answer($test->scene, aroAsked($test, [aroAsk(), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]), ['text' => 'Ano, těch 10 % jí dej.']);
+        CardAnswers::answer($test->scene, aroAsked($test, [$ask ?? aroAsk($test->quote), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]), ['text' => 'Ano, těch 10 % jí dej.']);
     } else {
         $handoff = aroAsked($test, [ReplyTurns::call('Zeptám se.', [$claim ?? aroHandoff($test)])]);
         $how === 'ťuknutím'
@@ -171,6 +173,17 @@ function aroAsksAgain(mixed $test, array $claims, string $text = 'Zeptám se.', 
     return $model;
 }
 
+/** Zákaznice se ozve znovu a Bára zavolá `ask_tradesman` (`$ask`). */
+function aroAsksTradesmanAgain(mixed $test, Reply $ask): FakeModel
+{
+    Outbound::at('2026-11-09 11:00');
+    Rooms::sms($test->company, ARO_PHONE, 'Tak co ta sleva, víte už něco?');
+    $model = FakeModel::swap([$ask, Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
+    Turns::run($test->company, $test->room);
+
+    return $model;
+}
+
 function aroStatus(mixed $test, string $card): ProposalStatus
 {
     return Proposals::load($test->company, $card)->status;
@@ -189,7 +202,7 @@ it('táž sleva znovu, zatímco zpráva s odpovědí čeká: nová otázka nevzn
         ->and(ReplyTurns::checkCalls($model))->toBe([])
         // Fakt o odpovědi vidí tah stejně, ať řemeslník ťukl, nebo odpověděl větou.
         ->and($system)->toContain('"answers_waiting_to_send":[{"id":"'.$this->asked.'","topic_kind":"discount"')->toContain(AnswersWaiting::STATUS);
-})->with(['ťuknutím' => 'ťuknutím', 'větou' => 'větou']);
+})->with(['ťuknutím' => 'ťuknutím', 'větou' => 'větou', 'otázka z ask_tradesman' => 'ask_tradesman']);
 
 it('sleva na jinou zakázku bez nabídky je nová otázka, i když nabídku nenesla ani první', function (bool $firstHasQuote) {
     aroAnswered($this, 'větou', $firstHasQuote ? null : aroNoQuote($this));
@@ -201,21 +214,51 @@ it('sleva na jinou zakázku bez nabídky je nová otázka, i když nabídku nene
         ->and(aroBack($this))->toBe([]);
 })->with(['první z nabídky' => true, 'první bez nabídky' => false]);
 
-it('otázka z ask_tradesman nabídku nenese: táž sleva znovu je nová otázka, ať šla přes ask_tradesman první, nebo druhá', function (bool $first) {
-    aroAnswered($this, $first ? 'ask_tradesman' : 'větou');
+it('táž sleva znovu přes ask_tradesman: otázka nevznikne a Bára dostane fakt, že řemeslník odpověděl', function (string $how) {
+    $waiting = aroAnswered($this, $how);
 
-    if ($first) {
-        aroAsksAgain($this, [aroHandoff($this)]);
-    } else {
-        Outbound::at('2026-11-09 11:00');
-        Rooms::sms($this->company, ARO_PHONE, 'Tak co ta sleva, víte už něco?');
-        FakeModel::swap([aroAsk(), Reply::withText('Zeptám se.'), ReplyTurns::forcedFails()]);
-        Turns::run($this->company, $this->room);
-    }
+    $model = aroAsksTradesmanAgain($this, aroAsk($this->quote));
+
+    expect(aroQuestions($this))->toBe([$this->asked])
+        ->and(aroBack($this))->toHaveCount(1)
+        ->and(aroStatus($this, $waiting))->toBe(ProposalStatus::Pending)
+        ->and(ReplyTurns::results($model)[0][0])->toStartWith(OneCardPerTopic::ALREADY_ANSWERED);
+})->with(['první otázka z handoff' => 'větou', 'první otázka z ask_tradesman' => 'ask_tradesman']);
+
+it('nová věc přes ask_tradesman se neztratí: jiné procento, bez procenta, bez nabídky nebo z jiné nabídky', function (string $quote, ?int $discount) {
+    aroAnswered($this, 'větou');
+    $id = match ($quote) {
+        'táž' => $this->quote,
+        'jiná' => aroQuote($this),
+        'žádná' => null,
+    };
+
+    aroAsksTradesmanAgain($this, aroAsk($id, $discount));
 
     expect(aroQuestions($this))->toHaveCount(2)
         ->and(aroBack($this))->toBe([]);
-})->with(['první' => true, 'druhá' => false]);
+})->with(['15 %' => ['táž', 1500], 'bez procenta' => ['táž', null], 'bez nabídky' => ['žádná', 1000], 'jiná nabídka' => ['jiná', 1000]]);
+
+it('první otázka z ask_tradesman bez nabídky: táž sleva z nabídky je nová otázka', function () {
+    aroAnswered($this, 'ask_tradesman', ask: aroAsk(null));
+
+    aroAsksAgain($this, [aroHandoff($this)]);
+
+    expect(aroQuestions($this))->toHaveCount(2)
+        ->and(aroBack($this))->toBe([]);
+});
+
+it('nabídka jiného zákazníka se v ask_tradesman bere jako neřečená: otázka ji nenese a druhá je nová', function () {
+    $other = aroQuote($this, WriteCustomerScene::introduced($this->scene, 'Petr Malý', '+420777555111', 'Dobrý den.')['person']);
+    aroAnswered($this, 'ask_tradesman', ask: aroAsk($other));
+    expect(Proposals::load($this->company, $this->asked)->payload)->toHaveKey('requested_discount_bp', 1000)
+        ->not->toHaveKey('quote_id')->not->toHaveKey('quote_revision_id');
+
+    aroAsksTradesmanAgain($this, aroAsk($other));
+
+    expect(aroQuestions($this))->toHaveCount(2)
+        ->and(aroBack($this))->toBe([]);
+});
 
 it('obě žádosti jsou z téže nabídky a bez procenta: kód neví, že jde o totéž, takže vznikne nová otázka', function () {
     aroAnswered($this, 'větou', aroHandoff($this, null));

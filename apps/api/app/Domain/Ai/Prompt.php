@@ -3,6 +3,7 @@
 namespace App\Domain\Ai;
 
 use InvalidArgumentException;
+use stdClass;
 
 /**
  * Vstup jednoho volání modelu. Nenese název modelu (ten je jen v konfiguraci)
@@ -38,6 +39,7 @@ final readonly class Prompt
      * @param  string|null  $mode  režim tahu (`tradesman`, `watcher` …; hodnotu dává modul režimu) pro rozpad útraty firmy;
      *                             `null`, když volání samo není tahem (i volání stranou uvnitř tahu, např. kontrola
      *                             tvrzení): útrata pak jde pod svůj účel
+     * @param  stdClass|null  $annotations  metadata volajícího pro obnovu, překladače je neposílají modelu
      *
      * @throws InvalidArgumentException když rozhovor porušuje tvar nebo je segment prefixu prázdný
      */
@@ -54,6 +56,7 @@ final readonly class Prompt
         public array $stablePrefix = [],
         public ToolUse $toolUse = ToolUse::Auto,
         public ?string $mode = null,
+        public ?stdClass $annotations = null,
     ) {
         self::assertShape($messages);
     }
@@ -112,6 +115,7 @@ final readonly class Prompt
             stablePrefix: $this->stablePrefix,
             toolUse: $toolUse ?? $this->toolUse,
             mode: $this->mode,
+            annotations: $this->annotations,
         );
     }
 

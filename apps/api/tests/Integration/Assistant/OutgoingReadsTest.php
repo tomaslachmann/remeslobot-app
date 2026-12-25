@@ -5,6 +5,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\ContextAnnotations;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
@@ -15,7 +16,6 @@ use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
 use App\Domain\Assistant\Outgoing\WatcherMessage\WatcherMessageChannel;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Subjects\TurnInputs;
-use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\Calculate\CalculateTool;
 use App\Domain\Assistant\Tools\CheckedText\CheckedText;
 use App\Domain\Assistant\Tools\CheckedText\CheckedTextScope;
@@ -97,7 +97,7 @@ it('načte kroky a volání jednou na hodnocenou odpověď řemeslníkovi', func
     $input = TradesmanTurns::lastSaid($scene);
     $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->where('mode', AssistantMode::Tradesman)->where('last_input_id', $input)->sole()->turn());
     $prompt = app(TurnRestore::class)->turn($turn)->prompt() ?? throw new LogicException('Chybí uložený rozhovor.');
-    expect(ToolMemoryBlock::in($prompt))->toBe($branch === 'memory');
+    expect(ContextAnnotations::from($prompt)?->toolMemory !== [])->toBe($branch === 'memory');
     if ($branch === 'missing') {
         DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('turn_id', $turn->id)->where('kind', 'model_reply')->update(['model_call_id' => (string) Str::uuid7()]);
     }

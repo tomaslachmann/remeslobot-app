@@ -38,10 +38,13 @@ final readonly class StartExport implements Action, CustomerNever, FreeForUser
             throw new LogicException('Export spouští jen člen firmy, sám nebo přes Báru.');
         }
         $month = app(ExportKinds::class)->get($this->kind)->admit($this->month)?->__toString();
-        $stuck = CompanyExport::query()->where('state', CompanyExport::PREPARING)->orderBy('id')->lockForUpdate()->get()
-            ->filter(fn (CompanyExport $export): bool => $export->stuck())->modelKeys();
-        DB::table('company_exports')->whereIn('id', $stuck)
-            ->update(['state' => CompanyExport::FAILED, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
+        foreach (CompanyExport::query()->where('state', CompanyExport::PREPARING)->orderBy('id')->get() as $export) {
+            if ($export->stuck()) {
+                // Bez zámku, ať běžící export nečeká; verze hlídá, že ho úloha mezitím nezačala skládat.
+                DB::table('company_exports')->where('id', $export->id)->where('version', $export->version)
+                    ->update(['state' => CompanyExport::FAILED, 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
+            }
+        }
 
         $id = (string) Str::uuid7();
         // Souběžný požadavek tu na unikátu `company_exports_one_preparing` počká a pak najde export toho prvního.

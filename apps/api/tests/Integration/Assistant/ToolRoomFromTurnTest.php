@@ -299,7 +299,7 @@ const TOOL_ARGUMENTS = [
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka. Odkaz na
     // dohodu (#1219) jako u šablony.
     // `paper_id` (#2288) ověří kód ve firmě tahu a dokument musí patřit příjemci, kterého určilo volání; příjemce sám neurčuje.
-    'write_customer' => ['agreement_id', 'channel', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'topic'],
+    'write_customer' => ['agreement_id', 'channel', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'times', 'times.date', 'times.time', 'topic'],
 ];
 
 /**

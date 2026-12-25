@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
+use App\Domain\Assistant\Tools\WriteCustomer\Times\MessageTimes;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
@@ -64,7 +65,7 @@ final readonly class TradesmanWriting implements CustomerWriting
     public const string SHOW_FIRST = 'show_first';
 
     /** TODO(#746): nový text pro model bez evalu (i všechny texty níž). */
-    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Cenu, termín nebo slib ber z toho, co ti v tomhle rozhovoru sám napsal, i v dřívější zprávě: zpráva, ve které je něco, co v nich není, sama neodejde a počká na jeho ano. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Zpráva nemusí odejít hned a zákazník ji může číst jiný den, než kdy vznikla, proto den ve zprávě piš dnem v týdnu nebo datem (stačí jedno z nich), ne jen slovem „dnes“ nebo „zítra“. Den i hodinu napiš slovy: místo {time:1} tenhle nástroj nemá a kód by ho nevyplnil. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. Když má zpráva počkat na jeho ano, protože chce znění vidět, než odejde („ukaž mi to nejdřív“, „co bys mu napsala?“), nebo se ho sama chceš zeptat, jestli ji poslat, dej show_first: true a ptej se až nad připravenou zprávou: otázka jen v odpovědi žádnou zprávu nepřipraví, takže jeho ano na ni nemá co poslat. Výsledek ti řekne, jestli zpráva odešla, nebo čeká na jeho ano. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
+    public const string BRIEF = 'V rozhovoru s řemeslníkem píšeš, když ti řekne, ať se zákazníkovi ozveš, se ho na něco zeptáš nebo mu něco vyřídíš („ozvi se mu, ať pošle fotky“, „napiš jí, že přijdu zítra v osm“), nebo když se ho potřebuješ sama doptat na údaj, který chybí. Cenu, termín nebo slib ber z toho, co ti v tomhle rozhovoru sám napsal, i v dřívější zprávě: zpráva, ve které je něco, co v nich není, sama neodejde a počká na jeho ano. Zákazníka urči jistě (person_id, room_id z jeho zprávy, číslo nebo celé jméno v 1. pádě). Témuž zákazníkovi pošleš nejvýš jednu zprávu za tah a pak řemeslníkovi v odpovědi řekni, co jsi napsala nebo na co ses zeptala. Zpráva nemusí odejít hned a zákazník ji může číst jiný den, než kdy vznikla, proto den ve zprávě piš dnem v týdnu nebo datem (stačí jedno z nich), ne jen slovem „dnes“ nebo „zítra“. Den nebo hodinu, kterou ti řekl on, dej do times a v textu na její místo napiš {time:1} (další {time:2}); kód ji tam vypíše celou i s předložkou, tak den ani hodinu vedle nepiš („Pan Hájek přijde {time:1}.“). Den, který napsal zákazník, piš slovy. Výchozí je začít rovnou věcí. Krátkým pozdravem, třeba „Dobrý den,“, začni jen tehdy, když máš v tomto tahu last_message_age z get_person_contact a ukazuje delší ticho (posuď sama); bez last_message_age začni rovnou věcí. Když má zpráva počkat na jeho ano, protože chce znění vidět, než odejde („ukaž mi to nejdřív“, „co bys mu napsala?“), nebo se ho sama chceš zeptat, jestli ji poslat, dej show_first: true a ptej se až nad připravenou zprávou: otázka jen v odpovědi žádnou zprávu nepřipraví, takže jeho ano na ni nemá co poslat. Výsledek ti řekne, jestli zpráva odešla, nebo čeká na jeho ano. Když řekne „pošli mu to e-mailem“, dej kanál do channel.';
 
     /** TODO(#746): nový text pro model bez evalu. */
     public const string SHOW_FIRST_DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. true, když má zpráva počkat na jeho ano: chce znění vidět, než odejde („ukaž mi to nejdřív“, „co bys mu napsala?“), nebo se ho sama chceš zeptat, jestli ji poslat. Zpráva se připraví s tímhle zněním, nic neodejde a pošle ji až jeho ano, i když ji dohoda dovoluje poslat hned. Jinak vynech.';
@@ -126,6 +127,7 @@ final readonly class TradesmanWriting implements CustomerWriting
             ...CustomerRecipient::fields(),
             self::SHOW_FIRST => ['type' => 'boolean', 'description' => self::SHOW_FIRST_DESCRIPTION],
             PaperAttachment::FIELD => ['type' => 'string', 'description' => PaperAttachment::DESCRIPTION],
+            MessageTimes::FIELD => MessageTimes::schema(),
         ];
     }
 
@@ -214,15 +216,12 @@ final readonly class TradesmanWriting implements CustomerWriting
     }
 
     /**
-     * Zprávu z vlastní iniciativy drží okno zpráv i denní strop ({@see TradesmanStops::ownInitiative()}), pokyn řemeslníka ({@see origin()}) nic.
-     * TODO(#2064): tatáž zpráva znovu (`resend`) kontrolou nejde, takže pokyn od vlastní iniciativy nikdo nerozliší: mimo okno
-     * zpráv jde ke schválení vždy, v okně s jeho slovy v tahu odejde jako na jeho pokyn i nad stropem.
+     * Zprávu z vlastní iniciativy drží okno zpráv i denní strop ({@see TradesmanStops::ownInitiative()}), pokyn řemeslníka ({@see origin()}) nic,
+     * ani u nedoručené zprávy poslané znovu jinudy (#2064; zakladatel 23. 12. 2026: „Odejít hned, je to můj pokyn (Doporučeno)“).
      */
-    public function held(ToolCall $call, ToolRun $run, array $target, ?array $answers): bool
+    public function held(ToolCall $call, ToolRun $run, array $target, array $answers): bool
     {
-        $held = $this->stops->ownInitiative($target['room_id']);
-
-        return $this->origin($call, $run, $answers) === InitiatedBy::Tradesman ? $answers === null && $held === TradesmanStops::QUIET : $held !== null;
+        return $this->origin($call, $run, $answers) !== InitiatedBy::Tradesman && $this->stops->ownInitiative($target['room_id']) !== null;
     }
 
     /**
@@ -235,12 +234,12 @@ final readonly class TradesmanWriting implements CustomerWriting
 
     /**
      * `tradesman`, když kontrola řekla, že zprávu chtěl on ({@see InstructedMessageChannel::INSTRUCTED}), jinak vlastní
-     * iniciativa. V tahu bez jeho slov pokyn být nemůže, ať kontrola řekne cokoli ({@see TradesmanSaid::spoke()}); u téže
-     * zprávy znovu (`$answers` je `null`) rozhodují jen jeho slova v tahu. Z kontejneru jako výš.
+     * iniciativa. V tahu bez jeho slov pokyn být nemůže, ať kontrola řekne cokoli ({@see TradesmanSaid::spoke()}). Z kontejneru
+     * jako výš.
      */
-    public function origin(ToolCall $call, ToolRun $run, ?array $answers = null): InitiatedBy
+    public function origin(ToolCall $call, ToolRun $run, array $answers): InitiatedBy
     {
-        $instructed = $answers === null || ($answers[InstructedMessageChannel::INSTRUCTED] ?? false);
+        $instructed = $answers[InstructedMessageChannel::INSTRUCTED] ?? false;
 
         return $instructed && app(TradesmanSaid::class)->spoke($run) ? InitiatedBy::Tradesman : InitiatedBy::Assistant;
     }

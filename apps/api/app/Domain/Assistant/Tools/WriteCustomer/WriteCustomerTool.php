@@ -39,7 +39,9 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
+use App\Domain\Assistant\Tools\WriteCustomer\Times\MessageTimes;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
+use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -143,7 +145,6 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         return new Tool(self::NAME, $description, json_encode(ToolRun::withAgreement([
             'type' => 'object',
             'properties' => [
-                // TODO(#2064): Hlídač speaks_for v datech nemá (jen rozhovor řemeslníka a scénář zákazníka), takže o něm mluví jako o řemeslníkovi.
                 'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení nebo nemá podle popisu nástroje začít rovnou věcí. '.CustomerVoice::ABOUT_HIM],
                 'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'Čeho se zpráva týká.'],
                 ChannelWish::FIELD => $this->wish->schema(self::CHANNEL),
@@ -199,24 +200,26 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
         if ($already !== null) {
             return $already;
         }
-        // Tatáž zpráva, která nedošla, jiným kanálem: znění beze změny, bez textu modelu a bez kontroly (#1592).
+        // Tatáž zpráva, která nedošla, jiným kanálem: znění beze změny a bez textu modelu, kontrola řekne jen, jestli ji chtěl řemeslník (#1592, #2064).
         if (UndeliveredResend::requested($call)) {
             $resent = app(UndeliveredResend::class)->of($call, $run, $writing, $this->topic($call));
 
-            return $resent instanceof ToolOutcome ? $resent : $this->handOver($call, $run, $writing, $resent);
+            return $resent instanceof ToolOutcome ? $resent : $this->handOver($call, $run, $writing, $resent, $resent['answers']);
         }
         $target = null;
         $paper = null;
         $approval = false;
-        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get($writing->channel()), $run, function () use ($call, $run, $writing, &$target, &$paper, &$approval) {
-            return $this->draft($call, $run, $writing, $target, $paper, $approval);
+        $times = null;
+        $verdict = app(OutgoingText::class)->judge(app(OutgoingChannels::class)->get($writing->channel()), $run, function () use ($call, $run, $writing, &$target, &$paper, &$approval, &$times) {
+            return $this->draft($call, $run, $writing, $target, $paper, $approval, $times);
         });
+        $found = $verdict->found === null || $times === null ? $verdict->found : $times->shown($verdict->found);
 
         // Záloha kanálu po nálezu kontroly je totéž znění: samo neodejde, čeká na ano řemeslníka i s tím, co kontrola našla (#2311).
         $text = $verdict->draft->text ?? $verdict->fallback;
 
         return $text === null || $target === null ? $verdict->outcome()
-            : $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $text, 'claims' => $verdict->draft->claims ?? [], 'topic' => $this->topic($call), 'approval' => $approval || $verdict->draft === null, 'found' => $verdict->found, 'paper' => $paper], $verdict->answers);
+            : $this->handOver($call, $run, $writing, ['target' => $target, 'text' => $text, 'claims' => $verdict->draft->claims ?? [], 'topic' => $this->topic($call), 'approval' => $approval || $verdict->draft === null, 'found' => $found, 'paper' => $paper], $verdict->answers ?? []);
     }
 
     /**
@@ -224,9 +227,9 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      * jde vždy kartou, kterou smí vyřídit dohoda o dokumentech, ledaže souhlas potřebuje už zpráva sama.
      *
      * @param  array{target: array{room_id: string, person_id: ?string, job_id: ?string}, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, found?: ?CheckVerdict, paper?: ?PaperAttachment}  $message
-     * @param  array<string, bool>|null  $answers  odpovědi kontroly pro původ zprávy ({@see CustomerWriting::origin()})
+     * @param  array<string, bool>  $answers  odpovědi kontroly pro původ zprávy ({@see CustomerWriting::origin()})
      */
-    private function handOver(ToolCall $call, ToolRun $run, CustomerWriting $writing, array $message, ?array $answers = null): ToolOutcome
+    private function handOver(ToolCall $call, ToolRun $run, CustomerWriting $writing, array $message, array $answers): ToolOutcome
     {
         ['room_id' => $room, 'person_id' => $person] = $message['target'];
         // Kontaktní osobě v místnosti zákazníka (#137) zpráva odpovídá na její vstup, ten určí příjemce.
@@ -257,19 +260,19 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      * kanál z volání nejde, platí pojistka či dohoda modulu psaní, zákazníkovi už jedna zpráva čeká na ano ({@see WaitingOwnText}), nebo model o představení zprávy ještě neví ({@see OpeningCheck}).
      * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}), ke kontrole jde stejně a `$approval`
      * to řekne volajícímu. Odmítnutí cesty nese druh {@see AttemptFailure::Refusal} a pokus nespotřebuje (#2051); chyba textu
-     * (`CheckedText`) zůstane nálezem (podklady kontroly dává modul psaní, {@see CustomerWriting::facts()}, #1997). Příjemce vrátí v `$target`, dokument v `$paper`. Kanál scénáře je kanál z volání, u zprávy s dokumentem kanál dokumentu ({@see PaperAttachment::$channel}), jinak ten,
+     * (`CheckedText`) zůstane nálezem (podklady kontroly dává modul psaní, {@see CustomerWriting::facts()}, #1997). Příjemce vrátí v `$target`, dokument v `$paper` a časy, které kód do textu vypsal, v `$times` ({@see MessageTimes}). Kanál scénáře je kanál z volání, u zprávy s dokumentem kanál dokumentu ({@see PaperAttachment::$channel}), jinak ten,
      * kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}). Pravidlo se bere z kontejneru až při volání, nástroj
      * žije celý běh workeru ({@see TurnTools}).
      *
      * @param  array{room_id: string, person_id: ?string, job_id: ?string}|null  $target
      */
-    private function draft(ToolCall $call, ToolRun $run, CustomerWriting $writing, ?array &$target, ?PaperAttachment &$paper, bool &$approval): Draft|Malformed|ToolOutcome
+    private function draft(ToolCall $call, ToolRun $run, CustomerWriting $writing, ?array &$target, ?PaperAttachment &$paper, bool &$approval, ?MessageTimes &$times): Draft|Malformed|ToolOutcome
     {
         $text = $call->input['text'] ?? null;
         if (! is_string($text) || trim($text) === '') {
             return new Malformed(self::EMPTY);
         }
-        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing, &$target, &$paper, &$approval): CheckedTextScope|ToolOutcome {
+        $scope = CompanyContext::run($run->turn->companyId, function () use ($run, $call, $writing, &$target, &$paper, &$approval, &$times): CheckedTextScope|Malformed|ToolOutcome {
             $found = $writing->target($call, $run);
             if ($found instanceof ToolOutcome) {
                 return $found->failedAs(AttemptFailure::Refusal);
@@ -291,6 +294,11 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             if ($refusal !== null) {
                 return $refusal instanceof ToolOutcome ? $refusal : ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
             }
+            $given = MessageTimes::of($call, $writing, Company::current()->timezone);
+            if ($given instanceof Malformed) {
+                return $given;
+            }
+            $times = $given;
             $target = $found;
             $paper = $attached;
             $approval = $writing->needsApproval($call, $run, $found, $this->topic($call));
@@ -301,7 +309,9 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             return $scope;
         }
 
-        return app(CheckedText::class)->of($call, $run, $scope);
+        $draft = app(CheckedText::class)->of($call, $run, $scope);
+
+        return $draft instanceof Draft && $times !== null && ! $draft->aboveGate ? $times->fill($draft) : $draft;
     }
 
     /** Modul psaní režimu tahu. */

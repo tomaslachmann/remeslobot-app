@@ -80,6 +80,12 @@ final readonly class ClaimCheck
     public const string REACHED_TRADESMAN = 'reached_tradesman';
 
     /**
+     * Podklad kontroly: že zpráva zákazníkovi už jednou šla a nedošla, kudy šla a kudy jde teď (#2064, `resend`). Dodává ho
+     * kód; pokyn „pošli jí to e-mailem“ by jinak kontrola k tomu textu nepřiřadila.
+     */
+    public const string UNDELIVERED_MESSAGE = 'undelivered_message';
+
+    /**
      * Podklad kontroly: za koho parťák mluví (zastupovaný člen, #1061), jeho jméno s oslovením ve všech pádech.
      * Dodává ho kód, jen když jméno zná; řemeslník je v odpovědi zákazníkovi tenhle člověk.
      */
@@ -153,6 +159,22 @@ final readonly class ClaimCheck
         }
 
         return self::read($output, array_keys($questions));
+    }
+
+    /**
+     * Jen odpovědi na otázky `$questions` o textu, který už jednou prošel (tatáž zpráva znovu, #2064): jedno volání, co v něm
+     * kontrola posoudila mimo ně, nikoho nezajímá.
+     *
+     * @param  array<string, mixed>  $subject
+     * @param  array<string, string>  $questions  jako u {@see verdict()}
+     * @return array<string, bool>
+     *
+     * @throws ModelFailed když volání selže
+     * @throws OffSchemaReply když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
+     */
+    public function answersOnly(string $companyId, string $kind, array $subject, array $questions): array
+    {
+        return self::answers($this->ask($companyId, $this->prompt($this->kinds->get($kind), $subject, $questions)), array_keys($questions));
     }
 
     /**

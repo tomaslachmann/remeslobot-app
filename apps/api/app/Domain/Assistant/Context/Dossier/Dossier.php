@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Context\Dossier;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Context\Dossier\Observations\Observations;
 use App\Domain\Assistant\Context\Dossier\OpenItems\OpenItems;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
@@ -11,6 +12,7 @@ use App\Domain\Assistant\Context\MemoryBriefs;
 use App\Domain\Assistant\Modes\ThinkingMode;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Company\Company;
+use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\Memories\Recall\Recollections;
 use App\Domain\Proposals\PendingProposals;
 use App\Domain\Proposals\Proposal;
@@ -89,6 +91,7 @@ final readonly class Dossier
         private Recollections $recollections,
         private MemoryBriefs $briefs,
         private AutonomyRules $autonomy,
+        private CustomerPersonas $personas,
     ) {}
 
     /**
@@ -106,9 +109,12 @@ final readonly class Dossier
         $since = $now->subDays(self::DAYS);
         $company = Company::current();
         $timezone = $company->timezone;
+        $speaksFor = $this->personas->of($company->id)->principal()->data();
 
         $dossier = [
             'who' => $focus['who'],
+            // Jak o řemeslníkovi mluví se zákazníkem, stejně jako v rozhovoru s ním a ve scénáři zákazníka (#2064); bez jména klíč chybí.
+            ...($speaksFor === null ? [] : [ClaimCheck::SPEAKS_FOR => $speaksFor]),
             'open_items' => $this->openItems->of($focus, $now, self::PER_PART),
             'settled_cards' => $this->settledCards->of($focus['proposal_subject'], $focus['subject_ids'], $since, $timezone),
             'observations' => $this->observations->of($focus, $since, $timezone, self::PER_PART),

@@ -77,7 +77,27 @@ function reachAnswer(string $card, string $said, string $id = 'call_answer', arr
 function reachTurn(mixed $test, string $text, Reply ...$calls): array
 {
     SentenceAnswers::later($test);
+    $counts = ['answer_card' => 0, 'judge' => 0, 'presented' => 0];
+    $active = true;
+    DB::listen(static function () use (&$counts, &$active): void {
+        if (! $active) {
+            return;
+        }
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+            $key = match ([$frame['class'] ?? null, $frame['function']]) {
+                [AnswerCardTool::class, 'run'] => 'answer_card',
+                [\App\Domain\Assistant\Outgoing\OutgoingText::class, 'judge'] => 'judge',
+                [\App\Domain\Assistant\Tools\AnswerCard\Reach\PresentedCards::class, 'by'] => 'presented',
+                default => null,
+            };
+            if ($key !== null) {
+                $counts[$key]++;
+            }
+        }
+    });
     $model = TradesmanTurns::ask($test->scene, $text, [...$calls, Reply::withText('Hotovo.')]);
+    $active = false;
+    fwrite(STDERR, "\nSQL ".$text.' '.json_encode($counts, JSON_THROW_ON_ERROR)."\n");
     Turns::drainEvents();
     reachRaw(ReplyTurns::results($model));
 

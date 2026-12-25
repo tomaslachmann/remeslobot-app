@@ -91,7 +91,12 @@ it('proveď a oznam předá výsledek nástroje celý, změní jen návrh (ozná
     $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($scene->company->id, $scene->workerId));
 
+    $queries = 0;
+    \Illuminate\Support\Facades\DB::listen(static function () use (&$queries): void {
+        $queries++;
+    });
     $notified = app(ExecuteAndNotifyDecision::class)->apply(new ToolCall('call_1', NOTIFIED_TOOL, '{}'), $run, new GateVerdict(ExecuteAndNotifyDecision::NAME));
+    fwrite(STDERR, "\nSQL execute_and_notify {$queries}\n");
 
     expect($notified->proposalId)->not->toBeNull()
         ->and(array_diff_key(get_object_vars($notified), ['proposalId' => true, 'notice' => true]))

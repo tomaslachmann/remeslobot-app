@@ -47,8 +47,9 @@ interface OutgoingChannel extends Named
 
     /**
      * Text, který kanál nabízí místo návrhu, když pokusy došly na nálezu; `null` = jen výsledek, že došly. Co se s ním
-     * stane, určuje volající, ne šev: u odpovědi zákazníkovi a věty řemeslníkovi odejde místo návrhu, u zprávy z rozhovoru
-     * s řemeslníkem je to totéž znění, které samo odejít nesmí a jde jen ke schválení (#2311).
+     * stane, určuje volající, ne šev: u věty řemeslníkovi odejde místo návrhu, u zprávy z rozhovoru s řemeslníkem (#2311)
+     * a u odpovědi, která zákazníkovi předává slova řemeslníka (#2380), je to totéž znění, které samo odejít nesmí a jde
+     * jen ke schválení.
      */
     public function fallback(AssistantTurn $turn, Draft $draft): ?string;
 }

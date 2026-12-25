@@ -130,6 +130,8 @@ it('myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi: opora 
     $model = relayThought($this->company, $this->room, [relayCall(), ReplyTurns::checkPasses()]);
 
     expect(relayedWords($model))->toBe([['said' => 'Přijedu ve čtvrtek dopoledne.', 'question' => 'Kdy můžeš k Novákům?', 'answered' => ['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00']]])
+        // Komu zpráva jde, dostane kontrola i od myšlení (#1819).
+        ->and(array_column(checkFactsOf($model, ClaimCheck::RECIPIENT), ClaimCheck::ROLE))->toBe([ClaimCheck::ROLE_CUSTOMER])
         ->and(RecordingOutbound::$sent)->toHaveCount(1)
         ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
         ->and(array_column(Turns::outbound($this->company, $this->room), 'body')[0])->toEndWith(RELAYED)

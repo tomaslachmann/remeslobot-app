@@ -120,8 +120,8 @@ it('navazující tah: slova řemeslníka jsou podklad vedle hodnot z tvrzení, �
 
     expect($input['reply'])->toBe('Můžu vám nabídnout {claim:1}.')
         ->and($input['claims'][0])->toMatchArray(['kind' => 'slot', 'phrase' => CONTRACT_TUESDAY])
-        ->and($input['facts'])->toHaveCount(1)
-        ->and($input['facts'][0]['kind'])->toBe(ClaimCheck::TRADESMAN_WORDS)
+        // Vedle jeho slov dostane kontrola, komu odpověď jde.
+        ->and(array_column($input['facts'], 'kind'))->toBe([ClaimCheck::TRADESMAN_WORDS, ClaimCheck::RECIPIENT])
         ->and($input['facts'][0]['content']['said'])->toBe('V úterý nemůžu.')
         ->and(ReplyTurns::results($model)[0][0])->toContain('doptej se ho')
         ->and(FollowUpTurns::outbound($company, $room))->toBe($before)

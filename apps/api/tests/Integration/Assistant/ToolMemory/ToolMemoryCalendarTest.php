@@ -83,7 +83,7 @@ it('výpis kalendáře, pak „ten čtvrteční odpolední zruš“: zruší se 
 });
 
 it('„zapiš doktora ve čtvrtek“, pak „zruš to“: id z výsledku zápisu, bez nového výpisu', function () {
-    $first = ToolMemories::say($this->scene, 'Ve čtvrtek v 16 mám doktora.', Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-12', 'all_day' => false, 'from_time' => '16:00', 'to_time' => '17:00']));
+    $first = ToolMemories::say($this->scene, 'Ve čtvrtek v 16 mám doktora.', Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-12', 'all_day' => false, 'from_time' => '16:00', 'to_time' => '17:00']));
     $written = array_values(array_diff(($this->busyIds)(), [$this->morning, $this->afternoon]));
     TimeTravel::to($this, '2026-11-09 10:04');
 
@@ -98,7 +98,7 @@ it('„zapiš doktora ve čtvrtek“, pak „zruš to“: id z výsledku zápisu
 });
 
 it('„zapiš dovolenou“, pak „zruš ji“: id z výsledku record_absence, nepřítomnost je ukončená', function () {
-    $first = ToolMemories::say($this->scene, 'Od 23. do 27. 11. jsem na dovolené.', Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-23', 'return_date' => '2026-11-28']));
+    $first = ToolMemories::say($this->scene, 'Od 23. do 27. 11. jsem na dovolené.', Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-11-23', 'return_date' => '2026-11-28']));
     TimeTravel::to($this, '2026-11-09 10:04');
 
     $model = ToolMemories::say($this->scene, 'Dovolená se ruší, zruš ji.', ($this->cancelRemembered)(RecordAbsenceTool::NAME));
@@ -131,7 +131,7 @@ it('záznam z paměti mezitím zmizel: chyba jmenuje čtecí nástroj, nic se ne
 });
 
 it('nepřítomnost z paměti už je zrušená: výsledek není chyba, říká „už zrušeno“ a jmenuje čtecí nástroj', function () {
-    ToolMemories::say($this->scene, 'Od 23. do 27. 11. jsem na dovolené.', Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-23', 'return_date' => '2026-11-28']));
+    ToolMemories::say($this->scene, 'Od 23. do 27. 11. jsem na dovolené.', Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-11-23', 'return_date' => '2026-11-28']));
     $absence = ($this->absences)()[0]['id'];
     expect(CompanyActions::run($this->scene->company, new CancelCalendarEntry($this->scene->workerId, $absence), actor: $this->scene->tradesman())->ok())->toBeTrue();
     TimeTravel::to($this, '2026-11-09 10:04');
@@ -144,8 +144,8 @@ it('nepřítomnost z paměti už je zrušená: výsledek není chyba, říká �
 });
 
 it('opakovaný zápis téže věty vrátí id záznamu i při přehrání', function () {
-    $call = Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-12', 'all_day' => false, 'from_time' => '16:00', 'to_time' => '17:00']);
-    $model = ToolMemories::say($this->scene, 'Ve čtvrtek v 16 mám doktora.', $call, Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-12', 'all_day' => false, 'from_time' => '16:00', 'to_time' => '17:00'], id: 'call_again'));
+    $call = Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-12', 'all_day' => false, 'from_time' => '16:00', 'to_time' => '17:00']);
+    $model = ToolMemories::say($this->scene, 'Ve čtvrtek v 16 mám doktora.', $call, Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-12', 'all_day' => false, 'from_time' => '16:00', 'to_time' => '17:00'], id: 'call_again'));
 
     $written = array_values(array_diff(($this->busyIds)(), [$this->morning, $this->afternoon]));
     [$first, $again] = ReplyTurns::results($model);

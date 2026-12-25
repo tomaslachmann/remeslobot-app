@@ -8221,6 +8221,7 @@
                     "propose_appointment_time",
                     "hold_for_customer",
                     "offered_time_message",
+                    "move_appointments",
                     "cancel_for_tradesman",
                     "cancel_without_message",
                     "ended_time_message",
@@ -12966,6 +12967,9 @@
                                                         "const": []
                                                     }
                                                 ]
+                                            },
+                                            "asked_despite_agreement": {
+                                                "type": "boolean"
                                             }
                                         },
                                         "required": [

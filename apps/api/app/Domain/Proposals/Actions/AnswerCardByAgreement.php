@@ -69,11 +69,23 @@ final readonly class AnswerCardByAgreement implements Action, ConcernsNoCustomer
         if ($consent === null) {
             return null;
         }
-        $policy = app(RiskPolicy::class);
 
-        return array_all($consent['actions'], fn (Action $action) => $policy->decideAction($actor, $action)->granted)
+        return self::grants($actor, $consent['actions'])
             ? ['answer' => $consent['answer'], 'replaces_signature' => array_any($consent['actions'], fn (Action $action) => $action instanceof GrantReplacesSignature)]
             : null;
+    }
+
+    /**
+     * Povolí brána dohod uživateli, za kterého jedná `$actor`, každou z akcí `$actions`? Bez akce nepovolí nic. Jedno
+     * pravidlo pro odpověď dohodou i pro toho, kdo se ptá ještě před založením karty.
+     *
+     * @param  list<Action>  $actions
+     */
+    public static function grants(Actor $actor, array $actions): bool
+    {
+        $policy = app(RiskPolicy::class);
+
+        return $actions !== [] && array_all($actions, fn (Action $action) => $policy->decideAction($actor, $action)->granted);
     }
 
     /**

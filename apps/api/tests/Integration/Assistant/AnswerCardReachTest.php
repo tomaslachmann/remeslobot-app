@@ -4,8 +4,10 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Internal\ToolStepJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
+use App\Domain\Assistant\Tools\AnswerCard\Reach\PresentedCards;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Conversation\Kinds\Erased\ErasedKind;
@@ -17,6 +19,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -126,6 +129,13 @@ function reachCard(mixed $test, ?string $turn = null, bool $requiresSignature = 
     };
 
     return Proposals::id(Proposals::send($test->company, $raise));
+}
+
+/** Předání zákazníka čekající na řemeslníka; zavírá ho jen `close_handoff`, větou přes `answer_card` se na ně neodpovídá. */
+function reachHandoff(mixed $test): string
+{
+    return Proposals::id(Proposals::raise($test->company, 'question', ['kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => '00000000-0000-4000-8000-000000000002', 'pending_tools' => [], 'customer_notified' => true,
+        'discount_options' => [['discount_bp' => 0, 'payable' => 700000, 'currency' => 'CZK', 'tax_note' => 's DPH']]], $test->room));
 }
 
 /** Výsledek nástroje tahu `$turn`, který mluvil o čekající kartě `$card`: tatáž už čekala, tah ji nezakládal; s `$raised` ji krok nese jako založenou. */
@@ -277,9 +287,7 @@ it('vedle karty se nepočítá, co už nečeká, a na co se větou neodpovídá'
         Proposals::answer($this->company, $this->scene->workerId, reachCard($this), ['decision' => 'decline']);
         Turns::drainEvents();
     } else {
-        // Předání zavírá jen `close_handoff`, větou přes `answer_card` se na ně neodpovídá.
-        Proposals::raise($this->company, 'question', ['kind' => 'handoff', 'reason' => 'no_customer_reply', 'after_input_id' => null, 'last_input_id' => '00000000-0000-4000-8000-000000000002', 'pending_tools' => [], 'customer_notified' => true,
-            'discount_options' => [['discount_bp' => 0, 'payable' => 700000, 'currency' => 'CZK', 'tax_note' => 's DPH']]], $this->room);
+        reachHandoff($this);
     }
 
     $results = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano'));
@@ -319,6 +327,67 @@ it('Bára se na starší kartu zeptá otázkou s jejím id: jeho odpověď se za
         ->and(reachTurn($this, 'Ano.', reachAnswer($other, 'Ano', 'call_other')))->toBe([[CardInReach::notAsked($named), true]]);
 })->with(['otázka s id karty' => [true], 'otázka jen slovy' => [false]]);
 
+it('bez otázky nástrojem může model zapsat „Ano.“ na kartu z téhož tahu', function (string $reply) {
+    TradesmanTurns::ask($this->scene, 'Připrav zprávu pro paní Tichou.', [Reply::withText($reply)]);
+    Turns::drainEvents();
+    $card = reachCard($this, collect(Turns::all($this->company))->last()->id);
+
+    $answered = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano'));
+
+    expect($answered[0][1])->toBeFalse()
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Answered);
+})->with(['souhlas' => ['Mám to tak poslat?'], 'otevřená otázka' => ['Do kdy to mám blokovat?']]);
+
+it('„Ano.“ na jinou otázku tlačítky neschválí kartu ze stejného tahu, další souhlas po doptání na kartu projde', function () {
+    $question = Reply::withToolCall(AskForDecisionTool::NAME, [
+        'topic_kind' => 'other', 'question' => 'Mám jí poslat i fakturu?', 'options' => ['Ano', 'Ne'],
+    ], id: 'call_invoice');
+    expect(reachTurn($this, 'Připrav zprávu pro paní Tichou.', $question)[0][1])->toBeFalse();
+    $card = reachCard($this, collect(Turns::all($this->company))->last()->id);
+
+    $retry = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano'), reachAsk($card));
+
+    expect($retry[0])->toBe([CardInReach::notAsked(true), true])
+        ->and($retry[1][1])->toBeFalse()
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
+        ->and(TestCommand::$executed)->toBe([]);
+
+    $answered = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano', 'call_again'));
+
+    expect($answered[0][1])->toBeFalse()
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Answered);
+});
+
+it('otázka na starší kartu A předloží jen A, i když týž tah založil B', function (bool $onA) {
+    $a = reachCard($this);
+    expect(reachTurn($this, 'Co ta paní Tichá?', reachAsk($a))[0][1])->toBeFalse();
+    $b = reachCard($this, collect(Turns::all($this->company))->last()->id);
+
+    $answer = reachTurn($this, 'Ano.', reachAnswer($onA ? $a : $b, 'Ano'));
+
+    expect($answer[0][1])->toBe(! $onA)
+        ->and(Proposals::load($this->company, $a)->status)->toBe($onA ? ProposalStatus::Answered : ProposalStatus::Pending)
+        ->and(Proposals::load($this->company, $b)->status)->toBe(ProposalStatus::Pending);
+    if (! $onA) {
+        expect($answer[0][0])->toBe(CardInReach::notAsked(false));
+    }
+})->with(['souhlas s A' => [true], 'pokus zapsat souhlas na B' => [false]]);
+
+it('karty položené otázky se čtou ze záznamu odpovědi, bez dotazu do databáze', function (bool $named) {
+    $card = reachCard($this);
+    reachTurn($this, 'Co ta paní Tichá?', $named ? reachAsk($card) : reachAsk());
+
+    [$presented, $queries] = CompanyContext::run($this->company->id, fn () => UserContext::run($this->scene->workerId, function (): array {
+        $reply = app(AnsweredQuestion::class)->lastReplyBefore(now()->addSecond()->toImmutable());
+        DB::enableQueryLog();
+
+        return [app(PresentedCards::class)->by($reply), array_column(DB::getQueryLog(), 'query')];
+    }));
+
+    expect($presented)->toBe($named ? [$card] : [])
+        ->and($queries)->toBe([]);
+})->with(['otázka na kartu' => [true], 'otázka na něco jiného' => [false]]);
+
 it('otázka s id, které čekající kartě nepatří, se nepoloží', function () {
     $decided = reachCard($this);
     Proposals::answer($this->company, $this->scene->workerId, $decided, ['decision' => 'decline']);
@@ -349,6 +418,19 @@ it('Bára se nástrojem zeptala na něco, co kartou není, a vzápětí přišla
     expect($refused)->toBe([[CardInReach::AFTER_QUESTION, true]])
         ->and($answered[0][1])->toBeFalse()
         ->and(Proposals::load($this->company, $card)->status)->not->toBe(ProposalStatus::Pending);
+});
+
+it('Bára se nástrojem zeptala na předání, na které se větou neodpovídá, a vzápětí přišla nová karta: „Ano.“ ji neschválí (review #2383 S2)', function () {
+    $this->travel(5)->seconds();
+    $handoff = reachHandoff($this);
+    $this->travel(1)->seconds();
+    expect(reachTurn($this, 'Co ta paní Tichá?', reachAsk($handoff))[0][1])->toBeFalse();
+    $this->travel(1)->seconds();
+    $card = reachCard($this);
+
+    expect(reachTurn($this, 'Ano.', reachAnswer($card, 'Ano')))->toBe([[CardInReach::AFTER_QUESTION, true]])
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
+        ->and(TestCommand::$executed)->toBe([]);
 });
 
 it('karta, která vznikla z provedení karty vyřízené posledním tahem, je na řadě, i když vznikla bez tahu; karta z provedení jiné karty ne (kolo 2 S3)', function (bool $follows) {

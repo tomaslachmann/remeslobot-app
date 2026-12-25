@@ -11,9 +11,11 @@ use App\Domain\Proposals\Types\CommandCall;
  */
 final class ApprovalPayload
 {
-    /** @return array{text: string, command: array{type: string, input: array<string, mixed>}} */
+    /** @return array{text: string, command: array{type: string, input: array<string, mixed>, asked_despite_agreement?: true}} */
     public static function of(string $text, CommandCall $command): array
     {
-        return ['text' => $text, 'command' => ['type' => $command->name, 'input' => $command->input]];
+        $asked = $command->askedDespiteAgreement ? [CommandCall::ASKED_DESPITE_AGREEMENT => true] : [];
+
+        return ['text' => $text, 'command' => ['type' => $command->name, 'input' => $command->input, ...$asked]];
     }
 }

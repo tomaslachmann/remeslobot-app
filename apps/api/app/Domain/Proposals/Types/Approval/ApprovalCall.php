@@ -28,7 +28,7 @@ final class ApprovalCall
         return PayloadSchema::object([
             'type' => PayloadSchema::TEXT,
             'input' => ['anyOf' => [$object, ['type' => 'array', 'const' => []]]],
-        ]);
+        ], [CommandCall::ASKED_DESPITE_AGREEMENT => ['type' => 'boolean']]);
     }
 
     /**
@@ -43,7 +43,11 @@ final class ApprovalCall
         $command = PayloadFields::object($payload, 'command', self::CODE);
         PayloadSchema::only($command, self::shape(['type' => 'object']), self::CODE);
 
-        return new CommandCall(PayloadFields::text($command, 'type', self::CODE), PayloadFields::object($command, 'input', self::CODE));
+        return new CommandCall(
+            PayloadFields::text($command, 'type', self::CODE),
+            PayloadFields::object($command, 'input', self::CODE),
+            array_key_exists(CommandCall::ASKED_DESPITE_AGREEMENT, $command) && PayloadFields::flag($command, CommandCall::ASKED_DESPITE_AGREEMENT, self::CODE),
+        );
     }
 
     /**

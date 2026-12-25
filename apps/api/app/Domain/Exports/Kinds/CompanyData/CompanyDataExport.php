@@ -42,6 +42,12 @@ final readonly class CompanyDataExport implements ExportKind
         return $ready->addHours(CompanyExport::VALID_HOURS);
     }
 
+    /** Kopie všech dat je k okamžiku, kdy vznikla, a nikam se neposílá. */
+    public function changed(CompanyExport $export): bool
+    {
+        return false;
+    }
+
     public function readyText(CompanyExport $export): string
     {
         return AnnounceExport::READY.($export->missing > 0 ? AnnounceExport::READY_INCOMPLETE : '');

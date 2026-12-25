@@ -80,14 +80,15 @@ final readonly class AccountantPack implements ExportKind
      * nese, do něj už nepatří (zrušený náklad)? Část, která se nesložila, změna není, jinak by se balík sestavoval pořád
      * dokola. Volá se ve firmě exportu.
      */
-    public static function changed(CompanyExport $pack): bool
+    public function changed(CompanyExport $export): bool
     {
-        $documents = PackDocumentsPart::documents(self::monthOf($pack));
-        $costs = PackCostsPart::costs(self::monthOf($pack));
+        $month = self::monthOf($export);
+        $documents = PackDocumentsPart::documents($month);
+        $costs = PackCostsPart::costs($month);
 
-        return $documents->clone()->where('documents.issued_at', '>', $pack->created_at)->exists()
-            || $costs->clone()->where('costs.updated_at', '>', $pack->created_at)->exists()
-            || DB::table('company_export_items')->where('export_id', $pack->id)
+        return $documents->clone()->where('documents.issued_at', '>', $export->created_at)->exists()
+            || $costs->clone()->where('costs.updated_at', '>', $export->created_at)->exists()
+            || DB::table('company_export_items')->where('export_id', $export->id)
                 ->whereNotIn('item_id', $documents->select('documents.id')->toBase())->whereNotIn('item_id', $costs->select('costs.id')->toBase())->exists();
     }
 

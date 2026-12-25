@@ -37,6 +37,9 @@ interface ExportKind extends Named
     /** Do kdy jde archiv hotový v `$ready` stáhnout; pak ho `exports:clean` smaže. */
     public function validUntil(CarbonImmutable $ready): CarbonImmutable;
 
+    /** Změnilo se od začátku přípravy to, co archiv `$export` nese, takže nesmí odejít jako platný? Volá se ve firmě exportu. */
+    public function changed(CompanyExport $export): bool;
+
     /** Oznámení o hotovém exportu, i s tím, že se do něj něco nedostalo ({@see CompanyExport::$missing}). */
     public function readyText(CompanyExport $export): string;
 

@@ -10,7 +10,8 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Exports\CompanyExport;
-use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
+use App\Domain\Exports\Kinds\ExportKind;
+use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackLink;
 use App\Domain\People\PersonCustomer;
 use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\InAccountantPackArea;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\DB;
  * Zpřístupní balík pro účetní odkazem bez přihlášení ({@see PackLink}, #1626): zapíše otisk tokenu a prodlouží platnost
  * exportu na dobu platnosti odkazu, takže odkaz i balík končí spolu. Balík, který už e-mailem odešel nebo odchází, nechá
  * být (`shared` = false); zámek exportu drží souběžné souhlasy za sebou. Zpráva, která nedošla, novému odeslání nebrání.
- * Balík, jehož podklady se od přípravy změnily, neodejde ({@see AccountantPack::changed()}).
+ * Balík, jehož podklady se od přípravy změnily, neodejde ({@see self::changed()}).
  *
  * Patří do oblasti podkladů pro účetní ({@see InAccountantPackArea}): výchozí dohodu nemá, takže se Bára zeptá (zakladatel
  * 25. 11. 2026, #72: „Pokaždé se zeptá (Doporučeno)“), a řemeslník to může dohodou povolit i zakázat. Dohoda platí pro
@@ -54,7 +55,7 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
             return ['export_id' => $export->id, 'shared' => false];
         }
         self::assertAvailable($export);
-        if (AccountantPack::changed($export)) {
+        if (self::changed($export)) {
             throw new Rejection(self::CHANGED, 'Podklady se od přípravy balíku změnily.');
         }
         DB::table('company_exports')->where('id', $export->id)->update([
@@ -73,6 +74,12 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
         if (! PackLink::available($export)) {
             throw self::unavailable();
         }
+    }
+
+    /** Změnily se podklady balíku od jeho přípravy ({@see ExportKind::changed()})? Volá se ve firmě exportu. */
+    public static function changed(CompanyExport $export): bool
+    {
+        return app(ExportKinds::class)->get($export->kind)->changed($export);
     }
 
     /** Odešel balík už e-mailem, nebo odchází? Zpráva, která nedošla nebo ji řemeslník vrátil, se nepočítá. */

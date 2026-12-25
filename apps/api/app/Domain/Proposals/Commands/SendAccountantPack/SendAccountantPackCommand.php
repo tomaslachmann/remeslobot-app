@@ -211,6 +211,8 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
     /**
      * Podklady se od přípravy změnily: starý balík neodejde a rovnou se sestaví nový, hotový se oznámí sám. Měsíc, ve kterém
      * už není co balit, řekne proč.
+     *
+     * @throws Rejection
      */
     private function rebuilt(Actor $actor, ApprovedCommand $command): Result
     {

@@ -216,7 +216,7 @@ v CI. Zopakuje ho jeden příkaz, řádky tabulky vypíše na chybový výstup:
 - **Znaky** jsou délka uloženého kanonického požadavku (`model_calls.request`), součet přes volání tahu. Jsou to
   znaky, ne tokeny, a nejsou totéž, co posílá překladač providera: slouží k porovnání před a po.
 - **Harness** je doba běhu tahu mimo sjednocení intervalů volání modelu. Počátek se odečte při vstupu do
-  odpovědi fake ze stejných monotónních hodin jako délka tahu. Přes ID volání se přiřadí `model_calls.latency_ms`.
+  odpovědi fake ze stejných monotónních hodin jako délka tahu. Délka je `latencyMs` z měření volání, tatáž hodnota jako `model_calls.latency_ms`.
   Překryv se odečte jednou, zaokrouhlení za koncem tahu se ořízne. V původním měření v tabulce byla volání
   sériová a odečítal se součet latencí. **Nástroj** je
   `assistant_turn_steps.latency_ms`. Obojí je jeden běh na runneru GitHubu a mezi stroji i běhy kolísá;
@@ -242,7 +242,9 @@ SELECT count(*) AS calls,
 FROM wanted w LEFT JOIN model_calls c ON c.id = w.id
 HAVING count(*) > 0 AND count(*) = count(c.id)
    AND count(DISTINCT c.company_id) = 1 AND count(*) = count(c.company_id)
-   AND bool_and(c.provider <> 'fake' AND c.usage_state = 'complete');
+   AND bool_and(c.provider <> 'fake' AND c.usage_state = 'complete'
+       AND c.input_tokens + c.output_tokens + c.cache_read_tokens
+           + c.cache_write_short_tokens + c.cache_write_long_tokens > 0);
 ```
 
 ## Čtyři otázky pro review jádra

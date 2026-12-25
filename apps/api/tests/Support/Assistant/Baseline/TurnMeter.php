@@ -41,8 +41,8 @@ final class TurnMeter implements CallMeter
     /** @var array<int, float> začátek v ms podle identity promptu, který dostal fake */
     private array $starts = [];
 
-    /** @var array<string, float> začátek v ms podle id záznamu volání */
-    private array $calls = [];
+    /** @var list<array{float, int}> začátek v ms a délka každého volání modelu */
+    private array $intervals = [];
 
     /** @var array{context: int, tool: int, check: int, delivery: int, other: int} */
     private array $queries = ['context' => 0, 'tool' => 0, 'check' => 0, 'delivery' => 0, 'other' => 0];
@@ -78,6 +78,7 @@ final class TurnMeter implements CallMeter
             return ReplyTurns::checkPasses();
         }]);
         Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Podívej se na to.']);
+        $callsBefore = ModelCallRecords::all()->pluck('id')->all();
         $meters = app(CallMeters::class);
         DB::listen($meter->record(...));
 
@@ -92,9 +93,9 @@ final class TurnMeter implements CallMeter
             $meter->queries['delivery'] = $meter->sinceReply;
             $meter->queries['other'] -= $meter->sinceReply;
         }
-        $calls = ModelCallRecords::all()->whereIn('id', array_keys($meter->calls))->values();
-        expect($calls)->toHaveCount(count($model->prompts()));
-        $intervals = $calls->map(fn (object $call) => [$meter->calls[$call->id] - $start, (int) $call->latency_ms])->all();
+        $calls = ModelCallRecords::all()->whereNotIn('id', $callsBefore)->values();
+        expect($meter->intervals)->toHaveCount(count($model->prompts()));
+        $intervals = array_map(fn (array $interval) => [$interval[0] - $start, $interval[1]], $meter->intervals);
         $turns = Turns::all($scene->company);
         $turn = end($turns);
         expect($turn->state)->toBe('done');
@@ -122,9 +123,7 @@ final class TurnMeter implements CallMeter
     public function measured(Prompt $prompt, CallMeasurement $call): void
     {
         // Před adaptérem může model doplnit úsilí a vytvořit nový prompt. Proto začátek bere až fake.
-        if ($call->recordId !== null) {
-            $this->calls[$call->recordId] = $this->starts[spl_object_id($prompt)];
-        }
+        $this->intervals[] = [$this->starts[spl_object_id($prompt)], $call->latencyMs];
     }
 
     private function modelCalled(): void

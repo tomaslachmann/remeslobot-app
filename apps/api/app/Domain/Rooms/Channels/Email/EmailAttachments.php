@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Channels\Email;
 use App\Domain\Documents\Rendering\RenderedPdfFile;
 use App\Domain\Email\EmailAttachment;
 use App\Domain\Rooms\Channels\OutgoingMessage;
+use App\Domain\Rooms\Outbound\TemplateAttachments\TemplateAttachment;
 use App\Domain\Rooms\Outbound\TemplateAttachments\TemplateAttachments;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
@@ -13,8 +14,8 @@ use Throwable;
 
 /**
  * Přílohy odchozího e-mailu (#2036): jediné místo, kde vznikají, pro každou zprávu, která odchází e-mailem. Přílohu dá
- * jen šablona s modulem v registru {@see TemplateAttachments} (PDF odeslané nabídky); volná zpráva, „Píšu sám“
- * i šablona bez modulu odejdou bez přílohy. Čte se při každém pokusu z uložené zprávy, takže „Poslat znovu?“ téže
+ * jen modul v registru {@see TemplateAttachments}: podle šablony zprávy (PDF odeslané nabídky), u zprávy bez šablony podle
+ * druhu tvrzení, které nese (dokument, #2288). Zpráva bez modulu a „Píšu sám“ odejdou bez přílohy. Čte se při každém pokusu z uložené zprávy, takže „Poslat znovu?“ téže
  * zprávy přiloží totéž PDF.
  *
  * Příloha odeslání nikdy nezdrží (stejné pravidlo jako předmět, {@see EmailSubject}): PDF, které není (render čeká
@@ -47,9 +48,8 @@ final readonly class EmailAttachments
         try {
             $file = CompanyContext::run($message->companyId, function () use ($message): ?RenderedPdfFile {
                 $stored = RoomMessage::query()->find($message->messageId);
-                $module = $stored?->template === null ? null : $this->templates->find($stored->template);
 
-                return $stored === null || $module === null ? null : $module->of($stored);
+                return $stored === null ? null : $this->module($stored)?->of($stored);
             });
 
             return $file === null ? [] : $this->read(new RenderedPdfFile($file->stream, self::fileName($file->name)), $message->reference);
@@ -71,6 +71,20 @@ final readonly class EmailAttachments
         $base = trim((string) preg_replace('/[\p{Cc}\p{Cf}\s\/\\\\:*?"<>|]+/u', ' ', $base), ' .');
 
         return ($base === '' ? self::FALLBACK_NAME : EmailSubject::line($base)).$extension;
+    }
+
+    /** Modul přílohy zprávy: její šablony, bez šablony první tvrzení, jehož druh modul má. */
+    private function module(RoomMessage $message): ?TemplateAttachment
+    {
+        $names = $message->template !== null ? [$message->template] : array_filter(array_column($message->claims ?? [], 'kind'), is_string(...));
+        foreach ($names as $name) {
+            $module = $this->templates->find($name);
+            if ($module !== null) {
+                return $module;
+            }
+        }
+
+        return null;
     }
 
     /** @return list<EmailAttachment> */

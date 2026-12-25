@@ -38,8 +38,9 @@ use Illuminate\Support\Str;
  * Bára dostane radu zjistit stav přes `get_job_details` (#1668, pravidlo průchodu nástroji z #1492). Rada je pro
  * neznámou, cizí i neplatnou nabídku stejná, o cizí nabídce nic neprozradí.
  *
- * Třída rizika jako u ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“. Oporu ale dá jen
- * nabídka, kterou zákazník dostal, takže je to vždy známý údaj ({@see known()}, #1990) a o odpovědi třída nerozhoduje.
+ * Třída rizika jako u ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“. Nabídka, kterou
+ * zákazník dostal, je známý údaj ({@see known()}, #1990) a třída o odpovědi nerozhoduje; když na odeslání čeká její
+ * novější verze, rozhoduje a odpověď jde řemeslníkovi na kartu.
  */
 final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, KnownToCustomer, SingleIdClaim
 {
@@ -99,10 +100,18 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, Kno
         return $total.($until === null ? '' : ' s platností do '.SpokenTime::date($until));
     }
 
-    /** Oporu dá jen odeslaná nebo schválená nabídka: zákazník ji dostal (zakladatel 13. 12. 2026: „Zopakuje sama“). */
+    /**
+     * Zákazník částku dostal (zakladatel 13. 12. 2026: „Zopakuje sama“) a novější verze nabídky na odeslání nečeká.
+     * Když čeká (třeba schválená sleva), Bára starou cenu sama neřekne (zakladatel 25. 12. 2026: „Cena staré verze není
+     * opora (Doporučeno)“). Schválené nabídky se to netýká: platí přijatá verze a úprava nad ní už odejít nemůže.
+     */
     public function known(array $claim, array $support): bool
     {
-        return true;
+        $id = $support['id'] ?? null;
+        $quote = is_string($id) ? Quote::query()->whereKey($id)->first() : null;
+
+        return $quote !== null
+            && ($quote->state === Quote::ACCEPTED || $quote->latestRevision()->revision_no === ($support['revision_no'] ?? null));
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): string

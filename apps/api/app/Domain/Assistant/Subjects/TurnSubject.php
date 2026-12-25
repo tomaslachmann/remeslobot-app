@@ -28,7 +28,7 @@ interface TurnSubject extends Named
      * Vrstva 5 kontextu (návrh §1.2): kdo je subjekt, jeho zakázky, paměť podle režimu a historie
      * před vstupy tahu. Obsah od zákazníků jen jako data se zdrojem.
      */
-    public function describe(AssistantTurn $turn, TurnInputs $inputs): string;
+    public function describe(AssistantTurn $turn, TurnInputs $inputs): string|SubjectDescription;
 
     /**
      * Změnilo se od založení tahu `$turn`, z čeho tah vycházel (vrácené přiřazení místnosti, #692)?

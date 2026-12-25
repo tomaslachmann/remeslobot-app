@@ -2,15 +2,21 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText;
 
+use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
+use App\Domain\Actions\Rejection;
+use App\Domain\CustomerPortal\Messages\PortalMessageLink;
+use App\Domain\CustomerPortal\PortalLinks;
+use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Proposals\Commands\ApprovedCommand;
-use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\Stops\StopPeople;
+use App\Domain\Rooms\RoomCustomer;
 
 /**
  * Vlastní text Báry ke schválení (`write_customer`, když dohoda říká „zeptej se“, z rozhovoru s řemeslníkem #2072 i ze zamyšlení #1281): `text` je
@@ -28,8 +34,11 @@ use App\Domain\Rooms\Outbound\Stops\StopPeople;
  * „Ano, zákaz ji zastaví (Doporučeno)“), takže zákaz, který přijde mezi schválením s „Ráno v …“ a ranním odesláním,
  * ji zastaví stejnými pravidly ({@see CustomerStop::rulesOrigin()}). U zprávy kontaktní osobě drží její zákazy i zákazy
  * zákazníka, za kterého píše ({@see StopPeople}, #137).
+ *
+ * S textem může jít dokument ({@see AttachedPaper}, #2288): o kartě pak rozhoduje dohoda o posílání dokumentů a při
+ * schválení se ověří, že je to pořád poslední verze dokumentu téhož zákazníka.
  */
-final readonly class OwnTextReply implements OffersAutonomy, ReplyContent
+final readonly class OwnTextReply implements GrantedContent, OffersAutonomy
 {
     public const string NAME = 'own_text';
 
@@ -40,11 +49,12 @@ final readonly class OwnTextReply implements OffersAutonomy, ReplyContent
 
     public function validate(array $reply, ?string $replyTo): void
     {
-        PayloadFields::only($reply, ['text'], ['topic'], 'invalid_payload');
+        PayloadFields::only($reply, ['text'], ['topic', 'claims'], 'invalid_payload');
         PayloadFields::text($reply, 'text', 'invalid_payload');
         if (array_key_exists('topic', $reply)) {
             PayloadFields::text($reply, 'topic', 'invalid_payload');
         }
+        AttachedPaper::validate($reply);
     }
 
     /** Pravidla se berou z kontejneru až tady: příkaz drží registr celý běh workeru. */
@@ -58,7 +68,28 @@ final readonly class OwnTextReply implements OffersAutonomy, ReplyContent
             allowedWhenSilent: false,
             topic: CustomerStop::agreementTopic(null, $topic),
             also: app(StopPeople::class)->ofText($command->subject->id, $replyTo),
-        )?->text;
+        )->text ?? AttachedPaper::in($reply)?->refusal($command->subject->id);
+    }
+
+    /** Dohoda smí pustit jen text s dokumentem; samotný text ke schválení čeká vždy na řemeslníka. */
+    public function grantedActions(array $reply): array
+    {
+        $paper = AttachedPaper::in($reply);
+
+        return $paper === null ? [] : [$paper->release()];
+    }
+
+    /** S dokumentem nese zpráva odkaz do portálu; vydá se až tady, po souhlasu, a za řemeslníka, který ho dal. */
+    public function released(ApprovedCommand $command, array $reply): array
+    {
+        $paper = AttachedPaper::in($reply);
+        if ($paper === null) {
+            return $reply;
+        }
+        $customer = RoomCustomer::of($command->subject->id) ?? throw new Rejection('no_customer', 'Zákazník už tu není, tak dokument neodešel.');
+        $link = app(PortalLinks::class)->issueLinked(Actor::onBehalfOfTradesman($command->companyId, $command->approvedBy), $paper->jobId(), $customer, "{$command->idempotencyKey}:paper-link");
+
+        return [...$reply, 'link' => ['kind' => PortalMessageLink::NAME, 'ref' => $link]];
     }
 
     /** Vlastní text jde pod klíčem příkazu, platí stále a zahajuje ho Bára: pravidla zákazníka ho drží až do odeslání. */
@@ -73,6 +104,11 @@ final readonly class OwnTextReply implements OffersAutonomy, ReplyContent
      */
     public function offeredAutonomy(array $input): array
     {
+        $paper = AttachedPaper::in($input);
+        if ($paper !== null) {
+            return ['area' => 'papers', 'topic' => null, 'action' => $paper->release()];
+        }
+
         return ['area' => 'messages', 'topic' => is_string($input['topic'] ?? null) ? $input['topic'] : null, 'action' => null];
     }
 

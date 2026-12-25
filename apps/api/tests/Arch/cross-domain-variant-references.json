@@ -39,7 +39,7 @@
         "app/Domain/Assistant/FollowUp/LeftWaiting/PrincipalWillReplyTemplate.php": {"Rooms/Outbound/TemplateAreas/Messages": ["used"]},
         "app/Domain/Assistant/FollowUp/LeftWaiting/UnsentWillReply.php": {"Proposals/Subjects/Room": ["name"], "Proposals/Types/Notice": ["used"]},
         "app/Domain/Assistant/FollowUp/UnrelayedAnswer.php": {"Proposals/Subjects/Room": ["name"], "Proposals/Types/Notice": ["used"]},
-        "app/Domain/Assistant/Internal/ReturnedAnswer.php": {"Conversation/Kinds/StepRef": ["used", "used"]},
+        "app/Domain/Assistant/Internal/ReturnedAnswer.php": {"Conversation/Kinds/StepRef": ["used"]},
         "app/Domain/Assistant/Modes/Customer/CustomerDelivery.php": {"Proposals/Types/Approval": ["name"]},
         "app/Domain/Assistant/Modes/Customer/EnquiryCard/TurnEnquiryCards.php": {"Proposals/Types/Notice": ["name", "name", "used", "used", "used"]},
         "app/Domain/Assistant/Modes/Customer/ForcedAnswer/ForcedAnswer.php": {"Proposals/Types/Approval": ["name"]},

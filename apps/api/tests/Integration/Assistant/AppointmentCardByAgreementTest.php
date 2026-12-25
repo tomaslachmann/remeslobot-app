@@ -7,6 +7,7 @@ use App\Domain\Ai\Text;
 use App\Domain\Assistant\Approvals\ApprovalStreaks;
 use App\Domain\Assistant\Modes\Tradesman\Writing\CustomerBans;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
+use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
@@ -37,6 +38,8 @@ use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
+use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -63,6 +66,7 @@ use Tests\Support\Rules;
  * | provedení po schválení dohodou selže (čas mezitím obsazený) | neprovedení jako po ťuknutí, zákazníkovi nic |
  * | vykonavatel do stropu čekání nedoběhne; obnovený tah | „vyřizuji“, karta zodpovězená jednou, výsledek spustí jeden další tah; druhá odpověď nevznikne |
  * | odpověď zapsaná dohodou | výsledek od systému není jeho výrok (`said_on_card`), `answered_via` je dohoda |
+ * | další zpráva po kartě vyřízené dohodou | výsledek toho volání je v paměti nástrojů dřívější stav: kartu provedl vykonavatel mimo volání (#2373) |
  * | dohoda schválí kartu v noci (úterý 23:00) | úkon hned, zpráva zákazníkovi čeká do středy 8:00 a výsledek to říká (zakladatel 9. 12. 2026) |
  *
  * Pojistky samotné akce (kterou kartu a jakou odpovědí dohoda vyřídit smí) jsou v `AnswerCardByAgreementGuardsTest`.
@@ -402,3 +406,16 @@ it('důkaz pro nabídku samostatnosti (#264): kartu řetězu termínu doloží j
     expect(byAgreementCard($scene)->status)->toBe(ProposalStatus::Answered)
         ->and(byAgreementProof($scene))->toBe($proves);
 })->with(['schválil ji sám' => ['none', 1], 'schválila ji výchozí dohoda' => ['defaults', 0]]);
+
+it('výsledek volání, jehož kartu vyřídila dohoda, je v další zprávě dřívější stav: kartu provedl vykonavatel, ne volání (#2373)', function () {
+    $scene = byAgreementScene();
+    TimeTravel::to($this, '2026-11-09 10:05');
+    $model = byAgreementTurn($scene, 'offer');
+    TimeTravel::to($this, '2026-11-09 10:10');
+
+    $next = TradesmanTurns::ask($scene, 'A jak to dopadlo?', [Reply::withText('Podívám se.')]);
+    Turns::repairInserts();
+
+    expect(byAgreementResult($model))->toBe(CardByAgreement::REPORTED)
+        ->and(ToolMemories::remembered($next->prompts()[0], OfferAppointmentTool::NAME)['result'])->toStartWith(ToolMemoryBlock::STALE.CardByAgreement::REPORTED);
+});

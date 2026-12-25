@@ -358,7 +358,7 @@ it('nová firma: tah řemeslníka nese co smí sama podle výchozích dohod, obl
 
     $autonomy = tradesmanFacts(TradesmanTurns::ask($scene, 'Co smíš dělat sama?', [Reply::withText('Podívám se.')])->prompts()[0])['autonomy'];
 
-    expect(array_column($autonomy, 'level', 'area'))->toBe(['appointments' => 'do_and_tell', 'money' => 'ask', 'invoice_facts' => 'do_and_tell', 'messages' => 'do_and_tell', 'accountant_pack' => 'ask'])
+    expect(array_column($autonomy, 'level', 'area'))->toBe(['appointments' => 'do_and_tell', 'money' => 'ask', 'invoice_facts' => 'do_and_tell', 'messages' => 'do_and_tell', 'accountant_pack' => 'ask', 'papers' => 'ask'])
         ->and($autonomy)->toBe(Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id)['autonomy'])
         ->and(mb_strlen((string) json_encode($autonomy, JSON_UNESCAPED_UNICODE)))->toBeLessThanOrEqual(400);
 });

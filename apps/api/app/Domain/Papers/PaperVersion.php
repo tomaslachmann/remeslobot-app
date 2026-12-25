@@ -5,6 +5,7 @@ namespace App\Domain\Papers;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationAuthors;
 use App\Domain\Papers\Content\PaperContent;
+use App\Domain\People\Merge\PersonMerge;
 use App\Support\Json\CanonicalJson;
 use App\Support\Tenancy\BelongsToCompany;
 use Carbon\CarbonImmutable;
@@ -61,6 +62,18 @@ final class PaperVersion extends Model
             'content_sha256' => self::hash($snapshot),
             'invocation_id' => $context->invocationId,
         ]);
+    }
+
+    /**
+     * Zákazník, pro kterého je verze psaná (ze snímku stran); sloučený vede na výsledného. Po převodu zakázky to není
+     * dnešní zákazník dokumentu ({@see Paper::customer()}), dokud dokument někdo neupraví (#2288).
+     */
+    public function customerId(): ?string
+    {
+        $customer = $this->parties['customer'] ?? null;
+        $id = is_array($customer) ? ($customer['person_id'] ?? null) : null;
+
+        return is_string($id) ? PersonMerge::currentId($id) : null;
     }
 
     /** SHA-256 kanonického JSON (RFC 8785) názvu, bloků, stran a `signers`, spočítaný z uložené verze. */

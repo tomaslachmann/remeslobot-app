@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Outgoing\InstructedMessage;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Outgoing\AsksCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
@@ -91,14 +92,14 @@ final readonly class InstructedMessageChannel implements AsksCheck, OutgoingChan
         return $this->base->replayed();
     }
 
-    public function checks(AssistantTurn $turn, Draft $draft): bool
+    public function checks(RestoredTurn $restored, Draft $draft): bool
     {
-        return $this->base->checks($turn, $draft);
+        return $this->base->checks($restored, $draft);
     }
 
-    public function evidence(AssistantTurn $turn, Draft $draft): array
+    public function evidence(RestoredTurn $restored, Draft $draft): array
     {
-        return $this->base->evidence($turn, $draft);
+        return $this->base->evidence($restored, $draft);
     }
 
     public function questions(): array

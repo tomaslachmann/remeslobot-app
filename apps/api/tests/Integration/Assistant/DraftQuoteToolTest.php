@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
@@ -15,9 +14,7 @@ use App\Domain\Assistant\Tools\PersonTargets;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Company\Company;
-use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Proposals\TurnKey;
-use App\Domain\Quotes\Actions\AcceptQuote;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
@@ -246,13 +243,9 @@ it('věta bez quote_id nesáhne na přijatou nabídku s neodeslanou verzí a zal
     $company = $this->scene->company;
     $quote = ($this->drafted)();
     expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
-    $sent = Quotes::revision($company, $quote)->id;
     ($this->call)(['quote_id' => $quote, 'name' => null, 'lines' => [[...$this->lines[0], 'unit_price' => 1300], $this->lines[1]]]);
-    // Rozpracovaná verze přijetí odeslané nebrání (AcceptQuote); přijme zákazník přes odkaz zakázky.
-    $links = app(PortalLinks::class);
-    $token = $links->issue(Rules::tradesman($company), $this->job, $this->customer);
-    $customer = CompanyContext::run($company->id, fn () => $links->actor($links->open($token) ?? throw new LogicException('Odkaz neplatí.')));
-    expect(app(Actions::class)->run($customer, new AcceptQuote($quote, $sent))->ok())->toBeTrue();
+    // Dnes takový stav přijetím nevznikne (AcceptQuote čekající novější verzi odmítne), starší přijatá nabídka ho mít může.
+    Quotes::setState($company, $quote, Quote::ACCEPTED);
     $accepted = ($this->quotes)()[0];
 
     [[$text, $error]] = ($this->call)([]);

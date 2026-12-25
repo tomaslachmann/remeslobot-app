@@ -40,7 +40,7 @@ final readonly class AcceptStep implements PortalStep
         if ($revision->spokenPayable() === null) {
             return StepRejection::of(AcceptQuote::NOT_AWAITING, 'O dani verze nejde říct pravdivou větu, přijetí se nenabízí.');
         }
-        // Verze agregátu se nehlídá: koncept nad odeslanou verzí přijetí nebrání, vazbu drží ID verze.
+        // Verze agregátu se nehlídá, vazbu drží ID verze; čekající novější verzi odmítne akce.
         $result = $this->actions->run($actor, new AcceptQuote($revision->quote_id, $input->subject), $input->key);
 
         return AnsweredRevision::conflictAsChanged($result);

@@ -51,6 +51,7 @@ return [
             'lapsed' => 'Platnost nabídky uplynula. Napište prosím řemeslníkovi, pošle vám novou.',
             'declined' => 'Nabídka je odmítnutá. Napište prosím řemeslníkovi, když budete chtít novou.',
             'closed' => 'Nabídka už neplatí.',
+            'updating' => 'Řemeslník nabídku upravuje, přijmout půjde až nová. Když spěcháte, napište mu níže.',
         ],
         'accept' => [
             'send' => 'Přijímám',
@@ -109,6 +110,7 @@ return [
         'job_closed' => 'Zakázka už je uzavřená. Napište prosím řemeslníkovi.',
         'invalid_text' => 'Dotaz se nepodařilo přečíst. Zkraťte ho prosím, nebo ho napište znovu.',
         'quote_changed' => 'Nabídka se mezitím změnila. Podívejte se prosím na novou verzi.',
+        'quote_newer_version_waiting' => 'Tuhle nabídku už přijmout nejde, řemeslník ji upravuje a přijmout půjde až nová. Když spěcháte, napište mu níže.',
         'quote_not_awaiting_acceptance' => 'Na nabídku už nejde odpovědět. Napište prosím řemeslníkovi.',
         'invalid_reason' => 'Důvod se nepodařilo přečíst. Zkraťte ho prosím, nebo ho napište znovu.',
         'quote_decline_reason_too_long' => 'Důvod je moc dlouhý. Zkraťte ho prosím.',

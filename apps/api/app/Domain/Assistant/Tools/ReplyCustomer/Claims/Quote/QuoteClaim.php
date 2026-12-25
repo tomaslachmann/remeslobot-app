@@ -102,16 +102,15 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, Kno
 
     /**
      * Zákazník částku dostal (zakladatel 13. 12. 2026: „Zopakuje sama“) a novější verze nabídky na odeslání nečeká.
-     * Když čeká (třeba schválená sleva), Bára starou cenu sama neřekne (zakladatel 25. 12. 2026: „Cena staré verze není
-     * opora (Doporučeno)“). Schválené nabídky se to netýká: platí přijatá verze a úprava nad ní už odejít nemůže.
+     * Když čeká (třeba schválená sleva, {@see SentQuotes::withNewerVersion()}), Bára starou cenu sama neřekne (zakladatel
+     * 25. 12. 2026: „Cena staré verze není opora (Doporučeno)“). Schválené nabídky se to netýká: platí přijatá verze
+     * a úprava nad ní už odejít nemůže.
      */
     public function known(array $claim, array $support): bool
     {
         $id = $support['id'] ?? null;
-        $quote = is_string($id) ? Quote::query()->whereKey($id)->first() : null;
 
-        return $quote !== null
-            && ($quote->state === Quote::ACCEPTED || $quote->latestRevision()->revision_no === ($support['revision_no'] ?? null));
+        return is_string($id) && SentQuotes::withNewerVersion([$id]) === [];
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): string

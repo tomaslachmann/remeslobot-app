@@ -33,9 +33,11 @@ use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Rooms\Channels\Email\EmailTransport;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
@@ -86,6 +88,8 @@ beforeEach(function () {
     CardOutcomeWaits::install();
     TradesmanTurns::install();
     WriteCustomerScene::bindOutbound();
+    // Testovací poskytovatel e-mailu doručí i zákaznici bez adresy; dokument se podle ní rozhoduje, kudy půjde.
+    app()->bind(EmailTransport::class, fn (Application $app) => $app->build(EmailTransport::class));
     Queue::fake();
     app()->instance(ObjectStore::class, new MemoryObjectStore);
     Outbound::at('2026-11-09 10:00');

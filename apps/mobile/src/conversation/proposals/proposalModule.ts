@@ -1,3 +1,4 @@
+import { allowanceLabels, autonomyAreas } from '@/text/autonomyAreas';
 import type { components } from '@remeslobot/contracts';
 import type { IdempotencyHeader } from '@/api/idempotency/RequestKey';
 import type { ReaderGender } from '@/session/useReaderGender';
@@ -45,7 +46,7 @@ export type ProposalChoice = {
  * Hlavní akce pod kartou; `signed`: před odesláním potvrzovací list a podpis zařízení (#1784). `unavailable`: proč
  * schválit teď nejde (#1507); tlačítko je vypnuté a čtečka ten důvod řekne, karta ho ukazuje sama.
  */
-export type ProposalApproval = ProposalChoice & { readonly signed?: true; readonly unavailable?: string };
+export type ProposalApproval = ProposalChoice & { readonly signed?: true; readonly unavailable?: string; readonly allowance?: { readonly area: string; readonly choices: readonly ProposalChoice[] } };
 
 /** Rám návrhu: karta widgetu, nebo tichá varianta. */
 export type ProposalWidget = { readonly kind: 'card'; readonly content: CardContent } | { readonly kind: 'quiet'; readonly content: QuietContent };
@@ -87,23 +88,49 @@ export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Ty
 /** Volba, která odešle přesně `answer`: definice odpovědi je jedna a `send` ji bere z pole `answer`. */
 const answerChoice = (label: string, answer: ProposalAnswer): ProposalChoice => ({ label, answer, send: (target, key) => target.answer(answer, key) });
 
+/** Je `said` přesně odpověď `answer` (stejná pole se stejnými hodnotami)? Prázdná odpověď není žádná volba. */
+export function sameAnswer(answer: ProposalAnswer | undefined, said: Readonly<Record<string, unknown>>): boolean {
+  const sent = Object.entries(answer ?? {});
+
+  return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => said[key] === value);
+}
+
 /**
  * Volby z `answer_options`: odpověď se posílá přesně tak, jak přišla. `labelOf` vrátí `undefined`
- * u volby, kterou aplikace nezná (novější server), ta se neukáže. Co splní `isPrimary`, je schválení.
+ * u volby, kterou aplikace nezná (novější server), ta se neukáže. Co splní `isPrimary`, je schválení. Povolení
+ * (`allow`) se nabídne jen u odpovědi, která je bez něj přesně schválením: noční varianta „Ráno v …“ (`morning`) by
+ * pod stejným popiskem poslala něco jiného.
  */
 export function choicesFrom(
   options: readonly ProposalAnswer[],
   labelOf: (answer: ProposalAnswer) => string | undefined,
   isPrimary: (answer: ProposalAnswer) => boolean = () => false,
-): { readonly approval?: ProposalChoice; readonly replies: readonly ProposalChoice[] } {
+): { readonly approval?: ProposalApproval; readonly replies: readonly ProposalChoice[] } {
   const choice = (answer: ProposalAnswer): ProposalChoice[] => {
     const label = labelOf(answer);
 
     return label === undefined ? [] : [answerChoice(label, answer)];
   };
-  const approval = options.filter(isPrimary).flatMap(choice)[0];
+  // Rozšířená odpověď nikdy nesmí být obyčejným potvrzením ani bublinou, ani když přijde první.
+  const plain = options.filter((answer) => !('allow' in answer));
+  const approval = plain.filter(isPrimary).flatMap(choice)[0];
+  const replies = plain.filter((answer) => !isPrimary(answer)).flatMap(choice);
+  if (!approval) return { replies };
 
-  return { ...(approval ? { approval } : {}), replies: options.filter((answer) => !isPrimary(answer)).flatMap(choice) };
+  const choices: ProposalChoice[] = [];
+  let area: string | undefined;
+  for (const answer of options) {
+    const { allow, ...base } = answer;
+    if (!sameAnswer(approval.answer, base) || !allow || typeof allow !== 'object' || !('area' in allow) || !('for' in allow)) continue;
+    if (typeof allow.area !== 'string' || !Object.hasOwn(autonomyAreas, allow.area)) continue;
+    const name = autonomyAreas[allow.area];
+    if (!name || (area && area !== name)) continue;
+    if (allow.for !== 'customer' && allow.for !== 'everyone') continue;
+    area = name;
+    choices.push(answerChoice(allowanceLabels[allow.for], answer));
+  }
+
+  return { approval: area ? { ...approval, allowance: { area, choices } } : approval, replies };
 }
 
 /**

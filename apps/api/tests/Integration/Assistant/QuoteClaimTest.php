@@ -13,6 +13,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Content\QuoteContent;
@@ -186,6 +187,20 @@ it('novější verze odešla: její cenu Bára zopakuje sama, bez karty', functi
 
     expect(quoteClaimCards($company))->toBe([])
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Nabídka vychází na 6 300 Kč s platností do 5. prosince.']);
+});
+
+it('řemeslník neodeslanou úpravu zahodil: cenu odeslané verze Bára zase zopakuje sama', function () {
+    [$company, $room, $person] = quoteClaimRoom();
+    $id = quoteClaimQuote($company, $person);
+    expect(CompanyActions::run($company, new EditQuote($id, 2, quoteClaimContent(31500)))->ok())->toBeTrue()
+        ->and(Quotes::run($company, new DiscardQuoteEdit($id, 3))->ok())->toBeTrue();
+    GrantedAreas::install(false);
+    FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses()]);
+
+    Turns::run($company, $room);
+
+    expect(quoteClaimCards($company))->toBe([])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.']);
 });
 
 it('schválená nabídka s rozepsanou úpravou: cenu přijaté verze Bára zopakuje sama', function () {

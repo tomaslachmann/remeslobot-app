@@ -54,7 +54,7 @@ x-process: &process
       condition: service_completed_successfully
 
 # Worker na SIGTERM dokončí rozpracovaný job; čekání musí být aspoň `retry_after` z
-# config/queue.php (dnes 210 s), jinak ho Docker zabije a job se spustí znovu až po retry_after.
+# config/queue.php (210 s, pro exporty 930 s), jinak ho Docker zabije a job se spustí znovu až po retry_after.
 # Fronty z konfigurace a služby worker-{fronta} drží v souladu test (tests/Feature/Queue).
 x-worker: &worker
   <<: *process
@@ -149,6 +149,7 @@ services:
   worker-exports:
     <<: *worker
     command: php artisan workers:run exports
+    stop_grace_period: 930s
 
   # `schedule:work` pouští `schedule:run` každou minutu. Replik může být víc
   # (`docker compose up --scale scheduler=2`): každý příkaz běží za minutu jednou (onOneServer).

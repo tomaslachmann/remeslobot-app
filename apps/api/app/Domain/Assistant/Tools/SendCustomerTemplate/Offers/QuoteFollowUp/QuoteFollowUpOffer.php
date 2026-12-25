@@ -19,7 +19,8 @@ use Illuminate\Support\Str;
 /**
  * Připomenutí odeslané nabídky, na kterou zákazník nereagoval ({@see QuoteFollowUpTemplate}, #56). Model dá jen ID
  * nabídky ze složky (`open_quotes`); kód ověří, že je to nabídka zakázky subjektu tahu, která pořád čeká na zákazníka
- * a neprošla, a tvrzení složí z její poslední odeslané verze (nová verze = připomíná se ona). Odkaz i schválený název
+ * a neprošla, a tvrzení složí z její poslední odeslané verze (nová verze = připomíná se ona). Dokud nad ní čeká novější
+ * neodeslaná verze ({@see SentQuotes::withNewerVersion()}), nepřipomíná se nic: cena staré verze není opora. Odkaz i schválený název
  * zakázky jsou ty, které zákazník dostal se zprávou o nabídce ({@see QuoteSentMessage::sentMessage()}); bez odkazu
  * připomenutí neodejde. Klíč nese
  * verzi, ať zprávu čekající ve frontě stáhne přeověření, když nabídka mezitím přestane čekat (`quote_not_awaiting`).
@@ -32,6 +33,8 @@ final readonly class QuoteFollowUpOffer implements LinkedOffer
     public const string NOT_AWAITING = 'Nabídka %s není odeslaná nabídka tohoto zákazníka, která čeká na jeho odpověď (třeba ji mezitím přijal, odmítl nebo ji řemeslník stáhl); nic neodešlo.';
 
     public const string LAPSED = 'Nabídce %s skončila platnost, připomenout ji nejde; nic neodešlo. Jestli ji prodloužit, rozhodne řemeslník.';
+
+    public const string UPDATING = 'Nabídku %s řemeslník upravuje a novou verzi ještě neposlal, starou připomenout nejde; nic neodešlo. Kdy novou poslat, rozhodne řemeslník; když na ni zákazník čeká dlouho, připomeň mu ji.';
 
     public const string NO_LINK = 'Zákazník k nabídce %s nedostal odkaz, nebo už neplatí, takže připomenutí poslat nejde; nic neodešlo. Napiš mu vlastními slovy (write_customer), nebo se zeptej řemeslníka.';
 
@@ -65,6 +68,9 @@ final readonly class QuoteFollowUpOffer implements LinkedOffer
         $company = Company::current();
         if ($revision->lapsedOn($company->today())) {
             return sprintf(self::LAPSED, $id);
+        }
+        if (SentQuotes::withNewerVersion([$revision->quote_id]) !== []) {
+            return sprintf(self::UPDATING, $id);
         }
 
         return [QuoteMessageClaim::followingUp($revision, $company->timezone, $this->sentMessage($id, $focus))];

@@ -17,6 +17,9 @@ use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
+use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
@@ -84,6 +87,16 @@ function truthTold(Appointments $scene, string $appointment, string $text): void
     Outbound::queued($scene->company, Outbound::send($scene->company, $room, new ApprovedReply($card, $reply, $scene->workerId), InitiatedBy::Tradesman));
 }
 
+/**
+ * Domluva termínu `$appointment` na ose zpráv: události dává čas `now()` databáze, který zastavené hodiny testu
+ * nesledují, takže by domluva ležela až po všech zprávách. V provozu jdou oba časy z týchž hodin.
+ */
+function truthAgreedAt(string $appointment, string $local): void
+{
+    $updated = DB::connection(Connections::OWNER)->update("update domain_events set occurred_at = ? where type = 'appointment.agreed' and aggregate_id = ?", [CarbonImmutable::parse($local, 'Europe/Prague')->toIso8601ZuluString(), $appointment]);
+    expect($updated)->toBe(1);
+}
+
 /** @return list<ProposalStatus> stavy karet s připomenutím termínu, od nejstarší */
 function truthReminderCards(Appointments $scene): array
 {
@@ -132,6 +145,7 @@ it('„ještě ověřuju“ slíbí lhůtu, jen když v ní smí odejít zpráva
 
 it('termín, který Bára zákazníkovi po domluvě řekla v rozhovoru, šablona znovu nepotvrzuje', function () {
     $appointment = $this->scene->agreed(Appointments::slot('2026-11-11 09:00'));
+    truthAgreedAt($appointment, '2026-11-09 10:00');
     Outbound::at('2026-11-09 10:01');
     truthTold($this->scene, $appointment, 'Platí středa v 9:00.');
     Outbound::at('2026-11-09 11:00');
@@ -149,6 +163,7 @@ it('„podržím a ověřím“ před domluvou potvrzení nezastaví', function 
     truthTold($this->scene, $appointment, 'Středu v 9:00 vám podržím a ověřím.');
     Outbound::at('2026-11-09 10:30');
     Appointments::ok($this->scene->confirm($this->scene->tradesman(), $appointment));
+    truthAgreedAt($appointment, '2026-11-09 10:30');
     Outbound::at('2026-11-09 11:00');
 
     truthThought($this->scene, AppointmentConfirmedTemplate::NAME, $appointment);

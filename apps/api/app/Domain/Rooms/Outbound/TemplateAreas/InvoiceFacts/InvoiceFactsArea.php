@@ -5,6 +5,7 @@ namespace App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts;
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
+use App\Domain\Units\Money\StatesMoney;
 
 /**
  * Úzká oblast: částka, splatnost a položky faktury, kterou firma zákazníkovi vystavila, řečené v odpovědi na jeho
@@ -15,7 +16,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
  * ({@see MoneyArea}), která zůstává bez výchozí dohody. Žádná šablona sem nepatří a akce taky ne; na potvrzení, dokud
  * řemeslník oblast nepovolí, jako ostatní oblasti. Nová firma ji má povolenou výchozí dohodou.
  */
-final readonly class InvoiceFactsArea implements ConfirmUntilGranted, TemplateArea
+final readonly class InvoiceFactsArea implements ConfirmUntilGranted, StatesMoney, TemplateArea
 {
     public const string NAME = 'invoice_facts';
 

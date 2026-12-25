@@ -17,6 +17,7 @@ use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Story\Sources\SentMessageSource;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InInvoiceFactsArea;
+use App\Domain\Units\Money\StatesMoney;
 use App\Support\Time\SpokenTime;
 use Illuminate\Support\Str;
 
@@ -46,7 +47,7 @@ use Illuminate\Support\Str;
  * zpráva zatím neodešla: je to jeho doklad (okraj rozhodl orchestrátor, #1930). Faktura, kterou zákazník už dostal a na
  * které se zbytek k úhradě nezměnil, je známý údaj ({@see known()}, #1990): o odpovědi pak dohoda ani třída nerozhoduje.
  */
-final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim
+final readonly class InvoiceClaim implements ConfirmUntilGranted, GuidesRetry, InInvoiceFactsArea, KnownToCustomer, SingleIdClaim, StatesMoney
 {
     public const string NAME = 'invoice';
 

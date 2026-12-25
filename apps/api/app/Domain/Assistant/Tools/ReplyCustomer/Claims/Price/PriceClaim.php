@@ -7,6 +7,7 @@ use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Script\ScriptPrice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Units\Money\StatesMoney;
 use App\Domain\Units\Quantity\Quantity;
 
 /**
@@ -26,7 +27,7 @@ use App\Domain\Units\Quantity\Quantity;
  * skončí předáním hned, bez dalšího pokusu (rozhodnutí manažera k #625). Totéž platí pro množství,
  * ze kterého částka nevyjde (nula, záporné, mimo rozsah): odhad bez částky zákazník nedostane.
  */
-final readonly class PriceClaim implements ClaimKind, ConfirmUntilGranted
+final readonly class PriceClaim implements ClaimKind, ConfirmUntilGranted, StatesMoney
 {
     public const string NAME = 'price';
 

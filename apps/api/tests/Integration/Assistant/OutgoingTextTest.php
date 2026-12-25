@@ -23,9 +23,12 @@ use App\Domain\Assistant\Outgoing\Verdict;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Tools\AttemptFailure;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnEnd;
+use App\Domain\Units\Money\StatesMoney;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -41,6 +44,7 @@ use Tests\Support\Outbound;
  * |---|---|
  * | kontrola nic nenajde | projde návrh, kontrola dostane podklady kanálu pod jeho druhem |
  * | nález, který opakování kontroly nepotvrdí (#2381) | projde návrh, i na poslední pokus |
+ * | totéž u textu o penězích (#2381) | neprojde, platí první nález |
  * | nález, který opakování potvrdí (#2381) | neprojde; obě volání dostala týž vstup a platí verdikt druhého |
  * | opakování kontroly selže (#2381) | výjimka jako u první kontroly, nic neodejde |
  * | kanál kontrolu nechce | projde bez kontroly |
@@ -141,9 +145,9 @@ function outgoingChannel(array $spent = [], bool $endsTurn = true, bool $checks 
     };
 }
 
-function outgoingDraft(bool $aboveGate = false): Draft
+function outgoingDraft(bool $aboveGate = false, bool $money = false): Draft
 {
-    return new Draft('Přijedeme ve středu.', 'Přijedeme {claim:1}.', [['kind' => 'slot']], ['facts' => []], $aboveGate);
+    return new Draft('Přijedeme ve středu.', 'Přijedeme {claim:1}.', [['kind' => 'slot']], ['facts' => []], $aboveGate, $money);
 }
 
 function outgoingJudge(ToolRun $run, OutgoingChannel $channel, Malformed|Closure $draft): Verdict
@@ -173,6 +177,25 @@ it('nález, který nezávislé opakování kontroly nepotvrdí: návrh projde, i
     expect($verdict->draft)->toBe($draft)
         ->and($verdict->outcome)->toBeNull()
         ->and($model->remaining())->toBe(0);
+});
+
+it('text o penězích: nález, který opakování nepotvrdí, platí a návrh neprojde (#2381)', function () {
+    BlindFake::scriptedRepeats();
+    $model = FakeModel::swap([ReplyTurns::checkFinds('Přijedeme'), ReplyTurns::checkPasses()]);
+
+    $verdict = outgoingJudge($this->run, outgoingChannel(), fn () => outgoingDraft(money: true));
+
+    expect($verdict->draft)->toBeNull()
+        ->and($verdict->outcome()->failure)->toBe(AttemptFailure::Finding)
+        ->and($verdict->outcome()->text)->toStartWith('Zpráva neodešla, tohle v ní nemá oporu: „Přijedeme“')
+        ->and($model->remaining())->toBe(0);
+});
+
+it('o penězích mluví tvrzení o ceně, nabídce, faktuře a předané slevě (#2381)', function () {
+    $money = array_filter(app(ClaimKinds::class)->all(), fn (ClaimKind $kind): bool => $kind instanceof StatesMoney);
+
+    expect(array_values(array_map(fn (ClaimKind $kind): string => $kind->name(), $money)))
+        ->toEqualCanonicalizing(['price', 'quote', 'invoice', 'invoice_lines', 'relayed_discount']);
 });
 
 it('nález, který opakování potvrdí: návrh neprojde, opakování dostalo totéž co první kontrola a výtka je z něj (#2381)', function () {

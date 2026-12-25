@@ -8,6 +8,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardAnswers;
 use Tests\Support\Assistant\FollowUpTurns;
 use Tests\Support\Assistant\ReplyTurns;
@@ -28,6 +29,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | totéž s povolenými cenami („proveď a oznam“) | stejně: jedna karta, žádné oznámení o odeslání |
  * | totéž u slevy, která jde na kartu vždy | jedna karta, jen její věta řekne, čím si Bára není jistá |
  * | kontrola místo neopsala doslova | karta ho neukáže, jen řekne, že si není vším jistá |
+ * | cena nebo sleva, kontrola a její opakování se rozejdou (#2381) | platí nález: po druhém pokusu jedna karta |
  * | „Ano“ | zákazník dostane přesně to znění, jednou |
  * | „Ne“ | zákazník to znění nedostane |
  * | obnovený tah po založení karty | karta zůstane jedna, kontrola se nevolá a nic neodejde |
@@ -53,14 +55,18 @@ beforeEach(function () {
 
 afterEach(fn () => Turns::repairInserts());
 
-/** Řemeslník odpověděl `$said` a kontrola zastavila oba pokusy předat to textem `$text`; vrátí model navazujícího tahu. @param list<array<string, mixed>> $claims */
-function stoppedRelay(object $test, string $said = FollowUpTurns::PLAIN, string $text = STOPPED_TEXT, array $claims = [], string $quote = 'v úterý'): FakeModel
+/** Řemeslník odpověděl `$said` a kontrola zastavila oba pokusy předat to textem `$text` (`$disputed`: její opakování nález pokaždé nepotvrdilo); vrátí model navazujícího tahu. @param list<array<string, mixed>> $claims */
+function stoppedRelay(object $test, string $said = FollowUpTurns::PLAIN, string $text = STOPPED_TEXT, array $claims = [], string $quote = 'v úterý', bool $disputed = false): FakeModel
 {
+    if ($disputed) {
+        BlindFake::scriptedRepeats();
+    }
+    $finds = [ReplyTurns::checkFinds($quote), ...($disputed ? [ReplyTurns::checkPasses()] : [])];
     FollowUpTurns::close($test->scene, FollowUpTurns::handoff($test->scene->company, $test->room), $said);
 
     return FollowUpTurns::run(FollowUpTurns::job(), [
-        ReplyTurns::call($text, $claims), ReplyTurns::checkFinds($quote),
-        ReplyTurns::call($text, $claims, 'call_retry'), ReplyTurns::checkFinds($quote),
+        ReplyTurns::call($text, $claims), ...$finds,
+        ReplyTurns::call($text, $claims, 'call_retry'), ...$finds,
         Reply::withText('Tohle se už nezavolá.'),
     ]);
 }
@@ -108,6 +114,20 @@ it('sleva, která jde na kartu vždy: jedna karta, jen její věta řekne, čím
         ->and(stoppedCard($this))->toBe(['text' => STOPPED_CARD, 'body' => 'Slevu vám dá, přijede v úterý.'])
         ->and(Turns::handoffs($this->scene->company))->toHaveCount(1);
 });
+
+it('cena nebo sleva, u které opakování kontroly nález nepotvrdí: neodejde sama, čeká karta (#2381)', function (bool $discount, string $body) {
+    $claim = $discount ? ['kind' => 'relayed_discount'] : PriceList::replyClaim($this->scene->company, $this->scene->tradesman());
+    GrantedAreas::install(true);
+
+    $model = stoppedRelay($this, $discount ? FollowUpTurns::DISCOUNT : FollowUpTurns::PLAIN, $discount ? $body : 'Pokládka vyjde {claim:1}, přijede v úterý.', [$claim], disputed: true);
+
+    expect(stoppedCard($this))->toBe(['text' => STOPPED_CARD, 'body' => $body])
+        ->and(FollowUpTurns::outbound($this->scene->company, $this->room))->toBe([ReplyTurns::HANDOFF_TEXT])
+        ->and($model->remaining())->toBe(1);
+})->with([
+    'cena' => [false, 'Pokládka vyjde 4–5 tisíc, přijede v úterý.'],
+    'sleva' => [true, 'Slevu vám dá, přijede v úterý.'],
+]);
 
 it('místo, které ve zprávě doslova není, karta neukáže a řekne jen, že si Bára není vším jistá', function () {
     stoppedRelay($this, quote: 've středu');

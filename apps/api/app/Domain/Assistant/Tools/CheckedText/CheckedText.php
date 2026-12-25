@@ -19,7 +19,9 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\RoomCustomer;
+use App\Domain\Units\Money\StatesMoney;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -36,11 +38,14 @@ use App\Support\Tenancy\CompanyContext;
  * TODO(#1281): konec tahu v {@see unsupported()} („věc převezme řemeslník“) popisuje zálohu předání, kterou myšlení
  * nemá; text bez tvrzení (A2) se k němu nedostane, s tvrzeními z myšlení (A4) ho dá volající.
  *
+ * Návrh nese i to, jestli text mluví o penězích ({@see Draft::$money}): podle značky tvrzení nebo označené oblasti, ne
+ * podle znění. Rozpor kontroly a jejího opakování pak text nepustí (#2381).
+ *
  * Bere se z kontejneru až při volání (registr rozhodnutí brány závisí na nástrojích).
  */
 final readonly class CheckedText
 {
-    public function __construct(private ReplyClaims $replyClaims, private CheckFacts $facts, private MessageRecipient $recipient) {}
+    public function __construct(private ReplyClaims $replyClaims, private CheckFacts $facts, private MessageRecipient $recipient, private TemplateAreas $areas) {}
 
     /**
      * Návrh pro šev, formální chyba, nebo konec tahu (tvrzení bez opory, které tah končí).
@@ -76,11 +81,22 @@ final readonly class CheckedText
             return new Draft($draft, $draft, aboveGate: true);
         }
         $text = new ClaimText($draft, $phrases);
+        $topic = $call->input['topic'] ?? null;
+        $money = array_any($claims, fn (array $claim): bool => $claim['kind'] instanceof StatesMoney) || $this->moneyTopic($topic);
         $violation = $text->violation();
 
         return $violation === null
-            ? new Draft($text->rendered(), $draft, array_column($claims, 'claim'), $this->basis($turn, $scope, $draft, $supports, $facts, $call->input['topic'] ?? null))
+            ? new Draft($text->rendered(), $draft, array_column($claims, 'claim'), $this->basis($turn, $scope, $draft, $supports, $facts, $topic), money: $money)
             : new Malformed($violation);
+    }
+
+    /**
+     * Označila Bára text jako zprávu o penězích? Ptá se značky oblasti ({@see StatesMoney}), i té širší, do které užší
+     * oblast patří (připomínání nabídek, {@see TemplateAreas::covering()}).
+     */
+    private function moneyTopic(mixed $topic): bool
+    {
+        return is_string($topic) && array_any($this->areas->covering($topic), fn (string $name): bool => $this->areas->find($name) instanceof StatesMoney);
     }
 
     /**

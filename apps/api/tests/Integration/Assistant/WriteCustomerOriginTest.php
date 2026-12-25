@@ -47,6 +47,7 @@ use Tests\Support\Rules;
  * | vlastní iniciativa | zákazník čeká na odpověď po šabloně předání | čeká dál (review #2254 kolo 2 S2); po zprávě na pokyn ne |
  * | pokyn a nález | | nic neodejde samo, totéž znění čeká na jeho ano (#2311) |
  * | nález, který opakování kontroly nepotvrdí (#2381) | v okně zpráv | odejde bez karty; o pokynu platí odpověď téhož opakování |
+ * | totéž u zprávy označené jako zpráva o penězích (#2381) | | nic neodejde samo, čeká na jeho ano i s tím, co kontrola našla |
  * | nic, nebo něco jiného než ano | | vlastní iniciativa |
  * | | tah bez jeho slov, i když kontrola řekne pokyn | vlastní iniciativa (`WriteCustomerApprovalTest`) |
  * | | píše Hlídač | kontrola se na pokyn neptá, její schéma je beze změny |
@@ -145,6 +146,19 @@ it('nález, který opakování kontroly nepotvrdí: zpráva odejde bez karty a o
         ->and($sent[0])->initiated_by->toBe($origin)->body->toBe(WCO_TEXT)
         ->and(($this->cards)())->toBe([]);
 })->with(['pokyn' => [false, true, InitiatedBy::Tradesman], 'vlastní iniciativa' => [true, false, InitiatedBy::Assistant]]);
+
+it('zpráva označená jako o penězích: nález, který opakování kontroly nepotvrdí, ji nechá čekat na jeho ano (#2381)', function (string $topic) {
+    BlindFake::scriptedRepeats();
+    $model = TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => WCO_TEXT, 'topic' => $topic]),
+        wcoVerdict(true, [['quote' => 'fotky koupelny', 'reason' => 'nemá oporu', 'is_finding' => true]]), wcoVerdict(true),
+        Reply::withText('Hotovo.'),
+    ]);
+
+    expect(ReplyTurns::results($model)[0][0])->toStartWith(CustomerCard::PENDING)->toContain('„fotky koupelny“')
+        ->and(WriteCustomerScene::sent($this->scene))->toBe([])
+        ->and(($this->cards)())->toHaveCount(1);
+})->with(['peníze' => ['money'], 'vystavená faktura' => ['invoice_facts'], 'připomenutí nabídky, část peněz' => ['quote_follow_ups']]);
 
 it('vlastní iniciativa v okně zpráv a pod stropem odejde hned, ale jako Bářina, ne na jeho pokyn', function () {
     $model = ($this->ask)(false);

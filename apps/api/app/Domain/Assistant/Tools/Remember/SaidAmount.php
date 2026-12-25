@@ -16,6 +16,8 @@ use App\Support\Tenancy\CompanyContext;
  * Posoudí to tatáž kontrola částek jako u odpovědi řemeslníkovi ({@see ConversationAnswerCheck}), jen s jedinou oporou:
  * jeho slovy z okna rozhovoru, které dostal tah ({@see TradesmanSaid::words()}, i dřívější zprávy a „Ano.“ s otázkou, na kterou
  * odpovídal). Výsledky nástrojů, karty ani paměť tu oporou nejsou: neřekl je on. Text kód nečte (ADR 0041).
+ *
+ * Vždy jde o peníze: když první kontrola něco najde a její opakování ne, částka se jako řečená nezapíše (#2381).
  */
 final readonly class SaidAmount
 {
@@ -33,6 +35,6 @@ final readonly class SaidAmount
             'tradesman_said' => $this->said->words($run),
             'tradesman_earlier' => [],
             'standing_memory' => '',
-        ]) === [];
+        ], money: true) === [];
     }
 }

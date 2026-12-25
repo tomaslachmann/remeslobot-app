@@ -85,6 +85,10 @@ nález, zavolá se ještě jednou s týmž vstupem a platí verdikt druhého vol
 Platí pro odchozí text (`OutgoingText`) i pro částku zapisovanou do paměti jako řečenou (`SaidAmount`). Bez nálezu text
 projde; s nálezem jde dosavadní cestou volajícího (další pokus, karta, záloha; u paměti vlastní postřeh).
 
+- U peněz rozpor text nepustí (zakladatel 25. 12. 2026: „U peněz rozpor = karta (Doporučeno)“): najde-li první kontrola nález
+  a opakování ne, platí první verdikt. Peníze pozná kód ze značky `StatesMoney` na druhu tvrzení a na oblasti, kterou Bára
+  zprávu označí, `CheckedText` ji dá do `Draft::$money`; `SaidAmount` je o penězích vždy. Z textu se nic nečte, takže cenu řečenou
+  bez takového tvrzení nebo označení pravidlo nepokrývá.
 - Opakování běží jen po nálezu a nejvýš jednou na posouzený text. Podklady se podruhé neskládají.
 - První nález nedostane: posuzuje nezávisle. Bára o vyvráceném nálezu neví.
 - Nález, který zná kód (návrh nad stropem brány, nevyplněné místo), se modelem neověřuje.

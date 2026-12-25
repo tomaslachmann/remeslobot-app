@@ -7,15 +7,17 @@ use App\Domain\Documents\Rendering\RenderedPdfFile;
 use App\Domain\Papers\Papers;
 use App\Domain\Papers\PaperVersion;
 use App\Domain\Papers\Pdf\RenderedPaperPdf;
+use App\Domain\Papers\Rechecks\StillCurrent\PaperStillCurrentRecheck;
 use App\Domain\Rooms\Outbound\TemplateAttachments\TemplateAttachment;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 
 /**
  * PDF dokumentu v příloze e-mailu, kterým jde zákazníkovi (#2288; zakladatel 25. 12. 2026: „proc bychom pridavali step
- * navic pro zakaznika normalne, kdyz to muze mit v mailu“). Verze je ta, kterou zpráva nese ({@see AttachedPaper}), i když
- * ji mezitím nahradila novější; tentýž soubor dá portál. Dokument mezitím zahozený nebo psaný pro jiného člověka, než komu
- * patří místnost zprávy, se nepřiloží.
+ * navic pro zakaznika normalne, kdyz to muze mit v mailu“). Verze je ta, kterou zpráva nese ({@see AttachedPaper}); tentýž
+ * soubor dá portál. Zprávu s verzí, kterou mezitím nahradila novější, nebo se zahozeným dokumentem zastaví už přeověření
+ * ({@see PaperStillCurrentRecheck}). Zahozený dokument ani dokument psaný pro jiného člověka, než komu patří místnost
+ * zprávy, se nepřiloží.
  */
 final readonly class PaperEmailAttachment implements TemplateAttachment
 {

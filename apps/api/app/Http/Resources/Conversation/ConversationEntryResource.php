@@ -7,7 +7,7 @@ use App\Domain\Conversation\Kinds\EntryKind;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\EntryView;
 use App\Domain\Conversation\Kinds\TextAssistant\QuickReplies;
-use App\Domain\Conversation\Kinds\TextAssistant\SpokenReply;
+use App\Domain\Conversation\Speech\SpokenReply;
 use App\Http\OpenApi\Blocks\ConversationBlock;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;

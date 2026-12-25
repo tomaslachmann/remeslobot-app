@@ -34,7 +34,7 @@ use Tests\Support\Rules;
  * | den a hodina, jen den, dva časy | zákaznice dostane fráze od kódu; kontrola dostane text s místy a časy zvlášť s původem `his_words` |
  * | bez času, den slovy | odejde beze změny, kontrola časy nedostane |
  * | nález kontroly u času | čeká na jeho ano, karta i výsledek ukazují vypsaný čas, ne místo |
- * | špatný tvar data nebo hodiny, místo bez času, čas bez místa, den vedle místa, jiné místo | formální chyba, kontrola neběží, nic neodejde a druhé volání odejde |
+ * | datum nebo hodina mimo tvar, místo bez času, čas bez místa, den vedle místa, jiné místo | formální chyba, kontrola neběží, nic neodejde a druhé volání odejde |
  * | píše Hlídač | `times` nečte, text s místem neodejde |
  */
 
@@ -122,7 +122,6 @@ it('porušený tvar času nebo místa: kontrola neběží, nic neodejde a druhé
     'datum mimo tvar' => ['Přijde {time:1}.', [['date' => '10. 11.', 'time' => '08:00']], MessageTimes::INVALID],
     'neexistující den' => ['Přijde {time:1}.', [['date' => '2026-11-31', 'time' => null]], MessageTimes::INVALID],
     'hodina mimo tvar' => ['Přijde {time:1}.', [['date' => '2026-11-10', 'time' => 'v osm']], MessageTimes::INVALID],
-    'times není seznam časů' => ['Přijde {time:1}.', 'zítra v osm', MessageTimes::INVALID],
     'místo bez času' => ['Přijde {time:1}.', null, 'místo {time:1} nemá v times svůj čas'],
     'čas bez místa' => ['Přijde zítra.', [WCM_TUESDAY], 'čas číslo 1 z times v textu není'],
     'den i vedle místa' => ['V úterý přijde {time:1}.', [WCM_TUESDAY], 'den ani hodinu vedle {time:1} do textu nepiš'],

@@ -165,6 +165,28 @@ services:
 
   # Gateway (#219, ADR 0034): WebSocket aplikací na portu 8080 (simulátor), interní relé na
   # 8081 jen v síti compose. Zdrojáky jsou připojené jako u API; změnu načte restart služby.
+  voice:
+    profiles: [voice]
+    build:
+      context: .
+      dockerfile: apps/gateway/Dockerfile
+    command: pnpm exec tsx src/voice/main.ts
+    volumes:
+      - ./apps/gateway/src:/repo/apps/gateway/src:ro
+      - ./packages/contracts/src:/repo/packages/contracts/src:ro
+      - ${VOICE_CREDENTIALS_FILE:-./.voice-disabled}:/run/secrets/google.json:ro
+    environment:
+      API_URL: http://api:8000/api
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json
+    ports:
+      - "127.0.0.1:8082:8082"
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8082/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      retries: 5
+
   gateway:
     build:
       context: .

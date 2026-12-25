@@ -1,42 +1,42 @@
 <?php
 
-namespace App\Domain\Assistant\PersonErasure\Actions;
+namespace App\Domain\People\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\Ceiling\ConcernsCustomer;
 use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\AlwaysConfirm\AlwaysConfirm;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
-use App\Domain\Assistant\PersonErasure\DerivedTextErasureStep;
 use App\Domain\Assistant\PersonErasure\EraseTurnLog;
-use App\Domain\Assistant\PersonErasure\StepTextsErasureStep;
-use App\Domain\Conversation\Kinds\Erased\ConversationErasureStep;
 use App\Domain\Events\EventLog;
-use App\Domain\Files\FileRejected;
-use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\Erasure\ErasesLateWrites;
+use App\Domain\People\Erasure\ErasureSteps;
 use App\Domain\People\Events\PersonErased;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
+use App\Domain\People\PersonCustomer;
 
 /**
- * Dokončí výmaz člověka u tahů, které při něm běžely (#1569, ADR 0040): co zapsaly do rozhovoru a do deníku až po výmazu,
- * smažou tytéž kroky podle týchž faktů ({@see ConversationErasureStep}, {@see StepTextsErasureStep}). Tah, který začal po
- * výmazu, se nemění: patří mezi ně i odpověď, kterou Bára výmaz potvrzuje. Když něco zmizí, zmizí i shrnutí rozhovoru,
- * které to mohlo převzít.
+ * Dokončí výmaz člověka u tahů Báry, které při něm běžely (#1569, ADR 0040): co zapsaly až po výmazu, smažou kroky výmazu
+ * podle týchž faktů ({@see ErasesLateWrites}). Tah, který začal po výmazu, se nemění: patří mezi ně i odpověď, kterou Bára
+ * výmaz potvrzuje.
  *
  * Volá ji jen systém po potvrzeném výmazu ({@see EraseTurnLog}); u nevymazaného člověka neudělá nic. Nový výmaz nezakládá,
  * proto má třídu rizika jako {@see ErasePerson}. Jde pustit opakovaně.
  */
-final readonly class EraseLateEntries implements Action, AlwaysConfirm, CustomerNever
+final readonly class EraseLateWrites implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {
     public function __construct(public string $personId) {}
 
-    /**
-     * @throws FileRejected
-     * @throws Rejection
-     */
+    public function customerId(): string
+    {
+        return PersonCustomer::of($this->personId);
+    }
+
+    /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         if ($context->actor->kind !== ActorKind::System) {
@@ -45,16 +45,15 @@ final readonly class EraseLateEntries implements Action, AlwaysConfirm, Customer
         $person = Person::query()->findOrFail($this->personId);
         $erased = app(EventLog::class)->latestOf(PersonErased::class, [$person->id])[$person->id] ?? null;
         if ($person->erased_at === null || $erased === null) {
-            return ['entries' => 0];
+            return ['person_id' => $person->id];
         }
         $personIds = [$person->id, ...PersonMerge::mergedInto($person->id)];
-        $started = new InvocationPeriod(until: $erased->id);
-        $entries = app(ConversationErasureStep::class)->eraseLate($context, $personIds, $started);
-        app(StepTextsErasureStep::class)->eraseLate($personIds, $started);
-        if ($entries > 0) {
-            app(DerivedTextErasureStep::class)->erase($context, $person, $personIds);
+        foreach (app(ErasureSteps::class)->all() as $step) {
+            if ($step instanceof ErasesLateWrites) {
+                $step->eraseLate($context, $personIds, new InvocationPeriod(until: $erased->id));
+            }
         }
 
-        return ['entries' => $entries];
+        return ['person_id' => $person->id];
     }
 }

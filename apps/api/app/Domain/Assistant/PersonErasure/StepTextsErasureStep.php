@@ -4,9 +4,9 @@ namespace App\Domain\Assistant\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationPeriod;
-use App\Domain\Assistant\PersonErasure\Actions\EraseLateEntries;
 use App\Domain\Assistant\References\PersonTurns;
 use App\Domain\Company\Membership;
+use App\Domain\People\Erasure\ErasesLateWrites;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  *
  * TODO(#1570): týž text zůstává ve vstupu příkazu `RecordStep`.
  */
-final readonly class StepTextsErasureStep implements ErasureStep, LocksBeforeErasure
+final readonly class StepTextsErasureStep implements ErasesLateWrites, ErasureStep, LocksBeforeErasure
 {
     private const string REASON = 'reason';
 
@@ -46,13 +46,7 @@ final readonly class StepTextsErasureStep implements ErasureStep, LocksBeforeEra
         self::clear($this->turns->of($personIds));
     }
 
-    /**
-     * Totéž u kroků, které zapsaly až po výmazu tahy z období `$started`, tedy ty, které při výmazu běžely
-     * ({@see EraseLateEntries}).
-     *
-     * @param  non-empty-list<string>  $personIds
-     */
-    public function eraseLate(array $personIds, InvocationPeriod $started): void
+    public function eraseLate(ActionContext $context, array $personIds, InvocationPeriod $started): void
     {
         self::clear(array_values(array_filter($this->turns->of($personIds), $started->covers(...))));
     }

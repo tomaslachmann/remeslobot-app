@@ -4,7 +4,6 @@ namespace App\Domain\Conversation\Kinds\Erased;
 
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationPeriod;
-use App\Domain\Assistant\PersonErasure\Actions\EraseLateEntries;
 use App\Domain\Assistant\PersonErasure\EraseTurnLog;
 use App\Domain\Assistant\PersonErasure\StepTextsErasureStep;
 use App\Domain\Assistant\References\PersonTurns;
@@ -16,8 +15,11 @@ use App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention;
 use App\Domain\Conversation\Kinds\FileUser\FileUserKind;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Conversation\Kinds\SystemInput;
+use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\PersonErasure\FilesErasureStep;
+use App\Domain\People\Actions\EraseLateWrites;
+use App\Domain\People\Erasure\ErasesLateWrites;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
@@ -60,11 +62,11 @@ use Illuminate\Support\Facades\DB;
  * zamyká předem ({@see LocksBeforeErasure}); záznamy karet člověka pozná až po něm a zamkne je při mazání. Řádek záznamu
  * jinak zamyká jen doplnění přemýšlení, které při tom na nic z výmazu nečeká.
  *
- * Tah, který při výmazu běží, zapíše svou odpověď až po něm. Smaže ji {@see EraseLateEntries} podle týchž faktů, jakmile
+ * Tah, který při výmazu běží, zapíše svou odpověď až po něm. Smaže ji {@see EraseLateWrites} podle týchž faktů, jakmile
  * tah skončí ({@see EraseTurnLog}).
  * TODO(#1570): text smazaných záznamů zůstává ve vstupech příkazů `AppendEntry` a `AttachEntryThinking`.
  */
-final readonly class ConversationErasureStep implements ErasureStep, LocksBeforeErasure
+final readonly class ConversationErasureStep implements ErasesLateWrites, ErasureStep, LocksBeforeErasure
 {
     /**
      * Záznam `entry` je vstupem tahu `t`: napsal ho řemeslník nebo je to výsledek karty, který tah spouští, a leží v jeho
@@ -106,39 +108,36 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
     }
 
     /**
-     * Totéž pro to, co do rozhovoru zapsaly až po výmazu tahy z období `$started`, tedy ty, které při výmazu běžely
-     * ({@see EraseLateEntries}). Místo a výsledek karty vymazaného se tu nehledají: po výmazu je píše i tah, který
-     * řemeslníkovi výmaz potvrzuje.
-     *
-     * @param  non-empty-list<string>  $personIds
-     * @return int kolik záznamů smazal
+     * Místo a výsledek karty vymazaného se tu nehledají: po výmazu je píše i tah, který řemeslníkovi výmaz potvrzuje.
+     * Smazaný text mohlo mezitím převzít shrnutí rozhovoru, proto zmizí s ním; příští záznam ho složí znovu.
      *
      * @throws FileRejected
      */
-    public function eraseLate(ActionContext $context, array $personIds, InvocationPeriod $started): int
+    public function eraseLate(ActionContext $context, array $personIds, InvocationPeriod $started): void
     {
-        return $this->eraseEntries($context, $personIds, $started);
+        $this->eraseEntries($context, $personIds, $started);
     }
 
     /**
      * @param  non-empty-list<string>  $personIds
-     * @return int kolik záznamů smazal
      *
      * @throws FileRejected
      */
-    private function eraseEntries(ActionContext $context, array $personIds, ?InvocationPeriod $started): int
+    private function eraseEntries(ActionContext $context, array $personIds, ?InvocationPeriod $started): void
     {
         $fileIds = [];
-        $erased = 0;
-        $this->asEachMember($personIds, $started, function (Builder $entries) use (&$fileIds, &$erased): void {
+        $this->asEachMember($personIds, $started, function (Builder $entries, string $userId) use (&$fileIds, $context, $started): void {
             /** @var array<string, string> $bodies */
             $bodies = $entries->pluck('entry.body', 'entry.id')->all();
-            $erased += count($bodies);
             foreach ($bodies as $body) {
                 $fileIds[] = ((array) json_decode($body, true, flags: JSON_THROW_ON_ERROR))[FileUserKind::FILE] ?? null;
             }
             foreach (array_chunk(array_keys($bodies), 500) as $entryIds) {
                 DB::table('conversation_entries')->whereIn('id', $entryIds)->update(['kind' => ErasedKind::NAME, 'body' => '{}', 'proposal_id' => null, 'step_id' => null]);
+            }
+            if ($started !== null && $bodies !== []) {
+                ConversationSummary::lock($context->companyId(), $userId);
+                ConversationSummary::query()->delete();
             }
         });
         /** @var array<string, string> $files */
@@ -146,8 +145,6 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
             // Soubor přiložený ke zprávě, kterou výmaz nechal (šla jinému zákazníkovi), patří k ní a zůstane.
             ->whereNotIn('id', DB::table('attachments')->select('file_id'))->pluck('object_id', 'id')->all();
         FilesErasureStep::removeAll($context, $files);
-
-        return $erased;
     }
 
     /**
@@ -155,7 +152,7 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
      * čte v kontextu člena: karty z jeho rozhovoru vidí jen on. S obdobím `$started` jen záznamy tahů, které v něm začaly.
      *
      * @param  non-empty-list<string>  $personIds
-     * @param  Closure(Builder): mixed  $work
+     * @param  Closure(Builder, string): mixed  $work
      */
     private function asEachMember(array $personIds, ?InvocationPeriod $started, Closure $work): void
     {
@@ -168,9 +165,10 @@ final readonly class ConversationErasureStep implements ErasureStep, LocksBefore
                 $raisedIn = Proposal::query()->whereNotNull('erased_at')->orderBy('id')->pluck('turn_id', 'id')->all();
                 $cards = array_keys($raisedIn);
                 $theirs = [...$turns, ...array_values(array_filter($raisedIn)), ...$this->references->turns($cards), ...$this->answering($userId, $cards)];
-                $work($started === null
+                $entries = $started === null
                     ? $this->entries($userId, $theirs, $cards)
-                    : $this->entries($userId, array_values(array_filter($theirs, $started->covers(...))), []));
+                    : $this->entries($userId, array_values(array_filter($theirs, $started->covers(...))), []);
+                $work($entries, $userId);
             });
         }
     }

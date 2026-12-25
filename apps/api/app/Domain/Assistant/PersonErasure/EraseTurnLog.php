@@ -6,11 +6,11 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Ai\Calls\ModelCallErasure;
-use App\Domain\Assistant\PersonErasure\Actions\EraseLateEntries;
 use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Events\EventLog;
 use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\PersonErasure\JobTenures;
+use App\Domain\People\Actions\EraseLateWrites;
 use App\Domain\People\Events\PersonErased;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
@@ -31,7 +31,7 @@ use LogicException;
  * - záznamy volání modelu ({@see ModelCallErasure}) a paměť nástrojů ({@see ToolMemoryErasure}) se smažou za celou
  *   firmu: nesou text bez vazby na člověka, takže je podle něj najít nejde. Zůstanou jen záznamy volání, ze kterých
  *   čte cizí tah, který právě běží (tah jiného zákazníka, řemeslníka): bez nich by skončil zálohou,
- * - co do rozhovoru řemeslníka a do deníku zapsal až po výmazu tah, který při něm běžel, smaže {@see EraseLateEntries}.
+ * - co do rozhovoru řemeslníka a do deníku zapsal až po výmazu tah, který při něm běžel, smaže {@see EraseLateWrites}.
  *
  * Dokud některý tah z doby před výmazem běží, job se vrací do fronty a po jeho konci proběhne celý znovu: smaže tak i jeho
  * odpověď, záznamy volání a paměť nástrojů. Čeká nejvýš {@see self::$tries} pokusů, asi hodinu; tah, který by běžel déle,
@@ -64,7 +64,7 @@ final class EraseTurnLog implements ShouldQueue
         // Před mazáním: tah, který doběhne během něj, dostane ještě jeden průchod.
         $unfinished = CompanyContext::run($this->companyId, fn (): bool => $this->turnRunsSinceBefore($events->latestOf(PersonErased::class, [$this->personId])[$this->personId] ?? null));
         // Než zmizí tahy nad subjekty vymazaného: jejich záznamy se podle nich hledají.
-        $late = $actions->run(Actor::system($this->companyId), new EraseLateEntries($this->personId));
+        $late = $actions->run(Actor::system($this->companyId), new EraseLateWrites($this->personId));
         if (! $late->ok()) {
             throw new LogicException("Výmaz u běžících tahů neprošel: {$late->reason}");
         }

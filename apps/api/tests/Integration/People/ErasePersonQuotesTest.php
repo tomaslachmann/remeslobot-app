@@ -298,7 +298,8 @@ it('důvod, kterým nabídku jiného zákazníka odmítl vymazaný jako kontaktn
         $links = app(PortalLinks::class);
         $token = $links->issue(Rules::tradesman($this->company), $job, $by);
         $actor = CompanyContext::run($this->company->id, fn () => $links->actor($links->open($token) ?? throw new LogicException('Odkaz neplatí.')));
-        expect(app(Actions::class)->run($actor, new DeclineQuote($quote, Quotes::revision($this->company, $quote)->id, $reason))->ok())->toBeTrue();
+        $declined = app(Actions::class)->run($actor, new DeclineQuote($quote, Quotes::revision($this->company, $quote)->id, $reason));
+        expect($declined->ok())->toBeTrue($declined->reason ?? '');
 
         return $quote;
     };

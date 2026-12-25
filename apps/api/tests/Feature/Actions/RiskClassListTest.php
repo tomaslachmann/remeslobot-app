@@ -130,7 +130,6 @@ function approvedActionClasses(): array
         'App\Domain\Conversation\Actions\AttachEntryThinking' => ['customer_never', 'free'],
         // Věta o změnách z tahu (#461): pokus rezervuje a větu ukládá systém, strana zákazníka do rozhovoru nesahá.
         'App\Domain\Conversation\Actions\KeepChangeSentence' => ['customer_never', 'free'],
-        'App\Domain\Assistant\PersonErasure\Actions\EraseLateEntries' => ['always_confirm', 'customer_never'],
         'App\Domain\Conversation\Actions\KeepConversationSummary' => ['customer_never', 'free'],
         // Minule v rozhovoru (#220): stejně jako záznam, strana zákazníka do rozhovoru nesahá.
         'App\Domain\Conversation\Actions\MarkSeen' => ['customer_never', 'free'],
@@ -263,6 +262,8 @@ function approvedActionClasses(): array
         'App\Domain\People\Actions\AddPersonIdentifier' => $people,
         'App\Domain\People\Actions\AddPersonRole' => $people,
         'App\Domain\People\Actions\CreatePerson' => $people,
+        // Dočištění schváleného výmazu po tazích, které při něm běžely (#1569); volá ho jen systém.
+        'App\Domain\People\Actions\EraseLateWrites' => ['always_confirm', 'customer_never'],
         // Výmaz osobních údajů (#296, zakladatel 25. 11. 2026: „Bára kartou s Face ID“): vždy potvrzení řemeslníka, zákazník nikdy.
         'App\Domain\People\Actions\ErasePerson' => ['always_confirm', 'customer_never'],
         // Totéž ze schválené karty (#1568); „na povolení“ plyne z podpisu, platí přísnější.

@@ -237,6 +237,8 @@ const TOOL_ARGUMENTS = [
     'relay_customer_note' => ['about_money', 'text'],
     // Jen režim řemeslníka (#872): člověka a zakázku dohledá kód ve firmě tahu, řemeslník je ten, s kým Bára mluví.
     'remember' => ['about_money', 'affects_customer_or_money', 'job_id', 'kind', 'name', 'origin', 'person_id', 'replaces', 'subject', 'text'],
+    // Jen režim řemeslníka (#53): fakturu ověří kód ve firmě tahu, zákazníka a jeho místnost určí faktura, ne model.
+    'remind_invoice' => ['document_id', 'show_first'],
     // Tvrzení odkazují na scénář firmy (`topic_id`), ne na místnost; příjemce dává tah (#623).
     'reply_customer' => ['channel', 'claims', 'text', 'waiting_reply_stands'],
     // Jen režim řemeslníka (#1601): termín ověří kód ve firmě tahu, zákazníka i místnost karty určí termín, ne model.

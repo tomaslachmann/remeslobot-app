@@ -16,7 +16,6 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Events\EntryAdded;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryKinds;
-use App\Domain\Conversation\Kinds\Erased\ConversationErasureStep;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Steps\AssistantStep;
 use App\Support\Database\TransactionLock;
@@ -34,7 +33,8 @@ use stdClass;
  * záznamy uživatele nepředbíhají. Volající běží v `UserContext` vlastníka rozhovoru (tah #219,
  * konzument události), jinak je to chyba volajícího, ne odmítnutí.
  *
- * Obsah záznamu je i ve vstupu příkazu; výmaz člověka ho tam vyprázdní spolu se záznamem ({@see ConversationErasureStep}).
+ * Obsah záznamu je i ve vstupu příkazu; výmaz člověka ho tam vyprázdní spolu se záznamem (krok
+ * `assistant_conversation`, #1570).
  *
  * Třída rizika: zápis bez dopadu ven (`Free`), ale do rozhovoru řemeslníka nikdy nepíše strana
  * zákazníka (`CustomerNever`: odkaz z portálu ani parťák, který nejedná za uživatele).

@@ -15,7 +15,6 @@ use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryContent;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\EntryThinking;
-use App\Domain\Conversation\Kinds\Erased\ConversationErasureStep;
 
 /**
  * Doplní přemýšlení k už zapsanému záznamu rozhovoru (#705, #760): blok se zapisuje během tahu,
@@ -25,7 +24,7 @@ use App\Domain\Conversation\Kinds\Erased\ConversationErasureStep;
  *
  * Text přemýšlení může jmenovat lidi a jako celý vstup příkazu je i v `action_invocations.input`,
  * stejně jako obsah záznamu u {@see AppendEntry} (ADR 0040). Výmaz člověka ho vyprázdní spolu se záznamem
- * ({@see ConversationErasureStep}). Přemýšlení, které se nezapsalo (záznam mezitím smazal výmaz), ve vstupu nezůstane
+ * (krok `assistant_conversation`, #1570). Přemýšlení, které se nezapsalo (záznam mezitím smazal výmaz), ve vstupu nezůstane
  * ({@see ForgetsRefusedInput}).
  *
  * Třída rizika stejná jako {@see AppendEntry}: zápis bez dopadu ven (`Free`), strana zákazníka do

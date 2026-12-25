@@ -178,7 +178,7 @@ it('shrnutí, věta a odpověď hledání, které se skládaly přes výmaz, se 
     expect($summary->rejectionCode(''))->toBe('summary_before_erasure')
         ->and($sentence->rejectionCode(''))->toBe('not_reserved')
         ->and(fn () => asMember($me, $scene->assistantFor(), AdvanceDrawerSearch::answered($search, (string) Str::uuid7(), 'Horákové nedlužíš nic.')))->toThrow(ModelNotFoundException::class)
-        ->and(array_map(fn (string $type): array => inputsOf($scene->company, $type), DERIVED_WRITERS))->toBe([[[], []], [[], []], [[]], [[], [], []]]);
+        ->and(array_map(fn (string $type): array => inputsOf($scene->company, $type), DERIVED_WRITERS))->toBe([[[], []], [[], []], [[]], [[], []]]);
 });
 
 it('na větu, která se právě zapisuje, výmaz počká a smaže ji i ze vstupu příkazu', function () {

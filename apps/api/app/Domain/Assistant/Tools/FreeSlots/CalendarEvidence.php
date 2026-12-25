@@ -69,11 +69,15 @@ final class CalendarEvidence
         return ['from' => (string) $range[0], 'to' => (string) $range[1]];
     }
 
-    /** Den `earliest_start` z výsledku, jak ho nástroj vrátil (čas v pásmu firmy); `null`, když v něm není. */
+    /**
+     * Den `earliest_start` z výsledku, jak ho dostal model (čas v pásmu firmy); `null`, když v něm není. S poznámkou za
+     * výsledkem ({@see ToolResult::$notes}) text není JSON a podklad chybí: tak to bylo i před #2377, který podklady
+     * kontroly nemění. Čtení `$result->content` by ho doplnilo.
+     */
     private static function earliest(ToolResult $result): ?LocalDate
     {
         try {
-            $decoded = json_decode($result->content, true, flags: JSON_THROW_ON_ERROR);
+            $decoded = json_decode($result->text(), true, flags: JSON_THROW_ON_ERROR);
             $earliest = is_array($decoded) && is_array($decoded['body'] ?? null) ? $decoded['body']['earliest_start'] ?? null : null;
 
             return is_string($earliest) ? LocalDate::fromString(substr($earliest, 0, 10)) : null;

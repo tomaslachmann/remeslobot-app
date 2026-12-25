@@ -140,8 +140,8 @@ final readonly class TurnContext
      * i připomínku rady režimu po {@see TurnMode::toolCallAdvice()} voláních a připomínku zápisu
      * ({@see ToolCallTally::$notesBehind}) a větu, že se odpověď `$reply` useknula a nedopsané volání se neprovedlo
      * ({@see UnfinishedReply::cutNotice()}, #1712). Zpráva s výsledky smí nést jen výsledky (tvar rozhovoru,
-     * {@see Prompt}), proto jsou v textu výsledku. Obnovený tah ji složí stejně: počet dávají kroky tahu, důvod
-     * zastavení záznam volání.
+     * {@see Prompt}), proto jsou poznámkou výsledku ({@see ToolResult::CORE}). Obnovený tah ji složí stejně: počet
+     * dávají kroky tahu, důvod zastavení záznam volání.
      */
     public function toolResults(TurnMode $mode, ToolCallTally $tally, Reply $reply, ToolResult ...$results): Message
     {
@@ -153,9 +153,8 @@ final readonly class TurnContext
             $tally->notesBehind === null ? '' : sprintf(self::NOTES_BEHIND, $tally->notesBehind),
             UnfinishedReply::cutNotice($reply) ?? '',
         ], fn (string $note) => $note !== '');
-        $content = $notes === [] ? $last->content : $last->content."\n\n".implode(' ', $notes);
 
-        return Message::toolResults(...[...$results, new ToolResult($last->toolCallId, $content, $last->isError)]);
+        return Message::toolResults(...[...$results, $notes === [] ? $last : $last->withNote(ToolResult::CORE, implode(' ', $notes))]);
     }
 
     /**

@@ -38,12 +38,15 @@ final readonly class MeasuredReads
         return false;
     }
 
+    /**
+     * Vědomá mez: výsledek, ke kterému nástroj sám připojil větu za JSON (`draft_quote`, `remember`…), se tu nepřečte.
+     * Žádný takový dnes adresu záznamu s penězi nevrací. Nástroj, který ji vracet začne, musí vrátit čistý JSON, jinak
+     * se kvůli němu kontrola částek nespustí.
+     */
     private function carriesMoney(ToolResult $result): bool
     {
-        // Za výsledkem nástroje může po prázdném řádku stát, co se Báře vybavilo, a rada jádra (`ToolCalls`); výsledek
-        // sám je JSON na jednom řádku.
         try {
-            $decoded = json_decode(explode("\n\n", $result->content, 2)[0], true, 64, JSON_THROW_ON_ERROR);
+            $decoded = json_decode($result->content, true, 64, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
             return false;
         }

@@ -20,7 +20,7 @@ use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Quotes\QuoteCardTarget;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
-use App\Domain\Proposals\Commands\SendQuote\Original\OriginalQuoteQuestion;
+use App\Domain\Proposals\Commands\SendQuote\Returned\ReturnedQuote;
 use App\Domain\Proposals\Commands\UndoesOnRefusal;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\PayloadForModel;
@@ -30,6 +30,7 @@ use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
 use App\Domain\Quotes\SentQuotes;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\Returned\ReturnedMessages;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Time\SpokenTime;
 
@@ -52,7 +53,7 @@ use App\Support\Time\SpokenTime;
  * kudy odkaz odchází, kdy odejde, nebo proč neodešel. Zpráva, která neodejde, odeslání verze nevrací.
  *
  * Odmítnutá karta zahodí úpravu, kterou nesla ({@see self::refused()}); když kvůli ní zákazník nedostal původní nabídku,
- * Bára se zeptá, jestli mu ji poslat ({@see OriginalQuoteQuestion}).
+ * Bára se zeptá, jestli mu ji poslat ({@see ReturnedMessages}, {@see ReturnedQuote}).
  */
 final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFacts, ExplainsMissingAggregate, LabelsKind, PayloadForModel, ReportsOutcome, UndoesOnRefusal
 {
@@ -87,7 +88,7 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
     /** Nabídka mezitím zmizela (smazaný koncept); věta stejná jako v ověření karty. */
     private const string QUOTE_GONE = QuoteCardTarget::GONE;
 
-    public function __construct(private Actions $actions, private QuoteCardTarget $target, private QuoteSentMessage $message, private QuoteSentCardPreview $preview, private OriginalQuoteQuestion $original) {}
+    public function __construct(private Actions $actions, private QuoteCardTarget $target, private QuoteSentMessage $message, private QuoteSentCardPreview $preview, private ReturnedMessages $returned) {}
 
     public function name(): string
     {
@@ -139,24 +140,24 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
      */
     public function outcomeNote(Result $result): ?string
     {
-        $about = self::about($result);
+        $revision = self::revision($result);
+        $about = $revision === null ? null : self::about($revision);
 
         return $about === null ? null : sprintf(self::OUTCOME, ...$about).$this->message->note(Company::current()->id, $result);
     }
 
     /**
-     * Částka, zákazník a platnost verze z výsledku akce, jak je říkají věty o výsledku karty; `null`, když verze už není
-     * nebo částku nejde říct.
+     * Částka, zákazník a platnost verze `$revision`, jak je říkají věty o výsledku karty; `null`, když nabídka už není
+     * nebo částku nejde říct. Čte ve firmě z kontextu volajícího.
      *
      * @return array{string, string, string}|null
      */
-    private static function about(Result $result): ?array
+    public static function about(QuoteRevision $revision): ?array
     {
-        $quote = QuoteCardTarget::quote($result->data['quote_id'] ?? null);
-        $revision = self::revision($result);
-        $payable = $revision?->spokenPayable();
+        $quote = QuoteCardTarget::quote($revision->quote_id);
+        $payable = $revision->spokenPayable();
 
-        return $quote === null || $revision === null || $payable === null ? null : [$payable, QuoteCardTarget::customer($quote), self::validity($revision)];
+        return $quote === null || $payable === null ? null : [$payable, QuoteCardTarget::customer($quote), self::validity($revision)];
     }
 
     /** Verze nabídky, kterou nese výsledek akce. */
@@ -268,25 +269,24 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
         }
 
         $discarded = $this->actions->run($actor, new DiscardQuoteEdit($quote->id, $quote->version), $refused->idempotencyKey);
-        $about = $discarded->ok() ? self::about($discarded) : null;
-        if ($about !== null) {
-            $this->original->ask($refused, $sent, $about);
+        if ($discarded->ok()) {
+            $this->returned->settle(ReturnedQuote::NAME, $quote->id, Actor::assistantFor($refused->companyId, $refused->approvedBy), $refused->idempotencyKey, $refused->proposalId);
         }
 
         return $discarded;
     }
 
-    /** „Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, 777 123 456) s platností do 5. prosince, kterou už zákazník dostal.“ Když zpráva s ní čeká nebo neodešla, místo „kterou už zákazník dostal“ to řekne věta o odkazu ({@see QuoteSentMessage::note()}); když se neví, jestli odešla, nic. Za ní je, že se Bára na poslání původní už ptá ({@see OriginalQuoteQuestion::NOTE}). Když odeslaná verze mezitím prošla, jen první věta. */
+    /** „Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, 777 123 456) s platností do 5. prosince, kterou už zákazník dostal.“ Když zpráva s ní čeká nebo neodešla, místo „kterou už zákazník dostal“ to řekne věta o odkazu ({@see QuoteSentMessage::note()}); když se neví, jestli odešla, nic. Za ní je, že se Bára na poslání původní už ptá ({@see ReturnedQuote::NOTE}). Když odeslaná verze mezitím prošla, jen první věta. */
     public function refusalNote(Result $result): string
     {
         $kept = self::revision($result);
-        $about = $kept === null || self::lapsed($kept) !== null ? null : self::about($result);
+        $about = $kept === null || self::lapsed($kept) !== null ? null : self::about($kept);
         if ($kept === null || $about === null) {
             return self::DISCARDED;
         }
 
         return self::DISCARDED.sprintf(self::KEPT, ...$about)
-            .$this->keptEnding($kept, $result).$this->original->note($kept);
+            .$this->keptEnding($kept, $result).$this->returned->note(ReturnedQuote::NAME, $kept->quote_id);
     }
 
     /**

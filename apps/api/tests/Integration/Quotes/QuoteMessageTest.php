@@ -15,8 +15,8 @@ use App\Domain\Jobs\JobStatus;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
-use App\Domain\Proposals\Commands\SendQuote\Original\OriginalQuoteQuestion;
 use App\Domain\Proposals\Commands\SendQuote\QuoteSentMessage;
+use App\Domain\Proposals\Commands\SendQuote\Returned\ReturnedQuote;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
 use App\Domain\Proposals\Commands\WithdrawQuote\WithdrawQuoteCommand;
 use App\Domain\Proposals\DeviceSignature;
@@ -375,7 +375,7 @@ it('odmítnutá karta s úpravou: Bára řekne, že zákazník původní nabídk
     'ranní zpráva se stáhla' => [function (object $test) {
         ($test->editedOvernight)();
         Outbound::dispatch('2026-11-24 08:00');
-    }, '. Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.'.OriginalQuoteQuestion::NOTE, 1],
+    }, '. Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.'.ReturnedQuote::NOTE, 1],
     'ranní zpráva se stáhla a zákazník řekl „nepište mi“' => [function (object $test) {
         ($test->editedOvernight)();
         Outbound::dispatch('2026-11-24 08:00');
@@ -415,7 +415,8 @@ it('zahozená úprava, kvůli které zákazník nabídku nedostal: Bára se zept
     expect($messages)->toHaveCount(1)
         ->and($messages[0]->id)->toBe($queued->id)
         ->and($messages[0]->status)->not->toBe(OutboundStatus::Withdrawn)->not->toBe(OutboundStatus::Queued)
-        ->and($messages[0]->body)->toBe($queued->body)
+        // Odejde totéž znění; Bára se jen na začátku představí, protože je to její první zpráva zákazníkovi.
+        ->and($messages[0]->body)->toEndWith($queued->body)
         ->and(($this->spoken)($card))->toEndWith(', kterou už zákazník dostal.')
         ->and(($this->offers)())->toHaveCount(1);
 });

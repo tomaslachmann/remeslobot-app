@@ -24,7 +24,7 @@ use App\Domain\Rooms\RoomMessage;
  */
 final readonly class OutdatedQuoteNotices implements Consumer
 {
-    /** Když řemeslník úpravu místo toho zahodí, Bára se zeptá, jestli poslat původní (`OriginalQuoteQuestion`). `%s` je {@see AGAIN}, nebo nic. */
+    /** Když řemeslník úpravu místo toho zahodí, Bára se zeptá, jestli poslat původní (`ReturnedQuote`). `%s` je {@see AGAIN}, nebo nic. */
     public const string TEXT = 'Nabídka se po schválení změnila, tak zákazníkovi původní %sneodešla. Zpráva s nabídkou mu odejde, až pošleš novou verzi.';
 
     /** Opakovaný pokus zprávy, o které se neví, jestli došla (`retries_unknown`): první pokus zákazník možná dostal. */

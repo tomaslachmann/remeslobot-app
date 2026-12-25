@@ -17,8 +17,9 @@ use App\Domain\Jobs\Job;
 use App\Domain\People\Person;
 use App\Domain\Rules\Book\RuleBook;
 use App\Domain\Rules\Book\RuleBookEntry;
-use App\Domain\Rules\Kinds\Autonomy\AutonomyKind;
 use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
+use App\Domain\Rules\Kinds\DecidesPermission;
+use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleTarget;
 use App\Domain\Rules\RuleVersion;
 use App\Domain\Rules\Scopes\ScopeTypes;
@@ -59,7 +60,7 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
      */
     private WeakMap $entries;
 
-    public function __construct(private RuleBook $book, private ScopeTypes $scopes, private AutonomyRules $autonomy)
+    public function __construct(private RuleBook $book, private ScopeTypes $scopes, private AutonomyRules $autonomy, private RuleKinds $kinds)
     {
         $this->entries = new WeakMap;
     }
@@ -135,19 +136,18 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
     /**
      * Co je s Bárou domluvené u zákazníka `$person` (u zakázky `$jobId` i u ní): `autonomy` a `never_initiate` jsou
      * povolení a zákazy spočítané pro něj ({@see AutonomyRules::forModel()}, totéž co tah řemeslníka a složka myšlení), v
-     * `agreements` další dohody jen pro něj (ne celé firmy) jiných druhů než samostatnost (tón, „nikdy nezahajuj“, volné
-     * věty; jen když nějaké jsou). Čte to člověk, zakázka i `get_person_contact`: živá zkouška 20. 12. 2026 ukázala, že
-     * výčet syrových vět Haiku nespojil s firemním přehledem, hotovou úroveň ano. Bez zákazníka (skryté číslo) platí jen
-     * dohody firmy a zakázky.
+     * `agreements` další dohody jen pro něj (ne celé firmy) jiných druhů (tón, volné věty; jen když nějaké jsou). Čte to
+     * člověk, zakázka i `get_person_contact`: živá zkouška 20. 12. 2026 ukázala, že výčet syrových vět Haiku
+     * nespojil s firemním přehledem, hotovou úroveň ano. Bez zákazníka (skryté číslo) platí jen dohody firmy a zakázky.
      *
      * @return array{autonomy: list<array{area: string, level: string, only_for?: string}>, never_initiate?: list<string>, agreements?: list<array{address: string, sentence: string, applies_to: string}>}
      */
     public function aboutCustomer(?Person $person, ?string $jobId = null): array
     {
         $target = RuleTarget::forCustomer($person, $jobId);
-        // Přehled je pro cíl celá samostatnost (i dohody přebité konkrétnější a „mluvím jen já“ s prázdným přehledem), takže
-        // se v `agreements` žádná dohoda o samostatnosti neopakuje: brána jiné nečte (review #2148 kolo 2, S1).
-        $others = array_values(array_filter($this->book->covering($target, beyondCompany: true), fn (RuleBookEntry $entry): bool => $entry->rule->kind !== AutonomyKind::NAME));
+        // Přehled je pro cíl celý (i dohody přebité konkrétnější a „mluvím jen já“ s prázdným přehledem), takže se v
+        // `agreements` žádné povolení ani zákaz neopakuje: brána jiné nečte (review #2148 kolo 2, S1).
+        $others = array_values(array_filter($this->book->covering($target, beyondCompany: true), fn (RuleBookEntry $entry): bool => ! $this->kinds->get($entry->rule->kind) instanceof DecidesPermission));
 
         return [
             ...$this->autonomy->forModel($target),

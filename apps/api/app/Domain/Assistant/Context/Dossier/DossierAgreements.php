@@ -7,7 +7,7 @@ use App\Domain\Assistant\Context\ToneBrief;
 use App\Domain\Proposals\CitedAgreements;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
-use App\Domain\Rules\Kinds\GrantsPermission;
+use App\Domain\Rules\Kinds\DecidesPermission;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
@@ -44,7 +44,7 @@ final readonly class DossierAgreements implements CitedAgreements
     /**
      * Blok dohod pro `$target` k okamžiku `$at`, začátky platnosti v pásmu firmy; `null`, když žádná dohoda neplatí.
      *
-     * @param  list<string>|null  $kinds  jen dohody těchto druhů ({@see self::inEffect()}); `null` = všech kromě samostatnosti
+     * @param  list<string>|null  $kinds  jen dohody těchto druhů ({@see self::inEffect()}); `null` = všech kromě povolení a zákazů
      */
     public function of(RuleTarget $target, CarbonImmutable $at, Timezone $timezone, ?array $kinds = null): ?string
     {
@@ -63,15 +63,15 @@ final readonly class DossierAgreements implements CitedAgreements
     /**
      * Dohody řemeslníka (ne výchozí věty druhů), které pro `$target` k okamžiku `$at` platí: jediný výběr dohod pro
      * složku, tah zákazníka i nástroje. `$kinds` je výběr podle druhu (třeba jen volné dohody bez výchozích dohod
-     * firmy), ne podle obsahu; `null` = všechny druhy kromě těch, jejichž dohoda je oprávnění, ne
-     * pokyn ({@see GrantsPermission}, #56).
+     * firmy), ne podle obsahu; `null` = všechny druhy kromě těch, jejichž dohoda povoluje nebo
+     * zakazuje ({@see DecidesPermission}, #56).
      *
      * @param  list<string>|null  $kinds
      * @return list<RuleInEffect>
      */
     public function inEffect(RuleTarget $target, CarbonImmutable $at, ?array $kinds = null): array
     {
-        $kinds ??= array_values(array_map(fn (RuleKind $kind) => $kind->name(), array_filter($this->kinds->all(), fn (RuleKind $kind) => ! $kind instanceof GrantsPermission)));
+        $kinds ??= array_values(array_map(fn (RuleKind $kind) => $kind->name(), array_filter($this->kinds->all(), fn (RuleKind $kind) => ! $kind instanceof DecidesPermission)));
 
         return array_values(array_filter(
             array_merge(...array_map(fn (string $kind) => $this->rules->all($kind, $target, $at), $kinds)),

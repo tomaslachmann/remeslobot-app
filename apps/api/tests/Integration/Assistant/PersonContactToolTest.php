@@ -329,6 +329,7 @@ it('nese, co je s Bárou u člověka domluvené: totéž `autonomy` a `agreement
     Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
     Rules::agree($scene->company, 'autonomy', 'person', $jana, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
     Rules::agree($scene->company, 'never_initiate', 'person', $jana, Rules::COMPOSED, ['forbids' => true]);
+    Rules::agree($scene->company, 'tone', 'person', $jana, 'Janě tykám.');
 
     $body = json_decode(explode("\n\n", contactCall($scene, ['name' => 'Nováková'])['text'])[0], true, flags: JSON_THROW_ON_ERROR)['body'];
     $record = CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->readForModel("people/{$jana}", $scene->assistantFor()));

@@ -18,8 +18,8 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class WaitingStepNote
 {
-    /** Konec věty v každém režimu stejně: čekající úkon se neopakuje a druhá otázka na totéž nevzniká (#56). */
-    private const string ONCE = 'Znovu to nedělej ani se na to neptej zvlášť.';
+    /** Konec věty v každém režimu stejně: druhá otázka na totéž nevzniká (#56). Znovu poslat úkon s opravou smí, někdy to výsledek nástroje sám radí. */
+    private const string ONCE = 'Na totéž se ho zvlášť neptej.';
 
     /** Karta bez podpisu: schválí ji i jeho věta v rozhovoru (rozhodnutí zakladatele 6. 12. 2026). Podmět výslovně (review #2153 S1). */
     public const string BY_WORD = 'Čeká to na ano řemeslníka; stačí, když ho řekne v rozhovoru. '.self::ONCE;

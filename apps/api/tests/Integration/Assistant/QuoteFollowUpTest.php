@@ -12,6 +12,7 @@ use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Quotes\Actions\WithdrawQuote;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpKey;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpSubject;
@@ -33,6 +34,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Quotes;
 use Tests\Support\Rooms;
@@ -64,6 +66,7 @@ use Tests\Support\Rules;
  * | zpráva, jejíž klíč verzi nenese | přeověření ji nechá být |
  * | výchozí dohody jako po registraci / jen zprávy „sama“ | odejde a řemeslník dostane oznámení: co, komu (Jan Novák) a celý text |
  * | připomínání nabídek „sama“, i po dřívějším „u peněz se ptej“ | odejde, oznámení ne |
+ * | myšlení po odpovědi řemeslníka na kartu Hlídače k zakázce, i při „dej vědět“ | odejde, oznámení ne: řemeslník o tom ví |
  * | zákaz zahajovat o nabídkách / o penězích / o termínech | nic / nic / odejde |
  * | pád po zařazení připomenutí, před oznámením; obnovený tah | jedno připomenutí, jedno oznámení |
  */
@@ -276,6 +279,19 @@ it('připomenutí odejde samo a řemeslník se o něm dozví podle dohody, leda�
     'nabídky „sama“' => [['quote_follow_ups' => 'alone'], false],
     'jen zprávy „sama“: rozhoduje dohoda o připomínání nabídek' => [['messages' => 'alone'], true],
 ]);
+
+it('připomenutí po odpovědi řemeslníka na kartu Hlídače odejde bez oznámení: řemeslník o něm ví', function () {
+    $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
+    $turn = Turns::finished($this->company, AssistantMode::Watcher, $this->job, subjectType: 'job');
+    $asked = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Mám Novákovi připomenout nabídku?', 'options' => ['ano', 'ne']], $this->job, subjectType: 'job', turnId: $turn)));
+    expect(Proposals::answer($this->company, Proposals::tradesman($this->company), $asked, ['option' => 'ano'])->ok())->toBeTrue();
+    Turns::drainEvents();
+
+    QuoteFollowUps::thought($this->company, $this->job, $quote);
+
+    expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount(1)
+        ->and(array_map(fn (Proposal $card): string => $card->id, Outbound::proposals($this->company)))->toBe([$asked]);
+});
 
 // Zakladatel 25. 12. 2026: o penězích řečené platí i pro připomenutí, dokud pro nabídky neřekne něco užšího.
 it('„u peněz se ptej“ a potom „nabídky připomínej sama“: platí poslední slovo, připomenutí odejde bez karty i oznámení', function () {

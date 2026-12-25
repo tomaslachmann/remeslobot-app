@@ -23,7 +23,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | tah řemeslníka a složka myšlení | tatáž povolení a zákazy; „zeptej se“ ani jako úroveň, ani jako věta dohody |
+ * | tah řemeslníka a složka myšlení | tatáž povolení a zákazy; „zeptej se“ ani jako úroveň, ani jako věta dohody; zákaz jen jednou, větou se neopakuje |
  * | zákaz o penězích s výjimkou pro nabídky | mezi zákazy jen peníze |
  * | dohoda jiného druhu ve složce myšlení | dál jako věta |
  * | tah zákazníka | „zeptej se“ v žádné podobě; přehled nedostane (#586) |
@@ -82,8 +82,8 @@ it('tah řemeslníka a složka myšlení nesou tatáž povolení a zákazy, „z
     }
     modelPermissionsWithoutAsk(modelPermissionsText($prompt));
     modelPermissionsWithoutAsk($text);
-    // Ani povolení se větou s pokynem neopakuje, ostatní dohody ano.
-    expect($text)->not->toContain('jednej sama')->toContain('„Nabídky urguj po pěti dnech.“ Řiď se tím');
+    // Ani povolení, ani zákaz se větou s pokynem neopakuje, ostatní dohody ano.
+    expect($text)->not->toContain('jednej sama')->not->toContain('ahajovat zprávy')->not->toContain('nezahajuj')->toContain('„Nabídky urguj po pěti dnech.“ Řiď se tím');
 });
 
 it('tah zákazníka „zeptej se“ nečte v žádné podobě', function () {

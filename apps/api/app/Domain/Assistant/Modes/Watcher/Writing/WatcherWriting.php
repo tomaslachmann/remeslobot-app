@@ -44,8 +44,8 @@ final readonly class WatcherWriting implements CustomerWriting
         .'Zpráva ze zamyšlení nemusí odejít hned (večer a v noci čeká do rána), proto v ní nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem. Den z odpovědi řemeslníka převeď podle toho, kdy odpověděl (answered u jeho odpovědi v settled_cards). '
         .'Zprávu, která zákazníkovi nedošla (undelivered_message ve složce), pošleš sama znovu jiným kanálem: resend s jejím message_id a channel, text nepiš.';
 
-    /** Zpráva čeká na souhlas: řemeslník se tím už ptaný je, druhá otázka na totéž nemá vzniknout. TODO(#746): bez evalu. */
-    public const string PENDING = CustomerCard::PENDING.' Na totéž se řemeslníka znovu neptej a zamyšlení ukonči.';
+    /** Zpráva čeká na souhlas; na co čeká a že se na totéž neptá zvlášť, připojí jádro tahu (`WaitingStepNote`). TODO(#746): bez evalu. */
+    public const string PENDING = CustomerCard::PENDING.' Zamyšlení ukonči.';
 
     public function __construct(private TemplateDraft $drafts, private TemplateGuards $guards, private TemplateNotice $notices) {}
 

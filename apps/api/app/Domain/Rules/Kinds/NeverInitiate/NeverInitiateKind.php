@@ -6,6 +6,7 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
+use App\Domain\Rules\Kinds\DecidesPermission;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RulesInEffect;
@@ -40,7 +41,7 @@ use LogicException;
  * oblasti, která starší dohodě s oblastí odporuje („Novákovi piš“ proti „o penězích nepiš“), Bára ukáže a smí ji
  * nahradit ({@see self::relation()}, review #1431 S1).
  */
-final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSentence
+final readonly class NeverInitiateKind implements ChangesNothing, DecidesPermission, ParamsFromSentence
 {
     public const string NAME = 'never_initiate';
 

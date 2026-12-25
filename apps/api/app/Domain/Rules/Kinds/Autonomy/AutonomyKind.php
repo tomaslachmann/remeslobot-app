@@ -8,7 +8,7 @@ use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\DefaultsInCode;
-use App\Domain\Rules\Kinds\GrantsPermission;
+use App\Domain\Rules\Kinds\DecidesPermission;
 use App\Domain\Rules\Kinds\HoldsBackAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ProvenByApprovals;
@@ -37,7 +37,7 @@ use LogicException;
  * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i neutrální šablonou (#56): při `alone`
  * oznámení nedostane, jinak ano (`OwnTextAgreement::tells()` v asistentovi).
  */
-final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, GrantsPermission, HoldsBackAgreements, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
+final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, DecidesPermission, HoldsBackAgreements, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
 {
     public const string NAME = 'autonomy';
 
@@ -101,7 +101,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Gra
     public function paramsSchema(): array
     {
         return [
-            'level' => ['type' => 'string', 'enum' => self::LEVELS, 'description' => 'autonomy: ask = než něco uděláš, zeptáš se; do_and_tell = uděláš sama a dáš vědět; alone = uděláš sama.'],
+            'level' => ['type' => 'string', 'enum' => self::LEVELS, 'description' => 'autonomy: ask = úkon před provedením schválí řemeslník; do_and_tell = uděláš sama a dáš vědět; alone = uděláš sama.'],
             'area' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'autonomy: jen jedna oblast; když věta oblast neříká, vynech (platí pro všechny).'],
         ];
     }

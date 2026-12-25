@@ -85,7 +85,7 @@ it('firma A se vším, co složka umí, nic z toho nepustí do složky firmy B, 
     $roomA = Dossiers::room($a->company, $a->customerId);
     $roomB = Dossiers::room($b->company, $b->customerId);
     Memories::remember($a->company, 'Tajná paměť firmy A.', 'person', $a->customerId);
-    // Větu „nikdy nezahajuj“ skládá druh z parametrů (#260 b3): oblast peněz ji dělá v textu složky jedinečnou.
+    // Zákaz je ve složce jen v `never_initiate` (#56); firma B žádný nemá.
     Rules::agree($a->company, 'never_initiate', 'person', $a->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']);
     // Dohoda na celou firmu platí pro každý cíl, takže firmu B od ní chrání jen hranice firem (jiný druh, ať ji osobní dohoda nepřebije).
     Rules::agree($a->company, ToneKind::NAME, 'company', null, 'Tajná firemní dohoda firmy A.');
@@ -106,7 +106,7 @@ it('firma A se vším, co složka umí, nic z toho nepustí do složky firmy B, 
         ]);
     }
     $full = Dossiers::text($a->company, CueSubject::ROOM, $roomA);
-    $secrets = ['Tajná paměť firmy A.', 'Sama nezahajuj zprávy o penězích.', 'Tajná firemní dohoda firmy A.', 'Tajný návrh firmy A.', $appointment, 'secret_reason_a', 'Tajná poznámka firmy A.', 'Tajná otázka firmy A.'];
+    $secrets = ['Tajná paměť firmy A.', '"never_initiate":["money"', 'Tajná firemní dohoda firmy A.', 'Tajný návrh firmy A.', $appointment, 'secret_reason_a', 'Tajná poznámka firmy A.', 'Tajná otázka firmy A.'];
     foreach ($secrets as $secret) {
         expect($full)->toContain($secret);
     }

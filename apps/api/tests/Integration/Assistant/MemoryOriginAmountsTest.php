@@ -5,7 +5,9 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
+use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
+use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
@@ -28,6 +30,7 @@ use Tests\Support\PriceList;
  * | vzpomínka, kterou řemeslník později opravil | jen nové znění |
  * | částka, kterou si Bára zapsala sama | vzpomínku s „tvůj vlastní postřeh…“; jako fakt se vrátí, jako domněnka odejde |
  * | dvě vzpomínky s různou cenou téže služby | obě, každou s tím, o kom je |
+ * | vzpomínky o víc lidech přečtené nástrojem (nic se nevybaví) | řádky v `results` s `origin`; o penězích kontrolu spustí, jiné ne |
  */
 
 uses(CleanDatabase::class);
@@ -166,4 +169,44 @@ it('vzpomínka, která o penězích není, kontrolu nespustí', function () {
     $model = TradesmanTurns::ask($this->scene, 'Co mám vědět?', [Reply::withText('Zvoň dvakrát.')]);
 
     expect(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toBe([]);
+});
+
+/** O každém ze čtyř zákazníků jedna vzpomínka: výpis o tolika lidech nic nevybaví a ve stálé paměti vzpomínky o lidech nejsou. */
+function originFourMemories(Appointments $scene, bool $aboutMoney): void
+{
+    foreach (['Adam Novák', 'Jan Dvořák', 'Petr Svoboda', 'Karel Černý'] as $i => $name) {
+        $person = RecordTools::customer($scene, $name, "+42077700010{$i}", 'Vinyl')->customerId;
+        Memories::remember($scene->company, "Vinyl vychází na 45{$i} Kč za metr.", 'person', $person, origin: 'observed', actor: $scene->tradesman(), aboutMoney: $aboutMoney);
+    }
+}
+
+it('vzpomínku o penězích přečtenou nástrojem kontrola posoudí v témže tahu, i když se žádná nevybavila', function (string $tool, array $input) {
+    originFourMemories($this->scene, aboutMoney: true);
+
+    $model = TradesmanTurns::ask($this->scene, 'Co jsme si psali o cenách?', [
+        Reply::withToolCall($tool, $input, id: 'call_memories'),
+        Reply::withText('Novák má vinyl za 450 Kč.'), ReplyTurns::checkFinds('450 Kč'), Reply::withText('Mám dojem, že Novák má vinyl za 450 Kč.'), ReplyTurns::checkPasses(),
+    ]);
+    [$evidence, $standing] = originEvidence($model);
+
+    expect($standing)->toBe([])
+        ->and($evidence['results'])->toHaveCount(1)
+        ->and($evidence['results'][0])->not->toHaveKey('recalled')
+        ->and($evidence['results'][0]['result'])->toContain('450 Kč')->toContain('"origin":"observed"')
+        ->and($model->remaining())->toBe(0)
+        ->and(originAnswer($this->scene))->toBe('Mám dojem, že Novák má vinyl za 450 Kč.');
+})->with([
+    'výpis' => [ListRecordsTool::NAME, ['kind' => MemoriesRecordKind::NAME]],
+    'hledání' => [SearchRecordsTool::NAME, ['query' => 'vinyl', 'kinds' => [MemoriesRecordKind::NAME]]],
+]);
+
+it('výpis vzpomínek, které o penězích nejsou, kontrolu nespustí', function () {
+    originFourMemories($this->scene, aboutMoney: false);
+
+    $model = TradesmanTurns::ask($this->scene, 'Co jsme si psali?', [
+        Reply::withToolCall(ListRecordsTool::NAME, ['kind' => MemoriesRecordKind::NAME], id: 'call_memories'), Reply::withText('Psali jsme si o vinylu.'),
+    ]);
+
+    expect($model->remaining())->toBe(0)
+        ->and(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toBe([]);
 });

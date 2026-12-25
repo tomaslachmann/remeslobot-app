@@ -95,7 +95,7 @@ final readonly class RememberTool implements OwnWording
     public const string REMEMBERED = 'Zapamatováno. Řemeslníkovi řekni, k čemu to patří, ať případnou záměnu hned pozná.';
 
     /** Pro Báru, když částku zapsala jako řečenou, ale v jeho slovech není (#2378). TODO(#746): text pro model bez evalu. */
-    public const string NOT_SAID = 'Uložilo se to jako tvůj vlastní postřeh: v tom, co ti řemeslník v tomhle rozhovoru řekl, ta částka není. '
+    public const string NOT_SAID = 'Uložilo se to jako tvůj vlastní postřeh: v tom, co z rozhovoru vidíš, ti tu částku řemeslník neřekl. '
         .'Říkej ji jen jako domněnku. Když ti ji potvrdí, zapiš ji znovu s adresou téhle paměti v replaces.';
 
     /** Pro Báru, když paměť o penězích zapsala členovi, který vlastníkem firmy není. */

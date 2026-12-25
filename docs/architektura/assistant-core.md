@@ -83,7 +83,7 @@ Ostatní sklady pravdu o kontextu nedrží:
 |---|---|---|
 | výsledek nástroje v tomto tahu | stav ve chvíli čtení | nikdo dál; odpověď je snímek k té chvíli |
 | výsledek z dřívějšího tahu | záznam se od čtení do sestavení podkladů kontroly nezměnil (rozhodnutí 24. 12. 2026: „Ano, i z dřívějšího tahu“) | `SnapshotVersions` |
-| paměť Báry, stálá i vybavená | nic o čerstvosti; jako fakt dokládá jen to, co řekl člověk, vlastní postřeh jen jako domněnka (rozhodnutí 25. 12. 2026: „Ne jako fakt“) | věta o původu u vzpomínky a kontrola částek; při zápisu `SaidAmount` |
+| paměť Báry, stálá, vybavená i přečtená nástrojem | nic o čerstvosti; jako fakt dokládá jen to, co řekl člověk, vlastní postřeh jen jako domněnka (rozhodnutí 25. 12. 2026: „Ne jako fakt“) | věta o původu u vzpomínky a kontrola částek; při zápisu `SaidAmount` |
 | součet (`get_total`) | nepřehrává se, vždy nové čtení | `ToolOutcome::inputOnly()` |
 | akce s penězi nebo zprávou | stav ve chvíli provedení | kód akce a vykonavatel karty |
 

@@ -189,7 +189,7 @@ it('velké výsledky dohromady přes strop bloku: novější zůstanou celé, co
     $records = sizesAsk($this, [SIZES_WEEK], '2026-11-23 10:04');
     $timezone = CompanyContext::run($this->scene->company->id, fn () => Company::current()->timezone);
 
-    $block = (string) ToolMemoryBlock::of($records, $this->policy, $timezone);
+    $block = (string) ToolMemoryBlock::of($records, $this->policy, $timezone)?->text;
 
     // Pět výsledků dohromady přesáhne blok s velkou rezervou (i po zkrácení řádků výpisů): nejstarší (náklady) je značka,
     // čtyři novější jsou celé.
@@ -209,7 +209,7 @@ it('výpis nákladů s popisem i názvem zakázky po 200 znacích je nad stropem
     $timezone = CompanyContext::run($this->scene->company->id, fn () => Company::current()->timezone);
     $record = array_last(sizesAsk($this, [SIZES_COSTS]));
 
-    $block = (string) ToolMemoryBlock::of([$record], $this->policy, $timezone);
+    $block = (string) ToolMemoryBlock::of([$record], $this->policy, $timezone)?->text;
 
     expect(mb_strlen($record->result))->toBeGreaterThan($this->policy->resultChars)
         ->and($block)->toContain(ToolMemoryBlock::MARKER)->not->toContain('"source":"list_records"');

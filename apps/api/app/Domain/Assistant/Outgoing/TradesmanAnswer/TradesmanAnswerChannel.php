@@ -6,6 +6,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Reads\MeasuredReads;
+use App\Domain\Assistant\Context\ContextAnnotations;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\ReturnedAnswer;
@@ -19,7 +20,6 @@ use App\Domain\Assistant\Outgoing\Tally;
 use App\Domain\Assistant\Subjects\TurnClock;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
-use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Company\Persona\AssistantPersonas;
 use App\Support\Tenancy\CompanyContext;
@@ -109,7 +109,8 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     {
         $prompt = $restored->prompt();
 
-        return $this->totals->summedIn($restored->steps()) || $prompt === null || ToolMemoryBlock::in($prompt) || $this->measuredReads->in($restored);
+        // U starého tahu bez anotací nevíme, zda blok měl. Kontrolu proto také spustíme.
+        return $this->totals->summedIn($restored->steps()) || $prompt === null || ContextAnnotations::from($prompt)?->toolMemory !== [] || $this->measuredReads->in($restored);
     }
 
     /**

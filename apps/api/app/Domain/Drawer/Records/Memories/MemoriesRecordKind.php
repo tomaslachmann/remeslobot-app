@@ -217,8 +217,8 @@ final readonly class MemoriesRecordKind implements NothingToExclude, RecordKind
 
     /**
      * O kom nebo o čem paměť je, s adresou záznamu, ke kterému patří.
-     * TODO(#297): člověk a zakázka u paměti míjejí `excluded()` svých druhů (i v řádku výsledku);
-     * až některý začne něco vyřazovat (omezení zpracování, role z #596), musí to platit i tady.
+     * TODO(#596): člověk a zakázka u paměti míjejí `excluded()` svých druhů (i v řádku výsledku);
+     * až některý začne něco vyřazovat (role z #596), musí to platit i tady.
      *
      * @return array<string, string|null>
      */

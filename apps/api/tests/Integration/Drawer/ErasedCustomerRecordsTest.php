@@ -37,7 +37,7 @@ use Tests\Support\Quotes;
  * | doklad přímo na vymazaného člověka (bez zakázky) | nevypíše | vypíše |
  * | hledání jménem ze snímku faktury | nic | registr najde (aplikace takové hledání nemá) |
  * | hledání celým číslem dokladu | najde ho i s platbou, bez jména odběratele | najde, se jménem |
- * | přečtení podle adresy z hledání | bez jména odběratele | se jménem |
+ * | přečtení podle adresy z hledání | bez jména odběratele a u dobropisu bez důvodu opravy | se jménem i důvodem |
  * | přečtení nabídky podle adresy z dřívějška (číslo nemá) | nic | přečte |
  * | součet `amount_due` | bez vymazaného a s toutéž větou o počtu | úplný, bez poznámky |
  * | součet, do kterého by záznam vymazaného nevstoupil | bez poznámky | bez poznámky |
@@ -121,6 +121,14 @@ it('doklad přečtený podle adresy nese pro Báru zakázku a zákazníka, ale n
     expect($read($this->bara))->toMatchArray(['buyer' => null, 'job' => "jobs/{$this->job}", 'customer' => "people/{$this->customer}"])
         ->and($read($this->asApp)['buyer'] ?? null)->toBe('Jan Novák');
 })->with(['invoices', 'credit_notes']);
+
+it('důvod opravy dobropisu vymazaného Bára nepřečte, aplikace ano a doklad ho drží dál', function () {
+    $reason = fn (Actor $as): ?string => ($this->in)(fn (RecordKinds $kinds) => ($kinds->read("credit_notes/{$this->credit}", $as) ?? [])['correction_reason']);
+
+    expect($reason($this->bara))->toBeNull()
+        ->and($reason($this->asApp))->toBe(CreditNotes::REASON)
+        ->and(DocumentDrafts::load($this->company, $this->credit)->correction_reason)->toBe(CreditNotes::REASON);
+});
 
 it('nabídku vymazaného Bára nepřečte ani podle adresy z dřívějška, aplikace ano', function () {
     $read = fn (Actor $as): array => ($this->in)(fn (RecordKinds $kinds) => [$kinds->read("quotes/{$this->quote}", $as)['address'] ?? null, $kinds->row("quotes/{$this->quote}", $as)?->address->id]);

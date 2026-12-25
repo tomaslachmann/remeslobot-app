@@ -56,9 +56,8 @@ use Illuminate\Support\Str;
  * dobropis neodejde (`preview.unsent` jako u faktury: zákaz kontaktu, žádný kontakt); věta souhlasu řekne, kudy odkaz
  * odchází, nebo proč neodešel ({@see IssuedDocumentMessage::note()}). Neodeslaná zpráva vystavení nevrací; podpis v noci dobropis vystaví hned a zpráva počká
  * na ráno.
- * TODO(#296), TODO(#297): důvod opravy je v payloadu karty i ve vstupu `RaiseProposal`, výmaz osobních údajů ho musí
- * najít i tam. Karta založená až po výmazu zákazníka (#297) krokem výmazu neprojde: důvod, který řemeslník napíše po
- * výmazu, v ní i ve vstupech příkazů zůstane, dokud ho nevyprázdní vyřízení karty (navazující díl #297).
+ * Důvod opravy a text karty vyprázdní výmaz zákazníka; u zákazníka vymazaného už dřív (#297) hned vystavení
+ * ({@see IssueCreditNote}). Karta zůstane vyřízená, s číslem a PDF dobropisu.
  */
 final readonly class IssueCreditNoteCommand implements ComposesText, ExplainsMissingAggregate, IssuesDocument, LabelsKind, ReportsOutcome
 {

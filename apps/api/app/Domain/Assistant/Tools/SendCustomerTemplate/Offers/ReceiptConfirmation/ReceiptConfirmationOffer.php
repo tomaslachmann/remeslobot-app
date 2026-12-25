@@ -10,7 +10,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\RoomTimeline;
 
 /**
- * Zpráva o přijetí z myšlení, že se řemeslník ozve ({@see ReceiptConfirmationTemplate}, neutrální šablona, #227).
+ * Zpráva o přijetí z myšlení, že se řemeslník ozve ({@see ReceiptConfirmationTemplate}, #227).
  * Tvrzení nemá; že je pravdivá, ověří modul ze stavu místnosti, ne z textu:
  *
  * - „předám ji řemeslníkovi“ platí, jen když o věci řemeslník ví: v místnosti nebo nad zakázkou zákazníka

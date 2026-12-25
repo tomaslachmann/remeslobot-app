@@ -27,12 +27,13 @@ final readonly class MessagesArea implements ConfirmUntilGranted, DescribesAuton
     }
 
     /**
-     * Dohoda o samostatnosti ve zprávách pustí jen zprávy vlastními slovy ({@see InMessagesArea}), ne upomínky a další
-     * šablony (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry (Doporučeno)“). TODO(#746): text bez evalu.
+     * Dohoda o samostatnosti ve zprávách pustí jen zprávy vlastními slovy ({@see InMessagesArea}) a potvrzení přijetí (užší
+     * oblast, #56; zakladatel 25. 12. 2026: „Ano (Doporučeno)“), ne upomínky a další šablony (zakladatel 14. 12. 2026:
+     * „Jen vlastní zprávy Báry (Doporučeno)“). TODO(#746): text bez evalu.
      */
     public function autonomyAbout(): string
     {
-        return 'o zprávách zákazníkům vlastními slovy';
+        return 'o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv';
     }
 
     /**

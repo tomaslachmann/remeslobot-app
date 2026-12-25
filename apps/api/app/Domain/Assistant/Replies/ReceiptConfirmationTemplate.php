@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Replies;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Receipts\ReceiptsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
@@ -25,16 +25,14 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
         return self::NAME;
     }
 
-    /** Zpráva o přijetí, že se řemeslník ozve: nic nového neslibuje, je neutrální (#227). */
-    public function area(): ?string
+    /**
+     * Jestli potvrzení z myšlení odejde, nebo se Bára nejdřív zeptá kartou, řídí dohoda o potvrzení přijetí (zakladatel
+     * 25. 12. 2026: „vsechny akce jsou rizene dohodou“, #56). Úsporný režim a tvrdý strop ho posílají místo odpovědi, dohody
+     * se neptají.
+     */
+    public function area(): string
     {
-        return null;
-    }
-
-    /** Je o zprávě zákazníka, ne o termínu ani penězích: drží ji zákaz zahajovat ostatní zprávy (#260). */
-    public function topic(): string
-    {
-        return MessagesArea::class;
+        return ReceiptsArea::class;
     }
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string

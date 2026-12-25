@@ -455,7 +455,7 @@ it('schéma nabízí params s vlastnostmi obou druhů a pokynem doptat se; porad
     $schema = json_decode(app(TurnTools::class)->get(ProposeRuleTool::NAME)->definition()->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
 
     expect(array_keys($schema['properties']['params']['properties']))->toEqualCanonicalizing(['forbids', 'topic', 'level', 'area', 'morning', 'evening', 'show_first'])
-        ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups', 'papers'])
+        ->and($schema['properties']['params']['properties']['topic']['enum'])->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'receipts', 'accountant_pack', 'quote_follow_ups', 'papers'])
         ->and($schema['properties']['params']['description'])->toContain('never_initiate, autonomy, briefing_time, customer_replies')->toContain('zeptej se ho')
         // „Nabídky ale připomínej“ po zákazu o penězích: bez užší oblasti by model sáhl po jiném druhu dohody (#56).
         ->and($schema['properties']['params']['properties']['forbids']['description'])->toContain('nebo užší oblast')
@@ -469,9 +469,9 @@ it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco p
     $declared = app(ActionAreas::class)->declared();
 
     // Oblast zpráv deklaruje vlastní text, který Bára zahajuje sama (#2023), oblast peněz vystavení faktury (#1617).
-    expect($declared)->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups', 'papers'])
+    expect($declared)->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'receipts', 'accountant_pack', 'quote_follow_ups', 'papers'])
         ->and($description)->toContain('je to dohoda autonomy s oblastí v area, ne volná věta')
-        ->toContain('jen tyhle oblasti: appointments = věci o termínech, money = věci o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek, invoice_facts = věci o částce, splatnosti a položkách vystavené faktury, messages = věci o zprávách zákazníkům vlastními slovy, accountant_pack = věci o podkladech pro účetní, quote_follow_ups = věci o připomínání odeslaných nabídek zákazníkům, papers = věci o poslání dokumentů zákazníkovi.')
+        ->toContain('jen tyhle oblasti: appointments = věci o termínech, money = věci o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek, invoice_facts = věci o částce, splatnosti a položkách vystavené faktury, messages = věci o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv, receipts = věci o potvrzení, že jsi zprávu od zákazníka předala, accountant_pack = věci o podkladech pro účetní, quote_follow_ups = věci o připomínání odeslaných nabídek zákazníkům, papers = věci o poslání dokumentů zákazníkovi.')
         // Šablony v tom výčtu nejsou: připomenutí nabídky pustí dohoda (#56), upomínka faktury jde vždy na kartu.
         ->toContain('Ostatní (ceny, dobropisy, platby, upomínky faktur a jiné zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách');
     foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {

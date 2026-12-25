@@ -56,7 +56,7 @@ function drawerRuleProposal(mixed $test, string $sentence): string
     ));
 }
 
-it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti faktury o zprávách, které Bára zahajuje sama (#2023), a o připomínání nabídek (#56), žádná paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
+it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti faktury o zprávách, které Bára zahajuje sama (#2023), a o potvrzení přijetí a připomínání nabídek (#56), žádná paměť, oddíl „Čeká na tvoje ano“ chybí a pevné hranice jsou vždy', function () {
     $agreements = drawerAgreements($this)->assertOk();
 
     ApiContract::matches($agreements, 'GET', '/companies/{company}/drawer/agreements');
@@ -66,6 +66,8 @@ it('nová firma: jen výchozí dohody o termínech, o částce a splatnosti fakt
         ['area' => 'money', 'level' => 'ask', 'allows' => false],
         ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
         ['area' => 'messages', 'level' => 'do_and_tell', 'allows' => true],
+        // Potvrzení přijetí zprávy (#56), zakladatel 25. 12. 2026.
+        ['area' => 'receipts', 'level' => 'do_and_tell', 'allows' => true],
         // Podklady pro účetní výchozí dohodu nemají (#1626).
         ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
         // Připomenutí nabídky bez reakce (#56): „sama a dá vědět“, zakladatel 17. 12. 2026.
@@ -141,7 +143,7 @@ it('dohoda o samostatnosti, kterou přehled neukáže (každou oblast přebije k
 
     $agreements = drawerAgreements($this)->assertOk();
 
-    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['accountant_pack', 'appointments', 'invoice_facts', 'messages', 'money', 'papers', 'quote_follow_ups'])
+    expect(collect($agreements->json('autonomy'))->pluck('area')->all())->toEqualCanonicalizing(['accountant_pack', 'appointments', 'invoice_facts', 'messages', 'money', 'papers', 'quote_follow_ups', 'receipts'])
         ->and(array_column(drawerOwnRules($agreements), 'rule_version_id'))->toBe([$general]);
 });
 

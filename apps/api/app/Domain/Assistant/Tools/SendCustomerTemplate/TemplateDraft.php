@@ -24,6 +24,7 @@ use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use LogicException;
@@ -183,19 +184,20 @@ final readonly class TemplateDraft implements ApprovedTemplates
     }
 
     /**
-     * Čekající karty se zprávou z některé ze šablon `$templates` o záznamu `$id` (druh tvrzení `$claim`), které zastaraly
+     * Čekající karty se zprávou z některé ze šablon `$templates` o záznamu `$id` (druh tvrzení `$claim`; bez něj všechny,
+     * pro šablonu bez tvrzení), které zastaraly
      * ({@see self::outdated()}): konzument logu, který ví, že se záznam změnil, je stáhne. Ve firmě z kontextu.
      *
      * @param  list<string>  $templates
      * @return Collection<int, Proposal>
      */
-    public function outdatedCards(string $companyId, array $templates, string $claim, string $id): Collection
+    public function outdatedCards(string $companyId, array $templates, ?string $claim = null, ?string $id = null): Collection
     {
         return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
             ->where('payload->command->type', CustomerReplyCommand::NAME)
             ->whereIn('payload->command->input->reply->template', $templates)
             // ID v kartě ukládá `RecordAddress::idOf()` malými písmeny, stejně jako je čte log z `uuid`.
-            ->where("payload->command->input->reply->ids->{$claim}", $id)
+            ->when($claim !== null, fn (Builder $cards) => $cards->where("payload->command->input->reply->ids->{$claim}", $id))
             ->orderBy('created_at')->get()
             ->filter(function (Proposal $card) use ($companyId): bool {
                 /** @var array<string, mixed> $reply dotaz výš hlídá odpověď se šablonou */

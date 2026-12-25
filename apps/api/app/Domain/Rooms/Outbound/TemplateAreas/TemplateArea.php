@@ -21,7 +21,7 @@ interface TemplateArea extends ActionArea
     /**
      * Jméno oblasti v nastavení samostatnosti (`work_kind`) a v registru oblastí akcí. O šabloně z myšlení brána rozhoduje
      * třídou oblasti (`MessageTemplate::area()`): dohoda ji pustí jen v oblasti, která sama sebe uvádí mezi značkami
-     * ({@see ActionArea::markers()}; termíny a připomínání nabídek, #56), jinde jde šablona vždy na kartu.
+     * ({@see ActionArea::markers()}; termíny, připomínání nabídek a potvrzení přijetí, #56), jinde jde šablona vždy na kartu.
      */
     public function name(): string;
 

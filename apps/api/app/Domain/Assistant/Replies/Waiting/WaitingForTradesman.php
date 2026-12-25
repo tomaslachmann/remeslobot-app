@@ -65,13 +65,17 @@ final readonly class WaitingForTradesman
 
     /**
      * Otevřené karty `$cards` druhu, na jehož vyřízení zákazník čeká, mimo tah `$turnId` (nástupce dřívější karty ano).
+     * Karta, která se jen ptá, jestli zákazníkovi takový slib poslat (potvrzení přijetí při „zeptej se“, #56), věcí, na
+     * kterou zákazník čeká, není: jinak by svou pravdivost dokládala sama sebou.
      *
      * @param  Builder<Proposal>  $cards
      * @return Builder<Proposal>
      */
     private function awaited(Builder $cards, ?string $turnId): Builder
     {
-        $cards->whereIn('type', $this->awaitedTypes());
+        $template = 'payload->command->input->reply->template';
+        $cards->whereIn('type', $this->awaitedTypes())
+            ->where(fn (Builder $card) => $card->whereNull($template)->orWhereNotIn($template, $this->promises()));
         if ($turnId !== null) {
             $cards->where(fn (Builder $card) => $card->whereNull('turn_id')->orWhere('turn_id', '!=', $turnId)->orWhereNotNull('supersedes_id'));
         }

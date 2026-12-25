@@ -103,6 +103,9 @@ it('parametry: úroveň a volitelná oblast, uložená jako téma; věta je slo�
     'peníze: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'money'], ['level' => 'do_and_tell', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.'],
     'peníze: sama' => [['level' => 'alone', 'area' => 'money'], ['level' => 'alone', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.'],
     'připomínání nabídek: zeptej se' => [['level' => 'ask', 'area' => 'quote_follow_ups'], ['level' => 'ask', 'topic' => 'quote_follow_ups'], 'Ve věcech o připomínání odeslaných nabídek zákazníkům se nejdřív zeptej.'],
+    'potvrzení přijetí: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'receipts'], ['level' => 'do_and_tell', 'topic' => 'receipts'], 'Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, jednej sama a dej vědět.'],
+    'potvrzení přijetí: zeptej se' => [['level' => 'ask', 'area' => 'receipts'], ['level' => 'ask', 'topic' => 'receipts'], 'Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, se nejdřív zeptej.'],
+    'zprávy: zeptej se' => [['level' => 'ask', 'area' => 'messages'], ['level' => 'ask', 'topic' => 'messages'], 'Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv se nejdřív zeptej.'],
     'všechny oblasti sama' => [['level' => 'alone'], ['level' => 'alone'], 'Ve všem jednej sama.'],
 ]);
 
@@ -238,6 +241,7 @@ it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úrove�
             // Oblast faktury deklaruje tvrzení o vystavené faktuře (#1930), dohoda ho povolí.
             ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
+            ['area' => 'receipts', 'level' => 'ask', 'allows' => false],
             ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
             // Připomínání nabídek patří do peněz a vlastní dohodu tu nemá (#56).
             ['area' => 'quote_follow_ups', 'level' => 'alone', 'allows' => true],

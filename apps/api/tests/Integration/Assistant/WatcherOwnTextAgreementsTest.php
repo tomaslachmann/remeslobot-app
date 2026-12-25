@@ -52,7 +52,7 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | firma s výchozími dohodami (jako po registraci) | zpráva odejde a řemeslník dostane oznámení s jejím textem |
- * | věta výchozí dohody o zprávách | „Ve věcech o zprávách zákazníkům vlastními slovy jednej sama a dej vědět.“ |
+ * | věta výchozí dohody o zprávách | „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.“ |
  * | dohoda o zprávách „sama“ | zpráva odejde bez oznámení |
  * | dohoda o zprávách „zeptej se“ pro celou firmu | kontrola jednou, karta s týmž zněním (`own_text`, původ `tradesman`), zákazníkovi nic (#1281 A4) |
  * | firma bez dohody o zprávách (založená před ní) | karta stejně |
@@ -319,8 +319,8 @@ it('„u peněz se nejdřív zeptej“ drží jen zprávy o penězích, ostatní
     expect(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([AGREED_OWN_TEXT]);
 });
 
-it('výchozí dohoda o zprávách říká pravdu: jen zprávy vlastními slovy, ne „věci o ostatním“', function () {
+it('výchozí dohoda o zprávách říká pravdu: jen zprávy vlastními slovy a potvrzení přijetí, ne „věci o ostatním“', function () {
     $id = agreedOwnTextDefaults($this->company)['messages'];
 
-    expect(Rules::version($this->company, $id)->canonical_sentence)->toBe('Ve věcech o zprávách zákazníkům vlastními slovy jednej sama a dej vědět.');
+    expect(Rules::version($this->company, $id)->canonical_sentence)->toBe('Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.');
 });

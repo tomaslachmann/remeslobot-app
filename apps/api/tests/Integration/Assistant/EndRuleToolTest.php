@@ -313,7 +313,7 @@ it('osobní dohoda bez oblasti: převezmou ji firemní dohody oblastí, ve zbytk
     endCall($this->scene, [[], ['rule_version_id' => $own]], 'U Nováka už se mě na všechno neptej.');
 
     expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve všem se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999. '
-        .'Pak platí: „Ve věcech o zprávách zákazníkům vlastními slovy jednej sama.“ „Ve věcech o termínech jednej sama a dej vědět.“ Jinak se zeptám.');
+        .'Pak platí: „Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama.“ „Ve věcech o termínech jednej sama a dej vědět.“ Jinak se zeptám.');
 });
 
 it('okno zpráv: po ukončení platí výchozí okno z kódu, karta ho řekne větou dohody', function () {
@@ -368,7 +368,7 @@ it('zákazník „mluvím jen já“: karta nic nepřevezme, brána mu jednat sa
     expect(endCards($this->scene)[0]['payload']['text'])->toBe('Přestanu se řídit: „Ve věcech o termínech se nejdřív zeptej.“ Platí pro: Jan Novák, +420 777 888 999.');
 });
 
-const END_OWN_TEXTS = '„Ve věcech o zprávách zákazníkům vlastními slovy jednej sama a dej vědět.“';
+const END_OWN_TEXTS = '„Ve věcech o zprávách zákazníkům vlastními slovy a o potvrzení přijetí jejich zpráv jednej sama a dej vědět.“';
 
 // „Zeptej se“ v oblasti drží i zprávy vlastními slovy; po jejím konci je pustí dohoda o zprávách (review #2185 kolo 3 S1).
 it('končí „zeptej se“ v oblasti: karta řekne dohodu o zprávách, která zprávy vlastními slovy pustí', function (string $area, ?string $messages, string $ends) {

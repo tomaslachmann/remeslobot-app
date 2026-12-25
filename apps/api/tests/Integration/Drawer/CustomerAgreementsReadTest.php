@@ -32,7 +32,7 @@ use Tests\Support\Rules;
  * | dohoda jiného druhu jen pro něj nebo zakázku | v `agreements`; dohoda firmy ani o samostatnosti tam není; ukončená zmizí |
  * | dohoda role a skupiny o samostatnosti přebitá dohodou člověka | v `agreements` není, úroveň je jen v `autonomy` |
  * | zákazník „mluvím jen já“ s vlastní dohodou o samostatnosti | `autonomy` prázdné, v `agreements` nic o samostatnosti |
- * | velikost | nejhorší stav (povolení ve všech oblastech jen pro člověka s dlouhým jménem) do 745 znaků JSON |
+ * | velikost | nejhorší stav (povolení ve všech oblastech jen pro člověka s dlouhým jménem) do 850 znaků JSON |
  */
 
 uses(CleanDatabase::class);
@@ -77,19 +77,19 @@ it('člověk s dohodou jen pro něj: `autonomy` ukazuje jeho úroveň s `only_fo
         ]);
 });
 
-it('nejhorší stav: všech sedm oblastí jen pro člověka s dlouhým jménem, `only_for` bez kontaktu, do 745 znaků', function () {
+it('nejhorší stav: všech osm oblastí jen pro člověka s dlouhým jménem, `only_for` bez kontaktu, do 850 znaků', function () {
     $scene = Appointments::scene();
     $name = 'Ing. Mgr. Marie Josefa Nováková-Procházková';
     CompanyActions::run($scene->company, new RunStatement('update persons set display_name = ? where id = ?', [$name, $scene->customerId]));
-    foreach (['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups', 'papers'] as $area) {
+    foreach (['appointments', 'money', 'invoice_facts', 'messages', 'receipts', 'accountant_pack', 'quote_follow_ups', 'papers'] as $area) {
         Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => $area]);
     }
 
     $autonomy = customerRead($scene, "people/{$scene->customerId}")['autonomy'];
 
     expect(array_unique(array_column($autonomy, 'only_for')))->toBe([$name])
-        ->and($autonomy)->toHaveCount(7)
-        ->and(mb_strlen(json_encode($autonomy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)))->toBeLessThanOrEqual(745);
+        ->and($autonomy)->toHaveCount(8)
+        ->and(mb_strlen(json_encode($autonomy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)))->toBeLessThanOrEqual(850);
 });
 
 it('dohody role a skupiny o samostatnosti přebité dohodou člověka nejsou v `agreements`, úroveň je jen v `autonomy`', function () {

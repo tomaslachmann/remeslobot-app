@@ -8,7 +8,7 @@ use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
-use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Receipts\ReceiptsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
@@ -115,13 +115,13 @@ it('konkrétnější dohoda bez oblasti zákaz firmy zruší pro každou oblast 
         ->and(forbiddingSentence($a, (string) Str::uuid7(), $area))->toBe('Sama nezahajuj zprávy.');
 })->with(['zprávy' => 'messages', 'termíny' => 'appointments', 'neznámá oblast' => null]);
 
-it('šablony, které nic neslibují, mají téma: termíny, nebo ostatní zprávy', function (string $template, string $topic) {
+it('šablony, které nic neslibují, mají téma: termíny, nebo potvrzení přijetí', function (string $template, string $topic) {
     expect(app($template)->topic())->toBe($topic);
 })->with([
     'připomenutí domluveného termínu' => [TomorrowConfirmTemplate::class, AppointmentsArea::class],
     'omluva bez časů' => [ApologyNoSlotsTemplate::class, AppointmentsArea::class],
     'omluva se dvěma časy' => [ApologyTwoSlotsTemplate::class, AppointmentsArea::class],
-    'potvrzení přijetí' => [ReceiptConfirmationTemplate::class, MessagesArea::class],
+    'potvrzení přijetí' => [ReceiptConfirmationTemplate::class, ReceiptsArea::class],
 ]);
 
 it('každá šablona v registru má téma, žádná nespadne pod každý zákaz jen proto, že ho zapomněla (review #1398 k2 L1)', function () {

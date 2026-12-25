@@ -20,9 +20,7 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
  * - Jinak rozhoduje povolení oblasti zpráv ({@see AreaPermissions}); má-li dohodu i oblast tématu zprávy a je přísnější
  *   (termíny „zeptej se“), platí ta (rozhodl orchestrátor 14. 12. 2026, {@see AutonomyRules::agreedLevel()}).
  * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda říká „sama“ (bez dání vědět). Vlastní
- *   text odejde jen při „udělá a dá vědět“ nebo „sama“; šablona o termínu nebo nabídce taky, řídí ji dohoda její
- *   oblasti (#56). Jen zpráva o přijetí, šablona bez oblasti, odejde i bez dohody nebo při „zeptej se“ a řemeslník se
- *   o ní dozví.
+ *   text odejde jen při „udělá a dá vědět“ nebo „sama“; šablona taky, řídí ji dohoda její oblasti (#56).
  *
  * Povolení se čte přes port brány (v testech ho zastoupí fake), úroveň z dohod: jen ta rozliší „sama“ od „dá vědět“,
  * chybějící dohodu od „zeptej se“ a přísnější téma.

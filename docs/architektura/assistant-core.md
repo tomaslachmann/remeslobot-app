@@ -80,9 +80,10 @@ Ostatní sklady pravdu o kontextu nedrží:
 
 ## Nález kontroly ověří opakování
 
-Jedno pravidlo pro všechny kanály a režimy, na jednom místě (`OutgoingText::checked()`, #2381): najde-li kontrola
-v odchozím textu nález, zavolá se ještě jednou s týmž vstupem a platí verdikt druhého volání celý, nálezy i odpovědi na otázky
-kanálu. Bez nálezu text projde; s nálezem neprošel a jde dosavadní cestou kanálu (další pokus, karta, záloha).
+Jedno pravidlo pro všechny cesty jedné kontroly, na jednom místě (`ClaimCheck::verdict()`, #2381): najde-li kontrola
+nález, zavolá se ještě jednou s týmž vstupem a platí verdikt druhého volání celý, nálezy i odpovědi na otázky volajícího.
+Platí pro odchozí text (`OutgoingText`) i pro částku zapisovanou do paměti jako řečenou (`SaidAmount`). Bez nálezu text
+projde; s nálezem jde dosavadní cestou volajícího (další pokus, karta, záloha; u paměti vlastní postřeh).
 
 - Opakování běží jen po nálezu a nejvýš jednou na posouzený text. Podklady se podruhé neskládají.
 - První nález nedostane: posuzuje nezávisle. Bára o vyvráceném nálezu neví.

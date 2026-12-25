@@ -142,7 +142,7 @@ it('seznam výjimek drží jen existující soubory s důvodem a TODO na ticket'
     }
 });
 
-it('nález kontroly odchozího textu potvrdí při opakování s týmž vstupem sám a jen jednou, skript ho nevidí (#2381)', function () {
+it('nález kontroly potvrdí při opakování s týmž vstupem sám a jen jednou, skript ho nevidí (#2381)', function () {
     $check = fn (string $text): Prompt => new Prompt(system: '', messages: [Message::user($text)], purpose: Prompt::PURPOSE_EVAL, outputSchema: new OutputSchema(ClaimCheck::SCHEMA, json_encode(StrictSchema::object([
         'checked' => ['type' => 'array', 'items' => StrictSchema::object(['quote' => ['type' => 'string'], 'reason' => ['type' => 'string'], 'is_finding' => ['type' => 'boolean']])],
     ]), JSON_THROW_ON_ERROR)));

@@ -137,6 +137,10 @@ final readonly class ClaimCheck
      * Nálezy a k nim odpovědi na otázky `$questions` z téhož volání ({@see CheckVerdict}). Otázka je pole ano/ne ve schématu
      * odpovědi za posouzenými místy; bez otázek je volání stejné jako dřív. Co kontrola neřekla jako `true`, je `false`.
      *
+     * Nález ověří nezávislé opakování téže kontroly nad týmž vstupem (#2381, zakladatel 24. 12. 2026: „je to v podstate
+     * kontrola proti spatne kontrole“, „pro vse“). Rozhoduje jeho verdikt celý, nálezy i odpovědi. Text bez nálezu se podruhé
+     * neověřuje a opakování je nejvýš jedno.
+     *
      * @param  string  $kind  jméno druhu kontroly z registru ({@see CheckKinds})
      * @param  array<string, mixed>  $subject  co kontrola posuzuje, ve tvaru, o kterém mluví instrukce druhu
      * @param  array<string, string>  $questions  jméno pole a popis, kdy je odpověď `true`
@@ -147,6 +151,18 @@ final readonly class ClaimCheck
     public function verdict(string $companyId, string $kind, array $subject, array $questions = []): CheckVerdict
     {
         $prompt = $this->prompt($this->kinds->get($kind), $subject, $questions);
+        $verdict = $this->ask($companyId, $prompt, array_keys($questions));
+
+        return $verdict->findings === [] ? $verdict : $this->ask($companyId, $prompt, array_keys($questions));
+    }
+
+    /**
+     * Jedno volání kontroly a přečtený verdikt.
+     *
+     * @param  list<string>  $questions  jména otázek volajícího
+     */
+    private function ask(string $companyId, Prompt $prompt, array $questions): CheckVerdict
+    {
         $answer = CompanyContext::actingFor($companyId, fn (): Reply => $this->model->reply($prompt));
 
         if ($answer->stopReason !== StopReason::EndTurn) {
@@ -157,7 +173,7 @@ final readonly class ClaimCheck
 
         $found = self::found($output);
 
-        return new CheckVerdict(array_map(self::finding(...), $found), self::answers($output, array_keys($questions)), array_values(array_filter(array_map(self::quote(...), $found), fn (string $quote) => $quote !== '')));
+        return new CheckVerdict(array_map(self::finding(...), $found), self::answers($output, $questions), array_values(array_filter(array_map(self::quote(...), $found), fn (string $quote) => $quote !== '')));
     }
 
     /**

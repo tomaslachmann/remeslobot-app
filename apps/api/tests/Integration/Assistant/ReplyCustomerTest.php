@@ -294,13 +294,15 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
             return 'Věta a záznamy:';
         }
     };
-    $model = new FakeModel([ReplyTurns::checkFinds('pět tisíc')]);
+    // Nález ověří opakování téže kontroly (#2381), proto dvě stejná volání.
+    $model = new FakeModel([ReplyTurns::checkFinds('pět tisíc'), ReplyTurns::checkFinds('pět tisíc')]);
     $check = new ClaimCheck($model, new CheckKinds([$kind]), app(TurnModes::class));
 
     expect($check->findings($a->id, 'test_check', ['sentence' => 'Dluží ti pět tisíc.']))->toBe(['„pět tisíc“: '.ReplyTurns::FINDING_REASON]);
-    [$prompt] = $model->prompts();
+    [$prompt, $repeat] = $model->prompts();
 
     expect($prompt->purpose)->toBe('test_check')
+        ->and($repeat)->toEqual($prompt)
         // Instrukce nese jen druh: kontrola k nim nic vlastního nepřidává.
         ->and(ReplyTurns::checkInstructions($prompt))->toBe('Hledej, co nemá oporu.')
         // Pokyny patří do části pro cache, ne do proměnné části systému.
@@ -309,7 +311,7 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
         ->and($prompt->outputSchema?->name)->toBe('claim_check')
         ->and($prompt->tools)->toBe([])
         ->and(fn () => $check->findings($a->id, CustomerReplyCheck::NAME, []))->toThrow(LogicException::class)
-        ->and($model->prompts())->toHaveCount(1);
+        ->and($model->prompts())->toHaveCount(2);
 });
 
 /** Druh tvrzení s frází jen pro test kontraktu, volný a s dalším pokusem; skutečná cena je `PriceClaim` (#625). */

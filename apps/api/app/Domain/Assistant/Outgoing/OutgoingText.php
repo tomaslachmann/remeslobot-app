@@ -104,10 +104,7 @@ final readonly class OutgoingText
     /**
      * Návrh nad stropem brány je nález bez kontroly. Jinak kontrola, když ji kanál pro návrh chce; slova nálezu dává
      * kanál ({@see OutgoingChannel::finding()}). Na co se kanál ptá navíc ({@see AsksCheck}), odpoví totéž volání.
-     *
-     * Nález ověří nezávislé opakování téže kontroly nad týmž vstupem (#2381, zakladatel 24. 12. 2026: „je to v podstate
-     * kontrola proti spatne kontrole“, „pro vse“). Rozhoduje jeho verdikt celý, nálezy i odpovědi: bez nálezu text projde,
-     * s nálezem neprošel a do pokusů se počítá jednou. Text bez nálezu se podruhé neověřuje a opakování je nejvýš jedno.
+     * Nález tu už je ověřený opakováním ({@see ClaimCheck::verdict()}) a do pokusů se počítá jednou.
      */
     private function checked(OutgoingChannel $channel, AssistantTurn $turn, Draft $draft): Verdict
     {
@@ -119,13 +116,7 @@ final readonly class OutgoingText
         if (! $channel->checks($restored, $draft)) {
             return Verdict::pass($draft);
         }
-        $evidence = $channel->evidence($restored, $draft);
-        $questions = $channel instanceof AsksCheck ? $channel->questions() : [];
-        $check = fn (): CheckVerdict => $this->check->verdict($turn->companyId, $channel->checkKind(), $evidence, $questions);
-        $verdict = $check();
-        if ($verdict->findings !== []) {
-            $verdict = $check();
-        }
+        $verdict = $this->check->verdict($turn->companyId, $channel->checkKind(), $channel->evidence($restored, $draft), $channel instanceof AsksCheck ? $channel->questions() : []);
 
         return $verdict->findings === []
             ? Verdict::pass($draft, $verdict->answers)

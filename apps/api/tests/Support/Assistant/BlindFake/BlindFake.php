@@ -23,7 +23,7 @@ use ReflectionException;
  * - Test, který id zná oprávněně (například hlídá pevné id ze své přípravy), to řekne výslovně:
  *   `BlindFake::knows($id, 'důvod')`.
  * - Test, který slepý fake dnes neprojde, je na seznamu {@see Exemptions} (jen se zkracuje).
- * - Nález kontroly odchozího textu ověřuje jádro druhým voláním s týmž vstupem (#2381). Fake ho potvrdí sám týmž
+ * - Nález kontroly (`ClaimCheck`) ověřuje jádro druhým voláním s týmž vstupem (#2381). Fake ho potvrdí sám týmž
  *   verdiktem ({@see self::confirmed()}), takže test skriptuje jen první; do `FakeModel::prompts()` to volání nejde.
  *   Kdo zkouší samotné opakování, zapne {@see self::scriptedRepeats()} a dostane obě volání do skriptu.
  * - Prostředí `BLIND_FAKE_REPORT=<soubor>`: nálezy se jen zapíšou jako řádky JSON a nic nepadá

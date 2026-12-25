@@ -103,7 +103,8 @@ it('odpověď kontroly mimo schéma odpověď nepustí: záznam volání ji odm�
 
     expect(fn () => Turns::run($this->scene->company, $room))->toThrow(TurnFailed::class);
 
-    $check = new ClaimCheck(new FakeModel([Reply::withText($answer)]), app(CheckKinds::class), app(TurnModes::class));
+    // Nález ověří opakování téže kontroly (#2381), proto odpověď dvakrát.
+    $check = new ClaimCheck(new FakeModel([Reply::withText($answer), Reply::withText($answer)]), app(CheckKinds::class), app(TurnModes::class));
 
     expect(Turns::outbound($this->scene->company, $room))->toBe([])
         ->and($check->findings($this->scene->company->id, CustomerReplyCheck::NAME, ['reply' => 'Přijedeme zítra.', 'claims' => [], 'facts' => [], 'customer_said' => []]))->toBe($findings);

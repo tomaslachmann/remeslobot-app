@@ -251,6 +251,21 @@ it('částku zapsanou jako řečenou ověří kontrola proti slovům řemeslník
     'neřekl ji a Bára původ neuvedla' => [[], false, 'observed'],
 ]);
 
+it('nález u řečené částky ověří opakování kontroly s týmž vstupem a platí jeho verdikt (#2381)', function (bool $confirmed, string $stored) {
+    BlindFake::scriptedRepeats();
+    $scene = Appointments::scene();
+    $model = moneySaid($scene, 'Metr počítám za 450.', ['text' => 'Metr počítáme za 450 Kč.', 'origin' => 'said'], [ReplyTurns::checkFinds('450 Kč'), $confirmed ? ReplyTurns::checkFinds('450 Kč') : ReplyTurns::checkPasses()]);
+    [$first, $repeat] = ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
+
+    expect($repeat)->toEqual($first)
+        ->and(array_column(Memories::all($scene->company), 'origin', 'text'))->toBe(['Metr počítáme za 450 Kč.' => $stored])
+        ->and(str_contains(ReplyTurns::toolResult($model, 'call_remember')->content, RememberTool::NOT_SAID))->toBe($confirmed)
+        ->and($model->remaining())->toBe(0);
+})->with([
+    'první posudek nález, druhý bez' => [false, 'said'],
+    'oba posudky nález' => [true, 'observed'],
+]);
+
 it('vlastní postřeh ani paměť, která o penězích není, kontrola neposuzuje (#2378)', function (array $input, string $stored) {
     $scene = Appointments::scene();
     $model = moneySaid($scene, 'Zapiš si to.', $input + ['text' => TOOL_PLAIN], []);

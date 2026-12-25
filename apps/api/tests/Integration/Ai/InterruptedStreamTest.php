@@ -236,9 +236,9 @@ it('s vypnutým opakováním přerušený stream neopakuje', function () {
     Http::assertSentCount(1);
 });
 
-it('přerušení dřív, než cokoli odešlo volajícímu, zopakuje a volající dostane jen průběh celého pokusu', function () {
+it('volající se o novém pokusu dozví: co z přerušeného dostal, neplatí, a dál jde průběh celého pokusu', function (Closure $first, array $received) {
     Http::fakeSequence(INTERRUPTED_URL)
-        ->pushResponse(brokenStream(array_slice(partialText('Dobrý'), 0, 2)))
+        ->pushResponse($first())
         ->pushResponse(wholeStream(sse(textTurnEvents('Dobrý den.'))));
     $events = [];
 
@@ -247,31 +247,32 @@ it('přerušení dřív, než cokoli odešlo volajícímu, zopakuje a volající
     });
 
     expect($reply->text())->toBe('Dobrý den.')
-        ->and($events)->toBe([['type' => 'text_delta', 'text' => 'Dobrý den.'], ['type' => 'done', 'stop_reason' => 'end_turn']]);
+        ->and($events)->toBe([
+            ...$received,
+            ['type' => 'restarted'],
+            ['type' => 'text_delta', 'text' => 'Dobrý den.'],
+            ['type' => 'done', 'stop_reason' => 'end_turn'],
+        ])
+        ->and(ModelCallRecords::all()->sole()->status)->toBe('ok');
     Http::assertSentCount(2);
-});
+})->with([
+    'spadlé spojení po kusu textu' => [fn () => brokenStream(partialText('Dobrý')), [['type' => 'text_delta', 'text' => 'Dobrý']]],
+    'useknutý stream po kusu textu' => [fn () => cutStream(partialText('Dobrý')), [['type' => 'text_delta', 'text' => 'Dobrý']]],
+    'spadlé spojení před textem' => [fn () => brokenStream(array_slice(partialText('Dobrý'), 0, 2)), []],
+]);
 
-it('když už kus odpovědi odešel volajícímu, neopakuje: text nejde vzít zpět a volání selže jako dřív', function (Closure $first, string $error) {
-    Http::fakeSequence(INTERRUPTED_URL)
-        ->pushResponse($first())
-        ->pushResponse(wholeStream(sse(textTurnEvents('Dobrý den.'))));
-    $events = [];
-
-    $collect = function (Event $event) use (&$events) {
-        $events[] = $event->payload();
+it('po posledním přerušení volající nový pokus nečeká: dostane error a volání selže', function () {
+    config(['ai.anthropic.max_retries' => 1]);
+    Http::fake([INTERRUPTED_URL => fn () => brokenStream(partialText('Dobrý'))]);
+    $types = [];
+    $collect = function (Event $event) use (&$types) {
+        $types[] = $event->payload()['type'];
     };
 
-    expect(fn () => interruptedReply($collect))->toThrow(ModelFailed::class, $error);
-
-    expect($events)->toBe([
-        ['type' => 'text_delta', 'text' => 'Dobrý'],
-        ['type' => 'error', 'category' => 'provider', 'message' => 'Model teď neodpověděl.'],
-    ])->and(ModelCallRecords::all()->sole()->status)->toBe('failed');
-    Http::assertSentCount(1);
-})->with([
-    'spadlé spojení' => [fn () => brokenStream(partialText('Dobrý')), 'Anthropic: spojení spadlo'],
-    'useknutý stream' => [fn () => cutStream(partialText('Dobrý')), 'Anthropic: stream skončil bez důvodu zastavení.'],
-]);
+    expect(fn () => interruptedReply($collect))->toThrow(ModelFailed::class, 'Anthropic: spojení spadlo')
+        ->and($types)->toBe(['text_delta', 'restarted', 'text_delta', 'error']);
+    Http::assertSentCount(2);
+});
 
 it('stream useknutý uprostřed události zopakuje, místo aby skončil chybou neplatného JSON', function () {
     $sse = sse(partialText('Dobrý'));
@@ -450,18 +451,4 @@ it('skutečné spojení zavřené uprostřed těla se zopakuje', function () {
     expect($reply->text())->toBe('Dobrý den.')
         ->and($reply->usage->inputTokens)->toBe(100)
         ->and($process->isSuccessful())->toBeTrue(AppProcess::output($process));
-});
-
-it('samotný adaptér bez záznamu neopakuje, když už volajícímu něco poslal', function () {
-    $adapter = interruptedAdapter();
-    Http::fake([INTERRUPTED_URL => fn () => brokenStream(partialText('Dobrý'))]);
-    $texts = [];
-
-    $collect = function (Event $event) use (&$texts) {
-        $texts[] = $event->payload();
-    };
-
-    expect(fn () => $adapter->reply(handOverPrompt(), $collect))->toThrow(ModelFailed::class, 'spojení spadlo')
-        ->and($texts)->toBe([['type' => 'text_delta', 'text' => 'Dobrý']]);
-    Http::assertSentCount(1);
 });

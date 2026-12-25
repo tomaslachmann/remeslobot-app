@@ -6,6 +6,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Stream\Done;
 use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\Failed;
+use App\Domain\Ai\Stream\Restarted;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Conversation\Stream\ConversationStream;
@@ -29,6 +30,9 @@ use App\Domain\Conversation\Stream\TextRetracted;
  * před součtem by mohl nést odhad částky. Pozná to podle `tool_call_start`, který přijde před `done`.
  * Konec volání (`done`, `error`) jde dál jako dosud.
  *
+ * Když se spojení s modelem přeruší a volání začne znovu ({@see Restarted}, #83), relé začne taky znovu: držený text
+ * i zadržení kvůli nástroji přerušeného pokusu zahodí. Aplikace se o tom nedozví, nic z pokusu nedostala.
+ *
  * Předání je synchronní, ale nesmí brzdit čtení odpovědi modelu: jedno předání čeká nejvýš timeout
  * gateway (0,2 s) a relé je jedno na volání modelu, které předá nejvýš text a konec. Když je gateway
  * nepřevezme, aplikace dočte rozhovor po kurzoru `seq`.
@@ -36,6 +40,9 @@ use App\Domain\Conversation\Stream\TextRetracted;
 final class TurnRelay
 {
     private string $pending = '';
+
+    /** Volání, které právě běží, sahá po nástroji, který zadrží text své odpovědi. */
+    private bool $callWithheld = false;
 
     /**
      * @param  bool  $withheld  tah už sečetl peníze: text žádného volání nejde proudem
@@ -46,7 +53,7 @@ final class TurnRelay
         private readonly string $companyId,
         private readonly string $userId,
         private readonly string $turnId,
-        private bool $withheld,
+        private readonly bool $withheld,
         private readonly array $withholding,
     ) {}
 
@@ -58,13 +65,20 @@ final class TurnRelay
             return;
         }
 
+        if ($event instanceof Restarted) {
+            $this->pending = '';
+            $this->callWithheld = false;
+
+            return;
+        }
+
         if ($event instanceof ToolCallStart && in_array($event->name, $this->withholding, true)) {
-            $this->withheld = true;
+            $this->callWithheld = true;
         }
 
         if ($event instanceof TextRetracted) {
             // Zadržený tah text proudem nepustil, nemá co stahovat.
-            if (! $this->withheld) {
+            if (! $this->withholds()) {
                 $this->publish(StreamMessage::turnEvent($this->turnId, $event));
             }
 
@@ -80,6 +94,11 @@ final class TurnRelay
         }
     }
 
+    private function withholds(): bool
+    {
+        return $this->withheld || $this->callWithheld;
+    }
+
     /** Pošle držený text podle toho, jak volání skončilo. */
     private function release(StopReason $stopReason): void
     {
@@ -89,7 +108,7 @@ final class TurnRelay
             default => null,
         };
 
-        if ($message !== null && ! $this->withheld) {
+        if ($message !== null && ! $this->withholds()) {
             $this->publish($message);
         }
     }

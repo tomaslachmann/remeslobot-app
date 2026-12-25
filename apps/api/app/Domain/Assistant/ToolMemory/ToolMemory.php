@@ -166,7 +166,7 @@ final readonly class ToolMemory
             return [];
         }
         $ids = [];
-        foreach (ContextAnnotations::from($prompt)?->toolMemory ?? [] as $presented) {
+        foreach (ContextAnnotations::from($prompt)->toolMemory ?? [] as $presented) {
             if ($presented->shown === RecordPresentation::Full) {
                 $ids[] = $presented->id;
             }

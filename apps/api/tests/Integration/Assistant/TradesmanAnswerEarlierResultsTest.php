@@ -156,7 +156,7 @@ function earlierTurnNow(Appointments $scene): array
         system: "Rozhovor.\n\n".$block?->text,
         messages: [Message::user('{}')],
         purpose: Prompt::PURPOSE_TURN,
-        annotations: (new ContextAnnotations($block?->records ?? []))->encode(),
+        annotations: (new ContextAnnotations($block->records ?? []))->encode(),
     )];
 }
 
@@ -437,9 +437,8 @@ it('bez bloku se nekontroluje, u starého uloženého tahu bez anotací se kontr
 
 it('samotná značka kontrolu spustí, částku ale nedoloží', function () {
     $limit = app(TurnModes::class)->of(AssistantMode::Tradesman)->toolMemory()->resultChars;
-    earlierRecord($this->scene->company, $this->scene->workerId, CalculateTool::NAME, '555 Kč'.str_repeat('ř', $limit), ['about' => earlierVersion()]);
-    TimeTravel::to($this, '2026-11-09 10:04');
-    TradesmanTurns::scriptedChecks();
+    earlierPriceListRead($this);
+    DB::connection(Connections::OWNER)->table('assistant_tool_records')->update(['result' => '555 Kč'.str_repeat('ř', $limit)]);
     $model = TradesmanTurns::ask($this->scene, 'Kolik to bylo?', [Reply::withText('Zatím nevím.'), ReplyTurns::checkPasses()]);
 
     expect(ToolMemories::system($model))->toContain(ToolMemoryBlock::MARKER)->not->toContain('555 Kč')

@@ -32,11 +32,13 @@ final readonly class ContextAnnotations
         }
         $presented = [];
         foreach ($records as $record) {
-            $shown = is_string($record->shown ?? null) ? RecordPresentation::tryFrom($record->shown) : null;
-            if ($shown === null || ! is_string($record->id ?? null)) {
+            $id = $record instanceof stdClass ? $record->id ?? null : null;
+            $shown = $record instanceof stdClass ? $record->shown ?? null : null;
+            $shown = is_string($shown) ? RecordPresentation::tryFrom($shown) : null;
+            if ($shown === null || ! is_string($id)) {
                 return null;
             }
-            $presented[] = new PresentedRecord($record->id, $shown);
+            $presented[] = new PresentedRecord($id, $shown);
         }
 
         return new self($presented, $history);

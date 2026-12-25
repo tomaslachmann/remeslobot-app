@@ -221,7 +221,7 @@ final readonly class TurnContext
         $memory = array_filter([$block?->text], 'is_string');
         $system = implode("\n\n", [...$tone, ...$context->beforeSubject, $description->text, ...$memory, ...$context->afterSubject]);
 
-        return [$system, new ContextAnnotations($block?->records ?? [], $description->includesSearchHistory)];
+        return [$system, new ContextAnnotations($block->records ?? [], $description->includesSearchHistory)];
     }
 
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */

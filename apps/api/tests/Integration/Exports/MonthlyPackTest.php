@@ -192,14 +192,15 @@ it('balík jiného měsíce ani export všech dat měsíc nezabírá', function 
     'export všech dat' => [null, 'company_data'],
 ]);
 
-it('neúspěšný nebo zaseknutý balík z dřívějška měsíc nezabírá', function (string $state) {
+it('neúspěšný nebo zaseknutý balík z dřívějška měsíc nezabírá, ani když vznikl až po jeho konci', function (string $state, string $made) {
+    $this->travelTo(CarbonImmutable::parse($made));
     AccountantPacks::ready($this->company);
     rewriteMonthlyPack($this->company, ['state' => $state, 'ready_at' => null, 'expires_at' => null]);
 
     monthlyPackAt();
 
     expect(monthlyPacks($this->company))->toBe([['accountant_pack', '2026-10-01', 'failed'], ['accountant_pack', '2026-10-01', 'preparing']]);
-})->with(['failed', 'preparing']);
+})->with(['failed', 'preparing'])->with(['v říjnu' => '2026-10-20 10:00Z', '1. 11. po půlnoci' => '2026-10-31 23:30Z']);
 
 it('balík, který se ráno nepodařilo složit, další běh téhož dne nezkouší znovu', function () {
     AccountantPacks::cost($this->company);

@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\DayBefore\TomorrowConfirmTemplate;
+use App\Domain\Appointments\Reminders\ReminderTemplate;
 use App\Domain\Appointments\Waiting\StillConfirmingTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\AppointmentConfirmed\AppointmentConfirmedOffer;
@@ -43,6 +44,7 @@ use Tests\Support\QuoteFollowUps;
  * | Bára řekla jen „podržím a ověřím“, termín se domluvil až potom | potvrzení odejde |
  * | „u termínů se zeptej“, karta s připomenutím čeká a termín skončí nebo se zruší | karta se stáhne, připomenutí dalšího termínu má novou |
  * | totéž, ale změní se jiný termín zákazníka | karta čeká dál |
+ * | karta s připomínkou nepotvrzeného termínu a blíží se jeho lhůta (událost téhož termínu, zpráva platí dál) | karta čeká dál |
  */
 
 uses(CleanDatabase::class);
@@ -97,10 +99,10 @@ function truthAgreedAt(string $appointment, string $local): void
     expect($updated)->toBe(1);
 }
 
-/** @return list<ProposalStatus> stavy karet s připomenutím termínu, od nejstarší */
-function truthReminderCards(Appointments $scene): array
+/** @return list<ProposalStatus> stavy karet se šablonou `$template` (výchozí je připomenutí termínu), od nejstarší */
+function truthReminderCards(Appointments $scene, string $template = TomorrowConfirmTemplate::NAME): array
 {
-    $cards = array_filter(Outbound::proposals($scene->company), fn (Proposal $card) => ($card->payload['command']['input']['reply']['template'] ?? null) === TomorrowConfirmTemplate::NAME);
+    $cards = array_filter(Outbound::proposals($scene->company), fn (Proposal $card) => ($card->payload['command']['input']['reply']['template'] ?? null) === $template);
 
     return array_values(array_map(fn (Proposal $card) => $card->status, $cards));
 }
@@ -201,4 +203,20 @@ it('změna jiného termínu zákazníka platnou kartu s připomenutím nestáhne
     Turns::drainEvents();
 
     expect(truthReminderCards($this->scene))->toBe([ProposalStatus::Pending]);
+});
+
+it('událost termínu, po které zpráva na kartě platí dál, kartu nestáhne', function () {
+    $appointment = $this->scene->held($this->scene->tradesman(), Appointments::slot('2026-11-11 09:00'));
+    Outbound::at('2026-11-09 10:01');
+    QuoteFollowUps::agree($this->scene->company, $this->agreed, ['appointments' => 'ask']);
+    Outbound::at('2026-11-10 08:30');
+    truthThought($this->scene, ReminderTemplate::NAME, $appointment);
+    Turns::drainEvents();
+
+    Outbound::at('2026-11-10 09:01');
+    Appointments::timers();
+    Turns::drainEvents();
+
+    expect(array_column($this->scene->events('appointment.hold_expiring'), 'aggregate_id'))->toBe([$appointment])
+        ->and(truthReminderCards($this->scene, ReminderTemplate::NAME))->toBe([ProposalStatus::Pending]);
 });

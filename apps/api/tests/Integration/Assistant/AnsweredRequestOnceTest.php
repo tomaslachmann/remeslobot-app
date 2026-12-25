@@ -47,6 +47,7 @@ use Tests\Support\Rules;
  * | totéž vedle jiné odpovědi | odpověď odejde, jen „Znovu píše zákazník.“ |
  * | totéž vedle věci, se kterou by odpověď šla na kartu (cena bez povolení), takže se předá jen otázkou | novou otázku, dotaz navíc se neztratí |
  * | jiné procento, žádost bez procenta, jiné téma (i s toutéž nabídkou a procentem) | novou otázku |
+ * | táž sleva z téže verze téže nabídky, zákaznice má i jinou odeslanou nabídku | jen „Znovu píše zákazník.“ |
  * | totéž procento z jiné nabídky nebo z její nové verze, i když jedna z otázek nabídku nenese (`ask_tradesman`) | novou otázku |
  * | táž sleva, ale čekající zprávu nová odpověď ruší | novou otázku, čekající se stáhne |
  * | táž sleva, nová odpověď ruší čekající odpověď, ale čeká karta „Poslat nabídku?“ | jen „Znovu píše zákazník.“, karta čeká dál |
@@ -232,6 +233,16 @@ it('totéž procento z jiné nabídky je nová otázka, i když první otázka n
     expect(aroQuestions($this))->toHaveCount(2)
         ->and(aroBack($this))->toBe([]);
 })->with(['otázka z handoff' => 'větou', 'otázka z ask_tradesman' => 'ask_tradesman']);
+
+it('zákaznice má víc odeslaných nabídek a obě žádosti nesou tutéž verzi téže nabídky: otázka nevznikne', function () {
+    aroAnswered($this, 'větou');
+    aroQuote($this);
+
+    aroAsksAgain($this, [aroHandoff($this)]);
+
+    expect(aroQuestions($this))->toBe([$this->asked])
+        ->and(aroBack($this))->toHaveCount(1);
+});
 
 it('totéž procento z nové verze nabídky, odeslané až po odpovědi, je nová otázka, i když první otázka nabídku nenese', function (string $how) {
     aroAnswered($this, $how);

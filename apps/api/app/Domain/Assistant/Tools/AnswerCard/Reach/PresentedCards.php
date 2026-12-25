@@ -16,13 +16,12 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\TurnKey;
 
 /**
- * Které karty řemeslníkovi předložil tah, jenž napsal odpověď Báry ({@see CardInReach}, ADR 0049 dodatek). Jen fakta
- * z dat, text odpovědi se nečte (ADR 0041):
+ * Které karty ukazuje poslední odpověď Báry ({@see CardInReach}, ADR 0049). Když s ní odešla otázka
+ * nástrojem, platí jen její seznam karet, i když je prázdný. Otázka z vráceného pokusu nebo nahrazené
+ * odpovědi v záznamu není ({@see QuestionCards}). Bez otázky rozhodují fakta z tahu (ADR 0041):
  *
  * - tah kartu založil (`proposals.turn_id`),
  * - výsledek jeho nástroje o čekající kartě mluvil ({@see ToolOutcome::$waitingCardId}: založená, nebo tatáž už čekala),
- * - Bára se na ni zeptala otázkou, která s odpovědí doopravdy odešla ({@see QuestionCards}: otázka z vráceného pokusu
- *   ani z odpovědi, kterou kontrola nahradila větou, se nepočítá, review #2336 kolo 2 S2),
  * - odmítnutí nad kartou ({@see ToolOutcome::about()}) bylo to poslední, co tah nástroji udělal: Bára po něm už nic
  *   nezařizovala a jen odpověděla, tedy se doptala (odmítnutí, po kterém tah zkusil cokoli dalšího, nepředkládá, kolo 1 S1),
  * - výsledek žádosti o podpis nese kartu, která po ní dál čeká (`answer_card`, kolo 3 S1),
@@ -47,9 +46,14 @@ final readonly class PresentedCards
         if ($reply->turn_id === null || ! $this->asked->speaks($reply)) {
             return [];
         }
+        $question = QuestionCards::stored($reply->body);
+        if ($question !== null) {
+            return $question;
+        }
+
         $results = TurnStepRecord::query()->where('turn_id', $reply->turn_id)->where('kind', TurnStepKind::ToolResult)->orderBy('seq')->get();
         $last = $results->last();
-        $ids = QuestionCards::stored($reply->body) ?? [];
+        $ids = [];
         $settled = $this->outcomesTaken($reply);
         $endsTurn = $reply->id === EntryIds::derived(TurnKey::final($reply->turn_id));
         foreach ($results as $step) {

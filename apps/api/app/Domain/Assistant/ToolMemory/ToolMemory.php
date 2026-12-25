@@ -36,17 +36,22 @@ use Throwable;
  * Výsledek, který nástroj označil {@see ToolOutcome::inputOnly()} (dnes součty peněz u `get_total`), se přehraje jen
  * vstupem se značkou a výsledek se neuloží; u čekající karty se uloží jen věta s jejím id (adresa, ne text karty), blok ji vypíše za značkou. Paměť firmy maže {@see ToolMemoryErasure} („zapomeň“, #1663).
  *
- * Každý záznam nese, čeho se výsledek týká a v jaké verzi ({@see SnapshotVersions}, #1717); záznam, jehož záznam se od té doby
+ * Každý záznam nese, čeho se výsledek týká a od které hranice čtení ({@see SnapshotVersions}, #1717, #2373); záznam, jehož záznam se od té doby
  * změnil jinou cestou, blok přehraje jako dřívější stav ({@see ToolMemoryBlock::STALE}).
  */
 final readonly class ToolMemory
 {
+    public function __construct(private SnapshotVersions $versions) {}
+
     /**
-     * Uloží výsledek volání, které brána pustila. Obnovený tah volání provede znovu a zapíše ho na tentýž řádek (unikát
+     * Uloží výsledek volání, které brána pustila, a čeho se týká (`$about`, {@see SnapshotVersions::about()}; `null` =
+     * ničeho, záznam se pak nikdy nezastará). Obnovený tah volání provede znovu a zapíše ho na tentýž řádek (unikát
      * tahu, odpovědi a pořadí): paměť drží výsledek, který model skutečně dostal. Selhání zápisu tah nezastaví, nahlásí
      * se: paměť je pomůcka, pravdu drží kód při zápisu.
+     *
+     * @param  array{boundary: string, ids: non-empty-list<string>, actions: list<string>}|null  $about
      */
-    public function record(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome): void
+    public function record(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, ?array $about = null): void
     {
         if (! $mode instanceof RemembersToolResults || $call->name === $mode->answerTool() || $outcome->partOfAnswer) {
             return;
@@ -56,10 +61,10 @@ final readonly class ToolMemory
             // Co se nepřehraje, se nekopíruje: osobní údaje bez využití by tu zbytečně ležely 14 dní.
             'result' => $outcome->replaysInputOnly ? self::cardAddress($outcome) : $outcome->text,
             'is_error' => $outcome->isError,
+            'about' => $about === null ? null : json_encode($about, JSON_THROW_ON_ERROR),
             'created_at' => CarbonImmutable::now(),
         ];
 
-        $replayed['about'] = self::about($turn, $outcome);
         try {
             CompanyContext::run($turn->companyId, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->upsert([[
                 'id' => (string) Str::uuid7(),
@@ -77,26 +82,6 @@ final readonly class ToolMemory
             ]], ['turn_id', 'reply_seq', 'tool_index'], array_keys($replayed)), Connections::LOG);
         } catch (Throwable $e) {
             report($e);
-        }
-    }
-
-    /**
-     * Čeho se výsledek týká a v jaké verzi ({@see SnapshotVersions::of()}) jako JSON, nebo `null`: výsledek bez agregátu,
-     * nebo selhalo čtení logu. Selhání se nahlásí a záznam se uloží bez verze, přehraje se tedy jako před #1717.
-     *
-     * TODO(#1717): verze se čte až po doběhnutí nástroje. Změna záznamu mezi jeho čtením v nástroji a tímhle zápisem
-     * dostane už novou verzi a snímek nezastará (u nástrojů s voláním modelu jde o sekundy); správně se verze čte před během.
-     */
-    private static function about(AssistantTurn $turn, ToolOutcome $outcome): ?string
-    {
-        try {
-            $about = CompanyContext::run($turn->companyId, fn (): array => SnapshotVersions::of($outcome));
-
-            return $about === [] ? null : json_encode($about, JSON_THROW_ON_ERROR);
-        } catch (Throwable $e) {
-            report($e);
-
-            return null;
         }
     }
 
@@ -145,7 +130,7 @@ final readonly class ToolMemory
         }
         $records = $this->records($turn, $mode);
 
-        return ToolMemoryBlock::of($records, $mode->toolMemory(), TurnClock::timezone(), SnapshotVersions::changed($records));
+        return ToolMemoryBlock::of($records, $mode->toolMemory(), TurnClock::timezone(), $this->versions->changed($records));
     }
 
     /**
@@ -175,10 +160,10 @@ final readonly class ToolMemory
             return [];
         }
         $records = $this->records($turn, $mode, $ids);
-        $changed = SnapshotVersions::changed($records);
+        $changed = $this->versions->changed($records);
 
         return array_values(array_filter($records, fn (ToolRecord $record): bool => ! $record->is_error
-            && ($record->about ?? []) !== []
+            && $record->about !== null
             && ! isset($changed[$record->id])));
     }
 

@@ -31,6 +31,15 @@ final class EventLog
     public function __construct(private readonly EventTypes $types) {}
 
     /**
+     * Hranice čtení teď: každá transakce pod ní už skončila, takže její události vidí každé pozdější čtení; událost
+     * s `tx_id` od hranice výš čtení vidět nemuselo. `seq` k tomu nestačí, commituje se mimo pořadí ({@see Cursor}).
+     */
+    public function boundary(): string
+    {
+        return Cursor::boundary();
+    }
+
+    /**
      * @param  class-string<EventType>  $type
      * @param  array<string, mixed>  $payload
      * @return string ID události

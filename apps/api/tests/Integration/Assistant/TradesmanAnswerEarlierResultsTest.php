@@ -44,7 +44,6 @@ use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
-use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\ProposalStatus;
@@ -152,18 +151,13 @@ function earlierTurnNow(Appointments $scene): array
     $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
     $block = CompanyContext::run($scene->company->id, fn (): ?ToolMemoryBlock => app(ToolMemory::class)->for($turn, app(TurnModes::class)->of(AssistantMode::Tradesman)));
 
-    return [$turn, new Prompt(
-        system: "Rozhovor.\n\n".$block?->text,
-        messages: [Message::user('{}')],
-        purpose: Prompt::PURPOSE_TURN,
-        annotations: (new ContextAnnotations($block->records ?? []))->encode(),
-    )];
+    return [$turn, ToolMemories::promptWith($block)];
 }
 
-/** Verze záznamu, který se od zápisu nezměnil: agregát bez události v logu. */
+/** Snímek záznamu, který se od zápisu nezměnil: agregát bez události v logu (tvar `SnapshotVersions::about()`). */
 function earlierVersion(): string
 {
-    return json_encode([(string) Str::uuid7() => 0], JSON_THROW_ON_ERROR);
+    return json_encode(['boundary' => '0', 'ids' => [(string) Str::uuid7()], 'actions' => []], JSON_THROW_ON_ERROR);
 }
 
 /** @return list<array<string, mixed>> podklady kontrolních volání odpovědi řemeslníkovi */
@@ -463,9 +457,8 @@ it('opora přežije změnu textového formátu a obnovu, nepřežije výmaz ani 
         $source = Turns::first($company);
         $mode = app(TurnModes::class)->of($source->mode);
         $call = new ToolCall('call_prices', $record->tool_name, json_encode($record->input, JSON_THROW_ON_ERROR));
-        $result = (new ToolOutcome($record->result))->touching(new RecordAddress(PriceListRecordKind::NAME, $this->item));
         TimeTravel::to($this, '2026-11-09 10:05');
-        app(ToolMemory::class)->record($source, $mode, $record->reply_seq, $record->tool_index, $call, $result);
+        app(ToolMemory::class)->record($source, $mode, $record->reply_seq, $record->tool_index, $call, new ToolOutcome($record->result), $record->about);
 
         $records = ToolMemories::records($company);
         expect($records)->toHaveCount(1)

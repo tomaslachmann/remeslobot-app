@@ -64,8 +64,8 @@ beforeEach(function () {
     $this->scene = Appointments::scene($this->firm, '777123456', $user->id);
     Turns::drainEvents();
 
-    $this->busyCall = fn (string $id = 'call_busy'): Reply => Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30'], id: $id);
-    $this->absenceCall = fn (string $id = 'call_absence'): Reply => Reply::withToolCall(RecordAbsenceTool::NAME, ['first_day' => '2026-11-11', 'return_date' => '2026-11-14'], id: $id);
+    $this->busyCall = fn (string $id = 'call_busy'): Reply => Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30'], id: $id);
+    $this->absenceCall = fn (string $id = 'call_absence'): Reply => Reply::withToolCall(RecordAbsenceTool::NAME, ['appointments_decided' => false, 'first_day' => '2026-11-11', 'return_date' => '2026-11-14'], id: $id);
     $this->cancelCall = fn (string $entry, string $id = 'call_cancel'): Reply => Reply::withToolCall(CancelCalendarEntryTool::NAME, ['entry_id' => $entry], id: $id);
 
     $this->say = fn (array $replies, string $said = 'V pátek mám doktora.'): FakeModel => TradesmanTurns::ask($this->scene, $said, [...$replies, Reply::withText('Hotovo.')]);
@@ -180,7 +180,7 @@ it('zrušení už zrušeného záznamu ani neznámého id krok nepřidá', funct
 });
 
 it('odmítnutý zápis je krok „zahodil“, ne „udělal“', function () {
-    $past = Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-02', 'all_day' => true, 'from_time' => null, 'to_time' => null], id: 'call_past');
+    $past = Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-02', 'all_day' => true, 'from_time' => null, 'to_time' => null], id: 'call_past');
     ($this->say)([$past], 'Minulý týden jsem měl doktora.');
     $items = $this->withToken($this->token)->getJson("/api/companies/{$this->company}/drawer/steps")->assertOk()->json('items');
 

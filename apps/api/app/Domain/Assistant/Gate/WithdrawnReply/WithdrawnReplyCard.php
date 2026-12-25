@@ -74,7 +74,7 @@ final readonly class WithdrawnReplyCard
         }
         $run = new ToolRun($turn, self::prefix($key, $infix).'card', $actor);
 
-        return self::logged($this->proposals->raise($actor, $run->approval($call, $this->reply->cardFor($turn, $call, $message->body))), $message, $infix);
+        return self::logged($this->proposals->raise($actor, $run->approval($call, $this->reply->cardFor($turn, $call, $message->body, $message->claims ?? []))), $message, $infix);
     }
 
     /**

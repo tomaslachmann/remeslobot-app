@@ -14,6 +14,7 @@ use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\AnsweredBySentenceWhen;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
+use App\Domain\Proposals\Types\Question\Contents\Text\TextContent;
 use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Proposals\Types\Question\QuestionContentModule;
 use App\Support\Registry\Named;
@@ -56,6 +57,13 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
 
     private const int MAX_DISCOUNT_BP = 10000;
 
+    /** Tvar polí, o jakou slevu z jaké verze nabídky zákazníkovi jde; tytéž údaje nese i otázka z `ask_tradesman` ({@see TextContent}, #1819). */
+    public const array REQUEST = [
+        'requested_discount_bp' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => self::MAX_DISCOUNT_BP],
+        'quote_id' => PayloadSchema::NULLABLE_ID,
+        'quote_revision_id' => PayloadSchema::NULLABLE_ID,
+    ];
+
     public function name(): string
     {
         return self::NAME;
@@ -72,9 +80,7 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
             'customer_notified' => ['type' => 'boolean'],
         ], [
             'topic_kind' => PayloadSchema::names(...self::TOPICS),
-            'requested_discount_bp' => ['type' => ['integer', 'null'], 'minimum' => 1, 'maximum' => self::MAX_DISCOUNT_BP],
-            'quote_id' => PayloadSchema::NULLABLE_ID,
-            'quote_revision_id' => PayloadSchema::NULLABLE_ID,
+            ...self::REQUEST,
             self::DISCOUNT_OPTIONS => PayloadSchema::listOf(self::discountOption()),
             PaymentChoices::FIELD => PaymentChoices::shape(),
             'done_writes' => PayloadSchema::listOf(PayloadSchema::TEXT),
@@ -101,6 +107,41 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
     public static function validDiscount(mixed $discount): bool
     {
         return $discount === null || (is_int($discount) && $discount >= 1 && $discount <= self::MAX_DISCOUNT_BP);
+    }
+
+    /**
+     * Pole {@see self::REQUEST}, když je obsah nese.
+     *
+     * @param  array<string, mixed>  $payload
+     *
+     * @throws Rejection
+     */
+    public static function validateRequest(array $payload, string $code): void
+    {
+        if (! self::validDiscount($payload['requested_discount_bp'] ?? null)) {
+            throw new Rejection($code, 'Sleva je celé číslo v setinách procenta od 1 do 10000, nebo null.');
+        }
+        foreach (['quote_id', 'quote_revision_id'] as $field) {
+            if (array_key_exists($field, $payload)) {
+                PayloadFields::id($payload, $field, $code, nullable: true);
+            }
+        }
+    }
+
+    /**
+     * Obsah pro model se slevou, kterou zákazník chce, v procentech (`requested_discount`, `null` = neřekl kolik).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public static function spokenDiscount(array $payload): array
+    {
+        if (! array_key_exists('requested_discount_bp', $payload)) {
+            return $payload;
+        }
+        $discount = $payload['requested_discount_bp'];
+
+        return [...array_diff_key($payload, ['requested_discount_bp' => true]), 'requested_discount' => is_int($discount) ? SpokenPercent::of($discount) : null];
     }
 
     /**
@@ -151,11 +192,6 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
         if (array_key_exists('topic_kind', $payload)) {
             PayloadFields::oneOf($payload, 'topic_kind', self::TOPICS, $code);
         }
-        foreach (['quote_id', 'quote_revision_id'] as $field) {
-            if (array_key_exists($field, $payload)) {
-                PayloadFields::id($payload, $field, $code, nullable: true);
-            }
-        }
         foreach (['done_writes', 'waiting_cards'] as $field) {
             if (array_key_exists($field, $payload)) {
                 $items = PayloadFields::texts($payload, $field, $code, distinct: $field !== 'done_writes');
@@ -165,9 +201,7 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
             }
         }
         PaymentChoices::validate($payload, $code);
-        if (! self::validDiscount($payload['requested_discount_bp'] ?? null)) {
-            throw new Rejection($code, 'Sleva je celé číslo v setinách procenta od 1 do 10000, nebo null.');
-        }
+        self::validateRequest($payload, $code);
         $options = $payload[self::DISCOUNT_OPTIONS] ?? [];
         if (! is_array($options) || ! array_is_list($options)) {
             throw new Rejection($code, 'Volby slevy jsou seznam.');
@@ -209,16 +243,12 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
     }
 
     /**
-     * Volby slevy jako texty možností ({@see self::discountLabels()}), sleva, kterou zákazník chce, v procentech
-     * (`requested_discount`, `null` = neřekl kolik) a zbytek faktury v korunách ({@see PaymentChoices::forModel()}).
+     * Volby slevy jako texty možností ({@see self::discountLabels()}), sleva, kterou zákazník chce
+     * ({@see self::spokenDiscount()}), a zbytek faktury v korunách ({@see PaymentChoices::forModel()}).
      */
     public function payloadForModel(array $payload): array
     {
-        $shown = PaymentChoices::forModel(array_diff_key($payload, ['requested_discount_bp' => true]));
-        if (array_key_exists('requested_discount_bp', $payload)) {
-            $discount = $payload['requested_discount_bp'];
-            $shown['requested_discount'] = is_int($discount) ? SpokenPercent::of($discount) : null;
-        }
+        $shown = self::spokenDiscount(PaymentChoices::forModel($payload));
         if (array_key_exists(self::DISCOUNT_OPTIONS, $payload)) {
             $shown[self::DISCOUNT_OPTIONS] = $this->discountLabels($payload);
         }

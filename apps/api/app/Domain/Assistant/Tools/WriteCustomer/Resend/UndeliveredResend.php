@@ -8,6 +8,7 @@ use App\Domain\Assistant\Context\Dossier\OpenItems\Undelivered\UndeliveredItems;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
@@ -31,7 +32,8 @@ use Carbon\CarbonImmutable;
  * se tehdy zařadila ({@see FirstContact::withoutDisclosure()}; o oznámení v novém kanálu rozhodne převzetí jako u každé
  * zprávy), s jejími tvrzeními a tématem. Model text nepíše a `text` z volání se nebere, takže tudy jiný text neodejde.
  * Kontrola tvrzení se proto nepouští: znění už jednou prošlo cestou zprávy Báry (kontrola, šablona, nebo souhlas
- * řemeslníka) a odešlo; nové v něm není nic.
+ * řemeslníka) a odešlo; nové v něm není nic. Výjimka je cena nabídky, kterou řemeslník mezitím upravuje nebo
+ * změnil: ta už oporu nemá a zpráva s ní znovu neodejde ({@see ReplyClaims::lostSupport()}).
  *
  * Kód hlídá, co je operace: zpráva je mezi nedoručenými místnosti příjemce ({@see UndeliveredMessages::since()}, stejná
  * definice jako složka), psala ji Bára (`author_kind`), nenese odkaz (adresu z odkazu text nemá), kanál je jiný než ten,
@@ -60,6 +62,9 @@ final readonly class UndeliveredResend
 
     /** TODO(#746): bez evalu. */
     public const string DECLINED = 'Tuhle zprávu řemeslník poslat nechtěl, nic neodešlo. Znovu mu ji nepředkládej.';
+
+    /** `%s` je důvod druhu tvrzení ({@see ReplyClaims::lostSupport()}). TODO(#746): bez evalu. */
+    public const string OUTDATED = 'Tuhle zprávu znovu neposílej, nic neodešlo. %s';
 
     /** `%s` je jméno a person_id toho, komu zpráva šla. TODO(#746): bez evalu. */
     public const string OTHER_RECIPIENT = 'Tahle zpráva šla někomu jinému, než komu teď píšeš, nic neodešlo. Šla: %s.';
@@ -103,6 +108,10 @@ final readonly class UndeliveredResend
             $text = $this->firstContact->withoutDisclosure($message);
             if ($message->author_kind !== AuthorKind::Assistant || $message->link_kind !== null || $this->undelivered->resent($message, RoomRedirect::merged($target['room_id']), $text)) {
                 return $refusal(self::NOT_RESENDABLE);
+            }
+            $lost = app(ReplyClaims::class)->lostSupport($run->turn->companyId, $target['room_id'], $message->channel, $text, $message->claims ?? []);
+            if ($lost !== null) {
+                return $refusal(sprintf(self::OUTDATED, $lost));
             }
             if ($writing->origin($call, $run) === InitiatedBy::Assistant && app(WaitingOwnText::class)->declined($message, $target['room_id'], $text)) {
                 return $refusal(self::DECLINED);

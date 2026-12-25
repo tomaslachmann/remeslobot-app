@@ -25,6 +25,7 @@ use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\QuietHours;
 use App\Domain\Rooms\Outbound\Rechecks\Recheck;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
+use App\Domain\Rooms\Outbound\Rechecks\RechecksEveryOrigin;
 use App\Domain\Rooms\Outbound\Settings\OutboundSettingsLock;
 use App\Domain\Rooms\Outbound\StatusChange;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
@@ -245,11 +246,10 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         // Schválená šablona odejde, i když zákazník mezitím napsal (přeověření `customer_wrote`), ale její fakta musí platit dál:
         // potvrzení zrušeného termínu ani připomínka zaplacené faktury ráno neodejde.
         // Totéž šablona, kterou Bára poslala na pokyn řemeslníka bez karty (`held_as_assistant`, #53).
-        if (! $origin->rechecked() && ! $message->approvedTemplate() && ($message->template === null || ! $message->held_as_assistant)) {
-            return null;
-        }
+        // Přeověření {@see RechecksEveryOrigin} běží vždy, i u zprávy, kterou jako následek svého úkonu poslal řemeslník.
+        $rechecked = $origin->rechecked() || $message->approvedTemplate() || ($message->template !== null && $message->held_as_assistant);
         foreach (app(Rechecks::class)->all() as $recheck) {
-            if (! $recheck->stillValid($message)) {
+            if (($rechecked || $recheck instanceof RechecksEveryOrigin) && ! $recheck->stillValid($message)) {
                 // Opakované odeslání schválil řemeslník: jen on rozhodne znovu, kód zprávu tiše nezahodí,
                 // pokud by s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()}).
                 return [$recheck->name(), $message->attempt > 1 && $recheck->askOnRetry() ? ResendQuestion::NAME : null];

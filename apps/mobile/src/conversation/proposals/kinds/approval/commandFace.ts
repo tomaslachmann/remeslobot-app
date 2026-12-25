@@ -8,7 +8,7 @@ import type { Assistant } from '@/ui/identity/assistant/assistantIdentity';
 export type CommandName = components['schemas']['CommandName'];
 
 /**
- * Co o odloženém příkazu ví aplikace sama: věta, když ji návrh nenese, a co přesně odejde (`preview` jako text,
+ * Co o odloženém příkazu ví aplikace sama: věta místo věty návrhu (návrh ji nenese, nebo by opakovala obsah karty) a co přesně odejde (`preview` jako text,
  * nebo vlastní obsah karty `card` s tím, co místo nadpisu řekne čtečka). `unavailable`: proč schválit teď nejde;
  * schválení je pak vypnuté a čtečka ten důvod řekne.
  */

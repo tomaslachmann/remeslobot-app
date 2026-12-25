@@ -117,14 +117,16 @@ final class InvocationInput
      * `$result` jmenuje pole výsledku, která nesou tytéž údaje (jméno před změnou); nahradí se taky `null`, chybějící se
      * nepřidá. `$unlinked` přidá odmítnuté pokusy, jejichž výsledek nemá žádný z klíčů `$byResult`: nic neprovedly
      * a nejde z nich poznat, čí údaje nesou, stejně jako u {@see self::clear()}. `$during` redakci omezí na záznamy
-     * z období, kdy věc člověku patřila.
+     * z období, kdy věc člověku patřila. `$source` je pole vstupu (s tečkou jako výš) s ID karty, ze které příkaz vznikl:
+     * text je tak starý jako karta, takže se do období počítá podle ní, a ne podle toho, kdy ji řemeslník schválil.
      *
      * @param  class-string<PersonalInput>  $type
      * @param  array<string, list<string>>  $byInput
      * @param  array<string, list<string>>  $byResult
      * @param  list<string>  $result
+     * @param  literal-string|null  $source
      */
-    public static function redact(ActionContext $context, string $type, array $byInput, array $byResult = [], array $result = [], bool $unlinked = false, InvocationPeriod $during = new InvocationPeriod): void
+    public static function redact(ActionContext $context, string $type, array $byInput, array $byResult = [], array $result = [], bool $unlinked = false, InvocationPeriod $during = new InvocationPeriod, ?string $source = null): void
     {
         $owner = Owner::of($context->actor);
         $redacted = Jsonb::encode(array_fill_keys($type::personalInput(), null));
@@ -142,7 +144,7 @@ final class InvocationInput
             $which[] = 'outcome = any(cast(? as text[])) and not jsonb_exists_any(result, cast(? as text[]))';
             array_push($ids, '{'.implode(',', self::rejected()).'}', '{'.implode(',', array_keys($byResult)).'}');
         }
-        [$within, $bounds] = $during->condition();
+        [$within, $bounds] = $during->condition($source === null ? 'id' : "coalesce(cast(input#>>string_to_array('{$source}', '.') as uuid), id)");
         // Jen pole, která výsledek má: odmítnutý pokus je nemá a jeho výsledek se nemění. Prázdný výsledek je v databázi
         // pole `[]`, ne objekt, a sloučení by do něj přidalo prvek.
         $kept = "case when jsonb_typeof(result) = 'object' then result || coalesce((select jsonb_object_agg(field, null::text) from unnest(cast(? as text[])) as field where jsonb_exists(result, field)), '{}'::jsonb) else result end";

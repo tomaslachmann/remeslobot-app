@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Nabídky nového času, které zákazníkům kvůli zapsanému času řemeslníka už odešly a čekají na jejich odpověď (#1611, review
- * #2326 L1). Zrušení zápisu je nestahuje, řemeslník se to jen dozví. TODO(#1611): stažení nabídek je další díl.
+ * #2326 L1). Zrušení zápisu je nestahuje, řemeslník se to jen dozví (zakladatel 23. 12. 2026: „Ano, nechat všechny tři (Doporučeno)“).
  */
 final readonly class RunningOffers
 {

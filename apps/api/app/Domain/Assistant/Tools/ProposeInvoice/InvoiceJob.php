@@ -141,7 +141,7 @@ final class InvoiceJob
     /** Výsledek `$told` nad konceptem `$draft` se týká i jeho zakázky: věta „už vyfakturováno“ je stav zakázky (#1717). Koncept bez zakázky ho nemění. */
     public static function touching(Document $draft, ToolOutcome $told): ToolOutcome
     {
-        return is_string($draft->job_id) ? $told->touching(...$told->touched, ...[HeldMemoryRecall::addressOf(new Touched(MemorySubject::Job, $draft->job_id))]) : $told;
+        return is_string($draft->job_id) ? $told->touching(...$told->memory->touched, ...[HeldMemoryRecall::addressOf(new Touched(MemorySubject::Job, $draft->job_id))]) : $told;
     }
 
     /**

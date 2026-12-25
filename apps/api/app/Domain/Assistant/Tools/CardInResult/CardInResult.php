@@ -38,7 +38,7 @@ final readonly class CardInResult
     /** Karta, o které výsledek mluví (založená tímto voláním, nebo čekající tatáž); `null` u chyby a výsledku bez karty. */
     public static function cardOf(ToolOutcome $outcome, string $companyId): ?Proposal
     {
-        $cardId = $outcome->proposalId ?? $outcome->waitingCardId;
+        $cardId = $outcome->proposalId ?? $outcome->cards->waitingId;
 
         return $outcome->isError || $cardId === null ? null : CompanyContext::run($companyId, fn (): ?Proposal => Proposal::query()->find($cardId));
     }

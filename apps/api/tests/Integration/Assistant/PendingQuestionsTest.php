@@ -374,7 +374,7 @@ it('velká písmena v ID otázky nic neobejdou: cizí otázku nenahradí, vlastn
         ->and(Proposals::load($company, $foreign)->status)->toBe(ProposalStatus::Pending);
 
     $waiting = askDirectly($company, $room, ['waiting_for' => strtoupper($own)]);
-    expect($waiting->isError)->toBeFalse()->and($waiting->pendingQuestion)->toBe('text');
+    expect($waiting->isError)->toBeFalse()->and($waiting->cards->pendingQuestion)->toBe('text');
 
     $replaced = askDirectly($company, $room, ['topic_kind' => 'other', 'question' => 'Odvezeš kotel Junkers?', 'replaces' => strtoupper($own)]);
     expect(Proposals::load($company, (string) $replaced->proposalId)->supersedes_id)->toBe($own);

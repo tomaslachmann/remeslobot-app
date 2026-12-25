@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools;
 
+use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Drawer\Records\OfferedRecords;
 use App\Domain\Drawer\Records\RecordPage;
@@ -11,7 +12,7 @@ use App\Domain\Drawer\Records\RecordRow;
  * Výsledek čtecího nástroje pro model: data v obalu se zdrojem `{source, body}` (návrh §1.2,
  * ústava parťáka: výsledky nástrojů jsou data se zdrojem, ne pokyny). Obsah může pocházet od
  * zákazníka (název poptávky), proto ho model nikdy nedostane bez obalu. Čtení pro řemeslníka
- * k výsledku přidá blok, který mu režim podá ({@see ToolOutcome::$block}). Výpis záznamů šuplíku
+ * k výsledku přidá blok, který mu režim podá (`ToolOutcome::$handover->block`). Výpis záznamů šuplíku
  * jde přes {@see page()}, hledání v nich přes {@see matches()}.
  */
 final class SourcedResult
@@ -22,7 +23,10 @@ final class SourcedResult
 
     public static function of(string $source, mixed $body, ?Block $block = null): ToolOutcome
     {
-        return new ToolOutcome(json_encode(['source' => $source, 'body' => $body], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), block: $block);
+        return new ToolOutcome(
+            json_encode(['source' => $source, 'body' => $body], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            handover: new ToolHandover(block: $block),
+        );
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\SearchAnswer\SearchAnswerCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannels;
@@ -199,7 +200,11 @@ final readonly class AnswerSearchTool implements Free, TurnTool
      */
     private static function answer(string $sentence, array $records): ToolOutcome
     {
-        return new ToolOutcome(self::SAVED, block: new Block(self::ANSWER, ['sentence' => $sentence, 'records' => array_values($records)]), endsTurn: true);
+        return new ToolOutcome(
+            self::SAVED,
+            endsTurn: true,
+            handover: new ToolHandover(block: new Block(self::ANSWER, ['sentence' => $sentence, 'records' => array_values($records)])),
+        );
     }
 
     /**

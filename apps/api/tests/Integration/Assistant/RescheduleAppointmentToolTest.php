@@ -416,6 +416,6 @@ it('obnovený tah se stejným klíčem volání: vrátí kartu, kterou volání 
     $again = app(RescheduleAppointmentTool::class)->run($call, $run);
 
     // Čekající karta dostane od jádra větu o čekajícím kroku s id jako každá jiná (review #2153 S1).
-    expect([$again->text, $again->isError, $again->proposalId, $again->waitingCardId])->toBe([RescheduleAppointmentTool::READY, false, $card->id, $card->id])
+    expect([$again->text, $again->isError, $again->proposalId, $again->cards->waitingId])->toBe([RescheduleAppointmentTool::READY, false, $card->id, $card->id])
         ->and(rescheduleCards($this))->toHaveCount(1);
 });

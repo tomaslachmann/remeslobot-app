@@ -9,6 +9,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\OpenItems\Resends\ResendItems;
+use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
@@ -103,7 +104,12 @@ final readonly class ResendMessageTool implements ConditionalOffer
         $proposalId = $result->data['proposal_id'] ?? null;
 
         return $result->ok()
-            ? new ToolOutcome(self::RESENT, actionInvocationId: DispatchMessage::afterQueued($run->turn->companyId, $result)->invocationId, proposalId: is_string($proposalId) ? $proposalId : null, notice: $this->notice($run->turn->companyId))
+            ? new ToolOutcome(
+                self::RESENT,
+                actionInvocationId: DispatchMessage::afterQueued($run->turn->companyId, $result)->invocationId,
+                proposalId: is_string($proposalId) ? $proposalId : null,
+                notice: new ToolNotice($this->notice($run->turn->companyId)),
+            )
             : ToolOutcome::fromAction($result, (string) $result->reason);
     }
 

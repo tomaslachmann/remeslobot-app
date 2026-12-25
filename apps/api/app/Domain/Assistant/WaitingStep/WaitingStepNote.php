@@ -36,7 +36,7 @@ final readonly class WaitingStepNote
      */
     public function noted(ToolOutcome $outcome, string $companyId): ToolOutcome
     {
-        $cardId = $outcome->waitingCardId;
+        $cardId = $outcome->cards->waitingId;
         if ($cardId === null) {
             return $outcome;
         }

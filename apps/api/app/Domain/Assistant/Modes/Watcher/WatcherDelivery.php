@@ -32,7 +32,7 @@ final readonly class WatcherDelivery
      */
     public function handOver(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        if ($outcome->template === null && $outcome->reply === null) {
+        if ($outcome->handover->template === null && $outcome->handover->reply === null) {
             return $outcome;
         }
         $room = $this->tool->room($turn);

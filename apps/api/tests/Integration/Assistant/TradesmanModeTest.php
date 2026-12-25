@@ -58,12 +58,12 @@ use Tests\Support\Rules;
  * | účet má jen jiná firma | tah firmy A ho nevidí |
  * | tah zákazníka | `known_so_far` nedostane |
  *
- * Co smí sama (#1618): vedle `known_so_far` je `autonomy`, totéž co složka myšlení (`AutonomyRules::overview()` pro celou firmu).
+ * Co smí sama (#1618): vedle `known_so_far` je `autonomy`, totéž co složka myšlení (`AutonomyRules::forModel()` pro celou firmu).
  *
  * | Situace | Výsledek |
  * |---|---|
- * | nová firma s výchozími dohodami | `autonomy` nese jejich úrovně po oblastech, oblast bez dohody `ask`; do 400 znaků |
- * | dohoda o oblasti se změní, pak skončí | další tah vidí novou úroveň, po ukončení `ask` |
+ * | nová firma s výchozími dohodami | `autonomy` nese jen oblasti, kde smí jednat sama; do 400 znaků |
+ * | dohoda o oblasti se změní, pak skončí | další tah vidí novou úroveň, po ukončení oblast chybí |
  * | dohoda pro jednoho zákazníka | `autonomy` ji nenese (jen rozsah firma) |
  * | tah zákazníka | `autonomy` nedostane |
  *
@@ -352,18 +352,18 @@ it('tah zákazníka known_so_far ani autonomy nedostane', function () {
         ->and($prompt->system)->not->toContain('"autonomy":');
 });
 
-it('nová firma: tah řemeslníka nese co smí sama podle výchozích dohod, oblast bez dohody se ptá', function () {
+it('nová firma: tah řemeslníka nese co smí sama podle výchozích dohod, oblast s „zeptej se“ a bez dohody ne', function () {
     $scene = Appointments::scene();
     tradesmanDefaultAgreements($scene->company);
 
     $autonomy = tradesmanFacts(TradesmanTurns::ask($scene, 'Co smíš dělat sama?', [Reply::withText('Podívám se.')])->prompts()[0])['autonomy'];
 
-    expect(array_column($autonomy, 'level', 'area'))->toBe(['appointments' => 'do_and_tell', 'money' => 'ask', 'invoice_facts' => 'do_and_tell', 'messages' => 'do_and_tell', 'accountant_pack' => 'ask', 'quote_follow_ups' => 'do_and_tell', 'papers' => 'ask'])
+    expect(array_column($autonomy, 'level', 'area'))->toBe(['appointments' => 'do_and_tell', 'invoice_facts' => 'do_and_tell', 'messages' => 'do_and_tell', 'quote_follow_ups' => 'do_and_tell'])
         ->and($autonomy)->toBe(Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id)['autonomy'])
         ->and(mb_strlen((string) json_encode($autonomy, JSON_UNESCAPED_UNICODE)))->toBeLessThanOrEqual(400);
 });
 
-it('po změně a ukončení dohody o oblasti vidí další tah novou úroveň, pak „zeptá se“', function () {
+it('po změně a ukončení dohody o oblasti vidí další tah novou úroveň, pak oblast chybí', function () {
     $scene = Appointments::scene();
     $id = Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'money']));
     $before = tradesmanAutonomy($scene)['money'];
@@ -375,14 +375,14 @@ it('po změně a ukončení dohody o oblasti vidí další tah novou úroveň, p
 
     CompanyActions::run($scene->company, new EndRule($alone), actor: Rules::tradesman($scene->company));
 
-    expect([$before, $changed, tradesmanAutonomy($scene, 'A co teď?')['money']])->toBe(['do_and_tell', 'alone', 'ask']);
+    expect([$before, $changed, tradesmanAutonomy($scene, 'A co teď?')])->toBe(['do_and_tell', 'alone', []]);
 });
 
 it('dohoda pro jednoho zákazníka v autonomy firmy není', function () {
     $scene = Appointments::scene();
     Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
 
-    expect(tradesmanAutonomy($scene)['appointments'])->toBe('ask');
+    expect(tradesmanAutonomy($scene))->toBe([]);
 });
 
 it('odpověď bez textu po založené kartě není ticho: tah skončí bez vrácení Báře (#1712)', function () {

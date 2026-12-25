@@ -17,7 +17,6 @@ use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\People\Actions\SetReplyMode;
-use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
@@ -218,12 +217,12 @@ it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z
         ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
 });
 
-it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
+it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
     autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
     autonomyAgreed($this->scene, 'alone', 'money');
     autonomyAgreed($this->scene, 'do_and_tell', 'invoice_facts');
     autonomyAgreed($this->scene, 'ask', scope: 'person', scopeId: $this->scene->customerId);
-    $overview = fn (RuleTarget $target) => CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overview($target));
+    $allowed = fn (RuleTarget $target) => CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->forModel($target)['autonomy']);
 
     $withVersions = CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(new RuleTarget));
 
@@ -232,7 +231,7 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
         ->and($withVersions[1]['version_id'])->not->toBeNull()
         ->and($withVersions[2]['version_id'])->not->toBeNull()
         ->and($withVersions[3]['version_id'])->toBeNull()
-        ->and($overview(new RuleTarget))->toBe([
+        ->and(AutonomyRules::withoutVersions($withVersions))->toBe([
             ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
             // Oblast peněz deklaruje vystavení faktury (#1617).
             ['area' => 'money', 'level' => 'alone', 'allows' => true],
@@ -243,13 +242,15 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
             // Připomínání nabídek patří do peněz a vlastní dohodu tu nemá (#56).
             ['area' => 'quote_follow_ups', 'level' => 'alone', 'allows' => true],
             ['area' => 'papers', 'level' => 'ask', 'allows' => false],
-        ])->and($overview(Rules::customer($this->scene->customerId)))->toBe(array_map(fn (string $area): array => [
-            'area' => $area,
-            'level' => 'ask',
-            'allows' => false,
-            // Úroveň z dohody jen pro zákazníka nese, pro koho platí (#1618); dohody firmy ne.
-            'only_for' => CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($this->scene->customerId)->shownName()),
-        ], ['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups', 'papers']));
+        ])
+        // Model dostane jen, co smí sama; „zeptej se“ (ani jen u zákazníka) v tom není (#56).
+        ->and($allowed(new RuleTarget))->toBe([
+            ['area' => 'appointments', 'level' => 'do_and_tell'],
+            ['area' => 'money', 'level' => 'alone'],
+            ['area' => 'invoice_facts', 'level' => 'do_and_tell'],
+            ['area' => 'quote_follow_ups', 'level' => 'alone'],
+        ])
+        ->and($allowed(Rules::customer($this->scene->customerId)))->toBe([]);
 });
 
 // #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.
@@ -298,5 +299,5 @@ it('přehled u zákazníka „mluvím jen já“ je prázdný jako brána (revie
     autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
     Appointments::ok(CompanyActions::run($this->scene->company, new SetReplyMode($this->scene->customerId, ReplyMode::Silent)));
 
-    expect(CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overview(Rules::customer($this->scene->customerId))))->toBe([]);
+    expect(CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(Rules::customer($this->scene->customerId))))->toBe([]);
 });

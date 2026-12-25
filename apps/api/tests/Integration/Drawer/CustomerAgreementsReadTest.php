@@ -19,19 +19,20 @@ use Tests\Support\Rules;
 /*
  * Čtení člověka a zakázky nese, co je s Bárou u zákazníka domluvené (#1618, živá zkouška 20. 12. 2026): `autonomy` je
  * přehled samostatnosti spočítaný pro toho zákazníka, táž funkce jako brána a tah řemeslníka
- * (`AutonomyRules::overview()`); `only_for` u oblasti říká, že úroveň je domluvená jen pro něj (u člověka jen jméno).
+ * (`AutonomyRules::forModel()`); `only_for` u oblasti říká, že úroveň je domluvená jen pro něj (u člověka jen jméno).
  * Další dohody jen pro něj (ne celé firmy) jiných druhů než samostatnost jsou v `agreements`.
  *
  * | Situace | Výsledek |
  * |---|---|
  * | člověk s dohodou jen pro něj | `autonomy` nese jeho úroveň s `only_for` (jméno bez kontaktu); oblasti bez ní firemní, bez `only_for` |
+ * | oblast se „zeptej se“ nebo bez dohody | v `autonomy` není, ať je dohoda jeho, nebo firmy |
  * | člověk bez vlastní dohody | `autonomy` firemní, bez `only_for` |
  * | zakázka | podle zákazníka zakázky |
  * | brána | rozhodne o každém úkonu s oblastí stejnou úroveň, jakou čtení ukazuje |
  * | dohoda jiného druhu jen pro něj nebo zakázku | v `agreements`; dohoda firmy ani o samostatnosti tam není; ukončená zmizí |
  * | dohoda role a skupiny o samostatnosti přebitá dohodou člověka | v `agreements` není, úroveň je jen v `autonomy` |
  * | zákazník „mluvím jen já“ s vlastní dohodou o samostatnosti | `autonomy` prázdné, v `agreements` nic o samostatnosti |
- * | velikost | nejhorší stav (všechny čtyři oblasti jen pro člověka s dlouhým jménem) do 500 znaků JSON |
+ * | velikost | nejhorší stav (povolení ve všech oblastech jen pro člověka s dlouhým jménem) do 745 znaků JSON |
  */
 
 uses(CleanDatabase::class);
@@ -69,26 +70,14 @@ it('člověk s dohodou jen pro něj: `autonomy` ukazuje jeho úroveň s `only_fo
     $mine = customerRead($scene, "people/{$scene->customerId}");
 
     expect($mine['autonomy'])->toBe([
-        ['area' => 'appointments', 'level' => 'alone', 'allows' => true, 'only_for' => $label],
-        ['area' => 'money', 'level' => 'ask', 'allows' => false],
-        ['area' => 'invoice_facts', 'level' => 'ask', 'allows' => false],
-        ['area' => 'messages', 'level' => 'ask', 'allows' => false, 'only_for' => $label],
-        ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
-        ['area' => 'quote_follow_ups', 'level' => 'ask', 'allows' => false],
-        ['area' => 'papers', 'level' => 'ask', 'allows' => false],
+        ['area' => 'appointments', 'level' => 'alone', 'only_for' => $label],
     ])->and($mine)->not->toHaveKey('agreements')->not->toHaveKey('agreements_beyond_company')
         ->and(customerRead($scene, "people/{$other->customerId}")['autonomy'])->toBe([
-            ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
-            ['area' => 'money', 'level' => 'ask', 'allows' => false],
-            ['area' => 'invoice_facts', 'level' => 'ask', 'allows' => false],
-            ['area' => 'messages', 'level' => 'ask', 'allows' => false],
-            ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
-            ['area' => 'quote_follow_ups', 'level' => 'ask', 'allows' => false],
-            ['area' => 'papers', 'level' => 'ask', 'allows' => false],
+            ['area' => 'appointments', 'level' => 'do_and_tell'],
         ]);
 });
 
-it('nejhorší stav: všech šest oblastí jen pro člověka s dlouhým jménem, `only_for` bez kontaktu, do 745 znaků', function () {
+it('nejhorší stav: všech sedm oblastí jen pro člověka s dlouhým jménem, `only_for` bez kontaktu, do 745 znaků', function () {
     $scene = Appointments::scene();
     $name = 'Ing. Mgr. Marie Josefa Nováková-Procházková';
     CompanyActions::run($scene->company, new RunStatement('update persons set display_name = ? where id = ?', [$name, $scene->customerId]));
@@ -99,7 +88,7 @@ it('nejhorší stav: všech šest oblastí jen pro člověka s dlouhým jménem,
     $autonomy = customerRead($scene, "people/{$scene->customerId}")['autonomy'];
 
     expect(array_unique(array_column($autonomy, 'only_for')))->toBe([$name])
-        ->and($autonomy)->toHaveCount(6)
+        ->and($autonomy)->toHaveCount(7)
         ->and(mb_strlen(json_encode($autonomy, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)))->toBeLessThanOrEqual(745);
 });
 
@@ -151,7 +140,7 @@ it('brána rozhodne o každém úkonu s oblastí stejnou úroveň, jakou ukazuje
         $levels = array_column(customerRead($scene, $address)['autonomy'], 'level', 'area');
         foreach ($types as $type) {
             $gate = app(AutonomyRules::class)->agreedLevel($actor, $type, $who->customerId) ?? AutonomyKind::WITHOUT_AGREEMENT;
-            $checked[] = [$address, $type, $levels[app(ActionAreas::class)->of($type)?->name()] ?? null, $gate];
+            $checked[] = [$address, $type, $levels[app(ActionAreas::class)->of($type)?->name()] ?? AutonomyKind::WITHOUT_AGREEMENT, $gate];
         }
     }
 

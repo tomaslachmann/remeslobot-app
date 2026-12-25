@@ -116,8 +116,8 @@ final readonly class Dossier
             'what_you_did' => $this->steps($turn->subjectType, $focus, $since, $timezone),
             'what_you_decided' => $this->decided($turn->subjectType, $focus['subject_ids'], $since, $timezone),
             'memory' => $this->briefs->of($company->id, $this->recollections->about($mode->memoryAudience($turn), $now, $focus['memory'])),
-            // Samostatnost z dohod (#1446): oblasti s dohodou a úroveň; oblast, která chybí, je „zeptej se“.
-            'autonomy' => $this->autonomy->overview($focus['rule_target']),
+            // Co smí sama a co má zakázané (#1446, #56), stejně jako v tahu řemeslníka.
+            ...$this->autonomy->forModel($focus['rule_target']),
             'time' => $this->clock->of($focus['room_id'], $now),
         ];
         $agreements = $this->agreements->of($focus['rule_target'], $now, $timezone);

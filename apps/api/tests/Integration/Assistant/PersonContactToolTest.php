@@ -326,13 +326,14 @@ it('nese, co je s Bárou u člověka domluvené: totéž `autonomy` a `agreement
     $scene = Appointments::scene();
     $jana = People::create($scene->company, 'Jana Nováková', '+420777555444');
     Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'appointments']);
-    Rules::agree($scene->company, 'autonomy', 'person', $jana, Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']);
+    Rules::agree($scene->company, 'autonomy', 'person', $jana, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
     Rules::agree($scene->company, 'never_initiate', 'person', $jana, Rules::COMPOSED, ['forbids' => true]);
 
     $body = json_decode(explode("\n\n", contactCall($scene, ['name' => 'Nováková'])['text'])[0], true, flags: JSON_THROW_ON_ERROR)['body'];
     $record = CompanyContext::run($scene->company->id, fn () => app(RecordKinds::class)->readForModel("people/{$jana}", $scene->assistantFor()));
 
     expect($body['autonomy'])->toBe($record['autonomy'])
+        ->and($body['never_initiate'])->toBe($record['never_initiate'])
         ->and($body['agreements'])->toBe($record['agreements'])
         ->and(array_column($body['autonomy'], 'only_for', 'area'))->toBe(['messages' => 'Jana Nováková']);
 });

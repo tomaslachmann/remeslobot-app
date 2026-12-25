@@ -16,6 +16,7 @@ use App\Domain\Rules\AreaGrants;
 use App\Domain\Rules\Internal\RuleLocks;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
+use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleInEffect;
 use App\Domain\Rules\RuleOrigin;
 use App\Domain\Rules\RulesInEffect;
@@ -26,8 +27,8 @@ use App\Domain\Rules\Scopes\ScopeTypes;
 use App\Support\Tenancy\CompanyContext;
 
 /**
- * Povolení oblastí z dohod o samostatnosti ({@see AutonomyKind}, #1446): brána ({@see AreaPermissions}), složka
- * myšlení i Šuplík čtou totéž. Úroveň pro oblast dá nejkonkrétnější dohoda, která se na oblast vztahuje
+ * Povolení oblastí z dohod o samostatnosti ({@see AutonomyKind}, #1446): brána ({@see AreaPermissions}), model
+ * ({@see self::forModel()}) i Šuplík čtou totéž. Úroveň pro oblast dá nejkonkrétnější dohoda, která se na oblast vztahuje
  * ({@see self::deciding()}); bez dohody se parťák zeptá.
  *
  * Brána: oblast typu akce je z registru ({@see ActionAreas}), typ bez oblasti povolení nedostane (rozhodne o něm třída
@@ -41,7 +42,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class AutonomyRules implements AreaGrants, AreaPermissions
 {
-    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes) {}
+    public function __construct(private RulesInEffect $rules, private ActionAreas $types, private MessageAreas $areas, private ScopeTypes $scopes, private NeverInitiateRules $bans) {}
 
     public function granted(Actor $actor, string $type, ?string $personId): bool
     {
@@ -79,32 +80,27 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
     }
 
     /**
-     * Všechny oblasti v pořadí registru s úrovní pro cíl `$target` a s tím, jestli dnes něco povolí (`allows`: úroveň
-     * jednat sama v oblasti, kterou deklaruje aspoň jeden typ úkonu); oblast bez dohody má úroveň „zeptá se“. Je-li úroveň
-     * z dohody, která neplatí pro celou firmu, nese `only_for`, pro koho jen platí (jméno zákazníka, role, skupina): u
-     * člověka se tak pozná, co je domluvené jen u něj (živá zkouška 20. 12. 2026, #1618). Pro zákazníka „mluvím jen já“
-     * nebo mimo firmu nic, jako u brány. Ve firmě z `CompanyContext::run()` volajícího.
+     * Co model ví o své samostatnosti pro cíl `$target`, na jednom místě pro tah řemeslníka, složku myšlení i čtení člověka
+     * a zakázky (#56). `autonomy` jsou jen oblasti, kde smí jednat sama, s úrovní (`do_and_tell`, `alone`); je-li z dohody,
+     * která neplatí pro celou firmu, nese `only_for`, pro koho jen platí (živá zkouška 20. 12. 2026, #1618).
+     * `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí. „Zeptej se“ tu není: úkon bez povolení dá
+     * ke schválení brána a řekne to výsledek nástroje. Tah zákazníka přehled nemá (#586). Celé znění dohod čte Bára
+     * druhem záznamů `agreements`. Ve firmě z `CompanyContext::run()` volajícího.
      *
-     * @return list<array{area: string, level: string, allows: bool, only_for?: string}>
+     * @return array{autonomy: list<array{area: string, level: string, only_for?: string}>, never_initiate?: list<string>}
      */
-    public function overview(RuleTarget $target): array
+    public function forModel(RuleTarget $target): array
     {
-        return self::unversioned($this->overviewWithVersions($target));
-    }
+        $allowed = [];
+        foreach ($this->overviewWithVersions($target) as $item) {
+            if ($item['allows']) {
+                unset($item['allows'], $item['version_id']);
+                $allowed[] = $item;
+            }
+        }
+        $forbidden = $this->bans->areas($target);
 
-    /**
-     * Přehled z {@see overviewWithVersions()} bez ID verzí, v tvaru {@see overview()}.
-     *
-     * @param  list<array{area: string, level: string, allows: bool, version_id: ?string, only_for?: string}>  $items
-     * @return list<array{area: string, level: string, allows: bool, only_for?: string}>
-     */
-    private static function unversioned(array $items): array
-    {
-        return array_map(function (array $item): array {
-            unset($item['version_id']);
-
-            return $item;
-        }, $items);
+        return ['autonomy' => $allowed, ...($forbidden === [] ? [] : ['never_initiate' => $forbidden])];
     }
 
     /**
@@ -119,10 +115,12 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
     }
 
     /**
-     * Totéž co {@see overview()}, ke každé oblasti i ID verze dohody, ze které úroveň je: přihrádka Dohody podle toho
-     * pozná, které dohody přehled skutečně ukazuje, a v pravidlech je neopakuje. Oblast bez dohody je v přehledu
-     * také, s úrovní „zeptá se“ a bez ID (rozhodl zakladatel 9. 12. 2026). Dohoda, kterou přehled nepoužil
-     * (třeba oblast, kterou server nezná), mezi ID není.
+     * Všechny oblasti v pořadí registru s úrovní pro cíl `$target`, s tím, jestli dnes něco povolí (`allows`: úroveň jednat
+     * sama v oblasti, kterou deklaruje aspoň jeden typ úkonu), a s ID verze dohody, ze které úroveň je: přihrádka Dohody
+     * podle toho pozná, které dohody přehled skutečně ukazuje, a v pravidlech je neopakuje. Oblast bez dohody je v přehledu
+     * také, s úrovní „zeptá se“ a bez ID (rozhodl zakladatel 9. 12. 2026). Dohoda, kterou přehled nepoužil (třeba oblast,
+     * kterou server nezná), mezi ID není. Pro zákazníka „mluvím jen já“ nebo mimo firmu nic, jako u brány. Ve firmě
+     * z `CompanyContext::run()` volajícího.
      *
      * @return list<array{area: string, level: string, allows: bool, version_id: ?string, only_for?: string}>
      */

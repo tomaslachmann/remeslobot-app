@@ -96,8 +96,8 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
      * (`known_so_far`, stejně jako porada ve složce firmy, #1499) i co o řemeslníkovi ještě nemá ({@see KnownAboutMember}, #1647):
      * na chybějící údaj se doptá sama, když ho potřebuje.
      *
-     * Vedle toho `autonomy`: co smí sama podle dohod celé firmy, po oblastech ({@see AutonomyRules::overview()}, táž
-     * definice jako brána, přihrádka Dohody a složka myšlení, #1618). Podle toho jedná, takže to má jako fakt v každém tahu;
+     * Vedle toho `autonomy`: co smí sama podle dohod celé firmy, a zákazy ({@see AutonomyRules::forModel()}, totéž co složka
+     * myšlení, #1618, #56). Podle toho jedná, takže to má jako fakt v každém tahu;
      * bez něj tah o dohodách nesl jen `free_agreements: 0` a `template_agreements: false` a Haiku řekl, že žádnou dohodu
      * nemá (živá zkouška 20. 12. 2026). Přehled pro konkrétního zákazníka nese čtení člověka a zakázky ze stejné funkce.
      */
@@ -105,7 +105,7 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
     {
         $known = json_encode([
             'known_so_far' => [...$this->knownSoFar->of(Company::current()), ...$this->knownAboutMember->of(ConversationOwner::membership($turn))],
-            'autonomy' => $this->autonomy->overview(new RuleTarget),
+            ...$this->autonomy->forModel(new RuleTarget),
             'access' => $this->access->overview(ConversationOwner::of($turn), CarbonImmutable::now()),
         ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
 

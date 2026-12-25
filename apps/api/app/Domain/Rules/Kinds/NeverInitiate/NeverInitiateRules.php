@@ -40,4 +40,16 @@ final readonly class NeverInitiateRules
 
         return null;
     }
+
+    /**
+     * Oblasti, ve kterých dohoda parťákovi zakazuje zahajovat zprávy pro `$target`, v pořadí registru.
+     *
+     * @return list<string>
+     */
+    public function areas(RuleTarget $target): array
+    {
+        $layers = $this->rules->layered(NeverInitiateKind::NAME, $target);
+
+        return array_values(array_filter($this->areas->names(), fn (string $area): bool => (AreaAgreements::onTopics($layers, $this->areas->covering($area))->params['forbids'] ?? null) === true));
+    }
 }

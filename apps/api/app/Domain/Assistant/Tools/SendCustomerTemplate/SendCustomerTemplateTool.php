@@ -66,7 +66,7 @@ use Carbon\CarbonImmutable;
  * uprostřed, má nástroje dál stejné ({@see ConditionalOffer}), proto zprávu i kartu odmítne až provedení.
  *
  * TODO(#746): popis nástroje a instrukce Hlídače (i věta o šablonách, které něco potvrzují, #227) jsou nový text
- * pro model, eval případ chybí; mezi nimi „po kartě se šablonou se na totéž už neptá `ask_for_decision`“ (review #1314 L3).
+ * pro model, eval případ chybí.
  *
  * @phpstan-import-type Focus from DossierSubject
  */
@@ -91,7 +91,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
 
     private const string DESCRIPTION = 'Pošle zákazníkovi hotovou zprávu ze šablony. '
         .'Vyber šablonu a k tvrzením dej ID záznamu (třeba ID termínu ze složky). Zákazníkovi tak pošleš nejvýš jednu zprávu (i dohromady s write_customer) a tím zamyšlení končí. '
-        .'Šablona, která zákazníkovi něco potvrzuje nebo slibuje, odejde bez ptaní jen v oblasti, kterou ti řemeslník povolil; jinak z ní vznikne karta pro řemeslníka s textem zprávy. Tou se ho už ptáš, na totéž se ho znovu neptej (ani ask_for_decision). '
+        .'Jestli odešla, nebo čeká na ano řemeslníka, ti řekne výsledek. '
         .'Když nesedí žádná šablona a zpráva zákazníkovi nic nového neslibuje, napiš ji přes write_customer; jinak se zeptej řemeslníka (ask_for_decision). Šablony: ';
 
     public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private CustomerOutbox $outbox, private TemplateGuards $guards, private TemplateNotice $notice, private TemplateDraft $drafts) {}

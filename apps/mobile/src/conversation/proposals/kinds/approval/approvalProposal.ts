@@ -9,6 +9,7 @@ import { appointmentFace } from './appointment/appointmentFace';
 import { commandFacesOf } from './commandFace';
 import { documentFace } from './document/documentFace';
 import { invoiceFace } from './invoice/invoiceFace';
+import { movesFace } from './moves/movesFace';
 
 const texts = proposalTexts.approval;
 
@@ -26,6 +27,7 @@ const commandFaces = commandFacesOf([
   ['resend_message', ({ reason }) => ({ sentence: reason === undefined ? texts.resend : texts.resendAnyway })],
   ['issue_invoice', (input, _person, assistant) => invoiceFace(input, assistant)],
   ['chain', appointmentFace],
+  ['move_appointments', movesFace],
   ['send_quote', (input) => documentFace(input, proposalTexts.quote, editableOf(input))],
   ['resend_document', (input) => documentFace(input, proposalTexts.resendDocument)],
 ]);
@@ -62,13 +64,14 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
  * Když příkaz odpovídá na zprávu zákazníka, nese výpis `customer_message` a karta ji ukáže nad návrhem,
  * ať je vidět, na co Bára odpovídá; bez ní (zpráva na pokyn řemeslníka, smazaná zpráva) karta nic nepostrádá.
  * Karta termínu od řemeslníka (nabídka, přesun, zrušení: řetěz `chain`) ukáže komu, čas a znění zprávy (#1600).
+ * Přesun víc termínů (`move_appointments`, #1611) je ukáže jako seznam s vlastní větou; výčet ze serveru by ho nad kartou opakoval.
  * Zpráva zákazníkovi ukáže kanál a adresu, kam by teď odešla (`recipient`, #788; při schválení se spočítá znovu); tam, kam nepůjde, server nic nepošle a řádek chybí.
  * Karta s textem, který po schválení zákazníkovi pošle řemeslník svým jménem (`customer_reply` s `initiated_by = tradesman`, i „napiš mu…“), to řekne (`toCustomer`, #1038); odpověď Báry a zpráva zahájená Bárou ne.
  */
 export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, assistant) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
   const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal), assistant) ?? {};
-  const sentence = text ?? ownSentence;
+  const sentence = ownSentence ?? text;
   if (sentence === undefined) return null;
   const channel = proposal.recipient === undefined ? undefined : channelNamed(proposal.recipient.channel);
   const { approval, replies } = choicesFrom(

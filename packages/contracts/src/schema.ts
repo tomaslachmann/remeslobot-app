@@ -3824,6 +3824,7 @@ export interface components {
                 options?: string[];
                 /** @enum {string} */
                 topic_kind?: "discount" | "complaint" | "work_date" | "payment" | "other";
+                requested_discount_bp?: number | null;
             } | {
                 /** @enum {string} */
                 kind: "customer_note";

@@ -13539,6 +13539,14 @@
                                                     "payment",
                                                     "other"
                                                 ]
+                                            },
+                                            "requested_discount_bp": {
+                                                "type": [
+                                                    "integer",
+                                                    "null"
+                                                ],
+                                                "minimum": 1,
+                                                "maximum": 10000
                                             }
                                         },
                                         "required": [

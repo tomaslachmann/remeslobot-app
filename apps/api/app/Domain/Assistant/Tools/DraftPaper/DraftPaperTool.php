@@ -44,7 +44,7 @@ use LogicException;
  * `get_record` (`papers/…`), a nese kartu {@see PaperCard}, pod kterou řemeslník otevře PDF.
  * Schéma není strict: strict nástroje režimu hlídá {@see SchemaBudget}, vstup ověří akce ({@see PaperContent::checked()}).
  * Výsledek je text dokumentu, který napsala Bára sama ({@see OwnWording}, #1717): částku v odpovědi nedokládá, ani v dalších tazích.
- * Kdyby v mobilu šel dokument upravit, verzi musí poslat Bára. TODO(#2288): odeslání.
+ * Kdyby v mobilu šel dokument upravit, verzi musí poslat Bára. Zákazníkovi ho pošle `write_customer` (#2288).
  */
 final readonly class DraftPaperTool implements OwnWording
 {
@@ -97,7 +97,7 @@ final readonly class DraftPaperTool implements OwnWording
         .'Piš jen to, co řekl řemeslník nebo co je v záznamech; když údaj chybí (délka záruky, cena, datum), zeptej se ho a nic si nedomýšlej. '
         .'Hlavičku firmy, údaje zákazníka ani místo na podpis do bloků nepiš. '
         .'PDF dokumentu vzniká samo a řemeslník si ho otevře tady v rozhovoru. '.PaperFileOrder::ASK
-        .'Poslat dokument zákazníkovi ani z něj udělat Excel zatím nejde; když to řemeslník chce, řekni mu to na rovinu. Po každém úspěšném draft_paper má řemeslník dokument před sebou tady v rozhovoru; hotový mu ukážeš voláním jen s paper_id.';
+        .'Zákazníkovi dokument pošleš přes write_customer s paper_id, když to řemeslník chce. Udělat z něj Excel zatím nejde; když ho chce, řekni mu to na rovinu. Po každém úspěšném draft_paper má řemeslník dokument před sebou tady v rozhovoru; hotový mu ukážeš voláním jen s paper_id.';
 
     public function __construct(private Actions $actions, private PaperBlockTypes $types, private RecordKinds $records, private PaperCard $cards, private PaperFileOrder $files) {}
 

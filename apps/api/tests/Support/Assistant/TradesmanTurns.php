@@ -12,6 +12,7 @@ use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageChec
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
+use App\Domain\Assistant\Tools\CollidingMoves\SpokenAbout\SpokenAbout;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\ConversationEntry;
@@ -42,6 +43,8 @@ final class TradesmanTurns
         app()->forgetInstance(TurnModes::class);
         // Kontrola odpovědi řemeslníkovi běží i v tahu s pamětí nástrojů (#1717): kdo ji neskriptuje, dostane „prošla“.
         app(FakeModel::class)->answering(ConversationAnswerCheck::NAME, ReplyTurns::checkPasses());
+        // Stejně volání stranou nad jeho slovy u přesunů termínů (#1611): kdo ho neskriptuje, dostane „o nikom nic neřekl“.
+        app(FakeModel::class)->answering(SpokenAbout::PURPOSE, ReplyTurns::spokenAbout());
     }
 
     /** Kontrolu odpovědi řemeslníkovi test skriptuje sám: výchozí „prošla“ se vypne. */

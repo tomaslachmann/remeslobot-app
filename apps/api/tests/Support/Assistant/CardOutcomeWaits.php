@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Assistant;
 
+use App\Domain\Actions\InvocationTrail;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventLogWait;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\EventWait;
 use App\Domain\Assistant\Tools\TurnTools;
@@ -85,7 +86,19 @@ final class CardOutcomeWaits
     /** @internal zástupce čekání z {@see self::install()} */
     public static function waitFor(float $seconds): bool
     {
-        return self::$wait === null ? false : (self::$wait)($seconds);
+        if (self::$wait === null) {
+            return false;
+        }
+        // V provozu kartu provádí jiný proces. Tady ji provádí proces tahu, takže co během čekání provedl, se ze stopy
+        // příkazů zase odebere: volání nástroje to za vlastní akce nemá (#2373).
+        $trail = app(InvocationTrail::class);
+        $mark = $trail->mark();
+
+        try {
+            return (self::$wait)($seconds);
+        } finally {
+            (fn () => array_splice($this->ids, max(0, $mark - $this->dropped)))->call($trail);
+        }
     }
 
     /** @param  Closure(float): bool  $wait */

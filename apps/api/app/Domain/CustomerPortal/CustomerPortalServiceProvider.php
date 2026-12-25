@@ -17,6 +17,7 @@ use App\Domain\CustomerPortal\Openings\Documents\DocumentOpening;
 use App\Domain\CustomerPortal\Openings\PortalOpenings;
 use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpened;
 use App\Domain\CustomerPortal\Openings\Quotes\QuoteOpening;
+use App\Domain\CustomerPortal\Papers\PortalPapers;
 use App\Domain\CustomerPortal\Pdf\PortalPdf;
 use App\Domain\CustomerPortal\PersonErasure\PortalLinksErasureStep;
 use App\Domain\CustomerPortal\PersonMerge\PortalLinksMergeStep;
@@ -41,7 +42,7 @@ use Illuminate\Support\ServiceProvider;
 /**
  * Modul portálu (CONTEXT: Portál): odkazy do portálu, jejich události, krok sloučení lidí, kroky
  * ze stránky portálu, druhy předmětů, jejichž otevření se zapisuje („otevřel“, #278), druhy záznamů s PDF ke stažení
- * (doklad #278, předávací protokol #1579, nabídka #2009) a odkaz do portálu ve zprávě (#277).
+ * (doklad #278, předávací protokol #1579, nabídka #2009, dokument #2288) a odkaz do portálu ve zprávě (#277).
  */
 final class CustomerPortalServiceProvider extends ServiceProvider
 {
@@ -63,7 +64,7 @@ final class CustomerPortalServiceProvider extends ServiceProvider
         PortalSteps::bind($this->app, self::STEPS);
         $this->app->tag([DocumentOpening::class, QuoteOpening::class], self::OPENINGS);
         PortalOpenings::bind($this->app, self::OPENINGS);
-        $this->app->tag([PortalDocuments::class, PortalHandovers::class, PortalQuotePdfs::class], self::PDFS);
+        $this->app->tag([PortalDocuments::class, PortalHandovers::class, PortalQuotePdfs::class, PortalPapers::class], self::PDFS);
         $this->app->tag([SharedDocument::class, SharedQuote::class, SharedHandover::class], self::SHARED_RECORDS);
         // „Otevřel“ v příběhu dokladu (#1511): první otevření stránky dokladu v portálu.
         $this->app->bind(DocumentsServiceProvider::STORY_SOURCES.'.opened', fn (Application $app) => new DocumentEventSource($app->make(EventLog::class), 'opened', DocumentOpened::class));

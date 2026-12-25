@@ -1,7 +1,9 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -41,7 +43,7 @@ use Tests\TestCase;
  * | doplňující otázka, stav se starou částkou před nástrojem | stav se nezapíše |
  * | věta bez čísla u prvního hledání (bez historie) | jako dnes: bez kontroly |
  * | doplňující otázka bez čísla | kontrola běží (jedno volání navíc) a věta odejde |
- * | uložený krok tahu, jehož rozhovor nejde obnovit | kontrola běží (raději navíc než bez ní) |
+ * | uložený krok tahu bez anotací, bez údaje o částech popisu, nebo s rozhovorem, který nejde obnovit | kontrola běží (raději navíc než bez ní) |
  */
 
 uses(CleanDatabase::class);
@@ -183,7 +185,7 @@ it('doplňující otázka bez čísla: kontrola běží jedním voláním navíc
         ->and(DrawerSearches::of($scene, $id)->answer['sentence'])->toBe('Adam Novák je tvůj zákazník.');
 });
 
-it('uložený krok, jehož rozhovor nejde obnovit, kontrolu spustí i u prvního hledání bez míry a součtu', function () {
+it('uložený krok bez anotací, bez údaje o částech popisu nebo s rozhovorem, který nejde obnovit, kontrolu spustí i u prvního hledání bez míry a součtu', function () {
     ['scene' => $scene] = DrawerTotals::scene();
     TimeTravel::to($this, '2026-11-09 10:00');
     $id = DrawerSearches::ask($scene, 'Kdo je Adam?');
@@ -192,12 +194,21 @@ it('uložený krok, jehož rozhovor nejde obnovit, kontrolu spustí i u prvního
     $turnId = (string) DrawerSearches::of($scene, $id)->turn_id;
     $turn = new AssistantTurn($turnId, $scene->company->id, AssistantMode::DrawerSearch, DrawerSearchTurnSubject::NAME, $scene->workerId, null, $id, 'test-1', CarbonImmutable::now());
     $draft = new Draft('Adam je zákazník.', 'Adam je zákazník.', basis: ['records' => [], 'measured' => false, 'totals' => [], 'actor' => Actor::assistantFor($scene->company->id, $scene->workerId)]);
-    $before = app(SearchAnswerChannel::class)->checks($turn, $draft);
+    $before = app(SearchAnswerChannel::class)->checks(app(TurnRestore::class)->turn($turn), $draft);
+    // Tah z doby před anotacemi nebo před údajem o částech popisu: jestli historii dostal, se neví.
+    $callId = app(TurnRestore::class)->turn($turn)->steps()->lastReply()?->model_call_id;
+    $unknown = [];
+    foreach ([null, (object) ['tool_memory' => []]] as $annotations) {
+        $legacy = new Prompt('Původní hledání.', [Message::user('{}')], Prompt::PURPOSE_TURN, annotations: $annotations);
+        DB::connection(Connections::OWNER)->table('model_calls')->where('id', $callId)->update(['request' => Codec::toCanonical($legacy)]);
+        $unknown[] = app(SearchAnswerChannel::class)->checks(app(TurnRestore::class)->turn($turn), $draft);
+    }
     // Krok míří na záznam volání, který není: obnovit nejde, stejně jako u záznamu, který kodek nepřečte.
     DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('turn_id', $turnId)->where('kind', 'model_reply')->update(['model_call_id' => (string) Str::uuid7()]);
 
     expect($before)->toBeFalse()
-        ->and(app(TurnRestore::class)->prompt($turn))->toBeNull()
-        ->and(app(SearchAnswerChannel::class)->checks($turn, $draft))->toBeTrue()
+        ->and($unknown)->toBe([true, true])
+        ->and(app(TurnRestore::class)->turn($turn)->prompt())->toBeNull()
+        ->and(app(SearchAnswerChannel::class)->checks(app(TurnRestore::class)->turn($turn), $draft))->toBeTrue()
         ->and(app(SearchAnswerChannel::class)->checkKind())->toBe(SearchAnswerCheck::NAME);
 });

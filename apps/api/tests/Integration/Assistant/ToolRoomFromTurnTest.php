@@ -209,12 +209,12 @@ const TOOL_ARGUMENTS = [
     'read_price_list' => ['file_id', 'price_basis', 'vat_code'],
     // Jen režim řemeslníka (#504): fotka je soubor firmy tahu (RLS), ne místnost ani zákazník; zakázku ověří kód ve firmě tahu.
     'read_receipt' => ['cost_id', 'file_id', 'job_id', 'mode'],
-    'record_absence' => ['first_day', 'return_date'],
+    'record_absence' => ['appointments_decided', 'first_day', 'return_date'],
     // Jen režim řemeslníka (#1599): zakázku ověří kód ve firmě tahu, zákazníka určí zakázka; místnost neurčuje.
     'record_agreed_appointment' => ['appointment_id', 'job_id', 'kind', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said'],
     // Jen režim řemeslníka (#1913): termín ověří kód ve firmě tahu, zákazníka určí termín; místnost neurčuje.
     'record_agreed_reschedule' => ['appointment_id', 'parts', 'parts.date', 'parts.from_time', 'parts.to_time', 'said'],
-    'record_busy_time' => ['all_day', 'date', 'from_time', 'to_time'],
+    'record_busy_time' => ['all_day', 'appointments_decided', 'date', 'from_time', 'to_time'],
     'record_cost' => ['currency', 'description', 'job_id', 'overhead', 'purchased_on', 'total'],
     // Jen režim řemeslníka (#52): zakázku ověří kód ve firmě tahu, doklad hledá jen mezi doklady té zakázky, bez ní mezi
     // doklady zákazníka z `person_id` (#1904); osoba je zákazník dokladů.
@@ -293,7 +293,8 @@ const TOOL_ARGUMENTS = [
     // Jen Hlídač (#1281): vlastní text bez tvrzení; místnost a zákazník jsou ze složky subjektu tahu. Oblast (#260) jen
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka. Odkaz na
     // dohodu (#1219) jako u šablony.
-    'write_customer' => ['agreement_id', 'channel', 'name', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'topic'],
+    // `paper_id` (#2288) ověří kód ve firmě tahu a dokument musí patřit příjemci, kterého určilo volání; příjemce sám neurčuje.
+    'write_customer' => ['agreement_id', 'channel', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'topic'],
 ];
 
 /**

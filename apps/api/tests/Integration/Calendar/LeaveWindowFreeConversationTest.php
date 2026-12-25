@@ -180,7 +180,7 @@ it('volno zapsané až za běhu tahu nese vstup dobraný po něm; seznam za hist
             Turns::drainEvents();
             Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'A co ten čtvrtek?']);
 
-            return Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30']);
+            return Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30']);
         },
         Reply::withText('Ve čtvrtek máš obsazeno.'),
     ]);
@@ -231,7 +231,7 @@ it('opakovaný požadavek ani odmítnuté okno další záznam nezaloží', func
 
 it('volno zapsané Bárou z věty úkon v aplikaci není', function () {
     TradesmanTurns::ask($this->scene, 'V pátek mám doktora od devíti do půl jedenácté.', [
-        Reply::withToolCall(RecordBusyTimeTool::NAME, ['date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30']),
+        Reply::withToolCall(RecordBusyTimeTool::NAME, ['appointments_decided' => false, 'date' => '2026-11-13', 'all_day' => false, 'from_time' => '09:00', 'to_time' => '10:30']),
         Reply::withText('Zapsala jsem to.'),
     ]);
     Turns::drainEvents();

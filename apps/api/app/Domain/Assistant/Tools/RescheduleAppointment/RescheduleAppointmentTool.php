@@ -14,6 +14,7 @@ use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
+use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
@@ -62,7 +63,7 @@ use App\Support\Time\TimeRange;
  *
  * Věta nad kartou říká jen komu a kdy; znění zprávy a původní i nový čas ukáže karta (#1600, #1978).
  */
-final readonly class RescheduleAppointmentTool implements OwnAttemptLimit
+final readonly class RescheduleAppointmentTool implements ChangesAppointments, OwnAttemptLimit
 {
     public const string NAME = 'reschedule_appointment';
 

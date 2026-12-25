@@ -30,6 +30,12 @@ final readonly class ToolRun
         public AssistantTurn $turn,
         public string $idempotencyKey,
         private Actor $actor,
+        /**
+         * Jména nástrojů, které model zavolal v téže odpovědi za tímhle voláním a teprve proběhnou.
+         *
+         * @var list<string>
+         */
+        public array $laterTools = [],
     ) {}
 
     /**

@@ -43,8 +43,8 @@ use WeakMap;
  * TODO(#596): člen bez role vlastníka zatím hledá a čte zakázky jako vlastník; omezení na
  * přiřazené zakázky přijde s rolemi.
  *
- * TODO(#297): hledání podle jména zákazníka i jméno v řádku míjejí `excluded()` druhu lidí; až
- * lidé začnou někoho vyřazovat (omezení zpracování), musí to platit i tady.
+ * TODO(#596): hledání podle jména zákazníka i jméno v řádku míjejí `excluded()` druhu lidí; až
+ * lidé začnou někoho vyřazovat (role z #596), musí to platit i tady.
  *
  * @implements RecordKind<Job>
  */
@@ -154,8 +154,8 @@ final readonly class JobsRecordKind implements NothingToExclude, RecordKind
             'close_note' => $job->close_note,
             'job_site_address' => $job->job_site_address,
             'created_at' => $job->created_at === null ? null : IsoTimeRange::instantIn($job->created_at, $timezone),
-            // TODO(#297): člověk, kontakty a návštěvy vložené do čtení zakázky míjejí `excluded()`
-            // svých druhů; až některý začne něco vyřazovat (omezení zpracování, role z #596),
+            // TODO(#596): člověk, kontakty a návštěvy vložené do čtení zakázky míjejí `excluded()`
+            // svých druhů; až některý začne něco vyřazovat (role z #596),
             // musí to platit i tady.
             'customer' => $this->customer($job),
             ...$this->glance($job, $timezone),

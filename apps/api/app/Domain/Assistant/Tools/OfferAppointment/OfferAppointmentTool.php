@@ -15,6 +15,7 @@ use App\Domain\Assistant\Outgoing\Dictated\FilledTime;
 use App\Domain\Assistant\Outgoing\Dictated\TimeOrigin;
 use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
+use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationCheck;
@@ -61,7 +62,7 @@ use App\Support\Time\TimeRange;
  *
  * Věta nad kartou říká jen komu a kdy; znění zprávy ukáže karta (#1600, #1978).
  */
-final readonly class OfferAppointmentTool implements OwnAttemptLimit
+final readonly class OfferAppointmentTool implements ChangesAppointments, OwnAttemptLimit
 {
     public const string NAME = 'offer_appointment';
 

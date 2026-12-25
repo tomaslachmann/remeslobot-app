@@ -13,6 +13,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
 use App\Domain\Assistant\Fallbacks\TurnFallback;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\DrawerSearch\Status\DrawerSearchStatusStream;
 use App\Domain\Assistant\Modes\NoModeContext;
 use App\Domain\Assistant\Modes\NoToolCallAdvice;
@@ -225,9 +226,10 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
         if ($unfinished !== null) {
             return $unfinished;
         }
-        $unchecked = $this->status->unchecked($turn);
+        $restored = app(TurnRestore::class)->turn($turn);
+        $unchecked = $this->status->unchecked($restored);
         $text = $end->reply->toolCalls() === [] ? trim($end->reply->text()) : '';
-        if ($text !== '' && ! $unchecked && $this->status->followsUp($turn)) {
+        if ($text !== '' && ! $unchecked && $this->status->followsUp($restored)) {
             return TurnFinish::retry(self::ANSWER_BY_TOOL);
         }
         $sentence = $unchecked ? '' : $text;

@@ -6,12 +6,14 @@ use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedWordsClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -47,6 +49,7 @@ final readonly class CheckedText
         [$script, $claims] = $this->replyClaims->inRoom($call, $turn, $scope->roomId, $scope->channel);
         $phrases = [];
         $supports = [];
+        $markers = [];
         $facts = [...$this->facts->of($turn), ...$scope->facts];
         $delivered = array_column($facts, 'kind');
         $input = $call->input['text'] ?? null;
@@ -63,7 +66,10 @@ final readonly class CheckedText
             $phrase = CompanyContext::run($turn->companyId, fn () => $kind->phrase($claim, $script));
             $phrases[] = $phrase;
             $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
+            $marker = $kind instanceof RelayedWordsClaim ? $kind->marker() : null;
+            $markers += $marker === null ? [] : [$marker => true];
         }
+        $facts = self::marked($facts, $markers);
         if ($scope->sends && $this->aboveGate($claims, $run, $scope->roomId)) {
             return new Draft($draft, $draft, aboveGate: true);
         }
@@ -102,6 +108,21 @@ final readonly class CheckedText
         }
 
         return new Malformed("Tvrzení {$number} nemá oporu, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.", "Tvrzení {$number} nemá oporu.");
+    }
+
+    /**
+     * Podklady, kde slova řemeslníka nesou, která tvrzení o nich Bára přiložila ({@see RelayedWordsClaim::marker()}): ví to
+     * kód, a kontrola je proto v `claims` nehledá.
+     *
+     * @param  list<array{kind: string, content: array<string, mixed>}>  $facts
+     * @param  array<string, true>  $markers
+     * @return list<array{kind: string, content: array<string, mixed>}>
+     */
+    private static function marked(array $facts, array $markers): array
+    {
+        return array_map(fn (array $fact): array => $fact['kind'] === ClaimCheck::TRADESMAN_WORDS
+            ? [...$fact, 'content' => [...$fact['content'], ...$markers]]
+            : $fact, $facts);
     }
 
     /**

@@ -46,6 +46,18 @@ abstract readonly class RelayedWordsClaim implements ClaimKind
         return static::class;
     }
 
+    /**
+     * Pole, které kód zapíše k podkladu jeho slov, když Bára tohle tvrzení přiložila (`CheckedText`): co kód ví, kontrola
+     * nehledá a posuzuje jen, jestli to řemeslník řekl (#1819, zakladatel 24. 12. 2026 k omylu kontroly, která přiložené
+     * tvrzení nenašla: „Ano, obě v tomto PR (Doporučeno)“). `null` = tvrzení nic nehlídá a jeho slova to dokládají sama.
+     *
+     * TODO(#1819): `relayed_terms` pole nemá, kontrola ho neposuzuje a třída je volná, takže nehlídá nic; odebrat ho zvlášť.
+     */
+    public function marker(): ?string
+    {
+        return null;
+    }
+
     /** Bez slov řemeslníka v podkladech je to omyl modelu: dostane další pokus a odpoví bez tvrzení. */
     public function endsTurnWithoutSupport(): bool
     {

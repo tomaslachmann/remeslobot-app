@@ -8,7 +8,7 @@ use App\Support\Time\LocalDate;
 
 /**
  * Podklad věty o změnách (#461) složený v transakci firmy: změny, den firmy, ke kterému patří,
- * a prompt pro model, který se volá až mimo transakci.
+ * prompt pro model, který se volá až mimo transakci, a počet výmazů firmy před čtením podkladu.
  */
 final readonly class SentenceDraft
 {
@@ -16,5 +16,6 @@ final readonly class SentenceDraft
         public LocalDate $today,
         public ChangesSince $changes,
         public Prompt $prompt,
+        public int $erasuresBefore,
     ) {}
 }

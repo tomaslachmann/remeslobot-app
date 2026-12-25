@@ -3,6 +3,7 @@
 namespace App\Domain\Exports;
 
 use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
+use App\Domain\Exports\Kinds\AccountantPack\Monthly\MonthlyPackCommand;
 use App\Domain\Exports\Kinds\CompanyData\CompanyDataExport;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackLink;
@@ -29,6 +30,7 @@ use App\Domain\Exports\Parts\PriceList\PriceListPart;
 use App\Domain\Exports\Parts\QuotePdfs\QuotePdfsPart;
 use App\Domain\Exports\Parts\Quotes\QuotesPart;
 use App\Domain\Rooms\RoomsServiceProvider;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -61,5 +63,16 @@ final class ExportsServiceProvider extends ServiceProvider
         $this->app->tag([PackLink::class], RoomsServiceProvider::LINKS);
         $this->app->tag([PackSentTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([PackSentSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
+    }
+
+    public function boot(): void
+    {
+        // Balík pro účetní za uplynulý měsíc (#1625): každou hodinu, protože ráno má každé pásmo jindy.
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(MonthlyPackCommand::class)->hourly()->onOneServer()->withoutOverlapping(10);
+        });
+        if ($this->app->runningInConsole()) {
+            $this->commands([MonthlyPackCommand::class]);
+        }
     }
 }

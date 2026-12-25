@@ -39,6 +39,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -325,6 +326,8 @@ it('„Nezaplatil, připomeň mu to“ při čekající otázce: je to odpověď
         // Neodpověděl na ni: Bára se jen doptá a jeho další věta patří k té otázce.
         Outbound::at('2026-11-24 09:05');
         TradesmanTurns::ask($this->scene, 'Připomeň Novákovi tu fakturu.', [remindReplies($this)[0], Reply::withText('Zaplatil už?')]);
+        // Rada platí jen o slovech svého tahu: do paměti nástrojů se neuloží.
+        expect(ToolMemories::records($this->company))->toBe([]);
     }
     Outbound::at('2026-11-24 09:10');
 
@@ -337,9 +340,7 @@ it('„Nezaplatil, připomeň mu to“ při čekající otázce: je to odpověď
     InvoiceReminders::consume();
     $cards = remindCards($this);
 
-    // Rada platila jen o slovech svého tahu: do paměti nástrojů se neuložila.
-    expect($model->prompts()[0]->system)->not->toContain(RemindInvoiceTool::AFTER_ANSWER)->not->toContain(RemindInvoiceTool::AFTER_OTHER_ANSWER)
-        ->and(array_column(ReplyTurns::results($model), 1))->toBe([...($askedFirst ? [] : [true]), false, ...($onInvoice ? [] : [false])])
+    expect(array_column(ReplyTurns::results($model), 1))->toBe([...($askedFirst ? [] : [true]), false, ...($onInvoice ? [] : [false])])
         ->and(Proposals::load($this->company, $question)->outcome)->toBe(SettlementOutcome::Answered)
         ->and($cards)->toHaveCount(1)
         ->and($cards[0]->status)->toBe(ProposalStatus::Pending)

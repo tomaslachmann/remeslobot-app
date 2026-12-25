@@ -176,8 +176,8 @@ it('karta bez textu nebo s prázdným textem: výsledek beze změny, bez pádu; 
 
     $outcome = CardInResult::waiting($pending, $card);
 
-    expect([$outcome->text, $outcome->isError, $outcome->replaysInputOnly])->toBe([ProposeDecision::PENDING, false, false])
-        ->and(CardInResult::waiting($pending, (new Proposal)->forceFill(['payload' => ['text' => 'Zapsat platbu?']]))->replaysInputOnly)->toBeTrue();
+    expect([$outcome->text, $outcome->isError, $outcome->memory->replaysInputOnly])->toBe([ProposeDecision::PENDING, false, false])
+        ->and(CardInResult::waiting($pending, (new Proposal)->forceFill(['payload' => ['text' => 'Zapsat platbu?']]))->memory->replaysInputOnly)->toBeTrue();
 })->with([
     'žádná karta' => [null],
     'bez textu' => [['command' => ['type' => 'x', 'input' => []]]],

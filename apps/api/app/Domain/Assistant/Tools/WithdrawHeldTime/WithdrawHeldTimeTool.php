@@ -19,6 +19,7 @@ use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HoldAppointment\EndedReachDetails;
+use App\Domain\Assistant\Tools\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -210,6 +211,6 @@ final readonly class WithdrawHeldTimeTool implements ReachDetails
         $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $advice = $original === null ? WithdrawHeldTimeTexts::WITHDRAWN : WithdrawHeldTimeTexts::WITHDRAWN.' '.sprintf(WithdrawHeldTimeTexts::ORIGINAL_STAYS, $original);
 
-        return new ToolOutcome($advice."\n".$facts, false, $result->invocationId, $proposalId, $text, reachedTradesman: self::REACHED);
+        return new ToolOutcome($advice."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text), reachedTradesman: self::REACHED);
     }
 }

@@ -26,6 +26,8 @@ use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
+use App\Domain\Assistant\Tools\Outcome\ReplyDestination;
+use App\Domain\Assistant\Tools\Outcome\ToolHandover;
 use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -62,7 +64,7 @@ use App\Support\Tenancy\CompanyContext;
  * jde (Hlídač zákazníkovi ze složky subjektu, řemeslník podle `room_id`, `person_id` nebo jména), pojistky a dohoda
  * o zprávách ({@see OwnTextAgreement}), kolik zpráv tah unese, jestli jím tah končí, kanál odchozího textu a oznámení
  * řemeslníkovi ({@see PendingNotice}). Nástroj zprávu jen ověří, pošle ji režim ({@see TurnMode::handOver()}) do místnosti
- * z výsledku ({@see ToolOutcome::$replyRoom}) s původem modulu ({@see CustomerWriting::origin()}): z vlastní iniciativy
+ * z výsledku (`ToolOutcome::$handover->destination->room`) s původem modulu ({@see CustomerWriting::origin()}): z vlastní iniciativy
  * `assistant` (strop 3 zahájených zpráv denně, tiché hodiny), na výslovný pokyn řemeslníka `tradesman` (odejde hned;
  * zakladatel 16. 12. 2026: „Na můj pokyn odejde hned (Doporučeno)“). Věty popisu k režimu i pole navíc dodá modul.
  * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}: dohoda „zeptej se“ v obou režimech, v tahu
@@ -230,12 +232,12 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             ? app(CustomerCard::class)->ownText($call, $run, $room, $person, $message['text'], $message['topic'], $writing, $message['found'] ?? null)
             : new ToolOutcome(
                 $writing->queued($run, $person),
-                reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),
                 endsTurn: $writing->endsTurn(),
                 pendingNotice: $writing->notice($call, $run, $message['topic']),
-                replyRoom: $room,
-                replyOrigin: $writing->origin($call, $run, $answers),
-                replyNotSent: $writing->notSent(),
+                handover: new ToolHandover(
+                    reply: new CheckedReply($message['text'], $message['claims'], topic: $message['topic'], via: ChannelWish::of($call), replyTo: $replyTo),
+                    destination: new ReplyDestination($room, $writing->origin($call, $run, $answers), $writing->notSent()),
+                ),
             );
     }
 

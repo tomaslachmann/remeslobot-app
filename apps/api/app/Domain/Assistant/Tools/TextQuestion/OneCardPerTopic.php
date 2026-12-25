@@ -7,6 +7,7 @@ use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Tools\Outcome\ToolCards;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
@@ -24,7 +25,7 @@ use App\Support\Tenancy\CompanyContext;
  * projde. Pojistka `group_key` (#226) dál hlídá stejné znění bez tématu. Čekající kartu hledá {@see TopicCards}.
  *
  * Druhé volání bez nové informace nic nezaloží a model dostane ID čekající karty; počítá se za otázku, která je
- * u řemeslníka ({@see ToolOutcome::$pendingQuestion}), takže předání nevznikne. Kartu, kterou tah smí nahradit,
+ * u řemeslníka (`ToolOutcome::$cards->pendingQuestion`), takže předání nevznikne. Kartu, kterou tah smí nahradit,
  * nahradí s novou informací odkaz `replaces` ({@see TurnQuestion}); nahrazovaná karta se proto nepočítá. Kartu,
  * kterou nahradit nejde (termín), dostane řemeslník s oznámením, že zákazník píše znovu ({@see TurnQuestion::waiting()}),
  * ať se nová informace neztratí; jen v režimu, který čekající otázky vidí (Hlídač zákazníka nezastupuje).
@@ -76,7 +77,7 @@ final readonly class OneCardPerTopic
         }
         $secured = $this->cards->securedInTurn($run->turn, $topic);
 
-        return $secured === null ? null : new ToolOutcome(self::ASKED_IN_TURN, pendingQuestion: $secured);
+        return $secured === null ? null : new ToolOutcome(self::ASKED_IN_TURN, cards: new ToolCards(pendingQuestion: $secured));
     }
 
     /** Karta k tématu čeká: model dostane její ID a znění, řemeslník u karty, kterou nahradit nejde, oznámení. */
@@ -86,7 +87,7 @@ final readonly class OneCardPerTopic
         $known = sprintf(self::ALREADY_DECIDING, $card->id, $wording === null ? '' : ': '.$wording);
         $kind = $card->payload['kind'] ?? null;
         if (! $this->modes->of($run->turn->mode)->seesPendingQuestions()) {
-            return new ToolOutcome($known, pendingQuestion: is_string($kind) ? $kind : null);
+            return new ToolOutcome($known, cards: new ToolCards(pendingQuestion: is_string($kind) ? $kind : null));
         }
 
         $subject = $this->subjects->proposalSubjectOf($run->turn);
@@ -94,6 +95,6 @@ final readonly class OneCardPerTopic
             return $this->question->waiting($call, $run, $card->id, $known);
         }
 
-        return new ToolOutcome($known.self::REPLACES_HINT, pendingQuestion: is_string($kind) ? $kind : null);
+        return new ToolOutcome($known.self::REPLACES_HINT, cards: new ToolCards(pendingQuestion: is_string($kind) ? $kind : null));
     }
 }

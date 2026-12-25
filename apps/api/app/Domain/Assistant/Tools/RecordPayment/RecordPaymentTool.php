@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobDocuments\JobDocumentChoice;
+use App\Domain\Assistant\Tools\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Actions\RecordManualPayment;
@@ -129,7 +130,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
             $refused = new ToolOutcome($pending->text, isError: true);
 
             // Text čekající karty se v paměti nepřehraje, stejně jako na kartě ({@see CardInResult}).
-            return $pending->replaysInputOnly ? $refused->inputOnly() : $refused;
+            return $pending->memory->replaysInputOnly ? $refused->inputOnly() : $refused;
         });
         if ($payment instanceof ToolOutcome) {
             return $payment;
@@ -148,7 +149,7 @@ final readonly class RecordPaymentTool implements ShowsCardInResult
         }
 
         // Výsledek nese zůstatek dokladu: další platba, storno nebo dobropis ho v paměti nástrojů zastará (#1717).
-        return (new ToolOutcome(sprintf(self::RECORDED, $rest), actionInvocationId: $result->invocationId, notice: $notice))
+        return (new ToolOutcome(sprintf(self::RECORDED, $rest), actionInvocationId: $result->invocationId, notice: new ToolNotice($notice)))
             ->touching(new RecordAddress(Document::INVOICE_RECORD_KIND, $payment['document_id']));
     }
 

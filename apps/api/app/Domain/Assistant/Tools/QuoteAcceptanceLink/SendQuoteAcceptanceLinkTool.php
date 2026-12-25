@@ -10,6 +10,8 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Customer\CustomerDelivery;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\Outcome\ToolHandover;
+use App\Domain\Assistant\Tools\Outcome\ToolTemplate;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -138,6 +140,11 @@ final readonly class SendQuoteAcceptanceLinkTool implements TurnTool
         [$title, $link] = $found;
         $notice = new PendingNotice(sprintf(self::NOTICE, $title), null, $run->turn->lastInputId);
 
-        return new ToolOutcome(self::SENT, endsTurn: true, template: QuoteAcceptLinkTemplate::NAME, pendingNotice: $notice, templateLink: $link);
+        return new ToolOutcome(
+            self::SENT,
+            endsTurn: true,
+            pendingNotice: $notice,
+            handover: new ToolHandover(template: new ToolTemplate(QuoteAcceptLinkTemplate::NAME, link: $link)),
+        );
     }
 }

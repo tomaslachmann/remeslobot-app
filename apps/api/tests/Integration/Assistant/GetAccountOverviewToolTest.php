@@ -154,5 +154,5 @@ it('výsledek se v dalším tahu nepřehraje: paměť nástrojů dostane jen vst
     $outcome = $tool->run($call, $run);
     fwrite(STDERR, "\nSQL get_account_overview {$queries}\n");
 
-    expect($outcome->isError)->toBeFalse()->and($outcome->replaysInputOnly)->toBeTrue();
+    expect($outcome->isError)->toBeFalse()->and($outcome->memory->replaysInputOnly)->toBeTrue();
 });

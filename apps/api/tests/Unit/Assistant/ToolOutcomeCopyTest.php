@@ -1,5 +1,9 @@
 <?php
 
+use App\Domain\Assistant\Tools\Outcome\ToolCards;
+use App\Domain\Assistant\Tools\Outcome\ToolHandover;
+use App\Domain\Assistant\Tools\Outcome\ToolNotice;
+use App\Domain\Assistant\Tools\Outcome\ToolTemplate;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Drawer\Records\RecordAddress;
@@ -14,28 +18,30 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 /** Výsledek s vyplněnými poli, která kopie musí přenést. */
 function outcomeCopySource(): ToolOutcome
 {
-    return new ToolOutcome(
+    return (new ToolOutcome(
         'Hotovo.',
         actionInvocationId: '019a0000-0000-7000-8000-000000000001',
         proposalId: '019a0000-0000-7000-8000-000000000002',
-        notice: 'Poslala jsem zákazníkovi zprávu.',
-        pendingQuestion: 'clash',
         endsTurn: true,
-        reachedTradesman: 'notified',
-        touched: [new RecordAddress('person', '019a0000-0000-7000-8000-000000000003')],
-        watched: [new RecordAddress('agreements', '019a0000-0000-7000-8000-000000000007')],
-        template: 'still_confirming',
-        templateKey: 'call:key',
-        noticeAfterHandOver: true,
+        notice: new ToolNotice('Poslala jsem zákazníkovi zprávu.', afterHandOver: true),
         pendingNotice: new PendingNotice('Poslala jsem zákazníkovi zprávu.', new SubjectRef('room', '019a0000-0000-7000-8000-000000000004')),
-        conversationNote: 'Kartu jsem stáhla.',
-    );
+        handover: new ToolHandover(
+            conversationNote: 'Kartu jsem stáhla.',
+            template: new ToolTemplate('still_confirming', key: 'call:key'),
+        ),
+        cards: new ToolCards(pendingQuestion: 'clash'),
+        reachedTradesman: 'notified',
+    ))->touching(new RecordAddress('person', '019a0000-0000-7000-8000-000000000003'))
+        ->watching(['address' => 'agreements/019a0000-0000-7000-8000-000000000007']);
 }
 
 /** @return array<string, mixed> pole výsledku bez `$changed` */
 function outcomeCopyFields(ToolOutcome $outcome, string ...$changed): array
 {
-    return array_diff_key(get_object_vars($outcome), array_flip($changed));
+    $fields = get_object_vars($outcome);
+    unset($fields['memory']);
+
+    return array_diff_key([...$fields, ...get_object_vars($outcome->memory)], array_flip($changed));
 }
 
 it('kopírovací metody změní jen svoje pole, ID návrhu i odložené oznámení zůstanou', function (Closure $copy, array $changed) {
@@ -45,14 +51,29 @@ it('kopírovací metody změní jen svoje pole, ID návrhu i odložené oznámen
     expect(outcomeCopyFields($copied, ...$changed))->toEqual(outcomeCopyFields($source, ...$changed))
         ->and($copied->proposalId)->toBe($source->proposalId)
         ->and($copied->pendingNotice)->toBe($source->pendingNotice)
-        ->and($copied->noticeAfterHandOver)->toBeTrue()
-        ->and($copied->conversationNote)->toBe('Kartu jsem stáhla.');
+        ->and($copied->notice?->afterHandOver)->toBeTrue()
+        ->and($copied->handover->conversationNote)->toBe('Kartu jsem stáhla.');
 })->with([
     'saying' => [fn (ToolOutcome $o) => $o->saying('Jinak.'), ['text']],
     'touching' => [fn (ToolOutcome $o) => $o->touching(new RecordAddress('job', '019a0000-0000-7000-8000-000000000005')), ['touched']],
     'reached' => [fn (ToolOutcome $o) => $o->reached('asked'), ['reachedTradesman']],
     'watching' => [fn (ToolOutcome $o) => $o->watching(['agreements' => [['address' => 'agreements/019a0000-0000-7000-8000-000000000008']]]), ['watched']],
 ]);
+
+it('změna karty a přehrávání na kopii ponechá původní výsledek beze změny', function () {
+    $source = outcomeCopySource();
+    $copy = $source->waitingCard()->inputOnly()->inAnswer()->saying('Jinak.');
+
+    expect($source->text)->toBe('Hotovo.')
+        ->and($source->cards->waitingId)->toBeNull()
+        ->and($source->memory->replaysInputOnly)->toBeFalse()
+        ->and($source->memory->partOfAnswer)->toBeFalse()
+        ->and($copy->cards->waitingId)->toBe($source->proposalId)
+        ->and($copy->cards->pendingQuestion)->toBe('clash')
+        ->and($copy->memory->replaysInputOnly)->toBeTrue()
+        ->and($copy->memory->partOfAnswer)->toBeTrue()
+        ->and($copy->memory->watched)->toBe($source->memory->watched);
+});
 
 it('notified() nastaví ID návrhu oznámení a odložené oznámení odebere; ostatní zůstane', function () {
     $source = outcomeCopySource();
@@ -67,19 +88,19 @@ it('watching() vezme z výsledku adresy záznamů pod klíčem address, nic jin�
     $watching = (new ToolOutcome('x'))->watching(['address' => 'jobs/019a0000-0000-7000-8000-000000000009', 'id' => '019a0000-0000-7000-8000-00000000000a',
         'agreements' => [['address' => 'agreements/019a0000-0000-7000-8000-000000000008', 'sentence' => 'jobs/019a0000-0000-7000-8000-00000000000b']], 'customer' => ['address' => 'bez lomítka']]);
 
-    expect(array_map(fn (RecordAddress $address) => $address->toString(), $watching->watched))->toBe(['jobs/019a0000-0000-7000-8000-000000000009', 'agreements/019a0000-0000-7000-8000-000000000008'])
-        ->and(ToolOutcome::error('Nic.')->watching(['address' => 'jobs/019a0000-0000-7000-8000-000000000009'])->watched)->toBe([]);
+    expect(array_map(fn (RecordAddress $address) => $address->toString(), $watching->memory->watched))->toBe(['jobs/019a0000-0000-7000-8000-000000000009', 'agreements/019a0000-0000-7000-8000-000000000008'])
+        ->and(ToolOutcome::error('Nic.')->watching(['address' => 'jobs/019a0000-0000-7000-8000-000000000009'])->memory->watched)->toBe([]);
 });
 
 it('příznak „součást odpovědi“ přežije každou kopii, i chyby (#1717)', function () {
     $answer = (new ToolOutcome('Otázku řemeslník uvidí.'))->inAnswer();
     $error = ToolOutcome::error('Nic se nepoložilo.')->inAnswer();
 
-    expect($answer->partOfAnswer)->toBeTrue()
-        ->and($answer->saying('Jinak.')->partOfAnswer)->toBeTrue()
-        ->and($answer->touching(new RecordAddress('job', '019a0000-0000-7000-8000-000000000005'))->partOfAnswer)->toBeTrue()
-        ->and($answer->inputOnly()->partOfAnswer)->toBeTrue()
+    expect($answer->memory->partOfAnswer)->toBeTrue()
+        ->and($answer->saying('Jinak.')->memory->partOfAnswer)->toBeTrue()
+        ->and($answer->touching(new RecordAddress('job', '019a0000-0000-7000-8000-000000000005'))->memory->partOfAnswer)->toBeTrue()
+        ->and($answer->inputOnly()->memory->partOfAnswer)->toBeTrue()
         ->and($error->isError)->toBeTrue()
-        ->and($error->partOfAnswer)->toBeTrue()
-        ->and((new ToolOutcome('x'))->partOfAnswer)->toBeFalse();
+        ->and($error->memory->partOfAnswer)->toBeTrue()
+        ->and((new ToolOutcome('x'))->memory->partOfAnswer)->toBeFalse();
 });

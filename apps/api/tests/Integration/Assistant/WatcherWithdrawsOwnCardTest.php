@@ -15,6 +15,10 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\TurnConclusion;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\Outcome\ToolCards;
+use App\Domain\Assistant\Tools\Outcome\ToolHandover;
+use App\Domain\Assistant\Tools\Outcome\ToolNotice;
+use App\Domain\Assistant\Tools\Outcome\ToolTemplate;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WithdrawProposal\ProposalWithdrawal;
 use App\Domain\Assistant\Tools\WithdrawProposal\Watcher\WithdrawOwnProposalTool;
@@ -323,17 +327,26 @@ it('tah, který už rozhodl nástrojem: konec tahu druhé rozhodnutí nezkouší
 })->with(['jen mlčení' => false, 'stažení a mlčení' => true]);
 
 it('kopie výsledku stažení drží větu i všechna ostatní pole, mění jen to, co má', function () {
-    $outcome = new ToolOutcome(
-        WithdrawOwnProposalTool::WITHDRAWN, actionInvocationId: 'invocation', proposalId: 'card', notice: 'oznámení', pendingQuestion: 'otázka',
-        block: new Block('day', ['date' => '2026-11-09']), reply: new CheckedReply('Odpověď.'), endsTurn: true, reachedTradesman: 'reached',
-        touched: [RecordAddress::parse('jobs/'.Str::uuid7())], template: 'šablona',
-        templateClaims: [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))], templateKey: 'klíč', conversationNote: OWN_CARD_NOTE,
-    );
+    $outcome = (new ToolOutcome(
+        WithdrawOwnProposalTool::WITHDRAWN,
+        actionInvocationId: 'invocation',
+        proposalId: 'card',
+        endsTurn: true,
+        notice: new ToolNotice('oznámení'),
+        handover: new ToolHandover(
+            block: new Block('day', ['date' => '2026-11-09']),
+            conversationNote: OWN_CARD_NOTE,
+            reply: new CheckedReply('Odpověď.'),
+            template: new ToolTemplate('šablona', [AppointmentTime::in(Timezone::fromStored('Europe/Prague'), CarbonImmutable::parse('2026-11-10 09:00'))], 'klíč'),
+        ),
+        cards: new ToolCards(pendingQuestion: 'otázka'),
+        reachedTradesman: 'reached',
+    ))->touching(RecordAddress::parse('jobs/'.Str::uuid7()));
     $address = RecordAddress::parse('people/'.Str::uuid7());
-    $copies = ['reachedTradesman' => $outcome->reached('jiné'), 'touched' => $outcome->touching($address), 'text' => $outcome->saying('Jiný text.')];
+    $copies = ['reachedTradesman' => $outcome->reached('jiné'), 'memory' => $outcome->touching($address), 'text' => $outcome->saying('Jiný text.')];
 
     foreach ($copies as $changed => $copy) {
         expect(array_diff_key(get_object_vars($copy), [$changed => true]))->toEqual(array_diff_key(get_object_vars($outcome), [$changed => true]));
     }
-    expect($copies['touched']->touched)->toEqual([$address])->and($copies['text']->conversationNote)->toBe(OWN_CARD_NOTE);
+    expect($copies['memory']->memory->touched)->toEqual([$address])->and($copies['text']->handover->conversationNote)->toBe(OWN_CARD_NOTE);
 });

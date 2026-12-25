@@ -38,7 +38,7 @@ final class TurnReferences
     public function of(AssistantTurn $turn, ToolCall $call, ToolOutcome $outcome): ?array
     {
         preg_match_all(self::UUID, $outcome->text, $inResult);
-        $ids = [...self::idsIn([$call->input, $outcome->block === null ? [] : $outcome->block->slots]), ...$inResult[0]];
+        $ids = [...self::idsIn([$call->input, $outcome->handover->block === null ? [] : $outcome->handover->block->slots]), ...$inResult[0]];
         $about = CompanyContext::run($turn->companyId, fn (): array => array_keys(SnapshotVersions::of($outcome)));
         $ids = array_values(array_unique(array_map(strtolower(...), [...$ids, ...$about])));
 

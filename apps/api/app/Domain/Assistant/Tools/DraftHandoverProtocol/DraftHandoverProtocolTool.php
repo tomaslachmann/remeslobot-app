@@ -12,6 +12,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\Outcome\ToolHandover;
 use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -178,7 +179,7 @@ final readonly class DraftHandoverProtocolTool implements OwnWording
             return CompanyContext::run($company, fn () => $this->outcome($result, true));
         }
         if ($work === null && $reservations === null && $photos === null) {
-            return CompanyContext::run($company, fn () => new ToolOutcome(self::described($protocol, self::NOTHING), block: self::block($protocol)));
+            return CompanyContext::run($company, fn () => new ToolOutcome(self::described($protocol, self::NOTHING), handover: new ToolHandover(block: self::block($protocol))));
         }
         $edit = new EditHandoverProtocol($protocol->id, $protocol->version, $work, $reservations, $photos);
         $result = $this->actions->run($run->actor(), $edit, $run->idempotencyKey);
@@ -207,7 +208,7 @@ final readonly class DraftHandoverProtocolTool implements OwnWording
         $outcome = new ToolOutcome(
             $protocol === null ? $text : self::described($protocol, $text, $signed),
             actionInvocationId: $result->invocationId,
-            block: $protocol === null ? null : self::block($protocol),
+            handover: new ToolHandover(block: $protocol === null ? null : self::block($protocol)),
         );
 
         return is_string($job) ? $outcome->touching(new RecordAddress(JobsRecordKind::NAME, $job)) : $outcome;

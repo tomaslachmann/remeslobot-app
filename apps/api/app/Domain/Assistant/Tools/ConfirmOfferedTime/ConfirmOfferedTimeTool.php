@@ -14,6 +14,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CustomerAppointments;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\AcceptedTime\AcceptedTimeClaim;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -158,6 +159,6 @@ final readonly class ConfirmOfferedTimeTool implements TurnTool
         $proposalId = $this->notice->tell($call, $run, $text, 'Zprávu řemeslníkovi o domluveném termínu');
         $facts = json_encode(['appointment_id' => $id, 'state' => $result->data['state'] ?? null], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
-        return new ToolOutcome(self::AGREED."\n".$facts, false, $result->invocationId, $proposalId, $text);
+        return new ToolOutcome(self::AGREED."\n".$facts, false, $result->invocationId, $proposalId, notice: new ToolNotice($text));
     }
 }

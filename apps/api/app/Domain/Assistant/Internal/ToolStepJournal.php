@@ -38,7 +38,7 @@ final readonly class ToolStepJournal
      */
     public function recordResult(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, int $latencyMs, ?array $recalled = null, ?string $resultHash = null): void
     {
-        $presented = array_values(array_filter([$outcome->waitingCardId, ...$outcome->presentedCardIds]));
+        $presented = array_values(array_filter([$outcome->cards->waitingId, ...$outcome->cards->presentedIds]));
         $touched = $this->references->of($turn, $call, $outcome);
         $this->journal->append($turn, TurnStepKind::ToolResult, [
             ...$this->call($replySeq, $index, $call),
@@ -46,7 +46,7 @@ final readonly class ToolStepJournal
             'proposal_id' => $outcome->proposalId,
             // Čekající karty, o kterých výsledek s řemeslníkem mluví: založená, tatáž už čekala, odmítnutí nad ní, žádost o její podpis.
             'presented_proposal_ids' => $presented === [] ? null : $presented,
-            'pending_question' => $outcome->pendingQuestion,
+            'pending_question' => $outcome->cards->pendingQuestion,
             'reached_tradesman' => $outcome->reachedTradesman,
             'recalled' => $recalled,
             // Text ne, jen ID: zůstanou s kostrou kroku a výmaz člověka podle nich najde tah (#1569).

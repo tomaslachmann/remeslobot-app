@@ -3,7 +3,7 @@
 use App\Domain\Appointments\Releases\OffersTwoSlots;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
-use App\Domain\Assistant\Tools\ToolOutcome;
+use App\Domain\Assistant\Tools\Outcome\ToolHandover;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
@@ -193,7 +193,7 @@ arch('šablonu zprávy vykreslí jen registr MessageTemplates')
 // a z `write_customer` z myšlení (#1281).
 arch('text po kontrole skládají jen nástroje reply_customer a write_customer')
     ->expect(CheckedReply::class)
-    ->toOnlyBeUsedIn([ReplyCustomerTool::class, WriteCustomerTool::class, ToolOutcome::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
+    ->toOnlyBeUsedIn([ReplyCustomerTool::class, WriteCustomerTool::class, ToolHandover::class, CustomerOutbox::class, OutboundMessage::class, OutboundMessages::class, 'Tests']);
 
 // Schválenou odpověď skládá jen odložený příkaz, který před tím ověří tvrzení karty (#630).
 arch('schválenou odpověď skládá jen příkaz customer_reply')

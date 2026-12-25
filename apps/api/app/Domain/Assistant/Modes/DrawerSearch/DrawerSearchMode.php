@@ -195,7 +195,7 @@ final readonly class DrawerSearchMode implements RemembersToolResults, TurnMode
     /** Větu se záznamy z `answer_search` uloží k hledání; výsledek čtecích nástrojů je jen pro Báru. */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        $answer = $outcome->block;
+        $answer = $outcome->handover->block;
 
         if ($answer?->type === AnswerSearchTool::ANSWER) {
             /** @var array{sentence: string, records: list<array<string, mixed>>} $slots tvar z `AnswerSearchTool::run()` */

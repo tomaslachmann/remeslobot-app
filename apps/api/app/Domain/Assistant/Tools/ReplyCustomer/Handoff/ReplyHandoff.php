@@ -10,6 +10,9 @@ use App\Domain\Assistant\Modes\Customer\CustomerDelivery;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Sources\TurnSources;
+use App\Domain\Assistant\Tools\Outcome\ToolCards;
+use App\Domain\Assistant\Tools\Outcome\ToolHandover;
+use App\Domain\Assistant\Tools\Outcome\ToolTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
@@ -26,7 +29,7 @@ use App\Support\Tenancy\CompanyContext;
  * Předání v odpovědi `reply_customer` (#629): Bára věc nechává na řemeslníkovi tvrzením, které umí
  * předat ({@see HandsOff}). Řemeslník dostane nejvýš jednu otázku s tématem a slevou, klíčem tahu, takže
  * po obnově druhá nevznikne. Samotné předání tah vyřídí samo: výsledek volání nese šablonu předání
- * ({@see ToolOutcome::$template}) a pošle ji režim ({@see TurnMode::handOver()}) pod klíčem volání, záloha
+ * (`ToolOutcome::$handover->template`) a pošle ji režim ({@see TurnMode::handOver()}) pod klíčem volání, záloha
  * tahu nevznikne (#1069). Vedle jiných tvrzení odpověď jde svou cestou ({@see ReplyDraft}) a otázka
  * vznikne vedle ní, jen když odpověď odejde hned. Odpověď, která by šla na kartu, se nepošle a předá se jen otázka:
  * na jednu zprávu zákazníka jedna karta (zakladatel 13. 12. 2026: „Jedna karta na zprávu (Doporučeno)“, ruší „Cena na
@@ -116,19 +119,26 @@ final readonly class ReplyHandoff
     {
         $waiting = $this->handoff->waiting($run->turn, $topic);
         $notified = $this->templateFollows($run->turn);
-        $template = $notified ? HandoffTemplate::NAME : null;
+        $template = $notified ? new ToolTemplate(HandoffTemplate::NAME) : null;
 
         if ($waiting === null) {
             // Šablonu, kterou zastaví zákaz kontaktu (#1038), zákazník nedostane: předání to řekne řemeslníkovi.
-            $secured = $this->raise($call, $run, $template !== null && ! app(CustomerDelivery::class)->refusedTemplate($run->turn, $template), $topic);
+            $secured = $this->raise($call, $run, $template !== null && ! app(CustomerDelivery::class)->refusedTemplate($run->turn, $template->name), $topic);
 
-            return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true, template: $template, pendingQuestion: $secured);
+            return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true, handover: new ToolHandover(template: $template), cards: new ToolCards(pendingQuestion: $secured));
         }
         $known = $this->questions->waiting($call, $run, $waiting, ReplyCustomerTool::HANDED_OFF);
 
         // Otázka mezitím přestala čekat (řemeslník ji vyřídil): šablona nejde, tah skončí zálohou předání
         // a řemeslník dostane nové předání, aby se dotaz neztratil.
-        return new ToolOutcome($known->text, $known->isError, proposalId: $known->proposalId, pendingQuestion: $known->pendingQuestion, endsTurn: true, template: $known->isError ? null : $template);
+        return new ToolOutcome(
+            $known->text,
+            $known->isError,
+            proposalId: $known->proposalId,
+            endsTurn: true,
+            handover: new ToolHandover(template: $known->isError ? null : $template),
+            cards: new ToolCards(pendingQuestion: $known->cards->pendingQuestion),
+        );
     }
 
     /**

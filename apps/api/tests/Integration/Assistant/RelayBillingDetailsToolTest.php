@@ -297,7 +297,7 @@ it('obnovený tah se registru znovu neptá a vrátí stejný výsledek bez id ka
 
     $again = app(RelayBillingDetailsTool::class)->run(new ToolCall('call_billing', RelayBillingDetailsTool::NAME, '{"ico":"'.Businesses::PRAGUE.'"}'), new ToolRun(Turns::first($this->company), $key, Actor::assistant($this->company->id)));
 
-    expect([$again->text, $again->isError, $again->waitingCardId, $again->reachedTradesman])->toBe([RelayBillingDetailsTool::HANDED_OVER, false, null, RelayBillingDetailsTool::REACHED])
+    expect([$again->text, $again->isError, $again->cards->waitingId, $again->reachedTradesman])->toBe([RelayBillingDetailsTool::HANDED_OVER, false, null, RelayBillingDetailsTool::REACHED])
         ->and($lookups->count())->toBe(0)
         ->and(relayCards($this->company->id))->toHaveCount(1);
 });

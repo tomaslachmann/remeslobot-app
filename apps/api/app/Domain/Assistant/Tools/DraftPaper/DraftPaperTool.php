@@ -13,6 +13,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\JobOrCustomer;
+use App\Domain\Assistant\Tools\Outcome\ToolHandover;
 use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\SourcedResult;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -247,7 +248,11 @@ final readonly class DraftPaperTool implements OwnWording
         $body = $record === null ? '' : SourcedResult::of(self::NAME, $record)->text."\n\n";
         $block = is_string($record['title'] ?? null) ? $this->cards->card($paperId, $record['title']) : null;
 
-        return (new ToolOutcome($body.$text.$this->files->place($call, $run->turn->companyId, $paperId), actionInvocationId: $invocationId, block: $block))->touching(...$touched);
+        return (new ToolOutcome(
+            $body.$text.$this->files->place($call, $run->turn->companyId, $paperId),
+            actionInvocationId: $invocationId,
+            handover: new ToolHandover(block: $block),
+        ))->touching(...$touched);
     }
 
     /** Nezahozený dokument z `paper_id` ve firmě tahu, nebo `null`; dokument vymazaného zákazníka Bára nedostane (#297). */

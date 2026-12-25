@@ -13,6 +13,7 @@ use App\Domain\Assistant\Internal\TurnStop;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\Owed\OwedTemplates;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
+use App\Domain\Assistant\Tools\Outcome\ToolTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -64,12 +65,12 @@ final readonly class CustomerDelivery
      */
     public function handOver(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        if ($outcome->template !== null) {
-            return $this->templated($actor, $turn, $callKey, $outcome, $outcome->template);
+        if ($outcome->handover->template !== null) {
+            return $this->templated($actor, $turn, $callKey, $outcome, $outcome->handover->template);
         }
         $card = $this->reply->awaitsApproval($turn, $callKey, $outcome) ? $outcome->proposalId : null;
 
-        if ($card === null && $outcome->reply === null) {
+        if ($card === null && $outcome->handover->reply === null) {
             return $outcome;
         }
         // Těsně před odesláním: tah, který psal nad cizími zprávami, nic nepředá (#692).
@@ -79,7 +80,7 @@ final readonly class CustomerDelivery
         if ($card !== null) {
             return $this->meanwhile($actor, $turn, $callKey, $outcome);
         }
-        $reply = $outcome->reply;
+        $reply = $outcome->handover->reply;
         $sender = $actor->under(VerdictCeiling::explicit());
         // Kanál na přání zákazníka (#1593) jen z nabídky: nedosažitelný je odmítnutí, ne tiché přepnutí.
         $result = CompanyContext::run($turn->companyId, fn (): Result => $this->outbox->send($sender, $turn->subjectId, $reply, InitiatedBy::Reply, $callKey, $turn->lastInput(), $reply->via, $reply->via !== null));
@@ -134,18 +135,18 @@ final readonly class CustomerDelivery
      * dostane chybu, kdykoli šablona neodešla (tah zastavený, odmítnutá, nebo ji zákazník nepotřeboval): oznámení pak
      * nevznikne a model ani paměť nástrojů nečtou, že odešla.
      */
-    private function templated(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome, string $template): ToolOutcome
+    private function templated(Actor $actor, AssistantTurn $turn, string $callKey, ToolOutcome $outcome, ToolTemplate $template): ToolOutcome
     {
         if (app(TurnStop::class)->applies($turn)) {
             return $this->unsent($outcome);
         }
-        $result = $this->send($actor, $turn, $template, TurnKey::template($callKey), $turn->lastInput(), $outcome->templateLink, ...$outcome->templateClaims);
+        $result = $this->send($actor, $turn, $template->name, TurnKey::template($callKey), $turn->lastInput(), $template->link, ...$template->claims);
 
         if ($result->ok()) {
             $this->withdrawStale($actor, $turn, $callKey);
-            Log::info(self::notNeeded($result) ? 'Šablonu z volání zákazník nepotřeboval, neodešla.' : 'Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template]);
+            Log::info(self::notNeeded($result) ? 'Šablonu z volání zákazník nepotřeboval, neodešla.' : 'Zákazník dostal šablonu z volání.', ['turn_id' => $turn->id, 'template' => $template->name]);
         } else {
-            Log::warning('Odchozí zprávy odmítly šablonu z volání, tah skončí zálohou předání.', ['turn_id' => $turn->id, 'template' => $template, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
+            Log::warning('Odchozí zprávy odmítly šablonu z volání, tah skončí zálohou předání.', ['turn_id' => $turn->id, 'template' => $template->name, 'code' => $result->data['code'] ?? null, 'reason' => $result->reason]);
         }
 
         return $result->ok() && ! self::notNeeded($result) ? $outcome : $this->unsent($outcome);

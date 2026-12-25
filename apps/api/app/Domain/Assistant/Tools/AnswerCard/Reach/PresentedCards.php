@@ -20,7 +20,7 @@ use App\Domain\Proposals\TurnKey;
  * z dat, text odpovědi se nečte (ADR 0041):
  *
  * - tah kartu založil (`proposals.turn_id`),
- * - výsledek jeho nástroje o čekající kartě mluvil ({@see ToolOutcome::$waitingCardId}: založená, nebo tatáž už čekala),
+ * - výsledek jeho nástroje o čekající kartě mluvil (`ToolOutcome::$cards->waitingId`: založená, nebo tatáž už čekala),
  * - Bára se na ni zeptala otázkou, která s odpovědí doopravdy odešla ({@see QuestionCards}: otázka z vráceného pokusu
  *   ani z odpovědi, kterou kontrola nahradila větou, se nepočítá, review #2336 kolo 2 S2),
  * - odmítnutí nad kartou ({@see ToolOutcome::about()}) bylo to poslední, co tah nástroji udělal: Bára po něm už nic

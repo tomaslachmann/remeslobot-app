@@ -17,6 +17,7 @@ use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
+use App\Domain\Assistant\Tools\Outcome\ToolCards;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
@@ -203,7 +204,7 @@ final readonly class AnswerCardTool implements TurnTool
             $result = $this->actions->run($run->actor(), new RequestSignature($card->id, $said), $run->idempotencyKey.':signature');
 
             // Karta po žádosti dál čeká a Bára o ní právě mluví: zůstává na řadě ({@see CardInReach}, review #2336 kolo 3 S1).
-            return $result->ok() ? new ToolOutcome(self::SIGNATURE_REQUESTED, actionInvocationId: $result->invocationId, proposalId: $card->id, presentedCardIds: [$card->id]) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result))->about($card->id);
+            return $result->ok() ? new ToolOutcome(self::SIGNATURE_REQUESTED, actionInvocationId: $result->invocationId, proposalId: $card->id, cards: new ToolCards(presentedIds: [$card->id])) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result))->about($card->id);
         }
 
         return $result->ok() ? $this->answered($run, $result, $card, $choice) : ToolOutcome::fromAction($result, $this->refused($run, $card, $result))->about($card->id);

@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HoldAppointment\HeldReachDetails;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldAppointmentTool;
 use App\Domain\Assistant\Tools\JobPerson;
+use App\Domain\Assistant\Tools\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\ReachDetails;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -184,7 +185,14 @@ final readonly class MoveAgreedTimeTool implements ReachDetails
         $notice = $this->noticeText($run, $original);
         $this->notice->tell($call, $run, $notice, 'Zprávu řemeslníkovi o přesunu termínu', new SubjectRef(AppointmentSubject::NAME, $original));
 
-        return new ToolOutcome($asked->isError ? "{$text}\n{$asked->text}" : $text, false, $result->invocationId, $asked->proposalId, $notice, reachedTradesman: $asked->isError ? null : HoldAppointmentTool::REACHED);
+        return new ToolOutcome(
+            $asked->isError ? "{$text}\n{$asked->text}" : $text,
+            false,
+            $result->invocationId,
+            $asked->proposalId,
+            notice: new ToolNotice($notice),
+            reachedTradesman: $asked->isError ? null : HoldAppointmentTool::REACHED,
+        );
     }
 
     /** Věta o přesunu s časem původního termínu `$original`; termín, který nejde přečíst, dostane obecnou větu události. */

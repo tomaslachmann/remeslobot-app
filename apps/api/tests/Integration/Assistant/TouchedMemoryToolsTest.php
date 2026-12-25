@@ -153,9 +153,9 @@ it('hledání a výpis jen řeknou, čeho se dotkly; paměť sám nástroj nečt
     $found = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Dvořák', 'kinds' => ['people']]);
     $listed = RecordTools::call($run, ListRecordsTool::NAME, ['kind' => 'jobs', 'filters' => ['person_id' => $dvorak->customerId]]);
 
-    expect($addresses($found->touched))->toBe(["people/{$dvorak->customerId}"])
+    expect($addresses($found->memory->touched))->toBe(["people/{$dvorak->customerId}"])
         ->and($found->text)->not->toContain('zvonit')
-        ->and($addresses($listed->touched))->toBe(["jobs/{$dvorak->jobId}"])
+        ->and($addresses($listed->memory->touched))->toBe(["jobs/{$dvorak->jobId}"])
         ->and($listed->text)->not->toContain('zvonit');
 });
 
@@ -167,7 +167,7 @@ it('hledání řekne, čeho se dotklo, v pořadí řádků výsledku', function 
 
     $found = RecordTools::call($run, SearchRecordsTool::NAME, ['query' => 'Vrána', 'kinds' => ['people']]);
 
-    expect(array_map(fn (RecordAddress $address) => $address->toString(), $found->touched))
+    expect(array_map(fn (RecordAddress $address) => $address->toString(), $found->memory->touched))
         ->toBe(array_column(RecordTools::body(explode("\n\n", $found->text)[0])['items'], 'address'))
         ->toHaveCount(3);
 });
@@ -250,7 +250,7 @@ it('get_person_contact: u kontaktu se vybaví, co Bára o člověku ví; nástro
 
     expect(RecordTools::body(explode("\n\n", $contact['text'])[0])['name'])->toBe('Jan Dvořák')
         ->and($contact['text'])->toContain(MEMORY_ON_TOUCH_HEADING)->toContain('Ráno nevolat, spí po noční.')
-        ->and(array_map(fn (RecordAddress $address) => $address->toString(), $direct->touched))->toBe(["people/{$dvorak->customerId}"])
+        ->and(array_map(fn (RecordAddress $address) => $address->toString(), $direct->memory->touched))->toBe(["people/{$dvorak->customerId}"])
         ->and($direct->text)->not->toContain('Ráno nevolat');
 });
 

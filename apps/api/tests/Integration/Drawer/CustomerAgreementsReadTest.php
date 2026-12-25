@@ -31,7 +31,7 @@ use Tests\Support\Rules;
  * | brána | rozhodne o každém úkonu s oblastí stejnou úroveň, jakou čtení ukazuje |
  * | dohoda jiného druhu jen pro něj nebo zakázku | v `agreements`; dohoda firmy, o samostatnosti ani zákaz tam není; ukončená zmizí |
  * | dohoda role a skupiny o samostatnosti přebitá dohodou člověka | v `agreements` není, úroveň je jen v `autonomy` |
- * | zákazník „mluvím jen já“ s vlastní dohodou o samostatnosti | `autonomy` prázdné, zákaz jen v `never_initiate`, v `agreements` nic z toho |
+ * | zákazník „mluvím jen já“ s vlastní dohodou o samostatnosti | `autonomy` prázdné, zákaz o penězích jen v `never_initiate` a drží i připomínání nabídek, v `agreements` nic z toho |
  * | velikost | nejhorší stav (povolení ve všech oblastech jen pro člověka s dlouhým jménem) do 745 znaků JSON |
  */
 
@@ -109,13 +109,13 @@ it('dohody role a skupiny o samostatnosti přebité dohodou člověka nejsou v `
 it('zákazník „mluvím jen já“: `autonomy` prázdné a jeho dohody „jednej sama“ v `agreements` nejsou', function () {
     $scene = Appointments::scene();
     Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
-    Rules::id(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'messages']));
+    Rules::id(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
     CompanyActions::run($scene->company, new RunStatement("update persons set reply_mode = 'silent' where id = ?", [$scene->customerId]));
 
     $read = customerRead($scene, "people/{$scene->customerId}");
 
     expect($read['autonomy'])->toBe([])
-        ->and($read['never_initiate'])->toBe(['messages'])
+        ->and($read['never_initiate'])->toBe(['money', 'quote_follow_ups'])
         ->and($read)->not->toHaveKey('agreements');
 });
 

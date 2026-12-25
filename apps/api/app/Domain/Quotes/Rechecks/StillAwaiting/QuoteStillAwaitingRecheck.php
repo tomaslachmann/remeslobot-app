@@ -18,6 +18,10 @@ use App\Domain\Rooms\RoomMessage;
  */
 final readonly class QuoteStillAwaitingRecheck implements Recheck
 {
+    /**
+     * Důvod stažení. Znamená „tuhle verzi teď připomenout nejde“: když ji řemeslník jen upravuje, nabídka sama na
+     * zákazníka čekat nepřestala.
+     */
     public function name(): string
     {
         return 'quote_not_awaiting';

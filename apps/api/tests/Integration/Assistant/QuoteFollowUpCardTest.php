@@ -47,6 +47,7 @@ use Tests\Support\Rules;
  * | karta čeká, nabídka přijatá / odmítnutá / stažená / upravená a neodeslaná / nová verze | karta se stáhne sama (důvod `system`); schválení dřív, než log změnu zpracuje, nic nepošle |
  * | karta čeká, změní se jiná nabídka téhož zákazníka | karta čeká dál |
  * | schválené na ráno, mezitím zákaz o nabídkách / o penězích | ráno neodejde |
+ * | schválené na ráno, mezitím upravená a neodeslaná nabídka | ráno neodejde (`quote_not_awaiting`) |
  */
 
 uses(CleanDatabase::class);
@@ -207,3 +208,16 @@ it('schválené „Ráno v …“ a řemeslník mezitím připomínání zakáž
     expect($queued->held_until)->not->toBeNull()
         ->and(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Withdrawn);
 })->with(['o připomínání nabídek' => ['quote_follow_ups'], 'o penězích' => ['money']]);
+
+it('schválené „Ráno v …“ a řemeslník mezitím nabídku upraví a novou verzi nepošle: ráno neodejde', function () {
+    $quote = followUpWaitingCard($this);
+    Outbound::at('2026-11-23 23:00');
+    QuoteFollowUps::approve($this->company, morning: true);
+    [$queued] = QuoteFollowUps::sent($this->company, $this->room);
+    Outbound::at('2026-11-23 23:10');
+    QuoteFollowUps::unsentRevision($this->company, $quote);
+    Outbound::dispatch('2026-11-24 09:00');
+
+    expect($queued->held_until)->not->toBeNull()
+        ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe('quote_not_awaiting');
+});

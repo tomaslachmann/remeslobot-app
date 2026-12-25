@@ -34,7 +34,7 @@ final readonly class QuoteFollowUpOffer implements LinkedOffer
 
     public const string LAPSED = 'Nabídce %s skončila platnost, připomenout ji nejde; nic neodešlo. Jestli ji prodloužit, rozhodne řemeslník.';
 
-    public const string UPDATING = 'Nabídku %s řemeslník upravuje a novou verzi ještě neposlal, starou připomenout nejde; nic neodešlo. Kdy novou poslat, rozhodne řemeslník.';
+    public const string UPDATING = 'Nabídku %s řemeslník upravuje a novou verzi ještě neposlal, starou připomenout nejde; nic neodešlo. Kdy novou poslat, rozhodne řemeslník; když na ni zákazník čeká dlouho, připomeň mu ji.';
 
     public const string NO_LINK = 'Zákazník k nabídce %s nedostal odkaz, nebo už neplatí, takže připomenutí poslat nejde; nic neodešlo. Napiš mu vlastními slovy (write_customer), nebo se zeptej řemeslníka.';
 

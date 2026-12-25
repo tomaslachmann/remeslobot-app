@@ -112,7 +112,7 @@ final readonly class WaitingProposals
             ...$this->answers($open->proposal),
             ...($open->appointments === [] ? [] : ['appointments' => ScheduleSlots::forModel($open->appointments)]),
             ...(isset($replaced[$open->proposal->id]) ? ['replaces' => $replaced[$open->proposal->id]] : []),
-            // Fakta znění ve tvaru k vyslovení jako u výsledku karty v historii (#1717 B1'); obsah karty je nese v haléřích.
+            // Fakta znění ve tvaru k vyslovení jako u výsledku karty v historii (#1717 B1').
             ...($facts === [] ? [] : ['facts' => $facts]),
             // Text zákazníka jen jako data se zdrojem (kanál), stejně jako historie místnosti.
             ...($message === null ? [] : ['customer_message' => $message->forModel()]),

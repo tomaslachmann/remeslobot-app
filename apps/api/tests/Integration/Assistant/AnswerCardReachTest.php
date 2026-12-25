@@ -4,8 +4,10 @@ use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Internal\ToolStepJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
+use App\Domain\Assistant\Subjects\Conversation\AnsweredQuestion;
 use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
+use App\Domain\Assistant\Tools\AnswerCard\Reach\PresentedCards;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Conversation\Kinds\Erased\ErasedKind;
@@ -17,6 +19,7 @@ use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -364,6 +367,21 @@ it('otázka na starší kartu A předloží jen A, i když týž tah založil B'
         expect($answer[0][0])->toBe(CardInReach::notAsked(false));
     }
 })->with(['souhlas s A' => [true], 'pokus zapsat souhlas na B' => [false]]);
+
+it('karty položené otázky se čtou ze záznamu odpovědi, bez dotazu do databáze', function (bool $named) {
+    $card = reachCard($this);
+    reachTurn($this, 'Co ta paní Tichá?', $named ? reachAsk($card) : reachAsk());
+
+    [$presented, $queries] = CompanyContext::run($this->company->id, fn () => UserContext::run($this->scene->workerId, function (): array {
+        $reply = app(AnsweredQuestion::class)->lastReplyBefore(now()->addSecond()->toImmutable());
+        DB::enableQueryLog();
+
+        return [app(PresentedCards::class)->by($reply), array_column(DB::getQueryLog(), 'query')];
+    }));
+
+    expect($presented)->toBe($named ? [$card] : [])
+        ->and($queries)->toBe([]);
+})->with(['otázka na kartu' => [true], 'otázka na něco jiného' => [false]]);
 
 it('otázka s id, které čekající kartě nepatří, se nepoloží', function () {
     $decided = reachCard($this);

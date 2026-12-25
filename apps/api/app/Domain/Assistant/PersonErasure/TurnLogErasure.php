@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\PersonErasure;
 
+use App\Domain\Actions\InvocationPeriod;
 use App\Support\Tenancy\Connections;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -17,17 +18,20 @@ use Illuminate\Support\Facades\DB;
 final class TurnLogErasure
 {
     /**
+     * Tahy nad subjekty `$subjectIds`; `$during` je omezí na období, kdy subjekt člověku patřil.
+     *
      * @param  list<string>  $subjectIds
      * @return int kolik tahů se smazalo
      */
-    public function subjects(string $companyId, string $subjectType, array $subjectIds): int
+    public function subjects(string $companyId, string $subjectType, array $subjectIds, InvocationPeriod $during = new InvocationPeriod): int
     {
         if ($subjectIds === []) {
             return 0;
         }
 
         return DB::connection(Connections::RETENTION)->table('assistant_turns')
-            ->where('company_id', $companyId)->where('subject_type', $subjectType)->whereIn('subject_id', $subjectIds)->delete();
+            ->where('company_id', $companyId)->where('subject_type', $subjectType)->whereIn('subject_id', $subjectIds)
+            ->whereRaw(...$during->condition())->delete();
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -65,7 +66,23 @@ final readonly class RoomResponses
     }
 
     /**
-     * Zprávy, které zákazníkovi zůstaly, bez schválených šablon: jediný výběr všech tří otázek.
+     * Odpověděl někdo autorovi zprávy `$inputId` potom, co ji napsal, když odpověď na ni nesla karta vyřízená `$settledAt`
+     * (#1819)? Odpovídají jen původy {@see MessageOrigins::answering()}: připomínka, šablona předání ani „ověřím a ozvu se“ ne.
+     * Zpráva od řemeslníka ({@see MessageOrigins::tradesmanWritten()}) platí kdykoli po dotazu. Odpověď parťáka až od
+     * vyřízení karty: dokud karta čekala, mohla zákazníkovi říct jen to, že se odpověď připravuje (kdyby ji nahradila,
+     * karta by byla stažená).
+     */
+    public function answeredBeside(string $roomId, string $inputId, CarbonInterface $settledAt): bool
+    {
+        return Addressee::sameRecipient(self::kept(), $roomId, $inputId)->whereIn('room_id', RoomRedirect::merged($roomId))->whereIn('initiated_by', $this->origins->answering())
+            ->whereRaw('(created_at, id) > (select created_at, id from room_messages where id = ?)', [$inputId])
+            ->where(fn (Builder $message) => $message->whereIn('initiated_by', $this->origins->tradesmanWritten())
+                ->orWhere('created_at', '>=', $settledAt->toImmutable()->utc()->format('Y-m-d H:i:s.uP')))
+            ->exists();
+    }
+
+    /**
+     * Zprávy, které zákazníkovi zůstaly, bez schválených šablon: jediný výběr všech otázek.
      *
      * @return Builder<RoomMessage>
      */

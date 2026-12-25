@@ -6,6 +6,7 @@ use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\CorrectCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Events\EventConsumers;
 use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Jobs\Actions\KeepEnquiryBrief;
@@ -14,8 +15,10 @@ use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\Job;
 use App\Domain\Jobs\JobStatus;
+use App\Domain\Memories\Actions\RememberMemory;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
 use App\Domain\Rules\Actions\AgreeRule;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +26,9 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
+use Tests\Support\Memories;
 use Tests\Support\People;
+use Tests\Support\Proposals;
 
 /*
  * Šev 1 (#1570, zakladatel 23. 12. 2026 k viditelným textům přepsané zakázky: „Ano, v samostatném dílu (Doporučeno)“):
@@ -33,6 +38,9 @@ use Tests\Support\People;
  * |---|---|
  * | název, adresa, zápis poptávky, poznámka ke kontaktní osobě a popis nákladu z doby vymazaného | vyprázdněné, název neutrální |
  * | záznam Zápisníku a dohoda z doby vymazaného | smazané, platná dohoda skončí |
+ * | dohoda z karty založené v době vymazaného, kterou řemeslník schválil až po přepsání | smazaná |
+ * | dohoda z karty jiného zákazníka, kterou řemeslník schválil v době vymazaného | beze změny |
+ * | paměť k zakázce z doby vymazaného; její oprava pro nového zákazníka | smazaná i ze vstupu; zůstane odpojená |
  * | cokoli z toho napsané nebo přepsané pro jiného zákazníka, před ním i po něm | beze změny |
  * | dohoda jiného zákazníka, kterou vymazaný nahradil svou | smazaná celá, rozhoduje poslední verze |
  * | zakázka, její stav a zákazník, náklad s částkou | zůstanou |
@@ -226,4 +234,52 @@ it('výmaz nového zákazníka vyprázdní celou jeho zakázku, i texty z doby p
 
     expect(($this->texts)($job))->toBe($this->empty)
         ->and(Jobs::load($this->company, $job)->status)->toBe(JobStatus::Lost);
+});
+
+it('dohoda z karty patří tomu, za koho karta vznikla, ne tomu, komu zakázka patřila při schválení', function () {
+    $user = (string) $this->actors[$this->company->id]->id;
+    $job = Jobs::create($this->company, $this->next);
+    $card = fn (string $sentence): string => Proposals::id(Proposals::raise($this->company, 'approval', [
+        'command' => ['type' => AgreeRuleCommand::NAME, 'input' => ['kind' => 'free', 'scope_type' => 'job', 'scope_id' => $job, 'sentence' => $sentence]],
+    ], $user, subjectType: 'conversation'));
+    $approve = function (string $card) use ($user): void {
+        expect(Proposals::answer($this->company, $user, $card, ['decision' => 'approve'])->ok())->toBeTrue();
+        app(EventConsumers::class)->run();
+    };
+    $earlier = $card('Malému tykej.');
+    ($this->move)($job, $this->erased);
+    $approve($earlier);
+    $hers = $card('Horákové vykej.');
+    ($this->move)($job, $this->next);
+    $approve($hers);
+    $approve($card('Malému volej ráno.'));
+    expect(($this->texts)($job)['rules'])->toBe(['Malému tykej.', 'Horákové vykej.', 'Malému volej ráno.']);
+
+    ($this->erase)($this->erased);
+
+    $inputs = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', AgreeRule::class)->orderBy('id')->pluck('input')->all());
+    expect(($this->texts)($job)['rules'])->toBe(['Malému tykej.', 'Malému volej ráno.'])
+        ->and(array_map(fn (string $input) => json_decode($input, true)['canonicalSentence'], $inputs))->toBe(['Malému tykej.', null, 'Malému volej ráno.'])
+        ->and(CompanyActions::events($this->company, 'rule.ended'))->toHaveCount(1);
+});
+
+it('paměť k přepsané zakázce z doby vymazaného zmizí i ze vstupu příkazu, paměť jiného zákazníka a oprava pro něj zůstanou', function () {
+    $job = Jobs::create($this->company, $this->next);
+    $remember = fn (string $text, ?string $supersedes = null): string => Memories::id(Memories::remember($this->company, $text, 'job', $job, supersedes: $supersedes));
+    $earlier = $remember('Malý má klíče u sousedky.');
+    ($this->move)($job, $this->erased);
+    $remember('Horáková je doma až po páté.');
+    $corrected = $remember('Horáková parkuje na dvoře.');
+    ($this->move)($job, $this->next);
+    $correction = $remember('Malý parkuje před domem.', $corrected);
+    $later = $remember('Malý má psa.');
+
+    ($this->erase)($this->erased);
+
+    $inputs = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', RememberMemory::class)->orderBy('id')->pluck('input')->all());
+    expect(array_column(Memories::all($this->company), 'text', 'id'))->toBe([
+        $earlier => 'Malý má klíče u sousedky.', $correction => 'Malý parkuje před domem.', $later => 'Malý má psa.',
+    ])->and(Memories::stored($this->company, $correction)['supersedes_id'])->toBeNull()
+        ->and(array_map(fn (string $input) => json_decode($input, true)['text'] ?? null, $inputs))
+        ->toBe(['Malý má klíče u sousedky.', null, null, 'Malý parkuje před domem.', 'Malý má psa.']);
 });

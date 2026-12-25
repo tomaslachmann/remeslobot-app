@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Context\Dossier;
 
 use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
+use App\Domain\Assistant\FollowUp\UnsentMessages;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\SubjectRef;
@@ -50,6 +51,8 @@ final readonly class DossierSettledCards
             return [];
         }
         $shown = $this->cards($subject, $subjectIds, $since)->reverse();
+        // Líně: vede přes režimy tahu zpátky ke složce.
+        $unsent = app(UnsentMessages::class);
 
         return array_values($shown->map(fn (Proposal $card): array => array_filter([
             'id' => $card->id,
@@ -61,6 +64,9 @@ final readonly class DossierSettledCards
             // odpovědi model převede na den podle tohohle času; stejnou hodnotu dostane kontrola (#1281 A3).
             'answered' => $card->answerWords() === null ? null : TradesmanWords::answered($card, $timezone),
             'result' => $card->outcome?->value,
+            // Zpráva z karty neodešla a jestli na ni zákazník čeká: tatáž fakta má tah řemeslníka (#1819). Karty, které
+            // zprávu do místnosti daly, tu nejsou.
+            ...$unsent->factsOf($card, null),
         ], fn (mixed $value) => $value !== null))->all());
     }
 

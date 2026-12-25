@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Outgoing\TradesmanAnswer;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FollowUp\UnsentMessages;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\Conversation\SeenCards;
 use App\Domain\Assistant\Subjects\TurnInputs;
@@ -21,6 +22,9 @@ use App\Support\Tenancy\CompanyContext;
  * v tahu s výsledkem karty. Co nová karta nahradila (`outcome.replaces` u výsledku karty ve vstupu) je v `cards` jako
  * karta s `replaced_by`, proto z obalu vstupu vypadne (review #2125 S1); stejně fakta znění (`outcome.facts`), která
  * `cards` nesou u karty. Bez karet klíč chybí.
+ *
+ * Znění zprávy, která z karty neodešla (`outcome.message` se stavem {@see UnsentMessages::NOT_SENT}, #1819), napsala Bára
+ * a řemeslník ho nepřijal: z obalu vypadne, i s větou karty, která z něj může citovat ({@see self::withoutUnsent()}).
  */
 final readonly class TradesmanWords
 {
@@ -38,7 +42,7 @@ final readonly class TradesmanWords
     {
         return CompanyContext::run($turn->companyId, function () use ($turn, $inputs): array {
             $said = [];
-            foreach ($inputs->envelopes() as $envelope) {
+            foreach (array_map(self::withoutUnsent(...), $inputs->envelopes()) as $envelope) {
                 $outcome = $envelope['outcome'] ?? null;
                 if (is_array($outcome) && array_intersect_key($outcome, self::IN_CARDS) !== []) {
                     $envelope = [...$envelope, 'outcome' => array_diff_key($outcome, self::IN_CARDS)];
@@ -53,5 +57,29 @@ final readonly class TradesmanWords
                 'tradesman_earlier' => $seen['tradesman_earlier'],
             ];
         });
+    }
+
+    /**
+     * Obal výsledku karty bez znění zprávy, která neodešla: zůstane její stav. Větu karty nese obal pod `in_reply_to.question`
+     * a karta s nálezem kontroly v ní cituje místa zprávy; větu složenou z dat má kontrola v `cards`. Co schválil a neprošlo,
+     * má dál v `in_reply_to.approved_message`.
+     *
+     * @param  array<string, mixed>  $envelope
+     * @return array<string, mixed>
+     */
+    private static function withoutUnsent(array $envelope): array
+    {
+        $outcome = $envelope['outcome'] ?? null;
+        $message = is_array($outcome) ? $outcome['message'] ?? null : null;
+        if (! is_array($outcome) || ! is_array($message) || ($message['status'] ?? null) !== UnsentMessages::NOT_SENT) {
+            return $envelope;
+        }
+        $replied = $envelope['in_reply_to'] ?? null;
+
+        return [
+            ...$envelope,
+            'outcome' => [...$outcome, 'message' => ['status' => UnsentMessages::NOT_SENT]],
+            ...(is_array($replied) ? ['in_reply_to' => array_diff_key($replied, ['question' => true])] : []),
+        ];
     }
 }

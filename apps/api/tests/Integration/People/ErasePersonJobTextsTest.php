@@ -13,10 +13,12 @@ use App\Domain\Files\Files;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Files\Internal\Storage\ObjectStore;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
+use App\Domain\HandoverProtocols\Actions\EditHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
 use App\Domain\HandoverProtocols\Content\HandoverContent;
 use App\Domain\HandoverProtocols\Signing\HandoverSignatureRetention;
 use App\Domain\Jobs\Actions\AddJobContact;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Notebook\Actions\AddNotebookEntry;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Merge\UnmergedPerson;
@@ -41,6 +43,7 @@ use Tests\Support\People;
  * | popis nákladu u jeho zakázky, i zrušeného | smazaný; náklad s částkou a zakázkou zůstane |
  * | nepodepsaný předávací protokol jeho zakázky | zahozený i s vazbami na fotky |
  * | podepsaný předávací protokol | beze změny (doklad) |
+ * | nepodepsaný protokol zakázky přepsané na jiného zákazníka: text naposled z doby vymazaného / jiného zákazníka | zahozený / beze změny (#1570) |
  * | odkaz do portálu, který dostal on nebo do něj sloučený (na zakázku i jen na člověka), a odkazy na jeho zakázku | odvolané |
  * | záznam, náklad, protokol a odkaz jiného zákazníka, záznam a náklad bez zakázky, jiná firma | beze změny |
  * | nový záznam, náklad s popisem, popis nákladu, přeřazení nákladu s popisem, nový protokol | `person_erased` |
@@ -138,6 +141,28 @@ it('nepodepsaný předávací protokol zakázky vymazaného se zahodí, podepsan
         ->and($after[$kept])->toBe($before[$kept])
         ->and($before)->toHaveKey($unsigned)
         ->and(CompanyActions::events($this->company, 'handover_protocol.discarded'))->toHaveCount(1);
+});
+
+it('nepodepsaný protokol zakázky přepsané na jiného zákazníka se zahodí, když jeho text naposled vznikl v době vymazaného', function () {
+    $move = fn (string $job, string $customer) => ($this->ok)(new ChangeJobCustomer($job, $customer, Jobs::load($this->company, $job)->version));
+    $photo = fn (string $job): string => app(Files::class)->storeTrusted(Actor::system($this->company->id), FileFixtures::stream(FileFixtures::png($job)), 'job', $job, 'communication');
+    $jobs = array_map(fn (string $title): string => Jobs::create($this->company, $title === 'Vrata' ? $this->neighbour : $this->erased, $title), ['Koupelna', 'Kuchyň', 'Terasa', 'Vrata']);
+    [, $photosOnly, , $returned] = $jobs;
+    $drafts = array_map(fn (string $job): string => ($this->draft)($job), $jobs);
+    // Předchozímu zákazníkovi se zakázka vrátí; pro vymazaného se u protokolu změnily jen fotky.
+    $move($returned, $this->erased);
+    ($this->ok)(new EditHandoverProtocol($drafts[3], 1, photoFileIds: [$photo($returned)]));
+    array_map(fn (string $job) => $move($job, $this->neighbour), $jobs);
+    ($this->ok)(new EditHandoverProtocol($drafts[1], 1, photoFileIds: [$photo($photosOnly)]));
+    ($this->ok)(new EditHandoverProtocol($drafts[2], 1, work: 'Terasa pana Souseda.'));
+    $foreignDraft = ($this->draft)($this->neighbourJob);
+    $before = ($this->rows)('handover_protocols');
+
+    ($this->erase)($this->erased);
+
+    $kept = [$drafts[2], $drafts[3], $foreignDraft];
+    expect(($this->rows)('handover_protocols'))->toEqual(array_intersect_key($before, array_flip($kept)))
+        ->and(CompanyActions::events($this->company, 'handover_protocol.discarded'))->toHaveCount(2);
 });
 
 it('odkazy do portálu, které vymazaný dostal, a odkazy na jeho zakázku přestanou platit; cizí platí dál', function () {

@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Company\Company;
 use App\Domain\Company\CompanyRoles;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Drawer\Records\CarriesMoney;
 use App\Domain\Drawer\Records\FilterSchema;
 use App\Domain\Drawer\Records\Jobs\JobFilter;
@@ -55,7 +56,7 @@ use WeakMap;
  * Nabídka, která po výmazu zákazníka zůstala jako důkaz, se Báře nenabízí ani nečte ({@see KeptFromReading}, #297).
  *
  * Částky detailu jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (bez pravdivé
- * věty chybí), základ, daň a celkem, cena za jednotku u položek.
+ * věty chybí), základ, daň a celkem, cena za jednotku u položek; sazba DPH položky v procentech ({@see SpokenPercent}).
  *
  * @implements KeptFromReading<Quote>
  * @implements RecordKind<Quote>
@@ -163,7 +164,7 @@ final readonly class QuotesRecordKind implements CarriesMoney, KeptFromReading, 
                 'unit' => $line['unit'],
                 'unit_price' => is_int($line['unit_price']) ? SpokenAmount::of($line['unit_price'], $revision->currency) : null,
                 'vat_code' => $line['vat_code'],
-                'vat_rate_bp' => $line['vat_rate_bp'],
+                'vat_rate' => is_int($line['vat_rate_bp']) ? SpokenPercent::of($line['vat_rate_bp']) : null,
                 'origin' => $line['origin'],
             ], $revision->lines()),
         ];

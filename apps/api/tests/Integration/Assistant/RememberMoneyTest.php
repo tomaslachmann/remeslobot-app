@@ -1,10 +1,12 @@
 <?php
 
 use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\Memories\HeldMemoryAddress;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
@@ -117,7 +119,8 @@ it('člen bez role vlastníka: paměť se uloží, Bára mu po pravdě řekne, �
 it('bez výslovného false je to paměť o penězích', function (array $flag) {
     $scene = Appointments::scene();
     $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
-    $input = ['subject' => 'none', 'kind' => 'fact', 'text' => TOOL_MONEY, 'affects_customer_or_money' => false, ...$flag];
+    // Vlastní postřeh: jestli řečenou částku řemeslník opravdu řekl, posuzuje kontrola (#2378) a o tu tady nejde.
+    $input = ['subject' => 'none', 'kind' => 'fact', 'origin' => 'observed', 'text' => TOOL_MONEY, 'affects_customer_or_money' => false, ...$flag];
 
     app(RememberTool::class)->run(new ToolCall('call_remember', RememberTool::NAME, json_encode($input, JSON_THROW_ON_ERROR)), new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($scene->company->id, $scene->workerId)));
 
@@ -208,4 +211,64 @@ it('paměť zapsaná před příznakem zůstane po migraci běžnou: člen ji sl
 
     expect(moneyFlags($scene))->toBe([TOOL_PLAIN => false])
         ->and(CompanyContext::run($scene->company->id, fn () => HeldMemories::for(MemoryAudience::member($member->workerId))->pluck('text')->all()))->toBe([TOOL_PLAIN]);
+});
+
+/** Zápis `$input` v tahu, kde řemeslník řekl `$words`; na zápis kontrola odpoví `$checks`, na odpověď `$after`. */
+function moneySaid(Appointments $scene, string $words, array $input, array $checks, array $after = []): FakeModel
+{
+    TradesmanTurns::scriptedChecks();
+    $input += ['subject' => 'none', 'kind' => 'fact', 'affects_customer_or_money' => false, 'about_money' => true];
+
+    return TradesmanTurns::ask($scene, $words, [Reply::withToolCall(RememberTool::NAME, $input, id: 'call_remember'), ...$checks, Reply::withText('Dobře.'), ...$after]);
+}
+
+/** @return array<string, mixed> co dostala kontrola */
+function moneyEvidence(FakeModel $model): array
+{
+    $message = ReplyTurns::firstMessage(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0]);
+
+    return json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR);
+}
+
+it('částku zapsanou jako řečenou ověří kontrola proti slovům řemeslníka; bez opory se uloží jako vlastní postřeh a Bára to ví (#2378)', function (array $origin, bool $supported, string $stored) {
+    $scene = Appointments::scene();
+    $model = moneySaid($scene, 'Kolik si beru za metr?', ['text' => 'Metr počítáme za 450 Kč.', ...$origin], [$supported ? ReplyTurns::checkPasses() : ReplyTurns::checkFinds('450 Kč')]);
+
+    $evidence = moneyEvidence($model);
+    $result = ReplyTurns::toolResult($model, 'call_remember');
+
+    // Jediná opora jsou jeho slova: výsledky ani paměť kontrola nedostane, protože je neřekl on.
+    expect($evidence['text'])->toBe('Metr počítáme za 450 Kč.')
+        ->and(array_column($evidence['tradesman_said'], 'said'))->toBe(['Kolik si beru za metr?'])
+        ->and([$evidence['results'], $evidence['tradesman_earlier'], $evidence['standing_memory']])->toBe([[], [], ''])
+        ->and(array_column(Memories::all($scene->company), 'origin', 'text'))->toBe(['Metr počítáme za 450 Kč.' => $stored])
+        ->and($result->isError)->toBeFalse()
+        ->and(str_contains($result->content, RememberTool::NOT_SAID))->toBe(! $supported)
+        ->and($model->remaining())->toBe(0);
+})->with([
+    'řekl ji' => [['origin' => 'said'], true, 'said'],
+    'neřekl ji' => [['origin' => 'said'], false, 'observed'],
+    'neřekl ji a Bára původ neuvedla' => [[], false, 'observed'],
+]);
+
+it('vlastní postřeh ani paměť, která o penězích není, kontrola neposuzuje (#2378)', function (array $input, string $stored) {
+    $scene = Appointments::scene();
+    $model = moneySaid($scene, 'Zapiš si to.', $input + ['text' => TOOL_PLAIN], []);
+
+    expect(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toBe([])
+        ->and(array_column(Memories::all($scene->company), 'origin'))->toBe([$stored]);
+})->with([
+    'vlastní postřeh' => [['origin' => 'observed'], 'observed'],
+    'není o penězích' => [['about_money' => false], 'said'],
+]);
+
+it('oprava paměti částkou, kterou řemeslník neřekl, platí jako vlastní postřeh (#2378)', function () {
+    $scene = Appointments::scene();
+    $old = Memories::id(Memories::remember($scene->company, TOOL_MONEY, aboutMoney: true, actor: $scene->tradesman()));
+    // Rozhovor nese vzpomínku o penězích, proto kontrola projde i odpověď.
+    $model = moneySaid($scene, 'Lepidlo podražilo.', ['text' => 'Lepidlo nás stojí 400 Kč za pytel.', 'replaces' => "memories/{$old}"], [ReplyTurns::checkFinds('400 Kč')], [ReplyTurns::checkPasses()]);
+
+    expect($model->remaining())->toBe(0)
+        ->and(moneyFlags($scene))->toBe(['Lepidlo nás stojí 400 Kč za pytel.' => true])
+        ->and(array_column(Memories::all($scene->company), 'origin', 'text')['Lepidlo nás stojí 400 Kč za pytel.'])->toBe('observed');
 });

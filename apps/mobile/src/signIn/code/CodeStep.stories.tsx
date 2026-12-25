@@ -23,8 +23,9 @@ const meta = {
     onChange: noop,
     onSubmit: noop,
     onResend: noop,
-    extraAction: <Button label="Změnit e-mail" variant="link" onPress={noop} />,
   },
+  // Akce je prvek Reactu, proto vzniká v `render`, ne v `args`: Storybook by ho procházel do hloubky.
+  render: (args) => <CodeStepView {...args} extraAction={<Button label="Změnit e-mail" variant="link" onPress={noop} />} />,
 } satisfies Meta<typeof CodeStepView>;
 
 export default meta;

@@ -459,7 +459,7 @@ function touchedMemoryOldRecord(Prompt $prompt, string $text): Prompt
     return Codec::promptFromCanonical(json_encode($record, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION));
 }
 
-it('vzpomínka s částkou a věta jádra u výsledku s penězi: model i kontrola dostanou doslova tentýž text, i v obnoveném tahu a ze starého záznamu', function (bool $crashes) {
+it('vzpomínka s částkou a věta jádra u výsledku s penězi: model dostane doslova tentýž text a kontrola vzpomínku zvlášť s původem, i v obnoveném tahu; starý záznam čte jako dřív', function (bool $crashes) {
     $scene = Appointments::scene();
     $dvorak = RecordTools::customer($scene, 'Jan Dvořák', '+420777000004', 'Koupelna Vinohrady');
     $memory = Memories::id(Memories::remember($scene->company, 'Dvořákovi jsme počítali 450 Kč za metr.', 'person', $dvorak->customerId, actor: $scene->tradesman()));
@@ -494,7 +494,10 @@ it('vzpomínka s částkou a věta jádra u výsledku s penězi: model i kontrol
         'from' => 'řekl ti to přímo ten, s kým teď mluvíš, 10. 11. 2026',
     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     $text = TOUCHED_MEMORY_MONEY_RESULT."\n\n".TOUCHED_MEMORY_HEADING."\n".$line."\n\n".UnfinishedReply::CUT_NOTICE;
-    $evidence = [['tool' => TOUCHED_MEMORY_TOOL, 'input' => [], 'result' => $text]];
+    // Kontrola: výsledek nástroje, zvlášť vzpomínka s větou o původu; rada jádra nic nedokládá, tak ji nedostane (#2378).
+    $evidence = [['tool' => TOUCHED_MEMORY_TOOL, 'input' => [], 'result' => TOUCHED_MEMORY_MONEY_RESULT, 'recalled' => TOUCHED_MEMORY_HEADING."\n".$line]];
+    // Záznam uložený před #2377 má vzpomínku slepenou ve výsledku: kód ji neodděluje.
+    $oldEvidence = [['tool' => TOUCHED_MEMORY_TOOL, 'input' => [], 'result' => $text]];
     $prompts = $model->prompts();
     $check = array_last($prompts);
     $prompt = $prompts[count($prompts) - 2];
@@ -515,5 +518,5 @@ it('vzpomínka s částkou a věta jádra u výsledku s penězi: model i kontrol
         ->and(touchedMemorySent($prompt))->toBe([$text, $text, $text])
         ->and(touchedMemorySent(Codec::promptFromCanonical(Codec::toCanonical($prompt))))->toBe([$text, $text, $text])
         ->and(touchedMemorySent($old))->toBe([$text, $text, $text])
-        ->and(app(CheckFacts::class)->results(new RestoredTurn($turn, app(TurnJournal::class), fn (): Prompt => $old)))->toBe($evidence);
+        ->and(app(CheckFacts::class)->results(new RestoredTurn($turn, app(TurnJournal::class), fn (): Prompt => $old)))->toBe($oldEvidence);
 })->with(['celý tah' => false, 'obnovený tah' => true]);

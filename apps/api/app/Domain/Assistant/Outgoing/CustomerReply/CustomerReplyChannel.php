@@ -12,6 +12,7 @@ use App\Domain\Assistant\Outgoing\OutgoingChannel;
 use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Outgoing\StepTally;
 use App\Domain\Assistant\Outgoing\Tally;
+use App\Domain\Assistant\Sources\TurnSources;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
 
 /**
@@ -19,6 +20,11 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
  * ({@see ReplyCustomerTool::MAX_FINDINGS}), formální neúspěchy zvlášť ({@see ReplyCustomerTool::MAX_FAILED_CALLS},
  * #1716). Pokusy počítají i neúspěšné návrhy karty (ten nástroj taky skládá). Když dojdou, tah končí a zákazníkovi
  * jde záloha z režimu (`NoCustomerReply`), ne text kanálu.
+ *
+ * Výjimka je tah, který předává odpověď řemeslníka ({@see TurnSources}, `followsUp()`): věc už rozhodl, takže předání „odpověz
+ * sám“ by se ho ptalo na totéž. Když jeho odpověď kontrola zastaví i podruhé, je zálohou totéž znění ({@see fallback()}, #2380;
+ * zakladatel 24. 12. 2026: „Zpráva jde ke mně na kartu (Doporučeno)“): samo neodejde, nástroj z něj založí zprávu ke
+ * schválení i s tím, čím si kontrola není jistá, stejně jako u zprávy z rozhovoru s ním (`InstructedMessageChannel`, #2311).
  */
 final readonly class CustomerReplyChannel implements OutgoingChannel
 {
@@ -70,8 +76,9 @@ final readonly class CustomerReplyChannel implements OutgoingChannel
         return $draft->basis;
     }
 
-    public function fallback(AssistantTurn $turn, Draft $draft): null
+    /** Zdroje se berou z kontejneru až tady: přes navazující tah drží registr režimů a ten nástroj s tímhle kanálem. */
+    public function fallback(AssistantTurn $turn, Draft $draft): ?string
     {
-        return null;
+        return app(TurnSources::class)->of($turn)->followsUp() ? $draft->text : null;
     }
 }

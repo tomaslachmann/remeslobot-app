@@ -91,7 +91,8 @@ export const proposalTexts = {
    * a „Napíšu“ z téhož výčtu.
    */
   moves: {
-    sentence: 'Přesun termínů z času, který je teď zabraný. Domluvené termíny platí, dokud zákazník nový nepotvrdí. K zprávě doplním, dokdy termín potvrdit. Můžu to poslat?',
+    sentence: (count: number) =>
+      `${count === 1 ? 'Přesun termínu z času, který je teď zabraný. Domluvený termín platí' : 'Přesun termínů z času, který je teď zabraný. Domluvené termíny platí'}, dokud zákazník nový nepotvrdí. Ke zprávě doplním, dokdy termín potvrdit. Můžu to poslat?`,
     spoken: (count: string) => `Přesunout ${count}`,
     count: { zero: '', one: 'termín', few: 'termíny', many: 'termínů' },
     now: (time: string) => `Teď ${time}`,

@@ -148,7 +148,7 @@ it('„dej Horákové středu v 9, zeptej se jí“: karta se zněním a časem,
         ->and(askedTime())->toContain('11. listopadu v 9:00')
         ->and($cards)->toHaveCount(1)
         ->and($cards[0]->subject_id)->toBe(HoldTurns::room($this->scene))
-        ->and($cards[0]->payload['text'])->toContain(askedTime())->not->toContain($message)->toContain('K zprávě doplním, dokdy termín potvrdit.')
+        ->and($cards[0]->payload['text'])->toContain(askedTime())->not->toContain($message)->toContain('Ke zprávě doplním, dokdy termín potvrdit.')
         ->and($cards[0]->payload['command']['input']['steps'][1]['input']['text'])->toBe($message)
         ->and($cards[0]->payload['command']['type'])->toBe('chain')
         ->and(array_column($cards[0]->payload['command']['input']['steps'], 'type'))->toBe(['hold_for_customer', 'offered_time_message'])

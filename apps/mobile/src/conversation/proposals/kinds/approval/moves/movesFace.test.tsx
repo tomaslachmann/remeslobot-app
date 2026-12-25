@@ -46,7 +46,7 @@ it('ukáže každý termín: kdo, co, kdy ho má teď, navržený čas a zprávu
 it('výčet ze serveru se nad kartou neopakuje, věta se dál ptá', async () => {
   const shown = textsOf(await showCard(movesCard())).map(spaced);
 
-  expect(shown).toContain(proposalTexts.moves.sentence);
+  expect(shown).toContain(proposalTexts.moves.sentence(2));
   expect(shown).not.toContain(SERVER_ROW);
 });
 
@@ -55,6 +55,14 @@ it('čtečka přečte počet termínů a každý termín jednou větou s datem s
 
   expect(labels).toContain('Ke schválení: Přesunout 2 termíny');
   expect(labels).toContain('Eva Kučerová, Obhlídka, Teď úterý 3. listopadu od 9:00 do 10:00, navrhnu pondělí 9. listopadu od 8:00 do 9:00');
+});
+
+it('jediný termín má větu i popisek pro čtečku v jednotném čísle', async () => {
+  const [first] = itemsOf();
+  const card = await showCard(withMoves(movesCard(), [first]));
+
+  expect(textsOf(card).map(spaced)).toContain('Přesun termínu z času, který je teď zabraný. Domluvený termín platí, dokud zákazník nový nepotvrdí. Ke zprávě doplním, dokdy termín potvrdit. Můžu to poslat?');
+  expect(labelledOf(card).map((node) => spaced(String(node.props.accessibilityLabel)))).toContain('Ke schválení: Přesunout 1 termín');
 });
 
 it('zákazník beze jména má na kartě svůj řádek', async () => {
@@ -80,7 +88,7 @@ it('schválení odešle jednu odpověď za celou kartu, odmítnout jde taky', as
   const chosen: ProposalChoice[] = [];
   const card = await showCard(movesCard(), (_proposal, choice) => chosen.push(choice));
   await tap(buttonNamed(card, 'Schválit'));
+  await tap(buttonNamed(card, 'Ještě ne.'));
 
-  expect(chosen.map(({ label }) => label)).toEqual(['Schválit']);
-  expect(buttonNamed(card, 'Ještě ne.')).toBeDefined();
+  expect(chosen.map(({ label }) => label)).toEqual(['Schválit', 'Ještě ne.']);
 });

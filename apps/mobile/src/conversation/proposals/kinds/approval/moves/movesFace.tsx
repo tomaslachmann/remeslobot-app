@@ -61,5 +61,5 @@ export function movesFace(input: ProposalAnswer): CommandFace {
   const moves = objectsOf(input.items)?.map((item) => moveOf(item as ProposalAnswer));
   if (moves === undefined || moves.length === 0 || !moves.every((move) => move !== undefined)) return {};
 
-  return { sentence: texts.sentence, card: { spoken: texts.spoken(countForm(moves.length, texts.count)), rows: moves.map(moveRow) } };
+  return { sentence: texts.sentence(moves.length), card: { spoken: texts.spoken(countForm(moves.length, texts.count)), rows: moves.map(moveRow) } };
 }

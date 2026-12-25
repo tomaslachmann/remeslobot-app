@@ -11,7 +11,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReleasedAppointment;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 
 /**
- * Omluva a dva jiné časy z myšlení ({@see ApologyTwoSlotsTemplate}, neutrální, #231 část 4): termín zákazníka nevyšel
+ * Omluva a dva jiné časy z myšlení ({@see ApologyTwoSlotsTemplate}, #231 část 4): termín zákazníka nevyšel
  * ({@see ReleasedAppointment}) a Bára mu nabídne dva jiné volné časy. Model dá jen ID uvolněného termínu; oba časy
  * spočítá kód z kalendáře ({@see AlternativeSlots::instead()}), takže zákazník nedostane čas, který by tvrdil jen model.
  * Když dva jiné časy nejsou, nabídka odmítne a řekne modelu, ať pošle {@see ApologyNoSlotsTemplate}. Zpráva může čekat

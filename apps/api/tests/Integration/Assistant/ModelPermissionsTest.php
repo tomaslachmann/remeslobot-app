@@ -34,6 +34,8 @@ uses(CleanDatabase::class);
 /** Ve všem se ptá, termíny a nabídky sama; o penězích nepíše, nabídky ale připomíná. Naposled „u podkladů pro účetní se ptej“. */
 function modelPermissionsAgreed(Company $company): void
 {
+    // Dohody vznikly před chvílí: začátek tahu zákazníka je čas databáze, který se v testu neposouvá.
+    test()->travel(-10)->minutes();
     $agree = function (string $kind, array $params) use ($company): void {
         test()->travel(1)->minutes();
         Rules::id(Rules::agree($company, $kind, 'company', null, Rules::COMPOSED, $params));
@@ -45,6 +47,7 @@ function modelPermissionsAgreed(Company $company): void
     $agree('never_initiate', ['forbids' => false, 'topic' => 'quote_follow_ups']);
     $agree('autonomy', ['level' => 'ask', 'area' => 'accountant_pack']);
     Rules::id(Rules::agree($company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.'));
+    test()->travelBack();
 }
 
 /** Celý podklad volání kromě nástrojů. */

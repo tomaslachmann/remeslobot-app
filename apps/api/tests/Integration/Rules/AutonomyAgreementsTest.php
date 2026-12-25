@@ -242,13 +242,14 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
             ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
             // Připomínání nabídek patří do peněz a vlastní dohodu tu nemá (#56).
             ['area' => 'quote_follow_ups', 'level' => 'alone', 'allows' => true],
+            ['area' => 'papers', 'level' => 'ask', 'allows' => false],
         ])->and($overview(Rules::customer($this->scene->customerId)))->toBe(array_map(fn (string $area): array => [
             'area' => $area,
             'level' => 'ask',
             'allows' => false,
             // Úroveň z dohody jen pro zákazníka nese, pro koho platí (#1618); dohody firmy ne.
             'only_for' => CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($this->scene->customerId)->shownName()),
-        ], ['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups']));
+        ], ['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups', 'papers']));
 });
 
 // #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.

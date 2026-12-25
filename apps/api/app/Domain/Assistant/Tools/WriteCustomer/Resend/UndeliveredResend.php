@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\AttemptFailure;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\People\Person;
@@ -63,6 +64,9 @@ final readonly class UndeliveredResend
     /** `%s` je jméno a person_id toho, komu zpráva šla. TODO(#746): bez evalu. */
     public const string OTHER_RECIPIENT = 'Tahle zpráva šla někomu jinému, než komu teď píšeš, nic neodešlo. Šla: %s.';
 
+    /** Znovu odchází jen původní znění, dokument by se tiše ztratil (#2288). TODO(#746): bez evalu. */
+    public const string WITH_PAPER = 'Zprávu, která nedošla, nejde znovu poslat s dokumentem, nic neodešlo. Dokument pošli novou zprávou: paper_id a text, bez resend.';
+
     public function __construct(private UndeliveredMessages $undelivered, private FirstContact $firstContact, private ChannelWish $wish, private ContactThread $thread) {}
 
     /** Žádá volání znovu poslat nedoručenou zprávu? */
@@ -81,6 +85,9 @@ final readonly class UndeliveredResend
         $refusal = fn (string $text): ToolOutcome => ToolOutcome::error($text)->failedAs(AttemptFailure::Refusal);
 
         return CompanyContext::run($run->turn->companyId, function () use ($call, $run, $writing, $topic, $refusal): array|ToolOutcome {
+            if (PaperAttachment::requested($call)) {
+                return $refusal(self::WITH_PAPER);
+            }
             $target = $writing->target($call, $run);
             if ($target instanceof ToolOutcome) {
                 return $target->failedAs(AttemptFailure::Refusal);

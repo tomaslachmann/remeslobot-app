@@ -12,12 +12,14 @@ use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Files\Internal\Actions\DeleteFile;
+use App\Domain\Papers\Actions\ReleasePaper;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Papers\PapersArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\QuoteFollowUps\QuoteFollowUpsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use Tests\Support\Arch\ActionTypes;
@@ -53,6 +55,8 @@ function approvedActionAreas(): array
         IssueDocument::class => 'money',
         // Podklady pro účetní (#1626): vlastní oblast bez výchozí dohody, zakladatel 25. 11. 2026 „Pokaždé se zeptá (Doporučeno)“ (#72).
         SharePack::class => 'accountant_pack',
+        // Poslání dokumentu zákazníkovi (#2288): zakladatel 23. 12. 2026 „Napřed karta, dohodou lze povolit (Doporučeno)“.
+        ReleasePaper::class => 'papers',
     ];
 }
 
@@ -86,6 +90,7 @@ test('typ bez deklarace nebo výslovně bez oblasti oblast nemá, ani akce s pen
     'šablona o částce a splatnosti faktury' => InvoiceFactsArea::class,
     'šablona zpráv' => MessagesArea::class,
     'šablona podkladů pro účetní' => AccountantPackArea::class,
+    'šablona dokumentů' => PapersArea::class,
 ]);
 
 // Zakladatel 17. 12. 2026 (#56): „Obojí řídí dohoda (Doporučeno)“; jediná oblast, jejíž šablonu dohoda pouští.

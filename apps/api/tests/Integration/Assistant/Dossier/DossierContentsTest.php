@@ -198,6 +198,7 @@ it('paměť k člověku v datech, dohody mimo data jako pokyn se zdrojem, samost
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
             ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
             ['area' => 'quote_follow_ups', 'level' => 'ask', 'allows' => false],
+            ['area' => 'papers', 'level' => 'ask', 'allows' => false],
         ]);
 });
 

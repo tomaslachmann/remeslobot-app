@@ -54,6 +54,17 @@ final readonly class RenderedPaperPdf
     }
 
     /**
+     * PDF jedné verze pod jménem `$name`, i když ji už nahradila novější: co zákazník dostal (#2288). `null`, když není
+     * k přečtení. Volá se ve firmě verze.
+     */
+    public function ofVersion(Actor $reader, PaperVersion $version, string $name): ?RenderedPdfFile
+    {
+        $fileId = PaperRenders::pdfOf($version->id);
+
+        return $fileId === null ? null : StoredPdf::open($this->files, $reader, $fileId, PaperSubject::NAME, $version->paper_id, $name);
+    }
+
+    /**
      * Vyžádá soubor poslední verze ({@see RenderPaperPdf::order()}); `false`, když dokument ve firmě není.
      *
      * @throws Rejection dokument už ve firmě není

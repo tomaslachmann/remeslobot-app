@@ -2,19 +2,23 @@
 
 namespace App\Domain\Proposals\Commands\CustomerReply;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CarriesMessageText;
+use App\Domain\Proposals\Commands\CustomerReply\Contents\GrantedContent;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContent;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\ReplyContents;
 use App\Domain\Proposals\Commands\DecisionWords;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\FailureFactsCommand;
+use App\Domain\Proposals\Commands\GrantedByAgreement;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\OffersAutonomy;
 use App\Domain\Proposals\Commands\OffersMorning;
@@ -36,6 +40,8 @@ use App\Domain\Rooms\Outbound\Route\MessageRoute;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Json\JsonObjects;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Odpověď zákazníkovi ke schválení (návrh §1.4, §2.4): po souhlasu ji exekutor předá odchozí
@@ -76,7 +82,7 @@ use Carbon\CarbonImmutable;
  * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde
  * i když zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“).
  */
-final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
+final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
 {
     public const string NAME = 'customer_reply';
 
@@ -166,15 +172,25 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             return new Result(Outcome::Rejected, null, ['code' => self::CLAIMS_CHANGED], $refusal);
         }
 
+        return $content instanceof GrantedContent && $content->grantedActions($input['reply']) !== []
+            ? $this->sendGranted($actor, $command, $content, $input['reply'])
+            : $this->send($actor, $command, $content, $input['reply']);
+    }
+
+    /** @param  array<string, mixed>  $reply  odpověď, jak má odejít */
+    private function send(Actor $actor, ApprovedCommand $command, ReplyContent $content, array $reply): Result
+    {
+        /** @var array{initiated_by: string, reply: array<string, mixed>, reply_to_input_id: string|null, channel?: string, content?: string} $input */
+        $input = $command->input;
         $turnId = Proposal::query()->find($command->proposalId)?->turn_id;
         $origin = $this->replyRoute->origin($input, $turnId) ?? InitiatedBy::Assistant;
-        $delivery = $content->delivery($command, $input['reply']);
+        $delivery = $content->delivery($command, $reply);
         $via = $this->replyRoute->via($input, $command->subject->id, $turnId, $origin);
 
         return $this->outbox->send(
             $actor,
             $command->subject->id,
-            new ApprovedReply($command->proposalId, $input['reply'], $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
+            new ApprovedReply($command->proposalId, $reply, $command->approvedBy, $content->writtenByTradesman($this->messageOrigins->of($origin)), $delivery['valid_until'], $delivery['held_as_assistant'] ?? false, $delivery['released_by_tradesman'] ?? false),
             $origin,
             $delivery['key'],
             $input['reply_to_input_id'],
@@ -182,6 +198,38 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
             reachableOnly: $via !== null,
             waitsForWindow: ($command->answer[self::ANSWER] ?? false) === true,
         );
+    }
+
+    /**
+     * Zpráva, před kterou příkaz za řemeslníka, který kartu schválil, provede akce obsahu (dokument #2288). Všechno je
+     * v jednom uloženém bodě: odmítne-li zprávu akce nebo hranice odchozích zpráv, vrátí se i vydaný odkaz do portálu,
+     * jinak by platil, i když nic neodešlo (stejné pravidlo má {@see PortalMessages}).
+     *
+     * @param  array<string, mixed>  $reply  ověřená odpověď
+     */
+    private function sendGranted(Actor $actor, ApprovedCommand $command, GrantedContent $content, array $reply): Result
+    {
+        $passed = fn (Result $result): Result => $result->ok() ? $result
+            : throw new Rejection($result->rejectionCode($result->outcome->value), $result->reason ?? 'Zpráva neodešla.', $result->data);
+
+        DB::beginTransaction();
+        try {
+            foreach ($content->grantedActions($reply) as $at => $action) {
+                $passed(app(Actions::class)->run(Actor::onBehalfOfTradesman($command->companyId, $command->approvedBy), $action, "{$command->idempotencyKey}:granted:{$at}"));
+            }
+            $sent = $passed($this->send($actor, $command, $content, $content->released($command, $reply)));
+            DB::commit();
+
+            return $sent;
+        } catch (Rejection $rejection) {
+            DB::rollBack();
+
+            return Result::rejected($rejection);
+        } catch (Throwable $failure) {
+            DB::rollBack();
+
+            throw $failure;
+        }
     }
 
     /**
@@ -254,6 +302,15 @@ final readonly class CustomerReplyCommand implements AnswersCustomerMessage, Car
         }
 
         return $facts;
+    }
+
+    /** O kartě smí rozhodnout dohoda, jen když obsah před zprávou provede akci (dokument #2288). */
+    public function grantedActions(array $input): array
+    {
+        /** @var array{reply: array<string, mixed>} $input ověřený vstup */
+        $content = self::content($input);
+
+        return $content instanceof GrantedContent ? $content->grantedActions($input['reply']) : [];
     }
 
     /** „Příště se neptat“ říká obsah odpovědi (#488). */

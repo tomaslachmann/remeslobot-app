@@ -22,7 +22,7 @@ use LogicException;
 
 /**
  * Samostatnost (ADR 0044, #1446, druh vynucený kódem): kolik smí parťák sám v oblasti (`appointments`, `money`,
- * `invoice_facts`, `messages`, `accountant_pack`, `quote_follow_ups`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
+ * `invoice_facts`, `messages`, `accountant_pack`, `quote_follow_ups`, `papers`) na rozsahu. Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to
  * uziovatel zakazat“ a „vse je dohoda my jen dodame defaulty“. Povolení z dohod čte brána ({@see AutonomyRules}).
  *
  * Parametry: `level` ({@see self::LEVELS}: zeptá se, udělá a dá vědět, sama) a volitelně oblast; bez oblasti dohoda
@@ -149,12 +149,17 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
      * uziovatel zakazat“, úroveň rozhodl orchestrátor 14. 12. 2026; šablony zpráv dohoda nepouští, zakladatel 14. 12. 2026
      * „Jen vlastní zprávy Báry (Doporučeno)“) a v připomínání nabídek, na které zákazník nereagoval (#56; zakladatel
      * 17. 12. 2026: „Obojí řídí dohoda (Doporučeno)“, nabídku „sama a dá vědět“). Peníze výchozí dohodu nemají, Bára se v nich zeptá.
+     * Na poslání dokumentu zákazníkovi se ptá podle viditelné dohody, kterou jde změnit (#2288; zakladatel 23. 12. 2026:
+     * „Napřed karta, dohodou lze povolit (Doporučeno)“).
      */
     public function defaults(): array
     {
+        $levels = ['appointments' => self::DO_AND_TELL, 'invoice_facts' => self::DO_AND_TELL, self::OWN_TEXTS => self::DO_AND_TELL, 'quote_follow_ups' => self::DO_AND_TELL, 'papers' => self::ASK];
+
         return array_map(
-            fn (string $area) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => self::DO_AND_TELL, 'area' => $area]],
-            ['appointments', 'invoice_facts', self::OWN_TEXTS, 'quote_follow_ups'],
+            fn (string $area, string $level) => ['scope_type' => CompanyScopeType::NAME, 'params' => ['level' => $level, 'area' => $area]],
+            array_keys($levels),
+            $levels,
         );
     }
 

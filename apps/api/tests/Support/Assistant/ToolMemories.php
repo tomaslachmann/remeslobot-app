@@ -3,9 +3,11 @@
 namespace Tests\Support\Assistant;
 
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\ContextAnnotations;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
@@ -57,6 +59,17 @@ final class ToolMemories
     public static function system(FakeModel $model): string
     {
         return $model->prompts()[0]->system;
+    }
+
+    /** Rozhovor tahu s blokem paměti `$block` a jeho anotacemi, jak ho skládá kontext tahu. */
+    public static function promptWith(?ToolMemoryBlock $block): Prompt
+    {
+        return new Prompt(
+            system: "Rozhovor.\n\n".$block?->text,
+            messages: [Message::user('{}')],
+            purpose: Prompt::PURPOSE_TURN,
+            annotations: (new ContextAnnotations($block->records ?? []))->encode(),
+        );
     }
 
     /** Je v systému prvního volání tahu blok paměti nástrojů? */

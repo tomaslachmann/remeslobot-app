@@ -293,7 +293,8 @@ const TOOL_ARGUMENTS = [
     // Jen Hlídač (#1281): vlastní text bez tvrzení; místnost a zákazník jsou ze složky subjektu tahu. Oblast (#260) jen
     // označí, čeho se text týká; kód ji ověří proti seznamu oblastí. Kanál (#1592) jen z nabídky kanálů člověka. Odkaz na
     // dohodu (#1219) jako u šablony.
-    'write_customer' => ['agreement_id', 'channel', 'name', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'topic'],
+    // `paper_id` (#2288) ověří kód ve firmě tahu a dokument musí patřit příjemci, kterého určilo volání; příjemce sám neurčuje.
+    'write_customer' => ['agreement_id', 'channel', 'name', 'paper_id', 'person_id', 'resend', 'room_id', 'show_first', 'text', 'topic'],
 ];
 
 /**

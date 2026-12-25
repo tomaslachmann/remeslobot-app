@@ -71,6 +71,7 @@ use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\Papers\PapersArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\QuoteFollowUps\QuoteFollowUpsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
@@ -189,7 +190,7 @@ final class RoomsServiceProvider extends ServiceProvider
         // Předmět e-mailu od modelu má vlastní nastavení modelu (`email.subject`): start ho ověří.
         $this->app->tag([SubjectWriter::class], StartupCheck::TAG);
         // Jeden seznam oblastí: oblasti šablon jsou zároveň oblastmi akcí (#1613).
-        $this->app->tag([AppointmentsArea::class, MoneyArea::class, InvoiceFactsArea::class, MessagesArea::class, AccountantPackArea::class, QuoteFollowUpsArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
+        $this->app->tag([AppointmentsArea::class, MoneyArea::class, InvoiceFactsArea::class, MessagesArea::class, AccountantPackArea::class, QuoteFollowUpsArea::class, PapersArea::class], [self::TEMPLATE_AREAS, ActionsServiceProvider::ACTION_AREAS]);
         TemplateAreas::bind($this->app, self::TEMPLATE_AREAS);
         $this->app->bind(MessageAreas::class, TemplateAreas::class);
         $this->app->tag([AssistantOrigin::class, TradesmanOrigin::class, ReplyOrigin::class, HandoffOrigin::class, ReplyPendingOrigin::class], self::ORIGINS);

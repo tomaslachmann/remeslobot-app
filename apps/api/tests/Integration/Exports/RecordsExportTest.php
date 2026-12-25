@@ -67,7 +67,8 @@ uses(CleanDatabase::class);
  * | vymazaný člověk | kostra, nic z vymazaného v žádném souboru |
  */
 
-const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'costs.json', 'files.json', 'jobs.json', 'memories.json', 'messages.json', 'notebook.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json', 'rooms.json'];
+// `company.json` má vždy jeden záznam; ten, rozhovor, protokoly a dokumenty zkouší `FirmRecordsExportTest`.
+const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'conversation.json', 'costs.json', 'files.json', 'handover_protocols.json', 'jobs.json', 'memories.json', 'messages.json', 'notebook.json', 'papers.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json', 'rooms.json'];
 
 beforeEach(function () {
     $this->travelTo('2027-03-01 09:00:00');
@@ -149,7 +150,7 @@ function exportSetup(Company $company, object $action, ?Actor $actor = null): ar
 }
 
 it('prázdná firma: každý soubor je prázdné pole', function () {
-    expect(exportedFiles($this->company))->toBe(array_fill_keys(RECORD_FILES, "[]\n"));
+    expect(array_diff_key(exportedFiles($this->company), ['company.json' => true]))->toBe(array_fill_keys(RECORD_FILES, "[]\n"));
 });
 
 it('lidé: tři záznamy, identifikátory v E.164, neověřený kontakt a fakturační údaje; sloučený je jen předchozí adresa', function () {
@@ -461,11 +462,11 @@ it('cizí firma: v exportu není nic z jejích záznamů', function () {
     // Platba bez dokladu: vystavený doklad by do archivu přidal i soubory části dokladů.
     exportSetup($foreign, new InsertRow('payments', ['id' => (string) Str::uuid7(), 'company_id' => $foreign->id, 'source' => 'bank', 'amount' => 100, 'currency' => 'CZK', 'paid_on' => '2027-02-20', 'created_at' => now(), 'updated_at' => now()]));
 
-    // Nahrané soubory cizí firmy zkouší `FilesExportTest`; fotka účtenky je tu soubor systému.
-    foreach (array_diff_key(exportedFiles($foreign), ['files.json' => true]) as $file => $contents) {
+    // Nahrané soubory cizí firmy zkouší `FilesExportTest` (fotka účtenky je tu soubor systému), zbytek `FirmRecordsExportTest`.
+    foreach (array_diff_key(exportedFiles($foreign), array_flip(['files.json', 'conversation.json', 'handover_protocols.json', 'papers.json'])) as $file => $contents) {
         expect($contents)->not->toBe("[]\n", $file);
     }
-    expect(exportedFiles($this->company))->toBe(array_fill_keys(RECORD_FILES, "[]\n"));
+    expect(array_diff_key(exportedFiles($this->company), ['company.json' => true]))->toBe(array_fill_keys(RECORD_FILES, "[]\n"));
 });
 
 it('víc záznamů než jedna dávka: každý právě jednou a od nejstaršího i přes hranici dávky', function () {
@@ -523,7 +524,7 @@ it('celá cesta: úloha exportu složí archiv se všemi soubory a daty firmy', 
     app()->call([new BuildExport($this->company->id, $export), 'handle']);
 
     $files = publishedFiles($this->company, $export);
-    expect(array_keys($files))->toBe(RECORD_FILES)
+    expect(array_keys($files))->toEqualCanonicalizing(['company.json', ...RECORD_FILES])
         ->and(array_column(json_decode($files['people.json'], true), 'name', 'address'))->toBe(["people/{$person}" => 'Jana Horáková'])
         ->and(array_column(json_decode($files['jobs.json'], true), 'customer', 'address'))->toBe(["jobs/{$job}" => "people/{$person}"])
         ->and(array_column(json_decode($files['memories.json'], true), 'text'))->toBe([null, 'Má psa.']);

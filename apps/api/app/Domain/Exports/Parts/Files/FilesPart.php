@@ -33,7 +33,7 @@ use Symfony\Component\Mime\MimeTypes;
  * a `file_ids` zprávy na soubor. Zavirovaný, neověřený a chybějící soubor export nezastaví (ADR 0040), je i ve výčtu
  * chybějícího.
  *
- * PDF, která vytvořil systém, tu nejsou: doklady a nabídky mají vlastní části, předávací protokoly zatím ne (#1622).
+ * PDF, která vytvořil systém, tu nejsou: doklady, nabídky, předávací protokoly a dokumenty mají vlastní části.
  *
  * Soubory vymazaného člověka v exportu nejsou ({@see self::withoutErased()}). Účtenka nákladu zůstává, ať je u jeho
  * zakázky, nebo přišla v jeho zprávě: je to podklad pro účetní a výmaz ji u nákladu taky nechává.

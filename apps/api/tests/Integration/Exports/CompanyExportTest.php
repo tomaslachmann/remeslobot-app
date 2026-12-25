@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\Actions\InsertRow;
 use Tests\Support\ApiContract;
 use Tests\Support\BusinessRegister\CompanyDetailsApi;
 use Tests\Support\CleanDatabase;
@@ -213,6 +214,38 @@ it('odkaz jde stáhnout do 24 hodin, pak je 410 s důvodem a úklid archiv smaž
     $this->artisan('exports:clean')->assertSuccessful();
     expect(app(ArchiveStore::class)->find($this->companyId, $id))->toBeNull();
     $this->withToken($this->token)->getJson($url)->assertStatus(410);
+});
+
+it('nový hotový export nahradí starší: ten už stáhnout nejde a archiv zmizí; dokud se nový skládá nebo selže, starší platí', function () {
+    $old = ($this->ready)();
+    $download = fn (): TestResponse => $this->withToken($this->token)->getJson($old->json('download_url'));
+
+    $failed = ($this->start)()->json('id');
+    $download()->assertOk();
+    (new BuildExport($this->companyId, $failed))->failed(new RuntimeException('disk'));
+    $download()->assertOk();
+
+    $new = ($this->ready)();
+
+    $download()->assertStatus(410);
+    ($this->show)($old->json('id'))->assertJsonPath('state', 'expired')->assertJsonPath('download_url', null);
+    expect(app(ArchiveStore::class)->find($this->companyId, $old->json('id')))->toBeNull();
+    $this->withToken($this->token)->get($new->json('download_url'))->assertOk();
+});
+
+it('hotový export všech dat nechá platit balík pro účetní', function () {
+    $pack = (string) Str::uuid7();
+    $row = ['id' => $pack, 'company_id' => $this->companyId, 'kind' => 'accountant_pack', 'month' => '2027-02-01', 'requested_by' => $this->user->id,
+        'state' => 'ready', 'ready_at' => now(), 'expires_at' => now()->addDays(14), 'created_at' => now(), 'updated_at' => now()];
+    expect(CompanyActions::run($this->company, new InsertRow('company_exports', $row))->ok())->toBeTrue();
+
+    ($this->ready)();
+
+    expect(CompanyContext::run($this->companyId, fn () => CompanyExport::query()->findOrFail($pack)->downloadable()))->toBeTrue();
+});
+
+it('vypršený čas pokusu je rovnou neúspěch, frontu exportů nedrží dalšími pokusy', function () {
+    expect((new BuildExport($this->companyId, (string) Str::uuid7()))->failOnTimeout)->toBeTrue();
 });
 
 it('cizí firma dostane 404 na stav i archiv, nepřihlášený 401', function () {

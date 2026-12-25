@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
@@ -18,8 +19,10 @@ use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Quotes\Actions\AcceptQuote;
+use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\SendQuote;
+use App\Domain\Quotes\Actions\WithdrawQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Content\QuoteLine;
 use App\Domain\Quotes\Quote;
@@ -47,6 +50,7 @@ use Tests\Support\Rules;
  * | odmítne ťuknutím, větou, nebo po dni potvrdí nabídnuté zrušení | úprava je pryč, platí odeslaná verze, zákazník ji přijme; Bára dostane, co se zahodilo a co zůstává |
  * | druhé odmítnutí, exekutor zpracuje odpověď znovu | nic dalšího se nestane |
  * | nabídka ještě nikdy neodešla | koncept zůstane, věta je jen „Nechci to.“ |
+ * | zákazník nabídku odmítl, řemeslník ji stáhl, nebo jí prošla platnost | úprava zůstane, nic neblokuje; věta je jen „Nechci to.“ |
  * | po vzniku karty vznikla další úprava | zůstane, karta se na ni neptala |
  * | kartu stáhne Bára (nahrazuje ji novou) | úprava zůstane |
  */
@@ -112,13 +116,23 @@ function declinedSendSpoken(Company $company, string $card): ?string
 /** Zákazník přes svůj odkaz přijme verzi, kterou naposledy dostal. */
 function declinedSendAccept(object $test): Result
 {
+    return declinedSendCustomer($test, fn (string $revision) => new AcceptQuote($test->quote, $revision));
+}
+
+/**
+ * Zákazník přes svůj odkaz odpoví na verzi, kterou naposledy dostal.
+ *
+ * @param  Closure(string): Action  $answer
+ */
+function declinedSendCustomer(object $test, Closure $answer): Result
+{
     $job = Quotes::load($test->company, $test->quote)->job_id;
     $links = app(PortalLinks::class);
     $token = $links->issue(Rules::tradesman($test->company), $job, CompanyContext::run($test->company->id, fn () => JobCustomer::of($job)));
 
     return CompanyContext::run($test->company->id, fn () => app(Actions::class)->run(
         $links->actor($links->open($token) ?? throw new LogicException('Odkaz neplatí.')),
-        new AcceptQuote($test->quote, SentQuotes::latest($test->quote)->id ?? throw new LogicException('Nabídka neodešla.')),
+        $answer(SentQuotes::latest($test->quote)->id ?? throw new LogicException('Nabídka neodešla.')),
     ));
 }
 
@@ -184,6 +198,36 @@ it('koncept nabídky, která ještě nikdy neodešla, po odmítnutí zůstane a 
         ->and(declinedSendSpoken($this->company, $card))->toBe('Nechci to.')
         ->and(declinedSendRevisions($this))->toBe(1)
         ->and(Quotes::run($this->company, SendQuote::direct($this->quote, 1))->ok())->toBeTrue();
+});
+
+it('odeslanou nabídku zákazník přijmout nemůže: odmítnutí úpravu nechá a Bára netvrdí, že nabídka zůstává', function (Closure $before, string $answeredAt, string $state) {
+    expect(Quotes::run($this->company, SendQuote::direct($this->quote, 1))->ok())->toBeTrue();
+    $before($this);
+    $version = Quotes::load($this->company, $this->quote)->version;
+    expect(Quotes::run($this->company, new EditQuote($this->quote, $version, declinedSendContent('25.000')))->ok())->toBeTrue();
+    $card = declinedSendCard($this);
+
+    Outbound::at($answeredAt);
+    declinedSendTap($this, $card);
+
+    expect(Proposals::load($this->company, $card)->outcome)->toBe(SettlementOutcome::Declined)
+        ->and(Quotes::load($this->company, $this->quote)->state)->toBe($state)
+        ->and(declinedSendRevisions($this))->toBe(2)
+        ->and(Quotes::revision($this->company, $this->quote)->totals['payable'])->toBe(875000)
+        ->and(declinedSendSpoken($this->company, $card))->toBe('Nechci to.');
+})->with([
+    'zákazník ji odmítl' => [fn (object $test) => expect(declinedSendCustomer($test, fn (string $revision) => new DeclineQuote($test->quote, $revision))->ok())->toBeTrue(), '2026-11-23 10:00', Quote::DECLINED],
+    'řemeslník ji stáhl' => [fn (object $test) => expect(Quotes::run($test->company, new WithdrawQuote($test->quote, 2))->ok())->toBeTrue(), '2026-11-23 10:00', Quote::WITHDRAWN],
+    'prošla jí platnost' => [fn (object $test) => null, '2026-12-06 10:00', Quote::SENT],
+]);
+
+it('odeslané verzi po odmítnutí prošla platnost: Bára už netvrdí, že nabídka zůstává', function () {
+    $card = declinedSendEdited($this);
+    declinedSendTap($this, $card);
+
+    Outbound::at('2026-12-06 10:00');
+
+    expect(declinedSendSpoken($this->company, $card))->toBe('Nechci to. Úprava nabídky, která ještě neodešla, je zahozená.');
 });
 
 it('úpravu novější, než na kterou se karta ptala, odmítnutí nechá', function () {

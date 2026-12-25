@@ -26,6 +26,7 @@ use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
+use App\Domain\Quotes\SentQuotes;
 use App\Support\Time\SpokenTime;
 
 /**
@@ -144,11 +145,18 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
     private static function about(Result $result): ?array
     {
         $quote = QuoteCardTarget::quote($result->data['quote_id'] ?? null);
-        $id = $result->data['revision_id'] ?? null;
-        $revision = $quote === null || ! is_string($id) ? null : QuoteRevision::query()->find($id);
+        $revision = self::revision($result);
         $payable = $revision?->spokenPayable();
 
         return $quote === null || $revision === null || $payable === null ? null : [$payable, QuoteCardTarget::customer($quote), self::validity($revision)];
+    }
+
+    /** Verze nabídky, kterou nese výsledek akce. */
+    private static function revision(Result $result): ?QuoteRevision
+    {
+        $id = $result->data['revision_id'] ?? null;
+
+        return is_string($id) ? QuoteRevision::query()->find($id) : null;
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -229,24 +237,30 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
     /**
      * Úprava odeslané nabídky, kterou řemeslník odmítl poslat, se zahodí (zakladatel 25. 12. 2026: „Ano, odmítnutí ji
      * zahodí“): jinak by zákazník kvůli ní nepřijal ani verzi, kterou už má. Jen úprava, kterou karta nesla: novější
-     * verzi, na kterou se karta neptala, odmítnutí nechá. Koncept nabídky, která ještě neodešla, zůstane (story #47,
-     * UC-1): zákazníkovi nic neblokuje a řemeslník ho může upravit a poslat později.
+     * verzi, na kterou se karta neptala, odmítnutí nechá. Zůstane i to, co zákazníkovi nic neblokuje, protože odeslanou
+     * verzi přijmout nemůže: koncept nabídky, která ještě neodešla (story #47, UC-1), a úprava odmítnuté, stažené
+     * ({@see SentQuotes::withNewerVersion()}) nebo prošlé nabídky. Řemeslník je může upravit a poslat později.
      */
     public function refused(Actor $actor, ApprovedCommand $refused): ?Result
     {
         $done = $this->actions->completed($actor, DiscardQuoteEdit::class, $refused->idempotencyKey);
         $quote = QuoteCardTarget::quote($refused->input['quote_id'] ?? null);
-        if ($done !== null || $quote === null || $quote->state === Quote::DRAFT || $quote->version !== ($refused->input['expected_version'] ?? null)) {
+        if ($done !== null || $quote === null || $quote->version !== ($refused->input['expected_version'] ?? null)) {
             return $done;
+        }
+        $sent = SentQuotes::withNewerVersion([$quote->id]) === [] ? null : SentQuotes::latest($quote->id);
+        if ($sent === null || self::lapsed($sent) !== null) {
+            return null;
         }
 
         return $this->actions->run($actor, new DiscardQuoteEdit($quote->id, $quote->version), $refused->idempotencyKey);
     }
 
-    /** „Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, 777 123 456) s platností do 5. prosince, kterou už zákazník dostal.“ */
+    /** „Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, 777 123 456) s platností do 5. prosince, kterou už zákazník dostal.“ Když odeslaná verze mezitím prošla, jen první věta. */
     public function refusalNote(Result $result): string
     {
-        $about = self::about($result);
+        $kept = self::revision($result);
+        $about = $kept === null || self::lapsed($kept) !== null ? null : self::about($result);
 
         return $about === null ? self::DISCARDED : self::DISCARDED.sprintf(self::KEPT, ...$about);
     }

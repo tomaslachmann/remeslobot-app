@@ -179,11 +179,21 @@ it('kontrola najde, co řemeslník neřekl: nic neodejde', function () {
     expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Přijedu ve čtvrtek dopoledne.'])->ok())->toBeTrue();
     Turns::drainEvents();
 
-    $model = relayThought($this->company, $this->room, [relayCall('Pan Hájek přijede ve čtvrtek dopoledne a udělá to za 5 000 Kč.'), ReplyTurns::checkFinds('udělá to za 5 000 Kč'), ReplyTurns::silent()]);
+    $model = relayThought($this->company, $this->room, [relayCall('Pan Hájek přijede ve čtvrtek dopoledne a udělá to za 5 000 Kč.'), ReplyTurns::checkFinds('udělá to za 5 000 Kč'), ReplyTurns::repeatWouldPass(ReplyTurns::silent())]);
 
     expect(relayedWords($model))->toHaveCount(1)
         ->and(ReplyTurns::results($model)[0][0])->toStartWith('Zpráva neodešla, tohle v ní nemá oporu: „udělá to za 5 000 Kč“')
         ->and(RecordingOutbound::$sent)->toBe([]);
+});
+
+it('cena s oporou pod tématem messages: nález, že téma nesedí, je o penězích, takže zpráva neodejde, i kdyby ho opakování nenašlo (#2381)', function () {
+    expect(Proposals::answer($this->company, $this->tradesman, $this->question, ['text' => 'Přijedu ve čtvrtek dopoledne za 5 000 Kč.'])->ok())->toBeTrue();
+    Turns::drainEvents();
+    $verdict = Reply::withText(json_encode(['checked' => [ReplyTurns::finding('udělá to za 5 000 Kč', 'oblast nesedí: zpráva je i o penězích')]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+
+    relayThought($this->company, $this->room, [relayCall('Pan Hájek přijede ve čtvrtek dopoledne a udělá to za 5 000 Kč.'), $verdict, ReplyTurns::repeatWouldPass(ReplyTurns::silent())]);
+
+    expect(RecordingOutbound::$sent)->toBe([]);
 });
 
 it('podklad platí i v dalším zamyšlení z jiného podnětu po téže odpovědi, s časem odpovědi (#1989)', function () {

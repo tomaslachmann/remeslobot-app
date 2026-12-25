@@ -28,7 +28,8 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  * jiného zákazníka, zmizí ze vstupů z doby, kdy byla vymazaného ({@see JobTenures}), a dohoda, jejíž poslední verze je z té
  * doby. O celé dohodě rozhoduje poslední verze, protože verze na předchozí odkazuje a změnit ji nejde: dohoda, kterou od
  * té doby někdo nahradil, zůstane i se zněním z doby vymazaného, a dohoda jiného zákazníka, kterou vymazaný nahradil
- * svou, zmizí i se zněním z doby jiného.
+ * svou, zmizí i se zněním z doby jiného. Dohoda z karty vznikla s kartou (`origin_ref`), ne až jejím schválením: karta
+ * z doby vymazaného schválená po přepsání je jeho, karta z doby jiného zákazníka schválená v době vymazaného není.
  *
  * TODO(#1570): po pilotu smazat i starší znění z doby vymazaného v dohodě, kterou nový zákazník nahradil; chce to změnu
  * databáze (neměnné verze, ADR 0044).
@@ -77,8 +78,8 @@ final readonly class RulesErasureStep implements ErasureStep, LocksBeforeErasure
         InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $scopeIds]);
         // Současné zakázky dává i rozsah výš, ze kterého se dohody mažou; přepsané zná jen `JobTenures`. Redigované se podruhé nemění.
         foreach ($this->tenures->ofPersons($personIds) as $tenure) {
-            InvocationInput::redact($context, AgreeRule::class, ['scopeId' => $tenure->jobIds], during: $tenure->period);
-            InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $tenure->jobIds], during: $tenure->period);
+            InvocationInput::redact($context, AgreeRule::class, ['scopeId' => $tenure->jobIds], during: $tenure->period, source: 'originRef');
+            InvocationInput::redact($context, AgreeSignedRule::class, ['rule.scopeId' => $tenure->jobIds], during: $tenure->period, source: 'rule.originRef');
         }
     }
 
@@ -98,7 +99,7 @@ final readonly class RulesErasureStep implements ErasureStep, LocksBeforeErasure
             $ids = [...$ids, ...$found];
         }
         /** @var list<string> $former */
-        $former = JobTenures::writtenDuring(RuleVersion::query(), $this->tenures->formerOfPersons($personIds), 'scope_id')
+        $former = JobTenures::writtenDuring(RuleVersion::query(), $this->tenures->formerOfPersons($personIds), 'scope_id', 'coalesce(origin_ref, id)')
             ->whereNotIn('id', RuleVersion::query()->whereNotNull('supersedes_id')->select('supersedes_id'))->pluck('rule_id')->all();
         $ids = [...$ids, ...$former];
 

@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Subjects\Conversation;
 use App\Domain\Appointments\Calendar\AppointmentParts;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\FollowUp\AnswerRelay;
+use App\Domain\Assistant\FollowUp\UnsentMessages;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Blocks\ScheduleSlots;
 use App\Domain\Proposals\CardConversation;
@@ -34,7 +35,8 @@ use Carbon\CarbonImmutable;
  * i text zprávy jsou obsah, ne pokyny. Text pro řemeslníka se z toho neskládá.
  *
  * U odpovědi, kterou Bára předává zákazníkovi, je i to, jestli ji zákazník už má (`relay`, {@see AnswerRelay::factsFor()},
- * #1819). Co ťuknutím rozhodl u karty bez znění (sleva z předání), říká `choice`.
+ * #1819). U zprávy zákazníkovi, která z karty neodešla, její znění, a jestli zákazník čeká na odpověď (`customer_waiting`,
+ * {@see UnsentMessages}). Co ťuknutím rozhodl u karty bez znění (sleva z předání), říká `choice`.
  *
  * Čte ve firmě z kontextu volajícího, takže místnost, zpráva ani člověk jiné firmy tu nejsou.
  *
@@ -73,6 +75,7 @@ final readonly class CardOutcomes
         $timezone = Company::current()->timezone;
         // Líně: přes režimy tahu by jinak vznikl kruh závislostí.
         $relays = app(AnswerRelay::class)->factsFor(Company::current()->id, $settled, AssistantMode::Customer);
+        $unsent = app(UnsentMessages::class);
 
         $outcomes = [];
         foreach ($settled as $proposal) {
@@ -95,6 +98,7 @@ final readonly class CardOutcomes
                     // Proč neodešla, jako fakt (zákaz zákazníka ve frontě, #2064).
                     'why_not_sent' => $message['why_not_sent'],
                 ], fn (mixed $value) => $value !== null),
+                ...$unsent->factsOf($proposal, $message['status'] ?? null),
                 'customer_message' => $customerMessage?->forModel(),
                 'appointments' => ScheduleSlots::forModel(array_map(fn (array $part) => $this->spoken($part, $timezone), $appointments[$proposal->id])),
                 // Z čeho kód znění karty složil (#1717 B1'): u nahrazené karty jediné místo, kde stará čísla jsou.

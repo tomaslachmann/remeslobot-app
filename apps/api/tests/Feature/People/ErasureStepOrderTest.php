@@ -41,13 +41,14 @@ it('nabídky zmizí dřív než soubory s jejich PDF a dřív, než krok návrh�
         ->toBeLessThan((int) array_search('proposals', $names, true));
 });
 
-it('přepsané zakázky se zamykají dřív než dohody a záznamy Zápisníku, stejně jako u zápisu nového zákazníka (#1570)', function () {
+it('přepsané zakázky se zamykají dřív než dohody, paměť a záznamy Zápisníku, stejně jako u zápisu nového zákazníka (#1570)', function () {
     $locking = array_filter(app(ErasureSteps::class)->all(), fn (ErasureStep $step): bool => $step instanceof LocksBeforeErasure);
     $names = array_values(array_map(fn (ErasureStep $step): string => $step->name(), $locking));
 
-    [$jobs, $rules, $notebook] = array_map(fn (string $step): int|false => array_search($step, $names, true), ['jobs', 'rules', 'notebook']);
+    [$jobs, $rules, $memories, $notebook] = array_map(fn (string $step): int|false => array_search($step, $names, true), ['jobs', 'rules', 'memories', 'notebook']);
 
     expect($jobs)->toBeInt()
         ->and($rules)->toBeInt()->toBeGreaterThan($jobs)
+        ->and($memories)->toBeInt()->toBeGreaterThan($jobs)
         ->and($notebook)->toBeInt()->toBeGreaterThan($jobs);
 });

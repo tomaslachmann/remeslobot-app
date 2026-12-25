@@ -250,7 +250,7 @@ it('připravený neposlaný balík přežije úklid a jde poslat ještě těsně
     Outbound::at('2026-11-17 09:59');
     $this->artisan('exports:clean')->assertSuccessful();
     CreditNotes::approveCard($this->company, $card, null);
-    Outbound::dispatch('2026-11-17 09:59');
+    Outbound::dispatch('2026-11-17 10:04');
 
     expect(app(FakeEmailSender::class)->sent())->toHaveCount(1);
     $this->get(packEmailLink())->assertOk();

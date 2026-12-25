@@ -87,17 +87,53 @@ final readonly class TurnHandoff
     {
         $kind = $topic['topic_kind'] ?? null;
         $keyed = DecisionTopic::of($topic);
-        $said = array_filter(array_intersect_key($topic, array_flip(self::SAID)), fn (mixed $value): bool => $value !== null);
 
-        return $this->cards->first($turn, TurnKey::handoff($turn->id), function (Proposal $card, Proposal $origin, ?string $cardTopic) use ($kind, $keyed, $said): bool {
+        return $this->cards->first($turn, TurnKey::handoff($turn->id), function (Proposal $card, Proposal $origin, ?string $cardTopic) use ($kind, $keyed, $topic): bool {
             $payload = $origin->payload;
             $handoff = ($payload['kind'] ?? null) === HandoffContent::NAME;
-            if ($handoff && array_any($said, fn (mixed $value, string $field): bool => ($payload[$field] ?? null) !== $value)) {
+            if ($handoff && self::saysElse($payload, $topic)) {
                 return false;
             }
 
             return ($keyed !== null && $cardTopic === $keyed) || ($handoff && ($payload['topic_kind'] ?? null) === $kind);
         })?->id;
+    }
+
+    /**
+     * Je předání `$answered` táž žádost jako `$topic` z tvrzení `handoff` (#1819)? Ptá se na to volající u předání, na které
+     * řemeslník už odpověděl. Přísnější než {@see waiting()}: vyřízená karta novou věc nepokryje, takže musí sedět téma
+     * s klíčem ({@see DecisionTopic}) i údaje žádosti (`SAID`) a aspoň jeden v tvrzení být musí. Samotné téma nestačí:
+     * jiná sleva, jiná nabídka nebo její nová verze je nová věc. Jazyk kód nečte (ADR 0041).
+     *
+     * @param  array<string, mixed>  $topic
+     */
+    public static function asksSame(Proposal $answered, array $topic): bool
+    {
+        $payload = $answered->payload;
+        $keyed = DecisionTopic::of($topic);
+
+        return ($payload['kind'] ?? null) === HandoffContent::NAME && $keyed !== null && DecisionTopic::of($payload) === $keyed
+            && self::said($topic) !== [] && ! self::saysElse($payload, $topic);
+    }
+
+    /**
+     * Nese tvrzení jiný údaj žádosti než předání `$payload`? `null` v tvrzení nic nového nepřináší.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $topic
+     */
+    private static function saysElse(array $payload, array $topic): bool
+    {
+        return array_any(self::said($topic), fn (mixed $value, string $field): bool => ($payload[$field] ?? null) !== $value);
+    }
+
+    /**
+     * @param  array<string, mixed>  $topic
+     * @return array<string, mixed>
+     */
+    private static function said(array $topic): array
+    {
+        return array_filter(array_intersect_key($topic, array_flip(self::SAID)), fn (mixed $value): bool => $value !== null);
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Handoff;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
+use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\CustomerDelivery;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -18,11 +19,13 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
+use App\Domain\Assistant\Tools\ReplyCustomer\WaitingReply\WaitingReplyStands;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Assistant\TurnHandoff;
 use App\Domain\Proposals\TurnKey;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -45,6 +48,7 @@ final readonly class ReplyHandoff
         private TurnQuestion $questions,
         private TurnHandoff $handoff,
         private TurnSources $sources,
+        private AnswerRelay $relay,
     ) {}
 
     /**
@@ -80,7 +84,7 @@ final readonly class ReplyHandoff
     /**
      * Předání vedle jiných tvrzení: otázka ({@see raise()}) vznikne až s odpovědí, která prošla, nebo když tah končí
      * bez ní (šablona od zálohy). Při dalším pokusu ještě ne, model odpověď přepíše. Když odpověď prošla
-     * a totéž už čeká, řemeslník dostane stejnou zprávu jako u samotného předání, pod vlastním klíčem:
+     * a řemeslník totéž už má ({@see known()}), dostane stejnou zprávu jako u samotného předání, pod vlastním klíčem:
      * klíč zprávy z volání patří zprávě o odeslané odpovědi. Bez odpovědi je to jedna karta s tématem,
      * zákazník dostal jen šablonu a řemeslník má vědět, o co šlo.
      *
@@ -92,14 +96,14 @@ final readonly class ReplyHandoff
         if ($reply instanceof ToolOutcome && ! $reply->endsTurn) {
             return;
         }
-        $waiting = is_array($reply) ? $this->handoff->waiting($run->turn, $topic) : null;
+        $known = is_array($reply) ? $this->known($call, new ToolRun($run->turn, TurnKey::question($run->idempotencyKey), $run->actor()), $topic) : null;
 
-        if ($waiting === null) {
+        if ($known === null) {
             $this->raise($call, $run, $reply instanceof ToolOutcome && $this->templateFollows($run->turn), $topic);
 
             return;
         }
-        $notice = $this->questions->waiting($call, new ToolRun($run->turn, TurnKey::question($run->idempotencyKey), $run->actor()), $waiting, ReplyCustomerTool::HANDED_OFF)->proposalId;
+        $notice = $known->proposalId;
 
         if ($notice !== null && ! $this->journal->steps($run->turn)->hasProposal($notice)) {
             $this->journal->recordProposal($run->turn, $notice);
@@ -107,9 +111,8 @@ final readonly class ReplyHandoff
     }
 
     /**
-     * Samotné předání: řemeslník otázku ({@see raise()}), nebo, když totéž v místnosti už čeká
-     * ({@see TurnHandoff::waiting()}), jen zprávu, že se zákazník ozval znovu; odkaz v kroku tahu pak
-     * zálohu odradí od obyčejného předání. Zákazník v obou případech šablonu předání, kterou pošle režim.
+     * Samotné předání: řemeslník otázku ({@see raise()}), nebo, když totéž už má ({@see known()}), jen zprávu, že se
+     * zákazník ozval znovu; odkaz v kroku tahu pak zálohu odradí od obyčejného předání. Zákazník v obou případech šablonu předání, kterou pošle režim.
      * Když otázka mezitím přestala čekat, výsledek šablonu nenese a tah skončí zálohou předání jako dřív.
      * Navazující tah šablonu neposílá ({@see templateFollows()}).
      *
@@ -117,17 +120,16 @@ final readonly class ReplyHandoff
      */
     private function handOff(ToolCall $call, ToolRun $run, array $topic): ToolOutcome
     {
-        $waiting = $this->handoff->waiting($run->turn, $topic);
+        $known = $this->known($call, $run, $topic);
         $notified = $this->templateFollows($run->turn);
         $template = $notified ? new ToolTemplate(HandoffTemplate::NAME) : null;
 
-        if ($waiting === null) {
+        if ($known === null) {
             // Šablonu, kterou zastaví zákaz kontaktu (#1038), zákazník nedostane: předání to řekne řemeslníkovi.
             $secured = $this->raise($call, $run, $template !== null && ! app(CustomerDelivery::class)->refusedTemplate($run->turn, $template->name), $topic);
 
             return new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true, handover: new ToolHandover(template: $template), cards: new ToolCards(pendingQuestion: $secured));
         }
-        $known = $this->questions->waiting($call, $run, $waiting, ReplyCustomerTool::HANDED_OFF);
 
         // Otázka mezitím přestala čekat (řemeslník ji vyřídil): šablona nejde, tah skončí zálohou předání
         // a řemeslník dostane nové předání, aby se dotaz neztratil.
@@ -139,6 +141,37 @@ final readonly class ReplyHandoff
             handover: new ToolHandover(template: $known->isError ? null : $template),
             cards: new ToolCards(pendingQuestion: $known->cards->pendingQuestion),
         );
+    }
+
+    /**
+     * Má už řemeslník totéž rozhodnutí? Buď na něj čeká ({@see TurnHandoff::waiting()}), nebo na ně odpověděl a zpráva
+     * s jeho odpovědí zákazníkovi čeká na schválení ({@see answered()}). Výsledek je pak tentýž: jen zpráva, že se
+     * zákazník ozval. `null` = nová věc.
+     *
+     * @param  array<string, mixed>  $topic
+     */
+    private function known(ToolCall $call, ToolRun $run, array $topic): ?ToolOutcome
+    {
+        $waiting = $this->handoff->waiting($run->turn, $topic);
+        if ($waiting !== null) {
+            return $this->questions->waiting($call, $run, $waiting, ReplyCustomerTool::HANDED_OFF);
+        }
+
+        return $this->answered($call, $run->turn, $topic) ? $this->questions->customerBack($call, $run, HandoffContent::NAME, ReplyCustomerTool::HANDED_OFF) : null;
+    }
+
+    /**
+     * Odpověděl už řemeslník na tutéž žádost ({@see TurnHandoff::asksSame()}) a zpráva s odpovědí na něj čeká (#1819, živé
+     * přehrání PR #2361)? Na „tak co ta sleva?“ Bára předávala znovu, i když čekající zprávu viděla, a řemeslník dostal otázku,
+     * na kterou odpověděl; hrozila druhá sleva. Navazující tah sem nepatří: neptá se zákazník, ale Bára na odpověď, kterou
+     * předává. Ani odpověď, kterou model čekající zprávu ruší: řemeslník by pak neměl ani zprávu, ani otázku.
+     *
+     * @param  array<string, mixed>  $topic
+     */
+    private function answered(ToolCall $call, AssistantTurn $turn, array $topic): bool
+    {
+        return ! $this->sources->of($turn)->followsUp() && ! WaitingReplyStands::withdrawsWaiting($call)
+            && array_any(CompanyContext::run($turn->companyId, fn (): array => $this->relay->waiting($turn->companyId, $turn->subjectId)), fn (array $waiting): bool => TurnHandoff::asksSame($waiting['answer'], $topic));
     }
 
     /**

@@ -64,13 +64,19 @@ final readonly class WaitingReplyStands
             return null;
         }
 
-        return $call !== null && self::of($call) === false ? $waiting : null;
+        return $call !== null && self::withdrawsWaiting($call) ? $waiting : null;
     }
 
     /** Nahradí karta z volání `$call` čekající odpověď? Ne, jen když model řekl, že čekající pořád platí. */
     public static function replacesWaiting(ToolCall $call): bool
     {
         return self::of($call) !== true;
+    }
+
+    /** Řekl model, že čekající odpověď už neplatí? Bez rozhodnutí čeká dál. */
+    public static function withdrawsWaiting(ToolCall $call): bool
+    {
+        return self::of($call) === false;
     }
 
     private static function of(ToolCall $call): ?bool

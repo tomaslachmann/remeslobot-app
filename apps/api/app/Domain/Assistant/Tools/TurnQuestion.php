@@ -137,8 +137,21 @@ final readonly class TurnQuestion
         if ($question === null || ! is_string($kind)) {
             return ToolOutcome::error('Tato otázka už nečeká nebo nepatří k této místnosti.');
         }
+
         // Otázku z tohoto tahu (nástupce nahrazeného předání, #221) řemeslník právě dostal: oznámení by byl šum.
-        $notice = $question->turn_id === $turn->id ? null : $this->noticeCustomerBack($call, $run, $subject);
+        return $question->turn_id === $turn->id
+            ? new ToolOutcome($known, cards: new ToolCards(pendingQuestion: $kind))
+            : $this->customerBack($call, $run, $kind, $known);
+    }
+
+    /**
+     * Věc druhu `$kind` u řemeslníka už je a zákazník se k ní ozval znovu: žádná nová otázka, jen oznámení
+     * {@see self::CUSTOMER_BACK}. Pro otázku, která čeká ({@see self::waiting()}), i pro zodpovězenou, jejíž zpráva
+     * zákazníkovi čeká na schválení (#1819).
+     */
+    public function customerBack(ToolCall $call, ToolRun $run, string $kind, string $known): ToolOutcome
+    {
+        $notice = $this->noticeCustomerBack($call, $run, $this->subjects->proposalSubjectOf($run->turn));
 
         return new ToolOutcome($known, proposalId: $notice, cards: new ToolCards(pendingQuestion: $kind));
     }

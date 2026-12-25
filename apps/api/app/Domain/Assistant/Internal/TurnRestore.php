@@ -25,6 +25,12 @@ final readonly class TurnRestore
 {
     public function __construct(private TurnJournal $journal, private TurnTools $tools) {}
 
+    /** Co tah dostal a co mu nástroje vrátily, pro jedno vyhodnocení odpovědi; nic nenačte, dokud se nikdo nezeptá. */
+    public function turn(AssistantTurn $turn): RestoredTurn
+    {
+        return new RestoredTurn($turn, $this->journal, fn (TurnSteps $steps): ?Prompt => $this->lastPrompt($turn, $steps));
+    }
+
     /**
      * Rozhovor a odpověď uloženého kroku, se kterými tah pokračuje.
      *
@@ -68,45 +74,18 @@ final readonly class TurnRestore
 
     /**
      * Volání nástroje `$toolName`, která tah poslal a která skončila bez chyby, se vstupem, jak je model poslal
-     * (#1179), a s výsledkem, jak ho model dostal. Viz {@see succeeded()}.
+     * (#1179), a s výsledkem, jak ho model dostal. Viz {@see RestoredTurn::succeeded()}.
      *
      * @return list<array{ToolCall, ToolResult}>
      */
     public function succeededCalls(AssistantTurn $turn, string $toolName): array
     {
-        return array_values(array_filter($this->succeeded($turn), fn (array $pair) => $pair[0]->name === $toolName));
+        return array_values(array_filter($this->turn($turn)->succeeded(), fn (array $pair) => $pair[0]->name === $toolName));
     }
 
-    /**
-     * Volání, která tah poslal a která skončila bez chyby, s výsledkem, jak ho model dostal, od nejstaršího (#1717):
-     * rozhovor posledního uloženého kroku nese všechna dřívější volání tahu i jejich výsledky; paměť nástrojů
-     * z dřívějších tahů je v něm jen textem, ne voláním. Volání z téže odpovědi, jejíž výsledek model ještě neviděl,
-     * tu není. Záznam, který nejde obnovit, nedá nic.
-     *
-     * @return list<array{ToolCall, ToolResult}>
-     */
-    public function succeeded(AssistantTurn $turn): array
+    private function lastPrompt(AssistantTurn $turn, TurnSteps $steps): ?Prompt
     {
-        $prompt = $this->prompt($turn);
-        $blocks = $prompt === null ? [] : array_merge([], ...array_map(fn ($message) => $message->content, $prompt->messages));
-        $results = [];
-        foreach ($blocks as $block) {
-            if ($block instanceof ToolResult && ! $block->isError) {
-                $results[$block->toolCallId] = $block;
-            }
-        }
-        $calls = array_filter($blocks, fn ($block) => $block instanceof ToolCall && isset($results[$block->id]));
-
-        return array_values(array_map(fn (ToolCall $call): array => [$call, $results[$call->id]], $calls));
-    }
-
-    /**
-     * Rozhovor posledního uloženého kroku tahu, jak ho model dostal (#1717): systém i s pamětí nástrojů, kterou tah
-     * opravdu měl, i když ji mezitím někdo smazal. `null`, když tah krok nemá nebo záznam nejde obnovit.
-     */
-    public function prompt(AssistantTurn $turn): ?Prompt
-    {
-        $last = $this->journal->steps($turn)->lastReply();
+        $last = $steps->lastReply();
         try {
             return $last === null ? null : $this->restore($turn, (string) $last->model_call_id)[0];
         } catch (InvalidArgumentException|ModelNotFoundException|UnsupportedFormatVersion) {

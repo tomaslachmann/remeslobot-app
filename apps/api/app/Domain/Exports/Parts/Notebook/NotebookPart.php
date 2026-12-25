@@ -32,7 +32,7 @@ final readonly class NotebookPart implements ExportPart
                 'address' => RecordsFile::address('notebook', $entry->id),
                 'list' => $entry->list,
                 'text' => $entry->text,
-                'quantity' => $entry->quantity === null ? null : (float) $entry->quantity,
+                'quantity' => $entry->quantity,
                 'unit' => $entry->unit?->value,
                 'state' => $entry->state,
                 'origin' => $entry->origin,

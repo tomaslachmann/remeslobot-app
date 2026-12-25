@@ -406,7 +406,7 @@ it('Zápisník zachová stav, množství, vazby na lidi a zakázku i místní č
 
     expect(['notebook', 'jobs', 'people'])->each->toBeIn(app(RecordKinds::class)->names());
     expect($purchase)->toMatchArray([
-        'address' => "notebook/{$id}", 'list' => 'Nákup', 'text' => 'Silikon', 'quantity' => 2, 'unit' => 'piece',
+        'address' => "notebook/{$id}", 'list' => 'Nákup', 'text' => 'Silikon', 'quantity' => '2.000', 'unit' => 'piece',
         'state' => 'done', 'origin' => 'conversation', 'job' => "jobs/{$job}", 'remind_at' => null, 'recurrence' => null,
         'created_at' => '2027-03-01T10:00:00+01:00',
     ])->and($purchase['people'])->toEqualCanonicalizing(["people/{$first}", "people/{$second}"])

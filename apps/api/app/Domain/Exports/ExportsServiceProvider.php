@@ -42,7 +42,7 @@ final class ExportsServiceProvider extends ServiceProvider
         $this->app->tag([DocumentsPart::class], self::PARTS);
         // Záznamy firmy jako JSON (#1621).
         $this->app->tag([PeoplePart::class, JobsPart::class, AppointmentsPart::class, CalendarPart::class, PriceListPart::class, AgreementsPart::class, MemoriesPart::class, CostsPart::class], self::PARTS);
-        // Nabídky, platby a zprávy (#1622).
+        // Nabídky, platby, zprávy a Zápisník (#1622).
         $this->app->tag([QuotesPart::class, PaymentsPart::class, MessagesPart::class, NotebookPart::class], self::PARTS);
         // Nahrané soubory a PDF nabídek (#1622); jsou největší, proto až po záznamech.
         $this->app->tag([QuotePdfsPart::class, FilesPart::class], self::PARTS);

@@ -6,7 +6,6 @@ use App\Domain\Actions\Rejection;
 use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
-use App\Domain\Rules\Kinds\DecidedByWiderAreas;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ParamsFromSentence;
 use App\Domain\Rules\RulesInEffect;
@@ -41,7 +40,7 @@ use LogicException;
  * oblasti, která starší dohodě s oblastí odporuje („Novákovi piš“ proti „o penězích nepiš“), Bára ukáže a smí ji
  * nahradit ({@see self::relation()}, review #1431 S1).
  */
-final readonly class NeverInitiateKind implements ChangesNothing, DecidedByWiderAreas, ParamsFromSentence
+final readonly class NeverInitiateKind implements ChangesNothing, ParamsFromSentence
 {
     public const string NAME = 'never_initiate';
 
@@ -138,14 +137,7 @@ final readonly class NeverInitiateKind implements ChangesNothing, DecidedByWider
      */
     public function relation(array $new, array $old): ?AgreementRelation
     {
-        $topic = AreaAgreements::topicOf($old);
-
-        return AreaAgreements::relation($new, $old, 'forbids', $topic === null ? [] : $this->decidingAreas($topic));
-    }
-
-    public function decidingAreas(string $topic): array
-    {
-        return $this->areas->covering($topic);
+        return AreaAgreements::relation($new, $old, 'forbids', $this->areas);
     }
 
     /**
@@ -161,9 +153,7 @@ final readonly class NeverInitiateKind implements ChangesNothing, DecidedByWider
         }
         $ban = fn (array $params) => ($params['forbids'] ?? null) === true;
 
-        $topic = AreaAgreements::topicOf($params);
-
-        // Zrušení v úzké oblasti ruší i zákaz oblasti, do které patří (#56).
-        return array_any($topic === null ? [null] : $this->decidingAreas($topic), fn (?string $area) => AreaAgreements::anyChanged($agreements, $area, $specificity, $ban)) ? null : 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
+        // Zrušení v úzké oblasti ruší i zákaz oblasti, do které patří, a zrušení v širší i zákaz užší (#56).
+        return array_any(AreaAgreements::related(AreaAgreements::topicOf($params), $this->areas), fn (?string $area) => AreaAgreements::anyChanged($agreements, $area, $specificity, $ban)) ? null : 'žádný zákaz, který by se tím rušil, pro ten rozsah neplatí ani nečeká na kartě';
     }
 }

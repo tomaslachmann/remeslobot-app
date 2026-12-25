@@ -219,7 +219,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
         $held = $this->heldTopic($params);
         $grants = fn (array $agreement) => self::grants(self::levelOf($agreement));
 
-        return AreaAgreements::anyChanged($agreements, $area, $specificity, $grants)
+        return array_any(AreaAgreements::related($area, $this->areas), fn (?string $each): bool => AreaAgreements::anyChanged($agreements, $each, $specificity, $grants))
             || ($area !== $held && AreaAgreements::anyChanged($agreements, $held, PHP_INT_MAX, $grants))
             ? null
             : 'žádná dohoda, podle které bys jednala sama, pro ten rozsah neplatí ani nečeká na kartě; bez dohody se zeptáš i tak';
@@ -227,11 +227,13 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
 
     /**
      * Stejná oblast (i obě bez oblasti) se nahrazuje. Nová dohoda bez oblasti, která starší dohodě s oblastí dává
-     * jinou úroveň, jí odporuje; ostatní platí vedle sebe.
+     * jinou úroveň, jí odporuje, a stejně nová dohoda o širší oblasti: „u peněz se ptej“ ukončí dřívější „nabídky
+     * připomínej sama“, karta to řekne (#56; zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“).
+     * Ostatní platí vedle sebe.
      */
     public function relation(array $new, array $old): ?AgreementRelation
     {
-        return AreaAgreements::relation($new, $old, 'level');
+        return AreaAgreements::relation($new, $old, 'level', $this->areas);
     }
 
     /**

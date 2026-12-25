@@ -13,8 +13,8 @@ use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
  * Bára nejdřív zeptá, proto říká dohoda, kterou řemeslník vidí a změní, ne kód. Nová firma ji má výchozí; bez dohody
  * vznikne karta jako v každé oblasti.
  *
- * Je uvnitř peněz ({@see NarrowsArea}): zákaz „nezahajuj zprávy o penězích“ drží i připomenutí nabídky. Povolení ani
- * „zeptej se“ v penězích se ho netýká, na to má dohodu vlastní.
+ * Je uvnitř peněz ({@see NarrowsArea}): co řemeslník řekne o penězích, platí i pro připomenutí nabídky, dokud pro nabídky
+ * neřekne něco užšího (zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“).
  */
 final readonly class QuoteFollowUpsArea implements ConfirmUntilGranted, NarrowsArea, TemplateArea
 {

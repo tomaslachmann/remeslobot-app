@@ -46,7 +46,8 @@ use Tests\Support\Rules;
  * | ID dohody jiné firmy | stejná odpověď jako neexistující, karta nevznikne |
  * | osobní dohodu převezme firemní „jednej sama“ | karta i výsledek: „Pak platí: „…““ |
  * | mezi osobní a firemní je dohoda pro zákazníky | převezme ta |
- * | končí „nabídky připomínej“, platí zákaz o penězích | karta řekne zákaz o penězích; u samostatnosti povolení v penězích nic nepřevezme |
+ * | končí „nabídky připomínej“, platí zákaz o penězích | karta řekne zákaz o penězích; u samostatnosti stejně dohodu o penězích |
+ * | končí „u peněz se ptej“ u člověka, firma má „nabídky připomínej sama“ | karta řekne, že o nabídkách začne platit ta |
  * | končí dohoda skupiny, platí jiná dohoda pro roli | karta dodá, že u člena s jinou dohodou role nebo skupiny platí ta |
  * | zákazník „mluvím jen já“ | karta nic nepřevezme (brána mu nepovolí nic) |
  * | firemní výchozí dohoda bez obecnější | „Pak se zeptám.“ |
@@ -434,11 +435,21 @@ it('končí „nabídky připomínej“ pro stálé a zákazníci mají zákaz o
     expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Kdo má jinou dohodu pro svou roli nebo skupinu, u toho platí ta.');
 });
 
-it('končí samostatnost v připomínání nabídek: povolení v penězích ho nepřevezme, Bára se zeptá', function () {
+it('končí samostatnost v připomínání nabídek: převezme ji dohoda o penězích, karta ji řekne', function () {
     endAutonomy($this->scene, 'company', null, 'do_and_tell', 'money');
     $own = endAutonomy($this->scene, 'company', null, 'do_and_tell', 'quote_follow_ups', 'default');
 
     endCall($this->scene, [[], ['rule_version_id' => $own]], 'Na nabídky se mě zase ptej.');
 
-    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak se zeptám.');
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak platí: „Ve věcech o vystavení faktur a jejich odeslání zákazníkovi jednej sama a dej vědět.“');
+});
+
+it('končí „u peněz se ptej“ u Nováka: karta řekne, že připomínat nabídky mu Bára zase začne sama', function () {
+    $novak = People::create($this->scene->company, 'Jan Novák', '+420777888999');
+    endAutonomy($this->scene, 'company', null, 'do_and_tell', 'quote_follow_ups', 'default');
+    $asking = endAutonomy($this->scene, 'person', $novak, 'ask', 'money');
+
+    endCall($this->scene, [[], ['rule_version_id' => $asking]], 'U Nováka už se mě na peníze neptej.');
+
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('+420 777 888 999. Pak platí: „Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama a dej vědět.“ Jinak se zeptám.');
 });

@@ -5,9 +5,9 @@ namespace App\Domain\Rules\Book;
 use App\Domain\People\Person;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Kinds\AreaAgreements;
-use App\Domain\Rules\Kinds\DecidedByWiderAreas;
 use App\Domain\Rules\Kinds\DefaultsInCode;
 use App\Domain\Rules\Kinds\HoldsBackAgreements;
+use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\RuleKind;
 use App\Domain\Rules\Kinds\RuleKinds;
 use App\Domain\Rules\RuleInEffect;
@@ -26,7 +26,7 @@ use App\Domain\Rules\Scopes\ScopeTypes;
  */
 final readonly class RuleBook
 {
-    public function __construct(private RulesInEffect $rules, private RuleKinds $kinds, private ScopeTypes $scopes) {}
+    public function __construct(private RulesInEffect $rules, private RuleKinds $kinds, private ScopeTypes $scopes, private MessageAreas $areas) {}
 
     /** @return list<RuleBookEntry> */
     public function entries(): array
@@ -65,10 +65,10 @@ final readonly class RuleBook
 
     /**
      * Co bude platit pro tytéž lidi, až dohoda `$ending` skončí (#1616): věty dohod, které ji převezmou (vybrané stejně
-     * jako při rozhodování, nejkonkrétnější vrstva, která o téže oblasti mluví, {@see AreaAgreements::onTopics()}; u druhu,
-     * kde o ní rozhoduje i širší oblast, i ta, {@see DecidedByWiderAreas}),
+     * jako při rozhodování, nejkonkrétnější vrstva, která o téže oblasti mluví, {@see AreaAgreements::onTopics()}),
      * a kde žádná není, výchozí stav druhu: věta (`fallback()` nebo {@see DefaultsInCode}), nebo že se Bára zeptá
      * (`asks`). Dohoda bez oblasti mluví o všech: převezmou ji dohody jednotlivých oblastí, ve zbytku výchozí stav.
+     * Dohoda o širší oblasti pustí i užší, o které dosud rozhodovala („u peněz se ptej“ u člověka a firemní „nabídky připomínej sama“, #56).
      * Dohoda, která držela i dohodu jiné oblasti ({@see HoldsBackAgreements}), ji koncem pustí: patří mezi věty taky, ledaže ji
      * drží dál některá z těch, které převzaly, nebo sama nic nepouští (#1617).
      * Druh, jehož dohody platí najednou (volné věty), nic nepřevezme: každá další platí sama a dál. U zákazníka „mluvím
@@ -85,19 +85,20 @@ final readonly class RuleBook
         if ($kind->stacks() || ($customer !== null && RoomCustomer::silentPerson($customer))) {
             return ['sentences' => [], 'asks' => false, 'members' => false];
         }
-        $layers = array_values(array_filter(
-            $this->rules->layered($ending->kind, RuleTarget::forCustomer($customer)),
-            fn (RuleInEffect $rule): bool => $rule->versionId !== $ending->versionId,
-        ));
+        $current = $this->rules->layered($ending->kind, RuleTarget::forCustomer($customer));
+        $layers = array_values(array_filter($current, fn (RuleInEffect $rule): bool => $rule->versionId !== $ending->versionId));
         $topic = AreaAgreements::topicOf($ending->params);
+        // Užší oblasti, o kterých dohoda o širší dosud rozhodovala (#56).
+        $narrower = array_filter($this->areas->names(), fn (string $area): bool => $area !== $topic && in_array($topic, $this->areas->covering($area), true)
+            && AreaAgreements::onTopics($current, $this->areas->covering($area))?->versionId === $ending->versionId);
         // Bez oblasti mluví o všech: o zbytku (`null`) a o každé oblasti, o které mluví některá další vrstva.
-        $topics = $topic !== null ? [$topic] : array_unique([null, ...array_map(fn (RuleInEffect $rule) => AreaAgreements::topicOf($rule->params), $layers)]);
+        $topics = $topic !== null ? [$topic, ...$narrower] : array_unique([null, ...array_map(fn (RuleInEffect $rule) => AreaAgreements::topicOf($rule->params), $layers)]);
         $followers = [];
         $uncovered = false;
         foreach ($topics as $each) {
             $rule = $each === null
                 ? array_find($layers, fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) === null)
-                : AreaAgreements::onTopics($layers, self::decidingAreas($kind, $each));
+                : AreaAgreements::onTopics($layers, $this->areas->covering($each));
             $uncovered = $uncovered || $rule === null;
             $followers = $rule === null ? $followers : [...$followers, $rule];
         }
@@ -126,7 +127,7 @@ final readonly class RuleBook
         $specificity = $this->scopes->get((string) $ending->scopeType)->specificity();
         $held = $this->heldTopic($ending);
         $topic = AreaAgreements::topicOf($ending->params);
-        $areas = $topic === null ? [null] : self::decidingAreas($this->kinds->get($ending->kind), $topic);
+        $areas = $topic === null ? [null] : $this->areas->covering($topic);
 
         return array_find($this->rules->everything(), fn (RuleInEffect $rule): bool => $rule->kind === $ending->kind
             && $rule->versionId !== $ending->versionId
@@ -142,16 +143,6 @@ final readonly class RuleBook
         $kind = $this->kinds->get($rule->kind);
 
         return $kind instanceof HoldsBackAgreements ? $kind->heldTopic($rule->params) : null;
-    }
-
-    /**
-     * Oblasti, jejichž dohody druhu `$kind` rozhodují o oblasti `$topic`: ona sama, u {@see DecidedByWiderAreas} i širší.
-     *
-     * @return non-empty-list<string>
-     */
-    private static function decidingAreas(RuleKind $kind, string $topic): array
-    {
-        return $kind instanceof DecidedByWiderAreas ? $kind->decidingAreas($topic) : [$topic];
     }
 
     /** Je dohoda pro členy: rozsah bez jednoho zákazníka, který prázdný cíl (celou firmu) nepokrývá? */

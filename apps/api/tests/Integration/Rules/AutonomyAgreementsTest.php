@@ -240,7 +240,8 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
             ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
             ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
-            ['area' => 'quote_follow_ups', 'level' => 'ask', 'allows' => false],
+            // Připomínání nabídek patří do peněz a vlastní dohodu tu nemá (#56).
+            ['area' => 'quote_follow_ups', 'level' => 'alone', 'allows' => true],
         ])->and($overview(Rules::customer($this->scene->customerId)))->toBe(array_map(fn (string $area): array => [
             'area' => $area,
             'level' => 'ask',
@@ -250,18 +251,30 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
         ], ['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups']));
 });
 
-// #56: připomínání nabídek je i o penězích, vlastní text s tím tématem proto drží i „zeptej se“ v penězích.
-it('vlastní text o připomenutí nabídky: platí nejpřísnější z dohod o zprávách, připomínání nabídek a penězích', function (array $levels, string $expected) {
+// #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.
+it('vlastní text o připomenutí nabídky: přísnější z dohody o zprávách a z té, která o připomínání nabídek nebo o penězích zazněla naposled', function (array $levels, string $expected) {
     foreach ($levels as $area => $level) {
+        $this->travel(1)->minutes();
         autonomyAgreed($this->scene, $level, $area);
     }
 
     expect(app(AutonomyRules::class)->agreedLevel(Actor::assistant($this->scene->company->id), InitiatedText::class, $this->scene->customerId, 'quote_follow_ups'))->toBe($expected);
 })->with([
     'peníze „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'money' => 'ask'], 'ask'],
+    'peníze „zeptej se“, potom nabídky „sama“' => [['messages' => 'alone', 'money' => 'ask', 'quote_follow_ups' => 'alone'], 'alone'],
     'nabídky „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'ask'], 'ask'],
     'nabídky „dej vědět“' => [['messages' => 'alone', 'quote_follow_ups' => 'do_and_tell'], 'do_and_tell'],
     'jiná oblast „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'appointments' => 'ask'], 'alone'],
+]);
+
+it('„zeptej se“ něco mění, i když Bára jedná sama jen v užší nebo širší oblasti; v cizí ne', function (string $asks, string $alone, bool $changes) {
+    $reason = app(AutonomyKind::class)->unchanged(['level' => 'ask', 'topic' => $asks], 30, [['params' => ['level' => 'do_and_tell', 'topic' => $alone], 'specificity' => 10]]);
+
+    expect($reason === null)->toBe($changes);
+})->with([
+    'peníze, sama v nabídkách' => ['money', 'quote_follow_ups', true],
+    'nabídky, sama v penězích' => ['quote_follow_ups', 'money', true],
+    'termíny, sama v nabídkách' => ['appointments', 'quote_follow_ups', false],
 ]);
 
 // Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz.

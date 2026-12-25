@@ -117,6 +117,8 @@ function agreedOwnTextLevel(Company $company, array $defaults, string $area, str
 /** Dohoda o penězích s úrovní `$level` pro celou firmu; výchozí dohodu peníze nemají. */
 function agreedOwnTextMoney(Company $company, string $level): void
 {
+    // Později než výchozí dohody: jiná úroveň v penězích ukončí výchozí dohodu o připomínání nabídek (#56).
+    Outbound::at('2026-11-09 10:01');
     Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => 'money']));
 }
 

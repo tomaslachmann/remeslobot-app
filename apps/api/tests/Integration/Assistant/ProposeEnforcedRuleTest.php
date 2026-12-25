@@ -252,6 +252,16 @@ it('„v téhle oblasti se nejdřív zeptej“: karta vznikne, když zprávy o n
     'termíny' => ['appointments', 'o termínech'],
 ]);
 
+// Zakladatel 25. 12. 2026 (#56): „Ano, platí i pro připomenutí (Doporučeno)“. Karta řekne, co tím končí.
+it('„u peněz se mě vždycky ptej“ ukončí výchozí „nabídky připomínej sama“ a karta to řekne', function () {
+    Rules::agree($this->scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => 'quote_follow_ups'], origin: 'default');
+
+    $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'U peněz se mě vždycky ptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'money']]);
+
+    expect($outcome)->toBeInstanceOf(Deferral::class)
+        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a zprávách o penězích vlastními slovy se nejdřív zeptej.“ Ukončí dohodu „Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama a dej vědět.“ Platí pro: celá firma.');
+});
+
 // Review #1933 L4: oblast faktury tvrzení deklaruje (#1930), návrh „sama“ v ní tedy něco mění a karta vznikne.
 it('„o faktuře jednej sama“: karta s kanonickou větou oblasti faktury, ne „nic se nemění“', function () {
     $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'Částku faktury zákazníkovi říkej sama.', 'scope' => 'company', 'params' => ['level' => 'alone', 'area' => 'invoice_facts']]);

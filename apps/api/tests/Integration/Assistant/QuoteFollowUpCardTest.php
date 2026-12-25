@@ -26,7 +26,7 @@ use Tests\Support\Rules;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | „zeptej se“ u nabídek, jen u toho zákazníka, ve všem, nebo dohoda zrušená | karta s textem a odkazem; po schválení odejde hned, s odkazem |
+ * | „zeptej se“ u nabídek, jen u toho zákazníka, později u peněz (firma, nebo jen on), ve všem, nebo dohoda zrušená | karta s textem a odkazem; po schválení odejde hned, s odkazem |
  * | „zeptej se“ jen u jiného zákazníka | odejde samo |
  * | karta čeká, nabídka přijatá / odmítnutá / stažená / nová verze | karta se stáhne sama (důvod `system`); schválení dřív, než log změnu zpracuje, nic nepošle |
  * | karta čeká, změní se jiná nabídka téhož zákazníka | karta čeká dál |
@@ -77,6 +77,8 @@ it('bez povolení v dohodě o připomínání nabídek: karta s textem a odkazem
 })->with([
     'nabídky „zeptej se“' => [fn (Company $company, array $agreed) => QuoteFollowUps::agree($company, $agreed, ['quote_follow_ups' => 'ask'])],
     '„zeptej se“ jen u tohohle zákazníka' => [fn (Company $company, array $agreed, string $person) => Rules::id(Rules::agree($company, 'autonomy', 'person', $person, Rules::COMPOSED, ['level' => 'ask', 'area' => 'quote_follow_ups']))],
+    'výchozí „nabídky sama“ a potom „u peněz se ptej“' => [fn (Company $company, array $agreed) => QuoteFollowUps::agree($company, $agreed, ['money' => 'ask'])],
+    '„u peněz se ptej“ jen u tohohle zákazníka' => [fn (Company $company, array $agreed, string $person) => Rules::id(Rules::agree($company, 'autonomy', 'person', $person, Rules::COMPOSED, ['level' => 'ask', 'area' => 'money']))],
     '„ve všem se nejdřív zeptej“' => [fn (Company $company) => Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask']))],
     'řemeslník dohodu zrušil' => [fn (Company $company, array $agreed) => expect(CompanyActions::run($company, new EndRule($agreed['quote_follow_ups']), actor: Rules::tradesman($company))->ok())->toBeTrue()],
 ]);

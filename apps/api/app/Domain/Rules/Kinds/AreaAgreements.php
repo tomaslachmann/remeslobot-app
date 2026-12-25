@@ -9,7 +9,9 @@ use Closure;
 /**
  * Společná pravidla druhů vázaných na oblast ({@see MessageAreas}): „nikdy nezahajuj“ a samostatnost (#260, #1446).
  * Dohoda bez oblasti platí pro všechny oblasti. Na rozsahu platí v každé oblasti jedna dohoda (`EXCLUDE` nad
- * `rule_version_topic()`). Rozhoduje nejkonkrétnější vrstva, která o oblasti mluví ({@see self::onTopic()}).
+ * `rule_version_topic()`). Rozhoduje nejkonkrétnější vrstva, která o oblasti mluví; o úzké oblasti mluví i dohoda o širší,
+ * do které patří ({@see MessageAreas::covering()}, zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“),
+ * takže na témž rozsahu platí poslední slovo řemeslníka ({@see self::onTopics()}, #56).
  */
 final class AreaAgreements
 {
@@ -58,21 +60,32 @@ final class AreaAgreements
 
     /**
      * Stejná oblast (i obě bez oblasti) se nahrazuje. Nová dohoda bez oblasti, která starší dohodě s oblastí dává
-     * jinou hodnotu parametru `$value`, jí odporuje; stejně nová dohoda o oblasti z `$decides`: oblasti, které
-     * o věci starší dohody rozhodují taky ({@see DecidedByWiderAreas}). Ostatní platí vedle sebe.
+     * jinou hodnotu parametru `$value`, jí odporuje; stejně nová dohoda o širší oblasti, do které oblast starší patří:
+     * „u peněz se ptej“ ukončí dřívější „nabídky připomínej sama“ (#56). Ostatní platí vedle sebe.
      *
      * @param  array<mixed>  $new
      * @param  array<mixed>  $old
-     * @param  list<string>  $decides
      */
-    public static function relation(array $new, array $old, string $value, array $decides = []): ?AgreementRelation
+    public static function relation(array $new, array $old, string $value, MessageAreas $areas): ?AgreementRelation
     {
         $topic = self::topicOf($new);
-        if ($topic === self::topicOf($old)) {
+        $older = self::topicOf($old);
+        if ($topic === $older) {
             return AgreementRelation::Replaces;
         }
 
-        return ($topic === null || in_array($topic, $decides, true)) && ($new[$value] ?? null) !== ($old[$value] ?? null) ? AgreementRelation::Contradicts : null;
+        return ($topic === null || ($older !== null && in_array($topic, $areas->covering($older), true))) && ($new[$value] ?? null) !== ($old[$value] ?? null) ? AgreementRelation::Contradicts : null;
+    }
+
+    /**
+     * Oblasti, o jejichž dohodách nová dohoda o oblasti `$topic` něco mění: ona sama, širší, do které patří, a užší, které
+     * patří do ní. Dohoda bez oblasti mění všechny (`null`).
+     *
+     * @return list<?string>
+     */
+    public static function related(?string $topic, MessageAreas $areas): array
+    {
+        return $topic === null ? [null] : array_values(array_filter($areas->names(), fn (string $area): bool => in_array($topic, $areas->covering($area), true) || in_array($area, $areas->covering($topic), true)));
     }
 
     /**

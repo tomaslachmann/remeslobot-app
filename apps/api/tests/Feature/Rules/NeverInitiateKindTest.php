@@ -220,11 +220,16 @@ it('zákaz pro připomenutí nabídky: užší rozsah, na témž rozsahu posledn
     'termíny' => [[['company', 'appointments', true]], null, null],
 ]);
 
-it('zrušení zákazu pro připomínání nabídek má smysl i proti zákazu o penězích, proti jinému ne', function (string $topic, bool $changes) {
-    $reason = app(NeverInitiateKind::class)->unchanged(['forbids' => false, 'topic' => 'quote_follow_ups'], 30, [['params' => ['forbids' => true, 'topic' => $topic], 'specificity' => 10]]);
+it('zrušení zákazu pro připomínání nabídek má smysl i proti zákazu o penězích a naopak, proti jinému ne', function (string $lifted, string $banned, bool $changes) {
+    $reason = app(NeverInitiateKind::class)->unchanged(['forbids' => false, 'topic' => $lifted], 30, [['params' => ['forbids' => true, 'topic' => $banned], 'specificity' => 10]]);
 
     expect($reason === null)->toBe($changes);
-})->with(['peníze' => ['money', true], 'nabídky' => ['quote_follow_ups', true], 'termíny' => ['appointments', false]]);
+})->with([
+    'nabídky, zákaz peněz' => ['quote_follow_ups', 'money', true],
+    'nabídky, zákaz nabídek' => ['quote_follow_ups', 'quote_follow_ups', true],
+    'nabídky, zákaz termínů' => ['quote_follow_ups', 'appointments', false],
+    'peníze, zákaz nabídek' => ['money', 'quote_follow_ups', true],
+]);
 
 // Obě dohody mohou platit vedle sebe i s pozdějším zákazem (sloučení lidí odporující neukončí): rozhoduje novější.
 it('na témž rozsahu rozhoduje z dohod o penězích a o připomínání nabídek novější', function (bool $moneyNewer) {

@@ -23,7 +23,7 @@ export const agreementsTexts = {
     /**
      * `invoice_facts`: jen částka, splatnost a položky vystavené faktury, které Bára řekne zákazníkovi (#1930, #635). `messages`: jen
      * zprávy, které Bára zákazníkovi píše vlastními slovy, ne šablony (zakladatel 14. 12. 2026: „Jen vlastní zprávy Báry
-     * (Doporučeno)“, #2023). `quote_follow_ups`: šablona připomenutí nabídky má dohodu vlastní (#56).
+     * (Doporučeno)“, #2023). `quote_follow_ups`: šablona připomenutí nabídky, rozhoduje o ní i novější dohoda o penězích (#56).
      */
     areas: { appointments: 'Termíny', messages: 'Zprávy vlastními slovy', money: 'Peníze', invoice_facts: 'Částka, splatnost a položky faktury', accountant_pack: 'Podklady pro účetní', quote_follow_ups: 'Připomínání nabídek' } as Readonly<Record<string, string>>,
     levels: { ask: 'vždy se zeptá', do_and_tell: 'udělá a řekne', alone: assistantAlone } as Readonly<Record<string, string | ByAssistant>>,

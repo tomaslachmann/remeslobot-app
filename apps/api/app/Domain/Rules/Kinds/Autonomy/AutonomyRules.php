@@ -28,7 +28,7 @@ use App\Support\Tenancy\CompanyContext;
 /**
  * Povolení oblastí z dohod o samostatnosti ({@see AutonomyKind}, #1446): brána ({@see AreaPermissions}), složka
  * myšlení i Šuplík čtou totéž. Úroveň pro oblast dá nejkonkrétnější dohoda, která se na oblast vztahuje
- * ({@see AreaAgreements::onTopic()}); bez dohody se parťák zeptá.
+ * ({@see self::deciding()}); bez dohody se parťák zeptá.
  *
  * Brána: oblast typu akce je z registru ({@see ActionAreas}), typ bez oblasti povolení nedostane (rozhodne o něm třída
  * rizika jako bez povolení). Bez zákazníka platí jen dohody firmy. Zákazník „mluvím jen já“ povolení nedostane
@@ -51,8 +51,7 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
     /**
      * Úroveň dohody, podle které parťák úkon typu `$type` pro zákazníka `$personId` dělá, nebo `null`, když se na oblast
      * typu žádná dohoda nevztahuje (parťák se zeptá) nebo se povolení dát nedá (viz třída). Má-li dohodu i oblast
-     * `$topic` (téma vlastní zprávy, #2023), platí přísnější z obou (rozhodl orchestrátor 14. 12. 2026), u úzké oblasti
-     * i z oblasti, do které patří (text s tématem připomínání nabídek drží i „zeptej se“ v penězích, #56); oblast tématu
+     * `$topic` (téma vlastní zprávy, #2023), platí přísnější z obou (rozhodl orchestrátor 14. 12. 2026); oblast tématu
      * bez dohody nic nemění. Brána čte jen, jestli úroveň povolí ({@see granted()}), vlastní text i to, jestli dát vědět.
      */
     public function agreedLevel(Actor $actor, string $type, ?string $personId, ?string $topic = null): ?string
@@ -69,17 +68,13 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
         return CompanyContext::run($actor->companyId, function () use ($area, $personId, $topic, $needsSignature): ?string {
             $target = $personId === null ? new RuleTarget : $this->customer($personId);
             $layers = $target === null ? [] : $this->rules->layered(AutonomyKind::NAME, $target);
-            $own = AreaAgreements::onTopic($layers, $area->name());
+            $own = $this->deciding($layers, $area->name());
             if ($own === null || ($needsSignature && ! $own->signed)) {
                 return null;
             }
-            $level = AutonomyKind::levelOf($own->params);
-            foreach ($topic === null ? [] : $this->areas->covering($topic) as $spoken) {
-                $rule = AreaAgreements::onTopic($layers, $spoken);
-                $level = self::stricter($level, $rule === null ? null : AutonomyKind::levelOf($rule->params));
-            }
+            $spoken = $topic === null ? null : $this->deciding($layers, $topic);
 
-            return $level;
+            return self::stricter(AutonomyKind::levelOf($own->params), $spoken === null ? null : AutonomyKind::levelOf($spoken->params));
         });
     }
 
@@ -140,7 +135,7 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
         $declared = $this->types->declared();
         $overview = [];
         foreach ($this->areas->names() as $area) {
-            $rule = AreaAgreements::onTopic($layers, $area);
+            $rule = $this->deciding($layers, $area);
             $level = self::levelFrom($rule);
             $onlyFor = $rule?->onlyFor($this->scopes);
             $overview[] = [
@@ -162,15 +157,10 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
             return [];
         }
         $layers = $this->rules->layered(AutonomyKind::NAME, $target);
-        $own = AreaAgreements::onTopic($layers, $area);
-        // Text s tématem drží „zeptej se“ v tématu i v širší oblasti, do které patří, stejně jako brána ({@see agreedLevel()}).
-        $spoken = $topic === null ? [] : array_diff($this->areas->covering($topic), [$area]);
-        $held = array_any($spoken, function (string $each) use ($layers): bool {
-            $rule = AreaAgreements::onTopic($layers, $each);
-
-            return $rule !== null && ! AutonomyKind::grants(AutonomyKind::levelOf($rule->params));
-        });
-        if ($held || AutonomyKind::grants(self::levelFrom($own))) {
+        $own = $this->deciding($layers, $area);
+        // Text s tématem drží „zeptej se“ v tématu, stejně jako brána ({@see agreedLevel()}).
+        $spoken = $topic === null || $topic === $area ? null : $this->deciding($layers, $topic);
+        if (($spoken !== null && ! AutonomyKind::grants(AutonomyKind::levelOf($spoken->params))) || AutonomyKind::grants(self::levelFrom($own))) {
             return [];
         }
 
@@ -185,7 +175,7 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
     {
         $target = $for === self::CUSTOMER ? ($personId === null ? null : $this->customer($personId)) : new RuleTarget;
 
-        return $target !== null && AutonomyKind::grants(self::levelFrom(AreaAgreements::onTopic($this->rules->layered(AutonomyKind::NAME, $target), $area)));
+        return $target !== null && AutonomyKind::grants(self::levelFrom($this->deciding($this->rules->layered(AutonomyKind::NAME, $target), $area)));
     }
 
     public function lock(ActionContext $context, string $for, ?string $personId): void
@@ -208,6 +198,16 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
 
         // Větu dohody skládá druh z parametrů sám.
         return new AgreeRule(AutonomyKind::NAME, $scopeType, $scopeId, '', RuleOrigin::Proposal->value, ['level' => AutonomyKind::DO_AND_TELL, 'area' => $area], originRef: $proposalId, supersedes: $replaced?->versionId);
+    }
+
+    /**
+     * Dohoda z vrstev `$layers`, která rozhoduje o oblasti `$area`: o ní samé, nebo o širší, do které patří ({@see AreaAgreements}).
+     *
+     * @param  list<RuleInEffect>  $layers
+     */
+    private function deciding(array $layers, string $area): ?RuleInEffect
+    {
+        return AreaAgreements::onTopics($layers, $this->areas->covering($area));
     }
 
     /** Přísnější ze dvou úrovní podle pořadí {@see AutonomyKind::LEVELS} (od „zeptá se“); `null` nic nemění. */

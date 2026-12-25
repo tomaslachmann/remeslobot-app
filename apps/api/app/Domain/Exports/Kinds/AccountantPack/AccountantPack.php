@@ -15,6 +15,7 @@ use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
@@ -72,6 +73,22 @@ final readonly class AccountantPack implements ExportKind
     public function validUntil(CarbonImmutable $ready): CarbonImmutable
     {
         return $ready->addDays(PackLink::VALID_DAYS);
+    }
+
+    /**
+     * Změnily se doklady nebo náklady balíku od chvíle, kdy se začal připravovat: něco přibylo nebo se opravilo, nebo to, co
+     * nese, do něj už nepatří (zrušený náklad)? Část, která se nesložila, změna není, jinak by se balík sestavoval pořád
+     * dokola. Volá se ve firmě exportu.
+     */
+    public static function changed(CompanyExport $pack): bool
+    {
+        $documents = PackDocumentsPart::documents(self::monthOf($pack));
+        $costs = PackCostsPart::costs(self::monthOf($pack));
+
+        return $documents->clone()->where('documents.issued_at', '>', $pack->created_at)->exists()
+            || $costs->clone()->where('costs.updated_at', '>', $pack->created_at)->exists()
+            || DB::table('company_export_items')->where('export_id', $pack->id)
+                ->whereNotIn('item_id', $documents->select('documents.id')->toBase())->whereNotIn('item_id', $costs->select('costs.id')->toBase())->exists();
     }
 
     public function readyText(CompanyExport $export): string

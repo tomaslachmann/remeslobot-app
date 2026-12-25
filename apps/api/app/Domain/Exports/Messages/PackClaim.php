@@ -3,7 +3,9 @@
 namespace App\Domain\Exports\Messages;
 
 use App\Domain\Company\Company;
+use App\Domain\Exports\Actions\SharePack;
 use App\Domain\Exports\CompanyExport;
+use App\Domain\Exports\Kinds\AccountantPack\AccountantPack;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaim;
 use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
@@ -35,10 +37,15 @@ final readonly class PackClaim implements TemplateClaim
         return Company::current()->timezone->localDate($export->created_at)->firstOfMonth()->compare(self::monthOf($export)) <= 0;
     }
 
-    /** Balík z doby před koncem měsíce, jehož měsíc už skončil: neposílá se, sestaví se nový. Volá se ve firmě exportu. */
+    /**
+     * Balík, který se neposílá a místo něj se sestaví nový: je z doby před koncem měsíce, který už skončil, nebo ho účetní
+     * nedostala a podklady se od přípravy změnily ({@see AccountantPack::changed()}; UC-3 story #72: „balík se složí znovu,
+     * stará karta propadne“). K odeslanému balíku přibylý doklad nese další balík jako doplněk. Volá se ve firmě exportu.
+     */
     public static function outdated(CompanyExport $export): bool
     {
-        return self::early($export) && Company::current()->today()->firstOfMonth()->compare(self::monthOf($export)) > 0;
+        return (self::early($export) && Company::current()->today()->firstOfMonth()->compare(self::monthOf($export)) > 0)
+            || (SharePack::messageWith($export->id) === null && AccountantPack::changed($export));
     }
 
     private static function monthOf(CompanyExport $export): LocalDate

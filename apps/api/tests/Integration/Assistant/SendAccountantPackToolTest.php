@@ -45,6 +45,7 @@ use Tests\Support\Rules;
  * | balík ještě není | začne se připravovat, druhá prosba nezačne další; hotový jde poslat dalším voláním |
  * | už odešel | druhý neodejde, Bára ví proč; s `rebuild` se sestaví nový |
  * | „udělej mi balík“, který už odešel nebo odchází | `prepare_accountant_pack` řekne kdy a z kdy je, nový jen s `rebuild`; vrácený e-mail se nepočítá |
+ * | podklady se od přípravy změnily | neposlaný balík: karta se stáhne a sestaví se nový; odeslaný: „už odešly“ jako beze změny |
  * | `rebuild` nad čekající kartou | karta starého balíku se stáhne |
  * | v balíku něco chybí | výsledek řekne u kterého záznamu a co, na kartě i s dohodou |
  * | běžící měsíc | karta, výsledek i e-mail řeknou, že balík vznikl před koncem měsíce |
@@ -324,6 +325,37 @@ it('„nikdy sama nepiš“ po odeslání podle dohody zastaví e-mail, který j
     expect(($this->statuses)())->toBe([ProposalStatus::Answered])
         ->and(Rules::agree($this->company, 'never_initiate', 'person', $accountant, Rules::COMPOSED, ['forbids' => true])->ok())->toBeTrue()
         ->and(($this->emails)())->toBe([]);
+});
+
+it('podklady se od přípravy změnily: karta starého balíku se stáhne, sestaví se nový a ten jde poslat', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->say)();
+    AccountantPacks::cost($this->company);
+
+    expect(($this->say)())->toBe([sprintf(SendAccountantPackTool::PREPARING, 'říjen 2026'), false])
+        ->and(($this->statuses)())->toBe([ProposalStatus::Withdrawn])
+        ->and(($this->exports)())->toHaveCount(2);
+
+    AccountantPacks::build($this->company, ($this->exports)()[1]->id);
+    ($this->say)();
+
+    expect(($this->statuses)())->toBe([ProposalStatus::Withdrawn, ProposalStatus::Pending])
+        ->and(($this->exports)())->toHaveCount(2);
+});
+
+it('odeslaný balík se kvůli nákladu, který přibyl potom, sám znovu nesestaví', function () {
+    AccountantPacks::accountant($this->company);
+    AccountantPacks::ready($this->company);
+    ($this->agree)('do_and_tell');
+    ($this->say)();
+    AccountantPacks::cost($this->company);
+
+    [$text, $error] = ($this->say)();
+
+    expect($error)->toBeTrue()
+        ->and($text)->toStartWith(SendAccountantPackTool::NOT_SENT.'Tyhle podklady už účetní odešly.')
+        ->and(($this->exports)())->toHaveCount(1);
 });
 
 it('nové sestavení stáhne čekající kartu starého balíku', function () {

@@ -8,6 +8,7 @@ use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
 use App\Domain\Exports\Actions\SharePack;
+use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackClaim;
@@ -36,6 +37,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rules\Kinds\NeverInitiate\NeverInitiateRules;
 use App\Domain\Rules\RuleTarget;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Time\LocalDate;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +54,7 @@ use Throwable;
  * ({@see CustomerOutbox}, původ `tradesman`) a odejde hned.
  *
  * Tentýž balík odejde jednou, i po druhé kartě: hlídá to {@see SharePack} pod zámkem exportu. Znovu jde poslat, jen když
- * předchozí zpráva nedošla.
+ * předchozí zpráva nedošla. Změnily-li se podklady od přípravy, starý balík neodejde a sestaví se nový ({@see self::rebuilt()}).
  *
  * Kartu smí místo řemeslníka schválit dohoda o podkladech pro účetní ({@see GrantedByAgreement}); výchozí není, takže se Bára
  * zeptá. Zakáže-li dohoda účetní sama psát, karta počká na řemeslníka, stejně jako faktura (zakladatel 22. 12. 2026:
@@ -82,6 +84,8 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
     private const string TEXT = 'Poslat balík pro účetní za %s na %s (%s)? Odkaz v e-mailu bude platit %d dní.';
 
     private const string INCOMPLETE = ' Něco v balíku chybí, seznam je v něm přiložený.';
+
+    private const string REBUILDING = 'Podklady se mezitím změnily, tak je připravuju znovu. Až budou hotové, dám ti vědět.';
 
     public function __construct(
         private Actions $actions,
@@ -182,6 +186,9 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
     private function send(Actor $actor, ApprovedCommand $command): Result
     {
         $shared = $this->actions->run($actor, new SharePack(PayloadFields::text($command->input, 'export_id', self::CODE), PayloadFields::text($command->input, 'person_id', self::CODE)), $command->idempotencyKey);
+        if (! $shared->ok() && $shared->rejectionCode('') === SharePack::CHANGED) {
+            return $this->rebuilt($actor, $command);
+        }
         if (! $shared->ok() || $shared->data['shared'] !== true) {
             return $shared;
         }
@@ -199,6 +206,18 @@ final readonly class SendAccountantPackCommand implements ComposesText, GrantedB
         }
 
         return $shared;
+    }
+
+    /**
+     * Podklady se od přípravy změnily: starý balík neodejde a rovnou se sestaví nový, hotový se oznámí sám. Měsíc, ve kterém
+     * už není co balit, řekne proč.
+     */
+    private function rebuilt(Actor $actor, ApprovedCommand $command): Result
+    {
+        $export = CompanyExport::query()->findOrFail(PayloadFields::text($command->input, 'export_id', self::CODE));
+        $started = $this->actions->run($actor, new StartExport($export->kind, LocalDate::fromString((string) $export->month)), "{$command->idempotencyKey}:pack");
+
+        return $started->ok() ? Result::rejected(new Rejection(SharePack::CHANGED, self::REBUILDING)) : $started;
     }
 
     /**

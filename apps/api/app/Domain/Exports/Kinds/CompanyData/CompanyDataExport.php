@@ -17,9 +17,6 @@ final readonly class CompanyDataExport implements ExportKind
 {
     public const string NAME = ExportKinds::DEFAULT;
 
-    /** Jak dlouho jde hotový archiv stáhnout (#71: „odkaz ke stažení na 24 hodin“). */
-    private const int VALID_HOURS = 24;
-
     public function name(): string
     {
         return self::NAME;
@@ -42,7 +39,7 @@ final readonly class CompanyDataExport implements ExportKind
 
     public function validUntil(CarbonImmutable $ready): CarbonImmutable
     {
-        return $ready->addHours(self::VALID_HOURS);
+        return $ready->addHours(CompanyExport::VALID_HOURS);
     }
 
     public function readyText(CompanyExport $export): string

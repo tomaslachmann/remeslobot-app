@@ -43,8 +43,9 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         $tool = $this->tools->get($call->name);
         $outcome = $tool->run($call, $run);
 
-        // Volání místo provedení založilo kartu, která čeká na řemeslníka (odpověď zastavená kontrolou, #2380): neprovedlo se
-        // nic, takže není co oznámit, a karta je jeho zpráva.
+        // Výsledek je karta, která čeká na řemeslníka (odpověď zastavená kontrolou, #2380): karta je jeho zpráva, oznámení by
+        // ji ve výsledku přepsalo. Podmínka nepozná nástroj, který něco provedl a navíc založil kartu; takový dnes touhle
+        // cestou nejde, jeho oznámení by tu chybělo.
         if ($outcome->isError || ($outcome->proposalId !== null && $outcome->proposalId === $outcome->cards->waitingId)) {
             return $outcome;
         }

@@ -5,6 +5,7 @@ namespace App\Domain\Proposals;
 use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
+use Illuminate\Support\Collection;
 
 /**
  * Předaná otázka od zákazníka (#810): kartu Bára položila kvůli zákazníkovi v jeho tahu a odpověď, kterou na ní
@@ -22,9 +23,29 @@ final readonly class RelayedAnswers
     /** Má se odpověď z karty předat zákazníkovi? Jen na otázku z jeho tahu; karty z tahu řemeslníka mají cestu do jeho rozhovoru (#761). */
     public function toCustomer(Proposal $proposal): bool
     {
+        return $this->relaysAnswer($proposal) && $this->fromCustomerTurn($proposal);
+    }
+
+    /**
+     * Stejné pravidlo jako u {@see toCustomer()} pro dávku karet, s jedním čtením původu tahů.
+     *
+     * @param  Collection<int, Proposal>  $cards
+     * @return Collection<int, Proposal>
+     */
+    public function forCustomer(Collection $cards): Collection
+    {
+        $candidates = $cards->filter(fn (Proposal $card) => $card->turn_id !== null && $this->relaysAnswer($card));
+        $ids = $candidates->pluck('turn_id')->unique()->values()->all();
+        $customer = array_fill_keys($this->origins->customersAmong($ids), true);
+
+        return $candidates->filter(fn (Proposal $card) => isset($customer[strtolower($card->turn_id)]));
+    }
+
+    private function relaysAnswer(Proposal $proposal): bool
+    {
         $type = $this->types->find($proposal->type);
 
-        return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal) && $this->fromCustomerTurn($proposal);
+        return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal);
     }
 
     /**

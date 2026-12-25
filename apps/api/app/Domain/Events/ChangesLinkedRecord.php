@@ -7,7 +7,8 @@ namespace App\Domain\Events;
  * zbývá na dokladu, dobropis opravovanou fakturu, oprava paměti paměť, kterou nahradila, koncept dokladu to, co o něm
  * nese čtení zakázky. Typ říká, která pole payloadu ID takového záznamu nesou; snímek navázaného záznamu v paměti
  * nástrojů se touhle událostí zastará stejně jako událostí vlastního agregátu (`SnapshotVersions`). Značku nese sám
- * typ, jádro paměti se podle druhu události, záznamu ani nástroje nevětví. Bez značky se navázaný záznam nehlídá.
+ * typ, jádro paměti se podle druhu události, záznamu ani nástroje nevětví. Bez značky se navázaný záznam nehlídá,
+ * proto o každém novém typu rozhoduje řádek v `tests/Arch/EventRecordEffectsTest.php` (#2384).
  */
 interface ChangesLinkedRecord
 {

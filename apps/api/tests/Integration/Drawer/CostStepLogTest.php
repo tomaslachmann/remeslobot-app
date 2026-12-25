@@ -39,6 +39,7 @@ use Tests\Support\Conversations;
  * | částka podle účtenky | `cost_corrected` s částkou z účtenky; opakovaná oprava krok nemá (`ReadReceiptStep` pozná příkaz podle klíče výsledku) |
  * | oprava částky | `cost_corrected` s novou částkou; krok zápisu drží původní; oprava na totéž krok nemá |
  * | zrušení, obnovení | `cost_cancelled`, `cost_restored`; zrušení už zrušeného krok nemá |
+ * | další tah | Bára má krok v historii s částkou „1 234,50 Kč“, ne v haléřích |
  * | cizí firma | deník firmy A jí vrátí 404, ve vlastním deníku krok nemá |
  */
 uses(CleanDatabase::class);
@@ -177,4 +178,14 @@ it('krok nákladu vidí jen jeho firma: cizí firmě deník vrátí 404 a v jej�
     $own = $this->withToken($other)->getJson("/api/companies/{$otherCompany}/drawer/steps")->assertOk()->json('items');
 
     expect($own)->toBe([])->and(($this->changes)())->toBe(['cost_recorded']);
+});
+
+it('krok nákladu má Bára v historii dalšího tahu s částkou v korunách jako výsledek nástroje, ne v haléřích', function () {
+    $this->turns->turn('Přidej náklady za cestu k Novákovi 1234,50 Kč.', [($this->record)(input: ['total' => 1234.5])]);
+    $next = $this->turns->turn('Díky.', []);
+    $steps = array_values(array_filter(array_column(TradesmanTurns::subject($next->prompts()[0]->system)['conversation']['history'], 'step')));
+
+    expect($steps)->toHaveCount(1)
+        ->and($steps[0])->toMatchArray(['kind' => 'did', 'change' => 'cost_recorded', 'cost_id' => $this->turns->costIds()[0], 'total' => '1 234,50 Kč'])
+        ->not->toHaveKey('currency');
 });

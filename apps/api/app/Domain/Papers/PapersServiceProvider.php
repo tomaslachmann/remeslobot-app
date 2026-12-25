@@ -25,7 +25,9 @@ use App\Domain\Papers\Formats\Word\WordFormat;
 use App\Domain\Papers\Pdf\RenderWrittenPapers;
 use App\Domain\Papers\PersonErasure\PapersErasureStep;
 use App\Domain\Papers\PersonMerge\PapersMergeStep;
+use App\Domain\Papers\Sending\PaperEmailAttachment;
 use App\Domain\People\PeopleServiceProvider;
+use App\Domain\Rooms\RoomsServiceProvider;
 use Illuminate\Support\ServiceProvider;
 
 /**
@@ -51,6 +53,8 @@ final class PapersServiceProvider extends ServiceProvider
         $this->app->tag([RenderWrittenPapers::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([PaperSubject::class], FilesServiceProvider::SUBJECTS);
         $this->app->tag([PaperPdfRetention::class], FilesServiceProvider::RETENTION_CLASSES);
+        // Dokument v příloze e-mailu, se kterým jde zákazníkovi (#2288).
+        $this->app->tag([PaperEmailAttachment::class], RoomsServiceProvider::TEMPLATE_ATTACHMENTS);
         $this->app->tag([PapersErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
         $this->app->tag([PapersMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
     }

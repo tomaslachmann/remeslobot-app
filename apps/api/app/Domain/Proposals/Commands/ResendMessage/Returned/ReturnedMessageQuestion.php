@@ -15,8 +15,10 @@ use App\Domain\Proposals\Types\Approval\ApprovalType;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMatter;
 use App\Domain\Rooms\Outbound\Returned\ReturnedMessages;
+use App\Domain\Rooms\Outbound\Returned\ReturnedQuestions;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -26,11 +28,15 @@ use Illuminate\Database\Eloquent\Builder;
  * po zrušení termínu: „Ano.“ v další větě patří jí. Po souhlasu odejde tatáž zpráva se vším, co nesla, a před odesláním
  * se znovu přeověří. Podpis nechce: zprávu už řemeslník jednou schválil.
  *
- * Na jednu zprávu se ptá jednou: dokud otázka čeká, nebo když na ni řekl ne, druhá nevznikne. Čte ve firmě z kontextu
+ * Na jednu zprávu se ptá jednou: dokud otázka čeká, nebo když na ni řekl ne, druhá nevznikne. Dokud čeká, nemá vedle ní
+ * vzniknout ani druhá zpráva z téže šablony ({@see ReturnedQuestions}): řemeslník by rozhodoval dvakrát o tomtéž. Čte ve firmě z kontextu
  * volajícího.
  */
-final readonly class ReturnedMessageQuestion
+final readonly class ReturnedMessageQuestion implements ReturnedQuestions
 {
+    /** Konec klíče otázky po vrácené změně: liší ji od „Poslat znovu?“ a „Poslat i tak?“ nad touž kartou. */
+    private const string KEY = ':returned_message';
+
     /** Založí otázku `$text`; parametry viz {@see ReturnedMatter::settle()}. Když založit nejde, nic se neděje: změna je vrácená. */
     public function ask(RoomMessage $message, string $text, Actor $actor, string $key, ?string $followsId): void
     {
@@ -45,7 +51,7 @@ final readonly class ReturnedMessageQuestion
             RoomSubject::NAME,
             $message->room_id,
             ApprovalPayload::of($text, $call),
-            "{$key}:returned_message",
+            $key.self::KEY,
             turnId: is_string($turnId) ? $turnId : null,
             followsId: $followsId,
         ));
@@ -55,6 +61,15 @@ final readonly class ReturnedMessageQuestion
     public function waits(RoomMessage $message): bool
     {
         return self::asked($message)->whereIn('status', ProposalStatus::open())->exists();
+    }
+
+    public function waitOn(string $roomId, string $template): bool
+    {
+        $messages = RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($roomId))->where('template', $template)->pluck('id')->all();
+
+        return $messages !== [] && RoomSubject::openIn($roomId)->where('type', ApprovalType::NAME)
+            ->where('payload->command->type', ResendMessageCommand::NAME)->whereIn('payload->command->input->message_id', $messages)
+            ->where('idempotency_key', 'like', '%'.self::KEY)->exists();
     }
 
     /**

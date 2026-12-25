@@ -46,6 +46,15 @@ final class PaymentQuestions implements CustomerPaymentQuestions
         return self::aboutPayment(RoomSubject::in($roomId))->where('outcome', SettlementOutcome::Answered);
     }
 
+    /** Volbu pozná podle textu, který jí dal kód ({@see PaymentChoices::PAID}); neprovedený zápis úhrady se nepočítá. */
+    public function lastConfirmedPaid(string $roomId, string $documentId): bool
+    {
+        $last = self::aboutPayment(RoomSubject::in($roomId))->orderByDesc('created_at')->orderByDesc('id')->first();
+
+        return $last !== null && $last->outcome === SettlementOutcome::Answered && ($last->answer['option'] ?? null) === PaymentChoices::PAID
+            && Str::lower((string) data_get($last->payload, self::FIELD.'.invoice.document_id')) === Str::lower($documentId);
+    }
+
     public function waitingOn(string $documentId): Builder
     {
         return self::aboutPayment(Proposal::query())->where('status', ProposalStatus::Pending)

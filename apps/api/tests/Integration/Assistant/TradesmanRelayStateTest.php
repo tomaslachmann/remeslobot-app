@@ -24,6 +24,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
 use Tests\Support\Rules;
@@ -48,6 +49,7 @@ const TRS_TAP = 'Po slevě 10 %: 6 300 Kč';
 
 beforeEach(function () {
     Proposals::registerTestModules();
+    PriceList::acceptSignatures();
     CardOutcomeWaits::install();
     TradesmanTurns::install();
     WriteCustomerScene::install();

@@ -8,8 +8,8 @@ use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\MessageReceipts\MessageReceiptsArea;
-use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomsServiceProvider;
@@ -165,9 +165,9 @@ it('slibující šablona má téma své oblasti', function () {
 });
 
 it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat a drží zprávu bez známé oblasti', function () {
-    // Oblasti registru před přidáním testovací (včetně `invoice_facts` z #1933): nová přibude na konec.
-    $before = app(TemplateAreas::class)->names();
-    app()->instance('test.area.warranty', new class implements TemplateArea
+    // Oblasti, kterými jde označit vlastní text, před přidáním testovací: nová přibude na konec.
+    $before = app(TemplateAreas::class)->topicNames();
+    app()->instance('test.area.warranty', new class implements DescribesTopic
     {
         public function name(): string
         {
@@ -177,6 +177,11 @@ it('oblasti dohody jsou z registru oblastí zpráv: nová oblast se dá zakázat
         public function about(): string
         {
             return 'o záruce';
+        }
+
+        public function topicAbout(): string
+        {
+            return 'záruky';
         }
 
         public function markers(): array

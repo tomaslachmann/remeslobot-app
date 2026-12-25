@@ -52,8 +52,8 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
     /**
      * Úroveň dohody, podle které parťák úkon typu `$type` pro zákazníka `$personId` dělá, nebo `null`, když se na oblast
      * typu žádná dohoda nevztahuje (parťák se zeptá) nebo se povolení dát nedá (viz třída). Má-li dohodu i oblast
-     * `$topic` (téma vlastní zprávy, #2023), platí přísnější z obou (rozhodl orchestrátor 14. 12. 2026); oblast tématu
-     * bez dohody nic nemění. Brána čte jen, jestli úroveň povolí ({@see granted()}), vlastní text i to, jestli dát vědět.
+     * `$topic` (téma vlastní zprávy, #2023), platí nejpřísnější z nich ({@see spoken()}; rozhodl orchestrátor
+     * 14. 12. 2026); oblast tématu bez dohody nic nemění. Brána čte jen, jestli úroveň povolí ({@see granted()}), vlastní text i to, jestli dát vědět.
      */
     public function agreedLevel(Actor $actor, string $type, ?string $personId, ?string $topic = null): ?string
     {
@@ -73,9 +73,8 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
             if ($own === null || ($needsSignature && ! $own->signed)) {
                 return null;
             }
-            $spoken = $topic === null ? null : $this->deciding($layers, $topic);
 
-            return self::stricter(AutonomyKind::levelOf($own->params), $spoken === null ? null : AutonomyKind::levelOf($spoken->params));
+            return array_reduce($topic === null ? [] : $this->spoken($layers, $topic), fn (string $level, RuleInEffect $rule): string => self::stricter($level, AutonomyKind::levelOf($rule->params)), AutonomyKind::levelOf($own->params));
         });
     }
 
@@ -157,9 +156,10 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
         }
         $layers = $this->rules->layered(AutonomyKind::NAME, $target);
         $own = $this->deciding($layers, $area);
-        // Text s tématem drží „zeptej se“ v tématu, stejně jako brána ({@see agreedLevel()}).
-        $spoken = $topic === null || $topic === $area ? null : $this->deciding($layers, $topic);
-        if (($spoken !== null && ! AutonomyKind::grants(AutonomyKind::levelOf($spoken->params))) || AutonomyKind::grants(self::levelFrom($own))) {
+        // Text s tématem drží „zeptej se“ v tématu, stejně jako brána ({@see agreedLevel()}); dohodu o `$area` povolení nahradí.
+        $spoken = $topic === null || $topic === $area ? [] : $this->spoken($layers, $topic);
+        $asks = array_any($spoken, fn (RuleInEffect $rule): bool => AreaAgreements::topicOf($rule->params) !== $area && ! AutonomyKind::grants(AutonomyKind::levelOf($rule->params)));
+        if ($asks || AutonomyKind::grants(self::levelFrom($own))) {
             return [];
         }
 
@@ -209,10 +209,24 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
         return AreaAgreements::onTopics($layers, $this->areas->covering($area));
     }
 
-    /** Přísnější ze dvou úrovní podle pořadí {@see AutonomyKind::LEVELS} (od „zeptá se“); `null` nic nemění. */
-    private static function stricter(string $level, ?string $other): string
+    /**
+     * Dohody, které drží vlastní text s tématem `$topic`: téma samo a u užší oblasti i širší, do které patří. Text
+     * o užší oblasti může zmínit i něco z širší („připomínám nabídku a prosím o zálohu“), proto ho povolení užší oblasti
+     * nepustí tam, kde se má Bára v širší zeptat (review #2429 S1). Šablony užší oblasti se to netýká, její obsah je daný.
+     * Oblast bez dohody nic nedrží.
+     *
+     * @param  list<RuleInEffect>  $layers
+     * @return list<RuleInEffect>
+     */
+    private function spoken(array $layers, string $topic): array
     {
-        return $other !== null && array_search($other, AutonomyKind::LEVELS, true) < array_search($level, AutonomyKind::LEVELS, true) ? $other : $level;
+        return array_values(array_filter(array_map(fn (string $area): ?RuleInEffect => $this->deciding($layers, $area), $this->areas->covering($topic))));
+    }
+
+    /** Přísnější ze dvou úrovní podle pořadí {@see AutonomyKind::LEVELS} (od „zeptá se“). */
+    private static function stricter(string $level, string $other): string
+    {
+        return array_search($other, AutonomyKind::LEVELS, true) < array_search($level, AutonomyKind::LEVELS, true) ? $other : $level;
     }
 
     /** Úroveň z dohody; bez dohody výchozí ({@see AutonomyKind::WITHOUT_AGREEMENT}). */

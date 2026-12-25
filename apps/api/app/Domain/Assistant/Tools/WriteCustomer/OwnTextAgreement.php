@@ -18,7 +18,8 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
  * - Tah, který vzal odpověď člena na kartu Hlídače k místnosti zákazníka ({@see AnsweringMember::ofRoom()}), předává
  *   jeho pokyn nebo slova: dohoda ho nedrží (omezuje jen to, co Bára zahajuje sama) a oznámení nevzniká (člen to ví).
  * - Jinak rozhoduje povolení oblasti zpráv ({@see AreaPermissions}); má-li dohodu i oblast tématu zprávy a je přísnější
- *   (termíny „zeptej se“), platí ta (rozhodl orchestrátor 14. 12. 2026, {@see AutonomyRules::agreedLevel()}).
+ *   (termíny „zeptej se“), platí ta (rozhodl orchestrátor 14. 12. 2026, {@see AutonomyRules::agreedLevel()}). Užší
+ *   oblast tématu (připomenutí nabídky) přitom nepovolí víc než širší, do které patří (peníze).
  * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda říká „sama“ (bez dání vědět). Vlastní
  *   text odejde jen při „udělá a dá vědět“ nebo „sama“; šablona taky, řídí ji dohoda její oblasti (#56).
  *

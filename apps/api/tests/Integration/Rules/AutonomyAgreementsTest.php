@@ -258,7 +258,7 @@ it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úrove�
 });
 
 // #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.
-it('vlastní text o připomenutí nabídky: přísnější z dohody o zprávách a z té, která o připomínání nabídek nebo o penězích zazněla naposled', function (array $levels, string $expected) {
+it('vlastní text o připomenutí nabídky: nejpřísnější z dohod o zprávách, o připomínání nabídek a o penězích; o nabídkách platí poslední slovo z obou', function (array $levels, string $expected) {
     foreach ($levels as $area => $level) {
         $this->travel(1)->minutes();
         autonomyAgreed($this->scene, $level, $area);
@@ -267,7 +267,9 @@ it('vlastní text o připomenutí nabídky: přísnější z dohody o zprávách
     expect(app(AutonomyRules::class)->agreedLevel(Actor::assistant($this->scene->company->id), InitiatedText::class, $this->scene->customerId, 'quote_follow_ups'))->toBe($expected);
 })->with([
     'peníze „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'money' => 'ask'], 'ask'],
-    'peníze „zeptej se“, potom nabídky „sama“' => [['messages' => 'alone', 'money' => 'ask', 'quote_follow_ups' => 'alone'], 'alone'],
+    // Text může vedle nabídky zmínit i zálohu, proto ho drží i dohoda o penězích (review #2429 S1); šablonu ne.
+    'peníze „zeptej se“, potom nabídky „sama“' => [['messages' => 'alone', 'money' => 'ask', 'quote_follow_ups' => 'alone'], 'ask'],
+    'nabídky „zeptej se“, potom peníze „sama“' => [['messages' => 'alone', 'quote_follow_ups' => 'ask', 'money' => 'alone'], 'alone'],
     'nabídky „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'ask'], 'ask'],
     'nabídky „dej vědět“' => [['messages' => 'alone', 'quote_follow_ups' => 'do_and_tell'], 'do_and_tell'],
     'jiná oblast „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'appointments' => 'ask'], 'alone'],

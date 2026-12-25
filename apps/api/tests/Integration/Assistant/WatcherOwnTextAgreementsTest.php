@@ -58,6 +58,7 @@ use Tests\Support\Rules;
  * | firma bez dohody o zprávách (založená před ní) | karta stejně |
  * | zpráva o termínu, termíny „zeptej se“ | karta: platí přísnější dohoda tématu |
  * | potvrzení přijetí vlastními slovy, u potvrzení „zeptej se“; připomenutí nabídky, u nabídek „zeptej se“ | karta (#56) |
+ * | připomenutí nabídky, „u peněz se zeptej“ a potom „nabídky připomínej sama“ | karta: text může zmínit i zálohu (#56) |
  * | zpráva o penězích, „u peněz se nejdřív zeptej“ (zakladatel 22. 12. 2026: „Ano, a říct to slovy (Doporučeno)“) | karta |
  * | zpráva o penězích, peníze „sama“, zprávy „zeptej se“ | karta: dohoda o penězích zprávy nepouští |
  * | „zeptej se“ a kontrola najde údaj bez opory | nic neodejde, karta nevznikne |
@@ -205,6 +206,12 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
     'zpráva o termínu, termíny „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'appointments', 'ask'), 'appointments'],
     'potvrzení přijetí, u něj „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'message_receipts', 'ask'), 'message_receipts'],
     'připomenutí nabídky, u nich „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'quote_follow_ups', 'ask'), 'quote_follow_ups'],
+    'připomenutí nabídky, peníze „zeptej se“, potom nabídky „sama“' => [function (Company $company): void {
+        agreedOwnTextDefaults($company);
+        agreedOwnTextMoney($company, 'ask');
+        Outbound::at('2026-11-09 10:02');
+        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'quote_follow_ups']));
+    }, 'quote_follow_ups'],
     'zpráva o penězích, peníze „zeptej se“' => [function (Company $company): void {
         agreedOwnTextDefaults($company);
         agreedOwnTextMoney($company, 'ask');
@@ -325,7 +332,10 @@ it('„u peněz se nejdřív zeptej“ drží jen zprávy o penězích, ostatní
 it('témata zprávy mají pro psaní i kontrolu jeden výčet, i s užšími oblastmi (#56)', function () {
     $topics = 'týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního (i zpráva s přiloženým dokumentem), message_receipts potvrzení, že je zpráva zákazníka předaná řemeslníkovi (část messages), quote_follow_ups připomenutí odeslané nabídky (část money). ';
 
-    expect(app(WriteCustomerTool::class)->definition()->description)->toContain($topics)
+    $tool = app(WriteCustomerTool::class)->definition();
+    // Nabízí jen oblasti, které popis vysvětluje: ne třeba `invoice_facts` s výchozí dohodou „jednej sama“.
+    expect($tool->description)->toContain($topics)
+        ->and(json_decode($tool->parametersSchema, true)['properties']['topic']['enum'])->toBe(['appointments', 'money', 'messages', 'message_receipts', 'quote_follow_ups'])
         ->and(app(InitiatedMessageCheck::class)->instructions())->toContain($topics);
 });
 

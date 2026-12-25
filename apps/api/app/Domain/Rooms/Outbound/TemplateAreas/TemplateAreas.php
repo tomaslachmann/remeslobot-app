@@ -40,14 +40,20 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
      */
     public function topics(): string
     {
-        $topics = [];
-        foreach ($this->all() as $area) {
-            if ($area instanceof DescribesTopic) {
-                $topics[] = "{$area->name()} {$area->topicAbout()}".($area instanceof NarrowsArea ? " (část {$area->within()})" : '');
-            }
-        }
+        return implode(', ', array_map(
+            fn (DescribesTopic $area): string => "{$area->name()} {$area->topicAbout()}".($area instanceof NarrowsArea ? " (část {$area->within()})" : ''),
+            $this->topicAreas(),
+        ));
+    }
 
-        return implode(', ', $topics);
+    /**
+     * Jména oblastí, kterými jde vlastní text označit: právě ty, které vysvětluje {@see topics()}.
+     *
+     * @return list<string>
+     */
+    public function topicNames(): array
+    {
+        return array_map(fn (DescribesTopic $area): string => $area->name(), $this->topicAreas());
     }
 
     public function askingAbout(string $name): ?string
@@ -86,6 +92,12 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         }
 
         return null;
+    }
+
+    /** @return list<DescribesTopic> */
+    private function topicAreas(): array
+    {
+        return array_values(array_filter($this->all(), fn (TemplateArea $area): bool => $area instanceof DescribesTopic));
     }
 
     protected function kind(): string

@@ -145,7 +145,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
             'properties' => [
                 // TODO(#2064): Hlídač speaks_for v datech nemá (jen rozhovor řemeslníka a scénář zákazníka), takže o něm mluví jako o řemeslníkovi.
                 'text' => ['type' => 'string', 'description' => 'Celá zpráva pro zákazníka i s pozdravem, pokud ji nezačne představení nebo nemá podle popisu nástroje začít rovnou věcí. '.CustomerVoice::ABOUT_HIM],
-                'topic' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'Čeho se zpráva týká.'],
+                'topic' => ['type' => 'string', 'enum' => $this->areas->topicNames(), 'description' => 'Čeho se zpráva týká.'],
                 ChannelWish::FIELD => $this->wish->schema(self::CHANNEL),
                 UndeliveredResend::FIELD => ['type' => 'string', 'description' => UndeliveredResend::DESCRIPTION],
                 ...array_merge(...array_map(fn (CustomerWriting $writing): array => $writing->fields(), $writings)),

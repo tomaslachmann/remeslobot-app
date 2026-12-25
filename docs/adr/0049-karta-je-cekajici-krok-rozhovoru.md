@@ -61,7 +61,7 @@ Jedna definice „na řadě“:
 Známé okraje:
 
 - **Otázka jen textem.** Když se Bára zeptá jen textem (ne nástrojem) a vzápětí naskočí nová karta, pouhé „Ano.“ může pořád schválit tu novou: kód text číst nesmí (ADR 0041) a z faktů takovou otázku nepozná. Druhé rozhodnutí zakladatele je tedy splněné pro otázku položenou nástrojem a pro předložené karty, ne pro otázku psanou jen textem. Starší kartu otázka textem neotevírá; proto se Bára na čekající kartu ptá otázkou s jejím id (pokyn režimu a výsledek odmítnutí jí to říkají), jinak stojí odpověď o jednu otázku víc.
-- **Karta a jiná otázka v jednom tahu.** Původní výjimku pro kartu založenou spolu s otázkou bez id ruší dodatek z 25. 12. 2026.
+- **Karta a otázka nástrojem v jednom tahu.** Když tah založí kartu a zároveň se nástrojem zeptá bez jejího id, „Ano.“ kartu neschválí (dodatek 25. 12. 2026), ani když se Bára ptala právě na ni; doptá se a stojí to jednu otázku navíc.
 - **Zpráva mezi tím.** Poslední odpovědí Báry je i poznámka Hlídače, hláška o útratě nebo ohlášení výsledku jiné karty. Karta, na kterou se Bára ptala těsně předtím, tím přestane být na řadě a „Ano.“ stojí otázku navíc. Stejně dvě karty z jednoho tahu: po větě „Tu první pošli.“ a odpovědi Báry stojí druhá otázku navíc.
 - Karta ze stejné sekundy jako odpověď Báry se za novější nebere (čas karty má celé sekundy).
 - **Místo po smazané odpovědi** (výmaz člověka, #1569) platí za poslední odpověď Báry a nepředkládá nic: karta starší odpovědi ani karta smazaného tahu se větou neotevře (otázka navíc). Karta, která přišla až po smazaném místě, je na řadě jako po zprávě od systému; na co se Bára ve smazané odpovědi ptala, se už neví.
@@ -70,9 +70,13 @@ Cena definice: starší karta, souběh dvou skupin a karta po otázce nástrojem
 
 ## Dodatek 25. 12. 2026 – přednost položené otázky (#2375)
 
+Rozhodnutí zakladatele 25. 12. 2026, doslova: „Ano, před pilotem a jako první krok (Doporučeno)“. U volby stálo: když se
+Bára ptala tlačítky na něco jiného, „Ano.“ kartu neschválí a Bára se doptá (jedna otázka navíc); ťuknutím jde karta
+schválit vždy; otázku psanou jen textem kód nevidí, tam dál rozhoduje model.
+
 Pro první skupinu karet v dodatku z 24. 12. rozhoduje otázka, která s poslední odpovědí skutečně odešla.
 Když záznam obsahuje `question_cards`, předložené jsou výhradně karty v tomto seznamu. Prázdný seznam
-znamená otázku mimo čekající karty. „Ano.“ pak nemůže schválit ani zprávu připravenou ve stejném tahu.
+znamená otázku, která žádnou čekající kartu nejmenuje. „Ano.“ pak nemůže schválit ani zprávu připravenou ve stejném tahu.
 Když se Bára ptá na kartu A a zároveň založila B, větou lze vyřídit jen A. Na B se může doptat s jejím id.
 
 Když pole chybí, platí dosavadní pravidla pro karty předložené tahem. Otázku psanou pouze textem

@@ -330,7 +330,7 @@ it('volbu mají jen karty termínů, vlastních zpráv a podkladů pro účetní
     $names = array_map(fn (DeferredCommand $command) => $command->name(), $offering);
 
     // Vystavení faktury se k dohodě hlásí, jeho oblast jsou ale peníze a karta chce podpis.
-    expect(array_values($names))->toEqualCanonicalizing(['customer_reply', 'confirm_appointment', 'propose_appointment_time', 'hold_for_customer', 'cancel_for_tradesman', 'cancel_without_message', 'chain', 'issue_invoice', 'send_accountant_pack'])
+    expect(array_values($names))->toEqualCanonicalizing(['customer_reply', 'confirm_appointment', 'propose_appointment_time', 'move_appointments', 'hold_for_customer', 'cancel_for_tradesman', 'cancel_without_message', 'chain', 'issue_invoice', 'send_accountant_pack'])
         ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('accountant_pack', $this->scene->customerId)))->toBe(['customer', 'everyone'])
         ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('money', $this->scene->customerId)))->toBe([])
         ->and(CompanyContext::run($this->companyId, fn () => app(AreaGrants::class)->offered('unknown', null)))->toBe([]);

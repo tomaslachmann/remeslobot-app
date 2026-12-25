@@ -146,10 +146,10 @@ function earlierTurnNow(Appointments $scene): array
     return [$turn, new Prompt(system: "Rozhovor.\n\n".$block, messages: [Message::user('{}')], purpose: Prompt::PURPOSE_TURN)];
 }
 
-/** Verze záznamu, který se od zápisu nezměnil: agregát bez události v logu. */
+/** Snímek záznamu, který se od zápisu nezměnil: agregát bez události v logu (tvar `SnapshotVersions::about()`). */
 function earlierVersion(): string
 {
-    return json_encode([(string) Str::uuid7() => 0], JSON_THROW_ON_ERROR);
+    return json_encode(['boundary' => '0', 'ids' => [(string) Str::uuid7()], 'actions' => []], JSON_THROW_ON_ERROR);
 }
 
 /** @return list<array<string, mixed>> podklady kontrolních volání odpovědi řemeslníkovi */

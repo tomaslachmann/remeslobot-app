@@ -36,6 +36,14 @@ final readonly class ApprovalWords
      */
     public const string WAITING = 'Schváleno: zpráva zákazníkovi čeká a odejde %s.';
 
+    /**
+     * Začátek odpovědi na kartu, kterou místo řemeslníka vyřídila dohoda ({@see Answer::byAgreement()}): není to jeho
+     * schválení, a tak to výsledek od systému ani historie karet neříkají. Živá zkouška #2326 24. 12. 2026: po „Ne, ještě jim
+     * nic nepiš.“ Bára z „Schváleno, je to hotové.“ u takové karty vyvodila „Zprávy o přesunu jsi ale už schválil dřív“.
+     * Jedno místo pro všechny karty schválení (faktura, termín, přesuny).
+     */
+    public const string BY_AGREEMENT = 'Rozhodla jsi o tom sama podle vaší dohody, řemeslník to neschvaloval.';
+
     public function __construct(private DeferredCommands $commands, private Steps $steps, private WithdrawnBy $withdrawnBy, private Actions $actions) {}
 
     /** Text karty, jak ho řemeslník viděl; karta bez textu znění nemá. */
@@ -60,7 +68,8 @@ final readonly class ApprovalWords
     /**
      * Jak rozhodnutí dopadlo, jako by to napsal, bez mužského rodu: může to psát i řemeslnice. Ťuknutí
      * na zrušení je jeho rozhodnutí. Karta, o které nerozhodl (Bára si ji vzala zpět, #762, nebo se
-     * zavřela sama), jeho zprávou není a tah nespustí.
+     * zavřela sama), jeho zprávou není a tah nespustí. Souhlas, který zapsala dohoda, jeho slovy psaný není
+     * ({@see self::BY_AGREEMENT}).
      *
      * @param  CarbonImmutable|null  $waitsUntil  do kdy zpráva souhlasu s „Ráno v …“ ještě čeká ({@see MorningChoice::waitingUntil()})
      * @param  DeferredCommand|null  $command  příkaz karty; null, když ho dnešní tvar obsahu nepřečte
@@ -84,12 +93,16 @@ final readonly class ApprovalWords
      */
     private function approved(Proposal $proposal, ?CarbonImmutable $waits, ?DeferredCommand $command): string
     {
+        $agreed = Answer::byAgreement($proposal->answer ?? []);
         if ($waits !== null) {
-            return sprintf(self::WAITING, SpokenTime::on($waits, Company::query()->findOrFail($proposal->company_id)->timezone));
+            $at = SpokenTime::on($waits, Company::query()->findOrFail($proposal->company_id)->timezone);
+
+            return $agreed ? self::BY_AGREEMENT." Zpráva zákazníkovi čeká a odejde {$at}." : sprintf(self::WAITING, $at);
         }
         $note = $command instanceof ReportsOutcome ? $this->outcomeNote($proposal, $command) : null;
+        $done = $agreed ? self::BY_AGREEMENT.' Je to hotové.' : 'Schváleno, je to hotové.';
 
-        return $note === null ? 'Schváleno, je to hotové.' : "Schváleno, je to hotové. {$note}";
+        return $note === null ? $done : "{$done} {$note}";
     }
 
     /**
@@ -149,6 +162,8 @@ final readonly class ApprovalWords
     {
         $reason = FailedSteps::reason($this->steps->discardedResult($proposal->id));
 
-        return $reason !== null ? "Schváleno, ale nešlo to: {$reason}" : 'Schváleno, ale nešlo to.';
+        $failed = Answer::byAgreement($proposal->answer ?? []) ? self::BY_AGREEMENT.' Nešlo to' : 'Schváleno, ale nešlo to';
+
+        return $reason !== null ? "{$failed}: {$reason}" : "{$failed}.";
     }
 }

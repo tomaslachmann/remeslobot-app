@@ -4,6 +4,7 @@ namespace App\Domain\Appointments\Events;
 
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\Notices\NoticedAppointment;
+use App\Domain\Events\ChangesLinkedRecord;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
@@ -12,7 +13,7 @@ use App\Domain\Events\Schema\Field;
  * Termín potvrdily obě strany. Potvrzený přesun nese původní termín, který nahradil. `agreed_outside_app`: řemeslník
  * zapsal termín domluvený mimo aplikaci (#1598); zákazník o něm ví a potvrzení nedostane.
  */
-final class AppointmentAgreed implements ChangeNotice, Cueing, LinksAggregates, TransitionEvent
+final class AppointmentAgreed implements ChangeNotice, ChangesLinkedRecord, Cueing, LinksAggregates, TransitionEvent
 {
     use BelongsToAppointment;
 
@@ -57,5 +58,11 @@ final class AppointmentAgreed implements ChangeNotice, Cueing, LinksAggregates, 
     {
         // Domluvu mimo aplikaci nastaví řádek automatu `record_agreed` (`Transition::$eventPayload`).
         return ['job_id' => $appointment->job_id, 'superseded_appointment_id' => $superseded, self::OUTSIDE_APP => false];
+    }
+
+    /** Čtení zakázky nese větu stavu podle toho, na koho její termín čeká; domluvený nečeká na nikoho. */
+    public function linkedRecords(): array
+    {
+        return ['job_id'];
     }
 }

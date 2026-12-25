@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
@@ -15,6 +17,7 @@ use App\Domain\Papers\Sending\PaperEmailAttachment;
 use App\Domain\People\Actions\AddPersonIdentifier;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Channels\Email\EmailTransport;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\RoomMessage;
@@ -23,6 +26,9 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardOutcomeWaits;
+use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\WriteCustomerScene;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -33,6 +39,7 @@ use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\Rules;
 
 /*
  * Dokument v příloze e-mailu zákazníkovi (#2288; zakladatel 25. 12. 2026: „proc bychom pridavali step navic pro zakaznika
@@ -41,6 +48,8 @@ use Tests\Support\Proposals;
  *
  * | Situace | Výsledek |
  * |---|---|
+ * | „Pošli jí ten záruční list“, zákaznice píše SMS, ale má i e-mail | e-mail s přílohou, i na kartě je e-mailová adresa |
+ * | totéž, zákaznice má jen telefon / řemeslník chce SMS | SMS s odkazem |
  * | zpráva s dokumentem jde e-mailem | příloha „Záruční list.pdf“ s bajty uloženého PDF odeslané verze; odkaz v textu zůstává |
  * | dokument se upraví, než zpráva z fronty odejde | příloha je verze, kterou řemeslník schválil |
  * | zpráva s dokumentem jde SMS | e-mail žádný, zpráva s odkazem |
@@ -53,6 +62,8 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     FileFixtures::bindRetention();
+    CardOutcomeWaits::install();
+    TradesmanTurns::install();
     WriteCustomerScene::bindOutbound();
     // Skutečné odeslání e-mailu místo testovacího poskytovatele: přílohu skládá stejně jako v provozu.
     app()->bind(EmailTransport::class, fn (Application $app) => $app->build(EmailTransport::class));
@@ -101,6 +112,51 @@ function paperPdfAttached(EmailMessage $email): array
 {
     return array_map(fn ($attachment) => [$attachment->fileName, $attachment->contentType, hash('sha256', $attachment->content)], $email->attachments);
 }
+
+/**
+ * Řemeslník řekne „pošli ten záruční list“, Bára zavolá `write_customer` a on kartu schválí. Komu daným kanálem ještě
+ * nepsala (`$opening`), u toho první volání vrátí větu o představení. Vrátí větu karty a kanál odeslané zprávy.
+ *
+ * @param  array<string, mixed>  $more  další pole volání
+ * @return array{string, string}
+ */
+function paperPdfAsked(object $test, string $name, AttachedPaper $paper, array $more, bool $opening): array
+{
+    Rules::messagesDefault($test->company);
+    BlindFake::knows($paper->paperId, 'dokument z přípravy testu; vyhledání, ze kterého by ho Bára měla, test vynechává');
+    $write = fn (string $id) => WriteCustomerScene::write($test->scene, ['name' => $name, 'text' => 'Dobrý den, posílám záruční list.', PaperAttachment::FIELD => $paper->paperId, ...$more], $id);
+    TradesmanTurns::ask($test->scene, "Pošli ten záruční list: {$name}.", [...($opening ? [$write('call_opening')] : []), $write('call_paper'), TradesmanTurns::checkPassesOr(Reply::withText('Hotovo.')), Reply::withText('Hotovo.')]);
+    WriteCustomerScene::drain();
+    [$card] = array_values(array_filter(Outbound::proposals($test->company), fn (Proposal $card) => $card->type === 'approval'));
+    Proposals::answer($test->company, $test->scene->workerId, $card->id, ['decision' => 'approve']);
+    WriteCustomerScene::drain();
+
+    return [$card->payload['text'], CompanyContext::run($test->company->id, fn () => RoomMessage::query()->where('proposal_id', $card->id)->sole()->channel)];
+}
+
+it('zákaznice s telefonem i e-mailem dostane dokument e-mailem v příloze, i když sama píše SMS', function () {
+    [$text, $channel] = paperPdfAsked($this, 'Jana Nováková', paperPdfCreate($this->company, $this->job), [], opening: true);
+
+    $emails = paperPdfEmails();
+    expect($text)->toBe('Poslat dokument „Záruční list“? Komu: Jana Nováková, jana.novakova@example.cz. Napsala bych k němu takhle.')
+        ->and($channel)->toBe('email')
+        ->and($emails)->toHaveCount(1)
+        ->and($emails[0]->to)->toBe('jana.novakova@example.cz')
+        ->and(array_column(paperPdfAttached($emails[0]), 0))->toBe(['Záruční list.pdf']);
+});
+
+it('bez e-mailu, nebo když řemeslník chce SMS, jde dokument SMS s odkazem', function (bool $hasEmail, array $more) {
+    $name = $hasEmail ? 'Jana Nováková' : 'Petr Dvořák';
+    $job = $hasEmail ? $this->job : Jobs::create($this->company, WriteCustomerScene::introduced($this->scene, $name, '+420602555999')['person'], 'Kuchyň Dvořák');
+    $before = count(Outbound::sms());
+
+    [, $channel] = paperPdfAsked($this, $name, paperPdfCreate($this->company, $job), $more, opening: false);
+
+    expect($channel)->toBe('sms')
+        ->and(paperPdfEmails())->toBe([])
+        ->and(Outbound::sms())->toHaveCount($before + 1)
+        ->and(json_encode(Outbound::sms()[$before], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES))->toContain('/p/');
+})->with(['jen telefon' => [false, []], 'na pokyn SMS' => [true, ['channel' => 'sms']]]);
 
 it('e-mail nese dokument v příloze ve schválené verzi, i když se mezitím upravil; odkaz v textu zůstává', function (bool $edited) {
     $paper = paperPdfCreate($this->company, $this->job);

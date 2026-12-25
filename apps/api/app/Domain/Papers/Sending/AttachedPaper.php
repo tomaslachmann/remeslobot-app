@@ -19,6 +19,13 @@ final readonly class AttachedPaper
     /** Druh tvrzení zprávy s dokumentem. */
     public const string CLAIM = 'paper';
 
+    /**
+     * Kanál, který dokument donese rovnou v příloze ({@see PaperEmailAttachment}): zpráva s dokumentem jde přednostně jím,
+     * ať zákazník nemusí do portálu (zakladatel 25. 12. 2026: „proc bychom pridavali step navic pro zakaznika normalne,
+     * kdyz to muze mit v mailu“).
+     */
+    public const string CHANNEL = 'email';
+
     private const string CODE = 'invalid_payload';
 
     public function __construct(public string $paperId, public string $versionId) {}

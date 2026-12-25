@@ -255,7 +255,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
      * kanál z volání nejde, platí pojistka či dohoda modulu psaní, zákazníkovi už jedna zpráva čeká na ano ({@see WaitingOwnText}), nebo model o představení zprávy ještě neví ({@see OpeningCheck}).
      * Když zpráva potřebuje souhlas řemeslníka ({@see CustomerWriting::needsApproval()}), ke kontrole jde stejně a `$approval`
      * to řekne volajícímu. Odmítnutí cesty nese druh {@see AttemptFailure::Refusal} a pokus nespotřebuje (#2051); chyba textu
-     * (`CheckedText`) zůstane nálezem (podklady kontroly dává modul psaní, {@see CustomerWriting::facts()}, #1997). Příjemce vrátí v `$target`, dokument v `$paper`. Kanál scénáře je kanál z volání, jinak ten,
+     * (`CheckedText`) zůstane nálezem (podklady kontroly dává modul psaní, {@see CustomerWriting::facts()}, #1997). Příjemce vrátí v `$target`, dokument v `$paper`. Kanál scénáře je kanál z volání, u zprávy s dokumentem kanál dokumentu ({@see PaperAttachment::$channel}), jinak ten,
      * kterým zahajovaná zpráva opravdu odejde ({@see InitiatedChannel}). Pravidlo se bere z kontejneru až při volání, nástroj
      * žije celý běh workeru ({@see TurnTools}).
      *
@@ -273,19 +273,21 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
                 return $found->failedAs(AttemptFailure::Refusal);
             }
             $thread = app(ContactThread::class);
-            $unreachable = $this->wish->refusal($call, $thread->offer($found['room_id'], $found['person_id']), self::OTHER_CHANNEL);
+            $offer = $thread->offer($found['room_id'], $found['person_id']);
+            $unreachable = $this->wish->refusal($call, $offer, self::OTHER_CHANNEL);
             if ($unreachable !== null) {
                 return ToolOutcome::error($unreachable)->failedAs(AttemptFailure::Refusal);
             }
-            $channel = ChannelWish::of($call) ?? $thread->channel($found['room_id'], $found['person_id']);
-            $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], $found['person_id'], ChannelWish::of($call), $writing);
+            $attached = PaperAttachment::of($call, $writing, $found['person_id'], $offer);
+            if ($attached instanceof ToolOutcome) {
+                return $attached->failedAs(AttemptFailure::Refusal);
+            }
+            $via = $attached === null ? ChannelWish::of($call) : $attached->channel;
+            $channel = $via ?? $thread->channel($found['room_id'], $found['person_id']);
+            $refusal = $channel === null ? $writing->noChannel() : app(WaitingOwnText::class)->refusal($writing, $call, $run, $found, $this->topic($call)) ?? app(OpeningCheck::class)->of($run, $found['room_id'], $found['person_id'], $via, $writing);
 
             if ($refusal !== null) {
                 return $refusal instanceof ToolOutcome ? $refusal : ToolOutcome::error($refusal)->failedAs(AttemptFailure::Refusal);
-            }
-            $attached = PaperAttachment::of($call, $writing, $found['person_id']);
-            if ($attached instanceof ToolOutcome) {
-                return $attached->failedAs(AttemptFailure::Refusal);
             }
             $target = $found;
             $paper = $attached;

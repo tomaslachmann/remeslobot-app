@@ -148,7 +148,8 @@ final readonly class CustomerCard
      * Znění, ve kterém kontrola něco našla (`$found`, #2311), prošlo jen formálně: věta karty označí místa, která
      * kontrola opsala doslova ze zprávy ({@see marked()}), a model dostane nálezy i s důvody.
      *
-     * S dokumentem `$paper` (#2288) karta nese i jeho verzi a pod textem místo na odkaz do portálu.
+     * S dokumentem `$paper` (#2288) karta nese i jeho verzi, pod textem místo na odkaz do portálu a kanál dokumentu ({@see PaperAttachment::$channel}); věta ho
+     * slovy řekne, jen když si o něj řeklo volání, kam zpráva jde, je z adresy vidět vždy.
      *
      * TODO(#296): věta je kopie osobních údajů v obsahu návrhu a ve vstupu `RaiseProposal` v `action_invocations`; výmaz člověka je musí smazat.
      */
@@ -158,7 +159,7 @@ final readonly class CustomerCard
         $wish = app(ChannelWish::class);
         // Kontaktní osoba v místnosti zákazníka (#137): příjemce nese vstup, na který zpráva odpovídá, i po schválení.
         $replyTo = CompanyContext::run($companyId, fn (): ?string => app(ContactThread::class)->inputOf($room, $personId));
-        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($paper?->attached()->reply() ?? [])], $replyTo, OwnTextReply::NAME, ChannelWish::of($call));
+        $command = CustomerReplyCommand::call(app(TurnModes::class)->of($run->turn->mode)->proposalOrigin(), ['text' => $paper === null ? $text : PaperAttachment::withLink($text), ...($topic === null ? [] : ['topic' => $topic]), ...($paper?->attached()->reply() ?? [])], $replyTo, OwnTextReply::NAME, $paper === null ? ChannelWish::of($call) : $paper->channel);
         [$recipientId, $recipient] = CompanyContext::run($companyId, function () use ($companyId, $personId, $room, $run, $command): array {
             $route = app(ReplyRoute::class)->chosen($command->input, $companyId, $room, $run->turn->id, partOfConversation: false);
             $recipientId = $route?->recipient()->personId ?? $personId;

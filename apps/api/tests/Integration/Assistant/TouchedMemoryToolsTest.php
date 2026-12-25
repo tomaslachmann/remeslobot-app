@@ -302,7 +302,7 @@ it('obnovený tah po pádu před zápisem výsledku: příjemce je z karty, pam�
     $resumed = FakeModel::swap([Reply::withText('Máš to ke schválení.')]);
     TradesmanTurns::run($this->scene);
 
-    expect(array_last($resumed->prompts()[0]->messages)->content[0]->text())->toStartWith(CustomerCard::PENDING)->toContain('Ráno nevolat, spí po noční.')
+    expect(ReplyTurns::toolResult($resumed, 'call_draft')->content)->toStartWith(CustomerCard::PENDING)->toContain('Ráno nevolat, spí po noční.')
         ->and(memoryOnTouchRecalled($this->scene)[0]['about'] ?? null)->toBe(["people/{$dvorak}"]);
 });
 

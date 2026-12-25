@@ -79,6 +79,24 @@ final class SentQuotes
     }
 
     /**
+     * Které z nabídek `$quoteIds` čekají na zákazníka (stav `sent`) a nad odeslanou verzí mají novější, ještě neodeslanou
+     * (rozepsaná úprava nebo schválená sleva). Jediná definice „čeká novější verze“ (zakladatel 25. 12. 2026): Bára starou
+     * cenu sama neřekne ani na ni nepošle odkaz a zákazník starou verzi nepřijme. Jedním dotazem.
+     *
+     * @param  list<string>  $quoteIds
+     * @return list<string> ID nabídek
+     */
+    public static function withNewerVersion(array $quoteIds): array
+    {
+        /** @var list<string> $ids */
+        $ids = $quoteIds === [] ? [] : Quote::query()->whereKey($quoteIds)->where('state', Quote::SENT)
+            ->whereIn('id', QuoteRevision::query()->select('quote_id')->whereIn('quote_id', $quoteIds)->whereNull('sent_at'))
+            ->pluck('id')->all();
+
+        return $ids;
+    }
+
+    /**
      * Nabídky zakázky, které už odešly (aspoň jedna verze má `sent_at`), od nejstarší; jedním dotazem.
      *
      * @return list<string> ID nabídek

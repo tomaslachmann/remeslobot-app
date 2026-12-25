@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
@@ -137,10 +136,11 @@ it('výsledek posledního nástroje odpovědi nenese, kolik volání v tahu zbý
     ]);
 
     Turns::run($a, $room);
-    [, $second, $third] = $model->prompts();
 
-    expect($second->messages[2])->toEqual(Message::toolResults(new ToolResult('call_1', 'Stav: vše v pořádku.')))
-        ->and($third->messages[4])->toEqual(Message::toolResults(new ToolResult('call_2', 'Stav: vše v pořádku.')));
+    expect(ReplyTurns::toolResults($model))->toEqual([
+        new ToolResult('call_1', 'Stav: vše v pořádku.'),
+        new ToolResult('call_2', 'Stav: vše v pořádku.'),
+    ]);
 });
 
 it('popis ask_tradesman: žádný dotaz se neztratí, různá rozhodnutí zvlášť, sloučit jen tutéž věc', function () {

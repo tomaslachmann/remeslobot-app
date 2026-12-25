@@ -151,6 +151,38 @@ it('když mezitím odešla novější verze, přijetí ukázané verze se neprov
     expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT);
 });
 
+it('řemeslník nabídku upravuje: stránka to řekne, přijetí nenabídne a starý formulář ho neprovede; po odeslání jde přijmout nová', function () {
+    [$company, $id, $job, $customer] = portalQuoteScene();
+    $token = portalQuoteToken($company, $job, $customer);
+    $form = portalQuoteAcceptForm($token);
+    expect(Quotes::run($company, new EditQuote($id, 2, Quotes::content('Jen obývák')))->ok())->toBeTrue();
+
+    $this->get("/p/{$token}")->assertOk()->assertSee(__('portal.quote.state.updating'));
+    expect(portalQuoteForm($token, 'accept'))->toBeNull()
+        ->and(portalQuoteForm($token, 'ask'))->not->toBeNull();
+    portalQuoteAccept($token, $form)->assertStatus(422)->assertSee(__('portal.rejection.quote_newer_version_waiting'));
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::SENT)
+        ->and(Quotes::run($company, SendQuote::direct($id, 3))->ok())->toBeTrue();
+
+    $new = portalQuoteAcceptForm($token);
+    portalQuoteAccept($token, $new)->assertStatus(303);
+
+    expect($new['subject'])->toBe(Quotes::revision($company, $id)->id)->not->toBe($form['subject'])
+        ->and(Quotes::load($company, $id)->accepted_revision_id)->toBe($new['subject']);
+});
+
+it('nabídku, kterou řemeslník upravuje, zákazník odmítnout může a řemeslník pak novou verzi pošle', function () {
+    [$company, $id, $job, $customer] = portalQuoteScene();
+    $token = portalQuoteToken($company, $job, $customer);
+    expect(Quotes::run($company, new EditQuote($id, 2, Quotes::content('Jen obývák')))->ok())->toBeTrue();
+
+    $this->post("/p/{$token}", portalQuoteForm($token, 'decline') ?? throw new LogicException('Stránka odmítnutí nenabízí.'))->assertStatus(303);
+
+    expect(Quotes::load($company, $id)->state)->toBe(Quote::DECLINED)
+        ->and(Quotes::run($company, SendQuote::direct($id, 4))->ok())->toBeTrue()
+        ->and(portalQuoteForm($token, 'accept'))->not->toBeNull();
+});
+
 it('po platnosti stránka řekne, že uplynula, „Přijímám“ nenabídne a formulář z předchozího dne přijetí neprovede', function () {
     [$company, $id, $job, $customer] = portalQuoteScene();
     $token = portalQuoteToken($company, $job, $customer);

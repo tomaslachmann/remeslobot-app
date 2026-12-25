@@ -12,6 +12,7 @@ use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -47,7 +48,7 @@ function recordPersonNovakForms(): array
 function recordPersonCall(Appointments $scene, array $input, string $said = 'Zapiš si Jana Nováka, 606 111 222.'): array
 {
     $model = TradesmanTurns::ask($scene, $said, [Reply::withToolCall(RecordPersonTool::NAME, ['operation' => RecordOperation::NAME, ...$input], id: 'call_person'), Reply::withText('Hotovo.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_person');
 
     return ['text' => $result->content, 'error' => $result->isError];
 }
@@ -158,9 +159,11 @@ it('tah, který spadl až po založení, obnovený druhým tahem téže věty: p
 
     $model = FakeModel::swap([$call(), Reply::withText('Hotovo.')]);
     TradesmanTurns::run($scene);
-    $result = array_last(array_last($model->prompts())->messages)->content[0];
+    // Obnovený tah nese výsledek přehraného i zopakovaného volání se stejným id; hlídá se ten poslední.
+    $result = array_last(ReplyTurns::toolResults($model));
 
-    expect($result->isError)->toBeFalse()
+    expect($result->toolCallId)->toBe('call_person')
+        ->and($result->isError)->toBeFalse()
         ->and($result->content)->toStartWith("Zapsáno: nový člověk Jan Novák (+420 606 111 222) (person_id {$person->id}).")
         ->and(People::count($scene->company))->toBe($before)
         ->and(recordPersonSteps($scene))->toBe(['person_recorded']);

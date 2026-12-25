@@ -85,8 +85,7 @@ it('kontrola dostane větu s místy, dnešek firmy, součty s tím, co za ně k�
         'records' => [['address' => "summed/{$person}", 'name' => 'Adam Novák']],
     ])
         ->and($check->outputSchema?->name)->toBe('claim_check')
-        ->and($check->stablePrefix[0]->text)->toContain('Slova u místa musí sedět na kind, measure a filters součtu n')
-        ->and($check->stablePrefix[0]->text)->toContain('today: dnešní datum')
+        ->and(ReplyTurns::checkInstructions($check))->toContain('Slova u místa musí sedět na kind, measure a filters součtu n', 'today: dnešní datum')
         ->and($check->tools)->toBe([]);
 });
 

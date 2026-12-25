@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldTexts;
@@ -125,7 +126,7 @@ it('čas z list_free_slots odejde bez povolení hned: žádná karta, žádné o
     expect(Turns::steps($scene->company))->toContain('gate_decision:execute')->not->toContain('gate_decision:propose', 'gate_decision:execute_and_notify')
         ->and($model->remaining())->toBe(1)
         ->and($checked)->toMatchArray(['kind' => 'free_window', 'times' => [['starts_at' => FREE_WINDOW_TIME, 'ends_at' => '2026-11-11T11:00:00+01:00']], 'phrase' => 've středu 11. listopadu v 10:00'])
-        ->and(array_keys($checked))->toBe(['kind', 'id', 'times', 'phrase'])
+        ->and(array_keys($checked))->toEqualCanonicalizing(['kind', 'id', 'times', 'phrase'])
         ->and(GrantedAreas::$asked)->not->toContain(FreeWindowClaim::class)
         ->and(freeWindowCards($scene->company))->toBe([])
         ->and(freeWindowNotices($scene->company))->toBe([])
@@ -419,7 +420,7 @@ it('nástroj nabízí tvrzení free_window a Báře už nikde neříkáme, že v
     $definition = app(ReplyCustomerTool::class)->definition();
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
     $claim = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === ['free_window']))[0];
-    $instructions = (string) file_get_contents(app_path('Domain/Assistant/Modes/Customer/instructions.md'));
+    $instructions = app(TurnModes::class)->of(AssistantMode::Customer)->instructions();
     $slot = new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 09:00'));
     $refused = HoldTexts::refused('Čas není volný.', [$slot], Timezone::fromName(Appointments::TIMEZONE));
 

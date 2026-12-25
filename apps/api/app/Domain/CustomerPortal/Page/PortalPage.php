@@ -95,14 +95,15 @@ final readonly class PortalPage
         $revisions = SentQuotes::latestOf($ids);
         $lines = QuoteRevision::linesOf(array_values(array_map(fn (QuoteRevision $revision) => $revision->id, $revisions)));
         $rendered = RenderedQuotePdf::ready(array_values(array_map(fn (QuoteRevision $revision) => $revision->id, $revisions)));
+        $newer = SentQuotes::withNewerVersion($ids);
         $today = $company->today();
 
-        return array_values(array_filter(array_map(function (string $id) use ($quotes, $revisions, $lines, $rendered, $today): ?PortalQuote {
+        return array_values(array_filter(array_map(function (string $id) use ($quotes, $revisions, $lines, $rendered, $newer, $today): ?PortalQuote {
             $quote = $quotes->get($id);
             $revision = $revisions[$id] ?? null;
 
             return $quote instanceof Quote && $revision !== null
-                ? PortalQuote::of($quote, $revision, $lines[$revision->id] ?? [], $today, in_array($revision->id, $rendered, true))
+                ? PortalQuote::of($quote, $revision, $lines[$revision->id] ?? [], $today, in_array($revision->id, $rendered, true), in_array($id, $newer, true))
                 : null;
         }, $ids)));
     }

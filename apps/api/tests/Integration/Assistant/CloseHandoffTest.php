@@ -24,6 +24,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\TurnKey;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
+use App\Domain\Proposals\Types\Answer;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -148,7 +149,7 @@ it('po odpovědi řemeslníka v rozhovoru Bára předání zavře a dozví se, �
     $proposal = readProposal($this->scene->company, $handoff);
 
     expect($proposal->status)->toBe(ProposalStatus::Answered)
-        ->and($proposal->answer)->toBe(['text' => TRADESMAN_SAID, 'message' => TRADESMAN_SAID])
+        ->and($proposal->answer)->toBe(['text' => TRADESMAN_SAID, 'message' => TRADESMAN_SAID, Answer::ENTRY => TradesmanTurns::lastSaid($this->scene)])
         ->and($proposal->answered_by)->toBe($this->scene->workerId)
         ->and(closeResults($model))->toBe([[CloseHandoffTool::closedFor(null), false]]);
 });
@@ -328,7 +329,7 @@ it('dvě písmena jako odpověď stačí', function () {
 
     TradesmanTurns::ask($this->scene, 'Ne', [closeHandoffCall($handoff, 'Ne'), Reply::withText('Dobře.')]);
 
-    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Ne', 'message' => 'Ne']);
+    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Ne', 'message' => 'Ne', Answer::ENTRY => TradesmanTurns::lastSaid($this->scene)]);
 });
 
 it('mezery okolo jeho slov se neověřují ani neukládají', function () {
@@ -336,7 +337,7 @@ it('mezery okolo jeho slov se neověřují ani neukládají', function () {
 
     TradesmanTurns::ask($this->scene, 'Slevu dám.', [closeHandoffCall($handoff, "  Slevu dám.\n"), Reply::withText('Dobře.')]);
 
-    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Slevu dám.', 'message' => 'Slevu dám.']);
+    expect(readProposal($this->scene->company, $handoff)->answer)->toBe(['text' => 'Slevu dám.', 'message' => 'Slevu dám.', Answer::ENTRY => TradesmanTurns::lastSaid($this->scene)]);
 });
 
 it('otázku jiného druhu Bára nezavře, zůstane na tlačítkách', function () {

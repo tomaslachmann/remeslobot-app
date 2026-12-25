@@ -49,7 +49,7 @@ final readonly class CheckedText
         [$script, $claims] = $this->replyClaims->inRoom($call, $turn, $scope->roomId, $scope->channel);
         $phrases = [];
         $supports = [];
-        $granted = [];
+        $markers = [];
         $facts = [...$this->facts->of($turn), ...$scope->facts];
         $delivered = array_column($facts, 'kind');
         $input = $call->input['text'] ?? null;
@@ -66,9 +66,10 @@ final readonly class CheckedText
             $phrase = CompanyContext::run($turn->companyId, fn () => $kind->phrase($claim, $script));
             $phrases[] = $phrase;
             $supports[] = ['kind' => $kind->name(), ...$support, ...($phrase === null ? [] : ['phrase' => $phrase])];
-            $granted = [...$granted, ...array_filter([$kind instanceof RelayedWordsClaim ? $kind->grants() : null])];
+            $marker = $kind instanceof RelayedWordsClaim ? $kind->marker() : null;
+            $markers += $marker === null ? [] : [$marker => true];
         }
-        $facts = self::granting($facts, array_values(array_unique($granted)));
+        $facts = self::marked($facts, $markers);
         if ($scope->sends && $this->aboveGate($claims, $run, $scope->roomId)) {
             return new Draft($draft, $draft, aboveGate: true);
         }
@@ -110,17 +111,17 @@ final readonly class CheckedText
     }
 
     /**
-     * Podklady se slovy řemeslníka s tím, co z nich Bára smí předat díky přiloženým tvrzením ({@see RelayedWordsClaim::GRANTED}):
-     * že tvrzení přiložila, ví kód, a kontrola ho proto v `claims` nehledá. Bez takového tvrzení se podklady nemění.
+     * Podklady, kde slova řemeslníka nesou, která tvrzení o nich Bára přiložila ({@see RelayedWordsClaim::marker()}): ví to
+     * kód, a kontrola je proto v `claims` nehledá.
      *
      * @param  list<array{kind: string, content: array<string, mixed>}>  $facts
-     * @param  list<string>  $granted
+     * @param  array<string, true>  $markers
      * @return list<array{kind: string, content: array<string, mixed>}>
      */
-    private static function granting(array $facts, array $granted): array
+    private static function marked(array $facts, array $markers): array
     {
-        return $granted === [] ? $facts : array_map(fn (array $fact): array => $fact['kind'] === ClaimCheck::TRADESMAN_WORDS
-            ? [...$fact, 'content' => [...$fact['content'], RelayedWordsClaim::GRANTED => $granted]]
+        return array_map(fn (array $fact): array => $fact['kind'] === ClaimCheck::TRADESMAN_WORDS
+            ? [...$fact, 'content' => [...$fact['content'], ...$markers]]
             : $fact, $facts);
     }
 

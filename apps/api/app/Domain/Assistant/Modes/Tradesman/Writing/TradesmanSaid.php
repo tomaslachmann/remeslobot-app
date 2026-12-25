@@ -8,7 +8,6 @@ use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Subjects\TurnInput;
-use App\Domain\Assistant\Tools\AnswerCard\Heard\HeardAnswers;
 use App\Domain\Assistant\Tools\DraftCustomerMessage\Dictation\DictationRoom;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\TradesmanSaid\TradesmanSaidClaim;
@@ -18,6 +17,9 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubject;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\SpokenAnswerType;
 use App\Domain\Rooms\InboundRouting\InboundRoutes;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -39,7 +41,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *   a smí předat, kontrola dostane; vlastní strop počtu ani stáří tu není;
  * - co z každého: {@see TradesmanSaidClaim::said()} (jeho slova, i ťuknutá odpověď na kartu, a kdy to napsal s kalendářem
  *   dnů, {@see TradesmanWords::week()}). Text Báry je u nich jen jako otázka, na kterou odpovídal; jeho tvrzení to není.
- *   Větu, kterou Bára zapsala jako odpověď na kartu, nese se zněním té karty ({@see HeardAnswers}, #1819): bez něj kontrola
+ *   Větu, kterou Bára zapsala jako odpověď na kartu, nese se zněním té karty ({@see self::heardOn()}, #1819): bez něj kontrola
  *   dostala jeho „Ano, dej mu těch 10 %.“ jako odpověď na poslední zprávu Báry o něčem jiném (živé přehrání PR #2361);
  * - koho se týkal ({@see self::CUSTOMER}): zákazník místnosti, ze které to napsal, nebo karty, na kterou odpovídal, a jestli
  *   je to příjemce zprávy. Cena řečená v místnosti Dvořáka tak nepodepře zprávu Novákové (review #2254 S1);
@@ -64,7 +66,7 @@ final readonly class TradesmanSaid
     /** Pole podkladu příjemce: jména zákazníků, za které příjemce firmě píše; chybí, když za nikoho. */
     public const string WRITES_FOR = 'writes_for';
 
-    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes, private HeardAnswers $heard) {}
+    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes, private ProposalTypes $types) {}
 
     /**
      * Příjemce `$personId` (když ho firma má) a slova řemeslníka z okna rozhovoru, které dostal tah, od nejstarších.
@@ -78,11 +80,16 @@ final readonly class TradesmanSaid
             // Z kontejneru až při čtení: subjekt rozhovoru drží odpovědi na karty a ty registr návrhů (cyklus závislostí).
             $entries = app(ConversationTurnSubject::class)->seenUntil($run->turn->afterInputId, $run->turn->lastInputId);
             $said = $customers = [];
-            foreach ($this->supports($entries) as [$entry, $support, $card]) {
+            foreach ($this->supports($entries) as [$entry, $support, $cards]) {
                 // Zákazník se v okně opakuje: jednou na kartu a místnost, ne dotazy pro každou zprávu zvlášť (review #2254 L2).
                 $room = $this->rooms->of($entry);
                 $now = in_array($entry->id, $current, true);
-                $customer = $customers[($card->id ?? '').'|'.($room ?? '').'|'.($now ? 'now' : '')] ??= $this->customer($card, $room, $personId, $now);
+                $about = [];
+                foreach ($cards === [] ? [null] : $cards as $card) {
+                    $about[] = $customers[($card->id ?? '').'|'.($room ?? '').'|'.($now ? 'now' : '')] ??= $this->customer($card, $room, $personId, $now);
+                }
+                // Jedna věta ke kartám různých zákazníků („Ano, oběma.“) nepatří prvnímu z nich: čí je, kód neví a pole chybí.
+                $customer = count(array_unique($about, SORT_REGULAR)) === 1 ? $about[0] : [];
                 $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$customer, self::CURRENT => $now]];
             }
 
@@ -105,27 +112,62 @@ final readonly class TradesmanSaid
     }
 
     /**
-     * Záznamy z `$entries`, které nesou jeho slova, s oporou ({@see TradesmanSaidClaim::said()}) a kartou, na kterou odpovídal.
+     * Záznamy z `$entries`, které nesou jeho slova, s oporou ({@see TradesmanSaidClaim::said()}) a kartami, na které odpovídal.
      *
      * @param  list<ConversationEntry>  $entries
-     * @return list<array{0: ConversationEntry, 1: array<string, mixed>, 2: Proposal|null}>
+     * @return list<array{0: ConversationEntry, 1: array<string, mixed>, 2: list<Proposal>}>
      */
     private function supports(array $entries): array
     {
         $cards = app(CardAnswers::class);
         $proposals = $cards->referenced($entries);
         $answers = $cards->of($entries, $proposals);
-        $heard = $this->heard->cards($entries);
+        $heard = $this->heardOn($entries);
         $supports = [];
         foreach ($entries as $entry) {
-            // Odpověděl-li větou na kartu, odpovídal na její znění, ne na poslední zprávu Báry před svou větou ({@see HeardAnswers}).
-            $support = $this->claim->said($entry, $answers[$entry->id] ?? $this->heard->answer($heard[$entry->id] ?? []));
+            // Odpověděl-li větou na kartu, odpovídal na její znění, ne na poslední zprávu Báry před svou větou.
+            $support = $this->claim->said($entry, $answers[$entry->id] ?? $this->question($heard[$entry->id] ?? []));
             if ($support !== null) {
-                $supports[] = [$entry, $support, $proposals[$entry->proposal_id ?? ''] ?? $heard[$entry->id][0] ?? null];
+                $supports[] = [$entry, $support, isset($proposals[$entry->proposal_id ?? '']) ? [$proposals[$entry->proposal_id ?? '']] : $heard[$entry->id] ?? []];
             }
         }
 
         return $supports;
+    }
+
+    /**
+     * Karty, na které odpověděl větou, podle ID záznamu, ve kterém ji řekl: zapsala ho odpověď karty ({@see Answer::ENTRY}).
+     * Ťuknutí sem nepatří, kartu nese jeho záznam sám (`proposal_id`).
+     *
+     * @param  list<ConversationEntry>  $entries
+     * @return array<string, list<Proposal>>
+     */
+    private function heardOn(array $entries): array
+    {
+        $ids = array_map(fn (ConversationEntry $entry): string => $entry->id, $entries);
+        $cards = [];
+        foreach ($ids === [] ? [] : Proposal::query()->whereIn('answer->'.Answer::ENTRY, $ids)->orderBy('id')->get() as $card) {
+            $cards[$card->answer[Answer::ENTRY] ?? ''][] = $card;
+        }
+
+        return $cards;
+    }
+
+    /**
+     * Znění karet `$cards` jako otázka u jeho záznamu, ve tvaru {@see CardAnswers::of()}; `null`, když žádná znění nemá.
+     *
+     * @param  list<Proposal>  $cards
+     * @return array{in_reply_to: array{question: string}, from: null, said_on_card: null}|null
+     */
+    private function question(array $cards): ?array
+    {
+        $questions = array_filter(array_map(function (Proposal $card): ?string {
+            $type = $this->types->find($card->type);
+
+            return $this->types->relayedQuestionOf($card) ?? ($type instanceof SpokenAnswerType ? $type->spokenQuestion($card) : null);
+        }, $cards));
+
+        return $questions === [] ? null : ['in_reply_to' => ['question' => implode("\n", $questions)], 'from' => null, 'said_on_card' => null];
     }
 
     /**

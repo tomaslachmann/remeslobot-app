@@ -26,11 +26,12 @@ use Illuminate\Support\Collection;
  * odpověděl vlastními slovy, se předává, a tak tu je (s tlačítkem „navrhnout“ nese `answer` jen hodnotu volby). Řádek nese znění otázky pro člověka ({@see RelayedAnswerType::plainQuestion()}), jeho
  * odpověď a zprávu zákazníka, kvůli které otázka vznikla ({@see CustomerFollowUp::customerMessage()}), v obalu se
  * zdrojem ({@see HistoryEnvelope}); všechno zkrácené jako zprávy složky. Kód text nečte, jen vybírá pole. K tomu fakt,
- * jak je na tom předání té odpovědi zákazníkovi ({@see self::RELAY}): dostal zprávu, čeká na souhlas řemeslníka, nebo nic.
+ * jak je na tom předání té odpovědi zákazníkovi ({@see self::RELAY}): čeká na souhlas řemeslníka, odešla, odešlo něco bez vazby na ni, nebo nic.
  *
  * Dotazy: výběr volá {@see RelayedAnswers::toCustomer()} na každou zodpovězenou kartu z tahu (jeden dotaz na původ
  * tahu na kartu), dokud nenajde `$limit` předaných; ve složce firmy je to dotaz na každou zodpovězenou otázku firmy za
- * {@see Dossier::DAYS} dní. Každý řádek pak přidá pár dotazů na zprávu zákazníka.
+ * {@see Dossier::DAYS} dní. Každý řádek pak přidá pár dotazů na zprávu zákazníka a na
+ * předání té odpovědi (jen její karty a zprávy, {@see AnswerRelay::state()}).
  * TODO(#265): původ tahů číst dávkově pro celou dávku karet, ne kartu po kartě (porada čte zodpovězené otázky celé firmy).
  *
  * TODO(#1047): otázka z hovoru (režim `phone`) tu není, pravidlo navazujícího tahu bere jen tah se zákazníkem.
@@ -49,8 +50,9 @@ final readonly class AnsweredCustomerQuestions implements ObservationSource
      */
     public const array RELAY = [
         AnswerRelay::WAITS => 'Zpráva s touhle odpovědí čeká na souhlas řemeslníka, zákazník ji ještě nedostal.',
-        AnswerRelay::SENT => 'Zákazníkovi od téhle odpovědi odešla zpráva.',
-        AnswerRelay::NOTHING => 'Zákazník od téhle odpovědi žádnou zprávu nedostal a žádná pro něj nečeká na souhlas řemeslníka.',
+        AnswerRelay::SENT => 'Zpráva s touhle odpovědí zákazníkovi už odešla nebo odchází.',
+        AnswerRelay::UNLINKED => 'Po téhle odpovědi zákazníkovi nějaká zpráva odešla; jestli v ní ta odpověď byla, z tohohle nevíš.',
+        AnswerRelay::NOTHING => 'Po téhle odpovědi zákazník žádnou zprávu nedostal a žádná s ní nečeká na souhlas řemeslníka.',
     ];
 
     public function __construct(private SettledCards $cards, private CustomerFollowUp $followUp, private ProposalTypes $types, private RelayedAnswers $relayed, private AnswerRelay $relay) {}

@@ -84,6 +84,16 @@ final readonly class TurnFollowUps
         return is_string($proposalId) ? $proposalId : null;
     }
 
+    /** Navazující tah, který předává odpověď na návrh `$proposalId`, v jakémkoli stavu; `null` = nevznikl. */
+    public function relaying(string $companyId, string $proposalId): ?AssistantTurn
+    {
+        return CompanyContext::run($companyId, function () use ($proposalId): ?AssistantTurn {
+            $turnId = $this->bindings(TurnRecord::query())->where('proposal_id', $proposalId)->value('turn_id');
+
+            return is_string($turnId) ? TurnRecord::query()->find($turnId)?->turn() : null;
+        });
+    }
+
     /**
      * Zúží návrhy `$proposals` na ty, které mohou zákazníkovi místností `$roomIds` nést odpověď řemeslníka: založil je
      * navazující tah nad nimi, nebo vznikly provedením odpovědi (`follows_id`) na kartu z tahu nad nimi. Čte ve firmě

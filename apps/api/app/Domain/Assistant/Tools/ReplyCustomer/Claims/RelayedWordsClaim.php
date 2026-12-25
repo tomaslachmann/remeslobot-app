@@ -18,14 +18,6 @@ abstract readonly class RelayedWordsClaim implements ClaimKind
      * subjektu, nejen v navazujícím tahu. Zakladatel 13. 12. 2026: cenu, kterou řemeslník pro toho zákazníka sám řekl
      * v odpovědi na kartu, Bára „zopakuje sama (Doporučeno)“; platí jeho pozdější slovo, když ji změnil.
      */
-    /**
-     * Pole u podkladu jeho slov: co z nich Bára smí předat jen proto, že k odpovědi přiložila tvrzení, které to hlídá
-     * ({@see self::grants()}). Že tvrzení přiložila, ví kód a zapíše to sám (`CheckedText`); kontrola posuzuje jen, jestli
-     * to řemeslník řekl (#1819, zakladatel 24. 12. 2026 k omylu kontroly, která přiložené tvrzení nenašla: „Ano, obě v tomto
-     * PR (Doporučeno)“). Bez tvrzení pole chybí a hlídaná věc oporu nemá.
-     */
-    public const string GRANTED = 'granted';
-
     protected const string WHENCE = 'z odpovědi ve vstupu from tradesman_answer, nebo z jeho dřívější odpovědi na tvou kartu, kterou znáš (třeba z tvé dřívější zprávy zákazníkovi). Když to později změnil, platí pozdější.';
 
     /** Kdy Bára tvrzení dá; dostane to model v popisu druhu. */
@@ -55,10 +47,13 @@ abstract readonly class RelayedWordsClaim implements ClaimKind
     }
 
     /**
-     * Co z jeho slov smí Bára zákazníkovi říct jen s tímhle tvrzením, jak to kód zapíše k podkladu jeho slov
-     * ({@see self::GRANTED}); `null` = tvrzení nic nehlídá a jeho slova to dokládají sama.
+     * Pole, které kód zapíše k podkladu jeho slov, když Bára tohle tvrzení přiložila (`CheckedText`): co kód ví, kontrola
+     * nehledá a posuzuje jen, jestli to řemeslník řekl (#1819, zakladatel 24. 12. 2026 k omylu kontroly, která přiložené
+     * tvrzení nenašla: „Ano, obě v tomto PR (Doporučeno)“). `null` = tvrzení nic nehlídá a jeho slova to dokládají sama.
+     *
+     * TODO(#1819): `relayed_terms` pole nemá, kontrola ho neposuzuje a třída je volná, takže nehlídá nic; odebrat ho zvlášť.
      */
-    public function grants(): ?string
+    public function marker(): ?string
     {
         return null;
     }

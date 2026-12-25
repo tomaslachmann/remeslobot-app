@@ -288,7 +288,9 @@ it('souhlas s kartou s podpisem odešle verzi se slevou', function () {
     expect($revision->revision_no)->toBe(2)
         ->and($revision->sent_at)->not->toBeNull()
         ->and($revision->totals['payable'])->toBe(630000)
-        ->and(Proposals::load($this->company, $send->id)->outcome)->toBe(SettlementOutcome::Approved);
+        ->and(Proposals::load($this->company, $send->id)->outcome)->toBe(SettlementOutcome::Approved)
+        // Nabídku pozná Hlídač jako zprávu s tou odpovědí podle karty z provedení, i když na sobě kartu nenese.
+        ->and(CompanyContext::run($this->company->id, fn () => app(AnswerRelay::class)->state(Proposals::load($this->company, $card))))->toBe(AnswerRelay::SENT);
 });
 
 it('nová verze vyjde přesně na částku z volby: DPH po sazbách, ceny s daní, hotovost, rozdíl zaokrouhlení', function (QuoteContent $content, string $option, int $payable, array $prices) {

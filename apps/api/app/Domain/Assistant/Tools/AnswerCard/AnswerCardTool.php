@@ -83,7 +83,7 @@ final readonly class AnswerCardTool implements TurnTool
     public const string SETTLED_RELAYED = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Jeho slova jsou určená k předání zákazníkovi, ale jestli a jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala, a netvrď, že zákazník už něco dostal.';
 
     /** Totéž, když odpověď předá navazující tah a nic mu nebrání ({@see CustomerFollowUp::obstacle()}): tah ví, kdo je odesílatel (#1819). Čeká na schválení zakladatele. */
-    public const string SETTLED_RELAYS = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Zákazníkovi ji podle jeho slov napíšeš hned po tomhle sama v samostatné zprávě: teď pro to nic dalšího nevolej a žádnou zprávu mu nepřipravuj. Jak to dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala a že to zákazníkovi předáš, a netvrď, že zákazník už něco dostal.';
+    public const string SETTLED_RELAYS = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Zákazníkovi ji podle jeho slov napíšeš hned po tomhle sama v samostatné zprávě: teď pro to nic dalšího nevolej a žádnou zprávu mu nepřipravuj. Předáš jen tuhle odpověď. Jestli mu řemeslník chtěl napsat ještě něco jiného, to v ní nebude a samo neodejde: řekni mu to. Jak to dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala a že to zákazníkovi předáš, a netvrď, že zákazník už něco dostal.';
 
     /** Výsledek do stropu čekání nepřišel: tah ho nezná a dostane ho až další tah (#1821). */
     public const string PENDING = 'Odpověď řemeslníka (%s) je zapsaná a tahle věc už na něj nečeká. Jak to dopadlo, zatím nevíš: ještě to probíhá a může se to nepovést. Řekni mu, co jsi zapsala, a netvrď, že se to provedlo. Výsledek dostaneš jako nový vstup, až přijde.';
@@ -202,7 +202,7 @@ final readonly class AnswerCardTool implements TurnTool
             return $refused->inAnswer();
         }
 
-        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, $said, $heard['messages'], awaitedInTurn: true), $run->idempotencyKey);
+        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, $said, $heard['messages'], awaitedInTurn: true, entryId: $heard['entry_id']), $run->idempotencyKey);
         if ($result->rejectionCode('') === 'signature_required') {
             // Klíč jednoho volání nejde použít pro jinou akci, ani po odmítnutí: žádost má odvozený.
             $result = $this->actions->run($run->actor(), new RequestSignature($card->id, $said), $run->idempotencyKey.':signature');

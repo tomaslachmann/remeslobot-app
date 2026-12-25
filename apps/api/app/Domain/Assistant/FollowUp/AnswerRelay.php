@@ -3,14 +3,18 @@
 namespace App\Domain\Assistant\FollowUp;
 
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnFollowUps;
+use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
-use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\RelayedAnswers;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -43,8 +47,11 @@ final readonly class AnswerRelay
     /** Stav předání jedné odpovědi ({@see self::state()}): zpráva s ní čeká na souhlas řemeslníka. */
     public const string WAITS = 'waits';
 
-    /** Stav předání: zákazníkovi od odpovědi odešla zpráva. */
+    /** Stav předání: zpráva s odpovědí zákazníkovi odešla nebo odchází. */
     public const string SENT = 'sent';
+
+    /** Stav předání: od odpovědi zákazníkovi nějaká zpráva odešla, ale která odpověď nese, se z vazeb neví. */
+    public const string UNLINKED = 'unlinked';
 
     /** Stav předání: zákazník od odpovědi nic nedostal a nic z ní na řemeslníka nečeká. */
     public const string NOTHING = 'nothing';
@@ -55,6 +62,7 @@ final readonly class AnswerRelay
         private EventLog $events,
         private RelayedAnswers $answers,
         private CustomerOutbox $outbox,
+        private SkipCustomerReplyTool $skip,
     ) {}
 
     /**
@@ -68,7 +76,17 @@ final readonly class AnswerRelay
      */
     public function toRelay(string $companyId, string $roomId, AssistantMode $mode, CarbonInterface $at): array
     {
-        $answered = $this->answered($roomId, $at);
+        return $this->relayedByTurn($companyId, $this->answered($roomId, $at), $mode);
+    }
+
+    /**
+     * Z odpovědí `$answered` ty, které předá navazující tah ({@see self::toRelay()}).
+     *
+     * @param  list<Proposal>  $answered
+     * @return list<Proposal>
+     */
+    private function relayedByTurn(string $companyId, array $answered, AssistantMode $mode): array
+    {
         $promised = $this->events->latestOf(AnswerRelayRequested::class, array_map(fn (Proposal $card): string => $card->id, $answered));
 
         return array_values(array_filter($answered, fn (Proposal $card): bool => ! $card->erased()
@@ -80,10 +98,9 @@ final readonly class AnswerRelay
     /** Předává se právě zákazníkovi místnosti `$roomId` (i sloučených) odpověď řemeslníka a zpráva z ní ještě není? */
     public function running(string $companyId, string $roomId, AssistantMode $mode): bool
     {
-        $now = CarbonImmutable::now();
+        $answered = $this->answered($roomId, CarbonImmutable::now());
 
-        return $this->toRelay($companyId, $roomId, $mode, $now) !== []
-            || array_any($this->answered($roomId, $now), fn (Proposal $card): bool => $this->settling($card));
+        return $this->relayedByTurn($companyId, $answered, $mode) !== [] || array_any($answered, fn (Proposal $card): bool => $this->settling($card));
     }
 
     /**
@@ -114,8 +131,10 @@ final readonly class AnswerRelay
 
     /**
      * Jak je na tom předání odpovědi `$answer` zákazníkovi (#1819, zakladatel 24. 12. 2026 k tomu, jestli má Hlídač vidět,
-     * zda zákazník odpověď už dostal, čeká na ano řemeslníka, nebo nedostal nic: „Ano, ať to vidí (Doporučeno)“). Čekající
-     * zpráva má přednost: dokud čeká, zákazník odpověď nemá, i kdyby mu mezitím odešlo něco jiného.
+     * zda zákazník odpověď už dostal, čeká na ano řemeslníka, nebo nedostal nic: „Ano, ať to vidí (Doporučeno)“). Zprávu
+     * s odpovědí pozná podle vazby, ne podle času: nese ji karta z provedení odpovědi nebo z jejího navazujícího tahu, nebo ji
+     * ten tah poslal rovnou. Zpráva bez vazby (odpověď na jiný dotaz, zpráva z rozhovoru s řemeslníkem) je jen
+     * {@see self::UNLINKED}. Čekající zpráva má přednost: dokud čeká, zákazník odpověď nemá.
      */
     public function state(Proposal $answer): string
     {
@@ -123,24 +142,34 @@ final readonly class AnswerRelay
         if ($room === null) {
             return self::NOTHING;
         }
-        if (array_any($this->waiting($answer->company_id, $room), fn (array $waiting): bool => $waiting['answer']->id === $answer->id)) {
+        $turn = $this->turns->relaying($answer->company_id, $answer->id);
+        $cards = Proposal::query()->where('follows_id', $answer->id)->when($turn !== null, fn ($cards) => $cards->orWhere('turn_id', $turn?->id))->get()
+            ->filter(fn (Proposal $card): bool => $this->answers->messageOf($card) !== null);
+        if ($cards->contains(fn (Proposal $card): bool => in_array($card->status, ProposalStatus::open(), true))) {
             return self::WAITS;
         }
+        if ($this->sentByTurn($turn) || $cards->contains(fn (Proposal $card): bool => $this->sentFrom($card, $room))) {
+            return self::SENT;
+        }
 
-        return $this->sent($answer, $room) ? self::SENT : self::NOTHING;
+        return $answer->answered_at !== null && $this->outbox->sentSince($room, $answer->answered_at) ? self::UNLINKED : self::NOTHING;
+    }
+
+    /** Poslal navazující tah `$turn` odpověď zákazníkovi rovnou, nebo skončil s tím, že už mu odešla v jiné zprávě? Šablona odpověď nenese. */
+    private function sentByTurn(?AssistantTurn $turn): bool
+    {
+        return $turn !== null && (RoomMessage::kept()->where('idempotency_key', 'like', TurnKey::ofTurn($turn->id).'%')->whereNull('template')->exists()
+            || ($this->skip->skippedAs($turn) === SkipCustomerReplyTool::ALREADY_SENT && $this->skip->sent($turn)));
     }
 
     /**
-     * Odešla zákazníkovi místnosti `$roomId` od odpovědi řemeslníka `$answer` zpráva, která pořád platí
-     * ({@see CustomerOutbox::sentSince()})? Jedna definice pro navazující tah, který smí mlčet (`skip_customer_reply`),
-     * i pro stav předání. Která zpráva to byla, neříká: počítá se i odpověď na jeho další dotaz.
+     * Odešla zákazníkovi zpráva z karty `$card`? Schválenou odpověď drží karta (`room_messages.proposal_id`). Karta
+     * z provedení posílá zprávu svým příkazem pod vlastním klíčem (nabídka): tam platí schválená karta a zpráva od jejího schválení.
      */
-    public function sent(Proposal $answer, string $roomId): bool
+    private function sentFrom(Proposal $card, string $room): bool
     {
-        // Čas události s mikrosekundami; `answered_at` má jen sekundy a vzal by i zprávu z téže sekundy před odpovědí.
-        $answered = $this->events->latest(ProposalAnswered::class, $answer->id)->occurredAt ?? $answer->answered_at;
-
-        return $answered !== null && $this->outbox->sentSince(RoomRedirect::resolve($roomId)->id, $answered);
+        return RoomMessage::kept()->where('proposal_id', $card->id)->exists()
+            || ($card->follows_id !== null && $card->outcome === SettlementOutcome::Approved && $card->answered_at !== null && $this->outbox->sentSince($room, $card->answered_at));
     }
 
     /**

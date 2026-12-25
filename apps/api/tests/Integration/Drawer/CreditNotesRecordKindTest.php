@@ -12,6 +12,7 @@ use Tests\Support\Appointments;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
 use Tests\Support\Documents\CreditNotes;
+use Tests\Support\Documents\DraftRevisions;
 use Tests\Support\Documents\PersonDocuments;
 use Tests\Support\People;
 
@@ -72,8 +73,25 @@ it('detail nese fakturu, ke které patří, položky, součty a důvod opravy z 
     ])
         ->and($read['totals'])->toBe(['base' => '-100 Kč', 'vat' => '0 Kč', 'total' => '-100 Kč'])
         ->and($read['lines'])->not->toBeEmpty()
-        ->and($read['lines'][0])->toHaveKeys(['name', 'quantity', 'unit', 'unit_price', 'vat_rate_bp'])
+        ->and($read['lines'][0])->toHaveKeys(['name', 'quantity', 'unit', 'unit_price', 'vat_rate'])
         ->and($read)->not->toHaveKeys(['payable_hellers', 'currency']);
+});
+
+it('model u položky dobropisu plátce vidí sazbu v procentech, ne v setinách procenta', function () {
+    DraftRevisions::payer($this->company);
+    $invoice = CreditNotes::invoice($this->company, [
+        ...CreditNotes::INVOICE,
+        'rates' => [['code' => 'standard', 'rate_bp' => 2100, 'valid_from' => '2013-01-01', 'valid_until' => null]],
+        'lines' => array_map(fn (array $line): array => [...$line, 'vat_mode' => 'standard', 'vat_code' => 'standard'], CreditNotes::INVOICE['lines']),
+    ]);
+    $credit = CreditNotes::issue($this->company, $invoice, [CreditNotes::amount(1, 10000)], -12100);
+    expect($credit->ok())->toBeTrue((string) $credit->reason);
+    $id = (string) $credit->data['document_id'];
+
+    $line = ($this->in)(fn (RecordKinds $kinds) => $kinds->readForModel("credit_notes/{$id}", $this->asOwner))['lines'][0];
+
+    expect($line)->toMatchArray(['vat_code' => 'standard', 'vat_rate' => '21 %'])
+        ->and($line)->not->toHaveKey('vat_rate_bp');
 });
 
 it('dobropis na člověka bez zakázky nese jeho adresu jako zákazníka a najde se jeho filtrem i jménem (#1879)', function () {

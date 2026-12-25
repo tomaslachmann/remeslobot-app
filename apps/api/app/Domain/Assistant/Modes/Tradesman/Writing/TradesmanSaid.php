@@ -63,6 +63,8 @@ final readonly class TradesmanSaid
      */
     public const string CUSTOMER = 'customer';
 
+    private const string UNNAMED = 'zákazník beze jména';
+
     public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes, private ProposalTypes $types, private MessageRecipient $recipient) {}
 
     /**
@@ -92,6 +94,20 @@ final readonly class TradesmanSaid
 
             return [...$this->recipient->of($personId), ...$said];
         });
+    }
+
+    /**
+     * Jen jeho slova, bez příjemce, pro otázku, která žádnou zprávu neposuzuje: z údaje, čí místnosti nebo karty se týkala
+     * ({@see self::CUSTOMER}), zbude jméno zákazníka. `is_recipient` by tu byl vždy `false` a jen mátl (review #2326 kolo 8 S2).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function words(ToolRun $run): array
+    {
+        $said = array_column(array_filter($this->of($run, null), fn (array $fact): bool => $fact['kind'] === ClaimCheck::TRADESMAN_SAID), 'content');
+
+        return array_map(fn (array $content): array => ! isset($content[self::CUSTOMER]) ? $content
+            : [...$content, self::CUSTOMER => data_get($content, self::CUSTOMER.'.name') ?? self::UNNAMED], $said);
     }
 
     /** Napsal v tomhle tahu něco on? Tah po neprovedené kartě jeho slova nemá. */

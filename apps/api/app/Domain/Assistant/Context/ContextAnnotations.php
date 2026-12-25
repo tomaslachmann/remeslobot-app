@@ -12,8 +12,9 @@ final readonly class ContextAnnotations
     /**
      * @param  list<PresentedRecord>  $toolMemory  v pořadí v bloku
      * @param  list<string>  $subjectParts  části, které subjekt vložil do svého popisu ({@see SubjectDescription::$parts})
+     * @param  list<string>  $standingMemory  ID vzpomínek, které nese segment stálé paměti ({@see TurnContext::standingMemoryOf()})
      */
-    public function __construct(public array $toolMemory = [], public array $subjectParts = []) {}
+    public function __construct(public array $toolMemory = [], public array $subjectParts = [], public array $standingMemory = []) {}
 
     public function encode(): stdClass
     {
@@ -23,6 +24,7 @@ final readonly class ContextAnnotations
                 'shown' => $record->shown->value,
             ], $this->toolMemory),
             'subject_parts' => $this->subjectParts,
+            'standing_memory' => $this->standingMemory,
         ];
     }
 
@@ -30,16 +32,10 @@ final readonly class ContextAnnotations
     public static function from(Prompt $prompt): ?self
     {
         $records = $prompt->annotations->tool_memory ?? null;
-        $parts = $prompt->annotations->subject_parts ?? null;
-        if (! is_array($records) || ! is_array($parts)) {
+        $names = self::strings($prompt->annotations->subject_parts ?? null);
+        $memories = self::strings($prompt->annotations->standing_memory ?? null);
+        if (! is_array($records) || $names === null || $memories === null) {
             return null;
-        }
-        $names = [];
-        foreach ($parts as $part) {
-            if (! is_string($part)) {
-                return null;
-            }
-            $names[] = $part;
         }
         $presented = [];
         foreach ($records as $record) {
@@ -52,6 +48,17 @@ final readonly class ContextAnnotations
             $presented[] = new PresentedRecord($id, $shown);
         }
 
-        return new self($presented, $names);
+        return new self($presented, $names, $memories);
+    }
+
+    /** @return list<string>|null `null`, když údaj chybí nebo to není seznam textů */
+    private static function strings(mixed $values): ?array
+    {
+        if (! is_array($values)) {
+            return null;
+        }
+        $strings = array_values(array_filter($values, is_string(...)));
+
+        return count($strings) === count($values) ? $strings : null;
     }
 }

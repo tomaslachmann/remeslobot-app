@@ -75,6 +75,17 @@ final readonly class Recollections
     }
 
     /**
+     * Týká se některá ze vzpomínek `$ids` peněz? Ptá se na to, co už před posluchačem zaznělo, proto i na vzpomínku, kterou
+     * Bára mezitím přestala držet (kostra příznak drží dál). Text nevrací. Čte ve firmě z `CompanyContext::run()` volajícího.
+     *
+     * @param  list<string>  $ids
+     */
+    public function anyAboutMoney(array $ids): bool
+    {
+        return Memory::query()->whereKey($ids)->where('about_money', true)->exists();
+    }
+
+    /**
      * Nejvýš `$limit` nejnovějších pamětí z částí, které vybraly moduly subjektů, a počet zbylých.
      *
      * @param  array<array-key, Builder<Memory>|null>  $parts

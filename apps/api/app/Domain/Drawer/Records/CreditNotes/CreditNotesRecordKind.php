@@ -12,6 +12,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Lines\DocumentLines;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Documents\Totals\SpokenPercent;
 use App\Domain\Documents\Types\CreditNote\CreditNoteType;
 use App\Domain\Drawer\Records\CarriesMoney;
 use App\Domain\Drawer\Records\Documents\DocumentFilter;
@@ -46,7 +47,7 @@ use Illuminate\Support\Arr;
  *
  * Částky detailu jdou modelu ve tvaru k vyslovení ({@see SpokenAmount}, #2059): k úhradě s větou o dani (bez pravdivé
  * věty chybí), základ, daň a celkem, cena za jednotku u položek. Položky jsou z {@see DocumentLines::priced()}, které
- * sdílí s nástroji Báry (#292); detail z nich ukazuje sazbu DPH, cenu celé položky ne.
+ * sdílí s nástroji Báry (#292); detail z nich ukazuje sazbu DPH v procentech ({@see SpokenPercent}), cenu celé položky ne.
  *
  * Dobropis vymazaného zákazníka se Báře nenabízí jako faktura ({@see KeptFromAssistant}, #297).
  *
@@ -114,7 +115,8 @@ final readonly class CreditNotesRecordKind implements CarriesMoney, KeptFromAssi
             'lines' => array_map(fn (array $line): array => [
                 ...Arr::only($line, ['name', 'quantity', 'unit']),
                 'unit_price' => SpokenAmount::of($line['unit_price'], $payment->currency),
-                ...Arr::only($line, ['vat_code', 'vat_rate_bp']),
+                'vat_code' => $line['vat_code'],
+                'vat_rate' => SpokenPercent::of($line['vat_rate_bp']),
             ], DocumentLines::priced($document)),
             'invoice' => $document->original_document_id === null ? null : (new RecordAddress(InvoicesRecordKind::NAME, $document->original_document_id))->toString(),
             'job' => $document->job_id === null ? null : (new RecordAddress(JobsRecordKind::NAME, $document->job_id))->toString(),

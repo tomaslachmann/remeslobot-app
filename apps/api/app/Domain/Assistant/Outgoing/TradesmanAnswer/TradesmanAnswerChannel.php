@@ -22,6 +22,8 @@ use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\TurnFinish;
 use App\Domain\Company\Persona\AssistantPersonas;
+use App\Domain\Drawer\Records\RecordAddress;
+use App\Domain\Memories\Recall\Recollections;
 use App\Support\Tenancy\CompanyContext;
 
 /**
@@ -32,11 +34,13 @@ use App\Support\Tenancy\CompanyContext;
  * Částka peněz v odpovědi musí mít oporu ve výsledku nástroje z téhož tahu, ve výsledku nástroje z dřívějšího tahu,
  * který tah dostal v paměti nástrojů a jehož záznam se od té doby nezměnil ({@see CheckFacts::earlierResults()};
  * zakladatel 24. 12. 2026: „Ano, i z dřívějšího tahu (Doporučeno)“, mění rozhodnutí z 1. 12. 2026), ve slovech řemeslníka
- * z rozhovoru, který tah dostal, ve znění karet, o kterých tah ví (i nahrazených, jako dřívější znění; #1717), nebo ve
- * stálé paměti Báry (zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti“). Zastaralý snímek v paměti nástrojů, záznam
+ * z rozhovoru, který tah dostal, ve znění karet, o kterých tah ví (i nahrazených, jako dřívější znění; #1717), nebo v
+ * paměti Báry (zakladatel 1. 12. 2026: „Kód hlídá i částky z paměti“), když jí to řekl člověk; vlastní postřeh jen jako
+ * domněnka (zakladatel 25. 12. 2026: „Ne jako fakt (Doporučeno)“, #2378). Zastaralý snímek v paměti nástrojů, záznam
  * bez verze ani dřívější odpovědi Báry oporou nejsou. Jestli věta částku nese, pozná kontrola, kód číslice
  * nečte (ADR 0041). Kontrola běží v tahu, který sečetl peníze ({@see TotalsCheck::summed()}), v tahu, který přečetl
- * záznam s penězi ({@see MeasuredReads}, #850: částku z faktury může zopakovat špatně), a v tahu, jehož rozhovor nesl
+ * záznam s penězi ({@see MeasuredReads}, #850: částku z faktury může zopakovat špatně), v tahu, který dostal vzpomínku
+ * o penězích (stálou, vybavenou u výsledku nebo přečtenou nástrojem, #2378), a v tahu, jehož rozhovor nesl
  * blok paměti nástrojů ({@see ToolMemory}): tam může mít Bára částku, kterou si v tahu nepřečetla. Paměť
  * nástrojů i stálou paměť bere z obnoveného rozhovoru tahu, ne novým čtením: co si Bára v tahu zapsala nebo smazala,
  * na tom, co viděla, nic nemění. Rozhovor, který nejde obnovit, kontrolu spustí (raději kontrola navíc než bez ní).
@@ -58,7 +62,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
      * Výtka nálezu. Vrací jen jmenované částky, takže co zůstává a že o kontrole se nemluví, přidá jádro
      * ({@see Malformed::$namedOnly}, {@see ReturnedAnswer}).
      */
-    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory ve výsledcích nástrojů z tohoto tahu, ve výsledcích z dřívějších tahů, které platí dodnes, ve slovech řemeslníka, ve znění karet, o kterých v rozhovoru víš, ani ve tvé stálé paměti: %s. Řemeslník zatím nic nedostal. Výsledek z dřívějšího tahu, jehož záznam se od té doby změnil nebo který už celý nemáš, oporu nedává: když částku umíš zjistit nástrojem, přečti si ji teď znovu a řiď se výsledkem. Součet řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku. Jinak částku vynech. Pak mu odpověď napiš znovu.';
+    private const string REBUKE = 'Než odpověď odešla, kontrola v ní našla částku bez opory ve výsledcích nástrojů z tohoto tahu, ve výsledcích z dřívějších tahů, které platí dodnes, ve slovech řemeslníka, ve znění karet, o kterých v rozhovoru víš, ani ve tvé stálé paměti: %s. Řemeslník zatím nic nedostal. Výsledek z dřívějšího tahu, jehož záznam se od té doby změnil nebo který už celý nemáš, oporu nedává: když částku umíš zjistit nástrojem, přečti si ji teď znovu a řiď se výsledkem. Součet řekni jen tak, jak je v phrase součtu, který sedí na jeho otázku. Částku z vlastního postřehu, kterou ti nikdo neřekl, smíš říct jen jako domněnku. Jinak částku vynech. Pak mu odpověď napiš znovu.';
 
     public function __construct(
         private TotalsCheck $totals,
@@ -67,6 +71,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
         private TradesmanWords $words,
         private MeasuredReads $measuredReads,
         private OwnMessages $ownMessages,
+        private Recollections $recollections,
     ) {}
 
     public function name(): string
@@ -110,7 +115,32 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
         $prompt = $restored->prompt();
 
         // U starého tahu bez anotací nevíme, zda blok měl. Kontrolu proto také spustíme.
-        return $this->totals->summedIn($restored->steps()) || $prompt === null || ContextAnnotations::from($prompt)?->toolMemory !== [] || $this->measuredReads->in($restored);
+        $context = $prompt === null ? null : ContextAnnotations::from($prompt);
+
+        if ($context === null || $context->toolMemory !== [] || $this->totals->summedIn($restored->steps())) {
+            return true;
+        }
+        $read = $this->measuredReads->addresses($restored);
+
+        return $this->measuredReads->money($read) || $this->moneyRemembered($restored, $context, $read);
+    }
+
+    /**
+     * Nesl rozhovor tahu vzpomínku o penězích, stálou, vybavenou u výsledku nebo přečtenou nástrojem?
+     * Které z přečtených záznamů jsou vzpomínky, pozná paměť podle ID (UUID), druh se tu neporovnává. Že je o penězích,
+     * řekla Bára při zápisu, text kód nečte.
+     *
+     * @param  list<RecordAddress>  $read  adresy záznamů z výsledků nástrojů tahu
+     */
+    private function moneyRemembered(RestoredTurn $restored, ContextAnnotations $context, array $read): bool
+    {
+        $shown = array_values(array_unique([
+            ...$context->standingMemory,
+            ...array_merge([], ...array_column($restored->steps()->recalled(), 'memories')),
+            ...array_column($read, 'id'),
+        ]));
+
+        return $shown !== [] && CompanyContext::run($restored->turn->companyId, fn (): bool => $this->recollections->anyAboutMoney($shown));
     }
 
     /**

@@ -75,7 +75,7 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“, ne podle zprávy zákazníka. '
         .'Co zákazník chce, řekni přesně, nic nezamlč ani neposuň.';
 
-    /** Tentýž údaj jako u tvrzení `handoff`: podle něj kód pozná žádost, na kterou řemeslník už odpověděl (#1819). */
+    /** Tentýž údaj jako u tvrzení `handoff` (#1819). Že řemeslník na žádost už odpověděl, kód z otázky nepozná: nenese nabídku. */
     private const string DISCOUNT_PROPERTY = '"requested_discount_bp":{"type":["integer","null"],"description":"Jen u topic_kind discount. '
         .HandoffClaim::DISCOUNT_DESCRIPTION.' Procento napiš i do question."}';
 

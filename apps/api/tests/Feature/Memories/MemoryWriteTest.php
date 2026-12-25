@@ -138,6 +138,7 @@ it('opravit jde jen paměť, kterou Bára ještě drží: už opravenou ani zapo
     expect($again->outcome)->toBe(Outcome::Rejected)
         ->and($again->data['code'] ?? null)->toBe('memory_not_current')
         ->and($afterForget->data['code'] ?? null)->toBe('memory_not_current')
+        ->and($afterForget->reason)->toBe('Tenhle záznam už v paměti nemám. Opravit ho nejde.')
         ->and(Memories::count($a))->toBe(3);
 });
 
@@ -204,6 +205,7 @@ it('zákazník Báře nic nenasadí ani nenechá zapomenout; Bára za řemeslní
 
     expect($fromText->outcome)->toBe(Outcome::Rejected)
         ->and($fromText->data['code'] ?? null)->toBe(RememberMemory::CUSTOMER_SIDE)
+        ->and($fromText->reason)->toBe('Bez pokynu řemeslníka si můžu zapsat jen vlastní pozorování. Dřívější záznamy měnit nemůžu.')
         ->and($replaced->data['code'] ?? null)->toBe(RememberMemory::CUSTOMER_SIDE)
         ->and($fromLink->data['code'] ?? null)->toBe(RememberMemory::CUSTOMER_LINK)
         ->and($forget->data['code'] ?? null)->toBe('forbidden_for_customer')

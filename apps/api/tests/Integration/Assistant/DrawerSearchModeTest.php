@@ -326,7 +326,7 @@ it('k hledání zapisuje jen Bára za toho, kdo se ptal: řemeslník sám ani sy
     $result = UserContext::run($scene->workerId, fn () => app(Actions::class)->run($actor($scene), AdvanceDrawerSearch::answered($id, (string) Str::uuid7(), 'Naposledy v září.')));
 
     expect($result->ok())->toBeFalse()
-        ->and($result->reason)->toBe('Hledání posouvá jen Bára za toho, kdo se ptal.')
+        ->and($result->reason)->toBe('V hledání můžu pokračovat jen za toho, kdo se ptal.')
         ->and(DrawerSearches::of($scene, $id)->answer)->toBeNull();
 })->with([
     'řemeslník' => [fn (Appointments $scene) => $scene->tradesman()],

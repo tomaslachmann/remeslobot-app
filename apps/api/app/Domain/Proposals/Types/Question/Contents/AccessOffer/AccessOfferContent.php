@@ -60,7 +60,7 @@ final readonly class AccessOfferContent extends QuestionContentModule implements
         PayloadFields::text($payload, 'text', $code);
         $access = PayloadFields::oneOf($payload, 'access', array_map(fn ($kind) => $kind->name(), $this->kinds->all()), $code);
         if (($payload['sees'] ?? null) !== self::sees($access)) {
-            throw new Rejection($code, 'Co Bára s přístupem uvidí, říká druh přístupu, ne návrh.');
+            throw new Rejection($code, 'To, co s přístupem uvidím, určuje druh přístupu. Návrh to nemůže změnit.');
         }
     }
 

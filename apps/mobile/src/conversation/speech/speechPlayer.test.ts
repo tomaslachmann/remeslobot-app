@@ -47,8 +47,8 @@ it('nativní přehrávač dostane URL s hlavičkou, přehraje i v tichém režim
   const setAudioModeAsync = vi.fn();
   vi.doMock('expo-audio', () => ({ createAudioPlayer, setAudioModeAsync }));
   try {
-    const { prepareSpeech } = await import('./speechPlayer');
-    const player = speechPlayer(prepareSpeech, vi.fn());
+    const { nativeSpeech } = await import('./speechPlayer');
+    const player = speechPlayer(nativeSpeech.prepare, vi.fn());
     await player.play(source);
     expect(setAudioModeAsync).toHaveBeenCalledWith(expect.objectContaining({ playsInSilentMode: true, shouldPlayInBackground: false }));
     expect(createAudioPlayer).toHaveBeenCalledWith(source);

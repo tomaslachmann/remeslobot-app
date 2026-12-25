@@ -4,7 +4,7 @@ import { VoicePanel } from './VoicePanel';
 const meta = {
   title: 'Rozhovor/Hlas odpovědi',
   component: VoicePanel,
-  args: { state: 'playing', stop: () => undefined, mute: () => undefined },
+  args: { state: 'playing', stop: () => undefined },
 } satisfies Meta<typeof VoicePanel>;
 
 export default meta;

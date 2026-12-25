@@ -23,7 +23,8 @@ export type RowBase = {
   readonly author: ConversationEntry['author'];
   readonly text: string;
   readonly seq?: number;
-  readonly speech?: { id: string; seq: number };
+  /** ID uložené odpovědi, kterou jde přečíst nahlas (#2446); jestli to jde, říká server. */
+  readonly spokenEntry?: string;
   /** Tah, do kterého řádek patří; `null` mimo tah. */
   readonly turnId: string | null;
   /** Bára to říká teď, ne při otevření rozhovoru: věta se objevuje po slovech. Vždy jen nejnovější. */
@@ -110,8 +111,7 @@ export function conversationRows(
   const rowOf = (entry: ConversationEntry, text: string, today: boolean): ConversationRow => ({
     key: entry.turn_id === null ? entry.id : turnKey(entry.turn_id),
     view: entry.author,
-    ...(entry.kind === 'text_assistant' && entry.author === 'assistant' && entry.block === null && entry.proposal_id === null
-      ? { speech: { id: entry.id, seq: entry.seq } } : {}),
+    ...(entry.read_aloud ? { spokenEntry: entry.id } : {}),
     author: entry.author,
     text,
     seq: entry.seq,

@@ -1,10 +1,13 @@
-export type SpokenEntry = { id: string; seq: number };
 export type Playback = 'loading' | 'playing' | 'failed' | 'idle';
 export type AudioSource = { uri: string; headers: { Authorization: string } };
+/** Začne přehrávat a vrátí, čím se přehrávání zastaví a uvolní. */
+export type StartAudio = (source: AudioSource, status: (state: Playback) => void) => () => void;
+/** Odkud aplikace bere řeč; `url: null` znamená, že službu hlasu nemá a tlačítko neukáže. */
+export type SpeechSource = { readonly url: string | null; readonly prepare: () => Promise<StartAudio> };
 
 /** Vlastník jednoho přehrání. Zastavení platí i během čekání na nativní zvukový režim. */
 export function speechPlayer(
-  prepare: () => Promise<(source: AudioSource, status: (state: Playback) => void) => () => void>,
+  prepare: SpeechSource['prepare'],
   show: (state: Playback) => void,
 ) {
   let generation = 0;
@@ -41,10 +44,15 @@ export function speechPlayer(
   };
 }
 
-export async function prepareSpeech() {
+const voiceUrl = process.env.EXPO_PUBLIC_VOICE_URL?.replace(/\/$/, '');
+// Token aplikace smí po HTTP jen na vývojový počítač v simulátoru.
+const allowed = !!voiceUrl && (voiceUrl.startsWith('https://') || (__DEV__ && /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?$/.test(voiceUrl)));
+
+/** Modul zvuku se načte až při prvním čtení: starší sestavení bez něj nespadne, jen čtení selže. */
+async function prepareNative(): Promise<StartAudio> {
   const { createAudioPlayer, setAudioModeAsync } = await import('expo-audio');
   await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false, shouldPlayInBackground: false, interruptionMode: 'doNotMix' });
-  return (source: AudioSource, status: (state: Playback) => void) => {
+  return (source, status) => {
     const player = createAudioPlayer(source);
     const subscription = player.addListener('playbackStatusUpdate', (event) => {
       if (event.error) status('failed');
@@ -64,3 +72,5 @@ export async function prepareSpeech() {
     }
   };
 }
+
+export const nativeSpeech: SpeechSource = { url: allowed ? voiceUrl : null, prepare: prepareNative };

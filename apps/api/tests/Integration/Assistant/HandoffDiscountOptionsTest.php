@@ -3,6 +3,7 @@
 use App\Domain\Actions\Rejection;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
+use App\Domain\Assistant\Subjects\Conversation\WaitingProposals;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\DiscountTopic;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\HandoffTopics;
@@ -137,6 +138,27 @@ it('zákazník chce 10 %: řemeslník vidí částky po slevě 10 % a 5 % a volb
     expect($card['answer_options'])->toBe(['Po slevě 10 %: 6 300 Kč', 'Po slevě 5 %: 6 650 Kč', 'Bez slevy: 7 000 Kč'])
         ->and($card['payload'])->toMatchArray(['topic_kind' => 'discount', 'requested_discount_bp' => 1000]);
 });
+
+// Živá zkouška PR #2361: Bára četla haléře z karty jako koruny („762 300 Kč“ místo 7 623 Kč).
+it('Bára dostane kartu se slevou s částkami v korunách a slevou v procentech, žádné holé číslo; ID zůstanou', function (?int $discount, ?string $requested) {
+    [$company] = discountOptionsListed($this, $discount, DISCOUNT_OPTIONS_SETUP_QUOTE, fn (Company $company, string $room) => discountOptionsQuote($company, $room, discountOptionsPayer('net')));
+    $tradesman = Proposals::tradesman($company);
+
+    $payload = CompanyContext::run($company->id, fn () => app(WaitingProposals::class)->of($tradesman, 'Europe/Prague'))['open_proposals'][0]['payload'];
+    $numbers = [];
+    array_walk_recursive($payload, function (mixed $value) use (&$numbers): void {
+        $numbers = is_int($value) || is_float($value) ? [...$numbers, $value] : $numbers;
+    });
+
+    expect($numbers)->toBe([])
+        ->and($payload)->toEqual([
+            ...array_diff_key(Turns::handoffs($company)[0]['payload'], ['requested_discount_bp' => true]),
+            'requested_discount' => $requested,
+            'discount_options' => ['Po slevě 10 %: 8 631 Kč s DPH', 'Po slevě 5 %: 9 110,50 Kč s DPH', 'Bez slevy: 9 590 Kč s DPH'],
+        ])
+        ->and($payload['quote_id'])->toBeString()
+        ->and($payload['quote_revision_id'])->toBeString();
+})->with(['chce 10 %' => [1000, '10 %'], 'částku neřekl' => [null, null]]);
 
 it('volby jsou sleva, kterou zákazník chce, polovina z ní a bez slevy; neřekl-li částku, 10 % a 5 %', function (?int $discount, array $options) {
     [, , $card] = discountOptionsListed($this, $discount, DISCOUNT_OPTIONS_SETUP_QUOTE);

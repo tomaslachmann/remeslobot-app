@@ -10,6 +10,7 @@ use App\Domain\Proposals\Commands\DiscountQuote\DiscountQuoteCommand;
 use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ExplainsChoice;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\AnsweredBySentenceWhen;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
@@ -43,7 +44,7 @@ use App\Support\Registry\Named;
  *
  * Tah je v `proposals.turn_id`.
  */
-final readonly class HandoffContent extends QuestionContentModule implements AnsweredBySentenceWhen, AnswerWakesThinking, ExplainsChoice
+final readonly class HandoffContent extends QuestionContentModule implements AnsweredBySentenceWhen, AnswerWakesThinking, ExplainsChoice, PayloadForModel
 {
     public const string NAME = 'handoff';
 
@@ -205,6 +206,24 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
 
         return array_map(fn (array $option): string => ($option['discount_bp'] === 0 ? 'Bez slevy' : 'Po slevě '.SpokenPercent::of($option['discount_bp']))
             .': '.SpokenAmount::of($option['payable'], $option['currency']).($option['tax_note'] === '' ? '' : ' '.$option['tax_note']), $options);
+    }
+
+    /**
+     * Volby slevy jako texty možností ({@see self::discountLabels()}), sleva, kterou zákazník chce, v procentech
+     * (`requested_discount`, `null` = neřekl kolik) a zbytek faktury v korunách ({@see PaymentChoices::forModel()}).
+     */
+    public function payloadForModel(array $payload): array
+    {
+        $shown = PaymentChoices::forModel(array_diff_key($payload, ['requested_discount_bp' => true]));
+        if (array_key_exists('requested_discount_bp', $payload)) {
+            $discount = $payload['requested_discount_bp'];
+            $shown['requested_discount'] = is_int($discount) ? SpokenPercent::of($discount) : null;
+        }
+        if (array_key_exists(self::DISCOUNT_OPTIONS, $payload)) {
+            $shown[self::DISCOUNT_OPTIONS] = $this->discountLabels($payload);
+        }
+
+        return $shown;
     }
 
     /**

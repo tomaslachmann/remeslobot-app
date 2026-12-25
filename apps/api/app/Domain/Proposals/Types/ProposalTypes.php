@@ -103,6 +103,19 @@ final class ProposalTypes extends NamedRegistry
     }
 
     /**
+     * Obsah karty `$proposal` pro model ({@see PayloadForModel}); druh, který tu schopnost nemá, a druh, který registr
+     * nezná, ho dá, jak je uložený.
+     *
+     * @return array<string, mixed>
+     */
+    public function payloadForModelOf(Proposal $proposal): array
+    {
+        $type = $this->find($proposal->type);
+
+        return $type instanceof PayloadForModel ? $type->payloadForModel($proposal->payload) : $proposal->payload;
+    }
+
+    /**
      * Druhy, jejichž návrhy mohou jen informovat ({@see InformsOnly}).
      *
      * @return list<InformsOnly>

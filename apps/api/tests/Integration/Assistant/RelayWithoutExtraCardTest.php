@@ -33,6 +33,7 @@ use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
+use Tests\Support\Users\NamedMembers;
 
 /*
  * Odpověď řemeslníka dojde zákazníkovi bez karty navíc (#830, tabulka testů v ticketu; zakladatel
@@ -207,6 +208,18 @@ it('5: sleva se správným tvrzením jde na kartu ke schválení', function () {
         ->and(relayWords(ReplyTurns::checkCalls($model)[0])[RelayedDiscountClaim::CLAIMED])->toBeTrue()
         ->and(json_decode(FollowUpTurns::cards($company)[0]->payload, true)['command']['input']['reply']['text'])->toBe('Slevu dostanete.')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
+
+it('5: že Bára tvrzení o slevě přiložila, stojí jen u jeho slov, ne u jiného podkladu kontroly', function () {
+    $company = Companies::create('Hájek podlahy');
+    relayAnswered(Appointments::scene($company, workerId: NamedMembers::add($company, 'Jan Hájek', 'male', NamedMembers::HAJEK)->id), FollowUpTurns::DISCOUNT);
+
+    $model = FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Slevu dostanete.', [RELAY_DISCOUNT]), ReplyTurns::checkPasses()]);
+    $marked = array_filter(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], fn (array $fact): bool => array_key_exists(RelayedDiscountClaim::CLAIMED, $fact['content']));
+    $kinds = array_column(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'], 'kind');
+
+    expect($kinds)->toContain(ClaimCheck::TRADESMAN_WORDS, ClaimCheck::SPEAKS_FOR)
+        ->and(array_column($marked, 'kind'))->toBe([ClaimCheck::TRADESMAN_WORDS]);
 });
 
 it('5: sleva vedle domluveného termínu jde na kartu: známý údaj slevu nepřebije (#1990)', function () {

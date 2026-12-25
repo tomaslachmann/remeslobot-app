@@ -80,7 +80,11 @@ znamená otázku, která žádnou čekající kartu nejmenuje. „Ano.“ pak ne
 Když se Bára ptá na kartu A a zároveň založila B, větou lze vyřídit jen A. Na B se může doptat s jejím id.
 
 Když pole chybí, platí dosavadní pravidla pro karty předložené tahem. Otázku psanou pouze textem
-posuzuje model (ADR 0041). Pravidla pro karty příchozí po odpovědi i vyřízení ťuknutím zůstávají stejná.
+posuzuje model (ADR 0041). Vyřízení ťuknutím zůstává stejné.
+
+Totéž platí pro kartu, která přišla až po odpovědi s otázkou položenou nástrojem: „Ano.“ ji nevyřídí, ať se Bára
+ptala na čekající kartu, nebo na něco jiného. Dřív to platilo jen pro otázku, která žádnou kartu nejmenovala, a po
+otázce na věc, na kterou se větou neodpovídá (předání), mohla věta schválit novou kartu.
 
 ## Důsledky
 

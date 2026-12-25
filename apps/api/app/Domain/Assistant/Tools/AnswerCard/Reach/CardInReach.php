@@ -28,17 +28,17 @@ use Illuminate\Database\Eloquent\Builder;
  *    jasné, na co odpovídáte“). Před ním stojí dvě skupiny čekajících karet: ty, které mu **předložil poslední tah Báry**
  *    (tah, který napsal její poslední odpověď v jeho rozhovoru, {@see PresentedCards}), a ty, které **přišly až po té
  *    odpovědi**. Karta je na řadě, když patří do jedné z nich a druhá je prázdná; karta, která přišla po odpovědi, navíc
- *    jen když se ho Bára v té odpovědi nástrojem neptala na něco, co kartou není ({@see QuestionCards}). Starší karta na
+ *    jen když se ho Bára v té odpovědi nástrojem na nic neptala ({@see QuestionCards}). Starší karta na
  *    řadě není ({@see self::notAsked()}); když něco čeká v obou skupinách, není jasné, na co odpovídá
- *    ({@see self::NOT_ALONE}); po otázce, která kartou není, taky ne ({@see self::AFTER_QUESTION}).
+ *    ({@see self::NOT_ALONE}); po otázce nástrojem taky ne ({@see self::AFTER_QUESTION}).
  *
  * Otázka položená jen textem stav nemá: na tu kód nevidí (ADR 0041) a kartu neblokuje ani neotevírá.
  * Kartu, která na řadě není, vyřídí věta o jednu otázku později; ťuknutím jde vyřídit vždy.
  */
 final readonly class CardInReach
 {
-    /** Starší karta, kterou poslední tah Báry nepředložil: fakt. TODO(#746): texty pro model bez evalu. */
-    public const string NOT_ASKED = 'Nic se nezapsalo: tahle věc na něj čeká déle a tvoje poslední odpověď mu ji nepředložila, takže jeho slova k ní nejde s jistotou přiřadit.';
+    /** Karta, kterou poslední odpověď Báry nepředložila (starší, nebo z téhož tahu, na kterou se jeho otázka neptala): fakt. TODO(#746): texty pro model bez evalu. */
+    public const string NOT_ASKED = 'Nic se nezapsalo: tvoje poslední odpověď mu tuhle věc nepředložila, takže jeho slova k ní nejde s jistotou přiřadit.';
 
     /** Fakt k {@see self::NOT_ASKED}, když poslední tah Báry nepředložil žádnou čekající kartu (živé přehrání #2336: po odmítnutí Bára nikdy nezařídila, na co se ptala). */
     public const string NOTHING_PRESENTED = 'Tvoje poslední odpověď mu nepředložila žádnou čekající věc. Jestli ses ho v ní na něco ptala a jeho slova na to odpovídají, zařiď napřed to.';
@@ -49,12 +49,12 @@ final readonly class CardInReach
     /** Čeká něco z toho, co mu Bára předložila, i něco, co přišlo po její odpovědi. */
     public const string NOT_ALONE = 'Nic se nezapsalo: čeká na něj věc, kterou jsi mu naposledy předložila, a po tvé odpovědi mu přibylo něco dalšího, takže není jasné, ke které věci jeho slova patří. Zeptej se ho přes '.AskForDecisionTool::NAME.', kterou myslí, s id všech, mezi kterými vybírá, v proposal_ids a řekni mu jen, o co v nich jde; jeho odpověď pak zapíšeš napoprvé.';
 
-    /** Karta přišla po odpovědi, ve které se ho Bára nástrojem ptala na něco, co kartou není (zakladatel 24. 12. 2026: „Ano, napřed se zeptat“). */
+    /** Karta přišla po odpovědi, ve které se ho Bára nástrojem na něco ptala (zakladatel 24. 12. 2026: „Ano, napřed se zeptat“). */
     public const string AFTER_QUESTION = 'Nic se nezapsalo: tahle věc mu přišla až po tvé poslední odpovědi a v té ses ho ptala na něco jiného, takže není jasné, jestli jeho slova patří k tvé otázce, nebo k téhle věci. Jestli odpovídá na tvou otázku, zařiď to. Jinak se ho zeptej přes '.AskForDecisionTool::NAME.', co z toho myslí, s id téhle věci v proposal_ids a řekni mu jen, o co v ní jde; jeho odpověď pak zapíšeš napoprvé.';
 
     public function __construct(private AnsweredQuestion $asked, private PresentedCards $presented, private ProposalSubjects $subjects, private ProposalTypes $types) {}
 
-    /** Odmítnutí starší karty: fakt, co poslední odpověď předložila (`$nothingPresented`: žádnou čekající kartu), a další krok. */
+    /** Odmítnutí nepředložené karty: fakt, co poslední odpověď předložila (`$nothingPresented`: žádnou čekající kartu), a další krok. */
     public static function notAsked(bool $nothingPresented): string
     {
         return implode(' ', [self::NOT_ASKED, ...($nothingPresented ? [self::NOTHING_PRESENTED] : []), self::ASK_ABOUT_IT]);
@@ -104,8 +104,8 @@ final readonly class CardInReach
             $isPresented($card) => array_filter($beside, fn (Proposal $other): bool => ! $isPresented($other) && $cameAfter($other)) === [] ? null : self::NOT_ALONE,
             ! $cameAfter($card) => self::notAsked(! $presentedWaits),
             $presentedWaits => self::NOT_ALONE,
-            // Otázka nástrojem, která o žádné kartě není: jeho slova můžou patřit k ní.
-            QuestionCards::stored($reply->body) === [] => self::AFTER_QUESTION,
+            // Otázka nástrojem ukazuje jen na své karty a tahle mezi nimi není: jeho slova můžou patřit k té otázce.
+            QuestionCards::stored($reply->body) !== null => self::AFTER_QUESTION,
             default => null,
         };
     }

@@ -11,12 +11,12 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Actions\HoldAppointment;
 use App\Domain\Assistant\Tools\ProposeRule\ProposeRuleTool;
+use App\Domain\Assistant\Tools\WriteCustomer\InitiatedText;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
 use App\Domain\Documents\Actions\IssueDocument;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\People\Actions\SetReplyMode;
-use App\Domain\People\Person;
 use App\Domain\People\ReplyMode;
 use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\Proposals\Commands\AgreeRule\AgreeRuleCommand;
@@ -98,10 +98,11 @@ it('parametry: úroveň a volitelná oblast, uložená jako téma; věta je slo�
         ->and($kind->sentence($stored))->toBe($sentence);
 })->with([
     'termíny: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'appointments'], ['level' => 'do_and_tell', 'topic' => 'appointments'], 'Ve věcech o termínech jednej sama a dej vědět.'],
-    'uložený tvar' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'ask', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a zprávách o penězích vlastními slovy se nejdřív zeptej.'],
+    'uložený tvar' => [['level' => 'ask', 'topic' => 'money'], ['level' => 'ask', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.'],
     // Povolení zprávy o penězích nepouští, věta je proto neslibuje (#1617).
-    'peníze: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'money'], ['level' => 'do_and_tell', 'topic' => 'money'], 'Ve věcech o vystavení faktur a jejich odeslání zákazníkovi jednej sama a dej vědět.'],
-    'peníze: sama' => [['level' => 'alone', 'area' => 'money'], ['level' => 'alone', 'topic' => 'money'], 'Ve věcech o vystavení faktur a jejich odeslání zákazníkovi jednej sama.'],
+    'peníze: udělá a dá vědět' => [['level' => 'do_and_tell', 'area' => 'money'], ['level' => 'do_and_tell', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.'],
+    'peníze: sama' => [['level' => 'alone', 'area' => 'money'], ['level' => 'alone', 'topic' => 'money'], 'Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama.'],
+    'připomínání nabídek: zeptej se' => [['level' => 'ask', 'area' => 'quote_follow_ups'], ['level' => 'ask', 'topic' => 'quote_follow_ups'], 'Ve věcech o připomínání odeslaných nabídek zákazníkům se nejdřív zeptej.'],
     'všechny oblasti sama' => [['level' => 'alone'], ['level' => 'alone'], 'Ve všem jednej sama.'],
 ]);
 
@@ -216,12 +217,12 @@ it('akce s podpisem, který povolení nahradit nesmí, povolení nedostane ani z
         ->and(app(AreaPermissions::class)->granted(Actor::assistant($this->scene->company->id), HoldAppointment::class, $this->scene->customerId))->toBeTrue();
 });
 
-it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
+it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úroveň a jestli dnes něco povolí; nejkonkrétnější vyhrává', function () {
     autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
     autonomyAgreed($this->scene, 'alone', 'money');
     autonomyAgreed($this->scene, 'do_and_tell', 'invoice_facts');
     autonomyAgreed($this->scene, 'ask', scope: 'person', scopeId: $this->scene->customerId);
-    $overview = fn (RuleTarget $target) => CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overview($target));
+    $allowed = fn (RuleTarget $target) => CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->forModel($target)['autonomy']);
 
     $withVersions = CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(new RuleTarget));
 
@@ -230,7 +231,7 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
         ->and($withVersions[1]['version_id'])->not->toBeNull()
         ->and($withVersions[2]['version_id'])->not->toBeNull()
         ->and($withVersions[3]['version_id'])->toBeNull()
-        ->and($overview(new RuleTarget))->toBe([
+        ->and(AutonomyRules::withoutVersions($withVersions))->toBe([
             ['area' => 'appointments', 'level' => 'do_and_tell', 'allows' => true],
             // Oblast peněz deklaruje vystavení faktury (#1617).
             ['area' => 'money', 'level' => 'alone', 'allows' => true],
@@ -238,15 +239,45 @@ it('přehled pro složku a Šuplík: všechny oblasti, bez dohody „zeptá se�
             ['area' => 'invoice_facts', 'level' => 'do_and_tell', 'allows' => true],
             ['area' => 'messages', 'level' => 'ask', 'allows' => false],
             ['area' => 'accountant_pack', 'level' => 'ask', 'allows' => false],
+            // Připomínání nabídek patří do peněz a vlastní dohodu tu nemá (#56).
+            ['area' => 'quote_follow_ups', 'level' => 'alone', 'allows' => true],
             ['area' => 'papers', 'level' => 'ask', 'allows' => false],
-        ])->and($overview(Rules::customer($this->scene->customerId)))->toBe(array_map(fn (string $area): array => [
-            'area' => $area,
-            'level' => 'ask',
-            'allows' => false,
-            // Úroveň z dohody jen pro zákazníka nese, pro koho platí (#1618); dohody firmy ne.
-            'only_for' => CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findOrFail($this->scene->customerId)->shownName()),
-        ], ['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'papers']));
+        ])
+        // Model dostane jen, co smí sama; „zeptej se“ (ani jen u zákazníka) v tom není (#56).
+        ->and($allowed(new RuleTarget))->toBe([
+            ['area' => 'appointments', 'level' => 'do_and_tell'],
+            ['area' => 'money', 'level' => 'alone'],
+            ['area' => 'invoice_facts', 'level' => 'do_and_tell'],
+            ['area' => 'quote_follow_ups', 'level' => 'alone'],
+        ])
+        ->and($allowed(Rules::customer($this->scene->customerId)))->toBe([]);
 });
+
+// #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.
+it('vlastní text o připomenutí nabídky: přísnější z dohody o zprávách a z té, která o připomínání nabídek nebo o penězích zazněla naposled', function (array $levels, string $expected) {
+    foreach ($levels as $area => $level) {
+        $this->travel(1)->minutes();
+        autonomyAgreed($this->scene, $level, $area);
+    }
+
+    expect(app(AutonomyRules::class)->agreedLevel(Actor::assistant($this->scene->company->id), InitiatedText::class, $this->scene->customerId, 'quote_follow_ups'))->toBe($expected);
+})->with([
+    'peníze „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'money' => 'ask'], 'ask'],
+    'peníze „zeptej se“, potom nabídky „sama“' => [['messages' => 'alone', 'money' => 'ask', 'quote_follow_ups' => 'alone'], 'alone'],
+    'nabídky „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'ask'], 'ask'],
+    'nabídky „dej vědět“' => [['messages' => 'alone', 'quote_follow_ups' => 'do_and_tell'], 'do_and_tell'],
+    'jiná oblast „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'appointments' => 'ask'], 'alone'],
+]);
+
+it('„zeptej se“ něco mění, i když Bára jedná sama jen v užší nebo širší oblasti; v cizí ne', function (string $asks, string $alone, bool $changes) {
+    $reason = app(AutonomyKind::class)->unchanged(['level' => 'ask', 'topic' => $asks], 30, [['params' => ['level' => 'do_and_tell', 'topic' => $alone], 'specificity' => 10]]);
+
+    expect($reason === null)->toBe($changes);
+})->with([
+    'peníze, sama v nabídkách' => ['money', 'quote_follow_ups', true],
+    'nabídky, sama v penězích' => ['quote_follow_ups', 'money', true],
+    'termíny, sama v nabídkách' => ['appointments', 'quote_follow_ups', false],
+]);
 
 // Zakladatel 25. 11. 2026 (#1613): ceník a mazání „Vždy kartou s Face ID“, i po povolení peněz.
 // Zakladatel 8. 12. 2026: ruční platba „Vždy kartou (Doporučeno)“, i po dohodě o penězích nebo „ve všem jednej sama“.
@@ -268,5 +299,5 @@ it('přehled u zákazníka „mluvím jen já“ je prázdný jako brána (revie
     autonomyAgreed($this->scene, 'do_and_tell', 'appointments');
     Appointments::ok(CompanyActions::run($this->scene->company, new SetReplyMode($this->scene->customerId, ReplyMode::Silent)));
 
-    expect(CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overview(Rules::customer($this->scene->customerId))))->toBe([]);
+    expect(CompanyContext::run($this->scene->company->id, fn () => app(AutonomyRules::class)->overviewWithVersions(Rules::customer($this->scene->customerId))))->toBe([]);
 });

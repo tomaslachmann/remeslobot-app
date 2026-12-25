@@ -19,6 +19,8 @@ use App\Domain\Assistant\Modes\Watcher\Decisions\TurnConclusion;
 use App\Domain\Assistant\Modes\Watcher\Opening\WatcherOpening;
 use App\Domain\Assistant\Starts\Cue\CueStart;
 use App\Domain\Assistant\Subjects\TurnInputs;
+use App\Domain\Assistant\Subjects\TurnSubjects;
+use App\Domain\Assistant\Subjects\WakesOtherSubjects;
 use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\StaySilent\StaySilentTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -38,6 +40,10 @@ use Closure;
  * Bez rozhodnutí i na pojistce kol jádra (`TurnRounds`, #1274) dostane jedno vynucené volání se schématem `stay_silent`
  * ({@see answerTool()}); když ani to nevyjde, tah skončí zálohou, nikomu nic nepředá a zapíše mlčení `no_decision`
  * ({@see TurnConclusion::afterFallback()}).
+ *
+ * Úkon, který skončí čekajícím krokem (kartou ke schválení), zamyšlení ukončí stejně jako úkon provedený
+ * ({@see endsWithWaitingStep()}, #56): model už k téže věci nic dalšího nezavolá, ať úkon držela dohoda, nebo potvrzení
+ * v aplikaci. Úroveň dohody tak nemění, co se v zamyšlení stane potom.
  *
  * Zákazníkovi píše Hlídač šablonou z kódu (`send_customer_template`, #227), nebo vlastním textem po kontrole tvrzení,
  * když nic nového neslibuje (`write_customer`, #1281), dohromady nejvýš jednou za tah; pošle ji {@see WatcherDelivery}
@@ -233,17 +239,34 @@ final readonly class WatcherMode implements ActsOnTradesmanAnswer, ThinkingMode
 
     /**
      * Zákazníkovi jde jen šablona nebo text po kontrole z výsledku volání ({@see WatcherDelivery}). Větu, kterou volání nechává řemeslníkovi,
-     * zapíše do jeho Rozhovoru ({@see TradesmanNote}) a modelu k výsledku po pravdě doplní, jestli tam je. Ostatní
-     * výsledky beze změny.
+     * zapíše do jeho Rozhovoru ({@see TradesmanNote}) a modelu k výsledku po pravdě doplní, jestli tam je. Založený čekající
+     * krok zamyšlení ukončí ({@see endsWithWaitingStep()}). Ostatní výsledky beze změny.
      */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
         $outcome = app(WatcherDelivery::class)->handOver($this->actor($turn), $turn, $callKey, $outcome);
+        if ($this->endsWithWaitingStep($turn, $outcome)) {
+            $outcome = $outcome->endingTurn();
+        }
         if ($outcome->handover->conversationNote === null || $outcome->isError) {
             return $outcome;
         }
 
         return $outcome->saying("{$outcome->text} {$this->note->leave($turn, $callKey, $outcome->handover->conversationNote)}");
+    }
+
+    /**
+     * Založilo tohle volání čekající krok a je zamyšlení u jedné věci (člověk, zakázka)? Pak je věc u řemeslníka a zamyšlení
+     * končí; rozhodnutí `acted` s kartou zapíše {@see finish()}. Porada ({@see WakesOtherSubjects}) jde přes víc věcí a pokračuje další.
+     * Výsledek o kartě, která čekala už dřív, tah nekončí: nic neudělal, Hlídač se rozhodne sám. Otázka řemeslníkovi čekající
+     * krok nemá: po ní smí zákazníkovi napsat, že se zeptal.
+     */
+    private function endsWithWaitingStep(AssistantTurn $turn, ToolOutcome $outcome): bool
+    {
+        $waiting = $outcome->cards->waitingId;
+
+        return $waiting !== null && $waiting === $outcome->proposalId
+            && ! app(TurnSubjects::class)->get($turn->subjectType) instanceof WakesOtherSubjects;
     }
 
     /** Konec tahu: právě jedno rozhodnutí ({@see TurnConclusion::conclude()}). Nikomu nic nepředá. */

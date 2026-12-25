@@ -55,6 +55,21 @@ final readonly class AnswerRelay
     /** Stav předání: zákazník od odpovědi nic nedostal a nic z ní na řemeslníka nečeká. */
     public const string NOTHING = 'nothing';
 
+    /** Zpráva s odpovědí se teprve připravuje ({@see self::running()}); jen ve {@see self::factsFor()}. */
+    public const string PREPARING = 'preparing';
+
+    /**
+     * Stav předání slovy pro model: fakt, ne pokyn. Má ho Hlídač u odpovědi ve složce (#1819, zakladatel 24. 12. 2026: „Ano,
+     * ať to vidí (Doporučeno)“) i tah řemeslníka u karty v historii ({@see self::factsFor()}). TODO(#746): bez evalu.
+     */
+    public const array FACTS = [
+        self::PREPARING => 'Zpráva s touhle odpovědí se teprve připravuje, zákazník ji ještě nedostal.',
+        self::WAITS => 'Zpráva s touhle odpovědí čeká na souhlas řemeslníka, zákazník ji ještě nedostal.',
+        self::SENT => 'Zpráva s touhle odpovědí zákazníkovi už odešla nebo odchází.',
+        self::UNLINKED => 'Po téhle odpovědi zákazníkovi nějaká zpráva odešla; jestli v ní ta odpověď byla, z tohohle nevíš.',
+        self::NOTHING => 'Po téhle odpovědi zákazník žádnou zprávu nedostal a žádná s ní nečeká na souhlas řemeslníka.',
+    ];
+
     public function __construct(
         private CustomerFollowUp $followUp,
         private TurnFollowUps $turns,
@@ -151,6 +166,33 @@ final readonly class AnswerRelay
         }
 
         return $answer->answered_at !== null && $this->outbox->sentSince($room, $answer->answered_at) ? self::UNLINKED : self::NOTHING;
+    }
+
+    /**
+     * Jak je na tom předání zákazníkovi u těch z karet `$cards`, na které řemeslník odpověděl a jejichž odpověď se zákazníkovi
+     * předává: ťuknutím ({@see RelayedAnswers::toCustomer()}), nebo slovy v rozhovoru (`AnswerRelayRequested`). Ostatní karty
+     * chybí. Z dat, ne z toho, co Bára dřív řekla: živě řemeslníkovi tvrdila, že slevu předala, když zpráva čekala na něj.
+     *
+     * @param  list<Proposal>  $cards
+     * @return array<string, string> fakt pro model ({@see self::FACTS}) podle ID karty
+     */
+    public function factsFor(string $companyId, array $cards, AssistantMode $mode): array
+    {
+        $asked = array_values(array_filter($cards, fn (Proposal $card): bool => $card->answerWords() !== null && ! $card->erased() && $this->answers->fromCustomerTurn($card)));
+        $promised = $this->events->latestOf(AnswerRelayRequested::class, array_map(fn (Proposal $card): string => $card->id, $asked));
+        $since = CarbonImmutable::now()->subMinutes(self::MINUTES);
+        $facts = [];
+        foreach ($asked as $card) {
+            if (! isset($promised[$card->id]) && ! $this->answers->toCustomer($card)) {
+                continue;
+            }
+            $state = $this->state($card);
+            $preparing = $state !== self::WAITS && $state !== self::SENT && $card->answered_at?->greaterThanOrEqualTo($since) === true
+                && $this->relayedByTurn($companyId, [$card], $mode) !== [];
+            $facts[$card->id] = self::FACTS[$preparing ? self::PREPARING : $state];
+        }
+
+        return $facts;
     }
 
     /** Poslal navazující tah `$turn` odpověď zákazníkovi rovnou? Šablona odpověď nenese. */

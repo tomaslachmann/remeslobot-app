@@ -11,6 +11,7 @@ use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\CustomerReply\ReplyRoute;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
 
 /**
@@ -31,10 +32,13 @@ final readonly class TemplateReply implements ReplyContent
      * Vstup zákazníka zpráva nemá (nikomu neodpovídá, zahajuje).
      *
      * @param  array<string, string>  $ids
+     * @param  MessageLinkRef|null  $link  odkaz šablony s odkazem (#56): text nese jen zástupné místo, odešle ho {@see ApprovedReply}
      */
-    public static function command(string $text, string $template, array $ids): CommandCall
+    public static function command(string $text, string $template, array $ids, ?MessageLinkRef $link = null): CommandCall
     {
-        return CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => $text, 'template' => $template, 'ids' => $ids], null, self::NAME);
+        $reply = ['text' => $text, 'template' => $template, 'ids' => $ids, ...($link === null ? [] : ['link' => ['kind' => $link->kind, 'ref' => $link->ref]])];
+
+        return CustomerReplyCommand::call(InitiatedBy::Tradesman, $reply, null, self::NAME);
     }
 
     public function name(): string
@@ -44,9 +48,15 @@ final readonly class TemplateReply implements ReplyContent
 
     public function validate(array $reply, ?string $replyTo): void
     {
-        PayloadFields::only($reply, ['text', 'template', 'ids'], [], 'invalid_payload');
+        PayloadFields::only($reply, ['text', 'template', 'ids'], ['link'], 'invalid_payload');
         PayloadFields::text($reply, 'text', 'invalid_payload');
         PayloadFields::text($reply, 'template', 'invalid_payload');
+        if (array_key_exists('link', $reply)) {
+            $link = PayloadFields::object($reply, 'link', 'invalid_payload');
+            PayloadFields::only($link, ['kind', 'ref'], [], 'invalid_payload');
+            PayloadFields::text($link, 'kind', 'invalid_payload');
+            PayloadFields::text($link, 'ref', 'invalid_payload');
+        }
         foreach (PayloadFields::object($reply, 'ids', 'invalid_payload') as $kind => $id) {
             if (! is_string($id)) {
                 throw new Rejection('invalid_payload', "Tvrzení {$kind} šablony nemá ID záznamu.");

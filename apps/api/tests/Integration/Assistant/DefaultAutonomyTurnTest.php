@@ -72,7 +72,7 @@ use Tests\Support\Rules;
  * | faktura (asistent) | odmítnuto, jako dnes |
  * | ruční platba (parťák za uživatele) | karta, jako dnes: platba je bez oblasti (#1613) |
  * | každý typ akce | povolení dostane jen typ z oblasti termínů (#1613) |
- * | každá šablona zprávy | oblast, téma i verdikt brány jako před výslovným zařazením šablon (#1613 část B) |
+ * | každá šablona zprávy | oblast, téma i verdikt brány jako před výslovným zařazením šablon (#1613 část B); připomenutí nabídky podle výchozí dohody (#56) |
  */
 
 uses(CleanDatabase::class);
@@ -257,7 +257,7 @@ function templateAreasBeforeExplicit(): array
         'invoice_next_reminder' => ['messages', 'money', 'propose', ['execute', 'propose']],
         'quote_sent' => [null, 'money', null, ['execute']],
         'quote_accept_link' => [null, 'money', null, ['execute']],
-        'quote_follow_up' => [null, 'money', null, ['execute']],
+        'quote_follow_up' => ['quote_follow_ups', 'quote_follow_ups', 'execute_and_notify', ['execute', 'execute_and_notify']],
         'accountant_pack_sent' => [null, 'accountant_pack', null, ['execute']],
         'handover_protocol_sent' => [null, 'messages', null, ['execute']],
         'handoff' => ['messages', 'messages', 'propose', ['execute']],

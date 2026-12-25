@@ -16,7 +16,6 @@ use App\Domain\Proposals\Types\RelayedAnswerType;
 use App\Support\Time\IsoTimeRange;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 
 /**
  * Postřeh „otázka od zákazníka předaná řemeslníkovi a jeho odpověď“ (#1216, smyčka učení #1207 zdroj 2): karta, jejíž
@@ -26,13 +25,10 @@ use Illuminate\Support\Collection;
  * odpověděl vlastními slovy, se předává, a tak tu je (s tlačítkem „navrhnout“ nese `answer` jen hodnotu volby). Řádek nese znění otázky pro člověka ({@see RelayedAnswerType::plainQuestion()}), jeho
  * odpověď a zprávu zákazníka, kvůli které otázka vznikla ({@see CustomerFollowUp::customerMessage()}), v obalu se
  * zdrojem ({@see HistoryEnvelope}); všechno zkrácené jako zprávy složky. Kód text nečte, jen vybírá pole. K tomu fakt,
- * jak je na tom předání té odpovědi zákazníkovi ({@see self::RELAY}): čeká na souhlas řemeslníka, odešla, odešlo něco bez vazby na ni, nebo nic.
+ * jak je na tom předání té odpovědi zákazníkovi ({@see AnswerRelay::FACTS}): čeká na souhlas řemeslníka, odešla, odešlo něco bez vazby na ni, nebo nic.
  *
- * Dotazy: výběr volá {@see RelayedAnswers::toCustomer()} na každou zodpovězenou kartu z tahu (jeden dotaz na původ
- * tahu na kartu), dokud nenajde `$limit` předaných; ve složce firmy je to dotaz na každou zodpovězenou otázku firmy za
- * {@see Dossier::DAYS} dní. Každý řádek pak přidá pár dotazů na zprávu zákazníka a na
- * předání té odpovědi (jen její karty a zprávy, {@see AnswerRelay::state()}).
- * TODO(#265): původ tahů číst dávkově pro celou dávku karet, ne kartu po kartě (porada čte zodpovězené otázky celé firmy).
+ * Původ tahů čte {@see RelayedAnswers::forCustomer()} jednou za dávku karet. Jen pro vybrané řádky se pak
+ * dohledá zpráva zákazníka a stav předání odpovědi ({@see AnswerRelay::state()}).
  *
  * TODO(#1047): otázka z hovoru (režim `phone`) tu není, pravidlo navazujícího tahu bere jen tah se zákazníkem.
  *
@@ -41,19 +37,6 @@ use Illuminate\Support\Collection;
 final readonly class AnsweredCustomerQuestions implements ObservationSource
 {
     public const string NAME = 'answered_customer_questions';
-
-    /**
-     * Pole `relay` řádku: jak je na tom předání té odpovědi zákazníkovi ({@see AnswerRelay::state()}), slovy pro model.
-     * Fakt, ne pokyn (#1819, zakladatel 24. 12. 2026: „Ano, ať to vidí (Doporučeno)“): v živém přehrání PR #2361 se Hlídač
-     * na slevu, kterou řemeslník už dal a jejíž nabídka čekala na jeho souhlas, zeptal znovu, protože to ve složce neviděl.
-     * TODO(#746): texty pro model bez evalu.
-     */
-    public const array RELAY = [
-        AnswerRelay::WAITS => 'Zpráva s touhle odpovědí čeká na souhlas řemeslníka, zákazník ji ještě nedostal.',
-        AnswerRelay::SENT => 'Zpráva s touhle odpovědí zákazníkovi už odešla nebo odchází.',
-        AnswerRelay::UNLINKED => 'Po téhle odpovědi zákazníkovi nějaká zpráva odešla; jestli v ní ta odpověď byla, z tohohle nevíš.',
-        AnswerRelay::NOTHING => 'Po téhle odpovědi zákazník žádnou zprávu nedostal a žádná s ní nečeká na souhlas řemeslníka.',
-    ];
 
     public function __construct(private SettledCards $cards, private CustomerFollowUp $followUp, private ProposalTypes $types, private RelayedAnswers $relayed, private AnswerRelay $relay) {}
 
@@ -68,7 +51,7 @@ final readonly class AnsweredCustomerQuestions implements ObservationSource
         if ($answered === null) {
             return [];
         }
-        $shown = $this->cards->decided($answered, $limit, fn (Collection $batch) => $batch->filter(fn (Proposal $card) => $this->relayed->toCustomer($card)));
+        $shown = $this->cards->decided($answered, $limit, $this->relayed->forCustomer(...));
 
         return array_values($shown->reverse()->map(fn (Proposal $card): array => $this->row($card, $since, $timezone))->all());
     }
@@ -87,7 +70,7 @@ final readonly class AnsweredCustomerQuestions implements ObservationSource
                 ...Dossier::shortened('question', $type instanceof RelayedAnswerType ? $type->plainQuestion($card) : null),
                 ...Dossier::shortened('answer', $card->answerWords()),
                 'customer_message' => $message === null ? null : [...HistoryEnvelope::of($message, $timezone), ...Dossier::shortened('body', $message->body)],
-                'relay' => self::RELAY[$this->relay->state($card)],
+                'relay' => AnswerRelay::FACTS[$this->relay->state($card)],
             ], fn (mixed $value) => $value !== null),
         ];
 

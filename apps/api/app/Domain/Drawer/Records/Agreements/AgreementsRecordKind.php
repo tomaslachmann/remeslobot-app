@@ -78,7 +78,7 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
     public function filters(): FilterSchema
     {
         return new FilterSchema([
-            FilterSchema::PERSON => FilterSchema::reference('Člověk, pro kterého dohody platí: dohody s rozsahem on sám i dohody celé firmy a rolí a skupin, do kterých patří. Rozsah je u každé dohody v jejím řádku; platí nejkonkrétnější (zakázka, člověk, skupina, role, firma), konkrétnější dohoda o téže oblasti přebíjí obecnější. Oblast, o které žádná dohoda o samostatnosti není, znamená, že se Bára v ní vždy ptá.'),
+            FilterSchema::PERSON => FilterSchema::reference('Člověk, pro kterého dohody platí: dohody s rozsahem on sám i dohody celé firmy a rolí a skupin, do kterých patří. Rozsah je u každé dohody v jejím řádku; platí nejkonkrétnější (zakázka, člověk, skupina, role, firma), konkrétnější dohoda o téže oblasti přebíjí obecnější. V oblasti, o které žádná dohoda o samostatnosti není, schvaluje úkony před provedením řemeslník.'),
             FilterSchema::JOB => FilterSchema::reference('Zakázka, pro kterou dohody platí: dohody zakázky, jejího zákazníka (i rolí a skupin, do kterých patří) a celé firmy. Konkrétnější rozsah přebíjí obecnější.'),
         ]);
     }
@@ -133,14 +133,14 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
     }
 
     /**
-     * Co je s Bárou domluvené u zákazníka `$person` (u zakázky `$jobId` i u ní): `autonomy` je přehled samostatnosti
-     * spočítaný pro něj ({@see AutonomyRules::overview()}, táž funkce jako brána, tah řemeslníka a složka myšlení), v
+     * Co je s Bárou domluvené u zákazníka `$person` (u zakázky `$jobId` i u ní): `autonomy` a `never_initiate` jsou
+     * povolení a zákazy spočítané pro něj ({@see AutonomyRules::forModel()}, totéž co tah řemeslníka a složka myšlení), v
      * `agreements` další dohody jen pro něj (ne celé firmy) jiných druhů než samostatnost (tón, „nikdy nezahajuj“, volné
      * věty; jen když nějaké jsou). Čte to člověk, zakázka i `get_person_contact`: živá zkouška 20. 12. 2026 ukázala, že
      * výčet syrových vět Haiku nespojil s firemním přehledem, hotovou úroveň ano. Bez zákazníka (skryté číslo) platí jen
      * dohody firmy a zakázky.
      *
-     * @return array{autonomy: list<array{area: string, level: string, allows: bool, only_for?: string}>, agreements?: list<array{address: string, sentence: string, applies_to: string}>}
+     * @return array{autonomy: list<array{area: string, level: string, only_for?: string}>, never_initiate?: list<string>, agreements?: list<array{address: string, sentence: string, applies_to: string}>}
      */
     public function aboutCustomer(?Person $person, ?string $jobId = null): array
     {
@@ -150,7 +150,7 @@ final readonly class AgreementsRecordKind implements NothingToExclude, RecordKin
         $others = array_values(array_filter($this->book->covering($target, beyondCompany: true), fn (RuleBookEntry $entry): bool => $entry->rule->kind !== AutonomyKind::NAME));
 
         return [
-            'autonomy' => $this->autonomy->overview($target),
+            ...$this->autonomy->forModel($target),
             ...($others === [] ? [] : ['agreements' => array_map(fn (RuleBookEntry $entry): array => [
                 'address' => (new RecordAddress(self::NAME, (string) $entry->rule->versionId))->toString(),
                 'sentence' => $entry->rule->sentence,

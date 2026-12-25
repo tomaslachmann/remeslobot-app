@@ -1,9 +1,7 @@
 <?php
 
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPriceTool;
-use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\PriceList\Actions\ConfirmPriceListItem;
 use App\Domain\PriceList\Actions\RetirePriceListItem;
@@ -74,8 +72,8 @@ beforeEach(function () {
     };
     $this->vinyl = ($this->confirmed)('Pokládka vinylu', 'square_metre', 35000);
     Turns::drainEvents();
-    // Hlídač se nad podnětem zamyslí a zavolá nástroj; vrátí výsledek nástroje [text, chyba].
-    $this->change = function (array $input): array {
+    // Hlídač se nad podnětem zamyslí a zavolá nástroj; vrátí výsledek nástroje [text, chyba], nebo null, když kartou zamyšlení skončilo (#56).
+    $this->change = function (array $input): ?array {
         $call = ['price_list_item_id' => $this->vinyl, 'unit_price' => 380, ...$input];
         $id = RecordAddress::idOf($call['price_list_item_id']);
         if ($id !== null) {
@@ -84,6 +82,9 @@ beforeEach(function () {
         WatcherThoughts::cue($this->scene);
         $model = WatcherThoughts::think($this->scene, Reply::withToolCall(ChangePriceListItemPriceTool::NAME, $call, id: 'call_price'));
         Turns::drainEvents();
+        if (count($model->prompts()) === 1) {
+            return null;
+        }
         [$text, $error] = ReplyTurns::results($model)[0];
 
         return [explode("\n\nV tomto tahu", $text)[0], $error];
@@ -103,7 +104,8 @@ it('cena z věty: karta s podpisem i s povolenou oblastí, do souhlasu platí st
     $result = ($this->change)($address ? ['price_list_item_id' => 'price_list/'.$this->vinyl] : []);
     [$card] = ($this->cards)();
 
-    expect($result)->toBe([CardInResults::said('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?'), false])
+    expect($result)->toBeNull()
+        ->and($card['payload']['text'])->toBe('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380 Kč za m²?')
         ->and($card['payload']['command']['input'])->toMatchArray(['item_id' => $this->vinyl, 'expected_version' => 2, 'unit_price' => 38000, 'origin' => 'conversation'])
         ->and($card['signed'])->toBeTrue()
         ->and(($this->items)())->toBe($before);
@@ -131,7 +133,8 @@ it('jiná jednotka než m²: karta nese jednotku položky', function () {
 
     $result = ($this->change)(['price_list_item_id' => $id, 'unit_price' => 600]);
 
-    expect($result)->toBe([CardInResults::said('Změnit v ceníku „Montáž“ z 550 Kč na 600 Kč za h?'), false]);
+    expect($result)->toBeNull()
+        ->and(($this->cards)()[0]['payload']['text'])->toBe('Změnit v ceníku „Montáž“ z 550 Kč na 600 Kč za h?');
 });
 
 it('položku, kterou ve firmě nenajde, nezmění: Bára dostane, ať ji najde a u víc se zeptá', function (Closure $given) {
@@ -186,7 +189,8 @@ it('cena s haléři jako číslo, jak zní: karta nese haléře přesně', funct
     $result = ($this->change)(['unit_price' => $said]);
     [$card] = ($this->cards)();
 
-    expect($result)->toBe([CardInResults::said($text), false])
+    expect($result)->toBeNull()
+        ->and($card['payload']['text'])->toBe($text)
         ->and($card['payload']['command']['input']['unit_price'])->toBe($hellers);
 })->with([
     'desetinné číslo' => [380.5, 38050, 'Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 380,50 Kč za m²?'],
@@ -199,7 +203,8 @@ it('jiná cena téže položky: nová karta nahradí čekající', function () {
 
     $result = ($this->change)(['unit_price' => 390]);
 
-    expect($result)->toBe([CardInResults::said('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 390 Kč za m²?', ProposeDecision::PENDING.' '.CommandCards::REPLACED), false])
+    expect($result)->toBeNull()
+        ->and(($this->cards)()[1]['payload']['text'])->toBe('Změnit v ceníku „Pokládka vinylu“ z 350 Kč na 390 Kč za m²?')
         ->and(array_map(fn (array $card) => [$card['payload']['command']['input']['unit_price'], $card['outcome']], ($this->cards)()))
         ->toBe([[38000, SettlementOutcome::Withdrawn->value], [39000, null]])
         ->and(($this->items)()[0][2])->toBe(35000);

@@ -15,6 +15,7 @@ use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
 use App\Support\Time\Timezone;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -201,6 +202,27 @@ it('limit na zdroj: výsledků karet nejvýš 20 nejnovějších, od nejstarší
     $rows = observationsOf($this->scene, CueSubject::COMPANY, $this->scene->company->id)[CardResults::NAME];
 
     expect(array_column($rows, 'ref'))->toBe(observedRefs($cards, range(6, Dossier::PER_PART + 5)));
+});
+
+it('porada vyřadí otázky ze čtyř tahů řemeslníka jedním dotazem na původ tahů', function () {
+    $cards = [];
+    foreach (range(1, 4) as $i) {
+        $turn = Turns::finished($this->scene->company, AssistantMode::Tradesman);
+        $cards[] = observedQuestion($this->scene, $this->room, "Mám poslat ceník {$i}?", $turn);
+    }
+    observedAnswered($this->scene, $cards, ['option' => 'ano']);
+    $focus = CompanyContext::run($this->scene->company->id, fn () => app(DossierSubjects::class)->get(CueSubject::COMPANY)->focus($this->scene->company->id));
+
+    // Bez předaných otázek odpadají samostatná čtení zpráv a stavu předání pro zobrazené řádky.
+    $queries = 0;
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        if (str_contains($query->sql, 'assistant_turns')) {
+            $queries++;
+        }
+    });
+    $rows = CompanyContext::run($this->scene->company->id, fn () => app(AnsweredCustomerQuestions::class)->of($focus, CarbonImmutable::now()->subDays(Dossier::DAYS), $this->scene->company->timezone, 2));
+
+    expect($rows)->toBe([])->and($queries)->toBe(1);
 });
 
 it('limit na zdroj platí i pro předané otázky: nejnovější, od nejstaršího', function () {

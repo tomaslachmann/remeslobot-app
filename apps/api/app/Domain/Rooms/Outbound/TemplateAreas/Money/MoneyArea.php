@@ -26,16 +26,16 @@ final readonly class MoneyArea implements AsksAboutOwnTexts, ConfirmUntilGranted
         return 'o penězích';
     }
 
-    /** Dohoda o samostatnosti pustí jen vystavení faktury ({@see InMoneyArea}): karta řekne přesně, co se povolí (#1617). TODO(#746): text bez evalu. */
+    /** Dohoda o samostatnosti pustí jen vystavení faktury ({@see InMoneyArea}) a připomenutí nabídky (užší oblast, #56): karta řekne přesně, co se povolí (#1617; zakladatel 25. 12. 2026). TODO(#746): text bez evalu. */
     public function autonomyAbout(): string
     {
-        return 'o vystavení faktur a jejich odeslání zákazníkovi';
+        return 'o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek';
     }
 
     /** „Zeptej se“ v penězích platí i pro zprávu o penězích, kterou Bára píše vlastními slovy (zakladatel 22. 12. 2026). TODO(#746): text bez evalu. */
     public function askingAbout(): string
     {
-        return 'o vystavení faktur, jejich odeslání zákazníkovi a zprávách o penězích vlastními slovy';
+        return 'o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy';
     }
 
     /**

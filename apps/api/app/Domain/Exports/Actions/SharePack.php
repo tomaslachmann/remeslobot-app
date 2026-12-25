@@ -12,7 +12,6 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Messages\PackLink;
 use App\Domain\People\PersonCustomer;
-use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\InAccountantPackArea;
 use App\Domain\Rooms\RoomMessage;
 use Carbon\CarbonImmutable;
@@ -71,8 +70,14 @@ final readonly class SharePack implements Action, ConcernsCustomer, ConfirmUntil
     /** Odešel balík už e-mailem, nebo odchází? Zpráva, která nedošla nebo ji řemeslník vrátil, se nepočítá. */
     private static function sent(string $exportId): bool
     {
-        return RoomMessage::query()->where('link_kind', PackLink::NAME)->where('link_ref', $exportId)
-            ->whereNotIn('status', array_map(fn (OutboundStatus $status): string => $status->value, OutboundStatus::dropped()))->exists();
+        return self::messageWith($exportId) !== null;
+    }
+
+    /** Poslední zpráva, kterou balík odešel nebo odchází ({@see self::sent()}); `null`, když ho účetní nedostala. Volá se ve firmě exportu. */
+    public static function messageWith(string $exportId): ?RoomMessage
+    {
+        return RoomMessage::kept()->where('link_kind', PackLink::NAME)->where('link_ref', $exportId)
+            ->orderByDesc('created_at')->orderByDesc('id')->first();
     }
 
     /** @throws Rejection balík už odešel: karta, která by po souhlasu nic neposlala, nemá vzniknout */

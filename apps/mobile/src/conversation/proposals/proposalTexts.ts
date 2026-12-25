@@ -86,6 +86,20 @@ export const proposalTexts = {
     cancelledTime: 'Rušený termín',
   },
   /**
+   * Karta s přesuny víc termínů (#1611, 26a). Věta je z věty karty na serveru (`CollidingMoves::CARD`, schválil zakladatel
+   * 23. 12. 2026) bez výčtu termínů, ten ukáže karta; „Přesunout 2 termíny“ a „navrhnu“ jsou z návrhu 26a, „Teď“
+   * a „Napíšu“ z téhož výčtu.
+   */
+  moves: {
+    sentence: (count: number) =>
+      `${count === 1 ? 'Přesun termínu z času, který je teď zabraný. Domluvený termín platí' : 'Přesun termínů z času, který je teď zabraný. Domluvené termíny platí'}, dokud zákazník nový nepotvrdí. Ke zprávě doplním, dokdy termín potvrdit. Můžu to poslat?`,
+    spoken: (count: string) => `Přesunout ${count}`,
+    count: { zero: '', one: 'termín', few: 'termíny', many: 'termínů' },
+    now: (time: string) => `Teď ${time}`,
+    offered: (time: string) => `navrhnu ${time}`,
+    message: (text: string) => `Napíšu: „${text}“`,
+  },
+  /**
    * Položky dokladu v kartě (#1507, sdílí karta nabídky #1532) a celý náhled po podržení. Zkratky jednotek jsou
    * z `Unit::label()` na serveru; ostatní znění jsou volby agenta, ke kontrole zakladatelem.
    */

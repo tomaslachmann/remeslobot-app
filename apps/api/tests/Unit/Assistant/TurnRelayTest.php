@@ -4,6 +4,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Stream\Done;
 use App\Domain\Ai\Stream\Failed;
 use App\Domain\Ai\Stream\FailureCategory;
+use App\Domain\Ai\Stream\Restarted;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallEnd;
 use App\Domain\Ai\Stream\ToolCallStart;
@@ -83,6 +84,31 @@ it('selhání držený text zahodí a pošle jen error', function () {
     $relay($failed);
 
     expect($stream->events)->toBe([$failed->payload()]);
+});
+
+it('volání, které po přerušení začíná znovu, začne znovu i v relé: z přerušeného pokusu nezbude text ani zadržení (#83)', function () {
+    $stream = recordingRelayStream();
+    $relay = relayFor($stream);
+
+    $relay(new TextDelta('Odhadem 8 000'));
+    $relay(new ToolCallStart('call_1', 1, 'get_total'));
+    $relay(new Restarted);
+    $relay(new TextDelta('Zítra máš volno.'));
+    $relay(new Done(StopReason::EndTurn));
+
+    expect($stream->events)->toBe([['type' => 'text_delta', 'text' => 'Zítra máš volno.'], ['type' => 'done', 'stop_reason' => 'end_turn']]);
+});
+
+it('tah, který sečetl peníze, text nepustí ani po opakovaném volání (#83, #923)', function () {
+    $stream = recordingRelayStream();
+    $relay = relayFor($stream, withheld: true);
+
+    $relay(new TextDelta('Dluží ti'));
+    $relay(new Restarted);
+    $relay(new TextDelta('Dluží ti 8 470 Kč.'));
+    $relay(new Done(StopReason::EndTurn));
+
+    expect($stream->events)->toBe([['type' => 'done', 'stop_reason' => 'end_turn']]);
 });
 
 it('bloky text, nástroj, text: všechen text volání s nástrojem je přemýšlení', function () {

@@ -17,6 +17,7 @@ use App\Domain\Ai\Stream\Done;
 use App\Domain\Ai\Stream\Event;
 use App\Domain\Ai\Stream\Failed;
 use App\Domain\Ai\Stream\FailureCategory;
+use App\Domain\Ai\Stream\Restarted;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
@@ -92,18 +93,17 @@ final readonly class RecordingModel implements Model
         $firstText = null;
         /** @var Throwable|null $callerFailed nastaví `$forward`, když selže `$onEvent` volajícího */
         $callerFailed = null;
-        $delivered = false;
 
-        $forward = function (Event $event) use ($onEvent, $started, &$firstText, &$callerFailed, &$delivered): void {
+        $forward = function (Event $event) use ($onEvent, $started, &$firstText, &$callerFailed): void {
             if ($event instanceof TextDelta) {
                 $firstText ??= self::msSince($started);
+            } elseif ($event instanceof Restarted) {
+                $firstText = null;
             }
 
             if ($onEvent === null) {
                 return;
             }
-
-            $delivered = true;
 
             try {
                 $onEvent($event);
@@ -118,15 +118,10 @@ final readonly class RecordingModel implements Model
         $observe = static function (Usage $observed) use (&$usage): void {
             $usage = $observed;
         };
-        $mayRetry = static function () use (&$delivered, &$firstText): bool {
-            $firstText = $delivered ? $firstText : null;
-
-            return ! $delivered;
-        };
 
         try {
             $reply = $this->inner instanceof ObservesUsage
-                ? $this->inner->replyWithUsage($prompt, $forward, $observe, $mayRetry)
+                ? $this->inner->replyWithUsage($prompt, $forward, $observe)
                 : $this->inner->reply($prompt, $forward);
         } catch (Throwable $e) {
             $failure = $callerFailed === null ? $e : new RuntimeException('Odpověď přerušil volající.', previous: $callerFailed);

@@ -28,7 +28,7 @@ final readonly class QuoteSentAttachment implements TemplateAttachment
 
     public function of(RoomMessage $message): ?RenderedPdfFile
     {
-        $revision = $message->idempotency_key === null ? null : QuoteSentMessage::revisionId($message->idempotency_key);
+        $revision = self::revisionOf($message);
         if ($revision === null) {
             return null;
         }
@@ -36,5 +36,11 @@ final readonly class QuoteSentAttachment implements TemplateAttachment
         $file = $this->pdf->read(Actor::system($message->company_id), $revision);
 
         return $file === null ? null : new RenderedPdfFile($file->stream, $name);
+    }
+
+    /** ID odeslané verze, o které zpráva „Posílám nabídku“ je; `null` u jiné zprávy. */
+    public static function revisionOf(RoomMessage $message): ?string
+    {
+        return $message->idempotency_key === null ? null : QuoteSentMessage::revisionId($message->idempotency_key);
     }
 }

@@ -40,31 +40,23 @@ const EVENTS_CHANGING_NOTHING = [
 
 /** Typy, které mění i navázaný záznam, a pole s jeho ID ({@see ChangesLinkedRecord}). */
 const EVENTS_CHANGING_LINKED_RECORD = [
-    'document.assigned_to_job' => ['job_id'],
-    'document.draft_created' => ['job_id'],
-    'document.draft_deleted' => ['job_id'],
-    'document.draft_revised' => ['job_id'],
-    'document.issued' => ['original_document_id', 'job_id'],
-    'memory.remembered' => ['supersedes_id'],
-    'payment.recorded' => ['document_id'],
-    'payment.reversed' => ['document_id'],
-];
-
-/**
- * TODO(#2384): typy, které navázaný záznam mění, ale zatím se nehlídá: značku nemají, takže jeho dřívější čtení touhle
- * událostí nezastará. Značka je změna chování a rozhodne se zvlášť; pak se řádek přesune mezi navázané.
- */
-const EVENTS_NOT_WATCHED_YET = [
-    // Čtení zakázky nese větu stavu podle toho, na koho termín čeká (`JobFacts`).
     'appointment.agreed' => ['job_id'],
     'appointment.cancelled' => ['job_id'],
     'appointment.ended' => ['job_id'],
     'appointment.released' => ['job_id'],
     'appointment.requested' => ['job_id'],
     'appointment.unconfirmed' => ['job_id'],
-    // Sloučení změní i sloučeného člověka, událost má jen výsledný (`MergePersons`).
+    'document.assigned_to_job' => ['job_id'],
+    'document.draft_created' => ['job_id'],
+    'document.draft_deleted' => ['job_id'],
+    'document.draft_revised' => ['job_id'],
+    'document.issued' => ['original_document_id', 'job_id'],
+    'job.created' => ['customer_person_id'],
+    'job.customer_changed' => ['previous_customer_person_id', 'customer_person_id'],
+    'memory.remembered' => ['supersedes_id'],
+    'payment.recorded' => ['document_id'],
+    'payment.reversed' => ['document_id'],
     'person.merged' => ['from_person_id'],
-    // Čtení zakázky nese, jestli a odkdy nabídka čeká na zákazníka (`JobFacts`).
     'quote.accepted' => ['job_id'],
     'quote.declined' => ['job_id'],
     'quote.sent' => ['job_id'],
@@ -73,9 +65,7 @@ const EVENTS_NOT_WATCHED_YET = [
 
 /** Pole s ID u typů bez značky, která změněný záznam nejmenují: událost na něj jen odkazuje. */
 const EVENT_REFERENCES_ONLY = [
-    'appointment.agreed' => ['superseded_appointment_id'],
     'appointment.hold_extended' => ['job_id'],
-    'appointment.requested' => ['worker_user_id', 'replaces_appointment_id', 'collides_with_appointment_id'],
     'assistant.cue_recorded' => ['target_id'],
     'assistant.cue_updated' => ['target_id', 'turn_id', 'merged_into'],
     'assistant.decision_recorded' => ['target_id'],
@@ -110,8 +100,6 @@ const EVENT_REFERENCES_ONLY = [
     'handover_protocol.signed' => ['job_id', 'signature_file_id'],
     'job.contact_added' => ['person_id'],
     'job.contact_removed' => ['person_id'],
-    'job.created' => ['customer_person_id'],
-    'job.customer_changed' => ['previous_customer_person_id', 'customer_person_id'],
     'member.accepted' => ['user_id'],
     'member.added' => ['user_id'],
     'paper.created' => ['job_id', 'person_id'],
@@ -124,13 +112,9 @@ const EVENT_REFERENCES_ONLY = [
     'proposal.answered' => ['answered_by'],
     'proposal.raised' => ['subject_id', 'turn_id'],
     'proposal.settled' => ['subject_id', 'step_id'],
-    'quote.accepted' => ['revision_id'],
     'quote.created' => ['job_id', 'revision_id'],
-    'quote.declined' => ['revision_id'],
     'quote.draft_deleted' => ['job_id', 'revision_id'],
     'quote.edited' => ['job_id', 'revision_id'],
-    'quote.sent' => ['revision_id'],
-    'quote.withdrawn' => ['revision_id'],
     'room.assigned' => ['target_room_id', 'person_id'],
     'room.message_held' => ['room_id'],
     'room.message_queued' => ['room_id', 'person_id'],
@@ -180,7 +164,7 @@ function unmarkedEventIdFields(array $types): array
  */
 function decidedEventIdFields(): array
 {
-    $fields = array_merge_recursive(EVENTS_NOT_WATCHED_YET, EVENT_REFERENCES_ONLY);
+    $fields = EVENT_REFERENCES_ONLY;
     foreach (array_keys($fields) as $name) {
         sort($fields[$name]);
     }

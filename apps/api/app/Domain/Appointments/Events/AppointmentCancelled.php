@@ -5,12 +5,13 @@ namespace App\Domain\Appointments\Events;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Notices\NoticedAppointment;
+use App\Domain\Events\ChangesLinkedRecord;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 
 /** Domluvený termín skončil: zrušila ho jedna ze stran, nebo ho nahradil potvrzený přesun. */
-final class AppointmentCancelled implements ChangeNotice, Cueing, LinksAggregates, TransitionEvent
+final class AppointmentCancelled implements ChangeNotice, ChangesLinkedRecord, Cueing, LinksAggregates, TransitionEvent
 {
     use BelongsToAppointment;
 
@@ -41,5 +42,11 @@ final class AppointmentCancelled implements ChangeNotice, Cueing, LinksAggregate
     public function payloadOf(Appointment $appointment, ?string $superseded): array
     {
         return ['job_id' => $appointment->job_id, 'reason' => $appointment->end_reason?->value];
+    }
+
+    /** Zrušený termín už není domluvený: mění průběh zakázky a její návštěvy, které čtení zakázky nese. */
+    public function linkedRecords(): array
+    {
+        return ['job_id'];
     }
 }

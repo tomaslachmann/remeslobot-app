@@ -238,16 +238,18 @@ final readonly class ProposeInvoiceTool implements TurnTool
         }
 
         // Koncept s čísly položek a verzí pro další úpravu (#1509); obnovený tah po vystavení už koncept nemá.
-        return InvoiceJob::touching($draft, $outcome->saying(CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): string {
+        return InvoiceJob::touching($draft, CompanyContext::run($run->turn->companyId, function () use ($outcome, $run, $draft, $said, $before, $changed): ToolOutcome {
             $text = $outcome->text.InvoiceJob::aside($draft).$said.(InvoiceCards::answered($outcome) ? '' : $changed);
             if ($draft->refresh()->state !== Document::DRAFT) {
-                return $text;
+                return $outcome->saying($text);
             }
             $facts = "\n\n".InvoiceDraftFacts::of($draft);
             $room = app(ToolMemory::class)->replayLimit($run->turn) - self::WAITING_NOTE - mb_strlen($text.$facts);
+            $purchases = UnbilledReceiptItems::of($draft);
 
-            return $text.UnbilledReceiptItems::said($draft, $before, $room).$facts;
-        })));
+            // Částky účtenek ve výsledku patří nákladům: jejich změna snímek v paměti nástrojů zastará (#2384).
+            return $outcome->saying($text.UnbilledReceiptItems::said($purchases, $draft, $before, $room).$facts)->watching(UnbilledReceiptItems::addresses($purchases));
+        }));
     }
 
     /** Nově založený koncept faktury zakázky, nebo člověka bez zakázky (klíč z volání, takže obnovený tah nezaloží druhý). */

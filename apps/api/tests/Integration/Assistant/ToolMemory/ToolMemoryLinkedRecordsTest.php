@@ -1,6 +1,9 @@
 <?php
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -16,6 +19,13 @@ use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
+use App\Domain\Costs\Actions\AttachCostReceipt;
+use App\Domain\Costs\Actions\CancelCost;
+use App\Domain\Costs\Actions\CorrectCost;
+use App\Domain\Costs\Actions\CorrectCostFromReceipt;
+use App\Domain\Costs\Actions\DetachCostReceipt;
+use App\Domain\Costs\Actions\RecordCost;
+use App\Domain\Costs\CostOrigin;
 use App\Domain\Documents\Actions\AssignDocumentToJob;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Actions\DeleteDocumentDraft;
@@ -31,6 +41,8 @@ use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Files\Files;
+use App\Domain\Files\Internal\Jobs\ScanFileObject;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Proposals\Commands\DeferredCommands;
@@ -42,6 +54,7 @@ use App\Domain\Quotes\Actions\WithdrawQuote;
 use App\Domain\Rules\Actions\EndRule;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Actions\RunStatement;
@@ -55,6 +68,7 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Files\FileFixtures;
 use Tests\Support\Jobs;
 use Tests\Support\Memories;
 use Tests\Support\People;
@@ -88,6 +102,8 @@ use Tests\Support\Rules;
  * | čtení zakázky | konec dohody jiného zákazníka | beze značky |
  * | výsledek `propose_invoice` („je už vyfakturováno…“) s čekající kartou | dobropis, další faktura zakázky nebo koncept přiřazený k zakázce | dřívější stav |
  * | výsledek `propose_invoice` | nic | beze značky |
+ * | výsledek `propose_invoice` s nerozhodnutou účtenkou zakázky (2 000 Kč) | oprava, přeřazení nebo zrušení nákladu, částka podle účtenky, odpojený doklad (#2384) | dřívější stav a není oporou částky |
+ * | výsledek `propose_invoice` s nerozhodnutou účtenkou zakázky | oprava nákladu jiné zakázky | beze značky, dál opora |
  * | čtení zakázky | nabídka odejde, zákazník ji přijme nebo odmítne, řemeslník ji stáhne (#2384) | dřívější stav |
  * | čtení zakázky | termín se nabídne, potvrdí, odmítne, zruší nebo skončí (#2384) | dřívější stav |
  * | čtení zakázky, kde nabídka čeká na zákazníka | odmítnutí nabídky | dřívější stav a není oporou odpovědi |
@@ -107,6 +123,8 @@ afterEach(fn () => Turns::repairInserts());
 beforeEach(function () {
     TimeTravel::to($this, '2026-11-23 10:00');
     TradesmanTurns::install();
+    FileFixtures::bindRetention();
+    Queue::fake([ScanFileObject::class]);
     $this->scene = Appointments::scene();
     $this->company = $this->scene->company;
     $this->job = DocumentDrafts::job($this->company);
@@ -370,6 +388,60 @@ it('výsledek propose_invoice beze změny zakázky zůstane beze značky', funct
     [, $proposed] = linkedProposal($this);
 
     expect($proposed)->toContain('je už vyfakturováno')
+        ->and(linkedRemembered($this, ProposeInvoiceTool::NAME))->not->toStartWith(ToolMemoryBlock::STALE);
+});
+
+/**
+ * Náklad z věty za 2 000 Kč u zakázky `$job` s doloženou účtenkou na 2 100 Kč, o jehož přeúčtování řemeslník nerozhodl.
+ *
+ * @return array{string, string} ID nákladu a fotky
+ */
+function linkedReceipt(mixed $test, string $job): array
+{
+    $photo = app(Files::class)->storeTrusted(Actor::system($test->company->id), FileFixtures::stream(FileFixtures::png((string) Str::uuid7())), 'company', $test->company->id, 'communication');
+    $cost = CompanyActions::string(linkedCostAction($test, new RecordCost(CostOrigin::Spoken, null, $job, null, '2026-11-20', 200000, 'CZK', null, [], 'materiál na koupelnu'))->data['cost_id'] ?? null, 'Náklad se nezapsal.');
+    expect(linkedCostAction($test, new AttachCostReceipt($cost, $photo, 210000, 'CZK', 200000, 'CZK'))->ok())->toBeTrue();
+
+    return [$cost, $photo];
+}
+
+/** Akce nad nákladem za řemeslníka scény (náklady zapisuje jen vlastník). */
+function linkedCostAction(mixed $test, Action $action): Result
+{
+    return CompanyActions::run($test->company, $action, actor: $test->scene->tradesman());
+}
+
+it('výsledek propose_invoice s částkou nerozhodnuté účtenky zastará změnou nákladu a přestane být oporou částky', function (Closure $change) {
+    // Mění se druhá ze dvou vypsaných účtenek: hlídají se všechny.
+    linkedReceipt($this, $this->job);
+    [$cost, $photo] = linkedReceipt($this, $this->job);
+    [, $proposed] = linkedProposal($this);
+    $before = linkedSupport($this);
+
+    $changed = linkedCostAction($this, $change($this, $cost, $photo));
+
+    expect($changed->ok())->toBeTrue((string) $changed->reason)
+        ->and($proposed)->toContain("za 2 000 Kč (costs/{$cost})")
+        ->and($before)->toBe([ProposeInvoiceTool::NAME])
+        ->and(linkedSupport($this))->toBe([])
+        ->and(linkedRemembered($this, ProposeInvoiceTool::NAME))->toStartWith(ToolMemoryBlock::STALE);
+})->with([
+    'opravená částka' => [fn (mixed $test, string $cost): Action => new CorrectCost($cost, 2, 250000)],
+    'jen náklad' => [fn (mixed $test, string $cost): Action => new CorrectCost($cost, 2, costOnly: true)],
+    'jiná zakázka' => [fn (mixed $test, string $cost): Action => new CorrectCost($cost, 2, jobId: $test->scene->jobId)],
+    'zrušený náklad' => [fn (mixed $test, string $cost): Action => new CancelCost($cost)],
+    'částka podle účtenky' => [fn (mixed $test, string $cost, string $photo): Action => new CorrectCostFromReceipt($photo, (string) Str::uuid7())],
+    'odpojený doklad' => [fn (mixed $test, string $cost, string $photo): Action => new DetachCostReceipt($photo)],
+]);
+
+it('výsledek propose_invoice nezastará opravou nákladu jiné zakázky', function () {
+    linkedReceipt($this, $this->job);
+    [$other] = linkedReceipt($this, $this->scene->jobId);
+    [, $proposed] = linkedProposal($this);
+
+    expect(linkedCostAction($this, new CorrectCost($other, 2, 250000))->ok())->toBeTrue()
+        ->and($proposed)->toContain('za 2 000 Kč (costs/')->not->toContain($other)
+        ->and(linkedSupport($this))->toBe([ProposeInvoiceTool::NAME])
         ->and(linkedRemembered($this, ProposeInvoiceTool::NAME))->not->toStartWith(ToolMemoryBlock::STALE);
 });
 

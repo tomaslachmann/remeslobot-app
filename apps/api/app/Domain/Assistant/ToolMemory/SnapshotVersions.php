@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
  * je snímek záznamů, kterých se týká, a když se záznam potom změní jinou cestou (úprava položek na kartě, nahrazená karta,
  * přepsaný koncept, přijetí v portálu), snímek už neplatí. Čeho se týká, říká výsledek sám, bez větvení podle
  * nástroje nebo druhu záznamu: záznamy, kterých se dotkl (`ToolOutcome::$memory->touched`), záznamy, jejichž data nese vložená
- * (`ToolOutcome::$memory->watched`: zákazník, návštěvy a dohody ve čtení zakázky, zakázky a dohody ve čtení člověka), čekající
+ * (`ToolOutcome::$memory->watched`: zákazník, návštěvy a dohody ve čtení zakázky, zakázky a dohody ve čtení člověka, náklady s nerozhodnutou účtenkou v návrhu faktury), čekající
  * karta, o které mluví (`ToolOutcome::$cards->waitingId`, u odmítnutí nad kartou `ToolOutcome::$cards->presentedIds`), a agregáty, které zapsala jeho akce
  * ({@see ToolOutcome::$actionInvocationId}, příčina událostí; tak i karta, kterou volání založilo).
  *

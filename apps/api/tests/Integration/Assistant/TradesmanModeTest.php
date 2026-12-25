@@ -208,7 +208,7 @@ it('při záloze tah řemeslníka zákazníkovi nic nepošle; předání má jen
         ->and(RecordingStream::messages())->toContain('error:provider');
 });
 
-it('zákazníkovi z režimu tradesman píše jen write_customer (#1997); jiný nástroj zprávu zákazníkovi nezahajuje ani nepošle', function () {
+it('zákazníkovi z režimu tradesman píše svými slovy jen write_customer (#1997); jiný nástroj vlastní zprávu nezahajuje', function () {
     $tools = app(TurnTools::class)->forMode(AssistantMode::Tradesman);
     $classes = array_map(fn ($tool) => ToolClasses::of($tool), $tools);
     $initiating = array_values(array_map(fn ($tool) => $tool->name(), array_filter($tools, fn ($tool) => $tool instanceof InitiatesCustomerMessage)));

@@ -153,11 +153,18 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         [$offer, $ids] = $parsed;
         $draft = $this->guards->already($turn) ?? CompanyContext::run($turn->companyId, fn (): array|ToolOutcome => $this->draft($run, $offer, $ids));
 
-        return $draft instanceof ToolOutcome ? $draft : new Deferral(
-            new SubjectRef(RoomSubject::NAME, $draft['room']),
-            $this->drafts->question($turn->companyId),
-            TemplateReply::command($draft['text'], $offer->name(), $ids, $draft['link']),
-        );
+        return $draft instanceof ToolOutcome ? $draft : self::card($draft['room'], $this->drafts->question($turn->companyId), $draft['text'], $offer->name(), $ids, $draft['link']);
+    }
+
+    /**
+     * Karta se zprávou ze šablony `$template` do místnosti `$room`, stejná z myšlení i z rozhovoru s řemeslníkem
+     * (`remind_invoice`, #53); `$question` je věta karty.
+     *
+     * @param  array<string, string>  $ids
+     */
+    public static function card(string $room, string $question, string $text, string $template, array $ids, ?MessageLinkRef $link = null): Deferral
+    {
+        return new Deferral(new SubjectRef(RoomSubject::NAME, $room), $question, TemplateReply::command($text, $template, $ids, $link));
     }
 
     /** Nad tvrdým stropem útraty se tahu nenabízí (zakladatel u #196); pod ním ano. */

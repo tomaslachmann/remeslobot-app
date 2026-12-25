@@ -43,19 +43,31 @@ final class JobInvoiced
     /** Kolik je na zakázce už vyfakturováno, bez pokynu, co s tím; prázdný text bez vystavené faktury. Doklad `$except` se nepočítá. */
     public static function fact(Job $job, ?string $except = null): string
     {
+        $invoiced = self::amounts($job, $except);
+
+        return $invoiced === null ? '' : sprintf(self::FACT, $job->title, $invoiced['after_credit_notes'], $invoiced['issued_invoices']);
+    }
+
+    /**
+     * Tentýž fakt jako údaje, pro čtení zakázky; `null` bez vystavené faktury. Doklad `$except` se nepočítá.
+     *
+     * @return array{after_credit_notes: string, issued_invoices: int}|null
+     */
+    public static function amounts(Job $job, ?string $except = null): ?array
+    {
         $invoices = array_values(array_filter(JobDocumentChoice::issued($job->id, InvoiceType::NAME), fn (Document $invoice) => $invoice->id !== $except));
         if ($invoices === []) {
-            return '';
+            return null;
         }
         $payments = array_map(IssuedPayment::of(...), $invoices);
         try {
             $credited = InvoiceCredits::credited(array_map(fn (Document $invoice) => $invoice->id, $invoices));
             $net = ExactAmount::sum([...array_map(fn (IssuedPayment $payment) => $payment->payable, $payments), ...array_values($credited)]);
         } catch (Rejection) {
-            // Součet mimo `bigint`: věta je jen informace, tak se vynechá.
-            return '';
+            // Součet mimo `bigint`: je to jen informace, tak se vynechá.
+            return null;
         }
 
-        return sprintf(self::FACT, $job->title, SpokenAmount::of($net, $payments[0]->currency), count($invoices));
+        return ['after_credit_notes' => SpokenAmount::of($net, $payments[0]->currency), 'issued_invoices' => count($invoices)];
     }
 }

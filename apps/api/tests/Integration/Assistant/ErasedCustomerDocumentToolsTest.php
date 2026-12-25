@@ -249,7 +249,7 @@ it('upomínka k faktuře vymazaného nevznikne: tah nad jeho zakázkou se nespus
         ->and(CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('direction', 'outbound')->count()))->toBe(0);
 });
 
-it('rozdělaný koncept faktury ani položky přijaté nabídky zakázky vymazaného Bára nedostane', function () {
+it('rozdělaný koncept faktury, vyfakturovanou částku ani položky přijaté nabídky zakázky vymazaného Bára nedostane', function () {
     $company = $this->scene->company;
     $draft = DocumentDrafts::create($company, job: $this->job);
     BlindFake::knows($draft, 'koncept z přípravy testu; Bára ho má z dřívějšího výsledku propose_invoice');
@@ -260,7 +260,7 @@ it('rozdělaný koncept faktury ani položky přijaté nabídky zakázky vymazan
         array_keys([...JobAcceptedQuotes::of(Job::query()->findOrFail($this->job), $this->asApp), ...JobInvoiceDraft::of(Job::query()->findOrFail($this->job), $this->asApp)]),
         array_key_exists('accepted_quote_lines', HandoverSources::of($this->job) ?? []),
     ]);
-    expect($read())->toBe([['accepted_quotes', 'invoice_draft'], true]);
+    expect($read())->toBe([['accepted_quotes', 'already_invoiced', 'invoice_draft'], true]);
 
     ($this->erase)();
     // Úprava se starou verzí by jinak vrátila položky konceptu a radu poslat ho znovu.

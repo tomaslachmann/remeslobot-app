@@ -64,6 +64,7 @@ use Tests\Support\Quotes;
  * | firma od nabídky začala být plátcem | nic se nezaloží; Bára dostane důvod s číslem položky a že quote_id znovu nezkoušet (review #2032 L3) |
  * | nabídka cizí firmy | nic nevidí, nic nezaloží |
  * | „vystav fakturu“, Bára čte zakázku | záznam zakázky v každém stavu nese přijaté nabídky s částkou; s adresou z něj vznikne koncept |
+ * | totéž, když už na zakázce faktura je | záznam vedle nabídky nese, kolik je vyfakturováno a kolik faktur; bez faktury to pole nemá |
  * | odeslaná, ale nepřijatá nabídka, nebo čtenář bez uživatele (Hlídač) | záznam zakázky přijaté nabídky nenese |
  * | `job_id` bez položek (`lines` null i prázdné, i nad prázdným konceptem) a bez `quote_id` u zakázky s přijatými nabídkami | nic se nezaloží; Bára dostane jejich quote_id a co poslat |
  * | totéž, když už na zakázce faktura je | Bára k tomu dostane, kolik je už vyfakturováno |
@@ -273,7 +274,8 @@ it('záznam zakázky v každém stavu nese přijatou nabídku s částkou a fakt
 
     $record = CompanyContext::run($company->id, fn () => app(RecordKinds::class)->readForModel("jobs/{$this->job}", $this->scene->tradesman()));
 
-    expect($record['accepted_quotes'] ?? null)->toBe([['address' => "quotes/{$quote}", 'revision_no' => 1, 'payable' => '18 000 Kč']]);
+    expect($record['accepted_quotes'] ?? null)->toBe([['address' => "quotes/{$quote}", 'revision_no' => 1, 'payable' => '18 000 Kč']])
+        ->and($record)->not->toHaveKey('already_invoiced');
 
     [, $error] = ($this->call)(['quote_id' => $record['accepted_quotes'][0]['address']]);
 
@@ -310,16 +312,19 @@ it('prázdný koncept zakázky bez položek z volání: Bára dostane tutéž ra
         ->and(CompanyContext::run($this->scene->company->id, fn () => Document::query()->where('state', Document::DRAFT)->pluck('id')->all()))->toBe([$draft]);
 });
 
-it('přijatá nabídka už vyfakturovaná a volání bez položek: rada o nabídce řekne i to, kolik je na zakázce vyfakturováno', function () {
+it('přijatá nabídka už vyfakturovaná: záznam zakázky i rada na volání bez položek řeknou i to, kolik je na zakázce vyfakturováno', function () {
     $company = $this->scene->company;
     $quote = ($this->quote)($this->job);
     ($this->call)(['quote_id' => $quote]);
     $first = CompanyContext::run($company->id, fn () => Document::query()->where('state', Document::DRAFT)->value('id'));
     expect(Issuing::run($company, Issuing::action($company, $first))->ok())->toBeTrue();
 
+    // Čtení zakázky řekne totéž, co rada nástroje.
+    $record = CompanyContext::run($company->id, fn () => app(RecordKinds::class)->readForModel("jobs/{$this->job}", $this->scene->tradesman()));
     [$text, $error] = ($this->call)(['job_id' => $this->job]);
 
-    expect($error)->toBeTrue()
+    expect($record['already_invoiced'] ?? null)->toBe(['after_credit_notes' => '18 000 Kč', 'issued_invoices' => 1])
+        ->and($error)->toBeTrue()
         ->and($text)->toBe(sprintf(QuoteInvoice::ACCEPTED, $quote, ' Na zakázce „Koupelna Nováková“ je už vyfakturováno 18 000 Kč po dobropisech, vystavených faktur: 1.'))
         ->and(($this->drafts)())->toBe([]);
 });

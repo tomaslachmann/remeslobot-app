@@ -258,7 +258,7 @@ it('zprávu, která by sama neodešla, dohoda o dokumentech nepustí: karta ček
         ->and(sendPaperCards($this)[0]->payload['text'])->toBe($sentence)
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
 })->with([
-    'nález kontroly' => ['2026-11-09 11:00', ['checked' => [['quote' => 'ke koupelně', 'reason' => 'nemá oporu', 'is_finding' => true]], InstructedMessageChannel::INSTRUCTED => true],
+    'nález kontroly' => ['2026-11-09 11:00', ['checked' => [ReplyTurns::finding('ke koupelně')], InstructedMessageChannel::INSTRUCTED => true],
         'Poslat dokument „Záruční list“? Komu: Jana Nováková, +420 777 555 444. Napsala bych takhle, jen si nejsem jistá tímhle: „ke koupelně“. Můžu to i tak poslat?'],
     'vlastní iniciativa ve 21:00' => ['2026-11-09 21:00', ['checked' => [], InstructedMessageChannel::INSTRUCTED => false],
         'Poslat dokument „Záruční list“? Komu: Jana Nováková, +420 777 555 444. Napsala bych k němu takhle.'],

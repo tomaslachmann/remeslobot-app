@@ -178,6 +178,19 @@ it('částka dopočítaná z paměti neodejde: Bára dostane radu přečíst sta
         ->and(RecordingStream::streamedText())->toContain('Celkem ti dluží 15 100 Kč.');
 });
 
+it('částka bez opory k řemeslníkovi nedojde, ani když by ji opakování kontroly nenašlo (#2381)', function () {
+    $scene = amountsScene($this);
+    $model = TradesmanTurns::ask($scene, 'Kolik mi ještě dluží?', [
+        Reply::withText('Celkem ti dluží 15 100 Kč.'),
+        ReplyTurns::checkFinds('15 100 Kč'),
+        ReplyTurns::repeatWouldPass(Reply::withText('Podívám se na to.')),
+        ReplyTurns::checkPasses(),
+    ]);
+
+    expect(amountsAnswers($scene))->toBe(['Dluží ti Adam a Bedřich.', 'Podívám se na to.'])
+        ->and($model->remaining())->toBe(0);
+});
+
 it('částku, kterou řemeslník řekl o pár zpráv dřív, Bára použije: kontrola má jeho dřívější slova bez odpovědí Báry', function () {
     $scene = amountsScene($this);
     TradesmanTurns::ask($scene, 'Adamovi bych nabídl slevu, ať zaplatí 12 000 Kč.', [Reply::withText('Dobře, rozmysli si to.'), ReplyTurns::checkPasses()]);

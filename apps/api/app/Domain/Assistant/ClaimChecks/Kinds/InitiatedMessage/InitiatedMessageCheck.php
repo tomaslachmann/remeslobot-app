@@ -87,7 +87,7 @@ final readonly class InitiatedMessageCheck implements CheckKind
         - v pokynu je jen zájmeno („napiš jí“) či nikdo a content.customer u něj chybí nebo má is_recipient true;
         - pokyn je pro víc lidí a recipient je jeden z nich („napiš Dvořákovi a Novákové“): platí pro každého z nich, že jmenuje i dalšího, nevadí;
         - řekl víc pokynů pro víc lidí: posuzuj jen ten, který patří k recipient;
-        - člověka označil jinak než jménem (vztahem k někomu, firmou, místem, zakázkou: „jeho ženě“, „sousedovi“): kdo to je, dohledal parťák v údajích firmy, které nevidíš, a jmenovat se může jakkoli. Recipient je ten označený člověk: nemáš podle čeho to ověřit, tak to neověřuj, nález kvůli příjemci nedávej a content.customer se tu nepoužije, ani s is_recipient false;
+        - člověka označil jinak než jménem (vztahem k někomu, firmou, místem, zakázkou: „jeho ženě“, „sousedovi“): kdo to je, dohledal parťák v údajích firmy a jmenovat se může jakkoli. Za které zákazníky recipient firmě píše, říká content.writes_for u recipient, když ho má: člověk označený vztahem k některému z nich je recipient. Nález kvůli příjemci tu nedávej ani bez writes_for a content.customer se tu nepoužije, ani s is_recipient false;
         - recipient jméno nemá (content.name je null): shodu ověřit nejde, i když řemeslník někoho jmenoval, tak ji neposuzuj.
         TEXT."\n".CheckFactsGuide::WORDS_ORDER."\n".CheckFactsGuide::SPEAKS_FOR."\n".CheckFactsGuide::CUSTOMER_SAID."\n".CheckFactsGuide::ASSISTANT_SAID."\n".CheckFactsGuide::FAULT."\n".<<<'TEXT'
         Stav věci zprávy zákazníka taky nepodpírají.

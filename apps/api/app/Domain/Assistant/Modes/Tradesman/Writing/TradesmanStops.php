@@ -2,14 +2,20 @@
 
 namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Rejection;
 use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
+use App\Domain\Proposals\Actions\WithdrawProposal;
+use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\MessageDirection;
@@ -93,7 +99,8 @@ final readonly class TradesmanStops
      * Čím je příjemce `$personId` v místnosti `$room` (zákazník, nebo jeho kontaktní osoba, #137) v tahu už obsloužený z jiného volání `write_customer`: odchozí zprávy přijaly
      * zprávu ({@see self::HANDED_MESSAGE}), nebo vznikla karta se zprávou do ní, která čeká na souhlas
      * ({@see self::HANDED_CARD}, #2072); jinak `null`. Karta se zprávou z jiného nástroje se
-     * nepočítá.
+     * nepočítá, ani karta, kterou Bára v tahu vzala zpátky: po ní nic nečeká a nové znění smí jít, ale jen ke schválení
+     * ({@see withdrawnUnseen()}; živě #2311 kolo 4).
      */
     public function handedTo(ToolRun $run, string $room, ?string $personId): ?string
     {
@@ -101,15 +108,45 @@ final readonly class TradesmanStops
         if ($earlier === []) {
             return null;
         }
-        $rooms = RoomRedirect::merged($room);
-        $sent = RoomMessage::query()->whereIn('room_id', $rooms)->whereIn('idempotency_key', $earlier)->where('direction', MessageDirection::Outbound)->get()
+        $sent = RoomMessage::query()->whereIn('room_id', RoomRedirect::merged($room))->whereIn('idempotency_key', $earlier)->where('direction', MessageDirection::Outbound)->get()
             ->contains(fn (RoomMessage $message): bool => $this->thread->goesTo($room, $message->reply_to_id, $personId));
         if ($sent) {
             return self::HANDED_MESSAGE;
         }
 
-        return Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', $rooms)->whereIn('idempotency_key', $earlier)->get()
-            ->contains(fn (Proposal $card): bool => $this->thread->goesTo($room, WaitingOwnText::replyTo($card), $personId)) ? self::HANDED_CARD : null;
+        return array_any($this->cardsTo($earlier, $room, $personId), fn (Proposal $card): bool => $card->status !== ProposalStatus::Withdrawn) ? self::HANDED_CARD : null;
+    }
+
+    /**
+     * Vzala Bára poslední kartu se svou zprávou příjemci `$personId` z tohoto rozhovoru zpátky dřív, než o ní řemeslník mohl
+     * rozhodnout: v témž tahu, ve kterém vznikla, ať je to tenhle tah, nebo dřívější? Další znění pak jde vždy ke schválení
+     * (review #2311 kolo 4 B1, kolo 5 L1): kontrola je model a podruhé může totéž znění pustit, a nález, o kterém on
+     * nerozhodl, nesmí zmizet jen stažením. Platí, dokud nerozhodne o další kartě témuž příjemci. Karta vzatá zpátky až
+     * v dalším tahu („Ano, ale…“) se nepočítá, tam už promluvil on. Čte se ze záznamů příkazů, čas ani text se neporovnává.
+     */
+    public function withdrawnUnseen(ToolRun $run, string $room, ?string $personId): bool
+    {
+        $conversation = app(CardConversation::class);
+        $last = app(WaitingOwnText::class)->latest($room, $personId, fn (Proposal $card): bool => $conversation->raisedInConversationOf($card, $run->actor()->id));
+        if ($last === null || $last->status !== ProposalStatus::Withdrawn) {
+            return false;
+        }
+        $turn = TurnRecord::query()->findOrFail($last->turn_id)->turn();
+
+        return array_any(
+            $this->journal->steps($turn)->callKeys(WithdrawProposalTool::NAME),
+            fn (string $key): bool => (app(Actions::class)->completed($run->actor(), WithdrawProposal::class, $key)->data['proposal_id'] ?? null) === $last->id,
+        );
+    }
+
+    /**
+     * @param  list<string>  $keys  klíče volání `write_customer`
+     * @return list<Proposal> karty se zprávou příjemci `$personId` v místnosti `$room` z těch volání
+     */
+    private function cardsTo(array $keys, string $room, ?string $personId): array
+    {
+        return array_values(Proposal::query()->where('subject_type', RoomSubject::NAME)->whereIn('subject_id', RoomRedirect::merged($room))->whereIn('idempotency_key', $keys)->get()
+            ->filter(fn (Proposal $card): bool => $this->thread->goesTo($room, WaitingOwnText::replyTo($card), $personId))->all());
     }
 
     /** @return list<string> klíče ostatních volání `write_customer` tohoto tahu */

@@ -145,8 +145,8 @@ final readonly class ToolOutcome
         /** Text pro model, když zprávu do {@see $replyRoom} odmítnou odchozí zprávy (`CustomerWriting::notSent()`). */
         public ?string $replyNotSent = null,
         /**
-         * Výsledek je součást odpovědi tahu (otázka v odpovědi, `QuestionInAnswer`, #1717): do paměti nástrojů
-         * ({@see ToolMemory}) se neuloží, co z něj odešlo, nese záznam odpovědi v historii, stejně jako u nástroje na odpověď režimu.
+         * Výsledek je součást odpovědi tahu (otázka v odpovědi, `QuestionInAnswer`, #1717), nebo platí jen o slovech tohoto tahu (nepřijatá
+         * odpověď na kartu, `answer_card`): do paměti nástrojů ({@see ToolMemory}) se neuloží, co z něj platí dál, nese záznam odpovědi v historii.
          */
         public bool $partOfAnswer = false,
         /** @var list<string> čekající karty, které výsledek řemeslníkovi předkládá vedle {@see $waitingCardId}: chyba nad kartou ({@see about()}) nebo žádost o podpis karty, která dál čeká (`answer_card`) */
@@ -201,7 +201,7 @@ final readonly class ToolOutcome
         return $this->isError || $id === null ? $this : $this->copy(waitingCardId: $id);
     }
 
-    /** Totéž s tím, že výsledek je součást odpovědi tahu ({@see $partOfAnswer}). */
+    /** Totéž s tím, že výsledek je součást odpovědi tahu, nebo platí jen o slovech tohoto tahu ({@see $partOfAnswer}). */
     public function inAnswer(): self
     {
         return $this->copy(partOfAnswer: true);

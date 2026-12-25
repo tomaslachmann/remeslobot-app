@@ -1,6 +1,5 @@
 {
   "apps/api/config/": "Konfiguraci Laravelu dává strukturu framework, jeden soubor na oblast; nedělí se podle odpovědností.",
   "apps/api/database/migrations/": "Migrace Laravelu mají vlastní strukturu: jedna změna schématu je jeden soubor.",
-  "apps/api/lang/cs/validation.php": "Překlad validace Laravelu je datový soubor `validation.attributes`: jedno jméno na každé pole API (hlídá ValidationLanguageTest), roste s API a nedělí se podle odpovědností.",
   "packages/contracts/src/schema.ts": "Generuje ho openapi-typescript z OpenAPI, ručně se nepíše."
 }

@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Actions\Actor;
-use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
@@ -60,12 +59,6 @@ function conversationOwed(Appointments $scene): string
     return SpokenAmount::of($total->value, $total->currency);
 }
 
-/** @return list<Prompt> */
-function conversationChecks(FakeModel $model): array
-{
-    return ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
-}
-
 /** @return array<string, mixed> */
 function conversationCheckSubject(Prompt $check): array
 {
@@ -89,7 +82,7 @@ it('částka z get_total, která sedí, odejde řemeslníkovi po kontrole jako z
         ReplyTurns::checkPasses(),
     ]);
 
-    [$check] = conversationChecks($model);
+    [$check] = ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
     $subject = conversationCheckSubject($check);
 
     expect($model->remaining())->toBe(0)
@@ -116,8 +109,8 @@ it('odhad částky v přemýšlení se správnou odpovědí projde bez dalšího
 
     expect($model->remaining())->toBe(0)
         ->and(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))->toHaveCount(2)
-        ->and(conversationChecks($model))->toHaveCount(1)
-        ->and(json_encode(conversationCheckSubject(conversationChecks($model)[0]), JSON_UNESCAPED_UNICODE))->not->toContain('9 000')
+        ->and(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toHaveCount(1)
+        ->and(json_encode(conversationCheckSubject(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0]), JSON_UNESCAPED_UNICODE))->not->toContain('9 000')
         ->and(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}."]])
         ->and(RecordingStream::messages())->toBe(['done:tool_call', 'done:end_turn']);
 });
@@ -151,7 +144,7 @@ it('částka, která v get_total není, neprojde: Bára dostane výtku a další
     expect($turn)->toHaveCount(3)
         ->and($rebuke)->toBeInstanceOf(Text::class)
         ->and($rebuke->text)->toContain('12 400 Kč')->toContain('phrase')
-        ->and(conversationChecks($model))->toHaveCount(2)
+        ->and(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toHaveCount(2)
         ->and(array_column(conversationAnswers($scene), 'text'))->toBe(["Lidi ti dluží {$owed}."])
         ->and(RecordingStream::streamedText())->toBe('')
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
@@ -169,7 +162,7 @@ it('po druhém nálezu dostane řemeslník větu bez částky a bez přemýšlen
     ]);
 
     expect($model->remaining())->toBe(1)
-        ->and(conversationChecks($model))->toHaveCount(2)
+        ->and(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toHaveCount(2)
         ->and(conversationAnswers($scene))->toBe([['text' => 'Tu částku ti teď s jistotou neřeknu, zkus se zeptat jinak.']])
         ->and(RecordingStream::streamedText())->toBe('')
         ->and(Turns::all($scene->company)[0]->state)->toBe('done');
@@ -179,7 +172,7 @@ it('tah bez součtu kontrolu neplatí a odpověď jde proudem jako dosud', funct
     $scene = conversationTotalsScene();
     $model = TradesmanTurns::ask($scene, 'Ahoj, jak se máš?', [Reply::withText('Dobře, co potřebuješ?')]);
 
-    expect(conversationChecks($model))->toBe([])
+    expect(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toBe([])
         ->and(RecordingStream::streamedText())->toBe('Dobře, co potřebuješ?')
         ->and(array_column(conversationAnswers($scene), 'text'))->toBe(['Dobře, co potřebuješ?']);
 });
@@ -198,7 +191,7 @@ it('člen bez role vlastníka součet nedostane: nástroj vrátí odmítnutí z 
     expect($result->isError)->toBeTrue()
         ->and($result->content)->toStartWith('Finance vidí jen vlastník firmy, nic se nespočítalo.')
         ->and(SummedRecordKind::$sourced)->toBe(0)
-        ->and(conversationChecks($model))->toBe([])
+        ->and(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toBe([])
         ->and(array_column(conversationAnswers($asker), 'text'))->toBe(['Finance vidí jen vlastník.']);
 });
 
@@ -212,7 +205,7 @@ it('tah, který sečetl peníze a skončil blokem bez textu, nepřiloží k blok
 
     expect(TradesmanTurns::lastBlock($scene))->toBeArray()
         ->and(TradesmanTurns::lastBlock($scene)['thinking'] ?? null)->toBeNull()
-        ->and(conversationChecks($model))->toBe([])
+        ->and(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toBe([])
         ->and(RecordingStream::messages())->toBe(['done:tool_call', 'done:tool_call', 'done:end_turn']);
 });
 
@@ -227,11 +220,11 @@ it('odmítnuté get_total v tahu součet nedá, kontrola na něm nespadne a čá
     ]);
 
     $rejected = ReplyTurns::toolResult($model, 'call_rejected');
-    [$check] = conversationChecks($model);
+    [$check] = ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
 
     expect($model->remaining())->toBe(0)
         ->and($rejected->isError)->toBeTrue()
-        ->and(conversationChecks($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toHaveCount(1)
         ->and(array_column(conversationCheckSubject($check)['results'], 'input'))->toBe([['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED]])
         ->and(conversationAnswers($scene))->toBe([['text' => "Lidi ti dluží {$owed}."]]);
 });
@@ -249,6 +242,6 @@ it('po dvou odpovědích vrácených kvůli latince projde odpověď se součtem
     ]);
 
     expect($model->remaining())->toBe(0)
-        ->and(conversationChecks($model))->toHaveCount($summed ? 1 : 0)
+        ->and(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toHaveCount($summed ? 1 : 0)
         ->and(array_column(conversationAnswers($scene), 'text'))->toBe([$answer]);
 })->with(['se součtem' => [true], 'bez součtu' => [false]]);

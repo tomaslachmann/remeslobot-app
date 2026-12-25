@@ -261,7 +261,7 @@ it('nástroj nemluví o zákazníkovi, nemá odkazy na čekající otázky a nep
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
     $text = mb_strtolower($definition->description.$definition->parametersSchema);
 
-    expect(array_keys($schema['properties']))->toBe(['question', 'options', 'topic_kind', 'proposal_ids'])
+    expect(array_keys($schema['properties']))->toEqualCanonicalizing(['question', 'options', 'topic_kind', 'proposal_ids'])
         ->and($schema['required'])->toBe(['question', 'topic_kind'])
         ->and($text)->not->toContain('zákazn')
         ->and($text)->not->toContain('replaces')

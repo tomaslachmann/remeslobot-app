@@ -2,11 +2,9 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
-use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
@@ -137,12 +135,6 @@ function wcfBodies(Appointments $scene): array
     return array_map(fn (RoomMessage $message) => $message->body, WriteCustomerScene::sent($scene));
 }
 
-/** @return list<Prompt> volání kontroly zahajované zprávy v tahu */
-function wcfChecks(FakeModel $model): array
-{
-    return ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME);
-}
-
 /** Volání `answer_card` s rozhodnutím `$decision` a jeho slovy `$said`. */
 function wcfAnswer(string $card, string $said, string $decision = 'approve'): Reply
 {
@@ -170,7 +162,7 @@ it('první nález v tahu: zpráva sama neodejde, totéž znění čeká na jeho 
         ->not->toContain(InstructedMessageChannel::NO_ATTEMPTS)
         // Ani zákaz mluvit o kontrole: model ji pak jmenuje (živé přehrání k6).
         ->and(mb_strtolower($results[0][0]))->not->toContain('kontrol')
-        ->and(wcfChecks($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME))->toHaveCount(1)
         ->and(wcfBodies($this->scene))->toBe([])
         ->and($cards)->toHaveCount(1)
         ->and(WriteCustomerScene::cardText($cards[0]))->toBe('Komu: Karel Dvořák, +420 777 555 111. Napsala bych takhle, jen si nejsem jistá tímhle: „v 7:00“. Můžu to i tak poslat?')
@@ -196,7 +188,7 @@ it('„Ano.“ na připravenou zprávu: odejde přesně to znění hned i ve 21:
         $checks = [];
     } else {
         $model = TradesmanTurns::ask($this->scene, 'Ano.', [wcfAnswer((string) $card['id'], 'Ano.'), Reply::withText('Odesláno.')]);
-        $checks = wcfChecks($model);
+        $checks = ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME);
     }
     Turns::drainEvents();
     $sent = WriteCustomerScene::sent($this->scene);
@@ -227,7 +219,7 @@ it('„Ano, ale…“: připravená zpráva se vezme zpět a změněné znění 
     ]);
     Turns::drainEvents();
 
-    expect(ReplyTurns::firstMessage(wcfChecks($model)[0]))->toContain('klíče nechte u souseda')
+    expect(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME)[0]))->toContain('klíče nechte u souseda')
         ->and(Proposals::load($this->scene->company, (string) $card['id'])->status)->toBe(ProposalStatus::Withdrawn)
         ->and(wcfBodies($this->scene))->toBe($bodies)
         ->and(array_map(wcfCardBody(...), wcfWaiting($this->scene)))->toBe(array_fill(0, $waiting, WCF_MORE));
@@ -252,7 +244,7 @@ it('po kartě vzaté zpátky v témž tahu jde nové znění témuž příjemci 
     ]);
     Turns::drainEvents();
 
-    expect(wcfChecks($model))->toHaveCount(2)
+    expect(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME))->toHaveCount(2)
         ->and(ReplyTurns::results($model)[2][1])->toBeFalse()
         ->and(ReplyTurns::results($model)[2][0])->toStartWith(CustomerCard::PENDING)
         ->and(wcfBodies($this->scene))->toBe([])
@@ -292,7 +284,7 @@ it('kartu z tohoto tahu mezitím odmítl: druhá zpráva témuž příjemci v ta
     Turns::drainEvents();
 
     expect(ReplyTurns::results($model)[1])->toBe([TradesmanWriting::ALREADY_PENDING, true])
-        ->and(wcfChecks($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME))->toHaveCount(1)
         ->and(wcfBodies($this->scene))->toBe([])
         ->and(wcfWaiting($this->scene))->toBe([]);
 });
@@ -314,9 +306,7 @@ it('vlastní zpráva není podklad kontroly odpovědi řemeslníkovi: kontrola m
     expect(app(TurnRestore::class)->succeededCalls($turn, WriteCustomerTool::NAME))->toHaveCount(2)
         ->and(array_column($evidence['results'], 'tool'))->toBe([SearchRecordsTool::NAME])
         ->and($evidence[OwnMessages::KEY])->toBe([['text' => $text, 'to' => 'Karel Dvořák', 'state' => ProposalStatus::Pending->value], ['text' => $other, 'to' => 'Jana Nováková', 'state' => OwnMessages::SENT]])
-        ->and(json_encode($evidence['results'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('5 000 Kč')
-        ->and(app(ConversationAnswerCheck::class)->instructions())->toContain('Znění v own_messages napsal parťák sám a nic nedokládá')
-        ->toContain(...array_map(fn (ProposalStatus $status): string => " {$status->value} ", ProposalStatus::cases()));
+        ->and(json_encode($evidence['results'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE))->not->toContain('5 000 Kč');
 });
 
 it('„Ne.“: nic neodejde a nic nečeká', function (bool $tapped) {
@@ -404,7 +394,7 @@ it('po zprávě, která čeká kvůli nálezu, jde zpráva jinému zákazníkovi
     ]);
     Turns::drainEvents();
 
-    expect(wcfChecks($model))->toHaveCount(2)
+    expect(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME))->toHaveCount(2)
         ->and(wcfBodies($this->scene))->toBe([$other])
         ->and(array_map(wcfCardBody(...), wcfWaiting($this->scene)))->toBe([WCF_TEXT]);
 });
@@ -422,7 +412,7 @@ it('formální chyba má dál druhý pokus: po prázdném textu jde opravená zp
     expect(ReplyTurns::results($model)[0][1])->toBeTrue()
         ->and(ReplyTurns::results($model)[0][0])->toStartWith(WriteCustomerTool::EMPTY)->not->toContain(InstructedMessageChannel::NO_ATTEMPTS)
         ->and(ReplyTurns::results($model)[1][1])->toBeFalse()
-        ->and(wcfChecks($model))->toHaveCount(1)
+        ->and(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME))->toHaveCount(1)
         ->and(wcfBodies($this->scene))->toBe([WCF_TEXT])
         ->and(wcfWaiting($this->scene))->toBe([]);
 });
@@ -470,10 +460,10 @@ it('příjemce, který píše za zákazníky firmy: kontrola dostane jména vše
     expect(Jobs::run($foreign->company, new AddJobContact($foreign->jobId, People::create($foreign->company, 'Eva Dvořáková', '+420777555222', roles: [])))->ok())->toBeTrue();
     $customers = CompanyContext::run($this->scene->company->id, fn () => Person::query()->with('identifiers')->findMany([$this->scene->customerId, $second->customerId])->map(fn (Person $person) => $person->shownName())->all());
     sort($customers);
-    $recipient = fn (FakeModel $model): array => array_column(ReplyTurns::checkInput(wcfChecks($model)[0])['facts'], 'content', 'kind')[ClaimCheck::RECIPIENT];
+    $recipient = fn (FakeModel $model): array => array_column(ReplyTurns::checkInput(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME)[0])['facts'], 'content', 'kind')[ClaimCheck::RECIPIENT];
 
     $model = $toEva('Napiš jeho ženě ještě jednou, že klíče nechám u souseda.');
-    $check = wcfChecks($model)[0];
+    $check = ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME)[0];
     $schema = json_decode($check->outputSchema->schema, true, flags: JSON_THROW_ON_ERROR);
     $hers = $recipient($model);
     $his = $recipient(TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, ať pošle fotky.', [wcfWrite($this->scene, input: ['text' => 'Pane Dvořáku, pošlete nám prosím fotky.']), Reply::withText('Hotovo.')]));

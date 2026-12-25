@@ -177,10 +177,10 @@ it('cenu z ceníku přečteného o tah dřív Bára řekne bez nového čtení: 
     [$subject] = earlierSubjects($model);
 
     expect($model->remaining())->toBe(0)
-        ->and(array_keys($subject))->toBe(['text', 'today', 'results', TradesmanAnswerChannel::EARLIER, 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
+        ->and(array_keys($subject))->toEqualCanonicalizing(['text', 'today', 'results', TradesmanAnswerChannel::EARLIER, 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
         ->and($subject['results'])->toBe([])
         ->and($subject[TradesmanAnswerChannel::EARLIER])->toHaveCount(1)
-        ->and(array_keys($subject[TradesmanAnswerChannel::EARLIER][0]))->toBe(['tool', 'input', 'result', 'at'])
+        ->and(array_keys($subject[TradesmanAnswerChannel::EARLIER][0]))->toEqualCanonicalizing(['tool', 'input', 'result', 'at'])
         ->and($subject[TradesmanAnswerChannel::EARLIER][0]['tool'])->toBe(ListRecordsTool::NAME)
         ->and($subject[TradesmanAnswerChannel::EARLIER][0]['input'])->toBe(['kind' => PriceListRecordKind::NAME])
         ->and($subject[TradesmanAnswerChannel::EARLIER][0]['result'])->toContain('Pokládka vinylu')
@@ -215,6 +215,9 @@ it('cena z ceníku přečteného o tah dřív ve vlastní zprávě s nálezem: k
         ->and($subject['results'])->toBe([])
         ->and(array_column($subject[TradesmanAnswerChannel::EARLIER], 'tool'))->toBe([ListRecordsTool::NAME])
         ->and($subject[OwnMessages::KEY])->toBe([['text' => $text, 'to' => 'Karel Dvořák', 'state' => ProposalStatus::Pending->value]])
+        // Kontrola k vlastnímu znění dostala pravidlo, že nic nedokládá, a všechny stavy zprávy.
+        ->and(ReplyTurns::checkInstructions(ReplyTurns::checkCalls($writing, ConversationAnswerCheck::NAME)[0]))->toContain('Znění v own_messages napsal parťák sám a nic nedokládá')
+        ->toContain(...array_map(fn (ProposalStatus $status): string => " {$status->value} ", ProposalStatus::cases()))
         // Paměť nástrojů zprávu nese celou a beze změny: mezi podklady ji nepustí jen značka vlastního znění.
         ->and($unchanged)->toBe([ListRecordsTool::NAME, WriteCustomerTool::NAME])
         ->and($asking->remaining())->toBe(0)

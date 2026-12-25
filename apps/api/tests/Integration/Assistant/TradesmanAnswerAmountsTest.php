@@ -1,6 +1,5 @@
 <?php
 
-use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
@@ -80,7 +79,7 @@ function amountsScene(TestCase $test): Appointments
 
     // Výpis druhu, který se sčítá, nese peníze: už první odpověď jde přes kontrolu (#850).
     $first = TradesmanTurns::ask($scene, 'Kdo mi dluží?', [amountsList('call_first'), Reply::withText('Dluží ti Adam a Bedřich.'), ReplyTurns::checkPasses()]);
-    expect(amountsChecks($first))->toHaveCount(1);
+    expect(ReplyTurns::checkCalls($first, ConversationAnswerCheck::NAME))->toHaveCount(1);
     Turns::drainEvents();
     // Paměť přehrává jen dřívější tahy: druhá zpráva přijde o pár minut později.
     TimeTravel::to($test, '2026-09-01 10:04');
@@ -91,12 +90,6 @@ function amountsScene(TestCase $test): Appointments
 function amountsList(string $id): Reply
 {
     return Reply::withToolCall(ListRecordsTool::NAME, ['kind' => SummedRecordKind::NAME], id: $id);
-}
-
-/** @return list<Prompt> */
-function amountsChecks(FakeModel $model): array
-{
-    return ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
 }
 
 /** @return array<string, mixed> */
@@ -128,7 +121,7 @@ it('výpis v paměti: Bára ho přečte znovu, řekne částku z něj a kontrola
     $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'Kolik mi ještě dluží?', [amountsList('call_again'), Reply::withText('Adam ti dluží 12 100 Kč.'), ReplyTurns::checkPasses()]);
 
-    [$check] = amountsChecks($model);
+    [$check] = ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
     $subject = amountsSubject($check);
 
     expect($model->remaining())->toBe(0)
@@ -143,7 +136,7 @@ it('částka z výsledku nástroje v tomto tahu odejde: mezi výsledky tahu je j
     $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'A kolik dluží Bedřich?', [amountsList('call_now'), Reply::withText('Bedřich ti dluží 3 000 Kč.'), ReplyTurns::checkPasses()]);
 
-    $subject = amountsSubject(amountsChecks($model)[0]);
+    $subject = amountsSubject(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0]);
 
     expect($subject['results'])->toHaveCount(1)
         ->and($subject[TradesmanAnswerChannel::EARLIER])->toHaveCount(1)
@@ -154,7 +147,7 @@ it('částku, kterou řemeslník právě řekl, Bára zopakuje: kontrola dostane
     $scene = amountsScene($this);
     $model = TradesmanTurns::ask($scene, 'Adam mi dneska poslal 5 000 Kč.', [Reply::withText('Super, Adam ti poslal 5 000 Kč.'), ReplyTurns::checkPasses()]);
 
-    $subject = amountsSubject(amountsChecks($model)[0]);
+    $subject = amountsSubject(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0]);
 
     expect(json_encode($subject['tradesman_said'], JSON_UNESCAPED_UNICODE))->toContain('Adam mi dneska poslal 5 000 Kč.')
         ->and($subject['results'])->toBe([])
@@ -173,7 +166,7 @@ it('částka dopočítaná z paměti neodejde: Bára dostane radu přečíst sta
 
     $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN));
     $rebuke = array_last($turn[1]->messages)->content[0];
-    $checks = amountsChecks($model);
+    $checks = ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
 
     expect($model->remaining())->toBe(0)
         ->and($rebuke)->toBeInstanceOf(Text::class)
@@ -192,7 +185,7 @@ it('částku, kterou řemeslník řekl o pár zpráv dřív, Bára použije: kon
     TimeTravel::to($this, '2026-09-01 10:08');
     $model = TradesmanTurns::ask($scene, 'Tak mu to navrhni.', [Reply::withText('Navrhnu Adamovi 12 000 Kč.'), ReplyTurns::checkPasses()]);
 
-    $earlier = amountsEarlierWords(amountsChecks($model)[0]);
+    $earlier = amountsEarlierWords(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0]);
 
     expect(json_encode($earlier, JSON_UNESCAPED_UNICODE))->toContain('ať zaplatí 12 000 Kč.')->not->toContain('rozmysli si to')
         ->and(amountsAnswers($scene)[2])->toBe('Navrhnu Adamovi 12 000 Kč.');
@@ -203,7 +196,7 @@ it('částku ze stálé paměti Bára řekne v tahu s pamětí nástrojů: kontr
     CompanyActions::run($scene->company, new RememberMemory('none', null, 'fact', 'Hodinová sazba je 650 Kč.', 'said'), actor: Memories::tradesman($scene->company));
     $model = TradesmanTurns::ask($scene, 'Kolik si beru za hodinu?', [Reply::withText('Za hodinu si bereš 650 Kč.'), ReplyTurns::checkPasses()]);
 
-    $subject = amountsSubject(amountsChecks($model)[0]);
+    $subject = amountsSubject(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0]);
 
     expect($subject['standing_memory'])->toContain('Hodinová sazba je 650 Kč.')
         ->and($subject['results'])->toBe([])
@@ -218,7 +211,7 @@ it('paměť nástrojů smazaná v průběhu tahu kontrolu nevypne: rozhoduje blo
         return Reply::withText('Celkem ti dluží 15 100 Kč.');
     }, ReplyTurns::checkPasses()]);
 
-    expect(amountsChecks($model))->toHaveCount(1)
+    expect(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toHaveCount(1)
         ->and($model->remaining())->toBe(0);
 });
 
@@ -234,7 +227,7 @@ it('na kartu, kterou řemeslník dřív odpověděl, se kontrola nespolehne: dos
     TimeTravel::to($this, '2026-09-01 10:08');
     $model = TradesmanTurns::ask($scene, 'Kolik mu tedy nabídneš?', [Reply::withText('Nabídnu mu 4 500 Kč.'), ReplyTurns::checkFinds('4 500 Kč'), Reply::withText('Částku si radši ověřím.'), ReplyTurns::checkPasses()]);
 
-    $earlier = amountsEarlierWords(amountsChecks($model)[0]);
+    $earlier = amountsEarlierWords(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0]);
 
     expect(array_column($earlier, 'text'))->toContain('Jo')
         ->and(json_encode($earlier, JSON_UNESCAPED_UNICODE))->not->toContain('4 500');
@@ -252,7 +245,7 @@ it('částku z možnosti, kterou řemeslník dřív ťukl, Bára použije: kontr
     TimeTravel::to($this, '2026-09-01 10:08');
     $model = TradesmanTurns::ask($scene, 'Kolik mu tedy slevíme?', [Reply::withText('Slevíme mu 500 Kč.'), ReplyTurns::checkPasses()]);
 
-    $earlier = amountsEarlierWords(amountsChecks($model)[0]);
+    $earlier = amountsEarlierWords(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0]);
 
     expect(array_column($earlier, 'text'))->toContain('Dát slevu 500 Kč')
         ->and(amountsAnswers($scene))->toContain('Slevíme mu 500 Kč.');
@@ -268,7 +261,7 @@ it('částka, kterou si Bára v tahu sama zapíše přes remember: volání kont
         ReplyTurns::checkPasses(),
     ]);
 
-    [$check] = amountsChecks($model);
+    [$check] = ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
     $subject = amountsSubject($check);
 
     expect($subject['results'])->toBe([])
@@ -288,7 +281,7 @@ it('částka, kterou si Bára v tahu sama zapíše do Zápisníku: výsledek zá
         ReplyTurns::checkPasses(),
     ]);
 
-    [$check] = amountsChecks($model);
+    [$check] = ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
     $subject = amountsSubject($check);
 
     expect($subject['results'])->toBe([])
@@ -313,7 +306,7 @@ it('částka jen ve výsledku návrhového nástroje tohoto tahu (text karty pla
 
     $model = TradesmanTurns::ask($scene, 'A ještě pětistovku.', [$pay('call_second', 500, true), Reply::withText('Platbu máš ke schválení, zbude zaplatit 1 875 Kč.'), ReplyTurns::checkPasses()]);
 
-    $results = amountsSubject(amountsChecks($model)[0])['results'];
+    $results = amountsSubject(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0])['results'];
 
     expect(array_column($results, 'tool'))->toBe([RecordPaymentTool::NAME])
         ->and($results[0]['result'])->toContain('Zbude zaplatit')

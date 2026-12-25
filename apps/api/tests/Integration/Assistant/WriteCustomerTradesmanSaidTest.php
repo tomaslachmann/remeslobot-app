@@ -120,6 +120,12 @@ function wcsFacts(FakeModel $model): array
     return array_map(fn (Prompt $check): array => ReplyTurns::checkInput($check)['facts'], $checks);
 }
 
+/** Pokyny, se kterými skutečně proběhla první kontrola zprávy v tahu. */
+function wcsInstructions(FakeModel $model): string
+{
+    return ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME)[0]);
+}
+
 /** Podklady `tradesman_said` jednoho kontrolního volání. @param list<array<string, mixed>> $facts @return list<array<string, mixed>> */
 function wcsSaid(array $facts): array
 {
@@ -204,7 +210,7 @@ it('termín řekl o Dvořákovi, ale Bára vybrala Novákovou: kontrola dostane 
         ->and($facts[ClaimCheck::RECIPIENT]['name'])->toBe('Jana Nováková')
         ->and($facts[ClaimCheck::TRADESMAN_SAID]['said'])->toContain('Dvořákovi')
         // Zákazníka vybírá model: kontrola to musí vědět, jinak by záměnu brala za ověřenou (review #2164 S2).
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Vybral ho parťák z údajů firmy, které nevidíš (jména, kontakty, kdo ke komu patří), a mohl se splést ve jménu.')->not->toContain('určil ho kód')
+        ->and(wcsInstructions($model))->toContain('Vybral ho parťák z údajů firmy, které nevidíš (jména, kontakty, kdo ke komu patří), a mohl se splést ve jménu.')->not->toContain('určil ho kód')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 
@@ -216,7 +222,7 @@ it('termín řekl v dřívějším tahu: kontrola dostane obě jeho zprávy od n
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcsWords($model))->toBe([['K Novákové přijdu zítra v osm.', false], ['Jo, napiš jí to.', true]])
         ->and(array_column(wcsSaid(wcsFacts($model)[0]), 'content')[0]['at'])->toHaveKey('calendar')
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('content.current true má zpráva, na kterou parťák teď reaguje')
+        ->and(wcsInstructions($model))->toContain('content.current true má zpráva, na kterou parťák teď reaguje')
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1);
 });
 
@@ -256,7 +262,7 @@ it('slova z místnosti zákazníka nesou, koho se týkala a jestli je to příje
         ['A sem přijdu zítra v osm.', ['name' => 'Jana Nováková', 'is_recipient' => true]],
         ['Napiš Novákové, kolik to bude.', null],
     ])
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Taková slova s is_recipient false příjemci nic nedokládají.')->toContain('nikoho nejmenoval ani jinak neoznačil a content.customer má is_recipient false')
+        ->and(wcsInstructions($model))->toContain('Taková slova s is_recipient false příjemci nic nedokládají.')->toContain('nikoho nejmenoval ani jinak neoznačil a content.customer má is_recipient false')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 
@@ -321,7 +327,7 @@ it('částka od Báry a jeho „Díky.“: text Báry je u jeho slov jen jako ot
         ['said' => 'Díky.', 'question' => 'U Novákové to vychází na 12 000 Kč.'],
         ['said' => 'Napiš jí cenu.', 'question' => 'Není zač.'],
     ])
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Text v content.question napsal parťák, ne řemeslník, a sám nic nedokládá.')
+        ->and(wcsInstructions($model))->toContain('Text v content.question napsal parťák, ne řemeslník, a sám nic nedokládá.')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 

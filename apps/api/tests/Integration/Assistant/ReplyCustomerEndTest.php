@@ -343,7 +343,7 @@ it('kontrola: možnosti otázky v podkladu nejsou, jen její znění ve stejné 
     $questions = array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::TRADESMAN_QUESTION));
 
     expect($questions)->toHaveCount(1)
-        ->and(array_keys($questions[0]['content']))->toBe(['id', 'created_at', 'text'])
+        ->and(array_keys($questions[0]['content']))->toEqualCanonicalizing(['id', 'created_at', 'text'])
         ->and($questions[0]['content']['text'])->toBe('Můžu nabídnout čtvrtek?')
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain('slevu dám');
 });

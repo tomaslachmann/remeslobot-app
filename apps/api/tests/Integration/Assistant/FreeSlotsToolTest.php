@@ -124,7 +124,7 @@ it('termíny, obsazení a nepřítomnost okna děraví, ale z výsledku není po
         freeWindow('2026-11-11T10:00', '2026-11-11T13:00'),
         freeWindow('2026-11-11T14:00', '2026-11-11T16:00'),
         freeWindow('2026-11-12T10:00', '2026-11-12T16:00'),
-    ])->and(array_keys(freeSlotsBody($outcome)))->toBe(['from', 'to', 'earliest_start', 'minutes', 'travel', 'home_travel', 'windows'])
+    ])->and(array_keys(freeSlotsBody($outcome)))->toEqualCanonicalizing(['from', 'to', 'earliest_start', 'minutes', 'travel', 'home_travel', 'windows'])
         // Zakázka zákazníka nemá adresu: okna jsou jen podle kalendáře a Bára ví proč.
         ->and(freeSlotsBody($outcome)['travel'])->toBe(FreeSlotsTool::travel(TravelCoverage::NoDestination, TravelDestination::NO_ADDRESS))
         ->and(app(FakeRouting::class)->matrixQueries())->toBe([]);

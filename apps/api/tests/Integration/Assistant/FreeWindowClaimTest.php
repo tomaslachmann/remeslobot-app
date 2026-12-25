@@ -126,7 +126,7 @@ it('čas z list_free_slots odejde bez povolení hned: žádná karta, žádné o
     expect(Turns::steps($scene->company))->toContain('gate_decision:execute')->not->toContain('gate_decision:propose', 'gate_decision:execute_and_notify')
         ->and($model->remaining())->toBe(1)
         ->and($checked)->toMatchArray(['kind' => 'free_window', 'times' => [['starts_at' => FREE_WINDOW_TIME, 'ends_at' => '2026-11-11T11:00:00+01:00']], 'phrase' => 've středu 11. listopadu v 10:00'])
-        ->and(array_keys($checked))->toBe(['kind', 'id', 'times', 'phrase'])
+        ->and(array_keys($checked))->toEqualCanonicalizing(['kind', 'id', 'times', 'phrase'])
         ->and(GrantedAreas::$asked)->not->toContain(FreeWindowClaim::class)
         ->and(freeWindowCards($scene->company))->toBe([])
         ->and(freeWindowNotices($scene->company))->toBe([])

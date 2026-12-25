@@ -3,11 +3,17 @@
 namespace App\Domain\HandoverProtocols\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Events\EventLog;
+use App\Domain\Events\StoredEvent;
 use App\Domain\HandoverProtocols\Actions\DiscardHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\DraftHandoverProtocol;
 use App\Domain\HandoverProtocols\Actions\SignHandoverProtocol;
+use App\Domain\HandoverProtocols\Events\HandoverProtocolDrafted;
+use App\Domain\HandoverProtocols\Events\HandoverProtocolEdited;
 use App\Domain\HandoverProtocols\HandoverProtocol;
 use App\Domain\Jobs\JobCustomer;
+use App\Domain\Jobs\PersonErasure\JobTenure;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
 
@@ -19,9 +25,15 @@ use App\Domain\People\Person;
  * Zakázka se zamyká před protokolem, jako u podpisu ({@see SignHandoverProtocol}): souběžný podpis buď doběhne
  * a protokol zůstane jako podepsaný, nebo počká a protokol už nenajde. Nový protokol k zakázce vymazaného nevznikne
  * ({@see DraftHandoverProtocol}).
+ *
+ * U zakázky, která mezitím přešla na jiného zákazníka, se zahodí protokol, jehož text naposled někdo napsal, dokud byla
+ * vymazaného ({@see JobTenures}, #1570). Protokol, kterému od té doby někdo změnil popis práce nebo výhrady, patří novému
+ * zákazníkovi a zůstane celý; změna jen fotek text nemění. Přepsané zakázky zamyká předem krok zakázek.
  */
 final readonly class HandoverProtocolsErasureStep implements ErasureStep
 {
+    public function __construct(private EventLog $events, private JobTenures $tenures) {}
+
     public function name(): string
     {
         return 'handover_protocols';
@@ -30,10 +42,32 @@ final readonly class HandoverProtocolsErasureStep implements ErasureStep
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
         $jobIds = JobCustomer::lockJobsOf($personIds);
-        $unsigned = HandoverProtocol::query()->whereIn('job_id', $jobIds)->whereNull('signed_at')->orderBy('id')->lockForUpdate()->get();
+        $former = $this->tenures->formerOfPersons($personIds);
+        $formerJobIds = array_merge([], ...array_map(fn (JobTenure $tenure): array => $tenure->jobIds, $former));
+        $unsigned = HandoverProtocol::query()->whereIn('job_id', [...$jobIds, ...$formerJobIds])->whereNull('signed_at')->orderBy('id')->lockForUpdate()->get();
         foreach ($unsigned as $protocol) {
+            if (! in_array($protocol->job_id, $jobIds, true) && ! $this->writtenDuring($former, $protocol)) {
+                continue;
+            }
             // Vnitřek akce, ne `Actions::run`: zahození je součást běžícího výmazu a jeho záznamu příkazu.
             (new DiscardHandoverProtocol($protocol->id, $protocol->version))->handle($context);
         }
+    }
+
+    /**
+     * Napsal dnešní text protokolu někdo, dokud zakázka patřila vymazávanému? Naposled ho napsala poslední změna popisu
+     * práce nebo výhrad, a když žádná není, založení.
+     *
+     * @param  list<JobTenure>  $tenures
+     */
+    private function writtenDuring(array $tenures, HandoverProtocol $protocol): bool
+    {
+        $edits = array_filter(
+            $this->events->matching(HandoverProtocolEdited::class, aggregateId: $protocol->id),
+            fn (StoredEvent $edit): bool => array_any((array) $edit->payload['fields'], fn (mixed $field): bool => in_array($field, ['work', 'reservations'], true)),
+        );
+        $written = end($edits) ?: $this->events->latest(HandoverProtocolDrafted::class, $protocol->id);
+
+        return $written !== null && array_any($tenures, fn (JobTenure $tenure): bool => in_array($protocol->job_id, $tenure->jobIds, true) && $tenure->period->covers($written->id));
     }
 }

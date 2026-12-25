@@ -3,7 +3,7 @@
 namespace App\Domain\Memories\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Jobs\Job;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\Memories\Actions\ForgetMemory;
 use App\Domain\Memories\Memory;
 use App\Domain\Memories\MemorySubject;
@@ -18,11 +18,17 @@ use Illuminate\Database\Eloquent\Builder;
  * paměť zapsal, z místa, odkud ji Bára má, a ze starších znění, i když patřila k jinému subjektu. Oprava, která slova
  * převedla k někomu jinému, zůstane a jen se odpojí (`supersedes_id`).
  *
+ * U zakázky, která mezitím přešla na jiného zákazníka, zmizí paměť zapsaná, dokud byla vymazaného ({@see JobTenures}, #1570).
+ * Oprava zapsaná až pro nového zákazníka zůstane, jen se od starého znění odpojí. Starší znění, které vymazaného oprava
+ * nahradila, přijde o slova s ní, i když vzniklo pro předchozího zákazníka: zapomíná se celá věc.
+ *
  * Zápis nové paměti drží člověka zamčeného ({@see MemorySubject::mustExist()}), u zakázky jejího zákazníka, takže během
  * výmazu žádná nepřibude. Paměti se zamykají od nejnovější jako v {@see ForgetMemory}, i s opravami, které se odpojí.
  */
 final readonly class MemoriesErasureStep implements ErasureStep, LocksBeforeErasure
 {
+    public function __construct(private JobTenures $tenures) {}
+
     public function name(): string
     {
         return 'memories';
@@ -34,14 +40,14 @@ final readonly class MemoriesErasureStep implements ErasureStep, LocksBeforeEras
      */
     public function lock(ActionContext $context, array $personIds): void
     {
-        $ids = self::ids($personIds);
+        $ids = $this->ids($personIds);
         Memory::query()->where(fn (Builder $locked) => $locked->whereIn('id', $ids)->orWhereIn('supersedes_id', $ids))
             ->orderByDesc('id')->lockForUpdate()->get(['id']);
     }
 
     public function erase(ActionContext $context, Person $person, array $personIds): void
     {
-        $ids = self::ids($personIds);
+        $ids = $this->ids($personIds);
 
         foreach ($ids as $id) {
             // Vnitřek akce, ne `Actions::run`: zapomenutí je součást běžícího výmazu a jeho záznamu příkazu.
@@ -52,16 +58,16 @@ final readonly class MemoriesErasureStep implements ErasureStep, LocksBeforeEras
     }
 
     /**
-     * Paměti o lidech a jejich zakázkách; pod zámkem člověka žádná nepřibude.
+     * Paměti o lidech a jejich zakázkách, u přepsaných z doby, kdy byly jejich; pod zámkem člověka žádná nepřibude.
      *
-     * @param  list<string>  $personIds
+     * @param  non-empty-list<string>  $personIds
      * @return list<string>
      */
-    private static function ids(array $personIds): array
+    private function ids(array $personIds): array
     {
         /** @var list<string> */
         return Memory::query()->where(fn (Builder $about) => $about->whereIn('person_id', $personIds)
-            ->orWhereIn('job_id', Job::query()->whereIn('customer_person_id', $personIds)->select('id')))
+            ->orWhere(fn (Builder $jobs) => JobTenures::writtenDuring($jobs, $this->tenures->ofPersons($personIds))))
             ->orderByDesc('id')->pluck('id')->all();
     }
 }

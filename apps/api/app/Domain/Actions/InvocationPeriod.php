@@ -12,14 +12,15 @@ final readonly class InvocationPeriod
     public function __construct(public ?string $after = null, public ?string $until = null) {}
 
     /**
-     * Totéž co {@see self::covers()} jako podmínka dotazu na řádky, jejichž `id` je uuid7.
+     * Totéž co {@see self::covers()} jako podmínka dotazu na řádky, jejichž `$id` (sloupec nebo výraz SQL) je uuid7.
      *
+     * @param  literal-string  $id
      * @return array{literal-string, list<string|null>} SQL a jeho hodnoty
      */
-    public function condition(): array
+    public function condition(string $id = 'id'): array
     {
         return [
-            '(cast(? as uuid) is null or id > cast(? as uuid)) and (cast(? as uuid) is null or id < cast(? as uuid))',
+            "(cast(? as uuid) is null or {$id} > cast(? as uuid)) and (cast(? as uuid) is null or {$id} < cast(? as uuid))",
             [$this->after, $this->after, $this->until, $this->until],
         ];
     }

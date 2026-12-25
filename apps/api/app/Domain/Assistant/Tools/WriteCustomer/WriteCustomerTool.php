@@ -125,7 +125,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     private const string CHANNEL = 'Kanál, kterým zprávu poslat, jen když má jít jinudy než obvykle (kdy, říká popis nástroje). Jinak vynech a zpráva půjde, kudy mu obvykle píšeme. Kudy mu teď zpráva nedojde, tudy neodejde a dostaneš důvod.';
 
     /** Konec popisu: téma zprávy; oblasti dodá registr ({@see TemplateAreas::topics()}), stejně jako kontrole ({@see InitiatedMessageCheck}). */
-    private const string TOPIC = 'V topic řekni, čeho se zpráva týká: %s. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; topic musí sedět s celým textem. Oblast a její část platí za jednu; když je zpráva i o té části, řekni v topic tu část.';
+    private const string TOPIC = 'V topic řekni, čeho se zpráva týká: %s. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; topic musí sedět s celým textem. Část oblasti řekni, jen když je o ní celá zpráva, jinak řekni širší oblast.';
 
     public function __construct(private CustomerOutbox $outbox, private TemplateAreas $areas, private CustomerWritings $writings, private ChannelWish $wish) {}
 

@@ -42,11 +42,14 @@ export type ProposalChoice = {
   readonly send: (target: ProposalTarget, key: IdempotencyHeader) => Promise<unknown>;
 };
 
+/** Dohoda `sentence`, kterou volba „příště se neptat“ s popiskem `label` ukončí. */
+export type AllowanceEnd = { readonly label: string; readonly sentence: string };
+
 /**
  * Hlavní akce pod kartou; `signed`: před odesláním potvrzovací list a podpis zařízení (#1784). `unavailable`: proč
  * schválit teď nejde (#1507); tlačítko je vypnuté a čtečka ten důvod řekne, karta ho ukazuje sama.
  */
-export type ProposalApproval = ProposalChoice & { readonly signed?: true; readonly unavailable?: string; readonly allowance?: { readonly area: string; readonly choices: readonly ProposalChoice[] } };
+export type ProposalApproval = ProposalChoice & { readonly signed?: true; readonly unavailable?: string; readonly allowance?: { readonly area: string; readonly choices: readonly ProposalChoice[]; readonly ends: readonly AllowanceEnd[] } };
 
 /** Rám návrhu: karta widgetu, nebo tichá varianta. */
 export type ProposalWidget = { readonly kind: 'card'; readonly content: CardContent } | { readonly kind: 'quiet'; readonly content: QuietContent };
@@ -118,6 +121,7 @@ export function choicesFrom(
   if (!approval) return { replies };
 
   const choices: ProposalChoice[] = [];
+  const ends: AllowanceEnd[] = [];
   let area: string | undefined;
   for (const answer of options) {
     const { allow, ...base } = answer;
@@ -127,10 +131,12 @@ export function choicesFrom(
     if (!name || (area && area !== name)) continue;
     if (allow.for !== 'customer' && allow.for !== 'everyone') continue;
     area = name;
-    choices.push(answerChoice(allowanceLabels[allow.for], answer));
+    const label = allowanceLabels[allow.for];
+    choices.push(answerChoice(label, answer));
+    if ('ends' in allow && Array.isArray(allow.ends)) ends.push(...allow.ends.filter((sentence) => typeof sentence === 'string').map((sentence) => ({ label, sentence })));
   }
 
-  return { approval: area ? { ...approval, allowance: { area, choices } } : approval, replies };
+  return { approval: area ? { ...approval, allowance: { area, choices, ends } } : approval, replies };
 }
 
 /**

@@ -258,21 +258,31 @@ it('přehled pro Šuplík: všechny oblasti, bez dohody „zeptá se“, úrove�
 });
 
 // #56: připomínání nabídek patří do peněz. Zakladatel 25. 12. 2026: „Ano, platí i pro připomenutí (Doporučeno)“.
-it('vlastní text o připomenutí nabídky: nejpřísnější z dohod o zprávách, o připomínání nabídek a o penězích; o nabídkách platí poslední slovo z obou', function (array $levels, string $expected) {
+// Zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“.
+it('o vlastním textu rozhoduje nejkonkrétnější dohoda, která se tématu týká: téma, širší oblast, zprávy, vše', function (array $levels, string $expected, string $topic = 'quote_follow_ups') {
     foreach ($levels as $area => $level) {
         $this->travel(1)->minutes();
-        autonomyAgreed($this->scene, $level, $area);
+        autonomyAgreed($this->scene, $level, $area === '' ? null : $area);
     }
 
-    expect(app(AutonomyRules::class)->agreedLevel(Actor::assistant($this->scene->company->id), InitiatedText::class, $this->scene->customerId, 'quote_follow_ups'))->toBe($expected);
+    expect(app(AutonomyRules::class)->agreedLevel(Actor::assistant($this->scene->company->id), InitiatedText::class, $this->scene->customerId, $topic))->toBe($expected);
 })->with([
     'peníze „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'money' => 'ask'], 'ask'],
-    // Text může vedle nabídky zmínit i zálohu, proto ho drží i dohoda o penězích (review #2429 S1); šablonu ne.
-    'peníze „zeptej se“, potom nabídky „sama“' => [['messages' => 'alone', 'money' => 'ask', 'quote_follow_ups' => 'alone'], 'ask'],
+    'peníze „zeptej se“, potom nabídky „sama“' => [['messages' => 'alone', 'money' => 'ask', 'quote_follow_ups' => 'alone'], 'alone'],
     'nabídky „zeptej se“, potom peníze „sama“' => [['messages' => 'alone', 'quote_follow_ups' => 'ask', 'money' => 'alone'], 'alone'],
     'nabídky „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'ask'], 'ask'],
     'nabídky „dej vědět“' => [['messages' => 'alone', 'quote_follow_ups' => 'do_and_tell'], 'do_and_tell'],
     'jiná oblast „zeptej se“' => [['messages' => 'alone', 'quote_follow_ups' => 'alone', 'appointments' => 'ask'], 'alone'],
+    'zprávy „zeptej se“, potom nabídky „sama“' => [['messages' => 'ask', 'quote_follow_ups' => 'alone'], 'alone'],
+    'nabídky „sama“, potom zprávy „zeptej se“: zprávy nejsou konkrétnější' => [['quote_follow_ups' => 'alone', 'messages' => 'ask'], 'alone'],
+    'jen zprávy' => [['messages' => 'do_and_tell'], 'do_and_tell'],
+    'jen peníze „sama“: jejich věta připomínání nabídek jmenuje' => [['messages' => 'ask', 'money' => 'alone'], 'alone'],
+    'text o penězích, peníze „sama“: jejich věta zprávy nejmenuje' => [['messages' => 'ask', 'money' => 'alone'], 'ask', 'money'],
+    'text o penězích, peníze „zeptej se“' => [['messages' => 'alone', 'money' => 'ask'], 'ask', 'money'],
+    'potvrzení přijetí, zprávy „zeptej se“' => [['message_receipts' => 'alone', 'messages' => 'ask'], 'ask', 'message_receipts'],
+    'potvrzení přijetí, zprávy „zeptej se“, potom potvrzení „sama“' => [['messages' => 'ask', 'message_receipts' => 'alone'], 'alone', 'message_receipts'],
+    've všem „zeptej se“, potom zprávy „sama“' => [['' => 'ask', 'messages' => 'alone'], 'alone', 'appointments'],
+    'jen ve všem „zeptej se“' => [['' => 'ask'], 'ask', 'appointments'],
 ]);
 
 it('„zeptej se“ něco mění, i když Bára jedná sama jen v užší nebo širší oblasti; v cizí ne', function (string $asks, string $alone, bool $changes) {

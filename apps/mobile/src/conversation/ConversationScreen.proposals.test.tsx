@@ -497,6 +497,16 @@ it.each([
   expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer }]);
 });
 
+it('volba, která ukončí jinou dohodu, to na kartě řekne a pošle ji zpátky', async () => {
+  const sentence = 'Ve věcech o potvrzení, že jsi zprávu od zákazníka předala, se nejdřív zeptej.';
+  const ending = { decision: 'approve', allow: { ...everyone.allow, ends: [sentence] } };
+  const { screen, server } = await conversation(() => [{ ...approval, answer_options: [...approval.answer_options, customer, ending] }]);
+  await press(screen, 'Příště se neptat');
+  expect(textsOf(screen).join(' ')).toContain(`„Příště se neptat u nikoho“ ukončí dohodu „${sentence}“ Když to budeš chtít zrušit`);
+  await press(screen, 'Příště se neptat u nikoho');
+  expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer: ending }]);
+});
+
 it('termín nabídne jen rozsah z výpisu a při potvrzování zamkne i rozbalené volby', async () => {
   const option = { option: 'confirm', allow: { area: 'appointments', for: 'everyone' } };
   let finish: (reply: { status: number }) => void = () => undefined;

@@ -22,8 +22,8 @@ interface AreaGrants
     /**
      * Pro koho by povolení oblasti `$area` z karty zákazníka `$personId` něco změnilo: {@see self::CUSTOMER},
      * {@see self::EVERYONE}. Nic u oblasti, jejíž dohodu musí podepsat zařízení (peníze), u oblasti, která úkon nemá, když
-     * už povolená je, a když by se Bára u toho zákazníka ptala dál („mluvím jen já“, „zeptej se“ v tématu zprávy
-     * `$topic`). „Zeptej se“ domluvené jen pro toho zákazníka, jeho roli nebo skupinu povolení pro všechny nezmění.
+     * už povolená je, u zákazníka „mluvím jen já“, a když o zprávě s tématem `$topic` rozhoduje dohoda o konkrétnější
+     * oblasti. „Zeptej se“ domluvené jen pro toho zákazníka, jeho roli nebo skupinu povolení pro všechny nezmění.
      *
      * @return list<string>
      */
@@ -39,6 +39,14 @@ interface AreaGrants
      * jdou za sebou a druhá první dohodu uvidí. Volá se před {@see self::holds()} a {@see self::agreement()}.
      */
     public function lock(ActionContext $context, string $for, ?string $personId): void;
+
+    /**
+     * Věty dohod, které povolení oblasti `$area` pro `$for` ukončí (užší oblast na stejném rozsahu domluvená jinak): karta je
+     * řekne dřív, než řemeslník povolí (zakladatel 25. 12. 2026: „Nechat, karta řekne, co končí (Doporučeno)“).
+     *
+     * @return list<string>
+     */
+    public function ends(string $area, string $for, ?string $personId): array;
 
     /**
      * Dohoda, která oblast `$area` povolí pro `$for` („jednej sama a dej vědět“), s odkazem na kartu `$proposalId`; dohodu

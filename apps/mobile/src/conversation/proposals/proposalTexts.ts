@@ -65,8 +65,12 @@ export const proposalTexts = {
     detach: 'Pustit kartu z odpovědi',
   },
   notice: { acknowledge: 'Dobře.' },
-  /** Co volba „příště se neptat“ udělá; rozsah říkají tlačítka pod větou (#489, ke schválení zakladatelem). */
-  allowance: (area: string) => `Tím návrh schválíš a oblast „${area}“ pak budu vyřizovat bez ptaní a dám ti vědět. Když to budeš chtít zrušit, řekni mi to.`,
+  /**
+   * Co volba „příště se neptat“ udělá; rozsah říkají tlačítka pod větou (#489, ke schválení zakladatelem). Co která volba
+   * ukončí, řekne větou té dohody (#56; zakladatel 25. 12. 2026: „Nechat, karta řekne, co končí (Doporučeno)“).
+   */
+  allowance: (area: string, ends: readonly { readonly label: string; readonly sentence: string }[] = []) =>
+    `Tím návrh schválíš a oblast „${area}“ pak budu vyřizovat bez ptaní a dám ti vědět. ${ends.map(({ label, sentence }) => `„${label}“ ukončí dohodu „${sentence}“ `).join('')}Když to budeš chtít zrušit, řekni mi to.`,
   approval: {
     title: 'Ke schválení',
     approve: 'Schválit',

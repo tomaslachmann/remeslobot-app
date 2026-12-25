@@ -28,7 +28,7 @@ use App\Support\Tenancy\CompanyContext;
  * Zpráva jde s původem `assistant`, takže ji drží strop zahajovaných zpráv a tiché hodiny. Nejvýš jedna zpráva nebo
  * karta na tah i dohromady se šablonou a tím tah končí ({@see TemplateGuards::already()}). Před kontrolou zastaví zprávu
  * zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“ a tvrdý strop útraty ({@see TemplateGuards::initiating()}). Když
- * dohoda o zprávách (nebo přísnější dohoda tématu) říká „zeptej se“ nebo žádná není ({@see OwnTextAgreement}), vznikne
+ * nejkonkrétnější dohoda o tématu nebo o zprávách říká „zeptej se“ nebo žádná není ({@see OwnTextAgreement}), vznikne
  * z téhož ověřeného znění karta ({@see needsApproval()}, #1281 A4), stejně jako v rozhovoru s řemeslníkem: o odeslání
  * nebo kartě rozhoduje dohoda, ne model. Při úrovni „udělá a dá vědět“ dostane řemeslník po předání oznámení s textem
  * zprávy ({@see TemplateNotice::queued()}; zakladatel 14. 12. 2026: „Oznámení po odeslání (Doporučeno)“).
@@ -104,7 +104,7 @@ final readonly class WatcherWriting implements CustomerWriting
     }
 
     /**
-     * Ke schválení jde zpráva, kterou dohoda o zprávách (nebo přísnější dohoda tématu) sama nedovolí, i když firma žádnou
+     * Ke schválení jde zpráva, kterou nejkonkrétnější dohoda o tématu nebo o zprávách sama nedovolí, i když firma žádnou
      * nemá. Předání slov řemeslníka z jeho odpovědi dohoda nedrží ({@see OwnTextAgreement::refusal()}). Tiché hodiny ani strop
      * kartu nezakládají: zprávu z myšlení drží odchozí zprávy.
      */

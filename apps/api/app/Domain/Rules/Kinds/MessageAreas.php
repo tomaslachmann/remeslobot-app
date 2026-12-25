@@ -36,6 +36,12 @@ interface MessageAreas
     public function askingAbout(string $name): ?string;
 
     /**
+     * Pouští dohoda, která v oblasti `$name` povolí jednat bez ptaní, i zprávy o ní vlastními slovy? Ne, když je její věta
+     * nejmenuje, ač „zeptej se“ ano ({@see askingAbout()}, #1617).
+     */
+    public function grantsOwnTexts(string $name): bool;
+
+    /**
      * Musí dohodu, která v oblasti `$name` povolí jednat bez ptaní, podepsat zařízení řemeslníka ({@see RequiresSignedConsent},
      * #1617)? Neznámá oblast ano.
      */

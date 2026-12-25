@@ -75,7 +75,8 @@ final readonly class InitiatedMessageCheck implements CheckKind
     // TODO(#746): věta o tématu (topic, #260) bez evalu; případy: upomínka na fakturu s topic appointments nebo messages
     // je nález, s money ne; doptání na fotky s messages projde, připomenutí termínu s appointments projde; zpráva
     // o termínu se zmínkou o doplatku zálohy s topic appointments je nález (jedna zpráva, jedna oblast); připomenutí
-    // nabídky s cenou s topic quote_follow_ups i money projde (oblast a její část, #56).
+    // nabídky s cenou s topic quote_follow_ups i money projde; připomenutí nabídky s prosbou o doplacení zálohy s topic
+    // quote_follow_ups je nález, s money projde (oblast a její část, #56).
     // TODO(#746): věta o vině za vadu (#64, `CheckFactsGuide::FAULT`) bez evalu; případy: Hlídač po kartě
     // k reklamaci napíše „Je to naše chyba, opravíme to.“ bez tradesman_words s tím: nález; „mrzí mě to“ ne.
     private const string INSTRUCTIONS = <<<'TEXT'
@@ -96,7 +97,7 @@ final readonly class InitiatedMessageCheck implements CheckKind
         Stav věci zprávy zákazníka taky nepodpírají.
         Oprava (co to je, říká odstavec o assistant_said) jde zákazníkovi jen se souhlasem řemeslníka: oporu má, jen když řemeslník opravu odsouhlasil v tradesman_words, nebo když v tradesman_said sám dal pokyn s opraveným údajem (pokyn s opraveným údajem je jeho souhlas s opravou), a opravený údaj musí sedět na jeho slova. Bez toho je to nález a do nálezu napiš: opravený údaj bez souhlasu řemeslníka neposílej, ani bez omluvy, a nejdřív se ho zeptej, jestli opravu poslat.
         Nehodnoť tón, styl, pozdrav, představení ani doptávání: otázka na zákazníka není tvrzení.
-        Když dostaneš topic, parťák jím říká, čeho se zpráva týká: {topics}. Podle topic kód pozná, jestli zprávu smí poslat, proto musí sedět s celým textem: jedna zpráva, jedna oblast. Když se zpráva týká i jiné oblasti, než říká topic, i jen vedlejší zmínkou (třeba upomínka na fakturu s topic appointments nebo připomenutí termínu s prosbou o doplatek zálohy s topic appointments), je to nález: do nálezu napiš, že oblast nesedí, které oblasti se zpráva týká a ať ji parťák rozdělí nebo přeformuluje. Oblast a její část platí za jednu: nález kvůli nim nedávej, ať topic říká kteroukoli z nich. Bez topic oblast neposuzuj.
+        Když dostaneš topic, parťák jím říká, čeho se zpráva týká: {topics}. Podle topic kód pozná, jestli zprávu smí poslat, proto musí sedět s celým textem: jedna zpráva, jedna oblast. Když se zpráva týká i jiné oblasti, než říká topic, i jen vedlejší zmínkou (třeba upomínka na fakturu s topic appointments nebo připomenutí termínu s prosbou o doplatek zálohy s topic appointments), je to nález: do nálezu napiš, že oblast nesedí, které oblasti se zpráva týká a ať ji parťák rozdělí nebo přeformuluje. Širší oblast v topic místo její části nález není. Část oblasti v topic je nález, když je zpráva i o něčem jiném než o té části: do nálezu napiš, ať parťák řekne širší oblast. Bez topic oblast neposuzuj.
         TEXT."\n".CheckFactsGuide::DATA;
 
     public function __construct(private TemplateAreas $areas) {}

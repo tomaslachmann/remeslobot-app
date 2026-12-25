@@ -46,8 +46,8 @@ use Tests\Support\Rules;
  * Vlastní text, který Hlídač zákazníkovi zahajuje sama, pod dohodou o zprávách (#2023), přes skutečné výchozí dohody
  * nové firmy (`DefaultAgreements`, jak je zapisuje registrace) a produkční povolení (`AutonomyRules`, žádné
  * `GrantedAreas`). Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to uziovatel
- * zakazat“; 14. 12. 2026 „Jen vlastní zprávy Báry (Doporučeno)“ a „Oznámení po odeslání (Doporučeno)“. Přísnější
- * téma rozhodl orchestrátor 14. 12. 2026. Předání slov řemeslníka po odpovědi na kartu hlídá `WatcherRelaysWordsTest`.
+ * zakazat“; 14. 12. 2026 „Jen vlastní zprávy Báry (Doporučeno)“ a „Oznámení po odeslání (Doporučeno)“. O zprávě
+ * rozhoduje nejkonkrétnější dohoda (zakladatel 25. 12. 2026). Předání slov řemeslníka po odpovědi na kartu hlídá `WatcherRelaysWordsTest`.
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -56,9 +56,10 @@ use Tests\Support\Rules;
  * | dohoda o zprávách „sama“ | zpráva odejde bez oznámení |
  * | dohoda o zprávách „zeptej se“ pro celou firmu | kontrola jednou, karta s týmž zněním (`own_text`, původ `tradesman`), zákazníkovi nic (#1281 A4) |
  * | firma bez dohody o zprávách (založená před ní) | karta stejně |
- * | zpráva o termínu, termíny „zeptej se“ | karta: platí přísnější dohoda tématu |
+ * | zpráva o termínu, termíny „zeptej se“ | karta: platí dohoda tématu, je konkrétnější |
  * | potvrzení přijetí vlastními slovy, u potvrzení „zeptej se“; připomenutí nabídky, u nabídek „zeptej se“ | karta (#56) |
- * | připomenutí nabídky, „u peněz se zeptej“ a potom „nabídky připomínej sama“ | karta: text může zmínit i zálohu (#56) |
+ * | připomenutí nabídky, „u peněz se zeptej“ a potom „nabídky připomínej sama“ | odejde: platí nejkonkrétnější dohoda (#56; zakladatel 25. 12. 2026) |
+ * | potvrzení přijetí, „na zprávy se zeptej“ a potom „potvrzení posílej sama“ | odejde ze stejného důvodu |
  * | zpráva o penězích, „u peněz se nejdřív zeptej“ (zakladatel 22. 12. 2026: „Ano, a říct to slovy (Doporučeno)“) | karta |
  * | zpráva o penězích, peníze „sama“, zprávy „zeptej se“ | karta: dohoda o penězích zprávy nepouští |
  * | „zeptej se“ a kontrola najde údaj bez opory | nic neodejde, karta nevznikne |
@@ -206,12 +207,6 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
     'zpráva o termínu, termíny „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'appointments', 'ask'), 'appointments'],
     'potvrzení přijetí, u něj „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'message_receipts', 'ask'), 'message_receipts'],
     'připomenutí nabídky, u nich „zeptej se“' => [fn (Company $company) => agreedOwnTextLevel($company, agreedOwnTextDefaults($company), 'quote_follow_ups', 'ask'), 'quote_follow_ups'],
-    'připomenutí nabídky, peníze „zeptej se“, potom nabídky „sama“' => [function (Company $company): void {
-        agreedOwnTextDefaults($company);
-        agreedOwnTextMoney($company, 'ask');
-        Outbound::at('2026-11-09 10:02');
-        Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => 'quote_follow_ups']));
-    }, 'quote_follow_ups'],
     'zpráva o penězích, peníze „zeptej se“' => [function (Company $company): void {
         agreedOwnTextDefaults($company);
         agreedOwnTextMoney($company, 'ask');
@@ -221,6 +216,19 @@ it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemesln�
         agreedOwnTextMoney($company, 'alone');
     }, 'money'],
 ]);
+
+// Zakladatel 25. 12. 2026: „Platí nejkonkrétnější dohoda“, stejně v obou užších oblastech.
+it('širší oblast „zeptej se“ a potom užší „sama“: vlastní text o užší odejde bez karty', function (string $wider, string $topic) {
+    $defaults = agreedOwnTextDefaults($this->company);
+    $wider === 'money' ? agreedOwnTextMoney($this->company, 'ask') : agreedOwnTextLevel($this->company, $defaults, $wider, 'ask');
+    Outbound::at('2026-11-09 10:02');
+    Rules::id(Rules::agree($this->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'alone', 'area' => $topic]));
+
+    agreedOwnTextThought($this->company, $this->customer['room'], $topic);
+
+    expect(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([AGREED_OWN_TEXT])
+        ->and(agreedOwnTextCards($this->company))->toBe([]);
+})->with(['připomenutí nabídky v penězích' => ['money', 'quote_follow_ups'], 'potvrzení přijetí ve zprávách' => ['messages', 'message_receipts']]);
 
 it('„zeptej se“ a údaj bez opory: nic neodejde ani se nepředloží řemeslníkovi', function () {
     agreedOwnTextLevel($this->company, agreedOwnTextDefaults($this->company), 'messages', 'ask');

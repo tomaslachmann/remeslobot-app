@@ -26,9 +26,9 @@ final class QueueWorkers
             ?? throw new InvalidArgumentException("Fronta {$queue} nemá worker; známé fronty: ".implode(', ', $this->queues()).'.');
 
         $settings = new WorkerSettings(
-            $this->connection(), $queue, (int) $definition['timeout'], (int) $definition['tries'], array_map(intval(...), $definition['backoff']),
+            $this->connection($queue), $queue, (int) $definition['timeout'], (int) $definition['tries'], array_map(intval(...), $definition['backoff']),
         );
-        $this->assertFits($settings->timeout, "Worker fronty {$queue}");
+        $this->assertFits($settings->timeout, "Worker fronty {$queue}", $queue);
 
         return $settings;
     }
@@ -38,9 +38,9 @@ final class QueueWorkers
      *
      * @param  string  $subject  kdo timeout má (pro chybovou hlášku)
      */
-    public function assertFits(int $timeout, string $subject): void
+    public function assertFits(int $timeout, string $subject, ?string $queue = null): void
     {
-        $retryAfter = $this->retryAfter();
+        $retryAfter = $this->retryAfter($queue);
         $reserve = Config::integer('queue.workers.reserve');
 
         if ($timeout + $reserve > $retryAfter) {
@@ -57,23 +57,25 @@ final class QueueWorkers
      */
     public function channel(string $queue): string
     {
-        return Config::string('queue.connections.'.$this->connection().'.table').':'.$queue;
+        return Config::string('queue.connections.'.$this->connection($queue).'.table').':'.$queue;
     }
 
-    public function retryAfter(): int
+    public function retryAfter(?string $queue = null): int
     {
-        return Config::integer('queue.connections.'.$this->connection().'.retry_after');
+        return Config::integer('queue.connections.'.$this->connection($queue).'.retry_after');
     }
 
-    private function connection(): string
+    private function connection(?string $queue): string
     {
-        return Config::string('queue.workers.connection');
+        $default = Config::string('queue.workers.connection');
+
+        return $queue === null ? $default : ($this->definitions()[$queue]['connection'] ?? $default);
     }
 
-    /** @return array<string, array{timeout: int, tries: int, backoff: list<int>}> */
+    /** @return array<string, array{connection?: string, timeout: int, tries: int, backoff: list<int>}> */
     private function definitions(): array
     {
-        /** @var array<string, array{timeout: int, tries: int, backoff: list<int>}> */
+        /** @var array<string, array{connection?: string, timeout: int, tries: int, backoff: list<int>}> */
         return Config::array('queue.workers.queues');
     }
 }

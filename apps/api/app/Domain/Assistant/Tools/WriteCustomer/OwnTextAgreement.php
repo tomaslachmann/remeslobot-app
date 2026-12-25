@@ -12,7 +12,7 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
  * Dohoda o vlastním textu, který Bára zákazníkovi zahajuje sama ({@see InitiatedText}, #2023): smí ho, a má pak dát
  * řemeslníkovi vědět? Zakladatel 5. 12. 2026: „ber to tak, ze kazda akce je i autoriazce dohoda. tzn muze to uziovatel
  * zakazat“; 14. 12. 2026 „Jen vlastní zprávy Báry (Doporučeno)“ a „Oznámení po odeslání (Doporučeno)“. Pravidlo
- * oznámení ({@see tells()}) platí i pro neutrální šablonu, kterou Bára zahájila sama (#56; zakladatel 17. 12. 2026: „Ano,
+ * oznámení ({@see tells()}) platí i pro šablonu, kterou Bára zahájila sama (#56; zakladatel 17. 12. 2026: „Ano,
  * jedno pravidlo (Doporučeno)“); jestli šablona smí odejít, ale tahle dohoda neřídí.
  *
  * - Tah, který vzal odpověď člena na kartu Hlídače k místnosti zákazníka ({@see AnsweringMember::ofRoom()}), předává
@@ -20,8 +20,9 @@ use App\Domain\Rules\Kinds\Autonomy\AutonomyRules;
  * - Jinak rozhoduje povolení oblasti zpráv ({@see AreaPermissions}); má-li dohodu i oblast tématu zprávy a je přísnější
  *   (termíny „zeptej se“), platí ta (rozhodl orchestrátor 14. 12. 2026, {@see AutonomyRules::agreedLevel()}).
  * - Oznámení řemeslníkovi o každé zprávě, kterou Bára zahájila sama, ledaže dohoda říká „sama“ (bez dání vědět). Vlastní
- *   text odejde jen při „udělá a dá vědět“ nebo „sama“; neutrální šablona (#56) odejde i bez dohody nebo při „zeptej se“
- *   (rozhodnutí 5. 11. 2026), a řemeslník se pak o ní dozví.
+ *   text odejde jen při „udělá a dá vědět“ nebo „sama“; šablona o termínu nebo nabídce taky, řídí ji dohoda její
+ *   oblasti (#56). Jen zpráva o přijetí, šablona bez oblasti, odejde i bez dohody nebo při „zeptej se“ a řemeslník se
+ *   o ní dozví.
  *
  * Povolení se čte přes port brány (v testech ho zastoupí fake), úroveň z dohod: jen ta rozliší „sama“ od „dá vědět“,
  * chybějící dohodu od „zeptej se“ a přísnější téma.

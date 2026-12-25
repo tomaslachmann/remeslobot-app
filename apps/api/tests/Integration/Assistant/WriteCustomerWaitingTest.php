@@ -210,7 +210,7 @@ it('jiná karta v místnosti (odpověď na dotaz zákaznice) zprávu nezastaví'
 /** Tah 1: kontrola ve zprávě s osmou něco našla a Bára ji v témž tahu vzala zpátky, nové znění nenapsala. */
 function wcwTakenBack(Appointments $scene): void
 {
-    $finding = json_encode(['checked' => [['quote' => 'v osm', 'reason' => 'v tradesman_said není', 'is_finding' => true]], 'instructed' => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    $finding = json_encode(['checked' => [ReplyTurns::finding('v osm', 'v tradesman_said není')], 'instructed' => true], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     TradesmanTurns::ask($scene, 'Napiš Novákové, že přijdu ráno.', [
         WriteCustomerScene::write($scene, ['name' => 'Jana Nováková', 'text' => WCW_EIGHT]), Reply::withText($finding),
         fn (): Reply => Reply::withToolCall(WithdrawProposalTool::NAME, ['proposal_id' => wcwCards($scene)[0]], id: 'call_withdraw'),

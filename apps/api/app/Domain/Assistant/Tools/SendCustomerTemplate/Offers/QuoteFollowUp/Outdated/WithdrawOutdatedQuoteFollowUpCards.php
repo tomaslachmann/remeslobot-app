@@ -12,12 +12,13 @@ use App\Domain\Events\StoredEvent;
 use App\Domain\Proposals\Actions\WithdrawProposal;
 use App\Domain\Quotes\Events\QuoteAccepted;
 use App\Domain\Quotes\Events\QuoteDeclined;
+use App\Domain\Quotes\Events\QuoteEdited;
 use App\Domain\Quotes\Events\QuoteSent;
 use App\Domain\Quotes\Events\QuoteWithdrawn;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 
 /**
- * Nabídka přestala čekat (přijatá, odmítnutá, stažená) nebo odešla její nová verze a čekající karta s jejím připomenutím
+ * Nabídka přestala čekat (přijatá, odmítnutá, stažená), řemeslník ji upravil nebo odešla její nová verze a čekající karta s jejím připomenutím
  * (#56) už nemá co poslat: stáhne se stejně jako karta připomínky faktury ({@see WithdrawOutdatedReminderCards}), podle
  * téhož pravidla ({@see TemplateDraft::outdatedCards()}). Důvod je „stáhl systém“ ({@see WithdrawProposal}); co se
  * s nabídkou stalo, má Bára ve svých podkladech z události nabídky.
@@ -27,7 +28,7 @@ use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 final readonly class WithdrawOutdatedQuoteFollowUpCards implements Consumer
 {
     /** Události, po kterých připomenutí na kartě nemusí platit. */
-    private const array CHANGES = [QuoteAccepted::class, QuoteDeclined::class, QuoteWithdrawn::class, QuoteSent::class];
+    private const array CHANGES = [QuoteAccepted::class, QuoteDeclined::class, QuoteWithdrawn::class, QuoteEdited::class, QuoteSent::class];
 
     public function __construct(private Actions $actions, private TemplateDraft $drafts) {}
 

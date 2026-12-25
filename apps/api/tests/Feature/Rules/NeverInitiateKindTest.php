@@ -116,8 +116,7 @@ it('konkrétnější dohoda bez oblasti zákaz firmy zruší pro každou oblast 
 })->with(['zprávy' => 'messages', 'termíny' => 'appointments', 'neznámá oblast' => null]);
 
 it('šablony, které nic neslibují, mají téma: termíny, nebo ostatní zprávy', function (string $template, string $topic) {
-    expect(app($template)->area())->toBeNull()
-        ->and(app($template)->topic())->toBe($topic);
+    expect(app($template)->topic())->toBe($topic);
 })->with([
     'připomenutí domluveného termínu' => [TomorrowConfirmTemplate::class, AppointmentsArea::class],
     'omluva bez časů' => [ApologyNoSlotsTemplate::class, AppointmentsArea::class],

@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Handoff;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\FallbackReason;
-use App\Domain\Assistant\FollowUp\AnswerRelay;
+use App\Domain\Assistant\FollowUp\AnsweredRequest;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\Customer\CustomerDelivery;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -47,7 +47,7 @@ final readonly class ReplyHandoff
         private TurnQuestion $questions,
         private TurnHandoff $handoff,
         private TurnSources $sources,
-        private AnswerRelay $relay,
+        private AnsweredRequest $answered,
         private WaitingReplyStands $stands,
     ) {}
 
@@ -57,7 +57,8 @@ final readonly class ReplyHandoff
      * předání i předání, u kterého modul druhu text Báry nepustí ani vedle jiných tvrzení
      * ({@see HandsOff::withholdsReply()}, #64): to se předá šablonou bez ohledu na počet předání, aby model
      * nedostal radu jedno vybrat a reklamaci nezahodil; ostatní předání i tvrzení odpadnou s textem. `$deferred` = brána
-     * odpověď poslala na kartu: jedno předání pak vyřídí odpověď samo i vedle jiných tvrzení (jedna karta na zprávu).
+     * odpověď poslala na kartu: jedno předání pak vyřídí odpověď samo i vedle jiných tvrzení (jedna karta na zprávu). Na to,
+     * co s textem odpadlo, se zákazníkovi neodpoví, takže otázka řemeslníkovi vznikne, i když na samotnou žádost už odpověděl.
      * `null` = odpověď pokračuje do {@see ReplyDraft::compose()}, tam se opraví i víc předání v jedné odpovědi.
      */
     public function handedOff(ToolCall $call, ToolRun $run, bool $deferred = false): ?ToolOutcome
@@ -67,7 +68,7 @@ final readonly class ReplyHandoff
         $topics = $this->handoffs($withheld ?: $resolved, $run->turn);
         $alone = $withheld !== [] || (($deferred || count($resolved) === 1) && count($topics) === 1);
 
-        return $alone ? $this->handOff($call, $run, $topics[0]) : null;
+        return $alone ? $this->handOff($call, $run, $topics[0], dropsOthers: count($resolved) > 1) : null;
     }
 
     /**
@@ -96,7 +97,7 @@ final readonly class ReplyHandoff
         if ($reply instanceof ToolOutcome && ! $reply->endsTurn) {
             return;
         }
-        $known = is_array($reply) ? $this->known($call, new ToolRun($run->turn, TurnKey::question($run->idempotencyKey), $run->actor()), $topic) : null;
+        $known = is_array($reply) ? $this->known($call, $run, new ToolRun($run->turn, TurnKey::question($run->idempotencyKey), $run->actor()), $topic) : null;
 
         if ($known === null) {
             $this->raise($call, $run, $reply instanceof ToolOutcome && $this->templateFollows($run->turn), $topic);
@@ -114,13 +115,13 @@ final readonly class ReplyHandoff
      * Samotné předání: řemeslník otázku ({@see raise()}), nebo, když totéž už má ({@see known()}), jen zprávu, že se
      * zákazník ozval znovu; odkaz v kroku tahu pak zálohu odradí od obyčejného předání. Zákazník v obou případech šablonu předání, kterou pošle režim.
      * Když otázka mezitím přestala čekat, výsledek šablonu nenese a tah skončí zálohou předání jako dřív.
-     * Navazující tah šablonu neposílá ({@see templateFollows()}).
+     * Navazující tah šablonu neposílá ({@see templateFollows()}). `$dropsOthers` = s předáním odpadla i jiná tvrzení odpovědi.
      *
      * @param  array<string, mixed>  $topic
      */
-    private function handOff(ToolCall $call, ToolRun $run, array $topic): ToolOutcome
+    private function handOff(ToolCall $call, ToolRun $run, array $topic, bool $dropsOthers): ToolOutcome
     {
-        $known = $this->known($call, $run, $topic);
+        $known = $this->known($call, $run, $run, $topic, $dropsOthers);
         $notified = $this->templateFollows($run->turn);
         $template = $notified ? new ToolTemplate(HandoffTemplate::NAME) : null;
 
@@ -145,22 +146,23 @@ final readonly class ReplyHandoff
 
     /**
      * Má už řemeslník totéž rozhodnutí? Buď na něj čeká ({@see TurnHandoff::waiting()}), nebo na ně odpověděl a zpráva
-     * s jeho odpovědí zákazníkovi čeká na schválení ({@see AnswerRelay::answerTo()}). Výsledek je pak tentýž: jen zpráva,
-     * že se zákazník ozval. Zpráva, kterou tahle odpověď ruší, se nepočítá: řemeslník by neměl ani ji, ani otázku.
-     * `null` = nová věc.
+     * s jeho odpovědí zákazníkovi čeká na schválení ({@see AnsweredRequest::of()}). Výsledek je pak tentýž: jen zpráva
+     * pod klíčem `$notice`, že se zákazník ozval. Zpráva, kterou tahle odpověď ruší, se nepočítá: řemeslník by neměl ani ji,
+     * ani otázku. Zodpovězená žádost nestačí ani tehdy, když s ní odpadl jiný dotaz (`$dropsOthers`): na rozdíl od čekající
+     * otázky po ní už žádný tah nevznikne a dotaz by se ztratil. `null` = nová věc.
      *
      * @param  array<string, mixed>  $topic
      */
-    private function known(ToolCall $call, ToolRun $run, array $topic): ?ToolOutcome
+    private function known(ToolCall $call, ToolRun $run, ToolRun $notice, array $topic, bool $dropsOthers = false): ?ToolOutcome
     {
         $waiting = $this->handoff->waiting($run->turn, $topic);
         if ($waiting !== null) {
-            return $this->questions->waiting($call, $run, $waiting, ReplyCustomerTool::HANDED_OFF);
+            return $this->questions->waiting($call, $notice, $waiting, ReplyCustomerTool::HANDED_OFF);
         }
 
-        $answered = $this->relay->answerTo($run->turn, $topic, $this->stands->withdrawn($call, $run->turn));
+        $answered = $dropsOthers ? null : $this->answered->of($run->turn, $topic, $this->stands->staleAfter($run->turn, $run->idempotencyKey));
 
-        return $answered === null ? null : $this->questions->customerBack($call, $run, $answered, ReplyCustomerTool::HANDED_OFF);
+        return $answered === null ? null : $this->questions->customerBack($call, $notice, $answered, ReplyCustomerTool::HANDED_OFF);
     }
 
     /**

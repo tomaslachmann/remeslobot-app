@@ -15,7 +15,6 @@ use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Rooms\RoomRedirect;
-use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 
@@ -43,12 +42,6 @@ final readonly class AnswerRelay
      * řeší to předání řemeslníkovi a další zprávu to nedrží. Jediné číslo pro `in_flight` i pro `write_customer`.
      */
     public const int MINUTES = 60;
-
-    /**
-     * Fakt pro model, ne pokyn: zpráva odejít nemusí, řemeslník ji může odmítnout, takže z ní nejde nic slíbit. Znění
-     * z review PR #2361, čeká na schválení zakladatele. TODO(#746): bez evalu.
-     */
-    public const string ANSWERED = 'Řemeslník už odpověděl. Zpráva s jeho odpovědí zákazníkovi ještě neodešla: jestli a kdy odejde, rozhodne řemeslník.';
 
     /** Stav předání jedné odpovědi ({@see self::state()}): zpráva s ní čeká na souhlas řemeslníka. */
     public const string WAITS = 'waits';
@@ -147,43 +140,6 @@ final readonly class AnswerRelay
         }
 
         return $waiting;
-    }
-
-    /**
-     * Odpověď řemeslníka na tutéž žádost, jakou nese `$request` (obsah nové otázky), ze které zpráva zákazníkovi čeká na jeho
-     * souhlas (#1819, živé přehrání PR #2361): druhá otázka by se ho ptala na to, co už rozhodl, a hrozila by druhá sleva.
-     * `null` = nová věc. Kartu `$withdrawn` nová odpověď stahuje, takže na ni nikdo nečeká.
-     *
-     * Na rozdíl od otázky, která teprve čeká, vyřízená novou věc nepokryje: další tah po ní už nevznikne. Proto stejnou
-     * žádost dělá jen údaj, který přesně říká, co zákazník chce, dnes procento slevy, u téhož tématu. Bez něj („a pátek by
-     * šel?“, sleva v korunách) je žádost vždy nová. Text kód nečte (ADR 0041) a druh první otázky nerozhoduje.
-     *
-     * @param  array<string, mixed>  $request
-     */
-    public function answerTo(AssistantTurn $turn, array $request, ?string $withdrawn = null): ?Proposal
-    {
-        if (! isset($request['requested_discount_bp'])) {
-            return null;
-        }
-        $waiting = CompanyContext::run($turn->companyId, fn (): array => $this->waiting($turn->companyId, $turn->subjectId));
-        $same = array_find($waiting, fn (array $waits): bool => $waits['card']->id !== $withdrawn && $this->asksSame($waits['answer'], $request));
-
-        return $same === null ? null : $same['answer'];
-    }
-
-    /**
-     * Totéž téma a totéž procento; jiná nabídka nebo její jiná verze shodu ruší, když ji nesou obě žádosti.
-     *
-     * @param  array<string, mixed>  $request
-     */
-    private function asksSame(Proposal $answer, array $request): bool
-    {
-        $asked = $answer->payload;
-        $topic = $this->answers->topic($answer);
-
-        return $topic !== null && $topic === ($request['topic_kind'] ?? null)
-            && ($asked['requested_discount_bp'] ?? null) === $request['requested_discount_bp']
-            && ! array_any(['quote_id', 'quote_revision_id'], fn (string $field): bool => isset($asked[$field], $request[$field]) && $asked[$field] !== $request[$field]);
     }
 
     /**

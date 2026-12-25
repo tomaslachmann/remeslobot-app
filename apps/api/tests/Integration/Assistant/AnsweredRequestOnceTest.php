@@ -2,9 +2,9 @@
 
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
-use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\Modes\Customer\InFlight\AnswersWaiting;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
+use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Assistant\Tools\TurnQuestion;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\ProposalStatus;
@@ -27,8 +27,10 @@ use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\PriceList;
 use Tests\Support\Proposals;
 use Tests\Support\Quotes;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
@@ -43,8 +45,9 @@ use Tests\Support\Rules;
  * | sleva ťuknutím (čeká karta „Poslat nabídku?“) nebo větou (čeká zpráva navazujícího tahu), první otázka z `handoff` i z `ask_tradesman`; táž sleva | jen „Znovu píše zákazník.“, čekající zpráva čeká dál |
  * | totéž, druhá otázka přes `ask_tradesman` | totéž, Bára dostane fakt, že řemeslník odpověděl |
  * | totéž vedle jiné odpovědi | odpověď odejde, jen „Znovu píše zákazník.“ |
+ * | totéž vedle věci, se kterou by odpověď šla na kartu (cena bez povolení), takže se předá jen otázkou | novou otázku, dotaz navíc se neztratí |
  * | jiné procento, žádost bez procenta, jiné téma (i s toutéž nabídkou a procentem) | novou otázku |
- * | totéž procento z jiné nabídky nebo z její nové verze | novou otázku |
+ * | totéž procento z jiné nabídky nebo z její nové verze, i když jedna z otázek nabídku nenese (`ask_tradesman`) | novou otázku |
  * | táž sleva, ale čekající zprávu nová odpověď ruší | novou otázku, čekající se stáhne |
  * | táž sleva, nová odpověď ruší čekající odpověď, ale čeká karta „Poslat nabídku?“ | jen „Znovu píše zákazník.“, karta čeká dál |
  * | táž sleva, zprávu už řemeslník schválil | novou otázku |
@@ -189,7 +192,7 @@ it('táž sleva znovu přes ask_tradesman: otázka nevznikne a Bára dostane fak
 
     expect(aroQuestions($this))->toHaveCount($questions)
         ->and(aroBack($this))->toHaveCount(2 - $questions)
-        ->and(str_starts_with(ReplyTurns::results($model)[0][0], AnswerRelay::ANSWERED))->toBe($questions === 1);
+        ->and(str_starts_with(ReplyTurns::results($model)[0][0], OneCardPerTopic::ALREADY_ANSWERED))->toBe($questions === 1);
 })->with(['totéž procento' => [1000, 1], '15 %' => [1500, 2], 'bez procenta' => [null, 2]]);
 
 it('vedle jiné odpovědi: ta odejde a řemeslník druhou otázku k téže slevě nedostane', function () {
@@ -211,17 +214,28 @@ it('nová věc se neztratí: jiné procento, žádost bez procenta nebo jiné t�
         ->and(aroBack($this))->toBe([]);
 })->with(['15 %' => [1500, 'discount'], 'sleva bez procenta' => [null, 'discount'], 'termín' => [null, 'work_date'], 'jiné téma se stejným procentem' => [1000, 'complaint']]);
 
-it('totéž procento z jiné nabídky je nová otázka', function () {
+it('táž sleva a cena, která by šla na kartu: odpověď se předá jen otázkou, takže vznikne nová a dotaz na cenu se neztratí', function () {
     aroAnswered($this, 'větou');
+    GrantedAreas::install(false);
 
-    aroAsksAgain($this, [aroHandoff($this, quote: aroQuote($this))]);
+    aroAsksAgain($this, [aroHandoff($this), ['kind' => 'price', 'price_item_id' => PriceList::confirmedItem($this->company), 'quantity' => 12]], '{claim:1}, práh vyjde orientačně {claim:2}.');
 
     expect(aroQuestions($this))->toHaveCount(2)
         ->and(aroBack($this))->toBe([]);
 });
 
-it('totéž procento z nové verze nabídky je nová otázka', function () {
-    aroAnswered($this, 'větou');
+it('totéž procento z jiné nabídky je nová otázka, i když první otázka nabídku nenese', function (string $how) {
+    aroAnswered($this, $how);
+
+    aroAsksAgain($this, [aroHandoff($this, quote: aroQuote($this))]);
+
+    expect(aroQuestions($this))->toHaveCount(2)
+        ->and(aroBack($this))->toBe([]);
+})->with(['otázka z handoff' => 'větou', 'otázka z ask_tradesman' => 'ask_tradesman']);
+
+it('totéž procento z nové verze nabídky, odeslané až po odpovědi, je nová otázka, i když první otázka nabídku nenese', function (string $how) {
+    aroAnswered($this, $how);
+    Outbound::at('2026-11-09 10:45');
     expect(CompanyActions::run($this->company, new EditQuote($this->quote, 2, Quotes::content('Pokládka dubu')))->ok())->toBeTrue()
         ->and(Quotes::run($this->company, SendQuote::direct($this->quote, 3))->ok())->toBeTrue();
 
@@ -229,7 +243,7 @@ it('totéž procento z nové verze nabídky je nová otázka', function () {
 
     expect(aroQuestions($this))->toHaveCount(2)
         ->and(aroBack($this))->toBe([]);
-});
+})->with(['otázka z handoff' => 'větou', 'otázka z ask_tradesman' => 'ask_tradesman']);
 
 it('táž sleva, ale čekající zprávu nová odpověď ruší: řemeslník dostane otázku, ať nezůstane bez obojího', function () {
     $waiting = aroAnswered($this, 'větou');

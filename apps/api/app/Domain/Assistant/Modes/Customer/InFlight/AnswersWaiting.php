@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Modes\Customer\InFlight;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
+use App\Domain\Assistant\FollowUp\AnsweredRequest;
 use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Subjects\TurnClock;
@@ -25,7 +26,7 @@ use App\Domain\Proposals\RelayedAnswers;
  */
 final readonly class AnswersWaiting
 {
-    public const string STATUS = AnswerRelay::ANSWERED;
+    public const string STATUS = AnsweredRequest::FACT;
 
     public function __construct(private AnswerRelay $relay, private CustomerFollowUp $followUp, private RelayedAnswers $answers) {}
 

@@ -10,6 +10,7 @@ use App\Domain\Assistant\Context\PersonaBrief;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\HandoffClaim;
 use App\Domain\Assistant\Tools\TextQuestion\OneCardPerTopic;
 use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -74,8 +75,9 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
         .'oslovuješ ho a o sobě mluvíš, jak stojí v části „'.PersonaBrief::HEADING.'“, ne podle zprávy zákazníka. '
         .'Co zákazník chce, řekni přesně, nic nezamlč ani neposuň.';
 
-    /** Tentýž údaj jako u tvrzení `handoff`: podle něj kód pozná žádost, na kterou řemeslník už odpověděl (#1819). TODO(#746): text pro model bez evalu. */
-    private const string DISCOUNT_PROPERTY = '"requested_discount_bp":{"type":["integer","null"],"description":"Jen u topic_kind discount: kolik slevy zákazník chce, v setinách procenta (20 % = 2000). Procento napiš i do question. Když žádné procento neřekl, třeba chce slevu v korunách, null."}';
+    /** Tentýž údaj jako u tvrzení `handoff`: podle něj kód pozná žádost, na kterou řemeslník už odpověděl (#1819). */
+    private const string DISCOUNT_PROPERTY = '"requested_discount_bp":{"type":["integer","null"],"description":"Jen u topic_kind discount. '
+        .HandoffClaim::DISCOUNT_DESCRIPTION.' Procento napiš i do question."}';
 
     /** Odkazy na čekající otázku (#397), jen v rozhovoru se zákazníkem. */
     private const string PENDING_PROPERTIES = '"replaces":{"type":"string","format":"uuid","description":"Jen v rozhovoru se zákazníkem. ID otázky z pending_questions s replaceable: tu nová otázka nahradí a řemeslník uvidí jen ji. Použij, když zákazník řekl něco, co řemeslníkovi k odpovědi pomůže, i když se samotný dotaz nemění; nenechávej to jen v poznámce. Nová otázka nese vše, co dál platí, i to nové; u otázky bez textu (tvoje předání) to vezmi z rozhovoru. Otázku bez replaceable nahradit nejde a jiná věc je samostatná otázka."},'
@@ -140,6 +142,6 @@ final readonly class AskTradesmanTool implements TradesmanQuestionTool
             return $this->question->waiting($call, $run, $waiting, self::ALREADY_WAITING);
         }
 
-        return $this->text->ask($call, $run, self::ASKED, is_string($replaces) ? $replaces : null);
+        return $this->text->ask($call, $run, self::ASKED, is_string($replaces) ? $replaces : null, HandoffClaim::discount($call->input));
     }
 }

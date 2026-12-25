@@ -73,12 +73,6 @@ final readonly class WaitingReplyStands
         return self::of($call) !== true;
     }
 
-    /** Čekající odpověď, kterou odpověď z volání `$call` ruší; jiné čekající karty (třeba „Poslat nabídku?“) čekají dál. */
-    public function withdrawn(ToolCall $call, AssistantTurn $turn): ?string
-    {
-        return self::of($call) === false ? $this->waiting($turn) : null;
-    }
-
     private static function of(ToolCall $call): ?bool
     {
         $stands = $call->input[self::FIELD] ?? null;

@@ -42,7 +42,7 @@ const TOOL_ARGUMENTS = [
     // Zákazníka ani místnost neurčují (`TurnTool::person()` vrací `null`).
     'answer_search' => ['refs', 'text', 'totals'],
     'ask_for_decision' => ['options', 'proposal_ids', 'question', 'topic_kind'],
-    'ask_tradesman' => ['options', 'question', 'replaces', 'topic_kind', 'waiting_for'],
+    'ask_tradesman' => ['options', 'question', 'replaces', 'requested_discount_bp', 'topic_kind', 'waiting_for'],
     // Jen režim řemeslníka (#1882): zákazníka dává zakázka z `job_id` ověřená ve firmě tahu, doklad vybere kód z jejích kandidátů.
     'assign_document_to_job' => ['document_number', 'job_id'],
     // Kalkulačka (#1890): jen režim řemeslníka, čisté počítání z částek, žádný zákazník ani místnost.

@@ -56,6 +56,9 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     /** Řemeslník už odpověděl; Bára to zákazníkovi řekne sama. */
     private const string ALREADY_ANSWERED = 'Řemeslník už odpověděl, tak mu to znovu nepředávej, nic neodešlo. Řekni zákazníkovi vlastními slovy, co z odpovědi řemeslníka platí. Když ti v ní něco chybí, zeptej se řemeslníka přes ask_tradesman. Když řemeslník nechce, aby se zákazníkovi psalo, zavolej skip_customer_reply.';
 
+    /** Popis pole `requested_discount_bp`; tentýž údaj s týmž rozsahem nese otázka `ask_tradesman` (#1819). TODO(#746): bez evalu. */
+    public const string DISCOUNT_DESCRIPTION = 'Kolik slevy zákazník chce, v setinách procenta (20 % = 2000), ať to řemeslník vidí přesně. Když žádné procento neřekl, třeba chce slevu v korunách, null.';
+
     public function __construct(private QuoteClaim $quotes, private HandoffTopics $topics) {}
 
     public function name(): string
@@ -77,7 +80,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
             ],
             'requested_discount_bp' => [
                 'type' => ['integer', 'null'],
-                'description' => 'Kolik slevy zákazník chce, v setinách procenta (20 % = 2000), ať to řemeslník vidí přesně. Když žádnou částku neřekl, null. Slevu neslibuj ani neodmítej.',
+                'description' => self::DISCOUNT_DESCRIPTION.' Slevu neslibuj ani neodmítej.',
             ],
             'quote_id' => [
                 'type' => ['string', 'null'],
@@ -178,11 +181,11 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     }
 
     /**
-     * Sleva, kterou zákazník chce; mimo rozsah se bere jako neřečená.
+     * Sleva, kterou zákazník chce, z tvrzení nebo ze vstupu `ask_tradesman`; mimo rozsah se bere jako neřečená.
      *
      * @param  array<string, mixed>  $claim
      */
-    private static function discount(array $claim): ?int
+    public static function discount(array $claim): ?int
     {
         $discount = $claim['requested_discount_bp'] ?? null;
 

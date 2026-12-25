@@ -109,7 +109,7 @@ it('pokus rezervuje a větu ukládá jen systém, ne řemeslník ani parťák', 
     expect($result->data['code'] ?? null)->toBe('not_system')
         ->and(ChangeSentences::visible($company->id, $me))->toBe(0);
 })->with(['řemeslník', 'parťák'])->with([
-    'uložení věty' => [fn (string $me) => new KeepChangeSentence($me, str_repeat('a', 64), 'Od rána: nic.')],
+    'uložení věty' => [fn (string $me) => new KeepChangeSentence($me, str_repeat('a', 64), 'Od rána: nic.', erasuresBefore: 0)],
     'rezervace pokusu' => [fn (string $me) => new ReserveChangeSentence($me, '2026-11-09', 20)],
 ]);
 
@@ -117,7 +117,7 @@ it('větu nelze uložit bez zarezervovaného pokusu', function () {
     [$company] = Companies::two();
     $me = Proposals::tradesman($company);
 
-    $result = UserContext::run($me, fn () => app(Actions::class)->run(Actor::system($company->id), new KeepChangeSentence($me, str_repeat('a', 64), 'Od rána: nic.')));
+    $result = UserContext::run($me, fn () => app(Actions::class)->run(Actor::system($company->id), new KeepChangeSentence($me, str_repeat('a', 64), 'Od rána: nic.', erasuresBefore: 0)));
 
     expect($result->data['code'] ?? null)->toBe('not_reserved')
         ->and(ChangeSentences::visible($company->id, $me))->toBe(0);

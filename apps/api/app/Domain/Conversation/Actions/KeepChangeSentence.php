@@ -4,6 +4,7 @@ namespace App\Domain\Conversation\Actions;
 
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\ForgetsRefusedInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
@@ -18,13 +19,14 @@ use App\Domain\Conversation\Changes\Prepared\PreparedSentences;
  * Text věty jmenuje lidi a jako celý vstup příkazu je i v `action_invocations.input`, bez vazby na
  * člověka (ADR 0040).
  *
- * TODO(#296): výmaz kohokoli ve firmě plošně rediguje vstup všech `KeepChangeSentence` a smaže cache
- * vět firmy; podle jména hledat nejde (ADR 0041).
+ * Výmaz kohokoli ve firmě plošně smaže věty firmy i vstupy všech `KeepChangeSentence` (krok `assistant_derived_texts`,
+ * #1570); podle jména hledat nejde (ADR 0041). Věta, která se neuložila (výmaz mezitím smazal rezervaci), ve vstupu
+ * nezůstane ({@see ForgetsRefusedInput}).
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do rozhovoru řemeslníka nesahá
  * nikdy (`CustomerNever`).
  */
-final readonly class KeepChangeSentence implements Action, CustomerNever, Free
+final readonly class KeepChangeSentence implements Action, CustomerNever, ForgetsRefusedInput, Free
 {
     public function __construct(
         public string $userId,

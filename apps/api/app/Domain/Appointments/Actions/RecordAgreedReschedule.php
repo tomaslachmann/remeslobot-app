@@ -67,7 +67,7 @@ final readonly class RecordAgreedReschedule implements ConcernsCustomer, Concern
     public function handle(ActionContext $context): array
     {
         if (! $context->actor->actsForUser()) {
-            throw new Rejection(RecordAgreedAppointment::TRADESMAN_ONLY, 'Přesun domluvený mimo aplikaci zapisuje jen řemeslník, nebo Bára na jeho pokyn.');
+            throw new Rejection(RecordAgreedAppointment::TRADESMAN_ONLY, 'Přesun domluvený mimo aplikaci zapisuje řemeslník. Můžu ho zapsat i já, když mi to řekne.');
         }
         [$appointment, $party] = AppointmentAccess::locked($context, $this->appointmentId, $this->expectedVersion);
         if (CancelForTradesman::started($appointment)) {

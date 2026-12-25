@@ -159,9 +159,11 @@ it('tah, který spadl až po založení, obnovený druhým tahem téže věty: p
 
     $model = FakeModel::swap([$call(), Reply::withText('Hotovo.')]);
     TradesmanTurns::run($scene);
-    $result = ReplyTurns::toolResult($model, 'call_person');
+    // Obnovený tah nese výsledek přehraného i zopakovaného volání se stejným id; hlídá se ten poslední.
+    $result = array_last(ReplyTurns::toolResults($model));
 
-    expect($result->isError)->toBeFalse()
+    expect($result->toolCallId)->toBe('call_person')
+        ->and($result->isError)->toBeFalse()
         ->and($result->content)->toStartWith("Zapsáno: nový člověk Jan Novák (+420 606 111 222) (person_id {$person->id}).")
         ->and(People::count($scene->company))->toBe($before)
         ->and(recordPersonSteps($scene))->toBe(['person_recorded']);

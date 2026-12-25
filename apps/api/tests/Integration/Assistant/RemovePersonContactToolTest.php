@@ -171,9 +171,11 @@ it('tah, který spadl po odebrání, obnovený druhým tahem téže věty: stejn
 
     $model = FakeModel::swap([$call(), Reply::withText('Hotovo.')]);
     TradesmanTurns::run($scene);
-    $result = ReplyTurns::toolResult($model, 'call_contact_0');
+    // Obnovený tah nese výsledek přehraného i zopakovaného volání se stejným id; hlídá se ten poslední.
+    $result = array_last(ReplyTurns::toolResults($model));
 
-    expect($result->isError)->toBeFalse()
+    expect($result->toolCallId)->toBe('call_contact_0')
+        ->and($result->isError)->toBeFalse()
         ->and($result->content)->toBe(sprintf(RemoveContactOperation::REMOVED, "Jan Novák (person_id {$jan})").RemoveContactOperation::NONE_LEFT)
         ->and(People::load($scene->company, $jan)['identifiers'])->toBe([])
         ->and(removeContactSteps($scene))->toBe(['person_contact_removed']);

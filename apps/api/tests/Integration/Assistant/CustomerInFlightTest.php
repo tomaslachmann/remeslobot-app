@@ -327,15 +327,6 @@ it('spojená zpráva nedošla: řemeslník dostane předání i ke kartě, její
     }],
 ]);
 
-it('Hlídač ví, že odpověď odešla v jiné zprávě, jen když tak skončil její navazující tah (#1819)', function (string $reason, string $state) {
-    [, $second] = inFlightMerged($this, FollowUpTurns::room($this->company), $reason);
-
-    expect(CompanyContext::run($this->company->id, fn () => app(AnswerRelay::class)->state(Proposal::query()->findOrFail($second->proposalId))))->toBe($state);
-})->with([
-    'už odešlo' => [SkipCustomerReplyTool::ALREADY_SENT, AnswerRelay::SENT],
-    'řemeslník psát nechtěl' => [SkipCustomerReplyTool::DECLINED, AnswerRelay::UNLINKED],
-]);
-
 it('předání po nedoručení nevznikne, když řemeslník psát nechtěl nebo odpověď nese jiná platná zpráva', function (string $reason, bool $another) {
     $room = FollowUpTurns::room($this->company);
     inFlightMerged($this, $room, $reason);

@@ -5,7 +5,6 @@ namespace App\Domain\Assistant\FollowUp;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnFollowUps;
-use App\Domain\Assistant\Tools\SkipCustomerReply\SkipCustomerReplyTool;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Events\AnswerRelayRequested;
 use App\Domain\Proposals\Proposal;
@@ -62,7 +61,6 @@ final readonly class AnswerRelay
         private EventLog $events,
         private RelayedAnswers $answers,
         private CustomerOutbox $outbox,
-        private SkipCustomerReplyTool $skip,
     ) {}
 
     /**
@@ -133,7 +131,7 @@ final readonly class AnswerRelay
      * Jak je na tom předání odpovědi `$answer` zákazníkovi (#1819, zakladatel 24. 12. 2026 k tomu, jestli má Hlídač vidět,
      * zda zákazník odpověď už dostal, čeká na ano řemeslníka, nebo nedostal nic: „Ano, ať to vidí (Doporučeno)“). Zprávu
      * s odpovědí pozná podle vazby, ne podle času: nese ji karta z provedení odpovědi nebo z jejího navazujícího tahu, nebo ji
-     * ten tah poslal rovnou. Zpráva bez vazby (odpověď na jiný dotaz, zpráva z rozhovoru s řemeslníkem) je jen
+     * ten tah poslal rovnou. Zpráva bez vazby (odpověď na jiný dotaz, zpráva z rozhovoru s řemeslníkem, spojená zpráva jiného navazujícího tahu) je jen
      * {@see self::UNLINKED}. Čekající zpráva má přednost: dokud čeká, zákazník odpověď nemá.
      */
     public function state(Proposal $answer): string
@@ -155,11 +153,10 @@ final readonly class AnswerRelay
         return $answer->answered_at !== null && $this->outbox->sentSince($room, $answer->answered_at) ? self::UNLINKED : self::NOTHING;
     }
 
-    /** Poslal navazující tah `$turn` odpověď zákazníkovi rovnou, nebo skončil s tím, že už mu odešla v jiné zprávě? Šablona odpověď nenese. */
+    /** Poslal navazující tah `$turn` odpověď zákazníkovi rovnou? Šablona odpověď nenese. */
     private function sentByTurn(?AssistantTurn $turn): bool
     {
-        return $turn !== null && (RoomMessage::kept()->where('idempotency_key', 'like', TurnKey::ofTurn($turn->id).'%')->whereNull('template')->exists()
-            || ($this->skip->skippedAs($turn) === SkipCustomerReplyTool::ALREADY_SENT && $this->skip->sent($turn)));
+        return $turn !== null && RoomMessage::kept()->where('idempotency_key', 'like', TurnKey::ofTurn($turn->id).'%')->whereNull('template')->exists();
     }
 
     /**

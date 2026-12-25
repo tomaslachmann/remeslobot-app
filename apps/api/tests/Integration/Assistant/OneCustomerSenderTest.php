@@ -23,7 +23,6 @@ use App\Domain\Events\CueSubject;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\RelayedAnswers;
-use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Rooms\Actions\AssignRoom;
@@ -324,54 +323,43 @@ function ocsSaidLater(mixed $test): array
     return collect(ReplyTurns::checkInput($check)['facts'])->where('kind', ClaimCheck::TRADESMAN_SAID)->pluck('content')->keyBy('said')->all();
 }
 
-/** Předání kvůli jinému zákazníkovi (Petr Dvořák); vrátí jeho ID a znění otázky. @return array{string, string} */
-function ocsOtherHandoff(mixed $test): array
-{
-    $company = $test->scene->company;
-    $handoff = FollowUpTurns::handoff($company, WriteCustomerScene::introduced($test->scene, 'Petr Dvořák', '+420777666555', FollowUpTurns::ASKED)['room']);
-    $question = CompanyContext::run($company->id, fn () => app(ProposalTypes::class)->relayedQuestionOf(Proposal::query()->findOrFail($handoff)));
-    expect($question)->toBeString()->not->toBe(CardAnswers::QUESTION);
-
-    return [$handoff, $question];
-}
-
-/** Řemeslník napíše `$messages`, Bára `$answered` zapíše na kartu `$card` a `$closed` na předání `$handoff`; odpověď zákaznici předá navazující tah. */
-function ocsAnswersBoth(mixed $test, string $card, string $handoff, array $messages, string $answered, string $closed): void
-{
-    $last = array_pop($messages);
-    foreach ($messages as $said) {
-        Conversations::append($test->scene->tradesman(), $test->scene->workerId, 'text_user', ['text' => $said]);
+it('dvě věty na karty dvou zákazníků v jednom tahu: každá nese znění své karty a jejího zákazníka, i přes `close_handoff`; věta vedle nenese nic (review celku #2361 S1)', function () {
+    // Předání samo znění otázky nemá: věta k němu nesmí dostat otázku druhé karty.
+    $handoff = FollowUpTurns::handoff($this->scene->company, WriteCustomerScene::introduced($this->scene, 'Petr Dvořák', '+420777666555', FollowUpTurns::ASKED)['room']);
+    $card = ocsAsked($this);
+    foreach (['Ano, dej jí těch 10 %.', 'Dvořákovi slevu nedám.'] as $said) {
+        Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => $said]);
     }
-    $model = TradesmanTurns::ask($test->scene, $last, [
-        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => $answered, 'answer' => ['option' => OCS_YES]], id: 'call_answer'),
-        Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $handoff, 'said' => $closed, 'tell_customer' => false], id: 'call_close'),
+    $model = TradesmanTurns::ask($this->scene, 'Zítra beru volno.', [
+        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $card, 'said' => 'dej jí těch 10 %', 'answer' => ['option' => OCS_YES]], id: 'call_answer'),
+        Reply::withToolCall(CloseHandoffTool::NAME, ['proposal_id' => $handoff, 'said' => 'Dvořákovi slevu nedám.', 'tell_customer' => false], id: 'call_close'),
         Reply::withText('Zapsala jsem to.'),
     ]);
-    expect(array_column(ReplyTurns::results($model), 1))->toBe([false, false]);
     Turns::drainEvents();
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Ozveme se vám.'), ReplyTurns::checkPasses()]);
-}
-
-it('dvě věty na karty dvou zákazníků v jednom tahu: každá nese znění své karty a jejího zákazníka, i přes `close_handoff`; věta vedle nenese nic (review celku #2361 S1)', function () {
-    [$handoff, $question] = ocsOtherHandoff($this);
-    ocsAnswersBoth($this, ocsAsked($this), $handoff, ['Ano, dej jí těch 10 %.', 'Dvořákovi slevu nedám.', 'Zítra beru volno.'], 'dej jí těch 10 %', 'Dvořákovi slevu nedám.');
 
     $said = ocsSaidLater($this);
 
-    expect($said['Ano, dej jí těch 10 %.']['question'])->toBe(CardAnswers::QUESTION)
+    expect(array_column(ReplyTurns::results($model), 1))->toBe([false, false])
+        ->and($said['Ano, dej jí těch 10 %.']['question'])->toBe(CardAnswers::QUESTION)
         ->and($said['Ano, dej jí těch 10 %.'][TradesmanSaid::CUSTOMER])->toBe(['name' => 'Jana Nováková', 'is_recipient' => true])
-        ->and($said['Dvořákovi slevu nedám.']['question'])->toBe($question)
+        ->and($said['Dvořákovi slevu nedám.'])->not->toHaveKey('question')
         ->and($said['Dvořákovi slevu nedám.'][TradesmanSaid::CUSTOMER])->toBe(['name' => 'Petr Dvořák', 'is_recipient' => false])
         ->and($said['Zítra beru volno.'])->not->toHaveKey('question')->not->toHaveKey(TradesmanSaid::CUSTOMER);
 });
 
 it('jedna věta ke kartám dvou zákazníků nese obě znění a zákazníka žádného: čí je, kód neví', function () {
-    [$handoff, $question] = ocsOtherHandoff($this);
-    ocsAnswersBoth($this, ocsAsked($this), $handoff, ['Ano, oběma.'], 'Ano, oběma.', 'Ano, oběma.');
+    $other = CardAnswers::ask($this->scene->company, WriteCustomerScene::introduced($this->scene, 'Petr Dvořák', '+420777666555', FollowUpTurns::ASKED)['room'], [OCS_YES, 'Ne']);
+    $card = ocsAsked($this);
+    $answer = fn (string $id, string $call) => Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $id, 'said' => 'Ano, oběma.', 'answer' => ['option' => OCS_YES]], id: $call);
+    $model = TradesmanTurns::ask($this->scene, 'Ano, oběma.', [$answer($card, 'call_first'), $answer($other, 'call_second'), Reply::withText('Zapsala jsem to.')]);
+    Turns::drainEvents();
+    FollowUpTurns::run(Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $card)->sole(), [ReplyTurns::call('Ozveme se vám.'), ReplyTurns::checkPasses()]);
 
     $said = ocsSaidLater($this)['Ano, oběma.'];
 
-    expect($said['question'])->toContain($question)->toContain(CardAnswers::QUESTION)
+    expect(array_column(ReplyTurns::results($model), 1))->toBe([false, false])
+        ->and($said['question'])->toBe(CardAnswers::QUESTION."\n".CardAnswers::QUESTION)
         ->and($said)->not->toHaveKey(TradesmanSaid::CUSTOMER);
 });
 
@@ -400,6 +388,8 @@ it('navazující tah odpověď poslal rovnou: Hlídač ví, že ji zákaznice do
 
 it('Hlídač u odpovědi řemeslníka vidí, jestli zákaznice zprávu dostala, čeká se na jeho souhlas, nebo nedostala nic', function () {
     $card = ocsAsked($this);
+    // Odpověď je pozdější než dřívější zprávy zákaznici i na zastavených hodinách databáze.
+    Outbound::at('2026-11-09 10:30');
     CardAnswers::answer($this->scene, $card, ['option' => OCS_YES]);
     $nothing = ocsRelayFacts($this);
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call(OCS_RELAYED, [['kind' => 'relayed_discount']]), ReplyTurns::checkPasses()]);

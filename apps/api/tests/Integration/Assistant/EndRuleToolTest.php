@@ -441,7 +441,7 @@ it('končí samostatnost v připomínání nabídek: převezme ji dohoda o peně
 
     endCall($this->scene, [[], ['rule_version_id' => $own]], 'Na nabídky se mě zase ptej.');
 
-    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak platí: „Ve věcech o vystavení faktur a jejich odeslání zákazníkovi jednej sama a dej vědět.“');
+    expect(endCards($this->scene)[0]['payload']['text'])->toEndWith('Platí pro: celá firma. Pak platí: „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek jednej sama a dej vědět.“');
 });
 
 it('končí „u peněz se ptej“ u Nováka: karta řekne, že připomínat nabídky mu Bára zase začne sama', function () {

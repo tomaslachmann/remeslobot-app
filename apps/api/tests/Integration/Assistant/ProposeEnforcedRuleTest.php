@@ -248,7 +248,7 @@ it('„v téhle oblasti se nejdřív zeptej“: karta vznikne, když zprávy o n
     expect($outcome)->toBeInstanceOf(Deferral::class)
         ->and($outcome->summary)->toBe("Mám se tím řídit? „Ve věcech {$about} se nejdřív zeptej.“ Platí pro: celá firma.");
 })->with(['zprávy pro celou firmu' => 'company', 'zprávy jen u Nováka' => 'person'])->with([
-    'peníze' => ['money', 'o vystavení faktur, jejich odeslání zákazníkovi a zprávách o penězích vlastními slovy'],
+    'peníze' => ['money', 'o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy'],
     'termíny' => ['appointments', 'o termínech'],
 ]);
 
@@ -259,7 +259,7 @@ it('„u peněz se mě vždycky ptej“ ukončí výchozí „nabídky připomí
     $outcome = ($this->defer)(['kind' => 'autonomy', 'sentence' => 'U peněz se mě vždycky ptej.', 'scope' => 'company', 'params' => ['level' => 'ask', 'area' => 'money']]);
 
     expect($outcome)->toBeInstanceOf(Deferral::class)
-        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi a zprávách o penězích vlastními slovy se nejdřív zeptej.“ Ukončí dohodu „Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama a dej vědět.“ Platí pro: celá firma.');
+        ->and($outcome->summary)->toBe('Mám se tím řídit? „Ve věcech o vystavení faktur, jejich odeslání zákazníkovi, připomínání nabídek a zprávách o penězích vlastními slovy se nejdřív zeptej.“ Ukončí dohodu „Ve věcech o připomínání odeslaných nabídek zákazníkům jednej sama a dej vědět.“ Platí pro: celá firma.');
 });
 
 // Review #1933 L4: oblast faktury tvrzení deklaruje (#1930), návrh „sama“ v ní tedy něco mění a karta vznikne.
@@ -471,7 +471,7 @@ it('popis nástroje vyjmenuje přesně oblasti, ve kterých samostatnost něco p
     // Oblast zpráv deklaruje vlastní text, který Bára zahajuje sama (#2023), oblast peněz vystavení faktury (#1617).
     expect($declared)->toBe(['appointments', 'money', 'invoice_facts', 'messages', 'accountant_pack', 'quote_follow_ups'])
         ->and($description)->toContain('je to dohoda autonomy s oblastí v area, ne volná věta')
-        ->toContain('jen tyhle oblasti: appointments = věci o termínech, money = věci o vystavení faktur a jejich odeslání zákazníkovi, invoice_facts = věci o částce, splatnosti a položkách vystavené faktury, messages = věci o zprávách zákazníkům vlastními slovy, accountant_pack = věci o podkladech pro účetní, quote_follow_ups = věci o připomínání odeslaných nabídek zákazníkům.')
+        ->toContain('jen tyhle oblasti: appointments = věci o termínech, money = věci o vystavení faktur, jejich odeslání zákazníkovi a připomínání nabídek, invoice_facts = věci o částce, splatnosti a položkách vystavené faktury, messages = věci o zprávách zákazníkům vlastními slovy, accountant_pack = věci o podkladech pro účetní, quote_follow_ups = věci o připomínání odeslaných nabídek zákazníkům.')
         // Šablony v tom výčtu nejsou: připomenutí nabídky pustí dohoda (#56), upomínka faktury jde vždy na kartu.
         ->toContain('Ostatní (ceny, dobropisy, platby, upomínky faktur a jiné zprávy s cenou, slevou nebo slibem) dál schvaluje na kartách');
     foreach (array_diff(app(MessageAreas::class)->names(), $declared) as $undeclared) {

@@ -54,7 +54,7 @@ final readonly class OutdatedQuoteNotices implements Consumer
             return;
         }
         $key = "quote:{$revisionId}:outdated_notice";
-        $notice = $this->notices->forJobOrRoom(Quote::query()->findOrFail($quoteId)->job_id, null, sprintf(self::TEXT, $message?->retries_unknown === true ? self::AGAIN : ''), $key);
+        $notice = $this->notices->forJobOrRoom(Quote::query()->findOrFail($quoteId)->job_id, null, sprintf(self::TEXT, $message->retries_unknown ? self::AGAIN : ''), $key);
         if ($notice !== null) {
             $this->actions->run(Actor::system($event->companyId), $notice, $key);
         }

@@ -333,7 +333,7 @@ it('člen firmy nedostane peníze ani ve výpisu, ani v kapitole; Bára je v ř�
         ->and($model['job'])->not->toHaveKey('money');
 });
 
-it('peníze řádku se čtou, až si je vezme aplikace: čtení pro Báru ani detail je nepočítají podruhé', function () {
+it('peníze řádku se čtou, až si je vezme aplikace; záznam zakázky čte přijaté nabídky jednou pro Báru a detail k tomu jednou své peníze', function () {
     ($this->quote)(700000);
     $readsOfAccepted = function (Closure $read): int {
         DB::flushQueryLog();
@@ -347,7 +347,7 @@ it('peníze řádku se čtou, až si je vezme aplikace: čtení pro Báru ani de
     $row = fn () => CompanyContext::run($this->company, fn () => app(RecordKinds::class)->row($address, $this->tradesman));
 
     expect($readsOfAccepted(fn () => $row()?->forModel()))->toBe(0)
-        ->and($readsOfAccepted(fn () => CompanyContext::run($this->company, fn () => app(RecordKinds::class)->read($address, $this->tradesman))))->toBe(0)
+        ->and($readsOfAccepted(fn () => CompanyContext::run($this->company, fn () => app(RecordKinds::class)->read($address, $this->tradesman))))->toBe(1)
         ->and($readsOfAccepted(fn () => CompanyContext::run($this->company, fn () => app(RecordKinds::class)->row($address, $this->tradesman)?->toArray())))->toBe(1)
-        ->and($readsOfAccepted(fn () => ($this->detail)()->assertOk()))->toBe(1);
+        ->and($readsOfAccepted(fn () => ($this->detail)()->assertOk()))->toBe(2);
 });

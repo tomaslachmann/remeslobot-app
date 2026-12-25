@@ -27,3 +27,6 @@ export function createApiClient(baseUrl: string, options: Omit<ClientOptions, 'b
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;
+
+export { heardSentence, plainRun, sameRuns, sentenceLines, type Emphasis, type SentenceLine, type TextRun } from './sentence/sentenceMarkup.ts';
+export type { LineMark } from './sentence/lineKind.ts';

@@ -53,8 +53,8 @@ final class ErasedCustomerDocuments
     }
 
     /**
-     * `$documents`, které po načtení nemají u dokladů vymazaných jméno odběratele: Bára čte doklad podle čísla bez jména,
-     * aby se neuložilo znovu do jejího rozhovoru. Jen pro čtení, načtený doklad se neukládá.
+     * `$documents`, které po načtení nemají u dokladů vymazaných jméno odběratele ani důvod opravy (volný text, může
+     * v něm být osobní údaj): Bára čte doklad podle čísla bez nich, aby se neuložily znovu do jejího rozhovoru. Jen pro čtení, načtený doklad se neukládá.
      *
      * @param  Builder<Document>  $documents
      * @return Builder<Document>
@@ -66,6 +66,7 @@ final class ErasedCustomerDocuments
             foreach ($loaded as $document) {
                 if ($document instanceof Document && $erased->has($document->id)) {
                     $document->buyer_snapshot = [...$document->buyer_snapshot ?? [], 'name' => null];
+                    $document->correction_reason = null;
                 }
             }
         });

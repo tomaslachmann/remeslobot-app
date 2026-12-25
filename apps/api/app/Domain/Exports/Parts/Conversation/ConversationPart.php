@@ -54,9 +54,9 @@ final readonly class ConversationPart implements ExportPart
         $after = 0;
         do {
             [$records, $after] = CompanyContext::run($company, function () use ($after): array {
-                $members = Membership::activeUserIds();
+                $only = Membership::onlyActiveUserId();
 
-                return count($members) === 1 ? UserContext::run($members[0], fn (): array => $this->page($members[0], $after)) : [[], null];
+                return $only === null ? [[], null] : UserContext::run($only, fn (): array => $this->page($only, $after));
             });
             yield $records;
         } while ($after !== null);

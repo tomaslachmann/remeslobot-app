@@ -207,7 +207,7 @@ it('odkaz jde stáhnout do 24 hodin, pak je 410 s důvodem a úklid archiv smaž
 
     $this->travelTo('2027-03-02 10:00:00');
     $gone = $this->withToken($this->token)->getJson($url)->assertStatus(410)
-        ->assertExactJson(['code' => 'export_expired', 'message' => 'Odkaz ke stažení platil 24 hodin a už vypršel. Připrav si data znovu.']);
+        ->assertExactJson(['code' => 'export_expired', 'message' => 'Tenhle odkaz už neplatí. V aplikaci najdeš novější data, nebo si je připrav znovu.']);
     ApiContract::matches($gone, 'get', '/companies/{company}/exports/{export}/archive');
     ($this->show)($id)->assertJsonPath('state', 'expired')->assertJsonPath('download_url', null);
 

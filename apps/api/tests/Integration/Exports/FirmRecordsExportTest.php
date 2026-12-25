@@ -150,12 +150,13 @@ it('rozhovor je v exportu, jen dokud je ve firmě jediný aktivní člen', funct
 
 it('vymazaný člověk: tahy, ve kterých s ním Bára pracovala, v exportu nejsou, ostatní zůstanou', function () {
     TradesmanTurns::install();
-    ($this->say)('Dnes nepřijdu.');
     BlindFake::knows($this->scene->customerId, 'záznam z přípravy testu; v rozhovoru ho Bára má z hledání, test ten krok vynechává');
     TradesmanTurns::ask($this->scene, 'Co víš o Horákové z Lipové?', [
         Reply::withToolCall(GetRecordTool::NAME, ['address' => "people/{$this->scene->customerId}"]), Reply::withText('Horáková má psa.'),
     ]);
     Turns::drainEvents();
+    // Až po tahu: věta před ním by byla jeho vstupem a výmaz by ji smazal s ním.
+    ($this->say)('Dnes nepřijdu.');
     expect(($this->archive)(ConversationPart::class)['conversation.json'])->toContain('Horáková má psa.', 'Co víš o Horákové');
 
     ($this->run)(new ErasePerson($this->scene->customerId));

@@ -124,6 +124,9 @@ Route::middleware('user')->group(function () {
         Route::get('/companies/{company}/conversation/entries', [ConversationController::class, 'entries'])->whereUuid('company')->name('companies.conversation.entries');
         Route::put('/companies/{company}/conversation/messages/{entry}', [ConversationController::class, 'message'])->whereUuid(['company', 'entry'])
             ->name('companies.conversation.messages.put');
+        // Co přečíst nahlas z uložené odpovědi (#2446); ptá se služba `voice` pod tokenem řemeslníka.
+        Route::get('/companies/{company}/conversation/entries/{entry}/speech', [ConversationController::class, 'speech'])->whereUuid(['company', 'entry'])
+            ->name('companies.conversation.entries.speech');
         // Minule v rozhovoru (#220): od kterého záznamu mluví věta o změnách.
         Route::put('/companies/{company}/conversation/seen', [ConversationController::class, 'seen'])->whereUuid('company')
             ->middleware('idempotent')->name('companies.conversation.seen');

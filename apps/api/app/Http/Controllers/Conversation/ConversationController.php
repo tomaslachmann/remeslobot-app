@@ -9,6 +9,7 @@ use App\Domain\Conversation\Actions\AppendEntry;
 use App\Domain\Conversation\Conversation;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFiles;
+use App\Domain\Conversation\Kinds\TextAssistant\SpokenReply;
 use App\Domain\Conversation\Kinds\TextUser\TextUserKind;
 use App\Domain\Files\FileRejected;
 use App\Domain\Rooms\RoomRedirect;
@@ -28,7 +29,9 @@ use App\Http\Responses\ActionFailure;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
 use Illuminate\Http\Exceptions\PostTooLargeException;
+use Illuminate\Http\JsonResponse;
 use LogicException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Rozhovor přihlášeného uživatele s parťákem ve firmě. Každý člen firmy vidí jen svůj rozhovor.
@@ -94,6 +97,26 @@ final class ConversationController extends Controller
     public function entries(ConversationEntriesRequest $request, Conversation $conversation): ConversationEntriesResource
     {
         return new ConversationEntriesResource($conversation->after($request->afterSeq(), $request->limit()));
+    }
+
+    /**
+     * Co se z uložené odpovědi parťáka přečte nahlas (#2446) a jakým hlasem.
+     *
+     * Volá služba `voice` pod tokenem řemeslníka, než text převede na zvuk; `text` ještě nese značky tučného
+     * a seznamů. Záznam z cizího rozhovoru, záznam, který se nečte (karta, blok, text řemeslníka, vymazaný),
+     * i parťák bez vybraného hlasu jsou 404.
+     */
+    public function speech(string $company, string $entry): JsonResponse
+    {
+        $record = ConversationEntry::query()->where('user_id', UserContext::active())->findOrFail($entry);
+        $reply = SpokenReply::of($record) ?? throw new NotFoundHttpException;
+
+        return response()->json([
+            'user_id' => $record->user_id,
+            'text' => $reply->text,
+            'voice' => $reply->voice,
+            'language' => $reply->language,
+        ]);
     }
 
     /**

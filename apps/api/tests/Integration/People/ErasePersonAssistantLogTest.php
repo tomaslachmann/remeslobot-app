@@ -8,6 +8,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\PersonErasure\EraseTurnLog;
 use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\ErasureSteps;
@@ -29,6 +30,7 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Rooms;
@@ -44,6 +46,7 @@ use Tests\Support\Rooms;
  * | tahy a kroky nad místností a zakázkou člověka, i tah, který ještě běží | smazané |
  * | tahy nad místností člověka, který se do něj sloučil | smazané, i bez přesměrování místnosti |
  * | job tahu nad místností vymazaného, který doběhne po výmazu | nezaloží tah ani volání modelu |
+ * | tahy nad zakázkou, která mezitím přešla na jiného zákazníka | smazané z doby vymazaného, z doby jiného zákazníka zůstanou (#1570) |
  * | paměť nástrojů firmy (i z rozhovoru řemeslníka) | smazaná |
  * | `model_calls` firmy (tah zákazníka, tah řemeslníka, který zákazníka jmenuje) | smazané ihned, ne až po retenci |
  * | `model_calls`, ze kterých čte cizí tah, který právě běží | zůstanou do retence, tah doběhne |
@@ -255,6 +258,25 @@ it('vrácený výmaz deník nechá: zákazník nepřijde o kurzor místnosti a d
     $turns = collect(logRows('assistant_turns', $company))->where('subject_id', $this->room)->sortBy('id')->values();
     expect($turns)->toHaveCount(2)
         ->and($turns[1]->after_input_id)->toBe($turns[0]->last_input_id);
+});
+
+it('u zakázky přepsané na jiného zákazníka smaže jen tahy z doby, kdy byla vymazaného', function () {
+    $scene = $this->scene;
+    $company = $scene->company;
+    $next = $scene->otherCustomer()->customerId;
+    $job = Jobs::create($company, $next);
+    $think = fn (): string => ToolMemories::recordedTurn($company, AssistantMode::Watcher, JobTurnSubject::NAME, $job, null, 'get_job_details', 'Koupelna');
+    $move = fn (string $customer) => expect(CompanyActions::run($company, new ChangeJobCustomer($job, $customer, Jobs::load($company, $job)->version), actor: $scene->tradesman())->ok())->toBeTrue();
+    $earlier = $think();
+    $move($scene->customerId);
+    $hers = $think();
+    $move($next);
+    $later = $think();
+    expect(array_column(logRows('assistant_turns', $company->id), 'id'))->toContain($hers);
+
+    eraseLogged($scene);
+
+    expect(collect(logRows('assistant_turns', $company->id))->where('subject_id', $job)->pluck('id')->all())->toEqualCanonicalizing([$earlier, $later]);
 });
 
 it('job mazání puštěný podruhé nesmaže tahy, které vznikly po výmazu', function () {

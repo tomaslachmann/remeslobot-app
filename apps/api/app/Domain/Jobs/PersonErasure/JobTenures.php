@@ -25,11 +25,8 @@ use Illuminate\Database\Eloquent\Model;
  *
  * Stejně se poznají viditelné texty přepsané zakázky (zakladatel 23. 12. 2026: „Ano, v samostatném dílu (Doporučeno)“):
  * zmizí ty, které vznikly, dokud byla vymazaného, a od té doby je nikdo nepřepsal. Kdo a kdy text napsal, říká ID řádku
- * nebo události, obsah kód nečte (ADR 0041).
- *
- * TODO(#1570): příkaz schválený z karty až po přepsání se počítá k novému zákazníkovi, i když text vznikl dřív.
- * TODO(#1570): v dalším dílu smazat i paměť Báry a rozepsaný nepodepsaný předávací protokol z doby vymazaného (podepsaný
- * zůstává) a záznamy tahů Báry nad přepsanou zakázkou z té doby; teď zůstávají.
+ * nebo události, obsah kód nečte (ADR 0041). Text, který přišel z karty, vznikl s kartou, i když ji řemeslník schválil až po
+ * přepsání: rozhoduje ID karty.
  */
 final readonly class JobTenures
 {
@@ -103,20 +100,21 @@ final readonly class JobTenures
 
     /**
      * Zúží dotaz na řádky, které vznikly u zakázek z `$tenures` v jejich období; `$job` je sloupec s ID zakázky. ID řádku
-     * je uuid7. Bez jediného období nevybere nic.
+     * je uuid7; `$written` je jiný výraz pro ID toho, s čím text vznikl (karta). Bez jediného období nevybere nic.
      *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $rows
      * @param  list<JobTenure>  $tenures
+     * @param  literal-string  $written
      * @return Builder<TModel>
      */
-    public static function writtenDuring(Builder $rows, array $tenures, string $job = 'job_id'): Builder
+    public static function writtenDuring(Builder $rows, array $tenures, string $job = 'job_id', string $written = 'id'): Builder
     {
-        return $rows->where(function (Builder $written) use ($tenures, $job): void {
-            $written->whereRaw('false');
+        return $rows->where(function (Builder $theirs) use ($tenures, $job, $written): void {
+            $theirs->whereRaw('false');
             foreach ($tenures as $tenure) {
-                $written->orWhere(fn (Builder $during) => $during->whereIn($job, $tenure->jobIds)->whereRaw(...$tenure->period->condition()));
+                $theirs->orWhere(fn (Builder $during) => $during->whereIn($job, $tenure->jobIds)->whereRaw(...$tenure->period->condition($written)));
             }
         });
     }

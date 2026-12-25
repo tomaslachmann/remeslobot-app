@@ -3,7 +3,9 @@
 namespace App\Domain\Assistant\PersonErasure;
 
 use App\Domain\Ai\Calls\ModelCallErasure;
+use App\Domain\Assistant\Subjects\Job\JobTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
+use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectsOfPersons;
@@ -17,6 +19,7 @@ use Illuminate\Foundation\Queue\Queueable;
  * - tahy nad subjekty člověka a všech, kteří se do něj sloučili (jeho místnosti a zakázky; které to jsou, říká subjekt návrhu
  *   {@see SubjectsOfPersons}, stejná definice jako u výmazu návrhů, a druhy mají v obou registrech stejné jméno), se
  *   smažou i s kroky a pamětí nástrojů; tahy ostatních subjektů (rozhovor řemeslníka, firma) zůstanou jako kostra,
+ * - u zakázky, která mezitím přešla na jiného zákazníka, se smažou tahy z doby, kdy byla vymazaného ({@see JobTenures}, #1570),
  * - záznamy volání modelu ({@see ModelCallErasure}) a paměť nástrojů ({@see ToolMemoryErasure}) se smažou za celou
  *   firmu: nesou text bez vazby na člověka, takže je podle něj najít nejde. Zůstanou jen záznamy volání, ze kterých
  *   čte cizí tah, který právě běží (tah jiného zákazníka, řemeslníka): bez nich by skončil zálohou. Vyprší retencí.
@@ -38,14 +41,17 @@ final class EraseTurnLog implements ShouldQueue
         $this->onQueue('assistant');
     }
 
-    public function handle(ProposalSubjects $subjects, TurnLogErasure $turns, ModelCallErasure $modelCalls, ToolMemoryErasure $toolMemory): void
+    public function handle(ProposalSubjects $subjects, TurnLogErasure $turns, ModelCallErasure $modelCalls, ToolMemoryErasure $toolMemory, JobTenures $tenures): void
     {
-        CompanyContext::run($this->companyId, function () use ($subjects, $turns): void {
+        CompanyContext::run($this->companyId, function () use ($subjects, $turns, $tenures): void {
             $personIds = [$this->personId, ...PersonMerge::mergedInto($this->personId)];
             foreach ($subjects->all() as $subject) {
                 if ($subject instanceof SubjectsOfPersons) {
                     $turns->subjects($this->companyId, $subject->name(), $subject->idsOfPersons($personIds));
                 }
+            }
+            foreach ($tenures->formerOfPersons($personIds) as $tenure) {
+                $turns->subjects($this->companyId, JobTurnSubject::NAME, $tenure->jobIds, $tenure->period);
             }
         });
         $modelCalls->company($this->companyId, $turns->readByRunningTurn(...));

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { open, page, PROPOSALS_PATH, requests, settle } from '@/testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, tap, textsOf, unmountAll } from '@/testSupport/renderNative';
+import type { ConversationDay } from './conversationSource';
+import { proposalTexts } from './proposals/proposalTexts';
 
 vi.mock('react-native', async () => (await import('@/testSupport/nativeMock')).reactNativeMock);
 vi.mock('react-native-svg', async () => (await import('@/testSupport/nativeMock')).svgMock);
@@ -38,12 +40,17 @@ type Reply = { status: number; body?: unknown } | 'network';
 const answered = { status: 200, body: { proposal_id: 'p-limit', status: 'answered' } };
 const decidedElsewhere = { status: 422, body: { code: 'already_decided', message: 'Už vyřízeno.' } };
 
-/** Rozhovor nad serverem s výpisem `shown()`; odpovědi na zápisy po řadě z `replies`, pak úspěch. */
-function conversation(shown: () => unknown[], replies: readonly Reply[] = []) {
+/** Jak den popíše otázku, kterou server už vyřídil s danou volbou. */
+const decidedWith = (option: string): ConversationDay['decided_proposals'] => [
+  { proposal_id: 'p-limit', answer: { option }, answered_via: 'card', outcome: 'answered', document_id: null, document_kind: null, document_number: null },
+];
+
+/** Rozhovor nad serverem s výpisem `shown()` a dnem s vyřízenými `decided`; odpovědi na zápisy po řadě z `replies`, pak úspěch. */
+function conversation(shown: () => unknown[], replies: readonly Reply[] = [], decided: ConversationDay['decided_proposals'] = []) {
   const queue = [...replies];
 
   return open(
-    (request) => (request.method === 'POST' ? (queue.shift() ?? answered) : { status: 200, body: page([], { changes: null }) }),
+    (request) => (request.method === 'POST' ? (queue.shift() ?? answered) : { status: 200, body: page([], { changes: null, decided_proposals: decided }) }),
     () => ({ status: 200, body: { proposals: shown() } }),
   );
 }
@@ -106,16 +113,74 @@ it('po výpadku sítě karta zůstane a další ťuknutí nese stejný klíč, o
   expect(textsOf(screen)).toContain('Tvoje odpověď: Poslat i tak');
 });
 
-it('po výpadku sítě je „Neposílat“ nová volba s novým klíčem; už zapsané „Poslat i tak“ tím nikdo nezdvojí a karta řekne, že je vyřízeno', async () => {
-  const { screen, server } = await conversation(() => [limit], ['network', decidedElsewhere]);
+it.each([
+  ['send_anyway', 'Poslat i tak', 'Neposílat'],
+  ['do_not_send', 'Neposílat', 'Poslat i tak'],
+])('po výpadku a změně volby ukáže stopa volbu %s, kterou server uložil', async (option, firstChoice, changedChoice) => {
+  const { screen, server } = await conversation(() => [limit], ['network', decidedElsewhere], decidedWith(option));
 
-  await press(screen, 'Poslat i tak');
-  await press(screen, 'Neposílat');
+  await press(screen, firstChoice);
+  await press(screen, changedChoice);
 
   const [first, second] = keysOf(server);
   expect(second).not.toBe(first);
+  expect(textsOf(screen)).toContain(`Tvoje odpověď: ${firstChoice}`);
+  expect(textsOf(screen)).not.toContain(`Tvoje odpověď: ${changedChoice}`);
+  expect(textsOf(screen)).not.toContain('Už vyřízeno.');
+  expect(buttonNamed(screen, firstChoice)).toBeUndefined();
+  expect(buttonNamed(screen, changedChoice)).toBeUndefined();
+});
+
+it.each([
+  ['jen odpověď bez volby i slov', [{ ...decidedWith('send_anyway')[0]!, answer: {} }]],
+  ['nic', []],
+])('když den o kartě řekne %s, stopa říká jen „Už vyřízeno.“', async (_, decided) => {
+  const { screen } = await conversation(() => [limit], [decidedElsewhere], decided);
+
+  await press(screen, 'Poslat i tak');
+
   expect(textsOf(screen)).toContain('Už vyřízeno.');
-  expect(textsOf(screen)).not.toContain('Tvoje odpověď: Neposílat');
+  expect(buttonNamed(screen, 'Poslat i tak')).toBeUndefined();
+});
+
+it('nahrazená otázka řekne, že ji nahradila novější, i když den nese volbu', async () => {
+  const replaced = { ...decidedElsewhere, body: { ...decidedElsewhere.body, successor_id: 'p-new' } };
+  const { screen } = await conversation(() => [limit], [replaced], decidedWith('send_anyway'));
+
+  await press(screen, 'Poslat i tak');
+
+  expect(textsOf(screen)).toContain(proposalTexts.replaced);
+  expect(textsOf(screen)).not.toContain('Tvoje odpověď: Poslat i tak');
+});
+
+it('když se den po odmítnutí nepodaří načíst, karta nic netvrdí a stopu doplní další obnova výpisu', async () => {
+  const world = { list: [limit] as unknown[], dayFails: false };
+  const { screen, client } = await open(
+    (request) => {
+      if (request.method === 'POST') {
+        Object.assign(world, { list: [], dayFails: true });
+
+        return decidedElsewhere;
+      }
+
+      return world.dayFails ? { status: 500 } : { status: 200, body: page([], { changes: null, decided_proposals: decidedWith('send_anyway') }) };
+    },
+    () => ({ status: 200, body: { proposals: world.list } }),
+  );
+
+  await press(screen, 'Neposílat');
+
+  expect(textsOf(screen)).toContain(SENTENCE);
+  expect(textsOf(screen)).not.toContain('Už vyřízeno.');
+  expect(textsOf(screen).some((text) => text.startsWith('Tvoje odpověď'))).toBe(false);
+  expect(buttonNamed(screen, 'Neposílat')?.props.disabled).toBeFalsy();
+
+  world.dayFails = false;
+  await act(async () => client.invalidateQueries({ queryKey: ['proposals'] }));
+  await settle();
+
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Poslat i tak');
+  expect(buttonNamed(screen, 'Neposílat')).toBeUndefined();
 });
 
 it('kartu vyřízenou z jiného telefonu server odmítne a karta to řekne, ne že je poslané', async () => {

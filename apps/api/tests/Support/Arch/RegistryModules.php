@@ -16,9 +16,10 @@ final class RegistryModules
      * Jména modulů: každá třída v podsložce registru s metodou `name()`.
      *
      * @param  list<string>  $registries  složky registrů v doménovém modulu (`Channels`)
+     * @param  class-string|null  $contract  rozhraní registru, když v jeho složce bydlí i moduly jiného registru
      * @return list<string>
      */
-    public static function names(string $dir, array $registries): array
+    public static function names(string $dir, array $registries, ?string $contract = null): array
     {
         $names = [];
 
@@ -28,7 +29,7 @@ final class RegistryModules
             foreach (preg_grep($modules, array_keys(PhpFiles::under("{$dir}/{$registry}"))) ?: [] as $path) {
                 $class = new ReflectionClass(PhpFiles::classOf($path));
 
-                if ($class->isInstantiable() && $class->hasMethod('name')) {
+                if ($class->isInstantiable() && $class->hasMethod('name') && ($contract === null || $class->isSubclassOf($contract))) {
                     $name = $class->newInstanceWithoutConstructor()->name();
                     $names[] = is_string($name) ? $name : throw new \LogicException("{$class->getName()}::name() nevrací text.");
                 }

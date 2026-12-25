@@ -1,6 +1,7 @@
 <?php
 
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Exports\BuildExport;
 use App\Support\Queue\QueueWorkers;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\Events\JobProcessing;
@@ -8,6 +9,7 @@ use Illuminate\Queue\Events\WorkerIdle;
 use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Queue\WorkerStopReason;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\Queue\InProcessWorker;
 use Tests\Support\Queue\JobTimeouts;
 use Tests\Support\Queue\OverlongJob;
@@ -48,10 +50,35 @@ it('worker každé fronty má timeout s rezervou kratší než retry_after', fun
     foreach ($workers->queues() as $queue) {
         $worker = $workers->worker($queue);
 
-        expect($worker->connection)->toBe('database')
+        expect($worker->connection)->toBe($queue === 'exports' ? 'database_exports' : 'database')
             ->and($worker->backoff)->not->toBeEmpty()
-            ->and($worker->timeout + config()->integer('queue.workers.reserve'))->toBeLessThanOrEqual($workers->retryAfter());
+            ->and($worker->timeout + config()->integer('queue.workers.reserve'))->toBeLessThanOrEqual($workers->retryAfter($queue));
     }
+});
+
+it('rezervace exportu vydrží i po vypršení rezervace tahu a po pádu se export uvolní', function () {
+    $workers = app(QueueWorkers::class);
+    $worker = $workers->worker(BuildExport::QUEUE);
+    $job = new BuildExport('company', 'export');
+    expect($workers->retryAfter('assistant'))->toBe(210)
+        ->and($worker->timeout)->toBeGreaterThan($workers->retryAfter('assistant'))
+        ->and($job->connection)->toBe($worker->connection)
+        ->and($job->queue)->toBe($worker->queue);
+
+    dispatch($job);
+    $queue = Queue::connection($worker->connection);
+    $first = $queue->pop($worker->queue);
+    expect($first)->not->toBeNull()
+        ->and($first?->payload()['timeout'])->toBeNull();
+
+    $this->travel($worker->timeout)->seconds();
+    expect($queue->pop($worker->queue))->toBeNull();
+
+    $this->travel($workers->retryAfter($worker->queue) - $worker->timeout + 1)->seconds();
+    $again = $queue->pop($worker->queue);
+    expect($again?->getJobId())->toBe($first?->getJobId())
+        ->and($again?->attempts())->toBe(2);
+    $again?->delete();
 });
 
 it('worker odmítne frontu, jejíž timeout se do retry_after nevejde', function () {

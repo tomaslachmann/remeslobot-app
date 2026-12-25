@@ -40,19 +40,13 @@ final class BuildExport implements ShouldQueue
 
     public int $tries = 3;
 
-    /**
-     * Nejdelší běh, který dovolí `retry_after` fronty.
-     * TODO(#1622): před pilotem vlastní spojení fronty `exports` s vlastním `retry_after`. Firma, jejíž soubory se do času
-     * nevejdou, dnes nedostane ani doklady: vypršení času ukončí proces, takže archiv bez vadné části nevznikne.
-     */
-    public int $timeout = 180;
-
     /** @var list<int> */
     public array $backoff = [30, 120];
 
     public function __construct(public string $companyId, public string $exportId)
     {
-        $this->onQueue(self::QUEUE);
+        // Timeout určuje worker exportů. Vlastní timeout jobu by ho přebil i při opakování.
+        $this->onConnection('database_exports')->onQueue(self::QUEUE);
     }
 
     public function handle(ExportKinds $kinds, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void

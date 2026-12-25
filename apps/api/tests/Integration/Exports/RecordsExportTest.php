@@ -6,6 +6,7 @@ use App\Domain\Company\Company;
 use App\Domain\Costs\Actions\CancelCost;
 use App\Domain\Costs\Actions\RecordCost;
 use App\Domain\Costs\CostOrigin;
+use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Exports\Actions\StartExport;
 use App\Domain\Exports\Archive\ArchiveStore;
 use App\Domain\Exports\BuildExport;
@@ -20,13 +21,17 @@ use App\Domain\Jobs\Briefs\BriefSide;
 use App\Domain\Jobs\CloseReason;
 use App\Domain\Jobs\JobStatus;
 use App\Domain\Memories\HeldMemories;
+use App\Domain\Notebook\Actions\AddNotebookEntry;
+use App\Domain\Notebook\Actions\ChangeNotebookEntryState;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Actions\NamePerson;
 use App\Domain\People\Actions\RecordUnverifiedContact;
 use App\Domain\People\Actions\SetPersonBillingDetails;
 use App\Domain\PriceList\PriceListItemOrigin;
 use App\Domain\Rules\Actions\EndRule;
+use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -62,7 +67,7 @@ uses(CleanDatabase::class);
  * | vymazaný člověk | kostra, nic z vymazaného v žádném souboru |
  */
 
-const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'costs.json', 'files.json', 'jobs.json', 'memories.json', 'messages.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json', 'rooms.json'];
+const RECORD_FILES = ['agreements.json', 'appointments.json', 'calendar.json', 'costs.json', 'files.json', 'jobs.json', 'memories.json', 'messages.json', 'notebook.json', 'payments.json', 'people.json', 'price_list.json', 'quotes.json', 'rooms.json'];
 
 beforeEach(function () {
     $this->travelTo('2027-03-01 09:00:00');
@@ -387,6 +392,28 @@ it('náklady: účtenka s položkami v haléřích a zrušený náklad s časem 
     ])->and($costs[1])->toMatchArray(['address' => "costs/{$cancelled}", 'total' => null, 'unclear_fields' => ['total', 'currency'], 'cancelled_at' => '2027-03-01T10:00:00+01:00']);
 });
 
+it('Zápisník zachová stav, množství, vazby na lidi a zakázku i místní čas opakované připomínky', function () {
+    $company = $this->company;
+    $writer = Actor::tradesman($company->id, Proposals::tradesman($company));
+    $first = People::create($company, 'Jana Horáková', '777000111');
+    $second = People::create($company, 'Petr Malý', '777000222');
+    $job = Jobs::create($company, $first, 'Koupelna', 'Lipová 12, Kolín');
+    $id = exportSetup($company, new AddNotebookEntry('Nákup', 'Silikon', 2, Unit::Piece, $job, 'conversation', personIds: [$second, $first]), $writer)['entry_id'];
+    exportSetup($company, new ChangeNotebookEntryState($id, 'done'), $writer);
+    exportSetup($company, new AddNotebookEntry('Úkoly', 'Objednat materiál', null, null, null, 'conversation', CarbonImmutable::parse('2027-03-02T08:30:00+01:00'), 'weekly', 2), $writer);
+
+    [$purchase, $reminder] = exportedRecords($company, 'notebook.json');
+
+    expect(['notebook', 'jobs', 'people'])->each->toBeIn(app(RecordKinds::class)->names());
+    expect($purchase)->toMatchArray([
+        'address' => "notebook/{$id}", 'list' => 'Nákup', 'text' => 'Silikon', 'quantity' => 2, 'unit' => 'piece',
+        'state' => 'done', 'origin' => 'conversation', 'job' => "jobs/{$job}", 'remind_at' => null, 'recurrence' => null,
+        'created_at' => '2027-03-01T10:00:00+01:00',
+    ])->and($purchase['people'])->toEqualCanonicalizing(["people/{$first}", "people/{$second}"])
+        ->and($reminder)->toMatchArray(['state' => 'open', 'job' => null, 'people' => [], 'quantity' => null, 'unit' => null, 'remind_at' => '2027-03-02T08:30:00+01:00'])
+        ->and($reminder['recurrence'])->toMatchArray(['unit' => 'weekly', 'every' => 2, 'time' => '08:30']);
+});
+
 it('vymazaný člověk: v people.json je kostra a v žádném souboru nezbylo nic z vymazaného', function () {
     $erased = People::create($this->company, 'Jana Horáková', '777000111');
     exportSetup($this->company, new RecordUnverifiedContact($erased, null, ['phone' => '+420602111222']));
@@ -402,6 +429,8 @@ it('vymazaný člověk: v people.json je kostra a v žádném souboru nezbylo ni
     $personal = ['Horákov', '777000111', '602111222', 'Lipová', 'psa', 'Klíče', 'švagr', 'levnějšího'];
     expect(implode('', exportedFiles($this->company)))->toContain(...$personal);
 
+    $writer = Actor::tradesman($this->company->id, Proposals::tradesman($this->company));
+    exportSetup($this->company, new AddNotebookEntry('Úkoly', 'Zavolat Janě Horákové', null, null, null, 'conversation', personIds: [$erased]), $writer);
     exportSetup($this->company, new ErasePerson($erased));
 
     $files = exportedFiles($this->company);
@@ -409,6 +438,7 @@ it('vymazaný člověk: v people.json je kostra a v žádném souboru nezbylo ni
     expect(array_column($people, 'address'))->toBe(["people/{$erased}", "people/{$kept}"])
         ->and($people[0])->toMatchArray(['name' => null, 'identifiers' => [], 'unverified_contacts' => [], 'billing' => null, 'erased_at' => '2027-03-01T10:00:00+01:00'])
         ->and(json_decode($files['jobs.json'], true)[0])->toMatchArray(['customer' => "people/{$erased}", 'title' => 'Zakázka', 'job_site_address' => null, 'enquiry_brief' => null])
+        ->and($files['notebook.json'])->toBe("[]\n")
         ->and($files['memories.json'])->toBe("[]\n")->and($files['agreements.json'])->toBe("[]\n");
     foreach ($personal as $text) {
         expect(implode('', $files))->not->toContain($text);
@@ -423,6 +453,7 @@ it('cizí firma: v exportu není nic z jejích záznamů', function () {
     PriceList::item($foreign);
     Rules::id(Rules::agree($foreign, 'free', 'company', null, 'V pátek nepracujeme.'));
     Memories::id(Memories::remember($foreign, 'Má psa.', 'person', $scene->customerId));
+    exportSetup($foreign, new AddNotebookEntry('Nákup', 'Silikon', null, null, null, 'conversation'), $scene->tradesman());
     exportSetup($foreign, new RecordCost(CostOrigin::ReceiptPhoto, app(Files::class)->storeTrusted(Actor::system($foreign->id), FileFixtures::stream(FileFixtures::png()), 'company', $foreign->id, 'communication'), null, 'Hornbach', '2027-02-20', 100, 'CZK', null, []), $scene->tradesman());
 
     Quotes::create($foreign, '777555444');

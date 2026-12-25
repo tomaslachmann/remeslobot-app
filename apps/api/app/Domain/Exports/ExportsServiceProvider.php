@@ -18,6 +18,7 @@ use App\Domain\Exports\Parts\Files\FilesPart;
 use App\Domain\Exports\Parts\Jobs\JobsPart;
 use App\Domain\Exports\Parts\Memories\MemoriesPart;
 use App\Domain\Exports\Parts\Messages\MessagesPart;
+use App\Domain\Exports\Parts\Notebook\NotebookPart;
 use App\Domain\Exports\Parts\Payments\PaymentsPart;
 use App\Domain\Exports\Parts\People\PeoplePart;
 use App\Domain\Exports\Parts\PriceList\PriceListPart;
@@ -42,7 +43,7 @@ final class ExportsServiceProvider extends ServiceProvider
         // Záznamy firmy jako JSON (#1621).
         $this->app->tag([PeoplePart::class, JobsPart::class, AppointmentsPart::class, CalendarPart::class, PriceListPart::class, AgreementsPart::class, MemoriesPart::class, CostsPart::class], self::PARTS);
         // Nabídky, platby a zprávy (#1622).
-        $this->app->tag([QuotesPart::class, PaymentsPart::class, MessagesPart::class], self::PARTS);
+        $this->app->tag([QuotesPart::class, PaymentsPart::class, MessagesPart::class, NotebookPart::class], self::PARTS);
         // Nahrané soubory a PDF nabídek (#1622); jsou největší, proto až po záznamech.
         $this->app->tag([QuotePdfsPart::class, FilesPart::class], self::PARTS);
         ExportParts::bind($this->app, self::PARTS);

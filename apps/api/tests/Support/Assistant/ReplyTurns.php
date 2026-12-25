@@ -254,7 +254,13 @@ final class ReplyTurns
         return collect(self::toolResults($model))->sole('toolCallId', '===', $callId);
     }
 
-    /** @return list<ToolResult> všechny výsledky v posledním promptu tahu s id volání; `content` je plný text, jak ho dostal model, i s poznámkami */
+    /**
+     * Všechny výsledky v posledním promptu tahu, jak je četl model. Pozor, `content` tu na rozdíl od aplikace znamená
+     * plný text i s poznámkami ({@see ToolResult::text()}) a `notes` jsou prázdné; kdo zkouší původ poznámek, bere
+     * výsledek přímo z promptu.
+     *
+     * @return list<ToolResult>
+     */
     public static function toolResults(FakeModel $model): array
     {
         $prompts = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN);

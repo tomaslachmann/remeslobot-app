@@ -38,6 +38,11 @@ final readonly class MeasuredReads
         return false;
     }
 
+    /**
+     * Vědomá mez: výsledek, ke kterému nástroj sám připojil větu za JSON (`draft_quote`, `remember`…), se tu nepřečte.
+     * Žádný takový dnes adresu záznamu s penězi nevrací. Nástroj, který ji vracet začne, musí vrátit čistý JSON, jinak
+     * se kvůli němu kontrola částek nespustí.
+     */
     private function carriesMoney(ToolResult $result): bool
     {
         try {

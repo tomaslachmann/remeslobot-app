@@ -9,8 +9,9 @@ use stdClass;
 /**
  * Výsledek nástroje, který volající vrací modelu. Páruje se s voláním přes `$toolCallId`.
  *
- * `$content` je jen to, co vrátil nástroj. Co k tomu volající přiložil, je v `$notes` s původem, takže kdo výsledek čte,
- * nic z textu nerozebírá (#2377). Model dostane obojí jako jeden text ({@see text()}).
+ * `$content` je text výsledku samotného volání, i s větou, kterou k němu připojil nástroj nebo brána (např. o čekající
+ * kartě); JSON to tedy být nemusí. Vybavená paměť a rady jádra jsou zvlášť v `$notes` s původem, takže je z textu nikdo
+ * nerozebírá (#2377). Model dostane obojí jako jeden text ({@see text()}).
  *
  * @phpstan-type Note array{origin: self::RECALLED|self::CORE, text: string}
  */

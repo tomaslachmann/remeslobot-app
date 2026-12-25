@@ -1,7 +1,5 @@
 <?php
 
-use App\Domain\Ai\Message;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -31,6 +29,7 @@ use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\TimeTravel;
+use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -203,7 +202,7 @@ it('sestavení bloku paměti i opora částek čtou log jedním dotazem', functi
         $block = app(ToolMemory::class)->for($turn, app(TurnModes::class)->of(AssistantMode::Tradesman));
         $phase = 'support';
 
-        return app(ToolMemory::class)->unchangedIn($turn, new Prompt(system: "Rozhovor.\n\n".$block, messages: [Message::user('{}')], purpose: Prompt::PURPOSE_TURN));
+        return app(ToolMemory::class)->unchangedIn($turn, ToolMemories::promptWith($block));
     });
     $phase = 'done';
 

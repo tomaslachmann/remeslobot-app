@@ -123,6 +123,20 @@ beforeEach(function () {
     Storage::fake('images')->put('zakazky/baterie.png', 'PNGDATA');
 });
 
+it('anotace přežijí obnovu a kopie promptu, request poskytovateli je bajt po bajtu stejný', function (string $format) {
+    $annotations = (object) ['trace' => 'jen pro obnovu'];
+    $messages = [Message::user('Dotaz')];
+    $plain = new Prompt('Systém', $messages, Prompt::PURPOSE_TURN);
+    $annotated = new Prompt('Systém', $messages, Prompt::PURPOSE_TURN, annotations: $annotations);
+    $restored = Codec::promptFromCanonical(Codec::toCanonical($annotated));
+    $translator = translator($format);
+
+    expect(Codec::promptFromCanonical(Codec::toCanonical($plain))->annotations)->toBeNull()
+        ->and($restored->annotations)->toEqual($annotations)
+        ->and($restored->withEffort(Effort::Low)->annotations)->toEqual($annotations)
+        ->and($translator->request($restored)->body)->toBe($translator->request($plain)->body);
+})->with([AnthropicTranslator::FORMAT, OpenAiTranslator::FORMAT, ChatTranslator::FORMAT]);
+
 it('odpověď z nahraného streamu je pro oba formáty kanonicky stejná a projde kodekem tam a zpět', function (string $scenario) {
     $anthropic = replayed(AnthropicTranslator::FORMAT, $scenario)['reply'];
     $openAi = replayed(OpenAiTranslator::FORMAT, $scenario)['reply'];

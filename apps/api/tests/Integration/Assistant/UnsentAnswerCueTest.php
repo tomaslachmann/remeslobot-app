@@ -103,7 +103,7 @@ function unsentCueHandedOver(Appointments $scene, array $reply): void
 {
     $turn = (string) Proposals::load($scene->company, $reply['card'])->turn_id;
     $message = CompanyContext::run($scene->company->id, fn () => app(MessageTemplates::class)->render(HandoffTemplate::NAME));
-    expect(app(CustomerOutbox::class)->send($scene->assistant(), $reply['room'], $message, InitiatedBy::Reply, TurnKey::ofTurn($turn).'handoff', $reply['input'])->ok())->toBeTrue();
+    expect(app(CustomerOutbox::class)->send($scene->assistant(), $reply['room'], $message, InitiatedBy::Reply, TurnKey::handoff($turn), $reply['input'])->ok())->toBeTrue();
 }
 
 /** @return list<string|null> šablony odchozích zpráv místnosti, `null` u vlastního textu */

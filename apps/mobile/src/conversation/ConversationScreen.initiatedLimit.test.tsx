@@ -153,6 +153,36 @@ it('nahrazená otázka řekne, že ji nahradila novější, i když den nese vol
   expect(textsOf(screen)).not.toContain('Tvoje odpověď: Poslat i tak');
 });
 
+it('když se den po odmítnutí nepodaří načíst, karta nic netvrdí a stopu doplní další obnova výpisu', async () => {
+  const world = { list: [limit] as unknown[], dayFails: false };
+  const { screen, client } = await open(
+    (request) => {
+      if (request.method === 'POST') {
+        Object.assign(world, { list: [], dayFails: true });
+
+        return decidedElsewhere;
+      }
+
+      return world.dayFails ? { status: 500 } : { status: 200, body: page([], { changes: null, decided_proposals: decidedWith('send_anyway') }) };
+    },
+    () => ({ status: 200, body: { proposals: world.list } }),
+  );
+
+  await press(screen, 'Neposílat');
+
+  expect(textsOf(screen)).toContain(SENTENCE);
+  expect(textsOf(screen)).not.toContain('Už vyřízeno.');
+  expect(textsOf(screen).some((text) => text.startsWith('Tvoje odpověď'))).toBe(false);
+  expect(buttonNamed(screen, 'Neposílat')?.props.disabled).toBeFalsy();
+
+  world.dayFails = false;
+  await act(async () => client.invalidateQueries({ queryKey: ['proposals'] }));
+  await settle();
+
+  expect(textsOf(screen)).toContain('Tvoje odpověď: Poslat i tak');
+  expect(buttonNamed(screen, 'Neposílat')).toBeUndefined();
+});
+
 it('kartu vyřízenou z jiného telefonu server odmítne a karta to řekne, ne že je poslané', async () => {
   const { screen } = await conversation(() => [limit], [decidedElsewhere]);
 

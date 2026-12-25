@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\ToolCall;
@@ -63,9 +62,10 @@ it('v režimu bez paralelních volání brána odmítne každé další volání
     Turns::run($a, $room);
 
     expect(LookupTool::$runs)->toHaveCount(1)
-        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_1', 'Stav: vše v pořádku.'),
+        ->and(ReplyTurns::toolResults($model))->toEqual([
+            new ToolResult('call_1', 'Stav: vše v pořádku.'),
             new ToolResult('call_2', ToolCalls::ONE_PER_REPLY, true),
-        ))
+        ])
         ->and(Turns::steps($a))->toBe([
             'model_reply', 'gate_decision:execute', 'tool_result', 'gate_decision:reject', 'tool_result', 'model_reply', 'model_failure', 'proposal',
         ]);
@@ -78,10 +78,10 @@ it('odpověď s víc voláními, než měl starý strop 8, provede všechna: po�
     $model = FakeModel::swap([new Reply($calls, StopReason::ToolCall), Reply::withText('Hotovo.')]);
 
     Turns::run($a, $room, AssistantMode::Tradesman);
-    $results = array_values(array_filter($model->prompts()[1]->messages[2]->content, fn ($block) => $block instanceof ToolResult));
+    $results = ReplyTurns::toolResults($model);
 
     expect(Turns::notesWritten($a))->toBe(12)
-        ->and($results)->toHaveCount(12)
+        ->and(array_column($results, 'toolCallId'))->toBe(array_column($calls, 'id'))
         ->and(array_filter($results, fn (ToolResult $result) => $result->isError))->toBe([]);
 });
 

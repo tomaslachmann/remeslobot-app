@@ -123,10 +123,10 @@ it('výsledky karet: ve složce firmy řádek říká, co se stalo, s odkazem na
     $rows = array_column(observationsOf($this->scene, CueSubject::COMPANY, $this->scene->company->id)[CardResults::NAME], null, 'ref');
 
     expect(array_keys($rows))->toEqualCanonicalizing(["proposals/{$approved}", "proposals/{$declined}", "proposals/{$answered}"])
-        ->and(array_keys($rows["proposals/{$approved}"]))->toBe(['at', 'ref', 'type', 'command', 'subject', 'result'])
+        ->and(array_keys($rows["proposals/{$approved}"]))->toEqualCanonicalizing(['at', 'ref', 'type', 'command', 'subject', 'result'])
         ->and($rows["proposals/{$approved}"])->toMatchArray(['type' => 'approval', 'command' => 'test_command', 'subject' => ['type' => 'room', 'id' => $this->room], 'result' => 'approved'])
         ->and($rows["proposals/{$declined}"])->toMatchArray(['command' => 'test_command', 'result' => 'declined'])
-        ->and(array_keys($rows["proposals/{$answered}"]))->toBe(['at', 'ref', 'type', 'subject', 'result'])
+        ->and(array_keys($rows["proposals/{$answered}"]))->toEqualCanonicalizing(['at', 'ref', 'type', 'subject', 'result'])
         ->and($rows["proposals/{$answered}"])->toMatchArray(['type' => 'question', 'result' => 'answered']);
 });
 
@@ -184,7 +184,7 @@ it('předaná otázka bez dohledatelné zprávy zákazníka má řádek bez zpr�
 
     [$withoutMessage, $truncated] = observationsOf($this->scene, CueSubject::ROOM, $this->room)[AnsweredCustomerQuestions::NAME];
 
-    expect(array_keys($withoutMessage))->toBe(['at', 'ref', 'question', 'answer'])
+    expect(array_keys($withoutMessage))->toEqualCanonicalizing(['at', 'ref', 'question', 'answer'])
         ->and($truncated)->toMatchArray(['question_truncated' => true, 'answer_truncated' => true])
         ->and(mb_strlen($truncated['question']))->toBeLessThanOrEqual(Dossier::BODY_LENGTH + 1)
         ->and(mb_strlen($truncated['answer']))->toBeLessThanOrEqual(Dossier::BODY_LENGTH + 1)

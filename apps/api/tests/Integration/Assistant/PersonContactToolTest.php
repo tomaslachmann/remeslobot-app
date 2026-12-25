@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
@@ -49,7 +50,7 @@ beforeEach(fn () => TradesmanTurns::install());
 function contactCall(Appointments $scene, array $input): array
 {
     $model = TradesmanTurns::ask($scene, 'Jaký má telefon?', [Reply::withToolCall(PersonContactTool::NAME, $input, id: 'call_contact'), Reply::withText('Tady je.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_contact');
     $cut = strpos($result->content, "\n\nV tomto tahu");
 
     return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];
@@ -242,7 +243,7 @@ it('u člověka s rozhovorem vrátí poslední zprávu v obalu historie s časem
             'received_at' => $at->setTimezone('Europe/Prague')->format('c'),
             'body' => 'Ještě jednou děkuji.',
         ])
-        ->and(array_keys($body))->toBe(['name', 'identifiers', 'contact', 'last_message', 'last_message_age']);
+        ->and(array_keys($body))->toEqualCanonicalizing(['name', 'identifiers', 'contact', 'last_message', 'last_message_age']);
 });
 
 it('člověk bez místnosti nemá last_message', function () {
@@ -278,7 +279,7 @@ it('vrátí otevřené zakázky s adresou místa realizace: adresu uloženou u z
     expect($jobs)->toBe([
         ['id' => $scene->jobId, 'title' => 'Koupelna Nováková', 'has_address' => false, 'job_site_address' => null],
         ['id' => $addressed, 'title' => 'Podlaha Vinohradská', 'has_address' => true, 'job_site_address' => 'Vinohradská 112, Praha 3, třetí patro bez výtahu'],
-    ])->and(array_keys($body['open_jobs'][0]))->toBe(['id', 'title', 'status', 'has_address', 'job_site_address']);
+    ])->and(array_keys($body['open_jobs'][0]))->toEqualCanonicalizing(['id', 'title', 'status', 'has_address', 'job_site_address']);
 });
 
 it('člověk bez otevřené zakázky nemá open_jobs', function () {

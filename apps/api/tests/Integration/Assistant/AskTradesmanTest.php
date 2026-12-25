@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\Gate\ToolInput\ToolInputStep;
@@ -90,7 +89,7 @@ it('otázka z tahu zákazníka čeká na řemeslníka s možnostmi, tahem, volá
         'tool_call_id' => 'call_ask',
         'agent_version' => $turn->agent_version,
     ]])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_ask', AskTradesmanTool::ASKED)))
+        ->and(ReplyTurns::toolResults($model))->toEqual([new ToolResult('call_ask', AskTradesmanTool::ASKED)])
         // Instruktivní výsledek (návrh §1.3): model nesmí slíbit, co závisí na odpovědi.
         ->and(AskTradesmanTool::ASKED)->toBe('Otázka čeká na řemeslníka. Odpověď zatím nemáš; nic, co na ní závisí, neslibuj. Jestli od řemeslníka potřebuješ ještě jiné rozhodnutí, polož další otázku hned.')
         ->and(Turns::steps($a))->toContain('gate_decision:execute');
@@ -123,7 +122,7 @@ it('otázka bez textu otázky se nepoloží a model dostane chybu vstupu', funct
     [, $model] = askTurn($a, ['options' => ['Ano', 'Ne']]);
 
     expect(askedQuestions($a))->toBe([])
-        ->and($model->prompts()[1]->messages[2]->content[0]->isError)->toBeTrue();
+        ->and(ReplyTurns::toolResult($model, 'call_ask')->isError)->toBeTrue();
 });
 
 it('otázka, kterou návrh odmítne, se nepoloží a model dostane důvod', function () {
@@ -132,7 +131,7 @@ it('otázka, kterou návrh odmítne, se nepoloží a model dostane důvod', func
     [, $model] = askTurn($a, ['topic_kind' => 'other', 'question' => 'Kdy?', 'options' => ['Ano', 'Ano']]);
 
     expect(askedQuestions($a))->toBe([])
-        ->and(json_encode($model->prompts()[1]->messages[2], JSON_UNESCAPED_UNICODE))->toContain('Otázku nešlo položit: Pole options se opakuje.');
+        ->and(ReplyTurns::toolResult($model, 'call_ask')->content)->toContain('Otázku nešlo položit: Pole options se opakuje.');
 });
 
 // Meze jsou připnuté čísly, ne konstantami (review #379 L1): změna meze je vědomá změna testu.
@@ -151,7 +150,7 @@ it('příliš dlouhá otázka, moc možností nebo dlouhá možnost se nepolož�
     $a = Companies::create('Hájek instalatérství');
 
     [, $model] = askTurn($a, $input);
-    $result = $model->prompts()[1]->messages[2]->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_ask');
 
     expect(askedQuestions($a))->toBe([])
         ->and($result->isError)->toBeTrue()

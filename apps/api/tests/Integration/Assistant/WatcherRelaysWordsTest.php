@@ -111,7 +111,7 @@ function relayedWords(FakeModel $model): array
 /** Podklady druhu `$kind`, které dostalo první kontrolní volání zahajované zprávy. @return list<array<string, mixed>> */
 function checkFactsOf(FakeModel $model, string $kind): array
 {
-    $checks = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
+    $checks = ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME);
     expect($checks)->not->toBe([]);
 
     return array_column(array_values(array_filter(ReplyTurns::checkInput($checks[0])['facts'], fn (array $fact) => $fact['kind'] === $kind)), 'content');
@@ -134,6 +134,20 @@ it('myšlení po odpovědi řemeslníka předá jeho slova zákazníkovi: opora 
         ->and(RecordingOutbound::$sent[0]['message']->initiatedBy)->toBe(InitiatedBy::Assistant)
         ->and(array_column(Turns::outbound($this->company, $this->room), 'body')[0])->toEndWith(RELAYED)
         ->and(array_map(fn ($card) => $card->id, Outbound::proposals($this->company)))->toBe([$this->question]);
+
+    // Text ze 21:00 „přijedu zítra“ odešel až druhý den po tichých hodinách (živé ověření #1350); jazyk kód nečte,
+    // pravidlo je jen v textech pro model.
+    $turn = array_find($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN);
+    $write = collect($turn->tools)->sole('name', WriteCustomerTool::NAME);
+    $check = collect(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME))->sole();
+
+    expect(ReplyTurns::checkInstructions($check))
+        ->toContain('večer a v noci čeká do rána')
+        ->toContain('stačí den v týdnu nebo datum, jedno z nich')
+        ->toContain('Nález je jen holý den řečený vůči dnešku (dnes, zítra, pozítří, včera), u kterého není den v týdnu ani datum')
+        ->toContain('Relativní slovo vedle dne v týdnu nebo data nález není')
+        ->and($write->description)
+        ->toContain('nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem');
 });
 
 it('dohoda o zprávách „zeptej se“: po odpovědi řemeslníka na kartu jeho slova zákazníkovi odejdou a oznámení nevznikne (#2023)', function () {
@@ -295,18 +309,6 @@ it('otázka k tématu, ke kterému karta z dřívějška už čeká: tah na ni o
     expect(ReplyTurns::results($model)[0][0])->toStartWith(Str::before(OneCardPerTopic::ALREADY_DECIDING, '%s'))
         ->and($ids)->toEqualCanonicalizing([$this->question, $discount])
         ->and(array_filter(Outbound::proposals($this->company), fn ($card) => ($card->payload['topic_kind'] ?? null) === 'discount'))->toHaveCount(1);
-});
-
-it('popis nástroje i instrukce kontroly říkají, že zahajovaná zpráva může odejít později a den se jmenuje dnem v týdnu nebo datem', function () {
-    // Text ze 21:00 „přijedu zítra“ odešel až druhý den po tichých hodinách (živé ověření #1350); jazyk kód nečte,
-    // pravidlo je jen v textech pro model.
-    expect((new InitiatedMessageCheck)->instructions())
-        ->toContain('večer a v noci čeká do rána')
-        ->toContain('stačí den v týdnu nebo datum, jedno z nich')
-        ->toContain('Nález je jen holý den řečený vůči dnešku (dnes, zítra, pozítří, včera), u kterého není den v týdnu ani datum')
-        ->toContain('Relativní slovo vedle dne v týdnu nebo data nález není')
-        ->and(app(WriteCustomerTool::class)->definition()->description)
-        ->toContain('nepiš „dnes“ ani „zítra“: den jmenuj dnem v týdnu nebo datem');
 });
 
 it('karta myšlení, kterou tah nesmí nahradit, nese v podkladu znění pro člověka a žádné možnosti', function () {

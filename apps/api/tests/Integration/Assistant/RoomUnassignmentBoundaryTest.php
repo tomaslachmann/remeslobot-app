@@ -6,6 +6,9 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Internal\TurnCursor;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
+use App\Domain\Company\Persona\AssistantGender;
+use App\Domain\Company\Persona\AssistantPersona;
+use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\TurnKey;
@@ -13,7 +16,6 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\QueueMessage;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
 use App\Domain\Rooms\Outbound\OutboundStatus;
-use App\Domain\Rooms\Outbound\Questions\Notes\Cards\CardsClosedNote;
 use App\Domain\Rooms\Outbound\Questions\Resend\ResendQuestion;
 use App\Domain\Rooms\Outbound\RefuseOutbound;
 use App\Domain\Rooms\RoomMessage;
@@ -256,8 +258,12 @@ it('L5: odpověď na vrácený vstup zastaví samo vrácení a Janě pak odpoví
     expect(collect(RoomReturnScene::outbound($this))->last()?->body)->toContain('Odpověď jen Janě.');
 });
 
-it('L8: u zprávy, která neodešla, věta neříká, že možná odešla', function () {
+it('L8: jen u nejistého odeslání věta řekne, že zpráva možná odešla', function () {
+    $persona = new AssistantPersona('Bára', AssistantGender::Female, TradesmanAddress::Informal);
+    $question = app(ResendQuestion::class);
     $withdrawn = (new RoomMessage)->forceFill(['status' => OutboundStatus::Withdrawn]);
+    $unknown = (new RoomMessage)->forceFill(['status' => OutboundStatus::Unknown]);
 
-    expect(app(ResendQuestion::class)->closingNote($withdrawn))->toBeInstanceOf(CardsClosedNote::class);
+    expect($question->closingNote($withdrawn)->sentence($persona, 1))->toContain('zavřela jsem to')->not->toContain('Možná odešla')
+        ->and($question->closingNote($unknown)->sentence($persona, 1))->toContain('Možná odešla');
 });

@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\Context\TurnContext;
@@ -103,8 +102,8 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a na konci 
             'tool_call_id' => null,
         ]])
         // Tah poptávku založil a zápis ještě nemá: výsledek připomene zápis (#1197).
-        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id'])
-            ."\n\n".sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME))))
+        ->and(ReplyTurns::toolResults($model))->toEqual([new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id'])
+            ."\n\n".sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME))])
         // Tah skončil textem bez `reply_customer` a vynucená odpověď (#1070) neprošla, proto předání zůstává.
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });
@@ -237,7 +236,7 @@ it('místnost bez známého zákazníka poptávku nezaloží a řemeslník žád
 
     expect(enquiryJobs($a))->toBe([])
         ->and(enquiryNotices($a))->toBe([])
-        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)));
+        ->and(ReplyTurns::toolResults($model))->toEqual([new ToolResult('call_enquiry', EnquiryOfTurn::NO_CUSTOMER, isError: true)]);
 });
 
 it('poptávka bez názvu nevznikne a řemeslník žádnou kartu poptávky nedostane', function (string $title) {

@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
 use App\Domain\Assistant\Modes\Tradesman\Totals\TotalsCheck;
@@ -47,18 +46,12 @@ function calculatorCall(array $input, string $text = ''): Reply
     return Reply::withToolCall(CalculateTool::NAME, $input, id: 'call_calc', text: $text);
 }
 
-/** Výsledek volání nástroje, jak ho dostal model v druhém dotazu tahu: [je chyba, tělo/text]. */
+/** Výsledek kalkulačky, jak ho dostal model: [je chyba, tělo/text]. */
 function calculatorResult(FakeModel $model): array
 {
-    $result = $model->prompts()[1]->messages[2]->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_calc');
 
     return [$result->isError, $result->content];
-}
-
-/** @return list<Prompt> */
-function calculatorChecks(FakeModel $model): array
-{
-    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
 }
 
 it('částky bere jako číslo, jak zní, a výsledek vrátí jen tak, jak se řekne: haléře modelu nejdou (#2069)', function () {
@@ -85,7 +78,7 @@ it('odpověď se součtem z kalkulačky projde kontrolou částek jako každý j
         ReplyTurns::checkPasses(),
     ]);
 
-    [$check] = calculatorChecks($model);
+    [$check] = ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
     $message = ReplyTurns::firstMessage($check);
     $subject = json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR);
 
@@ -110,7 +103,7 @@ it('částka, která v kalkulačce není, neprojde: Bára dostane výtku a dalš
         ReplyTurns::checkPasses(),
     ]);
 
-    expect(calculatorChecks($model))->toHaveCount(2)
+    expect(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME))->toHaveCount(2)
         ->and(array_column(array_filter(TradesmanTurns::entries($scene), fn (array $entry) => $entry[0] === 'text_assistant'), 1))->toBe([['text' => 'Dohromady 7 000 Kč.']]);
 });
 
@@ -181,7 +174,7 @@ it('podklady kontroly nesou volání calculate se vstupem, ale ne ask_for_decisi
         ReplyTurns::checkPasses(),
     ]);
 
-    $message = ReplyTurns::firstMessage(calculatorChecks($model)[0]);
+    $message = ReplyTurns::firstMessage(ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME)[0]);
     $results = json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR)['results'];
 
     expect(array_column($results, 'tool'))->toBe([CalculateTool::NAME])

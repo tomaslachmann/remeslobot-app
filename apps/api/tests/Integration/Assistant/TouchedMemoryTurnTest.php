@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -263,14 +264,15 @@ it('víc volání v jedné odpovědi: na téhož člověka přijde řeč jednou 
         new Reply([$read($person, 'call_a'), $read($person, 'call_b'), $read("jobs/{$dvorak->jobId}", 'call_c')], StopReason::ToolCall),
         Reply::withText('Tady to je.'),
     ]);
-    $results = array_map(fn (ToolResult $result) => explode("\n\nV tomto tahu", $result->content)[0], array_last($model->prompts()[1]->messages)->content);
+    $results = ReplyTurns::toolResults($model);
+    $texts = array_map(fn (ToolResult $result) => explode("\n\nV tomto tahu", $result->content)[0], $results);
 
-    expect($results)->toHaveCount(3)
-        ->and(array_column(touchedMemoryBlock($results[0])['lines'] ?? [], 'text'))->toBe(['Klíče jsou pod rohožkou.', 'U Dvořáků zvonit dvakrát.'])
-        ->and(touchedMemoryBlock($results[1]))->toBeNull()
-        ->and(touchedMemoryBlock($results[2]))->toBeNull()
-        ->and(RecordTools::body($results[2])['record']['title'] ?? null)->toBe('Koupelna Vinohrady')
-        ->and(substr_count(implode("\n", $results), 'rohožkou'))->toBe(1);
+    expect(array_column($results, 'toolCallId'))->toBe(['call_a', 'call_b', 'call_c'])
+        ->and(array_column(touchedMemoryBlock($texts[0])['lines'] ?? [], 'text'))->toBe(['Klíče jsou pod rohožkou.', 'U Dvořáků zvonit dvakrát.'])
+        ->and(touchedMemoryBlock($texts[1]))->toBeNull()
+        ->and(touchedMemoryBlock($texts[2]))->toBeNull()
+        ->and(RecordTools::body($texts[2])['record']['title'] ?? null)->toBe('Koupelna Vinohrady')
+        ->and(substr_count(implode("\n", $texts), 'rohožkou'))->toBe(1);
 });
 
 it('čtyři lidé jsou seznam, i když na jednoho z nich už v tahu řeč přišla: nepřiloží se nic', function () {
@@ -353,7 +355,7 @@ it('obnovený tah nevybírá znovu: zopakuje, co se vybavilo napoprvé, bez toho
     Memories::remember($scene->company, 'Dvořák platí hotově.', 'person', $dvorak->customerId);
     $resumed = FakeModel::swap([Reply::withText('Tady to je.')]);
     TradesmanTurns::run($scene);
-    $after = array_last($resumed->prompts()[0]->messages)->content[0]->content;
+    $after = ReplyTurns::toolResult($resumed, 'call_read')->content;
     $recalled = DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('kind', 'tool_result')->pluck('recalled')->all();
 
     expect(array_column(touchedMemoryBlock($before['text'])['lines'] ?? [], 'text'))->toBe(['Kód od branky je 4521.', 'U Dvořáků zvonit dvakrát.'])
@@ -385,11 +387,11 @@ it('obnovený tah k výsledku, u kterého se nic nevybavilo, nepřiloží nic an
     Memories::remember($scene->company, 'Dvořák platí hotově.', 'person', $dvorak->customerId);
     $resumed = FakeModel::swap([Reply::withText('Tady to je.')]);
     TradesmanTurns::run($scene);
-    $results = array_map(fn (ToolResult $result) => $result->content, array_last($resumed->prompts()[0]->messages)->content);
+    $results = ReplyTurns::toolResults($resumed);
     $recalled = DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('kind', 'tool_result')->orderBy('seq')->pluck('recalled')->all();
 
-    expect($results)->toHaveCount(2)
-        ->and(implode("\n", $results))->toContain('Jan Dvořák')->not->toContain('Co si pamatuješ')->not->toContain('platí hotově')
+    expect(array_column($results, 'toolCallId'))->toBe(['call_plain', 'call_missing'])
+        ->and(implode("\n", array_column($results, 'content')))->toContain('Jan Dvořák')->not->toContain('Co si pamatuješ')->not->toContain('platí hotově')
         // Na Dvořáka řeč přišla, i když o něm Bára nic nevěděla; záznam, který není, se netýká nikoho.
         ->and(json_decode((string) $recalled[0], true))->toEqual(['about' => [$person], 'memories' => [], 'omitted' => 0])
         ->and($recalled[1])->toBeNull();

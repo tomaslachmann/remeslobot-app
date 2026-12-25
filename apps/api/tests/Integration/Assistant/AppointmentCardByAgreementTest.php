@@ -37,6 +37,7 @@ use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\HoldTurns;
 use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -405,16 +406,13 @@ it('důkaz pro nabídku samostatnosti (#264): kartu řetězu termínu doloží j
 
 it('výsledek volání, jehož kartu vyřídila dohoda, je v další zprávě dřívější stav: kartu provedl vykonavatel, ne volání (#2373)', function () {
     $scene = byAgreementScene();
+    TimeTravel::to($this, '2026-11-09 10:05');
     $model = byAgreementTurn($scene, 'offer');
-    $this->travel(2)->minutes();
+    TimeTravel::to($this, '2026-11-09 10:10');
 
-    $records = ToolMemories::records($scene->company);
     $next = TradesmanTurns::ask($scene, 'A jak to dopadlo?', [Reply::withText('Podívám se.')]);
-    $systems = implode("\n---\n", array_map(fn (Prompt $prompt) => $prompt->purpose.': '.mb_substr(strstr($prompt->system, ToolMemoryBlock::HEADER) ?: '(bez paměti)', 0, 600), $next->prompts()));
-
-    $seen = json_encode(array_map(fn ($record) => [$record->tool_name, $record->about, $record->replay, (string) $record->created_at, $record->turn_id], $records), JSON_UNESCAPED_UNICODE)
-        .json_encode(CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turns')->orderBy('created_at')->get(['id', 'trigger', 'state', 'created_at', 'last_input_id'])->all()))."\n".$systems;
+    Turns::repairInserts();
 
     expect(byAgreementResult($model))->toBe(CardByAgreement::REPORTED)
-        ->and($seen)->toContain(ToolMemoryBlock::STALE.CardByAgreement::REPORTED);
+        ->and(ToolMemories::remembered($next->prompts()[0], OfferAppointmentTool::NAME)['result'])->toStartWith(ToolMemoryBlock::STALE.CardByAgreement::REPORTED);
 });

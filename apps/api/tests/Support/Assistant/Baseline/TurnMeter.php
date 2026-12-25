@@ -2,6 +2,9 @@
 
 namespace Tests\Support\Assistant\Baseline;
 
+use App\Domain\Ai\Calls\CallMeasurement;
+use App\Domain\Ai\Calls\CallMeter;
+use App\Domain\Ai\Calls\CallMeters;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
@@ -33,8 +36,14 @@ use Tests\Support\ModelCallRecords;
  * Kontrola běží, jen když má proti čemu ({@see TradesmanAnswerChannel::checks()}); bez ní je `check` prázdný
  * a `delivery` začíná krokem s poslední odpovědí.
  */
-final class TurnMeter
+final class TurnMeter implements CallMeter
 {
+    /** @var array<int, float> začátek v ms podle identity promptu, který dostal fake */
+    private array $starts = [];
+
+    /** @var list<array{float, int}> začátek v ms a délka každého volání modelu */
+    private array $intervals = [];
+
     /** @var array{context: int, tool: int, check: int, delivery: int, other: int} */
     private array $queries = ['context' => 0, 'tool' => 0, 'check' => 0, 'delivery' => 0, 'other' => 0];
 
@@ -57,23 +66,26 @@ final class TurnMeter
         TradesmanTurns::scriptedChecks();
         $meter = new self;
         $scripted = array_map(fn (Reply $reply): Closure => function (Prompt $prompt) use ($meter, $reply): Reply {
+            $meter->starts[spl_object_id($prompt)] = hrtime(true) / 1_000_000;
             $meter->modelCalled();
 
             return $reply;
         }, $replies);
         $model = FakeModel::swap([...$scripted, function (Prompt $prompt) use ($meter): Reply {
+            $meter->starts[spl_object_id($prompt)] = hrtime(true) / 1_000_000;
             $meter->checkCalled();
 
             return ReplyTurns::checkPasses();
         }]);
         Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Podívej se na to.']);
         $callsBefore = ModelCallRecords::all()->pluck('id')->all();
+        $meters = app(CallMeters::class);
         DB::listen($meter->record(...));
 
         $meter->running = true;
-        $start = hrtime(true);
-        TradesmanTurns::run($scene);
-        $duration = (hrtime(true) - $start) / 1_000_000;
+        $start = hrtime(true) / 1_000_000;
+        $meters->during($meter, fn () => TradesmanTurns::run($scene));
+        $duration = hrtime(true) / 1_000_000 - $start;
         $meter->running = false;
 
         expect($model->remaining())->toBe($meter->checked ? 0 : 1);
@@ -82,6 +94,8 @@ final class TurnMeter
             $meter->queries['other'] -= $meter->sinceReply;
         }
         $calls = ModelCallRecords::all()->whereNotIn('id', $callsBefore)->values();
+        expect($meter->intervals)->toHaveCount(count($model->prompts()));
+        $intervals = array_map(fn (array $interval) => [$interval[0] - $start, $interval[1]], $meter->intervals);
         $turns = Turns::all($scene->company);
         $turn = end($turns);
         expect($turn->state)->toBe('done');
@@ -99,10 +113,17 @@ final class TurnMeter
             deliveryQueries: $meter->queries['delivery'],
             turnCharacters: $characters(true),
             checkCharacters: $characters(false),
-            // Volání jdou v těchto scénářích po sobě, sjednocení jejich intervalů je tedy prostý součet.
-            harnessMs: $duration - $calls->sum('latency_ms'),
+            harnessMs: TurnCost::harnessMs($duration, $intervals),
             toolMs: (int) $steps->sum('latency_ms'),
         ), $model];
+    }
+
+    public function admit(Prompt $prompt): void {}
+
+    public function measured(Prompt $prompt, CallMeasurement $call): void
+    {
+        // Před adaptérem může model doplnit úsilí a vytvořit nový prompt. Proto začátek bere až fake.
+        $this->intervals[] = [$this->starts[spl_object_id($prompt)], $call->latencyMs];
     }
 
     private function modelCalled(): void

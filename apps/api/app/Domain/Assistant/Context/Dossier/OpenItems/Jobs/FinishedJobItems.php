@@ -66,7 +66,7 @@ final readonly class FinishedJobItems implements OpenItemSource
 
     /**
      * Přijaté nabídky zakázky ({@see SentQuotes::acceptedOfJob()}): ID, číslo přijaté verze a částka k úhradě z jejího snímku ve tvaru
-     * k vyslovení s větou o dani ({@see QuoteRevision::spokenPayable()}, #2059).
+     * k vyslovení s větou o dani ({@see QuoteRevision::spokenFacts()}, #2059).
      *
      * @return list<array<string, mixed>>
      */
@@ -74,12 +74,7 @@ final readonly class FinishedJobItems implements OpenItemSource
     {
         $quotes = [];
         foreach (array_slice(SentQuotes::acceptedOfJob($jobId), 0, $limit, true) as $id => $revision) {
-            $payable = $revision->spokenPayable();
-            $quotes[] = [
-                'quote_id' => $id,
-                'revision_no' => $revision->revision_no,
-                ...($payable === null ? [] : ['payable' => $payable]),
-            ];
+            $quotes[] = ['quote_id' => $id, ...$revision->spokenFacts()];
         }
 
         return $quotes;

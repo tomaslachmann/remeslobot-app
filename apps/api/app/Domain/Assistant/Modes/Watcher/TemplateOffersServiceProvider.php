@@ -11,6 +11,7 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\Invoi
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\Outdated\InvoiceChangedWithdrawal;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\Outdated\WithdrawOutdatedReminderCards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceReminder\RequestedInvoiceReminder;
+use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\Outdated\WithdrawOutdatedQuoteFollowUpCards;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\QuoteFollowUp\QuoteFollowUpOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\ReceiptConfirmation\ReceiptConfirmationOffer;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\StillConfirming\StillConfirmingOffer;
@@ -28,7 +29,7 @@ use Illuminate\Support\ServiceProvider;
  * Vyčleněné z `AssistantServiceProvider`, který přerostl strop délky (#1349); hodnota tagu ani chování registru
  * se nemění. Leží u Hlídače, jediného režimu s nástrojem: jádro Assistantu na moduly registrů neodkazuje
  * (NamedRegistryModulesTest). Nová šablona je nový modul v `Offers/<Šablona>` a registrace tady, i s tím, co šablona
- * potřebuje kolem (stažení zastaralé karty připomínky a jeho důvod, připomínka na pokyn řemeslníka).
+ * potřebuje kolem (stažení zastaralé karty připomínky faktury nebo nabídky a jeho důvod, připomínka na pokyn řemeslníka).
  */
 final class TemplateOffersServiceProvider extends ServiceProvider
 {
@@ -39,7 +40,7 @@ final class TemplateOffersServiceProvider extends ServiceProvider
     {
         $this->app->tag([TomorrowConfirmOffer::class, ReceiptConfirmationOffer::class, AppointmentConfirmedOffer::class, StillConfirmingOffer::class, ConfirmReminderOffer::class, ApologyTwoSlotsOffer::class, ApologyNoSlotsOffer::class, UnconfirmedTwoSlotsOffer::class, QuoteFollowUpOffer::class, InvoiceReminderOffer::class, InvoiceNextReminderOffer::class], self::TEMPLATE_OFFERS);
         TemplateOffers::bind($this->app, self::TEMPLATE_OFFERS);
-        $this->app->tag([WithdrawOutdatedReminderCards::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([WithdrawOutdatedReminderCards::class, WithdrawOutdatedQuoteFollowUpCards::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([InvoiceChangedWithdrawal::class], WithdrawalReasons::TAG);
         $this->app->bind(InvoiceReminderDrafts::class, RequestedInvoiceReminder::class);
     }

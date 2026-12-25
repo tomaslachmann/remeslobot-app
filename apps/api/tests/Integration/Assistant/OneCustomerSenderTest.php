@@ -376,15 +376,15 @@ it('navazující tah selhal a zákaznici odešla odpověď na jiný dotaz: Hlíd
     Turns::run($company, $this->novakova['room']);
 
     expect(ocsBodies($this))->toBe(['Na sobotu se zeptám.'])
-        ->and($nothing)->toBe(AnsweredCustomerQuestions::RELAY[AnswerRelay::NOTHING])
-        ->and(ocsRelayFacts($this)[0])->toBe(AnsweredCustomerQuestions::RELAY[AnswerRelay::UNLINKED]);
+        ->and($nothing)->toBe(AnswerRelay::FACTS[AnswerRelay::NOTHING])
+        ->and(ocsRelayFacts($this)[0])->toBe(AnswerRelay::FACTS[AnswerRelay::UNLINKED]);
 });
 
 it('navazující tah odpověď poslal rovnou: Hlídač ví, že ji zákaznice dostala', function () {
     CardAnswers::answer($this->scene, ocsAsked($this), ['option' => OCS_YES]);
     FollowUpTurns::run(FollowUpTurns::job(), [ReplyTurns::call('Ozveme se vám.'), ReplyTurns::checkPasses()]);
 
-    expect(ocsRelayFacts($this))->toBe([AnsweredCustomerQuestions::RELAY[AnswerRelay::SENT]]);
+    expect(ocsRelayFacts($this))->toBe([AnswerRelay::FACTS[AnswerRelay::SENT]]);
 });
 
 it('Hlídač u odpovědi řemeslníka vidí, jestli zákaznice zprávu dostala, čeká se na jeho souhlas, nebo nedostala nic', function () {
@@ -398,7 +398,7 @@ it('Hlídač u odpovědi řemeslníka vidí, jestli zákaznice zprávu dostala, 
     CardAnswers::answer($this->scene, ocsApprovals($this)[0], ['decision' => 'approve']);
 
     expect([$nothing, $waits, ocsRelayFacts($this)])->toBe([
-        [AnsweredCustomerQuestions::RELAY[AnswerRelay::NOTHING]], [AnsweredCustomerQuestions::RELAY[AnswerRelay::WAITS]], [AnsweredCustomerQuestions::RELAY[AnswerRelay::SENT]],
+        [AnswerRelay::FACTS[AnswerRelay::NOTHING]], [AnswerRelay::FACTS[AnswerRelay::WAITS]], [AnswerRelay::FACTS[AnswerRelay::SENT]],
     ]);
 });
 
@@ -543,7 +543,7 @@ it('zpráva navazujícího tahu čeká a zákaznice se ozve: její tah ji má ja
 
     expect(ocsWaiting($this))->toContain($waiting)
         ->and(FollowUpTurns::turnPrompt($model)->system)->toContain('"waiting_reply"')->toContain('answers_waiting_to_send')
-        ->and(ocsRelayFacts($this))->toBe([AnsweredCustomerQuestions::RELAY[AnswerRelay::WAITS]]);
+        ->and(ocsRelayFacts($this))->toBe([AnswerRelay::FACTS[AnswerRelay::WAITS]]);
 });
 
 it('po slevě ťuknutím čeká karta „Poslat nabídku?“: tah řemeslníka zákaznici nic dalšího nepřipraví; po odmítnutí karty zpráva odejde', function () {
@@ -554,11 +554,11 @@ it('po slevě ťuknutím čeká karta „Poslat nabídku?“: tah řemeslníka z
         ->and(ocsApprovals($this))->toBe([$send->id])
         ->and(ocsBodies($this))->toBe($before)
         // Hlídač ve složce vidí, že nabídka se slevou čeká na řemeslníka (v živém přehrání #2361 se na slevu zeptal znovu).
-        ->and(ocsRelayFacts($this))->toBe([AnsweredCustomerQuestions::RELAY[AnswerRelay::WAITS]]);
+        ->and(ocsRelayFacts($this))->toBe([AnswerRelay::FACTS[AnswerRelay::WAITS]]);
     FollowUpTurns::assertNoJob();
 
     CardAnswers::answer($this->scene, $send->id, ['decision' => 'decline']);
-    expect(ocsRelayFacts($this))->toBe([AnsweredCustomerQuestions::RELAY[AnswerRelay::NOTHING]]);
+    expect(ocsRelayFacts($this))->toBe([AnswerRelay::FACTS[AnswerRelay::NOTHING]]);
     ocsWrites($this, 'Tak jí aspoň napiš, že se jí ozvu.');
 
     expect(ocsBodies($this))->toBe([...$before, OCS_TEXT]);

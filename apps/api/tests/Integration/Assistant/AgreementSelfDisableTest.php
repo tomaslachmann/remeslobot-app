@@ -68,7 +68,7 @@ use Tests\Support\Rules;
  * | dva zahozené, schválený, zahozený | dohoda platí dál |
  * | zahozený, stažený Bárou, zahozený, zahozený | vypnutá (stažení řadu nepřeruší ani neprodlouží) |
  * | stažený, stažený Bárou, zahozený | dohoda platí dál (stažení se nepočítá za zahození) |
- * | tři zahozené kroky vynucené dohody (nikdy nezahajuj) nebo tónu | dohoda platí dál (jen volné věty, ADR 0044) |
+ * | tři zahozené kroky s odkazem na tón nebo na zákaz (nikdy nezahajuj) | dohoda platí dál (jen volné věty, ADR 0044); odkaz na zákaz se nezapíše, mezi dohodami složky není (#56) |
  * | samovypnutí z jiného aktéra než systému | `system_only` |
  * | „chci ji zpátky“ po vypnutí | Bára zprávu vidí a navrhne dohodu znovu, po souhlasu platí; zahozené kroky se počítají od nuly |
  * | dohoda mezitím změněná (nová verze) | zahozené kroky staré verze ji nevypnou |
@@ -354,7 +354,7 @@ it('jiná než volná dohoda se sama nevypne nikdy', function (string $kind) {
 
     $cards = array_map(fn () => selfDisableDecide($company, $room, $version), range(1, 3));
 
-    expect(Proposals::load($company, $cards[2])->rule_version_id)->toBe($version)
+    expect(Proposals::load($company, $cards[2])->rule_version_id)->toBe($kind === 'tone' ? $version : null)
         ->and(selfDisableState($company, $version))->toBe(RuleState::Active)
         ->and(selfDisableNotices($company))->toBe([]);
 })->with(['never_initiate', 'tone']);

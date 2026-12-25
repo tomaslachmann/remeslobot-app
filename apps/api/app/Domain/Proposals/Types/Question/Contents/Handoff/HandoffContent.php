@@ -267,9 +267,16 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
         return PaymentChoices::wakesThinking($payload, $answer);
     }
 
+    /**
+     * Volba platby má výklad svůj ({@see PaymentChoices::meaning()}). Volba slevy se vykládá sama textem, který jí dal kód
+     * ({@see self::discountLabels()}): předání znění nemá, takže bez ní tah o kartě věděl jen „zodpovězeno“ a řemeslníkovi,
+     * který slevu odklikl, Bára řekla, že neodpověděl (#1819, živé přehrání PR #2361).
+     */
     public function choiceMeaning(array $payload, array $answer, ?array $done): ?string
     {
-        return PaymentChoices::meaning($payload, $answer, $done);
+        $option = $answer['option'] ?? null;
+
+        return is_string($option) && in_array($option, $this->discountLabels($payload), true) ? $option : PaymentChoices::meaning($payload, $answer, $done);
     }
 
     /** Kartu s volbami platby vyřídí věta jako ťuknutí: volbu vybere Bára podle jeho slov (#1522, „nebo věta“). */

@@ -6,7 +6,7 @@ use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\Quotes\Messages\QuoteMessageClaim;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
-use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\QuoteFollowUps\QuoteFollowUpsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
@@ -40,22 +40,15 @@ final readonly class QuoteFollowUpTemplate extends MessageTemplate
     }
 
     /**
-     * Neutrální: připomíná, co zákazník už dostal, a nic nového neslibuje (zakladatel 5. 11. 2026: „Neutrální šablony
-     * sama (Recommended)“). Zakázat ji jde dohodou „nikdy nezahajuj“ o penězích ({@see topic()}).
-     */
-    public function area(): ?string
-    {
-        return null;
-    }
-
-    /**
-     * Je o nabídce, tedy o penězích, jako zpráva o odeslané nabídce (#260).
+     * Jestli připomenutí odejde, nebo se Bára nejdřív zeptá kartou, řídí dohoda o připomínání nabídek (zakladatel
+     * 17. 12. 2026: „Obojí řídí dohoda (Doporučeno)“). Táž oblast je i téma pro „nikdy nezahajuj“; drží ho i zákaz
+     * o penězích, do kterých oblast patří.
      *
      * @return class-string<TemplateArea>
      */
-    public function topic(): string
+    public function area(): string
     {
-        return MoneyArea::class;
+        return QuoteFollowUpsArea::class;
     }
 
     /** Po konci posledního dne platnosti už nabídku přijmout nejde: zpráva podržená přes noc pak neodejde. */

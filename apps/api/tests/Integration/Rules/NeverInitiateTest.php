@@ -175,7 +175,7 @@ it('myšlení chce upomínku na fakturu vlastním textem: agreement_forbids s ja
     );
 
     expect(ReplyTurns::results($model)[0])->toBe([sprintf(TemplateGuards::AGREEMENT, MONEY_BAN), true])
-        ->and(ReplyTurns::results($model)[0][0])->toContain(AskForDecisionTool::NAME)
+        ->and(ReplyTurns::results($model)[0][0])->not->toContain(AskForDecisionTool::NAME)
         ->and(ReplyTurns::results($model)[1][0])->toStartWith(AskForDecisionTool::ASKED)
         ->and(bannedChecks($model))->toBe([])
         ->and(bannedCards($scene))->toBe(['question'])

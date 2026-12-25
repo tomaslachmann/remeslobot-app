@@ -43,7 +43,7 @@ final readonly class DossierAgreements implements CitedAgreements
     /**
      * Blok dohod pro `$target` k okamžiku `$at`, začátky platnosti v pásmu firmy; `null`, když žádná dohoda neplatí.
      *
-     * @param  list<string>|null  $kinds  jen dohody těchto druhů ({@see self::inEffect()}); `null` = všech
+     * @param  list<string>|null  $kinds  jen dohody těchto druhů ({@see self::inEffect()}); `null` = všech, které nevynucuje kód
      */
     public function of(RuleTarget $target, CarbonImmutable $at, Timezone $timezone, ?array $kinds = null): ?string
     {
@@ -62,14 +62,18 @@ final readonly class DossierAgreements implements CitedAgreements
     /**
      * Dohody řemeslníka (ne výchozí věty druhů), které pro `$target` k okamžiku `$at` platí: jediný výběr dohod pro
      * složku, tah zákazníka i nástroje. `$kinds` je výběr podle druhu (třeba jen volné dohody bez výchozích dohod
-     * firmy), ne podle obsahu; `null` = všechny druhy.
+     * firmy), ne podle obsahu; `null` = všechny druhy, které nevynucuje kód
+     * ({@see RuleKind::enforced()}): co drží brána, fronta nebo plánovač, není pokyn pro model, jinak se ptá textem místo
+     * toho, aby úkon udělal nástrojem (#56; zakladatel 25. 12. 2026: „Dohody musi vsude fungovat stejne i hlidac,
+     * nebudeme lepit use case kód takto“). Povolení a zákazy dostane model spočítané (`AutonomyRules::forModel()`),
+     * okno zpráv s časem složky ({@see DossierClock}).
      *
      * @param  list<string>|null  $kinds
      * @return list<RuleInEffect>
      */
     public function inEffect(RuleTarget $target, CarbonImmutable $at, ?array $kinds = null): array
     {
-        $kinds ??= array_map(fn (RuleKind $kind) => $kind->name(), $this->kinds->all());
+        $kinds ??= array_values(array_map(fn (RuleKind $kind) => $kind->name(), array_filter($this->kinds->all(), fn (RuleKind $kind) => ! $kind->enforced())));
 
         return array_values(array_filter(
             array_merge(...array_map(fn (string $kind) => $this->rules->all($kind, $target, $at), $kinds)),

@@ -49,6 +49,10 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         if ($outcome->isError || ($outcome->proposalId !== null && $outcome->proposalId === $outcome->cards->waitingId)) {
             return $outcome;
         }
+        // Oznámení řídí dohodou nástroj sám, druhé se nepřidá (#56, `ToolNotice::byAgreement()`).
+        if ($outcome->notice !== null && $outcome->notice->text === null) {
+            return $outcome;
+        }
         // Návrh se skládá jen pro shrnutí: nástroj, který zprávu složil z výsledku, ho znovu neskládá
         // (odpověď zákazníkovi by šla podruhé ke kontrolnímu volání, #630).
         $deferral = $outcome->notice === null ? $tool->defer($call, $run) : null;

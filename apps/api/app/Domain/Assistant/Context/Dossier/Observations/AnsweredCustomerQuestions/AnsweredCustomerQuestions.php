@@ -5,6 +5,7 @@ namespace App\Domain\Assistant\Context\Dossier\Observations\AnsweredCustomerQues
 use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
 use App\Domain\Assistant\Context\Dossier\Dossier;
 use App\Domain\Assistant\Context\Dossier\Observations\ObservationSource;
+use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Subjects\HistoryEnvelope;
 use App\Domain\Proposals\Proposal;
@@ -24,11 +25,13 @@ use Illuminate\Support\Collection;
  * potvrzení či odmítnutí žádosti o termín sem nepatří; žádost o termín, na kterou řemeslník navrhl jiný čas nebo
  * odpověděl vlastními slovy, se předává, a tak tu je (s tlačítkem „navrhnout“ nese `answer` jen hodnotu volby). Řádek nese znění otázky pro člověka ({@see RelayedAnswerType::plainQuestion()}), jeho
  * odpověď a zprávu zákazníka, kvůli které otázka vznikla ({@see CustomerFollowUp::customerMessage()}), v obalu se
- * zdrojem ({@see HistoryEnvelope}); všechno zkrácené jako zprávy složky. Kód text nečte, jen vybírá pole.
+ * zdrojem ({@see HistoryEnvelope}); všechno zkrácené jako zprávy složky. Kód text nečte, jen vybírá pole. K tomu fakt,
+ * jak je na tom předání té odpovědi zákazníkovi ({@see self::RELAY}): čeká na souhlas řemeslníka, odešla, odešlo něco bez vazby na ni, nebo nic.
  *
  * Dotazy: výběr volá {@see RelayedAnswers::toCustomer()} na každou zodpovězenou kartu z tahu (jeden dotaz na původ
  * tahu na kartu), dokud nenajde `$limit` předaných; ve složce firmy je to dotaz na každou zodpovězenou otázku firmy za
- * {@see Dossier::DAYS} dní. Každý řádek pak přidá pár dotazů na zprávu zákazníka.
+ * {@see Dossier::DAYS} dní. Každý řádek pak přidá pár dotazů na zprávu zákazníka a na
+ * předání té odpovědi (jen její karty a zprávy, {@see AnswerRelay::state()}).
  * TODO(#265): původ tahů číst dávkově pro celou dávku karet, ne kartu po kartě (porada čte zodpovězené otázky celé firmy).
  *
  * TODO(#1047): otázka z hovoru (režim `phone`) tu není, pravidlo navazujícího tahu bere jen tah se zákazníkem.
@@ -39,7 +42,20 @@ final readonly class AnsweredCustomerQuestions implements ObservationSource
 {
     public const string NAME = 'answered_customer_questions';
 
-    public function __construct(private SettledCards $cards, private CustomerFollowUp $followUp, private ProposalTypes $types, private RelayedAnswers $relayed) {}
+    /**
+     * Pole `relay` řádku: jak je na tom předání té odpovědi zákazníkovi ({@see AnswerRelay::state()}), slovy pro model.
+     * Fakt, ne pokyn (#1819, zakladatel 24. 12. 2026: „Ano, ať to vidí (Doporučeno)“): v živém přehrání PR #2361 se Hlídač
+     * na slevu, kterou řemeslník už dal a jejíž nabídka čekala na jeho souhlas, zeptal znovu, protože to ve složce neviděl.
+     * TODO(#746): texty pro model bez evalu.
+     */
+    public const array RELAY = [
+        AnswerRelay::WAITS => 'Zpráva s touhle odpovědí čeká na souhlas řemeslníka, zákazník ji ještě nedostal.',
+        AnswerRelay::SENT => 'Zpráva s touhle odpovědí zákazníkovi už odešla nebo odchází.',
+        AnswerRelay::UNLINKED => 'Po téhle odpovědi zákazníkovi nějaká zpráva odešla; jestli v ní ta odpověď byla, z tohohle nevíš.',
+        AnswerRelay::NOTHING => 'Po téhle odpovědi zákazník žádnou zprávu nedostal a žádná s ní nečeká na souhlas řemeslníka.',
+    ];
+
+    public function __construct(private SettledCards $cards, private CustomerFollowUp $followUp, private ProposalTypes $types, private RelayedAnswers $relayed, private AnswerRelay $relay) {}
 
     public function name(): string
     {
@@ -71,6 +87,7 @@ final readonly class AnsweredCustomerQuestions implements ObservationSource
                 ...Dossier::shortened('question', $type instanceof RelayedAnswerType ? $type->plainQuestion($card) : null),
                 ...Dossier::shortened('answer', $card->answerWords()),
                 'customer_message' => $message === null ? null : [...HistoryEnvelope::of($message, $timezone), ...Dossier::shortened('body', $message->body)],
+                'relay' => self::RELAY[$this->relay->state($card)],
             ], fn (mixed $value) => $value !== null),
         ];
 

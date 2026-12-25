@@ -27,11 +27,14 @@ use LogicException;
  * ze které volby byly (`quote_revision_id`), zapíše novou verzi se sníženými cenami položek ({@see DiscountedTotals::content()};
  * zakladatel 17. 12. 2026: „Snížit ceny položek (Doporučeno)“) a navrhne mu kartu „Poslat nabídku?“ s podpisem
  * ({@see DiscountSendCard}) v jeho rozhovoru. Zákazníkovi nic neodchází: verze je koncept a odeslání je až ta karta.
+ * Slevu se zákazník dozví nabídkou z té karty a žádnou druhou zprávou: navazující tah po ťuknutí nevznikne
+ * (`RelayedAnswers::sentByCard()`, #1819). Že ji nese nabídka, a ne zvláštní zpráva, zvolil agent v PR #2361 a čeká to na
+ * schválení zakladatele; jeho rozhodnutí 24. 12. 2026 bylo jen opravit dvojí odesílání u kořene.
  *
  * Verze vznikne, jen když platí, co řemeslník viděl: verze z volby je pořád poslední odeslaná, nad ní není koncept (ten
  * by nová verze přepsala) a nová verze vyjde přesně na částku z volby. Zápis verze a karta k odeslání jsou jeden celek:
  * když kartu založit nejde (třeba uplynula platnost), zápis se vrátí, příkaz odmítne s důvodem a zákazník
- * slib slevy nedostane (odpověď jde až po provedeném příkazu, `CustomerFollowUp::relaysNow()`). Ťuknutí je čin
+ * slib slevy nedostane (neprovedená karta se nepředává, `CustomerFollowUp::relaysNow()`). Ťuknutí je čin
  * řemeslníka, proto za něj (úprava nabídky je pro uživatele volná, `EditQuote`); kartu zakládá Bára za něj.
  *
  * Výjimka z jedné akce na příkaz ({@see InternalCommand}): po zápisu verze založí ještě kartu, obojí pod klíčem z příkazu.

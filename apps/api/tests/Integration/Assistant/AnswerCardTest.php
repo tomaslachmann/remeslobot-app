@@ -20,6 +20,8 @@ use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -126,7 +128,7 @@ it('„potvrď mu to“, jedna čekající karta: potvrzeno a zákazník dostane
     // Příkaz karty provede vykonavatel mimo tah; nástroj na výsledek počká a řekne, na jaký příkaz karta vedla (#1821).
     expect($results)->toBe([[sprintf(AnswerCardTool::SETTLED, AnswerCardTool::answerLabel(['option' => 'confirm']), 'confirm_appointment'), false]])
         ->and($answered->status)->toBe(ProposalStatus::Answered)
-        ->and($answered->answer)->toEqual(['option' => 'confirm', 'said' => 'Potvrď mu to', 'message' => 'Potvrď mu to.', CardConversation::AWAITED => true])
+        ->and($answered->answer)->toEqual(['option' => 'confirm', 'said' => 'Potvrď mu to', 'message' => 'Potvrď mu to.', Answer::ENTRY => TradesmanTurns::lastSaid($this->scene), CardConversation::AWAITED => true])
         ->and($answered->answered_by)->toBe($this->scene->workerId)
         ->and($answered->outcome)->toBe(SettlementOutcome::Answered)
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::Agreed)
@@ -157,6 +159,7 @@ it('„dej mu radši čtvrtek“: jeho slova jdou na kartu jako vlastní odpově
     $words = 'Dej mu radši čtvrtek v devět.';
 
     SentenceAnswers::turn($this, $this->scene, $words, sentenceAnswer($request, $words));
+    $answeredIn = TradesmanTurns::lastSaid($this->scene);
     $timezone = Timezone::fromName(Appointments::TIMEZONE);
     $thursday = Appointments::slot('2026-11-12 09:00');
     // Navazující tah běží až po odpovědi Báry: karta s časem přijde po ní (ze stejné sekundy by se za novější nebrala).
@@ -168,7 +171,7 @@ it('„dej mu radši čtvrtek“: jeho slova jdou na kartu jako vlastní odpově
     $input = json_decode(Turns::inputsOf(FollowUpTurns::turnPrompt($suggested)), true)[0];
     [$time] = sentenceCards($this, 'appointment_time');
 
-    expect(Proposals::load($this->company, $request)->answer)->toBe(['text' => $words, 'message' => $words, CardConversation::AWAITED => true])
+    expect(Proposals::load($this->company, $request)->answer)->toBe(['text' => $words, 'message' => $words, Answer::ENTRY => $answeredIn, CardConversation::AWAITED => true])
         ->and($input)->toMatchArray(['body' => $words, 'from' => 'tradesman_answer'])
         ->and($this->scene->load($appointment)->state)->toBe(AppointmentState::AwaitingTradesman);
 
@@ -285,9 +288,17 @@ it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a k
 })->with([
     'žádost o termín bez té možnosti' => ['appointment_request', null, ['option' => 'release'], AnswerCardTool::INVALID_ANSWER],
     // Předání zavírá jen `close_handoff` (#616): ani nabídnutá možnost, ani jeho slova.
-    'předání: volba slevy' => ['handoff', SENTENCE_HANDOFF, ['option' => (new HandoffContent)->options(SENTENCE_HANDOFF)[0]], AnswerCardTool::NOT_BY_SENTENCE],
-    'předání: jeho slova' => ['handoff', SENTENCE_HANDOFF, null, AnswerCardTool::NOT_BY_SENTENCE],
+    'předání: volba slevy' => ['handoff', SENTENCE_HANDOFF, ['option' => (new HandoffContent)->options(SENTENCE_HANDOFF)[0]], AnswerCardTool::CLOSES_ELSEWHERE],
+    'předání: jeho slova' => ['handoff', SENTENCE_HANDOFF, null, AnswerCardTool::CLOSES_ELSEWHERE],
 ]);
+
+it('věc, kterou jeho slova nezavřou ani jiným nástrojem (oznámení): Bára se nedozví, že to jde přes close_handoff', function () {
+    $notice = Proposals::id(Proposals::raise($this->company, NoticeType::NAME, ['text' => 'Provedeno bez ptaní.'], $this->room));
+
+    $results = SentenceAnswers::turn($this, $this->scene, 'Dobře.', sentenceChoice($notice, 'Dobře.', null));
+
+    expect($results)->toBe([[AnswerCardTool::NOT_BY_SENTENCE, true]]);
+});
 
 it('poznámku zákazníka vyřídí jeho věta, možností i vlastními slovy (#1522)', function (?array $choice, ?string $command) {
     // Poznámka je z tahu se zákazníkem jako ve skutečnosti: výsledek karty z místnosti jde tomu, kdo ji vyřídil.
@@ -371,7 +382,7 @@ it('karta schválení: model má její odpovědi v open_proposals a „ne, tohle
         ->and($listed->firstWhere('id', $other))->toMatchArray(['answer_choices' => [['option' => 'zítra'], ['option' => 'v pátek']], 'answer_own_words' => true])
         ->and(array_map(fn (array $result) => $result[1], ReplyTurns::results($model)))->toBe([false])
         ->and($declined->outcome)->toBe(SettlementOutcome::Declined)
-        ->and($declined->answer)->toEqual(['decision' => 'decline', 'said' => 'Ne, tohle nechci', 'message' => 'Ne, tohle nechci.', CardConversation::AWAITED => true])
+        ->and($declined->answer)->toEqual(['decision' => 'decline', 'said' => 'Ne, tohle nechci', 'message' => 'Ne, tohle nechci.', Answer::ENTRY => TradesmanTurns::lastSaid($this->scene), CardConversation::AWAITED => true])
         ->and(TestCommand::$executed)->toBe([])
         ->and(Proposals::load($this->company, $other)->status)->toBe(ProposalStatus::Pending);
 });

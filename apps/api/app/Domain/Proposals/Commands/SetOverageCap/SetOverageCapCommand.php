@@ -13,6 +13,7 @@ use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\Conversation\ConversationSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Subscriptions\Actions\SetOverageCap;
 use App\Domain\Subscriptions\Subscription;
 
@@ -21,7 +22,7 @@ use App\Domain\Subscriptions\Subscription;
  * změní až souhlas s podpisem ({@see SetOverageCap}). Vstup je nový strop v haléřích a verze předplatného, kterou Bára
  * viděla; předplatné změněné mezitím skončí konfliktem verze. Návrh, který by nešel provést, nevznikne.
  */
-final readonly class SetOverageCapCommand implements ComposesText, LabelsKind
+final readonly class SetOverageCapCommand implements ComposesText, LabelsKind, PayloadForModel
 {
     public const string NAME = 'set_overage_cap';
 
@@ -46,6 +47,12 @@ final readonly class SetOverageCapCommand implements ComposesText, LabelsKind
         }
 
         return sprintf('Změnit strop doplatku z %s na %s měsíčně?', SpokenAmount::of($subscription->overage_cap, $subscription->currency), SpokenAmount::of($cap, $subscription->currency));
+    }
+
+    /** Nový strop v korunách. */
+    public function payloadForModel(array $payload): array
+    {
+        return SpokenAmount::fields($payload, ['overage_cap']);
     }
 
     /** @throws Rejection neplatný vstup, karta mimo rozhovor řemeslníka, zastaralá verze, odmítnutí {@see SetOverageCap::assertApplies()} */

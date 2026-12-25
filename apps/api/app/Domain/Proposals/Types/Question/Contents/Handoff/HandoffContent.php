@@ -10,6 +10,7 @@ use App\Domain\Proposals\Commands\DiscountQuote\DiscountQuoteCommand;
 use App\Domain\Proposals\Types\AnswerWakesThinking;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ExplainsChoice;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Proposals\Types\PayloadSchema;
 use App\Domain\Proposals\Types\Question\AnsweredBySentenceWhen;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
@@ -43,7 +44,7 @@ use App\Support\Registry\Named;
  *
  * Tah je v `proposals.turn_id`.
  */
-final readonly class HandoffContent extends QuestionContentModule implements AnsweredBySentenceWhen, AnswerWakesThinking, ExplainsChoice
+final readonly class HandoffContent extends QuestionContentModule implements AnsweredBySentenceWhen, AnswerWakesThinking, ExplainsChoice, PayloadForModel
 {
     public const string NAME = 'handoff';
 
@@ -208,6 +209,24 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
     }
 
     /**
+     * Volby slevy jako texty možností ({@see self::discountLabels()}), sleva, kterou zákazník chce, v procentech
+     * (`requested_discount`, `null` = neřekl kolik) a zbytek faktury v korunách ({@see PaymentChoices::forModel()}).
+     */
+    public function payloadForModel(array $payload): array
+    {
+        $shown = PaymentChoices::forModel(array_diff_key($payload, ['requested_discount_bp' => true]));
+        if (array_key_exists('requested_discount_bp', $payload)) {
+            $discount = $payload['requested_discount_bp'];
+            $shown['requested_discount'] = is_int($discount) ? SpokenPercent::of($discount) : null;
+        }
+        if (array_key_exists(self::DISCOUNT_OPTIONS, $payload)) {
+            $shown[self::DISCOUNT_OPTIONS] = $this->discountLabels($payload);
+        }
+
+        return $shown;
+    }
+
+    /**
      * Vybraná volba je odpověď, kterou chce zákazník slyšet: Bára mu ji předá sama, stejně jako tlačítko u otázky
      * z `ask_tradesman` (#810), a slevu pošle přes kartu (`relayed_discount`). Vlastní slova u předání zůstávají
      * na rozhovoru s řemeslníkem (#616). Volba platby je rozhodnutí pro Báru, zákazníkovi se nepředává (#1522).
@@ -243,7 +262,9 @@ final readonly class HandoffContent extends QuestionContentModule implements Ans
      * Ťuknutí na volbu se slevou připraví novou verzi nabídky s touto slevou a kartu „Poslat?“ (`discount_quote`, #1537;
      * zakladatel 25. 11. 2026: „Nová verze a karta (Doporučeno)“). Volba se pozná podle textu, který jí dal kód
      * ({@see self::options()}), ne podle jazyka. Bez slevy, vlastní slova nebo předání bez verze nabídky příkaz nemá:
-     * nabídka se nemění. Karta s příkazem předá odpověď zákazníkovi až po provedení příkazu (`CustomerFollowUp::relaysNow()`).
+     * nabídka se nemění. Slevu se zapsanou verzí zákazník dostane nabídkou z karty „Poslat?“, kterou příkaz založil, a jinou
+     * zprávu o ní ne: jedna odpověď, jeden odesílatel (`RelayedAnswers::sentByCard()`, #1819; volba agenta v PR #2361,
+     * čeká na schválení zakladatele).
      * Volba platby má příkaz svůj ({@see PaymentChoices::command()}).
      */
     public function command(array $payload, array $answer): ?CommandCall

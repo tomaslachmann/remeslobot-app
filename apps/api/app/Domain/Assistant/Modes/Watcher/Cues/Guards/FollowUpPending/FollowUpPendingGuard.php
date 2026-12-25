@@ -20,8 +20,9 @@ use Illuminate\Support\Facades\Config;
  * (rozhodnutí orchestrátora 22. 11. 2026: pořadí zaručí kód, ne pokyn pro model). Když myšlení předběhlo navazující
  * tah, bralo zprávu zákazníka jako nevyřízenou a ptalo se řemeslníka podruhé (živá sonda v PR #1375).
  *
- * Podnět z `proposal.settled` s odpovědí na kartu, jejíž odpověď se zákazníkovi předává ({@see RelayedAnswers::toCustomer()}),
- * nepustí, dokud navazující tah k té kartě neskončí ({@see TurnFollowUps::ended()}, jakkoli: i bez zprávy nebo
+ * Podnět z `proposal.settled` s odpovědí na kartu, jejíž odpověď se zákazníkovi předává ({@see RelayedAnswers::toCustomer()})
+ * a nenese ji karta z jejího provedení ({@see RelayedAnswers::sentByCard()}, #1819: pak navazující tah nevznikne a není na
+ * co čekat; že zákazníkovi zpráva čeká, řekne myšlení `write_customer`), nepustí, dokud navazující tah k té kartě neskončí ({@see TurnFollowUps::ended()}, jakkoli: i bez zprávy nebo
  * selháním). Odkládá ho po minutě ({@see CueVerdict::postpone()}, budí plánovač) a znovu se ptá; `batched_at` ho tu
  * nezastaví, odklad se opakuje. Když navazující tah do `assistant.cues.follow_up_wait_minutes` od vyřízení karty
  * nevznikne ani neskončí (překážka, `UnrelayedAnswer`, nebo job čeká na cizí tah), podnět pustí: odpověď se neztratí.
@@ -49,7 +50,7 @@ final readonly class FollowUpPendingGuard implements CueGuard
             return null;
         }
         $card = Proposal::query()->find($event->aggregateId);
-        $waiting = $card?->settled_at !== null && $this->relayed->toCustomer($card) && ! $this->followUps->ended($cue->company_id, $card->id)
+        $waiting = $card?->settled_at !== null && $this->relayed->toCustomer($card) && ! $this->relayed->sentByCard($card) && ! $this->followUps->ended($cue->company_id, $card->id)
             && $now->lessThan($card->settled_at->addMinutes(Config::integer('assistant.cues.follow_up_wait_minutes')));
 
         return $waiting ? CueVerdict::postpone($now->addMinute(), $now) : null;

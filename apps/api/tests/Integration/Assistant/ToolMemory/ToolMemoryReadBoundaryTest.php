@@ -146,13 +146,14 @@ it('čtení a pak vlastní zápis v témže tahu: dřívější čtení je dří
 
 it('přehrání akce po pádu: obnovené volání dostane uložený výsledek a v dalším tahu je dřívější stav, ne opora částky', function (bool $foreign) {
     GrantedAreas::install(true, onlyType: RecordManualPayment::class);
-    Turns::breakInserts('assistant_turn_steps', 'tool_result');
+    // Pád po akci a před zprávou řemeslníkovi: obnovené volání pak vrátí uložený výsledek akce (se zprávou by ho nástroj odmítl jako zdvojené).
+    Turns::breakInserts('proposals');
     $replies = [Reply::withToolCall(RecordPaymentTool::NAME, ['document_number' => null, 'amount' => 1000, 'another_instalment' => false, 'job_id' => $this->job], id: 'call_pay'), Reply::withText('Hotovo.')];
 
     expect(fn () => TradesmanTurns::ask($this->scene, 'Zapiš tisícovku.', $replies))->toThrow(TurnFailed::class);
     Turns::repairInserts();
     if ($foreign) {
-        boundaryPayment($this, 50000);
+        boundaryPayment($this, 10000);
     }
     TradesmanTurns::run($this->scene);
     $stored = collect(ToolMemories::records($this->company))->where('tool_name', RecordPaymentTool::NAME);

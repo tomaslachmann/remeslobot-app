@@ -20,12 +20,23 @@ final readonly class SpokenReply
     /** `null`, když se záznam nečte nebo dvojice firmy hlas nemá. Volá se v kontextu firmy záznamu. */
     public static function of(ConversationEntry $entry): ?self
     {
-        $text = $entry->kind === TextAssistantKind::NAME ? TextBody::view($entry)->text : null;
-        if ($text === null || trim($text) === '') {
-            return null;
-        }
-        $voice = CompanyAssistant::of($entry->company_id)->providerVoice;
+        $text = self::textOf($entry);
+        $voice = $text === null ? null : self::voiceOf($entry->company_id);
 
-        return $voice === null ? null : new self($text, $voice, Config::string('speech.language'));
+        return $text === null || $voice === null ? null : new self($text, $voice, Config::string('speech.language'));
+    }
+
+    /** Text, který se ze záznamu čte; `null`, když se nečte. */
+    public static function textOf(ConversationEntry $entry): ?string
+    {
+        $text = $entry->kind === TextAssistantKind::NAME ? TextBody::view($entry)->text : null;
+
+        return $text === null || trim($text) === '' ? null : $text;
+    }
+
+    /** Hlas parťáka firmy, pro všechny její záznamy stejný; `null`, když ho nemá. */
+    public static function voiceOf(string $companyId): ?string
+    {
+        return CompanyAssistant::of($companyId)->providerVoice;
     }
 }

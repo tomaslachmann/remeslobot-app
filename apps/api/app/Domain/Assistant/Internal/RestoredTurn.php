@@ -35,9 +35,13 @@ final class RestoredTurn
         return $this->steps ??= $this->journal->steps($this->turn);
     }
 
+    /**
+     * Rozhovor posledního uloženého kroku tahu, jak ho model dostal (#1717): systém i s pamětí nástrojů, kterou tah
+     * opravdu měl, i když ji mezitím někdo smazal. `null`, když tah krok nemá nebo záznam nejde obnovit; i to platí
+     * pro celé vyhodnocení.
+     */
     public function prompt(): ?Prompt
     {
-        // I chybějící nebo nečitelný záznam je výsledek pro celé vyhodnocení.
         if (! $this->loaded) {
             $this->prompt = ($this->loadPrompt)($this->steps());
             $this->loaded = true;
@@ -46,7 +50,14 @@ final class RestoredTurn
         return $this->prompt;
     }
 
-    /** @return list<array{ToolCall, ToolResult}> */
+    /**
+     * Volání, která tah poslal a která skončila bez chyby, s výsledkem, jak ho model dostal, od nejstaršího (#1717):
+     * rozhovor posledního uloženého kroku nese všechna dřívější volání tahu i jejich výsledky; paměť nástrojů
+     * z dřívějších tahů je v něm jen textem, ne voláním. Volání z téže odpovědi, jejíž výsledek model ještě neviděl,
+     * tu není. Záznam, který nejde obnovit, nedá nic.
+     *
+     * @return list<array{ToolCall, ToolResult}>
+     */
     public function succeeded(): array
     {
         if ($this->calls !== null) {

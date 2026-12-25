@@ -25,6 +25,7 @@ final readonly class TurnRestore
 {
     public function __construct(private TurnJournal $journal, private TurnTools $tools) {}
 
+    /** Co tah dostal a co mu nástroje vrátily, pro jedno vyhodnocení odpovědi; nic nenačte, dokud se nikdo nezeptá. */
     public function turn(AssistantTurn $turn): RestoredTurn
     {
         return new RestoredTurn($turn, $this->journal, fn (TurnSteps $steps): ?Prompt => $this->lastPrompt($turn, $steps));
@@ -73,35 +74,13 @@ final readonly class TurnRestore
 
     /**
      * Volání nástroje `$toolName`, která tah poslal a která skončila bez chyby, se vstupem, jak je model poslal
-     * (#1179), a s výsledkem, jak ho model dostal. Viz {@see succeeded()}.
+     * (#1179), a s výsledkem, jak ho model dostal. Viz {@see RestoredTurn::succeeded()}.
      *
      * @return list<array{ToolCall, ToolResult}>
      */
     public function succeededCalls(AssistantTurn $turn, string $toolName): array
     {
-        return array_values(array_filter($this->succeeded($turn), fn (array $pair) => $pair[0]->name === $toolName));
-    }
-
-    /**
-     * Volání, která tah poslal a která skončila bez chyby, s výsledkem, jak ho model dostal, od nejstaršího (#1717):
-     * rozhovor posledního uloženého kroku nese všechna dřívější volání tahu i jejich výsledky; paměť nástrojů
-     * z dřívějších tahů je v něm jen textem, ne voláním. Volání z téže odpovědi, jejíž výsledek model ještě neviděl,
-     * tu není. Záznam, který nejde obnovit, nedá nic.
-     *
-     * @return list<array{ToolCall, ToolResult}>
-     */
-    public function succeeded(AssistantTurn $turn): array
-    {
-        return $this->turn($turn)->succeeded();
-    }
-
-    /**
-     * Rozhovor posledního uloženého kroku tahu, jak ho model dostal (#1717): systém i s pamětí nástrojů, kterou tah
-     * opravdu měl, i když ji mezitím někdo smazal. `null`, když tah krok nemá nebo záznam nejde obnovit.
-     */
-    public function prompt(AssistantTurn $turn): ?Prompt
-    {
-        return $this->turn($turn)->prompt();
+        return array_values(array_filter($this->turn($turn)->succeeded(), fn (array $pair) => $pair[0]->name === $toolName));
     }
 
     private function lastPrompt(AssistantTurn $turn, TurnSteps $steps): ?Prompt

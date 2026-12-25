@@ -197,7 +197,7 @@ it('uložený krok, jehož rozhovor nejde obnovit, kontrolu spustí i u prvního
     DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('turn_id', $turnId)->where('kind', 'model_reply')->update(['model_call_id' => (string) Str::uuid7()]);
 
     expect($before)->toBeFalse()
-        ->and(app(TurnRestore::class)->prompt($turn))->toBeNull()
+        ->and(app(TurnRestore::class)->turn($turn)->prompt())->toBeNull()
         ->and(app(SearchAnswerChannel::class)->checks(app(TurnRestore::class)->turn($turn), $draft))->toBeTrue()
         ->and(app(SearchAnswerChannel::class)->checkKind())->toBe(SearchAnswerCheck::NAME);
 });

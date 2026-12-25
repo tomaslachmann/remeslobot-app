@@ -3,6 +3,7 @@
 namespace Tests\Support\Drawer;
 
 use App\Domain\Actions\Actor;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Company\Company;
 use App\Domain\Drawer\DrawerServiceProvider;
 use App\Domain\Drawer\Records\FilterSchema;
@@ -58,6 +59,8 @@ final class SummedRecordKind implements RecordKind
     {
         app()->tag([self::class], DrawerServiceProvider::RECORD_KINDS);
         app()->forgetInstance(RecordKinds::class);
+        // Režimy drží registr druhů, se kterým vznikly (`MeasuredReads`).
+        app()->forgetInstance(TurnModes::class);
         self::$documents = $documents;
         self::$sourced = 0;
         self::$reads = 0;

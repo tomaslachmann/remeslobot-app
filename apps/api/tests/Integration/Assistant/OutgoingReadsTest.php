@@ -96,7 +96,7 @@ it('načte kroky a volání jednou na hodnocenou odpověď řemeslníkovi', func
     TradesmanTurns::ask($scene, 'Co jsi zjistila?', [...$tools, $reply, ...($checked && $branch !== 'missing' ? [ReplyTurns::checkPasses()] : [])]);
     $input = TradesmanTurns::lastSaid($scene);
     $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->where('mode', AssistantMode::Tradesman)->where('last_input_id', $input)->sole()->turn());
-    $prompt = app(TurnRestore::class)->prompt($turn) ?? throw new LogicException('Chybí uložený rozhovor.');
+    $prompt = app(TurnRestore::class)->turn($turn)->prompt() ?? throw new LogicException('Chybí uložený rozhovor.');
     expect(ToolMemoryBlock::in($prompt))->toBe($branch === 'memory');
     if ($branch === 'missing') {
         DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('turn_id', $turn->id)->where('kind', 'model_reply')->update(['model_call_id' => (string) Str::uuid7()]);
@@ -131,7 +131,7 @@ it('nečte uložené volání, když ho cesta nepotřebuje', function () {
     FakeModel::swap([ReplyTurns::call($text), ReplyTurns::checkPasses()]);
     Turns::run($company, $room);
     $turn = Turns::first($company);
-    expect(app(TurnRestore::class)->prompt($turn))->not->toBeNull();
+    expect(app(TurnRestore::class)->turn($turn)->prompt())->not->toBeNull();
 
     $run = new ToolRun($turn, "turn:{$turn->id}:2:0", Actor::assistant($company->id));
     $model = FakeModel::swap([ReplyTurns::checkPasses(), ReplyTurns::checkPasses()]);

@@ -318,6 +318,6 @@ it('rozhovor tahu, který nejde obnovit, kontrolu spustí i bez paměti nástroj
     // Tah bez uloženého kroku: obnovit není co, stejně jako u záznamu, který kodek nepřečte.
     $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
 
-    expect(app(TurnRestore::class)->prompt($turn))->toBeNull()
+    expect(app(TurnRestore::class)->turn($turn)->prompt())->toBeNull()
         ->and(app(TradesmanAnswerChannel::class)->checks(app(TurnRestore::class)->turn($turn), new Draft('Dlužíš 500 Kč.', 'Dlužíš 500 Kč.')))->toBeTrue();
 });

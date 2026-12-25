@@ -198,6 +198,6 @@ it('tah, jehož krok nejde obnovit, se počítá jako čtení s penězi (raději
     // Záznam volání mezitím zmizel (retence, výmaz): co tah přečetl, už nejde zjistit.
     DB::connection(Connections::RETENTION)->table('model_calls')->delete();
 
-    expect(app(TurnRestore::class)->prompt($turn))->toBeNull()
+    expect(app(TurnRestore::class)->turn($turn)->prompt())->toBeNull()
         ->and(app(MeasuredReads::class)->in(app(TurnRestore::class)->turn($turn)))->toBeTrue();
 });

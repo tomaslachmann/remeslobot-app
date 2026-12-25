@@ -89,7 +89,7 @@ final readonly class AdvanceDrawerSearch implements Action, CustomerNever, Free
         $search = LockedAggregate::find(DrawerSearch::class, $this->searchId);
 
         if (! $context->actor->assistsUser() || $context->actor->id !== strtolower($search->user_id)) {
-            throw new Rejection('not_search_owner', 'Hledání posouvá jen Bára za toho, kdo se ptal.');
+            throw new Rejection('not_search_owner', 'V hledání můžu pokračovat jen za toho, kdo se ptal.');
         }
         if ($search->state !== DrawerSearchState::Searching) {
             return ['state' => $search->state->value];

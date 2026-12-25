@@ -68,13 +68,14 @@ final readonly class FinishExport implements Action, ConcernsNoCustomer, Confirm
         if ($export->month !== null) {
             return [];
         }
+        /** @var list<string> $earlier */
         $earlier = CompanyExport::query()->whereKeyNot($export->id)->where('kind', $export->kind)->whereNull('month')
             ->where('state', CompanyExport::READY)->where('expires_at', '>', now())->orderBy('id')->lockForUpdate()->pluck('id')->all();
         // Celá sekunda dolů: sloupec zlomky zaokrouhluje a nahrazený export by mohl chvíli dál platit.
         DB::table('company_exports')->whereIn('id', $earlier)
             ->update(['expires_at' => now()->startOfSecond(), 'version' => DB::raw('version + 1'), 'updated_at' => now()]);
 
-        return array_values($earlier);
+        return $earlier;
     }
 
     private function recordItems(CompanyExport $export): void

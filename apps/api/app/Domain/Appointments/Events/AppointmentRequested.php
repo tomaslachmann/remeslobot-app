@@ -6,6 +6,7 @@ use App\Domain\Appointments\Booking\CollisionGuard;
 use App\Domain\Appointments\Notices\NoticedAppointment;
 use App\Domain\Calendar\AppointmentKind;
 use App\Domain\Calendar\AppointmentState;
+use App\Domain\Events\ChangesLinkedRecord;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
 use App\Domain\Events\StoredEvent;
@@ -18,7 +19,7 @@ use App\Domain\Events\WakesAtOnce;
  * řemeslník podle návrhu řešení z myšlení (srážka, rozhodnutí 3; které termíny to jsou, říká {@see CollisionGuard::collision()}).
  * Podnět ze srážky budí myšlení hned, i po kroku tahu zákazníka: řešení navrhne myšlení (#352, D1 a D3).
  */
-final class AppointmentRequested implements ChangeNotice, LinksAggregates, WakesAtOnce
+final class AppointmentRequested implements ChangeNotice, ChangesLinkedRecord, LinksAggregates, WakesAtOnce
 {
     use BelongsToAppointment;
 
@@ -59,5 +60,11 @@ final class AppointmentRequested implements ChangeNotice, LinksAggregates, Wakes
             $payload['initial'] === true => 'Zákazník si vybral termín, čeká na tvoje potvrzení.',
             default => 'Zákazník navrhuje jiný čas termínu.',
         };
+    }
+
+    /** Čtení zakázky nese větu stavu podle toho, na koho její termín čeká. */
+    public function linkedRecords(): array
+    {
+        return ['job_id'];
     }
 }

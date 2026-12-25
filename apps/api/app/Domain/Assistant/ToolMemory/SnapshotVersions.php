@@ -32,7 +32,7 @@ use Illuminate\Support\Str;
  * Snímek je změněný, když v logu existuje událost s transakcí od hranice výš, kterou neprovedlo volání samo a která stav
  * některého z těch záznamů mění ({@see changed()}): událost jeho vlastního agregátu, nebo událost jiného agregátu,
  * jejíž typ říká, že mění i tenhle záznam ({@see ChangesLinkedRecord}: platba, storno a dobropis u faktury, oprava
- * u paměti, koncept dokladu u zakázky). Události, jejichž typ stav záznamu nemění ({@see LeavesRecordUnchanged}: PDF,
+ * u paměti, koncept dokladu, nabídka a termín u zakázky, založení zakázky a změna jejího zákazníka u člověka, sloučení u sloučeného člověka). Události, jejichž typ stav záznamu nemění ({@see LeavesRecordUnchanged}: PDF,
  * otevření v portálu, připomínka karty), se nepočítají. Záznam, jehož události patří jinému agregátu (dohoda a její verze,
  * {@see WritesOnOtherAggregate}), se hlídá podle toho agregátu, ať ho nástroj přečetl jakkoli.
  *
@@ -105,7 +105,7 @@ final readonly class SnapshotVersions
      * a větev na každé pole payloadu, kterým typ události jmenuje navázaný záznam ({@see ChangesLinkedRecord}; platby
      * a storna podle dokladu čte částečný index `domain_events_payment_document`). Hranice vyšší než transakce, které
      * databáze zná (obnova ze zálohy), znamená změněný.
-     * TODO(#2386): `job_id`, `original_document_id` a `supersedes_id` index nad výrazem nemají a čtou události firmy daného typu.
+     * TODO(#2386): `job_id`, `original_document_id`, `supersedes_id`, `from_person_id`, `customer_person_id` a `previous_customer_person_id` index nad výrazem nemají a čtou události firmy daného typu.
      *
      * @param  list<ToolRecord>  $records
      * @return array<string, true>

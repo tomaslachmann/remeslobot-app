@@ -27,6 +27,7 @@ use App\Domain\Proposals\Types\FailureFactsType;
 use App\Domain\Proposals\Types\IssuesDocumentType;
 use App\Domain\Proposals\Types\KindedType;
 use App\Domain\Proposals\Types\PayloadSchema;
+use App\Domain\Proposals\Types\RefusableType;
 use App\Domain\Proposals\Types\RoomReturn;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Proposals\Types\SupersedableType;
@@ -45,7 +46,7 @@ use App\Domain\Proposals\Types\WordedFromData;
  * ({@see ApprovalWords}). Odpovědět jde i větou v rozhovoru (#1809), souhlas s kartou s podpisem ale ne.
  * Nahradit jde jen kartu s odpovědí na zprávu zákazníka ({@see self::canSupersede()}).
  */
-final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, SupersedableType, WordedFromData
+final readonly class ApprovalType implements CarriesMessageText, ClosableInConversationType, CompletesPayload, CustomerLeftWaitingType, DecisionCardType, FailureFactsType, IssuesDocumentType, KindedType, RefusableType, SupersedableType, WordedFromData
 {
     public const string NAME = 'approval';
 
@@ -188,6 +189,11 @@ final readonly class ApprovalType implements CarriesMessageText, ClosableInConve
         return ($proposal->answer['decision'] ?? null) === self::APPROVE
             ? new Settlement(SettlementOutcome::Approved, ApprovalCall::of($proposal->payload))
             : new Settlement(SettlementOutcome::Declined);
+    }
+
+    public function refusedCall(Proposal $proposal): ?CommandCall
+    {
+        return $this->stored($proposal->payload)[1] ?? null;
     }
 
     /** Karta s odpovědí na zprávu zákazníka, která neodešla ({@see AnsweredCustomerMessage::leavesWaiting()}). */

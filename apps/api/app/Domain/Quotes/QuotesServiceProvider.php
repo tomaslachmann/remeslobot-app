@@ -10,6 +10,7 @@ use App\Domain\Quotes\Events\QuoteAccepted;
 use App\Domain\Quotes\Events\QuoteCreated;
 use App\Domain\Quotes\Events\QuoteDeclined;
 use App\Domain\Quotes\Events\QuoteDraftDeleted;
+use App\Domain\Quotes\Events\QuoteEditDiscarded;
 use App\Domain\Quotes\Events\QuoteEdited;
 use App\Domain\Quotes\Events\QuotePdfRendered;
 use App\Domain\Quotes\Events\QuotePdfRenderFailed;
@@ -34,7 +35,7 @@ final class QuotesServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->tag([QuoteCreated::class, QuoteEdited::class, QuoteSent::class, QuoteAccepted::class, QuoteDeclined::class, QuoteWithdrawn::class, QuoteDraftDeleted::class,
+        $this->app->tag([QuoteCreated::class, QuoteEdited::class, QuoteSent::class, QuoteAccepted::class, QuoteDeclined::class, QuoteWithdrawn::class, QuoteDraftDeleted::class, QuoteEditDiscarded::class,
             QuotePdfRendered::class, QuotePdfRenderFailed::class], EventsServiceProvider::TYPES);
         $this->app->tag([QuotePdfRetention::class], FilesServiceProvider::RETENTION_CLASSES);
         $this->app->tag([RenderSentQuotes::class], EventsServiceProvider::CONSUMERS);

@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\Ceiling\VerdictCeiling;
 use App\Domain\Actions\Rejection;
+use App\Domain\Actions\Result;
 use App\Domain\Events\Consumer;
 use App\Domain\Events\StartFrom;
 use App\Domain\Events\StoredEvent;
@@ -16,6 +17,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CommandSignature;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\StepwiseCommand;
+use App\Domain\Proposals\Commands\UndoesOnRefusal;
 use App\Domain\Proposals\Events\ProposalAnswered;
 use App\Domain\Proposals\Events\ProposalCommandStepExecuted;
 use App\Domain\Proposals\Events\ProposalRaised;
@@ -26,6 +28,7 @@ use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\RefusableType;
 use App\Domain\Proposals\Types\Settlement;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
@@ -76,7 +79,7 @@ final readonly class ProposalExecutor implements Consumer
             $event->is(ProposalRaised::class) => $this->proposed($this->proposal($event)),
             $event->is(ProposalAnswered::class) => $this->answered($this->proposal($event), 0),
             $event->is(ProposalCommandStepExecuted::class) => $this->answered($this->proposal($event), self::step($event) + 1),
-            $event->is(ProposalWithdrawn::class) => $this->withdrawn($this->proposal($event)),
+            $event->is(ProposalWithdrawn::class) => $this->withdrawn($this->proposal($event), $event),
             default => null,
         };
     }
@@ -108,7 +111,7 @@ final readonly class ProposalExecutor implements Consumer
             throw new LogicException("Návrh {$proposal->id} nejde vyřídit: {$rejection->getMessage()}", previous: $rejection);
         }
         if ($settlement->command === null) {
-            $this->settle($proposal, $settlement);
+            $this->settle($proposal, $settlement, undone: $settlement->outcome === SettlementOutcome::Declined ? $this->undone($proposal, $proposal->answered_by) : null);
 
             return;
         }
@@ -169,19 +172,39 @@ final readonly class ProposalExecutor implements Consumer
      * `successor_id` je stopa v deníku; aplikace stopu „staženo, nahrazeno novější otázkou“ čte ze dne rozhovoru. Kód důvodu
      * stažení ({@see Proposal::$withdrawal}, třeba `invoice_changed`) jde do kroku jako `withdrawn_because`: Bára ve složce
      * uvidí, proč karta zmizela, ne jen „zahodila“ (živá zkouška #2074). Ne `reason`: ten u kroku „zahodil“ k návrhu znamená,
-     * proč neprošel schválený příkaz ({@see FailedSteps::reason()}), a stažení by se četlo jako selhání.
+     * proč neprošel schválený příkaz ({@see FailedSteps::reason()}), a stažení by se četlo jako selhání. Potvrzené zrušení
+     * (stáhl ho řemeslník) je jeho odmítnutí ({@see self::undone()}), stažení parťákem ne.
      */
-    private function withdrawn(Proposal $proposal): void
+    private function withdrawn(Proposal $proposal, StoredEvent $event): void
     {
         $trace = array_filter(['successor_id' => $proposal->successorId(), 'withdrawn_because' => $proposal->withdrawal['reason'] ?? null], fn (?string $value) => $value !== null);
-        $this->settle($proposal, Settlement::withdrawn(), $trace === [] ? null : $trace);
+        $undone = ActorKind::tryFrom($event->actorKind) === ActorKind::Tradesman ? $this->undone($proposal, $event->actorId) : null;
+        $this->settle($proposal, Settlement::withdrawn(), $trace === [] ? null : $trace, undone: $undone);
+    }
+
+    /**
+     * Řemeslník `$refusedBy` řekl ne: příkaz karty ({@see RefusableType}) vrátí, co kvůli němu vzniklo ({@see UndoesOnRefusal}).
+     * Příkaz bez téhle schopnosti a karta bez příkazu nic nevrací.
+     */
+    private function undone(Proposal $proposal, ?string $refusedBy): ?Result
+    {
+        $type = $this->types->find($proposal->type);
+        $call = $type instanceof RefusableType ? $type->refusedCall($proposal) : null;
+        $module = $call === null ? null : $this->commands->find($call->name);
+        if ($call === null || ! $module instanceof UndoesOnRefusal || $refusedBy === null) {
+            return null;
+        }
+        $refused = self::decided($proposal, $call, $refusedBy, "proposal:{$proposal->id}:refused");
+
+        return $module->refused($module->actor($refused)->under(VerdictCeiling::explicit()), $refused);
     }
 
     /**
      * @param  array{successor_id?: string, withdrawn_because?: string}|null  $trace
      * @param  array{step?: int}  $order  pořadí kroku příkazu, kterým provedení řetězu skončilo
+     * @param  Result|null  $undone  co se s odmítnutím vrátilo; krok „zahodil“ na záznam odkáže
      */
-    private function settle(Proposal $proposal, Settlement $settlement, ?array $trace = null, ?ExecutedCommand $command = null, array $order = []): void
+    private function settle(Proposal $proposal, Settlement $settlement, ?array $trace = null, ?ExecutedCommand $command = null, array $order = [], ?Result $undone = null): void
     {
         $stepKind = $settlement->stepKind($command?->result);
         $step = $stepKind === null ? null : $this->steps->record(
@@ -191,7 +214,7 @@ final readonly class ProposalExecutor implements Consumer
                 $proposal->id,
                 $settlement->command?->name,
                 $command === null ? $trace : [...self::outcome($command), ...$order, ...self::allowed($proposal)],
-                $command?->companyInvocationId(),
+                $command?->companyInvocationId() ?? ($undone?->ok() === true ? $undone->invocationId : null),
                 $proposal->turn_id,
             ),
             "proposal:{$proposal->id}:step:settled",
@@ -208,17 +231,7 @@ final readonly class ProposalExecutor implements Consumer
     private function execute(Proposal $proposal, CommandCall $call, string $key): ExecutedCommand
     {
         $module = $this->commands->get($call->name);
-        $approved = new ApprovedCommand(
-            $proposal->company_id,
-            $proposal->answered_by ?? throw new LogicException("Návrh {$proposal->id} nemá, kdo souhlasil."),
-            $proposal->id,
-            $proposal->payload_hash,
-            new SubjectRef($proposal->subject_type, $proposal->subject_id),
-            $call->input,
-            $proposal->answer ?? [],
-            $key,
-            $proposal->signature,
-        );
+        $approved = self::decided($proposal, $call, $proposal->answered_by ?? throw new LogicException("Návrh {$proposal->id} nemá, kdo souhlasil."), $key);
         // Řemeslník souhlasil s konkrétním příkazem: strop nastaví výslovně, ne brána (#344).
         $actor = $module->actor($approved)->under(VerdictCeiling::explicit());
 
@@ -228,6 +241,22 @@ final readonly class ProposalExecutor implements Consumer
 
         // Agregát, který mezitím zmizel, je odmítnutí karty, ne chyba k opakování (#1874).
         return new ExecutedCommand($actor, MissingAggregateRejection::of($module, $approved, fn () => $module->execute($actor, $approved)));
+    }
+
+    /** Příkaz karty, o kterém rozhodl `$by`, pod klíčem `$key`. */
+    private static function decided(Proposal $proposal, CommandCall $call, string $by, string $key): ApprovedCommand
+    {
+        return new ApprovedCommand(
+            $proposal->company_id,
+            $by,
+            $proposal->id,
+            $proposal->payload_hash,
+            new SubjectRef($proposal->subject_type, $proposal->subject_id),
+            $call->input,
+            $proposal->answer ?? [],
+            $key,
+            $proposal->signature,
+        );
     }
 
     /**

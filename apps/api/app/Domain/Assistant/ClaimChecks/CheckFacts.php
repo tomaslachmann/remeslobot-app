@@ -80,7 +80,7 @@ final readonly class CheckFacts
         $own = $this->ownWording();
         $evidencing = array_filter($restored->succeeded(), fn (array $pair): bool => ! in_array($pair[0]->name, $own, true));
 
-        return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->content], $evidencing));
+        return array_values(array_map(fn (array $pair): array => ['tool' => $pair[0]->name, 'input' => $pair[0]->input, 'result' => $pair[1]->text()], $evidencing));
     }
 
     /**

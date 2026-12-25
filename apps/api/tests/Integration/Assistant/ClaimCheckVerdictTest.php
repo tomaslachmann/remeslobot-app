@@ -9,7 +9,9 @@ use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKinds;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
+use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Tools\EnquiryBrief\Customer\UpdateEnquiryBriefTool;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\OpenEnquiry\OpenEnquiryTool;
 use App\Domain\Assistant\TurnFailed;
@@ -200,6 +202,26 @@ it('po pohledu do volných časů dostane kontrola podklad calendar_checked', fu
 
     expect(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'])->toContain(['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => FreeSlotsTool::NAME, 'days' => [['from' => '2026-11-10', 'to' => '2026-11-10']]]]);
 });
+
+it('zápis poptávky a pak volné časy: výsledek nese připomínku zápisu a kontrola podklad o kalendáři i tak dostane', function (string $now, string $kind, string $answer) {
+    $this->travelTo(Appointments::at($now));
+    $company = $this->scene->company;
+    $room = HoldTurns::room($this->scene);
+    $model = FakeModel::swap([
+        Reply::withToolCall(UpdateEnquiryBriefTool::NAME, ['job_id' => $this->scene->jobId, 'about' => 'Vinyl do obýváku, asi 20 m².', 'open' => 'Podklad zatím neznám.'], id: 'call_brief'),
+        Reply::withToolCall(FreeSlotsTool::NAME, ['kind' => 'survey', 'from' => '2026-11-10', 'to' => '2026-11-10'], id: 'call_slots'),
+        ReplyTurns::call($answer), ReplyTurns::checkPasses(),
+    ]);
+
+    Turns::run($company, $room);
+
+    expect(ReplyTurns::toolResult($model, 'call_slots')->content)->toContain(sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME))
+        ->and(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0])['facts'])->toContain(['kind' => $kind, 'content' => ['tool' => FreeSlotsTool::NAME, 'days' => [['from' => '2026-11-10', 'to' => '2026-11-10']]]])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([$answer]);
+})->with([
+    'den, který v kalendáři viděla' => ['2026-11-09 10:00', ClaimCheck::CALENDAR_CHECKED, 'Úterý v 10:00 už je obsazené.'],
+    'den, který se už nestihne ověřit' => ['2026-11-09 16:00', ClaimCheck::TOO_LATE_TO_VERIFY, 'Zítra už zaměření nestihnu ověřit.'],
+]);
 
 it('podklad calendar_checked říká, do kterých dnů se Bára podívala: jen úspěšná volání, každé jednou (#1179)', function () {
     $model = FakeModel::swap([

@@ -12,6 +12,7 @@ use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\DescribesDecision;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Commands\ReportsUnseen;
+use App\Domain\Proposals\Commands\UndoesOnRefusal;
 use App\Domain\Proposals\Execution\FailedSteps;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -20,6 +21,7 @@ use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\Approval\Morning\MorningChoice;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Proposals\WithdrawnBy;
+use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
 use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
@@ -79,8 +81,8 @@ final readonly class ApprovalWords
         return match ($proposal->outcome) {
             SettlementOutcome::Approved => $this->approved($proposal, $waitsUntil, $command),
             SettlementOutcome::Failed => $this->notDone($proposal),
-            SettlementOutcome::Declined => 'Nechci to.',
-            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) === null ? null : 'Zrušeno, už to nechci.',
+            SettlementOutcome::Declined => $this->refused($proposal, 'Nechci to.', $command),
+            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) === null ? null : $this->refused($proposal, 'Zrušeno, už to nechci.', $command),
             default => null,
         };
     }
@@ -122,6 +124,17 @@ final readonly class ApprovalWords
         $unseen = $command instanceof ReportsUnseen && Answer::byAgreement($proposal->answer ?? []) ? $command->unseenNote($result) : null;
 
         return implode(' ', array_filter([$command->outcomeNote($result), $unseen], is_string(...))) ?: null;
+    }
+
+    /** Odmítnutí slovy `$words` a za nimi, co se s ním vrátilo a co platí ({@see UndoesOnRefusal}), ze záznamu akce v kroku „zahodil“. */
+    private function refused(Proposal $proposal, string $words, ?DeferredCommand $command): string
+    {
+        $invocationId = $command instanceof UndoesOnRefusal
+            ? $this->steps->log(StepKind::Discarded)->where('proposal_id', $proposal->id)->value('action_invocation_id') : null;
+        $result = is_string($invocationId) ? $this->actions->outcomeOf(Actor::system($proposal->company_id), $invocationId) : null;
+        $note = $command instanceof UndoesOnRefusal && $result !== null ? $command->refusalNote($result) : null;
+
+        return $note === null ? $words : "{$words} {$note}";
     }
 
     /**

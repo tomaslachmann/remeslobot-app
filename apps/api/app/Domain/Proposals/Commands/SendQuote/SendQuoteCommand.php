@@ -20,10 +20,13 @@ use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Commands\Quotes\QuoteCardTarget;
 use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
+use App\Domain\Proposals\Commands\UndoesOnRefusal;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
 use App\Domain\Quotes\QuoteRevision;
+use App\Domain\Quotes\SentQuotes;
 use App\Support\Time\SpokenTime;
 
 /**
@@ -43,8 +46,10 @@ use App\Support\Time\SpokenTime;
  * Jeden souhlas verzi odešle a pošle zákazníkovi zprávu s odkazem do portálu (#1530, {@see QuoteSentMessage}) kanálem
  * z karty (`channel`, bez kanálu důvod `preview.unsent` jako u faktury). Text karty kanál říká, věta souhlasu řekne,
  * kudy odkaz odchází, kdy odejde, nebo proč neodešel. Zpráva, která neodejde, odeslání verze nevrací.
+ *
+ * Odmítnutá karta zahodí úpravu, kterou nesla ({@see self::refused()}).
  */
-final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFacts, ExplainsMissingAggregate, LabelsKind, ReportsOutcome
+final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFacts, ExplainsMissingAggregate, LabelsKind, ReportsOutcome, UndoesOnRefusal
 {
     public const string NAME = 'send_quote';
 
@@ -59,6 +64,12 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
 
     /** Věta souhlasu bez konce; o zprávě s odkazem řekne {@see QuoteSentMessage::note()}. */
     private const string OUTCOME = 'Nabídka na %s (%s) je odeslaná%s.';
+
+    /** Po odmítnutí: úprava je pryč ({@see self::refused()}). */
+    private const string DISCARDED = 'Úprava nabídky, která ještě neodešla, je zahozená.';
+
+    /** Co po zahozené úpravě zůstalo: částka, komu a platnost odeslané verze. */
+    private const string KEPT = ' Zůstává nabídka na %s (%s)%s, kterou už zákazník dostal.';
 
     private const string CODE = 'invalid_payload';
 
@@ -120,15 +131,32 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
      */
     public function outcomeNote(Result $result): ?string
     {
-        $quote = QuoteCardTarget::quote($result->data['quote_id'] ?? null);
-        $id = $result->data['revision_id'] ?? null;
-        $revision = $quote === null || ! is_string($id) ? null : QuoteRevision::query()->find($id);
-        $payable = $revision?->spokenPayable();
-        if ($quote === null || $revision === null || $payable === null) {
-            return null;
-        }
+        $about = self::about($result);
 
-        return sprintf(self::OUTCOME, $payable, QuoteCardTarget::customer($quote), self::validity($revision)).$this->message->note($quote->company_id, $result);
+        return $about === null ? null : sprintf(self::OUTCOME, ...$about).$this->message->note(Company::current()->id, $result);
+    }
+
+    /**
+     * Částka, zákazník a platnost verze z výsledku akce, jak je říkají věty o výsledku karty; `null`, když verze už není
+     * nebo částku nejde říct.
+     *
+     * @return array{string, string, string}|null
+     */
+    private static function about(Result $result): ?array
+    {
+        $quote = QuoteCardTarget::quote($result->data['quote_id'] ?? null);
+        $revision = self::revision($result);
+        $payable = $revision?->spokenPayable();
+
+        return $quote === null || $revision === null || $payable === null ? null : [$payable, QuoteCardTarget::customer($quote), self::validity($revision)];
+    }
+
+    /** Verze nabídky, kterou nese výsledek akce. */
+    private static function revision(Result $result): ?QuoteRevision
+    {
+        $id = $result->data['revision_id'] ?? null;
+
+        return is_string($id) ? QuoteRevision::query()->find($id) : null;
     }
 
     public function validate(array $input, SubjectRef $subject): void
@@ -204,6 +232,37 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
         $sent = $this->actions->run($actor, SendQuote::fromApproved($command), $command->idempotencyKey, $command->signature);
 
         return $sent->ok() ? $this->message->send($sent, $actor, $command) : $sent;
+    }
+
+    /**
+     * Úprava odeslané nabídky, kterou řemeslník odmítl poslat, se zahodí (zakladatel 25. 12. 2026: „Ano, odmítnutí ji
+     * zahodí“): jinak by zákazník kvůli ní nepřijal ani verzi, kterou už má. Jen úprava, kterou karta nesla: novější
+     * verzi, na kterou se karta neptala, odmítnutí nechá. Zůstane i to, co zákazníkovi nic neblokuje, protože odeslanou
+     * verzi přijmout nemůže: koncept nabídky, která ještě neodešla (story #47, UC-1), a úprava odmítnuté, stažené
+     * ({@see SentQuotes::withNewerVersion()}) nebo prošlé nabídky. Řemeslník je může upravit a poslat později.
+     */
+    public function refused(Actor $actor, ApprovedCommand $refused): ?Result
+    {
+        $done = $this->actions->completed($actor, DiscardQuoteEdit::class, $refused->idempotencyKey);
+        $quote = QuoteCardTarget::quote($refused->input['quote_id'] ?? null);
+        if ($done !== null || $quote === null || $quote->version !== ($refused->input['expected_version'] ?? null)) {
+            return $done;
+        }
+        $sent = SentQuotes::withNewerVersion([$quote->id]) === [] ? null : SentQuotes::latest($quote->id);
+        if ($sent === null || self::lapsed($sent) !== null) {
+            return null;
+        }
+
+        return $this->actions->run($actor, new DiscardQuoteEdit($quote->id, $quote->version), $refused->idempotencyKey);
+    }
+
+    /** „Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, 777 123 456) s platností do 5. prosince, kterou už zákazník dostal.“ Když odeslaná verze mezitím prošla, jen první věta. */
+    public function refusalNote(Result $result): string
+    {
+        $kept = self::revision($result);
+        $about = $kept === null || self::lapsed($kept) !== null ? null : self::about($result);
+
+        return $about === null ? self::DISCARDED : self::DISCARDED.sprintf(self::KEPT, ...$about);
     }
 
     public function missingAggregate(RejectedMissingAggregate $missing, array $input): ?Rejection

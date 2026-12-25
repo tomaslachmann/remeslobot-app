@@ -218,7 +218,7 @@ final class ReplyTurns
         foreach (array_reverse($prompt->messages) as $message) {
             foreach (array_reverse($message->content) as $block) {
                 if ($block instanceof ToolResult) {
-                    return $block->content;
+                    return $block->text();
                 }
             }
         }
@@ -254,7 +254,13 @@ final class ReplyTurns
         return collect(self::toolResults($model))->sole('toolCallId', '===', $callId);
     }
 
-    /** @return list<ToolResult> všechny výsledky v posledním promptu tahu, včetně id volání a plného textu */
+    /**
+     * Všechny výsledky v posledním promptu tahu, jak je četl model. Pozor, `content` tu na rozdíl od aplikace znamená
+     * plný text i s poznámkami ({@see ToolResult::text()}) a `notes` jsou prázdné; kdo zkouší původ poznámek, bere
+     * výsledek přímo z promptu.
+     *
+     * @return list<ToolResult>
+     */
     public static function toolResults(FakeModel $model): array
     {
         $prompts = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN);
@@ -263,7 +269,7 @@ final class ReplyTurns
         foreach ($prompts[array_key_last($prompts)]->messages as $message) {
             foreach ($message->content as $block) {
                 if ($block instanceof ToolResult) {
-                    $results[] = $block;
+                    $results[] = new ToolResult($block->toolCallId, $block->text(), $block->isError);
                 }
             }
         }

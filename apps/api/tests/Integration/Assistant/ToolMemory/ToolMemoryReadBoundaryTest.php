@@ -2,8 +2,6 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\InvocationTrail;
-use App\Domain\Ai\Message;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
@@ -100,9 +98,8 @@ function boundarySupport(mixed $test): array
 
     return CompanyContext::run($test->company->id, function () use ($turn): array {
         $block = app(ToolMemory::class)->for($turn, app(TurnModes::class)->of(AssistantMode::Tradesman));
-        $prompt = new Prompt(system: "Rozhovor.\n\n".$block, messages: [Message::user('{}')], purpose: Prompt::PURPOSE_TURN);
 
-        return array_map(fn (ToolRecord $record): string => $record->tool_name, app(ToolMemory::class)->unchangedIn($turn, $prompt));
+        return array_map(fn (ToolRecord $record): string => $record->tool_name, app(ToolMemory::class)->unchangedIn($turn, ToolMemories::promptWith($block)));
     });
 }
 
@@ -234,7 +231,7 @@ it('cizí událost z transakce na hranici výsledek označí, z transakce pod hr
         CompanyContext::run($this->company->id, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->update(['about' => $about]), Connections::LOG);
         $turn = new AssistantTurn((string) Str::uuid7(), $this->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now()->addMinutes(3));
 
-        return str_contains((string) CompanyContext::run($this->company->id, fn () => app(ToolMemory::class)->for($turn, app(TurnModes::class)->of(AssistantMode::Tradesman))), ToolMemoryBlock::STALE);
+        return str_contains((string) CompanyContext::run($this->company->id, fn () => app(ToolMemory::class)->for($turn, app(TurnModes::class)->of(AssistantMode::Tradesman))?->text), ToolMemoryBlock::STALE);
     };
 
     expect($paid)->toBeGreaterThan(0)

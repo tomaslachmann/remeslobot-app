@@ -1,5 +1,7 @@
 <?php
 
+use App\Domain\Assistant\Context\PresentedRecord;
+use App\Domain\Assistant\Context\RecordPresentation;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolMemoryPolicy;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
@@ -16,13 +18,13 @@ use Carbon\CarbonImmutable;
 const MEMORY_HEAD = '[pondělí 9. 11. v 10:00] ';
 
 beforeEach(function () {
-    $this->block = fn (ToolRecord ...$records): ?string => ToolMemoryBlock::of(array_values($records), new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 8000, resultChars: 3000), Timezone::fromName('Europe/Prague'));
+    $this->block = fn (ToolRecord ...$records): ?string => ToolMemoryBlock::of(array_values($records), new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 8000, resultChars: 3000), Timezone::fromName('Europe/Prague'))?->text;
 });
 
 /** Záznam paměti bez databáze pro skládání bloku. */
 function toolRecord(string $tool, string $result, array $input = [], bool $error = false, string $replay = ToolRecord::REPLAY_FULL): ToolRecord
 {
-    return new ToolRecord(['tool_name' => $tool, 'input' => $input, 'result' => $result, 'is_error' => $error, 'replay' => $replay, 'created_at' => CarbonImmutable::parse('2026-11-09 09:00:00+00:00')]);
+    return new ToolRecord(['id' => $tool, 'tool_name' => $tool, 'input' => $input, 'result' => $result, 'is_error' => $error, 'replay' => $replay, 'created_at' => CarbonImmutable::parse('2026-11-09 09:00:00+00:00')]);
 }
 
 /** Délka řádku záznamu `$tool` bez vstupu s výsledkem o `$chars` znacích. */
@@ -87,9 +89,15 @@ it('blok plní od nejnovějšího, výsledek přes rozpočet nahradí značka, n
 it('značek je nejvýš 10 (starší zmizí), chyba s předponou, input_only jako vlastní značka', function () {
     $big = array_map(fn (int $i) => toolRecord("big_{$i}", str_repeat('x', 3001)), range(1, 12));
 
-    $block = (string) ($this->block)(...$big, ...[toolRecord('failed', 'Nejde to.', error: true), toolRecord('sum', '', replay: ToolRecord::REPLAY_INPUT_ONLY)]);
+    $shown = ToolMemoryBlock::of(
+        [...$big, toolRecord('failed', 'Nejde to.', error: true), toolRecord('sum', '', replay: ToolRecord::REPLAY_INPUT_ONLY)],
+        new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 8000, resultChars: 3000),
+        Timezone::fromName('Europe/Prague'),
+    );
+    $block = (string) $shown?->text;
 
-    expect(substr_count($block, ToolMemoryBlock::MARKER) + substr_count($block, ToolMemoryBlock::MARKER_INPUT_ONLY))->toBe(10)
+    expect(array_column($shown?->records ?? [], 'id'))->toBe([...array_map(fn (int $i) => "big_{$i}", range(4, 12)), 'failed', 'sum'])
+        ->and(substr_count($block, ToolMemoryBlock::MARKER) + substr_count($block, ToolMemoryBlock::MARKER_INPUT_ONLY))->toBe(10)
         ->and(substr_count($block, ToolMemoryBlock::MARKER))->toBe(9)
         ->and($block)->not->toContain('] big_1 {}')->not->toContain('] big_2 {}')->not->toContain('] big_3 {}')
         ->and($block)->toContain('] big_4 {}')->toContain('] big_12 {}')
@@ -121,18 +129,20 @@ it('pokračovací řádky víceřádkového výsledku jsou odsazené: nevypadaj�
         ->and(substr_count($block, "\n".MEMORY_HEAD))->toBe(1);
 });
 
-it('znění záznamu, podle kterého se pozná celý nezastaralý výsledek v rozhovoru, je doslova to, co blok přehraje', function () {
-    $timezone = Timezone::fromName('Europe/Prague');
+it('blok zachová přesný text a popíše jen skutečně vložené záznamy v pořadí čtení', function () {
     $record = toolRecord('list_records', "první\ndruhý", ['kind' => 'price_list']);
-    $record->id = 'r1';
     $error = toolRecord('calc', 'nejde to', error: true);
+    $marker = toolRecord('large', str_repeat('ř', 3001));
+    $policy = new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 8000, resultChars: 3000);
+    $block = ToolMemoryBlock::of([$record, $error, $marker], $policy, Timezone::fromName('Europe/Prague'), ['list_records' => true]);
 
-    $fresh = (string) ($this->block)($record, $error);
-    $stale = (string) ToolMemoryBlock::of([$record], new ToolMemoryPolicy(turns: 6, maxAgeHours: 72, totalChars: 8000, resultChars: 3000), $timezone, ['r1' => true]);
-
-    expect(ToolMemoryBlock::entry($record, $timezone))->toBe(MEMORY_HEAD.'list_records {"kind":"price_list"}'."\n→ první\n".ToolMemoryBlock::INDENT.'druhý')
-        ->and($fresh)->toContain(ToolMemoryBlock::entry($record, $timezone))->toContain(ToolMemoryBlock::entry($error, $timezone))
-        ->and(ToolMemoryBlock::entry($error, $timezone))->toContain('→ '.ToolMemoryBlock::ERROR.'nejde to')
-        ->and($stale)->toContain(ToolMemoryBlock::entry($record, $timezone, stale: true))
-        ->and($stale)->not->toContain(ToolMemoryBlock::entry($record, $timezone));
+    expect($block?->text)->toBe(ToolMemoryBlock::HEADER."\n"
+        .MEMORY_HEAD.'list_records {"kind":"price_list"}'."\n→ ".ToolMemoryBlock::STALE."první\n  druhý\n"
+        .MEMORY_HEAD."calc {}\n→ (chyba) nejde to\n"
+        .MEMORY_HEAD."large {}\n→ ".ToolMemoryBlock::MARKER)
+        ->and($block?->records)->toEqual([
+            new PresentedRecord('list_records', RecordPresentation::Stale),
+            new PresentedRecord('calc', RecordPresentation::Full),
+            new PresentedRecord('large', RecordPresentation::Marker),
+        ]);
 });

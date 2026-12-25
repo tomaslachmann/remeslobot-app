@@ -16,6 +16,7 @@ use App\Domain\Assistant\Tools\Placeholders\ClaimText;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CarriesLink;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKind;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ExplainsLostSupport;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HandsOff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
@@ -42,6 +43,9 @@ final readonly class ReplyClaims implements ApprovedClaims
 
     /** Totéž u odkazu z tvrzení (#1965): odkaz karty není ten, který tvrzení najde teď (review #1971 S1). */
     public const string LINK_CHANGED = 'Odkaz ve schválené odpovědi už nesedí: nabídka nebo zpráva o ní se mezitím změnila.';
+
+    /** Totéž u nedoručené zprávy, která se má poslat znovu ({@see lostSupport()}). TODO(#746): text pro model bez evalu. */
+    public const string NO_LONGER_HOLDS = 'Údaj v ní už neplatí.';
 
     public function __construct(private ClaimKinds $kinds, private Script $script, private RiskPolicy $risk, private TurnSources $sources) {}
 
@@ -116,7 +120,7 @@ final readonly class ReplyClaims implements ApprovedClaims
 
             foreach ($resolved as ['claim' => $claim, 'kind' => $kind, 'support' => $support]) {
                 if ($kind === null || $support === null) {
-                    return self::CHANGED;
+                    return $kind instanceof ExplainsLostSupport ? $kind->lostSupport($claim, $script) ?? self::CHANGED : self::CHANGED;
                 }
                 if (! self::sameLink($kind, $claim, $script, $reply)) {
                     return self::LINK_CHANGED;
@@ -128,6 +132,31 @@ final readonly class ReplyClaims implements ApprovedClaims
 
             return $text->violation() === null && $text->rendered() === ($reply['text'] ?? null) ? null : self::CHANGED;
         });
+    }
+
+    /**
+     * Proč se zpráva `$text` s tvrzeními `$claims`, která zákazníkovi místnosti `$roomId` nedošla, nesmí poslat znovu, nebo
+     * `null`: tvrzení už nemá oporu, nebo dnešní znění jeho údaje v textu není (mezitím odešla nová verze nabídky). Ptá se
+     * jen druhů, které umí říct, proč opora zmizela ({@see ExplainsLostSupport}); ostatní tvrzení zprávu nedrží.
+     * Čte v kontextu firmy volajícího.
+     *
+     * @param  list<array<string, mixed>>  $claims  tvrzení uložená u zprávy
+     */
+    public function lostSupport(string $companyId, string $roomId, string $channel, string $text, array $claims): ?string
+    {
+        $script = $this->script->forApproval($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now());
+        foreach ($claims as $claim) {
+            $kind = $this->kindOf($claim);
+            if (! $kind instanceof ExplainsLostSupport) {
+                continue;
+            }
+            $phrase = $kind->phrase($claim, $script);
+            if ($phrase === null || ! str_contains($text, $phrase)) {
+                return $kind->lostSupport($claim, $script) ?? self::NO_LONGER_HOLDS;
+            }
+        }
+
+        return null;
     }
 
     /**

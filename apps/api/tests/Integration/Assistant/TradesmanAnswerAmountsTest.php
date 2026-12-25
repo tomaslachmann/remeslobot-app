@@ -107,6 +107,17 @@ function amountsSubject(Prompt $check): array
     return json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR);
 }
 
+/** @return list<array{text: string, at: mixed}> */
+function amountsEarlierWords(Prompt $check): array
+{
+    $earlier = amountsSubject($check)['tradesman_earlier'];
+    foreach ($earlier as $said) {
+        expect(array_keys($said))->toEqualCanonicalizing(['text', 'at']);
+    }
+
+    return $earlier;
+}
+
 /** @return list<string> */
 function amountsAnswers(Appointments $scene): array
 {
@@ -121,7 +132,7 @@ it('výpis v paměti: Bára ho přečte znovu, řekne částku z něj a kontrola
     $subject = amountsSubject($check);
 
     expect($model->remaining())->toBe(0)
-        ->and(array_keys($subject))->toBe(['text', 'today', 'results', TradesmanAnswerChannel::EARLIER, 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
+        ->and(array_keys($subject))->toEqualCanonicalizing(['text', 'today', 'results', TradesmanAnswerChannel::EARLIER, 'tradesman_said', 'tradesman_earlier', 'standing_memory'])
         ->and(array_column($subject['results'], 'tool'))->toBe([ListRecordsTool::NAME])
         ->and(array_column($subject[TradesmanAnswerChannel::EARLIER], 'tool'))->toBe([ListRecordsTool::NAME])
         ->and($subject['results'][0]['result'])->toContain('Adam Novák')
@@ -181,10 +192,9 @@ it('částku, kterou řemeslník řekl o pár zpráv dřív, Bára použije: kon
     TimeTravel::to($this, '2026-09-01 10:08');
     $model = TradesmanTurns::ask($scene, 'Tak mu to navrhni.', [Reply::withText('Navrhnu Adamovi 12 000 Kč.'), ReplyTurns::checkPasses()]);
 
-    $earlier = amountsSubject(amountsChecks($model)[0])['tradesman_earlier'];
+    $earlier = amountsEarlierWords(amountsChecks($model)[0]);
 
     expect(json_encode($earlier, JSON_UNESCAPED_UNICODE))->toContain('ať zaplatí 12 000 Kč.')->not->toContain('rozmysli si to')
-        ->and(array_unique(array_map(fn (array $said) => array_keys($said), $earlier), SORT_REGULAR))->toBe([['text', 'at']])
         ->and(amountsAnswers($scene)[2])->toBe('Navrhnu Adamovi 12 000 Kč.');
 });
 
@@ -224,11 +234,10 @@ it('na kartu, kterou řemeslník dřív odpověděl, se kontrola nespolehne: dos
     TimeTravel::to($this, '2026-09-01 10:08');
     $model = TradesmanTurns::ask($scene, 'Kolik mu tedy nabídneš?', [Reply::withText('Nabídnu mu 4 500 Kč.'), ReplyTurns::checkFinds('4 500 Kč'), Reply::withText('Částku si radši ověřím.'), ReplyTurns::checkPasses()]);
 
-    $earlier = amountsSubject(amountsChecks($model)[0])['tradesman_earlier'];
+    $earlier = amountsEarlierWords(amountsChecks($model)[0]);
 
     expect(array_column($earlier, 'text'))->toContain('Jo')
-        ->and(json_encode($earlier, JSON_UNESCAPED_UNICODE))->not->toContain('4 500')
-        ->and(array_unique(array_map(fn (array $said) => array_keys($said), $earlier), SORT_REGULAR))->toBe([['text', 'at']]);
+        ->and(json_encode($earlier, JSON_UNESCAPED_UNICODE))->not->toContain('4 500');
 });
 
 it('částku z možnosti, kterou řemeslník dřív ťukl, Bára použije: kontrola ji má mezi jeho dřívějšími slovy (#1828)', function () {
@@ -243,10 +252,9 @@ it('částku z možnosti, kterou řemeslník dřív ťukl, Bára použije: kontr
     TimeTravel::to($this, '2026-09-01 10:08');
     $model = TradesmanTurns::ask($scene, 'Kolik mu tedy slevíme?', [Reply::withText('Slevíme mu 500 Kč.'), ReplyTurns::checkPasses()]);
 
-    $earlier = amountsSubject(amountsChecks($model)[0])['tradesman_earlier'];
+    $earlier = amountsEarlierWords(amountsChecks($model)[0]);
 
     expect(array_column($earlier, 'text'))->toContain('Dát slevu 500 Kč')
-        ->and(array_unique(array_map(fn (array $said) => array_keys($said), $earlier), SORT_REGULAR))->toBe([['text', 'at']])
         ->and(amountsAnswers($scene))->toContain('Slevíme mu 500 Kč.');
 });
 

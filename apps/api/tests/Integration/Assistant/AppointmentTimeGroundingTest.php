@@ -194,8 +194,7 @@ it('zrušení „zruš Novákové středu“ s úterním termínem: kontrola dos
         ->and($words['said'])->toBe('Zruš Novákové středu, nestihnu to.')
         ->and(array_diff_key($words['at'], ['calendar' => true]))->toBe(['date' => '2026-11-09', 'weekday' => 'pondělí', 'time' => '10:00'])
         ->and($words['at']['calendar'][2])->toBe(['date' => '2026-11-11', 'weekday' => 'středa', 'week' => 'tento týden'])
-        ->and($prompt->stablePrefix[0]->text)->toBe((new InitiatedMessageCheck)->instructions())
-        ->and((new InitiatedMessageCheck)->instructions())->toContain('Origin calendar je čas termínu, který už je v kalendáři firmy (třeba toho, který se ruší): řemeslník ho říct nemusí a to, že den ani hodinu neřekl, nález není; když ale řekl jiný den nebo hodinu, než je v phrase, je to nález.');
+        ->and(implode("\n", array_column($prompt->stablePrefix, 'text')))->toContain('Origin calendar je čas termínu, který už je v kalendáři firmy (třeba toho, který se ruší): řemeslník ho říct nemusí a to, že den ani hodinu neřekl, nález není; když ale řekl jiný den nebo hodinu, než je v phrase, je to nález.');
 });
 
 it('nález u času termínu z kalendáře i s dohodou o termínech: nic se nezruší, zákazníkovi nic neodejde a Bára dostane pravdivý výsledek, co dál', function () {

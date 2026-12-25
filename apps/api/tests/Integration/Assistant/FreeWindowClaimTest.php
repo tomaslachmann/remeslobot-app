@@ -4,6 +4,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Appointments\Booking\FreeWindow;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\TurnModes;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\HoldAppointment\HoldTexts;
@@ -419,7 +420,7 @@ it('nástroj nabízí tvrzení free_window a Báře už nikde neříkáme, že v
     $definition = app(ReplyCustomerTool::class)->definition();
     $schema = json_decode($definition->parametersSchema, true, flags: JSON_THROW_ON_ERROR);
     $claim = array_values(array_filter($schema['properties']['claims']['items']['anyOf'], fn (array $kind) => $kind['properties']['kind']['enum'] === ['free_window']))[0];
-    $instructions = (string) file_get_contents(app_path('Domain/Assistant/Modes/Customer/instructions.md'));
+    $instructions = app(TurnModes::class)->of(AssistantMode::Customer)->instructions();
     $slot = new TimeRange(Appointments::at('2026-11-11 08:00'), Appointments::at('2026-11-11 09:00'));
     $refused = HoldTexts::refused('Čas není volný.', [$slot], Timezone::fromName(Appointments::TIMEZONE));
 

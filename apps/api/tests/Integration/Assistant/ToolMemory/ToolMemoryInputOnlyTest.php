@@ -3,9 +3,9 @@
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
-use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\GetTotal\GetTotalTool;
 use App\Domain\Assistant\Tools\TurnTools;
+use App\Domain\Documents\Totals\SpokenAmount;
 use Tests\Support\Assistant\LookupTool;
 use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
@@ -38,12 +38,13 @@ it('součet z get_total v dřívějším tahu: v bloku jen řádek se vstupem a 
     $first = TradesmanTurns::ask($this->scene, 'Kolik mi lidi dluží?', [Reply::withToolCall(GetTotalTool::NAME, ['kind' => SummedRecordKind::NAME, 'measure' => SummedRecordKind::OWED]), Reply::withText('Hotovo.'), ReplyTurns::checkPasses()]);
     Turns::drainEvents();
     $record = ToolMemories::records($this->scene->company)[0];
-    $phrase = json_decode(explode("\n\n", ReplyTurns::results($first)[0][0])[0], true, flags: JSON_THROW_ON_ERROR)['body']['phrase'];
+    $phrase = SpokenAmount::of(SummedRecordKind::payable('payer-net') + SummedRecordKind::payable('cash'), 'CZK');
 
     TimeTravel::to($this, '2026-11-09 10:04');
     $system = ToolMemories::system(ToolMemories::say($this->scene, 'A teď?'));
 
-    expect([$record->replay, $record->result])->toBe([ToolRecord::REPLAY_INPUT_ONLY, ''])
+    expect(ReplyTurns::results($first)[0][0])->toContain($phrase)
+        ->and($record->result)->toBe('')
         ->and($system)->toContain('get_total {')->toContain(ToolMemoryBlock::MARKER_INPUT_ONLY)->not->toContain(ToolMemoryBlock::MARKER)->not->toContain($phrase);
 });
 

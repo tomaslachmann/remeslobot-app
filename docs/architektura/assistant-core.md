@@ -95,8 +95,9 @@ Verze záznamu proto není `seq`, ale hranice transakcí:
    (koncept, položky a karta u `propose_invoice`); jedno ID z výsledku by ostatní vydávalo za cizí.
 3. Výsledek je **změněný**, když v logu existuje událost, která některý z těch záznamů mění
    (vlastní agregát nebo `ChangesLinkedRecord`, mimo `LeavesRecordUnchanged`), má `tx_id >= B`
-   a její `causation_id` není žádná z akcí volání. Které záznamy typ mění, říká značka na typu; nový typ
-   bez zapsaného rozhodnutí shodí `tests/Arch/EventRecordEffectsTest.php` (#2384).
+   a její `causation_id` není žádná z akcí volání. Které záznamy typ mění, říká značka na typu; typ
+   s ID jiného záznamu bez značky a bez zapsaného rozhodnutí shodí `tests/Arch/EventRecordEffectsTest.php`,
+   kde jsou i typy, které navázaný záznam mění, ale zatím se nehlídají (#2384).
 4. `B` větší než `pg_snapshot_xmax` aktuálního snímku (obnova databáze ze zálohy) = změněný.
 5. Volání, kterému se vrátil **uložený výsledek**, dostane `B = 0`: volání, které obnovený tah
    provádí podruhé (verdikt z kroku, `$resumed`), a volání, jehož akce se neprovedla znovu

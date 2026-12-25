@@ -8,7 +8,7 @@ namespace App\Domain\Events;
  * nese čtení zakázky. Typ říká, která pole payloadu ID takového záznamu nesou; snímek navázaného záznamu v paměti
  * nástrojů se touhle událostí zastará stejně jako událostí vlastního agregátu (`SnapshotVersions`). Značku nese sám
  * typ, jádro paměti se podle druhu události, záznamu ani nástroje nevětví. Bez značky se navázaný záznam nehlídá,
- * proto o každém novém typu rozhoduje řádek v `tests/Arch/EventRecordEffectsTest.php` (#2384).
+ * proto o každém poli s ID u typu bez značky rozhoduje řádek v `tests/Arch/EventRecordEffectsTest.php` (#2384).
  */
 interface ChangesLinkedRecord
 {

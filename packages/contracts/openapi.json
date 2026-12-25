@@ -6052,6 +6052,26 @@
                                             ]
                                         },
                                         {
+                                            "type": "object",
+                                            "properties": {
+                                                "code": {
+                                                    "type": "string",
+                                                    "const": "already_decided"
+                                                },
+                                                "message": {
+                                                    "type": "string"
+                                                },
+                                                "decided_option": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "code",
+                                                "message",
+                                                "decided_option"
+                                            ]
+                                        },
+                                        {
                                             "$ref": "#/components/schemas/ValidationError"
                                         },
                                         {

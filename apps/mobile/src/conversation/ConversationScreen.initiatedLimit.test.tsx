@@ -106,16 +106,30 @@ it('po výpadku sítě karta zůstane a další ťuknutí nese stejný klíč, o
   expect(textsOf(screen)).toContain('Tvoje odpověď: Poslat i tak');
 });
 
-it('po výpadku sítě je „Neposílat“ nová volba s novým klíčem; už zapsané „Poslat i tak“ tím nikdo nezdvojí a karta řekne, že je vyřízeno', async () => {
-  const { screen, server } = await conversation(() => [limit], ['network', decidedElsewhere]);
+it.each([
+  ['send_anyway', 'Poslat i tak', 'Neposílat'],
+  ['do_not_send', 'Neposílat', 'Poslat i tak'],
+])('po výpadku a změně volby ukáže původní rozhodnutí %s', async (option, firstChoice, changedChoice) => {
+  const decided = { ...decidedElsewhere, body: { ...decidedElsewhere.body, decided_option: option } };
+  const { screen, server } = await conversation(() => [limit], ['network', decided]);
+
+  await press(screen, firstChoice);
+  await press(screen, changedChoice);
+
+  const keys = keysOf(server);
+  expect(keys).toHaveLength(2);
+  expect(keys[1]).not.toBe(keys[0]);
+  expect(textsOf(screen)).toContain(`Platí volba: ${firstChoice}`);
+  expect(textsOf(screen)).not.toContain(`Tvoje odpověď: ${changedChoice}`);
+});
+
+it('neznámý kód volby v odmítnutí nezobrazí jako odpověď', async () => {
+  const decided = { ...decidedElsewhere, body: { ...decidedElsewhere.body, decided_option: 'unknown_choice' } };
+  const { screen } = await conversation(() => [limit], [decided]);
 
   await press(screen, 'Poslat i tak');
-  await press(screen, 'Neposílat');
 
-  const [first, second] = keysOf(server);
-  expect(second).not.toBe(first);
   expect(textsOf(screen)).toContain('Už vyřízeno.');
-  expect(textsOf(screen)).not.toContain('Tvoje odpověď: Neposílat');
 });
 
 it('kartu vyřízenou z jiného telefonu server odmítne a karta to řekne, ne že je poslané', async () => {

@@ -31,6 +31,8 @@ export type Rejection = {
   status?: number;
   /** Otázka, která nahradila tu zodpovězenou; jen u `already_decided` z odpovědi na návrh. */
   successorId?: string;
+  /** Uložená volba otázky při souběhu odpovědí. */
+  decidedOption?: string;
 };
 
 /**
@@ -51,12 +53,18 @@ export function isRejection(value: unknown): value is Rejection {
  */
 export function rejectionOf(error: unknown): Rejection {
   if (typeof error !== 'object' || error === null) return { code: null, message: SERVER_FAILURE_MESSAGE, retryAfter: null };
-  const body: { [Field in keyof ServerRejection]?: unknown } & { successor_id?: unknown } = error;
+  const body: { [Field in keyof ServerRejection]?: unknown } & { successor_id?: unknown; decided_option?: unknown } = error;
   const code = typeof body.code === 'string' ? body.code : null;
   const message = typeof body.message === 'string' && body.message !== '' ? body.message : SERVER_FAILURE_MESSAGE;
   const retryAfter = typeof body.retry_after === 'number' ? body.retry_after : null;
 
-  return { code, message, retryAfter, ...(typeof body.successor_id === 'string' ? { successorId: body.successor_id } : {}) };
+  return {
+    code,
+    message,
+    retryAfter,
+    ...(typeof body.successor_id === 'string' ? { successorId: body.successor_id } : {}),
+    ...(typeof body.decided_option === 'string' ? { decidedOption: body.decided_option } : {}),
+  };
 }
 
 /** Odmítnutí z chyby, kterou zachytil `catch`: hotové nechá být, z čehokoli jiného ho přečte ({@link rejectionOf}). */

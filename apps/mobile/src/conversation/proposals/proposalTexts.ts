@@ -28,6 +28,7 @@ export const proposalTexts = {
     approval: 'Potřebuju od tebe schválení.',
   } satisfies { readonly [Type in ProposalType]: string },
   alreadyDecided: 'Už vyřízeno.',
+  decidedChoice: (choice: string) => `Platí volba: ${choice}`,
   /** Karta s podpisem, o jejíž podpis server požádal (#1811) a která čeká: list se sám neotevřel nebo ho řemeslník zavřel. */
   signatureWaiting: 'Čeká na tvoje potvrzení.',
   openRoom: 'Otevřít místnost',

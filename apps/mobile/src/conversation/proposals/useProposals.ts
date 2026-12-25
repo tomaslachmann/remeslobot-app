@@ -11,7 +11,7 @@ import type { CardLine, RevisedCard } from './lines/cardLines';
 import type { OpenProposal, ProposalChoice } from './proposalModule';
 import { apiProposalSource, proposalsKey } from './proposalSource';
 import { proposalTexts } from './proposalTexts';
-import { useExplainVanished } from './superseded/useExplainVanished';
+import { choiceLabel, useExplainVanished } from './superseded/useExplainVanished';
 import type { DayTraces } from './superseded/useSupersededToday';
 import type { ReaderGender } from '@/session/useReaderGender';
 
@@ -205,7 +205,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
 
         return true;
       } catch (error) {
-        const { code, message, status, successorId } = isRejection(error) ? error : rejectionOf(error);
+        const { code, message, status, successorId, decidedOption } = isRejection(error) ? error : rejectionOf(error);
         if (conflict !== undefined && status === 409) {
           // Karta je zastaralá (nahradila ji Bára nebo jiný telefon): složí se do stopy s vysvětlením a aktuální přijde z výpisu.
           settle(proposal, conflict);
@@ -213,7 +213,9 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         } else if (code === 'already_decided') {
           // Nástupce přinese obnovený seznam jako novou kartu. Odpověď se k němu nepřenáší a text
           // rozepsaný v liště je její věc, tady se ho nic nedotkne.
-          settle(proposal, successorId === undefined ? proposalTexts.alreadyDecided : proposalTexts.replaced);
+          const chosen = decidedOption === undefined ? undefined : choiceLabel(proposal, { option: decidedOption }, reader);
+          const outcome = chosen === undefined ? proposalTexts.alreadyDecided : proposalTexts.decidedChoice(chosen);
+          settle(proposal, successorId === undefined ? outcome : proposalTexts.replaced);
           void client.invalidateQueries({ queryKey: key });
         } else {
           const verdict = verdicts.current.get(proposal.id);
@@ -231,7 +233,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         verdicts.current.delete(proposal.id);
       }
     },
-    [awaitOutcome, client, explainVanished, key, newUuid, settle, source, update],
+    [awaitOutcome, client, explainVanished, key, newUuid, reader, settle, source, update],
   );
 
   // Úprava položek karty (#1510) jde stejnou cestou jako odpověď: klíč, běh, výsledky zmizelé karty i `already_decided` jsou jedno místo.

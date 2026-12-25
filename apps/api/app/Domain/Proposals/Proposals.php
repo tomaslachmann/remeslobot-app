@@ -18,6 +18,7 @@ use App\Domain\Proposals\Internal\StoredProposals;
 use App\Domain\Proposals\Internal\VisibleProposals;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Question\QuestionType;
 use App\Domain\Rooms\CustomerMessages\CustomerMessage;
 use App\Domain\Rooms\CustomerMessages\CustomerMessages;
 use App\Domain\Rooms\RoomCustomer;
@@ -157,6 +158,19 @@ final readonly class Proposals
     private function withPayload(string $type, array $payload): Builder
     {
         return Proposal::query()->where('type', $type)->whereRaw('payload @> ?::jsonb', [json_encode($payload, JSON_THROW_ON_ERROR)]);
+    }
+
+    /** Pro stopu po souběhu odpovědí. Popisek může obsahovat osobní údaje, proto nepatří do dat odmítnutí v deníku. */
+    public function decidedOption(string $proposalId, string $userId): ?string
+    {
+        $card = Proposal::query()->whereKey($proposalId)->where('type', QuestionType::NAME)->where('status', ProposalStatus::Answered->value)->first();
+        if ($card === null || $card->erased() || ! $this->subjects->visibleTo($card->subject_type, $card->subject_id, $userId)) {
+            return null;
+        }
+
+        $option = $card->answer['option'] ?? null;
+
+        return is_string($option) ? $option : null;
     }
 
     /** Kdy řemeslník na návrh `$proposalId` odpověděl; `null`, když návrh není nebo odpověď nemá. */

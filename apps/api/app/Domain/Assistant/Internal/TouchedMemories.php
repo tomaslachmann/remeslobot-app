@@ -50,7 +50,7 @@ final readonly class TouchedMemories
      */
     public function recall(AssistantTurn $turn, ToolOutcome $outcome, array $earlier): ?array
     {
-        $subjects = $this->memory->subjects(...$outcome->touched);
+        $subjects = $this->memory->subjects(...$outcome->memory->touched);
         $seen = array_merge([], ...array_column($earlier, 'about'));
         $new = array_values(array_filter($subjects, fn (RecordAddress $subject): bool => ! in_array($subject->toString(), $seen, true)));
 

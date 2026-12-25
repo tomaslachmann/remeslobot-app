@@ -21,9 +21,9 @@ use Illuminate\Support\Str;
  * Platnost snímku v paměti nástrojů (#1717, varianta B; zakladatel 18. 12. 2026: „Hned po opravách A“): výsledek nástroje
  * je snímek záznamů, kterých se týká, a když se záznam potom změní jinou cestou (úprava položek na kartě, nahrazená karta,
  * přepsaný koncept, přijetí v portálu), snímek už neplatí. Čeho se týká, říká výsledek sám, bez větvení podle
- * nástroje nebo druhu záznamu: záznamy, kterých se dotkl ({@see ToolOutcome::$touched}), záznamy, jejichž data nese vložená
- * ({@see ToolOutcome::$watched}: zákazník, návštěvy a dohody ve čtení zakázky, zakázky a dohody ve čtení člověka), čekající
- * karta, o které mluví ({@see ToolOutcome::$waitingCardId}, u odmítnutí nad kartou {@see ToolOutcome::$presentedCardIds}), a agregáty, které zapsala jeho akce
+ * nástroje nebo druhu záznamu: záznamy, kterých se dotkl (`ToolOutcome::$memory->touched`), záznamy, jejichž data nese vložená
+ * (`ToolOutcome::$memory->watched`: zákazník, návštěvy a dohody ve čtení zakázky, zakázky a dohody ve čtení člověka), čekající
+ * karta, o které mluví (`ToolOutcome::$cards->waitingId`, u odmítnutí nad kartou `ToolOutcome::$cards->presentedIds`), a agregáty, které zapsala jeho akce
  * ({@see ToolOutcome::$actionInvocationId}, příčina událostí; tak i karta, kterou volání založilo).
  *
  * Verze snímku není pořadí v logu (`seq` se commituje mimo pořadí), ale hranice čtení (#2373, důkaz
@@ -74,7 +74,7 @@ final readonly class SnapshotVersions
      */
     public function about(array $opened, ToolOutcome $outcome): ?array
     {
-        $ids = [...array_map(fn (RecordAddress $address): string => self::aggregate($address)->id, [...$outcome->touched, ...$outcome->watched]), $outcome->waitingCardId, ...$outcome->presentedCardIds];
+        $ids = [...array_map(fn (RecordAddress $address): string => self::aggregate($address)->id, [...$outcome->memory->touched, ...$outcome->memory->watched]), $outcome->cards->waitingId, ...$outcome->cards->presentedIds];
         if ($outcome->actionInvocationId !== null) {
             $ids = [...$ids, ...DB::table('domain_events')->where('causation_id', $outcome->actionInvocationId)->distinct()->pluck('aggregate_id')->all()];
         }

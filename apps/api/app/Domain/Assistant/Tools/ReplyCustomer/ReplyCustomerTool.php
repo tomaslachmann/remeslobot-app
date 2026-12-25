@@ -14,6 +14,7 @@ use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Gate\SilentCustomer\SilentCustomerStep;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
 use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Subjects\TurnSubjects;
@@ -206,7 +207,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         return is_array($draft) ? new ToolOutcome(
             self::SENT,
             ...ReplyLink::sent($turn, $linked, $this->notice($turn, $draft['text'])),
-            reply: new CheckedReply($draft['text'], $draft['claims'], via: ChannelWish::of($call), link: $linked['link'] ?? null),
+            handover: new ToolHandover(reply: new CheckedReply($draft['text'], $draft['claims'], via: ChannelWish::of($call), link: $linked['link'] ?? null)),
         ) : $draft;
     }
 
@@ -214,7 +215,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
      * Odešla už v tahu odpověď? Podle zpráv pod klíči volání tohoto nástroje, ne podle výsledku volání: odmítnutá zpráva se
      * nepočítá a zpráva z tahu, který spadl před zápisem výsledku, ano. Počítá se i šablona, kterou zákazník dostal k odpovědi
      * na kartě ({@see awaitsApproval()}, {@see TurnKey::pending()}), a šablona, kterou poslal režim z výsledku kteréhokoli
-     * volání tahu ({@see ToolOutcome::$template}, {@see TurnKey::template()}; dnes jen samotné předání, #1069).
+     * volání tahu (`ToolOutcome::$handover->template`, {@see TurnKey::template()}; dnes jen samotné předání, #1069).
      */
     public function replied(AssistantTurn $turn): bool
     {
@@ -230,7 +231,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
      */
     public function awaitsApproval(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): bool
     {
-        if ($outcome->isError || $outcome->reply !== null || $outcome->proposalId === null || ! in_array($callKey, $this->journal->steps($turn)->callKeys(self::NAME), true)) {
+        if ($outcome->isError || $outcome->handover->reply !== null || $outcome->proposalId === null || ! in_array($callKey, $this->journal->steps($turn)->callKeys(self::NAME), true)) {
             return false;
         }
 
@@ -275,7 +276,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     /**
      * Co řemeslník dostane, když odpověď odešla bez ptaní, protože oblast povolil (rozhodnutí brány
      * „proveď a oznam“); jinde se zpráva nepoužije. `$text` = `null` u obnovy, kde odpověď už je.
-     * Zpráva vznikne až po přijetí odpovědi odchozími zprávami ({@see ToolOutcome::$noticeAfterHandOver}, #1614):
+     * Zpráva vznikne až po přijetí odpovědi odchozími zprávami (`ToolOutcome::$notice->afterHandOver`, #1614):
      * odpověď, kterou odmítly, řemeslník za odeslanou nedostane. Když odpověď přijatou dispečer později stáhne nebo ji
      * kanál odmítne, řekne to druhé oznámení ({@see UnsentReplyNotice}).
      */

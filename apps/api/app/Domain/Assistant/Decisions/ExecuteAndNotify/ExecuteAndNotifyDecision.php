@@ -20,9 +20,9 @@ use LogicException;
  * nástroje a bez odloženého volání subjekt tahu.
  * Pevné hranice, podpis a idempotence dál hlídá `Actions::run` uvnitř nástroje; zprávu zakládá
  * {@see TurnNotice} s klíčem odvozeným z klíče volání. Výsledek, který chce oznámení až po předání režimem
- * ({@see ToolOutcome::$noticeAfterHandOver}), dostane zprávu přiloženou ({@see PendingNotice}) a založí ji
+ * (`ToolOutcome::$notice->afterHandOver`), dostane zprávu přiloženou ({@see PendingNotice}) a založí ji
  * jádro tahu, jen když předání neskončilo chybou (#227). Zprávu z výsledku nástroje, která nese zakázku
- * ({@see ToolOutcome::$noticeJobId}), založí jako kartu poptávky té zakázky (#1794).
+ * (`ToolOutcome::$notice->jobId`), založí jako kartu poptávky té zakázky (#1794).
  */
 final readonly class ExecuteAndNotifyDecision implements GateDecision
 {
@@ -46,43 +46,22 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         if ($outcome->isError) {
             return $outcome;
         }
-        // Nástroj, který oznámení po předání řídí dohodou sám, ho nese v `pendingNotice`, nebo žádné, když dohoda říká „sama“ (#56).
-        if ($outcome->noticeAfterHandOver && $outcome->notice === null) {
+        // Oznámení řídí dohodou nástroj sám, druhé se nepřidá (#56, `ToolNotice::byAgreement()`).
+        if ($outcome->notice !== null && $outcome->notice->text === null) {
             return $outcome;
         }
         // Návrh se skládá jen pro shrnutí: nástroj, který zprávu složil z výsledku, ho znovu neskládá
         // (odpověď zákazníkovi by šla podruhé ke kontrolnímu volání, #630).
         $deferral = $outcome->notice === null ? $tool->defer($call, $run) : null;
-        $text = $outcome->notice ?? ($deferral instanceof Deferral
+        $text = $outcome->notice->text ?? ($deferral instanceof Deferral
             ? "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}"
             : throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi."));
         $subject = $deferral instanceof Deferral ? $deferral->subject : null;
         // Zpráva zákazníka, o které je vlastní oznámení nástroje (odkaz v odpovědi, #1965), zůstane i ve spojeném (review #1971 L2).
-        $pending = $outcome->noticeAfterHandOver ? new PendingNotice($text, $subject, $outcome->pendingNotice?->customerInputId) : null;
-        $proposalId = $pending === null ? $this->notice->tell($call, $run, $text, PendingNotice::WHAT, $subject, jobId: $outcome->notice === null ? null : $outcome->noticeJobId) : null;
+        $pending = $outcome->notice?->afterHandOver ? new PendingNotice($text, $subject, $outcome->pendingNotice?->customerInputId) : null;
+        $proposalId = $pending === null ? $this->notice->tell($call, $run, $text, PendingNotice::WHAT, $subject, jobId: $outcome->notice?->jobId) : null;
 
-        // Co volání podává (blok, odpověď po kontrole, šablona), předá dál režim: zpráva řemeslníkovi to nenahrazuje.
-        // Pojmenované argumenty: věta do rozhovoru (#1171) ani záznamy, kterých se výsledek týká, se nesmí ztratit (review #1270 L1).
-        return new ToolOutcome(
-            text: $outcome->text,
-            actionInvocationId: $outcome->actionInvocationId,
-            proposalId: $proposalId,
-            pendingQuestion: $outcome->pendingQuestion,
-            block: $outcome->block,
-            reply: $outcome->reply,
-            endsTurn: $outcome->endsTurn,
-            reachedTradesman: $outcome->reachedTradesman,
-            touched: $outcome->touched,
-            watched: $outcome->watched,
-            template: $outcome->template,
-            templateClaims: $outcome->templateClaims,
-            templateKey: $outcome->templateKey,
-            templateLink: $outcome->templateLink,
-            pendingNotice: $pending,
-            conversationNote: $outcome->conversationNote,
-            replaysInputOnly: $outcome->replaysInputOnly,
-            partOfAnswer: $outcome->partOfAnswer,
-        );
+        return $outcome->withNotification($proposalId, $pending);
     }
 
     public function runsTool(): bool

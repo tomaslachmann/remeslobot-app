@@ -173,8 +173,8 @@ interface TurnMode extends Named
     public function stream(AssistantTurn $turn): ?Closure;
 
     /**
-     * Výsledek volání nástroje s tím, co podává (blok {@see ToolOutcome::$block}, odpověď po kontrole
-     * {@see ToolOutcome::$reply}): režim to předá, kam patří (řemeslníkovi do rozhovoru, zákazníkovi),
+     * Výsledek volání nástroje s tím, co podává (blok `ToolOutcome::$handover->block`, odpověď po kontrole
+     * `ToolOutcome::$handover->reply`): režim to předá, kam patří (řemeslníkovi do rozhovoru, zákazníkovi),
      * nebo nikam. Vrátí výsledek, který se zapíše do kroku a dostane ho model: vstup beze změny, nebo
      * chybu, když předání odmítli. `$callKey` je klíč volání (`turn:{turn_id}:{krok}:{index}`); po pádu
      * tahu se volá znovu se stejným klíčem, proto předává idempotentně.

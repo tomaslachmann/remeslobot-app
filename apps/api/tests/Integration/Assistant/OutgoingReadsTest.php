@@ -8,6 +8,8 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\Context\ContextAnnotations;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Internal\TurnRestore;
+use App\Domain\Assistant\Outcome\ToolHandover;
+use App\Domain\Assistant\Outcome\ToolTemplate;
 use App\Domain\Assistant\Outgoing\CustomerReply\CustomerReplyChannel;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
@@ -141,7 +143,7 @@ it('nečte uložené volání, když ho cesta nepotřebuje', function () {
         expect($judge->judge($channel, $run, new Malformed('Oprav to.', 'Chybí text.'))->draft)->toBeNull()
             ->and($judge->judge($channel, $run, fn () => new Draft($text, $text, aboveGate: true))->draft)->toBeNull();
 
-        $template = new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true, template: HandoffTemplate::NAME);
+        $template = new ToolOutcome(ReplyCustomerTool::HANDED_OFF, endsTurn: true, handover: new ToolHandover(template: new ToolTemplate(HandoffTemplate::NAME)));
         expect($judge->judge($channel, $run, fn () => $template)->outcome())->toBe($template);
 
         $draft = new Draft($text, $text, basis: ['reply' => $text, 'facts' => []]);

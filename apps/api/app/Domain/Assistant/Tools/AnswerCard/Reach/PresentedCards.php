@@ -21,7 +21,7 @@ use App\Domain\Proposals\TurnKey;
  * odpovědi v záznamu není ({@see QuestionCards}). Bez otázky rozhodují fakta z tahu (ADR 0041):
  *
  * - tah kartu založil (`proposals.turn_id`),
- * - výsledek jeho nástroje o čekající kartě mluvil ({@see ToolOutcome::$waitingCardId}: založená, nebo tatáž už čekala),
+ * - výsledek jeho nástroje o čekající kartě mluvil (`ToolOutcome::$cards->waitingId`: založená, nebo tatáž už čekala),
  * - odmítnutí nad kartou ({@see ToolOutcome::about()}) bylo to poslední, co tah nástroji udělal: Bára po něm už nic
  *   nezařizovala a jen odpověděla, tedy se doptala (odmítnutí, po kterém tah zkusil cokoli dalšího, nepředkládá, kolo 1 S1),
  * - výsledek žádosti o podpis nese kartu, která po ní dál čeká (`answer_card`, kolo 3 S1),

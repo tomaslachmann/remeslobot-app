@@ -1,6 +1,6 @@
 # Jádro asistenta: co Bára v tahu dostane a kdo to čte
 
-> **Stav k 25. 12. 2026:** stránka popisuje cílový stav jádra dohodnutý po třech kolech návrhu. Na `main` zatím neplatí celý; zavádí ho po krocích #2375, #2373, #2376, #2372, #2377 a #2378 (pořadí v #1819), #2371 po pilotu. Podrobný záznam návrhu včetně ověření v kódu a zamítnutých variant je v `docs/architektura/assistant-core-navrh-2026-12-25.md`.
+> **Stav k 25. 12. 2026:** stránka popisuje cílový stav jádra dohodnutý po třech kolech návrhu. Na `main` zatím neplatí celý; zavádí ho po krocích #2375, #2373, #2376, #2372, #2377 a #2378 (pořadí v #1819), nakonec #2371. Podrobný záznam návrhu včetně ověření v kódu a zamítnutých variant je v `docs/architektura/assistant-core-navrh-2026-12-25.md`.
 
 
 Mapa pro každý PR do `Assistant/Internal`, `Assistant/Context`, `Assistant/ToolMemory`,

@@ -11,6 +11,9 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\Dossier\Subjects\DossierSubject;
 use App\Domain\Assistant\Decisions\ExecuteAndNotify\ExecuteAndNotifyDecision;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Outcome\ToolHandover;
+use App\Domain\Assistant\Outcome\ToolNotice;
+use App\Domain\Assistant\Outcome\ToolTemplate;
 use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\ConditionalOffer;
 use App\Domain\Assistant\Tools\Deferral;
@@ -53,7 +56,7 @@ use Carbon\CarbonImmutable;
  * přidá typ své oblasti ({@see self::callRiskTypes()}, {@see MessageTemplate::area()}) a brána ji rozhodne podle
  * samostatnosti oblasti: bez povolení „navrhni“, s povolením „proveď a oznam“ (dohoda o samostatnosti, #1446).
  * O každé šabloně, kterou Bára poslala sama, dostane řemeslník oznámení, ledaže dohoda říká „sama“ (jedno pravidlo,
- * {@see TemplateNotice::pending()}, #56), ale až po předání režimem ({@see ToolOutcome::$noticeAfterHandOver}): zprávu,
+ * {@see TemplateNotice::pending()}, #56), ale až po předání režimem ({@see ToolNotice::byAgreement()}): zprávu,
  * kterou odchozí zprávy odmítly, mu jako odeslanou nehlásí. Obnovený tah oznámení nezdvojí (klíč oznámení z klíče volání). Při „navrhni“ vznikne karta s odloženým příkazem
  * `customer_reply` ({@see self::defer()}, obsah {@see TemplateReply}): řemeslník vidí text zprávy, po schválení se
  * tvrzení ověří znovu a zpráva odejde s původem `assistant`. Zprávu skládá {@see TemplateDraft} stejně pro provedení,
@@ -183,7 +186,12 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         $key = CompanyContext::run($turn->companyId, fn (): string => $offer->messageKey($ids, TurnKey::template($run->idempotencyKey)));
         // Obnovený tah: zpráva pod klíčem volání už je, nic se neověřuje ani neposílá znovu.
         if ($this->outbox->hasMessageIn($turn->companyId, [$key])) {
-            return new ToolOutcome(self::QUEUED, endsTurn: true, noticeAfterHandOver: true, pendingNotice: $this->pending($run, $offer, $key));
+            return new ToolOutcome(
+                self::QUEUED,
+                endsTurn: true,
+                notice: ToolNotice::byAgreement(),
+                pendingNotice: $this->pending($run, $offer, $key),
+            );
         }
         $already = $this->guards->already($turn);
         if ($already !== null) {
@@ -193,7 +201,13 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         return CompanyContext::run($turn->companyId, function () use ($run, $offer, $ids, $key): ToolOutcome {
             $draft = $this->draft($run, $offer, $ids);
 
-            return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(self::QUEUED, endsTurn: true, template: $offer->name(), templateClaims: $draft['claims'], templateKey: $key, noticeAfterHandOver: true, templateLink: $draft['link'], pendingNotice: $this->pending($run, $offer, $key));
+            return $draft instanceof ToolOutcome ? $draft : new ToolOutcome(
+                self::QUEUED,
+                endsTurn: true,
+                notice: ToolNotice::byAgreement(),
+                pendingNotice: $this->pending($run, $offer, $key),
+                handover: new ToolHandover(template: new ToolTemplate($offer->name(), $draft['claims'], $key, $draft['link'])),
+            );
         });
     }
 

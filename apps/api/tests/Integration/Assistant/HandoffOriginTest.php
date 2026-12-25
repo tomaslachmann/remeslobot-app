@@ -6,6 +6,8 @@ use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Modes\Customer\CustomerDelivery;
+use App\Domain\Assistant\Outcome\ToolHandover;
+use App\Domain\Assistant\Outcome\ToolTemplate;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Replies\ReplyPendingTemplate;
 use App\Domain\Assistant\Subjects\Room\RoomTurnSubject;
@@ -113,7 +115,7 @@ it('šablonu bez původu odpovědi tahu tah neodešle: chyba programu a zpráva 
     $turn = new AssistantTurn((string) Str::uuid7(), $company->id, AssistantMode::Customer, RoomTurnSubject::NAME, $room, null, $input, 'test-1', CarbonImmutable::now());
     $callKey = TurnKey::call($turn->id, 1, 0);
 
-    expect(fn () => app(CustomerDelivery::class)->handOver(Actor::assistant($company->id), $turn, $callKey, new ToolOutcome('Připomínka.', template: ReminderTemplate::NAME)))
+    expect(fn () => app(CustomerDelivery::class)->handOver(Actor::assistant($company->id), $turn, $callKey, new ToolOutcome('Připomínka.', handover: new ToolHandover(template: new ToolTemplate(ReminderTemplate::NAME)))))
         ->toThrow(LogicException::class, 'nemá původ odpovědi tahu')
         ->and(CompanyContext::run($company->id, fn () => DB::table('room_messages')->where('idempotency_key', TurnKey::template($callKey))->exists()))->toBeFalse();
 });

@@ -241,13 +241,15 @@ final readonly class TradesmanMode implements AsksInAnswer, RemembersToolResults
      */
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
-        if ($outcome->block !== null) {
-            $this->delivery->append($turn, $callKey, BlockKind::NAME, $outcome->block->body());
+        if ($outcome->handover->block !== null) {
+            $this->delivery->append($turn, $callKey, BlockKind::NAME, $outcome->handover->block->body());
         }
 
-        return $outcome->replyRoom === null || $outcome->replyOrigin === null
+        $destination = $outcome->handover->destination;
+
+        return $destination === null
             ? $outcome
-            : $this->initiated->handOver($this->actor($turn), $turn, $outcome->replyRoom, $callKey, $outcome, $outcome->replyOrigin, $outcome->replyNotSent ?? InitiatedDelivery::NOT_SENT);
+            : $this->initiated->handOver($this->actor($turn), $turn, $destination->room, $callKey, $outcome, $destination->origin, $destination->notSent);
     }
 
     /** Odpověď parťáka do rozhovoru řemeslníka ({@see TradesmanFinish::finish()}). */

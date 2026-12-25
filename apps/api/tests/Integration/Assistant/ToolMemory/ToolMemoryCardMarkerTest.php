@@ -232,7 +232,7 @@ it('obnovený tah: výsledek téhož volání nese id karty, kterou založilo', 
     $first = $gate();
     $again = $gate();
 
-    expect($first->waitingCardId)->toBe($first->proposalId)->not->toBeNull()
+    expect($first->cards->waitingId)->toBe($first->proposalId)->not->toBeNull()
         ->and(app(WaitingStepNote::class)->noted($again, $this->scene->company->id)->text)->toEndWith(cardIdSentence((string) $first->proposalId))
         ->and(($this->cards)())->toHaveCount(1);
 });

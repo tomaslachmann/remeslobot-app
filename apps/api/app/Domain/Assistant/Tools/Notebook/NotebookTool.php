@@ -51,7 +51,7 @@ final readonly class NotebookTool implements OwnWording
         .'Nový záznam: entry_id null, list je název seznamu, text co zapsat, state open. Seznam pojmenuj krátce, jak ho řemeslník říká (nákup je seznam Nákup); '
         .'když už seznam s podobným názvem je, použij přesně jeho název (najdeš ho ve výsledku tohoto nástroje nebo přes list_records nad druhem notebook). '
         .'Každou věc zapiš zvlášť jedním voláním. Množství a jednotku pošli, jen když je řekl; jinak null. '
-        .'Věci z nabídky zakázky (přečti ji přes get_job_details) zapiš s from_quote true, jen materiál, ne práci, a řekni, co jsi vynechala. '
+        .'Věci z nabídky zakázky (najdi ji přes list_records nad druhem quotes s filtrem job_id a přečti přes get_record) zapiš s from_quote true, jen materiál, ne práci, a řekni, co jsi vynechala. '
         .'Změna stavu: entry_id záznamu z list_records nebo search_records nad druhem notebook nebo z výsledku tohoto nástroje a state: done když věc má nebo je hotová, '
         .'open když ji chce zpátky, cancelled když ji nechce nebo je zapsaná omylem; ostatní pole null. '
         .'Připomínka je záznam s časem: remind_at je okamžik v ISO 8601 s posunem pásma firmy (například 2026-12-18T07:00:00+01:00), vždy v budoucnu; relativní čas („za hodinu“) spočítej od teď, den z kalendáře si ověř přes calculate_date. '

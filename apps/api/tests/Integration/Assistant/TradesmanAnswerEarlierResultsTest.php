@@ -171,9 +171,26 @@ function earlierAnswers(Appointments $scene): array
 }
 
 it('cenu z ceníku přečteného o tah dřív Bára řekne bez nového čtení: kontrola má výpis mezi dřívějšími výsledky a odpověď odejde', function () {
+    $sql = ['tool' => 0, 'answer' => 0];
+    $phase = 'tool';
+    DB::listen(static function () use (&$sql, &$phase): void {
+        $boundary = $phase === 'tool'
+            ? [\App\Domain\Assistant\Internal\ToolCalls::class, 'run']
+            : [\App\Domain\Assistant\Modes\Tradesman\Answer\AnswerCheck::class, 'sent'];
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+            if ([$frame['class'] ?? null, $frame['function']] === $boundary) {
+                $sql[$phase]++;
+
+                break;
+            }
+        }
+    });
     earlierPriceListRead($this);
+    $phase = 'answer';
 
     $model = TradesmanTurns::ask($this->scene, 'A kolik to dělá na metr?', [Reply::withText('Vinyl máš za 350 Kč na metr.'), ReplyTurns::checkPasses()]);
+    fwrite(STDERR, "\nSQL ".json_encode($sql, JSON_THROW_ON_ERROR)."\n");
+    expect(min($sql))->toBeGreaterThan(0);
     [$subject] = earlierSubjects($model);
 
     expect($model->remaining())->toBe(0)

@@ -45,7 +45,7 @@ it('čistý soubor vlastní firmy: uložené bajty a jeho typ', function () {
     $response = ($this->get)($file);
 
     $response->assertOk()->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff')
-        ->assertHeader('Content-Length', (string) strlen($this->bytes));
+        ->assertHeader('Content-Disposition', 'inline; filename=fotka.png')->assertHeader('Content-Length', (string) strlen($this->bytes));
     expect($response->streamedContent())->toBe($this->bytes);
 });
 

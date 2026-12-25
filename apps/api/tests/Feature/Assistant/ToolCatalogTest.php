@@ -107,6 +107,7 @@ it('rada a paralelní volání registrovaných režimů: zákazník rada po 5 a 
  * Koncept nabídky z věty řemeslníka založí a upraví `draft_quote` (#1529) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Kartu k odeslání nabídky založí `send_quote` (#1531) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Kartu „Poslat znovu?“ k vystavenému dokladu založí `resend_document` (#1512) jen v režimu řemeslník; zákazník se ptá přes `ask_tradesman`.
+ * Nezaplacenou fakturu zákazníkovi připomene šablonou `remind_invoice` (#53) jen v režimu řemeslník; o odeslání, nebo jeho ano rozhoduje dohoda.
  * Podklady pošle účetní `send_accountant_pack` (#1626) jen v režimu řemeslník; o kartě, nebo odeslání rozhoduje dohoda.
  * Kartu ke stažení odeslané nabídky založí `withdraw_quote` (#1541) jen v režimu řemeslník; zákazník ani Hlídač ne.
  * Pracovní dobu z věty řemeslníka navrhne `propose_working_hours` (#1644), jen v režimu řemeslník.
@@ -216,6 +217,7 @@ const MODE_TOOLS = [
         'record_payment',
         'record_person',
         'remember',
+        'remind_invoice',
         'reschedule_appointment',
         'resend_document',
         'retire_price_list_item',

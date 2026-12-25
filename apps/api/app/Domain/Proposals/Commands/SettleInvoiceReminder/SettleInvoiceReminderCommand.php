@@ -11,16 +11,14 @@ use App\Domain\Documents\Actions\SettleInvoiceReminder;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\Template\TemplateReply;
-use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Proposals\Commands\DeferredCommand;
-use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\WaitingInvoiceReminder;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
-use App\Support\Tenancy\CompanyContext;
 
 /**
  * Odpověď na kartě o platbě vyřídí připomínku, která na ni čekala (#1522): {@see SettleInvoiceReminder} za řemeslníka,
@@ -94,14 +92,10 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
      */
     private function card(ApprovedCommand $command, string $documentId): void
     {
-        $drafts = app(InvoiceReminderDrafts::class);
-        $waiting = CompanyContext::run($command->companyId, fn (): bool => RoomSubject::openIn($command->subject->id)->where('type', ApprovalType::NAME)
-            ->where('payload->command->type', CustomerReplyCommand::NAME)->where('payload->command->input->reply->ids->invoice', strtolower($documentId))
-            ->get()->contains(fn (Proposal $card): bool => $drafts->current($card)));
-        if ($waiting) {
+        if (app(WaitingInvoiceReminder::class)->card($command->companyId, $command->subject->id, $documentId) !== null) {
             return;
         }
-        $draft = $drafts->draft($command->companyId, $command->subject->id, $documentId);
+        $draft = app(InvoiceReminderDrafts::class)->draft($command->companyId, $command->subject->id, $documentId);
         // Návrhy se berou až tady: jejich typy potřebují registr příkazů, ve kterém je i tenhle.
         $raised = app(Proposals::class)->raise(Actor::assistantFor($command->companyId, $command->approvedBy), new RaiseProposal(
             ApprovalType::NAME,

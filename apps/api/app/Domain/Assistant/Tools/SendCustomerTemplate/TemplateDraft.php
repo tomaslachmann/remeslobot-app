@@ -255,8 +255,8 @@ final readonly class TemplateDraft implements ApprovedTemplates
 
     /**
      * Ohnisko, nad kterým karta `$proposalId` vznikla: subjekt tahu, který ji založil (karta stojí nad místností, i když tah
-     * běžel nad zakázkou), u karty bez tahu, kterou založil kód (#1522), subjekt karty sám. `null`, když karta, tah nebo
-     * subjekt zmizel.
+     * běžel nad zakázkou). Karta bez tahu, kterou založil kód (#1522), a karta z rozhovoru s řemeslníkem, jehož subjekt
+     * složku nemá (#53), stojí na subjektu karty. `null`, když karta, tah nebo subjekt zmizel.
      *
      * @return Focus|null
      */
@@ -264,6 +264,10 @@ final readonly class TemplateDraft implements ApprovedTemplates
     {
         $card = Proposal::query()->find($proposalId, ['id', 'turn_id', 'subject_type', 'subject_id']);
         $origin = $card?->turn_id === null ? $card : TurnRecord::query()->find($card->turn_id);
+
+        if ($origin instanceof TurnRecord && app(DossierSubjects::class)->find($origin->subject_type) === null) {
+            $origin = $card;
+        }
 
         return $origin === null ? null : $this->focus($companyId, $origin->subject_type, $origin->subject_id);
     }

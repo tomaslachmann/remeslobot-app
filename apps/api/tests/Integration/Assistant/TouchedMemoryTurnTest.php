@@ -280,7 +280,7 @@ it('víc volání v jedné odpovědi: na téhož člověka přijde řeč jednou 
         new Reply([$read($person, 'call_a'), $read($person, 'call_b'), $read("jobs/{$dvorak->jobId}", 'call_c')], StopReason::ToolCall),
         Reply::withText('Tady to je.'),
     ]);
-    $results = array_map(fn (ToolResult $result) => explode("\n\nV tomto tahu", $result->content)[0], array_last($model->prompts()[1]->messages)->content);
+    $results = array_map(fn (ToolResult $result) => explode("\n\nV tomto tahu", $result->text())[0], array_last($model->prompts()[1]->messages)->content);
 
     expect($results)->toHaveCount(3)
         ->and(array_column(touchedMemoryBlock($results[0])['lines'] ?? [], 'text'))->toBe(['Klíče jsou pod rohožkou.', 'U Dvořáků zvonit dvakrát.'])
@@ -370,7 +370,7 @@ it('obnovený tah nevybírá znovu: zopakuje, co se vybavilo napoprvé, bez toho
     Memories::remember($scene->company, 'Dvořák platí hotově.', 'person', $dvorak->customerId);
     $resumed = FakeModel::swap([Reply::withText('Tady to je.')]);
     TradesmanTurns::run($scene);
-    $after = array_last($resumed->prompts()[0]->messages)->content[0]->content;
+    $after = array_last($resumed->prompts()[0]->messages)->content[0]->text();
     $recalled = DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('kind', 'tool_result')->pluck('recalled')->all();
 
     expect(array_column(touchedMemoryBlock($before['text'])['lines'] ?? [], 'text'))->toBe(['Kód od branky je 4521.', 'U Dvořáků zvonit dvakrát.'])
@@ -402,7 +402,7 @@ it('obnovený tah k výsledku, u kterého se nic nevybavilo, nepřiloží nic an
     Memories::remember($scene->company, 'Dvořák platí hotově.', 'person', $dvorak->customerId);
     $resumed = FakeModel::swap([Reply::withText('Tady to je.')]);
     TradesmanTurns::run($scene);
-    $results = array_map(fn (ToolResult $result) => $result->content, array_last($resumed->prompts()[0]->messages)->content);
+    $results = array_map(fn (ToolResult $result) => $result->text(), array_last($resumed->prompts()[0]->messages)->content);
     $recalled = DB::connection(Connections::OWNER)->table('assistant_turn_steps')->where('kind', 'tool_result')->orderBy('seq')->pluck('recalled')->all();
 
     expect($results)->toHaveCount(2)
@@ -498,10 +498,16 @@ it('vzpomínka s částkou a věta jádra u výsledku s penězi: model i kontrol
     $check = array_last($prompts);
     $prompt = $prompts[count($prompts) - 2];
     $old = touchedMemoryOldRecord($prompt, $text);
+    $result = array_last($prompt->messages)->content[0];
     $turn = CompanyContext::run($scene->company->id, fn () => TurnRecord::query()->where('mode', AssistantMode::Tradesman)->sole()->turn());
     $message = ReplyTurns::firstMessage($check);
 
-    // Záznam s penězi kód pozná i s přilepenou vzpomínkou: kontrola běžela.
+    // Výsledek nástroje je čistý a původ každé poznámky je u ní, i po uložení a načtení.
+    expect($result->content)->toBe(TOUCHED_MEMORY_MONEY_RESULT)
+        ->and($result->notes)->toBe([['origin' => ToolResult::RECALLED, 'text' => TOUCHED_MEMORY_HEADING."\n".$line], ['origin' => ToolResult::CORE, 'text' => UnfinishedReply::CUT_NOTICE]])
+        ->and(Codec::promptFromCanonical(Codec::toCanonical($prompt)))->toEqual($prompt);
+
+    // Záznam s penězi kód pozná i se vzpomínkou u výsledku: kontrola běžela.
     expect($model->remaining())->toBe(0)
         ->and($check->purpose)->toBe(ConversationAnswerCheck::NAME)
         ->and(json_decode(substr($message, (int) strpos($message, "\n") + 1), true, 16, JSON_THROW_ON_ERROR)['results'])->toBe($evidence)

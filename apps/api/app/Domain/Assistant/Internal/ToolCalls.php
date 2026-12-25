@@ -246,7 +246,8 @@ final readonly class ToolCalls
 
     private function result(AssistantTurn $turn, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome, ?string $memory): ToolResult
     {
-        $result = new ToolResult($call->id, $memory === null ? $outcome->text : "{$outcome->text}\n\n{$memory}", $outcome->isError);
+        $result = new ToolResult($call->id, $outcome->text, $outcome->isError);
+        $result = $memory === null ? $result : $result->withNote(ToolResult::RECALLED, $memory);
         // Pozorování výsledku v procesu, bez dalšího zápisu nebo volání modelu.
         Event::dispatch(ToolResult::class, [$result, $turn->id, $replySeq, $index]);
 

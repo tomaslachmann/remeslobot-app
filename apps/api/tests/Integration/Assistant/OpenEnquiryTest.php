@@ -103,8 +103,9 @@ it('nová práce: poptávka zákazníka místnosti ze zdroje zprávy a na konci 
             'tool_call_id' => null,
         ]])
         // Tah poptávku založil a zápis ještě nemá: výsledek připomene zápis (#1197).
-        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id'])
-            ."\n\n".sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME))))
+        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_enquiry', OpenEnquiryTool::created($job['id']), notes: [
+            ['origin' => ToolResult::CORE, 'text' => sprintf(TurnContext::NOTES_BEHIND, UpdateEnquiryBriefTool::NAME)],
+        ])))
         // Tah skončil textem bez `reply_customer` a vynucená odpověď (#1070) neprošla, proto předání zůstává.
         ->and(Turns::handoffs($a))->toHaveCount(1);
 });

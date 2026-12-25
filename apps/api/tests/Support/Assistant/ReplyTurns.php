@@ -207,7 +207,7 @@ final class ReplyTurns
         foreach (array_reverse($prompt->messages) as $message) {
             foreach (array_reverse($message->content) as $block) {
                 if ($block instanceof ToolResult) {
-                    return $block->content;
+                    return $block->text();
                 }
             }
         }
@@ -240,7 +240,7 @@ final class ReplyTurns
         foreach ($prompts[array_key_last($prompts)]->messages as $message) {
             foreach ($message->content as $block) {
                 if ($block instanceof ToolResult) {
-                    $results[] = [self::withoutCardId($block->content), $block->isError];
+                    $results[] = [self::withoutCardId($block->text()), $block->isError];
                 }
             }
         }

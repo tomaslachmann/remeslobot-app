@@ -60,7 +60,7 @@ final readonly class PromptText
             if ($block instanceof Text) {
                 $texts[] = $block->text;
             } elseif ($block instanceof ToolResult) {
-                $texts[] = $block->content;
+                $texts[] = $block->text();
             } elseif ($block instanceof ToolCall) {
                 array_push($texts, $block->id, $block->inputJson);
             } elseif (! $block instanceof Image) {

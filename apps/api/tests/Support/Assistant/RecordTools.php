@@ -104,9 +104,10 @@ final class RecordTools
     {
         return array_map(function (Prompt $prompt): array {
             $result = array_last($prompt->messages)->content[0];
-            $cut = strpos($result->content, "\n\nV tomto tahu");
+            $text = $result->text();
+            $cut = strpos($text, "\n\nV tomto tahu");
 
-            return ['text' => ReplyTurns::withoutCardId($cut === false ? $result->content : substr($result->content, 0, $cut)), 'error' => $result->isError];
+            return ['text' => ReplyTurns::withoutCardId($cut === false ? $text : substr($text, 0, $cut)), 'error' => $result->isError];
         }, array_slice(array_values(array_filter($model->prompts(), fn (Prompt $prompt): bool => ! in_array($prompt->purpose, [InitiatedMessageCheck::NAME, ConversationAnswerCheck::NAME], true))), 1));
     }
 

@@ -119,12 +119,12 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, ExplainsLostSupp
 
     public function retryAdvice(array $claim, ScriptContent $script): string
     {
-        return $this->updating($claim, $script) ? self::UPDATING : self::UNKNOWN;
+        return self::updating($this->shownTo($claim, $script)) ? self::UPDATING : self::UNKNOWN;
     }
 
     public function lostSupport(array $claim, ScriptContent $script): ?string
     {
-        return $this->updating($claim, $script) ? self::OUTDATED : null;
+        return self::updating($this->shownTo($claim, $script)) ? self::OUTDATED : null;
     }
 
     public function riskType(): string
@@ -156,15 +156,9 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, ExplainsLostSupp
         return $this->jobs->ofPerson($script->personId, $quote->job_id) === null ? null : $quote;
     }
 
-    /**
-     * Čeká nad nabídkou zákazníka místnosti novější, ještě neodeslaná verze? Cizí nabídka ne, o té se nic neprozradí.
-     *
-     * @param  array<string, mixed>  $claim
-     */
-    private function updating(array $claim, ScriptContent $script): bool
+    /** Čeká nad nabídkou `$quote` z {@see shownTo()} novější, ještě neodeslaná verze? Cizí nabídka (`null`) ne, o té se nic neprozradí. */
+    private static function updating(?Quote $quote): bool
     {
-        $quote = $this->shownTo($claim, $script);
-
         return $quote !== null && SentQuotes::withNewerVersion([$quote->id]) !== [];
     }
 
@@ -177,8 +171,8 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, ExplainsLostSupp
      */
     private function standing(array $claim, ScriptContent $script): ?array
     {
-        $quote = $this->updating($claim, $script) ? null : $this->shownTo($claim, $script);
-        $revision = $quote === null ? null : self::standingRevision($quote);
+        $quote = $this->shownTo($claim, $script);
+        $revision = $quote === null || self::updating($quote) ? null : self::standingRevision($quote);
         $total = $revision === null ? null : $revision->spokenPayable();
 
         return $quote === null || $revision === null || $total === null ? null : [$quote, $revision, $total];

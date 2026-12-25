@@ -5,6 +5,7 @@ use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Domain\Jobs\Actions\OverrideJobStatus;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Jobs\CloseReason;
@@ -38,6 +39,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\CleanDatabase;
@@ -70,7 +72,10 @@ use Tests\Support\Quotes;
  * | podpis v noci | verze odeslaná hned, zpráva počká na ráno; věta řekne kdy |
  * | podpis v noci posledního dne platnosti | zpráva platí do konce dne, ráno se stáhne (`past_valid_until`), věta řekne, že odkaz neodešel |
  * | podpis v noci, pak řemeslník nabídku stáhne (#1541) | zpráva čekající na ráno se stáhne (`quote_withdrawn`), ráno zákazníkovi nic neodejde |
- * | podpis v noci, pak řemeslník nabídku upraví a novou verzi nepošle | ráno se zpráva stáhne (`quote_not_awaiting`) a Bára řemeslníkovi u zakázky řekne, že novou je potřeba poslat |
+ * | podpis v noci, pak řemeslník nabídku upraví a novou verzi nepošle | ráno se zpráva stáhne (`quote_not_awaiting`) a Bára řemeslníkovi u zakázky řekne, že zpráva odejde až s novou verzí |
+ * | totéž při opakování zprávy, o které se neví, jestli došla | nic neodejde a Bára řekne, že původní neodešla znovu |
+ * | podpis v noci, zákazník do rána nabídku přijme | zpráva neodejde a nic se neříká |
+ * | karta k odeslání úpravy odmítnutá | „kterou už zákazník dostal“ jen když zpráva odešla; stažená nebo čekající řekne svůj stav |
  * | podpis v noci, úprava, kterou řemeslník do rána zahodil | zpráva ráno odejde |
  * | podpis v noci, pak řemeslník pošle novou verzi | ráno odejde jen zpráva s novou cenou, o staré se nic neříká |
  * | podpis v noci, pak je zakázka ztracená (#1534) | nabídka odmítnutá, zpráva čekající na ráno se stáhne (`quote_job_lost`) |
@@ -306,9 +311,59 @@ it('podpis v noci a pak neodeslaná úprava: ráno stará cena neodejde a Bára 
     Outbound::dispatch('2026-11-24 08:00');
 
     expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(QuoteStillAwaitingRecheck::NAME)
-        ->and(($this->notices)())->toBe([['job', Quotes::load($this->company, $this->quote)->job_id, OutdatedQuoteNotices::TEXT]])
+        ->and(($this->notices)())->toBe($told = [['job', Quotes::load($this->company, $this->quote)->job_id, sprintf(OutdatedQuoteNotices::TEXT, '')]])
         ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
+
+    // Konzument tutéž událost zpracuje znovu, jako po pádu před posunem.
+    CompanyContext::run($this->company->id, function () use ($queued) {
+        $id = DB::table('domain_events')->where('type', 'room.message_status_changed')->where('aggregate_id', $queued->id)->orderByDesc('seq')->value('id');
+        app(OutdatedQuoteNotices::class)->handle(app(EventLog::class)->findById((string) $id) ?? throw new LogicException('Stažení v logu není.'));
+    });
+    expect(($this->notices)())->toBe($told);
 });
+
+it('opakování zprávy, o které se neví, jestli došla: stará cena neodejde a Bára netvrdí, že nedošla ani poprvé', function () {
+    $queued = ($this->editedOvernight)();
+    CompanyActions::run($this->company, new RunStatement('update room_messages set attempt = 2, retries_unknown = true where id = ?', [$queued->id]));
+
+    Outbound::dispatch('2026-11-24 08:00');
+
+    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(QuoteStillAwaitingRecheck::NAME)
+        ->and(array_column(($this->notices)(), 2))->toBe([sprintf(OutdatedQuoteNotices::TEXT, OutdatedQuoteNotices::AGAIN)]);
+});
+
+it('podpis v noci a do rána přijatá nabídka: zpráva neodejde a řemeslníkovi se nic neříká', function () {
+    Outbound::at('2026-11-23 22:30');
+    ($this->approve)(($this->card)());
+    [$queued] = InvoiceMessages::sent($this->company);
+    Quotes::setState($this->company, $this->quote, Quote::ACCEPTED);
+
+    Outbound::dispatch('2026-11-24 08:00');
+
+    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(QuoteStillAwaitingRecheck::NAME)
+        ->and(($this->notices)())->toBe([]);
+});
+
+it('odmítnutá karta s úpravou: Bára řekne, že zákazník původní nabídku dostal, jen když mu zpráva odešla', function (Closure $before, string $ending) {
+    $before($this);
+    $card = ($this->card)();
+
+    Proposals::answer($this->company, Proposals::tradesman($this->company), $card, ['decision' => 'decline']);
+    app(EventConsumers::class)->run();
+
+    expect(($this->spoken)($card))->toBe("Nechci to. Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka {$this->said} s platností do 5. prosince{$ending}");
+})->with([
+    'zpráva odešla' => [function (object $test) {
+        ($test->approve)(($test->card)());
+        Outbound::dispatch('2026-11-23 10:05');
+        expect(Quotes::run($test->company, new EditQuote($test->quote, 2, Quotes::content('Pokládka dlažby')))->ok())->toBeTrue();
+    }, ', kterou už zákazník dostal.'],
+    'ranní zpráva se stáhla' => [function (object $test) {
+        ($test->editedOvernight)();
+        Outbound::dispatch('2026-11-24 08:00');
+    }, '. Odkaz na ni zákazníkovi neodešel: zpráva byla před odesláním stažena.'],
+    'zpráva ještě čeká na ráno' => [fn (object $test) => ($test->editedOvernight)(), '. Odkaz na ni odejde zákazníkovi SMS v úterý 24. listopadu v 8:00.'],
+]);
 
 it('podpis v noci a úprava, kterou řemeslník do rána zahodil: zpráva ráno odejde a nic se neoznamuje', function () {
     $queued = ($this->editedOvernight)();

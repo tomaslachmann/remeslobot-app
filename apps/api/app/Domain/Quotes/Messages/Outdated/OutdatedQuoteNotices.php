@@ -24,7 +24,11 @@ use App\Domain\Rooms\RoomMessage;
  */
 final readonly class OutdatedQuoteNotices implements Consumer
 {
-    public const string TEXT = 'Nabídka se po schválení změnila, tak zákazníkovi stará neodešla. Novou je potřeba poslat znovu.';
+    /** Platí i potom, co řemeslník úpravu zahodí: odeslanou verzi podruhé poslat nejde. `%s` je {@see AGAIN}, nebo nic. */
+    public const string TEXT = 'Nabídka se po schválení změnila, tak zákazníkovi původní %sneodešla. Zpráva s nabídkou mu odejde, až pošleš novou verzi.';
+
+    /** Opakovaný pokus zprávy, o které se neví, jestli došla (`retries_unknown`): první pokus zákazník možná dostal. */
+    public const string AGAIN = 'znovu ';
 
     public function __construct(private TradesmanNotices $notices, private ConsumerActions $actions) {}
 
@@ -50,7 +54,7 @@ final readonly class OutdatedQuoteNotices implements Consumer
             return;
         }
         $key = "quote:{$revisionId}:outdated_notice";
-        $notice = $this->notices->forJobOrRoom(Quote::query()->findOrFail($quoteId)->job_id, null, self::TEXT, $key);
+        $notice = $this->notices->forJobOrRoom(Quote::query()->findOrFail($quoteId)->job_id, null, sprintf(self::TEXT, $message?->retries_unknown === true ? self::AGAIN : ''), $key);
         if ($notice !== null) {
             $this->actions->run(Actor::system($event->companyId), $notice, $key);
         }

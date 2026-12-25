@@ -48,6 +48,7 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | odmítne ťuknutím, větou, nebo po dni potvrdí nabídnuté zrušení | úprava je pryč, platí odeslaná verze, zákazník ji přijme; Bára dostane, co se zahodilo a co zůstává |
+ * | nabídka odešla bez zprávy zákazníkovi (přímo, tak jako tady) | Bára netvrdí, že ji zákazník dostal; se zprávou `QuoteMessageTest` |
  * | druhé odmítnutí, exekutor zpracuje odpověď znovu | nic dalšího se nestane |
  * | nabídka ještě nikdy neodešla | koncept zůstane, věta je jen „Nechci to.“ |
  * | zákazník nabídku odmítl, řemeslník ji stáhl, nebo jí prošla platnost | úprava zůstane, nic neblokuje; věta je jen „Nechci to.“ |
@@ -57,7 +58,7 @@ use Tests\Support\Rules;
 
 uses(CleanDatabase::class);
 
-const DECLINED_SEND_KEPT = 'Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, +420 777 123 456) s platností do 5. prosince, kterou už zákazník dostal.';
+const DECLINED_SEND_KEPT = 'Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, +420 777 123 456) s platností do 5. prosince.';
 
 beforeEach(function () {
     Proposals::registerTestModules();

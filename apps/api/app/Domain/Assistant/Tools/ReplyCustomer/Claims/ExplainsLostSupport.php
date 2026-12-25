@@ -9,6 +9,8 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
  * Druh tvrzení, který u napsané zprávy umí říct, proč jeho údaj mezitím ztratil oporu: starší karta při schválení
  * ({@see ReplyClaims::refusal()}) i nedoručená zpráva posílaná znovu ({@see ReplyClaims::lostSupport()}). Jádro se podle
  * druhu nevětví, důvod zná jen modul druhu.
+ *
+ * Rozhraní zároveň rozhoduje: nedoručená zpráva s tvrzením takového druhu se bez opory znovu nepošle. Ostatní druhy ji nedrží.
  */
 interface ExplainsLostSupport extends ClaimKind
 {

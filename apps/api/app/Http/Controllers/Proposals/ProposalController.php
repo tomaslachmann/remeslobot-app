@@ -55,9 +55,8 @@ final class ProposalController extends Controller
             RequireIdempotencyKey::key($request),
             $request->deviceSignature(),
         );
-        $alreadyDecided = $result->rejectionCode('') === 'already_decided';
         $successor = $result->data['successor_id'] ?? null;
-        if ($alreadyDecided && is_string($successor)) {
+        if ($result->rejectionCode('') === 'already_decided' && is_string($successor)) {
             return response()->json([
                 'code' => 'already_decided',
                 'message' => (string) $result->reason,
@@ -65,15 +64,6 @@ final class ProposalController extends Controller
                  * @format uuid
                  */
                 'successor_id' => $successor,
-            ], 422);
-        }
-        $option = $alreadyDecided ? $proposals->decidedOption(strtolower($proposal), UserContext::active()) : null;
-        if (is_string($option)) {
-            return response()->json([
-                'code' => 'already_decided',
-                'message' => (string) $result->reason,
-                /** @var string */
-                'decided_option' => $option,
             ], 422);
         }
         if (! $result->ok()) {

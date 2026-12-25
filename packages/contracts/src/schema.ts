@@ -7703,11 +7703,6 @@ export interface operations {
                         message: string;
                         /** Format: uuid */
                         successor_id: string;
-                    } | {
-                        /** @constant */
-                        code: "already_decided";
-                        message: string;
-                        decided_option: string;
                     } | components["schemas"]["ValidationError"] | components["schemas"]["Rejection"];
                 };
             };

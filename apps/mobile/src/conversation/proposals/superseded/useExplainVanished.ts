@@ -5,17 +5,6 @@ import { faceOf } from '@/conversation/proposals/conversationProposals';
 import type { ReaderGender } from '@/session/useReaderGender';
 import type { DayTraces, DecidedProposal } from './useSupersededToday';
 
-export function choiceLabel(proposal: OpenProposal, said: Record<string, unknown>, reader: ReaderGender): string | undefined {
-  const face = faceOf(proposal, reader);
-  const choices = [...(face?.approval ? [face.approval] : []), ...(face?.replies ?? [])];
-
-  return choices.find(({ answer }) => {
-    const sent = Object.entries(answer ?? {});
-
-    return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => said[key] === value);
-  })?.label;
-}
-
 /**
  * Stopa karty, kterou vyřídil řemeslník sám a která zmizela z výpisu (#1811): stejná věta jako po ťuknutí, „Tvoje odpověď:
  * <popisek volby>“, když kartu vyřídil větou nebo dohodou. Volba je ta, jejíž odpověď server uložil (výběr dělá
@@ -25,8 +14,14 @@ export function choiceLabel(proposal: OpenProposal, said: Record<string, unknown
 function decidedOutcome(proposal: OpenProposal, decision: DecidedProposal | undefined, reader: ReaderGender): string | null {
   if (decision === undefined) return null;
   if (decision.answered_via === 'agreement') return proposalTexts.byAgreement;
+  const face = faceOf(proposal, reader);
+  const choices = [...(face?.approval ? [face.approval] : []), ...(face?.replies ?? [])];
   const said = decision.answer as Record<string, unknown>;
-  const chosen = choiceLabel(proposal, said, reader);
+  const chosen = choices.find(({ answer }) => {
+    const sent = Object.entries(answer ?? {});
+
+    return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => said[key] === value);
+  })?.label;
   const words = [said['option'], said['text']].find((value) => typeof value === 'string');
   const label = chosen ?? (typeof words === 'string' ? words : undefined);
 

@@ -170,24 +170,6 @@ it('opakování se stejným klíčem po výpadku nerozhodne podruhé a vrátí s
         ->and(Proposals::load(Companies::find($this->company), $question)->version)->toBe(2);
 });
 
-it('nový klíč po ztracené odpovědi vrátí původní volbu otázky a vlastní slova neprozradí', function (array $first, string $next) {
-    $question = Proposals::question(Companies::find($this->company), $this->room);
-    proposalAnswer($this, $question, $first, (string) Str::uuid7())->assertOk();
-
-    $late = proposalAnswer($this, $question, ['option' => $next], (string) Str::uuid7())->assertUnprocessable();
-    $late->assertExactJson([
-        'code' => 'already_decided',
-        'message' => 'Už vyřízeno.',
-        ...(isset($first['option']) ? ['decided_option' => $first['option']] : []),
-    ]);
-    ApiContract::matches($late, 'POST', ANSWER_PATH);
-    expect(Proposals::load(Companies::find($this->company), $question)->answer)->toBe($first);
-})->with([
-    'první možnost' => [['option' => 'zítra'], 'v pátek'],
-    'druhá možnost' => [['option' => 'v pátek'], 'zítra'],
-    'vlastní slova' => [['text' => 'Zavolám mu sám.'], 'zítra'],
-]);
-
 it('druhý telefon s vlastním klíčem dostane „už vyřízeno“, ne chybu', function () {
     ['token' => $colleagueToken, 'user' => $colleague] = CompanyDetailsApi::owner($this);
     Companies::addMember(Companies::find($this->company), $colleague, 'member');

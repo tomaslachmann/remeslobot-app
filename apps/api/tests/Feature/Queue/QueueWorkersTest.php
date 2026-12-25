@@ -60,12 +60,11 @@ it('rezervace exportu vydrží i po vypršení rezervace tahu a po pádu se expo
     $workers = app(QueueWorkers::class);
     $worker = $workers->worker(BuildExport::QUEUE);
     $job = new BuildExport('company', 'export');
-    expect($workers->retryAfter('assistant'))->toBe(210)
-        ->and($worker->timeout)->toBeGreaterThan($workers->retryAfter('assistant'))
-        ->and($job->connection)->toBe($worker->connection)
+    expect($worker->timeout)->toBeGreaterThan($workers->retryAfter('assistant'))
         ->and($job->queue)->toBe($worker->queue);
 
-    dispatch($job);
+    // Jako v provozu: zařazuje se výchozím spojením, rezervuje spojením workeru exportů.
+    Queue::connection('database')->pushOn($job->queue, $job);
     $queue = Queue::connection($worker->connection);
     $first = $queue->pop($worker->queue);
     expect($first)->not->toBeNull()

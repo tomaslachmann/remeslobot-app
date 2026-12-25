@@ -45,8 +45,8 @@ final class BuildExport implements ShouldQueue
 
     public function __construct(public string $companyId, public string $exportId)
     {
-        // Timeout určuje worker exportů. Vlastní timeout jobu by ho přebil i při opakování.
-        $this->onConnection('database_exports')->onQueue(self::QUEUE);
+        // Timeout i `retry_after` určuje spojení workeru fronty; vlastní timeout jobu by timeout přebil i při opakování.
+        $this->onQueue(self::QUEUE);
     }
 
     public function handle(ExportKinds $kinds, ArchiveStore $store, Actions $actions, AnnounceExport $announce): void

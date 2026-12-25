@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Assistant\Tools\Outcome\ReplyDestination;
 use App\Domain\Assistant\Tools\Outcome\ToolCards;
 use App\Domain\Assistant\Tools\Outcome\ToolHandover;
 use App\Domain\Assistant\Tools\Outcome\ToolNotice;
@@ -8,6 +9,7 @@ use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Rooms\InitiatedBy;
 
 /*
  * Kopie výsledku nástroje (#227 část 2b, mutace #1286): pojmenované kopírovací metody změní jen svoje pole, zbytek
@@ -82,6 +84,24 @@ it('notified() nastaví ID návrhu oznámení a odložené oznámení odebere; o
     expect($notified->proposalId)->toBe('019a0000-0000-7000-8000-000000000006')
         ->and($notified->pendingNotice)->toBeNull()
         ->and(outcomeCopyFields($notified, 'proposalId', 'pendingNotice'))->toEqual(outcomeCopyFields($source, 'proposalId', 'pendingNotice'));
+});
+
+it('proveď a oznam spotřebuje oznámení, nechá čekající otázku a nepřenese karty ani cíl zprávy', function () {
+    $destination = new ReplyDestination('019a0000-0000-7000-8000-00000000000c', InitiatedBy::Tradesman, 'Neodešlo: %s');
+    $source = (new ToolOutcome(
+        'Hotovo.',
+        notice: new ToolNotice('Napsala jsem zákazníkovi.', afterHandOver: true),
+        handover: new ToolHandover(conversationNote: 'Věta.', destination: $destination),
+        cards: new ToolCards('clash', 'waiting', ['presented']),
+    ))->inputOnly();
+    $notified = $source->withNotification('019a0000-0000-7000-8000-000000000006', null);
+
+    expect($notified->proposalId)->toBe('019a0000-0000-7000-8000-000000000006')
+        ->and($notified->notice)->toBeNull()
+        ->and($notified->cards)->toEqual(new ToolCards(pendingQuestion: 'clash'))
+        ->and($notified->handover)->toEqual(new ToolHandover(conversationNote: 'Věta.'))
+        ->and($notified->memory)->toBe($source->memory)
+        ->and($source->handover->destination)->toBe($destination);
 });
 
 it('watching() vezme z výsledku adresy záznamů pod klíčem address, nic jiného (#1717)', function () {

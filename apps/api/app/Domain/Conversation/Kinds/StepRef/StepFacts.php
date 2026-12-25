@@ -60,7 +60,7 @@ final readonly class StepFacts
             $message = is_string($messageId) ? $messages[$messageId] ?? null : null;
             $facts[$step->id] = self::present([
                 'kind' => $step->kind->value,
-                ...array_diff_key($result, self::HIDDEN),
+                ...self::spoken(array_diff_key($result, self::HIDDEN)),
                 'message' => $message === null ? null : self::message($message, $rooms[$message->room_id]['customer'] ?? null),
             ]);
         }
@@ -69,25 +69,23 @@ final readonly class StepFacts
     }
 
     /**
-     * Krok `$fact` ({@see ofSteps()}) s částkou k vyslovení ({@see SpokenAmount}) místo haléřů. Peníze nese jen krok
-     * nákladu (`total` v haléřích s `currency`, `CostStep`); výsledek nástroje mu říká stejně. Holé haléře model
-     * čte jako koruny (#2059). Pro výčet kroků tahu ve výtce vrácené odpovědi (#1717).
+     * Výsledek kroku `$result` s částkou k vyslovení ({@see SpokenAmount}) místo haléřů: holé haléře model čte jako
+     * koruny (#2059). Peníze nese jen krok nákladu (`total` v haléřích s `currency`, `CostStep`); výsledek nástroje mu
+     * říká stejně.
      *
-     * TODO(#1717): historie kroky dál dostává v haléřích (od #1546); převést i ji je změna mimo tento PR.
-     *
-     * @param  array<string, mixed>  $fact
+     * @param  array<string, mixed>  $result
      * @return array<string, mixed>
      */
-    public static function spoken(array $fact): array
+    private static function spoken(array $result): array
     {
-        $total = $fact['total'] ?? null;
-        $currency = $fact['currency'] ?? null;
+        $total = $result['total'] ?? null;
+        $currency = $result['currency'] ?? null;
         if (! is_int($total)) {
-            return $fact;
+            return $result;
         }
-        unset($fact['currency']);
+        unset($result['currency']);
 
-        return [...$fact, 'total' => SpokenAmount::inCurrency($total, is_string($currency) ? $currency : null)];
+        return [...$result, 'total' => SpokenAmount::inCurrency($total, is_string($currency) ? $currency : null)];
     }
 
     /**

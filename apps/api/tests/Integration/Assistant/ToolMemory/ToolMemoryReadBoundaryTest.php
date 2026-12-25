@@ -44,6 +44,7 @@ use Tests\Support\Risk\GrantedAreas;
  * | čtení faktury a pak vlastní `record_payment` v témže tahu | čtení je dřívější stav, výsledek platby beze značky |
  * | `record_payment` zapíše platbu, tah spadne před krokem s výsledkem, jiná cesta zapíše další platbu, obnovený tah volání zopakuje | dřívější stav, není oporou částky |
  * | totéž bez cizí platby | dřívější stav (obnovené volání hranici nedostane), není oporou částky |
+ * | záznam s hranicí vyšší, než jakou databáze zná (obnova ze zálohy) | dřívější stav |
  */
 
 uses(CleanDatabase::class);
@@ -161,3 +162,11 @@ it('přehrání akce po pádu: obnovené volání dostane uložený výsledek a 
         ->and(boundarySupport($this))->toBe([])
         ->and(boundaryRemembered($this, RecordPaymentTool::NAME))->toStartWith(ToolMemoryBlock::STALE);
 })->with(['s cizí platbou mezi pádem a obnovou' => [true], 'bez cizí platby' => [false]]);
+
+it('hranice vyšší než transakce, které databáze zná (obnova ze zálohy), znamená dřívější stav', function () {
+    TradesmanTurns::ask($this->scene, 'Podívej se na to.', [Reply::withToolCall(GetRecordTool::NAME, ['address' => InvoicesRecordKind::NAME.'/'.$this->invoice], id: 'call_read'), Reply::withText('Hotovo.')]);
+    $about = json_encode(['boundary' => '9000000000000000000', 'ids' => [$this->invoice], 'actions' => []], JSON_THROW_ON_ERROR);
+    CompanyContext::run($this->company->id, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->update(['about' => $about]), Connections::LOG);
+
+    expect(boundaryRemembered($this, GetRecordTool::NAME))->toStartWith(ToolMemoryBlock::STALE);
+});

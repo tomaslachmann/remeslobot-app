@@ -132,7 +132,7 @@ final readonly class SnapshotVersions
         $watched = [];
         foreach ($records as $record) {
             $snapshot = self::stored($record);
-            foreach ($snapshot['ids'] ?? [] as $id) {
+            foreach ($snapshot === null ? [] : $snapshot['ids'] as $id) {
                 $watched[] = ['rid' => $record->id, 'boundary' => $snapshot['boundary'], 'actions' => $snapshot['actions'], 'id' => $id];
             }
         }

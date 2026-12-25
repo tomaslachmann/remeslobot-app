@@ -17,9 +17,10 @@ $workers = [
     'watcher' => ['timeout' => 120, 'tries' => 3, 'backoff' => [10, 60, 300]],
     // Ostatní: push, odchozí zprávy, úklid.
     'default' => ['timeout' => 60, 'tries' => 3, 'backoff' => [10, 60, 300]],
-    // Exporty a balíky pro účetní (#1622): skládání archivu trvá a nesmí zdržet zprávy zákazníkům ani push.
-    'exports' => ['timeout' => 180, 'tries' => 3, 'backoff' => [30, 120]],
 ];
+
+// Skládání velkého archivu má vlastní limit. Pád tahu parťáka tak dál čeká jen na původní retry_after.
+$exports = ['connection' => 'database_exports', 'timeout' => 900, 'tries' => 3, 'backoff' => [30, 120]];
 
 /*
  * Rezerva mezi nejdelším timeoutem a `retry_after`: worker zamrzlý job ukončí dřív, než ho
@@ -37,6 +38,7 @@ $database = [
     // Po pádu workeru se rozpracovaný job spustí znovu až po této době.
     'retry_after' => max(array_column($workers, 'timeout')) + $reserve,
     'after_commit' => false,
+    'connection' => env('DB_QUEUE_CONNECTION'),
 ];
 
 return [
@@ -74,12 +76,16 @@ return [
             'driver' => 'sync',
         ],
 
-        'database' => [
+        // Probouzení workerů (#357) počítá s výchozím spojením a tabulkou `queue_jobs`: `Wakeup`
+        // poslouchá na výchozím spojení a trigger `notify_insert` visí jen na `queue_jobs`.
+        // Jiné DB_QUEUE_CONNECTION nebo DB_QUEUE_TABLE probouzení tiše vypne a zbude polling.
+        'database' => $database,
+
+        // Stejná tabulka i databázová transakce jako StartExport, delší rezervace jen pro worker exportů.
+        'database_exports' => [
             ...$database,
-            // Probouzení workerů (#357) počítá s výchozím spojením a tabulkou `queue_jobs`: `Wakeup`
-            // poslouchá na výchozím spojení a trigger `notify_insert` visí jen na `queue_jobs`.
-            // Jiné DB_QUEUE_CONNECTION nebo DB_QUEUE_TABLE probouzení tiše vypne a zbude polling.
-            'connection' => env('DB_QUEUE_CONNECTION'),
+            'queue' => 'exports',
+            'retry_after' => $exports['timeout'] + $reserve,
         ],
 
         // Tatáž tabulka a workery, jen se zařazuje spojením logu: job přežije rollback volajícího
@@ -140,7 +146,7 @@ return [
     'workers' => [
         'connection' => 'database',
         'reserve' => $reserve,
-        'queues' => $workers,
+        'queues' => [...$workers, 'exports' => $exports],
     ],
 
     /*

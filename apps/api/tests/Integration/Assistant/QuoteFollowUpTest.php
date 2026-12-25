@@ -13,6 +13,7 @@ use App\Domain\Company\Persona\TradesmanAddress;
 use App\Domain\Company\Principal\CustomerPersonas;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\WithdrawQuote;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpKey;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpSubject;
@@ -56,6 +57,9 @@ use Tests\Support\Rules;
  * | připomenutí v noci, ráno beze změny | podržené na ráno, ráno odejde; oznámení „připravila…, pokud se do té doby nic nezmění“ |
  * | v noci, zákazník mezitím nabídku přijme | stažené (`quote_not_awaiting`); oznámení netvrdí, že odešlo |
  * | v noci, řemeslník mezitím pošle novou verzi | stažené (`quote_not_awaiting`) |
+ * | v noci, řemeslník mezitím nabídku upraví a novou verzi nepošle | stažené (`quote_not_awaiting`) |
+ * | v noci, úpravu do rána zahodí | ráno odejde |
+ * | čeká novější neodeslaná verze | nic neodejde ani na kartu, `UPDATING`; po zahození úpravy odejde |
  * | v noci, zákazník mezitím napíše | stažené (`customer_wrote`) |
  * | odešla nová verze (25 m², 8 750 Kč) | připomenutí s částkou a klíčem verze 2 |
  * | nabídka stažená řemeslníkem | nic neodejde, model dostane `NOT_AWAITING` |
@@ -178,6 +182,7 @@ it('připomenutí čeká na ráno a nabídka mezitím přestane čekat: neodejde
 })->with([
     'zákazník ji přijal' => [fn (object $test, string $quote) => QuoteFollowUps::answer($test->company, $test->job, $test->novak, $quote), 'quote_not_awaiting'],
     'řemeslník poslal novou verzi' => [fn (object $test, string $quote) => QuoteFollowUps::secondRevision($test->company, $test->job, $test->novak, $quote), 'quote_not_awaiting'],
+    'řemeslník ji upravil a novou verzi neposlal' => [fn (object $test, string $quote) => QuoteFollowUps::unsentRevision($test->company, $quote), 'quote_not_awaiting'],
     'zákazník napsal' => [fn (object $test) => Rooms::sms($test->company, '+420777123456', 'Ještě si to rozmyslím.'), 'customer_wrote'],
 ]);
 
@@ -192,6 +197,40 @@ it('po nové verzi nabídky připomene verzi 2 s její částkou', function () {
     expect($queued->body)->toBe(str_replace('7 000 Kč', '8 750 Kč', QuoteFollowUps::TEXT))
         ->and($queued->link_ref)->toBe(QuoteFollowUps::sentLink($this->company))
         ->and(QuoteFollowUpKey::revisionOf((string) $queued->idempotency_key))->toBe(Quotes::revision($this->company, $quote)->id);
+});
+
+// Zakladatel 25. 12. 2026: „Cena staré verze není opora (Doporučeno)“.
+it('nad odeslanou verzí čeká novější neodeslaná: starou cenu nepřipomene sama ani na kartě, po zahození úpravy ano', function (string $level) {
+    $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
+    QuoteFollowUps::agree($this->company, $this->agreed, ['quote_follow_ups' => $level]);
+    QuoteFollowUps::unsentRevision($this->company, $quote);
+
+    $model = QuoteFollowUps::thought($this->company, $this->job, $quote);
+
+    expect(ReplyTurns::results($model)[0])->toBe([sprintf(QuoteFollowUpOffer::UPDATING, $quote), true])
+        ->and(QuoteFollowUps::sent($this->company, $this->room))->toBe([])
+        ->and(QuoteFollowUps::cards($this->company))->toBe([]);
+
+    Outbound::at('2026-11-23 10:10');
+    expect(Quotes::run($this->company, new DiscardQuoteEdit($quote, 3))->ok())->toBeTrue();
+    QuoteFollowUps::thought($this->company, $this->job, $quote);
+
+    expect(QuoteFollowUps::sent($this->company, $this->room))->toHaveCount($level === 'ask' ? 0 : 1)
+        ->and(QuoteFollowUps::cards($this->company))->toHaveCount($level === 'ask' ? 1 : 0);
+})->with(['dohoda „sama“' => ['alone'], 'dohoda „zeptej se“' => ['ask']]);
+
+it('připomenutí čeká na ráno, řemeslník nabídku upraví a úpravu zase zahodí: ráno odejde', function () {
+    $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
+    Outbound::at('2026-11-23 21:30');
+    QuoteFollowUps::thought($this->company, $this->job, $quote);
+    [$queued] = QuoteFollowUps::sent($this->company, $this->room);
+    Outbound::at('2026-11-23 21:45');
+    QuoteFollowUps::unsentRevision($this->company, $quote);
+    expect(Quotes::run($this->company, new DiscardQuoteEdit($quote, 3))->ok())->toBeTrue();
+
+    Outbound::dispatch('2026-11-24 09:00');
+
+    expect(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Sent);
 });
 
 it('nabídku, která na zákazníka nečeká nebo není jeho, nepřipomene a model se dozví proč', function (Closure $quoteOf) {

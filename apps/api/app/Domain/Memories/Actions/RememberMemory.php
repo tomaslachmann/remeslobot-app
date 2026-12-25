@@ -89,7 +89,7 @@ final readonly class RememberMemory implements Action, ForgettableInput, Free
             throw new Rejection(self::CUSTOMER_LINK, 'Zákazník si přes odkaz nic zapamatovat nenechá.');
         }
         if ($context->actor->actsForCustomer() && ($this->origin !== MemoryOrigin::Observed->value || $this->supersedes !== null)) {
-            throw new Rejection(self::CUSTOMER_SIDE, 'Bez řemeslníka si Bára zapíše jen to, čeho si všimla sama, a nic tím neopraví.');
+            throw new Rejection(self::CUSTOMER_SIDE, 'Bez pokynu řemeslníka si můžu zapsat jen vlastní pozorování. Dřívější záznamy měnit nemůžu.');
         }
         $now = CarbonImmutable::now();
         $subject = MemorySubject::tryFrom($this->subjectType) ?? throw new Rejection('invalid_subject', 'Paměť patří k člověku, k zakázce, k řemeslníkovi, nebo je bez vazby.');
@@ -109,7 +109,7 @@ final readonly class RememberMemory implements Action, ForgettableInput, Free
         $subjectColumns = $this->subjectColumns($subject);
         $superseded = $this->supersedes === null ? null : LockedAggregate::find(Memory::class, $this->supersedes);
         if ($superseded !== null && $superseded->forgotten_at !== null) {
-            throw new Rejection('memory_not_current', 'Tuhle paměť už Bára nedrží, opravit ji nejde.');
+            throw new Rejection('memory_not_current', 'Tenhle záznam už v paměti nemám. Opravit ho nejde.');
         }
 
         $memory = Memory::query()->create([

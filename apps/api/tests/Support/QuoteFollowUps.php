@@ -106,10 +106,16 @@ final class QuoteFollowUps
     /** Řemeslník pošle verzi 2 (25 m², 8 750 Kč; `$quantity` jinak) i se zprávou s odkazem. */
     public static function secondRevision(Company $company, string $job, string $person, string $quote, string $quantity = '25.000'): void
     {
-        $content = new QuoteContent([new QuoteLine('Pokládka vinylu', $quantity, Unit::SquareMetre, 35000, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05');
-        expect(CompanyActions::run($company, new EditQuote($quote, 2, $content))->ok())->toBeTrue()
-            ->and(Quotes::run($company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
+        self::unsentRevision($company, $quote, $quantity);
+        expect(Quotes::run($company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
         self::portalMessage($company, $job, $person, $quote);
+    }
+
+    /** Řemeslník odeslanou nabídku upraví na verzi 2 (25 m², 8 750 Kč; `$quantity` jinak), ale nepošle ji. */
+    public static function unsentRevision(Company $company, string $quote, string $quantity = '25.000'): void
+    {
+        $content = new QuoteContent([new QuoteLine('Pokládka vinylu', $quantity, Unit::SquareMetre, 35000, 'non_payer', null, 'said')], 'net', '2026-11-05', '2026-12-05');
+        expect(CompanyActions::run($company, new EditQuote($quote, 2, $content))->ok())->toBeTrue();
     }
 
     /** Tah Hlídače nad zakázkou, ve kterém model pošle připomenutí nabídky `$quote`, pak chce udělat `$next` (bez něj mlčí); vrátí model. */

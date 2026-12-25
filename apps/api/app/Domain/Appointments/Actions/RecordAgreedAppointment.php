@@ -85,7 +85,7 @@ final readonly class RecordAgreedAppointment implements Action, ConcernsCustomer
     {
         $worker = $context->actor->id;
         if (! $context->actor->actsForUser() || $worker === null) {
-            throw new Rejection(self::TRADESMAN_ONLY, 'Termín domluvený mimo aplikaci zapisuje jen řemeslník, nebo Bára na jeho pokyn.');
+            throw new Rejection(self::TRADESMAN_ONLY, 'Termín domluvený mimo aplikaci zapisuje řemeslník. Můžu ho zapsat i já, když mi to řekne.');
         }
         $party = app(Parties::class)->of($context->actor);
         [$appointment, $ranges] = match (true) {

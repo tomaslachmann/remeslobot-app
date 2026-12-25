@@ -117,7 +117,11 @@ export const questionProposal: ProposalModule<'question'> = (proposal, reader, a
   );
   const guarded = (choice: ProposalChoice): ProposalChoice =>
     beforeAnswer === undefined || choice.answer === undefined ? choice : { ...choice, send: async (target, key) => (await beforeAnswer(choice.answer ?? {}), choice.send(target, key)) };
-  const approval = found.approval && guarded(found.approval);
+  const allowance = found.approval?.allowance;
+  const approval = found.approval && {
+    ...guarded(found.approval),
+    ...(allowance ? { allowance: { ...allowance, choices: allowance.choices.map(guarded) } } : {}),
+  };
   const chosen = found.replies.map(guarded);
   const replies = field === null ? chosen : [...chosen, ...written.map((text) => writtenChoice(field, text))];
 

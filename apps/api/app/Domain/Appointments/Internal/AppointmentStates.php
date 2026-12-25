@@ -72,7 +72,7 @@ final class AppointmentStates
     {
         $transition = Lifecycle::transition(Command::Confirm, $appointment->state, Side::Customer);
         if (! self::boundToCustomer($context->actor) || ! $appointment->proposed_by->confirmableForCustomerBy($context->actor)) {
-            throw new Rejection(AcceptOfferedTime::NOT_OFFERED, 'Za zákazníka jde potvrdit jen čas, který řemeslník sám schválil, nebo čas, který Bára vybrala s povolením oblasti.');
+            throw new Rejection(AcceptOfferedTime::NOT_OFFERED, 'Za zákazníka můžu potvrdit jen čas schválený řemeslníkem nebo čas vybraný s povolením pro danou oblast.');
         }
 
         return self::enter($context, $appointment, $transition);

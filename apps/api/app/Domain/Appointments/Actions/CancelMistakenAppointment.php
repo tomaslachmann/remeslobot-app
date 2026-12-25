@@ -57,7 +57,7 @@ final readonly class CancelMistakenAppointment implements ConcernsCustomer, Conc
     public function handle(ActionContext $context): array
     {
         if (! $context->actor->actsForUser()) {
-            throw new Rejection(RecordAgreedAppointment::TRADESMAN_ONLY, 'Termín zapsaný omylem vrací jen řemeslník, nebo Bára na jeho pokyn.');
+            throw new Rejection(RecordAgreedAppointment::TRADESMAN_ONLY, 'Termín zapsaný omylem může řemeslník vzít zpět. Na jeho pokyn to můžu udělat i já.');
         }
 
         return CancelForTradesman::end($context, $this->appointmentId, $this->expectedVersion, self::unknownToCustomer(...));

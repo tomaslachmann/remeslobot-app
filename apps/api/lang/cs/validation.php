@@ -196,6 +196,7 @@ return [
         'email' => 'e-mail',
         'code' => 'kód',
         'id_token' => 'přihlašovací token',
+        'authorization_code' => 'přihlašovací kód od Applu',
         'nonce' => 'jednorázová hodnota přihlášení',
         'name' => 'název',
         'device' => 'zařízení',

@@ -339,8 +339,8 @@ it('nejvýš jedna zpráva na tah i dohromady se šablonou: druhý nástroj v t�
 
     expect($second->text)->toBe(SendCustomerTemplateTool::ALREADY_SENT)
         ->and($second->isError)->toBeTrue()
-        ->and($second->reply)->toBeNull()
-        ->and($second->template)->toBeNull()
+        ->and($second->handover->reply)->toBeNull()
+        ->and($second->handover->template)->toBeNull()
         ->and($model->prompts())->toBe([])
         ->and(app(WatcherDelivery::class)->sent($turn))->toBeTrue()
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toHaveCount(1);
@@ -394,7 +394,7 @@ it('obnovený tah přehraje volání, které kontrola zamítla: kontrola se nepl
 
     expect($replayed->isError)->toBeTrue()
         ->and($replayed->text)->toStartWith('Zpráva neodešla, přepiš ji')
-        ->and($replayed->reply)->toBeNull()
+        ->and($replayed->handover->reply)->toBeNull()
         ->and($model->prompts())->toBe([])
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([]);
 });

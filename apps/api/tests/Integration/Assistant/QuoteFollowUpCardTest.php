@@ -119,7 +119,7 @@ it('po kartě s připomenutím model k téže věci nic dalšího neudělá: jed
 // Porada není zamyšlení u jedné věci: karta k jedné z nich ostatní nezastaví.
 it('porada nad firmou po kartě pokračuje dalšími věcmi: karta k ceníku vznikne a zákazníka ještě probudí', function () {
     PriceList::acceptSignatures();
-    $item = PriceList::confirmedItem($this->company, 'Pokládka vinylu', 35000, Rules::tradesman($this->company));
+    $item = PriceList::confirmedItem($this->company, 'Pokládka vinylu', 35000);
     BlindFake::knows($item, 'položka ceníku z přípravy testu; Bára by ji dohledala přes search_records');
     BlindFake::knows($this->room, 'místnost zákazníka z přípravy testu; porada ji čte ze složky');
     Turns::startAt(Outbound::at('2026-11-23 18:00'));
@@ -132,7 +132,8 @@ it('porada nad firmou po kartě pokračuje dalšími věcmi: karta k ceníku vzn
 
     BriefingTurns::run($this->company);
 
-    expect(array_column(QuoteFollowUps::cards($this->company), 0))->toBe(['approval'])
+    expect(array_column(ReplyTurns::results($model), 1))->toBe([false, false])
+        ->and(array_column(QuoteFollowUps::cards($this->company), 0))->toBe(['approval'])
         ->and($model->prompts())->toHaveCount(3)
         ->and(ReplyTurns::results($model)[1][0])->toStartWith(WakeSubjectTool::WOKEN);
 });

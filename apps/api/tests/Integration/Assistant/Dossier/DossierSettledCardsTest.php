@@ -203,7 +203,9 @@ it('dlouhé znění i odpověď zkrátí jako zprávy složky a řekne to příz
 
     expect(mb_strlen($shown['text']))->toBe(Dossier::BODY_LENGTH)
         ->and(mb_strlen($shown['answer']))->toBe(Dossier::BODY_LENGTH)
-        ->and($shown)->toMatchArray(['text_truncated' => true, 'answer_truncated' => true]);
+        ->and($shown)->toMatchArray(['text_truncated' => true, 'answer_truncated' => true])
+        // Vlastní slova už nese odpověď, podruhé tu nejsou.
+        ->not->toHaveKey('said');
 });
 
 it('bere jen poslední 2 týdny a jen karty subjektu', function () {

@@ -2,10 +2,11 @@ import type { Meta, StoryObj } from '@storybook/react-native';
 import { StoryPage, StorySection } from '@/ui/stories/StorySection';
 import { ProposalCard, type ProposalState } from '@/conversation/proposals/conversationProposals';
 import type { ProposalOf } from '@/conversation/proposals/proposalModule';
-import { cancelCard, offerCard, rescheduleCard } from './proposalSamples';
+import { cancelCard, movesCard, offerCard, rescheduleCard } from './proposalSamples';
 
 /**
- * Karty termínu od řemeslníka (#1600): nabídka, přesun a zrušení. Tvar vstupu je stejný jako z API (řetěz `chain`);
+ * Karty termínu od řemeslníka (#1600): nabídka, přesun a zrušení, a přesun víc termínů kvůli
+ * nepřítomnosti (#1611, 26a). Tvar vstupu je stejný jako z API (řetěz `chain`, u víc termínů `move_appointments`);
  * karta ukáže komu, čas a znění zprávy s podpisem řemeslníka. Schvaluje se ťuknutím, bez Face ID.
  */
 const idle: ProposalState = { busy: null, failure: null, outcome: null };
@@ -31,6 +32,9 @@ export const Cards: Story = {
       </StorySection>
       <StorySection title="Zrušení termínu" layout="column">
         <Shown proposal={cancelCard()} />
+      </StorySection>
+      <StorySection title="Přesun víc termínů" layout="column">
+        <Shown proposal={movesCard()} />
       </StorySection>
     </StoryPage>
   ),

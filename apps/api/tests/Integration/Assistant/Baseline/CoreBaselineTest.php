@@ -15,7 +15,6 @@ use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\Baseline\TurnMeter;
 use Tests\Support\Assistant\BlindFake\BlindFake;
-use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -65,7 +64,7 @@ function baselineCall(string $tool, string $job, string $invoice): Reply
     }, id: 'call_measured');
 }
 
-it('změří tah řemeslníka', function (string $scenario, ?string $tool, ?string $earlier, int $checks, ?array $verdicts = null) {
+it('změří tah řemeslníka', function (string $scenario, ?string $tool, ?string $earlier, int $checks) {
     [$scene, $job, $invoice] = baselineScene($this);
     // Testovací druh s mírou a svolení k platbě jen tam, kde je scénář potřebuje: jinde by zvětšovaly prompt.
     if ($tool === GetTotalTool::NAME) {
@@ -82,7 +81,7 @@ it('změří tah řemeslníka', function (string $scenario, ?string $tool, ?stri
     }
     $replies = [...($tool === null ? [] : [baselineCall($tool, $job, $invoice)]), Reply::withText('Hotovo.')];
 
-    [$cost, $model] = TurnMeter::measure($scene, $replies, $verdicts);
+    [$cost, $model] = TurnMeter::measure($scene, $replies);
 
     $rounds = count($replies);
     expect($cost->rounds)->toBe($rounds)
@@ -100,7 +99,6 @@ it('změří tah řemeslníka', function (string $scenario, ?string $tool, ?stri
 })->with([
     'bez nástroje' => ['bez nástroje', null, null, 0],
     'čtení záznamu' => ['čtení záznamu', GetRecordTool::NAME, null, 1],
-    'nález, který opakování nepotvrdí' => ['čtení záznamu, nález kontroly nepotvrzený opakováním', GetRecordTool::NAME, null, 2, [ReplyTurns::checkFinds('Hotovo.'), ReplyTurns::checkPasses()]],
     'výpis' => ['výpis', ListRecordsTool::NAME, null, 1],
     'součet' => ['součet (`get_total`)', GetTotalTool::NAME, null, 1],
     'zápis akcí' => ['zápis akcí (`record_payment`)', RecordPaymentTool::NAME, null, 0],

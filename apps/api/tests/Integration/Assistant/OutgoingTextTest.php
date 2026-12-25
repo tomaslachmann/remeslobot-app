@@ -44,7 +44,7 @@ use Tests\Support\Outbound;
  * |---|---|
  * | kontrola nic nenajde | projde návrh, kontrola dostane podklady kanálu pod jeho druhem |
  * | nález, který opakování kontroly nepotvrdí (#2381) | projde návrh, i na poslední pokus |
- * | totéž u textu o penězích (#2381) | neprojde, platí první nález |
+ * | nález u textu o penězích (#2381) | neprojde, kontrola se neopakuje |
  * | nález, který opakování potvrdí (#2381) | neprojde; obě volání dostala týž vstup a platí verdikt druhého |
  * | opakování kontroly selže (#2381) | výjimka jako u první kontroly, nic neodejde |
  * | kanál kontrolu nechce | projde bez kontroly |
@@ -179,7 +179,7 @@ it('nález, který nezávislé opakování kontroly nepotvrdí: návrh projde, i
         ->and($model->remaining())->toBe(0);
 });
 
-it('text o penězích: nález, který opakování nepotvrdí, platí a návrh neprojde (#2381)', function () {
+it('text o penězích: nález platí rovnou, kontrola se neopakuje a návrh neprojde (#2381)', function () {
     BlindFake::scriptedRepeats();
     $model = FakeModel::swap([ReplyTurns::checkFinds('Přijedeme'), ReplyTurns::checkPasses()]);
 
@@ -188,7 +188,7 @@ it('text o penězích: nález, který opakování nepotvrdí, platí a návrh ne
     expect($verdict->draft)->toBeNull()
         ->and($verdict->outcome()->failure)->toBe(AttemptFailure::Finding)
         ->and($verdict->outcome()->text)->toStartWith('Zpráva neodešla, tohle v ní nemá oporu: „Přijedeme“')
-        ->and($model->remaining())->toBe(0);
+        ->and($model->remaining())->toBe(1);
 });
 
 it('o penězích mluví tvrzení o ceně, nabídce, faktuře a předané slevě (#2381)', function () {

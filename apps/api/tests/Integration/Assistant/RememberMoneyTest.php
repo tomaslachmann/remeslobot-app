@@ -231,6 +231,8 @@ function moneyEvidence(FakeModel $model): array
 }
 
 it('částku zapsanou jako řečenou ověří kontrola proti slovům řemeslníka; bez opory se uloží jako vlastní postřeh a Bára to ví (#2378)', function (array $origin, bool $supported, string $stored) {
+    // Nález u částky se neopakuje (#2381): druhé volání kontroly by skript posunulo.
+    BlindFake::scriptedRepeats();
     $scene = Appointments::scene();
     $model = moneySaid($scene, 'Kolik si beru za metr?', ['text' => 'Metr počítáme za 450 Kč.', ...$origin], [$supported ? ReplyTurns::checkPasses() : ReplyTurns::checkFinds('450 Kč')]);
 
@@ -249,21 +251,6 @@ it('částku zapsanou jako řečenou ověří kontrola proti slovům řemeslník
     'řekl ji' => [['origin' => 'said'], true, 'said'],
     'neřekl ji' => [['origin' => 'said'], false, 'observed'],
     'neřekl ji a Bára původ neuvedla' => [[], false, 'observed'],
-]);
-
-it('nález u řečené částky: opakování kontroly dostane týž vstup, a i když nález nepotvrdí, částka se jako řečená nezapíše (#2381)', function (bool $confirmed) {
-    BlindFake::scriptedRepeats();
-    $scene = Appointments::scene();
-    $model = moneySaid($scene, 'Metr počítám za 450.', ['text' => 'Metr počítáme za 450 Kč.', 'origin' => 'said'], [ReplyTurns::checkFinds('450 Kč'), $confirmed ? ReplyTurns::checkFinds('450 Kč') : ReplyTurns::checkPasses()]);
-    [$first, $repeat] = ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
-
-    expect($repeat)->toEqual($first)
-        ->and(array_column(Memories::all($scene->company), 'origin', 'text'))->toBe(['Metr počítáme za 450 Kč.' => 'observed'])
-        ->and(ReplyTurns::toolResult($model, 'call_remember')->content)->toContain(RememberTool::NOT_SAID)
-        ->and($model->remaining())->toBe(0);
-})->with([
-    'první posudek nález, druhý bez' => [false],
-    'oba posudky nález' => [true],
 ]);
 
 it('vlastní postřeh ani paměť, která o penězích není, kontrola neposuzuje (#2378)', function (array $input, string $stored) {

@@ -15,7 +15,7 @@ final readonly class Draft
      * @param  list<array<string, mixed>>  $claims  tvrzení v interním tvaru
      * @param  array<string, mixed>  $basis  co cesta pro kanál připravila k podkladům kontroly
      * @param  bool  $aboveGate  text slibuje víc, než pustila brána: je to nález bez kontroly
-     * @param  bool  $money  text mluví o penězích ({@see StatesMoney}): nález kontroly platí, i když ho opakování nepotvrdí
+     * @param  bool  $money  text mluví o penězích ({@see StatesMoney}): nález kontroly platí bez opakování
      */
     public function __construct(
         public string $text,

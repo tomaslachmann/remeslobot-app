@@ -15,7 +15,7 @@ Mapa pro každý PR do `Assistant/Internal`, `Assistant/Context`, `Assistant/Too
 3. **Nástroje** (`ToolCalls`): brána, krok s rozhodnutím, provedení, krok s výsledkem. Výsledek jde
    modelu jako `ToolResult` a (čistý text) do paměti nástrojů pro další tahy.
 4. **Další volání modelu** s prodlouženým rozhovorem, dokud model volá nástroje.
-5. **Odpověď** (`OutgoingText`): formální kontrakt, kontrola tvrzení, po nálezu její nezávislé opakování, pak
+5. **Odpověď** (`OutgoingText`): formální kontrakt, kontrola tvrzení, po nálezu mimo peníze její nezávislé opakování, pak
    odeslání nebo karta.
 6. **Karta** je čekající krok rozhovoru (ADR 0049): tah na člověka nečeká, akci provede
    vykonavatel mimo tah a stav ověří kód při provedení.
@@ -80,23 +80,19 @@ Ostatní sklady pravdu o kontextu nedrží:
 
 ## Nález kontroly ověří opakování
 
-Jedno pravidlo pro všechny cesty jedné kontroly, na jednom místě (`ClaimCheck::verdict()`, #2381): najde-li kontrola
-nález, zavolá se ještě jednou s týmž vstupem a platí verdikt druhého volání celý, nálezy i odpovědi na otázky volajícího.
-Platí pro odchozí text (`OutgoingText`) i pro částku zapisovanou do paměti jako řečenou (`SaidAmount`). Bez nálezu text
-projde; s nálezem jde dosavadní cestou volajícího (další pokus, karta, záloha; u paměti vlastní postřeh).
+Jedno pravidlo na jednom místě (`ClaimCheck::verdict()`, #2381): najde-li kontrola nález, zavolá se ještě jednou s týmž
+vstupem a platí verdikt druhého volání celý, nálezy i odpovědi na otázky volajícího. Bez nálezu text projde; s nálezem jde
+dosavadní cestou volajícího (další pokus, karta, záloha).
 
-- U peněz rozpor text nepustí (zakladatel 25. 12. 2026: „U peněz rozpor = karta (Doporučeno)“): najde-li první kontrola nález
-  a opakování ne, platí první verdikt. Peníze pozná kód ze značky `StatesMoney` na druhu tvrzení a na oblasti, kterou Bára
-  zprávu označí, `CheckedText` ji dá do `Draft::$money`; `SaidAmount` je o penězích vždy. Z textu se nic nečte, takže cenu řečenou
-  bez takového tvrzení nebo označení pravidlo nepokrývá.
+- U peněz se nález neopakuje a platí rovnou: rozpor by stejně skončil nálezem (zakladatel 25. 12. 2026: „U peněz rozpor =
+  karta (Doporučeno)“). Peníze pozná kód ze značky `StatesMoney` na druhu tvrzení a na oblasti, kterou Bára zprávu označí,
+  `CheckedText` ji dá do `Draft::$money`; částka zapisovaná do paměti jako řečená (`SaidAmount`) je o penězích vždy. Z textu se
+  nic nečte, takže cenu řečenou bez takového tvrzení nebo označení pravidlo nepokrývá.
 - Opakování běží jen po nálezu a nejvýš jednou na posouzený text. Podklady se podruhé neskládají.
 - První nález nedostane: posuzuje nezávisle. Bára o vyvráceném nálezu neví.
 - Nález, který zná kód (návrh nad stropem brány, nevyplněné místo), se modelem neověřuje.
 - Soustavný omyl opakování nespraví (měření v #2361 se starším pokynem kontroly a bez částek: ze 40 oprávněných
   nálezů potvrdilo 40, z 15 omylů vyvrátilo 6). Chyba podkladu se opravuje v podkladu.
-- Co kontrola najde jen někdy, projde s opakováním častěji. Měření u peněz (Haiku, 25. 12. 2026, PR #2407): špatná částka
-  napsaná číslem se zastavila 40× ze 40 s opakováním i bez něj; stará cena z ověřeného tvrzení o nabídce („Nabídka vychází
-  na {claim:1}“, řemeslník mezitím řekl nižší) 10× z 20 první kontrolou a jen 4× z 20 i s opakováním.
 
 ## Garance čerstvosti částek
 
@@ -229,7 +225,6 @@ v CI. Zopakuje ho jeden příkaz, řádky tabulky vypíše na chybový výstup:
 | součet (`get_total`) | 2 + 1 | 263 | 132 | 11 | 41 | 48 | 374673 | 5709 | 303 ms | 10 ms |
 | zápis akcí (`record_payment`) | 2 + 0 | 325 | 132 | 87 | 0 | 69 | 373024 | 0 | 278 ms | 60 ms |
 | další tah po čtení záznamu | 1 + 1 | 230 | 133 | 0 | 43 | 54 | 187462 | 6132 | 182 ms | 0 ms |
-| čtení záznamu, nález kontroly nepotvrzený opakováním (#2381, změřeno nad `4043f2688`; bez nálezu tam má kontrola 7163 znaků) | 2 + 2 | 277 | 132 | 19 | 41 | 54 | 373409 | 14326 | 222 ms | 12 ms |
 
 - **Dotazy** jsou všechny dotazy spojení aplikace během běhu tahu, i nastavení firmy na spojení (`set_config`);
   zápis kroků a `model_calls` jde jiným spojením a nepočítá se. „Před prvním voláním modelu“ je převzetí tahu

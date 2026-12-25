@@ -142,13 +142,13 @@ final readonly class ClaimCheck
      * kontrola proti spatne kontrole“, „pro vse“). Rozhoduje jeho verdikt celý, nálezy i odpovědi. Text bez nálezu se podruhé
      * neověřuje a opakování je nejvýš jedno.
      *
-     * U peněz (`$money`) rozpor text nepustí (zakladatel 25. 12. 2026: „U peněz rozpor = karta (Doporučeno)“): když opakování
-     * nic nenajde, platí celý první verdikt. Kam text po nálezu jde (karta, další pokus, předání), říká cesta volajícího.
+     * U peněz (`$money`) se nález neopakuje a platí rovnou: rozpor by stejně skončil nálezem (zakladatel 25. 12. 2026:
+     * „U peněz rozpor = karta (Doporučeno)“). Kam text po nálezu jde (karta, další pokus, předání), říká cesta volajícího.
      *
      * @param  string  $kind  jméno druhu kontroly z registru ({@see CheckKinds})
      * @param  array<string, mixed>  $subject  co kontrola posuzuje, ve tvaru, o kterém mluví instrukce druhu
      * @param  array<string, string>  $questions  jméno pole a popis, kdy je odpověď `true`
-     * @param  bool  $money  text je o penězích: nález platí, i když ho opakování nepotvrdí
+     * @param  bool  $money  text je o penězích: nález platí bez opakování
      *
      * @throws ModelFailed když volání selže
      * @throws OffSchemaReply když model neodpověděl podle schématu (useknutá, odmítnutá odpověď)
@@ -158,12 +158,7 @@ final readonly class ClaimCheck
         $prompt = $this->prompt($this->kinds->get($kind), $subject, $questions);
         $verdict = $this->ask($companyId, $prompt, array_keys($questions));
 
-        if ($verdict->findings === []) {
-            return $verdict;
-        }
-        $repeat = $this->ask($companyId, $prompt, array_keys($questions));
-
-        return $money && $repeat->findings === [] ? $verdict : $repeat;
+        return $money || $verdict->findings === [] ? $verdict : $this->ask($companyId, $prompt, array_keys($questions));
     }
 
     /**

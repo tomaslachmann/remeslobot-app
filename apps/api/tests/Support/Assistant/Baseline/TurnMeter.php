@@ -16,7 +16,6 @@ use Closure;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
-use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -32,7 +31,7 @@ use Tests\Support\ModelCallRecords;
  * | `context` | začátek běhu (převzetí tahu) | první volání modelu |
  * | `tool` | krok s rozhodnutím brány | krok s výsledkem volání |
  * | `check` | krok s poslední odpovědí modelu | volání kontroly odpovědi |
- * | `delivery` | první volání kontroly | konec běhu |
+ * | `delivery` | volání kontroly | konec běhu |
  *
  * Kontrola běží, jen když má proti čemu ({@see TradesmanAnswerChannel::checks()}); bez ní je `check` prázdný
  * a `delivery` začíná krokem s poslední odpovědí.
@@ -57,16 +56,13 @@ final class TurnMeter implements CallMeter
     private bool $running = false;
 
     /**
-     * Řemeslník scény napíše zprávu a model odpoví `$replies`; případná kontrola odpovědi vrátí `$checks`, bez nich projde.
+     * Řemeslník scény napíše zprávu a model odpoví `$replies`; případná kontrola odpovědi projde.
      *
      * @param  list<Reply>  $replies
-     * @param  list<Reply>|null  $checks  verdikty kontroly poslední odpovědi, druhý je opakování po nálezu (#2381)
      * @return array{TurnCost, FakeModel}
      */
-    public static function measure(Appointments $scene, array $replies, ?array $checks = null): array
+    public static function measure(Appointments $scene, array $replies): array
     {
-        $checks ??= [ReplyTurns::checkPasses()];
-        BlindFake::scriptedRepeats();
         TradesmanTurns::scriptedChecks();
         $meter = new self;
         $scripted = array_map(fn (Reply $reply): Closure => function (Prompt $prompt) use ($meter, $reply): Reply {
@@ -75,13 +71,12 @@ final class TurnMeter implements CallMeter
 
             return $reply;
         }, $replies);
-        $checked = array_map(fn (Reply $verdict): Closure => function (Prompt $prompt) use ($meter, $verdict): Reply {
+        $model = FakeModel::swap([...$scripted, function (Prompt $prompt) use ($meter): Reply {
             $meter->starts[spl_object_id($prompt)] = hrtime(true) / 1_000_000;
             $meter->checkCalled();
 
-            return $verdict;
-        }, $checks);
-        $model = FakeModel::swap([...$scripted, ...$checked]);
+            return ReplyTurns::checkPasses();
+        }]);
         Conversations::append($scene->tradesman(), $scene->workerId, 'text_user', ['text' => 'Podívej se na to.']);
         $callsBefore = ModelCallRecords::all()->pluck('id')->all();
         $meters = app(CallMeters::class);
@@ -93,7 +88,7 @@ final class TurnMeter implements CallMeter
         $duration = hrtime(true) / 1_000_000 - $start;
         $meter->running = false;
 
-        expect($model->remaining())->toBe($meter->checked ? 0 : count($checks));
+        expect($model->remaining())->toBe($meter->checked ? 0 : 1);
         if (! $meter->checked) {
             $meter->queries['delivery'] = $meter->sinceReply;
             $meter->queries['other'] -= $meter->sinceReply;
@@ -138,12 +133,9 @@ final class TurnMeter implements CallMeter
         }
     }
 
-    /** Dotazy od poslední odpovědi modelu patří první kontrole: přesunou se z ostatních. Její opakování je už za ní. */
+    /** Dotazy od poslední odpovědi modelu patří kontrole: přesunou se z ostatních. */
     private function checkCalled(): void
     {
-        if ($this->checked) {
-            return;
-        }
         $this->queries['check'] = $this->sinceReply;
         $this->queries['other'] -= $this->sinceReply;
         $this->phase = 'delivery';

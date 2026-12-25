@@ -39,7 +39,7 @@ use App\Support\Tenancy\CompanyContext;
  * nemá; text bez tvrzení (A2) se k němu nedostane, s tvrzeními z myšlení (A4) ho dá volající.
  *
  * Návrh nese i to, jestli text mluví o penězích ({@see Draft::$money}): podle značky tvrzení nebo označené oblasti, ne
- * podle znění. Rozpor kontroly a jejího opakování pak text nepustí (#2381).
+ * podle znění. Nález kontroly pak platí bez opakování (#2381).
  *
  * Bere se z kontejneru až při volání (registr rozhodnutí brány závisí na nástrojích).
  */

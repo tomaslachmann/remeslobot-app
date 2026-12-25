@@ -17,7 +17,7 @@ use App\Support\Tenancy\CompanyContext;
  * jeho slovy z okna rozhovoru, které dostal tah ({@see TradesmanSaid::words()}, i dřívější zprávy a „Ano.“ s otázkou, na kterou
  * odpovídal). Výsledky nástrojů, karty ani paměť tu oporou nejsou: neřekl je on. Text kód nečte (ADR 0041).
  *
- * Vždy jde o peníze: když první kontrola něco najde a její opakování ne, částka se jako řečená nezapíše (#2381).
+ * Vždy jde o peníze, nález kontroly proto platí bez opakování (#2381).
  */
 final readonly class SaidAmount
 {

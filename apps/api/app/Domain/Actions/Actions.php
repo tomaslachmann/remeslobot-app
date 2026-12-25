@@ -38,6 +38,7 @@ final class Actions
         private readonly EventLog $events,
         private readonly RiskPolicy $risk,
         private readonly ActiveMembers $members,
+        private readonly InvocationTrail $trail,
     ) {}
 
     // Cizí nebo neexistující agregát vyhodí `ModelNotFoundException` (404) až po zápisu odmítnutí
@@ -76,7 +77,14 @@ final class Actions
         }
 
         // Až po commitu: výjimka uvnitř by vrátila i zapsané odmítnutí.
-        return $result instanceof Result ? $result : throw $result;
+        if (! $result instanceof Result) {
+            throw $result;
+        }
+        if ($result->invocationId !== null) {
+            $this->trail->record($result->invocationId);
+        }
+
+        return $result;
     }
 
     /**

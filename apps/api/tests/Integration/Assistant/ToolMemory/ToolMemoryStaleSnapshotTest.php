@@ -2,12 +2,14 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\SignatureVerifier;
+use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
-use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\Tools\DraftQuote\DraftQuoteTool;
@@ -15,7 +17,6 @@ use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ListRecords\ListRecordsTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\SendQuote\SendQuoteTool;
-use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Documents\Document;
 use App\Domain\Drawer\Records\Agreements\AgreementsRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
@@ -32,6 +33,8 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Quotes\Actions\CreateQuote;
 use App\Domain\Rules\Actions\EndRule;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
@@ -72,7 +75,7 @@ use Tests\Support\Rules;
  * | po čtení zakázky se změní nabídka na zakázce (událost jiného agregátu s vazbou `job_id`) | beze značky: hlídá se jen změna samotného záznamu |
  * | po čtení zakázky se zakázka sama změní (přejmenování) | se značkou |
  * | přečtení dohody (`get_record`), pak `end_rule` (události patří dohodě, ne její verzi) | čtení v paměti se značkou dřívějšího stavu |
- * | čtení logu při zápisu selže | záznam se uloží bez verze a přehraje se jako dřív |
+ * | záznam zapsaný před #2373 (verze podle `seq`) | čte se jako záznam bez verze: přehraje se beze značky a oporou částky není |
  */
 
 uses(CleanDatabase::class);
@@ -226,7 +229,7 @@ it('táž čekající karta vrácená v dalším tahu bez nové akce: po úprav�
     $model = ToolMemories::say($this->scene, 'Kolik ta nabídka teď dělá?', Reply::withText('Podívám se.'));
 
     expect($sends)->toHaveCount(2)
-        ->and($sends[1]->about)->toHaveKey($card->id)
+        ->and($sends[1]->about['ids'] ?? [])->toContain($card->id)
         ->and(substr_count(ToolMemories::system($model), ToolMemoryBlock::STALE))->toBe(2);
 });
 
@@ -308,17 +311,18 @@ it('čtení zakázky se zápisem poptávky, pak přepsání zápisu: čtení zak
     'stejný text' => ['Vinyl do obýváku, domluveno 12 000 Kč.', BriefSide::Company, false],
 ]);
 
-it('selhání čtení logu při zápisu záznam paměti nezahodí: uloží se bez verze', function () {
-    ToolMemories::say($this->scene, 'Kolik dělá ta nabídka?', $this->read);
-    $turn = CompanyContext::run($this->company->id, fn () => TurnRecord::query()->sole()->turn());
+it('záznam paměti zapsaný před hranicí čtení (verze podle seq) se čte jako záznam bez verze: nezastará a oporou částky není', function () {
+    ToolMemories::say($this->scene, 'Kolik dělá ta nabídka? Pošli ji Novákovi.', $this->read, $this->send);
+    $read = staleSnapshotStored($this, GetRecordTool::NAME);
+    CompanyContext::run($this->company->id, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->update(['about' => json_encode([$this->quote => 1])]), Connections::LOG);
+    $this->travel(2)->minutes();
+    staleSnapshotEditQuote($this);
+    $this->travel(2)->minutes();
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $support = CompanyContext::run($this->company->id, fn () => app(ToolMemory::class)->unchangedIn($turn, new Prompt(system: "Rozhovor.\n\n".app(ToolMemory::class)->for($turn, app(TurnModes::class)->of($turn->mode)), messages: [Message::user('{}')], purpose: Prompt::PURPOSE_TURN)));
 
-    // Id karty, které log nepřijme (není uuid): výpočet verze spadne na dotazu.
-    app(ToolMemory::class)->record($turn, app(TurnModes::class)->of($turn->mode), 99, 0, new ToolCall('call_broken', GetRecordTool::NAME, '{}'),
-        (new ToolOutcome('Výsledek, jehož verzi nejde zjistit.', proposalId: 'neni-uuid'))->waitingCard());
-    $stored = collect(ToolMemories::records($this->company))->firstWhere('result', 'Výsledek, jehož verzi nejde zjistit.');
-
-    expect($stored)->not->toBeNull()
-        ->and($stored->about)->toBeNull();
+    expect($support)->toBe([])
+        ->and(staleSnapshotRemembered($this, 'A kdy platí?', GetRecordTool::NAME))->toBe($read);
 });
 
 it('dohoda ukončená po přečtení: čtení dohody je v paměti dřívější stav (události patří dohodě, ne její verzi)', function () {

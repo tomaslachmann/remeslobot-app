@@ -137,12 +137,39 @@ final class ReplyTurns
         return Reply::withText(json_encode(['checked' => []], JSON_THROW_ON_ERROR));
     }
 
-    /** Verdikt kontroly s nálezem ke každé citaci (#1208); důvod je u všech stejný. */
+    /** Verdikt kontroly s nálezem o penězích ke každé citaci (#1208): platí rovnou, druhé volání nepřijde (#2381). */
     public static function checkFinds(string ...$quotes): Reply
     {
-        $findings = array_map(fn (string $quote) => ['quote' => $quote, 'reason' => self::FINDING_REASON, 'is_finding' => true], $quotes);
+        return self::verdict(array_map(fn (string $quote): array => self::finding($quote), $quotes));
+    }
 
-        return Reply::withText(json_encode(['checked' => $findings], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    /** Verdikt s nálezem mimo peníze: kontrola se po něm zeptá ještě jednou (#2381), test proto připraví i druhý verdikt. */
+    public static function checkDoubts(string ...$quotes): Reply
+    {
+        return self::verdict(array_map(fn (string $quote): array => self::finding($quote, aboutMoney: false), $quotes));
+    }
+
+    /**
+     * Další odpověď po nálezu, když by opakování kontroly nález nepotvrdilo (#2381): kontrole projde, jinak je to `$next`.
+     * Test „neodejde“ tak nezakryje, že se kontrola zeptala znovu.
+     *
+     * @return Closure(Prompt): Reply
+     */
+    public static function repeatWouldPass(Reply $next): Closure
+    {
+        return fn (Prompt $prompt): Reply => $prompt->outputSchema?->name === 'claim_check' ? self::checkPasses() : $next;
+    }
+
+    /** Místo s nálezem ve tvaru schématu kontroly. @return array{quote: string, reason: string, is_finding: true, about_money: bool} */
+    public static function finding(string $quote, string $reason = self::FINDING_REASON, bool $aboutMoney = true): array
+    {
+        return ['quote' => $quote, 'reason' => $reason, 'is_finding' => true, 'about_money' => $aboutMoney];
+    }
+
+    /** @param list<array<string, mixed>> $checked posouzená místa */
+    private static function verdict(array $checked): Reply
+    {
+        return Reply::withText(json_encode(['checked' => $checked], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 
     /**

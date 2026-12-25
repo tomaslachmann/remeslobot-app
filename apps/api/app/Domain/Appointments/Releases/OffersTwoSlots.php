@@ -7,6 +7,7 @@ use App\Domain\Appointments\Templates\AppointmentTime;
 use App\Domain\Appointments\Templates\SlotsMember;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 use App\Support\Time\SpokenTime;
 use Carbon\CarbonImmutable;
@@ -17,8 +18,7 @@ use Carbon\CarbonImmutable;
  * z tvrzení {@see SlotsMember} (do textu nejde, jen do řádku zprávy pro přeověření). Proč termín skončil, řekne začátkem
  * šablona ({@see self::opening()}).
  *
- * Nabídka není domluva: text se ptá, který čas se hodí, a nic nepotvrzuje; termín vznikne až po potvrzení. Proto patří
- * mezi neutrální šablony ({@see area()}).
+ * Nabídka není domluva: text se ptá, který čas se hodí, a nic nepotvrzuje; termín vznikne až po potvrzení.
  *
  * Drží se okna firmy (výchozí) a platí do začátku dřívějšího z nabízených časů.
  */
@@ -27,14 +27,8 @@ trait OffersTwoSlots
     /** Věta o uvolněném termínu `$released` („ve středu 11. listopadu v 8:00“) i s tečkou. */
     abstract private function opening(string $released, AssistantPersona $persona): string;
 
-    /** Nabídka dvou časů není domluva, šablona je neutrální (#227, zakladatel 5. 11. 2026: „Omluva se dvěma časy sama (Recommended)“). */
-    public function area(): ?string
-    {
-        return null;
-    }
-
-    /** Je o termínech: drží ji zákaz zahajovat zprávy o termínech (#260). */
-    public function topic(): string
+    /** @return class-string<TemplateArea> */
+    public function area(): string
     {
         return AppointmentsArea::class;
     }

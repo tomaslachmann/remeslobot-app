@@ -2,8 +2,6 @@
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\InvocationTrail;
-use App\Domain\Ai\Message;
-use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;

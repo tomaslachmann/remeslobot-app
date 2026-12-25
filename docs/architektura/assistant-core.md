@@ -97,11 +97,13 @@ Verze záznamu proto není `seq`, ale hranice transakcí:
    (vlastní agregát nebo `ChangesLinkedRecord`, mimo `LeavesRecordUnchanged`), má `tx_id >= B`
    a její `causation_id` není žádná z akcí volání.
 4. `B` větší než `pg_snapshot_xmax` aktuálního snímku (obnova databáze ze zálohy) = změněný.
-5. Volání, které obnovený tah provádí podruhé (verdikt z kroku, `$resumed`), dostane `B = 0`.
-   Akce při něm vrací uložený výsledek z prvního provedení (`InvocationLog::resume()`), tedy stav
-   starší než jakákoli hranice zachycená teď. S `B = 0` je cizí každá dřívější událost jeho záznamů,
-   a protože skutečný záznam nějakou zpravidla má (vznikl jinou akcí), je obnovené volání v dalších
-   tazích dřívější stav. Verze se při zápisu nepočítají, jen při čtení (kontext, kontrola).
+5. Volání, kterému se vrátil **uložený výsledek**, dostane `B = 0`: volání, které obnovený tah
+   provádí podruhé (verdikt z kroku, `$resumed`), a volání, jehož akce se neprovedla znovu
+   (`Result::$replayed` z `Actions::run()` i `Actions::completed()`; klíč ze zprávy, druhé volání
+   z téže zprávy). Uložený výsledek je starší než jakákoli hranice zachycená teď. S `B = 0` je cizí
+   každá dřívější událost jeho záznamů, a protože skutečný záznam nějakou zpravidla má (vznikl jinou
+   akcí), je takové volání v dalších tazích dřívější stav. Verze se při zápisu nepočítají, jen při
+   čtení (kontext, kontrola).
 
 **Proč je to správně.** Tvrzení: výsledek označený za platný neminul žádnou cizí změnu svých
 záznamů. Každá transakce s `tx_id < B` v okamžiku zachycení skončila (definice `xmin` snímku).
@@ -119,14 +121,23 @@ dlouhá zápisová transakce, která drží `xmin`).
 (`seq` 100) a necommitne; B commitne jinou událost téže faktury (`seq` 101); nástroj přečte
 fakturu s B a bez A a uloží verzi 101; A commitne. Podle `seq` je 100 > 101 nepravda a výsledek
 platí navždy. Podle hranice je `B` nejvýš transakce A, platba má `tx_id >= B` a výsledek je
-změněný. Druhý protipříklad je přehrání akce po pádu: verze spočítaná až při obnově už obsahuje
-cizí platbu, která přišla mezi pádem a obnovou, a starý zůstatek by nikdy nezastaral.
+změněný. Druhý protipříklad je uložený výsledek: po pádu tahu, nebo když model v téže zprávě
+zavolá nástroj s klíčem ze zprávy podruhé (`record_cost` 500 Kč, oprava nákladu, znovu
+`record_cost`), se vrátí výsledek z prvního provedení. Verze spočítaná až teď už cizí změnu
+obsahuje a stará částka by nikdy nezastarala.
 
 **Vědomé meze.** Co po čtení udělal jiný proces, je cizí, i když to volání samo spustilo: kartu
 vyřízenou dohodou provede vykonavatel mimo tah (ADR 0049), jeho události mají `tx_id >= B`
 a výsledek takového volání je v dalším tahu dřívější stav, ať vykonavatel doběhl během čekání
-nástroje, nebo po něm. Přesnější obnova (hranice uložená v kroku s rozhodnutím brány, který vzniká
-před provedením) je možná později; stojí sloupec v `assistant_turn_steps`.
+nástroje, nebo po něm. Opora částky se tím neztrácí: výsledek nástroje po vyřízení dohodou údaje
+dokladu nenese (částka přijde zvlášť jako vstup o výsledku karty), značka stojí 74 znaků na
+výsledek a žádné čtení nevynucuje. Akce vykonavatele by šly poznat z klíče (`proposal:{id}:…`),
+ale stejné klíče má i pozdější schválení čekající karty řemeslníkem, které výsledek „karta čeká“
+zastarat má; rozlišení by chtělo údaj navíc u výsledku a spojení s `action_invocations` při každém
+čtení. Přesnější obnova (hranice uložená v kroku s rozhodnutím brány, který vzniká před provedením)
+je možná později; stojí sloupec v `assistant_turn_steps`. Hranice z jiné databáze (pravidlo 4) se
+pozná, jen dokud ji nový cluster nedožene; v okně paměti 72 hodin to nenastane. Vazby čtené
+z payloadu (`job_id`, `original_document_id`, `supersedes_id`) nemají index (`TODO(#2386)`).
 
 Předpoklady, které hlídá test: událost a změna stavu se commitují v jedné transakci (`EventLog`);
 hranice je první dotaz volání, nástroj tedy nečte nic před ní; čtení neběží ve snímku starším než

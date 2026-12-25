@@ -81,7 +81,7 @@ final class Actions
             throw $result;
         }
         if ($result->invocationId !== null) {
-            $this->trail->record($result->invocationId);
+            $this->trail->record($result->invocationId, $result->replayed);
         }
 
         return $result;
@@ -101,7 +101,12 @@ final class Actions
      */
     public function completed(Actor $actor, string $type, string $idempotencyKey): ?Result
     {
-        return $this->asOwner($actor, fn () => InvocationLog::completed($actor, $type, $idempotencyKey));
+        $result = $this->asOwner($actor, fn () => InvocationLog::completed($actor, $type, $idempotencyKey));
+        if ($result?->invocationId !== null) {
+            $this->trail->record($result->invocationId, true);
+        }
+
+        return $result;
     }
 
     /**

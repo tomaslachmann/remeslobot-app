@@ -2,7 +2,6 @@
 
 namespace App\Domain\Actions;
 
-use Closure;
 use Illuminate\Container\Attributes\Singleton;
 
 /**
@@ -23,14 +22,24 @@ final class InvocationTrail
     /** Kolik ID už z paměti vypadlo; značka je pořadí od startu procesu. */
     private int $dropped = 0;
 
-    public function record(string $invocationId): void
+    private int $replays = 0;
+
+    /** Zapíše provedený příkaz; `$replayed` = příkaz se neprovedl znovu, vrátil se jeho uložený výsledek. */
+    public function record(string $invocationId, bool $replayed): void
     {
         $this->ids[] = $invocationId;
+        $this->replays += $replayed ? 1 : 0;
         if (count($this->ids) > self::KEPT) {
             $drop = intdiv(self::KEPT, 2);
             $this->ids = array_slice($this->ids, $drop);
             $this->dropped += $drop;
         }
+    }
+
+    /** Kolik uložených výsledků proces dosud vrátil místo provedení; kdo si číslo vezme před prací a po ní, pozná, jestli nějaký dostal. */
+    public function replays(): int
+    {
+        return $this->replays;
     }
 
     public function mark(): int
@@ -46,27 +55,5 @@ final class InvocationTrail
     public function since(int $mark): array
     {
         return array_values(array_unique(array_slice($this->ids, max(0, $mark - $this->dropped))));
-    }
-
-    /**
-     * Provede `$work`, které k práci volajícího nepatří: čekání na to, co mezitím udělá někdo jiný (vykonavatel karty).
-     * Co během něj proces provedl, se volajícímu nepočítá. V provozu běží ta práce v jiném procesu a nic se nezahodí;
-     * v testech ji dělá týž proces.
-     *
-     * @template T
-     *
-     * @param  Closure(): T  $work
-     * @return T
-     *
-     * @param-immediately-invoked-callable $work
-     */
-    public function apart(Closure $work): mixed
-    {
-        $mark = $this->mark();
-        try {
-            return $work();
-        } finally {
-            array_splice($this->ids, max(0, $mark - $this->dropped));
-        }
     }
 }

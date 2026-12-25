@@ -153,7 +153,7 @@ final readonly class ToolMemory
         $timezone = TurnClock::timezone();
 
         return array_values(array_filter($records, fn (ToolRecord $record): bool => ! $record->is_error
-            && SnapshotVersions::stored($record) !== null
+            && $record->about !== null
             && ! isset($changed[$record->id])
             && str_contains($prompt->system."\n", ToolMemoryBlock::entry($record, $timezone)."\n")));
     }

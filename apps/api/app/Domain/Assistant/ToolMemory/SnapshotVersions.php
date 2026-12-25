@@ -46,28 +46,30 @@ use Illuminate\Support\Str;
  */
 final readonly class SnapshotVersions
 {
-    /** Hranice obnoveného volání: každá cizí událost jeho záznamů je novější. */
+    /** Hranice volání s uloženým výsledkem (obnovené, přehraná akce): každá cizí událost jeho záznamů je novější. */
     private const string NO_BOUNDARY = '0';
 
     public function __construct(private EventLog $events, private InvocationTrail $trail) {}
 
     /**
      * Před během nástroje, dřív než cokoli přečte: hranice čtení a značka akcí procesu. Volání, které obnovený tah
-     * provádí podruhé (`$resumed`), hranici nedostane: akce při něm vrací uložený výsledek z prvního provedení, tedy
-     * stav starší než hranice zachycená teď, a nová hranice by ho vydávala za čerstvý.
+     * provádí podruhé (`$resumed`), hranici nedostane: jeho výsledek může nést stav z prvního provedení, starší než
+     * hranice zachycená teď, a nová hranice by ho vydávala za čerstvý.
      *
-     * @return array{boundary: string, mark: int}
+     * @return array{boundary: string, mark: int, replays: int}
      */
     public function open(bool $resumed): array
     {
-        return ['boundary' => $resumed ? self::NO_BOUNDARY : $this->events->boundary(), 'mark' => $this->trail->mark()];
+        return ['boundary' => $resumed ? self::NO_BOUNDARY : $this->events->boundary(), 'mark' => $this->trail->mark(), 'replays' => $this->trail->replays()];
     }
 
     /**
      * Čeho se výsledek `$outcome` volání otevřeného jako `$opened` týká: hranice, ID záznamů a ID akcí, které volání
      * provedlo. Výsledek bez záznamu vrátí `null`, takový snímek se nikdy nezastará a oporou z dřívějšího tahu není.
+     * Volání, kterému některá akce vrátila uložený výsledek (klíč ze zprávy, druhé volání z téže zprávy), hranici
+     * nedostane stejně jako obnovené: uložený výsledek je starší než každá hranice zachycená teď.
      *
-     * @param  array{boundary: string, mark: int}  $opened
+     * @param  array{boundary: string, mark: int, replays: int}  $opened
      * @return Snapshot|null
      */
     public function about(array $opened, ToolOutcome $outcome): ?array
@@ -77,10 +79,11 @@ final readonly class SnapshotVersions
             $ids = [...$ids, ...DB::table('domain_events')->where('causation_id', $outcome->actionInvocationId)->distinct()->pluck('aggregate_id')->all()];
         }
         $ids = array_values(array_unique(array_filter($ids, fn (mixed $id): bool => is_string($id) && Str::isUuid($id))));
-        // Obnovené volání akci znovu neprovádí vždy ({@see \App\Domain\Actions\Actions::completed()}): akce z výsledku k vlastním patří i tak.
         $actions = array_values(array_unique(array_filter([...$this->trail->since($opened['mark']), $outcome->actionInvocationId])));
 
-        return $ids === [] ? null : ['boundary' => $opened['boundary'], 'ids' => $ids, 'actions' => $actions];
+        $boundary = $this->trail->replays() > $opened['replays'] ? self::NO_BOUNDARY : $opened['boundary'];
+
+        return $ids === [] ? null : ['boundary' => $boundary, 'ids' => $ids, 'actions' => $actions];
     }
 
     /**
@@ -97,31 +100,12 @@ final readonly class SnapshotVersions
     }
 
     /**
-     * Co o svém snímku nese záznam paměti `$record`, nebo `null`: záznam bez záznamů, nebo zapsaný před #2373 (tvar
-     * `{id: seq}`), se čte jako záznam bez verze.
-     *
-     * @return Snapshot|null
-     */
-    public static function stored(ToolRecord $record): ?array
-    {
-        $about = $record->about ?? [];
-        $ids = array_values(array_filter(is_array($about['ids'] ?? null) ? $about['ids'] : [], fn (mixed $id): bool => is_string($id) && Str::isUuid($id)));
-        $boundary = $about['boundary'] ?? null;
-
-        return $ids === [] || ! is_string($boundary) || ! ctype_digit($boundary) ? null : [
-            'boundary' => $boundary,
-            'ids' => $ids,
-            'actions' => array_values(array_filter(is_array($about['actions'] ?? null) ? $about['actions'] : [], is_string(...))),
-        ];
-    }
-
-    /**
      * Záznamy paměti `$records`, jejichž snímek se změnil: `{id záznamu paměti: true}`. Záznam bez verze se nikdy
      * nezastará. Jeden dotaz za všechny záznamy: větev pro vlastní agregát (index `(company_id, aggregate_id, seq)`)
      * a větev na každé pole payloadu, kterým typ události jmenuje navázaný záznam ({@see ChangesLinkedRecord}; platby
      * a storna podle dokladu čte částečný index `domain_events_payment_document`). Hranice vyšší než transakce, které
      * databáze zná (obnova ze zálohy), znamená změněný.
-     * TODO(#1717): `job_id`, `original_document_id` a `supersedes_id` index nad výrazem nemají a čtou události firmy daného typu.
+     * TODO(#2386): `job_id`, `original_document_id` a `supersedes_id` index nad výrazem nemají a čtou události firmy daného typu.
      *
      * @param  list<ToolRecord>  $records
      * @return array<string, true>
@@ -130,9 +114,9 @@ final readonly class SnapshotVersions
     {
         $watched = [];
         foreach ($records as $record) {
-            ['boundary' => $boundary, 'ids' => $ids, 'actions' => $actions] = self::stored($record) ?? ['boundary' => '', 'ids' => [], 'actions' => []];
-            foreach ($ids as $id) {
-                $watched[] = ['rid' => $record->id, 'boundary' => $boundary, 'actions' => $actions, 'id' => $id];
+            $about = $record->about;
+            foreach ($about === null ? [] : $about['ids'] as $id) {
+                $watched[] = ['rid' => $record->id, 'boundary' => $about['boundary'] ?? self::NO_BOUNDARY, 'actions' => $about['actions'] ?? [], 'id' => $id];
             }
         }
         if ($watched === []) {

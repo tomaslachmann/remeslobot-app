@@ -2,7 +2,6 @@
 
 namespace App\Domain\Assistant\Tools\AnswerCard\Outcome;
 
-use App\Domain\Actions\InvocationTrail;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Conversation\ConversationEntry;
 use App\Domain\Conversation\Kinds\EntryKinds;
@@ -44,7 +43,6 @@ final readonly class CardOutcomeWait
         private EntryKinds $kinds,
         private EventWait $events,
         private Container $container,
-        private InvocationTrail $trail,
     ) {}
 
     /** Počká na výsledek karty `$proposalId`, na kterou tah `$turn` právě odpověděl. Mimo transakci. */
@@ -62,20 +60,17 @@ final readonly class CardOutcomeWait
             return OutcomeDelivery::Pending;
         }
 
-        // Co se během čekání provede, dělá vykonavatel, ne volání nástroje: mezi vlastní akce volání to nepatří (#2373).
-        return $this->trail->apart(function () use ($turn, $proposalId): OutcomeDelivery {
-            // Monotónní čas jako v {@see \App\Support\Database\Wakeup}: posun hodin systému strop neposune.
-            $deadline = hrtime(true) + (int) (self::SECONDS * 1e9);
-            $this->events->wait(self::START_LISTENING);
-            while (! $this->reported($turn, $proposalId)) {
-                $left = ($deadline - hrtime(true)) / 1e9;
-                if ($left <= 0 || ! $this->events->wait($left)) {
-                    return $this->reported($turn, $proposalId) ? OutcomeDelivery::Reported : OutcomeDelivery::Pending;
-                }
+        // Monotónní čas jako v {@see \App\Support\Database\Wakeup}: posun hodin systému strop neposune.
+        $deadline = hrtime(true) + (int) (self::SECONDS * 1e9);
+        $this->events->wait(self::START_LISTENING);
+        while (! $this->reported($turn, $proposalId)) {
+            $left = ($deadline - hrtime(true)) / 1e9;
+            if ($left <= 0 || ! $this->events->wait($left)) {
+                return $this->reported($turn, $proposalId) ? OutcomeDelivery::Reported : OutcomeDelivery::Pending;
             }
+        }
 
-            return OutcomeDelivery::Reported;
-        });
+        return OutcomeDelivery::Reported;
     }
 
     /**

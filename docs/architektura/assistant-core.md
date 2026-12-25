@@ -217,6 +217,7 @@ v CI. Zopakuje ho jeden příkaz, řádky tabulky vypíše na chybový výstup:
 | součet (`get_total`) | 2 + 1 | 263 | 132 | 11 | 41 | 48 | 374673 | 5709 | 303 ms | 10 ms |
 | zápis akcí (`record_payment`) | 2 + 0 | 325 | 132 | 87 | 0 | 69 | 373024 | 0 | 278 ms | 60 ms |
 | další tah po čtení záznamu | 1 + 1 | 230 | 133 | 0 | 43 | 54 | 187462 | 6132 | 182 ms | 0 ms |
+| čtení záznamu, nález kontroly nepotvrzený opakováním (#2381, změřeno nad `2d75e1a06`) | 2 + 2 | 277 | 132 | 19 | 41 | 54 | 373375 | 12010 | 234 ms | 16 ms |
 
 - **Dotazy** jsou všechny dotazy spojení aplikace během běhu tahu, i nastavení firmy na spojení (`set_config`);
   zápis kroků a `model_calls` jde jiným spojením a nepočítá se. „Před prvním voláním modelu“ je převzetí tahu

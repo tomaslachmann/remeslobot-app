@@ -96,7 +96,7 @@ function amountsList(string $id): Reply
 /** @return list<Prompt> */
 function amountsChecks(FakeModel $model): array
 {
-    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
+    return ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
 }
 
 /** @return array<string, mixed> */
@@ -273,7 +273,7 @@ it('částka, kterou si Bára v tahu sama zapíše přes remember: volání kont
 
     expect($subject['results'])->toBe([])
         ->and($subject['standing_memory'])->not->toContain('900 Kč')
-        ->and($check->system.implode("\n", array_map(fn ($segment) => $segment->text, $check->stablePrefix)).ReplyTurns::firstMessage($check))->toContain('Text, který si parťák v tomhle tahu sám uložil do paměti, oporu nemá')
+        ->and(ReplyTurns::checkInstructions($check))->toContain('Text, který si parťák v tomhle tahu sám uložil do paměti, oporu nemá')
         ->and($model->remaining())->toBe(0)
         ->and(amountsAnswers($scene)[1])->toBe('Sazbu u sebe nemám, řekni mi ji.');
 });

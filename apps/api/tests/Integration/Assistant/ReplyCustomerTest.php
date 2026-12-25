@@ -272,9 +272,8 @@ it('druh kontroly dává účel, instrukce a úvod dat; výstup zůstává spole
     [$prompt] = $model->prompts();
 
     expect($prompt->purpose)->toBe('test_check')
-        ->and($prompt->stablePrefix[0]->text)->toBe('Hledej, co nemá oporu.')
         // Instrukce nese jen druh: kontrola k nim nic vlastního nepřidává.
-        ->and($prompt->system)->toBe('')
+        ->and(ReplyTurns::checkInstructions($prompt))->toBe('Hledej, co nemá oporu.')
         ->and(ReplyTurns::firstMessage($prompt))->toBe("Věta a záznamy:\n".'{"sentence":"Dluží ti pět tisíc."}')
         ->and($prompt->outputSchema?->name)->toBe('claim_check')
         ->and($prompt->tools)->toBe([])

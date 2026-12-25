@@ -158,9 +158,20 @@ final class ReplyTurns
     }
 
     /** @return list<Prompt> kontrolní volání modelu */
-    public static function checkCalls(FakeModel $model): array
+    public static function checkCalls(FakeModel $model, string $purpose = CustomerReplyCheck::NAME): array
     {
-        return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === CustomerReplyCheck::NAME));
+        return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === $purpose));
+    }
+
+    /** Celé systémové instrukce kontroly. Zpráva s kontrolovaným textem a podklady se do nich nepočítá. */
+    public static function checkInstructions(Prompt $check): string
+    {
+        $parts = array_column($check->stablePrefix, 'text');
+        if ($check->system !== '') {
+            $parts[] = $check->system;
+        }
+
+        return implode("\n", $parts);
     }
 
     /**

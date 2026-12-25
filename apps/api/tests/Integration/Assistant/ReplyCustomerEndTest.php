@@ -320,7 +320,7 @@ it('kontrola: instrukce říká, že podklad dokládá jen, že se ptá, a nesva
     $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
 
     Turns::run($a, ReplyTurns::room($a));
-    $instructions = ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text;
+    $instructions = ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]);
 
     expect($instructions)->toContain(
         'Vlastní další krok parťáka, který teprve udělá (že to řemeslníkovi předá, že se ho zeptá, že čas ověří, že zákazníkovi nabídne termín), oporu nepotřebuje: dělá ho parťák sám a systém to umí.',

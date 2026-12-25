@@ -140,7 +140,7 @@ function wcfBodies(Appointments $scene): array
 /** @return list<Prompt> volání kontroly zahajované zprávy v tahu */
 function wcfChecks(FakeModel $model): array
 {
-    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
+    return ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME);
 }
 
 /** Volání `answer_card` s rozhodnutím `$decision` a jeho slovy `$said`. */
@@ -472,7 +472,10 @@ it('příjemce, který píše za zákazníky firmy: kontrola dostane jména vše
     sort($customers);
     $recipient = fn (FakeModel $model): array => array_column(ReplyTurns::checkInput(wcfChecks($model)[0])['facts'], 'content', 'kind')[ClaimCheck::RECIPIENT];
 
-    $hers = $recipient($toEva('Napiš jeho ženě ještě jednou, že klíče nechám u souseda.'));
+    $model = $toEva('Napiš jeho ženě ještě jednou, že klíče nechám u souseda.');
+    $check = wcfChecks($model)[0];
+    $schema = json_decode($check->outputSchema->schema, true, flags: JSON_THROW_ON_ERROR);
+    $hers = $recipient($model);
     $his = $recipient(TradesmanTurns::ask($this->scene, 'Napiš Dvořákovi, ať pošle fotky.', [wcfWrite($this->scene, input: ['text' => 'Pane Dvořáku, pošlete nám prosím fotky.']), Reply::withText('Hotovo.')]));
 
     expect($hers['name'])->toBe('Eva Dvořáková')
@@ -480,8 +483,8 @@ it('příjemce, který píše za zákazníky firmy: kontrola dostane jména vše
         ->and($hers[TradesmanSaid::WRITES_FOR])->toBe($customers)->toHaveCount(2)
         ->and($his['name'])->toBe('Karel Dvořák')
         ->and($his)->not->toHaveKey(TradesmanSaid::WRITES_FOR)
-        ->and(app(InitiatedMessageCheck::class)->instructions())
+        ->and(ReplyTurns::checkInstructions($check))
         ->toContain('Za které zákazníky recipient firmě píše, říká content.writes_for u recipient, když ho má: člověk označený vztahem k některému z nich je recipient.')
         ->not->toContain('tak to neověřuj')
-        ->and(InstructedMessageChannel::INSTRUCTED_DESCRIPTION)->toContain('řiď se content.writes_for u recipient');
+        ->and($schema['properties'][InstructedMessageChannel::INSTRUCTED]['description'])->toContain('řiď se content.writes_for u recipient');
 });

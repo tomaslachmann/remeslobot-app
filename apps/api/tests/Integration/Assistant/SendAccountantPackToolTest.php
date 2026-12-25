@@ -3,6 +3,7 @@
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
 use App\Domain\Assistant\Tools\CardByAgreement\CardByAgreement;
+use App\Domain\Assistant\Tools\MonthPack\MonthPack;
 use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Email\Drivers\Fake\FakeEmailSender;
@@ -307,7 +308,7 @@ it('co chybí, na to se Bára zeptá, a karta nevznikne', function (Closure $giv
     }, 'Účetní si nepřeje dostávat zprávy.'],
     'měsíc bez dokladů i nákladů' => [fn ($company) => AccountantPacks::accountant($company), 'Za září 2026 nejsou žádné vystavené doklady ani náklady', ['month' => '2026-09']],
     'měsíc ještě nezačal' => [fn ($company) => AccountantPacks::accountant($company), 'Balík pro účetní za prosinec 2026 připravit nejde', ['month' => '2026-12']],
-    'neplatný měsíc' => [fn ($company) => AccountantPacks::accountant($company), SendAccountantPackTool::INVALID_MONTH, ['month' => '2026-13']],
+    'neplatný měsíc' => [fn ($company) => AccountantPacks::accountant($company), MonthPack::INVALID_MONTH, ['month' => '2026-13']],
 ]);
 
 it('účetních je víc: Bára se zeptá které a vybrané založí kartu', function () {

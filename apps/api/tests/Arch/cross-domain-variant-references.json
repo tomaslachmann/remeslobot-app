@@ -128,7 +128,6 @@
         "app/Domain/Assistant/Tools/ProposeHomeBase/ProposeHomeBaseTool.php": {"Proposals/Commands/SetHomeBase": ["name", "used", "used"]},
         "app/Domain/Assistant/Tools/ProposeInvoice/InvoiceDraftTarget.php": {"Documents/Types/Invoice": ["name"]},
         "app/Domain/Assistant/Tools/ProposeInvoice/InvoiceJob.php": {"Documents/Types/Invoice": ["name", "name", "name", "name"]},
-        "app/Domain/Assistant/Tools/ProposeInvoice/JobInvoiced.php": {"Documents/Types/Invoice": ["name"]},
         "app/Domain/Assistant/Tools/ProposeInvoice/SaidInvoiceLines.php": {"Crystallization/Values/Item": ["name"], "Crystallization/Values/Price": ["used", "used", "used"], "Drawer/Records/Costs": ["name"], "Drawer/Records/PriceList": ["name"]},
         "app/Domain/Assistant/Tools/ProposeInvoice/SaidPaymentTerms.php": {"Documents/Types/Invoice": ["used"], "Proposals/Commands/IssueInvoice": ["name", "used"]},
         "app/Domain/Assistant/Tools/ProposeInvoice/UnbilledReceiptItems.php": {"Drawer/Records/Costs": ["name"]},

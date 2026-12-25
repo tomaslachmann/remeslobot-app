@@ -64,6 +64,7 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | zákazník řekl „nepište mi“ | odkaz dostane: je to odpověď na jeho zprávu |
  * | „mluvím jen já“ | nic neodejde, rada předat řemeslníkovi |
  * | nabídka přijatá, odmítnutá, stažená, po platnosti | nic neodejde, model dostane stav nabídky |
+ * | nad odeslanou nabídkou čeká novější neodeslaná verze | nic neodejde, model dostane důvod |
  * | žádná odeslaná nabídka | nic neodejde |
  * | nabídka odeslaná, zpráva s odkazem ale neodešla nebo je stažená, nebo je odkaz odvolaný | nic neodejde, rada předat řemeslníkovi |
  * | nabídky u dvou zakázek | bez `job_id` nic neodejde a model dostane zakázky; s `job_id` odkaz té zakázky |
@@ -211,6 +212,17 @@ it('nabídka, která na přijetí nečeká, odkaz nepošle a model dostane její
     'odmítnutá' => [Quote::DECLINED, 'odmítnutá'],
     'stažená' => [Quote::WITHDRAWN, 'stažená řemeslníkem'],
 ]);
+
+it('nabídka, nad kterou čeká novější verze, odkaz nepošle a model dostane důvod', function () {
+    $quote = acceptedQuote($this->company, $this->job, $this->novak);
+    expect(CompanyActions::run($this->company, new EditQuote($quote, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue();
+
+    $model = acceptTurn($this->company, $this->room);
+
+    expect(acceptResult($model))->toBe([sprintf(QuoteToAccept::NOT_AWAITING, 'zakázka „Podlaha v obýváku“: řemeslník ji upravuje a novou verzi ještě neposlal'), true])
+        ->and(acceptLinks($this->company))->toBe([])
+        ->and(acceptNotices($this->company))->toBe([]);
+});
 
 it('nabídka po dni platnosti odkaz nepošle', function () {
     acceptedQuote($this->company, $this->job, $this->novak);

@@ -6,6 +6,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Files\Files;
 use App\Http\Controllers\Controller;
 use App\Support\Tenancy\UserContext;
+use Dedoc\Scramble\Attributes\Response as ResponseContent;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -20,6 +21,7 @@ final class FileContentController extends Controller
      *
      * @throws ModelNotFoundException
      */
+    #[ResponseContent(200, mediaType: 'application/octet-stream', type: 'string', format: 'binary')]
     public function __invoke(string $company, string $file, Files $files): StreamedResponse
     {
         $content = $files->content(Actor::tradesman(strtolower($company), UserContext::active()), strtolower($file));

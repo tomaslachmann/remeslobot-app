@@ -70,22 +70,22 @@ final readonly class RelayedAnswers
     }
 
     /**
-     * Odpovídá zpráva z karty `$card` zákazníkovi (#1819)? Buď na jeho zprávu z tahu s ním, nebo kartu založilo provedení
-     * odpovědi, která se mu předává (`follows_id`, po slevě ťuknutím „Poslat nabídku?“). Zprávu z tahu řemeslníka nebo
-     * z myšlení zákazník nečeká. Obsah, který dnešní tvar nepřečte, na zprávu neodkazuje.
+     * Karta z tahu se zákazníkem, na jejíž věc zpráva z karty `$card` zákazníkovi odpovídá (#1819): karta sama, když odpovídá
+     * na jeho zprávu, nebo odpověď, která se mu předává a z jejíhož provedení karta vznikla (`follows_id`, po slevě ťuknutím
+     * „Poslat nabídku?“; ta visí na zakázce, zákazníka zná jen odpověď). `null` = zákazník na zprávu nečeká: začal ji
+     * řemeslník nebo myšlení. Obsah, který dnešní tvar nepřečte, na zprávu neodkazuje.
      */
-    public function answersCustomer(Proposal $card): bool
+    public function answeredToCustomer(Proposal $card): ?Proposal
     {
         if ($card->follows_id !== null) {
             $answer = Proposal::query()->find($card->follows_id);
 
-            return $answer !== null && $this->toCustomer($answer);
+            return $answer !== null && $this->toCustomer($answer) ? $answer : null;
         }
-
         try {
-            return $this->types->find($card->type)?->customerInputId($card) !== null && $this->fromCustomerTurn($card);
+            return $this->types->find($card->type)?->customerInputId($card) !== null && $this->fromCustomerTurn($card) ? $card : null;
         } catch (Rejection) {
-            return false;
+            return null;
         }
     }
 

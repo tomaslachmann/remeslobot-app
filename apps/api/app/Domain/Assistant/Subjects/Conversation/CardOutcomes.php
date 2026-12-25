@@ -98,7 +98,7 @@ final readonly class CardOutcomes
                     // Proč neodešla, jako fakt (zákaz zákazníka ve frontě, #2064).
                     'why_not_sent' => $message['why_not_sent'],
                 ], fn (mixed $value) => $value !== null),
-                ...$unsent->factsOf($proposal, $room['room_id'] ?? null, $message['status'] ?? null),
+                ...$unsent->factsOf($proposal, $message['status'] ?? null),
                 'customer_message' => $customerMessage?->forModel(),
                 'appointments' => ScheduleSlots::forModel(array_map(fn (array $part) => $this->spoken($part, $timezone), $appointments[$proposal->id])),
                 // Z čeho kód znění karty složil (#1717 B1'): u nahrazené karty jediné místo, kde stará čísla jsou.

@@ -4,10 +4,9 @@ namespace App\Domain\Proposals\Types\Approval;
 
 use App\Domain\Proposals\Commands\AnswersCustomerMessage;
 use App\Domain\Proposals\Commands\DeferredCommand;
+use App\Domain\Proposals\NotCarriedOut;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\CommandCall;
-use App\Domain\Proposals\WithdrawnBy;
 
 /**
  * Karta schválení jako odpověď na zprávu zákazníka (#801): jediná definice, kterou {@see ApprovalType} používá pro odkaz
@@ -16,7 +15,7 @@ use App\Domain\Proposals\WithdrawnBy;
  */
 final readonly class AnsweredCustomerMessage
 {
-    public function __construct(private WithdrawnBy $withdrawnBy) {}
+    public function __construct(private NotCarriedOut $notCarriedOut) {}
 
     /**
      * Zpráva zákazníka, na kterou uložený příkaz karty odpovídá; `null` u jiné karty nebo obsahu, který dnešní tvar nepřečte.
@@ -29,22 +28,11 @@ final readonly class AnsweredCustomerMessage
     }
 
     /**
-     * Karta odpovědi (`$inputId` není `null`), která neodešla: řemeslník ji zamítl nebo stáhl, nebo schválená neprošla
-     * (#1072, zakladatel 14. 11. 2026: „Ano, kromě stažení Bárou (Recommended)“). Kartu, kterou stáhla Bára (vrácení
-     * přiřazení, zastavený tah, nahrazení novější odpovědí), zákazník nečeká: dostal šablonu předání nebo novou odpověď.
+     * Karta odpovědi (`$inputId` není `null`), která neodešla ({@see NotCarriedOut}, #1072). Kartu, kterou stáhla Bára,
+     * zákazník nečeká: dostal šablonu předání nebo novou odpověď.
      */
     public function leavesWaiting(Proposal $proposal, ?string $inputId): bool
     {
-        return $inputId !== null && $this->unsent($proposal);
-    }
-
-    /** Zpráva z karty neodešla: řemeslník ji zamítl nebo stáhl, nebo schválená neprošla. Kartu staženou Bárou nepočítá. */
-    public function unsent(Proposal $proposal): bool
-    {
-        return match ($proposal->outcome) {
-            SettlementOutcome::Declined, SettlementOutcome::Failed => true,
-            SettlementOutcome::Withdrawn => $this->withdrawnBy->person($proposal->id) !== null,
-            SettlementOutcome::Approved, SettlementOutcome::Answered, null => false,
-        };
+        return $inputId !== null && $this->notCarriedOut->is($proposal);
     }
 }

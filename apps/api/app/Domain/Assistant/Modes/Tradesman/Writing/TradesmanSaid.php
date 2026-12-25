@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Modes\Tradesman\Writing;
 
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Facts\MessageRecipient;
 use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Subjects\Conversation\CardAnswers;
@@ -47,8 +48,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  *   je to příjemce zprávy. Cena řečená v místnosti Dvořáka tak nepodepře zprávu Novákové (review #2254 S1);
  * - jestli je z tohoto tahu ({@see self::CURRENT}).
  *
- * První podklad je příjemce zprávy ({@see ClaimCheck::RECIPIENT}: jméno a identifikátory zákazníka, jak je o něm Bára dostává z nástrojů,
- * `Person::display_name` a {@see Person::shownIdentifiers()}): jeho slova dokládají tvrzení jen pro toho, o kom mluvil,
+ * První podklad je příjemce zprávy ({@see MessageRecipient}): jeho slova dokládají tvrzení jen pro toho, o kom mluvil,
  * a kontrola by jinak nepoznala cenu řečenou o jiném (review #2061 S1).
  */
 final readonly class TradesmanSaid
@@ -63,12 +63,9 @@ final readonly class TradesmanSaid
      */
     public const string CUSTOMER = 'customer';
 
-    /** Pole podkladu příjemce: jména zákazníků, za které příjemce firmě píše; chybí, když za nikoho. */
-    public const string WRITES_FOR = 'writes_for';
-
     private const string UNNAMED = 'zákazník beze jména';
 
-    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes, private ProposalTypes $types) {}
+    public function __construct(private HisWordsInTurn $words, private TradesmanSaidClaim $claim, private DictationRoom $rooms, private ProposalSubjects $subjects, private InboundRoutes $routes, private ProposalTypes $types, private MessageRecipient $recipient) {}
 
     /**
      * Příjemce `$personId` (když ho firma má) a slova řemeslníka z okna rozhovoru, které dostal tah, od nejstarších.
@@ -95,7 +92,7 @@ final readonly class TradesmanSaid
                 $said[] = ['kind' => ClaimCheck::TRADESMAN_SAID, 'content' => [...$support, ...$customer, self::CURRENT => $now]];
             }
 
-            return [...$this->recipient($personId), ...$said];
+            return [...$this->recipient->of($personId), ...$said];
         });
     }
 
@@ -232,25 +229,5 @@ final readonly class TradesmanSaid
     private static function inConversation(ToolRun $run, Closure $read): mixed
     {
         return CompanyContext::run($run->turn->companyId, fn () => UserContext::run(ConversationOwner::of($run->turn), $read));
-    }
-
-    /**
-     * Komu zpráva jde, jak člověka Bára zná z nástrojů (jméno a identifikátory), s rolí zákazníka ({@see ClaimCheck::ROLE}),
-     * ať ho kontrola nesplete s řemeslníkem ze `speaks_for`; nic, když ho firma nemá. Když příjemce píše za zákazníky firmy
-     * (kontaktní osoba, {@see InboundRoutes::customersOf()}, #137), nese jejich jména ({@see self::WRITES_FOR}, #2311): kdo ke
-     * komu patří, ví firma, a kontrola bez toho „napiš jeho ženě“ přiřkla jiné zákaznici, o které byla řeč předtím.
-     *
-     * @return list<array{kind: string, content: array<string, mixed>}>
-     */
-    private function recipient(?string $personId): array
-    {
-        $person = $personId === null ? null : Person::query()->with('identifiers')->find($personId);
-        if ($person === null) {
-            return [];
-        }
-        // Seřazená: pořadí z databáze se mezi voláními může měnit a kontrola má dostat pokaždé stejný podklad.
-        $customers = Person::query()->with('identifiers')->findMany($this->routes->customersOf($person->id))->map(fn (Person $customer): ?string => $customer->shownName())->filter()->sort()->values()->all();
-
-        return [['kind' => ClaimCheck::RECIPIENT, 'content' => [ClaimCheck::ROLE => ClaimCheck::ROLE_CUSTOMER, 'name' => $person->display_name, 'identifiers' => $person->shownIdentifiers(), ...($customers === [] ? [] : [self::WRITES_FOR => $customers])]]];
     }
 }

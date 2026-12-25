@@ -13,7 +13,9 @@ use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Jobs\Job;
+use App\Domain\People\Person;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\SentQuotes;
 
 /**
  * Faktura z přijaté nabídky přes `propose_invoice` s `quote_id` (#1539, UC-7 story #47): jiný zdroj položek téhož
@@ -27,7 +29,7 @@ use App\Domain\Quotes\Quote;
 final readonly class QuoteInvoice
 {
     /** TODO(#746): změna textu pro model bez evalu. */
-    public const string NOT_FOUND = InvoiceJob::NOT_PROPOSED.'nabídku s tímhle quote_id ve firmě nenajdu. Vezmi quote_id z get_job_details, nebo pošli položky v lines.';
+    public const string NOT_FOUND = InvoiceJob::NOT_PROPOSED.'nabídku s tímhle quote_id ve firmě nenajdu. Vezmi quote_id z accepted_quotes v záznamu zakázky (get_record), nebo pošli položky v lines.';
 
     /** TODO(#746): změna textu pro model bez evalu. */
     public const string EXCLUSIVE = InvoiceJob::NOT_PROPOSED.'s quote_id pošli lines null, invoice_id null a without_job false: položky i zakázku vezme nástroj z nabídky. Položky navíc přidáš potom úpravou konceptu s jeho invoice_id.';
@@ -43,6 +45,10 @@ final readonly class QuoteInvoice
 
     /** Věta do výsledku: odkud jsou položky. TODO(#746): změna textu pro model bez evalu. */
     public const string SENTENCE = ' Položky jsou z verze nabídky, kterou zákazník přijal, i s jejími cenami.';
+
+    /** Bez položek, ale zakázka přijatou nabídku má: čím fakturu poslat. TODO(#746): změna textu pro model bez evalu. */
+    public const string ACCEPTED = InvoiceJob::NOT_PROPOSED.'nepřišly položky ani quote_id. Zákazník ale k zakázce přijal nabídku, quote_id: %s. '
+        .'Má-li faktura být podle ní, pošli propose_invoice znovu s jejím quote_id a s lines null, položky i ceny se vezmou z ní; je-li jich víc a není jasné, kterou řemeslník myslí, zeptej se ho. Jinak pošli lines se všemi položkami.';
 
     /** @param  non-empty-list<DraftLine>  $lines */
     private function __construct(public Job $job, public array $lines) {}
@@ -85,6 +91,14 @@ final readonly class QuoteInvoice
         }
 
         return new self($job, $lines);
+    }
+
+    /** Co poslat, když volání nemá položky, nabídku ani čekající koncept: přijaté nabídky zakázky, jinak položky. */
+    public static function missingLines(Job|Person $owner): ToolOutcome
+    {
+        $accepted = $owner instanceof Job ? array_keys(SentQuotes::acceptedOfJob($owner->id)) : [];
+
+        return ToolOutcome::error($accepted === [] ? ProposeInvoiceTool::LINES_REQUIRED : sprintf(self::ACCEPTED, implode(', ', $accepted)));
     }
 
     /** Zákazník zakázky nabídky z `quote_id` pro bránu (`TurnTool::person()`), nebo `null` bez nabídky. */

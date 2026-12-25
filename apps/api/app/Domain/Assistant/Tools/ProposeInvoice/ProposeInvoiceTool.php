@@ -117,7 +117,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
                 'job_id' => $nullable('string', 'ID zakázky z kontextu nebo z výsledku hledání; null, když znáš jen zákazníka nebo posíláš invoice_id.'),
                 'name' => $nullable('string', 'Jméno zákazníka v 1. pádě, když job_id nemáš; jinak null.'),
                 'person_id' => $nullable('string', 'ID nebo adresa zákazníka (people/…) z předchozího výsledku, když jménu odpovídalo víc lidí; jinak null.'),
-                'quote_id' => $nullable('string', 'ID přijaté nabídky z get_job_details nebo z kontextu, když má faktura převzít její položky; pak lines null. Jinak null.'),
+                'quote_id' => $nullable('string', 'ID nebo adresa (quotes/…) přijaté nabídky z accepted_quotes v záznamu zakázky (get_record) nebo z kontextu, když má faktura převzít její položky; pak lines null. Jinak null.'),
                 'without_job' => ['type' => 'boolean', 'description' => 'true jen tehdy, když řemeslník řekl, že faktura k žádné zakázce nepatří; pak job_id null. U úpravy faktury s invoice_id nerozhoduje. Jinak false.'],
                 'lines' => ['type' => ['array', 'null'], 'description' => 'Všechny položky faktury v pořadí; null, když měníš jen splatnost nebo způsob platby čekajícího konceptu – položky zůstanou.', 'items' => SaidInvoiceLines::schema(sourced: true)],
                 // TODO(#746): změna textu pro model bez evalu (věta o dohodě, #1876).
@@ -201,7 +201,7 @@ final readonly class ProposeInvoiceTool implements TurnTool
             return ToolOutcome::error(InvoiceJob::NOT_PROPOSED.$rejection->getMessage());
         }
         if ($lines === null && $existing === null) {
-            return ToolOutcome::error(self::LINES_REQUIRED);
+            return CompanyContext::run($company, fn () => QuoteInvoice::missingLines($owner));
         }
         // Zákazník s dohodami: podmínky, které by kód doplnil sám, napřed podle dohody (#1876); nic se nezapíše.
         $agreed = CompanyContext::run($company, fn () => $this->agreed->ask($terms, $owner, $run->turn->startedAt));

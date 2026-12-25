@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
@@ -10,6 +11,7 @@ use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\QuoteInvoice;
 use App\Domain\Documents\Document;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Drawer\Records\RecordKinds;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\Commands\IssueInvoice\IssueInvoiceCommand;
 use App\Domain\Quotes\Actions\CreateQuote;
@@ -61,6 +63,9 @@ use Tests\Support\Quotes;
  * | zákazník sloučený do jiného člověka, staré `person_id` | vede na výsledného, koncept vznikne |
  * | firma od nabídky začala být plátcem | nic se nezaloží; Bára dostane důvod s číslem položky a že quote_id znovu nezkoušet (review #2032 L3) |
  * | nabídka cizí firmy | nic nevidí, nic nezaloží |
+ * | „vystav fakturu“, Bára čte zakázku | záznam zakázky v každém stavu nese přijaté nabídky s částkou; s adresou z něj vznikne koncept |
+ * | odeslaná, ale nepřijatá nabídka, nebo čtenář bez uživatele (Hlídač) | záznam zakázky přijaté nabídky nenese |
+ * | `job_id` bez položek i `quote_id` u zakázky s přijatými nabídkami | nic se nezaloží; Bára dostane jejich quote_id a co poslat |
  */
 
 uses(CleanDatabase::class);
@@ -85,7 +90,7 @@ beforeEach(function () {
     ], 'net', '2026-11-05', null)))->data['quote_id'], function (string $quote) use ($company, $accepted) {
         expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
         $accepted && Quotes::setState($company, $quote, Quote::ACCEPTED);
-        BlindFake::knows($quote, 'nabídka z přípravy testu; Bára ji má ze složky hotové zakázky (finished_job) nebo z get_job_details');
+        BlindFake::knows($quote, 'nabídka z přípravy testu; Bára ji má ze složky hotové zakázky (finished_job) nebo ze záznamu zakázky (get_record)');
     });
     // Řemeslník napíše větu a Bára zavolá nástroj se vstupem; vrátí výsledek nástroje [text, chyba].
     $this->call = function (array $input): array {
@@ -258,4 +263,39 @@ it('firma od nabídky začala být plátcem: nic se nezaloží a Bára dostane d
         ->and($text)->toStartWith(InvoiceJob::NOT_PROPOSED.'položka 1: ')
         ->and($text)->toEndWith(QuoteInvoice::NOT_TRANSFERABLE)
         ->and(($this->drafts)())->toBe([])->and(($this->cards)())->toBe([]);
+});
+
+it('záznam zakázky v každém stavu nese přijatou nabídku s částkou a faktura s adresou z něj vznikne', function (string $status) {
+    $company = $this->scene->company;
+    $quote = ($this->quote)($this->job);
+    CompanyActions::run($company, new RunStatement('update jobs set status = ? where id = ?', [$status, $this->job]));
+
+    $record = CompanyContext::run($company->id, fn () => app(RecordKinds::class)->readForModel("jobs/{$this->job}", $this->scene->tradesman()));
+
+    expect($record['accepted_quotes'] ?? null)->toBe([['address' => "quotes/{$quote}", 'revision_no' => 1, 'payable' => '18 000 Kč']]);
+
+    [, $error] = ($this->call)(['quote_id' => $record['accepted_quotes'][0]['address']]);
+
+    expect($error)->toBeFalse()->and(($this->drafts)())->toBe([[$this->job, ($this->quoteLines)()]]);
+})->with(['completed', 'agreed']);
+
+it('záznam zakázky nepřijatou nabídku nenese a čtenáři bez uživatele nedá ani přijatou', function () {
+    $company = $this->scene->company;
+    $quote = ($this->quote)($this->job, accepted: false);
+    $read = fn (Actor $actor): array => CompanyContext::run($company->id, fn () => app(RecordKinds::class)->readForModel("jobs/{$this->job}", $actor)) ?? [];
+
+    expect($read($this->scene->tradesman()))->not->toHaveKey('accepted_quotes');
+
+    Quotes::setState($company, $quote, Quote::ACCEPTED);
+
+    expect($read($this->scene->tradesman()))->toHaveKey('accepted_quotes')
+        ->and($read(Actor::assistant($company->id)))->not->toHaveKey('accepted_quotes');
+});
+
+it('zakázka bez položek i quote_id: nic se nezaloží a Bára dostane quote_id přijatých nabídek, ne jen žádost o položky', function () {
+    $first = ($this->quote)($this->job);
+    $second = ($this->quote)($this->job);
+    ($this->quote)($this->job, accepted: false);
+
+    ($this->nothing)(($this->call)(['job_id' => $this->job]), sprintf(QuoteInvoice::ACCEPTED, "{$first}, {$second}"));
 });

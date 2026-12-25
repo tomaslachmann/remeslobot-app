@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\ReversePayment\ReversePaymentTool;
 use App\Domain\Assistant\Tools\SearchRecords\SearchRecordsTool;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use App\Domain\Documents\Document;
+use App\Domain\Drawer\Records\Jobs\JobAcceptedQuotes;
 use App\Domain\Drawer\Records\Jobs\JobInvoiceDraft;
 use App\Domain\Drawer\Records\OfferedRecords;
 use App\Domain\Events\CueSubject;
@@ -256,10 +257,10 @@ it('rozdělaný koncept faktury ani položky přijaté nabídky zakázky vymazan
     expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
     Quotes::setState($company, $quote, Quote::ACCEPTED);
     $read = fn (): array => CompanyContext::run($company->id, fn () => [
-        array_keys(JobInvoiceDraft::of(Job::query()->findOrFail($this->job), $this->asApp)),
+        array_keys([...JobAcceptedQuotes::of(Job::query()->findOrFail($this->job), $this->asApp), ...JobInvoiceDraft::of(Job::query()->findOrFail($this->job), $this->asApp)]),
         array_key_exists('accepted_quote_lines', HandoverSources::of($this->job) ?? []),
     ]);
-    expect($read())->toBe([['invoice_draft'], true]);
+    expect($read())->toBe([['accepted_quotes', 'invoice_draft'], true]);
 
     ($this->erase)();
     // Úprava se starou verzí by jinak vrátila položky konceptu a radu poslat ho znovu.

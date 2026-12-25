@@ -26,6 +26,9 @@ use InvalidArgumentException;
  * ({@see ClaimText}, {@see OfferedTimeText}). Kontrola dostane text s místem a čas zvlášť s původem
  * ({@see FilledTime}, {@see CheckFactsGuide::TIMES}): jestli plyne z jeho slov, posoudí ona.
  *
+ * Fráze začíná předložkou („v pátek“), takže místo unese jen okamžik; lhůtu, rozsah a přibližný čas („do pátku“) píše Bára
+ * slovy a posoudí je kontrola jako ostatní slova (review #2440 S1).
+ *
  * Pole má jen modul psaní, který ho nabízí ({@see CustomerWriting::fields()}): rozhovor s řemeslníkem. Den napsaný
  * v textu mimo místo zakázaný není (den, který napsal zákazník), posuzuje se dál jako slova Báry.
  */
@@ -34,7 +37,7 @@ final readonly class MessageTimes
     public const string FIELD = 'times';
 
     /** TODO(#746): nový text pro model bez evalu. */
-    public const string DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. Dny a hodiny, které ti řekl on a zpráva je zákazníkovi říká, v pořadí míst: první patří do {time:1} v textu, druhý do {time:2}. Kód místo vyplní celé i s předložkou („v úterý 10. listopadu v 8:00“). Bez takového času vynech.';
+    public const string DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. Den nebo hodina, kdy se podle něj něco stane („přijdu v úterý v osm“), v pořadí míst: první patří do {time:1} v textu, druhý do {time:2}. Kód místo vyplní celé i s předložkou („v úterý 10. listopadu v 8:00“), takže před {time:1} žádnou předložku nepiš. Lhůta, rozsah ani přibližný čas („do pátku“, „od pondělí“, „mezi osmou a desátou“, „kolem osmé“) sem nepatří, ty napiš v textu slovy. Bez takového času vynech.';
 
     private const string DATE = 'Den RRRR-MM-DD, spočítaný z toho, kdy to řekl.';
 

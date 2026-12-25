@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\People\Person;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\ContactPerson\ContactThread;
 use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
@@ -51,11 +52,15 @@ use Carbon\CarbonImmutable;
  * ({@see CustomerWriting::refusal()}), čekající zpráva ({@see WaitingOwnText}), dohoda o zprávách podle tématu zprávy a souhlas řemeslníka
  * ({@see CustomerWriting::needsApproval()}). Všechna odmítnutí mají druh {@see AttemptFailure::Refusal}.
  *
+ * Že tatáž zpráva jinudy ještě nešla, se tu čte jen proto, aby se za odmítnutou zprávu neplatila kontrola. Kontrola trvá
+ * vteřiny a Hlídač s řemeslníkem ji mohou poslat naráz, proto totéž pravidlo rozhodne ještě jednou zařazení pod zámkem
+ * místnosti ({@see CheckedReply}, `resendOf`).
+ *
  * TODO(#746): texty pro model bez evalu.
  *
  * @phpstan-import-type Target from CustomerWriting
  *
- * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, answers: array<string, bool>}
+ * @phpstan-type Resent array{target: Target, text: string, claims: list<array<string, mixed>>, topic: ?string, approval: bool, resend_of: string, answers: array<string, bool>}
  */
 final readonly class UndeliveredResend
 {
@@ -97,9 +102,7 @@ final readonly class UndeliveredResend
     public function of(ToolCall $call, ToolRun $run, CustomerWriting $writing, ?string $topic): array|ToolOutcome
     {
         $refusal = fn (string $text): ToolOutcome => ToolOutcome::error($text)->failedAs(AttemptFailure::Refusal);
-        $declined = false;
-        $facts = [];
-        $resent = CompanyContext::run($run->turn->companyId, function () use ($call, $run, $writing, $topic, $refusal, &$declined, &$facts): array|ToolOutcome {
+        $prepared = CompanyContext::run($run->turn->companyId, function () use ($call, $run, $writing, $topic, $refusal): array|ToolOutcome {
             if (PaperAttachment::requested($call)) {
                 return $refusal(self::WITH_PAPER);
             }
@@ -133,14 +136,17 @@ final readonly class UndeliveredResend
             if ($stop !== null) {
                 return $stop;
             }
-            $declined = app(WaitingOwnText::class)->declined($message, $target['room_id'], $text);
-            $facts = [...$writing->facts($call, $run, $target), ['kind' => ClaimCheck::UNDELIVERED_MESSAGE, 'content' => ['failed_channel' => $message->channel, 'channel' => $channel]]];
 
-            return ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic)];
+            return [
+                'message' => ['target' => $target, 'text' => $text, 'claims' => $message->claims ?? [], 'topic' => $topic, 'approval' => $writing->needsApproval($call, $run, $target, $topic), 'resend_of' => $message->id],
+                'declined' => app(WaitingOwnText::class)->declined($message, $target['room_id'], $text),
+                'facts' => [...$writing->facts($call, $run, $target), ['kind' => ClaimCheck::UNDELIVERED_MESSAGE, 'content' => ['failed_channel' => $message->channel, 'channel' => $channel]]],
+            ];
         });
-        if ($resent instanceof ToolOutcome) {
-            return $resent;
+        if ($prepared instanceof ToolOutcome) {
+            return $prepared;
         }
+        ['message' => $resent, 'declined' => $declined, 'facts' => $facts] = $prepared;
         // Volání modelu mimo transakci firmy; na kartu jde zpráva i bez odpovědi, tu potřebuje jen dřívější „ne“.
         $answers = $resent['approval'] && ! $declined ? [] : $this->answers($run->turn, $writing, $resent['text'], $facts);
 

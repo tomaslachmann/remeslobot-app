@@ -32,7 +32,7 @@ use Tests\Support\Rules;
  * | Volání | Výsledek |
  * |---|---|
  * | den a hodina, jen den, dva časy | zákaznice dostane fráze od kódu; kontrola dostane text s místy a časy zvlášť s původem `his_words` |
- * | bez času, den slovy | odejde beze změny, kontrola časy nedostane |
+ * | bez času, den slovy; lhůta nebo rozsah slovy, i vedle místa (review #2440 S1) | slova odejdou beze změny, kontrola je dostane jako slova Báry |
  * | nález kontroly u času | čeká na jeho ano, karta i výsledek ukazují vypsaný čas, ne místo |
  * | datum nebo hodina mimo tvar, místo bez času, čas bez místa, den vedle místa, jiné místo | formální chyba, kontrola neběží, nic neodejde a druhé volání odejde |
  * | píše Hlídač | `times` nečte, text s místem neodejde |
@@ -91,6 +91,12 @@ it('čas z times vypíše kód a kontrola ho dostane zvlášť od slov Báry', f
         'Pan Hájek přijde {time:1} a hotovo bude {time:2}.', [WCM_TUESDAY, ['date' => '2026-11-13', 'time' => null]],
         'Pan Hájek přijde '.WCM_PHRASE.' a hotovo bude v pátek 13. listopadu.',
         [['place' => '{time:1}', 'phrase' => WCM_PHRASE, 'origin' => 'his_words'], ['place' => '{time:2}', 'phrase' => 'v pátek 13. listopadu', 'origin' => 'his_words']],
+    ],
+    'lhůta slovy' => ['Koupelna bude hotová do pátku.', null, 'Koupelna bude hotová do pátku.', null],
+    'rozsah a přibližný čas slovy' => ['Pan Hájek přijde v úterý mezi osmou a desátou, ozve se kolem sedmé.', [], 'Pan Hájek přijde v úterý mezi osmou a desátou, ozve se kolem sedmé.', null],
+    'čas na místě a lhůta slovy' => [
+        'Pan Hájek přijde {time:1} a hotovo bude do pátku.', [WCM_TUESDAY],
+        'Pan Hájek přijde '.WCM_PHRASE.' a hotovo bude do pátku.', [['place' => '{time:1}', 'phrase' => WCM_PHRASE, 'origin' => 'his_words']],
     ],
     'bez času, den slovy' => ['Hodí se vám ten čtvrtek, jak píšete?', null, 'Hodí se vám ten čtvrtek, jak píšete?', null],
 ]);

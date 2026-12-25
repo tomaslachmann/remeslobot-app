@@ -42,6 +42,7 @@ import { useSignaturePrompt, useSignatureSignals } from './proposals/signature/u
 import { useProposals } from './proposals/useProposals';
 import { isSpeaking } from './rows/cardReveal';
 import { conversationRows, proposalRowKey, shownProposals, type ConversationRow } from './rows/conversationRows';
+import { useSpeech } from './speech/useSpeech';
 import { renderRow } from './rows/renderRow';
 import { useCardReveal } from './rows/useCardReveal';
 import { useSentenceAnnouncement } from './rows/useSentenceAnnouncement';
@@ -77,6 +78,7 @@ export function ConversationScreen({ userId, companyId }: Props) {
 function Conversation({ userId, companyId }: Props) {
   // Místnost rozhovor překryje, ale Stack ho nechá připojený: co se děje pod ní, čtenář nevidí ani neslyší.
   const focused = useIsFocused();
+  const speech = useSpeech(companyId, focused);
   const signals = useSignatureSignals(focused);
   const { pages, draft, settledSeq, newestSeq, endedTurns, liveTurns, thinking, forgotten, loading, error, clearSendError, explainBusy, send, seen, refreshToday, supersededToday, retry, loadOlder } = useConversation(userId, companyId, signals.note);
   // Funkce v useState se zavolá jen jednou: aura se nepřepočítává při každém písmenu.
@@ -211,7 +213,7 @@ function Conversation({ userId, companyId }: Props) {
                 style={[styles.fill, startAtNewest.style]}
                 data={rows}
                 keyExtractor={(row) => row.key}
-                renderItem={({ item }) => renderRow(item, speaking(item), { onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocolLink, paperPdf, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf, contactName })}
+                renderItem={({ item }) => renderRow(item, speaking(item), { read: speech.read, onSpoken, proposals: signature.cards, openRoom, openSection, openPerson, protocolLink, paperPdf, openDetail, anchorCard: pinned.anchorCard, reader, replyAttachment: reply.attachmentOf, cardLinks, quickReplies: replyActions, issuedPdf, contactName })}
                 extraData={replyActions.busy}
                 ListHeaderComponent={
                   previous ? (
@@ -235,15 +237,16 @@ function Conversation({ userId, companyId }: Props) {
             </View>
           ) : null}
           <View style={styles.bar}>
+            {speech.panel}
             {reply.attached ? <AttachedCard onDetach={reply.detach} disabled={reply.busy} /> : null}
             <AskBar
               kind="conversation"
               voice="idle"
               text={shownText}
               disabled={waiting}
-              onChangeText={onChangeText}
-              onSend={() => void submit()}
-              onMicrophonePress={noop}
+              onChangeText={(text) => { speech.stop(); onChangeText(text); }}
+              onSend={() => { speech.stop(); void submit(); }}
+              onMicrophonePress={speech.stop}
               onCancelRecording={noop}
               onLockRecording={noop}
             />

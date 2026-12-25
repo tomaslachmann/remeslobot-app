@@ -114,6 +114,7 @@ const EVENT_REFERENCES_ONLY = [
     'proposal.settled' => ['subject_id', 'step_id'],
     'quote.created' => ['job_id', 'revision_id'],
     'quote.draft_deleted' => ['job_id', 'revision_id'],
+    'quote.edit_discarded' => ['job_id', 'revision_id'],
     'quote.edited' => ['job_id', 'revision_id'],
     'room.assigned' => ['target_room_id', 'person_id'],
     'room.message_held' => ['room_id'],

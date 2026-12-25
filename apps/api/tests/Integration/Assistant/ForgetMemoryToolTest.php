@@ -10,6 +10,7 @@ use App\Domain\Memories\Actions\ForgetMemory;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -46,7 +47,7 @@ function forgetHeld(Appointments $scene, string $text, string $subjectType = 'no
 function forgetCall(Appointments $scene, string $address): array
 {
     $model = TradesmanTurns::ask($scene, 'Tohle zapomeň.', [Reply::withToolCall(ForgetMemoryTool::NAME, ['address' => $address], id: 'call_forget'), Reply::withText('Dobře.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_forget');
 
     return ['text' => $result->content, 'error' => $result->isError];
 }
@@ -177,7 +178,7 @@ it('obnovený tah po zapomenutí vrátí původní výsledek, i když paměť u�
     Turns::repairInserts();
     TradesmanTurns::run($scene);
 
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_forget');
     expect($result->isError)->toBeFalse()
         ->and($result->content)->toStartWith(ForgetMemoryTool::FORGOTTEN)
         ->and(Memories::inputs($scene->company, ForgetMemory::class))->toHaveCount(1);

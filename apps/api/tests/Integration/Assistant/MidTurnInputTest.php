@@ -92,7 +92,7 @@ it('zpráva mezi dvěma voláními modelu je v témže tahu jako další zpráva
         // Týž obal jako vrstva 6 na začátku tahu.
         ->and($envelope)->toHaveCount(1)
         ->and($envelope[0]['body'])->toBe(LATE_INPUT)
-        ->and(array_keys($envelope[0]))->toBe(array_keys(json_decode(Turns::inputsOf($second), true, flags: JSON_THROW_ON_ERROR)[0]))
+        ->and(array_keys($envelope[0]))->toEqualCanonicalizing(array_keys(json_decode(Turns::inputsOf($second), true, flags: JSON_THROW_ON_ERROR)[0]))
         ->and(array_column(TradesmanTurns::entries($scene), 0))->toBe(['text_user', 'text_user', 'text_assistant'])
         ->and(Turns::all($scene->company))->toHaveCount(1)
         ->and($turn)->state->toBe('done')->last_input_id->toBe($late)

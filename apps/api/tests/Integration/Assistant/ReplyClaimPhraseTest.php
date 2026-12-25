@@ -4,7 +4,6 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Tool;
-use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Script\Script;
 use App\Domain\Assistant\Tools\FreeSlots\FreeSlotsTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\FreeWindow\FreeWindowClaim;
@@ -61,9 +60,9 @@ function replyPhraseKindSchema(Tool $tool, string $kind): array
 /** Nástroj `reply_customer`, jak ho model dostal v prvním volání tahu. */
 function replyPhraseToolInTurn(FakeModel $model): Tool
 {
-    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))[0];
+    $turn = array_find($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN);
 
-    return array_values(array_filter($turn->tools, fn (Tool $tool) => $tool->name === ReplyCustomerTool::NAME))[0];
+    return collect($turn->tools)->sole('name', ReplyCustomerTool::NAME);
 }
 
 it('popis nástroje říká, co {claim:n} doplní, a příklady jsou přesně to, co kód vyrenderuje', function () {
@@ -88,8 +87,6 @@ it('popis nástroje říká, co {claim:n} doplní, a příklady jsou přesně to
         ->and($priceDescription)->toContain('„'.$price->rate().'“', '„'.$price->estimate('12').'“', '„Vyjde to orientačně {claim:1}.“', 'Když cena nezahrnuje DPH, doplní se i „bez DPH“.')
         ->and($priceDescription)->not->toContain('„orientačně“')
         ->and($priceDescription)->not->toContain('„Vyjde to {claim:')
-        ->and(app(CustomerReplyCheck::class)->instructions())->toContain('Phrase složil kód a oporu má celá, se vším, co v ní je (částka, rozpětí, „od“, den, čas):')
-        ->and(app(CustomerReplyCheck::class)->instructions())->not->toContain('„orientačně“')
         ->and(replyPhraseKindSchema($definition, FreeWindowClaim::NAME)['properties']['starts_at']['description'])->toContain(
             SpokenTime::onSameDay($times, $timezone),
             SpokenTime::between(Appointments::slot('2026-11-18 08:00', 8 * 60), $timezone),
@@ -105,10 +102,14 @@ it('odhad za místem je jen rozpětí bez slova, kontrola dostane meze a hlídá
 
     Turns::run($company, $room);
 
+    $check = collect(ReplyTurns::checkCalls($model))->sole();
+
     expect(array_column(Turns::outbound($company, $room), 'body'))->toBe(["Pokládka vyjde orientačně {$phrase}."])
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['kind' => 'price', 'phrase' => $phrase, 'estimate' => ['from' => $from, 'to' => $to]])
+        ->and(ReplyTurns::checkedClaims($check)[0])->toMatchArray(['kind' => 'price', 'phrase' => $phrase, 'estimate' => ['from' => $from, 'to' => $to]])
         ->and(replyPhraseToolInTurn($model)->description)->toContain('Co doplní {claim:n}, text kolem už neopakuje')
-        ->and(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain(
+        ->and(ReplyTurns::checkInstructions($check))->not->toContain('„orientačně“')
+        ->toContain(
+            'Phrase složil kód a oporu má celá, se vším, co v ní je (částka, rozpětí, „od“, den, čas):',
             'Meze orientačního rozpětí ceny nese tvrzení v estimate (from, to), jen abys rozuměl phrase: obě meze jsou zaokrouhlené dolů',
             'částka meze řečená jako pevná cena nebo strop (třeba „nejvýš 9 000 Kč“ nebo „za 9 000 Kč“) je nález.',
             'parťák ho musí sám podat jako odhad (třeba orientačně, zhruba, přibližně). Když ho podá jako pevnou nebo konečnou cenu, je to nález',

@@ -12,7 +12,8 @@ use App\Domain\Rooms\Outbound\Links\MessageLinkRef;
 /**
  * Kterou nabídku zákazník bere (#1962): mezi otevřenými zakázkami zákazníka místnosti ({@see CustomerJobs}) zakázka,
  * jejíž odeslaná nabídka čeká na přijetí (`SentQuotes::factsOfJob()`, stav pro zákazníka `sent`: ne přijatá, odmítnutá,
- * stažená ani po dni platnosti). Že zákazník nabídku bere, pozná model (ADR 0041); kód jen najde, ke které zakázce to
+ * stažená ani po dni platnosti) a nečeká nad ní novější neodeslaná verze ({@see SentQuotes::withNewerVersion()}: starou
+ * by zákazník stejně nepřijal). Že zákazník nabídku bere, pozná model (ADR 0041); kód jen najde, ke které zakázce to
  * jde pravdivě vztáhnout, a jinak řekne proč ne. Odkaz do portálu je odkaz zakázky, proto rozhoduje zakázka, ne nabídka:
  * víc čekajících nabídek téže zakázky je jedna zakázka. Odkaz najde {@see link()} pro nástroj `send_quote_acceptance_link`
  * i pro tvrzení odpovědi `quote_acceptance_link` (#1965). Čte ve firmě z kontextu volajícího.
@@ -34,6 +35,9 @@ final readonly class QuoteToAccept
     public const string NO_LINK = 'Odkaz na nabídku zákazník se zprávou o ní nedostal nebo už neplatí, takže ho poslat nejde. Nic neodešlo a nabídka přijatá není. '
         .'Předej řemeslníkovi přes ask_tradesman, že ji zákazník chce přijmout, a zákazníkovi řekni, že se ptáš.';
 
+    /** Nad odeslanou verzí čeká novější; není to stav nabídky, jen důvod pro model. */
+    private const string UPDATING = 'updating';
+
     /** Jak se stav nabídky, která na přijetí nečeká, řekne modelu. */
     private const array STATES = [
         Quote::ACCEPTED => 'už přijatá',
@@ -41,6 +45,7 @@ final readonly class QuoteToAccept
         Quote::WITHDRAWN => 'stažená řemeslníkem',
         Quote::EXPIRED => 'po platnosti',
         Quote::LAPSED => 'po platnosti',
+        self::UPDATING => 'řemeslník ji upravuje a novou verzi ještě neposlal',
     ];
 
     /** Stav, který {@see self::STATES} nezná (nově přidaný): modelu ne surově, jen že nečeká (review #1964 L3). */
@@ -91,6 +96,8 @@ final readonly class QuoteToAccept
         [$awaiting, $others] = [[], []];
         foreach ($jobs as $job) {
             $quotes = SentQuotes::factsOfJob($job['id'], $today);
+            $newer = SentQuotes::withNewerVersion(array_column($quotes, 'id'));
+            $quotes = array_map(fn (array $quote): array => $quote['state'] === Quote::SENT && in_array($quote['id'], $newer, true) ? [...$quote, 'state' => self::UPDATING] : $quote, $quotes);
             $waiting = array_values(array_filter($quotes, fn (array $quote): bool => $quote['state'] === Quote::SENT));
             if ($waiting !== []) {
                 $awaiting[] = ['job' => ['id' => $job['id'], 'title' => $job['title']], 'quote_ids' => array_reverse(array_column($waiting, 'id'))];

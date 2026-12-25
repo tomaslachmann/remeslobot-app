@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\Companies;
@@ -56,7 +57,7 @@ function moneyRemember(Appointments $scene, array $input = []): array
 {
     $input += ['subject' => 'none', 'kind' => 'fact', 'text' => TOOL_MONEY, 'affects_customer_or_money' => false, 'about_money' => true];
     $model = TradesmanTurns::ask($scene, 'Lepidlo nás stojí 380 Kč za pytel.', [Reply::withToolCall(RememberTool::NAME, $input, id: 'call_remember'), Reply::withText('Dobře.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_remember');
 
     return ['text' => $result->content, 'error' => $result->isError];
 }

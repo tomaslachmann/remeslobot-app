@@ -65,7 +65,7 @@ function refuseTurn(Company $company, string $room, array $input): FakeModel
 /** Text výsledku nástroje, který model dostal (bez poznámky o zbývajících voláních). */
 function refuseResult(FakeModel $model): array
 {
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_refuse');
 
     return ['text' => explode("\n\nV tomto tahu", $result->content)[0], 'error' => $result->isError];
 }

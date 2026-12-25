@@ -11,6 +11,7 @@ use App\Domain\People\Roles\PersonRole;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -39,7 +40,7 @@ function dvorakovaInput(array $override = []): array
 function namePersonCall(Appointments $scene, array $input): array
 {
     $model = TradesmanTurns::ask($scene, 'Jana se přejmenovala.', [Reply::withToolCall(NamePersonTool::NAME, $input, id: 'call_name'), Reply::withText('Hotovo.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_name');
 
     return ['text' => $result->content, 'error' => $result->isError];
 }
@@ -208,7 +209,7 @@ it('obnovený tah po pádu před výsledkem nástroje vrátí původní výslede
     Turns::repairInserts();
     TradesmanTurns::run($scene);
 
-    expect(array_last($model->prompts()[1]->messages)->content[0]->content)->toStartWith('Uloženo: Jana Horáková → Jana Dvořáková')
+    expect(ReplyTurns::toolResult($model, 'call_name')->content)->toStartWith('Uloženo: Jana Horáková → Jana Dvořáková')
         ->and(People::load($scene->company, $id)['person']->display_name)->toBe('Jana Dvořáková')
         ->and(array_keys(array_column(People::events($scene->company), 'type'), 'person.name_forms_recorded'))->toHaveCount(1);
 });

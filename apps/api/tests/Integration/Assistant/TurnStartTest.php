@@ -39,7 +39,7 @@ it('každý režim začíná startem z registru a jeho fronta má worker', funct
     $queues = app(QueueWorkers::class)->queues();
 
     foreach (app(TurnModes::class)->all() as $mode) {
-        expect($starts->of($mode))->toBeInstanceOf(TurnStart::class)
+        expect($starts->of($mode)->name())->toBe($mode->startsFrom())
             ->and($queues)->toContain($mode->queue());
     }
 });

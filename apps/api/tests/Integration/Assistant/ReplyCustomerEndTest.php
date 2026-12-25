@@ -320,7 +320,7 @@ it('kontrola: instrukce říká, že podklad dokládá jen, že se ptá, a nesva
     $model = FakeModel::swap([ReplyTurns::call('Kde to je?'), ReplyTurns::checkPasses()]);
 
     Turns::run($a, ReplyTurns::room($a));
-    $instructions = ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text;
+    $instructions = ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model)[0]);
 
     expect($instructions)->toContain(
         'Vlastní další krok parťáka, který teprve udělá (že to řemeslníkovi předá, že se ho zeptá, že čas ověří, že zákazníkovi nabídne termín), oporu nepotřebuje: dělá ho parťák sám a systém to umí.',
@@ -343,7 +343,7 @@ it('kontrola: možnosti otázky v podkladu nejsou, jen její znění ve stejné 
     $questions = array_values(array_filter(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0]), fn (array $claim) => $claim['kind'] === ClaimCheck::TRADESMAN_QUESTION));
 
     expect($questions)->toHaveCount(1)
-        ->and(array_keys($questions[0]['content']))->toBe(['id', 'created_at', 'text'])
+        ->and(array_keys($questions[0]['content']))->toEqualCanonicalizing(['id', 'created_at', 'text'])
         ->and($questions[0]['content']['text'])->toBe('Můžu nabídnout čtvrtek?')
         ->and(ReplyTurns::firstMessage(ReplyTurns::checkCalls($model)[0]))->not->toContain('slevu dám');
 });

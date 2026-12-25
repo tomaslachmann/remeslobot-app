@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -77,7 +78,7 @@ function questionData(FakeModel $model, string $text, string $key = 'contact_que
 function answerQuestionCall(Appointments $scene, array $input): array
 {
     $model = TradesmanTurns::ask($scene, 'Petra je zákaznice, normálně ukládej.', [Reply::withToolCall(AnswerContactQuestionTool::NAME, $input, id: 'call_answer'), Reply::withText('Dobře.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_answer');
 
     return ['text' => $result->content, 'error' => $result->isError];
 }

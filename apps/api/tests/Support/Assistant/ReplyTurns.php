@@ -170,9 +170,20 @@ final class ReplyTurns
     }
 
     /** @return list<Prompt> kontrolní volání modelu */
-    public static function checkCalls(FakeModel $model): array
+    public static function checkCalls(FakeModel $model, string $purpose = CustomerReplyCheck::NAME): array
     {
-        return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === CustomerReplyCheck::NAME));
+        return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === $purpose));
+    }
+
+    /** Celé systémové instrukce kontroly. Zpráva s kontrolovaným textem a podklady se do nich nepočítá. */
+    public static function checkInstructions(Prompt $check): string
+    {
+        $parts = array_column($check->stablePrefix, 'text');
+        if ($check->system !== '') {
+            $parts[] = $check->system;
+        }
+
+        return implode("\n", $parts);
     }
 
     /**
@@ -234,13 +245,25 @@ final class ReplyTurns
      */
     public static function results(FakeModel $model): array
     {
+        return array_map(fn (ToolResult $result) => [self::withoutCardId($result->content), $result->isError], self::toolResults($model));
+    }
+
+    /** Výsledek musí v historii tahu patřit právě jednomu volání s tímto id. */
+    public static function toolResult(FakeModel $model, string $callId): ToolResult
+    {
+        return collect(self::toolResults($model))->sole('toolCallId', '===', $callId);
+    }
+
+    /** @return list<ToolResult> všechny výsledky v posledním promptu tahu, včetně id volání a plného textu */
+    public static function toolResults(FakeModel $model): array
+    {
         $prompts = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN);
         $results = [];
 
         foreach ($prompts[array_key_last($prompts)]->messages as $message) {
             foreach ($message->content as $block) {
                 if ($block instanceof ToolResult) {
-                    $results[] = [self::withoutCardId($block->content), $block->isError];
+                    $results[] = $block;
                 }
             }
         }

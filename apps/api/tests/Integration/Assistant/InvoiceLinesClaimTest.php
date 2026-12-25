@@ -133,7 +133,7 @@ it('plátce s cenou bez DPH v hotovosti: položky s DPH a zaokrouhlení dají č
         ->and($support['cash_rounding'])->toBe('-0,45 Kč')
         // „Pokládka je za 249 Kč za m²“ volným textem by kontrola neměla čím podepřít: jednotková cena bez DPH v opoře není.
         ->and(json_encode($support, JSON_UNESCAPED_UNICODE))->not->toContain('249 Kč')
-        ->and(array_keys($support['lines'][0]))->toBe(['name', 'quantity', 'unit', 'total']);
+        ->and(array_keys($support['lines'][0]))->toEqualCanonicalizing(['name', 'quantity', 'unit', 'total']);
 });
 
 it('název položky s koncem řádku je ve zprávě jeden odstavec jako na tištěném dokladu', function () {

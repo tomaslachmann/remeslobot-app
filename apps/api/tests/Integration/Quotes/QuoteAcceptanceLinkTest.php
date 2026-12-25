@@ -66,6 +66,8 @@ use Tests\Support\Rooms\RecordingOutbound;
  * | zákazník řekl „nepište mi“ | odkaz dostane: je to odpověď na jeho zprávu |
  * | „mluvím jen já“ | nic neodejde, rada předat řemeslníkovi |
  * | nabídka přijatá, odmítnutá, stažená, po platnosti | nic neodejde, model dostane stav nabídky |
+ * | nad odeslanou nabídkou čeká novější neodeslaná verze | nic neodejde, model dostane důvod |
+ * | dvě nabídky téže zakázky, jednu řemeslník upravuje | odkaz jen na druhou |
  * | žádná odeslaná nabídka | nic neodejde |
  * | nabídka odeslaná, zpráva s odkazem ale neodešla nebo je stažená, nebo je odkaz odvolaný | nic neodejde, rada předat řemeslníkovi |
  * | nabídky u dvou zakázek | bez `job_id` nic neodejde a model dostane zakázky; s `job_id` odkaz té zakázky |
@@ -213,6 +215,36 @@ it('nabídka, která na přijetí nečeká, odkaz nepošle a model dostane její
     'odmítnutá' => [Quote::DECLINED, 'odmítnutá'],
     'stažená' => [Quote::WITHDRAWN, 'stažená řemeslníkem'],
 ]);
+
+it('nabídka, nad kterou čeká novější verze, odkaz nepošle a model dostane důvod', function () {
+    $quote = acceptedQuote($this->company, $this->job, $this->novak);
+    expect(CompanyActions::run($this->company, new EditQuote($quote, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue();
+
+    $model = acceptTurn($this->company, $this->room);
+
+    expect(acceptResult($model))->toBe([sprintf(QuoteToAccept::NOT_AWAITING, 'zakázka „Podlaha v obýváku“: řemeslník ji upravuje a novou verzi ještě neposlal'), true])
+        ->and(acceptLinks($this->company))->toBe([])
+        ->and(acceptNotices($this->company))->toBe([]);
+});
+
+it('dvě nabídky téže zakázky, novější řemeslník upravuje: odkaz odejde jen na tu druhou', function () {
+    $kept = acceptedQuote($this->company, $this->job, $this->novak);
+    Outbound::at('2026-11-23 11:00');
+    $edited = acceptedQuote($this->company, $this->job, $this->novak);
+    expect(CompanyActions::run($this->company, new EditQuote($edited, 2, Quotes::content('Druhá verze')))->ok())->toBeTrue();
+    $found = CompanyContext::run($this->company->id, fn () => app(QuoteToAccept::class)->of($this->novak, null));
+    $sentLink = fn (string $quote): string => (string) CompanyContext::run($this->company->id, fn () => RoomMessage::query()
+        ->where('idempotency_key', QuoteSentMessage::key(Quotes::revision($this->company, $quote)->id))->value('link_ref'));
+    // `Quotes::revision()` dá u upravované nabídky koncept; klíč zprávy nese ID odeslané verze.
+    $editedSent = CompanyContext::run($this->company->id, fn () => DB::table('quote_revisions')->where('quote_id', $edited)->whereNotNull('sent_at')->value('id'));
+    $editedLink = CompanyContext::run($this->company->id, fn () => RoomMessage::query()->where('idempotency_key', QuoteSentMessage::key($editedSent))->value('link_ref'));
+
+    acceptTurn($this->company, $this->room);
+    [$reply] = acceptLinks($this->company);
+
+    expect($found['quote_ids'])->toBe([$kept])
+        ->and($reply->link_ref)->toBe($sentLink($kept))->not->toBe($editedLink);
+});
 
 it('nabídka po dni platnosti odkaz nepošle', function () {
     acceptedQuote($this->company, $this->job, $this->novak);

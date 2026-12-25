@@ -67,9 +67,9 @@ function contactTurn(Company $company, string $room, array $input, string $id = 
 }
 
 /** Text výsledku nástroje, který model dostal (bez poznámky o zbývajících voláních). */
-function contactResult(FakeModel $model): string
+function contactResult(FakeModel $model, string $id = 'call_contact'): string
 {
-    return explode("\n\nV tomto tahu", array_last($model->prompts()[1]->messages)->content[0]->content)[0];
+    return explode("\n\nV tomto tahu", ReplyTurns::toolResult($model, $id)->content)[0];
 }
 
 /** Člověk místnosti, jak je právě v databázi. */
@@ -209,7 +209,7 @@ it('samotné jméno u neznámého zákazníka, který už jméno má: nepřepí�
 
     $model = contactTurn($a, $room, ['name' => 'Někdo Jiný'], 'call_2');
 
-    expect(contactResult($model))->toBe(SaveCustomerContactTool::NAME_KEPT)
+    expect(contactResult($model, 'call_2'))->toBe(SaveCustomerContactTool::NAME_KEPT)
         ->and(roomPersonRecord($a, $room)->display_name)->toBe('Karel Novák');
 });
 
@@ -387,7 +387,7 @@ it('neznámý zákazník: jméno s kontaktem existující jméno nepřepíše an
     $model = contactTurn($a, $room, ['name' => 'Petr Malý', 'phone' => '777123456', 'corrects_name' => true], 'call_2');
     $person = roomPersonRecord($a, $room);
 
-    expect(contactResult($model))->toBe(SaveCustomerContactTool::SAVED)
+    expect(contactResult($model, 'call_2'))->toBe(SaveCustomerContactTool::SAVED)
         ->and($person->display_name)->toBe('Karel Novák')
         ->and($person->unverified_contacts)->toBe(['phone' => '+420777123456'])
         ->and($person->identifiers)->toHaveCount(0);

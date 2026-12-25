@@ -6,7 +6,6 @@ use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
-use App\Domain\Assistant\ClaimChecks\Kinds\Guides\CheckFactsGuide;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanSaid;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
@@ -116,9 +115,15 @@ function wcsWords(FakeModel $model): array
 /** Podklady kontrolních volání zahajované zprávy, každé volání zvlášť. @return list<list<array<string, mixed>>> */
 function wcsFacts(FakeModel $model): array
 {
-    $checks = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
+    $checks = ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME);
 
     return array_map(fn (Prompt $check): array => ReplyTurns::checkInput($check)['facts'], $checks);
+}
+
+/** Pokyny, se kterými skutečně proběhla první kontrola zprávy v tahu. */
+function wcsInstructions(FakeModel $model): string
+{
+    return ReplyTurns::checkInstructions(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME)[0]);
 }
 
 /** Podklady `tradesman_said` jednoho kontrolního volání. @param list<array<string, mixed>> $facts @return list<array<string, mixed>> */
@@ -205,7 +210,7 @@ it('termín řekl o Dvořákovi, ale Bára vybrala Novákovou: kontrola dostane 
         ->and($facts[ClaimCheck::RECIPIENT]['name'])->toBe('Jana Nováková')
         ->and($facts[ClaimCheck::TRADESMAN_SAID]['said'])->toContain('Dvořákovi')
         // Zákazníka vybírá model: kontrola to musí vědět, jinak by záměnu brala za ověřenou (review #2164 S2).
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Vybral ho parťák z údajů firmy, které nevidíš (jména, kontakty, kdo ke komu patří), a mohl se splést ve jménu.')->not->toContain('určil ho kód')
+        ->and(wcsInstructions($model))->toContain('Vybral ho parťák z údajů firmy, které nevidíš (jména, kontakty, kdo ke komu patří), a mohl se splést ve jménu.')->not->toContain('určil ho kód')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 
@@ -217,7 +222,7 @@ it('termín řekl v dřívějším tahu: kontrola dostane obě jeho zprávy od n
     expect(ReplyTurns::results($model))->toBe([[TradesmanWriting::SENT.CustomerCard::recipientNamed('Jana Nováková'), false]])
         ->and(wcsWords($model))->toBe([['K Novákové přijdu zítra v osm.', false], ['Jo, napiš jí to.', true]])
         ->and(array_column(wcsSaid(wcsFacts($model)[0]), 'content')[0]['at'])->toHaveKey('calendar')
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('content.current true má zpráva, na kterou parťák teď reaguje')
+        ->and(wcsInstructions($model))->toContain('content.current true má zpráva, na kterou parťák teď reaguje')
         ->and(wcsSent($this->scene, $this->room))->toHaveCount(1);
 });
 
@@ -232,7 +237,8 @@ it('kontrola dostane jeho slova z téhož okna rozhovoru, které má Bára v his
     }
 
     $model = TradesmanTurns::ask($this->scene, WCS_SAID, [wcsWrite(), ReplyTurns::checkPasses(), Reply::withText('Napsala jsem jí to.')]);
-    $history = TradesmanTurns::subject($model->prompts()[0]->system)['conversation']['history'];
+    $turn = array_find($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN);
+    $history = TradesmanTurns::subject($turn->system)['conversation']['history'];
     $seen = array_column(array_filter($history, fn (array $said) => $said['author'] === EntryAuthor::Tradesman->value), 'text');
 
     expect(wcsWords($model))->toBe([...array_map(fn (string $text): array => [$text, false], $seen), [WCS_SAID, true]])
@@ -256,7 +262,7 @@ it('slova z místnosti zákazníka nesou, koho se týkala a jestli je to příje
         ['A sem přijdu zítra v osm.', ['name' => 'Jana Nováková', 'is_recipient' => true]],
         ['Napiš Novákové, kolik to bude.', null],
     ])
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Taková slova s is_recipient false příjemci nic nedokládají.')->toContain('nikoho nejmenoval ani jinak neoznačil a content.customer má is_recipient false')
+        ->and(wcsInstructions($model))->toContain('Taková slova s is_recipient false příjemci nic nedokládají.')->toContain('nikoho nejmenoval ani jinak neoznačil a content.customer má is_recipient false')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 
@@ -321,7 +327,7 @@ it('částka od Báry a jeho „Díky.“: text Báry je u jeho slov jen jako ot
         ['said' => 'Díky.', 'question' => 'U Novákové to vychází na 12 000 Kč.'],
         ['said' => 'Napiš jí cenu.', 'question' => 'Není zač.'],
     ])
-        ->and(app(InitiatedMessageCheck::class)->instructions())->toContain('Text v content.question napsal parťák, ne řemeslník, a sám nic nedokládá.')
+        ->and(wcsInstructions($model))->toContain('Text v content.question napsal parťák, ne řemeslník, a sám nic nedokládá.')
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
 });
 
@@ -422,31 +428,29 @@ it('táž věta řemeslníka přes write_customer, zrušení i nabídku termínu
         Turns::drainEvents();
         // Jeho další zpráva: poslední odpověď Báry pak není otázka, na kterou by odpovídal další tah (`AnsweredQuestion`).
         Conversations::append($this->scene->tradesman(), $this->scene->workerId, 'text_user', ['text' => 'Zkusíme to jinak.']);
-        $checks[$tool] = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME));
+        $checks[$tool] = collect(ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME))->sole();
     }
     // Jeho poslední zpráva, ta s pokynem: dřívější z předchozích kol smyčky se u nástrojů liší.
     $words = fn (Prompt $check): array => array_column(array_slice(wcsSaid(ReplyTurns::checkInput($check)['facts']), -1), 'content');
     $kinds = fn (Prompt $check): array => collect(ReplyTurns::checkInput($check)['facts'])->pluck('kind')->unique()->sort()->values()->all();
 
-    expect(array_map(fn (array $prompts) => count($prompts), $checks))->toBe(array_fill_keys(array_keys($calls), 1))
-        ->and(array_unique(array_map(fn (array $prompts) => $prompts[0]->stablePrefix[0]->text, $checks)))->toBe([CancelAppointmentTool::NAME => (new InitiatedMessageCheck)->instructions()])
-        ->and($words($checks[CancelAppointmentTool::NAME][0]))->toBe($words($checks[WriteCustomerTool::NAME][0]))
-        ->and($words($checks[OfferAppointmentTool::NAME][0]))->toBe($words($checks[WriteCustomerTool::NAME][0]))
-        ->and($kinds($checks[WriteCustomerTool::NAME][0]))->toContain(ClaimCheck::SPEAKS_FOR, ClaimCheck::RECIPIENT)
-        ->and($kinds($checks[CancelAppointmentTool::NAME][0]))->toBe($kinds($checks[WriteCustomerTool::NAME][0]))
-        ->and($kinds($checks[OfferAppointmentTool::NAME][0]))->toBe($kinds($checks[WriteCustomerTool::NAME][0]))
-        ->and($words($checks[WriteCustomerTool::NAME][0])[0]['said'])->toBe(WCS_SAID)
+    $write = $checks[WriteCustomerTool::NAME];
+    $instructions = ReplyTurns::checkInstructions($write);
+    foreach ([$checks[CancelAppointmentTool::NAME], $checks[OfferAppointmentTool::NAME]] as $check) {
+        expect(ReplyTurns::checkInstructions($check))->toBe($instructions)
+            ->and($words($check))->toBe($words($write))
+            ->and($kinds($check))->toBe($kinds($write));
+    }
+
+    expect($kinds($write))->toContain(ClaimCheck::SPEAKS_FOR, ClaimCheck::RECIPIENT)
+        ->and($words($write)[0]['said'])->toBe(WCS_SAID)
         // Čas jeho slov s kalendářem dnů, ve kterém kontrola „zítra“ najde a nepočítá ho.
-        ->and($words($checks[WriteCustomerTool::NAME][0])[0]['at']['calendar'][1])->toBe(['date' => '2026-11-10', 'weekday' => 'úterý', 'week' => 'tento týden'])
+        ->and($words($write)[0]['at']['calendar'][1])->toBe(['date' => '2026-11-10', 'weekday' => 'úterý', 'week' => 'tento týden'])
         ->and(wcsSent($this->scene, $this->room))->toBe([]);
-});
 
-it('jeden pokyn kontroly: jeho slova, den a čas od kódu v něm jsou jednou a pravidlo „nic nezpřesňuje“ zmizelo', function () {
-    $instructions = (new InitiatedMessageCheck)->instructions();
-
-    expect(substr_count($instructions, CheckFactsGuide::TRADESMAN_SAID))->toBe(1)
-        ->and(substr_count($instructions, CheckFactsGuide::SPOKEN_DAY))->toBe(1)
-        ->and(substr_count($instructions, CheckFactsGuide::TIMES))->toBe(1)
+    expect(substr_count($instructions, 'Podklad tradesman_said je to, co řemeslník parťákovi sám napsal'))->toBe(1)
+        ->and(substr_count($instructions, 'stačí den v týdnu nebo datum, jedno z nich'))->toBe(1)
+        ->and(substr_count($instructions, 'Když je v reply místo jako {time:1}, dostaneš times'))->toBe(1)
         ->and($instructions)->toContain('Takový převod nebo doplnění dne je věrné předání, ne přidání ani zpřesnění')
         ->and($instructions)->toContain('Den nebo datum, které z jeho slov a té chvíle neplyne, je nález.')
         ->and($instructions)->not->toContain('nic nepřidává, nezpřesňuje ani nemění');

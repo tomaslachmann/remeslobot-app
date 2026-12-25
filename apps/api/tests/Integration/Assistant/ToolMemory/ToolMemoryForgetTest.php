@@ -12,6 +12,7 @@ use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -87,10 +88,10 @@ it('adresa, kterou Bára nedrží, paměť nástrojů smaže taky: kopie nesmí 
     $foreign = Memories::id(Memories::remember(Appointments::scene(phone: '602999888')->company, 'Cizí.'));
     // Adresa cizí firmy v promptu záměrně není: nástroj ji nesmí najít.
     BlindFake::knows($foreign, 'paměť cizí firmy, kterou Bára nedrží');
-    $model = ToolMemories::say($this->scene, 'Zapomeň to.', Reply::withToolCall(ForgetMemoryTool::NAME, ['address' => 'memories/'.$foreign]));
+    $model = ToolMemories::say($this->scene, 'Zapomeň to.', Reply::withToolCall(ForgetMemoryTool::NAME, ['address' => 'memories/'.$foreign], id: 'call_forget'));
     $names = array_map(fn (ToolRecord $r) => $r->tool_name, ToolMemories::records($this->scene->company));
 
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_forget');
 
     expect($result->content)->toBe(ForgetMemoryTool::NOTHING_FORGOTTEN)
         ->and($result->isError)->toBeTrue()

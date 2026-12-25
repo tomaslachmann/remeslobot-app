@@ -13,6 +13,7 @@ use App\Domain\Conversation\Blocks\BlockTypes;
 use App\Domain\Conversation\Blocks\Visits\VisitsBlock;
 use App\Domain\People\Actions\NamePerson;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TimeTravel;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -56,7 +57,7 @@ function readTool(Appointments $scene, string $tool, array|Closure $input): arra
 {
     $call = fn (Prompt $prompt) => Reply::withToolCall($tool, $input instanceof Closure ? $input($prompt) : $input, id: 'call_read');
     $model = TradesmanTurns::ask($scene, 'Co mám v kalendáři?', [$call, Reply::withText('Tady to je.')]);
-    $result = $model->prompts()[1]->messages[2]->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_read');
 
     $cut = strpos($result->content, "\n\nV tomto tahu");
 

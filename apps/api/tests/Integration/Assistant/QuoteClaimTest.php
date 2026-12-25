@@ -171,7 +171,7 @@ it('na odeslání čeká novější verze: cena odeslané verze jde řemeslníko
         ->and($cards)->toHaveCount(1)
         ->and(json_decode($cards[0]->payload, true)['command']['input']['reply']['text'])->toBe('Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.')
         ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['revision_no' => 1, 'total' => '7 000 Kč'])
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
 });
 
 it('novější verze odešla: její cenu Bára zopakuje sama, bez karty', function () {

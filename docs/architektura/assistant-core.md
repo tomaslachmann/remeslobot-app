@@ -28,7 +28,7 @@ Mapa pro každý PR do `Assistant/Internal`, `Assistant/Context`, `Assistant/Too
 |---|---|---|
 | ústava, režim, firma | `stablePrefix[0..2]` | kód a nastavení firmy |
 | stálá paměť | `stablePrefix[3]` | paměť Báry |
-| subjekt a historie | `system` | rozhovor |
+| subjekt a historie | `system` + `annotations.subject_parts`: jména částí, které subjekt do popisu vložil | rozhovor |
 | paměť nástrojů | `system` + `annotations.tool_memory`: `[{id, shown: full|stale|marker}]` | `assistant_tool_records` |
 | výsledek nástroje | `ToolResult::$content` | nástroj |
 | vybavená paměť u výsledku | `ToolResult::$notes` s původem `recalled` | paměť Báry |
@@ -44,7 +44,10 @@ Překladač providera z toho složí text pro model (`content` a poznámky oddě
 Do anotace tedy patří „záznam X byl vložen celý“, ne „záznam X je platný“ ani „smí doložit
 částku“; to počítá kontrola z aktuálního stavu. Port `Ai` anotace jen nese (JSON objekt);
 v doméně je čte a zapisuje jediná typovaná třída `Assistant/Context/ContextAnnotations`
-(`toolMemory: list<PresentedRecord>`, `shown` je enum).
+(`toolMemory: list<PresentedRecord>`, `shown` je enum; `subjectParts: list<string>`). Jména částí
+popisu jádro jen přenáší ze `SubjectDescription`; zná je subjekt a jeho čtenář (`history` jen hledání
+v šuplíku: `DrawerSearchThread::KEY` a `DrawerSearchFollowUp`). Chybějící údaj znamená „nevím“:
+kontrola se spustí a dřívější výsledek částku nedoloží.
 
 Ostatní sklady pravdu o kontextu nedrží:
 - `assistant_turn_steps`: kostra kroků bez obsahu (obnova, deník, výmaz).
@@ -61,7 +64,9 @@ Ostatní sklady pravdu o kontextu nedrží:
   zeptá, a nejvýš jednou. Kanál, který se neptá, nic nenačte. Žije jen po dobu toho
   vyhodnocení, žádná cache.
 - **Opora z dřívějších tahů**: ID z `annotations.tool_memory` se `shown: full`, záznamy se načtou
-  podle ID a ověří `SnapshotVersions::changed()`.
+  podle ID, jen zapsané nejpozději se začátkem tahu (`created_at`, na mikrosekundy; řádek, který
+  později přepsalo obnovené volání, nese jiný výsledek než `Prompt`), a ověří je
+  `SnapshotVersions::changed()`.
 - **Stopa pro výmaz** (`TurnReferences`): ID z výsledku, která `ToolCalls` už má; verze nepočítá.
 
 ## Pravidlo o předávání
@@ -95,7 +100,9 @@ Verze záznamu proto není `seq`, ale hranice transakcí:
    (koncept, položky a karta u `propose_invoice`); jedno ID z výsledku by ostatní vydávalo za cizí.
 3. Výsledek je **změněný**, když v logu existuje událost, která některý z těch záznamů mění
    (vlastní agregát nebo `ChangesLinkedRecord`, mimo `LeavesRecordUnchanged`), má `tx_id >= B`
-   a její `causation_id` není žádná z akcí volání.
+   a její `causation_id` není žádná z akcí volání. Které záznamy typ mění, říká značka na typu; typ
+   s ID jiného záznamu bez značky a bez zapsaného rozhodnutí shodí `tests/Arch/EventRecordEffectsTest.php`,
+   kde jsou i typy, které navázaný záznam mění, ale zatím se nehlídají (#2384).
 4. `B` větší než `pg_snapshot_xmax` aktuálního snímku (obnova databáze ze zálohy) = změněný.
 5. Volání, kterému se vrátil **uložený výsledek**, dostane `B = 0`: volání, které obnovený tah
    provádí podruhé (verdikt z kroku, `$resumed`), a volání, jehož akce se neprovedla znovu

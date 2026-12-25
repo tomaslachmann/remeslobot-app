@@ -39,6 +39,6 @@ final readonly class ReturnedAnswer
         ));
         $message = "{$rebuke} ".self::NAMED_ONLY;
 
-        return $steps === [] ? $message : $message.' '.sprintf(self::DONE, json_encode(array_values(array_map(StepFacts::spoken(...), $steps)), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        return $steps === [] ? $message : $message.' '.sprintf(self::DONE, json_encode(array_values($steps), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
     }
 }

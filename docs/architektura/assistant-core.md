@@ -198,7 +198,7 @@ veličin se stanoví až z naměřených čísel.
 | SQL dotazy na tah a na vyhodnocení odpovědi | tentýž test přes celý tah se slepým fake modelu |
 | volání modelu na tah | počet kroků `model_reply` v `assistant_turn_steps` |
 | volání kontroly na tah | `model_calls` podle `purpose` kontroly |
-| vstupní tokeny a cena na tah | `model_calls.input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_microusd`; součet tahu v `assistant_turns.cost_microusd` |
+| vstupní tokeny a cena na tah | `model_calls.input_tokens`, `cache_read_tokens`, `cache_write_short_tokens`, `cache_write_long_tokens`, `cost_microusd`; součet tahu v `assistant_turns.cost_microusd` |
 | latence modelu a doba do prvního textu | `model_calls.latency_ms`, `first_text_ms` |
 | latence nástrojů | `assistant_turn_steps.latency_ms` |
 | latence harnessu bez LLM | doba tahu minus délka sjednocení časových intervalů jeho volání modelu (začátek a `latency_ms`); souběžná volání se nesčítají, jinak vyjde režie záporná |
@@ -231,11 +231,37 @@ v CI. Zopakuje ho jeden příkaz, řádky tabulky vypíše na chybový výstup:
   je všechno od poslední odpovědi modelu „po kontrole“). Zbytek do „celkem“ leží mezi voláními modelu mimo nástroj.
 - **Znaky** jsou délka uloženého kanonického požadavku (`model_calls.request`), součet přes volání tahu. Jsou to
   znaky, ne tokeny, a nejsou totéž, co posílá překladač providera: slouží k porovnání před a po.
-- **Harness** je doba běhu tahu minus latence jeho volání modelu (volání jdou po sobě), **nástroj** je
+- **Harness** je doba běhu tahu mimo sjednocení intervalů volání modelu. Počátek se odečte při vstupu do
+  odpovědi fake ze stejných monotónních hodin jako délka tahu. Délka je `latencyMs` z měření volání, tatáž hodnota jako `model_calls.latency_ms`.
+  Překryv se odečte jednou, zaokrouhlení za koncem tahu se ořízne. V původním měření v tabulce byla volání
+  sériová a odečítal se součet latencí. **Nástroj** je
   `assistant_turn_steps.latency_ms`. Obojí je jeden běh na runneru GitHubu a mezi stroji i běhy kolísá;
   dotazy a kola vyšly ve dvou bězích nad `ae87e28ee` stejně, znaky se lišily nejvýš o 16.
 - **Neměřeno**, protože to bez živého modelu nejde: vstupní tokeny, čtení a zápis cache, cena tahu i scénáře,
   latence modelu, doba do prvního textu a P50 a P95 do první odpovědi.
+
+### Vstupní tokeny z uložené živé zkoušky
+
+Pro jeden měřený úsek zadej do parametru `$1` pole UUID všech jeho volání včetně kontrol.
+Použij jen volání daného úseku a firmy ve stávajícím kontextu firmy. Samotné kroky `model_reply`
+neobsahují všechny kontroly. Dotaz nevolá model. Vrátí součet jen pro úplný seznam dostupných
+záznamů se známou spotřebou. Prázdný vstup, chybějící záznam, fake nebo neúplná spotřeba nedají řádek.
+Opakované ID se započítá jednou. Vstup bez cache a čtení i zápisy cache se podle `Usage` sčítají.
+
+```sql
+WITH wanted AS (SELECT DISTINCT unnest($1::uuid[]) AS id)
+SELECT count(*) AS calls,
+       sum(input_tokens) AS uncached,
+       sum(cache_read_tokens) AS cache_read,
+       sum(cache_write_short_tokens + cache_write_long_tokens) AS cache_write,
+       sum(input_tokens + cache_read_tokens + cache_write_short_tokens + cache_write_long_tokens) AS total_input
+FROM wanted w LEFT JOIN model_calls c ON c.id = w.id
+HAVING count(*) > 0 AND count(*) = count(c.id)
+   AND count(DISTINCT c.company_id) = 1 AND count(*) = count(c.company_id)
+   AND bool_and(c.provider <> 'fake' AND c.usage_state = 'complete'
+       AND c.input_tokens + c.output_tokens + c.cache_read_tokens
+           + c.cache_write_short_tokens + c.cache_write_long_tokens > 0);
+```
 
 ## Čtyři otázky pro review jádra
 

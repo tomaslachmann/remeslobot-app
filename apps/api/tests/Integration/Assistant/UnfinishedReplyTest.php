@@ -8,6 +8,7 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Text;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use App\Domain\Assistant\Internal\TurnLoop;
 use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\FreeSlots\CalendarEvidence;
@@ -173,12 +174,12 @@ it('řádně ukončené volání větu o useknutí nenese', function () {
     expect(unfinishedLastSaid($model, 1)->content[0]->text())->not->toContain(UnfinishedReply::CUT_NOTICE);
 });
 
-it('výsledek volných časů s větou jádra: podklad kontroly o kalendáři chybí, stejně jako před oddělením poznámek (#2377)', function () {
+it('výsledek volných časů s větou jádra dá kontrole stejný podklad o kalendáři jako bez ní', function () {
     $call = new ToolCall('call_slots', FreeSlotsTool::NAME, '{"kind":"survey","from":"2026-11-11","to":"2026-11-12"}');
     $result = new ToolResult('call_slots', '{"source":"list_free_slots","body":{"earliest_start":"2026-11-10T08:00:00+01:00"}}');
 
-    expect(CalendarEvidence::of([[$call, $result]]))->toHaveCount(1)
-        ->and(CalendarEvidence::of([[$call, $result->withNote(ToolResult::CORE, UnfinishedReply::CUT_NOTICE)]]))->toBe([]);
+    expect(CalendarEvidence::of([[$call, $result->withNote(ToolResult::CORE, UnfinishedReply::CUT_NOTICE)]]))
+        ->toBe([['kind' => ClaimCheck::CALENDAR_CHECKED, 'content' => ['tool' => FreeSlotsTool::NAME, 'days' => [['from' => '2026-11-11', 'to' => '2026-11-12']]]]]);
 });
 
 it('useknutí a kontrola částek sdílí strop: po useknuté odpovědi a vymyšlené částce odejde věta bez částky', function () {

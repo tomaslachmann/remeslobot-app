@@ -9,7 +9,10 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\ClaimChecks\CheckVerdict;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\Decisions\Propose\ProposeDecision;
+use App\Domain\Assistant\Decisions\Propose\SupersedingApproval;
 use App\Domain\Assistant\Gate\Claims\ClaimsStep;
 use App\Domain\Assistant\Gate\SilentCustomer\SilentCustomerStep;
 use App\Domain\Assistant\Internal\TurnJournal;
@@ -20,6 +23,7 @@ use App\Domain\Assistant\Outgoing\OutgoingText;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Assistant\Tools\AnswerSchemaTool;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
+use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
 use App\Domain\Assistant\Tools\ReplyCustomer\Draft\ReplyDraft;
@@ -58,6 +62,9 @@ use App\Support\Tenancy\CompanyContext;
  *
  * Kanál na přání zákazníka (`channel`, #1593) ověří {@see ChannelWish} proti nabídce kanálů místnosti; odpověď jím odejde
  * a karta ho ukáže. Přání si režim zákazník nepamatuje (ADR 0044), další odpověď bez něj jde výchozím kanálem.
+ *
+ * Odpověď, která zákazníkovi předává slova řemeslníka (navazující tah) a kontrola ji zastavila i podruhé, jde na tutéž kartu
+ * i tehdy, když by jinak odešla sama (#2380, {@see stopped()}): karta řekne, čím si Bára není jistá, a předání nevznikne.
  *
  * V místnosti bez člověka odpověď odejde, jen když má kudy odepsat: Bára se zeptá, s kým mluví (#478,
  * zakladatel: „Zeptá se, pak navrhne“); jinak jede záloha ({@see ReplyDraft}).
@@ -202,7 +209,15 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
         if ($handedOff !== null) {
             return $handedOff;
         }
+        // Obnovený tah: zastavená odpověď už na kartě je. Před kontrolou, ta by ji napodruhé mohla pustit a zákazník by ji dostal i bez jeho ano.
+        $stopped = app(SupersedingApproval::class)->raised($run->actor(), $run->idempotencyKey);
+        if ($stopped !== null) {
+            return ProposeDecision::raised($stopped, CustomerCard::NOT_PENDING);
+        }
         $draft = $this->stands->refusal($call, $turn) ?? $this->draft($call, $run, sends: true);
+        if (is_array($draft) && isset($draft['found'])) {
+            return $this->stopped($call, $run, $draft);
+        }
 
         return is_array($draft) ? new ToolOutcome(
             self::SENT,
@@ -242,7 +257,7 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
      * Odpověď po kontrole ({@see ReplyDraft}), nebo proč neprošla. Druhá odpověď v tahu nejde ani ke
      * kontrole: klíč tahu má šablona zálohy z úklidu, po které tah spadl dřív, než skončil.
      *
-     * @return array{text: string, draft: string, claims: list<array<string, mixed>>}|ToolOutcome
+     * @return array{text: string, draft: string, claims: list<array<string, mixed>>, found?: CheckVerdict}|ToolOutcome
      */
     private function draft(ToolCall $call, ToolRun $run, bool $sends): array|ToolOutcome
     {
@@ -254,21 +269,42 @@ final readonly class ReplyCustomerTool implements AnswerSchemaTool, Free
     }
 
     /**
+     * Odpověď `$draft`, kterou kontrola zastavila, založí ve chvíli, kdy ji brána pustila rovnou, tutéž kartu jako rozhodnutí
+     * „navrhni“ ({@see defer()}): zákazník ji dostane až po souhlasu řemeslníka a tah tím končí ({@see awaitsApproval()}).
+     *
+     * @param  array{text: string, draft: string, claims: list<array<string, mixed>>, found?: CheckVerdict}  $draft
+     */
+    private function stopped(ToolCall $call, ToolRun $run, array $draft): ToolOutcome
+    {
+        $card = $this->card($run->turn, $draft, $call);
+
+        return ProposeDecision::raised(app(SupersedingApproval::class)->raise($run->actor(), $run->approval($call, $card), $card->replacesWaiting), CustomerCard::NOT_PENDING);
+    }
+
+    /**
      * Karta s odpovědí: věta pro řemeslníka v rodě persony, odpověď (text, který řemeslník vidí a
      * zákazník dostane, text modelu se zástupnými místy a tvrzení) a vstup, na který odpovídá.
      * Původ `reply` je z režimu tahu, ne z modelu; kanál na přání z volání `$call` karta nese i ukáže, odkaz z tvrzení (#1965) nese.
+     * Odpověď s nálezem kontroly má větu, která označí, čím si Bára není jistá ({@see CustomerCard::unsure()}, #2380).
      *
-     * @param  array{text: string, draft: string, claims: list<array<string, mixed>>}  $draft
+     * @param  array{text: string, draft: string, claims: list<array<string, mixed>>, found?: CheckVerdict}  $draft
      */
     private function card(AssistantTurn $turn, array $draft, ToolCall $call): Deferral
     {
         $gender = $this->persona($turn)->gender;
         $via = $this->wish->words($call);
+        $found = $draft['found'] ?? null;
+        unset($draft['found']);
+        $command = CustomerReplyCommand::call(InitiatedBy::Reply, [...$draft, ...app(ReplyLink::class)->card($call, $turn)], $turn->lastInputId, channel: ChannelWish::of($call));
 
         return new Deferral(
             app(TurnSubjects::class)->proposalSubjectOf($turn),
-            $via === null ? $gender->pick(...self::CARD) : sprintf($gender->pick(...self::CARD_VIA), $via),
-            CustomerReplyCommand::call(InitiatedBy::Reply, [...$draft, ...app(ReplyLink::class)->card($call, $turn)], $turn->lastInputId, channel: ChannelWish::of($call)),
+            match (true) {
+                $found !== null => app(CustomerCard::class)->unsure($turn, $turn->subjectId, $command, $draft['text'], $found, $via),
+                $via !== null => sprintf($gender->pick(...self::CARD_VIA), $via),
+                default => $gender->pick(...self::CARD),
+            },
+            $command,
             replacesWaiting: WaitingReplyStands::replacesWaiting($call),
         );
     }

@@ -299,7 +299,7 @@ it('volání stranou jde do útraty tahu: kontrola tvrzení, která strop vyčer
     $room = (string) Rooms::sms($a, BUDGET_PHONE, 'Je volno ve čtvrtek?')->roomId;
     $model = FakeModel::swap([
         Reply::withToolCall(ReplyCustomerTool::NAME, ['text' => 'Ve čtvrtek přijedeme.', 'claims' => [], 'channel' => null, 'waiting_reply_stands' => null], id: 'call_reply', usage: costing(1000)),
-        Reply::withText(json_encode(['checked' => [['quote' => 'Ve čtvrtek přijedeme.', 'reason' => 'Slib bez opory.', 'is_finding' => true]]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), costing(budgetDefault() - 1000)),
+        Reply::withText(json_encode(['checked' => [ReplyTurns::finding('Ve čtvrtek přijedeme.', 'Slib bez opory.')]], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), costing(budgetDefault() - 1000)),
         Reply::withText('Tohle se nezavolá.'),
     ]);
 

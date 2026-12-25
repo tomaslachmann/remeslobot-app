@@ -232,7 +232,8 @@ function moneyEvidence(FakeModel $model): array
 
 it('částku zapsanou jako řečenou ověří kontrola proti slovům řemeslníka; bez opory se uloží jako vlastní postřeh a Bára to ví (#2378)', function (array $origin, bool $supported, string $stored) {
     $scene = Appointments::scene();
-    $model = moneySaid($scene, 'Kolik si beru za metr?', ['text' => 'Metr počítáme za 450 Kč.', ...$origin], [$supported ? ReplyTurns::checkPasses() : ReplyTurns::checkFinds('450 Kč')]);
+    // Tady jde o peníze vždy: nález platí bez opakování, i když ho kontrola za peněžní neoznačí (#2381).
+    $model = moneySaid($scene, 'Kolik si beru za metr?', ['text' => 'Metr počítáme za 450 Kč.', ...$origin], [$supported ? ReplyTurns::checkPasses() : ReplyTurns::checkDoubts('450 Kč')]);
 
     $evidence = moneyEvidence($model);
     $result = ReplyTurns::toolResult($model, 'call_remember');

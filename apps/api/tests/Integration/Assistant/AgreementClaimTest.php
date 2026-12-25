@@ -78,6 +78,23 @@ it('kontrola dostane větu a rozsah dohody a odejde přesně text Báry', functi
         ->and(Turns::handoffs($company))->toBe([]);
 });
 
+it('cena jiná než v dohodě neodejde, ani když by ji opakování kontroly nenašlo (#2381)', function () {
+    $company = Companies::create('Hájek podlahy');
+    [$room] = agreementRoom($company);
+    $id = Rules::id(Rules::agree($company, FreeKind::NAME, 'company', null, 'Doprava po Brně stojí 450 Kč.'));
+    $model = FakeModel::swap([
+        ReplyTurns::call('Doprava po Brně stojí 540 Kč.', [['kind' => 'agreement', 'agreement_id' => $id]]),
+        ReplyTurns::checkFinds('540 Kč'),
+        ReplyTurns::repeatWouldPass(Reply::withText('Konec.')),
+        ReplyTurns::forcedFails(),
+    ]);
+
+    Turns::run($company, $room);
+
+    expect(ReplyTurns::checkCalls($model))->toHaveCount(1)
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::HANDOFF_TEXT]);
+});
+
 it('dohoda, která pro zákazníka neplatí, oporu nedá: chyba bez kontrolního volání a opravený pokus odejde', function (Closure $agreement) {
     $company = Companies::create('Hájek podlahy');
     [$room, $customer] = agreementRoom($company);

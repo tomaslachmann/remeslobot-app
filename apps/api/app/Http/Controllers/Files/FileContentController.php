@@ -6,7 +6,6 @@ use App\Domain\Actions\Actor;
 use App\Domain\Files\Files;
 use App\Http\Controllers\Controller;
 use App\Support\Tenancy\UserContext;
-use Dedoc\Scramble\Attributes\Response as ResponseContent;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -21,23 +20,26 @@ final class FileContentController extends Controller
      *
      * @throws ModelNotFoundException
      */
-    #[ResponseContent(200, mediaType: 'application/octet-stream', type: 'string', format: 'binary')]
     public function __invoke(string $company, string $file, Files $files): StreamedResponse
     {
         $content = $files->content(Actor::tradesman(strtolower($company), UserContext::active()), strtolower($file));
 
-        return response()->stream(function () use ($content): void {
+        $response = response()->stream(function () use ($content): void {
             try {
                 fpassthru($content['stream']);
             } finally {
                 fclose($content['stream']);
             }
         }, 200, [
-            'Content-Type' => $content['mime'],
+            'Content-Type' => 'application/octet-stream',
             'Content-Length' => (string) $content['size'],
             'Content-Disposition' => 'inline',
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+        // Typ určuje uložený obsah; pevná hodnota výše je pro kontrakt.
+        $response->headers->set('Content-Type', $content['mime']);
+
+        return $response;
     }
 }

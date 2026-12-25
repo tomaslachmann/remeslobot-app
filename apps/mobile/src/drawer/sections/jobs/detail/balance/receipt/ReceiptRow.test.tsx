@@ -20,7 +20,7 @@ beforeEach(() => resetNativeSystem());
 afterEach(async () => unmountAll());
 
 const COMPANY = 'company-1';
-const LABEL = /^Vinyl, s fotkou účtenky/;
+const LABEL = /^Vinyl, /;
 
 async function open(handler: Parameters<typeof fakeServices>[0], rows = [costRow(0, 'Vinyl', 2_100_000, 'complete')]) {
   const fake = fakeServices(handler);

@@ -7,7 +7,6 @@ const failed = 'Fotku se nepodařilo načíst.';
 
 /** Texty fotky účtenky u nákladu (#1548). Znění kromě `failed` je volba agenta, ke kontrole zakladatelem. */
 export const receiptPhotoTexts = {
-  spoken: (title: string) => `${title}, s fotkou účtenky`,
   openHint: 'Otevře fotku účtenky.',
   failed,
 };

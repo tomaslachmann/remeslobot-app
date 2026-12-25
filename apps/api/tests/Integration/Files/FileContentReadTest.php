@@ -72,5 +72,9 @@ it('cizí firma se k souboru nedostane ani přes svou adresu; neznámé id je 40
 it('bez přihlášení 401', function () {
     $file = ($this->store)($this->company);
 
+    // Hlavičky a přihlášený uživatel z přípravy testu (registrace vlastníka) se do tohohle čtení nesmí přenést.
+    $this->flushHeaders();
+    app('auth')->forgetGuards();
+
     $this->withHeader('Accept', 'application/json')->get("/api/companies/{$this->company}/files/{$file}")->assertUnauthorized();
 });

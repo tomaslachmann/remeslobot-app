@@ -55,7 +55,6 @@ export function ReceiptRow({ companyId, fileId, title, subtitle, trailing }: Pro
           </View>
         }
         title={title}
-        spoken={texts.spoken(title)}
         {...(words.length === 0 ? {} : { subtitle: words.join(', ') })}
         {...(trailing === undefined ? {} : { trailing })}
         hint={texts.openHint}

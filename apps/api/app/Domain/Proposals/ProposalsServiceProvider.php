@@ -51,6 +51,7 @@ use App\Domain\Proposals\Commands\RemoveJobContact\RemoveJobContactCommand;
 use App\Domain\Proposals\Commands\ResendDocument\ResendDocumentCommand;
 use App\Domain\Proposals\Commands\ResendMessage\ResendMessageCommand;
 use App\Domain\Proposals\Commands\RestoreAccount\RestoreAccountCommand;
+use App\Domain\Proposals\Commands\ReversePayment\Returned\ReturnedInvoice;
 use App\Domain\Proposals\Commands\ReversePayment\ReversePaymentCommand;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Commands\SendOverInitiatedLimit\SendOverInitiatedLimitCommand;
@@ -173,7 +174,7 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([WrittenReply::class, TemplateReply::class, OwnTextReply::class, EndedTimeNoticeReply::class], self::REPLY_CONTENTS);
 
-        $this->app->tag([ReturnedQuote::class], RoomsServiceProvider::RETURNED_MATTERS);
+        $this->app->tag([ReturnedQuote::class, ReturnedInvoice::class], RoomsServiceProvider::RETURNED_MATTERS);
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
         $this->app->tag([ProposalsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
         $this->app->tag([QuoteReference::class, DocumentReference::class], CardReferences::TAG);

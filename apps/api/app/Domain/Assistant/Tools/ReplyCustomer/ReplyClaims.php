@@ -30,6 +30,7 @@ use App\Domain\Rooms\RoomMessage;
 use App\Support\Json\JsonObjects;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
+use Generator;
 
 /**
  * Tvrzení volání `reply_customer` ověřená proti scénáři firmy tahu: jediné místo, kde se druh
@@ -151,6 +152,32 @@ final readonly class ReplyClaims implements ApprovedClaims
      */
     public function lostSupport(string $companyId, string $roomId, string $channel, array $claims): ?string
     {
+        foreach ($this->losing($companyId, $roomId, $channel, $claims) as [$claim, $kind, $script]) {
+            return $kind->lostSupport($claim, $script) ?? self::NO_LONGER_HOLDS;
+        }
+
+        return null;
+    }
+
+    /**
+     * Která z tvrzení `$claims` zprávu drží; parametry a pravidlo viz {@see lostSupport()}.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     * @return list<array<string, mixed>>
+     */
+    public function lost(string $companyId, string $roomId, string $channel, array $claims): array
+    {
+        return array_column(iterator_to_array($this->losing($companyId, $roomId, $channel, $claims), false), 0);
+    }
+
+    /**
+     * Tvrzení, která zprávu drží, s druhem a scénářem; čte se jen tolik, kolik volající potřebuje.
+     *
+     * @param  list<array<string, mixed>>  $claims
+     * @return Generator<int, array{array<string, mixed>, ExplainsLostSupport, ScriptContent}>
+     */
+    private function losing(string $companyId, string $roomId, string $channel, array $claims): Generator
+    {
         $script = null;
         foreach ($claims as $claim) {
             $kind = $this->kindOf($claim);
@@ -162,11 +189,9 @@ final readonly class ReplyClaims implements ApprovedClaims
             $support = $kind->support($claim, $script);
             $stated = $claim[self::STATED] ?? null;
             if ($support === null || ! is_array($stated) || ! $kind->stillStated($stated, $support)) {
-                return $kind->lostSupport($claim, $script) ?? self::NO_LONGER_HOLDS;
+                yield [$claim, $kind, $script];
             }
         }
-
-        return null;
     }
 
     /**

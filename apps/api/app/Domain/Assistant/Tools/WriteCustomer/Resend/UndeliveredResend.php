@@ -33,7 +33,7 @@ use Carbon\CarbonImmutable;
  * zprávy), s jejími tvrzeními a tématem. Model text nepíše a `text` z volání se nebere, takže tudy jiný text neodejde.
  * Kontrola tvrzení se proto nepouští: znění už jednou prošlo cestou zprávy Báry (kontrola, šablona, nebo souhlas
  * řemeslníka) a odešlo; nové v něm není nic. Výjimka je cena nabídky, kterou řemeslník mezitím upravuje nebo
- * změnil: ta už oporu nemá a zpráva s ní znovu neodejde ({@see ReplyClaims::lostSupport()}).
+ * změnil, a zůstatek faktury, který se změnil platbou: ty už oporu nemají a zpráva s nimi znovu neodejde ({@see ReplyClaims::lostSupport()}).
  *
  * Kód hlídá, co je operace: zpráva je mezi nedoručenými místnosti příjemce ({@see UndeliveredMessages::since()}, stejná
  * definice jako složka), psala ji Bára (`author_kind`), nenese odkaz (adresu z odkazu text nemá), kanál je jiný než ten,

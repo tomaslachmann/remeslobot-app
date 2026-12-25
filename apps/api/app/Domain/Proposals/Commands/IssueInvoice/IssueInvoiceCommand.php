@@ -34,6 +34,7 @@ use App\Domain\Proposals\Commands\ReportsUnseen;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Answer;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Rooms\Channels\Channels;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\Morning\MorningSend;
@@ -67,7 +68,7 @@ use App\Support\Time\SpokenTime;
  * zpráva vystavení nevrací (zakladatel 4. 12. 2026: doklad a platby jsou dvě odpovědnosti). Podpis v noci fakturu vystaví
  * hned a zpráva počká na ráno ({@see MorningSend::holdsFollowUp()}); doklad ani datum vystavení se tím nemění.
  */
-final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, ReportsUnseen
+final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissingAggregate, GrantedByAgreement, IssuesDocument, LabelsKind, PayloadForModel, ReportsUnseen
 {
     use IssuesDraftInPlace;
 
@@ -197,6 +198,12 @@ final readonly class IssueInvoiceCommand implements ComposesFacts, ExplainsMissi
         $invoice = is_string($id) ? Document::query()->find($id) : null;
 
         return $invoice?->state === Document::ISSUED ? $invoice : null;
+    }
+
+    /** Částka k úhradě a náhled faktury v korunách ({@see SpokenCardPreview::forModel()}). */
+    public function payloadForModel(array $payload): array
+    {
+        return SpokenAmount::fields([...$payload, 'preview' => SpokenCardPreview::forModel($payload['preview'] ?? null)], ['payable']);
     }
 
     public function validate(array $input, SubjectRef $subject): void

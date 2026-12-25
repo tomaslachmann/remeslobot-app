@@ -7,6 +7,7 @@ use App\Domain\Actions\Actor;
 use App\Domain\Actions\PayloadFields;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Result;
+use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\PriceList\Actions\EditConfirmedPriceListItem;
 use App\Domain\PriceList\PriceListItem;
 use App\Domain\Proposals\Commands\ApprovedCommand;
@@ -14,6 +15,7 @@ use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\ConfirmPriceListItem\ConfirmPriceListItemCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Units\Unit;
 use Illuminate\Support\Str;
 
@@ -23,7 +25,7 @@ use Illuminate\Support\Str;
  * celá nová podoba položky, verze, na kterou se návrh ptal, a cena jen se změnou jednotky ({@see EditConfirmedPriceListItem}).
  * Návrh, který by nešel provést nebo nic nemění, nevznikne. Položka patří firmě, ne subjektu návrhu.
  */
-final readonly class EditConfirmedPriceListItemCommand implements ComposesText, LabelsKind
+final readonly class EditConfirmedPriceListItemCommand implements ComposesText, LabelsKind, PayloadForModel
 {
     public const string NAME = 'edit_confirmed_price_list_item';
 
@@ -58,6 +60,12 @@ final readonly class EditConfirmedPriceListItemCommand implements ComposesText, 
         return $name === $item->name
             ? sprintf('Změnit v ceníku „%s“ na %s?', $item->name, $price)
             : sprintf('Změnit v ceníku „%s“ na „%s“ za %s?', $item->name, $name, $price);
+    }
+
+    /** Cena v korunách; `null` (cena se nemění) zůstane. */
+    public function payloadForModel(array $payload): array
+    {
+        return SpokenAmount::fields($payload, ['unit_price']);
     }
 
     public function validate(array $input, SubjectRef $subject): void

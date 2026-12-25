@@ -288,7 +288,7 @@ it('cena, která dostala oporu až po rozhodnutí brány, neodejde nad strop ver
     $outcome = app(ReplyCustomerTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 99, 0), $ceiling === null ? $actor : $actor->under($ceiling)));
 
     expect($outcome->isError)->toBeTrue()
-        ->and($outcome->reply)->toBeNull()
+        ->and($outcome->handover->reply)->toBeNull()
         ->and(ReplyTurns::checkCalls($model))->toBe([])
         ->and(Turns::outbound($company, $room))->toBe([]);
 })->with([

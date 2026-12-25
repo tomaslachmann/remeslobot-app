@@ -123,7 +123,7 @@ final readonly class TurnSteps
 
     /**
      * Druhy obsahu otázek řemeslníkovi, které volání tahu zajistila mimo tah
-     * ({@see ToolOutcome::$pendingQuestion}); s `$toolName` jen z volání toho nástroje.
+     * (`ToolOutcome::$cards->pendingQuestion`); s `$toolName` jen z volání toho nástroje.
      *
      * @return list<string>
      */

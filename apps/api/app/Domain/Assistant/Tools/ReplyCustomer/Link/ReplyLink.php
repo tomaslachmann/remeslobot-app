@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Link;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CarriesLink;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;
@@ -67,14 +68,13 @@ final readonly class ReplyLink
      * tahu založí po předání (`pendingNotice`) jako u nástroje `send_quote_acceptance_link`. Bez odkazu jen `$replyNotice`.
      *
      * @param  array{link: MessageLinkRef, notice: string}|null  $linked  z {@see of()}
-     * @return array{notice: string, endsTurn: true, noticeAfterHandOver: true, pendingNotice: PendingNotice|null}
+     * @return array{notice: ToolNotice, endsTurn: true, pendingNotice: PendingNotice|null}
      */
     public static function sent(AssistantTurn $turn, ?array $linked, string $replyNotice): array
     {
         return [
-            'notice' => $linked === null ? $replyNotice : "{$linked['notice']} {$replyNotice}",
+            'notice' => new ToolNotice($linked === null ? $replyNotice : "{$linked['notice']} {$replyNotice}", afterHandOver: true),
             'endsTurn' => true,
-            'noticeAfterHandOver' => true,
             'pendingNotice' => $linked === null ? null : new PendingNotice($linked['notice'], null, $turn->lastInputId),
         ];
     }

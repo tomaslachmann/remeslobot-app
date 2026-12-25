@@ -239,11 +239,11 @@ final readonly class WatcherMode implements ActsOnTradesmanAnswer, ThinkingMode
     public function handOver(AssistantTurn $turn, string $callKey, ToolOutcome $outcome): ToolOutcome
     {
         $outcome = app(WatcherDelivery::class)->handOver($this->actor($turn), $turn, $callKey, $outcome);
-        if ($outcome->conversationNote === null || $outcome->isError) {
+        if ($outcome->handover->conversationNote === null || $outcome->isError) {
             return $outcome;
         }
 
-        return $outcome->saying("{$outcome->text} {$this->note->leave($turn, $callKey, $outcome->conversationNote)}");
+        return $outcome->saying("{$outcome->text} {$this->note->leave($turn, $callKey, $outcome->handover->conversationNote)}");
     }
 
     /** Konec tahu: právě jedno rozhodnutí ({@see TurnConclusion::conclude()}). Nikomu nic nepředá. */

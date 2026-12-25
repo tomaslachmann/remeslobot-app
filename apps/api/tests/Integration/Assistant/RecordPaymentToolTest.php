@@ -387,7 +387,7 @@ it('s povolením oblasti peníze, když táž platba z téže zprávy čeká na 
     // Druhé volání z téže zprávy, tentokrát puštěné k provedení (oblast peníze povolená).
     $outcome = app(RecordPaymentTool::class)->run($call, new ToolRun($turn, TurnKey::call($turn->id, 1, 1), $actor));
 
-    expect([$outcome->text, $outcome->isError, $outcome->replaysInputOnly])->toBe([pendingPayment($card), true, true])
+    expect([$outcome->text, $outcome->isError, $outcome->memory->replaysInputOnly])->toBe([pendingPayment($card), true, true])
         ->and(scenePayments($this->scene))->toBe([]);
 });
 

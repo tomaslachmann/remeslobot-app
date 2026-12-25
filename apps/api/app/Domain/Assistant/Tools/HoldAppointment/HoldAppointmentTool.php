@@ -17,6 +17,8 @@ use App\Domain\Appointments\Parties\Parties;
 use App\Domain\Appointments\Travel\ReachableTimes;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Outcome\ToolCards;
+use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Subjects\Room\MootCards\MootCards;
 use App\Domain\Assistant\Tools\CustomerJobs;
 use App\Domain\Assistant\Tools\Deferral;
@@ -287,7 +289,14 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
 
             // Rovnou domluvený termín: oznámení nese zakázku, je kartou poptávky se zakázkou, adresou a kontaktem (#1794);
             // karta poptávky na konci tahu u zakázky s termínem, který drží čas, nevzniká (`TurnEnquiryCards`).
-            return new ToolOutcome($text, false, $hold->invocationId, notice: $notice, pendingQuestion: $collision, reachedTradesman: $awaiting ? self::REACHED : null, noticeJobId: $awaiting ? null : $jobId);
+            return new ToolOutcome(
+                $text,
+                false,
+                $hold->invocationId,
+                notice: new ToolNotice($notice, jobId: $awaiting ? null : $jobId),
+                cards: new ToolCards(pendingQuestion: $collision),
+                reachedTradesman: $awaiting ? self::REACHED : null,
+            );
         }
         $content = ['kind' => RequestContent::NAME, 'appointment_id' => $hold->data['appointment_id'], 'version' => $hold->data['version']];
         $asked = $this->question->ask($call, $run, $content, $text, TurnKey::question($run->idempotencyKey));
@@ -295,6 +304,13 @@ final readonly class HoldAppointmentTool implements OpensEnquiry, ReachDetails
             $this->moot->withdrawOfTurn($run->turn, DecisionTopic::WORK_DATE, $run->idempotencyKey);
         }
 
-        return new ToolOutcome($asked->isError ? "{$text}\n{$asked->text}" : $text, false, $hold->invocationId, $asked->proposalId, $notice, reachedTradesman: $asked->isError ? null : self::REACHED);
+        return new ToolOutcome(
+            $asked->isError ? "{$text}\n{$asked->text}" : $text,
+            false,
+            $hold->invocationId,
+            $asked->proposalId,
+            notice: new ToolNotice($notice),
+            reachedTradesman: $asked->isError ? null : self::REACHED,
+        );
     }
 }

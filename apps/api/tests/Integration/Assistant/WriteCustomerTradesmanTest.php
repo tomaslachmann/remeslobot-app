@@ -425,7 +425,7 @@ it('obnovený tah po zařazení: výsledek SENT, tah nekončí a druhá zpráva 
 
     $replayed = app(WriteCustomerTool::class)->run(new ToolCall('call_write', WriteCustomerTool::NAME, json_encode(wctInput(), JSON_THROW_ON_ERROR)), new ToolRun($turn, $key, Actor::assistant($this->scene->company->id)));
 
-    expect($replayed)->text->toBe(TradesmanWriting::SENT)->endsTurn->toBeFalse()->replyRoom->toBeNull()
+    expect($replayed)->text->toBe(TradesmanWriting::SENT)->endsTurn->toBeFalse()->and($replayed->handover->destination)->toBeNull()
         ->and($model->prompts())->toBe([])
         ->and(wctMine($this->scene, $novakova['room'], InitiatedBy::Tradesman))->toHaveCount(1);
 });

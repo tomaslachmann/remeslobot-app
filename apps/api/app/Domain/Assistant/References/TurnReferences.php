@@ -38,7 +38,7 @@ final class TurnReferences
     public function of(ToolCall $call, ToolOutcome $outcome, array $about = []): ?array
     {
         preg_match_all(self::UUID, $outcome->text, $inResult);
-        $ids = [...self::idsIn([$call->input, $outcome->block === null ? [] : $outcome->block->slots]), ...$inResult[0]];
+        $ids = [...self::idsIn([$call->input, $outcome->handover->block === null ? [] : $outcome->handover->block->slots]), ...$inResult[0]];
         $ids = array_values(array_unique(array_map(strtolower(...), [...$ids, ...$about])));
 
         return $ids === [] ? null : $ids;

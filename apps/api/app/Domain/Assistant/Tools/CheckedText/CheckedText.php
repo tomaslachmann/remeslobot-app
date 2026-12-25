@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Facts\MessageRecipient;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingText;
@@ -17,6 +18,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\RelayedWordsClaim;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
+use App\Domain\Rooms\Outbound\Dispatch\Addressee;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 
@@ -38,7 +40,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class CheckedText
 {
-    public function __construct(private ReplyClaims $replyClaims, private CheckFacts $facts) {}
+    public function __construct(private ReplyClaims $replyClaims, private CheckFacts $facts, private MessageRecipient $recipient) {}
 
     /**
      * Návrh pro šev, formální chyba, nebo konec tahu (tvrzení bez opory, které tah končí).
@@ -50,7 +52,7 @@ final readonly class CheckedText
         $phrases = [];
         $supports = [];
         $markers = [];
-        $facts = [...$this->facts->of($turn), ...$scope->facts];
+        $facts = $this->withRecipient([...$this->facts->of($turn), ...$scope->facts], $turn, $scope);
         $delivered = array_column($facts, 'kind');
         $input = $call->input['text'] ?? null;
         $draft = is_string($input) ? $input : '';
@@ -108,6 +110,25 @@ final readonly class CheckedText
         }
 
         return new Malformed("Tvrzení {$number} nemá oporu, nic neodešlo. Oprav ho, nebo se na to zeptej řemeslníka.", "Tvrzení {$number} nemá oporu.");
+    }
+
+    /**
+     * Podklady i s příjemcem textu ({@see MessageRecipient}), když nesou slova řemeslníka z karet: jen podle něj kontrola
+     * pozná, co z nich patří tomuhle zákazníkovi. Bez jeho slov příjemce nic nedokládá a nečte se; podklady z volání
+     * (`write_customer` z rozhovoru s řemeslníkem) ho už nesou samy. Kdo to je, říká pravidlo odeslání ({@see Addressee::recipient()}).
+     *
+     * @param  list<array{kind: string, content: array<string, mixed>}>  $facts
+     * @return list<array{kind: string, content: array<string, mixed>}>
+     */
+    private function withRecipient(array $facts, AssistantTurn $turn, CheckedTextScope $scope): array
+    {
+        $kinds = array_column($facts, 'kind');
+        if (! in_array(ClaimCheck::TRADESMAN_WORDS, $kinds, true) || in_array(ClaimCheck::RECIPIENT, $kinds, true)) {
+            return $facts;
+        }
+        $personId = $scope->contactPersonId ?? Addressee::recipient($turn->companyId, $scope->roomId, $turn->lastInputId)->personId;
+
+        return [...$facts, ...CompanyContext::run($turn->companyId, fn (): array => $this->recipient->of($personId))];
     }
 
     /**

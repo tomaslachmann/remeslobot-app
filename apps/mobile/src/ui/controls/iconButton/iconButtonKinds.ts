@@ -76,6 +76,15 @@ export const iconButtonKinds = {
     tint: colors.text.onInk,
     halo: null,
   },
+  approvalOptions: {
+    ...iconButtonSizes.back,
+    icon: 'caretDown',
+    label: 'Příště se neptat',
+    background: colors.fill.ink,
+    pressedBackground: colors.fill.inkPressed,
+    tint: colors.text.onInk,
+    halo: null,
+  },
   back: {
     ...iconButtonSizes.back,
     icon: 'back',

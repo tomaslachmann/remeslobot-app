@@ -159,6 +159,14 @@ it('schválení s podpisem jde ťuknout a vybere podepsanou volbu; list a podpis
   expect(onChoose).toHaveBeenCalledWith(proposal, expect.objectContaining({ label: 'Schválit', signed: true }));
 });
 
+it('karta s podpisem volby „příště se neptat“ nenabídne, ani kdyby je výpis nesl', () => {
+  const options: OpenProposal['answer_options'] = [{ decision: 'approve' }, { decision: 'approve', allow: { area: 'messages', for: 'everyone' } }];
+  const proposal: OpenProposal = { ...approval({ text: 'Změnit cenu?', command: { type: 'neznamy', input: {} } }), answer_options: options };
+
+  expect(faceOf(proposal)?.approval?.allowance?.choices).toHaveLength(1);
+  expect(faceOf({ ...proposal, requires_signature: true })?.approval?.allowance).toBeUndefined();
+});
+
 it('podepsaná volba pošle odpověď s příznakem podpisu, odmítnutí bez něj', async () => {
   const proposal: OpenProposal = { ...approval({ text: 'Změnit cenu?', command: { type: 'neznamy', input: {} } }), requires_signature: true };
   const face = faceOf(proposal);

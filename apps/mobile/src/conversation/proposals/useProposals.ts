@@ -213,7 +213,14 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         } else if (code === 'already_decided') {
           // Nástupce přinese obnovený seznam jako novou kartu. Odpověď se k němu nepřenáší a text
           // rozepsaný v liště je její věc, tady se ho nic nedotkne.
-          settle(proposal, successorId === undefined ? proposalTexts.alreadyDecided : proposalTexts.replaced);
+          if (successorId !== undefined) settle(proposal, proposalTexts.replaced);
+          else {
+            // Která volba platí, ví den (`decided_proposals`): stopa je stejná, jako když karta zmizí z výpisu dřív,
+            // než na ni řemeslník ťukne (#699).
+            keep(proposal);
+            update(proposal.id, IDLE);
+            explainVanished([proposal]);
+          }
           void client.invalidateQueries({ queryKey: key });
         } else {
           const verdict = verdicts.current.get(proposal.id);
@@ -231,7 +238,7 @@ export function useProposals(userId: string, companyId: string, newestSeq: numbe
         verdicts.current.delete(proposal.id);
       }
     },
-    [awaitOutcome, client, explainVanished, key, newUuid, settle, source, update],
+    [awaitOutcome, client, explainVanished, keep, key, newUuid, settle, source, update],
   );
 
   // Úprava položek karty (#1510) jde stejnou cestou jako odpověď: klíč, běh, výsledky zmizelé karty i `already_decided` jsou jedno místo.

@@ -79,8 +79,9 @@ use Throwable;
  * workeru (`TurnToolsGraphTest`).
  *
  * V noci nabídne vedle „Poslat“ i „Ráno v …“ ({@see OffersMorning}, #465): odpověď pak počká na začátek
- * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno se nepřeověřuje, odejde
- * i když zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“).
+ * okna zpráv firmy jako držená tichými hodinami a do té doby jde vrátit. Ráno odejde, i když
+ * zákazník mezitím napsal (rozhodnutí zakladatele 18. 11. 2026: „Nepřeověřovat“); s cenou nabídky, která už neplatí, ne
+ * (25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“).
  */
 final readonly class CustomerReplyCommand implements AnswersCustomerMessage, CarriesMessageText, DescribesDecision, FailureFactsCommand, GrantedByAgreement, LabelsKind, OffersAutonomy, OffersMorning, RoutesMessage
 {

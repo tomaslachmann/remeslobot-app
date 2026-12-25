@@ -22,6 +22,7 @@ use App\Domain\Assistant\Tools\ReplyCustomer\Claims\HappenedInTurn;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
 use App\Domain\Assistant\Tools\ReplyCustomer\Handoff\ReplyHandoff;
 use App\Domain\Assistant\Tools\ReplyCustomer\Link\ReplyLink;
+use App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport\LostSupportRecheck;
 use App\Domain\Assistant\Tools\TurnChannel;
 use App\Domain\Proposals\Commands\CustomerReply\ApprovedClaims;
 use App\Domain\Rooms\RoomCustomer;
@@ -135,8 +136,8 @@ final readonly class ReplyClaims implements ApprovedClaims
     }
 
     /**
-     * Proč se zpráva `$text` s tvrzeními `$claims`, která zákazníkovi místnosti `$roomId` nedošla, nesmí poslat znovu, nebo
-     * `null`: tvrzení už nemá oporu, nebo dnešní znění jeho údaje v textu není (mezitím odešla nová verze nabídky). Ptá se
+     * Proč zpráva `$text` s tvrzeními `$claims` zákazníkovi místnosti `$roomId` nesmí odejít, i když už jednou prošla (nedošla
+     * a posílá se znovu, nebo čeká ve frontě, {@see LostSupportRecheck}), nebo `null`: tvrzení už nemá oporu, nebo dnešní znění jeho údaje v textu není (mezitím odešla nová verze nabídky). Ptá se
      * jen druhů, které umí říct, proč opora zmizela ({@see ExplainsLostSupport}); ostatní tvrzení zprávu nedrží.
      * Čte v kontextu firmy volajícího.
      *
@@ -144,12 +145,14 @@ final readonly class ReplyClaims implements ApprovedClaims
      */
     public function lostSupport(string $companyId, string $roomId, string $channel, string $text, array $claims): ?string
     {
-        $script = $this->script->forApproval($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now());
+        $script = null;
         foreach ($claims as $claim) {
             $kind = $this->kindOf($claim);
             if (! $kind instanceof ExplainsLostSupport) {
                 continue;
             }
+            // Scénář se čte, až když ho některé tvrzení potřebuje: ptá se i dispečer u každé zprávy s tvrzeními.
+            $script ??= $this->script->forApproval($companyId, RoomCustomer::of($roomId), $channel, CarbonImmutable::now());
             $phrase = $kind->phrase($claim, $script);
             if ($phrase === null || ! str_contains($text, $phrase)) {
                 return $kind->lostSupport($claim, $script) ?? self::NO_LONGER_HOLDS;

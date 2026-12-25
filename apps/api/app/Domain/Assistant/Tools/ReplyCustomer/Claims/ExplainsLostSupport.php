@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Tools\ReplyCustomer\Claims;
 
 use App\Domain\Assistant\Script\ScriptContent;
+use App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport\LostSupportRecheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 
 /**
@@ -10,7 +11,8 @@ use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
  * ({@see ReplyClaims::refusal()}) i nedoručená zpráva posílaná znovu ({@see ReplyClaims::lostSupport()}). Jádro se podle
  * druhu nevětví, důvod zná jen modul druhu.
  *
- * Rozhraní zároveň rozhoduje: nedoručená zpráva s tvrzením takového druhu se bez opory znovu nepošle. Ostatní druhy ji nedrží.
+ * Rozhraní zároveň rozhoduje: zpráva s tvrzením takového druhu bez opory neodejde z fronty ani se nedoručená nepošle znovu.
+ * Ostatní druhy ji nedrží. Že z fronty neodešla, řekne řemeslníkovi modul druhu ({@see LostSupportRecheck}).
  */
 interface ExplainsLostSupport extends ClaimKind
 {

@@ -12,6 +12,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\Rechecks\LostSupport\LostSupportRecheck;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
@@ -83,6 +84,7 @@ use Tests\Support\Rules;
  * | zákaz kontaktu | odmítnuto, nic neodejde ani se nepředloží |
  * | druhé `resend` téže zprávy (opakování čeká), opakování nedošlo ani e-mailem | odmítnuto, tatáž zpráva jinudy nejvýš jednou |
  * | nedoručená nese cenu nabídky, kterou řemeslník mezitím upravuje, nebo už poslal novou verzi | odmítnuto s důvodem, nic neodejde; bez úpravy odejde |
+ * | totéž přes kartu, řemeslník nabídku upraví mezi kartou a souhlasem | zpráva se před odesláním stáhne; bez úpravy odejde |
  * | zpráva doručená, neznámá, psaná řemeslníkem, s odkazem, týmž kanálem, bez kanálu | odmítnuto s důvodem, nic neodejde |
  *
  * „Teď“ je pondělí 9. 11. 2026, okno firmy je otevřené od rána.
@@ -419,6 +421,30 @@ it('nedoručená s cenou nabídky: jiným kanálem odejde, jen dokud cena platí
         QuoteFollowUps::unsentRevision($company, $quote);
         expect(Quotes::run($company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
     }, ReplyClaims::NO_LONGER_HOLDS],
+]);
+
+// Zakladatel 25. 12. 2026: „Neposlat a říct Vám to (Doporučeno)“: tvrzení jde s kartou až ke zprávě a cena se ověří před odesláním.
+it('nedoručená s cenou nabídky přes kartu: po schválení odejde, jen když řemeslník nabídku mezitím nezměnil', function (bool $edited, OutboundStatus $status, ?string $reason) {
+    [$company, $customer] = Undelivered::shop(level: 'ask');
+    $quote = (string) CompanyActions::run($company, new CreateQuote(Jobs::create($company, $customer['person']), Quotes::content()))->data['quote_id'];
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    $failed = Undelivered::message($company, $customer['room']);
+    Dossiers::patchMessage($failed, ['body' => 'Nabídka vychází na 7 000 Kč s platností do 5. prosince.', 'claims' => [['kind' => 'quote', 'quote_id' => $quote]]]);
+    undeliveredThought($company, $customer['room'], [undeliveredResend($failed)]);
+    [$card] = Outbound::proposals($company);
+    if ($edited) {
+        QuoteFollowUps::unsentRevision($company, $quote);
+    }
+
+    Proposals::answer($company, Proposals::tradesman($company), $card->id, ['decision' => 'approve']);
+    Turns::drainEvents();
+    Outbound::dispatch('2026-11-09 10:20');
+    [$sent] = undeliveredOwn($company, $customer['room']);
+
+    expect($sent)->channel->toBe('email')->status->toBe($status)->status_reason->toBe($reason);
+})->with([
+    'nabídka beze změny' => [false, OutboundStatus::Sent, null],
+    'řemeslník ji upravuje' => [true, OutboundStatus::Withdrawn, LostSupportRecheck::NAME],
 ]);
 
 it('znovu jen nedoručenou zprávu Báry bez odkazu jiným kanálem: jinak odmítnutí s důvodem, nic neodejde', function (Closure $change, array $input, string $text) {

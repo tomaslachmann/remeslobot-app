@@ -10,7 +10,7 @@ use App\Domain\Actions\Result;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\InternalCommand;
 use App\Domain\Proposals\Commands\LabelsKind;
-use App\Domain\Proposals\QuoteDiscounts\DiscountSendCard;
+use App\Domain\Proposals\Commands\QuoteDiscounts\DiscountSendCard;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Quotes\Actions\EditQuote;

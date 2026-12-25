@@ -20,7 +20,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Proposals\Actions\RaiseProposal;
-use App\Domain\Proposals\QuoteDiscounts\DiscountSendCard;
+use App\Domain\Proposals\Commands\QuoteDiscounts\DiscountSendCard;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Content\QuoteContent;
 use App\Domain\Quotes\Discount\DiscountedTotals;

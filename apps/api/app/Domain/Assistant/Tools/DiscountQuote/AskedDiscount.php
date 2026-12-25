@@ -8,12 +8,12 @@ use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Jobs\Job;
 use App\Domain\Proposals\Actions\AnswerCardBySentence;
 use App\Domain\Proposals\Actions\AnswerInConversation;
+use App\Domain\Proposals\Commands\QuoteDiscounts\DiscountQuestions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\ProposalTypes;
-use App\Domain\Proposals\Types\Question\DecisionTopic;
 use App\Domain\Quotes\Quote;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -36,15 +36,13 @@ final readonly class AskedDiscount
         return CompanyContext::run($run->turn->companyId, fn (): ?Proposal => UserContext::run($run->actor()->id ?? '', function () use ($quote, $at): ?Proposal {
             $customer = Job::query()->find($quote->job_id)?->customer_person_id;
 
-            return $this->proposals->open()->where('payload->'.DecisionTopic::FIELD, DecisionTopic::DISCOUNT)
+            return DiscountQuestions::of($this->proposals->open(), $quote->id)
                 ->where('created_at', '<=', $at->utc()->format('Y-m-d H:i:s.uP'))
                 ->orderByDesc('created_at')->orderByDesc('id')->get()
-                ->first(function (Proposal $card) use ($quote, $customer): bool {
+                ->first(function (Proposal $card) use ($customer): bool {
                     $room = $this->followUp->room($card);
 
-                    return in_array($card->payload['quote_id'] ?? null, [null, $quote->id], true)
-                        && $customer !== null && $room !== null && RoomCustomer::of($room) === $customer
-                        && $this->relayed->fromCustomerTurn($card);
+                    return $customer !== null && $room !== null && RoomCustomer::of($room) === $customer && $this->relayed->fromCustomerTurn($card);
                 });
         }));
     }

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Proposals\QuoteDiscounts;
+namespace App\Domain\Proposals\Commands\QuoteDiscounts;
 
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;

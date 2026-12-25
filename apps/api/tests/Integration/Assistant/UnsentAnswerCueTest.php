@@ -5,9 +5,9 @@ use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\FollowUp\LeftWaiting\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
 use App\Domain\Assistant\Replies\HandoffTemplate;
-use App\Domain\Assistant\Replies\PrincipalWillReplyTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -151,20 +151,22 @@ it('měkký strop: podnět odčeká dávku a pak ještě zbytek hodiny od vyří
 it('zákazník mezitím odpověď dostal: podnět zůstane a Hlídač ve složce vidí, že zákazník nečeká', function () {
     $reply = unsentCueCard($this->scene);
     unsentCueHandedOver($this->scene, $reply);
+    Outbound::at('2026-11-09 10:05');
     CardAnswers::answer($this->scene, $reply['card'], ['decision' => 'decline']);
     Outbound::at('2026-11-09 10:20');
     expect(app(CustomerOutbox::class)->send($this->scene->assistant(), $reply['room'], new CheckedReply('Cenu vám řekneme po zaměření.'), InitiatedBy::Reply, 'test:answered', $reply['input'])->ok())->toBeTrue();
 
-    expect(unsentCueThoughtsAt('2026-11-09 11:01'))->toBe([$reply['room']])
+    expect(unsentCueThoughtsAt('2026-11-09 11:06'))->toBe([$reply['room']])
         ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $reply['room'])['settled_cards'], 'customer_waiting', 'id')[$reply['card']] ?? null)->toBeFalse();
 });
 
 it('zákazník pořád čeká: myšlení to připomene řemeslníkovi a v témže tahu napíše zákazníkovi', function () {
     $reply = unsentCueCard($this->scene);
     unsentCueHandedOver($this->scene, $reply);
+    Outbound::at('2026-11-09 10:05');
     CardAnswers::answer($this->scene, $reply['card'], ['decision' => 'decline']);
     expect(unsentCueTemplates($this->scene, $reply['room']))->toBe([HandoffTemplate::NAME])
-        ->and(unsentCueThoughtsAt('2026-11-09 11:01'))->toBe([$reply['room']]);
+        ->and(unsentCueThoughtsAt('2026-11-09 11:06'))->toBe([$reply['room']]);
 
     $reminder = 'Pan Novák od 10:00 čeká na cenu podlahy. Co mu mám napsat?';
     $model = FakeModel::swap([

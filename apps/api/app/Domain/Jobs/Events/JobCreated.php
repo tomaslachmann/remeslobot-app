@@ -2,6 +2,7 @@
 
 namespace App\Domain\Jobs\Events;
 
+use App\Domain\Events\ChangesLinkedRecord;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\LinksAggregates;
 use App\Domain\Events\Schema\Field;
@@ -15,7 +16,7 @@ use App\Domain\Jobs\JobStatus;
  * zrušené zakázky) a zdroj. Zdroje jsou {@see JobSources}, takže nový kanál nevyžaduje změnu
  * schématu události.
  */
-final class JobCreated implements Cueing, LinksAggregates
+final class JobCreated implements ChangesLinkedRecord, Cueing, LinksAggregates
 {
     use BelongsToJob, CuesJob;
 
@@ -39,5 +40,11 @@ final class JobCreated implements Cueing, LinksAggregates
             'source_channel' => Field::oneOf(...$this->sources->names()),
             'close_reason' => Field::oneOf(...CloseReason::cases())->nullable(),
         ];
+    }
+
+    /** Čtení zákazníka nese počet a seznam jeho zakázek. */
+    public function linkedRecords(): array
+    {
+        return ['customer_person_id'];
     }
 }

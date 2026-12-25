@@ -31,6 +31,7 @@ use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\People\PeopleRecordKind;
 use App\Domain\Drawer\Records\Quotes\QuotesRecordKind;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Jobs\Actions\RenameJob;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Quotes\Actions\AcceptQuote;
@@ -94,6 +95,9 @@ use Tests\Support\Rules;
  * | čtení zákazníka, výpis zakázek, `propose_invoice` (nesou zakázku) | nový termín té zakázky | dřívější stav |
  * | výpis faktur, čtení nabídky (zakázku jen jmenují) | nový termín té zakázky | beze značky |
  * | čtení člověka | sloučí se do jiného (událost nese výsledný) | dřívější stav |
+ * | čtení člověka (počet a seznam zakázek) | založí se mu zakázka, nebo na něj zakázka přejde (#2384) | dřívější stav |
+ * | čtení člověka, jehož nejstarší zakázka se do seznamu nevešla | ta zakázka přejde na jiného | dřívější stav |
+ * | čtení člověka | založí se zakázka jiného a přejde na někoho třetího | beze značky |
  */
 
 uses(CleanDatabase::class);
@@ -544,4 +548,58 @@ it('čtení člověka zastará jeho sloučením do jiného: událost sloučení 
 
     expect($read)->toContain($from)
         ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
+});
+
+/** Bára přečte člověka `$person`; vrátí výsledek čtení. */
+function linkedPersonRead(mixed $test, string $person): string
+{
+    BlindFake::knows($person, 'člověk z přípravy testu');
+
+    return linkedRead($test, GetRecordTool::NAME, ['address' => PeopleRecordKind::NAME.'/'.$person]);
+}
+
+/** Zakázka `$job` přejde na zákazníka `$person`. */
+function linkedCustomerChange(mixed $test, string $job, string $person): bool
+{
+    return CompanyActions::run($test->company, new ChangeJobCustomer($job, $person, Jobs::load($test->company, $job)->version))->ok();
+}
+
+it('čtení člověka zastará, když se mu založí zakázka nebo na něj zakázka přejde: počet a seznam jeho zakázek už neplatí', function (Closure $change) {
+    // Roli zákazníka má už předem, jinak by čtení zastaralo jejím přidáním.
+    $person = People::create($this->company, 'Petr Svoboda', '777299004');
+    $read = linkedPersonRead($this, $person);
+
+    expect($change($this, $person))->toBeTrue()
+        ->and($read)->toContain('"jobs_count":0')
+        ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
+})->with([
+    'založená' => [fn (mixed $test, string $person): bool => Jobs::create($test->company, $person) !== ''],
+    'převedená' => [fn (mixed $test, string $person): bool => linkedCustomerChange($test, $test->job, $person)],
+]);
+
+// Zakázku ze seznamu hlídá čtení samo; u zakázky mimo seznam zbývá jen ID předchozího zákazníka v události.
+it('čtení předchozího zákazníka zastará i převedením zakázky, která se do seznamu nevešla', function () {
+    $previous = Jobs::load($this->company, $this->job)->customer_person_id;
+    $other = People::create($this->company, 'Petr Svoboda', '777299005');
+    TimeTravel::to($this, '2026-11-23 10:01');
+    foreach (range(1, PeopleRecordKind::JOBS) as $number) {
+        Jobs::create($this->company, $previous, "Zakázka {$number}");
+    }
+    $read = linkedPersonRead($this, $previous);
+
+    expect(linkedCustomerChange($this, $this->job, $other))->toBeTrue()
+        ->and($read)->toContain('"jobs_count":'.(PeopleRecordKind::JOBS + 1))->not->toContain($this->job)
+        ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe(ToolMemoryBlock::STALE.$read);
+});
+
+it('čtení člověka nezastará zakázkou jiného zákazníka ani jejím převedením na někoho třetího', function () {
+    $person = People::create($this->company, 'Petr Svoboda', '777299006');
+    $third = People::create($this->company, 'Karel Dvořák', '777299007');
+    $read = linkedPersonRead($this, $person);
+
+    $job = Jobs::create($this->company, Jobs::load($this->company, $this->job)->customer_person_id);
+
+    expect(linkedCustomerChange($this, $job, $third))->toBeTrue()
+        ->and($read)->toContain($person)
+        ->and(linkedRemembered($this, GetRecordTool::NAME))->toBe($read);
 });

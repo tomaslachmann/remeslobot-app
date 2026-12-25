@@ -1,15 +1,16 @@
 <?php
 
-namespace App\Domain\Conversation\Kinds\TextAssistant;
+namespace App\Domain\Conversation\Speech;
 
 use App\Domain\Company\Persona\CompanyAssistant;
 use App\Domain\Conversation\ConversationEntry;
-use App\Domain\Conversation\Kinds\TextBody;
+use App\Domain\Conversation\EntryAuthor;
+use App\Domain\Conversation\Kinds\EntryKinds;
 use Illuminate\Support\Facades\Config;
 
 /**
- * Co se z rozhovoru smí přečíst nahlas a jakým hlasem (#2446); jediné místo pravidla. Čte se jen uložená odpověď
- * parťáka, ne karta, blok ani text řemeslníka; vymazaný záznam má jiný druh, takže se nepřečte. Hlas patří dvojici
+ * Co se z rozhovoru smí přečíst nahlas a jakým hlasem (#2446); jediné místo pravidla. Čte se jen text, který napsal
+ * parťák; co v záznamu je a kdo ho psal, říká modul druhu. Karta, blok ani vymazaný záznam text nemají. Hlas patří dvojici
  * firmy, ne jménu: parťák s vlastním jménem mluví dál. Text nese značky tučného a seznamů, odstraní je společná
  * `heardSentence` z kontraktu, stejně jako pro čtečku obrazovky.
  */
@@ -29,7 +30,8 @@ final readonly class SpokenReply
     /** Text, který se ze záznamu čte; `null`, když se nečte. */
     public static function textOf(ConversationEntry $entry): ?string
     {
-        $text = $entry->kind === TextAssistantKind::NAME ? TextBody::view($entry)->text : null;
+        $kind = app(EntryKinds::class)->stored($entry->kind);
+        $text = $kind->author() === EntryAuthor::Assistant ? $kind->view($entry)->text : null;
 
         return $text === null || trim($text) === '' ? null : $text;
     }

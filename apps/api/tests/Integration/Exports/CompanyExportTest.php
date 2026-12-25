@@ -229,6 +229,24 @@ it('export, který doběhne ve chvíli druhého požadavku, se vrátí místo ch
     expect($finished)->toBeTrue();
 });
 
+it('export, který úloha začne skládat ve chvíli druhého požadavku, běží dál', function () {
+    $waiting = ($this->start)()->json('id');
+    $this->travel(CompanyExport::QUEUED_AT_MOST_HOURS + 1)->hours();
+    $begun = false;
+    DB::listen(function (QueryExecuted $query) use ($waiting, &$begun): void {
+        // Spuštění už čekající export přečetlo jako zaseknutý, ale ještě ho neoznačilo.
+        if (! $begun && str_starts_with($query->sql, 'select * from "company_exports"') && str_contains($query->sql, 'order by "id" asc')) {
+            $begun = true;
+            DB::connection(Connections::OWNER)->table('company_exports')->where('id', $waiting)
+                ->update(['started_at' => now(), 'version' => DB::raw('version + 1')]);
+        }
+    });
+
+    ($this->start)()->assertOk()->assertJsonPath('id', $waiting)->assertJsonPath('state', 'preparing');
+    expect($begun)->toBeTrue();
+    Queue::assertPushed(BuildExport::class, 1);
+});
+
 it('odkaz jde stáhnout do 24 hodin, pak je 410 s důvodem a úklid archiv smaže', function () {
     $this->travelTo('2027-03-01 10:00:00');
     $export = ($this->ready)();

@@ -79,7 +79,8 @@ function truthTold(Appointments $scene, string $appointment, string $text): void
 {
     $room = WatcherThoughts::room($scene);
     $reply = ['text' => $text, 'claims' => [['kind' => 'appointment', 'appointment_id' => $appointment]]];
-    $card = Proposals::approval($scene->company, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => $reply, 'reply_to_input_id' => null]]);
+    // Karta je tu jen kvůli vazbě zprávy na návrh; tvrzení nese zpráva.
+    $card = Proposals::approval($scene->company, $room, ['type' => 'customer_reply', 'input' => ['initiated_by' => 'reply', 'reply' => ['text' => $text], 'reply_to_input_id' => null]]);
     Outbound::queued($scene->company, Outbound::send($scene->company, $room, new ApprovedReply($card, $reply, $scene->workerId), InitiatedBy::Tradesman));
 }
 

@@ -146,5 +146,5 @@ it('pokyny pro model jsou v popisu nástroje, ne ve výsledku, a nástroj mají 
 it('výsledek se v dalším tahu nepřehraje: paměť nástrojů dostane jen vstup volání (útrata a stav firmy se mezi zprávami mění)', function () {
     $outcome = (new GetAccountOverviewTool)->run(new ToolCall('call_direct', GetAccountOverviewTool::NAME, '{}'), RecordTools::run($this->scene, AssistantMode::Tradesman, $this->scene->tradesman()));
 
-    expect($outcome->isError)->toBeFalse()->and($outcome->replaysInputOnly)->toBeTrue();
+    expect($outcome->isError)->toBeFalse()->and($outcome->memory->replaysInputOnly)->toBeTrue();
 });

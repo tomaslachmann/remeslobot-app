@@ -8,7 +8,7 @@ use Closure;
 
 /**
  * Oznámení řemeslníkovi o provedení („proveď a oznam“), které ještě nevzniklo (#227): výsledek, který ho chce až po
- * předání ({@see ToolOutcome::$noticeAfterHandOver}), ho od rozhodnutí brány dostane přiložené a jádro
+ * předání (`ToolOutcome::$notice->afterHandOver`), ho od rozhodnutí brány dostane přiložené a jádro
  * tahu ho založí až po předání výsledku režimem ({@see TurnMode::handOver()}), jen když předání neskončilo chybou.
  * Řemeslník se tak o zprávě zákazníkovi, kterou odchozí zprávy odmítly, nedozví jako o odeslané. Nese ho i nástroj, který
  * zákazníkovi posílá šablonu místo odpovědi a řemeslníkovi o ní dává vědět (`send_quote_acceptance_link`, #1962).

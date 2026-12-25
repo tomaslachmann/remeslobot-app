@@ -11,6 +11,7 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantServiceProvider;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TouchedMemories;
+use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
 use App\Domain\Assistant\Tools\ToolOutcome;
@@ -101,7 +102,7 @@ function touchedMemoryTool(?string $risk = null): void
 
         public function run(ToolCall $call, ToolRun $run): ToolOutcome
         {
-            return (new ToolOutcome('Seznam.', notice: $this->risk === null ? null : 'Upraveno bez ptaní.'))->touching(...array_map(RecordAddress::parse(...), app('test.touched_addresses')));
+            return (new ToolOutcome('Seznam.', notice: $this->risk === null ? null : new ToolNotice('Upraveno bez ptaní.')))->touching(...array_map(RecordAddress::parse(...), app('test.touched_addresses')));
         }
     });
     app()->tag(['test.touch_records'], AssistantServiceProvider::TOOLS);
@@ -199,7 +200,7 @@ it('get_record zakázky: Báře se vybaví, co ví o zakázce i o jejím zákazn
         ->and($model->prompts()[0]->stablePrefix)->toHaveCount(3)
         // Nástroj jen řekne, čeho se výsledek týká; paměť v jeho výsledku není.
         ->and($direct->text)->not->toContain('rohožkou')->not->toContain('Co si pamatuješ')
-        ->and(array_map(fn (RecordAddress $touched) => $touched->toString(), $direct->touched))->toBe([$address])
+        ->and(array_map(fn (RecordAddress $touched) => $touched->toString(), $direct->memory->touched))->toBe([$address])
         // Krok nese adresy a ID, text paměti ne.
         ->and(json_decode((string) $step, true))->toEqual(['about' => [$address], 'memories' => [$keys, $bell], 'omitted' => 0])
         ->and(touchedMemorySteps($scene))->not->toContain('rohožkou')->not->toContain('zvonit');

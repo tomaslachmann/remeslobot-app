@@ -186,7 +186,7 @@ final readonly class SendAccountantPackTool implements TurnTool
             $gaps = PackGaps::of($pack);
 
             return [
-                ...($outcome->waitingCardId === null && PackClaim::of($pack)->beforeMonthEnd ? [PackClaim::BEFORE_MONTH_END] : []),
+                ...($outcome->cards->waitingId === null && PackClaim::of($pack)->beforeMonthEnd ? [PackClaim::BEFORE_MONTH_END] : []),
                 ...($gaps === [] ? [] : [sprintf(self::GAPS, implode('; ', $gaps))]),
             ];
         });

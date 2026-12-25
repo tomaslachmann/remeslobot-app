@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Context\PersonaBrief;
+use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
 use App\Domain\Assistant\Tools\TextQuestion\TextQuestion;
@@ -28,7 +29,7 @@ use App\Support\Tenancy\CompanyContext;
  * řemeslníkovi vědět oznámením ({@see NotifyTradesmanTool}). Karta jiné firmy je pro něj ID, které neexistuje.
  *
  * Stopa po stažení (zakladatel 18. 11. 2026: „Ano, krátká věta (Recommended)“): větu `note` píše model, nástroj ji jen
- * podá ({@see ToolOutcome::$conversationNote}) a režim ji zapíše do Rozhovoru řemeslníka
+ * podá (`ToolOutcome::$handover->conversationNote`) a režim ji zapíše do Rozhovoru řemeslníka
  * (`TradesmanNote` v modulu režimu Hlídače) a modelu řekne, jestli tam je.
  * Výsledek nese stažený návrh, takže tah, který jen stáhl kartu, zapíše `acted` (rozhodnutí orchestrátora v #1171).
  *
@@ -112,7 +113,7 @@ final readonly class WithdrawOwnProposalTool implements TurnTool
         $result = $this->withdrawal->withdraw($run, $card);
 
         return $result->ok()
-            ? new ToolOutcome(self::WITHDRAWN, actionInvocationId: $result->invocationId, proposalId: $card->id, conversationNote: trim($note))
+            ? new ToolOutcome(self::WITHDRAWN, actionInvocationId: $result->invocationId, proposalId: $card->id, handover: new ToolHandover(conversationNote: trim($note)))
             : ToolOutcome::fromAction($result, $this->withdrawal->refused($result));
     }
 

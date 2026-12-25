@@ -10,7 +10,7 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Věta Hlídače v Rozhovoru řemeslníka (#1171, zakladatel 18. 11. 2026: „Ano, krátká věta (Recommended)“). Myšlení
- * vlastní rozhovor nemá, tak větu, kterou volání nechává (`ToolOutcome::$conversationNote`), zapíše do rozhovoru
+ * vlastní rozhovor nemá, tak větu, kterou volání nechává (`ToolOutcome::$handover->conversationNote`), zapíše do rozhovoru
  * zastupovaného člena jako odpověď parťáka, který jedná za něj ({@see ConversationDelivery::appendTo()}). Větu píše
  * model, kód ji jen uloží. Klíč záznamu je odvozený z klíče volání, takže obnovený tah druhou větu nezapíše.
  *

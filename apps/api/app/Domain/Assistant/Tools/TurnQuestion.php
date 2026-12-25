@@ -7,6 +7,7 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TurnSubjects;
 use App\Domain\Proposals\Actions\RaiseProposal;
@@ -139,7 +140,7 @@ final readonly class TurnQuestion
         // Otázku z tohoto tahu (nástupce nahrazeného předání, #221) řemeslník právě dostal: oznámení by byl šum.
         $notice = $question->turn_id === $turn->id ? null : $this->noticeCustomerBack($call, $run, $subject);
 
-        return new ToolOutcome($known, proposalId: $notice, pendingQuestion: $kind);
+        return new ToolOutcome($known, proposalId: $notice, cards: new ToolCards(pendingQuestion: $kind));
     }
 
     /**
@@ -166,7 +167,7 @@ final readonly class TurnQuestion
      * Položil už tah řemeslníkovi z volání nástroje otázku, která nahrazuje předání? Rozhoduje modul
      * obsahu ({@see QuestionContent::replacesHandoff()}), ne druh (#345 Q2). Počítají se otázky
      * z volání tahu i otázky, které volání zajistilo mimo tah a které ještě nemusí existovat
-     * (návrh řešení srážky z myšlení, {@see ToolOutcome::$pendingQuestion}). Otázka z dřívějšího
+     * (návrh řešení srážky z myšlení, `ToolOutcome::$cards->pendingQuestion`). Otázka z dřívějšího
      * tahu se počítá jen při výslovném odkazu na čekání v aktuálním tahu, ať má obsah jakýkoli:
      * to, co zákazník chtěl dřív, u řemeslníka už je a nové pokryje oznámení z {@see self::waiting()}.
      * Obsah, který registr nezná, předání nenahradí (fail-closed).

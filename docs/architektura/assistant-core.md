@@ -27,7 +27,7 @@ Mapa pro každý PR do `Assistant/Internal`, `Assistant/Context`, `Assistant/Too
 | Část | Kde v `Prompt` | Původ |
 |---|---|---|
 | ústava, režim, firma | `stablePrefix[0..2]` | kód a nastavení firmy |
-| stálá paměť | `stablePrefix[3]` | paměť Báry |
+| stálá paměť | `stablePrefix[3]` + `annotations.standing_memory`: ID vzpomínek v segmentu | paměť Báry |
 | subjekt a historie | `system` + `annotations.subject_parts`: jména částí, které subjekt do popisu vložil | rozhovor |
 | paměť nástrojů | `system` + `annotations.tool_memory`: `[{id, shown: full|stale|marker}]` | `assistant_tool_records` |
 | výsledek nástroje, i s větou, kterou k němu připojil nástroj nebo brána (čekající karta) | `ToolResult::$content` | nástroj |

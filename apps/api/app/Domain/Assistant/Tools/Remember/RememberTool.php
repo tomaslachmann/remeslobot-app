@@ -51,6 +51,9 @@ use App\Support\Tenancy\CompanyContext;
  * jako běžná jen s výslovným `false`; cokoli jiného je paměť o penězích. Když ji Bára zapíše
  * v rozhovoru s členem, který vlastníkem není, výsledek jí řekne, že ji před ním příště nevybaví.
  *
+ * Paměť o penězích s původem `said` se uloží jako řečená, jen když tu částku řemeslník v rozhovoru opravdu řekl
+ * ({@see SaidAmount}, #2378); jinak jako vlastní postřeh. Neodmítá se.
+ *
  * Oprava („ne, klíče jsou u sousedky“) je totéž volání s polem `replaces` (#905): adresa paměti,
  * kterou nová věta nahrazuje. Bára pak drží jen novou; opravit jde jen to, co před řemeslníkem
  * drží ({@see HeldMemoryAddress}).
@@ -90,6 +93,10 @@ final readonly class RememberTool implements OwnWording
         .'Když se něco změnilo, řekni mu to.';
 
     public const string REMEMBERED = 'Zapamatováno. Řemeslníkovi řekni, k čemu to patří, ať případnou záměnu hned pozná.';
+
+    /** Pro Báru, když částku zapsala jako řečenou, ale v jeho slovech není (#2378). TODO(#746): text pro model bez evalu. */
+    public const string NOT_SAID = 'Uložilo se to jako tvůj vlastní postřeh: v tom, co ti řemeslník v tomhle rozhovoru řekl, ta částka není. '
+        .'Říkej ji jen jako domněnku. Když ti ji potvrdí, zapiš ji znovu s adresou téhle paměti v replaces.';
 
     /** Pro Báru, když paměť o penězích zapsala členovi, který vlastníkem firmy není. */
     public const string OWNER_ONLY = 'Je to o penězích, takže to víš jen pro vlastníka firmy. Ten, s kým mluvíš, vlastníkem není: '
@@ -168,14 +175,14 @@ final readonly class RememberTool implements OwnWording
             return new ToolOutcome($conversation ? self::AGREEMENT : self::AGREEMENT_IN_THINKING);
         }
         // Jen tyhle dva původy: seznámení a poznámka od zákazníka mají vlastní cestu. Schéma ověřila brána.
-        $origin = ($call->input['origin'] ?? null) === MemoryOrigin::Observed->value ? MemoryOrigin::Observed : MemoryOrigin::Said;
-        if ($origin === MemoryOrigin::Said && ! $conversation) {
+        $asked = ($call->input['origin'] ?? null) === MemoryOrigin::Observed->value ? MemoryOrigin::Observed : MemoryOrigin::Said;
+        if ($asked === MemoryOrigin::Said && ! $conversation) {
             return ToolOutcome::error(self::OBSERVED_ONLY);
         }
         $actions = app(Actions::class);
         $earlier = $actions->completed($run->actor(), RememberMemory::class, $run->idempotencyKey);
         if ($earlier !== null) {
-            return $this->outcome($earlier, $run);
+            return $this->outcome($earlier, $run, $asked);
         }
         // Prázdné `replaces` je jako žádné: nic se neopravuje.
         $replaces = trim(self::text($call->input['replaces'] ?? null));
@@ -193,16 +200,21 @@ final readonly class RememberTool implements OwnWording
             return $subjectId;
         }
 
+        $text = self::text($call->input['text'] ?? null);
+        // Běžná paměť jen s výslovným `false`; cokoli jiného slyší jen vlastník.
+        $aboutMoney = ($call->input['about_money'] ?? null) !== false;
+        // Z kontejneru až při použití: slova řemeslníka stojí na subjektu rozhovoru (cyklus závislostí).
+        $origin = $asked === MemoryOrigin::Said && $aboutMoney && ! app(SaidAmount::class)->supported($run, $text) ? MemoryOrigin::Observed : $asked;
+
         return $this->outcome($actions->run(
             $run->actor(),
             new RememberMemory(
-                $subject->name(), $subjectId, self::text($call->input['kind'] ?? null), self::text($call->input['text'] ?? null), $origin->value,
+                $subject->name(), $subjectId, self::text($call->input['kind'] ?? null), $text, $origin->value,
                 supersedes: $supersedes,
-                // Běžná paměť jen s výslovným `false`; cokoli jiného slyší jen vlastník.
-                aboutMoney: ($call->input['about_money'] ?? null) !== false,
+                aboutMoney: $aboutMoney,
             ),
             $run->idempotencyKey,
-        ), $run);
+        ), $run, $asked);
     }
 
     /**
@@ -210,23 +222,25 @@ final readonly class RememberTool implements OwnWording
      * hned zapomenout nebo opravit. Subjekt se bere podle jejího řádku: po obnově i po zapomenutí je
      * stejný, protože kostra paměti subjekt drží dál. Řádek paměti se nikdy nemaže. Paměť
      * o penězích zapsaná členovi, který vlastníkem není, k tomu dostane {@see self::OWNER_ONLY}; v myšlení s nikým
-     * nemluví, takže ne.
+     * nemluví, takže ne. Že se paměť místo `said` uložila jako vlastní postřeh, řekne {@see self::NOT_SAID}, podle řádku, takže i po obnově.
+     *
+     * @param  MemoryOrigin  $asked  původ, se kterým ji Bára zapisovala
      */
-    private function outcome(Result $result, ToolRun $run): ToolOutcome
+    private function outcome(Result $result, ToolRun $run, MemoryOrigin $asked): ToolOutcome
     {
         if (! $result->ok()) {
             return ToolOutcome::fromAction($result, "Nic se neuložilo: {$result->reason}");
         }
-        [$saved, $ownerOnly] = CompanyContext::run($run->turn->companyId, function () use ($result, $run): array {
+        [$saved, $ownerOnly, $notSaid] = CompanyContext::run($run->turn->companyId, function () use ($result, $run, $asked): array {
             $memory = RememberMemory::written($result);
 
             return [[
                 'saved_to' => $this->subjects->get($memory->subject_type->value)->savedTo($memory),
                 'address' => (new RecordAddress(MemoriesRecordKind::NAME, $memory->id))->toString(),
-            ], $memory->about_money && $run->actor()->actsForUser() && ! CompanyRoles::ownerActs($run->actor())];
+            ], $memory->about_money && $run->actor()->actsForUser() && ! CompanyRoles::ownerActs($run->actor()), $memory->origin !== $asked];
         });
 
-        return ToolOutcome::fromAction($result, implode("\n\n", [SourcedResult::of(self::NAME, $saved)->text, self::REMEMBERED, ...($ownerOnly ? [self::OWNER_ONLY] : [])]));
+        return ToolOutcome::fromAction($result, implode("\n\n", [SourcedResult::of(self::NAME, $saved)->text, self::REMEMBERED, ...($notSaid ? [self::NOT_SAID] : []), ...($ownerOnly ? [self::OWNER_ONLY] : [])]));
     }
 
     private static function text(mixed $value): string

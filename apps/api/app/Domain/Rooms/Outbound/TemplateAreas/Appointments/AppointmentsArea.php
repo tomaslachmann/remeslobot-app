@@ -6,8 +6,8 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 
 /**
- * Oblast termínů: šablona, která zákazníkovi slibuje termín nebo jeho potvrzení (potvrzený termín, „ozvu se do …“).
- * Na potvrzení, dokud řemeslník oblast nepovolí (#227 ticket: samostatnost `appointments` = `ask` / `do_and_tell`).
+ * Oblast termínů: každá šablona o termínu, ať něco slibuje, nebo ne (potvrzený termín, „ozvu se do …“, připomenutí
+ * zítřka, omluva), a úkony s termínem. Na potvrzení, dokud ji nepovolí dohoda; nová firma má výchozí „jednej sama a dej vědět“.
  */
 final readonly class AppointmentsArea implements ConfirmUntilGranted, TemplateArea
 {
@@ -23,8 +23,12 @@ final readonly class AppointmentsArea implements ConfirmUntilGranted, TemplateAr
         return 'o termínech';
     }
 
+    /**
+     * Značkou je i sama oblast: dohoda o termínech tak pouští i šablony, které do ní patří (brána se na ně ptá třídou
+     * oblasti). Zakladatel 25. 12. 2026: „i neutralni sablony ma ridit dohoda“ a „vsechny akce jsou rizene dohodou“.
+     */
     public function markers(): array
     {
-        return [InAppointmentsArea::class];
+        return [InAppointmentsArea::class, self::class];
     }
 }

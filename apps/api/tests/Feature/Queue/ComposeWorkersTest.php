@@ -21,7 +21,7 @@ it('každá fronta z konfigurace má v docker-compose svůj worker', function ()
         expect($service)->not->toBeNull("Chybí služba worker-{$queue}.")
             ->and($service['command'])->toBe("php artisan workers:run {$queue}")
             ->and(composeSeconds($service['stop_grace_period']))->toBeGreaterThanOrEqual(
-                $workers->retryAfter(),
+                $workers->retryAfter($queue),
                 "worker-{$queue}: stop_grace_period musí počkat, až rozpracovaný job doběhne.",
             );
     }

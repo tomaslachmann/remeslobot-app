@@ -6,10 +6,13 @@ use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueGuard;
 use App\Domain\Assistant\Modes\Watcher\Cues\Guards\CueVerdict;
+use App\Domain\Company\Company;
 use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Events\ProposalSettled;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\RelayedAnswers;
+use App\Domain\Rooms\Outbound\QuietHours;
+use App\Support\Time\NoHolidays;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 
@@ -21,6 +24,9 @@ use Illuminate\Support\Facades\Config;
  * Hlídač ve složce (`customer_waiting`) a rozhodne sám.
  *
  * Čas se počítá od vyřízení karty, ne od `batched_at`: podnět, který napřed odčekal dávku stropu, dočká zbytek.
+ *
+ * V noci se Hlídač neptá ani řemeslníka (zakladatel 25. 12. 2026 k „ne“ ve 23:30: „Počkat na ráno (Doporučeno)“): podnět,
+ * který dozrál nebo přišel na řadu v noci, počká na ráno. Hranice noci má jediné místo ({@see QuietHours::wall()}).
  */
 final readonly class UnsentAnswerGuard implements CueGuard
 {
@@ -41,9 +47,12 @@ final readonly class UnsentAnswerGuard implements CueGuard
         $event = $this->events->findById($cue->source_ref);
         $card = $event !== null && $event->is(ProposalSettled::class) ? Proposal::query()->find($event->aggregateId) : null;
         $ripe = $card?->settled_at?->addMinutes(Config::integer('assistant.cues.customer_step_minutes'));
+        if ($card === null || $ripe === null) {
+            return null;
+        }
+        $from = max($now, $ripe);
+        $wakeAt = QuietHours::wall(Company::current())->nextOpening($from, new NoHolidays) ?? $from;
 
-        return $card !== null && $ripe !== null && $now->lessThan($ripe) && $this->answers->answerNotSent($card)
-            ? CueVerdict::postpone($ripe, $now)
-            : null;
+        return $now->lessThan($wakeAt) && $this->answers->answerNotSent($card) ? CueVerdict::postpone($wakeAt, $now) : null;
     }
 }

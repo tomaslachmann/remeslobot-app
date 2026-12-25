@@ -22,6 +22,9 @@ const showCard = (proposal: OpenProposal, onChoose: (proposal: OpenProposal, cho
 
 const spaced = (text: string) => text.replaceAll('\u00a0', ' ');
 
+/** Řádek výčtu ve větě ze serveru; věta se kreslí po řádcích. */
+const SERVER_ROW = 'Eva Kučerová (Obhlídka): teď úterý 3. 11. v 9:00, navrhnu pondělí 9. 11. v 8:00.';
+
 const itemsOf = () => (movesCard().payload.command.input as { items: ProposalAnswer[] }).items;
 
 it('ukáže každý termín: kdo, co, kdy ho má teď, navržený čas a zprávu zákazníkovi', async () => {
@@ -41,11 +44,10 @@ it('ukáže každý termín: kdo, co, kdy ho má teď, navržený čas a zprávu
 });
 
 it('výčet ze serveru se nad kartou neopakuje, věta se dál ptá', async () => {
-  const proposal = movesCard();
-  const shown = textsOf(await showCard(proposal));
+  const shown = textsOf(await showCard(movesCard())).map(spaced);
 
   expect(shown).toContain(proposalTexts.moves.sentence);
-  expect(shown).not.toContain(proposal.payload.text);
+  expect(shown).not.toContain(SERVER_ROW);
 });
 
 it('čtečka přečte počet termínů a každý termín jednou větou s datem slovy', async () => {
@@ -67,11 +69,10 @@ it.each([
   ['chybějící dosavadní čas', (item: ProposalAnswer): ProposalAnswer => ({ ...item, propose: { parts: (item.propose as ProposalAnswer).parts } as ProposalAnswer })],
   ['chybějící zpráva', (item: ProposalAnswer): ProposalAnswer => ({ ...item, message: {} })],
 ])('%s u jednoho termínu: karta seznam neukáže napůl a zůstane celý výčet ze serveru', async (_case, broken) => {
-  const proposal = movesCard();
   const [first, second] = itemsOf();
-  const shown = textsOf(await showCard(withMoves(proposal, [first, broken(second)]))).map(spaced);
+  const shown = textsOf(await showCard(withMoves(movesCard(), [first, broken(second)]))).map(spaced);
 
-  expect(shown).toContain(spaced(String(proposal.payload.text)));
+  expect(shown).toContain(SERVER_ROW);
   expect(shown).not.toContain('Eva Kučerová · Obhlídka');
 });
 

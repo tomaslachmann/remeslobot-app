@@ -71,7 +71,7 @@ function customerWords(proposal: ProposalOf<'approval'>, message: NonNullable<Pr
 export const approvalProposal: ProposalModule<'approval'> = (proposal, _reader, assistant) => {
   const { payload: { command, text }, answer_options: options, requires_signature: signed, customer_message: message } = proposal;
   const { sentence: ownSentence, preview, card: { spoken, ...card } = {}, unavailable, toCustomer = false } = commandFaces.get(command.type)?.(Array.isArray(command.input) ? {} : command.input, proposalPerson(proposal), assistant) ?? {};
-  const sentence = ownSentence ?? text;
+  const sentence = ownSentence ?? text ?? undefined;
   if (sentence === undefined) return null;
   const channel = proposal.recipient === undefined ? undefined : channelNamed(proposal.recipient.channel);
   const { approval, replies } = choicesFrom(

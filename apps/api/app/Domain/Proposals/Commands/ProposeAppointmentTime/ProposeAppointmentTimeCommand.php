@@ -30,7 +30,7 @@ use App\Support\Time\IsoTimeRange;
  *
  * Smí být krokem příkazu v řetězu (řešení srážky, #352; přesun z věty řemeslníka před zprávou, #1601). Kartu smí schválit
  * dohoda o termínech, která přesun pro zákazníka termínu povolí ({@see GrantedByAgreement}, #1613 část C); dohodou ji
- * vyřizuje jen nástroj z jeho pokynu (`reschedule_appointment`).
+ * vyřizuje jen nástroj z jeho pokynu (`reschedule_appointment`, zápis nepřítomnosti a obsazeného času, #1611).
  */
 final readonly class ProposeAppointmentTimeCommand implements ChainableCommand, GrantedByAgreement
 {

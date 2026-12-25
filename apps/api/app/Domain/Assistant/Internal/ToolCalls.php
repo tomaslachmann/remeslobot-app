@@ -102,7 +102,7 @@ final readonly class ToolCalls
         foreach ($calls as $index => $call) {
             $restored = $steps->verdict($replySeq, $index);
             $verdict = $restored ?? $this->decide($turn, $mode, $replySeq, $index, $call, count($calls), $steps);
-            [$outcome, $memory] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps, $recalled, $restored !== null);
+            [$outcome, $memory] = $this->apply($turn, $mode, $replySeq, $index, $call, $verdict, $steps, $recalled, $restored !== null, array_map(fn (ToolCall $later): string => $later->name, array_slice($calls, $index + 1)));
             $results[] = $this->result($turn, $replySeq, $index, $call, $outcome, $memory);
             $endsTurn = $endsTurn || $outcome->endsTurn;
         }
@@ -184,14 +184,15 @@ final readonly class ToolCalls
      *
      * @param  list<Recall>  $recalled  co se v tahu už vybavilo; nové se připíše
      * @param  bool  $resumed  verdikt je z kroku dřívějšího pokusu: volání pod svým klíčem už jednou běželo
+     * @param  list<string>  $laterTools  nástroje dalších volání téže odpovědi ({@see ToolRun::$laterTools})
      * @return array{ToolOutcome, string|null} výsledek a blok paměti pro model
      */
-    private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps, array &$recalled, bool $resumed): array
+    private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps, array &$recalled, bool $resumed, array $laterTools): array
     {
         $started = hrtime(true);
         $key = TurnKey::call($turn->id, $replySeq, $index);
         $actor = $this->actors->of($mode, $turn, $this->tools->find($call->name), $call)->under($verdict->ceiling);
-        $run = new ToolRun($turn, $key, $actor);
+        $run = new ToolRun($turn, $key, $actor, $laterTools);
         $writes = $this->writes->count();
         try {
             [$decided, $crashed] = [$this->decisions->get($verdict->decision)->apply($call, $run, $verdict), false];

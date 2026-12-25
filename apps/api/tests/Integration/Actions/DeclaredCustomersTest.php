@@ -27,6 +27,7 @@ use App\Domain\Jobs\Actions\CreateJob;
 use App\Domain\Jobs\Actions\SetJobSite;
 use App\Domain\Proposals\Actions\DeferFollowUp;
 use App\Domain\Proposals\Actions\FollowUpProposal;
+use App\Domain\Proposals\Actions\RecordAppointmentMoves;
 use App\Domain\Proposals\Actions\RecordCommandStep;
 use App\Domain\Proposals\Actions\SettleProposal;
 use App\Domain\Proposals\SettlementOutcome;
@@ -121,6 +122,7 @@ it('akce nad agregátem zákazníka A deklaruje zákazníka A a pod stropem zák
     'navazující krok návrhu' => [fn (array $a) => new FollowUpProposal($a['proposal'])],
     'odklad navazujícího kroku' => [fn (array $a) => new DeferFollowUp($a['proposal'])],
     'vyřízení návrhu' => [fn (array $a) => new SettleProposal($a['proposal'], SettlementOutcome::Approved)],
+    'výsledek přesunů návrhu' => [fn (array $a) => new RecordAppointmentMoves($a['proposal'], [], [])],
     'krok řetězu návrhu' => [fn (array $a) => new RecordCommandStep($a['proposal'], 0)],
     'založení zakázky' => [fn (array $a) => new CreateJob($a['scene']->customerId, 'Nová podlaha')],
     'kontakt zakázky' => [fn (array $a, Appointments $b) => new AddJobContact($a['scene']->jobId, $b->customerId)],

@@ -17,6 +17,7 @@ use App\Domain\Assistant\StepLog\DirectWrites\RecordDirectWrite;
 use App\Domain\Assistant\StepLog\RejectedCallSteps;
 use App\Domain\Assistant\ToolCrashes\DurableWrites;
 use App\Domain\Assistant\ToolCrashes\ToolCrash;
+use App\Domain\Assistant\ToolMemory\SnapshotVersions;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\Tools\NotesTool;
 use App\Domain\Assistant\Tools\OpensEnquiry;
@@ -30,6 +31,7 @@ use App\Domain\Assistant\Tools\TurnTools;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Proposals\TurnKey;
 use App\Support\Database\NulInJsonb;
+use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Event;
 use Throwable;
 
@@ -47,7 +49,8 @@ use Throwable;
  * Výsledek s čekající kartou dostane fakt, na co čeká, a její id ({@see WaitingStepNote}): jedno místo pro každý nástroj.
  * Příkaz, který `Actions::run` odmítl, je v deníku krok „zahodil“ ({@see RejectedCallSteps}); přímý zápis, který prošel, krok „udělal“
  * ({@see RecordDirectWrite}, #1606). Výsledek volání, které brána pustila, se uloží do paměti nástrojů ({@see ToolMemory}, #1660),
- * ze které ho další tah režimu s pamětí dostane jako data.
+ * ze které ho další tah režimu s pamětí dostane jako data. Čeho se výsledek týká a od které hranice čtení, se zjistí jednou
+ * ({@see SnapshotVersions}, #2373): hranice před během nástroje, záznamy po něm; dostane to paměť nástrojů i stopa kroku.
  * Neočekávaná výjimka rozhodnutí, které nic trvale nezapsalo ({@see DurableWrites}), se vrátí modelu jako chyba a do paměti
  * nástrojů nejde; výjimka infrastruktury, po uloženém zápisu nebo ve volání, které už běželo v dřívějším pokusu tahu,
  * propadne jobu ({@see ToolCrash}, #1713).
@@ -87,6 +90,7 @@ final readonly class ToolCalls
         private DurableWrites $writes,
         private CallActor $actors,
         private WaitingStepNote $waitingStep,
+        private SnapshotVersions $versions,
     ) {}
 
     /**
@@ -190,6 +194,8 @@ final readonly class ToolCalls
     private function apply(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, GateVerdict $verdict, TurnSteps $steps, array &$recalled, bool $resumed, array $laterTools): array
     {
         $started = hrtime(true);
+        // Hranice čtení dřív, než volání cokoli přečte; obnovené volání ji nedostane (uložený výsledek akce je starší).
+        $opened = $this->versions->open($resumed);
         $key = TurnKey::call($turn->id, $replySeq, $index);
         $actor = $this->actors->of($mode, $turn, $this->tools->find($call->name), $call)->under($verdict->ceiling);
         $run = new ToolRun($turn, $key, $actor, $laterTools);
@@ -210,12 +216,13 @@ final readonly class ToolCalls
         $this->rejected->record($turn, $actor, $key, $call, $outcome);
         $this->directWrites->record($turn, $actor, $call, $outcome);
         $ran = $this->decisions->get($verdict->decision)->runsTool();
+        $about = CompanyContext::run($turn->companyId, fn (): ?array => $this->versions->about($opened, $announced));
         // Spadlé volání nenese data, jen chybu na naší straně: další tah by z ní mylně vyčetl, že to nejde (#1713).
         if ($ran && ! $crashed) {
-            $this->toolMemory->record($turn, $mode, $replySeq, $index, $call, $announced);
+            $this->toolMemory->record($turn, $mode, $replySeq, $index, $call, $announced, $about);
         }
         [$new, $memory] = $this->memories->recall($turn, $outcome, $recalled) ?? [null, null];
-        $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new, $ran ? Fingerprint::result($outcome) : null);
+        $this->journal->recordResult($turn, $replySeq, $index, $call, $outcome, (int) round((hrtime(true) - $started) / 1_000_000), $new, $ran ? Fingerprint::result($outcome) : null, $about['ids'] ?? []);
 
         if ($new !== null) {
             $recalled[] = $new;

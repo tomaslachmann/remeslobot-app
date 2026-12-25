@@ -21,7 +21,7 @@ use Tests\Support\Proposals;
 
 /*
  * Po „ne“ na kartě zprávy zákazníkovi ví Bára dvě věci (#1819, zakladatel 25. 12. 2026): zpráva neodešla a zákazník na ni
- * čeká, nebo nečeká. Tah řemeslníka i Hlídač je mají z téhož výtahu karty (`CardOutcomes`).
+ * čeká, nebo nečeká. Tah řemeslníka i Hlídač je mají z téže definice (`UnsentMessages`).
  *
  * | Karta | `message.status` | `customer_waiting` |
  * |---|---|---|

@@ -4,10 +4,9 @@ namespace App\Domain\Assistant\Context\Dossier;
 
 use App\Domain\Assistant\ClaimChecks\Facts\TradesmanWords;
 use App\Domain\Assistant\Context\Dossier\Cards\SettledCards;
-use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
+use App\Domain\Assistant\FollowUp\UnsentMessages;
 use App\Domain\Proposals\CardConversation;
 use App\Domain\Proposals\Proposal;
-use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\ProposalWording;
 use App\Domain\Rooms\Outbound\ApprovedMessages;
@@ -52,8 +51,8 @@ final readonly class DossierSettledCards
             return [];
         }
         $shown = $this->cards($subject, $subjectIds, $since)->reverse();
-
-        $unsent = $this->unsent($shown);
+        // Líně: vede přes režimy tahu zpátky ke složce.
+        $unsent = app(UnsentMessages::class);
 
         return array_values($shown->map(fn (Proposal $card): array => array_filter([
             'id' => $card->id,
@@ -65,26 +64,10 @@ final readonly class DossierSettledCards
             // odpovědi model převede na den podle tohohle času; stejnou hodnotu dostane kontrola (#1281 A3).
             'answered' => $card->answerWords() === null ? null : TradesmanWords::answered($card, $timezone),
             'result' => $card->outcome?->value,
-            ...$unsent[$card->id] ?? [],
+            // Zpráva z karty neodešla a jestli na ni zákazník čeká: tatáž fakta má tah řemeslníka (#1819). Karty, které
+            // zprávu do místnosti daly, tu nejsou.
+            ...$unsent->factsOf($card, null),
         ], fn (mixed $value) => $value !== null))->all());
-    }
-
-    /**
-     * Zpráva zákazníkovi, která z karty neodešla, a jestli na ni čeká: tatáž fakta, která má tah řemeslníka
-     * ({@see CardOutcomes}, #1819). Výtah se skládá jen kartám, které zprávu neposlaly.
-     *
-     * @param  Collection<int, Proposal>  $shown
-     * @return array<string, array<string, mixed>> podle ID karty
-     */
-    private function unsent(Collection $shown): array
-    {
-        $cards = $shown->filter(fn (Proposal $card): bool => ! in_array($card->outcome, [SettlementOutcome::Approved, SettlementOutcome::Answered], true));
-
-        // Líně: výtah vede přes režimy tahu zpátky ke složce.
-        return $cards->isEmpty() ? [] : array_map(
-            fn (array $outcome): array => array_intersect_key($outcome, ['message' => true, 'customer_waiting' => true]),
-            app(CardOutcomes::class)->of($cards->mapWithKeys(fn (Proposal $card): array => [$card->id => $card])->all()),
-        );
     }
 
     /**

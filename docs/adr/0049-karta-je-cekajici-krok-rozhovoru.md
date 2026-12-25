@@ -130,7 +130,7 @@ Zásada 10 platí i pro to, co řemeslník udělá přímo v aplikaci mimo kartu
 
 Když řemeslník kartu se zprávou zákazníkovi odmítne nebo stáhne, příkaz neprojde, nebo se schválená zpráva nakonec neodešle, Bára dostane dvě fakta: zpráva neodešla (`message.status`) a jestli na ni zákazník čeká (`customer_waiting`). Zakladatel 25. 12. 2026 k „ne“ na kartě: nic nejde automaticky z kódu; ke schválené a neodeslané zprávě: „Stejně jako po „ne“ (Doporučeno)“.
 
-- Jedna definice (`UnsentMessages`), jeden výtah (`CardOutcomes`): bere z něj tah řemeslníka, historie i složka Hlídače.
+- Definice je jedna (`UnsentMessages`). Tah řemeslníka a historie ji mají ve výtahu karty (`CardOutcomes`), Hlídač ve složce.
 - Zákazník čeká, když zpráva odpovídala na jeho zprávu nebo nesla odpověď, která se mu předává (i karta „Poslat nabídku?“ po ťuknuté slevě), a od vyřízení karty mu nic neodešlo. Na zprávu, kterou začal řemeslník nebo Hlídač, nečeká.
 - Co se po „ne“ zákazníkovi posílá, tenhle krok nemění: šablonu „ozve se vám sám“ zatím posílá kód dál. Změní to navazující krok (#1819).
 - Zeptá-li se zákazník znovu, zatímco odpověď čeká u řemeslníka, řekne mu Bára sama, že ji připravuje („Bára odpoví sama, že odpověď připravuje (Doporučeno)“).

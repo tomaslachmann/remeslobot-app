@@ -16,7 +16,7 @@ use App\Support\Text\Shortened;
  * jako po „ne“ (Doporučeno)“). Karta, kterou stáhla Bára nebo kód, sem nepatří: nahradila ji jiná odpověď.
  *
  * `customer_waiting` říká, jestli zákazník na tu zprávu čeká ({@see RelayedAnswers::answeredToCustomer()}) a od vyřízení karty
- * mu nic jiného neodešlo. Jediná definice; tah, historie i Hlídač ji dostávají výtahem karty (`CardOutcomes::of()`).
+ * mu nic jiného neodešlo. Jediná definice: tah řemeslníka ji má ve výtahu karty (`CardOutcomes`), Hlídač ve složce.
  * Čte ve firmě z `CompanyContext::run()` volajícího. TODO(#746): bez evalu.
  *
  * @phpstan-type UnsentFacts array{message?: array{text: string, truncated?: true, status: string}, customer_waiting?: bool}

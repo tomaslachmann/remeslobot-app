@@ -7,7 +7,6 @@ use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Stream\TextDelta;
 use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Ai\ToolCall;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\AssistantTurns;
@@ -36,6 +35,7 @@ use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\DrawerSearches;
 use Tests\Support\Assistant\RecordTools;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CheckConstraints;
 use Tests\Support\CleanDatabase;
@@ -261,9 +261,10 @@ it('Bára smí v jedné odpovědi sáhnout po víc nástrojích naráz', functio
 
     DrawerSearches::runTurn($scene);
 
-    $results = array_values(array_filter(array_last($model->prompts()[1]->messages)->content, fn ($block) => $block instanceof ToolResult));
+    $results = ReplyTurns::toolResults($model);
 
-    expect(array_map(fn (ToolResult $result) => $result->isError, $results))->toBe([false, false]);
+    expect(array_column($results, 'toolCallId'))->toBe(['call_a', 'call_b'])
+        ->and(array_column($results, 'isError'))->toBe([false, false]);
 });
 
 it('stav hledání, který se nezapíše, tah neshodí: Bára se o zápis pokusí a jde dál', function () {

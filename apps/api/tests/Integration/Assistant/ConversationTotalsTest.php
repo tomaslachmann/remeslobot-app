@@ -63,7 +63,7 @@ function conversationOwed(Appointments $scene): string
 /** @return list<Prompt> */
 function conversationChecks(FakeModel $model): array
 {
-    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
+    return ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
 }
 
 /** @return array<string, mixed> */
@@ -126,7 +126,7 @@ it('výsledek get_total nese částku tak, jak ji kód řekne, a součet od vlas
     $scene = conversationTotalsScene();
     $model = TradesmanTurns::ask($scene, 'Kolik mi lidi dluží?', [conversationTotalCall(), Reply::withText('Hotovo.'), ReplyTurns::checkPasses()]);
 
-    $result = $model->prompts()[1]->messages[2]->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_total');
     $body = json_decode(explode("\n\nV tomto tahu", $result->content)[0], true, 8, JSON_THROW_ON_ERROR)['body'];
 
     expect($result->isError)->toBeFalse()
@@ -193,7 +193,7 @@ it('člen bez role vlastníka součet nedostane: nástroj vrátí odmítnutí z 
 
     $model = TradesmanTurns::ask($asker, 'Kolik mi lidi dluží?', [conversationTotalCall(), Reply::withText('Finance vidí jen vlastník.')]);
 
-    $result = $model->prompts()[1]->messages[2]->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_total');
 
     expect($result->isError)->toBeTrue()
         ->and($result->content)->toStartWith('Finance vidí jen vlastník firmy, nic se nespočítalo.')
@@ -226,7 +226,7 @@ it('odmítnuté get_total v tahu součet nedá, kontrola na něm nespadne a čá
         ReplyTurns::checkPasses(),
     ]);
 
-    $rejected = $model->prompts()[2]->messages[4]->content[0];
+    $rejected = ReplyTurns::toolResult($model, 'call_rejected');
     [$check] = conversationChecks($model);
 
     expect($model->remaining())->toBe(0)

@@ -233,13 +233,25 @@ final class ReplyTurns
      */
     public static function results(FakeModel $model): array
     {
+        return array_map(fn (ToolResult $result) => [self::withoutCardId($result->content), $result->isError], self::toolResults($model));
+    }
+
+    /** Výsledek musí v historii tahu patřit právě jednomu volání s tímto id. */
+    public static function toolResult(FakeModel $model, string $callId): ToolResult
+    {
+        return collect(self::toolResults($model))->sole('toolCallId', '===', $callId);
+    }
+
+    /** @return list<ToolResult> všechny výsledky v posledním promptu tahu, včetně id volání a plného textu */
+    public static function toolResults(FakeModel $model): array
+    {
         $prompts = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN);
         $results = [];
 
         foreach ($prompts[array_key_last($prompts)]->messages as $message) {
             foreach ($message->content as $block) {
                 if ($block instanceof ToolResult) {
-                    $results[] = [self::withoutCardId($block->content), $block->isError];
+                    $results[] = $block;
                 }
             }
         }

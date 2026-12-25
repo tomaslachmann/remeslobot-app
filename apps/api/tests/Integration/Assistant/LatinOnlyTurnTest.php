@@ -3,7 +3,6 @@
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\LatinOnly;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\ToolResult;
 use App\Domain\Assistant\Internal\TurnLoop;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\ReplyTurns;
@@ -39,11 +38,9 @@ it('volání nástroje s písmenem mimo latinku se neprovede, model dostane výt
     ]);
 
     Turns::run($a, $room);
-    [$result] = $model->prompts()[1]->messages[2]->content;
+    $result = ReplyTurns::toolResult($model, 'call_bad');
 
-    expect($result)->toBeInstanceOf(ToolResult::class)
-        ->and($result->toolCallId)->toBe('call_bad')
-        ->and($result->isError)->toBeTrue()
+    expect($result->isError)->toBeTrue()
         ->and($result->content)->toStartWith(LatinOnly::rebuke('Dělаš'))
         ->and(WriteNote::$executed)->toBe(['Děláš malování?'])
         ->and(Turns::steps($a))->toContain('gate_decision:reject');
@@ -67,7 +64,7 @@ it('čínský znak ve vstupu nástroje se neprovede a model dostane výtku', fun
     $model = FakeModel::swap([Reply::withToolCall('write_note', ['text' => 'Dobrý den 你好'], id: 'call_zh'), Reply::withText('Předám to.'), ReplyTurns::forcedFails()]);
 
     Turns::run($a, $room);
-    [$result] = $model->prompts()[1]->messages[2]->content;
+    $result = ReplyTurns::toolResult($model, 'call_zh');
 
     expect($result->isError)->toBeTrue()
         ->and($result->content)->toStartWith(LatinOnly::rebuke('你好'))

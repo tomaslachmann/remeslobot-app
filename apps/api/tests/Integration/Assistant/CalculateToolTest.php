@@ -47,10 +47,10 @@ function calculatorCall(array $input, string $text = ''): Reply
     return Reply::withToolCall(CalculateTool::NAME, $input, id: 'call_calc', text: $text);
 }
 
-/** Výsledek volání nástroje, jak ho dostal model v druhém dotazu tahu: [je chyba, tělo/text]. */
+/** Výsledek kalkulačky, jak ho dostal model: [je chyba, tělo/text]. */
 function calculatorResult(FakeModel $model): array
 {
-    $result = $model->prompts()[1]->messages[2]->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_calc');
 
     return [$result->isError, $result->content];
 }
@@ -58,7 +58,7 @@ function calculatorResult(FakeModel $model): array
 /** @return list<Prompt> */
 function calculatorChecks(FakeModel $model): array
 {
-    return array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === ConversationAnswerCheck::NAME));
+    return ReplyTurns::checkCalls($model, ConversationAnswerCheck::NAME);
 }
 
 it('částky bere jako číslo, jak zní, a výsledek vrátí jen tak, jak se řekne: haléře modelu nejdou (#2069)', function () {

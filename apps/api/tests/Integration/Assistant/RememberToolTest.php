@@ -29,6 +29,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\ToolMemories;
 use Tests\Support\Assistant\TradesmanTurns;
@@ -64,7 +65,7 @@ function rememberCall(Appointments $scene, array|Closure $input, array $without 
     $full = fn (array $input) => array_diff_key($input + ['kind' => 'fact', 'text' => KEYS, 'affects_customer_or_money' => false, 'about_money' => false], array_flip($without));
     $call = fn (Prompt $prompt) => Reply::withToolCall(RememberTool::NAME, $full($input instanceof Closure ? $input(rememberBody(ToolMemories::remembered($prompt, RememberTool::NAME)['result'])) : $input), id: 'call_remember');
     $model = TradesmanTurns::ask($scene, 'U Svobody jsou klíče pod rohožkou.', [$call, Reply::withText('Dobře.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_remember');
 
     return ['text' => $result->content, 'error' => $result->isError];
 }
@@ -414,7 +415,7 @@ it('výsledek zápisu nese adresu právě uložené paměti a jde rovnou zapomen
     expect($body['address'])->toBe("memories/{$id}")
         // Text paměti výsledek neopakuje.
         ->and($result['text'])->not->toContain('Sběrný dvůr')
-        ->and(array_last($forgotten->prompts()[1]->messages)->content[0]->isError)->toBeFalse()
+        ->and(ReplyTurns::toolResult($forgotten, 'call_forget')->isError)->toBeFalse()
         ->and(Memories::stored($scene->company, $id)['forgotten_at'])->not->toBeNull();
 });
 
@@ -449,7 +450,7 @@ it('obnovený tah po zapomenutí vrátí původní výsledek a nic nezapíše zn
     TradesmanTurns::run($scene);
 
     $stored = Memories::all($scene->company);
-    $text = array_last($model->prompts()[1]->messages)->content[0]->content;
+    $text = ReplyTurns::toolResult($model, 'call_remember')->content;
     expect($text)->toContain(RememberTool::REMEMBERED)
         // Kostra zapomenuté paměti subjekt drží dál, výsledek je stejný jako napoprvé.
         ->and(rememberBody($text)['saved_to'])->toBe(['about' => 'zakázka', 'title' => 'Koupelna Svoboda', 'customer' => 'Petr Svoboda'])
@@ -471,7 +472,7 @@ it('obnovený tah vrátí stejný výsledek jako první volání, i když má z�
     Jobs::create($scene->company, $person, 'Kuchyň Svoboda');
     TradesmanTurns::run($scene);
 
-    expect(rememberBody(array_last($model->prompts()[1]->messages)->content[0]->content)['saved_to'])->toBe(['about' => 'zakázka', 'title' => 'Koupelna Svoboda', 'customer' => 'Petr Svoboda'])
+    expect(rememberBody(ReplyTurns::toolResult($model, 'call_remember')->content)['saved_to'])->toBe(['about' => 'zakázka', 'title' => 'Koupelna Svoboda', 'customer' => 'Petr Svoboda'])
         ->and(Memories::count($scene->company))->toBe(1);
 });
 
@@ -488,7 +489,7 @@ it('obnovený tah s replaces vrátí původní výsledek a nezapíše nic dalš�
     Turns::repairInserts();
     TradesmanTurns::run($scene);
 
-    $text = array_last($model->prompts()[1]->messages)->content[0]->content;
+    $text = ReplyTurns::toolResult($model, 'call_remember')->content;
     expect($text)->toContain(RememberTool::REMEMBERED)
         ->and(Memories::all($scene->company))->toHaveCount(2)
         ->and(array_column(Memories::all($scene->company), 'supersedes_id', 'text'))->toBe(['Klíče jsou pod rohožkou.' => null, KEYS => $old])

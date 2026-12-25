@@ -3,10 +3,10 @@
 namespace App\Domain\Assistant\Tools;
 
 use App\Domain\Actions\Result;
-use App\Domain\Assistant\Tools\Outcome\OutcomeMemory;
-use App\Domain\Assistant\Tools\Outcome\ToolCards;
-use App\Domain\Assistant\Tools\Outcome\ToolHandover;
-use App\Domain\Assistant\Tools\Outcome\ToolNotice;
+use App\Domain\Assistant\Outcome\OutcomeMemory;
+use App\Domain\Assistant\Outcome\ToolCards;
+use App\Domain\Assistant\Outcome\ToolHandover;
+use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaisedProposal;
 

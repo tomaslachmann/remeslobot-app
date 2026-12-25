@@ -4,10 +4,10 @@ namespace App\Domain\Assistant\Tools\TextQuestion;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Subjects\PendingQuestions;
 use App\Domain\Assistant\Subjects\TopicCards;
 use App\Domain\Assistant\Subjects\TurnSubjects;
-use App\Domain\Assistant\Tools\Outcome\ToolCards;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TurnQuestion;

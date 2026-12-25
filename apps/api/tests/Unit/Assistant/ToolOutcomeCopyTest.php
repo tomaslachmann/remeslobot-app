@@ -1,10 +1,10 @@
 <?php
 
-use App\Domain\Assistant\Tools\Outcome\ReplyDestination;
-use App\Domain\Assistant\Tools\Outcome\ToolCards;
-use App\Domain\Assistant\Tools\Outcome\ToolHandover;
-use App\Domain\Assistant\Tools\Outcome\ToolNotice;
-use App\Domain\Assistant\Tools\Outcome\ToolTemplate;
+use App\Domain\Assistant\Outcome\ReplyDestination;
+use App\Domain\Assistant\Outcome\ToolCards;
+use App\Domain\Assistant\Outcome\ToolHandover;
+use App\Domain\Assistant\Outcome\ToolNotice;
+use App\Domain\Assistant\Outcome\ToolTemplate;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Drawer\Records\RecordAddress;

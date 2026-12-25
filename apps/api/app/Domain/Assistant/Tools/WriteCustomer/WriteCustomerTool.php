@@ -13,6 +13,8 @@ use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageChec
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWriting;
 use App\Domain\Assistant\InitiatedMessage\Writing\CustomerWritings;
 use App\Domain\Assistant\Modes\TurnMode;
+use App\Domain\Assistant\Outcome\ReplyDestination;
+use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Malformed;
 use App\Domain\Assistant\Outgoing\OutgoingChannel;
@@ -26,8 +28,6 @@ use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\CustomerVoice\CustomerVoice;
 use App\Domain\Assistant\Tools\HardCap\HardCapReached;
 use App\Domain\Assistant\Tools\InitiatesCustomerMessage;
-use App\Domain\Assistant\Tools\Outcome\ReplyDestination;
-use App\Domain\Assistant\Tools\Outcome\ToolHandover;
 use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;

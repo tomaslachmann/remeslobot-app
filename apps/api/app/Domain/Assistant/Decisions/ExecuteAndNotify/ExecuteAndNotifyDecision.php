@@ -49,7 +49,7 @@ final readonly class ExecuteAndNotifyDecision implements GateDecision
         // Návrh se skládá jen pro shrnutí: nástroj, který zprávu složil z výsledku, ho znovu neskládá
         // (odpověď zákazníkovi by šla podruhé ke kontrolnímu volání, #630).
         $deferral = $outcome->notice === null ? $tool->defer($call, $run) : null;
-        $text = $outcome->notice?->text ?? ($deferral instanceof Deferral
+        $text = $outcome->notice->text ?? ($deferral instanceof Deferral
             ? "Provedeno bez ptaní, oblast je povolená: {$deferral->summary}"
             : throw new LogicException("Nástroj {$call->name} nemá shrnutí pro zprávu řemeslníkovi."));
         $subject = $deferral instanceof Deferral ? $deferral->subject : null;

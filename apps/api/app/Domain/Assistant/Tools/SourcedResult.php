@@ -2,7 +2,7 @@
 
 namespace App\Domain\Assistant\Tools;
 
-use App\Domain\Assistant\Tools\Outcome\ToolHandover;
+use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Conversation\Blocks\Block;
 use App\Domain\Drawer\Records\OfferedRecords;
 use App\Domain\Drawer\Records\RecordPage;

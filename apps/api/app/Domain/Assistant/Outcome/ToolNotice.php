@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\Outcome;
+namespace App\Domain\Assistant\Outcome;
 
 /**
  * Vlastní shrnutí nástroje pro „proveď a oznam“. U zprávy zákazníkovi čeká na úspěch

@@ -4,7 +4,7 @@ namespace App\Domain\Assistant\Tools\ReplyCustomer\Link;
 
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Tools\Outcome\ToolNotice;
+use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Tools\PendingNotice;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\CarriesLink;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ClaimKinds;

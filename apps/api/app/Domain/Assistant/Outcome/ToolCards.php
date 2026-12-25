@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\Outcome;
+namespace App\Domain\Assistant\Outcome;
 
 /**
  * Na které karty výsledek odkazuje. Otázka může čekat mimo tah. Čekající karta

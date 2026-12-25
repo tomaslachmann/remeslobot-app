@@ -1,9 +1,9 @@
 <?php
 
 use App\Domain\Appointments\Releases\OffersTwoSlots;
+use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Assistant\Replies\HandoffTemplate;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
-use App\Domain\Assistant\Tools\Outcome\ToolHandover;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
 use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Domain\Assistant\Tools\Outcome;
+namespace App\Domain\Assistant\Outcome;
 
 use App\Domain\Rooms\InitiatedBy;
 

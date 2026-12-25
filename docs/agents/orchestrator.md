@@ -40,6 +40,25 @@ Má se u všech odložených odeslání jménem člena znovu ověřit jeho oprá
 
 Doporučuji kontrolu zopakovat, aby odebrání oprávnění účinkovalo i na čekající akce. Nevýhodou je, že firma bude muset vyřešit zastavené zásilky. Samostatné firemní automatizace s vlastní identitou bych z tohoto pravidla vynechal.
 
+## Příklad z praxe: zpráva, která kvůli změně neodešla
+
+Skutečný případ z 25. 12. 2026 (PR #2447, tickety #2448 až #2450). Ukazuje chybu, kterou má tento postup zachytit před zadáním, ne až po nesouhlasu zakladatele.
+
+Zadání znělo: „Řemeslník večer schválí nabídku, v noci ji upraví, ráno proto stará cena neodejde. Když úpravu zahodí, původní nabídka zase platí, ale zákazník ji nemá. Bára se má zeptat, jestli poslat původní.“ Orchestrátor to zadal jako úpravu příkazu nabídky. Zakladatel odpověděl: „uplne nesouhlasim - melo by to byt na vse i fakturu, ne? Tzn verzovane veci“. Společné řešení musel pojmenovat on.
+
+Jak měl rozbor vypadat před zadáním:
+
+- **Pravidlo bez názvu obrazovky.** Schválená zpráva zákazníkovi se zastavila, protože se věc, o které mluví, mezitím změnila. Změna se pak vrátila. Zákazník zprávu nemá. Co se stane? Slovo „nabídka“ ve větě není.
+- **Stejná operace jinde.** Co dalšího se dá změnit po schválení zprávy? Zůstatek faktury (platba, storno), termín (přesun, který padne), dokument (nová verze). U každého: zastaví se zpráva, řekne se to řemeslníkovi, nabídne se odeslání po vrácení změny?
+- **Tabulka případů.** Rozbor našel dvě díry, které byly na `main` už před zadáním: odpověď „zbývá doplatit 8 470 Kč“ odešla i po platbě zapsané v noci a dokument schválený večer odešel ráno ve staré verzi.
+- **Pokus o vyvrácení.** Termín má jiný výsledek: po padlém přesunu se původní termín potvrdí rovnou, protože termíny potvrzuje Bára sama podle dohody. Důvodem je dohoda a nulové riziko ceny, ne jiný modul. Vystavená faktura se nemění vůbec, mění se jen její zůstatek.
+- **Vlastník pravidla.** Přeověření zprávy před odesláním už má jedno místo a registr modulů. Pravidlo „změna se vrátila“ patří tam, ne do příkazu nabídky. Věci jsou moduly a modul řekne, jestli se má Bára zeptat, nebo poslat podle dohody.
+- **Cílový stav a dodávka.** Jádro a nabídka jsou první PR, faktura, termín a dokument další tři tickety. Dokud nejsou hotové, díry u faktury a dokumentu zůstávají a je to třeba říct.
+
+Zakladatel pak dostal jednu otázku na pravidlo („Když se schválená zpráva zastavila, protože se věc změnila, a změna se vrátila, Bára se jednou zeptá; sama nepošle. Je to ono?“) a tři krátké případy pro fakturu, dokument a termín, každý s doporučením.
+
+Poučení: kdykoli zadání jmenuje jednu věc (nabídku, fakturu, termín, dokument, kanál, režim), napřed projdi ostatní věci téhož druhu a zeptej se na pravidlo. Zakladatel nemá být ten, kdo společné řešení hledá.
+
 ## Co má dostat Zakladatel
 
 Začni jednou rozhodnutelnou otázkou. Připoj nejbližší platné rozhodnutí s odkazem a vysvětli, co nechává otevřené. Ukaž rozdíl na jednom konkrétním scénáři. Doporuč řešení, uveď hlavní nevýhodu, dotčené případy, výjimku a rozsah aktuálního PR. Nezahlcuj ho interním rozborem. Když stačí schválit konkrétní podklad, předlož ho přímo.

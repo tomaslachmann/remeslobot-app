@@ -34,7 +34,9 @@ final readonly class ModeTurnOrigins implements TurnOrigins
     {
         $ids = array_values(array_filter($turnIds, fn (string $id) => Str::isUuid($id)));
 
-        return $ids === [] ? [] : TurnRecord::query()->whereIn('id', $ids)->where('mode', AssistantMode::Customer->value)->pluck('id')->all();
+        $customer = $ids === [] ? [] : TurnRecord::query()->whereIn('id', $ids)->where('mode', AssistantMode::Customer->value)->pluck('mode', 'id')->all();
+
+        return array_map(fn (int|string $id) => strtolower((string) $id), array_keys($customer));
     }
 
     public function fromThinking(string $turnId): bool

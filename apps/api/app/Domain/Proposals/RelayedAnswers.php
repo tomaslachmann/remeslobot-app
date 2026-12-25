@@ -35,10 +35,10 @@ final readonly class RelayedAnswers
     public function forCustomer(Collection $cards): Collection
     {
         $candidates = $cards->filter(fn (Proposal $card) => $card->turn_id !== null && $this->relaysAnswer($card));
-        $ids = $candidates->pluck('turn_id')->unique()->values()->all();
+        $ids = array_values(array_unique($candidates->map(fn (Proposal $card): string => (string) $card->turn_id)->all()));
         $customer = array_fill_keys($this->origins->customersAmong($ids), true);
 
-        return $candidates->filter(fn (Proposal $card) => isset($customer[strtolower($card->turn_id)]));
+        return $candidates->filter(fn (Proposal $card) => isset($customer[strtolower((string) $card->turn_id)]));
     }
 
     private function relaysAnswer(Proposal $proposal): bool

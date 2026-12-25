@@ -94,6 +94,7 @@ use App\Domain\Proposals\Internal\FollowUpCommand;
 use App\Domain\Proposals\PersonErasure\ProposalsErasureStep;
 use App\Domain\Proposals\PersonErasure\References\CardReferences;
 use App\Domain\Proposals\PersonErasure\References\Documents\DocumentReference;
+use App\Domain\Proposals\PersonErasure\References\Papers\PaperReference;
 use App\Domain\Proposals\PersonErasure\References\Quotes\QuoteReference;
 use App\Domain\Proposals\PhoneContact\PhoneContactQuestion;
 use App\Domain\Proposals\Subjects\Appointment\AppointmentSubject;
@@ -177,7 +178,7 @@ final class ProposalsServiceProvider extends ServiceProvider
         $this->app->tag([ReturnedQuote::class, ReturnedInvoice::class], RoomsServiceProvider::RETURNED_MATTERS);
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
         $this->app->tag([ProposalsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
-        $this->app->tag([QuoteReference::class, DocumentReference::class], CardReferences::TAG);
+        $this->app->tag([QuoteReference::class, DocumentReference::class, PaperReference::class], CardReferences::TAG);
 
         // Úprava položek z karty: faktura (#1490), nabídka (#1536).
         $this->app->tag([InvoiceCardLines::class, QuoteCardLines::class], CardLineEditors::TAG);

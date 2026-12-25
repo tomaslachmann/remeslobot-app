@@ -557,7 +557,9 @@ it('po slevě ťuknutím čeká karta „Poslat nabídku?“: tah řemeslníka z
     FollowUpTurns::assertNoJob();
 
     CardAnswers::answer($this->scene, $send->id, ['decision' => 'decline']);
-    expect(ocsRelayFacts($this))->toBe([AnswerRelay::FACTS[AnswerRelay::NOTHING]]);
+    expect(ocsRelayFacts($this))->toBe([AnswerRelay::FACTS[AnswerRelay::NOTHING]])
+        // Zákaznice na slevu čeká dál: Hlídač se k tomu vrátí za hodinu, i když karta „Poslat nabídku?“ na její zprávu sama neodkazuje.
+        ->and(Proposals::settledCue($this->scene->company, $send->id)?->due_at->equalTo(Proposals::load($this->scene->company, $send->id)->settled_at?->addHour()))->toBeTrue();
     ocsWrites($this, 'Tak jí aspoň napiš, že se jí ozvu.');
 
     expect(ocsBodies($this))->toBe([...$before, OCS_TEXT]);

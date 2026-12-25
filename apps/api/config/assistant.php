@@ -13,7 +13,8 @@ return [
         'company_daily_turns' => (int) env('ASSISTANT_CUES_COMPANY_DAILY_TURNS', 200),
         'subject_daily_turns' => (int) env('ASSISTANT_CUES_SUBJECT_DAILY_TURNS', 20),
         'batch_minutes' => (int) env('ASSISTANT_CUES_BATCH_MINUTES', 30),
-        // Jak dlouho se odkládá podnět z události, kterou způsobil vlastní krok Báry v tahu zákazníka.
+        // Jak dlouho se odkládá podnět z události, kterou způsobil vlastní krok Báry v tahu zákazníka, a podnět z karty,
+        // ze které zákazníkovi neodešla odpověď (#1819): řemeslník má čas říct, co dál.
         'customer_step_minutes' => (int) env('ASSISTANT_CUES_CUSTOMER_STEP_MINUTES', 60),
         // Myšlení po předané odpovědi zákazníka čeká na konec navazujícího tahu (#1218, rozhodnutí orchestrátora
         // 22. 11. 2026): stráž ho odkládá po minutě, a když navazující tah do stropu nevznikne ani neskončí, pustí ho.

@@ -1,0 +1,190 @@
+<?php
+
+use App\Domain\Actions\Actions;
+use App\Domain\Actions\Actor;
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Modes\Watcher\Cues\CueStatus;
+use App\Domain\Assistant\Replies\HandoffTemplate;
+use App\Domain\Assistant\Replies\PrincipalWillReplyTemplate;
+use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
+use App\Domain\Events\CueSubject;
+use App\Domain\Proposals\Actions\AnswerCardBySentence;
+use App\Domain\Proposals\TurnKey;
+use App\Domain\Rooms\InitiatedBy;
+use App\Domain\Rooms\Outbound\CheckedReply;
+use App\Domain\Rooms\Outbound\CustomerOutbox;
+use App\Domain\Rooms\Outbound\OutboundMessages;
+use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
+use App\Domain\Rooms\RoomMessage;
+use App\Support\Tenancy\CompanyContext;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Tests\Support\Appointments;
+use Tests\Support\Assistant\CardAnswers;
+use Tests\Support\Assistant\Dossiers;
+use Tests\Support\Assistant\ReplyTurns;
+use Tests\Support\Assistant\TradesmanTurns;
+use Tests\Support\Assistant\Turns;
+use Tests\Support\CleanDatabase;
+use Tests\Support\CompanySpends;
+use Tests\Support\Conversation\CustomerReplyCards;
+use Tests\Support\Outbound;
+use Tests\Support\Proposals;
+use Tests\Support\Rules;
+
+/*
+ * Zákazník čeká a řemeslník po „ne“ na kartě s odpovědí mlčí (#1819, zakladatel 25. 12. 2026, případ 4): Hlídač se k tomu
+ * vrátí po čase, připomene to řemeslníkovi a zákazníkovi napíše, že to ověřuje. Šev 3 s konzumenty a plánovačem podnětů.
+ *
+ * | Situace | Výsledek |
+ * |---|---|
+ * | „ne“ na odpověď zákazníkovi, ťuknutím i větou v rozhovoru | podnět nad místností počká hodinu od vyřízení, pak ho vezme myšlení |
+ * | „ne“ větou na zprávu, kterou začal řemeslník | podnět nevznikne: reaguje jen tah řemeslníka |
+ * | měkký strop útraty | podnět odčeká dávku a pak zbytek hodiny |
+ * | zákazník mezitím odpověď dostal | podnět se nezahodí, Hlídač ve složce vidí, že zákazník nečeká |
+ * | zákazník čeká dál | myšlení připomene řemeslníkovi a v témže tahu napíše zákazníkovi |
+ * | po „ne“ odešla šablona „ozve se vám sám“ | zákazník ve složce nečeká a dostal jedinou zprávu |
+ */
+
+uses(CleanDatabase::class);
+
+const UNSENT_CUE_REPLY = 'Podlaha vyjde zhruba na 30 tisíc.';
+const UNSENT_CUE_CHECKING = 'Vaši cenu ještě ověřuji a ozvu se vám.';
+
+beforeEach(function () {
+    Proposals::registerTestModules();
+    app()->bind(OutboundMessages::class, OutboundQueue::class);
+    TradesmanTurns::install();
+    Outbound::registerTestModules();
+    Outbound::at('2026-11-09 10:00');
+    Queue::fake();
+    $this->scene = Appointments::scene();
+    Rules::messagesDefault($this->scene->company);
+    CustomerReplyCards::drain();
+});
+
+afterEach(function () {
+    Turns::repairInserts();
+    Outbound::resetClock();
+});
+
+/** @return array{card: string, room: string, input: string} karta s odpovědí na dotaz zákazníka */
+function unsentCueCard(Appointments $scene, ?string $dictatedBy = null): array
+{
+    return CustomerReplyCards::raised($scene->company, 'Kolik by stála podlaha v obýváku?', UNSENT_CUE_REPLY, dictatedBy: $dictatedBy);
+}
+
+/** Řemeslník kartu odmítne větou v rozhovoru a tah na výsledek čeká (`answer_card`). */
+function unsentCueDeclinedBySentence(Appointments $scene, string $card): void
+{
+    $said = 'Tohle jí neposílej.';
+    $answered = app(Actions::class)->run(Actor::assistantFor($scene->company->id, $scene->workerId), new AnswerCardBySentence($card, ['decision' => 'decline'], $said, $said, awaitedInTurn: true), (string) Str::uuid7());
+    expect($answered->ok())->toBeTrue();
+    Turns::drainEvents();
+}
+
+/** Plánovač podnětů v čase `$at`; vrátí místnosti, nad kterými je od začátku testu ve frontě myšlení. @return list<string> */
+function unsentCueThoughtsAt(string $at): array
+{
+    Outbound::at($at);
+    test()->artisan('assistant:cues')->assertSuccessful();
+
+    return Queue::pushed(RunAssistantTurn::class, fn (RunAssistantTurn $job) => $job->mode === AssistantMode::Watcher)
+        ->map(fn (RunAssistantTurn $job) => $job->subjectId)->values()->all();
+}
+
+/** Šablona předání z tahu karty: zákazník ví, že se řemeslník ozve, a kód mu po „ne“ šablonu neposílá. @param array{card: string, room: string, input: string} $reply */
+function unsentCueHandedOver(Appointments $scene, array $reply): void
+{
+    $turn = (string) Proposals::load($scene->company, $reply['card'])->turn_id;
+    $message = CompanyContext::run($scene->company->id, fn () => app(MessageTemplates::class)->render(HandoffTemplate::NAME));
+    expect(app(CustomerOutbox::class)->send($scene->assistant(), $reply['room'], $message, InitiatedBy::Reply, TurnKey::ofTurn($turn).'handoff', $reply['input'])->ok())->toBeTrue();
+}
+
+/** @return list<string|null> šablony odchozích zpráv místnosti, `null` u vlastního textu */
+function unsentCueTemplates(Appointments $scene, string $room): array
+{
+    return array_values(array_map(fn (RoomMessage $message) => $message->template, Outbound::outgoing($scene->company, $room)));
+}
+
+it('„ne“ na odpověď zákazníkovi: podnět počká hodinu od vyřízení a pak ho vezme myšlení', function (Closure $decline) {
+    $reply = unsentCueCard($this->scene);
+    $decline($this->scene, $reply['card']);
+    $cue = Proposals::settledCue($this->scene->company, $reply['card']);
+
+    expect($cue?->only(['subject_type', 'subject_id', 'status']))->toBe(['subject_type' => 'room', 'subject_id' => $reply['room'], 'status' => CueStatus::Pending])
+        ->and($cue?->due_at->equalTo(Appointments::at('2026-11-09 11:00')))->toBeTrue()
+        ->and(unsentCueThoughtsAt('2026-11-09 10:59'))->toBe([])
+        ->and(unsentCueThoughtsAt('2026-11-09 11:01'))->toBe([$reply['room']]);
+
+    FakeModel::swap([ReplyTurns::silent()]);
+    Turns::run($this->scene->company, $reply['room'], AssistantMode::Watcher);
+    expect(Proposals::settledCue($this->scene->company, $reply['card'])?->status)->toBe(CueStatus::Thought);
+})->with([
+    'ťuknutím' => [fn (Appointments $scene, string $card) => CardAnswers::answer($scene, $card, ['decision' => 'decline'])],
+    'větou, na kterou čeká tah řemeslníka' => [fn (Appointments $scene, string $card) => unsentCueDeclinedBySentence($scene, $card)],
+]);
+
+it('„ne“ větou na zprávu, kterou začal řemeslník: podnět nevznikne, reaguje jen jeho tah', function () {
+    $reply = unsentCueCard($this->scene, $this->scene->workerId);
+    unsentCueDeclinedBySentence($this->scene, $reply['card']);
+
+    expect(Proposals::load($this->scene->company, $reply['card'])->settled_at)->not->toBeNull()
+        ->and(Proposals::settledCue($this->scene->company, $reply['card']))->toBeNull();
+});
+
+it('měkký strop: podnět odčeká dávku a pak ještě zbytek hodiny od vyřízení', function () {
+    $reply = unsentCueCard($this->scene);
+    CompanySpends::spentToday($this->scene->company, 100);
+    CardAnswers::answer($this->scene, $reply['card'], ['decision' => 'decline']);
+
+    expect(unsentCueThoughtsAt('2026-11-09 10:31'))->toBe([])
+        ->and(unsentCueThoughtsAt('2026-11-09 10:59'))->toBe([])
+        ->and(unsentCueThoughtsAt('2026-11-09 11:01'))->toBe([$reply['room']]);
+});
+
+it('zákazník mezitím odpověď dostal: podnět zůstane a Hlídač ve složce vidí, že zákazník nečeká', function () {
+    $reply = unsentCueCard($this->scene);
+    unsentCueHandedOver($this->scene, $reply);
+    CardAnswers::answer($this->scene, $reply['card'], ['decision' => 'decline']);
+    Outbound::at('2026-11-09 10:20');
+    expect(app(CustomerOutbox::class)->send($this->scene->assistant(), $reply['room'], new CheckedReply('Cenu vám řekneme po zaměření.'), InitiatedBy::Reply, 'test:answered', $reply['input'])->ok())->toBeTrue();
+
+    expect(unsentCueThoughtsAt('2026-11-09 11:01'))->toBe([$reply['room']])
+        ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $reply['room'])['settled_cards'], 'customer_waiting', 'id')[$reply['card']] ?? null)->toBeFalse();
+});
+
+it('zákazník pořád čeká: myšlení to připomene řemeslníkovi a v témže tahu napíše zákazníkovi', function () {
+    $reply = unsentCueCard($this->scene);
+    unsentCueHandedOver($this->scene, $reply);
+    CardAnswers::answer($this->scene, $reply['card'], ['decision' => 'decline']);
+    expect(unsentCueTemplates($this->scene, $reply['room']))->toBe([HandoffTemplate::NAME])
+        ->and(unsentCueThoughtsAt('2026-11-09 11:01'))->toBe([$reply['room']]);
+
+    $reminder = 'Pan Novák od 10:00 čeká na cenu podlahy. Co mu mám napsat?';
+    $model = FakeModel::swap([
+        Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => $reminder], id: 'call_notify'),
+        Reply::withToolCall(WriteCustomerTool::NAME, ['text' => UNSENT_CUE_CHECKING, 'topic' => 'messages'], id: 'call_write'),
+        ReplyTurns::checkPasses(),
+    ]);
+    Turns::run($this->scene->company, $reply['room'], AssistantMode::Watcher);
+
+    expect($model->prompts()[0]->system)->toContain('"customer_waiting":true')
+        ->and(CardAnswers::notices($this->scene->company))->toContain($reminder)
+        ->and(array_map(fn (RoomMessage $message) => $message->body, Outbound::outgoing($this->scene->company, $reply['room'])))->toContain(UNSENT_CUE_CHECKING)
+        ->and(unsentCueTemplates($this->scene, $reply['room']))->toBe([HandoffTemplate::NAME, null]);
+});
+
+it('po „ne“ odešla šablona „ozve se vám sám“: zákazník má jedinou zprávu a ve složce nečeká', function () {
+    $reply = unsentCueCard($this->scene);
+    CardAnswers::answer($this->scene, $reply['card'], ['decision' => 'decline']);
+    unsentCueThoughtsAt('2026-11-09 11:01');
+
+    expect(unsentCueTemplates($this->scene, $reply['room']))->toBe([PrincipalWillReplyTemplate::NAME])
+        ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $reply['room'])['settled_cards'], 'customer_waiting', 'id')[$reply['card']] ?? null)->toBeFalse();
+});

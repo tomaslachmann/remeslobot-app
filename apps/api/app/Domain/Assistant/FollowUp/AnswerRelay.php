@@ -224,9 +224,7 @@ final readonly class AnswerRelay
     public function answerOf(string $companyId, Proposal $card): ?Proposal
     {
         if ($card->follows_id !== null) {
-            $answer = Proposal::query()->find($card->follows_id);
-
-            return $answer !== null && $this->answers->toCustomer($answer) ? $answer : null;
+            return $this->answers->followedAnswer($card);
         }
         $followed = $card->turn_id === null ? null : $this->turns->followedBy($companyId, $card->turn_id);
 

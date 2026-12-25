@@ -15,14 +15,12 @@ use App\Domain\Proposals\Execution\ProposalExecutor;
 interface UndoesOnRefusal extends DeferredCommand
 {
     /**
-     * Vrátí, co příkaz `$input` připravil, jednou akcí pod klíčem `$idempotencyKey` za řemeslníka, který řekl ne; `null`,
-     * když není co vrátit. Platí kontrakt {@see DeferredCommand::execute()}: v transakci konzumenta, odmítnutí je `Result`.
-     * Na výsledku odmítnutí karty nic nemění.
-     *
-     * @param  array<string, mixed>  $input
+     * Vrátí, co se kvůli příkazu připravilo, jednou akcí pod klíčem `$refused->idempotencyKey`; `null`, když není co vrátit.
+     * `$refused` nese vstup karty a v `approvedBy` toho, kdo řekl ne; aktéra složí {@see DeferredCommand::actor()}. Platí
+     * kontrakt {@see DeferredCommand::execute()}: v transakci konzumenta, odmítnutí je `Result`. Na výsledku karty nic nemění.
      */
-    public function refused(Actor $tradesman, array $input, string $idempotencyKey): ?Result;
+    public function refused(Actor $actor, ApprovedCommand $refused): ?Result;
 
-    /** Doplněk věty odmítnutí z výsledku úspěšného {@see self::refused()}: co se vrátilo a co platí; `null`, když není co dodat. */
-    public function refusalNote(Result $result): ?string;
+    /** Doplněk věty odmítnutí z výsledku úspěšného {@see self::refused()}: co se vrátilo a co platí. */
+    public function refusalNote(Result $result): string;
 }

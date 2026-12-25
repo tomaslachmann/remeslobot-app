@@ -4,6 +4,7 @@ use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Outcome;
 use App\Domain\Actions\Result;
+use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Events\EventConsumers;
@@ -135,6 +136,7 @@ it('řemeslník kartu odmítne: úprava je pryč, zákazník přijme verzi, kter
     app(EventConsumers::class)->run();
     $kept = Quotes::revision($this->company, $this->quote);
     $spoken = declinedSendSpoken($this->company, $card);
+    $told = CompanyContext::run($this->company->id, fn () => app(CardOutcomes::class)->of([$card => Proposals::load($this->company, $card)])[$card]['answer'] ?? null);
 
     expect($blocked->ok())->toBeFalse()
         ->and(Proposals::load($this->company, $card)->outcome)->toBe($outcome)
@@ -142,13 +144,14 @@ it('řemeslník kartu odmítne: úprava je pryč, zákazník přijme verzi, kter
         ->and([$kept->revision_no, $kept->totals['payable']])->toBe([1, 700000])
         ->and(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::SENT)
         ->and($spoken)->toBe("{$words} ".DECLINED_SEND_KEPT)
+        ->and($told)->toBe($spoken)
         ->and(declinedSendAccept($this)->outcome)->toBe(Outcome::Ok)
         ->and(Quotes::load($this->company, $this->quote)->accepted_revision_id)->toBe($kept->id);
 })->with([
     'ťuknutím' => [fn (object $test, string $card) => declinedSendTap($test, $card), SettlementOutcome::Declined, 'Nechci to.'],
     'větou v rozhovoru' => [fn (object $test, string $card) => expect(app(Actions::class)->run(
         Actor::assistantFor($test->company->id, $test->tradesman),
-        new AnswerCardBySentence($card, ['decision' => 'decline'], 'Ne, neposílej to.'),
+        new AnswerCardBySentence($card, ['decision' => 'decline'], 'Teď ne, pošlu to večer.'),
     )->ok())->toBeTrue(), SettlementOutcome::Declined, 'Nechci to.'],
     'potvrzením nabídnutého zrušení po dni' => [function (object $test, string $card) {
         Outbound::at('2026-11-24 12:00');

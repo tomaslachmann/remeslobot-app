@@ -232,19 +232,19 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
      * verzi, na kterou se karta neptala, odmítnutí nechá. Koncept nabídky, která ještě neodešla, zůstane (story #47,
      * UC-1): zákazníkovi nic neblokuje a řemeslník ho může upravit a poslat později.
      */
-    public function refused(Actor $tradesman, array $input, string $idempotencyKey): ?Result
+    public function refused(Actor $actor, ApprovedCommand $refused): ?Result
     {
-        $done = $this->actions->completed($tradesman, DiscardQuoteEdit::class, $idempotencyKey);
-        $quote = QuoteCardTarget::quote($input['quote_id'] ?? null);
-        if ($done !== null || $quote === null || $quote->state === Quote::DRAFT || $quote->version !== ($input['expected_version'] ?? null)) {
+        $done = $this->actions->completed($actor, DiscardQuoteEdit::class, $refused->idempotencyKey);
+        $quote = QuoteCardTarget::quote($refused->input['quote_id'] ?? null);
+        if ($done !== null || $quote === null || $quote->state === Quote::DRAFT || $quote->version !== ($refused->input['expected_version'] ?? null)) {
             return $done;
         }
 
-        return $this->actions->run($tradesman, new DiscardQuoteEdit($quote->id, $quote->version), $idempotencyKey);
+        return $this->actions->run($actor, new DiscardQuoteEdit($quote->id, $quote->version), $refused->idempotencyKey);
     }
 
     /** „Úprava nabídky, která ještě neodešla, je zahozená. Zůstává nabídka na 7 000 Kč (Jan Novák, 777 123 456) s platností do 5. prosince, kterou už zákazník dostal.“ */
-    public function refusalNote(Result $result): ?string
+    public function refusalNote(Result $result): string
     {
         $about = self::about($result);
 

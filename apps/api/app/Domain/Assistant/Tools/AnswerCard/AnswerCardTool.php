@@ -76,8 +76,8 @@ final readonly class AnswerCardTool implements TurnTool
     /** Karta je vyřízená příkazem (`%2$s`) a výsledek dostane tah jako vstup (#1821). */
     public const string SETTLED = 'Odpověď řemeslníka (%1$s) je zapsaná a vyřízená příkazem %2$s. Jestli se to povedlo, nebo proč ne, dostaneš jako nový vstup k téhle věci: řekni mu to jednou a po pravdě podle něj, nic nepřidávej.';
 
-    /** Karta bez příkazu: odpověď je jen zapsaná, sama nic neprovedla (#1821). */
-    public const string SETTLED_WITHOUT_COMMAND = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla ani neodeslala; co z ní plyne dál, proběhne samo. Řekni mu, co jsi zapsala, a nic nedomýšlej.';
+    /** Karta bez příkazu: nic se neodeslalo (#1821); co odmítnutí vrátilo (`UndoesOnRefusal`), nese výsledek karty jako vstup tahu. TODO(#746): bez evalu. */
+    public const string SETTLED_WITHOUT_COMMAND = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Nic se tím neodeslalo; co z ní plyne dál, proběhne samo. Jestli se tím něco změnilo nebo zahodilo, dostaneš jako nový vstup k téhle věci: řekni mu to po pravdě podle něj. Jinak řekni jen, co jsi zapsala, a nic nedomýšlej.';
 
     /** Karta bez příkazu, jejíž odpověď se předává zákazníkovi ({@see RelayedAnswers::toCustomer()}): jestli a jak předání dopadne, tah neví (#1821). */
     public const string SETTLED_RELAYED = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Jeho slova jsou určená k předání zákazníkovi, ale jestli a jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala, a netvrď, že zákazník už něco dostal.';

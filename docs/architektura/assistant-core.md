@@ -81,7 +81,7 @@ Ostatní sklady pravdu o kontextu nedrží:
 
 Výsledek, který neříká, čeho se týká, dává oporu jen v tahu, kdy vznikl. Stav ve chvíli odeslání
 negarantujeme nikde mimo akce. Výsledek volání, které obnovený tah provádí podruhé, je v dalších
-tazích vždy dřívější stav (viz hranice čtení, bod 5). V pochybnosti výsledek oporou není.
+tazích dřívější stav (viz hranice čtení, bod 5). V pochybnosti výsledek oporou není.
 
 ### Jak se pozná změna (hranice čtení)
 
@@ -89,33 +89,48 @@ tazích vždy dřívější stav (viz hranice čtení, bod 5). V pochybnosti vý
 Verze záznamu proto není `seq`, ale hranice transakcí:
 
 1. Před během nástroje `ToolCalls` zachytí `B = pg_snapshot_xmin(pg_current_snapshot())`
-   (`Cursor::boundary()`), dřív než nástroj cokoli přečte.
-2. S výsledkem se uloží `B`, ID záznamů, kterých se týká, a ID vlastní akce volání (když zapsalo).
+   (`EventLog::boundary()`), dřív než nástroj cokoli přečte.
+2. S výsledkem se uloží `B`, ID záznamů, kterých se týká, a ID **všech** akcí, které proces během
+   volání provedl (`InvocationTrail`). Jedno volání běžně provede víc akcí pod odvozenými klíči
+   (koncept, položky a karta u `propose_invoice`); jedno ID z výsledku by ostatní vydávalo za cizí.
 3. Výsledek je **změněný**, když v logu existuje událost, která některý z těch záznamů mění
    (vlastní agregát nebo `ChangesLinkedRecord`, mimo `LeavesRecordUnchanged`), má `tx_id >= B`
-   a její `causation_id` není vlastní akce volání.
+   a její `causation_id` není žádná z akcí volání.
 4. `B` větší než `pg_snapshot_xmax` aktuálního snímku (obnova databáze ze zálohy) = změněný.
 5. Volání, které obnovený tah provádí podruhé (verdikt z kroku, `$resumed`), dostane `B = 0`.
    Akce při něm vrací uložený výsledek z prvního provedení (`InvocationLog::resume()`), tedy stav
-   starší než jakákoli hranice zachycená teď; s `B = 0` ho každá cizí událost na jeho záznamech
-   označí za změněný. Verze se při zápisu nepočítají, jen při čtení (kontext, kontrola).
+   starší než jakákoli hranice zachycená teď. S `B = 0` je cizí každá dřívější událost jeho záznamů,
+   a protože skutečný záznam nějakou zpravidla má (vznikl jinou akcí), je obnovené volání v dalších
+   tazích dřívější stav. Verze se při zápisu nepočítají, jen při čtení (kontext, kontrola).
 
-Proč je to správně: každá transakce s `tx_id < B` v okamžiku zachycení skončila. Když
-commitovala, vidí ji každý pozdější snímek, tedy i každé čtení nástroje; výsledek ji už obsahuje.
-Transakce, kterou nástroj vidět nemusel, má `tx_id >= B` a pravidlo 3 ji zachytí. Vlastní
-události volání výsledek obsahuje, protože akce vrací stav po svém zápisu v téže transakci.
+**Proč je to správně.** Tvrzení: výsledek označený za platný neminul žádnou cizí změnu svých
+záznamů. Každá transakce s `tx_id < B` v okamžiku zachycení skončila (definice `xmin` snímku).
+Když commitovala, vidí ji každý pozdější snímek; spojení čte v READ COMMITTED, takže každý dotaz
+nástroje má snímek pořízený až po zachycení a výsledek ji obsahuje. Cizí transakce, kterou nástroj
+vidět nemusel, má tedy `tx_id >= B`. Událost a změna stavu se commitují v jedné transakci
+(`EventLog` zapisuje jen uvnitř `Actions::run`) a `tx_id` plní databáze (`pg_current_xact_id()`),
+takže každá taková změna má v logu událost s `tx_id >= B` a pravidlo 3 ji zachytí. Vlastní
+události volání vyloučit smíme: nástroj skládá výsledek po svých zápisech a ví o nich.
 Chyba je možná jen na bezpečnou stranu: událost s `tx_id >= B`, kterou nástroj stihl přečíst,
 označí výsledek za změněný zbytečně (běžně milisekundy; déle, jen když v databázi právě běží
-dlouhá zápisová transakce).
+dlouhá zápisová transakce, která drží `xmin`).
 
-Protipříklad, na kterém selhává porovnání podle `seq`: A zapíše platbu (`seq` 100) a necommitne;
-B commitne jinou událost (`seq` 101); nástroj přečte fakturu bez platby; A commitne. Podle
-`seq` je 100 > 101 nepravda a výsledek platí. Podle hranice je `B` nejvýš transakce A, platba má
-`tx_id >= B` a výsledek je změněný.
+**Protipříklad, na kterém selhává porovnání podle `seq`.** Transakce A zapíše platbu faktury
+(`seq` 100) a necommitne; B commitne jinou událost téže faktury (`seq` 101); nástroj přečte
+fakturu s B a bez A a uloží verzi 101; A commitne. Podle `seq` je 100 > 101 nepravda a výsledek
+platí navždy. Podle hranice je `B` nejvýš transakce A, platba má `tx_id >= B` a výsledek je
+změněný. Druhý protipříklad je přehrání akce po pádu: verze spočítaná až při obnově už obsahuje
+cizí platbu, která přišla mezi pádem a obnovou, a starý zůstatek by nikdy nezastaral.
+
+**Vědomé meze.** Co po čtení udělal jiný proces, je cizí, i když to volání samo spustilo: kartu
+vyřízenou dohodou provede vykonavatel mimo tah (ADR 0049), jeho události mají `tx_id >= B`
+a výsledek takového volání je v dalším tahu dřívější stav, ať vykonavatel doběhl během čekání
+nástroje, nebo po něm. Přesnější obnova (hranice uložená v kroku s rozhodnutím brány, který vzniká
+před provedením) je možná později; stojí sloupec v `assistant_turn_steps`.
 
 Předpoklady, které hlídá test: událost a změna stavu se commitují v jedné transakci (`EventLog`);
-nástroj nečte nic, co vzniklo před zachycením hranice (žádný stav držený z dřívějška v paměti
-procesu); čtení neběží ve snímku starším než hranice.
+hranice je první dotaz volání, nástroj tedy nečte nic před ní; čtení neběží ve snímku starším než
+hranice (spojení aplikace je READ COMMITTED a volání neběží v obalové transakci).
 
 ## Na co se váže věta řemeslníka, když čeká karta
 
@@ -176,7 +191,7 @@ veličin se stanoví až z naměřených čísel.
 ### Co se kterým krokem smaže
 | Krok | Přibude | Smaže se |
 |---|---|---|
-| 1 (#2373) | hranice čtení (`Cursor::boundary()`) zachycená v `ToolCalls` před během, u obnoveného volání `0`; explicitní sloupec vazby na typu události | `SnapshotVersions::column()` s `Str::uuid7()`; druhé volání `SnapshotVersions::of()` v `TurnReferences`; výpočet verzí při zápisu (`latest()` v `of()`); porovnání podle `seq` v `changed()`; TODO v `ToolMemory.php:85-86` |
+| 1 (#2373) | hranice čtení (`EventLog::boundary()`) zachycená v `ToolCalls` před během, u obnoveného volání `0`; seznam akcí volání (`InvocationTrail`); vazba se čte z pole payloadu, které typ události jmenuje | `SnapshotVersions::column()` s `Str::uuid7()`; druhé volání `SnapshotVersions::of()` v `TurnReferences`; výpočet verzí při zápisu (`latest()` v `of()`); porovnání podle `seq` v `changed()`; TODO v `ToolMemory.php:85-86` |
 | 2 (nový) | `RestoredTurn` (líná hodnota, vrací `TurnRestore`) | opakovaná načtení téhož promptu a kroků na cestě kontroly; `Container` v `MeasuredReads`. `TurnRestore::prompt()` a `succeeded()` zůstanou, kde mají jiného volajícího |
 | 3 (#2372) | `ContextAnnotations`; volitelný klíč `annotations` v `Prompt` a kodeku (bez nové verze formátu, stejně jako `tool_usage` a `mode`, `Codec.php:44-47`) | `ToolMemoryBlock::in()`; `str_contains` v `ToolMemory::unchangedIn()`; druhé čtení okna paměti a druhé formátování záznamů při kontrole; veřejné `ToolMemoryBlock::entry()` |
 | 4 (nový) | `ToolResult::$notes` (volitelný klíč bloku), skládání v `ToolOutput` | lepení v `ToolCalls.php:241` a `TurnContext.php:152`; `explode("\n\n")` v `MeasuredReads.php:54` |

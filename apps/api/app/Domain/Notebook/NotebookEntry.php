@@ -26,7 +26,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * „Půjčovna“…). Seznam je jen jméno u záznamu, kód podle něj nic nerozlišuje. Zapisují ho jen akce
  * {@see AddNotebookEntry} a {@see ChangeNotebookEntryState} přes `Actions::run`; model nikdo neukládá.
  * Záznamy vymazaného člověka ({@see self::ofPersons()}) maže {@see NotebookErasureStep} (#1569).
- * TODO(#1622): export údajů firmy Zápisník zatím nenese; až ho ponese, patří do něj i `people`.
  *
  * @property string $id
  * @property string $company_id

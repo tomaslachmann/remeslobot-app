@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { OpenProposal } from '@/conversation/proposals/proposalModule';
+import { sameAnswer, type OpenProposal } from '@/conversation/proposals/proposalModule';
 import { proposalTexts } from '@/conversation/proposals/proposalTexts';
 import { faceOf } from '@/conversation/proposals/conversationProposals';
 import type { ReaderGender } from '@/session/useReaderGender';
@@ -17,11 +17,7 @@ function decidedOutcome(proposal: OpenProposal, decision: DecidedProposal | unde
   const face = faceOf(proposal, reader);
   const choices = [...(face?.approval ? [face.approval] : []), ...(face?.replies ?? [])];
   const said = decision.answer as Record<string, unknown>;
-  const chosen = choices.find(({ answer }) => {
-    const sent = Object.entries(answer ?? {});
-
-    return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => said[key] === value);
-  })?.label;
+  const chosen = choices.find(({ answer }) => sameAnswer(answer, said))?.label;
   const words = [said['option'], said['text']].find((value) => typeof value === 'string');
   const label = chosen ?? (typeof words === 'string' ? words : undefined);
 

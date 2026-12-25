@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\AnswerCard\Outcome\CardOutcomeWait;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\OutcomeDelivery;
 use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
+use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
@@ -28,6 +29,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
 
@@ -100,6 +102,12 @@ final readonly class AnswerCardTool implements TurnTool
     public const string NOT_SEEN = 'Tahle karta vznikla až po tom, co tohle napsal, takže na ni neodpovídal. Nic se nezapsalo; karta čeká na jeho odpověď.';
 
     public const string NOT_BY_SENTENCE = 'Tahle karta se takhle nevyřizuje, odpoví na ni sám na kartě. Nic se nezapsalo.';
+
+    /**
+     * Věc, kterou jeho slova v rozhovoru zavřou jiným nástrojem ({@see ClosableInConversationType::closesInConversation()}): živě
+     * PR #2361 Bára řemeslníka po {@see self::NOT_BY_SENTENCE} poslala odpovědět do aplikace, i když to šlo zapsat hned. TODO(#746): bez evalu.
+     */
+    public const string CLOSES_ELSEWHERE = 'Tuhle věc jeho slovy vyřídíš přes '.CloseHandoffTool::NAME.', ne tady: zavolej ho teď se stejným proposal_id a jeho slovy. Zatím se nic nezapsalo a řemeslník kvůli tomu nic dalšího dělat nemusí.';
 
     public const string INVALID_ANSWER = 'Tahle karta takovou odpověď nemá, nic se nezapsalo. Vyber jednu z jejích answer_choices; když nevíš, co chce, zeptej se ho.';
 
@@ -264,11 +272,19 @@ final readonly class AnswerCardTool implements TurnTool
     private function refused(ToolRun $run, Proposal $card, Result $result): string
     {
         return match ($result->rejectionCode('')) {
-            'not_answered_by_sentence' => self::NOT_BY_SENTENCE,
+            'not_answered_by_sentence' => $this->closesElsewhere($card) ? self::CLOSES_ELSEWHERE : self::NOT_BY_SENTENCE,
             'invalid_answer' => self::INVALID_ANSWER,
             'already_decided', 'withdraw_not_allowed' => sprintf(self::NOT_WAITING, $this->state($run, $card)),
             default => (string) $result->reason,
         };
+    }
+
+    /** Zavřou věc karty jeho slova v rozhovoru? Říká druh a obsah karty, stejně jako u akce zavření. */
+    private function closesElsewhere(Proposal $card): bool
+    {
+        $type = $this->types->find($card->type);
+
+        return $type instanceof ClosableInConversationType && $type->closesInConversation($card->payload);
     }
 
     /** Karta, kterou řemeslník tahu ve své firmě vidí; rozhodnutá taky, ať Bára řekne, jak to s ní je. */

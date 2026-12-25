@@ -287,8 +287,8 @@ it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a k
 })->with([
     'žádost o termín bez té možnosti' => ['appointment_request', null, ['option' => 'release'], AnswerCardTool::INVALID_ANSWER],
     // Předání zavírá jen `close_handoff` (#616): ani nabídnutá možnost, ani jeho slova.
-    'předání: volba slevy' => ['handoff', SENTENCE_HANDOFF, ['option' => (new HandoffContent)->options(SENTENCE_HANDOFF)[0]], AnswerCardTool::NOT_BY_SENTENCE],
-    'předání: jeho slova' => ['handoff', SENTENCE_HANDOFF, null, AnswerCardTool::NOT_BY_SENTENCE],
+    'předání: volba slevy' => ['handoff', SENTENCE_HANDOFF, ['option' => (new HandoffContent)->options(SENTENCE_HANDOFF)[0]], AnswerCardTool::CLOSES_ELSEWHERE],
+    'předání: jeho slova' => ['handoff', SENTENCE_HANDOFF, null, AnswerCardTool::CLOSES_ELSEWHERE],
 ]);
 
 it('poznámku zákazníka vyřídí jeho věta, možností i vlastními slovy (#1522)', function (?array $choice, ?string $command) {

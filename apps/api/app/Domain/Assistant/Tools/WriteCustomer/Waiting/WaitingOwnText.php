@@ -53,7 +53,7 @@ final readonly class WaitingOwnText
      * že zpráva chybou nepropadla a odpověď má svého odesílatele (živě po „Nic neodešlo“ Bára řemeslníkovi tvrdila, že ji
      * systém odmítl a neví proč). Znění čeká na schválení zakladatele. TODO(#746): bez evalu.
      */
-    public const string RELAYING = 'Tahle zpráva neodešla a chyba to není: odpověď řemeslníka tomuhle zákazníkovi už předáváš sama v samostatné zprávě podle jeho slov, znovu ji psát netřeba. Dokud se to předání nevyřídí, jiná zpráva mu neodejde. Jestli mu řemeslník chtěl napsat ještě něco jiného, to neodešlo a samo neodejde.';
+    public const string RELAYING = 'Odpověď řemeslníka tomuhle zákazníkovi už předáváš sama v samostatné zprávě podle jeho slov. Tahle by byla druhá, proto nevznikla; nic se nepokazilo a znovu ji psát netřeba. Řemeslníkovi stačí říct, že jeho odpověď zákazníkovi předáváš. Jestli mu chtěl napsat ještě něco jiného, to v ní není a samo neodejde: napíšeš to, až bude tahle odpověď vyřízená.';
 
     /**
      * Čekající zpráva vznikla z odpovědi řemeslníka `%s` a nese ji zákazníkovi: fakt za {@see self::WAITS} (živě Bára

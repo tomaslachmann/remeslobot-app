@@ -10,6 +10,7 @@ use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WithdrawProposal\WithdrawProposalTool;
+use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\WaitingStep\WaitingStepNote;
 use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
@@ -105,6 +106,8 @@ it('sdílené věty pro model nemluví o mechanice karet', function (string $sen
     'odpověď větou k předání' => [AnswerCardTool::SETTLED_RELAYED],
     'odpověď větou, předá ji sama' => [AnswerCardTool::SETTLED_RELAYS],
     'odpověď větou probíhá' => [AnswerCardTool::PENDING],
+    'odpověď větou patří jinému nástroji' => [AnswerCardTool::CLOSES_ELSEWHERE],
+    'odpověď už předává sama' => [WaitingOwnText::RELAYING],
     'vzato zpátky' => [WithdrawProposalTool::WITHDRAWN],
     'zpráva nevznikla' => [TradesmanWriting::AFTER_CANDIDATES],
     'odpověď větou chce telefon' => [AnswerCardTool::SIGNATURE_REQUESTED],

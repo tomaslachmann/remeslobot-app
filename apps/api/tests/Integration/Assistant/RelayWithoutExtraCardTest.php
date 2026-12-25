@@ -139,7 +139,7 @@ it('2: relayed_terms u odpovědi bez ceny odejde taky: co řekl, dokládají jeh
 
     expect(FollowUpTurns::outbound($company, $room))->toBe([...$before, $text])
         ->and(FollowUpTurns::cards($company))->toBe([])
-        ->and(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain('Tvrzení relayed_terms a relayed_discount v claims nic nedokládají a neposuzuj je.')
+        ->and(ReplyTurns::checkCalls($model)[0]->stablePrefix[0]->text)->toContain('Tvrzení relayed_terms a relayed_discount v claims přeskoč: oporu nedávají a nález z nich není.')
         ->and(relayWords(ReplyTurns::checkCalls($model)[0]))->not->toHaveKey(RelayedDiscountClaim::CLAIMED);
 });
 
@@ -237,7 +237,7 @@ it('6: sleva poslaná jako relayed_terms neodejde a další pokus se správným 
         ->and(ReplyTurns::checkedClaims($check)[0]['kind'])->toBe('relayed_terms')
         // Sleva bez tvrzení: u jeho slov pole není, takže ji kontrola nepustí, i když v nich je.
         ->and(relayWords($check))->not->toHaveKey(RelayedDiscountClaim::CLAIMED)
-        ->and($check->stablePrefix[0]->text)->toContain('Slevu, kterou dává, dokládají, jen když je u nich content.discount_claimed: zapsal ho kód a říká, že parťák slevu v odpovědi přiznal, jinde to nehledej; jestli ji řemeslník dává, poznáš jen z jeho slov. Bez něj je sleva nález, i když v jeho slovech je, a do nálezu napiš, že sleva potřebuje tvrzení relayed_discount.')
+        ->and($check->stablePrefix[0]->text)->toContain('Slevu, kterou dává, dokládají, když ji v nich dává a je u nich content.discount_claimed = true: tím má sleva oporu celou a z claims k ní nic nepotřebuješ. Když content.discount_claimed u jeho slov není, je sleva nález, i když ji v nich dává, a do nálezu napiš: přidej tvrzení relayed_discount.')
         ->and(FollowUpTurns::outbound($company, $room))->toBe([ReplyTurns::HANDOFF_TEXT])
         ->and(FollowUpTurns::cards($company))->toHaveCount(1);
 });

@@ -3,6 +3,7 @@
 namespace App\Domain\Assistant\Subjects\DrawerSearch;
 
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\ContextAnnotations;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\DrawerSearch\Status\DrawerSearchStatusStream;
@@ -16,7 +17,7 @@ use App\Support\Tenancy\UserContext;
  * stav ani závěrečný text, které by kontrolu obešly. Z historie vlákna může Bára zopakovat dřívější číslo bez nového čtení.
  *
  * Rozhoduje, co tah opravdu dostal: rozhovor posledního uloženého kroku ({@see TurnRestore::prompt()}) nese historii
- * ({@see DrawerSearchThread::in()}). Před prvním uloženým krokem (proud prvního volání) rozhovor obnovit nejde; tehdy
+ * ({@see ContextAnnotations}). Před prvním uloženým krokem (proud prvního volání) rozhovor obnovit nejde; tehdy
  * rozhoduje historie, ze které se rozhovor právě složil ({@see DrawerSearchTurnSubject::describe()}). Uložený krok,
  * jehož rozhovor nejde obnovit, se bere jako navazující (raději kontrola navíc než bez ní).
  */
@@ -32,6 +33,6 @@ final readonly class DrawerSearchFollowUp
         // Obnova se bere z kontejneru až tady: závisí na nástrojích a ty přes režimy zpátky na tomhle pravidle.
         $prompt = app(TurnRestore::class)->prompt($turn);
 
-        return $prompt === null || DrawerSearchThread::in($prompt);
+        return $prompt === null || ContextAnnotations::from($prompt)?->includesSearchHistory !== false;
     }
 }

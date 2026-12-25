@@ -5,6 +5,7 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\Context\ContextAnnotations;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\CancelCalendarEntry\CancelCalendarEntryTool;
@@ -177,8 +178,14 @@ it('obnova prompt neskládá znovu: záznam dřívějšího tahu přidaný po p�
     $listings = array_filter(ToolMemories::records($this->scene->company), fn (ToolRecord $record) => $record->tool_name === ListCalendarEntriesTool::NAME);
     $turns = Turns::all($this->scene->company);
 
+    $after = array_values(array_map(fn (ToolRecord $record) => $record->id, $listings));
+    $presented = ContextAnnotations::from($crashed->prompts()[0]);
     expect($before)->toHaveCount(2)
-        ->and(array_values(array_map(fn (ToolRecord $record) => $record->id, $listings)))->toBe($before)
+        ->and($after)->toHaveCount(2)
+        ->and($after[0])->toBe($before[0])
+        ->and($after[1])->not->toBe($before[1])
+        ->and($presented?->toolMemory[0]->id)->toBe($before[0])
+        ->and(ContextAnnotations::from($restored->prompts()[0]))->toEqual($presented)
         ->and(end($turns)->state)->toBe('done')
         ->and(ToolMemories::replayed($crashed))->toBeTrue()
         ->and(ToolMemories::system($restored))->toBe(ToolMemories::system($crashed))

@@ -5,6 +5,8 @@ namespace App\Domain\Assistant\ToolMemory;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Context\ContextAnnotations;
+use App\Domain\Assistant\Context\RecordPresentation;
 use App\Domain\Assistant\Context\TurnContext;
 use App\Domain\Assistant\Internal\ToolCalls;
 use App\Domain\Assistant\Modes\TurnMode;
@@ -41,7 +43,7 @@ final readonly class ToolMemory
 {
     /**
      * Uloží výsledek volání, které brána pustila. Obnovený tah volání provede znovu a zapíše ho na tentýž řádek (unikát
-     * tahu, odpovědi a pořadí): paměť drží výsledek, který model skutečně dostal. Selhání zápisu tah nezastaví, nahlásí
+     * tahu, odpovědi a pořadí) s novým ID. Starý prompt tak nemůže doložit částku přepsaným výsledkem. Selhání zápisu tah nezastaví, nahlásí
      * se: paměť je pomůcka, pravdu drží kód při zápisu.
      */
     public function record(AssistantTurn $turn, TurnMode $mode, int $replySeq, int $index, ToolCall $call, ToolOutcome $outcome): void
@@ -50,6 +52,7 @@ final readonly class ToolMemory
             return;
         }
         $replayed = [
+            'id' => (string) Str::uuid7(),
             'input' => json_encode((object) $call->input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
             // Co se nepřehraje, se nekopíruje: osobní údaje bez využití by tu zbytečně ležely 14 dní.
             'result' => $outcome->replaysInputOnly ? self::cardAddress($outcome) : $outcome->text,
@@ -60,7 +63,6 @@ final readonly class ToolMemory
         $replayed['about'] = self::about($turn, $outcome);
         try {
             CompanyContext::run($turn->companyId, fn () => DB::connection(Connections::LOG)->table('assistant_tool_records')->upsert([[
-                'id' => (string) Str::uuid7(),
                 'company_id' => $turn->companyId,
                 'turn_id' => $turn->id,
                 'subject_type' => $turn->subjectType,
@@ -136,7 +138,7 @@ final readonly class ToolMemory
      * Blok paměti pro tah `$turn` ({@see ToolMemoryBlock}), nebo `null`, když režim paměť nemá nebo není co přehrát.
      * Čte ve firmě tahu z `CompanyContext::run()` volajícího.
      */
-    public function for(AssistantTurn $turn, TurnMode $mode): ?string
+    public function for(AssistantTurn $turn, TurnMode $mode): ?ToolMemoryBlock
     {
         if (! $mode instanceof RemembersToolResults) {
             return null;
@@ -149,7 +151,7 @@ final readonly class ToolMemory
     /**
      * Záznamy paměti, o které se smí opřít částka v odpovědi tahu `$turn` (#1717, zakladatel 24. 12. 2026: „Ano,
      * i z dřívějšího tahu (Doporučeno)“): rozhovor `$prompt` je nesl celé a beze značky dřívějšího stavu
-     * ({@see ToolMemoryBlock::entry()}), nejsou chyba, nesou, čeho se týkají a v jaké verzi, a ten záznam se dodnes
+     * ({@see ContextAnnotations}), nejsou chyba, nesou, čeho se týkají a v jaké verzi, a ten záznam se dodnes
      * nezměnil ({@see SnapshotVersions::changed()}). Záznam bez verze se nikdy nezastará, proto oporou není: nástroj,
      * který neříká, čeho se jeho výsledek týká ({@see ToolOutcome::touching()}), dává oporu jen v tahu, kdy běžel.
      * Záznam, který mezitím někdo smazal („zapomeň“), tu není. Režim bez paměti nemá nic. Čte ve firmě tahu
@@ -160,25 +162,33 @@ final readonly class ToolMemory
     public function unchangedIn(AssistantTurn $turn, Prompt $prompt): array
     {
         $mode = app(TurnModes::class)->of($turn->mode);
-        if (! $mode instanceof RemembersToolResults || ! ToolMemoryBlock::in($prompt)) {
+        if (! $mode instanceof RemembersToolResults) {
             return [];
         }
-        $records = $this->records($turn, $mode);
+        $ids = [];
+        foreach (ContextAnnotations::from($prompt)?->toolMemory ?? [] as $presented) {
+            if ($presented->shown === RecordPresentation::Full) {
+                $ids[] = $presented->id;
+            }
+        }
+        if ($ids === []) {
+            return [];
+        }
+        $records = $this->records($turn, $mode, $ids);
         $changed = SnapshotVersions::changed($records);
-        $timezone = TurnClock::timezone();
 
         return array_values(array_filter($records, fn (ToolRecord $record): bool => ! $record->is_error
             && ($record->about ?? []) !== []
-            && ! isset($changed[$record->id])
-            && str_contains($prompt->system."\n", ToolMemoryBlock::entry($record, $timezone)."\n")));
+            && ! isset($changed[$record->id])));
     }
 
     /**
      * Záznamy paměti, které tah `$turn` v režimu `$mode` přehrává, od nejstaršího (tvrdá pravidla viz třída).
      *
+     * @param  list<string>|null  $ids  při kontrole výběr určil uložený prompt, okno zpráv už nehledáme
      * @return list<ToolRecord>
      */
-    private function records(AssistantTurn $turn, TurnMode&RemembersToolResults $mode): array
+    private function records(AssistantTurn $turn, TurnMode&RemembersToolResults $mode, ?array $ids = null): array
     {
         $policy = $mode->toolMemory();
         $reach = $mode->toolMemoryReach($turn);
@@ -189,9 +199,10 @@ final readonly class ToolMemory
             ->where('t.id', '<>', $turn->id)
             ->where('t.created_at', '<', self::instant($turn->startedAt))
             ->where('t.created_at', '>=', self::instant(self::windowOf($turn, $mode, $policy)));
-        $from = $this->windowStart($earlier(), $turn, $mode, $policy);
+        $from = $ids === null ? $this->windowStart($earlier(), $turn, $mode, $policy) : null;
         $records = ToolRecord::query()
             ->select('assistant_tool_records.*')
+            ->when($ids !== null, fn ($query) => $query->whereIn('assistant_tool_records.id', $ids))
             ->joinSub($earlier()->select('t.id', 't.created_at')->when($from !== null, fn ($turns) => $turns->where('t.created_at', '>=', $from)), 't', 't.id', '=', 'assistant_tool_records.turn_id')
             ->where('assistant_tool_records.subject_type', $turn->subjectType)
             ->whereIn('assistant_tool_records.subject_id', $reach->subjectIds)

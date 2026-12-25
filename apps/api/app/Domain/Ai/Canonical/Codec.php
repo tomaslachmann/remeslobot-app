@@ -76,6 +76,7 @@ final class Codec
             self::purpose(JsonFields::string($request, 'purpose')),
             ...PromptFields::canonical()->read($request),
             mode: JsonFields::optionalString($request, 'mode'),
+            annotations: JsonFields::optionalObject($request, 'annotations'),
         );
     }
 
@@ -155,6 +156,7 @@ final class Codec
             'format_version' => self::FORMAT_VERSION,
             'purpose' => $prompt->purpose,
             'mode' => $prompt->mode,
+            ...($prompt->annotations === null ? [] : ['annotations' => $prompt->annotations]),
             'system' => $prompt->system,
             'messages' => array_map(fn (Message $message) => [
                 'role' => $message->role->value,

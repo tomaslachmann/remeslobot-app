@@ -3,6 +3,7 @@
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Context\ContextAnnotations;
 use App\Domain\Documents\Actions\RecordManualPayment;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Assistant\DrawerSearches;
@@ -55,7 +56,7 @@ it('odpověď bez peněz se přehrává větou jako dřívější odpověď', fu
     ['scene' => $scene] = DrawerTotals::scene();
     TimeTravel::to($this, '2026-11-09 10:00');
     DrawerSearches::ask($scene, 'Kdo je Adam?');
-    FakeModel::swap([Reply::withText('Adam je zákazník.')]);
+    $first = FakeModel::swap([Reply::withText('Adam je zákazník.')]);
     DrawerSearches::runTurn($scene);
 
     TimeTravel::to($this, '2026-11-09 10:05');
@@ -63,7 +64,9 @@ it('odpověď bez peněz se přehrává větou jako dřívější odpověď', fu
     $second = FakeModel::swap([DrawerTotals::answer('Bedřich je taky zákazník.'), ReplyTurns::checkPasses()]);
     DrawerSearches::runTurn($scene);
 
-    expect($second->prompts()[0]->system)->toContain('"earlier_answer": "Adam je zákazník."')->not->toContain('had_amount');
+    expect(ContextAnnotations::from($first->prompts()[0])?->includesSearchHistory)->toBeFalse()
+        ->and(ContextAnnotations::from($second->prompts()[0])?->includesSearchHistory)->toBeTrue()
+        ->and($second->prompts()[0]->system)->toContain('"earlier_answer": "Adam je zákazník."')->not->toContain('had_amount');
 });
 
 it('odpověď se záznamem druhu s mírou pod větou, i bez get_total, jde do historie bez věty', function () {

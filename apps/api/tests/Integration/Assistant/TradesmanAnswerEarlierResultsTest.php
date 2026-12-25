@@ -1,20 +1,27 @@
 <?php
 
+use App\Domain\Ai\Canonical\Codec;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\Text;
+use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\ConversationAnswer\ConversationAnswerCheck;
+use App\Domain\Assistant\Context\ContextAnnotations;
+use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\TradesmanAnswer\OwnMessages;
 use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanAnswerChannel;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
 use App\Domain\Assistant\ToolMemory\ToolMemoryBlock;
+use App\Domain\Assistant\ToolMemory\ToolMemoryErasure;
 use App\Domain\Assistant\ToolMemory\ToolRecord;
 use App\Domain\Assistant\Tools\AskTradesman\AskTradesmanTool;
 use App\Domain\Assistant\Tools\Calculate\CalculateTool;
@@ -27,6 +34,7 @@ use App\Domain\Assistant\Tools\Notebook\NotebookTool;
 use App\Domain\Assistant\Tools\PersonContact\PersonContactTool;
 use App\Domain\Assistant\Tools\ProposeInvoice\ProposeInvoiceTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\Conversation\Kinds\TextAssistant\TextAssistantKind;
@@ -36,6 +44,7 @@ use App\Domain\Drawer\Records\Invoices\InvoicesRecordKind;
 use App\Domain\Drawer\Records\Jobs\JobsRecordKind;
 use App\Domain\Drawer\Records\Memories\MemoriesRecordKind;
 use App\Domain\Drawer\Records\PriceList\PriceListRecordKind;
+use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Events\EventConsumers;
 use App\Domain\Proposals\Commands\DeferredCommands;
 use App\Domain\Proposals\ProposalStatus;
@@ -141,9 +150,14 @@ function earlierRecord(Company $company, string $workerId, string $tool, string 
 function earlierTurnNow(Appointments $scene): array
 {
     $turn = new AssistantTurn((string) Str::uuid7(), $scene->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
-    $block = CompanyContext::run($scene->company->id, fn (): ?string => app(ToolMemory::class)->for($turn, app(TurnModes::class)->of(AssistantMode::Tradesman)));
+    $block = CompanyContext::run($scene->company->id, fn (): ?ToolMemoryBlock => app(ToolMemory::class)->for($turn, app(TurnModes::class)->of(AssistantMode::Tradesman)));
 
-    return [$turn, new Prompt(system: "Rozhovor.\n\n".$block, messages: [Message::user('{}')], purpose: Prompt::PURPOSE_TURN)];
+    return [$turn, new Prompt(
+        system: "Rozhovor.\n\n".$block?->text,
+        messages: [Message::user('{}')],
+        purpose: Prompt::PURPOSE_TURN,
+        annotations: (new ContextAnnotations($block?->records ?? []))->encode(),
+    )];
 }
 
 /** Verze záznamu, který se od zápisu nezměnil: agregát bez události v logu. */
@@ -417,3 +431,66 @@ it('věta o vyfakturovaném z propose_invoice o tah dřív po dobropisu zakázky
         ->and($before[0]['result'])->toContain('je už vyfakturováno')
         ->and(app(CheckFacts::class)->earlierResults($turn, $prompt))->toBe([]);
 });
+
+it('bez bloku se nekontroluje, u starého uloženého tahu bez anotací se kontroluje bez dřívější opory', function () {
+    TradesmanTurns::scriptedChecks();
+    $model = TradesmanTurns::ask($this->scene, 'Ahoj', [Reply::withText('Ahoj.')]);
+    $turn = Turns::first($this->scene->company);
+    $channel = app(TradesmanAnswerChannel::class);
+    $draft = new Draft('Ahoj.', 'Ahoj.');
+
+    expect(earlierSubjects($model))->toBe([])
+        ->and($channel->checks($turn, $draft))->toBeFalse();
+
+    $last = app(TurnJournal::class)->steps($turn)->lastReply();
+    $legacy = new Prompt('Původní rozhovor.', [Message::user('{}')], Prompt::PURPOSE_TURN);
+    DB::connection(Connections::OWNER)->table('model_calls')->where('id', $last->model_call_id)->update(['request' => Codec::toCanonical($legacy)]);
+    $restored = app(TurnRestore::class)->prompt($turn);
+
+    expect($restored?->system)->toBe($legacy->system)
+        ->and($channel->checks($turn, $draft))->toBeTrue()
+        ->and(app(CheckFacts::class)->earlierResults($turn, $restored))->toBe([]);
+});
+
+it('samotná značka kontrolu spustí, částku ale nedoloží', function () {
+    $limit = app(TurnModes::class)->of(AssistantMode::Tradesman)->toolMemory()->resultChars;
+    earlierRecord($this->scene->company, $this->scene->workerId, CalculateTool::NAME, '555 Kč'.str_repeat('ř', $limit), ['about' => earlierVersion()]);
+    TimeTravel::to($this, '2026-11-09 10:04');
+    TradesmanTurns::scriptedChecks();
+    $model = TradesmanTurns::ask($this->scene, 'Kolik to bylo?', [Reply::withText('Zatím nevím.'), ReplyTurns::checkPasses()]);
+
+    expect(ToolMemories::system($model))->toContain(ToolMemoryBlock::MARKER)->not->toContain('555 Kč')
+        ->and(earlierSubjects($model))->toHaveCount(1)
+        ->and(earlierSubjects($model)[0])->not->toHaveKey(TradesmanAnswerChannel::EARLIER);
+});
+
+it('opora přežije změnu textového formátu a obnovu, nepřežije výmaz ani přepsání týmž výsledkem', function (bool $erase) {
+    earlierPriceListRead($this);
+    [$turn, $prompt] = earlierTurnNow($this->scene);
+    $reformatted = new Prompt('Jiný formát.', $prompt->messages, $prompt->purpose, annotations: ContextAnnotations::from($prompt)->encode());
+    $restored = Codec::promptFromCanonical(Codec::toCanonical($reformatted));
+    $facts = app(CheckFacts::class);
+    $before = $facts->earlierResults($turn, $prompt);
+    expect($before)->toHaveCount(1)->and($facts->earlierResults($turn, $restored))->toBe($before);
+
+    if ($erase) {
+        app(ToolMemoryErasure::class)->company($turn->companyId);
+    } else {
+        $company = $this->scene->company;
+        [$record] = ToolMemories::records($company);
+        $source = Turns::first($company);
+        $mode = app(TurnModes::class)->of($source->mode);
+        $call = new ToolCall('call_prices', $record->tool_name, json_encode($record->input, JSON_THROW_ON_ERROR));
+        $result = (new ToolOutcome($record->result))->touching(new RecordAddress(PriceListRecordKind::NAME, $this->item));
+        app(ToolMemory::class)->record($source, $mode, $record->reply_seq, $record->tool_index, $call, $result);
+
+        $records = ToolMemories::records($company);
+        expect($records)->toHaveCount(1)
+            ->and($records[0]->id)->not->toBe($record->id)
+            ->and($records[0]->result)->toBe($record->result);
+        [$next, $fresh] = earlierTurnNow($this->scene);
+        expect($facts->earlierResults($next, $fresh))->toHaveCount(1);
+    }
+
+    expect($facts->earlierResults($turn, $restored))->toBe([]);
+})->with(['zapomeň' => true, 'obnovené volání' => false]);

@@ -15,6 +15,7 @@ use App\Domain\Assistant\Modes\ModeContext;
 use App\Domain\Assistant\Modes\PreparesContext;
 use App\Domain\Assistant\Modes\TurnMode;
 use App\Domain\Assistant\Modes\TurnModes;
+use App\Domain\Assistant\Subjects\SubjectDescription;
 use App\Domain\Assistant\Subjects\TurnInputs;
 use App\Domain\Assistant\Subjects\TurnSubject;
 use App\Domain\Assistant\ToolMemory\ToolMemory;
@@ -84,8 +85,10 @@ final readonly class TurnContext
 
     private function prompt(TurnMode $mode, ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs): Prompt
     {
+        [$system, $annotations] = $this->subject($context, $turn, $subject, $inputs, $mode);
+
         return new Prompt(
-            system: $this->subject($context, $turn, $subject, $inputs, $this->toolMemory->for($turn, $mode)),
+            system: $system,
             messages: [$this->inputs($inputs)],
             purpose: Prompt::PURPOSE_TURN,
             tools: array_map(fn (TurnTool $tool) => $tool->definition(), $this->tools->forTurn($turn)),
@@ -99,6 +102,7 @@ final readonly class TurnContext
                 ...$this->standingMemory($turn),
             ],
             mode: $mode->name(),
+            annotations: $annotations->encode(),
         );
     }
 
@@ -201,15 +205,23 @@ final readonly class TurnContext
      * rozhodne, jestli se ozvat (#1146). Subjekt, který zmizel, sem nedojde: tah skončí
      * dřív bez vstupů (zdroj podnětů `CueSource`). Části režimu se sestaví v {@see build()} jako první,
      * před popisem subjektu: zmizí-li subjekt těsně mezi tím, nenajde ho (404) už složka, pokus tahu
-     * spadne a další skončí bez vstupů. Hned za popisem subjektu je paměť nástrojů `$toolMemory`, když nějaká je: stejně
+     * spadne a další skončí bez vstupů. Hned za popisem subjektu je paměť nástrojů, když nějaká je: stejně
      * pro všechny subjekty, za poslední hranicí cache, takže stabilní prefix se nemění.
+     *
+     * @return array{string, ContextAnnotations}
      */
-    private function subject(ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, ?string $toolMemory): string
+    private function subject(ModeContext $context, AssistantTurn $turn, TurnSubject $subject, TurnInputs $inputs, TurnMode $mode): array
     {
+        $block = $this->toolMemory->for($turn, $mode);
         $tone = array_filter([$this->tone->person($inputs->personId, $turn->startedAt)], 'is_string');
-        $memory = array_filter([$toolMemory], 'is_string');
+        $description = $subject->describe($turn, $inputs);
+        if (is_string($description)) {
+            $description = new SubjectDescription($description, includesSearchHistory: false);
+        }
+        $memory = array_filter([$block?->text], 'is_string');
+        $system = implode("\n\n", [...$tone, ...$context->beforeSubject, $description->text, ...$memory, ...$context->afterSubject]);
 
-        return implode("\n\n", [...$tone, ...$context->beforeSubject, $subject->describe($turn, $inputs), ...$memory, ...$context->afterSubject]);
+        return [$system, new ContextAnnotations($block?->records ?? [], $description->includesSearchHistory)];
     }
 
     /** Firma, obor, region a persona parťáka, jak je zná každé volání parťáka za firmu (tah i věta o změnách, #461, #571, #585). */

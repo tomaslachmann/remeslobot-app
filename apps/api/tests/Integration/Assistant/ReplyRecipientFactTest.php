@@ -91,7 +91,11 @@ it('odpověď kontaktní osobě v místnosti zákazníka: příjemce je ona a ne
     $contact = People::create($company, 'Eva Nováková', '+420777333222', roles: []);
     expect(Jobs::run($company, new AddJobContact(Jobs::create($company, $customer['person']), $contact))->ok())->toBeTrue();
     $card = Proposals::id(Proposals::send($company, Proposals::make('question', ['kind' => 'text', 'text' => 'Odvezeš suť?'], $customer['room'], turnId: Turns::finished($company, AssistantMode::Watcher, $customer['room']))));
+    Turns::drainEvents();
     expect(Proposals::answer($company, $this->scene->workerId, $card, ['text' => 'Ano, odvezu ji.'])->ok())->toBeTrue();
+    Turns::drainEvents();
+    // Začátek tahu dávají hodiny databáze: tah začne až po odpovědi.
+    Turns::startAt(Outbound::at('2026-11-09 11:00'));
     expect(Rooms::sms($company, '+420777333222', 'Odvezete suť?')->roomId)->toBe($customer['room']);
 
     $model = FakeModel::swap([ReplyTurns::call('Ano, suť odvezeme.', [['kind' => 'relayed_terms']]), ReplyTurns::checkPasses()]);

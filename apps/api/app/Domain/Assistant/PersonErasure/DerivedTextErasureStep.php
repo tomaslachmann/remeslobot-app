@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\PersonErasure;
 
+use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ForgettableInput;
 use App\Domain\Actions\InvocationInput;
@@ -86,7 +87,7 @@ final readonly class DerivedTextErasureStep implements ErasesLateWrites, Erasure
         self::clearInputs($context, self::COMPOSED);
     }
 
-    /** @param  list<class-string<ForgettableInput>>  $types */
+    /** @param  list<class-string<Action>>  $types */
     private static function clearInputs(ActionContext $context, array $types): void
     {
         foreach ($types as $type) {

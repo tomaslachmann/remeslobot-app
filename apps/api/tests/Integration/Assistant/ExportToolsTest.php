@@ -49,7 +49,7 @@ use Tests\Support\Exports\AccountantPacks;
  * | hotový export | kdy vznikl, kde a do kdy ho stáhne; po vypršení nebo na přání znovu se připraví nový |
  * | „balík za září“ | balík září; export všech dat a jiný měsíc na sebe nečekají |
  * | hotový balík, ve kterém něco chybí | výsledek řekne u kterého záznamu a co |
- * | neposlaný balík vypršel | připraví se nový |
+ * | neposlaný balík, do 14 dní a potom | do té doby je připravený, potom se připraví nový |
  * | balík z běžícího měsíce | výsledek to řekne; po konci měsíce se připraví nový |
  * | budoucí, prázdný a neplatný měsíc | nic nevznikne a výsledek řekne proč |
  * | obnovený tah, export mezitím doběhl | druhý nevznikne, výsledek řekne, že je hotový |
@@ -157,7 +157,10 @@ it('hotový balík řekne, co v něm chybí, a nový nezačne', function () {
 
 it('neposlaný balík, který vypršel, se připraví znovu', function () {
     AccountantPacks::ready($this->company);
-    TimeTravel::to($this, '2026-11-04 10:01');
+    TimeTravel::to($this, '2026-11-17 09:59');
+    expect(($this->pack)())->toBe([PACK_READY, false]);
+
+    TimeTravel::to($this, '2026-11-17 10:00');
 
     expect(($this->pack)())->toBe([sprintf(PrepareAccountantPackTool::STARTED, 'říjen 2026'), false])
         ->and(($this->exports)())->toHaveCount(2);
@@ -169,7 +172,7 @@ it('balík z běžícího měsíce to řekne a po konci měsíce se připraví n
 
     expect(($this->pack)(['month' => '2026-11'])[0])->toEndWith(PackClaim::BEFORE_MONTH_END);
 
-    // Do konce platnosti 24 hodin ještě zbývá.
+    // Do konce platnosti balíku ještě zbývá.
     TimeTravel::to($this, '2026-12-01 08:00');
 
     expect(($this->pack)(['month' => '2026-11']))->toBe([sprintf(PrepareAccountantPackTool::STARTED, 'listopad 2026'), false])

@@ -306,7 +306,7 @@ it('neposlaný balík z běžícího měsíce se po jeho konci nepošle: karta s
     AccountantPacks::ready($this->company, '2026-11-01');
     ($this->say)(['month' => '2026-11']);
 
-    // Do konce platnosti 24 hodin ještě zbývá.
+    // Do konce platnosti balíku ještě zbývá.
     [$this->day, $this->minute] = ['2026-12-01', 0];
     ($this->at)($this->minute);
     [$text] = ($this->say)(['month' => '2026-11']);

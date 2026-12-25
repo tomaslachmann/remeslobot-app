@@ -39,9 +39,6 @@ final class CompanyExport extends Model
 
     public const string FAILED = 'failed';
 
-    /** Jak dlouho jde hotový archiv stáhnout (#71: „odkaz ke stažení na 24 hodin“). */
-    public const int VALID_HOURS = 24;
-
     /** Export, který se připravuje déle, nemá kdo dokončit (ztracená úloha): platí za neúspěšný a neblokuje další. */
     public const int STUCK_AFTER_HOURS = 2;
 

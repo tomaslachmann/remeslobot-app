@@ -53,6 +53,7 @@ use Tests\Support\Proposals;
  * | první e-mail řemeslník vrátil, nebo ho poštovní server odmítl | nová karta pošle znovu |
  * | účetní bez e-mailu, bez role, s „nepište mi“ | karta nevznikne, důvod má kód |
  * | export všech dat, prošlý balík, balík cizí firmy | karta nevznikne |
+ * | souhlas těsně před koncem 14 dní od přípravy, po úklidu exportů | e-mail odejde a balík jde stáhnout |
  * | balík vyprší mezi kartou a souhlasem | nic neodejde, odkaz nevznikne |
  * | účetní přijde mezi kartou a souhlasem o kontakt (nepište mi) | nic neodejde, platnost balíku se nezmění |
  * | role účetní zmizí před odesláním | e-mail neodejde |
@@ -238,15 +239,26 @@ it('komu balík poslat nejde, tomu karta nevznikne a důvod má kód', function 
 
 it('jen hotový platný balík pro účetní: export všech dat ani prošlý balík kartu nemá', function () {
     $everything = packEmailRaise($this->company, AccountantPacks::ready($this->company, null, CompanyDataExport::NAME), $this->accountant);
-    Outbound::at('2026-11-04 10:01');
+    Outbound::at('2026-11-17 10:00');
     $expired = packEmailRaise($this->company, $this->export, $this->accountant);
 
     expect([$everything->data['code'] ?? null, $expired->data['code'] ?? null])->toBe(['pack_unavailable', 'pack_unavailable']);
 });
 
+it('připravený neposlaný balík přežije úklid a jde poslat ještě těsně před koncem 14 dní', function () {
+    $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
+    Outbound::at('2026-11-17 09:59');
+    $this->artisan('exports:clean')->assertSuccessful();
+    CreditNotes::approveCard($this->company, $card, null);
+    Outbound::dispatch('2026-11-17 09:59');
+
+    expect(app(FakeEmailSender::class)->sent())->toHaveCount(1);
+    $this->get(packEmailLink())->assertOk();
+});
+
 it('balík vyprší mezi kartou a souhlasem: nic neodejde a odkaz nevznikne', function () {
     $card = Proposals::id(packEmailRaise($this->company, $this->export, $this->accountant));
-    Outbound::at('2026-11-04 10:01');
+    Outbound::at('2026-11-17 10:00');
     CreditNotes::approveCard($this->company, $card, null);
 
     expect(InvoiceMessages::sent($this->company))->toBe([])

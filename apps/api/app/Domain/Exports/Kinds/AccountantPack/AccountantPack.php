@@ -9,10 +9,12 @@ use App\Domain\Exports\Kinds\ExportKind;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Exports\Messages\PackGaps;
+use App\Domain\Exports\Messages\PackLink;
 use App\Domain\Exports\Parts\Documents\DocumentsPart;
 use App\Domain\Files\Files;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Time\LocalDate;
+use Carbon\CarbonImmutable;
 use LogicException;
 
 /**
@@ -64,6 +66,12 @@ final readonly class AccountantPack implements ExportKind
     public function missingFile(): string
     {
         return self::MISSING_FILE;
+    }
+
+    /** Připravený balík čeká na poslání stejně dlouho, jako pak platí odkaz v e-mailu ({@see PackLink::VALID_DAYS}). */
+    public function validUntil(CarbonImmutable $ready): CarbonImmutable
+    {
+        return $ready->addDays(PackLink::VALID_DAYS);
     }
 
     public function readyText(CompanyExport $export): string

@@ -28,7 +28,10 @@ final readonly class PackLink implements MessageLink
     /** Zástupné místo v textu šablony a uložené zprávy. */
     public const string PLACEHOLDER = '[odkaz na balík]';
 
-    /** Jak dlouho od odeslání odkaz platí (rozhodnutí orchestrátora 23. 12. 2026, zakladatel může změnit). */
+    /**
+     * Kolik dní balík platí: připravený od dokončení (zakladatel 25. 12. 2026: „14 dní (Doporučeno)“, #2431), poslaný
+     * znovu od odeslání, a s ním odkaz (rozhodnutí orchestrátora 23. 12. 2026, zakladatel může změnit).
+     */
     public const int VALID_DAYS = 14;
 
     /** Delší řetězec token není; neotiskuje se ani nehledá. */

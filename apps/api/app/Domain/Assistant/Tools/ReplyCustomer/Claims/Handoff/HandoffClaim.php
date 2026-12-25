@@ -169,7 +169,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
     }
 
     /**
-     * Sleva a nabídka ze vstupu `ask_tradesman` jako pole obsahu otázky ({@see HandoffContent::REQUEST}): nabídku ověří
+     * Sleva a nabídka ze vstupu `ask_tradesman` jako pole obsahu otázky (volby s částkou otázka větou nenese): nabídku ověří
      * {@see QuoteClaim::shownTo()} pro zákazníka místnosti tahu a verzi dá modul tématu, stejně jako u tvrzení. Neřečené
      * nebo neověřené pole chybí. Ověření ze scénáře čte jen zákazníka, ceny ani texty se kvůli otázce neskládají.
      *
@@ -184,7 +184,7 @@ final readonly class HandoffClaim implements ClaimKind, Free, GuidesRetry, Hands
                 : null;
             $topic = $this->topic(['topic_kind' => null, ...$input], $quote === null ? [] : ['content' => ['quote_id' => $quote->id]]);
 
-            return array_filter(array_intersect_key($topic, HandoffContent::REQUEST), fn (mixed $value): bool => $value !== null);
+            return array_filter(array_intersect_key($topic, ['requested_discount_bp' => true, 'quote_id' => true, 'quote_revision_id' => true]), fn (mixed $value): bool => $value !== null);
         });
     }
 

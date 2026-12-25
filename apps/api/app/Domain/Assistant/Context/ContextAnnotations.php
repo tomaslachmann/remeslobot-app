@@ -54,6 +54,6 @@ final readonly class ContextAnnotations
     /** @return list<string>|null `null`, když údaj chybí nebo to není seznam textů */
     private static function strings(mixed $values): ?array
     {
-        return is_array($values) && array_all($values, is_string(...)) ? array_values($values) : null;
+        return is_array($values) && array_all($values, fn (mixed $value): bool => is_string($value)) ? array_values($values) : null;
     }
 }

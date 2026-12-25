@@ -124,7 +124,7 @@ final readonly class TradesmanAnswerChannel implements OutgoingChannel
     {
         $shown = array_values(array_unique([...$context->standingMemory, ...array_merge([], ...array_column($restored->steps()->recalled(), 'memories'))]));
 
-        return CompanyContext::run($restored->turn->companyId, fn (): bool => $this->recollections->anyAboutMoney($shown));
+        return $shown !== [] && CompanyContext::run($restored->turn->companyId, fn (): bool => $this->recollections->anyAboutMoney($shown));
     }
 
     /**

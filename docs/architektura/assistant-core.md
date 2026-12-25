@@ -35,8 +35,10 @@ Mapa pro každý PR do `Assistant/Internal`, `Assistant/Context`, `Assistant/Too
 | rada režimu, připomínka zápisu, useknutá odpověď | `ToolResult::$notes` s původem `core` | jádro |
 
 Text pro model (`content` a poznámky oddělené prázdným řádkem) skládá `ToolResult::text()`,
-berou ho odtud překladače providerů i podklady kontroly. Anotace providerovi neposílá. Je to tatáž dvojice jako `for_prompt_annotated` →
-`for_prompt` v Codexu: jeden výběr, dvě čtení.
+berou ho odtud překladače providerů. Podklady kontroly čtou části zvlášť: výsledek (`content`) a co se
+k němu vybavilo (`recalled`, s větou o původu); radu jádra nedostanou. Anotace se providerovi
+neposílají. Je to tatáž dvojice jako `for_prompt_annotated` → `for_prompt` v Codexu:
+jeden výběr, dvě čtení.
 
 > Anotace popisují původ a podobu obsahu předaného modelu. Doménový stav, rozhodnutí
 > a obchodní pravidla zůstávají mimo ně.
@@ -44,7 +46,7 @@ berou ho odtud překladače providerů i podklady kontroly. Anotace providerovi 
 Do anotace tedy patří „záznam X byl vložen celý“, ne „záznam X je platný“ ani „smí doložit
 částku“; to počítá kontrola z aktuálního stavu. Port `Ai` anotace jen nese (JSON objekt);
 v doméně je čte a zapisuje jediná typovaná třída `Assistant/Context/ContextAnnotations`
-(`toolMemory: list<PresentedRecord>`, `shown` je enum; `subjectParts: list<string>`). Jména částí
+(`toolMemory: list<PresentedRecord>`, `shown` je enum; `subjectParts: list<string>`, `standingMemory: list<string>`). Jména částí
 popisu jádro jen přenáší ze `SubjectDescription`; zná je subjekt a jeho čtenář (`history` jen hledání
 v šuplíku: `DrawerSearchThread::KEY` a `DrawerSearchFollowUp`). Chybějící údaj znamená „nevím“:
 kontrola se spustí a dřívější výsledek částku nedoloží.
@@ -81,6 +83,7 @@ Ostatní sklady pravdu o kontextu nedrží:
 |---|---|---|
 | výsledek nástroje v tomto tahu | stav ve chvíli čtení | nikdo dál; odpověď je snímek k té chvíli |
 | výsledek z dřívějšího tahu | záznam se od čtení do sestavení podkladů kontroly nezměnil (rozhodnutí 24. 12. 2026: „Ano, i z dřívějšího tahu“) | `SnapshotVersions` |
+| paměť Báry, stálá i vybavená | nic o čerstvosti; jako fakt dokládá jen to, co řekl člověk, vlastní postřeh jen jako domněnka (rozhodnutí 25. 12. 2026: „Ne jako fakt“) | věta o původu u vzpomínky a kontrola částek; při zápisu `SaidAmount` |
 | součet (`get_total`) | nepřehrává se, vždy nové čtení | `ToolOutcome::inputOnly()` |
 | akce s penězi nebo zprávou | stav ve chvíli provedení | kód akce a vykonavatel karty |
 

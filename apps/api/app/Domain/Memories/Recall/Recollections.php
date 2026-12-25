@@ -82,7 +82,7 @@ final readonly class Recollections
      */
     public function anyAboutMoney(array $ids): bool
     {
-        return $ids !== [] && Memory::query()->whereKey($ids)->where('about_money', true)->exists();
+        return Memory::query()->whereKey($ids)->where('about_money', true)->exists();
     }
 
     /**

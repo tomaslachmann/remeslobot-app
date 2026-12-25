@@ -88,9 +88,18 @@ export type ProposalModule<Type extends ProposalType> = (proposal: ProposalOf<Ty
 /** Volba, která odešle přesně `answer`: definice odpovědi je jedna a `send` ji bere z pole `answer`. */
 const answerChoice = (label: string, answer: ProposalAnswer): ProposalChoice => ({ label, answer, send: (target, key) => target.answer(answer, key) });
 
+/** Je `said` přesně odpověď `answer` (stejná pole se stejnými hodnotami)? Prázdná odpověď není žádná volba. */
+export function sameAnswer(answer: ProposalAnswer | undefined, said: Readonly<Record<string, unknown>>): boolean {
+  const sent = Object.entries(answer ?? {});
+
+  return sent.length > 0 && sent.length === Object.keys(said).length && sent.every(([key, value]) => said[key] === value);
+}
+
 /**
  * Volby z `answer_options`: odpověď se posílá přesně tak, jak přišla. `labelOf` vrátí `undefined`
- * u volby, kterou aplikace nezná (novější server), ta se neukáže. Co splní `isPrimary`, je schválení.
+ * u volby, kterou aplikace nezná (novější server), ta se neukáže. Co splní `isPrimary`, je schválení. Povolení
+ * (`allow`) se nabídne jen u odpovědi, která je bez něj přesně schválením: noční varianta „Ráno v …“ (`morning`) by
+ * pod stejným popiskem poslala něco jiného.
  */
 export function choicesFrom(
   options: readonly ProposalAnswer[],
@@ -111,8 +120,8 @@ export function choicesFrom(
   const choices: ProposalChoice[] = [];
   let area: string | undefined;
   for (const answer of options) {
-    const allow = answer['allow'];
-    if (!isPrimary(answer) || !allow || typeof allow !== 'object' || !('area' in allow) || !('for' in allow)) continue;
+    const { allow, ...base } = answer;
+    if (!sameAnswer(approval.answer, base) || !allow || typeof allow !== 'object' || !('area' in allow) || !('for' in allow)) continue;
     if (typeof allow.area !== 'string' || !Object.hasOwn(autonomyAreas, allow.area)) continue;
     const name = autonomyAreas[allow.area];
     if (!name || (area && area !== name)) continue;

@@ -11,8 +11,14 @@ type Menu = {
 
 export type Approval = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean; readonly busy?: boolean; readonly accessibilityHint?: string | undefined; readonly menu?: Menu };
 
-export function ApprovalButton({ menu, ...button }: Approval) {
-  const [expanded, setExpanded] = useState(false);
+type Props = Approval & {
+  /** Rozbalené bez ťuknutí; jen příběh ve Storybooku. */
+  readonly testOnly_expanded?: boolean;
+};
+
+/** Schválení pod kartou; s `menu` má vpravo šipku s volbami „příště se neptat“ (#489). Proč nejde, říká i šipka a volby. */
+export function ApprovalButton({ menu, testOnly_expanded = false, ...button }: Props) {
+  const [expanded, setExpanded] = useState(testOnly_expanded);
   if (!menu) return <Button {...button} />;
 
   const disabled = Boolean(button.disabled || button.busy);
@@ -22,13 +28,13 @@ export function ApprovalButton({ menu, ...button }: Approval) {
         <View style={styles.main}>
           <Button {...button} />
         </View>
-        <IconButton kind="approvalOptions" disabled={disabled} expanded={expanded} onPress={() => setExpanded(!expanded)} />
+        <IconButton kind="approvalOptions" disabled={disabled} expanded={expanded} accessibilityHint={button.accessibilityHint} onPress={() => setExpanded(!expanded)} />
       </View>
       {expanded ? (
         <View style={styles.group}>
           <Text style={styles.note}>{menu.explanation}</Text>
           {menu.choices.map((choice) => (
-            <Button key={choice.label} variant="secondary" disabled={disabled} {...choice} />
+            <Button key={choice.label} variant="secondary" disabled={disabled} accessibilityHint={button.accessibilityHint} {...choice} />
           ))}
         </View>
       ) : null}

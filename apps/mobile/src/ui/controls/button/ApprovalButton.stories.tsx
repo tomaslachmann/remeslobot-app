@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-native';
-import { allowanceLabels } from '@/text/autonomyAreas';
+import { proposalTexts } from '@/conversation/proposals/proposalTexts';
+import { allowanceLabels, autonomyAreas } from '@/text/autonomyAreas';
 import { ApprovalButton } from './ApprovalButton';
 
 const onPress = () => undefined;
 const menu = {
-  explanation: 'Volbou níž návrh potvrdíš a povolíš celou oblast „Termíny“ pro vybrané zákazníky. Když to budeš chtít zrušit, řekni to Báře.',
+  explanation: proposalTexts.allowance(autonomyAreas['appointments'] ?? ''),
   choices: Object.values(allowanceLabels).map((label) => ({ label, onPress })),
 };
 
@@ -18,6 +19,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Plain: Story = { name: 'Bez povolení' };
-export const Customer: Story = { name: 'Příště se neptat', args: { menu } };
-export const Everyone: Story = { name: 'Bez zákazníka', args: { menu: { ...menu, choices: [{ label: allowanceLabels.everyone, onPress }] } } };
-export const Sending: Story = { name: 'Odesílání', args: { menu, busy: true } };
+export const Closed: Story = { name: 'Zavřené', args: { menu } };
+export const Expanded: Story = { name: 'Rozbalené', args: { menu, testOnly_expanded: true } };
+export const Everyone: Story = { name: 'Rozbalené bez zákazníka', args: { menu: { ...menu, choices: [{ label: allowanceLabels.everyone, onPress }] }, testOnly_expanded: true } };
+export const Sending: Story = { name: 'Odesílání', args: { menu, busy: true, testOnly_expanded: true } };

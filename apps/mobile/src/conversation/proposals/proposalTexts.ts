@@ -65,7 +65,8 @@ export const proposalTexts = {
     detach: 'Pustit kartu z odpovědi',
   },
   notice: { acknowledge: 'Dobře.' },
-  allowance: (area: string, { forms }: Assistant) => `Volbou níž návrh potvrdíš a povolíš celou oblast „${area}“ pro vybrané zákazníky. Když to budeš chtít zrušit, řekni to ${forms.dative}.`,
+  /** Co volba „příště se neptat“ udělá; rozsah říkají tlačítka pod větou (#489, ke schválení zakladatelem). */
+  allowance: (area: string) => `Tím návrh schválíš a oblast „${area}“ pak budu vyřizovat bez ptaní a dám ti vědět. Když to budeš chtít zrušit, řekni mi to.`,
   approval: {
     title: 'Ke schválení',
     approve: 'Schválit',

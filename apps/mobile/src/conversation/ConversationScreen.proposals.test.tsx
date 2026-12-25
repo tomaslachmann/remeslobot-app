@@ -1,7 +1,8 @@
-import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act } from 'react';
 import type { TestInstance } from 'test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { offlineMessage } from '@/connectivity/offlineTexts';
 import { entry, open, page, PROPOSALS_PATH, requests, settle } from '@/testSupport/conversationScreen';
 import { nativeSystem, resetNativeSystem } from '@/testSupport/nativeMock';
 import { buttonNamed, byType, rerenderNative, tap, textsOf, unmountAll, visibleToReaderOf } from '@/testSupport/renderNative';
@@ -490,7 +491,7 @@ it.each([
   const { screen, server } = await conversation(() => [withScopes]);
   expect(buttonNamed(screen, label)).toBeUndefined();
   await press(screen, 'Příště se neptat');
-  expect(textsOf(screen).join(' ')).toContain('celou oblast „Zprávy vlastními slovy“');
+  expect(textsOf(screen).join(' ')).toContain('oblast „Zprávy vlastními slovy“ pak budu vyřizovat bez ptaní');
   expect(requests(server, 'POST', ANSWER(approval.id))).toHaveLength(0);
   await press(screen, label);
   expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer }]);
@@ -510,4 +511,25 @@ it('termín nabídne jen rozsah z výpisu a při potvrzování zamkne i rozbalen
   expect(requests(server, 'POST', ANSWER(appointment.id)).map((r) => r.body)).toEqual([{ answer: option }]);
   await act(async () => finish(answered(appointment.id)));
   await settle();
+});
+
+it('noční karta s „Ráno v …“ ukáže každý rozsah jednou a povolení pošle bez odkladu na ráno', async () => {
+  const night = [{ decision: 'approve' }, { decision: 'approve', morning: true }, { decision: 'decline' }, customer, { ...customer, morning: true }, everyone, { ...everyone, morning: true }];
+  const { screen, server } = await conversation(() => [{ ...approval, answer_options: night }]);
+  await press(screen, 'Příště se neptat');
+  for (const label of ['U tohoto zákazníka se příště neptat', 'Příště se neptat u nikoho']) {
+    expect(byType(screen, 'Pressable').filter((node) => node.props.accessibilityLabel === label)).toHaveLength(1);
+  }
+  await press(screen, 'Příště se neptat u nikoho');
+  expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer: everyone }]);
+});
+
+it('bez signálu šipka i rozbalené volby řeknou čtečce, proč nejdou', async () => {
+  const { screen } = await conversation(() => [withScopes]);
+  await press(screen, 'Příště se neptat');
+  await act(async () => onlineManager.setOnline(false));
+  for (const label of ['Schválit', 'Příště se neptat', 'Příště se neptat u nikoho']) {
+    expect(buttonNamed(screen, label)?.props).toMatchObject({ disabled: true, accessibilityHint: offlineMessage });
+  }
+  await act(async () => onlineManager.setOnline(true));
 });

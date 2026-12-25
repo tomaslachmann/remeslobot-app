@@ -2,7 +2,6 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
@@ -78,7 +77,7 @@ it('poznámka od zákazníka je otázka řemeslníkovi se slovy zákazníka k su
         ->and($note['subject'])->toBe(RoomSubject::NAME.":{$room}")
         ->and($note['turn_id'])->toBe(Turns::all($a)[0]->id)
         ->and($note['tool_call_id'])->toBe('call_note')
-        ->and($model->prompts()[1]->messages[2])->toEqual(Message::toolResults(new ToolResult('call_note', NoteFromCustomerTool::NOTED)))
+        ->and(ReplyTurns::toolResults($model))->toEqual([new ToolResult('call_note', NoteFromCustomerTool::NOTED)])
         ->and(NoteFromCustomerTool::NOTED)->toBe('Poznámka čeká na řemeslníka. Zapamatuješ si ji, jen když ji potvrdí; zákazníkovi neslibuj, že si ji pamatuješ.');
 });
 
@@ -102,7 +101,7 @@ it('poznámka bez textu nebo delší než 500 znaků se nepoloží a model dosta
     $a = Companies::create('Hájek instalatérství');
 
     [, $model] = noteTurn($a, $input);
-    $result = $model->prompts()[1]->messages[2]->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_note');
 
     expect(customerNotes($a))->toBe([])
         ->and($result->isError)->toBeTrue()
@@ -135,7 +134,7 @@ it('poznámku bez příznaku peněz, nebo s příznakem jiného typu, brána nep
     $a = Companies::create('Hájek instalatérství');
 
     [, $model] = noteTurn($a, ['text' => 'Doplatek pošlu až v pondělí.', ...$input]);
-    $result = $model->prompts()[1]->messages[2]->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_note');
 
     expect(customerNotes($a))->toBe([])
         ->and($result->isError)->toBeTrue()

@@ -39,6 +39,7 @@ use Illuminate\Support\Str;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\RecordTools;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -119,9 +120,7 @@ function saidFilled(string $text = SAID_TEXT): string
  */
 function saidChecks(FakeModel $model): array
 {
-    $checks = array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === InitiatedMessageCheck::NAME);
-
-    return array_values(array_map(fn (Prompt $prompt) => json_decode(explode("\n", $prompt->messages[0]->content[0]->text, 2)[1], true, flags: JSON_THROW_ON_ERROR), $checks));
+    return array_map(ReplyTurns::checkInput(...), ReplyTurns::checkCalls($model, InitiatedMessageCheck::NAME));
 }
 
 /**
@@ -141,9 +140,7 @@ function saidWords(FakeModel $model): array
  */
 function saidResults(FakeModel $model): array
 {
-    $turn = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose !== InitiatedMessageCheck::NAME));
-
-    return array_map(fn (Prompt $prompt) => ReplyTurns::withoutCardId(explode("\n\nV tomto tahu", array_last($prompt->messages)->content[0]->content)[0]), array_slice($turn, 1));
+    return array_column(RecordTools::results($model), 'text');
 }
 
 /** @return list<array<string, mixed>> */

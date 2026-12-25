@@ -15,6 +15,7 @@ use App\Domain\Proposals\Commands\CancelForTradesman\CancelForTradesmanCommand;
 use App\Domain\Proposals\Commands\CancelWithoutMessage\CancelWithoutMessageCommand;
 use App\Domain\Proposals\Commands\Chain\ChainCommand;
 use App\Domain\Proposals\Commands\ConfirmAppointment\ConfirmAppointmentCommand;
+use App\Domain\Proposals\Commands\ConfirmAppointment\Returned\ReturnedAppointment;
 use App\Domain\Proposals\Commands\CorrectAccountNameForms\CorrectAccountNameFormsCommand;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\EndedTimeNotice\EndedTimeNoticeReply;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
@@ -173,7 +174,7 @@ final class ProposalsServiceProvider extends ServiceProvider
 
         $this->app->tag([WrittenReply::class, TemplateReply::class, OwnTextReply::class, EndedTimeNoticeReply::class], self::REPLY_CONTENTS);
 
-        $this->app->tag([ReturnedQuote::class], RoomsServiceProvider::RETURNED_MATTERS);
+        $this->app->tag([ReturnedQuote::class, ReturnedAppointment::class], RoomsServiceProvider::RETURNED_MATTERS);
         $this->app->tag([CustomerNoteTrace::class], MemoriesServiceProvider::TRACES);
         $this->app->tag([ProposalsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
         $this->app->tag([QuoteReference::class, DocumentReference::class], CardReferences::TAG);

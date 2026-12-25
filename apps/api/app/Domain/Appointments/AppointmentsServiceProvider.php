@@ -8,6 +8,7 @@ use App\Domain\Appointments\Confirmations\AppointmentConfirmedTemplate;
 use App\Domain\Appointments\Consumers\CustomerConfirmations;
 use App\Domain\Appointments\Consumers\LostCollisions;
 use App\Domain\Appointments\Consumers\OrphanedReschedules;
+use App\Domain\Appointments\Consumers\ReturnedReschedules;
 use App\Domain\Appointments\Consumers\StaleQuestions;
 use App\Domain\Appointments\Consumers\UnconfirmedAppointments;
 use App\Domain\Appointments\Consumers\UndeliveredConfirmations;
@@ -57,7 +58,7 @@ use Illuminate\Support\ServiceProvider;
 
 /**
  * Modul termínů (#27): druhy termínu, aktéři a časovače jako moduly v registrech, pevné
- * hranice parťáka, typy událostí, konzumenti (otázky řemeslníkovi, potvrzení termínu zákazníkovi,
+ * hranice parťáka, typy událostí, konzumenti (otázky řemeslníkovi, potvrzení termínu zákazníkovi i po padlém přesunu,
  * uvolnění přesunu se zrušeným původním a prohraných podržení), přeověření zpráv k termínům a zdroj termínů pro kalendář.
  * Připomínku zákazníkovi i oznámení řemeslníkovi o změnách posílá myšlení (#231). Nový druh, aktér nebo časovač = nový modul a registrace tady.
  */
@@ -92,6 +93,7 @@ final class AppointmentsServiceProvider extends ServiceProvider
         $this->app->tag([
             UnconfirmedAppointments::class, StaleQuestions::class,
             OrphanedReschedules::class, LostCollisions::class, CustomerConfirmations::class, UndeliveredConfirmations::class,
+            ReturnedReschedules::class,
         ], EventsServiceProvider::CONSUMERS);
         // Změnu termínu oznámí myšlení; jen podnět, ke kterému myšlení nedojde, oznámí kód (review #1344 S1).
         $this->app->tag([SkippedChangeNotice::class], EventsServiceProvider::SKIPPED_CUE_COVERS);

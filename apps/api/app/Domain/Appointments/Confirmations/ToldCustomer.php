@@ -2,9 +2,12 @@
 
 namespace App\Domain\Appointments\Confirmations;
 
+use App\Domain\Appointments\Events\AppointmentAgreed;
 use App\Domain\Appointments\Templates\AppointmentMessageKey;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Appointment\AppointmentClaim;
+use App\Domain\Events\EventLog;
 use App\Domain\Rooms\RoomMessage;
+use App\Domain\Rooms\RoomRedirect;
 use App\Support\Json\JsonObjects;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -38,6 +41,21 @@ final class ToldCustomer
 
         return (clone $messages)->where('idempotency_key', 'ilike', '%'.$id.'%')->pluck('idempotency_key')
             ->contains(fn (mixed $key): bool => is_string($key) && in_array($id, self::appointmentsOf($key), true));
+    }
+
+    /**
+     * Řekla už zákazníkovi domluvený termín `$appointmentId` jiná zpráva v místnosti `$roomId` (i spojené), která mu
+     * zůstala ({@see RoomMessage::kept()}, review #2418 S2)? Počítá se až od poslední domluvy: dřívější „podržím a ověřím“
+     * nese týž termín, ale že platí, zákazník z něj neví. Čte ve firmě z kontextu volajícího.
+     */
+    public static function sinceAgreed(EventLog $events, string $roomId, string $appointmentId): bool
+    {
+        $agreed = $events->latest(AppointmentAgreed::class, $appointmentId);
+
+        return $agreed !== null && self::in(
+            RoomMessage::kept()->whereIn('room_id', RoomRedirect::merged($roomId))->where('created_at', '>=', $agreed->occurredAt->toIso8601ZuluString('microsecond')),
+            $appointmentId,
+        );
     }
 
     /**

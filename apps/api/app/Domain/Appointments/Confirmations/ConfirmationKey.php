@@ -18,12 +18,13 @@ final class ConfirmationKey
     }
 
     /**
-     * Klíč pojistky (#793): potvrzení znovu po Bářině zprávě `$messageId`, která zákazníkovi termín neřekla.
-     * Jedno na zprávu, takže ho nezdvojí ani opakované zpracování.
+     * Klíč potvrzení znovu kvůli `$causeId`: Bářině zprávě, která zákazníkovi termín neřekla (pojistka #793), nebo
+     * uvolnění přesunu, po kterém původní termín platí dál (#2449). Jedno na příčinu, takže ho nezdvojí ani opakované
+     * zpracování.
      */
-    public static function after(string $appointmentId, string $messageId): string
+    public static function after(string $appointmentId, string $causeId): string
     {
-        return self::of($appointmentId).':'.$messageId;
+        return self::of($appointmentId).':'.$causeId;
     }
 
     /** Termín, ke kterému klíč patří (i klíč pojistky); `null`, když je klíč odjinud. */

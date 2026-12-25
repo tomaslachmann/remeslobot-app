@@ -120,12 +120,12 @@ procesu); čtení neběží ve snímku starším než hranice.
 ## Na co se váže věta řemeslníka, když čeká karta
 
 Kterou kartu věta myslí, posuzuje model (`answer_card`); kód hlídá hranici (`CardInReach`).
-Jedna definice:
+Pro karty předložené posledním tahem platí dodatek ADR 0049 z 25. 12. 2026 (#2375).
 
 > Věta smí vyřídit kartu, na kterou ukazuje poslední odpověď Báry. Když odpověď nesla otázku
-> položenou nástrojem (`question_cards`), ukazuje jen na karty té otázky; otázka o ničem z čekajících
-> věcí neukazuje na žádnou. Když otázku nástrojem nenesla, ukazuje na karty, které její tah
-> předložil (`PresentedCards`). Viditelnost karty sama souhlas nedokládá.
+> položenou nástrojem, `PresentedCards` vrátí přímo `question_cards`. Prázdný seznam vyloučí
+> i kartu právě založenou v témže tahu. Jen když pole chybí, rozhodují ostatní údaje z tahu.
+> Viditelnost karty sama souhlas nedokládá.
 
 Otázku s odpovědí ano/ne klade Bára nástrojem; text otázky kód nečte (ADR 0041). Nový způsob, jak
 tah kartu „předloží“, se přidává do `PresentedCards`, ne výjimkou v nástroji.

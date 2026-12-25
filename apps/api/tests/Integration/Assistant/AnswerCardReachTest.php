@@ -77,27 +77,7 @@ function reachAnswer(string $card, string $said, string $id = 'call_answer', arr
 function reachTurn(mixed $test, string $text, Reply ...$calls): array
 {
     SentenceAnswers::later($test);
-    $counts = ['answer_card' => 0, 'judge' => 0, 'presented' => 0];
-    $active = true;
-    DB::listen(static function () use (&$counts, &$active): void {
-        if (! $active) {
-            return;
-        }
-        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
-            $key = match ([$frame['class'] ?? null, $frame['function']]) {
-                [AnswerCardTool::class, 'run'] => 'answer_card',
-                [\App\Domain\Assistant\Outgoing\OutgoingText::class, 'judge'] => 'judge',
-                [\App\Domain\Assistant\Tools\AnswerCard\Reach\PresentedCards::class, 'by'] => 'presented',
-                default => null,
-            };
-            if ($key !== null) {
-                $counts[$key]++;
-            }
-        }
-    });
     $model = TradesmanTurns::ask($test->scene, $text, [...$calls, Reply::withText('Hotovo.')]);
-    $active = false;
-    fwrite(STDERR, "\nSQL ".$text.' '.json_encode($counts, JSON_THROW_ON_ERROR)."\n");
     Turns::drainEvents();
     reachRaw(ReplyTurns::results($model));
 
@@ -338,6 +318,52 @@ it('Bára se na starší kartu zeptá otázkou s jejím id: jeho odpověď se za
         // Otázka předložila jen kartu, na kterou se ptala.
         ->and(reachTurn($this, 'Ano.', reachAnswer($other, 'Ano', 'call_other')))->toBe([[CardInReach::notAsked($named), true]]);
 })->with(['otázka s id karty' => [true], 'otázka jen slovy' => [false]]);
+
+it('bez otázky nástrojem může model zapsat „Ano.“ na kartu z téhož tahu', function (string $reply) {
+    TradesmanTurns::ask($this->scene, 'Připrav zprávu pro paní Tichou.', [Reply::withText($reply)]);
+    Turns::drainEvents();
+    $card = reachCard($this, collect(Turns::all($this->company))->last()->id);
+
+    $answered = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano'));
+
+    expect($answered[0][1])->toBeFalse()
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Answered);
+})->with(['souhlas' => ['Mám to tak poslat?'], 'otevřená otázka' => ['Do kdy to mám blokovat?']]);
+
+it('„Ano.“ na jinou otázku tlačítky neschválí kartu ze stejného tahu, další souhlas po doptání na kartu projde', function () {
+    $question = Reply::withToolCall(AskForDecisionTool::NAME, [
+        'topic_kind' => 'other', 'question' => 'Mám jí poslat i fakturu?', 'options' => ['Ano', 'Ne'],
+    ], id: 'call_invoice');
+    expect(reachTurn($this, 'Připrav zprávu pro paní Tichou.', $question)[0][1])->toBeFalse();
+    $card = reachCard($this, collect(Turns::all($this->company))->last()->id);
+
+    $retry = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano'), reachAsk($card));
+
+    expect($retry[0])->toBe([CardInReach::notAsked(true), true])
+        ->and($retry[1][1])->toBeFalse()
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Pending)
+        ->and(TestCommand::$executed)->toBe([]);
+
+    $answered = reachTurn($this, 'Ano.', reachAnswer($card, 'Ano', 'call_again'));
+
+    expect($answered[0][1])->toBeFalse()
+        ->and(Proposals::load($this->company, $card)->status)->toBe(ProposalStatus::Answered);
+});
+
+it('otázka na starší kartu A předloží jen A, i když týž tah založil B', function (bool $onA) {
+    $a = reachCard($this);
+    expect(reachTurn($this, 'Co ta paní Tichá?', reachAsk($a))[0][1])->toBeFalse();
+    $b = reachCard($this, collect(Turns::all($this->company))->last()->id);
+
+    $answer = reachTurn($this, 'Ano.', reachAnswer($onA ? $a : $b, 'Ano'));
+
+    expect($answer[0][1])->toBe(! $onA)
+        ->and(Proposals::load($this->company, $a)->status)->toBe($onA ? ProposalStatus::Answered : ProposalStatus::Pending)
+        ->and(Proposals::load($this->company, $b)->status)->toBe(ProposalStatus::Pending);
+    if (! $onA) {
+        expect($answer[0][0])->toBe(CardInReach::notAsked(false));
+    }
+})->with(['souhlas s A' => [true], 'pokus zapsat souhlas na B' => [false]]);
 
 it('otázka s id, které čekající kartě nepatří, se nepoloží', function () {
     $decided = reachCard($this);

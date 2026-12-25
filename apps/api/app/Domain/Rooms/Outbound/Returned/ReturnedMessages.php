@@ -5,6 +5,8 @@ namespace App\Domain\Rooms\Outbound\Returned;
 use App\Domain\Actions\Actor;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\Actions\RequeueMessage;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigin;
+use App\Domain\Rooms\Outbound\Origins\MessageOrigins;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Rechecks\Rechecks;
 use App\Domain\Rooms\Outbound\Responses\RoomResponses;
@@ -22,7 +24,7 @@ use App\Domain\Rooms\RoomMessage;
  */
 final readonly class ReturnedMessages
 {
-    public function __construct(private ReturnedMatters $matters, private Rechecks $rechecks, private RoomResponses $responses) {}
+    public function __construct(private ReturnedMatters $matters, private Rechecks $rechecks, private RoomResponses $responses, private MessageOrigins $origins) {}
 
     /** Změna věci `$matterId` druhu `$matter` se vrátila; parametry viz {@see ReturnedMatter::settle()}. */
     public function settle(string $matter, string $matterId, Actor $actor, string $key, ?string $followsId = null): void
@@ -55,10 +57,15 @@ final readonly class ReturnedMessages
                 && ! $this->answered($message));
     }
 
-    /** Dostal zákazník na dotaz, na který zpráva odpovídala, mezitím odpověď jinak? Zpráva bez dotazu odpověď nenahrazuje. */
+    /**
+     * Dostal zákazník na dotaz, na který zpráva odpovídala, mezitím odpověď jinak? Zpráva, kterou Bára zahajuje sama
+     * (potvrzení termínu), na dotaz neodpovídá ({@see MessageOrigin::answersCustomer()}), i když `reply_to_id` nese:
+     * je v něm poslední zpráva zákazníka, podle které se vybral kanál.
+     */
     private function answered(RoomMessage $message): bool
     {
-        return $message->reply_to_id !== null && $message->created_at !== null
+        return $message->reply_to_id !== null && $message->created_at !== null && $message->initiated_by !== null
+            && $this->origins->of($message->initiated_by)->answersCustomer()
             && $this->responses->answeredBeside($message->room_id, $message->reply_to_id, $message->created_at);
     }
 }

@@ -229,7 +229,7 @@ it('úprava zahozená až ráno: Bára se zeptá, jestli poslat odpověď s pův
 })->with(['zákazník odpověď nemá' => [false], 'řemeslník mu mezitím odpověděl sám' => [true]]);
 
 // Zakladatel 25. 12. 2026: „Ano, jedno pravidlo v jádru zpráv (Doporučeno)“; u termínu „Potvrdit čtvrtek rovnou (Doporučeno)“.
-it('co se zprávou po vrácené změně, rozhoduje modul věci: dostane ji, až zase platí, a jádro samo kartu nezakládá', function () {
+it('co se zprávou po vrácené změně, rozhoduje modul věci: dostane ji, až zase platí, a jádro samo kartu nezakládá', function (InitiatedBy $origin, bool $tradesmanWrote, bool $settles) {
     $module = new class implements ReturnedMatter
     {
         /** @var list<array{string, string}> */
@@ -258,6 +258,9 @@ it('co se zprávou po vrácené změně, rozhoduje modul věci: dostane ji, až 
     app()->instance($module::class, $module);
     app()->tag([$module::class], RoomsServiceProvider::RETURNED_MATTERS);
     $queued = queuedPriceApproved($this);
+    // I zahajovaná zpráva (potvrzení termínu) nese v `reply_to_id` poslední zprávu zákazníka.
+    expect($queued->reply_to_id)->toBe($this->asked);
+    CompanyActions::run($this->company, new RunStatement('update room_messages set initiated_by = ? where id = ?', [$origin->value, $queued->id]));
     $returned = fn (string $key): string => CompanyContext::run($this->company->id, function () use ($queued, $key): string {
         $messages = app(ReturnedMessages::class);
         $messages->settle('settles_itself', $queued->id, Actor::assistant($this->company->id), $key);
@@ -267,11 +270,18 @@ it('co se zprávou po vrácené změně, rozhoduje modul věci: dostane ji, až 
     QuoteFollowUps::unsentRevision($this->company, $this->quote);
     $waiting = $returned('čeká ve frontě');
     queuedPriceMorning($this->company, $queued);
+    if ($tradesmanWrote) {
+        expect(app(TradesmanMessages::class)->write(Outbound::tradesman($this->company), $this->room, 'Šlo by to v pátek?', null, 'test:own')->ok())->toBeTrue();
+    }
     $before = count(Outbound::proposals($this->company));
     $changed = $returned('změna pořád platí');
     expect(Quotes::run($this->company, new DiscardQuoteEdit($this->quote, 3))->ok())->toBeTrue();
 
-    expect([$waiting, $changed, $returned('změna se vrátila')])->toBe(['', '', ' Odejde sama.'])
-        ->and($module->settled)->toBe([[$queued->id, 'změna se vrátila']])
+    expect([$waiting, $changed, $returned('změna se vrátila')])->toBe(['', '', $settles ? ' Odejde sama.' : ''])
+        ->and($module->settled)->toBe($settles ? [[$queued->id, 'změna se vrátila']] : [])
         ->and(Outbound::proposals($this->company))->toHaveCount($before);
-});
+})->with([
+    'odpověď na dotaz' => [InitiatedBy::Reply, false, true],
+    'odpověď na dotaz, na který mezitím odpověděl řemeslník' => [InitiatedBy::Reply, true, false],
+    'zahajovaná zpráva, po které psal řemeslník' => [InitiatedBy::Assistant, true, true],
+]);

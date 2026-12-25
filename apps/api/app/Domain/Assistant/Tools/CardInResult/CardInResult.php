@@ -25,6 +25,12 @@ final readonly class CardInResult
      */
     public const string ON_CARD = 'Řemeslníka se ptáš: „%s“';
 
+    /**
+     * Znění zprávy zákazníkovi ze šablony: skládá ho systém a model ho jinak nevidí (`remind_invoice`, #53), takže by na „a na
+     * kolik to je?“ neuměl odpovědět. Text, který napsal model sám, výsledek neopakuje. TODO(#746): text pro model bez evalu.
+     */
+    public const string TEMPLATE_MESSAGE = 'Zákazníkovi by přišlo: „%s“';
+
     /** Výsledek s textem karty, kterou založilo toto volání (i obnovený tah); chyba a výsledek bez karty beze změny. */
     public static function raised(ToolOutcome $outcome, string $companyId): ToolOutcome
     {
@@ -51,6 +57,12 @@ final readonly class CardInResult
     {
         $text = data_get($card?->payload, 'text');
 
-        return $outcome->isError || ! is_string($text) || $text === '' ? $outcome : $outcome->saying($outcome->text.' '.sprintf(self::ON_CARD, $text))->inputOnly();
+        if ($outcome->isError || ! is_string($text) || $text === '') {
+            return $outcome;
+        }
+        $reply = data_get($card?->payload, 'command.input.reply');
+        $message = is_array($reply) && isset($reply['template']) && is_string($reply['text'] ?? null) ? ' '.sprintf(self::TEMPLATE_MESSAGE, $reply['text']) : '';
+
+        return $outcome->saying($outcome->text.' '.sprintf(self::ON_CARD, $text).$message)->inputOnly();
     }
 }

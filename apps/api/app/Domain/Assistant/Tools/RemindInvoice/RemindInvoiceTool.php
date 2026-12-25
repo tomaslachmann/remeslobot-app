@@ -19,6 +19,7 @@ use App\Domain\Assistant\Outcome\ReplyDestination;
 use App\Domain\Assistant\Outcome\ToolHandover;
 use App\Domain\Assistant\Outcome\ToolNotice;
 use App\Domain\Assistant\Outcome\ToolTemplate;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
 use App\Domain\Assistant\Tools\CallRiskTypes;
 use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CardInResult\ShowsCardInResult;
@@ -51,13 +52,22 @@ use App\Support\Tenancy\CompanyContext;
  * Jestli připomínka odejde, nebo počká na jeho ano, rozhoduje brána podle oblasti samostatnosti šablony jako u
  * {@see SendCustomerTemplateTool} ({@see self::callRiskTypes()}). TODO(#1521): vlastní oblast připomínek faktur; dnes jsou
  * šablony v oblasti zpráv, kterou dohoda šablonám nepovoluje, takže připomínka čeká na jeho ano vždy.
- * Než ji dohoda povolí, musí připomínka odeslaná bez karty dostat i pozdrav a nesmí se počítat jako odpověď zákazníkovi;
- * obojí dnes fronta pozná jen u schválené karty (`RoomMessage::approvedTemplate()`).
+ * Než ji dohoda povolí („jednej sama“), musí být hotové:
+ * 1. „odejde hned“ jen na jeho pokyn: dnes k původu `tradesman` stačí, že v tahu cokoli napsal ({@see TradesmanSaid::spoke()}),
+ *    takže by i připomínka z Bářiny úvahy odešla v noci jako jeho pokyn. Buď pokyn potvrdí kontrola jako u `write_customer`,
+ *    nebo zpráva mimo okno zpráv vždy počká na jeho ano;
+ * 2. pozdrav, a že se zpráva nepočítá jako odpověď zákazníkovi: obojí dnes fronta pozná jen u schválené karty
+ *    (`RoomMessage::approvedTemplate()`). Jedna vlastnost zprávy „šablona, kterou zahájila Bára“ pro přeověření, pozdrav i
+ *    počítání odpovědí; faktura vystavená podle dohody má taky šablonu a `held_as_assistant` a pozdrav dostat nemá;
+ * 3. znění ve výsledku {@see self::sent()}: text skládá systém a model ho nevidí, výsledek ho přitom vyzývá říct, co napsal.
  *
- * S povolenou oblastí se zpráva chová jako vlastní text na jeho pokyn ({@see TradesmanWriting}): odejde hned s původem
- * `tradesman`, i mimo okno zpráv. Ke schválení jde, když ji chce napřed vidět (`show_first`), a z tahu bez jeho slov mimo
+ * S povolenou oblastí zpráva odejde hned s původem `tradesman`, i mimo okno zpráv. Ke schválení jde, když ji chce napřed vidět (`show_first`), a z tahu bez jeho slov mimo
  * okno nebo nad denním stropem. Oznámení nevzniká, Bára mu to řekne v odpovědi. Přeověření před odesláním (zaplaceno,
  * čekající otázka na platbu) je podle klíče zprávy, tedy totéž. Kartu téže faktury, která už čeká, nezdvojí.
+ *
+ * Čeká-li otázka, jestli zákazník zaplatil, a řemeslník na ni právě tímhle pokynem odpověděl („Nezaplatil, připomeň mu to“),
+ * je to odpověď na ni (zakladatel 25. 12. 2026: „Vzít jako odpověď a připravit připomínku (Doporučeno)“): nástroj vrátí, která
+ * otázka čeká, a Bára odpověď zapíše přes {@see AnswerCardTool}. Jestli odpověděl, posoudí model, kód jeho slova nečte.
  */
 final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCardInResult
 {
@@ -78,6 +88,15 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
 
     /** TODO(#746): text pro model bez evalu. */
     public const string ERASED = 'zákazník má vymazané osobní údaje, takže mu není kam psát. Řekni to řemeslníkovi; na kontakt ani jméno se neptej.';
+
+    /** Za důvodem, že čeká otázka na platbu: co s ní (`%1$s` její ID, `%2$s` co po odpovědi). TODO(#746): text pro model bez evalu. */
+    public const string ANSWER_QUESTION = 'Jestli na ni řemeslník teď odpověděl, třeba „nezaplatil, připomeň mu to“, neptej se ho znovu: zapiš to jako jeho odpověď přes '.AnswerCardTool::NAME.' s proposal_id %1$s, jednou z jejích answer_choices, když mezi nimi jeho odpověď je. %2$s Když na ni neodpověděl, zeptej se ho, jestli zákazník zaplatil.';
+
+    /** Otázka se ptá na tuhle fakturu: připomínku po odpovědi zařídí její příkaz. TODO(#746): text pro model bez evalu. */
+    public const string AFTER_ANSWER = 'Připomínku pak připraví systém sám, '.self::NAME.' už kvůli ní nevolej.';
+
+    /** Otázka tuhle fakturu nenese (u otázky není žádná, nebo jiná). TODO(#746): text pro model bez evalu. */
+    public const string AFTER_OTHER_ANSWER = 'U otázky není tahle faktura, takže ji odpověď sama nepřipomene: když ji zákazník má dostat připomenutou, zavolej potom '.self::NAME.' znovu.';
 
     private const string FAILED = 'Připomínku platby se nepodařilo připravit, nic neodešlo';
 
@@ -185,7 +204,7 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
             try {
                 $draft = $this->reminder->draft($company, $room, $document->id);
             } catch (Rejection $rejection) {
-                return ToolOutcome::error($rejection->getMessage());
+                return self::rejected($rejection);
             }
             $waiting = $this->reminder->waiting($company, $document->id);
             if ($waiting !== null) {
@@ -224,6 +243,21 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
     private static function waits(Result $raised, ToolRun $run): ToolOutcome
     {
         return CardInResult::raised(ProposeDecision::raised($raised, self::FAILED), $run->turn->companyId);
+    }
+
+    /**
+     * Proč připomínka nevznikla; u čekající otázky na platbu i která to je a co s ní. Otázka zůstává na řadě ({@see ToolOutcome::about()}):
+     * když se Bára jen doptá, je jeho další věta odpověď na ni. Rada platí jen o slovech tohoto tahu, do paměti nástrojů se neuloží.
+     */
+    private static function rejected(Rejection $rejection): ToolOutcome
+    {
+        $question = $rejection->data[RequestedInvoiceReminder::QUESTION] ?? null;
+        if (! is_string($question)) {
+            return ToolOutcome::error($rejection->getMessage());
+        }
+        $then = ($rejection->data[RequestedInvoiceReminder::ON_INVOICE] ?? false) === true ? self::AFTER_ANSWER : self::AFTER_OTHER_ANSWER;
+
+        return ToolOutcome::error($rejection->getMessage().' '.sprintf(self::ANSWER_QUESTION, $question, $then))->about($question)->inAnswer();
     }
 
     private static function refused(string $reason): ToolOutcome

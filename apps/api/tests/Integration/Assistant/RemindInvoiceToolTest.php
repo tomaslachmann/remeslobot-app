@@ -9,6 +9,8 @@ use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\RunAssistantTurn;
+use App\Domain\Assistant\Tools\AnswerCard\AnswerCardTool;
+use App\Domain\Assistant\Tools\CardInResult\CardInResult;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\RemindInvoice\RemindInvoiceTool;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\InvoiceNextReminder\InvoiceNextReminderOffer;
@@ -22,6 +24,8 @@ use App\Domain\Documents\Messages\Reminder\ReminderMessageKey;
 use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\SettlementOutcome;
+use App\Domain\Proposals\Types\Question\Contents\Handoff\Payment\PaymentChoices;
 use App\Domain\Rooms\AuthorKind;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -33,6 +37,7 @@ use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardOutcomeWaits;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -68,7 +73,9 @@ use Tests\Support\Rules;
  * | odeslaná čeká ve frontě a faktura se zaplatí | neodejde (`invoice_not_open`) |
  * | první připomínka už odešla | druhá jde šablonou další připomínky |
  * | první připomínka ještě čeká na odeslání | nic nového (`ONE_WAITS`) |
- * | zaplacená faktura, zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“, čekající otázka na platbu (na kartu i s povolením) | nic nevznikne, Bára ví proč |
+ * | zaplacená faktura, zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“ (na kartu i s povolením) | nic nevznikne, Bára ví proč |
+ * | čeká otázka „zaplatil?“ (na kartu i s povolením) | nic nevznikne; výsledek řekne, která otázka čeká, jestli je k téhle faktuře a že jeho slova můžou být odpověď |
+ * | čeká otázka a on napsal „Nezaplatil, připomeň mu to“ (hned, nebo až po doptání) | zapíše se jako odpověď, vznikne jedna připomínka na jeho ano a po „Ano.“ odejde jednou |
  * | zákazník bez kontaktu / neznámý doklad | nic nevznikne, Bára ví proč |
  * | obnovený tah (karta i odeslání) | nic se nezdvojí |
  */
@@ -157,7 +164,7 @@ it('dohoda o zprávách šablonu nepouští: připomínka čeká na jeho ano s t
         ->and($cards[0]->payload['command']['input']['reply'])->toMatchArray(['template' => InvoiceReminderTemplate::NAME, 'text' => REMIND_FIRST])
         ->and($cards[0]->payload['text'])->toStartWith('Komu: Jan Novák, ')->toEndWith('Můžu to poslat?')
         ->and($error)->toBeFalse()
-        ->and($text)->toStartWith(ProposeDecision::PENDING)->toContain('Jan Novák')
+        ->and($text)->toStartWith(ProposeDecision::PENDING)->toContain('Jan Novák')->toContain(sprintf(CardInResult::TEMPLATE_MESSAGE, REMIND_FIRST))
         ->and(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
 })->with(['bez dohody' => null, 'zeptej se' => 'ask', 'sama a dá vědět' => 'do_and_tell']);
 
@@ -292,8 +299,61 @@ it('připomínka, která odejít nesmí, nevznikne ani na kartu a Bára ví pro�
     'zákaz kontaktu' => [fn (object $test) => CompanyActions::run($test->company, new SetContactRefusal((string) Outbound::roomPerson($test->company, $test->room), true)), 'Zákazník nechce, aby mu parťák sám psal: odpoví mu, jen když napíše nebo zavolá sám.'],
     'mluvím jen já' => [fn (object $test) => Outbound::silent($test->company, (string) Outbound::roomPerson($test->company, $test->room)), 'Zákazník je v režimu „mluvím jen já“: dostane jen šablonu předání.'],
     'nikdy nezahajuj' => [fn (object $test) => Rules::agree($test->company, 'never_initiate', 'person', Outbound::roomPerson($test->company, $test->room), Rules::COMPOSED, ['forbids' => true]), 'Tomuhle zákazníkovi parťák sám nepíše, řemeslník to s ním má domluvené: Sama nezahajuj zprávy.'],
-    'čeká otázka na platbu' => [fn (object $test) => InvoiceReminders::question($test->company, $test->room, $test->invoice), InvoiceReminderOffer::PAYMENT_QUESTION_WAITS],
 ])->with(['na kartu' => false, 's povolením' => true]);
+
+it('čeká otázka na platbu: připomínka nevznikne a Bára ví, která otázka to je a co s ní', function (bool $onInvoice, bool $granted) {
+    GrantedAreas::install(granted: $granted);
+    $first = InvoiceReminders::question($this->company, $this->room);
+    $question = $onInvoice ? InvoiceReminders::question($this->company, $this->room, $this->invoice) : $first;
+
+    [$text, $error] = remindAsked($this);
+
+    expect($error)->toBeTrue()
+        ->and($text)->toBe(sprintf(RequestedInvoiceReminder::REFUSED, InvoiceReminderOffer::PAYMENT_QUESTION_WAITS).' '
+            .sprintf(RemindInvoiceTool::ANSWER_QUESTION, $question, $onInvoice ? RemindInvoiceTool::AFTER_ANSWER : RemindInvoiceTool::AFTER_OTHER_ANSWER))
+        ->and(Outbound::proposals($this->company))->toHaveCount($onInvoice ? 2 : 1)
+        ->and(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
+})->with(['otázka na tuhle fakturu, i když starší čeká bez faktury' => true, 'otázka bez faktury' => false])->with(['na kartu' => false, 's povolením' => true]);
+
+it('„Nezaplatil, připomeň mu to“ při čekající otázce: je to odpověď na ni, připomínka čeká na jeho ano jednou a po „Ano.“ odejde jednou', function (bool $onInvoice, bool $askedFirst) {
+    CardOutcomeWaits::install();
+    TradesmanTurns::install();
+    GrantedAreas::install();
+    InvoiceReminders::consume();
+    $question = InvoiceReminders::question($this->company, $this->room, $onInvoice ? $this->invoice : null);
+    if ($askedFirst) {
+        // Neodpověděl na ni: Bára se jen doptá a jeho další věta patří k té otázce.
+        Outbound::at('2026-11-24 09:05');
+        TradesmanTurns::ask($this->scene, 'Připomeň Novákovi tu fakturu.', [remindReplies($this)[0], Reply::withText('Zaplatil už?')]);
+    }
+    Outbound::at('2026-11-24 09:10');
+
+    $model = TradesmanTurns::ask($this->scene, 'Nezaplatil, připomeň mu to.', [
+        ...($askedFirst ? [] : [remindReplies($this)[0]]),
+        Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $question, 'said' => 'Nezaplatil, připomeň mu to', 'answer' => ['option' => PaymentChoices::REMIND]], id: 'call_answer'),
+        ...($onInvoice ? [] : [remindReplies($this, id: 'call_again')[0]]),
+        Reply::withText('Můžu mu to poslat?'),
+    ]);
+    InvoiceReminders::consume();
+    $cards = remindCards($this);
+
+    // Rada platila jen o slovech svého tahu: do paměti nástrojů se neuložila.
+    expect($model->prompts()[0]->system)->not->toContain(RemindInvoiceTool::AFTER_ANSWER)->not->toContain(RemindInvoiceTool::AFTER_OTHER_ANSWER)
+        ->and(array_column(ReplyTurns::results($model), 1))->toBe([...($askedFirst ? [] : [true]), false, ...($onInvoice ? [] : [false])])
+        ->and(Proposals::load($this->company, $question)->outcome)->toBe(SettlementOutcome::Answered)
+        ->and($cards)->toHaveCount(1)
+        ->and($cards[0]->status)->toBe(ProposalStatus::Pending)
+        ->and($cards[0]->payload['command']['input']['reply']['text'])->toBe(REMIND_FIRST)
+        ->and(InvoiceReminders::messages($this->company, $this->room))->toBe([]);
+
+    Outbound::at('2026-11-24 09:15');
+    TradesmanTurns::ask($this->scene, 'Ano.', [Reply::withToolCall(AnswerCardTool::NAME, ['proposal_id' => $cards[0]->id, 'said' => 'Ano.', 'answer' => ['decision' => 'approve']], id: 'call_yes'), Reply::withText('Poslala jsem mu to.')]);
+    InvoiceReminders::consume();
+    Outbound::dispatch('2026-11-24 09:20');
+
+    expect(array_map(fn ($message) => $message->status, InvoiceReminders::messages($this->company, $this->room)))->toBe([OutboundStatus::Sent])
+        ->and(remindCards($this))->toHaveCount(1);
+})->with(['otázka na tuhle fakturu' => true, 'otázka bez faktury' => false])->with(['odpověděl rovnou' => false, 'až po doptání' => true]);
 
 it('zákazník bez kontaktu nebo neznámý doklad: nic nevznikne a Bára ví proč', function (bool $known) {
     GrantedAreas::install();

@@ -11,6 +11,7 @@ use App\Domain\Documents\Document;
 use App\Domain\Documents\Payment\IssuedPayment;
 use App\Domain\Events\CueSubject;
 use App\Domain\Proposals\Commands\SettleInvoiceReminder\InvoiceReminderDrafts;
+use App\Domain\Proposals\CustomerPaymentQuestions;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerStop;
@@ -23,7 +24,7 @@ use App\Support\Tenancy\CompanyContext;
 
 /**
  * Připomínka platby, o kterou si řekl řemeslník odpovědí „Nezaplatil, připomeň“ (#1522) nebo v rozhovoru
- * (`remind_invoice`, #53): zprávu složí kód stejnou nabídkou a šablonou jako tah Hlídače ({@see TemplateDraft::ready()}),
+ * (`remind_invoice`, #53): zprávu složí kód stejnou nabídkou a šablonou jako tah Hlídače ({@see TemplateDraft::compose()}),
  * modelu tu nezbývá co rozhodnout. První, nebo další připomínka, pozná se podle toho, jestli k faktuře už nějaká je.
  *
  * Zprávu, kterou by po schválení zastavilo nastavení zákazníka (zákaz kontaktu, „nikdy nezahajuj“, „mluvím jen já“),
@@ -39,9 +40,18 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
     /** Proč karta nevznikla, za ní důvod. Čte ho Bára v rozhovoru řemeslníka. TODO(#746): text pro model bez evalu. */
     public const string REFUSED = 'Připomínka platby se nepřipravila. %s';
 
+    /** Kód odmítnutí, když připomínku drží čekající otázka na platbu; její ID a jestli se ptá na tuhle fakturu nesou data. */
+    public const string QUESTION_WAITS = 'payment_question_waits';
+
+    /** Data odmítnutí {@see self::QUESTION_WAITS}: ID čekající otázky. */
+    public const string QUESTION = 'question_id';
+
+    /** Data odmítnutí {@see self::QUESTION_WAITS}: ptá se otázka právě na připomínanou fakturu? */
+    public const string ON_INVOICE = 'on_invoice';
+
     public const string NO_CUSTOMER = 'Zákazník, kterému by šla, tu už není.';
 
-    public function __construct(private TemplateDraft $drafts, private InvoiceReminderOffer $first, private InvoiceNextReminderOffer $next, private MessageOrigins $origins, private MessageTemplates $templates) {}
+    public function __construct(private TemplateDraft $drafts, private InvoiceReminderOffer $first, private InvoiceNextReminderOffer $next, private MessageOrigins $origins, private MessageTemplates $templates, private CustomerPaymentQuestions $questions) {}
 
     /**
      * Oblasti samostatnosti, pod kterými připomínka na pokyn jde: první i další šablony. Kterou z nich faktura potřebuje,
@@ -84,16 +94,38 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
                 throw self::refused($stop->text);
             }
             $ids = ['invoice' => $documentId];
-            $draft = $this->drafts->ready($companyId, $offer, $ids, $focus);
+            $draft = $this->drafts->compose($companyId, $offer, $ids, $focus);
+            if (is_string($draft)) {
+                // Důvod nabídky mluví o záznamu jeho ID; řemeslník zná fakturu podle čísla.
+                throw self::refused(str_replace($documentId, ($document === null ? null : IssuedPayment::numberOf($document)) ?? '', $draft));
+            }
+            // Obě připomínky drží jen čekající otázka na platbu ({@see InvoiceReminderOffer::held()}).
+            $held = $this->drafts->held($offer, $focus);
+            if ($held !== null) {
+                throw new Rejection(self::QUESTION_WAITS, sprintf(self::REFUSED, $held), $this->waitingQuestion($focus['room_id'], $documentId));
+            }
 
-            // Důvod nabídky mluví o záznamu jeho ID; řemeslník zná fakturu podle čísla.
-            return is_string($draft) ? throw self::refused(str_replace($documentId, ($document === null ? null : IssuedPayment::numberOf($document)) ?? '', $draft)) : ['question' => $this->drafts->question($companyId), 'text' => $draft['text'], 'template' => $offer->name(), 'ids' => $ids, 'claims' => $draft['claims']];
+            return ['question' => $this->drafts->question($companyId), 'text' => $draft['text'], 'template' => $offer->name(), 'ids' => $ids, 'claims' => $draft['claims']];
         });
     }
 
     public function waiting(string $companyId, string $documentId): ?Proposal
     {
         return CompanyContext::run($companyId, fn (): ?Proposal => $this->drafts->currentCard($companyId, [$this->first->name(), $this->next->name()], 'invoice', strtolower($documentId)));
+    }
+
+    /**
+     * Otázka na platbu, která v místnosti `$roomId` čeká: napřed ta, která se ptá na fakturu `$documentId`, jinak nejstarší.
+     * Prázdné, když ji řemeslník mezitím vyřídil. Čte ve firmě volajícího.
+     *
+     * @return array<string, mixed>
+     */
+    private function waitingQuestion(string $roomId, string $documentId): array
+    {
+        $waiting = $this->questions->waitingIn($roomId)->orderBy('created_at')->orderBy('id')->pluck('id')->all();
+        $onInvoice = $this->questions->waitingOn($documentId)->whereIn('id', $waiting)->value('id');
+
+        return $waiting === [] ? [] : [self::QUESTION => $onInvoice ?? $waiting[0], self::ON_INVOICE => $onInvoice !== null];
     }
 
     private static function refused(string $reason): Rejection

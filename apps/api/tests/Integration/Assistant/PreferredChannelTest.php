@@ -80,7 +80,7 @@ function preferContactTurn(Company $company, string $room, array $input, string 
     $model = FakeModel::swap([Reply::withToolCall(SaveCustomerContactTool::NAME, $input, id: $id), Reply::withText('Dobře.'), ReplyTurns::forcedFails()]);
     Turns::run($company, $room);
 
-    return explode("\n\nV tomto tahu", array_last($model->prompts()[1]->messages)->content[0]->content)[0];
+    return explode("\n\nV tomto tahu", ReplyTurns::toolResult($model, $id)->content)[0];
 }
 
 /** @return list<string> texty zpráv řemeslníkovi */
@@ -183,7 +183,7 @@ it('řemeslník: record_person prefer_channel zapíše přání rovnou a řekne,
     $call = Reply::withToolCall(RecordPersonTool::NAME, ['operation' => PreferChannelOperation::NAME, 'person_id' => $scene->customerId, 'preferred_channel' => 'email'], id: 'call_prefer');
 
     $model = TradesmanTurns::ask($scene, 'Ten zákazník chce faktury e-mailem.', [$call, Reply::withText('Zapsáno.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_prefer');
 
     expect($result->isError)->toBeFalse()
         ->and($result->content)->toStartWith('Zapsáno: ')->toContain('dostávat e-mailem.', PreferChannelOperation::LATER)

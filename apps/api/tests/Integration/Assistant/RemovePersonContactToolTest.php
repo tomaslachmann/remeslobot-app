@@ -11,6 +11,7 @@ use App\Domain\Steps\AssistantStep;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -45,7 +46,7 @@ function removeContactCalls(Appointments $scene, array $inputs, string $said): a
     $model = TradesmanTurns::ask($scene, $said, [...$replies, Reply::withText('Hotovo.')]);
 
     return array_map(function (int $i) use ($model): array {
-        $result = array_last($model->prompts()[$i + 1]->messages)->content[0];
+        $result = ReplyTurns::toolResult($model, "call_contact_{$i}");
 
         return ['text' => $result->content, 'error' => $result->isError];
     }, array_keys($inputs));
@@ -170,7 +171,7 @@ it('tah, který spadl po odebrání, obnovený druhým tahem téže věty: stejn
 
     $model = FakeModel::swap([$call(), Reply::withText('Hotovo.')]);
     TradesmanTurns::run($scene);
-    $result = array_last(array_last($model->prompts())->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_contact_0');
 
     expect($result->isError)->toBeFalse()
         ->and($result->content)->toBe(sprintf(RemoveContactOperation::REMOVED, "Jan Novák (person_id {$jan})").RemoveContactOperation::NONE_LEFT)

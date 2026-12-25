@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\HoldTurns;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\CleanDatabase;
@@ -49,7 +50,7 @@ beforeEach(fn () => TradesmanTurns::install());
 function contactCall(Appointments $scene, array $input): array
 {
     $model = TradesmanTurns::ask($scene, 'Jaký má telefon?', [Reply::withToolCall(PersonContactTool::NAME, $input, id: 'call_contact'), Reply::withText('Tady je.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_contact');
     $cut = strpos($result->content, "\n\nV tomto tahu");
 
     return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];

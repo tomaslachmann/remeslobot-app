@@ -14,6 +14,7 @@ use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\ToolClasses;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -39,7 +40,7 @@ beforeEach(fn () => TradesmanTurns::install());
 function openRoomCall(Appointments $scene, array $input): array
 {
     $model = TradesmanTurns::ask($scene, 'Otevři mi místnost s Lucií.', [Reply::withToolCall(OpenPersonRoomTool::NAME, $input, id: 'call_open'), Reply::withText('Hotovo.')]);
-    $result = array_last($model->prompts()[1]->messages)->content[0];
+    $result = ReplyTurns::toolResult($model, 'call_open');
     $cut = strpos($result->content, "\n\nV tomto tahu");
 
     return ['text' => $cut === false ? $result->content : substr($result->content, 0, $cut), 'error' => $result->isError];

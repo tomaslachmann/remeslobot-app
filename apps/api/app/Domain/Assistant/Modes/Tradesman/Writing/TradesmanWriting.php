@@ -15,6 +15,7 @@ use App\Domain\Assistant\Tools\Recipient\CustomerRecipient;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\WriteCustomer\OwnTextAgreement;
+use App\Domain\Assistant\Tools\WriteCustomer\Paper\PaperAttachment;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Proposals\Commands\CustomerReply\Contents\OwnText\OwnTextReply;
 use App\Domain\Rooms\InitiatedBy;
@@ -124,6 +125,7 @@ final readonly class TradesmanWriting implements CustomerWriting
         return [
             ...CustomerRecipient::fields(),
             self::SHOW_FIRST => ['type' => 'boolean', 'description' => self::SHOW_FIRST_DESCRIPTION],
+            PaperAttachment::FIELD => ['type' => 'string', 'description' => PaperAttachment::DESCRIPTION],
         ];
     }
 

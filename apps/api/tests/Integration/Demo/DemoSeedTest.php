@@ -234,5 +234,5 @@ it('doplní výchozí dohodu, kterou firma nemá, a dohodu, kterou firma v oblas
     app()->instance('env', 'testing');
 
     $after = array_map(fn (array $rule) => [$rule['level'], $rule['origin']], demoSeedAutonomy($this->company));
-    expect($after)->toEqual(['appointments' => ['ask', 'sentence'], 'invoice_facts' => ['do_and_tell', 'default'], 'messages' => ['do_and_tell', 'default']]);
+    expect($after)->toEqual(['appointments' => ['ask', 'sentence'], 'invoice_facts' => ['do_and_tell', 'default'], 'messages' => ['do_and_tell', 'default'], 'papers' => ['ask', 'default']]);
 });

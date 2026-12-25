@@ -1,7 +1,6 @@
 <?php
 
 use App\Domain\Actions\Actions;
-use App\Domain\Ai\Message;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
@@ -470,9 +469,8 @@ function linkedSupport(mixed $test): array
 
     return CompanyContext::run($test->company->id, function () use ($turn): array {
         $block = app(ToolMemory::class)->for($turn, app(TurnModes::class)->of(AssistantMode::Tradesman));
-        $prompt = new Prompt(system: "Rozhovor.\n\n".$block, messages: [Message::user('{}')], purpose: Prompt::PURPOSE_TURN);
 
-        return array_map(fn (ToolRecord $record): string => $record->tool_name, app(ToolMemory::class)->unchangedIn($turn, $prompt));
+        return array_map(fn (ToolRecord $record): string => $record->tool_name, app(ToolMemory::class)->unchangedIn($turn, ToolMemories::promptWith($block)));
     });
 }
 

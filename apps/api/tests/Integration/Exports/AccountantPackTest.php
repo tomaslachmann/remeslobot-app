@@ -442,7 +442,7 @@ it('fotka, kterou nejde přečíst, balík nezastaví: řekne to tabulka, co-chy
         ->and(array_column(packRows($entries['naklady.csv']), 8))->toBe(['chybí fotka', ''])
         ->and($entries['co-chybi.txt'])->toContain('uctenky/001.png: Fotka se ještě kontroluje, nebo ji nejde přečíst.')
         ->and(($this->notice)())->toBe('Balík pro účetní za říjen 2026 je připravený. Když mi řekneš, pošlu ho účetní.'
-            .' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané. Něco se do něj nedostalo, seznam je přiložený v balíku.');
+            .' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané. Něco se do něj nedostalo, zeptej se mě co.');
 });
 
 it('balík, export všech dat a balík jiného měsíce na sebe nečekají, týž balík podruhé nevznikne', function () {

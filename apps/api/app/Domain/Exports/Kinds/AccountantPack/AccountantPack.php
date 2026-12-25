@@ -73,7 +73,7 @@ final readonly class AccountantPack implements ExportKind
 
         return 'Balík pro účetní za '.PackClaim::spoken($month).' je připravený. Když mi řekneš, pošlu ho účetní.'
             .($early ? ' Měsíc ještě neskončil, je v něm jen to, co je zatím zapsané.' : '')
-            .($export->missing > 0 ? ' Něco se do něj nedostalo, seznam je přiložený v balíku.' : '');
+            .($export->missing > 0 ? ' Něco se do něj nedostalo, zeptej se mě co.' : '');
     }
 
     public function failedText(CompanyExport $export): string

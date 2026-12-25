@@ -284,6 +284,7 @@ it('připomenutí po odpovědi řemeslníka na kartu Hlídače odejde bez oznám
     $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
     $turn = Turns::finished($this->company, AssistantMode::Watcher, $this->job, subjectType: 'job');
     $asked = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Mám Novákovi připomenout nabídku?', 'options' => ['ano', 'ne']], $this->job, subjectType: 'job', turnId: $turn)));
+    Turns::drainEvents();
     expect(Proposals::answer($this->company, Proposals::tradesman($this->company), $asked, ['option' => 'ano'])->ok())->toBeTrue();
     Turns::drainEvents();
 

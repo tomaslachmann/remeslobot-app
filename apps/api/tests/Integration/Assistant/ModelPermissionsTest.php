@@ -24,7 +24,9 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | tah řemeslníka a složka myšlení | tatáž povolení a zákazy; „zeptej se“ ani jako úroveň, ani jako věta dohody; zákaz jen jednou, větou se neopakuje |
+ * | dohoda o odpovědích zákazníkům (vynucuje ji brána a fronta) | jako věta v žádném režimu |
  * | zákaz o penězích s výjimkou pro nabídky | mezi zákazy jen peníze |
+ * | zákaz o penězích bez výjimky, nabídky a termíny „sama“ | peníze i nabídky jen mezi zákazy, mezi povoleními jen termíny |
  * | dohoda jiného druhu ve složce myšlení | dál jako věta |
  * | tah zákazníka | „zeptej se“ v žádné podobě; přehled nedostane (#586) |
  */
@@ -46,6 +48,7 @@ function modelPermissionsAgreed(Company $company): void
     $agree('never_initiate', ['forbids' => true, 'topic' => 'money']);
     $agree('never_initiate', ['forbids' => false, 'topic' => 'quote_follow_ups']);
     $agree('autonomy', ['level' => 'ask', 'area' => 'accountant_pack']);
+    $agree('customer_replies', ['show_first' => false]);
     Rules::id(Rules::agree($company, 'free', 'company', null, 'Nabídky urguj po pěti dnech.'));
     test()->travelBack();
 }
@@ -56,13 +59,14 @@ function modelPermissionsText(Prompt $prompt): string
     return implode("\n", array_map(fn (PrefixSegment $segment) => $segment->text, $prompt->stablePrefix)).$prompt->system;
 }
 
-/** Ani úroveň, ani věta dohody „zeptej se“. */
+/** Ani úroveň, ani věta dohody „zeptej se“, ani „mi napřed ukaž“ z dohody o odpovědích. */
 function modelPermissionsWithoutAsk(string $text): void
 {
     expect($text)->not->toContain('"level":"ask"')
         ->not->toContain('"allows"')
         ->not->toContain('se nejdřív zeptej')
-        ->not->toContain('`ask`');
+        ->not->toContain('`ask`')
+        ->not->toContain('jen co potřebuje můj souhlas');
 }
 
 it('tah řemeslníka a složka myšlení nesou tatáž povolení a zákazy, „zeptej se“ ne', function () {
@@ -84,6 +88,22 @@ it('tah řemeslníka a složka myšlení nesou tatáž povolení a zákazy, „z
     modelPermissionsWithoutAsk($text);
     // Ani povolení, ani zákaz se větou s pokynem neopakuje, ostatní dohody ano.
     expect($text)->not->toContain('jednej sama')->not->toContain('ahajovat zprávy')->not->toContain('nezahajuj')->toContain('„Nabídky urguj po pěti dnech.“ Řiď se tím');
+});
+
+it('oblast pod zákazem je v tahu řemeslníka i ve složce myšlení jen mezi zákazy, ne i mezi povoleními', function () {
+    $scene = Appointments::scene();
+    foreach (['appointments' => 'do_and_tell', 'quote_follow_ups' => 'alone'] as $area => $level) {
+        Rules::id(Rules::agree($scene->company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => $level, 'area' => $area]));
+    }
+    Rules::id(Rules::agree($scene->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
+
+    $prompt = TradesmanTurns::ask($scene, 'Co smíš dělat sama?', [Reply::withText('Podívám se.')])->prompts()[0];
+    $tradesman = json_decode((string) strtok(strstr($prompt->system, '{"known_so_far":') ?: '', "\n"), true, flags: JSON_THROW_ON_ERROR);
+
+    foreach ([$tradesman, Dossiers::of($scene->company, CueSubject::COMPANY, $scene->company->id)] as $facts) {
+        expect($facts['autonomy'])->toBe([['area' => 'appointments', 'level' => 'do_and_tell']])
+            ->and($facts['never_initiate'])->toBe(['money', 'quote_follow_ups']);
+    }
 });
 
 it('tah zákazníka „zeptej se“ nečte v žádné podobě', function () {

@@ -20,7 +20,7 @@ use Tests\Support\Rules;
  * Čtení člověka a zakázky nese, co je s Bárou u zákazníka domluvené (#1618, živá zkouška 20. 12. 2026): `autonomy` je
  * přehled samostatnosti spočítaný pro toho zákazníka, táž funkce jako brána a tah řemeslníka
  * (`AutonomyRules::forModel()`); `only_for` u oblasti říká, že úroveň je domluvená jen pro něj (u člověka jen jméno).
- * Další dohody jen pro něj (ne celé firmy) jiných druhů než povolení a zákazy jsou v `agreements`.
+ * Další dohody jen pro něj (ne celé firmy) jiných druhů než samostatnost jsou v `agreements`.
  *
  * | Situace | Výsledek |
  * |---|---|
@@ -29,9 +29,9 @@ use Tests\Support\Rules;
  * | člověk bez vlastní dohody | `autonomy` firemní, bez `only_for` |
  * | zakázka | podle zákazníka zakázky |
  * | brána | rozhodne o každém úkonu s oblastí stejnou úroveň, jakou čtení ukazuje |
- * | dohoda jiného druhu jen pro něj nebo zakázku | v `agreements`; dohoda firmy, o samostatnosti ani zákaz tam není; ukončená zmizí |
+ * | dohoda jiného druhu jen pro něj nebo zakázku | v `agreements`; dohoda firmy ani o samostatnosti tam není; ukončená zmizí |
  * | dohoda role a skupiny o samostatnosti přebitá dohodou člověka | v `agreements` není, úroveň je jen v `autonomy` |
- * | zákazník „mluvím jen já“ s vlastní dohodou o samostatnosti | `autonomy` prázdné, zákaz o penězích jen v `never_initiate` a drží i připomínání nabídek, v `agreements` nic z toho |
+ * | zákazník „mluvím jen já“ s vlastní dohodou o samostatnosti | `autonomy` prázdné, v `agreements` nic o samostatnosti |
  * | velikost | nejhorší stav (povolení ve všech oblastech jen pro člověka s dlouhým jménem) do 745 znaků JSON |
  */
 
@@ -109,14 +109,13 @@ it('dohody role a skupiny o samostatnosti přebité dohodou člověka nejsou v `
 it('zákazník „mluvím jen já“: `autonomy` prázdné a jeho dohody „jednej sama“ v `agreements` nejsou', function () {
     $scene = Appointments::scene();
     Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'alone', 'area' => 'messages']);
-    Rules::id(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true, 'topic' => 'money']));
+    $mine = Rules::id(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]));
     CompanyActions::run($scene->company, new RunStatement("update persons set reply_mode = 'silent' where id = ?", [$scene->customerId]));
 
     $read = customerRead($scene, "people/{$scene->customerId}");
 
     expect($read['autonomy'])->toBe([])
-        ->and($read['never_initiate'])->toBe(['money', 'quote_follow_ups'])
-        ->and($read)->not->toHaveKey('agreements');
+        ->and(array_column($read['agreements'], 'address'))->toBe(["agreements/{$mine}"]);
 });
 
 it('zakázka nese přehled podle svého zákazníka, ne jiného', function () {
@@ -149,12 +148,11 @@ it('brána rozhodne o každém úkonu s oblastí stejnou úroveň, jakou ukazuje
         ->and(array_filter($checked, fn (array $row): bool => $row[2] !== $row[3]))->toBe([]);
 });
 
-it('dohoda jiného druhu jen pro člověka nebo zakázku je v `agreements`; firmy, samostatnosti a zákazy ne; ukončená zmizí', function () {
+it('dohoda jiného druhu jen pro člověka nebo zakázku je v `agreements`; firmy a samostatnosti ne; ukončená zmizí', function () {
     $scene = Appointments::scene();
     customerAgreements($scene);
     Rules::agree($scene->company, 'tone', 'company', null, 'Zákazníkům vykám.');
-    Rules::id(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]));
-    $mine = Rules::id(Rules::agree($scene->company, 'tone', 'person', $scene->customerId, 'Panu Novákovi tykám.'));
+    $mine = Rules::id(Rules::agree($scene->company, 'never_initiate', 'person', $scene->customerId, Rules::COMPOSED, ['forbids' => true]));
     $onJob = Rules::id(Rules::agree($scene->company, 'free', 'job', $scene->jobId, 'Tady tykám.'));
 
     $person = customerRead($scene, "people/{$scene->customerId}")['agreements'];

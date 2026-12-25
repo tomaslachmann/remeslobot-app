@@ -8,7 +8,6 @@ use App\Domain\Rules\Kinds\AgreementRelation;
 use App\Domain\Rules\Kinds\AreaAgreements;
 use App\Domain\Rules\Kinds\ChangesNothing;
 use App\Domain\Rules\Kinds\DefaultsInCode;
-use App\Domain\Rules\Kinds\DecidesPermission;
 use App\Domain\Rules\Kinds\HoldsBackAgreements;
 use App\Domain\Rules\Kinds\MessageAreas;
 use App\Domain\Rules\Kinds\ProvenByApprovals;
@@ -37,7 +36,7 @@ use LogicException;
  * o zprávě zákazníkovi, kterou Bára zahájila sama, vlastním textem (#2023) i neutrální šablonou (#56): při `alone`
  * oznámení nedostane, jinak ano (`OwnTextAgreement::tells()` v asistentovi).
  */
-final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, DecidesPermission, HoldsBackAgreements, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
+final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, HoldsBackAgreements, ProvenByApprovals, ProvidesDefaults, RequiresSignedConsent
 {
     public const string NAME = 'autonomy';
 

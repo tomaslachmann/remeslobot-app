@@ -83,7 +83,8 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
      * Co model ví o své samostatnosti pro cíl `$target`, na jednom místě pro tah řemeslníka, složku myšlení i čtení člověka
      * a zakázky (#56). `autonomy` jsou jen oblasti, kde smí jednat sama, s úrovní (`do_and_tell`, `alone`); je-li z dohody,
      * která neplatí pro celou firmu, nese `only_for`, pro koho jen platí (živá zkouška 20. 12. 2026, #1618).
-     * `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí. „Zeptej se“ tu není: úkon bez povolení dá
+     * `never_initiate` jsou oblasti se zákazem sama psát, jen když nějaký platí; v `autonomy` pak nejsou, dvojí údaj o téže
+     * oblasti si model vykládal jako rozpor (živá zkouška 25. 12. 2026). „Zeptej se“ tu není: úkon bez povolení dá
      * ke schválení brána a řekne to výsledek nástroje. Tah zákazníka přehled nemá (#586). Celé znění dohod čte Bára
      * druhem záznamů `agreements`. Ve firmě z `CompanyContext::run()` volajícího.
      *
@@ -91,14 +92,14 @@ final readonly class AutonomyRules implements AreaGrants, AreaPermissions
      */
     public function forModel(RuleTarget $target): array
     {
+        $forbidden = $this->bans->areas($target);
         $allowed = [];
         foreach ($this->overviewWithVersions($target) as $item) {
-            if ($item['allows']) {
+            if ($item['allows'] && ! in_array($item['area'], $forbidden, true)) {
                 unset($item['allows'], $item['version_id']);
                 $allowed[] = $item;
             }
         }
-        $forbidden = $this->bans->areas($target);
 
         return ['autonomy' => $allowed, ...($forbidden === [] ? [] : ['never_initiate' => $forbidden])];
     }

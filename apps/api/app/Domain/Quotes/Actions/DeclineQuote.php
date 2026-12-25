@@ -27,9 +27,8 @@ use App\Domain\Quotes\Quote;
  * Třída rizika jako u přijetí: zákazník přes odkaz akci provede rovnou, co smí, hlídá akce sama.
  *
  * Výmaz člověka důvod z vstupu téhle akce rediguje (`QuotesErasureStep`, #1570) a sloupec `quotes.decline_reason`
- * smaže s odmítnutou nabídkou, nebo ho u nabídky, která zůstane, vyprázdní (#1569). Platí to pro zákazníka zakázky.
- * TODO(#1569): důvod, který napsala kontaktní osoba, po jejím výmazu zůstane v nabídce i ve vstupu příkazu. Dnes to
- * nenastane, odkaz do portálu dostane jen zákazník.
+ * smaže s odmítnutou nabídkou, nebo ho u nabídky, která zůstane, vyprázdní (#1569). Platí to pro zákazníka
+ * zakázky i pro kontaktní osobu, která důvod napsala.
  *
  * Důvod čte detail šuplíku jako `decline_customer_words` a složka
  * myšlení u odmítnutí jako `customer_words` (#1542), v obou jako slova zákazníka.

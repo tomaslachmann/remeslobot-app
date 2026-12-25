@@ -1,14 +1,18 @@
 <?php
 
 use App\Domain\Actions\Action;
+use App\Domain\Actions\Actions;
+use App\Domain\CustomerPortal\PortalLinks;
 use App\Domain\Documents\Actions\AssignDocumentToJob;
 use App\Domain\Documents\Actions\CreateDocumentDraft;
 use App\Domain\Documents\Types\Invoice\InvoiceType;
 use App\Domain\Files\Internal\Jobs\ScanFileObject;
+use App\Domain\Jobs\Actions\AddJobContact;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\People\Actions\ErasePerson;
 use App\Domain\People\Merge\UnmergedPerson;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\DeclineQuote;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\RecordQuoteRenderFailure;
 use App\Domain\Quotes\Actions\SendQuote;
@@ -27,6 +31,7 @@ use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Jobs;
 use Tests\Support\People;
 use Tests\Support\Quotes;
+use Tests\Support\Rules;
 
 /*
  * Nabídky po výmazu zákazníka (#1569) přes `ErasePerson` (šev 1). Rozhodnutí zakladatele 23. 12. 2026: „Smazat, přijatou
@@ -46,6 +51,7 @@ use Tests\Support\Quotes;
  * | faktura celá dobropisovaná | nabídku drží dál |
  * | koncept u zakázky s vystaveným dokladem a odeslaná u zakázky, kde je doklad jen koncept | zmizí celá |
  * | jiného zákazníka a jiné firmy | beze změny |
+ * | jiného zákazníka, kterou vymazaný odmítl jako kontaktní osoba | zůstane, jeho důvod zmizí; důvod od samého zákazníka zůstane |
  * | koncept psaný pro vymazaného u zakázky, která přešla na jiného | zmizí |
  * | tentýž koncept, který řemeslník po přepsání upravil nebo odeslal novému zákazníkovi | zůstane |
  * | koncept psaný pro předchozího zákazníka u zakázky, která přešla k vymazanému | zůstane, upravený pro vymazaného zmizí |
@@ -282,3 +288,28 @@ it('odeslanou verzi odmítnuté nabídky databáze změnit nedá', function (str
     expect(fn () => CompanyActions::run($this->company, new RunStatement($sql, [Quotes::revision($this->company, $quote)->id])))
         ->toThrow(QueryException::class, 'immutable');
 })->with(["update quote_lines set name = 'Přepsáno' where revision_id = ?", 'update quote_revisions set sent_at = null where id = ?']);
+
+it('důvod, kterým nabídku jiného zákazníka odmítl vymazaný jako kontaktní osoba, zmizí i ze vstupu příkazu; důvod zákazníka zůstane', function () {
+    $decline = function (string $by, string $reason): string {
+        $job = Jobs::create($this->company, $this->petr);
+        ($this->ok)(new AddJobContact($job, $this->jana));
+        $quote = ($this->quote)($job, 'Plot Malého');
+        ($this->send)($quote);
+        $links = app(PortalLinks::class);
+        $token = $links->issue(Rules::tradesman($this->company), $job, $by);
+        $actor = CompanyContext::run($this->company->id, fn () => $links->actor($links->open($token) ?? throw new LogicException('Odkaz neplatí.')));
+        expect(app(Actions::class)->run($actor, new DeclineQuote($quote, Quotes::revision($this->company, $quote)->id, $reason))->ok())->toBeTrue();
+
+        return $quote;
+    };
+    $byContact = $decline($this->jana, 'Horáková na to nemá.');
+    $byCustomer = $decline($this->petr, 'Malému je to drahé.');
+
+    ($this->ok)(new ErasePerson($this->jana));
+
+    $inputs = CompanyContext::run($this->company->id, fn () => DB::table('action_invocations')->where('command_type', DeclineQuote::class)->orderBy('id')->selectRaw("input->>'reason' as reason")->pluck('reason')->all());
+    expect([Quotes::load($this->company, $byContact)->state, Quotes::load($this->company, $byContact)->decline_reason])->toBe([Quote::DECLINED, null])
+        ->and(Quotes::load($this->company, $byCustomer)->decline_reason)->toBe('Malému je to drahé.')
+        ->and($inputs)->toBe([null, 'Malému je to drahé.'])
+        ->and(quoteLineNames($this))->toBe(['Plot Malého', 'Plot Malého']);
+});

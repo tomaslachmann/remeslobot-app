@@ -16,9 +16,18 @@ final readonly class RelayedDiscountClaim extends RelayedWordsClaim implements A
 {
     public const string NAME = 'relayed_discount';
 
+    /** Pole u podkladu jeho slov: Bára k odpovědi přiložila tohle tvrzení. */
+    public const string CLAIMED = 'discount_claimed';
+
     public function name(): string
     {
         return self::NAME;
+    }
+
+    /** Bára přiznala, že předává slevu: tvrzení ji pošle na kartu. Jestli ji řemeslník dává, říkají jen jeho slova. */
+    public function marker(): string
+    {
+        return self::CLAIMED;
     }
 
     protected function description(): string

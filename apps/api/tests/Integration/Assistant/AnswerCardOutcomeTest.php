@@ -251,7 +251,7 @@ it('jeho vlastní slova (karta bez příkazu): zapsáno, termín se nezměnil, s
     $model = waitTurn($this, $words, waitAnswer($card, $words), 'Zapsala jsem, že chceš čtvrtek.');
     Turns::drainEvents();
 
-    expect(waitResults($model))->toBe([sprintf(AnswerCardTool::SETTLED_RELAYED, AnswerCardTool::OWN_WORDS)])
+    expect(waitResults($model))->toBe([sprintf(AnswerCardTool::SETTLED_RELAYS, AnswerCardTool::OWN_WORDS)])
         ->and(waitArrived($model))->toHaveCount(1)
         ->and(Queue::pushed(RunFollowUpTurn::class, fn (RunFollowUpTurn $job) => $job->proposalId === $card))->toHaveCount(1)
         // Podnět po odpovědi předávané zákazníkovi (#1218) zůstává: budí zapamatování po předání, ne výsledek karty.

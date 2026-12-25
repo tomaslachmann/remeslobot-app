@@ -2,7 +2,13 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Prompt;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\FollowUp\AnswerRelay;
 use App\Domain\Assistant\FollowUp\RunFollowUpTurn;
+use App\Domain\Assistant\Modes\Customer\InFlight\AnswersWaiting;
+use App\Domain\Assistant\Modes\Watcher\Cues\AssistantCue;
+use App\Domain\Assistant\Modes\Watcher\Cues\Guards\FollowUpPending\FollowUpPendingGuard;
 use App\Domain\Company\Company;
 use App\Domain\Dictation\Preview\CompanyPrices;
 use App\Domain\Documents\Drafts\DraftLine;
@@ -10,6 +16,7 @@ use App\Domain\Documents\Drafts\DraftLines;
 use App\Domain\Documents\Drafts\FromQuote\AcceptedQuoteLines;
 use App\Domain\Documents\Totals\PaymentMethod;
 use App\Domain\Events\EventConsumers;
+use App\Domain\Events\EventLog;
 use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\DiscountQuote\DiscountQuoteCommand;
 use App\Domain\Proposals\Commands\SendQuote\SendQuoteCommand;
@@ -32,9 +39,11 @@ use App\Domain\Units\Unit;
 use App\Support\Tenancy\CompanyContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\CardAnswers;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -54,7 +63,13 @@ use Tests\Support\Rooms;
  *
  * | Situace | Výsledek |
  * |---|---|
- * | ťuknutí na volbu se slevou | koncept nové verze: tytéž položky se sníženou cenou, žádná záporná položka, částka přesně z volby; karta `send_quote` s podpisem v rozhovoru řemeslníka; odpověď jde zákazníkovi až po zápisu |
+ * | ťuknutí na volbu se slevou | koncept nové verze: tytéž položky se sníženou cenou, žádná záporná položka, částka přesně z volby; karta `send_quote` s podpisem v rozhovoru řemeslníka; slevu zákazník dostane nabídkou z té karty, navazující tah nevznikne (#1819, živé přehrání #2336 K4c a K4d) |
+ * | kartu k odeslání řemeslník odmítl | navazující tah nevznikne ani potom |
+ * | karta k odeslání čeká | drží každou další zprávu témuž zákazníkovi (review #2361 S1); po odmítnutí už ne |
+ * | ťuknutí je zapsané, příkaz ještě neběžel | odpověď se už předává, další zpráva čeká (L2) |
+ * | zákazník se po ťuknutí ozve | jeho tah ví jen, že řemeslník odpověděl na slevu a zpráva neodešla (S2) |
+ * | myšlení po ťuknutí | nečeká na navazující tah, který nevznikne (L3); po „Bez slevy“ čeká |
+ * | z provedení vznikla karta, která zákazníkovi zprávu nenese | odpověď předá navazující tah |
  * | rozdíl zaokrouhlení ceny za jednotku | nese ho první položka skupiny, u které vyjde na haléř a cena zůstane mezi 0 a původní cenou (položka za 0 Kč ani levná položka nezdraží); jinak zůstane a volba ukazuje tutéž částku jako verze |
  * | množství s desetinami (2,5 m², 0,5 h) | volba i verze vyjdou stejně, rozdíl nese položka, u které vyjde |
  * | zákazník nabídku mezi kartou a ťuknutím odmítl | verze se slevou vznikne a karta k odeslání taky: sleva je odpověď na odmítnutí |
@@ -139,7 +154,126 @@ it('ťuknutí na volbu se slevou: nová verze se sníženou cenou položky a kar
         ->and($send->requires_signature)->toBeTrue()
         ->and($send->payload['text'])->toBe('Poslat nabídku na 6 650 Kč (+420 777 123 456) s platností do 5. prosince zákazníkovi SMS?')
         ->and(data_get($send->payload, 'command.input.expected_version'))->toBe(3);
+    // Jedna odpověď, jeden odesílatel (#1819): slevu zákazníkovi doručí nabídka z karty, navazující tah by k ní přidal
+    // druhou kartu se zprávou „slevu udělá“ (K4c) nebo nové předání téže žádosti (K4d).
+    Queue::assertNotPushed(RunFollowUpTurn::class);
+    expect(discountVersionProposals($this->company, 'question')->where('status', ProposalStatus::Pending))->toBeEmpty()
+        ->and(discountVersionProposals($this->company, 'approval'))->toHaveCount(1);
+});
+
+it('kartu k odeslání řemeslník odmítl: slevu zákazníkovi nepředá ani navazující tah', function () {
+    [, $card] = discountVersionCard($this->company, $this->room);
+    discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+
+    discountVersionAnswer($this->company, discountVersionSendCards($this->company)->sole()->id, ['decision' => 'decline']);
+    CardAnswers::redeliver($this->company->id, $card, 'proposal.settled');
+
+    Queue::assertNotPushed(RunFollowUpTurn::class);
+});
+
+/** Zprávy zákazníkovi místnosti, které z odpovědi řemeslníka čekají na něj, jak je vidí jediné místo rozhodnutí: [odpověď, karta]. */
+function discountVersionWaiting(Company $company, string $room): array
+{
+    return CompanyContext::run($company->id, fn () => array_map(fn (array $waiting) => [$waiting['answer']->id, $waiting['card']->id], app(AnswerRelay::class)->waiting($company->id, $room)));
+}
+
+/** Předává se zákazníkovi místnosti právě odpověď řemeslníka? */
+function discountVersionRelaying(Company $company, string $room): bool
+{
+    return CompanyContext::run($company->id, fn () => app(AnswerRelay::class)->running($company->id, $room, AssistantMode::Customer));
+}
+
+/** Verdikt stráže `follow_up_pending` nad podnětem z vyřízení karty `$card`; `null` = podnět pustí. */
+function discountVersionGuard(Company $company, string $card): mixed
+{
+    return CompanyContext::run($company->id, function () use ($company, $card) {
+        $seq = DB::table('domain_events')->where('type', 'proposal.settled')->where('aggregate_id', $card)->value('seq');
+        $cue = (new AssistantCue)->forceFill(['company_id' => $company->id, 'source_ref' => app(EventLog::class)->find((int) $seq)->id]);
+
+        return app(FollowUpPendingGuard::class)->verdict($cue, CarbonImmutable::now());
+    });
+}
+
+it('karta k odeslání drží další zprávu zákazníkovi, dokud čeká; po odmítnutí už ne (review #2361 S1)', function () {
+    [, $card] = discountVersionCard($this->company, $this->room);
+    discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+    $send = discountVersionSendCards($this->company)->sole()->id;
+
+    expect(discountVersionWaiting($this->company, $this->room))->toBe([[$card, $send]])
+        ->and(discountVersionRelaying($this->company, $this->room))->toBeFalse()
+        // Jiného zákazníka nedrží.
+        ->and(discountVersionWaiting($this->company, (string) Rooms::sms($this->company, '+420602111222')->roomId))->toBe([]);
+
+    discountVersionAnswer($this->company, $send, ['decision' => 'decline']);
+
+    expect(discountVersionWaiting($this->company, $this->room))->toBe([]);
+});
+
+it('karta se zprávou z provedení odpovědi, která se zákazníkovi nepředává, další zprávu nedrží', function () {
+    [, $card] = discountVersionCard($this->company, $this->room);
+    discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+    // Táž karta, jen položená z rozhovoru řemeslníka: její odpověď se zákazníkovi nepředává (`RelayedAnswers::toCustomer()`).
+    DB::connection('pgsql_owner')->table('proposals')->where('id', $card)->update(['turn_id' => Turns::finished($this->company, AssistantMode::Tradesman, $this->room)]);
+
+    expect(discountVersionWaiting($this->company, $this->room))->toBe([]);
+});
+
+it('ťuknutí je zapsané a příkaz ještě neběžel: odpověď se už předává (review #2361 L2)', function () {
+    [, $card] = discountVersionCard($this->company, $this->room);
+
+    expect(Proposals::answer($this->company, $this->tradesman, $card, ['option' => 'Po slevě 5 %: 6 650 Kč'])->ok())->toBeTrue()
+        ->and(discountVersionRelaying($this->company, $this->room))->toBeTrue();
+    Turns::drainEvents();
+
+    expect(discountVersionRelaying($this->company, $this->room))->toBeFalse();
+});
+
+it('zákazník se po ťuknutí ozve: jeho tah ví, že řemeslník odpověděl na žádost o slevu a zpráva neodešla, znění ani částku ne (review #2361 S2)', function () {
+    [, $card] = discountVersionCard($this->company, $this->room);
+    discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+    Rooms::sms($this->company, '+420777123456', 'Tak co ta sleva?');
+
+    $model = FakeModel::swap([ReplyTurns::call('Pan Hájek o tom ví.'), ReplyTurns::checkPasses()]);
+    Turns::run($this->company, $this->room);
+    $system = array_values(array_filter($model->prompts(), fn (Prompt $prompt) => $prompt->purpose === Prompt::PURPOSE_TURN))[0]->system;
+    $block = substr($system, (int) strpos($system, '{"in_flight"'));
+    $waiting = json_decode($block, true, flags: JSON_THROW_ON_ERROR)['in_flight']['answers_waiting_to_send'];
+
+    expect($waiting)->toHaveCount(1)
+        ->and(array_diff(array_keys($waiting[0]), ['id', 'topic_kind', 'answered', 'status']))->toBe([])
+        ->and($waiting[0]['id'])->toBe($card)
+        // Které věci se to týká: tah může mít otevřených víc (sleva a termín).
+        ->and($waiting[0]['topic_kind'])->toBe('discount')
+        ->and($waiting[0]['status'])->toBe(AnswersWaiting::STATUS)
+        ->and($block)->not->toContain('6 650')
+        ->and($block)->not->toContain('answers_to_relay');
+});
+
+it('myšlení po ťuknutí na slevu nečeká na navazující tah, který nevznikne; po „Bez slevy“ na něj čeká (review #2361 L3)', function () {
+    [, $card] = discountVersionCard($this->company, $this->room);
+    discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+
+    expect(discountVersionGuard($this->company, $card))->toBeNull();
+
+    $second = Proposals::id(Proposals::send($this->company, Proposals::make('question', ['kind' => 'text', 'text' => 'Děláte i malování?'], $this->room, turnId: Turns::finished($this->company, AssistantMode::Customer, $this->room))));
+    discountVersionAnswer($this->company, $second, ['text' => 'Jo, ale jen po svých podlahách.']);
+
+    expect(discountVersionGuard($this->company, $second))->not->toBeNull();
+});
+
+it('z provedení vznikla jen karta, která zákazníkovi zprávu nenese: odpověď předá navazující tah', function () {
+    [, $card] = discountVersionCard($this->company, $this->room);
+    discountVersionAnswer($this->company, $card, ['option' => 'Po slevě 5 %: 6 650 Kč']);
+    // Karta k odeslání z provedení nevznikla; místo ní jiná karta bez zprávy zákazníkovi.
+    $other = Proposals::approval($this->company, $this->room);
+    DB::connection('pgsql_owner')->table('proposals')->where('follows_id', $card)->update(['follows_id' => null]);
+    DB::connection('pgsql_owner')->table('proposals')->where('id', $other)->update(['follows_id' => $card]);
+
+    CardAnswers::redeliver($this->company->id, $card, 'proposal.settled');
+
     Queue::assertPushed(RunFollowUpTurn::class, 1);
+    // Karta bez zprávy zákazníkovi ani další zprávu nedrží.
+    expect(discountVersionWaiting($this->company, $this->room))->toBe([]);
 });
 
 it('souhlas s kartou s podpisem odešle verzi se slevou', function () {
@@ -154,7 +288,9 @@ it('souhlas s kartou s podpisem odešle verzi se slevou', function () {
     expect($revision->revision_no)->toBe(2)
         ->and($revision->sent_at)->not->toBeNull()
         ->and($revision->totals['payable'])->toBe(630000)
-        ->and(Proposals::load($this->company, $send->id)->outcome)->toBe(SettlementOutcome::Approved);
+        ->and(Proposals::load($this->company, $send->id)->outcome)->toBe(SettlementOutcome::Approved)
+        // Nabídku pozná Hlídač jako zprávu s tou odpovědí podle karty z provedení, i když na sobě kartu nenese.
+        ->and(CompanyContext::run($this->company->id, fn () => app(AnswerRelay::class)->state(Proposals::load($this->company, $card))))->toBe(AnswerRelay::SENT);
 });
 
 it('nová verze vyjde přesně na částku z volby: DPH po sazbách, ceny s daní, hotovost, rozdíl zaokrouhlení', function (QuoteContent $content, string $option, int $payable, array $prices) {

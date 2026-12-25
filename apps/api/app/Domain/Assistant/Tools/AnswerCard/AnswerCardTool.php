@@ -10,11 +10,13 @@ use App\Domain\Ai\ToolCall;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\FollowUp\CustomerFollowUp;
 use App\Domain\Assistant\Outcome\ToolCards;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\CardOutcomeWait;
 use App\Domain\Assistant\Tools\AnswerCard\Outcome\OutcomeDelivery;
 use App\Domain\Assistant\Tools\AnswerCard\Reach\CardInReach;
 use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
+use App\Domain\Assistant\Tools\CloseHandoff\CloseHandoffTool;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\OfferAppointment\OfferAppointmentTool;
@@ -28,6 +30,7 @@ use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\RelayedAnswers;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
+use App\Domain\Proposals\Types\ClosableInConversationType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Support\Tenancy\CompanyContext;
 
@@ -82,6 +85,9 @@ final readonly class AnswerCardTool implements TurnTool
     /** Karta bez příkazu, jejíž odpověď se předává zákazníkovi ({@see RelayedAnswers::toCustomer()}): jestli a jak předání dopadne, tah neví (#1821). */
     public const string SETTLED_RELAYED = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Jeho slova jsou určená k předání zákazníkovi, ale jestli a jak předání dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala, a netvrď, že zákazník už něco dostal.';
 
+    /** Totéž, když odpověď předá navazující tah a nic mu nebrání ({@see CustomerFollowUp::obstacle()}): tah ví, kdo je odesílatel (#1819). Čeká na schválení zakladatele. */
+    public const string SETTLED_RELAYS = 'Odpověď řemeslníka (%s) je zapsaná a vyřízená. Sama nic neprovedla. Zákazníkovi ji podle jeho slov napíšeš hned po tomhle sama v samostatné zprávě: teď pro to nic dalšího nevolej a žádnou zprávu mu nepřipravuj. Předáš jen tuhle odpověď. Jestli mu řemeslník chtěl napsat ještě něco jiného, to v ní nebude a samo neodejde: řekni mu to. Jak to dopadne, v tomhle tahu nevíš. Řekni mu, co jsi zapsala a že to zákazníkovi předáš, a netvrď, že zákazník už něco dostal.';
+
     /** Výsledek do stropu čekání nepřišel: tah ho nezná a dostane ho až další tah (#1821). */
     public const string PENDING = 'Odpověď řemeslníka (%s) je zapsaná a tahle věc už na něj nečeká. Jak to dopadlo, zatím nevíš: ještě to probíhá a může se to nepovést. Řekni mu, co jsi zapsala, a netvrď, že se to provedlo. Výsledek dostaneš jako nový vstup, až přijde.';
 
@@ -97,6 +103,12 @@ final readonly class AnswerCardTool implements TurnTool
     public const string NOT_SEEN = 'Tahle karta vznikla až po tom, co tohle napsal, takže na ni neodpovídal. Nic se nezapsalo; karta čeká na jeho odpověď.';
 
     public const string NOT_BY_SENTENCE = 'Tahle karta se takhle nevyřizuje, odpoví na ni sám na kartě. Nic se nezapsalo.';
+
+    /**
+     * Věc, kterou jeho slova v rozhovoru zavřou jiným nástrojem ({@see ClosableInConversationType::closesInConversation()}): živě
+     * PR #2361 Bára řemeslníka po {@see self::NOT_BY_SENTENCE} poslala odpovědět do aplikace, i když to šlo zapsat hned. TODO(#746): bez evalu.
+     */
+    public const string CLOSES_ELSEWHERE = 'Tuhle věc jeho slovy vyřídíš přes '.CloseHandoffTool::NAME.', ne tady: zavolej ho teď se stejným proposal_id a jeho slovy. Zatím se nic nezapsalo a řemeslník kvůli tomu nic dalšího dělat nemusí.';
 
     public const string INVALID_ANSWER = 'Tahle karta takovou odpověď nemá, nic se nezapsalo. Vyber jednu z jejích answer_choices; když nevíš, co chce, zeptej se ho.';
 
@@ -117,6 +129,7 @@ final readonly class AnswerCardTool implements TurnTool
         private CardOutcomeWait $outcomes,
         private RelayedAnswers $relayed,
         private CardInReach $reach,
+        private CustomerFollowUp $followUp,
     ) {}
 
     /**
@@ -198,7 +211,7 @@ final readonly class AnswerCardTool implements TurnTool
             return $refused->inAnswer();
         }
 
-        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, $said, $heard['messages'], awaitedInTurn: true), $run->idempotencyKey);
+        $result = $this->actions->run($run->actor(), new AnswerCardBySentence($card->id, $choice, $said, $heard['messages'], awaitedInTurn: true, entryId: $heard['entry_id']), $run->idempotencyKey);
         if ($result->rejectionCode('') === 'signature_required') {
             // Klíč jednoho volání nejde použít pro jinou akci, ani po odmítnutí: žádost má odvozený.
             $result = $this->actions->run($run->actor(), new RequestSignature($card->id, $said), $run->idempotencyKey.':signature');
@@ -234,7 +247,7 @@ final readonly class AnswerCardTool implements TurnTool
      */
     private function settled(ToolRun $run, Proposal $card, string $answer): string
     {
-        [$command, $relayed] = CompanyContext::run($run->turn->companyId, function () use ($card): array {
+        [$command, $relayed, $relays] = CompanyContext::run($run->turn->companyId, function () use ($card): array {
             $card->refresh();
             try {
                 $command = $this->types->get($card->type)->settle($card)->command?->name;
@@ -242,11 +255,15 @@ final readonly class AnswerCardTool implements TurnTool
                 $command = null;
             }
 
-            return [$command, $this->relayed->toCustomer($card)];
+            $relayed = $this->relayed->toCustomer($card);
+
+            // Bez příkazu předává odpověď navazující tah, pokud vznikne ({@see CustomerFollowUp::obstacle()}).
+            return [$command, $relayed, $relayed && $this->followUp->obstacle($card, AssistantMode::Customer) === null];
         });
 
         return match (true) {
             $command !== null => sprintf(self::SETTLED, $answer, $command),
+            $relays => sprintf(self::SETTLED_RELAYS, $answer),
             $relayed => sprintf(self::SETTLED_RELAYED, $answer),
             default => sprintf(self::SETTLED_WITHOUT_COMMAND, $answer),
         };
@@ -256,11 +273,19 @@ final readonly class AnswerCardTool implements TurnTool
     private function refused(ToolRun $run, Proposal $card, Result $result): string
     {
         return match ($result->rejectionCode('')) {
-            'not_answered_by_sentence' => self::NOT_BY_SENTENCE,
+            'not_answered_by_sentence' => $this->closesElsewhere($card) ? self::CLOSES_ELSEWHERE : self::NOT_BY_SENTENCE,
             'invalid_answer' => self::INVALID_ANSWER,
             'already_decided', 'withdraw_not_allowed' => sprintf(self::NOT_WAITING, $this->state($run, $card)),
             default => (string) $result->reason,
         };
+    }
+
+    /** Zavřou věc karty jeho slova v rozhovoru? Říká druh a obsah karty, stejně jako u akce zavření. */
+    private function closesElsewhere(Proposal $card): bool
+    {
+        $type = $this->types->find($card->type);
+
+        return $type instanceof ClosableInConversationType && $type->closesInConversation($card->payload);
     }
 
     /** Karta, kterou řemeslník tahu ve své firmě vidí; rozhodnutá taky, ať Bára řekne, jak to s ní je. */

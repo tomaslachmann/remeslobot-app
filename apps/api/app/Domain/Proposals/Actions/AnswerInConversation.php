@@ -35,6 +35,8 @@ final readonly class AnswerInConversation implements Action, ConcernsNoCustomer,
         public bool $tellCustomer = false,
         /** Všechny jeho zprávy z tahu, ve kterém `said` řekl (#830): dostane je kontrola odpovědi, zákazníkovi nejdou. */
         public ?string $message = null,
+        /** Záznam rozhovoru, ve kterém `said` řekl: podle něj kontrola pozdější zprávy ví, na co ta věta odpovídala (#1819). */
+        public ?string $entryId = null,
     ) {}
 
     public static function personalInput(): array
@@ -53,7 +55,7 @@ final readonly class AnswerInConversation implements Action, ConcernsNoCustomer,
             throw new Rejection('not_closable_in_conversation', 'Tenhle návrh se odpovědí v rozhovoru nezavírá.');
         }
 
-        $answered = Decisions::answerInConversation($context, $proposal->id, $this->said, $this->message);
+        $answered = Decisions::answerInConversation($context, $proposal->id, $this->said, $this->message, $this->entryId);
 
         if ($this->tellCustomer) {
             $context->record(AnswerRelayRequested::class, $proposal->id, []);

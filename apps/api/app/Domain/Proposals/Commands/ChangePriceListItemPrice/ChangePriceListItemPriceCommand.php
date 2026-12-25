@@ -15,6 +15,7 @@ use App\Domain\Proposals\Commands\ApprovedCommand;
 use App\Domain\Proposals\Commands\ComposesText;
 use App\Domain\Proposals\Commands\LabelsKind;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\PayloadForModel;
 use Illuminate\Support\Str;
 
 /**
@@ -26,7 +27,7 @@ use Illuminate\Support\Str;
  * Návrh zakládá hotový blok položky ceníku z diktátu, když řemeslník na otázku k řečené ceně
  * odpověděl „změnit ceník“ (návrh §3.4, #1162); rozdíl ceny sám návrh nezaloží.
  */
-final readonly class ChangePriceListItemPriceCommand implements ComposesText, LabelsKind
+final readonly class ChangePriceListItemPriceCommand implements ComposesText, LabelsKind, PayloadForModel
 {
     public const string NAME = 'change_price_list_item_price';
 
@@ -54,6 +55,12 @@ final readonly class ChangePriceListItemPriceCommand implements ComposesText, La
         }
 
         return sprintf('Změnit v ceníku „%s“ z %s na %s za %s?', $item->name, SpokenAmount::of($item->unit_price, $item->currency), SpokenAmount::of($price, $item->currency), $item->unit->label());
+    }
+
+    /** Nová cena v korunách. */
+    public function payloadForModel(array $payload): array
+    {
+        return SpokenAmount::fields($payload, ['unit_price']);
     }
 
     public function validate(array $input, SubjectRef $subject): void

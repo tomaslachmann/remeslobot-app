@@ -4,6 +4,7 @@ namespace App\Domain\Proposals\CardPreview;
 
 use App\Domain\Assistant\Tools\JobDetails\Documents\JobDocuments;
 use App\Domain\Documents\Totals\SpokenAmount;
+use App\Domain\Documents\Totals\SpokenPercent;
 use Illuminate\Support\Str;
 
 /**
@@ -17,6 +18,11 @@ final class SpokenCardPreview
 {
     /** Kolik položek karta nejvýš nese (moje rozhodnutí, #1717): krátký doklad celý, dlouhý jen začátek s počtem zbytku. */
     public const int MAX_LINES = 10;
+
+    /** Částky náhledu, jeho položek a rekapitulace ({@see DocumentCardPreview::of()}). */
+    private const array AMOUNTS = ['unit_price', 'base', 'vat', 'total', 'cash_rounding', 'payable'];
+
+    private const string RATE_BP = 'vat_rate_bp';
 
     /**
      * @param  array<array-key, mixed>  $preview  náhled ze vstupu karty (`payable` volitelně, jinak tvar {@see DocumentCardPreview::of()})
@@ -42,6 +48,35 @@ final class SpokenCardPreview
             ...SpokenAmount::totals($totals, $currency),
             ...SpokenAmount::payableField($totals, $currency),
         ];
+    }
+
+    /**
+     * Celý náhled ze vstupu karty, jak ho dostane model v obsahu karty: částky v korunách a sazba v procentech (`vat_rate`
+     * místo `vat_rate_bp`), ostatní údaje náhledu beze změny. Co náhled není, nechá být (uložený obsah jiného tvaru).
+     */
+    public static function forModel(mixed $preview): mixed
+    {
+        if (! is_array($preview)) {
+            return $preview;
+        }
+        foreach (['lines', 'recap'] as $rows) {
+            if (is_array($preview[$rows] ?? null)) {
+                $preview[$rows] = array_map(fn (mixed $row): mixed => is_array($row) ? self::row($row) : $row, $preview[$rows]);
+            }
+        }
+
+        return SpokenAmount::fields($preview, self::AMOUNTS);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $row  položka náhledu nebo řádek rekapitulace
+     * @return array<array-key, mixed>
+     */
+    private static function row(array $row): array
+    {
+        $rate = $row[self::RATE_BP] ?? null;
+
+        return [...SpokenAmount::fields(array_diff_key($row, [self::RATE_BP => true]), self::AMOUNTS), 'vat_rate' => is_int($rate) ? SpokenPercent::of($rate) : null];
     }
 
     /**

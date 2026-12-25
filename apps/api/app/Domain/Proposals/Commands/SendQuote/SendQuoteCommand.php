@@ -22,6 +22,7 @@ use App\Domain\Proposals\Commands\ReportsOutcome;
 use App\Domain\Proposals\Commands\SendQuote\Card\QuoteSentCardPreview;
 use App\Domain\Proposals\Commands\UndoesOnRefusal;
 use App\Domain\Proposals\Subjects\SubjectRef;
+use App\Domain\Proposals\Types\PayloadForModel;
 use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Quote;
@@ -49,7 +50,7 @@ use App\Support\Time\SpokenTime;
  *
  * Odmítnutá karta zahodí úpravu, kterou nesla ({@see self::refused()}).
  */
-final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFacts, ExplainsMissingAggregate, LabelsKind, ReportsOutcome, UndoesOnRefusal
+final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFacts, ExplainsMissingAggregate, LabelsKind, PayloadForModel, ReportsOutcome, UndoesOnRefusal
 {
     public const string NAME = 'send_quote';
 
@@ -157,6 +158,12 @@ final readonly class SendQuoteCommand implements CarriesMessageText, ComposesFac
         $id = $result->data['revision_id'] ?? null;
 
         return is_string($id) ? QuoteRevision::query()->find($id) : null;
+    }
+
+    /** Náhled nabídky s částkami v korunách ({@see SpokenCardPreview::forModel()}). */
+    public function payloadForModel(array $payload): array
+    {
+        return [...$payload, 'preview' => SpokenCardPreview::forModel($payload['preview'] ?? null)];
     }
 
     public function validate(array $input, SubjectRef $subject): void

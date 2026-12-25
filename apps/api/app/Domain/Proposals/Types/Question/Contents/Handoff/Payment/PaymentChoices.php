@@ -155,6 +155,23 @@ final class PaymentChoices
     }
 
     /**
+     * Obsah předání pro model: kolik na faktuře zbývá, v korunách ({@see SpokenAmount}, měna je v něm); jinak beze změny.
+     *
+     * @param  array<string, mixed>  $payload  ověřený obsah předání
+     * @return array<string, mixed>
+     */
+    public static function forModel(array $payload): array
+    {
+        $invoice = self::options($payload) === [] ? null : self::invoiceOf($payload);
+
+        return $invoice === null ? $payload : [...$payload, self::FIELD => ['invoice' => [
+            'document_id' => $invoice['document_id'],
+            'number' => $invoice['number'],
+            'outstanding' => SpokenAmount::of($invoice['outstanding'], $invoice['currency']),
+        ]]];
+    }
+
+    /**
      * Příkaz odpovědi, nebo `null` u karty bez voleb platby. Úhradu zapíše dnem odpovědi (`told_at` bez hodnoty).
      *
      * @param  array<string, mixed>  $payload  ověřený obsah předání

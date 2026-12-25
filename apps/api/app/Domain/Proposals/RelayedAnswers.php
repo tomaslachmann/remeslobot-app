@@ -2,6 +2,7 @@
 
 namespace App\Domain\Proposals;
 
+use App\Domain\Proposals\Commands\CarriesMessageText;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Proposals\Types\RelayedAnswerType;
 
@@ -24,6 +25,34 @@ final readonly class RelayedAnswers
         $type = $this->types->find($proposal->type);
 
         return $type instanceof RelayedAnswerType && $type->relaysAnswer($proposal) && $this->fromCustomerTurn($proposal);
+    }
+
+    /**
+     * Doručí odpověď zákazníkovi karta, která vznikla z jejího provedení (`follows_id`) a po souhlasu pošle zákazníkovi
+     * zprávu ({@see CarriesMessageText}; po slevě ťuknutím karta „Poslat nabídku?“)? Pak je odesílatelem ta karta, ať ji
+     * řemeslník schválí, nebo ne, a navazující tah nevznikne: jedna odpověď řemeslníka, jeden odesílatel (#1819, zakladatel
+     * 24. 12. 2026: „Ano, opravit hned jako jádro (Doporučeno)“). Dokud ta karta čeká, nepíše zákazníkovi ani nikdo jiný
+     * (`AnswerRelay::waiting()`). Karta, která zprávu nenese, odesílatelem není.
+     */
+    public function sentByCard(Proposal $proposal): bool
+    {
+        return Proposal::query()->where('follows_id', $proposal->id)->get()->contains(fn (Proposal $card): bool => $this->messageOf($card) !== null);
+    }
+
+    /** Znění zprávy, kterou karta po souhlasu pošle zákazníkovi ({@see CarriesMessageText}); `null`, když žádnou nenese. */
+    public function messageOf(Proposal $card): ?string
+    {
+        $type = $this->types->find($card->type);
+
+        return $type instanceof CarriesMessageText ? $type->messageText($card->payload) : null;
+    }
+
+    /** O čem řemeslník odpověděl, jak to říká obsah karty ({@see RelayedAnswerType::relayedTopic()}); `null` = téma karta nemá. */
+    public function topic(Proposal $proposal): ?string
+    {
+        $type = $this->types->find($proposal->type);
+
+        return $type instanceof RelayedAnswerType ? $type->relayedTopic($proposal) : null;
     }
 
     /** Založila návrh Bára v tahu se zákazníkem (režim `customer`)? Návrh bez tahu ne. */

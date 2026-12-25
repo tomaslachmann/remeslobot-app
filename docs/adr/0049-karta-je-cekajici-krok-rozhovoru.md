@@ -68,6 +68,22 @@ Známé okraje:
 
 Cena definice: starší karta, souběh dvou skupin a karta po otázce nástrojem stojí větou o jednu otázku víc.
 
+## Dodatek 24. 12. 2026: jedna odpověď řemeslníka, jeden odesílatel k zákazníkovi
+
+Živé přehrání (#2336) ukázalo, že jedna odpověď řemeslníka na žádost zákazníka měla k zákazníkovi dva odesílatele: po ťuknutí na slevu vznikla karta „Poslat nabídku?“ a k ní z navazujícího tahu zpráva „slevu udělá“ (nebo nové předání téže žádosti); po slevě větou vznikla zpráva z tahu řemeslníka a skoro stejná z navazujícího tahu. Zakladatel 24. 12. 2026: „Ano, opravit hned jako jádro (Doporučeno)“, „chce to vyresit duvod a ne lepit hot fix“.
+
+Kdo zákazníkovi po odpovědi řemeslníka píše, se rozhoduje z faktů, ne podle druhu karty:
+
+- Když provedení odpovědi samo založí kartu, která po souhlasu pošle zákazníkovi zprávu (`proposals.follows_id`, `CarriesMessageText`), je odesílatelem ta karta a navazující tah nevznikne (`CustomerFollowUp::relaysNow()`, `RelayedAnswers::sentByCard()`). Jinak odpověď předá navazující tah. S překážkou navazující tah nevznikne a zákazníkovi píše Bára z rozhovoru s řemeslníkem jako dřív.
+- Ať je odesílatelem kdokoli, jedno místo (`AnswerRelay`) říká, že zákazníkovi k odpovědi řemeslníka zpráva odchází nebo čeká: odpověď se teprve předává (navazující tah ji má předat a neskončil, nebo její příkaz ještě běží), nebo z ní čeká zpráva na řemeslníka (z navazujícího tahu i z provedení). Dokud to platí, vlastní zpráva Báry témuž zákazníkovi (`write_customer` z tahu řemeslníka i z myšlení) neodejde ani se nepřipraví a model dostane fakt proč (`WaitingOwnText`). Čekající zpráva drží podle stavu karty, ne podle hodin.
+- Tah zákazníka z téhož místa ví, že řemeslník odpověděl, které věci se to týká (id a `topic_kind` předání) a že zpráva neodešla a o jejím odeslání rozhodne řemeslník (`in_flight.answers_waiting_to_send`); co odpověděl a znění zprávy nedostane. Na novou zprávu zákazníka Bára odpovídá dál a hotové šablony jdou taky, drží se jen její vlastní zpráva.
+- Kdo odpověď nese, říká tahu řemeslníka už výsledek zápisu odpovědi (`answer_card`: předá ji sama v samostatné zprávě, když navazující tah vznikne) a fakt o čekající zprávě říká, z jaké odpovědi vznikla. Živé přehrání PR #2361: bez toho Bára zprávu zkoušela psát sama a řemeslníkovi pak tvrdila, že ji systém odmítl, nebo že v nabídce sleva není.
+- Kterou větou na kterou kartu odpověděl, zapíše sama odpověď karty (`Answer::ENTRY`, ID záznamu rozhovoru), z `answer_card` i `close_handoff`; později se to z deníku tahu nedohledává. Věta tak v podkladech kontroly nese znění a zákazníka své karty, věta ke kartám různých zákazníků žádného z nich.
+- Jestli odpověď zákazník dostal, poznává Hlídač podle vazby zprávy na kartu nebo navazující tah, ne podle času. Zpráva bez vazby je jen „nějaká zpráva odešla“.
+- Vazba navazujícího tahu na návrh je jen jeho první krok (`TurnFollowUps`). Předání, které navazující tah založil sám jako zálohu, předané není: když ho řemeslník zavře se vzkazem, vznikne k němu nový navazující tah.
+
+Známé okraje: když zákazníkovi už čeká vlastní zpráva Báry z rozhovoru s řemeslníkem (nebo ji tah řemeslníka připraví dřív, než jeho odpověď na kartu zapíše), navazující tah ji nevidí a druhá zpráva vzniknout může; kartu „Poslat nabídku?“, kterou řemeslník odmítne, žádná zpráva o slevě nenahradí; co chtěl řemeslník zákazníkovi napsat navíc v době, kdy se odpověď předává, neodejde a musí to říct znovu; navazující tah, který do hodiny od odpovědi nevznikne ani neskončí, další zprávu přestane držet, jenže jeho opakování při výpadku modelu nebo fronty trvá déle (asi tři hodiny), takže může doběhnout až po ní a zákazník pak dostane zprávy dvě; v sekundách mezi ťuknutím a provedením příkazu tah zákazníka o odpovědi ještě neví nic (`write_customer` v té době čeká) a řemeslníkův tah dostane fakt „předáváš v samostatné zprávě“, i když slevu nakonec ponese nabídka.
+
 ## Dodatek 25. 12. 2026 – přednost položené otázky (#2375)
 
 Rozhodnutí zakladatele 25. 12. 2026, doslova: „Ano, před pilotem a jako první krok (Doporučeno)“. U volby stálo: když se

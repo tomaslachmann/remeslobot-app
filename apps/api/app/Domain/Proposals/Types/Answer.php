@@ -25,6 +25,12 @@ final readonly class Answer
     public const string SAID = 'said';
 
     /**
+     * Pole vedle odpovědi: ID záznamu rozhovoru, ve kterém ta slova řekl (#1819). Zapisuje `Decisions`; podle něj kontrola
+     * zprávy zákazníkovi ví, na kterou kartu která jeho věta odpovídala.
+     */
+    public const string ENTRY = 'entry_id';
+
+    /**
      * Volba „příště se neptat“ ({@see CardAllowances}, #488): v odpovědi z karty co řemeslník povoluje (`area`, `for`),
      * v uložené totéž, když se povolení zapsalo. Přes druh návrhu nejde; čte ji `Decisions` a stopa kroku.
      */
@@ -91,14 +97,14 @@ final readonly class Answer
 
     /**
      * Odpověď bez značek systému vedle ní ({@see self::BY_AGREEMENT}, {@see self::MESSAGE}, {@see self::SAID},
-     * {@see self::ALLOW}, {@see CardConversation::AWAITED}): to, co řemeslník opravdu odpověděl, v tvaru, v jakém ji karta nabízí.
+     * {@see self::ENTRY}, {@see self::ALLOW}, {@see CardConversation::AWAITED}): to, co řemeslník opravdu odpověděl, v tvaru, v jakém ji karta nabízí.
      *
      * @param  array<string, mixed>  $answer
      * @return array<string, mixed>
      */
     public static function given(array $answer): array
     {
-        return array_diff_key($answer, [self::BY_AGREEMENT => true, self::MESSAGE => true, self::SAID => true, self::ALLOW => true, CardConversation::AWAITED => true]);
+        return array_diff_key($answer, [self::BY_AGREEMENT => true, self::MESSAGE => true, self::SAID => true, self::ENTRY => true, self::ALLOW => true, CardConversation::AWAITED => true]);
     }
 
     /**

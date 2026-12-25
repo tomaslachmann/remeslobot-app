@@ -50,21 +50,23 @@ final class Decisions
 
     /**
      * Bára za uživatele zavře návrh podle jeho odpovědi v rozhovoru (#616): stejné rozhodnutí jako
-     * odpověď řemeslníka, ze souběhu vyhrává první. Smí jen parťák, který jedná za uživatele.
+     * odpověď řemeslníka, ze souběhu vyhrává první. Smí jen parťák, který jedná za uživatele. `$entryId` je záznam
+     * rozhovoru, ve kterém to řekl ({@see Answer::ENTRY}).
      *
      * @return array<string, mixed>
      *
      * @throws Rejection
      */
-    public static function answerInConversation(ActionContext $context, string $proposalId, string $said, ?string $message = null): array
+    public static function answerInConversation(ActionContext $context, string $proposalId, string $said, ?string $message = null, ?string $entryId = null): array
     {
-        return self::forUser($context, $proposalId, ['text' => $said], [Answer::MESSAGE => $message]);
+        return self::forUser($context, $proposalId, ['text' => $said], [Answer::MESSAGE => $message, Answer::ENTRY => $entryId]);
     }
 
     /**
      * Bára za uživatele odpoví na návrh tak, jak by odpověděl na kartě (`$answer` ve tvaru odpovědi z karty, #1604):
      * stejné rozhodnutí, stejný druh návrhu i stejné vyřízení jako ťuknutí. Smí jen parťák, který jedná za uživatele;
-     * `$message` jsou jeho zprávy z tahu a `$said` jeho slova, podle kterých Bára vybrala možnost; obojí se uloží vedle odpovědi.
+     * `$message` jsou jeho zprávy z tahu a `$said` jeho slova, podle kterých Bára vybrala možnost, `$entryId`
+     * záznam rozhovoru, ve kterém je řekl ({@see Answer::ENTRY}); všechno se uloží vedle odpovědi.
      * S `$awaitedInTurn` se vedle odpovědi uloží, že na výsledek karty čeká tah, který ji zapsal
      * ({@see CardConversation::AWAITED}, #1821); rozhoduje o tom volající, bez něj se znak nezapíše.
      * Zavření předání v rozhovoru (#616) ho nemá.
@@ -74,9 +76,9 @@ final class Decisions
      *
      * @throws Rejection
      */
-    public static function answerForUser(ActionContext $context, string $proposalId, array $answer, ?string $message = null, ?string $said = null, bool $awaitedInTurn = false): array
+    public static function answerForUser(ActionContext $context, string $proposalId, array $answer, ?string $message = null, ?string $said = null, bool $awaitedInTurn = false, ?string $entryId = null): array
     {
-        return self::forUser($context, $proposalId, $answer, [Answer::SAID => $said, Answer::MESSAGE => $message, CardConversation::AWAITED => $awaitedInTurn ?: null]);
+        return self::forUser($context, $proposalId, $answer, [Answer::SAID => $said, Answer::MESSAGE => $message, Answer::ENTRY => $entryId, CardConversation::AWAITED => $awaitedInTurn ?: null]);
     }
 
     /**

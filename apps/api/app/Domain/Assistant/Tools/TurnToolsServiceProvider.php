@@ -104,6 +104,7 @@ use App\Domain\Assistant\Tools\RecordPerson\RecordPersonTool;
 use App\Domain\Assistant\Tools\RefuseContact\RefuseContactTool;
 use App\Domain\Assistant\Tools\RelayBillingDetails\RelayBillingDetailsTool;
 use App\Domain\Assistant\Tools\Remember\RememberTool;
+use App\Domain\Assistant\Tools\RemindInvoice\RemindInvoiceTool;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Handoff\Topics\Discount\WithdrawStaleDiscountCards;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\ReplyCustomer\ReplyCustomerTool;
@@ -243,6 +244,7 @@ final class TurnToolsServiceProvider extends ServiceProvider
             DraftQuoteTool::class,
             SendQuoteTool::class,
             ResendDocumentTool::class,
+            RemindInvoiceTool::class,
             SendAccountantPackTool::class,
             PrepareAccountantPackTool::class,
             ExportCompanyDataTool::class,

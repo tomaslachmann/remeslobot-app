@@ -79,10 +79,9 @@ final class MonthlyPackCommand extends Command
         }
     }
 
-    /** Má firma z kontextu balík za `$month` hotový (i odeslaný nebo po platnosti), nebo se právě skládá? */
+    /** Má firma z kontextu balík za `$month` hotový (i odeslaný nebo po platnosti)? Právě skládaný pozná {@see StartExport}. */
     private static function packed(LocalDate $month): bool
     {
-        return CompanyExport::query()->where('kind', AccountantPack::NAME)->where('month', (string) $month)->get()
-            ->contains(fn (CompanyExport $export): bool => $export->state === CompanyExport::READY || $export->running());
+        return CompanyExport::query()->where('kind', AccountantPack::NAME)->where('month', (string) $month)->where('state', CompanyExport::READY)->exists();
     }
 }

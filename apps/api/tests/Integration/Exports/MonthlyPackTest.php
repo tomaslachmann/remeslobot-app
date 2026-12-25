@@ -142,6 +142,18 @@ it('měsíc, který balík už má nebo se mu právě skládá, nechá být', fu
     'právě se skládá' => [['state' => 'preparing', 'ready_at' => null, 'expires_at' => null, 'created_at' => '2026-11-01 05:30Z']],
 ]);
 
+it('balík jiného měsíce ani export všech dat měsíc nezabírá', function (?string $month, string $kind) {
+    AccountantPacks::ready($this->company, $month, $kind);
+    AccountantPacks::cost($this->company);
+
+    monthlyPackAt();
+
+    expect(monthlyPacks($this->company))->toBe([[$kind, $month, 'ready'], ['accountant_pack', '2026-10-01', 'preparing']]);
+})->with([
+    'balík za září' => ['2026-09-01', 'accountant_pack'],
+    'export všech dat' => [null, 'company_data'],
+]);
+
 it('neúspěšný nebo zaseknutý balík z dřívějška měsíc nezabírá', function (string $state) {
     AccountantPacks::ready($this->company);
     rewriteMonthlyPack($this->company, ['state' => $state, 'ready_at' => null, 'expires_at' => null]);

@@ -7,6 +7,7 @@ use App\Domain\Assistant\Outgoing\TradesmanAnswer\TradesmanWords;
 use App\Domain\Assistant\Subjects\Conversation\CardOutcomes;
 use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Events\CueSubject;
+use App\Domain\Proposals\Commands\CustomerReply\CustomerReplyCommand;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CheckedReply;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
@@ -169,7 +170,17 @@ it('zamítnutá zpráva, kterou začal řemeslník: neodešla; jestli zákazník
 });
 
 it('znění odmítnuté zprávy má v tahu po „ne“ model, ale kontrola ho mezi slovy řemeslníka nemá', function () {
-    CustomerReplyCards::decided($this->scene->company, $this->scene->workerId, UNSENT_ASKED, UNSENT_REPLY, 'decline', dictatedBy: $this->scene->workerId);
+    ['room' => $room] = Outbound::customer($this->scene->company);
+    // Karta ze skutečného tahu: kurzor vstupů rozhovoru musí ukazovat na jeho zprávu.
+    TradesmanTurns::ask($this->scene, 'Napiš Novákovi, na kolik to vyjde.', [Reply::withText('Připravila jsem mu zprávu.')]);
+    $asking = collect(Turns::all($this->scene->company))->last()->id;
+    Outbound::at('2026-11-09 10:10');
+    $command = CustomerReplyCommand::call(InitiatedBy::Tradesman, ['text' => UNSENT_REPLY], null);
+    // Karta s nálezem kontroly cituje místo zprávy i ve své větě.
+    $card = Proposals::id(Proposals::send($this->scene->company, Proposals::make('approval', ['text' => 'Poslat Novákovi? Nejsem si jistá: „30 tisíc“', 'command' => ['type' => $command->name, 'input' => $command->input]], $room, turnId: $asking)));
+    CustomerReplyCards::drain();
+    Proposals::answer($this->scene->company, $this->scene->workerId, $card, ['decision' => 'decline']);
+    CustomerReplyCards::drain();
     $model = FakeModel::swap([Reply::withText('Dobře, nic mu neposílám.')]);
     TradesmanTurns::run($this->scene);
     $shown = json_decode(Turns::inputsOf($model->prompts()[0]), true, flags: JSON_THROW_ON_ERROR);
@@ -181,6 +192,7 @@ it('znění odmítnuté zprávy má v tahu po „ne“ model, ale kontrola ho me
     expect($shown[0]['outcome']['message'])->toBe(['text' => UNSENT_REPLY, 'status' => 'not_sent'])
         ->and($evidence['tradesman_said'])->toHaveCount(1)
         ->and($evidence['tradesman_said'][0]['outcome'])->toMatchArray(['result' => 'declined', 'message' => ['status' => 'not_sent']])
-        ->and($evidence['tradesman_said'][0]['in_reply_to'] ?? [])->not->toHaveKey('question')
+        ->and($shown[0]['in_reply_to']['question'])->toContain('30 tisíc')
+        ->and($evidence['tradesman_said'][0]['in_reply_to'])->not->toHaveKey('question')
         ->and(json_encode($evidence, JSON_UNESCAPED_UNICODE))->not->toContain('30 tisíc');
 });

@@ -81,8 +81,8 @@ final readonly class UnsentMessages
 
     /**
      * Zpráva zákazníka, na kterou měla zpráva z karty odpovědět: u karty z provedení odpovědi řemeslníka („Poslat nabídku?“
-     * po slevě ťuknutím; ta visí na zakázce) ta, kvůli které se Bára řemeslníka ptala, jinak ta, na kterou karta z tahu
-     * zákazníka odpovídá. `null` = karta na žádnou neodkazuje (začal ji řemeslník nebo myšlení), nebo zpráva zmizela.
+     * po slevě ťuknutím; ta visí na zakázce) ta, kvůli které se Bára řemeslníka ptala, jinak ta, na kterou karta
+     * odpovídá. `null` = karta na žádnou neodkazuje (začal ji řemeslník nebo myšlení), nebo zpráva zmizela.
      */
     private function question(Proposal $card): ?RoomMessage
     {
@@ -97,7 +97,7 @@ final readonly class UnsentMessages
             // Obsah, který dnešní tvar nepřečte, na zprávu neodkazuje.
             return null;
         }
-        $room = $input === null || ! $this->answers->fromCustomerTurn($card) ? null : $this->followUp->room($card);
+        $room = $input === null ? null : $this->followUp->room($card);
 
         return $room === null ? null : $this->timeline->replyInput($room, $input);
     }

@@ -18,6 +18,7 @@ use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\Connections;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\HoldTurns;
@@ -59,6 +60,8 @@ beforeEach(function () {
     $this->scene = Appointments::scene();
     $this->thursday = $this->scene->held($this->scene->assistant(), Appointments::slot('2026-11-12 11:00'));
     Appointments::ok($this->scene->confirm($this->scene->tradesman(), $this->thursday));
+    // Čas události píše databáze skutečným `now()`, zprávy zastavenými hodinami: domluva dostane čas scény.
+    DB::connection(Connections::OWNER)->update("update domain_events set occurred_at = '2026-11-09 10:00+01' where type = 'appointment.agreed' and aggregate_id = ?", [$this->thursday]);
     HoldTurns::consumers();
 });
 

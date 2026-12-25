@@ -1,6 +1,6 @@
 import type { ComponentRef, Ref } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
-import { Button } from '@/ui/controls/button/Button';
+import { ApprovalButton, type Approval } from '@/ui/controls/button/ApprovalButton';
 import { arrivalGlow, colors, outlineWidths, spacing } from '@/ui/theme';
 import { SuggestedReplies, type SuggestedReply } from '@/ui/conversation/suggestedReply/SuggestedReplies';
 import { useArrival } from './arrival/useArrival';
@@ -8,9 +8,6 @@ import { widgetKinds, type WidgetContent, type WidgetKindName } from './widgetKi
 
 /** Druh widgetu a jeho obsah jako vstup (řádky a součet karty, věta tiché varianty, stopa). */
 type KindProps = { [Kind in WidgetKindName]: { readonly kind: Kind; readonly content: WidgetContent<Kind> } }[WidgetKindName];
-
-/** Schválení pod kartou: jediná hlavní akce (primary), třeba „Pošli e-mail“. */
-type Approval = { readonly label: string; readonly onPress: () => void; readonly disabled?: boolean; readonly busy?: boolean; readonly accessibilityHint?: string | undefined };
 
 /**
  * Karta, ke které se odpovídá (7j, „ťukni a řekni“): ťuknutí na rám widget připojí k tomu, co řemeslník
@@ -62,7 +59,7 @@ export function Widget(props: Props) {
           </View>
         )}
       </Animated.View>
-      {approval ? <Button variant="primary" {...approval} /> : null}
+      {approval ? <ApprovalButton {...approval} /> : null}
       {replies ? <SuggestedReplies replies={replies.options} onReply={replies.onReply} disabled={replies.disabled} hint={replies.hint} /> : null}
     </View>
   );

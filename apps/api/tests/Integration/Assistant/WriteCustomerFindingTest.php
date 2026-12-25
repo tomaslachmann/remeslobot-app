@@ -5,11 +5,11 @@ use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\ClaimChecks\ClaimCheck;
+use App\Domain\Assistant\ClaimChecks\Facts\MessageRecipient;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Internal\TurnRecord;
 use App\Domain\Assistant\Internal\TurnRestore;
-use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanSaid;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\InstructedMessage\InstructedMessageChannel;
@@ -470,9 +470,9 @@ it('příjemce, který píše za zákazníky firmy: kontrola dostane jména vše
 
     expect($hers['name'])->toBe('Eva Dvořáková')
         ->and(array_column(app(OwnMessages::class)->of(app(TurnRestore::class)->turn($hersTurn)), 'to'))->toBe(['Eva Dvořáková'])
-        ->and($hers[TradesmanSaid::WRITES_FOR])->toBe($customers)->toHaveCount(2)
+        ->and($hers[MessageRecipient::WRITES_FOR])->toBe($customers)->toHaveCount(2)
         ->and($his['name'])->toBe('Karel Dvořák')
-        ->and($his)->not->toHaveKey(TradesmanSaid::WRITES_FOR)
+        ->and($his)->not->toHaveKey(MessageRecipient::WRITES_FOR)
         ->and(ReplyTurns::checkInstructions($check))
         ->toContain('Za které zákazníky recipient firmě píše, říká content.writes_for u recipient, když ho má: člověk označený vztahem k některému z nich je recipient.')
         ->not->toContain('tak to neověřuj')

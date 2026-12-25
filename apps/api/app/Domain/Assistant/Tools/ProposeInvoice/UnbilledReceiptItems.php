@@ -2,6 +2,7 @@
 
 namespace App\Domain\Assistant\Tools\ProposeInvoice;
 
+use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Costs\Cost;
 use App\Domain\Costs\Receipts\Billing\UnbilledPurchases;
 use App\Domain\Costs\Receipts\Lines\ReceiptLines;
@@ -28,6 +29,8 @@ use App\Domain\Drawer\Records\Costs\CostsRecordKind;
  * položky přeúčtované právě teď už volné nejsou.
  *
  * @phpstan-import-type StoredLine from ReceiptLines
+ *
+ * @phpstan-type Purchase array{cost: Cost, items: list<StoredLine>, partly_billed: bool}
  */
 final class UnbilledReceiptItems
 {
@@ -83,13 +86,35 @@ final class UnbilledReceiptItems
     private const array IDENTITY = ['name', 'price_list_item_id'];
 
     /**
-     * Fakta ke konceptu `$draft` nejvýš na `$room` znaků (krátká věta i nad něj); prázdné, když nerozhodnutý nákup není nebo koncept zakázku nemá.
+     * Nerozhodnuté nákupy zakázky konceptu `$draft`; prázdné, když žádný není nebo koncept zakázku nemá.
      *
+     * @return list<Purchase>
+     */
+    public static function of(Document $draft): array
+    {
+        return $draft->job_id === null ? [] : UnbilledPurchases::undecidedOf($draft->job_id);
+    }
+
+    /**
+     * Adresy nákladů `$purchases` pro {@see ToolOutcome::watching()}: částka účtenky ve výsledku faktury přestane platit,
+     * jakmile se náklad změní (#2384).
+     *
+     * @param  list<Purchase>  $purchases
+     * @return list<array{address: string}>
+     */
+    public static function addresses(array $purchases): array
+    {
+        return array_map(fn (array $purchase): array => ['address' => self::address($purchase['cost'])], $purchases);
+    }
+
+    /**
+     * Fakta o nákupech `$purchases` ({@see of()}) ke konceptu `$draft` nejvýš na `$room` znaků (krátká věta i nad něj); bez nákupů prázdné.
+     *
+     * @param  list<Purchase>  $purchases
      * @param  ?list<DraftLine>  $before  položky konceptu před zápisem; `null`, když se neví, co je nové
      */
-    public static function said(Document $draft, ?array $before, int $room): string
+    public static function said(array $purchases, Document $draft, ?array $before, int $room): string
     {
-        $purchases = $draft->job_id === null ? [] : UnbilledPurchases::undecidedOf($draft->job_id);
         if ($purchases === []) {
             return '';
         }
@@ -115,7 +140,12 @@ final class UnbilledReceiptItems
         return $new === [] ? '' : sprintf(self::UNSOURCED, implode(', ', array_map(fn (DraftLine $line) => "„{$line->name}“", $new)));
     }
 
-    /** @param array{cost: Cost, items: list<StoredLine>, partly_billed: bool} $purchase */
+    private static function address(Cost $cost): string
+    {
+        return CostsRecordKind::NAME.'/'.$cost->id;
+    }
+
+    /** @param Purchase $purchase */
     private static function receipt(array $purchase): string
     {
         ['cost' => $cost, 'items' => $items, 'partly_billed' => $partly] = $purchase;
@@ -134,7 +164,7 @@ final class UnbilledReceiptItems
             $cost->supplier ?? $cost->description ?? '',
             $cost->purchased_on ?? 'neznámého dne',
             $amount ?? self::UNKNOWN_TOTAL,
-            CostsRecordKind::NAME.'/'.$cost->id,
+            self::address($cost),
             $names === [] ? sprintf(self::UNREAD, $cost->file_id) : self::fit($names, ', ', self::MORE_ITEMS, self::ITEMS_CHARS),
         );
     }

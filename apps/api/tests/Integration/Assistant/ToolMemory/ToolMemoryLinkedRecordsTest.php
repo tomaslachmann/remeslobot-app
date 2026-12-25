@@ -123,6 +123,8 @@ afterEach(fn () => Turns::repairInserts());
 beforeEach(function () {
     TimeTravel::to($this, '2026-11-23 10:00');
     TradesmanTurns::install();
+    FileFixtures::bindRetention();
+    Queue::fake([ScanFileObject::class]);
     $this->scene = Appointments::scene();
     $this->company = $this->scene->company;
     $this->job = DocumentDrafts::job($this->company);
@@ -396,9 +398,7 @@ it('výsledek propose_invoice beze změny zakázky zůstane beze značky', funct
  */
 function linkedReceipt(mixed $test, string $job): array
 {
-    FileFixtures::bindRetention();
-    Queue::fake([ScanFileObject::class]);
-    $photo = app(Files::class)->storeTrusted(Actor::system($test->company->id), FileFixtures::stream(FileFixtures::png($job)), 'company', $test->company->id, 'communication');
+    $photo = app(Files::class)->storeTrusted(Actor::system($test->company->id), FileFixtures::stream(FileFixtures::png((string) Str::uuid7())), 'company', $test->company->id, 'communication');
     $cost = CompanyActions::string(linkedCostAction($test, new RecordCost(CostOrigin::Spoken, null, $job, null, '2026-11-20', 200000, 'CZK', null, [], 'materiál na koupelnu'))->data['cost_id'] ?? null, 'Náklad se nezapsal.');
     expect(linkedCostAction($test, new AttachCostReceipt($cost, $photo, 210000, 'CZK', 200000, 'CZK'))->ok())->toBeTrue();
 
@@ -412,6 +412,8 @@ function linkedCostAction(mixed $test, Action $action): Result
 }
 
 it('výsledek propose_invoice s částkou nerozhodnuté účtenky zastará změnou nákladu a přestane být oporou částky', function (Closure $change) {
+    // Mění se druhá ze dvou vypsaných účtenek: hlídají se všechny.
+    linkedReceipt($this, $this->job);
     [$cost, $photo] = linkedReceipt($this, $this->job);
     [, $proposed] = linkedProposal($this);
     $before = linkedSupport($this);

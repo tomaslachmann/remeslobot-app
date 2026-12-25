@@ -330,13 +330,14 @@ it('webhook s neplatným podpisem je odmítnut a nic nezapíše', function (Clos
     }],
 ]);
 
+// Produkce nenastartuje s fake službami z `phpunit.xml`, proto proces dostane skutečný scanner i render PDF.
 it('v produkci fake poskytovatel není, ani s nastaveným tajemstvím', function (string $environment, string $status) {
     $process = AppProcess::run(<<<'PHP'
         $server = ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_FAKE_SIGNATURE' => hash_hmac('sha256', '{}', 'tajemstvi-testu')];
         $request = Illuminate\Http\Request::create('/api/webhooks/subscription-payments/fake', 'POST', [], [], [], $server, '{}');
         echo $app->make(Illuminate\Contracts\Http\Kernel::class)->handle($request)->getStatusCode();
         PHP, [], [
-        'APP_ENV' => $environment, 'FILES_SCANNER' => 'clamav', 'PORTAL_LINK_KEY' => str_repeat('k', 32), 'SUBSCRIPTION_PAYMENTS_ENABLED' => 'true',
+        'APP_ENV' => $environment, 'FILES_SCANNER' => 'clamav', 'DOCUMENTS_PDF_RENDERER' => 'typst', 'PORTAL_LINK_KEY' => str_repeat('k', 32), 'SUBSCRIPTION_PAYMENTS_ENABLED' => 'true',
         'SUBSCRIPTION_MONTHLY_PRICE' => '49900', 'SUBSCRIPTION_FAKE_GATEWAY_SECRET' => 'tajemstvi-testu',
     ]);
 

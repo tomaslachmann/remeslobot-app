@@ -100,7 +100,7 @@ final readonly class AutonomyKind implements ChangesNothing, DefaultsInCode, Hol
     public function paramsSchema(): array
     {
         return [
-            'level' => ['type' => 'string', 'enum' => self::LEVELS, 'description' => 'autonomy: ask = než něco uděláš, zeptáš se; do_and_tell = uděláš sama a dáš vědět; alone = uděláš sama.'],
+            'level' => ['type' => 'string', 'enum' => self::LEVELS, 'description' => 'autonomy: ask = úkon před provedením schválí řemeslník; do_and_tell = uděláš sama a dáš vědět; alone = uděláš sama.'],
             'area' => ['type' => 'string', 'enum' => $this->areas->names(), 'description' => 'autonomy: jen jedna oblast; když věta oblast neříká, vynech (platí pro všechny).'],
         ];
     }

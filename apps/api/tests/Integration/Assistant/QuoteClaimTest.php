@@ -47,8 +47,8 @@ use Tests\Support\Rooms;
  * Tvrzení `quote` a `handoff.quote_id` přes šev tahu s fake modelem (#634, návrh §2.2). Částku a platnost
  * do věty skládá kód z poslední odeslané verze nabídky zákazníka místnosti. Oporu dá jen nabídka, kterou zákazník dostal,
  * takže ji Bára zopakuje sama i bez povolení oblasti (#1990, zakladatel 13. 12. 2026 ke známým údajům: „Zopakuje sama
- * (Doporučeno)“); na kartu ji pošle jen „mluvím jen já“, novější verze čekající na odeslání nebo nový údaj vedle ní. „Dnes“ je
- * pondělí 23. 11. 2026, nabídka z `Quotes::content()` je na 7 000 Kč a platí do 5. 12. 2026.
+ * (Doporučeno)“); na kartu ji pošle jen „mluvím jen já“ nebo nový údaj vedle ní. Dokud řemeslník
+ * nabídku upravuje a novou verzi neposlal, oporu nemá vůbec. „Dnes“ je pondělí 23. 11. 2026, nabídka z `Quotes::content()` je na 7 000 Kč a platí do 5. 12. 2026.
  */
 
 uses(CleanDatabase::class);
@@ -157,22 +157,19 @@ it('s povolením odejde částka a platnost sama a kontrola vidí oporu z odesla
         ->and(Turns::handoffs($company))->toBe([]);
 });
 
-// Zakladatel 25. 12. 2026: „Cena staré verze není opora (Doporučeno)“.
-it('na odeslání čeká novější verze: cena odeslané verze jde řemeslníkovi na kartu a sama neodejde', function () {
+// Zakladatel 25. 12. 2026: „Bez ceny, starší karta neprojde (Doporučeno)“.
+it('na odeslání čeká novější verze: cena odeslané verze nemá oporu, Bára odpoví bez ceny a karta nevznikne', function () {
     [$company, $room, $person] = quoteClaimRoom();
     $id = quoteClaimQuote($company, $person);
     expect(CompanyActions::run($company, new EditQuote($id, 2, quoteClaimContent(31500)))->ok())->toBeTrue();
     GrantedAreas::install(false);
-    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::checkPasses()]);
+    $model = FakeModel::swap([ReplyTurns::call('Nabídka vychází na {claim:1}.', [['kind' => 'quote', 'quote_id' => $id]]), ReplyTurns::call('Nabídku teď pan Hájek upravuje.', [], 'call_second'), ReplyTurns::checkPasses()]);
 
     Turns::run($company, $room);
-    $cards = quoteClaimCards($company);
 
-    expect(Turns::steps($company))->toContain('gate_decision:propose')
-        ->and($cards)->toHaveCount(1)
-        ->and(json_decode($cards[0]->payload, true)['command']['input']['reply']['text'])->toBe('Nabídka vychází na '.QUOTE_CLAIM_PHRASE.'.')
-        ->and(ReplyTurns::checkedClaims(ReplyTurns::checkCalls($model)[0])[0])->toMatchArray(['revision_no' => 1, 'total' => '7 000 Kč'])
-        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([ReplyTurns::PENDING_TEXT]);
+    expect(ReplyTurns::results($model)[0][0])->toContain(QuoteClaim::UPDATING)->not->toContain(QuoteClaim::UNKNOWN)
+        ->and(quoteClaimCards($company))->toBe([])
+        ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe(['Nabídku teď pan Hájek upravuje.']);
 });
 
 it('novější verze odešla: její cenu Bára zopakuje sama, bez karty', function () {
@@ -307,7 +304,7 @@ it('nabídka bez opory se zákazníkovi neřekne ani s povolením: rada zjistit 
     }],
 ]);
 
-it('nabídka se mezi kartou a schválením změnila: odpověď neodejde', function (Closure $change) {
+it('nabídka se mezi kartou a schválením změnila: odpověď neodejde', function (Closure $change, string $reason = ReplyClaims::CHANGED) {
     [$company, $room, $person] = quoteClaimRoom();
     $id = quoteClaimQuote($company, $person);
     Outbound::silent($company, $person);
@@ -322,13 +319,14 @@ it('nabídka se mezi kartou a schválením změnila: odpověď neodejde', functi
     $settled = CompanyContext::run($company->id, fn () => AssistantStep::query()->where('proposal_id', $card)->where('kind', 'discarded')->first());
 
     expect(Proposals::load($company, $card)->outcome)->toBe(SettlementOutcome::Failed)
-        ->and($settled?->result['reason'])->toBe(ReplyClaims::CHANGED)
+        ->and($settled?->result['reason'])->toBe($reason)
         ->and(array_column(Turns::outbound($company, $room), 'body'))->toBe([...$before, ReplyTurns::HANDOFF_TEXT]);
 })->with([
     'odešla nová verze s jinou cenou' => [function (Company $company, string $id) {
         expect(CompanyActions::run($company, new EditQuote($id, 2, quoteClaimContent(50000)))->ok())->toBeTrue()
             ->and(Quotes::run($company, SendQuote::direct($id, 3))->ok())->toBeTrue();
     }],
+    'řemeslník ji upravil a novou verzi neposlal' => [fn (Company $company, string $id) => expect(CompanyActions::run($company, new EditQuote($id, 2, quoteClaimContent(50000)))->ok())->toBeTrue(), QuoteClaim::OUTDATED],
     'zákazník ji odmítl' => [fn (Company $company, string $id) => quoteClaimState($company, $id, Quote::DECLINED)],
     'platnost mezitím uplynula' => [fn () => test()->travelTo(CarbonImmutable::parse('2026-12-06 08:00', 'Europe/Prague'))],
 ]);

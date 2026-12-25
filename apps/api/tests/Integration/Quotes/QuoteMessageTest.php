@@ -20,13 +20,17 @@ use App\Domain\Proposals\DeviceSignature;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\ProposalTypes;
 use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\DiscardQuoteEdit;
 use App\Domain\Quotes\Actions\EditQuote;
 use App\Domain\Quotes\Actions\WithdrawQuote;
 use App\Domain\Quotes\JobStatus\DeclineQuotesOfLostJob;
+use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
 use App\Domain\Quotes\Quote;
+use App\Domain\Quotes\Rechecks\StillAwaiting\QuoteStillAwaitingRecheck;
 use App\Domain\Rooms\Channels\Storefront\StorefrontMessages;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
@@ -66,6 +70,9 @@ use Tests\Support\Quotes;
  * | podpis v noci | verze odeslaná hned, zpráva počká na ráno; věta řekne kdy |
  * | podpis v noci posledního dne platnosti | zpráva platí do konce dne, ráno se stáhne (`past_valid_until`), věta řekne, že odkaz neodešel |
  * | podpis v noci, pak řemeslník nabídku stáhne (#1541) | zpráva čekající na ráno se stáhne (`quote_withdrawn`), ráno zákazníkovi nic neodejde |
+ * | podpis v noci, pak řemeslník nabídku upraví a novou verzi nepošle | ráno se zpráva stáhne (`quote_not_awaiting`) a Bára řemeslníkovi u zakázky řekne, že novou je potřeba poslat |
+ * | podpis v noci, úprava, kterou řemeslník do rána zahodil | zpráva ráno odejde |
+ * | podpis v noci, pak řemeslník pošle novou verzi | ráno odejde jen zpráva s novou cenou, o staré se nic neříká |
  * | podpis v noci, pak je zakázka ztracená (#1534) | nabídka odmítnutá, zpráva čekající na ráno se stáhne (`quote_job_lost`) |
  * | podpis v noci, pak výmaz zákazníka (#296) | nabídka odmítnutá, zpráva čekající na ráno se stáhne, ráno nic neodejde |
  * | zakázka přejmenovaná mezi kartou a souhlasem (#2004) | zpráva řekne název z karty, který řemeslník schválil, ne nový |
@@ -100,6 +107,23 @@ beforeEach(function () {
     $this->spoken = fn (string $proposal): ?string => CompanyContext::run($this->company->id, fn () => app(ProposalTypes::class)->get(ApprovalType::NAME)->spokenAnswer(Proposal::query()->findOrFail($proposal)));
     $this->url = fn (RoomMessage $message, ?Company $company = null): ?string => app(PortalLinks::class)->messageUrl(($company ?? $this->company)->id, (string) $message->link_ref, $message->room_id);
     $this->link = fn (RoomMessage $message) => app(PortalLinks::class)->open(Str::afterLast((string) ($this->url)($message), '/p/'));
+    // Podpis ve 22:30, zpráva čeká na ráno; pak se nabídka ve 23:00 upraví (verze agregátu je potom 3).
+    $this->editedOvernight = function (): RoomMessage {
+        Outbound::at('2026-11-23 22:30');
+        ($this->approve)(($this->card)());
+        [$queued] = InvoiceMessages::sent($this->company);
+        Outbound::at('2026-11-23 23:00');
+        expect(Quotes::run($this->company, new EditQuote($this->quote, 2, Quotes::content('Pokládka dlažby')))->ok())->toBeTrue();
+
+        return $queued;
+    };
+    // Co Bára řekla řemeslníkovi (`notice`): nad čím a s jakým textem.
+    $this->notices = function (): array {
+        app(EventConsumers::class)->run();
+
+        return array_values(array_map(fn (Proposal $notice): array => [$notice->subject_type, $notice->subject_id, $notice->payload['text'] ?? null],
+            array_filter(Outbound::proposals($this->company), fn (Proposal $proposal): bool => $proposal->type === NoticeType::NAME)));
+    };
     $this->said = 'na 7 000 Kč (Jan Novák, +420 777 123 456)';
     $this->sentAs = "Schváleno, je to hotové. Nabídka {$this->said} je odeslaná s platností do 5. prosince.";
 });
@@ -272,6 +296,40 @@ it('podpis v noci a pak stažení nabídky: zpráva čekající na ráno se stá
 
     expect(Quotes::load($this->company, $this->quote)->state)->toBe(Quote::WITHDRAWN)
         ->and(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(WithdrawQuote::MESSAGE_WITHDRAWN);
+});
+
+// Zakladatel 25. 12. 2026: „Stáhnout, Bára řemeslníkovi řekne (Doporučeno)“.
+it('podpis v noci a pak neodeslaná úprava: ráno stará cena neodejde a Bára to řemeslníkovi řekne jednou', function () {
+    $queued = ($this->editedOvernight)();
+    expect(Outbound::message($this->company, $queued->id)->status)->toBe(OutboundStatus::Queued);
+
+    Outbound::dispatch('2026-11-24 08:00');
+
+    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(QuoteStillAwaitingRecheck::NAME)
+        ->and(($this->notices)())->toBe([['job', Quotes::load($this->company, $this->quote)->job_id, OutdatedQuoteNotices::TEXT]])
+        ->and(InvoiceMessages::sent($this->company))->toHaveCount(1);
+});
+
+it('podpis v noci a úprava, kterou řemeslník do rána zahodil: zpráva ráno odejde a nic se neoznamuje', function () {
+    $queued = ($this->editedOvernight)();
+    expect(Quotes::run($this->company, new DiscardQuoteEdit($this->quote, 3))->ok())->toBeTrue();
+
+    Outbound::dispatch('2026-11-24 08:00');
+
+    expect(Outbound::message($this->company, $queued->id)->status)->not->toBe(OutboundStatus::Withdrawn)->not->toBe(OutboundStatus::Queued)
+        ->and(($this->notices)())->toBe([]);
+});
+
+it('podpis v noci a pak odeslaná nová verze: ráno odejde jen zpráva s ní, stará tiše ne', function () {
+    $queued = ($this->editedOvernight)();
+    ($this->approve)(($this->card)());
+    [, $second] = InvoiceMessages::sent($this->company);
+
+    Outbound::dispatch('2026-11-24 08:00');
+
+    expect(Outbound::message($this->company, $queued->id))->status->toBe(OutboundStatus::Withdrawn)->status_reason->toBe(QuoteStillAwaitingRecheck::NAME)
+        ->and(Outbound::message($this->company, $second->id)->status)->not->toBe(OutboundStatus::Withdrawn)->not->toBe(OutboundStatus::Queued)
+        ->and(($this->notices)())->toBe([]);
 });
 
 it('podpis v noci a pak ztracená zakázka: nabídka je odmítnutá a zpráva čekající na ráno se stáhne', function () {

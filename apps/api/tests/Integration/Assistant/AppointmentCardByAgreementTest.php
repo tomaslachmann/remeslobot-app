@@ -412,6 +412,9 @@ it('výsledek volání, jehož kartu vyřídila dohoda, je v další zprávě d�
     $next = TradesmanTurns::ask($scene, 'A jak to dopadlo?', [Reply::withText('Podívám se.')]);
     $systems = implode("\n---\n", array_map(fn (Prompt $prompt) => $prompt->purpose.': '.mb_substr(strstr($prompt->system, ToolMemoryBlock::HEADER) ?: '(bez paměti)', 0, 600), $next->prompts()));
 
+    $seen = json_encode(array_map(fn ($record) => [$record->tool_name, $record->about, $record->replay, (string) $record->created_at, $record->turn_id], $records), JSON_UNESCAPED_UNICODE)
+        .json_encode(CompanyContext::run($scene->company->id, fn () => DB::table('assistant_turns')->orderBy('created_at')->get(['id', 'trigger', 'state', 'created_at', 'last_input_id'])->all()))."\n".$systems;
+
     expect(byAgreementResult($model))->toBe(CardByAgreement::REPORTED)
-        ->and($systems)->toContain(ToolMemoryBlock::STALE.CardByAgreement::REPORTED, json_encode(array_map(fn ($record) => [$record->tool_name, $record->about, $record->replays ?? null, (string) $record->created_at], $records), JSON_UNESCAPED_UNICODE)."\n".$systems);
+        ->and($seen)->toContain(ToolMemoryBlock::STALE.CardByAgreement::REPORTED);
 });

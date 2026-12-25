@@ -4423,7 +4423,7 @@
         "/companies/{company}/exports/{export}": {
             "get": {
                 "operationId": "companies.exports.show",
-                "description": "`state` je `preparing`, dokud se archiv skl\u00e1d\u00e1, `ready`, kdy\u017e jde st\u00e1hnout, `expired` po 24 hodin\u00e1ch a `failed`,\nkdy\u017e se slo\u017eit nepoda\u0159il nebo se p\u0159ipravuje d\u00e9le ne\u017e 2 hodiny. `download_url` m\u00e1 jen `ready`: podepsan\u00e1 adresa\narchivu, kter\u00e1 plat\u00ed do `expires_at` a stahuje se s p\u0159ihl\u00e1\u0161en\u00edm jako ostatn\u00ed adresy API. `missing` je po\u010det v\u011bc\u00ed,\nkter\u00e9 se do archivu nedostaly; vyjmenov\u00e1v\u00e1 je soubor `missing.txt` v n\u011bm.",
+                "description": "`state` je `preparing`, dokud se archiv skl\u00e1d\u00e1, `ready`, kdy\u017e jde st\u00e1hnout, `expired` po 24 hodin\u00e1ch nebo kdy\u017e ho nahradil nov\u011bj\u0161\u00ed, a `failed`,\nkdy\u017e se slo\u017eit nepoda\u0159il nebo se p\u0159ipravuje d\u00e9le ne\u017e 2 hodiny. `download_url` m\u00e1 jen `ready`: podepsan\u00e1 adresa\narchivu, kter\u00e1 plat\u00ed do `expires_at` a stahuje se s p\u0159ihl\u00e1\u0161en\u00edm jako ostatn\u00ed adresy API. `missing` je po\u010det v\u011bc\u00ed,\nkter\u00e9 se do archivu nedostaly; vyjmenov\u00e1v\u00e1 je soubor `missing.txt` v n\u011bm.",
                 "summary": "Jak je export na tom",
                 "tags": [
                     "Export"
@@ -4479,7 +4479,7 @@
         "/companies/{company}/exports/{export}/archive": {
             "get": {
                 "operationId": "companies.exports.archive",
-                "description": "Adresa bez platn\u00e9ho podpisu je 404, stejn\u011b jako export jin\u00e9 firmy. Po 24 hodin\u00e1ch je odpov\u011b\u010f 410 s k\u00f3dem\n`export_expired` a archiv se ma\u017ee; nov\u00e1 data p\u0159iprav\u00ed nov\u00fd export.",
+                "description": "Adresa bez platn\u00e9ho podpisu je 404, stejn\u011b jako export jin\u00e9 firmy. Po 24 hodin\u00e1ch, nebo kdy\u017e export\nnahradil nov\u011bj\u0161\u00ed, je odpov\u011b\u010f 410 s k\u00f3dem `export_expired` a archiv se ma\u017ee; nov\u00e1 data p\u0159iprav\u00ed nov\u00fd export.",
                 "summary": "Archiv exportu (ZIP) podle odkazu z `download_url`",
                 "tags": [
                     "Export"
@@ -4536,7 +4536,7 @@
                                         },
                                         "message": {
                                             "type": "string",
-                                            "const": "Odkaz ke sta\u017een\u00ed platil 24 hodin a u\u017e vypr\u0161el. P\u0159iprav si data znovu."
+                                            "const": "Tenhle odkaz u\u017e neplat\u00ed. V aplikaci najde\u0161 nov\u011bj\u0161\u00ed data, nebo si je p\u0159iprav znovu."
                                         }
                                     },
                                     "required": [

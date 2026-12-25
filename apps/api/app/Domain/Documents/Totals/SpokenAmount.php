@@ -68,6 +68,27 @@ final class SpokenAmount
         return $spoken;
     }
 
+    /**
+     * Pole `$data`, ve kterém jsou částky pod klíči `$keys` ve tvaru k vyslovení; co pod nimi není celé číslo (`null`),
+     * a ostatní klíče zůstanou, jak jsou.
+     *
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, mixed>  $data
+     * @param  list<string>  $keys
+     * @return array<TKey, mixed>
+     */
+    public static function fields(array $data, array $keys, string $currency = 'CZK'): array
+    {
+        foreach ($data as $key => $value) {
+            if (is_int($value) && in_array($key, $keys, true)) {
+                $data[$key] = self::of($value, $currency);
+            }
+        }
+
+        return $data;
+    }
+
     /** Jen číslo: „8 470“, „8 470,50“ (dolní mez rozpětí „7 000–9 100 Kč“). */
     public static function number(int $amount): string
     {

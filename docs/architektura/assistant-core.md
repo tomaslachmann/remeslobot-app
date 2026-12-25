@@ -86,7 +86,8 @@ kanálu. Bez nálezu text projde; s nálezem neprošel a jde dosavadní cestou k
 - Opakování běží jen po nálezu a nejvýš jednou na posouzený text. Podklady se podruhé neskládají.
 - První nález nedostane: posuzuje nezávisle. Bára o vyvráceném nálezu neví.
 - Nález, který zná kód (návrh nad stropem brány, nevyplněné místo), se modelem neověřuje.
-- Soustavný omyl opakování nespraví (měření v #2361: ze 40 oprávněných nálezů potvrdilo 40, z 15 omylů vyvrátilo 6).
+- Soustavný omyl opakování nespraví (měření v #2361 se starším pokynem kontroly a bez částek: ze 40 oprávněných
+  nálezů potvrdilo 40, z 15 omylů vyvrátilo 6).
   Chyba podkladu se opravuje v podkladu.
 
 ## Garance čerstvosti částek

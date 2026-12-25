@@ -318,6 +318,8 @@ function approvedActionClasses(): array
         'App\Domain\Proposals\Actions\DeferFollowUp' => $untilGranted,
         'App\Domain\Proposals\Actions\FollowUpProposal' => $untilGranted,
         'App\Domain\Proposals\Actions\RaiseProposal' => $free,
+        // Výsledek karty s přesuny víc termínů (#1611) zapisuje příkaz po schválení jako krok řetězu, nic sám nemění ani neposílá.
+        'App\Domain\Proposals\Actions\RecordAppointmentMoves' => $untilGranted,
         // Krok řetězu schválení (#352, D7) zapisuje exekutor stejně jako vyřízení návrhu.
         'App\Domain\Proposals\Actions\RecordCommandStep' => $untilGranted,
         // Nahrazení karty po úpravě položek řemeslníkem (#2055) spojuje stažení a založení nástupce jako u otázky (#397).

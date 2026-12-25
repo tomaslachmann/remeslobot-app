@@ -9,6 +9,7 @@ use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\Decisions\Execute\ExecuteDecision;
 use App\Domain\Assistant\Gate\GateVerdict;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Internal\ToolStepJournal;
 use App\Domain\Assistant\Internal\TurnJournal;
 use App\Domain\Assistant\Outgoing\Draft;
@@ -118,12 +119,12 @@ function outgoingChannel(array $spent = [], bool $endsTurn = true, bool $checks 
             return OutgoingText::rewrite('Zpráva neodešla');
         }
 
-        public function checks(AssistantTurn $turn, Draft $draft): bool
+        public function checks(RestoredTurn $restored, Draft $draft): bool
         {
             return $this->checks;
         }
 
-        public function evidence(AssistantTurn $turn, Draft $draft): array
+        public function evidence(RestoredTurn $restored, Draft $draft): array
         {
             return ['reply' => $draft->written, ...$draft->basis];
         }

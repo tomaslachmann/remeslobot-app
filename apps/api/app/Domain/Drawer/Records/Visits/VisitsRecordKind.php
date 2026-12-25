@@ -108,9 +108,9 @@ final readonly class VisitsRecordKind implements NothingToExclude, RecordKind
             'kind' => $visit['kind'],
             ...IsoTimeRange::toFieldsIn($visit['during'], $timezone),
             'parts' => array_map(fn (TimeRange $part) => IsoTimeRange::toFieldsIn($part, $timezone), $visit['parts']),
-            // TODO(#297): zakázka a zákazník jsou u návštěvy z joinu v {@see PastVisits::all()}
+            // TODO(#596): zakázka a zákazník jsou u návštěvy z joinu v {@see PastVisits::all()}
             // (i v řádku výsledku) a míjejí `excluded()` svých druhů; až některý začne něco
-            // vyřazovat (omezení zpracování, role z #596), musí to platit i tady.
+            // vyřazovat (role z #596), musí to platit i tady.
             'job' => [
                 'address' => (new RecordAddress(JobsRecordKind::NAME, $visit['job_id']))->toString(),
                 'title' => $visit['job'],

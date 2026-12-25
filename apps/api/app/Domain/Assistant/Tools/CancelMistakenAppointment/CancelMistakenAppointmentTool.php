@@ -12,11 +12,11 @@ use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\Tools\CancelAppointment\CancelAppointmentTool;
 use App\Domain\Assistant\Tools\CancelAppointment\CancellableAppointment;
+use App\Domain\Assistant\Tools\ChangesAppointments;
 use App\Domain\Assistant\Tools\HisWords\HisWordsInTurn;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\AppointmentState;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Rooms\Outbound\ReachableRoom;
@@ -34,7 +34,7 @@ use Carbon\CarbonImmutable;
  * Idempotence po zprávě a termínu: obnovený tah dostane hotový výsledek dřív, než se termín znovu čte (review #1792 L1),
  * takže řekne „už zrušený z téže zprávy“, ne „už skončil“. Jen režim řemeslníka.
  */
-final readonly class CancelMistakenAppointmentTool implements TurnTool
+final readonly class CancelMistakenAppointmentTool implements ChangesAppointments
 {
     public const string NAME = 'cancel_mistaken_appointment';
 

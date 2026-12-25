@@ -8,7 +8,8 @@ use App\Domain\Ai\Stream\ToolCallStart;
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Reads\MeasuredReads;
 use App\Domain\Assistant\Decisions\GateDecisions;
-use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\RestoredTurn;
+use App\Domain\Assistant\Internal\TurnRestore;
 use App\Domain\Assistant\Modes\DrawerSearch\DrawerSearchMode;
 use App\Domain\Assistant\Modes\Tradesman\ConversationOwner;
 use App\Domain\Assistant\Subjects\DrawerSearch\DrawerSearchFollowUp;
@@ -30,7 +31,7 @@ use Throwable;
  */
 final readonly class DrawerSearchStatusStream
 {
-    public function __construct(private TurnJournal $journal, private DrawerSearchFollowUp $followUp, private MeasuredReads $measuredReads) {}
+    public function __construct(private DrawerSearchFollowUp $followUp, private MeasuredReads $measuredReads) {}
 
     /**
      * Komu členství mezitím skončilo, za toho se Bára ani neptá modelu.
@@ -41,7 +42,9 @@ final readonly class DrawerSearchStatusStream
     {
         ConversationOwner::of($turn);
         $written = '';
-        $silent = $this->unchecked($turn) || $this->followsUp($turn);
+        // Obnova závisí na nástrojích, které přes registr režimů potřebují tento proud.
+        $restored = app(TurnRestore::class)->turn($turn);
+        $silent = $this->unchecked($restored) || $this->followsUp($restored);
 
         return function (Event $event) use (&$written, $silent, $turn, $advance): void {
             if ($event instanceof TextDelta) {
@@ -74,16 +77,16 @@ final readonly class DrawerSearchStatusStream
      * závěrečný text obešel stejně jako nález. Druh rozhoduje jen o pokusech ve švu, ne o tom, jestli text smí ven.
      * Registr rozhodnutí brány se bere z kontejneru až tady: závisí na nástrojích.
      */
-    public function unchecked(AssistantTurn $turn): bool
+    public function unchecked(RestoredTurn $restored): bool
     {
-        $steps = $this->journal->steps($turn);
+        $steps = $restored->steps();
 
-        return $steps->succeeded(GetTotalTool::NAME) || $steps->failedCalls(AnswerSearchTool::NAME, app(GateDecisions::class)) > 0 || $this->measuredReads->in($turn);
+        return $steps->succeeded(GetTotalTool::NAME) || $steps->failedCalls(AnswerSearchTool::NAME, app(GateDecisions::class)) > 0 || $this->measuredReads->in($restored);
     }
 
     /** Navazuje hledání na dřívější odpověď ve vlákně? Pravidlo je jedno pro režim i kanál věty ({@see DrawerSearchFollowUp}). */
-    public function followsUp(AssistantTurn $turn): bool
+    public function followsUp(RestoredTurn $restored): bool
     {
-        return $this->followUp->of($turn);
+        return $this->followUp->of($restored);
     }
 }

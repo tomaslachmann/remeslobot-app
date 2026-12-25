@@ -10,13 +10,13 @@ use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Tools\CalendarCollisions;
+use App\Domain\Assistant\Tools\CollidingMoves\CollidingMoves;
+use App\Domain\Assistant\Tools\CollidingMoves\RecordsTakenTime;
 use App\Domain\Assistant\Tools\Deferral;
 use App\Domain\Assistant\Tools\InputDays;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\Tools\TradesmanCalendar;
-use App\Domain\Assistant\Tools\TurnTool;
 use App\Domain\Calendar\Actions\RecordAbsence;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
@@ -26,21 +26,21 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
  * dni, nepřítomnost celé dny s dnem návratu, a model u každého vyplňuje jiná pole, takže jedno schéma by
  * mělo vzájemně se vylučující nullable pole. Dny určil model, nástroj ověří tvar a pořadí. Důvod se nezná
  * a nezapisuje. Zapisuje se rovnou bez karty (rozhodnutí orchestrátora, ne zakladatele). Domluvené termíny
- * v těch dnech se nepřesouvají ani neruší, nástroj je vrátí modelu.
+ * v těch dnech se samy nepřesouvají ani neruší: nástroj je vrátí modelu a jejich přesun navrhne kartou ({@see CollidingMoves}, #1611).
  */
-final readonly class RecordAbsenceTool implements TurnTool
+final readonly class RecordAbsenceTool implements RecordsTakenTime
 {
     public const string NAME = 'record_absence';
 
     private const string DESCRIPTION = 'Zapíše, že je řemeslník pryč celé dny (dovolená, nemoc, služební cesta…), aby mu Bára do návratu nenabízela žádné termíny. '
         .'first_day je první den pryč, return_date je první den, kdy je zase k dispozici (RRRR-MM-DD): „do pátku včetně“ znamená návrat v sobotu. '
         .'Důvod nikam nepatří a nikdo ho neuvidí, ptát se na něj nemusíš. Když věta neřekne, odkdy nebo dokdy, nejdřív se zeptej jen na to. '
-        .'Několik hodin v jednom dni není nepřítomnost, to je record_busy_time. Nic se nepřesouvá ani neruší: když výsledek ukáže domluvené termíny v těch dnech, řekni to řemeslníkovi. '
+        .'Několik hodin v jednom dni není nepřítomnost, to je record_busy_time. '.CollidingMoves::GUIDE.' '
         .'Po zápisu řekni, od kdy do kdy je pryč a kdy je zpátky.';
 
     public const string INVALID_DAYS = 'Nepřítomnost se nezapsala. Pošli first_day a return_date jako RRRR-MM-DD, return_date je den po posledním dni pryč.';
 
-    public function __construct(private Actions $actions, private CalendarCollisions $collisions) {}
+    public function __construct(private Actions $actions, private CollidingMoves $moves) {}
 
     public function name(): string
     {
@@ -52,6 +52,7 @@ final readonly class RecordAbsenceTool implements TurnTool
         return new Tool(self::NAME, self::DESCRIPTION, json_encode(StrictSchema::object([
             'first_day' => ['type' => 'string', 'description' => 'První den nepřítomnosti, RRRR-MM-DD.'],
             'return_date' => ['type' => 'string', 'description' => 'První den, kdy je řemeslník zpátky (den po posledním dni pryč), RRRR-MM-DD.'],
+            CollidingMoves::DECIDED => ['type' => 'boolean', 'description' => CollidingMoves::DECIDED_DESCRIPTION],
         ]), StrictSchema::JSON_FLAGS), strict: true);
     }
 
@@ -96,9 +97,8 @@ final readonly class RecordAbsenceTool implements TurnTool
         }
         $timezone = TradesmanCalendar::timezone($run);
 
-        return ToolOutcome::fromAction($result, ($result->replayed ? 'Nepřítomnost už je zapsaná, nic nového se nezapsalo. ' : 'Nepřítomnost je zapsaná. ')
+        return $this->moves->outcome($call, $run, $result, ($result->replayed ? 'Nepřítomnost už je zapsaná, nic nového se nezapsalo. ' : 'Nepřítomnost je zapsaná. ')
             .'Do návratu '.$return.' se zákazníkům nenabízí žádný termín a nikdo neuvidí důvod. Řekni řemeslníkovi, co přesně jsi zapsala.'
-            .TradesmanCalendar::entryIdSentence($result->data['absence_id'] ?? null)
-            .$this->collisions->text($run, $worker, $timezone->days($first, $return->previous()), $timezone));
+            .TradesmanCalendar::entryIdSentence($result->data['absence_id'] ?? null), $result->data['absence_id'] ?? null, $timezone->days($first, $return->previous()), $timezone);
     }
 }

@@ -63,11 +63,25 @@ final readonly class CardByAgreement
      */
     public function decided(ToolRun $run, string $card, ?string $invocationId): ?ToolOutcome
     {
-        $key = $run->idempotencyKey.self::KEY;
-        $answered = $this->actions->completed($run->actor(), AnswerCardByAgreement::class, $key)
-            ?? $this->actions->run($run->actor(), new AnswerCardByAgreement($card, awaitedInTurn: true), $key);
+        return $this->answered($run, $card) ? $this->told($run, $card, $invocationId) : null;
+    }
 
-        return $answered->ok() ? $this->told($run, $card, $invocationId) : null;
+    /**
+     * Zapíše na kartu `$card` souhlas dohodou, na jehož výsledek tah počká ({@see self::await()}); `false`, když ji dohoda
+     * nepovolí a karta čeká na řemeslníka. Obnovené volání odpověď nezapíše podruhé.
+     */
+    public function answered(ToolRun $run, string $card): bool
+    {
+        $key = $run->idempotencyKey.self::KEY;
+
+        return ($this->actions->completed($run->actor(), AnswerCardByAgreement::class, $key)
+            ?? $this->actions->run($run->actor(), new AnswerCardByAgreement($card, awaitedInTurn: true), $key))->ok();
+    }
+
+    /** Krátce počká na výsledek karty `$card`, kterou vyřídila dohoda ({@see CardOutcomeWait}). Mimo transakci. */
+    public function await(ToolRun $run, string $card): OutcomeDelivery
+    {
+        return $this->outcomes->await($run->turn, $card);
     }
 
     /** Kartu, kterou volání `$run` už nechalo vyřídit dohodu, obnovený tah nezakládá ani neřeší znovu; jinak `null`. */
@@ -109,7 +123,7 @@ final readonly class CardByAgreement
     /** Co tah ví o výsledku karty `$card`, kterou schválila dohoda. */
     private function told(ToolRun $run, string $card, ?string $invocationId): ToolOutcome
     {
-        $text = match ($this->outcomes->await($run->turn, $card)) {
+        $text = match ($this->await($run, $card)) {
             OutcomeDelivery::Reported => self::REPORTED,
             OutcomeDelivery::Pending => self::PENDING,
             OutcomeDelivery::Unreported => self::UNREPORTED,

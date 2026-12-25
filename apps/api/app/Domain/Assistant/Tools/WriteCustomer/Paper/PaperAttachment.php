@@ -23,7 +23,7 @@ final readonly class PaperAttachment
     public const string FIELD = 'paper_id';
 
     /** TODO(#746): texty pro model bez evalu. */
-    public const string DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. ID nebo adresa papers/… dokumentu, který má zákazník s touhle zprávou dostat („pošli mu ten záruční list“). Do text napiš krátkou průvodní zprávu; odkaz, na kterém si dokument otevře, pod ni přidá kód, ty ho nepiš. Co v dokumentu stojí, v ní neopakuj. Bez vaší dohody, že dokumenty posíláš sama, neodejde hned, až po jeho souhlasu. Jinak vynech.';
+    public const string DESCRIPTION = 'Jen v rozhovoru s řemeslníkem. ID nebo adresa papers/… dokumentu, který má zákazník s touhle zprávou dostat („pošli mu ten záruční list“). Do text napiš krátkou průvodní zprávu, že mu dokument posíláš. Dokument k ní přidá kód: do e-mailu jako přílohu, vždy i jako odkaz pod text. Kde ho najde, do zprávy nepiš. Co v dokumentu stojí, v ní neopakuj. Bez vaší dohody, že dokumenty posíláš sama, neodejde hned, až po jeho souhlasu. Jinak vynech.';
 
     public const string NOT_HERE = 'Nic neodešlo: dokument jde poslat jen z rozhovoru s řemeslníkem.';
 
@@ -37,7 +37,7 @@ final readonly class PaperAttachment
     public const string NO_PDF = 'Nic neodešlo: PDF dokumentu se nepodařilo vytvořit. Řekni to řemeslníkovi; když chce, zkus ho vytvořit znovu přes draft_paper jen s paper_id.';
 
     /** Podklad kontroly: že zpráva dokument posílá, je doložené; co v něm stojí, si Bára napsala sama a nic nedokládá. */
-    private const string FACT = 'Tenhle dokument zákazník dostane s touhle zprávou jako odkaz pod textem. Že ho zpráva posílá, je doložené; co v něm stojí, doložené není.';
+    private const string FACT = 'Tenhle dokument zákazník dostane s touhle zprávou: v e-mailu jako přílohu, vždy i jako odkaz pod textem. Že ho zpráva posílá, je doložené; co v něm stojí, doložené není.';
 
     private function __construct(private Paper $paper, private PaperVersion $version, private bool $ready) {}
 

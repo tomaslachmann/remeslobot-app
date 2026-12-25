@@ -7,13 +7,11 @@ use App\Domain\CustomerPortal\Page\PortalPaper;
 use App\Domain\CustomerPortal\Pdf\PortalPdf;
 use App\Domain\CustomerPortal\PortalLink;
 use App\Domain\Documents\Rendering\RenderedPdfFile;
-use App\Domain\Documents\Rendering\StoredPdf;
-use App\Domain\Files\Files;
-use App\Domain\Papers\Files\Subject\PaperSubject;
 use App\Domain\Papers\Paper;
 use App\Domain\Papers\Papers;
 use App\Domain\Papers\PaperVersion;
 use App\Domain\Papers\Pdf\PaperRenders;
+use App\Domain\Papers\Pdf\RenderedPaperPdf;
 use App\Domain\Papers\Sending\AttachedPaper;
 use App\Domain\Rooms\MessageDirection;
 use App\Domain\Rooms\Outbound\OutboundStatus;
@@ -34,7 +32,7 @@ use App\Support\Tenancy\CompanyContext;
  */
 final readonly class PortalPapers implements PortalPdf
 {
-    public function __construct(private Files $files) {}
+    public function __construct(private RenderedPaperPdf $pdf) {}
 
     /** @return list<PortalPaper> od posledního odeslaného; volá se v kontextu firmy odkazu */
     public static function page(PortalLink $link): array
@@ -46,10 +44,8 @@ final readonly class PortalPapers implements PortalPdf
     {
         return CompanyContext::run($link->company_id, function () use ($link, $id): ?RenderedPdfFile {
             $version = array_find(self::sent($link), fn (PaperVersion $version): bool => $version->id === strtolower($id));
-            $fileId = $version === null ? null : PaperRenders::pdfOf($version->id);
 
-            return $version === null || $fileId === null ? null
-                : StoredPdf::open($this->files, Actor::system($link->company_id), $fileId, PaperSubject::NAME, $version->paper_id, "dokument-{$version->paper_id}.pdf");
+            return $version === null ? null : $this->pdf->ofVersion(Actor::system($link->company_id), $version, "dokument-{$version->paper_id}.pdf");
         });
     }
 

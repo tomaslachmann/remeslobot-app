@@ -5,6 +5,7 @@ namespace App\Domain\Appointments\Events;
 use App\Domain\Appointments\Appointment;
 use App\Domain\Appointments\EndReason;
 use App\Domain\Appointments\Notices\NoticedAppointment;
+use App\Domain\Events\ChangesLinkedRecord;
 use App\Domain\Events\Cueing;
 use App\Domain\Events\CueSubject;
 use App\Domain\Events\LinksAggregates;
@@ -17,7 +18,7 @@ use App\Domain\Events\StoredEvent;
  * důvodů je podnět pro myslící tah (ADR 0044); po `lost_collision` parťák zákazníkovi nabídne jiné
  * časy. Po vrácení přiřazení nejde o nic, o čem by někomu měla psát: podržení vzniklo omylem (#692).
  */
-final class AppointmentReleased implements ChangeNotice, Cueing, LinksAggregates, TransitionEvent
+final class AppointmentReleased implements ChangeNotice, ChangesLinkedRecord, Cueing, LinksAggregates, TransitionEvent
 {
     use BelongsToAppointment {
         cueSubject as private appointmentCueSubject;
@@ -74,5 +75,11 @@ final class AppointmentReleased implements ChangeNotice, Cueing, LinksAggregates
     public function payloadOf(Appointment $appointment, ?string $superseded): array
     {
         return ['job_id' => $appointment->job_id, 'reason' => $appointment->end_reason?->value];
+    }
+
+    /** Čtení zakázky nese větu stavu podle toho, na koho její termín čeká; uvolněný nečeká na nikoho. */
+    public function linkedRecords(): array
+    {
+        return ['job_id'];
     }
 }

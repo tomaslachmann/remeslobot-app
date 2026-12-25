@@ -22,6 +22,7 @@ use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\SettlementOutcome;
 use App\Domain\Proposals\Types\Answer;
 use App\Domain\Proposals\Types\ProposalTypes;
+use App\Domain\Proposals\Types\Notice\NoticeType;
 use App\Domain\Proposals\Types\Question\Contents\Handoff\HandoffContent;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
@@ -290,6 +291,14 @@ it('karta jiného druhu nebo možnost, kterou karta nemá: nic se nezapíše a k
     'předání: volba slevy' => ['handoff', SENTENCE_HANDOFF, ['option' => (new HandoffContent)->options(SENTENCE_HANDOFF)[0]], AnswerCardTool::CLOSES_ELSEWHERE],
     'předání: jeho slova' => ['handoff', SENTENCE_HANDOFF, null, AnswerCardTool::CLOSES_ELSEWHERE],
 ]);
+
+it('věc, kterou jeho slova nezavřou ani jiným nástrojem (oznámení): Bára se nedozví, že to jde přes close_handoff', function () {
+    $notice = Proposals::id(Proposals::raise($this->company, NoticeType::NAME, ['text' => 'Provedeno bez ptaní.'], $this->room));
+
+    $results = SentenceAnswers::turn($this, $this->scene, 'Dobře.', sentenceChoice($notice, 'Dobře.', null));
+
+    expect($results)->toBe([[AnswerCardTool::NOT_BY_SENTENCE, true]]);
+});
 
 it('poznámku zákazníka vyřídí jeho věta, možností i vlastními slovy (#1522)', function (?array $choice, ?string $command) {
     // Poznámka je z tahu se zákazníkem jako ve skutečnosti: výsledek karty z místnosti jde tomu, kdo ji vyřídil.

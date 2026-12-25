@@ -248,8 +248,6 @@ final readonly class DiscountQuoteTool implements TurnTool
      * Nic se nezapsalo: částky z každého základu, ať vybere řemeslník.
      *
      * @param  non-empty-array<string, array{0: QuoteRevision, 1: bool}>  $bases
-     *
-     * @throws Rejection
      */
     private static function which(array $bases, int $discountBp): ToolOutcome
     {
@@ -261,14 +259,14 @@ final readonly class DiscountQuoteTool implements TurnTool
         return ToolOutcome::error(sprintf(self::WHICH, $said.(isset($bases[self::FROM_UNSENT]) ? self::EDITS_LOST : '')));
     }
 
-    /**
-     * Částka verze po slevě k vyslovení; `null`, když o ní nejde říct pravdivou větu.
-     *
-     * @throws Rejection
-     */
+    /** Částka verze po slevě k vyslovení; `null`, když ji nejde spočítat nebo o ní říct pravdivou větu. */
     private static function spoken(QuoteRevision $revision, int $discountBp, bool $beforeDiscount): ?string
     {
-        return SpokenAmount::payable(DiscountedTotals::of($revision, $discountBp, $beforeDiscount)->toArray(), $revision->currency);
+        try {
+            return SpokenAmount::payable(DiscountedTotals::of($revision, $discountBp, $beforeDiscount)->toArray(), $revision->currency);
+        } catch (Rejection) {
+            return null;
+        }
     }
 
     /**

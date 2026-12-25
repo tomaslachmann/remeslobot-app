@@ -91,13 +91,9 @@ final readonly class RequestedInvoiceReminder implements InvoiceReminderDrafts
         });
     }
 
-    public function current(Proposal $card): bool
+    public function waiting(string $companyId, string $documentId): ?Proposal
     {
-        /** @var array<string, mixed> $reply karta odpovědi zákazníkovi, tvar hlídá její založení */
-        $reply = data_get($card->payload, 'command.input.reply', []);
-
-        return in_array($reply['template'] ?? null, [$this->first->name(), $this->next->name()], true)
-            && ! $this->drafts->outdated($card->company_id, $card->id, $reply);
+        return CompanyContext::run($companyId, fn (): ?Proposal => $this->drafts->currentCard($companyId, [$this->first->name(), $this->next->name()], 'invoice', strtolower($documentId)));
     }
 
     private static function refused(string $reason): Rejection

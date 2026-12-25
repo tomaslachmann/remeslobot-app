@@ -36,7 +36,6 @@ use App\Domain\People\Person;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Proposals;
 use App\Domain\Proposals\TurnKey;
-use App\Domain\Proposals\WaitingInvoiceReminder;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\CustomerOutbox;
 use App\Domain\Rooms\Outbound\ReachableRoom;
@@ -52,6 +51,8 @@ use App\Support\Tenancy\CompanyContext;
  * Jestli připomínka odejde, nebo počká na jeho ano, rozhoduje brána podle oblasti samostatnosti šablony jako u
  * {@see SendCustomerTemplateTool} ({@see self::callRiskTypes()}). TODO(#1521): vlastní oblast připomínek faktur; dnes jsou
  * šablony v oblasti zpráv, kterou dohoda šablonám nepovoluje, takže připomínka čeká na jeho ano vždy.
+ * Než ji dohoda povolí, musí připomínka odeslaná bez karty dostat i pozdrav a nesmí se počítat jako odpověď zákazníkovi;
+ * obojí dnes fronta pozná jen u schválené karty (`RoomMessage::approvedTemplate()`).
  *
  * S povolenou oblastí se zpráva chová jako vlastní text na jeho pokyn ({@see TradesmanWriting}): odejde hned s původem
  * `tradesman`, i mimo okno zpráv. Ke schválení jde, když ji chce napřed vidět (`show_first`), a z tahu bez jeho slov mimo
@@ -186,7 +187,7 @@ final readonly class RemindInvoiceTool implements CallRiskTypes, Free, ShowsCard
             } catch (Rejection $rejection) {
                 return ToolOutcome::error($rejection->getMessage());
             }
-            $waiting = app(WaitingInvoiceReminder::class)->card($company, $room, $document->id);
+            $waiting = $this->reminder->waiting($company, $document->id);
             if ($waiting !== null) {
                 return CardInResult::waiting((new ToolOutcome(ProposeDecision::PENDING))->waitingCard($waiting->id), $waiting);
             }

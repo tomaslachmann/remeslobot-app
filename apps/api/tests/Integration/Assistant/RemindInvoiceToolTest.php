@@ -31,7 +31,6 @@ use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
@@ -43,7 +42,10 @@ use Tests\Support\Documents\CreditNotes;
 use Tests\Support\Documents\DocumentDrafts;
 use Tests\Support\Documents\InvoiceReminders;
 use Tests\Support\Documents\Issuing;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
+use Tests\Support\Outbound\TestTransport;
+use Tests\Support\People;
 use Tests\Support\Proposals;
 use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rules;
@@ -296,9 +298,11 @@ it('připomínka, která odejít nesmí, nevznikne ani na kartu a Bára ví pro�
 it('zákazník bez kontaktu nebo neznámý doklad: nic nevznikne a Bára ví proč', function (bool $known) {
     GrantedAreas::install();
     if ($known) {
+        // Zákazník, který nepsal a kontakt nemá; testovací e-mail by jinak doručil komukoli.
         $job = DocumentDrafts::job($this->company, '777666555');
         $this->invoice = InvoiceReminders::issued($this->company, $job);
-        CompanyActions::run($this->company, new RunStatement('delete from person_identifiers where person_id = (select customer_person_id from jobs where id = ?)', [$job]));
+        People::unreachable((string) Jobs::load($this->company, $job)->customer_person_id);
+        TestTransport::$reaches = false;
     } else {
         $this->invoice = '0190a0a0-0000-7000-8000-0000000000ff';
     }

@@ -20,6 +20,6 @@ interface InvoiceReminderDrafts
      */
     public function draft(string $companyId, string $roomId, string $documentId): array;
 
-    /** Je čekající karta `$card` připomínka platby, jejíž text z aktuální faktury pořád platí? */
-    public function current(Proposal $card): bool;
+    /** Čekající karta s připomínkou faktury `$documentId`, jejíž text z ní pořád platí, nebo `null`; druhá vedle ní nevznikne. */
+    public function waiting(string $companyId, string $documentId): ?Proposal;
 }

@@ -191,18 +191,41 @@ final readonly class TemplateDraft implements ApprovedTemplates
      */
     public function outdatedCards(string $companyId, array $templates, string $claim, string $id): Collection
     {
-        return Proposal::query()->where('type', ApprovalType::NAME)->where('status', ProposalStatus::Pending)
+        return $this->cards([ProposalStatus::Pending], $templates, $claim, $id)->filter(fn (Proposal $card): bool => $this->outdatedCard($companyId, $card));
+    }
+
+    /**
+     * Čekající karta se zprávou z některé ze šablon `$templates` o záznamu `$id`, jejíž text z něj pořád platí, nebo `null`:
+     * druhá vedle ní nevznikne (#1522, #53). Ve firmě z kontextu.
+     *
+     * @param  list<string>  $templates
+     */
+    public function currentCard(string $companyId, array $templates, string $claim, string $id): ?Proposal
+    {
+        return $this->cards(ProposalStatus::open(), $templates, $claim, $id)->first(fn (Proposal $card): bool => ! $this->outdatedCard($companyId, $card));
+    }
+
+    /**
+     * @param  list<ProposalStatus>  $statuses
+     * @param  list<string>  $templates
+     * @return Collection<int, Proposal>
+     */
+    private function cards(array $statuses, array $templates, string $claim, string $id): Collection
+    {
+        return Proposal::query()->where('type', ApprovalType::NAME)->whereIn('status', $statuses)
             ->where('payload->command->type', CustomerReplyCommand::NAME)
             ->whereIn('payload->command->input->reply->template', $templates)
             // ID v kartě ukládá `RecordAddress::idOf()` malými písmeny, stejně jako je čte log z `uuid`.
             ->where("payload->command->input->reply->ids->{$claim}", $id)
-            ->orderBy('created_at')->get()
-            ->filter(function (Proposal $card) use ($companyId): bool {
-                /** @var array<string, mixed> $reply dotaz výš hlídá odpověď se šablonou */
-                $reply = data_get($card->payload, 'command.input.reply');
+            ->orderBy('created_at')->get();
+    }
 
-                return $this->outdated($companyId, $card->id, $reply);
-            });
+    private function outdatedCard(string $companyId, Proposal $card): bool
+    {
+        /** @var array<string, mixed> $reply dotaz {@see self::cards()} hlídá odpověď se šablonou */
+        $reply = data_get($card->payload, 'command.input.reply');
+
+        return $this->outdated($companyId, $card->id, $reply);
     }
 
     /**

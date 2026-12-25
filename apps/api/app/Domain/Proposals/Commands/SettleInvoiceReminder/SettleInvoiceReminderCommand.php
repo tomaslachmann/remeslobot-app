@@ -17,7 +17,6 @@ use App\Domain\Proposals\Subjects\Room\RoomSubject;
 use App\Domain\Proposals\Subjects\SubjectRef;
 use App\Domain\Proposals\Types\Approval\ApprovalPayload;
 use App\Domain\Proposals\Types\Approval\ApprovalType;
-use App\Domain\Proposals\WaitingInvoiceReminder;
 use App\Domain\Rooms\Outbound\Dispatch\DispatchMessage;
 
 /**
@@ -92,10 +91,11 @@ final readonly class SettleInvoiceReminderCommand implements DeferredCommand
      */
     private function card(ApprovedCommand $command, string $documentId): void
     {
-        if (app(WaitingInvoiceReminder::class)->card($command->companyId, $command->subject->id, $documentId) !== null) {
+        $drafts = app(InvoiceReminderDrafts::class);
+        if ($drafts->waiting($command->companyId, $documentId) !== null) {
             return;
         }
-        $draft = app(InvoiceReminderDrafts::class)->draft($command->companyId, $command->subject->id, $documentId);
+        $draft = $drafts->draft($command->companyId, $command->subject->id, $documentId);
         // Návrhy se berou až tady: jejich typy potřebují registr příkazů, ve kterém je i tenhle.
         $raised = app(Proposals::class)->raise(Actor::assistantFor($command->companyId, $command->approvedBy), new RaiseProposal(
             ApprovalType::NAME,

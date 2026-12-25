@@ -50,7 +50,7 @@ use LogicException;
  * - stáří: zpráva kanálu s omezením ({@see Channel::maxQueueHours()},
  *   e-mail 24 h) sama neodejde, stáhne se a rozhodne řemeslník („Poslat i tak?“);
  * - u zahajované zprávy a u šablony schválené na kartě ({@see RoomMessage::approvedTemplate()}; tu nezastaví, že zákazník
- *   mezitím napsal) přeověření ({@see Rechecks}): když už neplatí, neodešle se
+ *   mezitím napsal) nebo poslané na pokyn bez karty (#53) přeověření ({@see Rechecks}): když už neplatí, neodešle se
  *   (`withdrawn`, rozhodnutí zakladatele 3. 11. 2026, bod 6). U opakovaného pokusu, který
  *   řemeslník schválil, ji kód tiše nezahodí: zeptá se ho znovu (viz `ask`), pokud by zpráva
  *   s jeho souhlasem vůbec mohla odejít ({@see Recheck::askOnRetry()});
@@ -244,7 +244,8 @@ final readonly class ClaimMessage implements Action, ConcernsCustomer, ConfirmUn
         }
         // Schválená šablona odejde, i když zákazník mezitím napsal (přeověření `customer_wrote`), ale její fakta musí platit dál:
         // potvrzení zrušeného termínu ani připomínka zaplacené faktury ráno neodejde.
-        if (! $origin->rechecked() && ! $message->approvedTemplate()) {
+        // Totéž šablona, kterou Bára poslala na pokyn řemeslníka bez karty (`held_as_assistant`, #53).
+        if (! $origin->rechecked() && ! $message->approvedTemplate() && ($message->template === null || ! $message->held_as_assistant)) {
             return null;
         }
         foreach (app(Rechecks::class)->all() as $recheck) {

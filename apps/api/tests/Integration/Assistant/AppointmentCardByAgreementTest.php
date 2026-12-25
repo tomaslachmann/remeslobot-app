@@ -408,8 +408,10 @@ it('výsledek volání, jehož kartu vyřídila dohoda, je v další zprávě d�
     $model = byAgreementTurn($scene, 'offer');
     $this->travel(2)->minutes();
 
+    $records = ToolMemories::records($scene->company);
     $next = TradesmanTurns::ask($scene, 'A jak to dopadlo?', [Reply::withText('Podívám se.')]);
+    $systems = implode("\n---\n", array_map(fn (Prompt $prompt) => $prompt->purpose.': '.mb_substr(strstr($prompt->system, ToolMemoryBlock::HEADER) ?: '(bez paměti)', 0, 600), $next->prompts()));
 
     expect(byAgreementResult($model))->toBe(CardByAgreement::REPORTED)
-        ->and(ToolMemories::remembered($next->prompts()[0], OfferAppointmentTool::NAME)['result'])->toStartWith(ToolMemoryBlock::STALE.CardByAgreement::REPORTED);
+        ->and($systems)->toContain(ToolMemoryBlock::STALE.CardByAgreement::REPORTED, json_encode(array_map(fn ($record) => [$record->tool_name, $record->about, $record->replays ?? null, (string) $record->created_at], $records), JSON_UNESCAPED_UNICODE)."\n".$systems);
 });

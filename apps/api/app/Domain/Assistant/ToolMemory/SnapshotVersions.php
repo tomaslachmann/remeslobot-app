@@ -16,7 +16,6 @@ use App\Domain\Events\LeavesRecordUnchanged;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use stdClass;
 
 /**
  * Platnost snímku v paměti nástrojů (#1717, varianta B; zakladatel 18. 12. 2026: „Hned po opravách A“): výsledek nástroje
@@ -131,9 +130,9 @@ final readonly class SnapshotVersions
     {
         $watched = [];
         foreach ($records as $record) {
-            $snapshot = self::stored($record);
-            foreach ($snapshot === null ? [] : $snapshot['ids'] as $id) {
-                $watched[] = ['rid' => $record->id, 'boundary' => $snapshot['boundary'], 'actions' => $snapshot['actions'], 'id' => $id];
+            ['boundary' => $boundary, 'ids' => $ids, 'actions' => $actions] = self::stored($record) ?? ['boundary' => '', 'ids' => [], 'actions' => []];
+            foreach ($ids as $id) {
+                $watched[] = ['rid' => $record->id, 'boundary' => $boundary, 'actions' => $actions, 'id' => $id];
             }
         }
         if ($watched === []) {
@@ -153,7 +152,7 @@ final readonly class SnapshotVersions
         }
         $rows = DB::select('with watched as materialized (select * from jsonb_to_recordset(?::jsonb) as w(rid text, boundary text, actions jsonb, id text)) '.implode(' union ', $branches), $bindings);
 
-        return array_fill_keys(array_map(fn (stdClass $row): string => is_string($row->rid) ? $row->rid : '', $rows), true);
+        return array_fill_keys(array_filter(array_column($rows, 'rid'), is_string(...)), true);
     }
 
     /**

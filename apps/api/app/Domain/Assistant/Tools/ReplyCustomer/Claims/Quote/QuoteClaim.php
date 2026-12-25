@@ -6,6 +6,7 @@ use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Assistant\Script\ScriptContent;
 use App\Domain\Assistant\Tools\CustomerJobs;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\ExplainsLostSupport;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\GuidesRetry;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\KnownToCustomer;
 use App\Domain\Assistant\Tools\ReplyCustomer\Claims\SingleIdClaim;
@@ -39,14 +40,24 @@ use Illuminate\Support\Str;
  * neznámou, cizí i neplatnou nabídku stejná, o cizí nabídce nic neprozradí.
  *
  * Třída rizika jako u ceny (`price`): zakladatel 7. 11. 2026: „Bez ceny a termínu sama (Recommended)“. Nabídka, kterou
- * zákazník dostal, je známý údaj ({@see known()}, #1990) a třída o odpovědi nerozhoduje; když na odeslání čeká její
- * novější verze, rozhoduje a odpověď jde řemeslníkovi na kartu.
+ * zákazník dostal, je známý údaj ({@see known()}, #1990) a třída o odpovědi nerozhoduje.
+ *
+ * Dokud na odeslání čeká novější verze nabídky ({@see SentQuotes::withNewerVersion()}), nemá cena oporu vůbec (zakladatel
+ * 25. 12. 2026: „Bez ceny, starší karta neprojde (Doporučeno)“): Bára dostane radu odpovědět bez ceny ({@see UPDATING})
+ * a schválení starší karty ani opakování nedoručené zprávy starou cenu nepošle ({@see lostSupport()}). Schválené nabídky
+ * se to netýká: platí přijatá verze a úprava nad ní už odejít nemůže.
  */
-final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, KnownToCustomer, SingleIdClaim
+final readonly class QuoteClaim implements ConfirmUntilGranted, ExplainsLostSupport, GuidesRetry, KnownToCustomer, SingleIdClaim
 {
     public const string NAME = 'quote';
 
     public const string UNKNOWN = 'Tuhle nabídku u tohoto zákazníka neznám nebo už neplatí (neodešla, je odmítnutá nebo prošlá), nic neodešlo. Stav jeho nabídek zjisti přes get_job_details.';
+
+    /** TODO(#746): text pro model bez evalu. */
+    public const string UPDATING = 'Tuhle nabídku řemeslník upravuje a novou verzi ještě neposlal, její starou cenu teď zákazníkovi neříkej; nic neodešlo. Odpověz mu bez ceny a vlastními slovy řekni, že nabídku řemeslník upravuje.';
+
+    /** TODO(#746): text pro model bez evalu. */
+    public const string OUTDATED = 'Cena nabídky v té zprávě je ze staré verze: nabídka se upravuje a nová verze ještě neodešla.';
 
     /** Stavy, ve kterých částka poslední odeslané verze pro zákazníka platí. */
     private const array STANDING = [Quote::SENT, Quote::ACCEPTED];
@@ -100,22 +111,20 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, Kno
         return $total.($until === null ? '' : ' s platností do '.SpokenTime::date($until));
     }
 
-    /**
-     * Zákazník částku dostal (zakladatel 13. 12. 2026: „Zopakuje sama“) a novější verze nabídky na odeslání nečeká.
-     * Když čeká (třeba schválená sleva, {@see SentQuotes::withNewerVersion()}), Bára starou cenu sama neřekne (zakladatel
-     * 25. 12. 2026: „Cena staré verze není opora (Doporučeno)“). Schválené nabídky se to netýká: platí přijatá verze
-     * a úprava nad ní už odejít nemůže.
-     */
+    /** Nabídku s oporou zákazník vždy dostal (zakladatel 13. 12. 2026: „Zopakuje sama“). */
     public function known(array $claim, array $support): bool
     {
-        $id = $support['id'] ?? null;
-
-        return is_string($id) && SentQuotes::withNewerVersion([$id]) === [];
+        return true;
     }
 
     public function retryAdvice(array $claim, ScriptContent $script): string
     {
-        return self::UNKNOWN;
+        return self::updating($this->shownTo($claim, $script)) ? self::UPDATING : self::UNKNOWN;
+    }
+
+    public function lostSupport(array $claim, ScriptContent $script): ?string
+    {
+        return self::updating($this->shownTo($claim, $script)) ? self::OUTDATED : null;
     }
 
     public function riskType(): string
@@ -147,8 +156,15 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, Kno
         return $this->jobs->ofPerson($script->personId, $quote->job_id) === null ? null : $quote;
     }
 
+    /** Čeká nad nabídkou `$quote` z {@see shownTo()} novější, ještě neodeslaná verze? Cizí nabídka (`null`) ne, o té se nic neprozradí. */
+    private static function updating(?Quote $quote): bool
+    {
+        return $quote !== null && SentQuotes::withNewerVersion([$quote->id]) !== [];
+    }
+
     /**
-     * Nabídka, její poslední odeslaná verze a částka, kterou Bára zákazníkovi smí říct.
+     * Nabídka, její poslední odeslaná verze a částka, kterou Bára zákazníkovi smí říct; `null`, i když řemeslník nabídku
+     * upravuje ({@see updating()}).
      *
      * @param  array<string, mixed>  $claim
      * @return array{Quote, QuoteRevision, string}|null
@@ -156,7 +172,7 @@ final readonly class QuoteClaim implements ConfirmUntilGranted, GuidesRetry, Kno
     private function standing(array $claim, ScriptContent $script): ?array
     {
         $quote = $this->shownTo($claim, $script);
-        $revision = $quote === null ? null : self::standingRevision($quote);
+        $revision = $quote === null || self::updating($quote) ? null : self::standingRevision($quote);
         $total = $revision === null ? null : $revision->spokenPayable();
 
         return $quote === null || $revision === null || $total === null ? null : [$quote, $revision, $total];

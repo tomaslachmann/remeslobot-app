@@ -12,7 +12,7 @@ use App\Domain\Ai\Model;
 use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
-use App\Domain\Ai\Stream\Event;
+use App\Domain\Ai\Stream\Restarted;
 use App\Domain\Ai\Thinking;
 use App\Domain\Ai\Usage;
 use Closure;
@@ -29,8 +29,8 @@ use Throwable;
  *
  * Když tělo streamu skončí dřív než odpověď (přerušené spojení, konec bez důvodu zastavení)
  * a transport má další pokus, nabídku přijme ({@see RetryOffer}), přerušený pokus zahodí celý a čte
- * nový od začátku: z částečné odpovědi nevznikne text ani volání nástroje. Jde to jen, dokud z pokusu
- * nic neodešlo volajícímu; co už odešlo, vzít zpět nejde a volání selže jako bez opakování.
+ * nový od začátku: z částečné odpovědi nevznikne text ani volání nástroje. Volajícímu to řekne událostí
+ * {@see Restarted}, aby zahodil, co z přerušeného pokusu dostal.
  * Spotřebu přerušených pokusů přičte ke spotřebě volání, protože ji poskytovatel účtuje.
  */
 final readonly class ProviderModel implements Model, ObservesUsage
@@ -46,18 +46,10 @@ final readonly class ProviderModel implements Model, ObservesUsage
 
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
-        $delivered = false;
-        $forward = $onEvent === null ? null : function (Event $event) use ($onEvent, &$delivered): void {
-            $delivered = true;
-            $onEvent($event);
-        };
-
-        return $this->replyWithUsage($prompt, $forward, static function (): void {}, static function () use (&$delivered): bool {
-            return ! $delivered;
-        });
+        return $this->replyWithUsage($prompt, $onEvent, static function (): void {});
     }
 
-    public function replyWithUsage(Prompt $prompt, ?Closure $onEvent, Closure $onUsage, Closure $mayRetry): Reply
+    public function replyWithUsage(Prompt $prompt, ?Closure $onEvent, Closure $onUsage): Reply
     {
         try {
             $request = $this->translator->request($prompt);
@@ -77,7 +69,7 @@ final readonly class ProviderModel implements Model, ObservesUsage
                 }
 
                 // Bez přijetí transport stream ukončí, po přerušení chybou čtení.
-                if (! $event->available || ! $mayRetry()) {
+                if (! $event->available) {
                     continue;
                 }
 
@@ -90,6 +82,8 @@ final readonly class ProviderModel implements Model, ObservesUsage
                 } catch (Throwable $e) {
                     throw $this->failed($e);
                 }
+
+                $onEvent?->__invoke(new Restarted);
 
                 continue;
             }

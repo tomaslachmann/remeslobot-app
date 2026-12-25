@@ -17,7 +17,8 @@ interface Model
     /**
      * Jedno volání modelu. Průběh posílá do `$onEvent`, jak přichází (kousky textu, začátek,
      * kousky a konec volání nástroje, nakonec `done` nebo `error`), a vrátí celou odpověď
-     * včetně volání nástrojů, spotřeby tokenů a id záznamu volání.
+     * včetně volání nástrojů, spotřeby tokenů a id záznamu volání. Když se spojení přeruší a volání
+     * začne znovu, přijde `restarted`: co z odpovědi dosud přišlo, příjemce zahodí.
      *
      * @param  (Closure(Event): void)|null  $onEvent
      *

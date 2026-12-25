@@ -11,6 +11,8 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
+use App\Domain\Assistant\Tools\ReplyCustomer\Claims\Quote\QuoteClaim;
+use App\Domain\Assistant\Tools\ReplyCustomer\ReplyClaims;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
 use App\Domain\Assistant\Tools\WriteCustomer\Opening\OpeningCheck;
 use App\Domain\Assistant\Tools\WriteCustomer\Resend\UndeliveredResend;
@@ -21,6 +23,8 @@ use App\Domain\People\Actions\SetContactRefusal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
 use App\Domain\Proposals\Types\Notice\NoticeType;
+use App\Domain\Quotes\Actions\CreateQuote;
+use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\FirstContact\FirstContact;
 use App\Domain\Rooms\Outbound\OutboundMessages;
@@ -42,11 +46,14 @@ use Tests\Support\Assistant\Turns;
 use Tests\Support\Assistant\Undelivered;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Outbound\TestTransport;
 use Tests\Support\People;
 use Tests\Support\Proposals;
+use Tests\Support\QuoteFollowUps;
+use Tests\Support\Quotes;
 use Tests\Support\Rooms;
 use Tests\Support\Rules;
 
@@ -75,6 +82,7 @@ use Tests\Support\Rules;
  * | totéž, ale řemeslník si o ni pak v rozhovoru řekne | předloží mu ji znovu, zamítnutí drží jen vlastní iniciativu |
  * | zákaz kontaktu | odmítnuto, nic neodejde ani se nepředloží |
  * | druhé `resend` téže zprávy (opakování čeká), opakování nedošlo ani e-mailem | odmítnuto, tatáž zpráva jinudy nejvýš jednou |
+ * | nedoručená nese cenu nabídky, kterou řemeslník mezitím upravuje, nebo už poslal novou verzi | odmítnuto s důvodem, nic neodejde; bez úpravy odejde |
  * | zpráva doručená, neznámá, psaná řemeslníkem, s odkazem, týmž kanálem, bez kanálu | odmítnuto s důvodem, nic neodejde |
  *
  * „Teď“ je pondělí 9. 11. 2026, okno firmy je otevřené od rána.
@@ -388,6 +396,30 @@ it('tatáž zpráva jinudy nejvýš jednou: druhé resend odmítne, i když opak
         ->and(array_slice(ReplyTurns::results($again), 0, 2))->toBe([[UndeliveredResend::NOT_RESENDABLE, true], [UndeliveredResend::NOT_RESENDABLE, true]])
         ->and(undeliveredOwn($company, $customer['room']))->toHaveCount(1);
 });
+
+// Zakladatel 25. 12. 2026: „Bez ceny, starší karta neprojde (Doporučeno)“: stará cena neodejde ani jiným kanálem.
+it('nedoručená s cenou nabídky: jiným kanálem odejde, jen dokud cena platí', function (Closure $change, ?string $lost) {
+    [$company, $customer] = Undelivered::shop();
+    $quote = (string) CompanyActions::run($company, new CreateQuote(Jobs::create($company, $customer['person']), Quotes::content()))->data['quote_id'];
+    expect(Quotes::run($company, SendQuote::direct($quote, 1))->ok())->toBeTrue();
+    $failed = Undelivered::message($company, $customer['room']);
+    Dossiers::patchMessage($failed, ['body' => 'Nabídka vychází na 7 000 Kč s platností do 5. prosince.', 'claims' => [['kind' => 'quote', 'quote_id' => $quote]]]);
+    $change($company, $quote);
+
+    $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed), ...($lost === null ? [] : [ReplyTurns::silent()])]);
+
+    expect(array_map(fn (RoomMessage $message) => $message->body, undeliveredOwn($company, $customer['room'])))->toBe($lost === null ? ['Nabídka vychází na 7 000 Kč s platností do 5. prosince.'] : []);
+    if ($lost !== null) {
+        expect(ReplyTurns::results($model)[0])->toBe([sprintf(UndeliveredResend::OUTDATED, $lost), true]);
+    }
+})->with([
+    'nabídka beze změny' => [fn () => null, null],
+    'řemeslník ji upravuje' => [fn (Company $company, string $quote) => QuoteFollowUps::unsentRevision($company, $quote), QuoteClaim::OUTDATED],
+    'odešla nová verze' => [function (Company $company, string $quote) {
+        QuoteFollowUps::unsentRevision($company, $quote);
+        expect(Quotes::run($company, SendQuote::direct($quote, 3))->ok())->toBeTrue();
+    }, ReplyClaims::NO_LONGER_HOLDS],
+]);
 
 it('znovu jen nedoručenou zprávu Báry bez odkazu jiným kanálem: jinak odmítnutí s důvodem, nic neodejde', function (Closure $change, array $input, string $text) {
     [$company, $customer] = Undelivered::shop();

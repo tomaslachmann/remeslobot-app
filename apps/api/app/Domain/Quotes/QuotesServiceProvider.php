@@ -22,6 +22,7 @@ use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkSubject;
 use App\Domain\Quotes\Messages\AcceptLink\QuoteAcceptLinkTemplate;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpSubject;
 use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
+use App\Domain\Quotes\Messages\Outdated\OutdatedQuoteNotices;
 use App\Domain\Quotes\Messages\Sent\QuoteSentAttachment;
 use App\Domain\Quotes\Messages\Sent\QuoteSentSubject;
 use App\Domain\Quotes\Messages\Sent\QuoteSentTemplate;
@@ -38,7 +39,7 @@ final class QuotesServiceProvider extends ServiceProvider
         $this->app->tag([QuoteCreated::class, QuoteEdited::class, QuoteSent::class, QuoteAccepted::class, QuoteDeclined::class, QuoteWithdrawn::class, QuoteDraftDeleted::class, QuoteEditDiscarded::class,
             QuotePdfRendered::class, QuotePdfRenderFailed::class], EventsServiceProvider::TYPES);
         $this->app->tag([QuotePdfRetention::class], FilesServiceProvider::RETENTION_CLASSES);
-        $this->app->tag([RenderSentQuotes::class], EventsServiceProvider::CONSUMERS);
+        $this->app->tag([RenderSentQuotes::class, OutdatedQuoteNotices::class], EventsServiceProvider::CONSUMERS);
         $this->app->tag([QuoteSentTemplate::class, QuoteAcceptLinkTemplate::class, QuoteFollowUpTemplate::class], RoomsServiceProvider::TEMPLATES);
         $this->app->tag([QuoteSentSubject::class, QuoteAcceptLinkSubject::class, QuoteFollowUpSubject::class], RoomsServiceProvider::TEMPLATE_SUBJECTS);
         $this->app->tag([QuoteStillAwaitingRecheck::class], RoomsServiceProvider::RECHECKS);

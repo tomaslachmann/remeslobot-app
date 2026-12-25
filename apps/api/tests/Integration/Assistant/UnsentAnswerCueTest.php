@@ -166,7 +166,8 @@ it('zákazník pořád čeká: myšlení to připomene řemeslníkovi a v témž
     Outbound::at('2026-11-09 10:05');
     CardAnswers::answer($this->scene, $reply['card'], ['decision' => 'decline']);
     expect(unsentCueTemplates($this->scene, $reply['room']))->toBe([HandoffTemplate::NAME])
-        ->and(unsentCueThoughtsAt('2026-11-09 11:06'))->toBe([$reply['room']]);
+        ->and(unsentCueThoughtsAt('2026-11-09 11:06'))->toBe([$reply['room']])
+        ->and(array_column(Dossiers::of($this->scene->company, CueSubject::ROOM, $reply['room'])['settled_cards'], null, 'id')[$reply['card']] ?? [])->toMatchArray(['customer_waiting' => true, 'customer_waiting_since' => '2026-11-09T10:00:00+01:00']);
 
     $reminder = 'Pan Novák od 10:00 čeká na cenu podlahy. Co mu mám napsat?';
     $model = FakeModel::swap([
@@ -176,8 +177,8 @@ it('zákazník pořád čeká: myšlení to připomene řemeslníkovi a v témž
     ]);
     Turns::run($this->scene->company, $reply['room'], AssistantMode::Watcher);
 
-    expect($model->prompts()[0]->system)->toContain('"customer_waiting":true')
-        ->and(CardAnswers::notices($this->scene->company))->toContain($reminder)
+    expect(CardAnswers::notices($this->scene->company))->toContain($reminder)
+        ->and($model->prompts()[0]->system)->toContain('"customer_waiting":true')
         ->and(array_map(fn (RoomMessage $message) => $message->body, Outbound::outgoing($this->scene->company, $reply['room'])))->toContain(UNSENT_CUE_CHECKING)
         ->and(unsentCueTemplates($this->scene, $reply['room']))->toBe([HandoffTemplate::NAME, null]);
 });

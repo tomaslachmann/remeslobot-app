@@ -16,7 +16,6 @@ use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
 use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
 use App\Domain\Assistant\Modes\Watcher\WatcherDelivery;
-use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\Replies\ReceiptConfirmationTemplate;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Starts\Cue\CueStart;
@@ -363,10 +362,9 @@ it('tah spadne po zařazení zprávy a obnoví se: zákazník dostane jednu zpr�
 it('dohoda o zprávách „zeptej se“ u zákazníka vedle výchozí: vlastní text čeká na souhlas a zákazník nic nedostane (#2023)', function () {
     Rules::id(Rules::agree($this->company, 'autonomy', 'person', $this->customer['person'], Rules::COMPOSED, ['level' => 'ask', 'area' => 'messages']));
 
-    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses(), Reply::withText('Čeká to na něj.')]);
+    $model = ownTextThought($this->company, $this->customer['room'], [ownText(), ReplyTurns::checkPasses()]);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(WatcherWriting::PENDING)
-        ->and(ownTextChecks($model))->toHaveCount(1)
+    expect(ownTextChecks($model))->toHaveCount(1)
         ->and(Outbound::outgoing($this->company, $this->customer['room']))->toBe([])
         ->and(array_map(fn ($card) => $card->type, Outbound::proposals($this->company)))->toBe(['approval'])
         ->and(ownTextDecisions($this->company))->toBe([DecisionKind::Acted]);

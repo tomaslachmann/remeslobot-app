@@ -11,6 +11,7 @@ use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\RecordPayment\PaymentTarget;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
 use App\Domain\Assistant\Tools\RecordPayment\PendingPayments;
 use App\Domain\Assistant\Tools\RecordPayment\RecordPaymentTool;
 use App\Domain\Assistant\Tools\RecordPayment\Watcher\RecordPaymentOnAnswerTool;
@@ -28,7 +29,6 @@ use Illuminate\Support\Str;
 use Tests\Support\Actions\IssueDocumentContent;
 use Tests\Support\Appointments;
 use Tests\Support\Assistant\BlindFake\BlindFake;
-use Tests\Support\Assistant\CardInResults;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -52,8 +52,7 @@ use Tests\Support\Proposals;
  * | „poslal jen 5 000“ | karta 5 000, zbude zbytek |
  * | „poslal 15 000“ při zbytku 12 400 | karta nevznikne, rada zeptat se zpět |
  * | karta platby z rozhovoru už čeká | druhá nevznikne |
- * | totéž volání z téže odpovědi dvakrát | jedna karta, druhé volání dostane její text |
- * | z téže odpovědi jiná částka, karta už čeká | druhá nevznikne, rada „už čeká“ s částkou čekající karty |
+ * | po kartě chce model z téže odpovědi zapsat totéž nebo jinou částku, nebo se řemeslníka zeptat | jedna karta a nic dalšího: kartou zamyšlení končí (#56) |
  * | otázka bez odpovědi | odmítnuto třídou rizika, karta nevznikne |
  * | odpověď nad jinou zakázkou téhož zákazníka | odmítnuto, karta nevznikne |
  * | odpověď, jejíž podnět vzal dřívější tah | odmítnuto, karta nevznikne |
@@ -157,7 +156,7 @@ it('„Zaplatil?“ → „jo, celé“ nebo „poslal jen 5 000“: karta platb
     $model = paymentThought($this->company, $subjectId, [paymentOnAnswer($this->job, $question, $amount), ReplyTurns::silent()], $subjectType);
     [$card] = paymentAnswerCards($this->company);
 
-    expect(paymentAnswerResult($model))->toBe([CardInResults::said($card['payload']['text']), false])
+    expect($model->prompts())->toHaveCount(1)
         ->and($card['status'])->toBe('pending')
         ->and($card['subject_type'])->toBe($subjectType)
         ->and($card['payload']['text'])->toEndWith("k dokladu {$this->number}? {$rest}")
@@ -209,26 +208,21 @@ it('karta platby z rozhovoru k témuž dokladu už čeká: druhá nevznikne', fu
         ->and(array_column(paymentAnswerCards($this->company), 'subject_type'))->toBe(['conversation']);
 });
 
-it('totéž volání z téže odpovědi dvakrát: jedna karta, druhé volání dostane její text', function () {
+it('po kartě z odpovědi model nic dalšího nezavolá: jedna karta platby a žádná otázka (#56)', function (Closure $next) {
     $question = paymentQuestion($this->company, $this->job);
     paymentAnswer($this->company, $this->tradesman, $question);
 
-    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question), paymentOnAnswer($this->job, $question, id: 'call_pay_again'), ReplyTurns::silent()]);
-    $cards = paymentAnswerCards($this->company);
+    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 5000), $next($this->job, $question), ReplyTurns::silent()]);
 
-    expect($cards)->toHaveCount(1)
-        ->and(paymentAnswerResult($model, 1))->toBe([CardInResults::said($cards[0]['payload']['text']), false]);
-});
-
-it('z téže odpovědi jiná částka, když karta platby už čeká: druhá nevznikne a výsledek nenese text cizí karty', function () {
-    $question = paymentQuestion($this->company, $this->job);
-    paymentAnswer($this->company, $this->tradesman, $question);
-
-    $model = paymentThought($this->company, $this->job, [paymentOnAnswer($this->job, $question, 5000), paymentOnAnswer($this->job, $question, 3000, 'call_pay_other'), ReplyTurns::silent()]);
-
-    expect(paymentAnswerCards($this->company))->toHaveCount(1)
-        ->and(paymentAnswerResult($model, 1))->toBe([sprintf(PendingPayments::WAITING_ON_ANSWER, $this->number, SpokenAmount::of(500000)), true]);
-});
+    expect($model->prompts())->toHaveCount(1)
+        ->and(array_map(fn (array $card) => $card['payload']['command']['input']['amount'], paymentAnswerCards($this->company)))->toBe([500000])
+        ->and(CompanyContext::run($this->company->id, fn () => DB::table('proposals')->pluck('id')->sort()->values()->all()))
+        ->toBe(collect([$question, paymentAnswerCards($this->company)[0]['id']])->sort()->values()->all());
+})->with([
+    'totéž znovu' => [fn (string $job, string $question) => paymentOnAnswer($job, $question, 5000, 'call_pay_again')],
+    'jiná částka' => [fn (string $job, string $question) => paymentOnAnswer($job, $question, 3000, 'call_pay_other')],
+    'otázka na totéž' => [fn () => Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'payment', 'question' => 'Mám platbu 5 000 Kč zapsat?'], id: 'call_ask')],
+]);
 
 it('otázka bez odpovědi: karta platby nevznikne, odmítne to třída rizika', function () {
     $question = paymentQuestion($this->company, $this->job);
@@ -273,7 +267,7 @@ it('faktura bez zakázky (na kontakt, ADR 0002): odpověď na otázku nad místn
     $model = paymentThought($this->company, $this->room, [paymentOnAnswer(null, $question, person: $this->person), ReplyTurns::silent()], 'room');
     [$card] = paymentAnswerCards($this->company);
 
-    expect(paymentAnswerResult($model))->toBe([CardInResults::said($card['payload']['text']), false])
+    expect($model->prompts())->toHaveCount(1)
         ->and($card['payload']['command']['input']['document_id'])->toBe($this->invoice);
 });
 
@@ -314,7 +308,7 @@ it('faktura bez zakázky u sloučeného zákazníka: staré ID z dřívějšího
     $model = paymentThought($this->company, $this->room, [paymentOnAnswer(null, $question, person: $old), ReplyTurns::silent()], 'room');
     [$card] = paymentAnswerCards($this->company);
 
-    expect(paymentAnswerResult($model))->toBe([CardInResults::said($card['payload']['text']), false])
+    expect($model->prompts())->toHaveCount(1)
         ->and($card['payload']['command']['input']['document_id'])->toBe($this->invoice);
 });
 

@@ -81,7 +81,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
 
     public const string ALREADY_SENT = 'V tomhle zamyšlení už zákazníkovi zpráva odešla, druhá neodejde.';
 
-    public const string ALREADY_CARD = 'V tomhle zamyšlení už na zprávu zákazníkovi čeká karta u řemeslníka; druhá nevznikne a na totéž se ho znovu neptej.';
+    public const string ALREADY_CARD = 'V tomhle zamyšlení už na zprávu zákazníkovi čeká karta u řemeslníka; druhá nevznikne.';
 
     public const string UNKNOWN = 'Takovou šablonu z přemýšlení posílat nejde, nic neodešlo. Vyber šablonu z popisu nástroje; zprávu, která zákazníkovi nic nového neslibuje, napiš přes write_customer, jinak se zeptej řemeslníka (ask_for_decision).';
 
@@ -94,7 +94,6 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
 
     private const string DESCRIPTION = 'Pošle zákazníkovi hotovou zprávu ze šablony. '
         .'Vyber šablonu a k tvrzením dej ID záznamu (třeba ID termínu ze složky). Zákazníkovi tak pošleš nejvýš jednu zprávu (i dohromady s write_customer) a tím zamyšlení končí. '
-        .'Jestli odešla, nebo čeká na ano řemeslníka, ti řekne výsledek. '
         .'Když nesedí žádná šablona a zpráva zákazníkovi nic nového neslibuje, napiš ji přes write_customer; jinak se zeptej řemeslníka (ask_for_decision). Šablony: ';
 
     public function __construct(private TemplateOffers $offers, private MessageTemplates $templates, private CustomerOutbox $outbox, private TemplateGuards $guards, private TemplateNotice $notice, private TemplateDraft $drafts) {}

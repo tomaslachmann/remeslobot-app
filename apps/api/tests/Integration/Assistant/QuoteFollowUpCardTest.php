@@ -1,5 +1,14 @@
 <?php
 
+use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\Reply;
+use App\Domain\Assistant\Modes\Watcher\Decisions\AssistantDecision;
+use App\Domain\Assistant\Modes\Watcher\Decisions\DecisionKind;
+use App\Domain\Assistant\Tools\AskForDecision\AskForDecisionTool;
+use App\Domain\Assistant\Tools\ChangePriceListItemPrice\ChangePriceListItemPriceTool;
+use App\Domain\Assistant\Tools\NotifyTradesman\NotifyTradesmanTool;
+use App\Domain\Assistant\Tools\WakeSubject\WakeSubjectTool;
+use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
 use App\Domain\Company\Company;
 use App\Domain\CustomerPortal\Messages\PortalMessageLink;
 use App\Domain\Proposals\ProposalStatus;
@@ -10,12 +19,17 @@ use App\Domain\Quotes\Messages\FollowUp\QuoteFollowUpTemplate;
 use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\OutboundStatus;
 use App\Domain\Rules\Actions\EndRule;
+use App\Support\Tenancy\CompanyContext;
+use Tests\Support\Assistant\BlindFake\BlindFake;
+use Tests\Support\Assistant\BriefingTurns;
+use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\People;
+use Tests\Support\PriceList;
 use Tests\Support\QuoteFollowUps;
 use Tests\Support\Quotes;
 use Tests\Support\Rules;
@@ -27,6 +41,8 @@ use Tests\Support\Rules;
  * | Situace | Výsledek |
  * |---|---|
  * | „zeptej se“ u nabídek, jen u toho zákazníka, později u peněz (firma, nebo jen on), ve všem, nebo dohoda zrušená | karta s textem a odkazem; po schválení odejde hned, s odkazem |
+ * | po kartě se chce model v témž zamyšlení zeptat, oznámit nebo napsat | nic z toho: kartou zamyšlení končí, rozhodnutí `acted` |
+ * | porada nad firmou: karta k ceníku a pak další věc | porada pokračuje, jde přes víc věcí |
  * | „zeptej se“ jen u jiného zákazníka | odejde samo |
  * | karta čeká, nabídka přijatá / odmítnutá / stažená / nová verze | karta se stáhne sama (důvod `system`); schválení dřív, než log změnu zpracuje, nic nepošle |
  * | karta čeká, změní se jiná nabídka téhož zákazníka | karta čeká dál |
@@ -82,6 +98,44 @@ it('bez povolení v dohodě o připomínání nabídek: karta s textem a odkazem
     '„ve všem se nejdřív zeptej“' => [fn (Company $company) => Rules::id(Rules::agree($company, 'autonomy', 'company', null, Rules::COMPOSED, ['level' => 'ask']))],
     'řemeslník dohodu zrušil' => [fn (Company $company, array $agreed) => expect(CompanyActions::run($company, new EndRule($agreed['quote_follow_ups']), actor: Rules::tradesman($company))->ok())->toBeTrue()],
 ]);
+
+it('po kartě s připomenutím model k téže věci nic dalšího neudělá: jedna karta, žádná otázka ani zpráva, rozhodnutí acted s kartou', function (Reply $next) {
+    $quote = QuoteFollowUps::quote($this->company, $this->job, $this->novak);
+    QuoteFollowUps::agree($this->company, $this->agreed, ['quote_follow_ups' => 'ask']);
+
+    $model = QuoteFollowUps::thought($this->company, $this->job, $quote, $next);
+    $decision = CompanyContext::run($this->company->id, fn () => AssistantDecision::query()->sole());
+
+    expect($model->prompts())->toHaveCount(1)
+        ->and(array_column(QuoteFollowUps::cards($this->company), 0))->toBe(['approval'])
+        ->and(QuoteFollowUps::sent($this->company, $this->room))->toBe([])
+        ->and([$decision->kind, $decision->proposal_id])->toBe([DecisionKind::Acted, QuoteFollowUps::card($this->company)->id]);
+})->with([
+    'otázka na totéž' => [fn () => Reply::withToolCall(AskForDecisionTool::NAME, ['topic_kind' => 'other', 'question' => 'Mám Novákovi nabídku připomenout?'], id: 'call_ask')],
+    'oznámení o kartě' => [fn () => Reply::withToolCall(NotifyTradesmanTool::NAME, ['text' => 'Novák na nabídku nereagoval.'], id: 'call_notice')],
+    'druhá zpráva zákazníkovi' => [fn () => Reply::withToolCall(WriteCustomerTool::NAME, ['text' => 'Dobrý den, díval jste se na nabídku?', 'topic' => 'messages'], id: 'call_write')],
+]);
+
+// Porada není zamyšlení u jedné věci: karta k jedné z nich ostatní nezastaví.
+it('porada nad firmou po kartě pokračuje dalšími věcmi: karta k ceníku vznikne a zákazníka ještě probudí', function () {
+    PriceList::acceptSignatures();
+    $item = PriceList::confirmedItem($this->company, 'Pokládka vinylu', 35000, Rules::tradesman($this->company));
+    BlindFake::knows($item, 'položka ceníku z přípravy testu; Bára by ji dohledala přes search_records');
+    BlindFake::knows($this->room, 'místnost zákazníka z přípravy testu; porada ji čte ze složky');
+    Turns::startAt(Outbound::at('2026-11-23 18:00'));
+    BriefingTurns::start($this->company, 'evening');
+    $model = FakeModel::swap([
+        Reply::withToolCall(ChangePriceListItemPriceTool::NAME, ['price_list_item_id' => $item, 'unit_price' => 380], id: 'call_price'),
+        Reply::withToolCall(WakeSubjectTool::NAME, ['subject_type' => 'room', 'subject_id' => $this->room], id: 'call_wake'),
+        ReplyTurns::silent(),
+    ]);
+
+    BriefingTurns::run($this->company);
+
+    expect(array_column(QuoteFollowUps::cards($this->company), 0))->toBe(['approval'])
+        ->and($model->prompts())->toHaveCount(3)
+        ->and(ReplyTurns::results($model)[1][0])->toStartWith(WakeSubjectTool::WOKEN);
+});
 
 dataset('nabídka přestane čekat', [
     'zákazník ji přijal' => [fn (object $test, string $quote) => QuoteFollowUps::answer($test->company, $test->job, $test->novak, $quote)],

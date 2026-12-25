@@ -8,7 +8,6 @@ use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageChec
 use App\Domain\Assistant\Modes\Watcher\Cards\DailyCardCap;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
-use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Notice\TemplateNotice;
@@ -65,8 +64,8 @@ use Tests\Support\Rules;
  * | schválená s „Ráno v …“ a zákazník v noci napíše | ráno odejde |
  * | schválená po třech zahájených zprávách dne | odejde, bez „Poslat i tak?“ |
  * | plný denní strop karet | nic neodejde, karta nevznikne, model dostane důvod |
- * | druhá zpráva v témž zamyšlení po kartě | nevznikne, kontrola se nevolá |
- * | obnovený tah po kartě | výsledek stejný, druhá karta nevznikne, kontrola neběží |
+ * | druhá zpráva v témž zamyšlení po kartě | nevznikne: kartou zamyšlení končí a model se už nevolá (#56) |
+ * | obnovený tah po kartě | druhá karta nevznikne, model ani kontrola neběží |
  * | zpráva o ostatním, „u peněz se nejdřív zeptej“ | odejde |
  * | zpráva o penězích (peníze dohodu nemají) | odejde: oblast tématu bez dohody nic nemění |
  *
@@ -186,12 +185,10 @@ it('dohoda o zprávách „sama“: zpráva odejde a oznámení nevznikne', func
 it('dohoda, která zprávu sama nedovolí: kontrola proběhne jednou a řemeslník dostane přesně to znění ke schválení, zákazník nic', function (Closure $agreements, string $topic) {
     $agreements($this->company);
 
-    $model = agreedOwnTextThought($this->company, $this->customer['room'], $topic, after: Reply::withText('Čeká to na něj.'));
+    $model = agreedOwnTextThought($this->company, $this->customer['room'], $topic);
 
     [$card] = Outbound::proposals($this->company);
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(WatcherWriting::PENDING)
-        ->and(ReplyTurns::results($model)[0][1])->toBeFalse()
-        ->and(agreedOwnTextChecks($model))->toBe(1)
+    expect(agreedOwnTextChecks($model))->toBe(1)
         ->and(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([])
         ->and(array_column(agreedOwnTextCards($this->company), 0))->toBe(['approval'])
         ->and([$card->subject_type, $card->subject_id])->toBe(['room', $this->customer['room']])
@@ -227,7 +224,7 @@ it('„zeptej se“ a údaj bez opory: nic neodejde ani se nepředloží řemesl
 
 it('řemeslník zprávu schválí: zákazník dostane přesně to znění hned jako z rozhovoru, i v noci; s „Ráno v …“ až ráno', function (string $at, bool $morning) {
     agreedOwnTextLevel($this->company, agreedOwnTextDefaults($this->company), 'messages', 'ask');
-    agreedOwnTextThought($this->company, $this->customer['room'], after: Reply::withText('Čeká to na něj.'));
+    agreedOwnTextThought($this->company, $this->customer['room']);
 
     $sent = agreedOwnTextApproved($this->company, $this->customer['room'], $at, $morning);
 
@@ -239,7 +236,7 @@ it('řemeslník zprávu schválí: zákazník dostane přesně to znění hned j
 
 it('schválená ve 23:00 na ráno a zákazník ve 23:30 napíše: ráno přesto odejde', function () {
     agreedOwnTextLevel($this->company, agreedOwnTextDefaults($this->company), 'messages', 'ask');
-    agreedOwnTextThought($this->company, $this->customer['room'], after: Reply::withText('Čeká to na něj.'));
+    agreedOwnTextThought($this->company, $this->customer['room']);
     $approved = agreedOwnTextApproved($this->company, $this->customer['room'], '2026-11-09 23:00', morning: true);
 
     Outbound::at('2026-11-09 23:30');
@@ -257,7 +254,7 @@ it('schválená po třech zahájených zprávách dne: odejde a podruhé se Bár
     foreach (['10:02', '10:03', '10:04'] as $time) {
         Outbound::dispatch("2026-11-09 {$time}");
     }
-    agreedOwnTextThought($this->company, $this->customer['room'], after: Reply::withText('Čeká to na něj.'));
+    agreedOwnTextThought($this->company, $this->customer['room']);
     $approved = agreedOwnTextApproved($this->company, $this->customer['room'], '2026-11-09 10:10');
 
     Outbound::dispatch('2026-11-09 10:15');
@@ -285,6 +282,7 @@ it('druhá zpráva v témž zamyšlení po té, která čeká na souhlas, nevzni
     $model = agreedOwnTextThought($this->company, $this->customer['room'], after: $again);
 
     expect(agreedOwnTextChecks($model))->toBe(1)
+        ->and($model->prompts())->toHaveCount(2)
         ->and(array_column(agreedOwnTextCards($this->company), 0))->toBe(['approval'])
         ->and(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([]);
 });
@@ -295,11 +293,10 @@ it('tah spadne po předložení zprávy a obnoví se: ke schválení čeká jedn
     expect(fn () => agreedOwnTextThought($this->company, $this->customer['room']))->toThrow(TurnFailed::class);
     Turns::repairInserts();
 
-    $resumed = FakeModel::swap([Reply::withText('Čeká to na něj.')]);
+    $resumed = FakeModel::swap([]);
     Turns::run($this->company, $this->customer['room'], AssistantMode::Watcher);
 
-    expect(ReplyTurns::results($resumed)[0][0])->toStartWith(WatcherWriting::PENDING)
-        ->and(agreedOwnTextChecks($resumed))->toBe(0)
+    expect($resumed->prompts())->toBe([])
         ->and(array_column(agreedOwnTextCards($this->company), 0))->toBe(['approval'])
         ->and(agreedOwnTextSent($this->company, $this->customer['room']))->toBe([]);
 });

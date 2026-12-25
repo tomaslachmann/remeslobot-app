@@ -9,7 +9,6 @@ use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanStops;
 use App\Domain\Assistant\Modes\Tradesman\Writing\TradesmanWriting;
 use App\Domain\Assistant\Modes\Watcher\Cues\Actions\RecordCue;
 use App\Domain\Assistant\Modes\Watcher\Cues\CueKind;
-use App\Domain\Assistant\Modes\Watcher\Writing\WatcherWriting;
 use App\Domain\Assistant\RunAssistantTurn;
 use App\Domain\Assistant\Tools\CustomerCard\CustomerCard;
 use App\Domain\Assistant\Tools\SendCustomerTemplate\Guards\TemplateGuards;
@@ -328,11 +327,10 @@ it('dohoda „zeptej se“: nedoručená zpráva čeká beze změny znění na s
     [$company, $customer] = Undelivered::shop(level: 'ask');
     $failed = Undelivered::message($company, $customer['room']);
 
-    $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed), Reply::withText('Čeká to na něj.')]);
+    $model = undeliveredThought($company, $customer['room'], [undeliveredResend($failed)]);
     [$card] = Outbound::proposals($company);
 
-    expect(ReplyTurns::results($model)[0][0])->toStartWith(WatcherWriting::PENDING)
-        ->and(undeliveredChecks($model))->toBe(0)
+    expect(undeliveredChecks($model))->toBe(0)
         ->and(undeliveredOwn($company, $customer['room']))->toBe([])
         ->and($card->payload['command']['input'])->toMatchArray(['channel' => 'email', 'initiated_by' => InitiatedBy::Tradesman->value])
         ->and($card->payload['command']['input']['reply']['text'])->toBe('Připomínám nabídku na podlahu.');
@@ -342,7 +340,7 @@ it('řemeslník nedoručenou zprávu znovu poslat nechtěl: další zamyšlení 
     [$company, $customer] = Undelivered::shop(level: 'ask');
     $failed = Undelivered::message($company, $customer['room']);
     Outbound::at('2026-11-09 10:05');
-    undeliveredThought($company, $customer['room'], [undeliveredResend($failed), Reply::withText('Čeká to na něj.')]);
+    undeliveredThought($company, $customer['room'], [undeliveredResend($failed)]);
     Proposals::answer($company, Proposals::tradesman($company), Outbound::proposals($company)[0]->id, ['decision' => 'decline']);
     Turns::drainEvents();
 
@@ -363,7 +361,7 @@ it('zamítnutou nedoručenou zprávu na pokyn řemeslníka Bára připraví znov
     $failed = Undelivered::message($scene->company, $room);
     BlindFake::knows($failed, 'nedoručená zpráva z přípravy testu');
     Outbound::at('2026-11-09 10:05');
-    undeliveredThought($scene->company, $room, [undeliveredResend($failed), Reply::withText('Čeká to na něj.')]);
+    undeliveredThought($scene->company, $room, [undeliveredResend($failed)]);
     Proposals::answer($scene->company, $scene->workerId, Outbound::proposals($scene->company)[0]->id, ['decision' => 'decline']);
     Turns::drainEvents();
     Outbound::at('2026-11-09 10:10');

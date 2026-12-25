@@ -29,8 +29,8 @@ use Closure;
  *
  * Řádky patří jen svému uživateli (RLS `company_user_owner`), proto krok maže postupně v kontextu každého člena firmy.
  * Maže se v transakci výmazu, takže odmítnutý výmaz nic nesmaže. Shrnutí, které se právě skládá, se po výmazu neuloží
- * ({@see ConversationSummary::lock()}, `summary_before_erasure`), stejně jako věta, které zmizela rezervace
- * ({@see LockedSentence::lock()}). Hledání, které právě běží, zmizí taky: jeho tah skončí bez zápisu a řemeslník se
+ * ({@see ConversationSummary::lock()}, `summary_before_erasure`), stejně jako věta o změnách
+ * ({@see LockedSentence::lock()}, `sentence_before_erasure`). Hledání, které právě běží, zmizí taky: jeho tah skončí bez zápisu a řemeslník se
  * zeptá znovu.
  */
 final readonly class DerivedTextErasureStep implements ErasureStep, LocksBeforeErasure

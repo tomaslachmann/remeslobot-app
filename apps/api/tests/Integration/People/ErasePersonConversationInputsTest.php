@@ -4,6 +4,7 @@ use App\Domain\Actions\Action;
 use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
 use App\Domain\Actions\Result;
+use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\PersonErasure\EraseTurnLog;
 use App\Domain\Assistant\RunAssistantTurn;
@@ -52,6 +53,7 @@ use Tests\Support\Proposals;
  * | shrnutí, věta o změnách, otázka, průběh a odpověď hledání, všech členů firmy | prázdný vstup |
  * | uložená věta o změnách | smazaná |
  * | shrnutí, věta nebo odpověď hledání, které se skládaly přes výmaz | neuloží se a ve vstupu nezůstanou |
+ * | věta, která se skládala přes výmaz, a jiná příprava mezitím založila novou rezervaci | neuloží se a ve vstupu nezůstane |
  * | věta, která se zapisuje ve chvíli výmazu | výmaz na ni počká a smaže ji i ze vstupu |
  * | tytéž vstupy jiné firmy | beze změny |
  */
@@ -96,7 +98,7 @@ function writeDerivedTexts(Company $company, string $userId): string
     $system = Actor::system($company->id);
     expect(ConversationSummaries::keep($company->id, $userId, 1, 4, 'Horáková z Lipové chce opravit kohout.')->ok())->toBeTrue()
         ->and(asMember($userId, $system, new ReserveChangeSentence($userId, '2026-11-09', 20))->ok())->toBeTrue()
-        ->and(asMember($userId, $system, new KeepChangeSentence($userId, str_repeat('a', 64), 'Od rána psala Horáková.'))->ok())->toBeTrue();
+        ->and(asMember($userId, $system, new KeepChangeSentence($userId, str_repeat('a', 64), 'Od rána psala Horáková.', erasuresBefore: 0))->ok())->toBeTrue();
     $search = (string) asMember($userId, Actor::tradesman($company->id, $userId), new StartDrawerSearch($userId, 'Co dlužím Horákové?', 'people'))->data['search_id'];
     $turn = (string) Str::uuid7();
     foreach ([AdvanceDrawerSearch::status($search, $turn, 'Dívám se na Horákovou.'), AdvanceDrawerSearch::answered($search, $turn, 'Horákové nedlužíš nic.', [['title' => 'Horáková']])] as $step) {
@@ -174,11 +176,30 @@ it('shrnutí, věta a odpověď hledání, které se skládaly přes výmaz, se 
     eraseWithInputs($scene);
 
     $summary = asMember($me, $scene->system(), new KeepConversationSummary($me, 1, 8, 'Horáková z Lipové čeká.', null, null, erasuresBefore: 0));
-    $sentence = asMember($me, $scene->system(), new KeepChangeSentence($me, str_repeat('b', 64), 'Horáková psala znovu.'));
+    $sentence = asMember($me, $scene->system(), new KeepChangeSentence($me, str_repeat('b', 64), 'Horáková psala znovu.', erasuresBefore: 0));
     expect($summary->rejectionCode(''))->toBe('summary_before_erasure')
-        ->and($sentence->rejectionCode(''))->toBe('not_reserved')
+        ->and($sentence->rejectionCode(''))->toBe('sentence_before_erasure')
         ->and(fn () => asMember($me, $scene->assistantFor(), AdvanceDrawerSearch::answered($search, (string) Str::uuid7(), 'Horákové nedlužíš nic.')))->toThrow(ModelNotFoundException::class)
         ->and(array_map(fn (string $type): array => inputsOf($scene->company, $type), DERIVED_WRITERS))->toBe([[[], []], [[], []], [[]], [[], []]]);
+});
+
+it('věta, která se skládala přes výmaz, se neuloží, ani když jiná příprava mezitím založila novou rezervaci', function () {
+    $scene = $this->scene;
+    $me = $scene->workerId;
+    Conversations::assistantText($scene->company, $me, 'Horáková zaplatila.');
+    // Zatímco model píše, proběhne výmaz a druhá příprava zarezervuje svůj pokus.
+    FakeModel::swap([function () use ($scene, $me): Reply {
+        eraseWithInputs($scene);
+        expect(ChangeSentences::visible($scene->company->id, $me))->toBe(0)
+            ->and(asMember($me, $scene->system(), new ReserveChangeSentence($me, '2026-11-09', 20))->ok())->toBeTrue();
+
+        return ChangeSentences::reply('Od rána: Horáková zaplatila.');
+    }]);
+
+    expect(ChangeSentences::prepare($scene->company->id, $me))->toBeNull()
+        ->and(ChangeSentences::visible($scene->company->id, $me))->toBe(1)
+        ->and(ChangeSentences::kept($scene->company->id, $me))->toBeNull()
+        ->and(inputsOf($scene->company, KeepChangeSentence::class))->toBe([[]]);
 });
 
 it('na větu, která se právě zapisuje, výmaz počká a smaže ji i ze vstupu příkazu', function () {

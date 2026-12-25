@@ -10,6 +10,7 @@ use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
 use App\Domain\Conversation\Changes\Prepared\LockedSentence;
 use App\Domain\Conversation\Changes\Prepared\PreparedSentences;
+use App\Domain\People\ErasureLedger\ErasureLedger;
 
 /**
  * Uloží větu o změnách, kterou tah `tradesman` připravil předem (#461), pro rozhovor uživatele
@@ -20,8 +21,9 @@ use App\Domain\Conversation\Changes\Prepared\PreparedSentences;
  * člověka (ADR 0040).
  *
  * Výmaz kohokoli ve firmě plošně smaže věty firmy i vstupy všech `KeepChangeSentence` (krok `assistant_derived_texts`,
- * #1570); podle jména hledat nejde (ADR 0041). Věta, která se neuložila (výmaz mezitím smazal rezervaci), ve vstupu
- * nezůstane ({@see ForgetsRefusedInput}).
+ * #1570); podle jména hledat nejde (ADR 0041). Věta, jejíž podklad se četl před výmazem, se odmítne, i když mezitím jiná
+ * příprava založila novou rezervaci: mohla by vymazaného jmenovat. Odmítnutá věta ve vstupu nezůstane
+ * ({@see ForgetsRefusedInput}).
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do rozhovoru řemeslníka nesahá
  * nikdy (`CustomerNever`).
@@ -32,12 +34,17 @@ final readonly class KeepChangeSentence implements Action, CustomerNever, Forget
         public string $userId,
         public string $fingerprint,
         public string $sentence,
+        /** {@see ErasureLedger::count()} před čtením podkladu. */
+        public int $erasuresBefore,
     ) {}
 
     /** @throws Rejection */
     public function handle(ActionContext $context): array
     {
         $row = LockedSentence::of($context, $this->userId);
+        if (ErasureLedger::count() !== $this->erasuresBefore) {
+            throw new Rejection('sentence_before_erasure', 'Podklad věty o změnách je starší než výmaz člověka ve firmě.');
+        }
         if (! $row->exists) {
             throw new Rejection('not_reserved', 'Větu o změnách lze uložit jen po zarezervovaném pokusu.');
         }

@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\Outgoing\Dictated;
 
 use App\Domain\Assistant\AssistantTurn;
 use App\Domain\Assistant\ClaimChecks\Kinds\InitiatedMessage\InitiatedMessageCheck;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Outgoing\Draft;
 use App\Domain\Assistant\Outgoing\Limits;
 use App\Domain\Assistant\Outgoing\Malformed;
@@ -71,13 +72,13 @@ final readonly class DictatedChannel implements OutgoingChannel
         return DictationCheck::NOT_DRAFTED;
     }
 
-    public function checks(AssistantTurn $turn, Draft $draft): bool
+    public function checks(RestoredTurn $restored, Draft $draft): bool
     {
         return true;
     }
 
     /** Podklady připravil {@see DictationCheck} ve tvaru zahajované zprávy; za koho Bára mluví, je mezi `facts`. */
-    public function evidence(AssistantTurn $turn, Draft $draft): array
+    public function evidence(RestoredTurn $restored, Draft $draft): array
     {
         return $draft->basis;
     }

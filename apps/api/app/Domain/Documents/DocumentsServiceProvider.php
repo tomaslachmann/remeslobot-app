@@ -26,6 +26,7 @@ use App\Domain\Documents\Pdf\Fake\FakeRenderer;
 use App\Domain\Documents\Pdf\PdfRenderer;
 use App\Domain\Documents\Pdf\PdfRenderers;
 use App\Domain\Documents\Pdf\Typst\TypstRenderer;
+use App\Domain\Documents\PersonErasure\DocumentsErasureStep;
 use App\Domain\Documents\PersonMerge\DocumentsMergeStep;
 use App\Domain\Documents\Rechecks\InvoiceStillOpen\InvoiceStillOpenRecheck;
 use App\Domain\Documents\Rechecks\PaymentQuestion\PaymentQuestionRecheck;
@@ -95,6 +96,7 @@ final class DocumentsServiceProvider extends ServiceProvider
         $this->app->tag([InvoiceIssuedQr::class, InvoiceReminderQr::class, self::NEXT_REMINDER_QR], RoomsServiceProvider::TEMPLATE_IMAGES);
         // Doklady bez zakázky přejdou při sloučení lidí na výsledného člověka (koncepty #1885, vystavené #1882).
         $this->app->tag([DocumentsMergeStep::class], PeopleServiceProvider::MERGE_STEPS);
+        $this->app->tag([DocumentsErasureStep::class], PeopleServiceProvider::ERASURE_STEPS);
 
         // Příběh vystaveného dokladu (#1511): kroky čte z logu událostí; zdroje jsou moduly pod tagem.
         $sources = [

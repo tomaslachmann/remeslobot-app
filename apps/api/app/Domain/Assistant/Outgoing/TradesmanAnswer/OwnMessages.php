@@ -2,8 +2,7 @@
 
 namespace App\Domain\Assistant\Outgoing\TradesmanAnswer;
 
-use App\Domain\Assistant\AssistantTurn;
-use App\Domain\Assistant\Internal\TurnJournal;
+use App\Domain\Assistant\Internal\RestoredTurn;
 use App\Domain\Assistant\Tools\OwnWording;
 use App\Domain\Assistant\Tools\WriteCustomer\Waiting\WaitingOwnText;
 use App\Domain\Assistant\Tools\WriteCustomer\WriteCustomerTool;
@@ -28,14 +27,13 @@ final readonly class OwnMessages
     /** Stav zprávy, kterou odchozí zprávy přijaly (zařazená, nebo už odeslaná); karta nese svůj stav. */
     public const string SENT = 'sent';
 
-    public function __construct(private TurnJournal $journal) {}
-
     /**
      * @return list<array{text: string, to?: string, state: string}> `to` je jméno příjemce, chybí, když ho nejde pojmenovat; od nejstarší, karty před přijatými zprávami
      */
-    public function of(AssistantTurn $turn): array
+    public function of(RestoredTurn $restored): array
     {
-        $keys = $this->journal->steps($turn)->callKeys(WriteCustomerTool::NAME);
+        $turn = $restored->turn;
+        $keys = $restored->steps()->callKeys(WriteCustomerTool::NAME);
         if ($keys === []) {
             return [];
         }

@@ -160,7 +160,6 @@ export type CardReplyAttachment = { readonly attached: boolean; readonly onToggl
  * Karta se zprávou zákazníka (`customer_message`) má vedle ní „Napíšu sám“ (#184): otevře tutéž místnost rovnou
  * s psaním (17b). Na kartu neodpovídá a nic neposílá, návrh čeká dál; co řemeslník v místnosti napíše, odejde
  * jeho slovy pod jeho jménem.
- * TODO(#489): schválení s rozbalením „příště se neptat“.
  */
 export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLines, onOpenRoom, anchor, reader = null, reply, cardLinks, issuedPdf, contactName }: Props) {
   const assistant = useAssistant();
@@ -188,6 +187,7 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
       ? { attached: reply.attached, onPress: reply.onToggle, hint: reply.attached ? proposalTexts.reply.detachHint : proposalTexts.reply.attachHint, disabled: state.busy !== null }
       : undefined;
   const { sentence, note, contactPhone, done = [], cards = [], widget, approval, replies, toCustomer = false, failureAction } = face;
+  const allowance = approval?.allowance;
   // „Napíšu sám“ patří ke kartě zprávy: té, která nese slova zákazníka (`customer_message`).
   const writable = (proposal.customer_message ?? null) !== null;
   const linked = cardLinks === undefined ? [] : cards.filter(cardLinks.has);
@@ -227,7 +227,13 @@ export function ProposalCard({ proposal, state, arriving, onChoose, onReviseLine
                     label: approval.label,
                     onPress: () => onChoose(proposal, approval),
                     disabled: locked || approval.unavailable !== undefined,
-                    busy: state.busy === approval.label,
+                    busy: state.busy === approval.label || allowance?.choices.some(({ label }) => state.busy === label) === true,
+                    ...(allowance ? {
+                      menu: {
+                        explanation: proposalTexts.allowance(allowance.area, assistant),
+                        choices: allowance.choices.map((choice) => ({ label: choice.label, onPress: () => onChoose(proposal, choice) })),
+                      },
+                    } : {}),
                     accessibilityHint: hint ?? approval.unavailable,
                   },
                 }

@@ -65,6 +65,7 @@ const press = async (screen: TestInstance, label: string) => {
 it('návrh termínu je v rozhovoru s tlačítky Potvrdit, Jiný čas a Odmítnout', async () => {
   const { screen } = await conversation(() => [appointment]);
 
+  expect(buttonNamed(screen, 'Příště se neptat')).toBeUndefined();
   for (const label of ['Potvrdit', 'Jiný čas', 'Odmítnout']) expect(buttonNamed(screen, label)?.props.accessibilityRole).toBe('button');
   expect(textsOf(screen)).toContain('Zákazník chce termín. Potvrdíš mu ho?');
   expect(textsOf(screen)).toContain('Žádost o termín');
@@ -470,4 +471,43 @@ it('když se návrhy nenačtou, obrazovka to řekne a rozhovor zůstane', async 
 
   expect(textsOf(screen)).toContain('Ahoj');
   expect(textsOf(screen)).toContain('Něco se pokazilo na naší straně. Zkus to znovu.');
+});
+
+const customer = { decision: 'approve', allow: { area: 'messages', for: 'customer' } };
+const everyone = { decision: 'approve', allow: { area: 'messages', for: 'everyone' } };
+const withScopes = { ...approval, answer_options: [customer, everyone, ...approval.answer_options] };
+
+it('Schválit bez rozbalení nikdy nepovolí oblast ani při opačném pořadí voleb', async () => {
+  const { screen, server } = await conversation(() => [withScopes]);
+  await press(screen, 'Schválit');
+  expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer: { decision: 'approve' } }]);
+});
+
+it.each([
+  ['U tohoto zákazníka se příště neptat', customer],
+  ['Příště se neptat u nikoho', everyone],
+] as const)('„%s“ potvrdí a povolí jedním požadavkem', async (label, answer) => {
+  const { screen, server } = await conversation(() => [withScopes]);
+  expect(buttonNamed(screen, label)).toBeUndefined();
+  await press(screen, 'Příště se neptat');
+  expect(textsOf(screen).join(' ')).toContain('celou oblast „Zprávy vlastními slovy“');
+  expect(requests(server, 'POST', ANSWER(approval.id))).toHaveLength(0);
+  await press(screen, label);
+  expect(requests(server, 'POST', ANSWER(approval.id)).map((r) => r.body)).toEqual([{ answer }]);
+});
+
+it('termín nabídne jen rozsah z výpisu a při potvrzování zamkne i rozbalené volby', async () => {
+  const option = { option: 'confirm', allow: { area: 'appointments', for: 'everyone' } };
+  let finish: (reply: { status: number }) => void = () => undefined;
+  const { screen, server } = await conversation(
+    () => [{ ...appointment, answer_options: [...appointment.answer_options, option] }],
+    () => new Promise((resolve) => (finish = resolve)),
+  );
+  await press(screen, 'Příště se neptat');
+  expect(buttonNamed(screen, 'U tohoto zákazníka se příště neptat')).toBeUndefined();
+  await press(screen, 'Příště se neptat u nikoho');
+  for (const label of ['Potvrdit', 'Příště se neptat', 'Příště se neptat u nikoho']) expect(buttonNamed(screen, label)?.props.disabled).toBe(true);
+  expect(requests(server, 'POST', ANSWER(appointment.id)).map((r) => r.body)).toEqual([{ answer: option }]);
+  await act(async () => finish(answered(appointment.id)));
+  await settle();
 });

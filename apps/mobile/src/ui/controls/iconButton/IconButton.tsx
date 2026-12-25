@@ -10,6 +10,7 @@ type Props = {
   /** Přesnější popisek pro čtečku („Zpět k Báře“); jinak popisek druhu. */
   accessibilityLabel?: string;
   disabled?: boolean;
+  expanded?: boolean;
   /** Vzhled při stisku bez ťuknutí; jen příběh ve Storybooku. */
   testOnly_pressed?: boolean;
 };
@@ -18,7 +19,7 @@ type Props = {
  * Kulaté tlačítko jen s ikonou (mikrofon, nahrávání, odeslat, zpět, zavřít) z registru
  * `iconButtonKinds`. Menší než 44 (odeslat v poli 38) má zvětšenou plochu dotyku.
  */
-export function IconButton({ kind, onPress, accessibilityLabel, disabled = false, testOnly_pressed }: Props) {
+export function IconButton({ kind, onPress, accessibilityLabel, disabled = false, expanded, testOnly_pressed }: Props) {
   const look = iconButtonKinds[kind];
   const circle = { width: look.size, height: look.size, borderRadius: radii.pill };
 
@@ -26,7 +27,7 @@ export function IconButton({ kind, onPress, accessibilityLabel, disabled = false
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? look.label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, ...(expanded === undefined ? {} : { expanded }) }}
       disabled={disabled}
       hitSlop={touchSlop(look.size)}
       onPress={onPress}

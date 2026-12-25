@@ -19,6 +19,7 @@ use App\Domain\Quotes\Actions\SendQuote;
 use App\Domain\Quotes\Pdf\RenderQuotePdf;
 use App\Domain\Quotes\Quote;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -290,6 +291,7 @@ it('odeslanou verzi odmítnuté nabídky databáze změnit nedá', function (str
 })->with(["update quote_lines set name = 'Přepsáno' where revision_id = ?", 'update quote_revisions set sent_at = null where id = ?']);
 
 it('důvod, kterým nabídku jiného zákazníka odmítl vymazaný jako kontaktní osoba, zmizí i ze vstupu příkazu; důvod zákazníka zůstane', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Europe/Prague'));
     $decline = function (string $by, string $reason): string {
         $job = Jobs::create($this->company, $this->petr);
         ($this->ok)(new AddJobContact($job, $this->jana));

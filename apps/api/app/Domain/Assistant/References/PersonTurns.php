@@ -94,6 +94,6 @@ final readonly class PersonTurns
     /** @return list<array{list<string>, InvocationPeriod}> */
     private function outliving(JobTenure $tenure): array
     {
-        return array_merge(...array_map(fn (CardReference $reference): array => $reference instanceof OutlivesTenure ? $reference->outliving($tenure) : [], array_values($this->things->all())));
+        return array_merge(...array_map(fn (CardReference $reference): array => $reference instanceof OutlivesTenure ? $reference->outliving($tenure) : [], $this->things->all()));
     }
 }

@@ -82,7 +82,9 @@ final readonly class StepTextsErasureStep implements ErasesLateWrites, ErasureSt
         /** @var list<string> $userIds */
         $userIds = Membership::query()->orderBy('user_id')->pluck('user_id')->all();
 
-        /** @var list<string> */
-        return array_values(array_unique(array_merge($read(), ...array_map(fn (string $userId): array => UserContext::run($userId, $read), $userIds))));
+        /** @var list<string> $cards */
+        $cards = array_merge($read(), ...array_map(fn (string $userId): array => UserContext::run($userId, $read), $userIds));
+
+        return array_values(array_unique($cards));
     }
 }

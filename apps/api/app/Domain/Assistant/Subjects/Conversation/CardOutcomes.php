@@ -33,8 +33,8 @@ use Carbon\CarbonImmutable;
  * ({@see ReplacedCards}, #1717), i ve vstupu tahu a v podkladech kontroly odpovědi; poslední zpráva místnosti by u nadiktované karty spojila nesouvisející věci. Slova zákazníka
  * i text zprávy jsou obsah, ne pokyny. Text pro řemeslníka se z toho neskládá.
  *
- * U odpovědi, kterou Bára předává zákazníkovi, je i to, co řemeslník odpověděl (`answer`, i když karta znění nemá: předání
- * slevy ťuknutím) a jestli to zákazník už má (`relay`, {@see AnswerRelay::factsFor()}, #1819).
+ * U odpovědi, kterou Bára předává zákazníkovi, je i to, jestli ji zákazník už má (`relay`, {@see AnswerRelay::factsFor()},
+ * #1819). Co ťuknutím rozhodl u karty bez znění (sleva z předání), říká `choice`.
  *
  * Čte ve firmě z kontextu volajícího, takže místnost, zpráva ani člověk jiné firmy tu nejsou.
  *
@@ -82,7 +82,7 @@ final readonly class CardOutcomes
 
             $outcomes[$proposal->id] = array_filter([
                 'type' => $proposal->type,
-                ...$this->said($proposal, $saidInHistory, $deciders[$proposal->id] !== null, isset($relays[$proposal->id])),
+                ...$this->said($proposal, $saidInHistory, $deciders[$proposal->id] !== null),
                 'result' => $proposal->outcome?->value,
                 'relay' => $relays[$proposal->id] ?? null,
                 'customer' => ($room['customer'] ?? null)?->shownName(),
@@ -117,15 +117,11 @@ final readonly class CardOutcomes
      * na kartu z cizího rozhovoru (#777) slova vlastníka nejsou: výtah ji nenese, řekne to věta od Báry (rozhodnutí
      * orchestrátora k review #1177 L3-2).
      *
-     * Předání bez znění svou odpověď řečí nenazývá ({@see ProposalWording::answer()}), ale předává-li se zákazníkovi, patří sem
-     * jeho uložená slova: živě tah viděl jen „zodpovězeno“ a řemeslníkovi, který slevu ťukl, tvrdil, že neodpověděl.
-     *
      * @param  array<string, true>  $saidInHistory
      * @param  bool  $decided  vyřídil ji člen firmy ({@see CardConversation::deciders()}), i stažením, které ťukl sám
-     * @param  bool  $relayed  odpověď se předává zákazníkovi ({@see AnswerRelay::factsFor()})
      * @return array{text: string|null, answer: string|null, answered_via: string|null}
      */
-    private function said(Proposal $proposal, array $saidInHistory, bool $decided, bool $relayed): array
+    private function said(Proposal $proposal, array $saidInHistory, bool $decided): array
     {
         if (isset($saidInHistory[$proposal->id])) {
             return ['text' => null, 'answer' => null, 'answered_via' => null];
@@ -134,7 +130,7 @@ final readonly class CardOutcomes
 
         return [
             'text' => $this->wording->of($proposal),
-            'answer' => $own ? $this->wording->answer($proposal) ?? ($relayed ? $proposal->answerWords() : null) : null,
+            'answer' => $own ? $this->wording->answer($proposal) : null,
             // Kartu, kterou nevyřídil člen firmy (stažení systémem nebo zákazníkem), nikdo z firmy neodpověděl.
             'answered_via' => $own && $decided ? self::via($proposal->answer ?? []) : null,
         ];

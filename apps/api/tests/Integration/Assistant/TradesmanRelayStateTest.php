@@ -36,7 +36,7 @@ use Tests\Support\Rules;
  *
  * | Řemeslník | `outcome` karty v historii |
  * |---|---|
- * | ťukl slevu, čeká karta „Poslat nabídku?“ | `answer` = jeho volba, `relay` = čeká na souhlas |
+ * | ťukl slevu, čeká karta „Poslat nabídku?“ | `choice` = jeho volba, `relay` = čeká na souhlas |
  * | tu kartu schválil | `relay` = odešla |
  * | odpověděl větou, navazující tah ještě neběžel | `relay` = připravuje se |
  * | totéž, zpráva čeká na jeho souhlas | `relay` = čeká na souhlas |
@@ -90,13 +90,13 @@ it('sleva ťuknutím: tah ví, co řemeslník odklikl, a že zákaznice nabídku
     $waits = trsOutcome($this);
     $send = CompanyContext::run($this->company->id, fn () => Proposal::query()->where('follows_id', $this->handoff)->where('status', ProposalStatus::Pending)->sole());
 
-    expect($waits)->toMatchArray(['result' => 'answered', 'answer' => TRS_TAP, 'relay' => AnswerRelay::FACTS[AnswerRelay::WAITS]]);
+    expect($waits)->toMatchArray(['result' => 'answered', 'choice' => TRS_TAP, 'relay' => AnswerRelay::FACTS[AnswerRelay::WAITS]]);
 
     Outbound::at('2026-11-09 10:40');
     expect(Proposals::answer($this->company, $this->scene->workerId, $send->id, ['decision' => 'approve'], new DeviceSignature($send->payload_hash, Quotes::SIGNED))->ok())->toBeTrue();
     Turns::drainEvents();
 
-    expect(trsOutcome($this))->toMatchArray(['answer' => TRS_TAP, 'relay' => AnswerRelay::FACTS[AnswerRelay::SENT]]);
+    expect(trsOutcome($this))->toMatchArray(['choice' => TRS_TAP, 'relay' => AnswerRelay::FACTS[AnswerRelay::SENT]]);
 });
 
 it('odpověď větou: zpráva se nejdřív připravuje, pak čeká na jeho souhlas, nikdy není předaná', function () {

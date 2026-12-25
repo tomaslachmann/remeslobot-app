@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Domain\Rooms\Outbound\TemplateAreas\Receipts;
+namespace App\Domain\Rooms\Outbound\TemplateAreas\MessageReceipts;
 
 use App\Domain\Actions\Risk\ConfirmUntilGranted\ConfirmUntilGranted;
 use App\Domain\Rooms\Outbound\TemplateAreas\DescribesAutonomy;
+use App\Domain\Rooms\Outbound\TemplateAreas\DescribesTopic;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\NarrowsArea;
-use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
 
 /**
  * Úzká oblast: potvrzení, že Bára zprávu od zákazníka předala (šablona `receipt_confirmation` z myšlení, #56). Zakladatel
@@ -16,9 +16,9 @@ use App\Domain\Rooms\Outbound\TemplateAreas\TemplateArea;
  * Je uvnitř zpráv ({@see NarrowsArea}): co řemeslník řekne o zprávách, platí i pro potvrzení přijetí, dokud pro ně neřekne
  * něco užšího (zakladatel 25. 12. 2026: „Ano (Doporučeno)“).
  */
-final readonly class ReceiptsArea implements ConfirmUntilGranted, DescribesAutonomy, NarrowsArea, TemplateArea
+final readonly class MessageReceiptsArea implements ConfirmUntilGranted, DescribesAutonomy, DescribesTopic, NarrowsArea
 {
-    public const string NAME = 'receipts';
+    public const string NAME = 'message_receipts';
 
     public function name(): string
     {
@@ -40,6 +40,12 @@ final readonly class ReceiptsArea implements ConfirmUntilGranted, DescribesAuton
     public function within(): string
     {
         return MessagesArea::NAME;
+    }
+
+    /** TODO(#746): text bez evalu. */
+    public function topicAbout(): string
+    {
+        return 'potvrzení, že je zpráva zákazníka předaná řemeslníkovi';
     }
 
     /** Značkou je sama oblast: dohoda pouští přímo šablonu, která do ní patří (brána se na ni ptá třídou oblasti). */

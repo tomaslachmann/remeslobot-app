@@ -144,7 +144,7 @@ final readonly class ProposeRuleTool implements ShowsCardInResult
         $kinds = $this->offeredKinds();
         $scopes = $this->scopes->offered();
         $params = KindParams::schema($kinds);
-        $granted = implode(', ', array_map(fn (string $area) => "{$area} = věci ".rtrim((string) $this->messageAreas->autonomyAbout($area), ','), $this->areas->declared()));
+        $granted = $this->messageAreas->described($this->areas->declared());
 
         return new Tool(self::NAME, sprintf(self::DESCRIPTION, $granted), json_encode([
             'type' => 'object',

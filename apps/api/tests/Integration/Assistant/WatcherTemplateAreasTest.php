@@ -17,8 +17,8 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\SendCustomerTemplateTool;
 use App\Domain\Company\Company;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\MessageReceipts\MessageReceiptsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
-use App\Domain\Rooms\Outbound\TemplateAreas\Receipts\ReceiptsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Support\Tenancy\CompanyContext;
@@ -175,7 +175,7 @@ it('zařazení šablony nese modul: oblast je typ se třídou rizika na potvrzen
         ->and(array_map(fn ($class) => $class->name(), app(RiskClasses::class)->of($area)))->toBe(['confirm_until_granted']);
 })->with([
     'připomenutí domluveného termínu' => [TomorrowConfirmTemplate::class, AppointmentsArea::class],
-    'zpráva o přijetí' => [ReceiptConfirmationTemplate::class, ReceiptsArea::class],
+    'zpráva o přijetí' => [ReceiptConfirmationTemplate::class, MessageReceiptsArea::class],
     'omluva se dvěma časy' => [ApologyTwoSlotsTemplate::class, AppointmentsArea::class],
     'potvrzený termín' => [AppointmentConfirmedTemplate::class, AppointmentsArea::class],
     '„ozvu se do …“' => [StillConfirmingTemplate::class, AppointmentsArea::class],

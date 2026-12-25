@@ -5,7 +5,7 @@ namespace App\Domain\Assistant\Replies;
 use App\Domain\Company\Persona\AssistantPersona;
 use App\Domain\People\Names\NameCase;
 use App\Domain\Rooms\InitiatedBy;
-use App\Domain\Rooms\Outbound\TemplateAreas\Receipts\ReceiptsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\MessageReceipts\MessageReceiptsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplate;
 use App\Domain\Rooms\Outbound\Templates\TemplateClaims;
 
@@ -32,7 +32,7 @@ final readonly class ReceiptConfirmationTemplate extends MessageTemplate
      */
     public function area(): string
     {
-        return ReceiptsArea::class;
+        return MessageReceiptsArea::class;
     }
 
     public function text(TemplateClaims $claims, AssistantPersona $persona): string

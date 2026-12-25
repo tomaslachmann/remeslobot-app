@@ -23,6 +23,13 @@ interface MessageAreas
     public function autonomyAbout(string $name): ?string;
 
     /**
+     * Výčet oblastí `$names` s tím, o čem je dohoda o samostatnosti v nich, pro model: „appointments = věci o termínech, …“.
+     *
+     * @param  list<string>  $names
+     */
+    public function described(array $names): string;
+
+    /**
      * O čem je v oblasti `$name` dohoda „zeptej se“ (její věta), nebo `null`, když oblast není. Většinou totéž co
      * {@see autonomyAbout()}; oblast, jejíž věta má jmenovat i zprávy vlastními slovy, to řekne (#1617).
      */

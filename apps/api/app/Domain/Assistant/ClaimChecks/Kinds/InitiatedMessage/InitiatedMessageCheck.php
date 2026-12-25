@@ -6,6 +6,7 @@ use App\Domain\Assistant\ClaimChecks\CheckFacts;
 use App\Domain\Assistant\ClaimChecks\Kinds\CheckKind;
 use App\Domain\Assistant\ClaimChecks\Kinds\CustomerReply\CustomerReplyCheck;
 use App\Domain\Assistant\ClaimChecks\Kinds\Guides\CheckFactsGuide;
+use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 
 /**
  * Kontrola zprávy, kterou parťák zákazníkovi zahajuje sám z myšlení (#1281, návrh §2.2): zákazník se na nic neptal,
@@ -18,7 +19,8 @@ use App\Domain\Assistant\ClaimChecks\Kinds\Guides\CheckFactsGuide;
  * Data skládá sdílené jádro textu po kontrole (`CheckedText`) ve stejném tvaru jako pro odpověď: `reply`, `claims`,
  * `facts` ({@see CheckFacts}), `customer_said` a `assistant_said` (#84). Navíc `topic`: čeho se zpráva týká, jak to
  * parťák označil (`write_customer`, #260; zakladatel 22. 11. 2026 „Bára oblast označí“, v kódu `topic`). Jedna zpráva,
- * jedna oblast (orchestrátor 23. 11. 2026): když se zpráva týká i jiné oblasti, než je označená, je to nález, ať zprávu
+ * jedna oblast (orchestrátor 23. 11. 2026; oblasti dodá registr, {@see TemplateAreas::topics()}): když se zpráva týká
+ * i jiné oblasti, než je označená, je to nález, ať zprávu
  * v zakázané oblasti nepustí špatné ani neúplné označení.
  *
  * Zpráva z rozhovoru s řemeslníkem (`write_customer` v jeho tahu, #1997 díl 2c) má navíc podklad `tradesman_said`: jeho
@@ -72,7 +74,8 @@ final readonly class InitiatedMessageCheck implements CheckKind
     // s phrase ve čtvrtek nebo v 10:00 má nález; „Ano.“ s question „Mám jí nabídnout zítra v osm?“ dokládá zítřek v 8:00.
     // TODO(#746): věta o tématu (topic, #260) bez evalu; případy: upomínka na fakturu s topic appointments nebo messages
     // je nález, s money ne; doptání na fotky s messages projde, připomenutí termínu s appointments projde; zpráva
-    // o termínu se zmínkou o doplatku zálohy s topic appointments je nález (jedna zpráva, jedna oblast).
+    // o termínu se zmínkou o doplatku zálohy s topic appointments je nález (jedna zpráva, jedna oblast); připomenutí
+    // nabídky s cenou s topic quote_follow_ups i money projde (oblast a její část, #56).
     // TODO(#746): věta o vině za vadu (#64, `CheckFactsGuide::FAULT`) bez evalu; případy: Hlídač po kartě
     // k reklamaci napíše „Je to naše chyba, opravíme to.“ bez tradesman_words s tím: nález; „mrzí mě to“ ne.
     private const string INSTRUCTIONS = <<<'TEXT'
@@ -93,8 +96,10 @@ final readonly class InitiatedMessageCheck implements CheckKind
         Stav věci zprávy zákazníka taky nepodpírají.
         Oprava (co to je, říká odstavec o assistant_said) jde zákazníkovi jen se souhlasem řemeslníka: oporu má, jen když řemeslník opravu odsouhlasil v tradesman_words, nebo když v tradesman_said sám dal pokyn s opraveným údajem (pokyn s opraveným údajem je jeho souhlas s opravou), a opravený údaj musí sedět na jeho slova. Bez toho je to nález a do nálezu napiš: opravený údaj bez souhlasu řemeslníka neposílej, ani bez omluvy, a nejdřív se ho zeptej, jestli opravu poslat.
         Nehodnoť tón, styl, pozdrav, představení ani doptávání: otázka na zákazníka není tvrzení.
-        Když dostaneš topic, parťák jím říká, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního. Podle topic kód pozná, jestli zprávu smí poslat, proto musí sedět s celým textem: jedna zpráva, jedna oblast. Když se zpráva týká i jiné oblasti, než říká topic, i jen vedlejší zmínkou (třeba upomínka na fakturu s topic appointments nebo připomenutí termínu s prosbou o doplatek zálohy s topic appointments), je to nález: do nálezu napiš, že oblast nesedí, které oblasti se zpráva týká a ať ji parťák rozdělí nebo přeformuluje. Bez topic oblast neposuzuj.
+        Když dostaneš topic, parťák jím říká, čeho se zpráva týká: {topics}. Podle topic kód pozná, jestli zprávu smí poslat, proto musí sedět s celým textem: jedna zpráva, jedna oblast. Když se zpráva týká i jiné oblasti, než říká topic, i jen vedlejší zmínkou (třeba upomínka na fakturu s topic appointments nebo připomenutí termínu s prosbou o doplatek zálohy s topic appointments), je to nález: do nálezu napiš, že oblast nesedí, které oblasti se zpráva týká a ať ji parťák rozdělí nebo přeformuluje. Oblast a její část platí za jednu: nález kvůli nim nedávej, ať topic říká kteroukoli z nich. Bez topic oblast neposuzuj.
         TEXT."\n".CheckFactsGuide::DATA;
+
+    public function __construct(private TemplateAreas $areas) {}
 
     public function name(): string
     {
@@ -103,7 +108,7 @@ final readonly class InitiatedMessageCheck implements CheckKind
 
     public function instructions(): string
     {
-        return self::INSTRUCTIONS;
+        return str_replace('{topics}', $this->areas->topics(), self::INSTRUCTIONS);
     }
 
     public function heading(): string

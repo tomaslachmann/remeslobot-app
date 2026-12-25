@@ -17,11 +17,11 @@ use App\Domain\PriceList\Actions\ChangePriceListItemPrice;
 use App\Domain\Rooms\Outbound\TemplateAreas\AccountantPack\AccountantPackArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\InvoiceFacts\InvoiceFactsArea;
+use App\Domain\Rooms\Outbound\TemplateAreas\MessageReceipts\MessageReceiptsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Messages\MessagesArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Money\MoneyArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\Papers\PapersArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\QuoteFollowUps\QuoteFollowUpsArea;
-use App\Domain\Rooms\Outbound\TemplateAreas\Receipts\ReceiptsArea;
 use App\Domain\Rooms\Outbound\TemplateAreas\TemplateAreas;
 use Tests\Support\Arch\ActionTypes;
 use Tests\Support\Risk\UndeclaredCommit;
@@ -100,7 +100,7 @@ test('šablona povolení své oblasti dostane jen v oblastech, kde to zakladatel
     'připomenutí nabídky' => [QuoteFollowUpsArea::class, 'quote_follow_ups'],
     // Zakladatel 25. 12. 2026 (#56): „i neutralni sablony ma ridit dohoda“, „vsechny akce jsou rizene dohodou“.
     'termíny' => [AppointmentsArea::class, 'appointments'],
-    'potvrzení přijetí' => [ReceiptsArea::class, 'receipts'],
+    'potvrzení přijetí' => [MessageReceiptsArea::class, 'message_receipts'],
 ]);
 
 test('klíče oblastí akcí jsou jména oblastí šablon (jeden seznam)', function () {

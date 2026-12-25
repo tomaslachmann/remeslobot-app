@@ -124,8 +124,8 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     /** TODO(#746): text pro model bez evalu. */
     private const string CHANNEL = 'Kanál, kterým zprávu poslat, jen když má jít jinudy než obvykle (kdy, říká popis nástroje). Jinak vynech a zpráva půjde, kudy mu obvykle píšeme. Kudy mu teď zpráva nedojde, tudy neodejde a dostaneš důvod.';
 
-    /** Konec popisu: téma zprávy. */
-    private const string TOPIC = 'V topic řekni, čeho se zpráva týká: appointments termínů, money peněz (faktura, záloha, platba, cena), messages všeho ostatního, i zprávy, se kterou posíláš dokument. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; topic musí sedět s celým textem.';
+    /** Konec popisu: téma zprávy; oblasti dodá registr ({@see TemplateAreas::topics()}), stejně jako kontrole ({@see InitiatedMessageCheck}). */
+    private const string TOPIC = 'V topic řekni, čeho se zpráva týká: %s. Jedna zpráva, jedna oblast: co patří do jiné oblasti, do zprávy nepiš; topic musí sedět s celým textem. Oblast a její část platí za jednu; když je zpráva i o té části, řekni v topic tu část.';
 
     public function __construct(private CustomerOutbox $outbox, private TemplateAreas $areas, private CustomerWritings $writings, private ChannelWish $wish) {}
 
@@ -137,7 +137,7 @@ final readonly class WriteCustomerTool implements Free, InitiatesCustomerMessage
     public function definition(): Tool
     {
         $writings = $this->writings->all();
-        $description = self::DESCRIPTION.implode(' ', array_map(fn (CustomerWriting $writing): string => $writing->brief(), $writings)).' '.self::TOPIC;
+        $description = self::DESCRIPTION.implode(' ', array_map(fn (CustomerWriting $writing): string => $writing->brief(), $writings)).' '.sprintf(self::TOPIC, $this->areas->topics());
 
         // Odkaz na dohodu (#1219) má karta se zněním ({@see CustomerCard::ownText()}).
         return new Tool(self::NAME, $description, json_encode(ToolRun::withAgreement([

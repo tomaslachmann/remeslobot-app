@@ -81,7 +81,7 @@ it('nejhorší stav: všech osm oblastí jen pro člověka s dlouhým jménem, `
     $scene = Appointments::scene();
     $name = 'Ing. Mgr. Marie Josefa Nováková-Procházková';
     CompanyActions::run($scene->company, new RunStatement('update persons set display_name = ? where id = ?', [$name, $scene->customerId]));
-    foreach (['appointments', 'money', 'invoice_facts', 'messages', 'receipts', 'accountant_pack', 'quote_follow_ups', 'papers'] as $area) {
+    foreach (['appointments', 'money', 'invoice_facts', 'messages', 'message_receipts', 'accountant_pack', 'quote_follow_ups', 'papers'] as $area) {
         Rules::agree($scene->company, 'autonomy', 'person', $scene->customerId, Rules::COMPOSED, ['level' => 'do_and_tell', 'area' => $area]);
     }
 

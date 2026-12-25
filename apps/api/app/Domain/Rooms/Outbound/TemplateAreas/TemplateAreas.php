@@ -29,6 +29,27 @@ final class TemplateAreas extends NamedRegistry implements MessageAreas
         return $area instanceof DescribesAutonomy ? $area->autonomyAbout() : $area?->about();
     }
 
+    public function described(array $names): string
+    {
+        return implode(', ', array_map(fn (string $name): string => "{$name} = věci ".rtrim((string) $this->autonomyAbout($name), ','), $names));
+    }
+
+    /**
+     * Čeho se může týkat vlastní text zákazníkovi, výčet pro model: „appointments termínů, …“. U užší oblasti
+     * ({@see NarrowsArea}) říká i to, které je částí.
+     */
+    public function topics(): string
+    {
+        $topics = [];
+        foreach ($this->all() as $area) {
+            if ($area instanceof DescribesTopic) {
+                $topics[] = "{$area->name()} {$area->topicAbout()}".($area instanceof NarrowsArea ? " (část {$area->within()})" : '');
+            }
+        }
+
+        return implode(', ', $topics);
+    }
+
     public function askingAbout(string $name): ?string
     {
         $area = $this->find($name);

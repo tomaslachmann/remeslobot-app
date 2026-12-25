@@ -157,7 +157,7 @@ it('„jednej sama“: potvrzení odejde a oznámení řemeslník nedostane', fu
 
     expect(receiptProposals($this->company))->toBe([])
         ->and(receiptDelivered($this->company, $this->customer['room']))->toBe(OutboundStatus::Sent);
-})->with(['o potvrzení přijetí' => 'receipts', 'o zprávách' => 'messages']);
+})->with(['o potvrzení přijetí' => 'message_receipts', 'o zprávách' => 'messages']);
 
 it('„zeptej se“ nebo žádná dohoda: potvrzení čeká na kartě, zákazník nic nedostane a po schválení odejde', function (Closure $change) {
     $change($this);
@@ -175,14 +175,14 @@ it('„zeptej se“ nebo žádná dohoda: potvrzení čeká na kartě, zákazní
         ->and($before)->toBe([])
         ->and(receiptDelivered($this->company, $this->customer['room']))->toBe(OutboundStatus::Sent);
 })->with([
-    'o potvrzení přijetí' => [fn ($test) => receiptAgree($test->company, 'ask', 'receipts', $test->agreed['receipts'])],
+    'o potvrzení přijetí' => [fn ($test) => receiptAgree($test->company, 'ask', 'message_receipts', $test->agreed['message_receipts'])],
     'o zprávách: ukončí i výchozí dohodu o potvrzení' => [fn ($test) => receiptAgree($test->company, 'ask', 'messages', $test->agreed['messages'])],
     've všem' => [fn ($test) => receiptAgree($test->company, 'ask', null)],
-    'u tohohle zákazníka' => [fn ($test) => receiptAgree($test->company, 'ask', 'receipts', person: $test->customer['person'])],
+    'u tohohle zákazníka' => [fn ($test) => receiptAgree($test->company, 'ask', 'message_receipts', person: $test->customer['person'])],
     'o zprávách u tohohle zákazníka' => [fn ($test) => receiptAgree($test->company, 'ask', 'messages', person: $test->customer['person'])],
     'řemeslník dohody o potvrzení a o zprávách zrušil' => [function ($test) {
         receiptMinuteLater();
-        foreach (['receipts', 'messages'] as $area) {
+        foreach (['message_receipts', 'messages'] as $area) {
             expect(CompanyActions::run($test->company, new EndRule($test->agreed[$area]), actor: Rules::tradesman($test->company))->ok())->toBeTrue();
         }
     }],
@@ -198,9 +198,9 @@ it('užší nebo cizí dohoda potvrzení pustí: odejde s oznámením', function
 })->with([
     'o zprávách „zeptej se“, potom o potvrzení „jednej sama a dej vědět“' => [function ($test) {
         receiptAgree($test->company, 'ask', 'messages', $test->agreed['messages']);
-        receiptAgree($test->company, 'do_and_tell', 'receipts');
+        receiptAgree($test->company, 'do_and_tell', 'message_receipts');
     }],
-    '„zeptej se“ u jiného zákazníka' => [fn ($test) => receiptAgree($test->company, 'ask', 'receipts', person: People::create($test->company, 'Petr Svoboda', '+420731000222'))],
+    '„zeptej se“ u jiného zákazníka' => [fn ($test) => receiptAgree($test->company, 'ask', 'message_receipts', person: People::create($test->company, 'Petr Svoboda', '+420731000222'))],
 ]);
 
 it('zákaz zahajovat zprávy: potvrzení neodejde a karta nevznikne', function (?string $topic, string $sentence) {
@@ -213,21 +213,21 @@ it('zákaz zahajovat zprávy: potvrzení neodejde a karta nevznikne', function (
         ->and(receiptProposals($this->company))->toBe([])
         ->and(receiptMessages($this->company, $this->customer['room']))->toBe([]);
 })->with([
-    'o potvrzení přijetí' => ['receipts', 'Sama nezahajuj zprávy o potvrzení přijetí.'],
+    'o potvrzení přijetí' => ['message_receipts', 'Sama nezahajuj zprávy o potvrzení přijetí.'],
     'o ostatním' => ['messages', 'Sama nezahajuj zprávy o ostatním.'],
     'všechny' => [null, 'Sama nezahajuj zprávy.'],
 ]);
 
 // Zakladatel 17. 12. 2026: zákaz dohody zastaví i schválenou zprávu čekající ve frontě.
 it('potvrzení schválené v noci na ráno: když ho řemeslník mezitím zakáže, neodejde', function () {
-    receiptAgree($this->company, 'ask', 'receipts', $this->agreed['receipts']);
+    receiptAgree($this->company, 'ask', 'message_receipts', $this->agreed['message_receipts']);
     receiptThinking($this->company, $this->customer['room']);
     Outbound::at('2026-11-09 23:00');
     Proposals::answer($this->company, $this->tradesman, receiptProposals($this->company)[0]->id, ['decision' => 'approve', 'morning' => true]);
     Turns::drainEvents();
     [$queued] = receiptMessages($this->company, $this->customer['room']);
     Outbound::at('2026-11-09 23:10');
-    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'receipts']));
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'message_receipts']));
     Outbound::dispatch('2026-11-10 09:00');
 
     expect($queued->held_until)->not->toBeNull()
@@ -235,7 +235,7 @@ it('potvrzení schválené v noci na ráno: když ho řemeslník mezitím zaká�
 });
 
 it('karta s potvrzením, které už nemá co potvrdit, se stáhne a další zpráva zákazníka dostane vlastní', function (Closure $meanwhile) {
-    receiptAgree($this->company, 'ask', 'receipts', $this->agreed['receipts']);
+    receiptAgree($this->company, 'ask', 'message_receipts', $this->agreed['message_receipts']);
     receiptThinking($this->company, $this->customer['room']);
     receiptPendingCard($this->company);
     receiptMinuteLater();
@@ -258,7 +258,7 @@ it('karta s potvrzením, které už nemá co potvrdit, se stáhne a další zpr�
 it('odpověď jinému zákazníkovi a na jeho otázku platnou kartu s potvrzením nestáhne', function () {
     $other = Outbound::customer($this->company, 'sms', '+420731000222');
     $question = Proposals::question($this->company, $other['room']);
-    receiptAgree($this->company, 'ask', 'receipts', $this->agreed['receipts']);
+    receiptAgree($this->company, 'ask', 'message_receipts', $this->agreed['message_receipts']);
     receiptThinking($this->company, $this->customer['room']);
     receiptPendingCard($this->company);
     receiptMinuteLater();
@@ -271,8 +271,8 @@ it('odpověď jinému zákazníkovi a na jeho otázku platnou kartu s potvrzení
 });
 
 it('úsporný režim: potvrzení odejde místo odpovědi, i když se u něj Bára má ptát a sama ho zahajovat nesmí', function () {
-    receiptAgree($this->company, 'ask', 'receipts', $this->agreed['receipts']);
-    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'receipts']));
+    receiptAgree($this->company, 'ask', 'message_receipts', $this->agreed['message_receipts']);
+    Rules::id(Rules::agree($this->company, 'never_initiate', 'company', null, Rules::COMPOSED, ['forbids' => true, 'topic' => 'message_receipts']));
     receiptMinuteLater();
     Subscriptions::payments(false);
     CompanyActions::run($this->company, SwitchReducedMode::enter(HardCapReason::NAME));

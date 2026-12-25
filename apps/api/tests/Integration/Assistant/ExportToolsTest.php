@@ -1,22 +1,32 @@
 <?php
 
+use App\Domain\Actions\Actor;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\AssistantMode;
+use App\Domain\Assistant\AssistantTurn;
+use App\Domain\Assistant\Subjects\Conversation\ConversationTurnSubject;
 use App\Domain\Assistant\Tools\ExportCompanyData\ExportCompanyDataTool;
 use App\Domain\Assistant\Tools\MonthPack\MonthPack;
 use App\Domain\Assistant\Tools\PrepareAccountantPack\PrepareAccountantPackTool;
 use App\Domain\Assistant\Tools\SendAccountantPack\SendAccountantPackTool;
+use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Documents\Totals\SpokenAmount;
 use App\Domain\Exports\AnnounceExport;
+use App\Domain\Exports\BuildExport;
 use App\Domain\Exports\CompanyExport;
 use App\Domain\Exports\Kinds\ExportKinds;
 use App\Domain\Exports\Messages\PackClaim;
 use App\Domain\Proposals\Commands\SendAccountantPack\SendAccountantPackCommand;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\ProposalStatus;
+use App\Domain\Proposals\TurnKey;
 use App\Domain\Rooms\RoomMessage;
 use App\Support\Tenancy\CompanyContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\Actions\RunStatement;
 use Tests\Support\Appointments;
@@ -41,6 +51,7 @@ use Tests\Support\Exports\AccountantPacks;
  * | hotový balík, ve kterém něco chybí | výsledek řekne u kterého záznamu a co |
  * | balík z běžícího měsíce | výsledek to řekne; po konci měsíce se připraví nový |
  * | budoucí, prázdný a neplatný měsíc | nic nevznikne a výsledek řekne proč |
+ * | obnovený tah, export mezitím doběhl | druhý nevznikne, výsledek řekne, že je hotový |
  * | nové sestavení nad čekající kartou poslání | karta starých podkladů se stáhne |
  * | režim zákazníka a Hlídač | nástroje nemají (`ToolCatalogTest`) |
  */
@@ -49,6 +60,8 @@ uses(CleanDatabase::class);
 
 beforeEach(function () {
     config(['files.root' => sys_get_temp_dir().'/export-tools-'.Str::uuid7()]);
+    // Úlohu exportu pouští test sám ({@see AccountantPacks::build()}), jako worker fronty `exports`.
+    Queue::fake([BuildExport::class]);
     TradesmanTurns::install();
     TimeTravel::to($this, '2026-11-03 10:00');
     $this->scene = Appointments::scene();
@@ -161,6 +174,24 @@ it('měsíc, za který balík být nemůže, odmítne s důvodem a nic nezačne'
     'příští měsíc' => ['2026-12', 'Balík pro účetní za prosinec 2026 připravit nejde, ten měsíc ještě nezačal.'],
     'měsíc bez dokladů i nákladů' => ['2026-09', 'Za září 2026 nejsou žádné vystavené doklady ani náklady, balík pro účetní by byl prázdný.'],
     'měsíc, který není' => ['2026-13', MonthPack::INVALID_MONTH],
+]);
+
+it('obnovený tah, jehož export mezitím doběhl, druhý nespustí a řekne, že je hotový', function (string $tool, array $input, string $ready) {
+    AccountantPacks::cost($this->company);
+    $turn = new AssistantTurn((string) Str::uuid7(), $this->company->id, AssistantMode::Tradesman, ConversationTurnSubject::NAME, $this->scene->workerId, null, (string) Str::uuid7(), 'test-1', CarbonImmutable::now());
+    $run = new ToolRun($turn, TurnKey::call($turn->id, 1, 0), Actor::assistantFor($this->company->id, $this->scene->workerId));
+    $call = fn () => app($tool)->run(new ToolCall('call_export', $tool::NAME, json_encode($input, JSON_THROW_ON_ERROR)), $run);
+
+    $first = $call();
+    AccountantPacks::build($this->company, ($this->exports)()[0]->id);
+    $resumed = $call();
+
+    expect($first->text)->not->toBe($ready)
+        ->and($resumed->text)->toBe($ready)
+        ->and(($this->exports)())->toHaveCount(1);
+})->with([
+    'všechna data' => [ExportCompanyDataTool::class, ['rebuild' => true], sprintf(ExportCompanyDataTool::READY, 've středu 4. listopadu v 10:00')],
+    'balík' => [PrepareAccountantPackTool::class, ['month' => '2026-10', 'rebuild' => true], PACK_READY],
 ]);
 
 it('nové sestavení stáhne čekající kartu, která by poslala staré podklady', function () {

@@ -55,6 +55,9 @@ use Tests\Support\Risk\GrantedAreas;
 
 uses(CleanDatabase::class);
 
+// Spouštěč času tahů z `TimeTravel::to()` by jinak zůstal dalšímu souboru testů.
+afterEach(fn () => Turns::repairInserts());
+
 /** Typ události s vazbou navíc: počet dotazů na volání nástroje s ním nesmí růst. */
 final class QueryCountLinkedEvent implements ChangesLinkedRecord, EventType
 {

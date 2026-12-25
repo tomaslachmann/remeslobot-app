@@ -11,10 +11,9 @@ use App\Domain\Assistant\Tools\SendCustomerTemplate\Offers\TemplateOffer;
 use App\Domain\Company\Company;
 
 /**
- * Připomenutí domluveného termínu z myšlení ({@see TomorrowConfirmTemplate}, neutrální šablona, #227). Neutrální
- * šablona nesmí nést nic nového (zakladatel 5. 11. 2026: „Neutrální šablony sama (Recommended)“), proto tvrzení
- * termínu musí být termín, který platí jako domluvený ({@see Appointment::standsAgreed()}), ještě nezačal a patří
- * zákazníkovi subjektu tahu. Termín čekající na jednu ze stran, uvolněný nebo cizí šablonu nepustí. Zpráva může
+ * Připomenutí domluveného termínu z myšlení ({@see TomorrowConfirmTemplate}, #227). Nesmí nést nic nového, proto
+ * tvrzení termínu musí být termín, který platí jako domluvený ({@see Appointment::standsAgreed()}), ještě nezačal a
+ * patří zákazníkovi subjektu tahu. Termín čekající na jednu ze stran, uvolněný nebo cizí šablonu nepustí. Zpráva může
  * čekat ve frontě (tiché hodiny, okno na vrácení), proto klíč zprávy nese ID termínu ({@see messageKey()}) a přeověření
  * před odesláním ji zastaví, když termín mezitím přestal platit (review #1261 B1).
  */

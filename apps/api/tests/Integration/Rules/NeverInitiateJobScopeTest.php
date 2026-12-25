@@ -12,6 +12,7 @@ use App\Domain\Rooms\InitiatedBy;
 use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
 use App\Support\Tenancy\Connections;
@@ -26,6 +27,7 @@ use Tests\Support\Companies;
 use Tests\Support\Jobs;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms\RecordingOutbound;
 use Tests\Support\Rules;
 
@@ -54,6 +56,7 @@ uses(CleanDatabase::class);
 beforeEach(function () {
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
     RecordingOutbound::reset();
+    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class, messages: false);
 });
 
 afterEach(function () {

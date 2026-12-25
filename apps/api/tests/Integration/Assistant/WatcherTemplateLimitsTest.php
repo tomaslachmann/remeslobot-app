@@ -28,6 +28,7 @@ use App\Domain\Rooms\Outbound\Actions\ClaimMessage;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\Outbound\Templates\MessageTemplates;
 use App\Domain\Rooms\RoomCustomer;
 use App\Domain\Rooms\RoomMessage;
@@ -47,6 +48,7 @@ use Tests\Support\CompanyActions;
 use Tests\Support\Outbound;
 use Tests\Support\Outbound\ReminderTemplate;
 use Tests\Support\Proposals;
+use Tests\Support\Risk\GrantedAreas;
 use Tests\Support\Rooms;
 
 /*
@@ -78,6 +80,7 @@ beforeEach(function () {
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     // Člen přidaný po startu konzumentů pošle joby na rod účtu a pády jména; předmětem tu nejsou.
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
+    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
 });
 
 afterEach(function () {

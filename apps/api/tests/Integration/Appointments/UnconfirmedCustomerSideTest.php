@@ -22,6 +22,7 @@ use App\Domain\Events\EventConsumers;
 use App\Domain\Rooms\Outbound\OutboundMessages;
 use App\Domain\Rooms\Outbound\OutboundQueue;
 use App\Domain\Rooms\Outbound\OutboundStatus;
+use App\Domain\Rooms\Outbound\TemplateAreas\Appointments\AppointmentsArea;
 use App\Domain\Rooms\RoomMessage;
 use App\Domain\Users\Gender\FillAccountGender;
 use App\Domain\Users\Names\FillAccountNameForms;
@@ -68,7 +69,7 @@ beforeEach(function () {
     Outbound::registerTestModules();
     app()->bind(OutboundMessages::class, OutboundQueue::class);
     Queue::fake([RunAssistantTurn::class, FillAccountGender::class, FillAccountNameForms::class]);
-    // Dohoda povoluje jen uvolnění; zpráva je neutrální a povolení nepotřebuje.
+    // Dohoda povoluje uvolnění; šablony termínů povolí až `unconfirmedMessage()`.
     GrantedAreas::install(granted: true, onlyType: ReleaseAppointment::class);
     Outbound::at('2026-11-09 10:00');
 });
@@ -133,6 +134,7 @@ function appointmentPortal(Appointments $scene): TestResponse
 /** Myslící tah, ve kterém Bára pošle zprávu k termínu `$id`; vrátí výsledek nástroje. */
 function unconfirmedMessage(Appointments $scene, string $id): string
 {
+    GrantedAreas::install(granted: true, onlyType: AppointmentsArea::class);
     WatcherThoughts::cue($scene);
     $call = Reply::withToolCall(SendCustomerTemplateTool::NAME, ['template_id' => UnconfirmedTwoSlotsTemplate::NAME, 'claims' => [['kind' => 'appointment', 'id' => $id]]], id: 'call_unconfirmed');
     $model = FakeModel::swap([$call, ReplyTurns::silent()]);

@@ -52,7 +52,7 @@ use Carbon\CarbonImmutable;
  * Nástroj zprávu jen ověří, pošle ji režim ({@see TurnMode::handOver()}) s původem `assistant` a výslovným stropem
  * verdiktu, jako šablonu v režimu zákazník. Odchozí zprávy pak drží strop 3 zahájených zpráv denně, tiché hodiny,
  * zeď, zákaz kontaktu i oznámení AI (#36). Statická třída rizika je `Free`, i když zpráva jde ven: výjimka z „bez
- * dopadu ven“ podle rozhodnutí zakladatele 5. 11. 2026 („Neutrální šablony sama (Recommended)“). Slibující šablona
+ * dopadu ven“, na které stojí už jen zpráva o přijetí (TODO(#56): vlastní oblast). Každá jiná nabízená šablona
  * přidá typ své oblasti ({@see self::callRiskTypes()}, {@see MessageTemplate::area()}) a brána ji rozhodne podle
  * samostatnosti oblasti: bez povolení „navrhni“, s povolením „proveď a oznam“ (dohoda o samostatnosti, #1446).
  * O každé šabloně, kterou Bára poslala sama, dostane řemeslník oznámení, ledaže dohoda říká „sama“ (jedno pravidlo,
@@ -125,7 +125,7 @@ final readonly class SendCustomerTemplateTool implements CallRiskTypes, Free, In
         return self::class;
     }
 
-    /** Oblast slibující šablony, kterou volání vybírá; neutrální a neznámá šablona nic nepřidá. */
+    /** Oblast šablony, kterou volání vybírá; šablona bez oblasti a neznámá šablona nic nepřidá. */
     public function callRiskTypes(ToolCall $call): array
     {
         $offer = $this->drafts->offer($call);

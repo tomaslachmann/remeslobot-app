@@ -4569,7 +4569,7 @@
         "/companies/{company}/files/{file}": {
             "get": {
                 "operationId": "companies.files.show",
-                "description": "\u010cte ho u\u017eivatel firmy souboru; `Content-Type` je typ ulo\u017een\u00e9ho obsahu a obsah se pos\u00edl\u00e1 proudem. Soubor\nsmazan\u00fd (i v\u00fdmazem), je\u0161t\u011b nezkontrolovan\u00fd, z\u00e1vadn\u00fd nebo ciz\u00ed firmy vrac\u00ed stejn\u00e9 404, a\u0165 odpov\u011b\u010f neprozrad\u00ed,\njestli existuje.",
+                "description": "\u010cte ho u\u017eivatel firmy souboru; `Content-Type` je typ ulo\u017een\u00e9ho obsahu a obsah se pos\u00edl\u00e1 proudem. Obr\u00e1zek nese\n`Content-Disposition: inline; filename=fotka.<p\u0159\u00edpona>`, aby n\u00e1hled v telefonu neukazoval id souboru. Soubor\nsmazan\u00fd (i v\u00fdmazem), je\u0161t\u011b nezkontrolovan\u00fd, z\u00e1vadn\u00fd nebo ciz\u00ed firmy vrac\u00ed stejn\u00e9 404, a\u0165 odpov\u011b\u010f neprozrad\u00ed,\njestli existuje.",
                 "summary": "Obsah ulo\u017een\u00e9ho souboru firmy (#1548), t\u0159eba fotka \u00fa\u010dtenky",
                 "tags": [
                     "FileContent"
@@ -4596,6 +4596,11 @@
                     "200": {
                         "description": "",
                         "content": {
+                            "text/html": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
                             "application/octet-stream": {
                                 "schema": {
                                     "type": "string",

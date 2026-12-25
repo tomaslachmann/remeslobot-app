@@ -1365,7 +1365,8 @@ export interface paths {
         };
         /**
          * Obsah uloženého souboru firmy (#1548), třeba fotka účtenky
-         * @description Čte ho uživatel firmy souboru; `Content-Type` je typ uloženého obsahu a obsah se posílá proudem. Soubor
+         * @description Čte ho uživatel firmy souboru; `Content-Type` je typ uloženého obsahu a obsah se posílá proudem. Obrázek nese
+         *     `Content-Disposition: inline; filename=fotka.<přípona>`, aby náhled v telefonu neukazoval id souboru. Soubor
          *     smazaný (i výmazem), ještě nezkontrolovaný, závadný nebo cizí firmy vrací stejné 404, ať odpověď neprozradí,
          *     jestli existuje.
          */
@@ -6943,6 +6944,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "text/html": string;
                     "application/octet-stream": string;
                 };
             };

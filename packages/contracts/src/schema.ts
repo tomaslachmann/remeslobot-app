@@ -1322,9 +1322,10 @@ export interface paths {
         /**
          * Jak je export na tom
          * @description `state` je `preparing`, dokud se archiv skládá, `ready`, když jde stáhnout, `expired` po 24 hodinách a `failed`,
-         *     když se složit nepodařil nebo se připravuje déle než 2 hodiny. `download_url` má jen `ready`: podepsaná adresa
-         *     archivu, která platí do `expires_at` a stahuje se s přihlášením jako ostatní adresy API. `missing` je počet věcí,
-         *     které se do archivu nedostaly; vyjmenovává je soubor `missing.txt` v něm.
+         *     když se složit nepodařil nebo ho už nemá kdo dokončit: skládá se déle než 2 hodiny, nebo na skládání čeká přes
+         *     24 hodin. `download_url` má jen `ready`: podepsaná adresa archivu, která platí do `expires_at` a stahuje se
+         *     s přihlášením jako ostatní adresy API. `missing` je počet věcí, které se do archivu nedostaly; vyjmenovává je
+         *     soubor `missing.txt` v něm.
          */
         get: operations["companies.exports.show"];
         put?: never;

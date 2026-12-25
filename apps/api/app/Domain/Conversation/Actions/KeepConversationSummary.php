@@ -5,6 +5,7 @@ namespace App\Domain\Conversation\Actions;
 use App\Domain\Actions\Action;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\ActorKind;
+use App\Domain\Actions\ForgetsRefusedInput;
 use App\Domain\Actions\Rejection;
 use App\Domain\Actions\Risk\CustomerNever\CustomerNever;
 use App\Domain\Actions\Risk\Free\Free;
@@ -21,13 +22,14 @@ use App\Domain\People\ErasureLedger\ErasureLedger;
  * Text jmenuje lidi a jako celý vstup příkazu je i v `action_invocations.input`, bez vazby na
  * člověka (ADR 0040).
  *
- * Výmaz kohokoli ve firmě plošně smaže shrnutí firmy (krok `assistant_derived_texts`, #298); podle jména hledat nejde
- * (ADR 0041). Příští záznam shrnutí složí znovu. TODO(#296): výmaz rediguje i vstup všech `KeepConversationSummary`.
+ * Výmaz kohokoli ve firmě plošně smaže shrnutí firmy i vstupy všech `KeepConversationSummary` (krok
+ * `assistant_derived_texts`, #298, #1570); podle jména hledat nejde (ADR 0041). Příští záznam shrnutí složí znovu.
+ * Odmítnuté shrnutí ve vstupu nezůstane ({@see ForgetsRefusedInput}): mohlo vzniknout před výmazem.
  *
  * Třída rizika: zápis bez dopadu ven (`Free`); strana zákazníka do rozhovoru řemeslníka nesahá
  * nikdy (`CustomerNever`).
  */
-final readonly class KeepConversationSummary implements Action, CustomerNever, Free
+final readonly class KeepConversationSummary implements Action, CustomerNever, ForgetsRefusedInput, Free
 {
     public function __construct(
         public string $userId,

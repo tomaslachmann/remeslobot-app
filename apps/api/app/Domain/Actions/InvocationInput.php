@@ -47,10 +47,22 @@ final class InvocationInput
      */
     public static function clear(ActionContext $context, string $invocationId, string $type): void
     {
-        if (! is_a($type, ForgettableInput::class, true)) {
-            throw new LogicException("Vstup příkazu {$type} vyprázdnit nejde: akce nenese ForgettableInput.");
-        }
+        self::assertForgettable($type);
         self::emptied($context, $type, fn (Builder $attempt) => $attempt->where('id', $invocationId)->orWhereIn('outcome', self::rejected()));
+    }
+
+    /**
+     * Vyprázdní vstupy všech záznamů typu `$type` u vlastníka běžící akce, ať skončily jakkoli (#1570). Pro text bez vazby
+     * na člověka (shrnutí, věta o změnách, hledání): při výmazu kohokoli ve firmě mizí celý (ADR 0040).
+     *
+     * @param  class-string<Action>  $type
+     *
+     * @throws LogicException typ nenese {@see ForgettableInput}
+     */
+    public static function clearAll(ActionContext $context, string $type): void
+    {
+        self::assertForgettable($type);
+        self::emptied($context, $type);
     }
 
     /**
@@ -61,9 +73,7 @@ final class InvocationInput
      */
     public static function clearForActor(ActionContext $context, string $type, string $actorId): void
     {
-        if (! is_a($type, ForgettableInput::class, true)) {
-            throw new LogicException('Akce nenese ForgettableInput.');
-        }
+        self::assertForgettable($type);
         self::emptied($context, $type, fn (Builder $attempt) => $attempt->where('actor_id', $actorId)->where('id', '<>', $context->invocationId));
     }
 
@@ -231,23 +241,33 @@ final class InvocationInput
         return $customer?->erased_at !== null;
     }
 
+    /** @param  class-string<Action>  $type */
+    private static function assertForgettable(string $type): void
+    {
+        if (! is_a($type, ForgettableInput::class, true)) {
+            throw new LogicException("Vstup příkazu {$type} vyprázdnit nejde: akce nenese ForgettableInput.");
+        }
+    }
+
     /**
-     * Vyprázdní vstup záznamů typu `$type` u vlastníka běžící akce, které vybere `$which`.
+     * Vyprázdní vstup záznamů typu `$type` u vlastníka běžící akce, které vybere `$which`; bez něj všech.
      *
      * @param  class-string<Action>  $type
-     * @param  Closure(Builder): mixed  $which
+     * @param  (Closure(Builder): mixed)|null  $which
      */
-    private static function emptied(ActionContext $context, string $type, Closure $which): void
+    private static function emptied(ActionContext $context, string $type, ?Closure $which = null): void
     {
         $owner = Owner::of($context->actor);
 
         // Už vyprázdněné záznamy nechá být: další zapomenutí jim nepřepisuje `updated_at`.
-        DB::table($owner->invocationTable)
+        $attempts = DB::table($owner->invocationTable)
             ->where($owner->column, $owner->id)
             ->where('command_type', $type)
-            ->whereRaw("input <> '{}'::jsonb")
-            ->where($which)
-            ->update(['input' => '{}', 'updated_at' => now()]);
+            ->whereRaw("input <> '{}'::jsonb");
+        if ($which !== null) {
+            $attempts->where($which);
+        }
+        $attempts->update(['input' => '{}', 'updated_at' => now()]);
     }
 
     /** @return list<string> */

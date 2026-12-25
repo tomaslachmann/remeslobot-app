@@ -8,6 +8,7 @@ use App\Domain\Company\Company;
 use App\Domain\Conversation\Changes\ChangesSince;
 use App\Domain\Conversation\Changes\ChangesSinceSeen;
 use App\Domain\Conversation\Changes\Prepared\PreparedSentences;
+use App\Domain\People\ErasureLedger\ErasureLedger;
 use App\Domain\SpendingCap\Degradations\ChangeSentence\ChangeSentenceDegradation;
 use App\Domain\SpendingCap\Degradations\Degradations;
 use App\Support\Tenancy\CompanyContext;
@@ -67,6 +68,8 @@ final readonly class ChangeSentencePreparation
     /** Věta, která pro aktuální změny už platí, `null`, když se skládat nemá, nebo podklad pro model. */
     private function draft(int $limit): string|SentenceDraft|null
     {
+        // První čtení: výmaz, který proběhne až po něm, uložení věty odmítne.
+        $erasuresBefore = ErasureLedger::count();
         $today = Company::current()->today();
         $changes = $this->changes->find($today);
         if (! self::needed($changes)) {
@@ -82,7 +85,7 @@ final readonly class ChangeSentencePreparation
             return null;
         }
 
-        return new SentenceDraft($today, $changes, $this->writer->prompt($changes, $today));
+        return new SentenceDraft($today, $changes, $this->writer->prompt($changes, $today), $erasuresBefore);
     }
 
     /** Model mimo transakci (volání trvá), pak uloží větu s otiskem změn, nad kterými vznikla. */
@@ -100,7 +103,7 @@ final readonly class ChangeSentencePreparation
 
             return null;
         }
-        $kept = CompanyContext::run($companyId, fn () => UserContext::run($userId, fn () => $this->prepared->keep($draft->changes, $draft->today, $sentence)));
+        $kept = CompanyContext::run($companyId, fn () => UserContext::run($userId, fn () => $this->prepared->keep($draft->changes, $draft->today, $sentence, $draft->erasuresBefore)));
 
         return $kept->ok() ? $sentence : null;
     }

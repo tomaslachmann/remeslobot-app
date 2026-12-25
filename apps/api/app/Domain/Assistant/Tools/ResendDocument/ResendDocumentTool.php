@@ -13,6 +13,7 @@ use App\Domain\Assistant\Tools\CardAnswerHints\CardAnswerHints;
 use App\Domain\Assistant\Tools\ChannelWish\ChannelWish;
 use App\Domain\Assistant\Tools\CommandCards\CommandCards;
 use App\Domain\Assistant\Tools\Deferral;
+use App\Domain\Assistant\Tools\DocumentTargets;
 use App\Domain\Assistant\Tools\ProposeCreditNote\CreditNoteSending;
 use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
@@ -21,16 +22,13 @@ use App\Domain\CustomerPortal\Messages\PortalLinkSharing;
 use App\Domain\CustomerPortal\Messages\PortalMessageOutcome;
 use App\Domain\CustomerPortal\Messages\PortalMessageRecipient;
 use App\Domain\CustomerPortal\Messages\PortalMessages;
-use App\Domain\Documents\Customer\DocumentCustomer;
 use App\Domain\Documents\Customer\ErasedCustomerDocuments;
 use App\Domain\Documents\Document;
-use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Proposals\Actions\RaiseProposal;
 use App\Domain\Proposals\Commands\ResendDocument\ResendDocumentCommand;
 use App\Domain\Proposals\Types\CommandCall;
 use App\Domain\Rooms\Outbound\PersonContact;
 use App\Domain\Rooms\RoomCustomer;
-use App\Support\Tenancy\CompanyContext;
 
 /**
  * Poslat doklad znovu nebo jiným kanálem `resend_document(document_id, channel?)` (#1512, UC-8 story #51): řemeslník
@@ -130,13 +128,7 @@ final readonly class ResendDocumentTool implements TurnTool
     /** Zákazník dokladu, kterého brána porovná se zákazníkem tahu; `null` bez dokladu. */
     public function person(ToolCall $call, AssistantTurn $turn): ?string
     {
-        $id = self::documentId($call);
-
-        return $id === null ? null : CompanyContext::run($turn->companyId, function () use ($id): ?string {
-            $document = Document::query()->find($id);
-
-            return $document === null ? null : DocumentCustomer::of($document);
-        });
+        return DocumentTargets::customer($call, $turn);
     }
 
     public function defer(ToolCall $call, ToolRun $run): ?Deferral
@@ -151,7 +143,7 @@ final readonly class ResendDocumentTool implements TurnTool
 
     public function run(ToolCall $call, ToolRun $run): ToolOutcome
     {
-        $id = self::documentId($call);
+        $id = DocumentTargets::id($call);
 
         return $id === null
             ? ToolOutcome::error(self::NOT_PROPOSED.self::NO_DOCUMENT)
@@ -195,13 +187,5 @@ final readonly class ResendDocumentTool implements TurnTool
         }
 
         return new Deferral($subject, (string) $this->command->text($input), new CommandCall(ResendDocumentCommand::NAME, $input));
-    }
-
-    /** `document_id` z volání (ID nebo adresa záznamu dokladu), nebo `null`. */
-    private static function documentId(ToolCall $call): ?string
-    {
-        $given = $call->input['document_id'] ?? null;
-
-        return is_string($given) ? RecordAddress::idOf($given) : null;
     }
 }

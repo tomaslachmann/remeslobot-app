@@ -23,6 +23,8 @@ use Closure;
  * Kontrola zprávy z rozhovoru s řemeslníkem se ptá i na to, jestli o ni řekl on ({@see InstructedMessageChannel::INSTRUCTED},
  * #2064 D2). Test, kterého se to netýká, připraví jen nálezy a fake za něj doplní „ano“; kdo zkouší vlastní iniciativu,
  * napíše odpověď sám.
+ *
+ * Nález kontroly potvrdí její opakování týmž verdiktem, dokud si ho test neskriptuje sám ({@see BlindFake::scriptedRepeats()}).
  */
 final readonly class BlindModel implements Model
 {
@@ -30,7 +32,12 @@ final readonly class BlindModel implements Model
 
     public function reply(Prompt $prompt, ?Closure $onEvent = null): Reply
     {
+        $confirmed = BlindFake::confirmed($prompt);
+        if ($confirmed !== null) {
+            return $confirmed;
+        }
         $reply = self::instructed($prompt, $this->inner->reply($prompt, $onEvent));
+        BlindFake::answered($prompt, $reply);
 
         foreach ($reply->content as $block) {
             if ($block instanceof ToolCall) {

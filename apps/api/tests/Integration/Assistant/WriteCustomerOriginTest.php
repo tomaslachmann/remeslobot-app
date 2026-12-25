@@ -21,6 +21,7 @@ use App\Domain\Rooms\Outbound\Responses\RoomResponses;
 use App\Support\Tenancy\CompanyContext;
 use Illuminate\Support\Str;
 use Tests\Support\Appointments;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
@@ -45,6 +46,7 @@ use Tests\Support\Rules;
  * | vlastní iniciativa, i když v tahu psal | v okně zpráv a pod stropem | odejde hned s původem `assistant` |
  * | vlastní iniciativa | zákazník čeká na odpověď po šabloně předání | čeká dál (review #2254 kolo 2 S2); po zprávě na pokyn ne |
  * | pokyn a nález | | nic neodejde samo, totéž znění čeká na jeho ano (#2311) |
+ * | nález, který opakování kontroly nepotvrdí (#2381) | v okně zpráv | odejde bez karty; o pokynu platí odpověď téhož opakování |
  * | nic, nebo něco jiného než ano | | vlastní iniciativa |
  * | | tah bez jeho slov, i když kontrola řekne pokyn | vlastní iniciativa (`WriteCustomerApprovalTest`) |
  * | | píše Hlídač | kontrola se na pokyn neptá, její schéma je beze změny |
@@ -129,6 +131,20 @@ it('vlastní iniciativa v tahu, kde řemeslník něco napsal: mimo okno zpráv a
         ->and(json_decode((string) $cards[0]['payload'], true, flags: JSON_THROW_ON_ERROR)['command']['input']['reply']['text'])->toBe(WCO_TEXT)
         ->and(WriteCustomerScene::sent($this->scene))->toBe([]);
 })->with('wco_held');
+
+it('nález, který opakování kontroly nepotvrdí: zpráva odejde bez karty a o pokynu platí odpověď opakování (#2381)', function (bool $first, bool $repeat, InitiatedBy $origin) {
+    BlindFake::scriptedRepeats();
+    TradesmanTurns::ask($this->scene, 'Ozvi se Novákové, ať pošle fotky koupelny.', [
+        WriteCustomerScene::write($this->scene, ['name' => 'Jana Nováková', 'text' => WCO_TEXT]),
+        wcoVerdict($first, [['quote' => 'fotky koupelny', 'reason' => 'nemá oporu', 'is_finding' => true]]), wcoVerdict($repeat),
+        Reply::withText('Hotovo.'),
+    ]);
+    $sent = WriteCustomerScene::sent($this->scene);
+
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0])->initiated_by->toBe($origin)->body->toBe(WCO_TEXT)
+        ->and(($this->cards)())->toBe([]);
+})->with(['pokyn' => [false, true, InitiatedBy::Tradesman], 'vlastní iniciativa' => [true, false, InitiatedBy::Assistant]]);
 
 it('vlastní iniciativa v okně zpráv a pod stropem odejde hned, ale jako Bářina, ne na jeho pokyn', function () {
     $model = ($this->ask)(false);

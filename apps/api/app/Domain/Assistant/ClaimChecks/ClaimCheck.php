@@ -105,6 +105,9 @@ final readonly class ClaimCheck
      */
     public const string SAVED_IN_TURN = 'saved_in_turn';
 
+    /** Jméno schématu verdiktu, stejné pro všechny druhy kontroly. */
+    public const string SCHEMA = 'claim_check';
+
     /** Přípona pole s důvodem odpovědi na otázku volajícího ({@see self::asked()}). */
     public const string REASON_SUFFIX = '_reason';
 
@@ -167,7 +170,7 @@ final readonly class ClaimCheck
             system: '',
             messages: [Message::user($kind->heading()."\n".json_encode($subject, StrictSchema::JSON_FLAGS))],
             purpose: $kind->name(),
-            outputSchema: new OutputSchema('claim_check', json_encode(self::schema($questions), StrictSchema::JSON_FLAGS)),
+            outputSchema: new OutputSchema(self::SCHEMA, json_encode(self::schema($questions), StrictSchema::JSON_FLAGS)),
             // Levná třída nastavení: kontrola jen hledá tvrzení bez opory, přemýšlení nepotřebuje.
             effort: $this->modes->sideCallEffort(),
             thinking: $this->modes->sideCallThinking(),

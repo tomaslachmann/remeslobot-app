@@ -15,7 +15,8 @@ Mapa pro každý PR do `Assistant/Internal`, `Assistant/Context`, `Assistant/Too
 3. **Nástroje** (`ToolCalls`): brána, krok s rozhodnutím, provedení, krok s výsledkem. Výsledek jde
    modelu jako `ToolResult` a (čistý text) do paměti nástrojů pro další tahy.
 4. **Další volání modelu** s prodlouženým rozhovorem, dokud model volá nástroje.
-5. **Odpověď** (`OutgoingText`): formální kontrakt, kontrola tvrzení, pak odeslání nebo karta.
+5. **Odpověď** (`OutgoingText`): formální kontrakt, kontrola tvrzení, po nálezu její nezávislé opakování, pak
+   odeslání nebo karta.
 6. **Karta** je čekající krok rozhovoru (ADR 0049): tah na člověka nečeká, akci provede
    vykonavatel mimo tah a stav ověří kód při provedení.
 
@@ -75,6 +76,18 @@ Ostatní sklady pravdu o kontextu nedrží:
 > Informace, kterou jádro jednou získalo nebo vytvořilo, se předává dál ve strukturované podobě.
 > Každé její nové načítání, dopočítávání nebo zpětná rekonstrukce z textu musí mít konkrétní
 > důvod, napsaný v PR.
+
+## Nález kontroly ověří opakování
+
+Jedno pravidlo pro všechny kanály a režimy, na jednom místě (`OutgoingText::checked()`, #2381): najde-li kontrola
+v odchozím textu nález, zavolá se ještě jednou s týmž vstupem a platí verdikt druhého volání celý, nálezy i odpovědi na otázky
+kanálu. Bez nálezu text projde; s nálezem neprošel a jde dosavadní cestou kanálu (další pokus, karta, záloha).
+
+- Opakování běží jen po nálezu a nejvýš jednou na posouzený text. Podklady se podruhé neskládají.
+- První nález nedostane: posuzuje nezávisle. Bára o vyvráceném nálezu neví.
+- Nález, který zná kód (návrh nad stropem brány, nevyplněné místo), se modelem neověřuje.
+- Soustavný omyl opakování nespraví (měření v #2361: ze 40 oprávněných nálezů potvrdilo 40, z 15 omylů vyvrátilo 6).
+  Chyba podkladu se opravuje v podkladu.
 
 ## Garance čerstvosti částek
 

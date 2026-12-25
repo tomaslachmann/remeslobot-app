@@ -5,7 +5,9 @@ namespace Tests\Support\Assistant\BlindFake;
 use App\Domain\Ai\FakeModel;
 use App\Domain\Ai\Internal\Fake\FakeDriver;
 use App\Domain\Ai\Prompt;
+use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use Illuminate\Contracts\Foundation\Application;
 use InvalidArgumentException;
 use PHPUnit\Framework\Assert;
@@ -21,6 +23,9 @@ use ReflectionException;
  * - Test, který id zná oprávněně (například hlídá pevné id ze své přípravy), to řekne výslovně:
  *   `BlindFake::knows($id, 'důvod')`.
  * - Test, který slepý fake dnes neprojde, je na seznamu {@see Exemptions} (jen se zkracuje).
+ * - Nález kontroly odchozího textu ověřuje jádro druhým voláním s týmž vstupem (#2381). Fake ho potvrdí sám týmž
+ *   verdiktem ({@see self::confirmed()}), takže test skriptuje jen první; do `FakeModel::prompts()` to volání nejde.
+ *   Kdo zkouší samotné opakování, zapne {@see self::scriptedRepeats()} a dostane obě volání do skriptu.
  * - Prostředí `BLIND_FAKE_REPORT=<soubor>`: nálezy se jen zapíšou jako řádky JSON a nic nepadá
  *   (z toho vznikne seznam výjimek).
  */
@@ -32,6 +37,11 @@ final class BlindFake
     /** @var array<string, string> */
     private static array $known = [];
 
+    /** @var array{Prompt, Reply}|null poslední kontrola s nálezem a její verdikt, dokud ho nic nepotvrdilo */
+    private static ?array $finding = null;
+
+    private static bool $scriptedRepeats = false;
+
     private static string $test = '';
 
     private static string $testFile = '';
@@ -41,6 +51,8 @@ final class BlindFake
     {
         self::$violations = [];
         self::$known = [];
+        self::$finding = null;
+        self::$scriptedRepeats = false;
         self::$test = $test::class.'::'.(method_exists($test, 'name') ? $test->name() : '');
         self::$testFile = self::fileOf($test);
 
@@ -57,6 +69,32 @@ final class BlindFake
         }
 
         self::$known[strtolower($id)] = $reason;
+    }
+
+    /** Opakování kontroly po nálezu (#2381) test skriptuje sám: fake nález nepotvrdí a obě volání jsou v `prompts()`. */
+    public static function scriptedRepeats(): void
+    {
+        self::$scriptedRepeats = true;
+    }
+
+    /** Verdikt pro opakování kontroly, která právě skončila nálezem; `null` = tohle volání opakování není, odpoví skript. */
+    public static function confirmed(Prompt $prompt): ?Reply
+    {
+        [$checked, $verdict] = self::$finding ?? [null, null];
+        self::$finding = null;
+
+        return $checked == $prompt ? $verdict : null;
+    }
+
+    /** Zapamatuje si odpověď, když je to verdikt kontroly s nálezem; další volání s týmž vstupem je její opakování. */
+    public static function answered(Prompt $prompt, Reply $reply): void
+    {
+        if (self::$scriptedRepeats || $prompt->outputSchema?->name !== ClaimCheck::SCHEMA) {
+            return;
+        }
+        $checked = json_decode($reply->text(), true)['checked'] ?? null;
+        $found = is_array($checked) && in_array(true, array_column($checked, 'is_finding'), true);
+        self::$finding = $found ? [$prompt, $reply] : null;
     }
 
     /** Zkontroluje volání nástroje proti promptu; nález zapíše. */

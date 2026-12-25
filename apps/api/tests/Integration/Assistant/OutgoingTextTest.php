@@ -2,6 +2,7 @@
 
 use App\Domain\Actions\Actor;
 use App\Domain\Ai\FakeModel;
+use App\Domain\Ai\ModelFailed;
 use App\Domain\Ai\Reply;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Assistant\AssistantMode;
@@ -26,6 +27,7 @@ use App\Domain\Assistant\Tools\ToolOutcome;
 use App\Domain\Assistant\Tools\ToolRun;
 use App\Domain\Assistant\TurnEnd;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\ReplyTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
@@ -38,6 +40,9 @@ use Tests\Support\Outbound;
  * | Situace | Verdikt |
  * |---|---|
  * | kontrola nic nenajde | projde návrh, kontrola dostane podklady kanálu pod jeho druhem |
+ * | nález, který opakování kontroly nepotvrdí (#2381) | projde návrh, i na poslední pokus |
+ * | nález, který opakování potvrdí (#2381) | neprojde; obě volání dostala týž vstup a platí verdikt druhého |
+ * | opakování kontroly selže (#2381) | výjimka jako u první kontroly, nic neodejde |
  * | kanál kontrolu nechce | projde bez kontroly |
  * | nález s dalším pokusem | chyba se slovy kanálu a novým čtením, druh nález |
  * | formální chyba | chyba s výzvou cesty, druh formální, kontrola se nevolá |
@@ -156,6 +161,41 @@ it('kontrola nic nenajde: návrh projde a kontrola dostala podklady kanálu pod 
         ->and($verdict->outcome)->toBeNull()
         ->and(ReplyTurns::checkCalls($model))->toHaveCount(1)
         ->and(ReplyTurns::checkInput(ReplyTurns::checkCalls($model)[0]))->toBe(['reply' => 'Přijedeme {claim:1}.', 'facts' => []]);
+});
+
+it('nález, který nezávislé opakování kontroly nepotvrdí: návrh projde, i když je to poslední pokus (#2381)', function () {
+    BlindFake::scriptedRepeats();
+    $model = FakeModel::swap([ReplyTurns::checkFinds('Přijedeme'), ReplyTurns::checkPasses()]);
+    $draft = outgoingDraft();
+
+    $verdict = outgoingJudge($this->run, outgoingChannel(['finding' => 1]), fn () => $draft);
+
+    expect($verdict->draft)->toBe($draft)
+        ->and($verdict->outcome)->toBeNull()
+        ->and($model->remaining())->toBe(0);
+});
+
+it('nález, který opakování potvrdí: návrh neprojde, opakování dostalo totéž co první kontrola a výtka je z něj (#2381)', function () {
+    BlindFake::scriptedRepeats();
+    $model = FakeModel::swap([ReplyTurns::checkFinds('Přijedeme'), ReplyTurns::checkFinds('ve středu'), ReplyTurns::checkPasses()]);
+
+    $verdict = outgoingJudge($this->run, outgoingChannel(), fn () => outgoingDraft());
+    [$first, $repeat] = ReplyTurns::checkCalls($model);
+
+    expect($verdict->draft)->toBeNull()
+        ->and($verdict->outcome()->failure)->toBe(AttemptFailure::Finding)
+        ->and($verdict->outcome()->text)->toStartWith('Zpráva neodešla, tohle v ní nemá oporu: „ve středu“')
+        ->and($verdict->outcome()->text)->not->toContain('„Přijedeme“')
+        ->and($repeat)->toEqual($first)
+        // Opakování je nejvýš jedno: třetí verdikt nikdo nevyzvedl.
+        ->and($model->remaining())->toBe(1);
+});
+
+it('opakování kontroly selže: výjimka jako u první kontroly, nic neprojde (#2381)', function () {
+    BlindFake::scriptedRepeats();
+    FakeModel::swap([ReplyTurns::checkFinds('Přijedeme'), fn () => throw ModelFailed::because('Výpadek poskytovatele.')]);
+
+    expect(fn () => outgoingJudge($this->run, outgoingChannel(), fn () => outgoingDraft()))->toThrow(ModelFailed::class);
 });
 
 it('kanál kontrolu nechce: návrh projde bez kontrolního volání', function () {

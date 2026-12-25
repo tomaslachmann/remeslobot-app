@@ -6,13 +6,16 @@ use App\Domain\Ai\Model;
 use App\Domain\Ai\OutputSchema;
 use App\Domain\Ai\Prompt;
 use App\Domain\Ai\Reply;
+use App\Domain\Ai\Schemas\StrictSchema;
 use App\Domain\Ai\StopReason;
 use App\Domain\Ai\Tool;
 use App\Domain\Ai\ToolCall;
 use App\Domain\Ai\ToolResult;
+use App\Domain\Assistant\ClaimChecks\ClaimCheck;
 use PHPUnit\Framework\AssertionFailedError;
 use Tests\Support\Assistant\BlindFake\BlindFake;
 use Tests\Support\Assistant\BlindFake\Exemptions;
+use Tests\Support\Assistant\ReplyTurns;
 
 /*
  * Slepý fake model (#1661): fake smí v odpovědi použít jen identifikátory, které jsou v promptu, který dostal.
@@ -137,4 +140,22 @@ it('seznam výjimek drží jen existující soubory s důvodem a TODO na ticket'
         expect(base_path($file))->toBeFile()
             ->and($reason)->toMatch('/TODO\(#\d+\)/');
     }
+});
+
+it('nález kontroly odchozího textu potvrdí při opakování s týmž vstupem sám a jen jednou, skript ho nevidí (#2381)', function () {
+    $check = fn (string $text): Prompt => new Prompt(system: '', messages: [Message::user($text)], purpose: Prompt::PURPOSE_EVAL, outputSchema: new OutputSchema(ClaimCheck::SCHEMA, json_encode(StrictSchema::object([
+        'checked' => ['type' => 'array', 'items' => StrictSchema::object(['quote' => ['type' => 'string'], 'reason' => ['type' => 'string'], 'is_finding' => ['type' => 'boolean']])],
+    ]), JSON_THROW_ON_ERROR)));
+    $model = FakeModel::swap([ReplyTurns::checkFinds('první'), ReplyTurns::checkFinds('druhý'), ReplyTurns::checkPasses(), ReplyTurns::checkPasses()]);
+    $ask = fn (string $text): string => app(Model::class)->reply($check($text))->text();
+
+    expect($ask('a'))->toContain('první')
+        ->and($ask('a'))->toContain('první')
+        // Třetí stejné volání už opakování není, odpoví skript.
+        ->and($ask('a'))->toContain('druhý')
+        // Jiný vstup po nálezu není jeho opakování.
+        ->and($ask('b'))->toBe(ReplyTurns::checkPasses()->text())
+        ->and($ask('a'))->toBe(ReplyTurns::checkPasses()->text())
+        ->and($model->prompts())->toHaveCount(4)
+        ->and($model->remaining())->toBe(0);
 });

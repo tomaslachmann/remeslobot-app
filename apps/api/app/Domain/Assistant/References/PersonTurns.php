@@ -4,6 +4,7 @@ namespace App\Domain\Assistant\References;
 
 use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Appointments\Appointment;
+use App\Domain\Company\Membership;
 use App\Domain\Documents\Document;
 use App\Domain\Jobs\PersonErasure\JobTenure;
 use App\Domain\Jobs\PersonErasure\JobTenures;
@@ -11,9 +12,11 @@ use App\Domain\Proposals\PersonErasure\References\CardReference;
 use App\Domain\Proposals\PersonErasure\References\CardReferences;
 use App\Domain\Proposals\PersonErasure\References\OutlivesTenure;
 use App\Domain\Proposals\PersonErasure\References\ReferencesOfJobs;
+use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\Subjects\ProposalSubjects;
 use App\Domain\Proposals\Subjects\SubjectsOfPersons;
 use App\Support\Tenancy\CompanyContext;
+use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -71,6 +74,26 @@ final readonly class PersonTurns
         }
 
         return array_values(array_unique($found));
+    }
+
+    /**
+     * Karty, které krok návrhů vyprázdnil, a tahy, které je založily, podle člena firmy, který kartu vidí: kartu z rozhovoru
+     * vidí jen jeho vlastník (RLS), proto se čtou v kontextu každého člena. Karta firmy je u všech.
+     *
+     * @return array<string, array<string, string|null>> ID uživatele => (ID karty => ID tahu)
+     */
+    public static function erasedCards(): array
+    {
+        /** @var list<string> $userIds */
+        $userIds = Membership::query()->orderBy('user_id')->pluck('user_id')->all();
+        $cards = [];
+        foreach ($userIds as $userId) {
+            /** @var array<string, string|null> $raisedIn */
+            $raisedIn = UserContext::run($userId, fn (): array => Proposal::query()->whereNotNull('erased_at')->orderBy('id')->pluck('turn_id', 'id')->all());
+            $cards[$userId] = $raisedIn;
+        }
+
+        return $cards;
     }
 
     /**

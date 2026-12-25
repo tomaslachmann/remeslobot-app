@@ -3,19 +3,20 @@
 namespace App\Domain\Conversation\Kinds\Erased;
 
 use App\Domain\Actions\ActionContext;
+use App\Domain\Actions\InvocationInput;
 use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Assistant\PersonErasure\EraseTurnLog;
 use App\Domain\Assistant\PersonErasure\StepTextsErasureStep;
 use App\Domain\Assistant\References\PersonTurns;
 use App\Domain\Assistant\References\TurnReferences;
-use App\Domain\Company\Membership;
+use App\Domain\Conversation\Actions\AppendEntry;
+use App\Domain\Conversation\Actions\AttachEntryThinking;
 use App\Domain\Conversation\EntryAuthor;
 use App\Domain\Conversation\Kinds\EntryKinds;
 use App\Domain\Conversation\Kinds\FileUser\ConversationFileRetention;
 use App\Domain\Conversation\Kinds\FileUser\FileUserKind;
 use App\Domain\Conversation\Kinds\ProposalRef\ProposalEntries;
 use App\Domain\Conversation\Kinds\SystemInput;
-use App\Domain\Conversation\Summaries\ConversationSummary;
 use App\Domain\Files\FileRejected;
 use App\Domain\Files\PersonErasure\FilesErasureStep;
 use App\Domain\People\Actions\EraseLateWrites;
@@ -24,7 +25,6 @@ use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
 use App\Domain\Proposals\PersonErasure\ProposalsErasureStep;
-use App\Domain\Proposals\Proposal;
 use App\Support\Database\Jsonb;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\UserContext;
@@ -35,7 +35,9 @@ use Illuminate\Support\Facades\DB;
 /**
  * Krok výmazu člověka pro rozhovor řemeslníka s Bárou (#1569, ADR 0040; zakladatel 24. 12. 2026: „Ano, smazat“): z rozhovoru
  * každého člena firmy zmizí záznamy tahů, ve kterých Bára s vymazaným pracovala, i se soubory, které v nich řemeslník
- * poslal. Na místě záznamu zůstane řádek {@see ErasedKind} bez obsahu a bez odkazu na kartu a krok.
+ * poslal. Na místě záznamu zůstane řádek {@see ErasedKind} bez obsahu a bez odkazu na kartu a krok. Obsah smazaných záznamů
+ * a přemýšlení u nich zmizí i ze vstupů příkazů, které je zapsaly ({@see AppendEntry}, {@see AttachEntryThinking}, #1570);
+ * odmítnutý zápis záznamu žádný záznam nemá a nejde z něj poznat, čí slova nese, takže přijde o obsah vždy.
  *
  * Tah pracoval s vymazaným, když to říká fakt z dat; text se nečte (ADR 0041):
  * - stojí nad jeho subjektem nebo některé jeho volání nástroje neslo jeho ID či ID jeho věci ({@see PersonTurns}),
@@ -64,7 +66,6 @@ use Illuminate\Support\Facades\DB;
  *
  * Tah, který při výmazu běží, zapíše svou odpověď až po něm. Smaže ji {@see EraseLateWrites} podle týchž faktů, jakmile
  * tah skončí ({@see EraseTurnLog}).
- * TODO(#1570): text smazaných záznamů zůstává ve vstupech příkazů `AppendEntry` a `AttachEntryThinking`.
  */
 final readonly class ConversationErasureStep implements ErasesLateWrites, ErasureStep, LocksBeforeErasure
 {
@@ -109,7 +110,7 @@ final readonly class ConversationErasureStep implements ErasesLateWrites, Erasur
 
     /**
      * Místo a výsledek karty vymazaného se tu nehledají: po výmazu je píše i tah, který řemeslníkovi výmaz potvrzuje.
-     * Smazaný text mohlo mezitím převzít shrnutí rozhovoru, proto zmizí s ním; příští záznam ho složí znovu.
+     * Shrnutí a větu o změnách, které smazaný text mohly převzít, maže krok `assistant_derived_texts`.
      *
      * @throws FileRejected
      */
@@ -125,21 +126,20 @@ final readonly class ConversationErasureStep implements ErasesLateWrites, Erasur
      */
     private function eraseEntries(ActionContext $context, array $personIds, ?InvocationPeriod $started): void
     {
-        $fileIds = [];
-        $this->asEachMember($personIds, $started, function (Builder $entries, string $userId) use (&$fileIds, $context, $started): void {
+        $fileIds = $erased = [];
+        $this->asEachMember($personIds, $started, function (Builder $entries) use (&$fileIds, &$erased): void {
             /** @var array<string, string> $bodies */
             $bodies = $entries->pluck('entry.body', 'entry.id')->all();
+            $erased = [...$erased, ...array_keys($bodies)];
             foreach ($bodies as $body) {
                 $fileIds[] = ((array) json_decode($body, true, flags: JSON_THROW_ON_ERROR))[FileUserKind::FILE] ?? null;
             }
             foreach (array_chunk(array_keys($bodies), 500) as $entryIds) {
                 DB::table('conversation_entries')->whereIn('id', $entryIds)->update(['kind' => ErasedKind::NAME, 'body' => '{}', 'proposal_id' => null, 'step_id' => null]);
             }
-            if ($started !== null && $bodies !== []) {
-                ConversationSummary::lock($context->companyId(), $userId);
-                ConversationSummary::query()->delete();
-            }
         });
+        InvocationInput::redact($context, AppendEntry::class, ['entryId' => $erased], ['entry_id' => $erased], unlinked: true);
+        InvocationInput::redact($context, AttachEntryThinking::class, ['entryId' => $erased]);
         /** @var array<string, string> $files */
         $files = DB::table('files')->whereIn('id', array_filter($fileIds, is_string(...)))->where('retention_class', ConversationFileRetention::NAME)
             // Soubor přiložený ke zprávě, kterou výmaz nechal (šla jinému zákazníkovi), patří k ní a zůstane.
@@ -152,23 +152,19 @@ final readonly class ConversationErasureStep implements ErasesLateWrites, Erasur
      * čte v kontextu člena: karty z jeho rozhovoru vidí jen on. S obdobím `$started` jen záznamy tahů, které v něm začaly.
      *
      * @param  non-empty-list<string>  $personIds
-     * @param  Closure(Builder, string): mixed  $work
+     * @param  Closure(Builder): mixed  $work
      */
     private function asEachMember(array $personIds, ?InvocationPeriod $started, Closure $work): void
     {
         $turns = $this->turns->of($personIds);
-        /** @var list<string> $userIds */
-        $userIds = Membership::query()->orderBy('user_id')->pluck('user_id')->all();
-        foreach ($userIds as $userId) {
-            UserContext::run($userId, function () use ($userId, $work, $turns, $started): void {
-                /** @var array<string, string|null> $raisedIn tah, který kartu založil, podle ID karty */
-                $raisedIn = Proposal::query()->whereNotNull('erased_at')->orderBy('id')->pluck('turn_id', 'id')->all();
+        foreach (PersonTurns::erasedCards() as $userId => $raisedIn) {
+            UserContext::run($userId, function () use ($userId, $raisedIn, $work, $turns, $started): void {
                 $cards = array_keys($raisedIn);
                 $theirs = [...$turns, ...array_values(array_filter($raisedIn)), ...$this->references->turns($cards), ...$this->answering($userId, $cards)];
                 $entries = $started === null
                     ? $this->entries($userId, $theirs, $cards)
                     : $this->entries($userId, array_values(array_filter($theirs, $started->covers(...))), []);
-                $work($entries, $userId);
+                $work($entries);
             });
         }
     }

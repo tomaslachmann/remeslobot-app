@@ -33,9 +33,10 @@ use LogicException;
  *   čte cizí tah, který právě běží (tah jiného zákazníka, řemeslníka): bez nich by skončil zálohou,
  * - co do rozhovoru řemeslníka a do deníku zapsal až po výmazu tah, který při něm běžel, smaže {@see EraseLateWrites}.
  *
- * Dokud některý tah z doby před výmazem běží, job se vrací do fronty a po jeho konci proběhne celý znovu: smaže tak i jeho
- * odpověď, záznamy volání a paměť nástrojů. Čeká nejvýš {@see self::$tries} pokusů, asi hodinu; tah, který by běžel déle,
- * po sobě záznamy nechá do konce jejich retence a odpověď v rozhovoru zůstane.
+ * Dokud některý tah z doby před výmazem běží, job se vrací do fronty a po jeho konci proběhne celý ještě jednou: smaže tak
+ * i jeho odpověď, záznamy volání a paměť nástrojů. Pokusy mezi tím jen čekají a nemažou nic, paměť nástrojů a shrnutí jsou
+ * celé firmy a Bára by o ně přicházela pořád dokola. Čeká nejvýš {@see self::$tries} pokusů, asi hodinu, a naposled smaže,
+ * co najde; tah, který by běžel déle, po sobě záznamy nechá do konce jejich retence a odpověď v rozhovoru zůstane.
  *
  * Běží po potvrzení výmazu, takže nedrží zámek člověka. Každé smazání jde zopakovat, proto se job po pádu nebo výjimce
  * pustí znovu a nic nerozbije; nový tah nad místností vymazaného mezitím nevznikne (stráž subjektu místnosti).
@@ -63,6 +64,12 @@ final class EraseTurnLog implements ShouldQueue
     {
         // Před mazáním: tah, který doběhne během něj, dostane ještě jeden průchod.
         $unfinished = CompanyContext::run($this->companyId, fn (): bool => $this->turnRunsSinceBefore($events->latestOf(PersonErased::class, [$this->personId])[$this->personId] ?? null));
+        $waits = $unfinished && $this->attempts() < $this->tries;
+        if ($waits && $this->attempts() > 1) {
+            $this->release(self::WAIT * $this->attempts());
+
+            return;
+        }
         // Než zmizí tahy nad subjekty vymazaného: jejich záznamy se podle nich hledají.
         $late = $actions->run(Actor::system($this->companyId), new EraseLateWrites($this->personId));
         if (! $late->ok()) {
@@ -84,7 +91,7 @@ final class EraseTurnLog implements ShouldQueue
         });
         $modelCalls->company($this->companyId, $turns->readByRunningTurn(...));
         $toolMemory->company($this->companyId);
-        if ($unfinished && $this->attempts() < $this->tries) {
+        if ($waits) {
             $this->release(self::WAIT * $this->attempts());
         }
     }

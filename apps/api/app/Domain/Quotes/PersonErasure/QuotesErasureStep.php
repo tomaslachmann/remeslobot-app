@@ -3,10 +3,7 @@
 namespace App\Domain\Quotes\PersonErasure;
 
 use App\Domain\Actions\ActionContext;
-use App\Domain\Actions\ActorKind;
 use App\Domain\Actions\InvocationInput;
-use App\Domain\Events\EventLog;
-use App\Domain\Events\StoredEvent;
 use App\Domain\Jobs\CustomerChange\SentQuoteBlocker;
 use App\Domain\Jobs\JobCustomer;
 use App\Domain\Jobs\PersonErasure\JobTenure;
@@ -14,7 +11,6 @@ use App\Domain\Jobs\PersonErasure\JobTenures;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Person;
 use App\Domain\Quotes\Actions\DeclineQuote;
-use App\Domain\Quotes\Events\QuoteDeclined;
 use App\Domain\Quotes\JobStatus\DeclineQuotesOfLostJob;
 use App\Domain\Quotes\Pdf\QuoteRenders;
 use App\Domain\Quotes\Quote;
@@ -39,14 +35,11 @@ use Illuminate\Support\Facades\DB;
  *
  * Důvod odmítnutí zmizí i ze vstupu příkazu (#1570), i u zakázky, která od něj mezitím přešla na jiného zákazníka.
  *
- * Zmizí i důvod, který k nabídce jiného zákazníka napsal vymazaný jako kontaktní osoba ({@see self::eraseReasonsBy()});
- * nabídka zůstane.
- *
  * Zakázka se zamyká před nabídkou, jako u odeslání a přijetí nabídky.
  */
 final readonly class QuotesErasureStep implements ErasureStep
 {
-    public function __construct(private JobTenures $tenures, private EventLog $events) {}
+    public function __construct(private JobTenures $tenures) {}
 
     public function name(): string
     {
@@ -66,26 +59,6 @@ final readonly class QuotesErasureStep implements ErasureStep
             InvocationInput::redact($context, DeclineQuote::class, ['quoteId' => $quoteIds], during: $tenure->period);
         }
         $this->eraseQuotes($jobIds, $personIds);
-        $this->eraseReasonsBy($context, $personIds);
-    }
-
-    /**
-     * Důvod, kterým nabídku na zakázku jiného zákazníka odmítl vymazaný jako kontaktní osoba. Kdo odmítl, říká aktér
-     * události; sloupec drží důvod posledního odmítnutí, takže rozhoduje poslední.
-     *
-     * @param  non-empty-list<string>  $personIds
-     */
-    private function eraseReasonsBy(ActionContext $context, array $personIds): void
-    {
-        /** @var list<string> $declined */
-        $declined = Quote::query()->whereNotNull('decline_reason')->orderBy('id')->pluck('id')->all();
-        $theirs = array_keys(array_filter($this->events->latestOf(QuoteDeclined::class, $declined),
-            fn (StoredEvent $event): bool => $event->actorKind === ActorKind::CustomerLink->value && in_array($event->actorId, $personIds, true)));
-        foreach (Quote::query()->whereKey($theirs)->orderBy('id')->lock('for no key update')->get() as $quote) {
-            $quote->decline_reason = null;
-            $quote->save();
-        }
-        InvocationInput::redact($context, DeclineQuote::class, ['quoteId' => $theirs]);
     }
 
     /**

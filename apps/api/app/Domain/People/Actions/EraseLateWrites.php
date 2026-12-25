@@ -14,10 +14,12 @@ use App\Domain\Assistant\PersonErasure\EraseTurnLog;
 use App\Domain\Events\EventLog;
 use App\Domain\People\Erasure\ErasesLateWrites;
 use App\Domain\People\Erasure\ErasureSteps;
+use App\Domain\People\ErasureLedger\ErasureLedger;
 use App\Domain\People\Events\PersonErased;
 use App\Domain\People\Merge\PersonMerge;
 use App\Domain\People\Person;
 use App\Domain\People\PersonCustomer;
+use Carbon\CarbonImmutable;
 
 /**
  * Dokončí výmaz člověka u tahů Báry, které při něm běžely (#1569, ADR 0040): co zapsaly až po výmazu, smažou kroky výmazu
@@ -25,7 +27,7 @@ use App\Domain\People\PersonCustomer;
  * výmaz potvrzuje.
  *
  * Volá ji jen systém po potvrzeném výmazu ({@see EraseTurnLog}); u nevymazaného člověka neudělá nic. Nový výmaz nezakládá,
- * proto má třídu rizika jako {@see ErasePerson}. Jde pustit opakovaně.
+ * proto má třídu rizika jako {@see ErasePerson}. Jde pustit opakovaně, každé puštění má v {@see ErasureLedger} svůj řádek.
  */
 final readonly class EraseLateWrites implements Action, AlwaysConfirm, ConcernsCustomer, CustomerNever
 {
@@ -53,6 +55,8 @@ final readonly class EraseLateWrites implements Action, AlwaysConfirm, ConcernsC
                 $step->eraseLate($context, $personIds, new InvocationPeriod(until: $erased->id));
             }
         }
+        // Shrnutí a věta, které se skládají z pozdní odpovědi, se tím odmítnou stejně jako při výmazu.
+        ErasureLedger::record($person->company_id, [$person->id], CarbonImmutable::now());
 
         return ['person_id' => $person->id];
     }

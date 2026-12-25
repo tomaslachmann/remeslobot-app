@@ -5,15 +5,12 @@ namespace App\Domain\Assistant\PersonErasure;
 use App\Domain\Actions\ActionContext;
 use App\Domain\Actions\InvocationPeriod;
 use App\Domain\Assistant\References\PersonTurns;
-use App\Domain\Company\Membership;
 use App\Domain\People\Erasure\ErasesLateWrites;
 use App\Domain\People\Erasure\ErasureStep;
 use App\Domain\People\Erasure\LocksBeforeErasure;
 use App\Domain\People\Person;
 use App\Domain\Proposals\PersonErasure\ProposalsErasureStep;
-use App\Domain\Proposals\Proposal;
 use App\Support\Tenancy\CompanyContext;
-use App\Support\Tenancy\UserContext;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -54,7 +51,8 @@ final readonly class StepTextsErasureStep implements ErasesLateWrites, ErasureSt
     /** @param  list<string>  $turns */
     private static function clear(array $turns): void
     {
-        self::steps($turns, self::erasedCards())->update(['result' => DB::raw("result - '".self::REASON."'")]);
+        $cards = array_merge(...array_map(array_keys(...), array_values(PersonTurns::erasedCards())));
+        self::steps($turns, $cards)->update(['result' => DB::raw("result - '".self::REASON."'")]);
     }
 
     /**
@@ -69,22 +67,5 @@ final readonly class StepTextsErasureStep implements ErasesLateWrites, ErasureSt
             ->whereRaw('jsonb_exists(result, ?)', [self::REASON])
             ->where(fn (Builder $theirs) => $theirs->whereRaw('turn_id = any(cast(? as uuid[]))', ['{'.implode(',', $turns).'}'])
                 ->orWhereRaw('proposal_id = any(cast(? as uuid[]))', ['{'.implode(',', $cards).'}']));
-    }
-
-    /**
-     * Vyprázdněné karty firmy. Kartu z rozhovoru vidí jen jeho vlastník (RLS), proto se čtou v kontextu každého člena.
-     *
-     * @return list<string>
-     */
-    private static function erasedCards(): array
-    {
-        $read = fn (): array => Proposal::query()->whereNotNull('erased_at')->orderBy('id')->pluck('id')->all();
-        /** @var list<string> $userIds */
-        $userIds = Membership::query()->orderBy('user_id')->pluck('user_id')->all();
-
-        /** @var list<string> $cards */
-        $cards = array_merge($read(), ...array_map(fn (string $userId): array => UserContext::run($userId, $read), $userIds));
-
-        return array_values(array_unique($cards));
     }
 }

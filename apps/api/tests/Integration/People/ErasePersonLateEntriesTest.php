@@ -1,20 +1,30 @@
 <?php
 
+use App\Domain\Actions\Action;
+use App\Domain\Actions\Actions;
 use App\Domain\Actions\Actor;
+use App\Domain\Actions\Result;
 use App\Domain\Ai\Reply;
 use App\Domain\Assistant\AssistantMode;
 use App\Domain\Assistant\PersonErasure\EraseTurnLog;
 use App\Domain\Assistant\Tools\GetRecord\GetRecordTool;
+use App\Domain\Conversation\Actions\AppendEntry;
+use App\Domain\Conversation\Actions\KeepChangeSentence;
+use App\Domain\Conversation\Actions\KeepConversationSummary;
+use App\Domain\Conversation\Actions\ReserveChangeSentence;
 use App\Domain\Drawer\Records\RecordAddress;
 use App\Domain\Jobs\Actions\ChangeJobCustomer;
 use App\Domain\Papers\Actions\CreatePaper;
 use App\Domain\Papers\Actions\EditPaper;
+use App\Domain\People\Actions\EraseLateWrites;
 use App\Domain\People\Actions\ErasePerson;
+use App\Domain\People\ErasureLedger\ErasureLedger;
 use App\Domain\Steps\Actions\RecordStep;
 use App\Domain\Steps\StepKind;
 use App\Domain\Steps\Steps;
 use App\Support\Tenancy\CompanyContext;
 use App\Support\Tenancy\Connections;
+use App\Support\Tenancy\UserContext;
 use App\Support\Time\DatabaseClock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -25,6 +35,8 @@ use Tests\Support\Assistant\TradesmanTurns;
 use Tests\Support\Assistant\Turns;
 use Tests\Support\CleanDatabase;
 use Tests\Support\CompanyActions;
+use Tests\Support\Conversation\ChangeSentences;
+use Tests\Support\Conversation\ConversationSummaries;
 use Tests\Support\Jobs;
 
 /*
@@ -34,9 +46,12 @@ use Tests\Support\Jobs;
  * | Záznam | Po výmazu |
  * |---|---|
  * | odpověď tahu, který vymazaného přečetl a skončil až po výmazu | místo bez obsahu (`erased`) |
+ * | vstup příkazu, který pozdní odpověď zapsal | bez obsahu |
+ * | shrnutí a věta o změnách složené z pozdní odpovědi | zmizí i ze vstupů; rozdělané se po dočištění neuloží |
  * | odpověď běžícího tahu, který s vymazaným nepracoval | beze změny |
  * | tah o vymazaném, který začal až po výmazu (potvrzení výmazu) | beze změny |
  * | tah z doby před výmazem pořád běží | job se vrátí do fronty; tah z doby po výmazu ho nezdrží |
+ * | paměť nástrojů a shrnutí firmy, dokud job čeká | první průchod je smaže, čekání nechá, poslední smaže |
  * | důvod v kroku deníku z tahu o vymazaném | zmizí, krok a jeho ostatní údaje zůstanou |
  * | důvod v kroku tahu o jiném zákazníkovi | beze změny |
  * | tah o dokumentu psaném pro vymazaného, přečteném po převodu zakázky | zmizí |
@@ -59,14 +74,19 @@ beforeEach(function () {
         $result = CompanyActions::run($this->company, new ErasePerson($this->scene->customerId), actor: $this->scene->tradesman());
         expect($result->ok())->toBeTrue($result->reason ?? '');
     };
-    $this->job = function (): EraseTurnLog {
+    $this->job = function (int $attempt = 1): EraseTurnLog {
         $job = (new EraseTurnLog($this->company->id, $this->scene->customerId))->withFakeQueueInteractions();
+        $job->job->attempts = $attempt;
         app()->call([$job, 'handle']);
 
         return $job;
     };
     $this->texts = fn (): array => DB::connection(Connections::OWNER)->table('conversation_entries')->where('company_id', $this->company->id)
         ->orderBy('seq')->selectRaw("body->>'text' as text")->pluck('text')->filter()->values()->all();
+    $this->inputs = fn (string $type): array => DB::connection(Connections::OWNER)->table('action_invocations')->where('company_id', $this->company->id)
+        ->where('command_type', $type)->orderBy('id')->pluck('input')->map(fn (string $input): array => json_decode($input, true))->all();
+    $this->system = fn (Action $action): Result => UserContext::run($this->scene->workerId, fn () => app(Actions::class)->run($this->scene->system(), $action));
+    $this->erasures = fn (): int => CompanyContext::run($this->company->id, ErasureLedger::count(...));
     $this->do = function (object $action): array {
         $result = Jobs::run($this->company, $action, actor: $this->scene->tradesman());
         expect($result->ok())->toBeTrue($result->reason ?? '');
@@ -89,7 +109,41 @@ it('odpověď tahu, který vymazaného přečetl a skončil až po výmazu, zmiz
 
     ($this->job)()->assertNotReleased();
 
-    expect(($this->texts)())->toBe(['Je smazaná?', 'Ano, její údaje jsou pryč.']);
+    expect(($this->texts)())->toBe(['Je smazaná?', 'Ano, její údaje jsou pryč.'])
+        ->and(array_values(array_filter(array_column(array_filter(array_column(($this->inputs)(AppendEntry::class), 'body')), 'text'))))->toBe(['Je smazaná?', 'Ano, její údaje jsou pryč.']);
+});
+
+it('shrnutí a věta o změnách z pozdní odpovědi zmizí i ze vstupů a rozdělané se po dočištění neuloží', function () {
+    $me = $this->scene->workerId;
+    ($this->ask)('Co víš o Horákové?', "people/{$this->scene->customerId}", function () {
+        ($this->erase)();
+
+        return Reply::withText('Horáková je z Lipové.');
+    });
+    $read = ($this->erasures)();
+    expect(ConversationSummaries::keep($this->company->id, $me, 1, 2, 'Horáková je z Lipové.')->ok())->toBeTrue()
+        ->and(($this->system)(new ReserveChangeSentence($me, '2026-11-09', 20))->ok())->toBeTrue()
+        ->and(($this->system)(new KeepChangeSentence($me, str_repeat('a', 64), 'Horáková je z Lipové.', erasuresBefore: $read))->ok())->toBeTrue();
+
+    ($this->job)();
+
+    expect([ConversationSummaries::visible($this->company->id, $me), ChangeSentences::visible($this->company->id, $me)])->toBe([0, 0]);
+    // Složené z pozdní odpovědi před dočištěním, uložené až po něm; větě mezitím založila rezervaci jiná příprava.
+    expect(($this->system)(new ReserveChangeSentence($me, '2026-11-09', 20))->ok())->toBeTrue()
+        ->and(($this->system)(new KeepConversationSummary($me, 1, 2, 'Horáková je z Lipové.', null, null, erasuresBefore: $read))->rejectionCode(''))->toBe('summary_before_erasure')
+        ->and(($this->system)(new KeepChangeSentence($me, str_repeat('b', 64), 'Horáková je z Lipové.', erasuresBefore: $read))->rejectionCode(''))->toBe('sentence_before_erasure')
+        ->and(ConversationSummaries::visible($this->company->id, $me))->toBe(0)
+        ->and(ChangeSentences::kept($this->company->id, $me))->toBeNull()
+        ->and([($this->inputs)(KeepConversationSummary::class), ($this->inputs)(KeepChangeSentence::class)])->toBe([[[], []], [[], []]]);
+});
+
+it('dočištění po běžících tazích smí pustit jen systém', function () {
+    ($this->erase)();
+    $erasures = ($this->erasures)();
+
+    $refused = CompanyActions::run($this->company, new EraseLateWrites($this->scene->customerId), actor: $this->scene->tradesman());
+
+    expect($refused->rejectionCode(''))->toBe('not_system')->and(($this->erasures)())->toBe($erasures);
 });
 
 it('odpověď běžícího tahu, který s vymazaným nepracoval, zůstane', function () {
@@ -122,6 +176,36 @@ it('dokud tah z doby před výmazem běží, job se vrací do fronty; tah, kter�
     ($this->job)()->assertReleased(60);
     DB::connection(Connections::OWNER)->table('assistant_turns')->where('id', $before)->update(['state' => 'done']);
     ($this->job)()->assertNotReleased();
+});
+
+it('čekání na běžící tah nemaže paměť nástrojů ani shrnutí firmy; smaže je první průchod a pak až poslední', function () {
+    $me = $this->scene->workerId;
+    $other = $this->scene->otherCustomer();
+    DB::connection(Connections::OWNER)->table('assistant_turns')->insert([
+        'id' => (string) Str::uuid7(), 'company_id' => $this->company->id, 'mode' => AssistantMode::Tradesman->value, 'subject_type' => 'conversation', 'subject_id' => (string) Str::uuid7(),
+        'trigger' => 'message', 'last_input_id' => (string) Str::uuid7(), 'agent_version' => 'test-1', 'state' => 'running',
+    ]);
+    $kept = fn (): array => [
+        DB::connection(Connections::OWNER)->table('assistant_tool_records')->where('company_id', $this->company->id)->exists(),
+        ConversationSummaries::visible($this->company->id, $me) === 1,
+    ];
+    ($this->erase)();
+    $write = function () use ($me, $other): void {
+        ($this->ask)('Co soused?', "people/{$other->customerId}", Reply::withText('Souseda máš v lidech.'));
+        expect(ConversationSummaries::keep($this->company->id, $me, 1, 2, 'Řešili jste souseda.')->ok())->toBeTrue();
+    };
+    $write();
+    ($this->job)(1)->assertReleased(60);
+    expect($kept())->toBe([false, false]);
+
+    $write();
+    $erasures = ($this->erasures)();
+    ($this->job)(2)->assertReleased(120);
+    ($this->job)(11)->assertReleased(660);
+    expect($kept())->toBe([true, true])->and(($this->erasures)())->toBe($erasures);
+
+    ($this->job)(12)->assertNotReleased();
+    expect($kept())->toBe([false, false]);
 });
 
 it('důvod v kroku deníku zmizí u tahu o vymazaném a zůstane u tahu o jiném zákazníkovi', function (bool $late) {
